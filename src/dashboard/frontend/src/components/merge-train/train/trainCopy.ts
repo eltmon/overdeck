@@ -335,6 +335,14 @@ export const STACK_UNHEALTHY_MERGE_ANYWAY = 'Merge anyway…';
 export const STACK_OVERRIDE_REASON_LABEL = 'Why merge without a healthy UAT stack?';
 export const STACK_OVERRIDE_REASON_REQUIRED = 'A reason is required to merge without a healthy UAT stack.';
 export const STACK_OVERRIDE_SUBMIT = 'Merge with this reason';
+/**
+ * PAN-5680: how long the batch card waits for a merge answer. The server
+ * bounds its member reads to a minute; the publish itself (trial merges and
+ * pushes across every repo) can take a few more.
+ */
+export const BATCH_MERGE_WAIT_MS = 5 * 60_000;
+export const BATCH_MERGE_NO_ANSWER =
+  'No answer from the server after 5 minutes. The merge may still be running; this card updates when it lands.';
 
 // ─── Recent merges ────────────────────────────────────────────────────────
 

@@ -80,7 +80,7 @@ import { createSettledTtlPromiseCache } from '../concurrency.js';
 import { getProjectPanPaths } from '../pan-dir/paths.js';
 import { findSpecByIssue } from '../xbrief/io.js';
 import { findProjectByPath, resolveProjectFromIssueSync } from '../projects.js';
-import { inferProjectForge } from '../project-repos.js';
+import { gitLabReposInOrder, inferProjectForge, resolveProjectReposForIssue, type ResolvedProjectRepo } from '../project-repos.js';
 import { cachedApprovalAtHead } from '../cloister/approval-at-head.js';
 import { readOpenOperatorDecision } from '../cloister/operator-decision.js';
 import { isDeftPipelineIssue } from '../deft/issue-pipeline.js';
@@ -491,17 +491,49 @@ export async function fetchRepoMergeRequests(
   return [...open, ...merged];
 }
 
-/** The repo's open and recently merged MRs, or null when a read failed (PAN-4753 WI-4). */
-export async function readRepoMergeRequests(projectPath: string): Promise<readonly GlabMrRow[] | null> {
+/** One `glab api` read of the repo's MR listing endpoint; the query follows `?`. */
+export type GlabMrListingApi = (projectPath: string, query: string) => Promise<readonly GlabMrRow[]>;
+
+/**
+ * PAN-5680: `:fullpath`, not `:id`. glab expands `:id` with an extra API call
+ * to look the project up, so every listing page cost two requests against
+ * GitLab.com's per-user burst limit (100 a minute on the free plan, shared
+ * with every agent's glab). `:fullpath` comes from the git remote, at no cost.
+ */
+const defaultGlabMrListingApi: GlabMrListingApi = async (projectPath, query) => {
+  const { stdout } = await execFileAsync('glab', ['api', `projects/:fullpath/merge_requests?${query}`], {
+    cwd: projectPath, encoding: 'utf-8', timeout: 20_000, maxBuffer: 16 * 1024 * 1024,
+  });
+  return JSON.parse(stdout || '[]') as GlabMrRow[];
+};
+
+/** PAN-5680: repos whose listing is failing, so each failure streak logs once. */
+const failingMrListings = new Set<string>();
+
+/** The error's own text on one line: execFile's message carries glab's stderr. */
+function describeListingError(error: unknown): string {
+  return (error instanceof Error ? error.message : String(error)).replace(/\s+/g, ' ').trim();
+}
+
+/**
+ * The repo's open and recently merged MRs, or null when a read failed (PAN-4753 WI-4).
+ * PAN-5680: the first failure of a streak logs glab's error, and the first
+ * success after it logs the recovery, so the cause is in the dashboard log.
+ */
+export async function readRepoMergeRequests(
+  projectPath: string,
+  api: GlabMrListingApi = defaultGlabMrListingApi,
+): Promise<readonly GlabMrRow[] | null> {
   return cachedRepoMergeRequests(projectPath, async () => {
     try {
-      return await fetchRepoMergeRequests(async (query) => {
-        const { stdout } = await execFileAsync('glab', ['api', `projects/:id/merge_requests?${query}`], {
-          cwd: projectPath, encoding: 'utf-8', timeout: 20_000, maxBuffer: 16 * 1024 * 1024,
-        });
-        return JSON.parse(stdout || '[]') as GlabMrRow[];
-      });
-    } catch {
+      const rows = await fetchRepoMergeRequests((query) => api(projectPath, query));
+      if (failingMrListings.delete(projectPath)) console.log(`[mr-listing] ${projectPath}: GitLab MR listing read again`);
+      return rows;
+    } catch (error) {
+      if (!failingMrListings.has(projectPath)) {
+        failingMrListings.add(projectPath);
+        console.warn(`[mr-listing] ${projectPath}: GitLab MR listing failed: ${describeListingError(error)}`);
+      }
       return null;
     }
   });
@@ -512,10 +544,31 @@ export async function listRepoMergeRequests(projectPath: string): Promise<readon
   return (await readRepoMergeRequests(projectPath)) ?? [];
 }
 
-async function readMrWithGlab(_issueId: string, projectPath: string, branch: string): Promise<LoadedPr | null> {
-  const rows = await listRepoMergeRequests(projectPath);
-  const row = rows.find((candidate) => candidate.source_branch === branch);
-  return row ? mrFromGlabRow(row) : null;
+/**
+ * Where an issue's MR may live: the project repo, or, for a polyrepo project,
+ * each member GitLab repo with its own source branch, in the merge gate's
+ * order (`gitLabReposInOrder`). PAN-5680: a polyrepo root is a wrapper
+ * directory, not a git repo, so a listing read there always failed and a
+ * MYN or Auricle issue never had an MR in its derived state.
+ */
+export function gitLabMrSources(
+  issueId: string,
+  projectPath: string,
+  branch: string,
+  resolveRepos: (issueId: string) => readonly ResolvedProjectRepo[] | null = resolveProjectReposForIssue,
+): Array<{ readonly repoPath: string; readonly branch: string }> {
+  if (findProjectByPath(projectPath)?.workspace?.type !== 'polyrepo') return [{ repoPath: projectPath, branch }];
+  return gitLabReposInOrder(resolveRepos(issueId) ?? []).map((repo) => ({ repoPath: repo.repoPath, branch: repo.sourceBranch }));
+}
+
+async function readMrWithGlab(issueId: string, projectPath: string, branch: string): Promise<LoadedPr | null> {
+  for (const source of gitLabMrSources(issueId, projectPath, branch)) {
+    const rows = await listRepoMergeRequests(source.repoPath);
+    const row = rows.find((candidate) => candidate.source_branch === source.branch);
+    const mr = row ? mrFromGlabRow(row) : null;
+    if (mr) return mr;
+  }
+  return null;
 }
 
 /**

@@ -7,6 +7,7 @@ import {
   canStartUatTrainReconciler,
   getUatCandidatePayload,
   getUatGenerationsPayload,
+  PROMOTE_MEMBER_READ_DEADLINE_MS,
   postUatGenerationPromotePayload,
   resolveUatProjectRoot,
   runUatTrainReconcile,
@@ -779,17 +780,14 @@ describe('postUatGenerationPromotePayload', () => {
     await expect(postUatGenerationPromotePayload('uat/pan-cobalt-0703', vi.fn())).resolves.toBe(failure);
   });
 
-  // #4066 review: a member's `ready` applies the merge gate's approval answer
-  // for its head. A member held for UAT is never gated by the scheduler, so
-  // the promote click runs the gate first, then derives.
-  it('runs the merge gate for each member before reading its derived state', async () => {
-    const order: string[] = [];
+  // PAN-5680: each member's eligibility is the merge gate's own verdict. The
+  // derived state cannot say `ready` for a GitLab MR (its listing row has no
+  // pipeline and no approval), so promote no longer reads it.
+  it("takes each member's eligibility from the merge gate's verdict", async () => {
     mocks.getUatGeneration.mockReturnValue({ status: 'ready', members: [{ issueId: 'pan-1' }, { issueId: 'PAN-2' }] });
-    mocks.evaluateIssueMergeGate.mockImplementation(async (issueId: string) => { order.push(`gate:${issueId}`); return { ready: true }; });
-    mocks.getDerivedIssueState.mockImplementation(async (issueId: string) => {
-      order.push(`derive:${issueId}`);
-      return { issueId, state: issueId === 'PAN-1' ? 'ready' : 'in-review' };
-    });
+    mocks.evaluateIssueMergeGate.mockImplementation(async (issueId: string) => (
+      issueId === 'PAN-1' ? { ready: true } : { ready: false, reason: 'CI checks pending' }
+    ));
     let eligibility: ((issueId: string) => { eligible: boolean; reason?: string }) | undefined;
     mocks.promoteUatGeneration.mockImplementation(async (_name: string, _root: string, deps: { memberEligibility: typeof eligibility }) => {
       eligibility = deps.memberEligibility;
@@ -798,10 +796,94 @@ describe('postUatGenerationPromotePayload', () => {
 
     await postUatGenerationPromotePayload('uat/pan-cobalt-0703', vi.fn());
 
-    expect(order).toEqual(expect.arrayContaining(['gate:PAN-1', 'derive:PAN-1', 'gate:PAN-2', 'derive:PAN-2']));
-    expect(order.indexOf('gate:PAN-1')).toBeLessThan(order.indexOf('derive:PAN-1'));
+    expect(mocks.evaluateIssueMergeGate).toHaveBeenCalledWith('PAN-1');
+    expect(mocks.evaluateIssueMergeGate).toHaveBeenCalledWith('PAN-2');
+    expect(mocks.getDerivedIssueState).not.toHaveBeenCalled();
     expect(eligibility?.('PAN-1')).toEqual({ eligible: true });
-    expect(eligibility?.('PAN-2')).toEqual({ eligible: false, reason: 'is in-review, not ready to merge' });
+    expect(eligibility?.('PAN-2')).toEqual({ eligible: false, reason: 'is not ready to merge: CI checks pending' });
+  });
+
+  it('a gate read that throws makes the member ineligible with the error as the reason', async () => {
+    mocks.getUatGeneration.mockReturnValue({ status: 'ready', members: [{ issueId: 'PAN-1' }] });
+    mocks.evaluateIssueMergeGate.mockRejectedValue(new Error('glab: HTTP 429'));
+    let eligibility: ((issueId: string) => { eligible: boolean; reason?: string }) | undefined;
+    mocks.promoteUatGeneration.mockImplementation(async (_name: string, _root: string, deps: { memberEligibility: typeof eligibility }) => {
+      eligibility = deps.memberEligibility;
+      return { success: false, reason: 'member-not-ready', message: 'x' };
+    });
+
+    await postUatGenerationPromotePayload('uat/pan-cobalt-0703', vi.fn());
+
+    expect(eligibility?.('PAN-1')).toEqual({ eligible: false, reason: 'state could not be read (glab: HTTP 429)' });
+  });
+
+  // PAN-5641: the gate judges one MR; a polyrepo member must also still be in
+  // the ready set, which requires every one of its member MRs to be ready.
+  it('a polyrepo member the gate passes is refused when it has left the ready set', async () => {
+    mocks.findProjectByPath.mockReturnValue({ name: 'myn', path: '/myn', workspace: { type: 'polyrepo' } });
+    mocks.getUatGeneration.mockReturnValue({ status: 'ready', members: [{ issueId: 'MIN-1' }, { issueId: 'MIN-2' }], repos: [] });
+    mocks.evaluateIssueMergeGate.mockResolvedValue({ ready: true });
+    mocks.listReadyIssuesForProject.mockResolvedValue([{ issueId: 'MIN-1', title: 'one', pr: 1 }]);
+    let eligibility: ((issueId: string) => { eligible: boolean; reason?: string }) | undefined;
+    mocks.promoteUatGeneration.mockImplementation(async (_name: string, _root: string, deps: { memberEligibility: typeof eligibility }) => {
+      eligibility = deps.memberEligibility;
+      return { success: false, reason: 'member-not-ready', message: 'x' };
+    });
+
+    await postUatGenerationPromotePayload('uat/min-dune-1128-3', vi.fn());
+
+    expect(eligibility?.('MIN-1')).toEqual({ eligible: true });
+    expect(eligibility?.('MIN-2')).toEqual({ eligible: false, reason: 'is not ready to merge: one of its member-repo PRs or MRs is not ready' });
+  });
+
+  it('a polyrepo ready set that cannot be read refuses every member with the read error', async () => {
+    mocks.findProjectByPath.mockReturnValue({ name: 'myn', path: '/myn', workspace: { type: 'polyrepo' } });
+    mocks.getUatGeneration.mockReturnValue({ status: 'ready', members: [{ issueId: 'MIN-1' }], repos: [] });
+    mocks.evaluateIssueMergeGate.mockResolvedValue({ ready: true });
+    mocks.listReadyIssuesForProject.mockRejectedValue(new Error('ready set unavailable for /myn/api: the GitLab MR listing could not be read'));
+    let eligibility: ((issueId: string) => { eligible: boolean; reason?: string }) | undefined;
+    mocks.promoteUatGeneration.mockImplementation(async (_name: string, _root: string, deps: { memberEligibility: typeof eligibility }) => {
+      eligibility = deps.memberEligibility;
+      return { success: false, reason: 'member-not-ready', message: 'x' };
+    });
+
+    await postUatGenerationPromotePayload('uat/min-dune-1128-3', vi.fn());
+
+    expect(eligibility?.('MIN-1')).toEqual({
+      eligible: false,
+      reason: 'state could not be read (ready set unavailable for /myn/api: the GitLab MR listing could not be read)',
+    });
+  });
+
+  describe('member read deadline', () => {
+    beforeEach(() => { vi.useFakeTimers(); });
+    afterEach(() => { vi.useRealTimers(); });
+
+    it('a gate read that never answers refuses the member once the deadline passes', async () => {
+      mocks.getUatGeneration.mockReturnValue({ status: 'ready', members: [{ issueId: 'PAN-1' }, { issueId: 'PAN-2' }] });
+      mocks.evaluateIssueMergeGate.mockImplementation((issueId: string) => (
+        issueId === 'PAN-1' ? Promise.resolve({ ready: true }) : new Promise(() => {})
+      ));
+      let eligibility: ((issueId: string) => { eligible: boolean; reason?: string }) | undefined;
+      mocks.promoteUatGeneration.mockImplementation(async (_name: string, _root: string, deps: { memberEligibility: typeof eligibility }) => {
+        eligibility = deps.memberEligibility;
+        return { success: false, reason: 'member-not-ready', message: 'x' };
+      });
+
+      let settled = false;
+      const pending = postUatGenerationPromotePayload('uat/pan-cobalt-0703', vi.fn()).then((result) => { settled = true; return result; });
+      await vi.advanceTimersByTimeAsync(PROMOTE_MEMBER_READ_DEADLINE_MS - 1);
+      expect(settled).toBe(false);
+      await vi.advanceTimersByTimeAsync(1);
+      await pending;
+
+      expect(settled).toBe(true);
+      expect(eligibility?.('PAN-1')).toEqual({ eligible: true });
+      expect(eligibility?.('PAN-2')).toEqual({
+        eligible: false,
+        reason: `state could not be read (the forge reads did not answer within ${PROMOTE_MEMBER_READ_DEADLINE_MS / 1000} s)`,
+      });
+    });
   });
 
   // promote-fast-refusal.ac2
@@ -836,7 +918,6 @@ describe('postUatGenerationPromotePayload stack-health gate', () => {
     mocks.buildUatGenerationStore.mockReturnValue({ listChain: vi.fn(), update: vi.fn() });
     mocks.getUatGeneration.mockReturnValue({ ...gen([]), name: 'uat/pan-cobalt-0703', members: [{ issueId: 'PAN-1' }, { issueId: 'pan-2' }] });
     mocks.evaluateIssueMergeGate.mockResolvedValue({ ready: true });
-    mocks.getDerivedIssueState.mockImplementation(async (issueId: string) => ({ issueId, state: 'ready' }));
     mocks.promoteUatGeneration.mockResolvedValue(success);
     mocks.getWorkspaceInfoForIssue.mockImplementation((issueId: string) => ({ exists: true, isRemote: false, localPath: `/myn/workspaces/feature-${issueId.toLowerCase()}` }));
   });

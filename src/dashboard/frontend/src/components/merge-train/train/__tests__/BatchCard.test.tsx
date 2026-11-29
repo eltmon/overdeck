@@ -3,11 +3,14 @@
  * stored reason; Merge batch is offered only for promotable statuses and asks
  * inline; the WI-9 stack-unhealthy refusal needs a reason to merge anyway;
  * a live batch's member chip offers Merge alone, which confirms first.
+ * PAN-5680: any other refusal stays on the card, and a promote with no answer
+ * stops waiting after BATCH_MERGE_WAIT_MS.
  */
-import { fireEvent, screen, waitFor } from '@testing-library/react';
+import { act, fireEvent, screen, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { BatchCard } from '../BatchCard';
 import type { UatGenerationPayload } from '../boardTypes';
+import { BATCH_MERGE_NO_ANSWER, BATCH_MERGE_WAIT_MS } from '../trainCopy';
 import { callsTo, errorResponse, gen, mockFetch, renderWithClient } from './fixtures';
 
 const mocks = vi.hoisted(() => ({ confirm: vi.fn(async (_opts: { title: string; message: string }) => true) }));
@@ -105,6 +108,56 @@ describe('BatchCard', () => {
     await waitFor(() => expect(callsTo(fetchImpl, 'POST', '/promote')).toHaveLength(2));
     const [, init] = callsTo(fetchImpl, 'POST', '/promote')[1]!;
     expect(JSON.parse(String(init?.body))).toEqual({ overrideStackHealth: true, overrideReason: 'tested on staging' });
+  });
+
+  // PAN-5680: a refusal stays on the card; it is not only a toast.
+  it('a member-not-ready refusal stays on the card with its reason, and the button reads Merge again', async () => {
+    mockFetch({
+      [PROMOTE]: errorResponse(409, {
+        success: false,
+        reason: 'member-not-ready',
+        message: 'uat/min-otter-1101-4 contains member(s) the pipeline has not cleared to merge: MIN-1102 (state could not be read (the merge gate did not answer within 60 s))',
+      }),
+    });
+    renderCard(gen());
+    fireEvent.click(screen.getByTestId('batch-merge-min-otter-1101-4'));
+    fireEvent.click(screen.getByTestId('batch-merge-confirm-submit-min-otter-1101-4'));
+
+    const error = await screen.findByTestId('batch-merge-error-min-otter-1101-4');
+    expect(error.textContent).toContain('did not merge');
+    expect(error.textContent).toContain('MIN-1102 (state could not be read');
+    expect(screen.getByTestId('batch-merge-min-otter-1101-4').textContent).not.toBe('Merging…');
+  });
+
+  describe('a promote with no answer (PAN-5680)', () => {
+    beforeEach(() => { vi.useFakeTimers({ shouldAdvanceTime: true }); });
+    afterEach(() => { vi.useRealTimers(); });
+
+    it('stops waiting after BATCH_MERGE_WAIT_MS and says the merge may still be running', async () => {
+      const fetchImpl = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+        if (String(input).includes('/api/dashboard/session')) {
+          return { ok: true, status: 200, json: async () => ({ csrfToken: 'test-csrf-token' }) } as Response;
+        }
+        if (String(input).includes('/promote')) {
+          return new Promise<Response>((_, reject) => {
+            init?.signal?.addEventListener('abort', () => reject(new DOMException('aborted', 'AbortError')));
+          });
+        }
+        return { ok: true, status: 200, json: async () => ({}) } as Response;
+      });
+      vi.stubGlobal('fetch', fetchImpl);
+      renderCard(gen());
+      fireEvent.click(screen.getByTestId('batch-merge-min-otter-1101-4'));
+      fireEvent.click(screen.getByTestId('batch-merge-confirm-submit-min-otter-1101-4'));
+      await waitFor(() => expect(callsTo(fetchImpl, 'POST', '/promote')).toHaveLength(1));
+      expect(screen.getByTestId('batch-merge-min-otter-1101-4').textContent).toBe('Merging…');
+
+      await act(async () => { await vi.advanceTimersByTimeAsync(BATCH_MERGE_WAIT_MS); });
+
+      const error = await screen.findByTestId('batch-merge-error-min-otter-1101-4');
+      expect(error.textContent).toBe(BATCH_MERGE_NO_ANSWER);
+      expect(screen.getByTestId('batch-merge-min-otter-1101-4').textContent).not.toBe('Merging…');
+    });
   });
 
   it('a live batch member offers Merge alone, which confirms naming the batch', async () => {

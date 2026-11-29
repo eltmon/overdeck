@@ -71,9 +71,8 @@ answers for three project shapes (PAN-4753 WI-4, PAN-3657):
 
 The merge gate (`evaluateMergeReadiness`, `src/lib/cloister/pr-facts.ts`) applies
 the same `ci: none` waiver to facts read from such a member, so the ready set
-and the gate agree. Admission to the ready set is not the same as merging: a
-polyrepo issue's batch promote still reads MRs at the polyrepo root, where
-`glab` fails, which is tracked separately as PAN-5640.
+and the gate agree. Admission to the ready set is not the same as merging:
+the batch promote checks each member again (see "Promote member check" below).
 
 GitLab's list endpoint carries no `approved` and no `head_pipeline`, so a
 GitLab row is never ready from the listing alone. Each MR's facts are cached
@@ -83,15 +82,27 @@ an approval. The reconciler then skips the tick instead of reading an empty
 ready set, which it would treat as authoritative and use to invalidate the live
 batch. The queue route reports the project's error instead.
 
+The listing read is `readRepoMergeRequests` (`src/lib/overdeck/derived-issue-state.ts`),
+cached for 30 seconds per repo path. It calls `glab api
+projects/:fullpath/merge_requests`, never `projects/:id`: glab expands `:id`
+with an extra API request, and GitLab.com limits each user to a burst of 100
+requests a minute on the free plan, shared with every agent's `glab`. Over that
+limit glab exits with `glab: HTTP 429`. The first failure of a streak logs
+`[mr-listing] <repo>: GitLab MR listing failed: <glab's error>`, and the first
+success after it logs `[mr-listing] <repo>: GitLab MR listing read again`
+(PAN-5680). The derived state reads a polyrepo issue's MR from its member
+GitLab repos in the merge gate's order (`gitLabMrSources`, using
+`gitLabReposInOrder` from `src/lib/project-repos.ts`), never from the polyrepo
+root, which is not a git repo.
+
 A polyrepo GitHub member row is judged on the listing alone when GitHub
 reported a review decision (`approved` or `changes-requested`) — most member
 repos leave branch protection off, so this read runs for the common
 undecided, open, green, mergeable row (PAN-5638). It is cached per
 `<repoPath>|<number>|<headSha>` for a minute, the same shape as the GitLab
 member cache, and a failed read throws `ReadySetUnavailableError` rather than
-answering "not ready". Promote eligibility for a polyrepo batch (the
-merge-train board's polyrepo cars and `postUatGenerationPromotePayload`) is
-not covered here; it is tracked in
+answering "not ready". The merge-train board's polyrepo cars are not covered
+here; they are tracked in
 [PAN-5641](https://github.com/eltmon/overdeck/issues/5641).
 
 A polyrepo root is not a git repo, so its queue is ordered per member repo by
@@ -333,6 +344,27 @@ before any per-member forge read.
 
 An auto project with no Hold member never probes. Batch auto-promote takes
 that path with no override, so automatic window batches are never held here.
+
+## Promote member check
+
+After the stack-health gate, `postUatGenerationPromotePayload` checks every
+member before anything merges (PAN-5680):
+
+- Each member's eligibility is the merge gate's own verdict
+  (`evaluateIssueMergeGate`): its MR view, approvals and member CI. The
+  derived state is not used, because a GitLab listing row has no pipeline and
+  no approval, so it never derives `ready`.
+- A polyrepo member must also still be in the ready set
+  (`listReadyIssuesForProject`), because the gate judges one MR per issue and
+  the ready set requires every member-repo PR and MR to be ready.
+- All of these reads share one deadline, `PROMOTE_MEMBER_READ_DEADLINE_MS`
+  (60 seconds). A member whose read fails or runs past it is ineligible with
+  the reason `state could not be read (<error>)`.
+
+Any ineligible member makes promote answer `member-not-ready` (409) and merge
+nothing. The batch card keeps that message on the card until the next merge
+click. The card also stops waiting after `BATCH_MERGE_WAIT_MS` (5 minutes) and
+says the merge may still be running, so it never stays on "Merging…".
 
 ## Project override writes
 
