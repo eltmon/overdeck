@@ -1,8 +1,9 @@
 /**
  * One project's merge-train card (PAN-4753 WI-10, FR-19).
  *
- * Header: project name, mode chip (Auto-merge / Holds for UAT), `repo · forge`
- * and the project's Train switch. Then, in order: the intro line and any
+ * Header: project name (a button opening the project when `onOpenProject` is
+ * given, else plain text), mode chip (Auto-merge / Holds for UAT),
+ * `repo · forge` and the project's Train switch. Then, in order: the intro line and any
  * train-off banner, the hero batch and older batch rows, the strike lane, the
  * queue, and the recent merges strip.
  *
@@ -17,6 +18,7 @@
 import { useState } from 'react';
 import { useMutation } from '@tanstack/react-query';
 import { toast } from 'sonner';
+import { projectDeckKey } from '@overdeck/contracts';
 import { useConfirm } from '../../DialogProvider';
 import { canRetryAssembly, retryAssemblyConfirmCopy } from '../mergeTrainCopy';
 import { ToggleSwitch } from '../../flywheel/primitives';
@@ -65,9 +67,11 @@ export interface ProjectTrainCardProps {
   masterEnabled: boolean;
   runs?: ReadonlyMap<string, LiveMergeRun>;
   onNavigateIssue?: (issueId: string) => void;
+  /** Opens the card's project when the project name is clicked. */
+  onOpenProject?: (deckKey: string) => void;
 }
 
-export function ProjectTrainCard({ project, masterEnabled, runs, onNavigateIssue }: ProjectTrainCardProps) {
+export function ProjectTrainCard({ project, masterEnabled, runs, onNavigateIssue, onOpenProject }: ProjectTrainCardProps) {
   const invalidate = useInvalidateBoard();
   const applyTrainWrite = useApplyProjectTrainWrite();
   const waiting = project.window?.waiting ?? 0;
@@ -148,7 +152,19 @@ export function ProjectTrainCard({ project, masterEnabled, runs, onNavigateIssue
     >
       <header className="space-y-1 border-b border-border pb-3">
         <div className="flex flex-wrap items-center gap-2">
-          <h3 className="text-[16px] font-medium text-foreground">{project.projectName}</h3>
+          <h3 className="text-[16px] font-medium text-foreground">
+            {onOpenProject ? (
+              <button
+                type="button"
+                onClick={() => onOpenProject(projectDeckKey({ key: project.projectKey, name: project.projectName }))}
+                title={`Open ${project.projectName}`}
+                data-testid={`merge-train-project-name-${project.projectKey}`}
+                className="cursor-pointer text-left underline-offset-2 hover:underline"
+              >
+                {project.projectName}
+              </button>
+            ) : project.projectName}
+          </h3>
           <Pill tone={project.mode === 'hold' ? 'warning' : 'muted'} testId={`mode-chip-${project.projectKey}`}>{MODE_CHIP[project.mode]}</Pill>
           <span className="ml-auto">
             <ToggleSwitch
