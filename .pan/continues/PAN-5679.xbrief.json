@@ -1,0 +1,18 @@
+{
+  "version": "1",
+  "issueId": "PAN-5679",
+  "created": "2026-11-29T23:23:20.034Z",
+  "updated": "2026-11-29T23:23:20.034Z",
+  "gitState": {},
+  "decisions": [],
+  "hazards": [],
+  "resumePoint": null,
+  "sessionHistory": [],
+  "items": {
+    "card-project-link": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-5679",
+      "claimedAt": "2026-11-29T23:23:20.034Z"
+    }
+  }
+}
