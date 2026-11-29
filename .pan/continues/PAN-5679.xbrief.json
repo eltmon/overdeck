@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-5679",
   "created": "2026-11-29T23:23:20.034Z",
-  "updated": "2026-11-29T23:31:23.200Z",
+  "updated": "2026-11-29T23:31:51.725Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -30,6 +30,11 @@
     "card-project-link.ac4": {
       "status": "completed",
       "doneAt": "2026-11-29T23:31:23.200Z"
+    },
+    "host-wiring": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-5679",
+      "claimedAt": "2026-11-29T23:31:51.725Z"
     }
   }
 }
