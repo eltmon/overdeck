@@ -39,6 +39,9 @@ export function shellQuote(value: string): string {
 
 const isSecret = (setting: ResolvedSetting | null): setting is { secret: true; set: boolean } => !!setting && 'secret' in setting;
 
+/** YAML flow values that mean "no value": empty, null in either spelling, an empty string (PAN-5739). */
+const UNSET_FLOW_VALUES = new Set(['', 'null', 'Null', 'NULL', '~', '""', "''"]);
+
 /**
  * PAN-5695: a key this machine treats as secret never carries a value, whatever the peer sent:
  * an older peer may still report a tracker token or a read key as a plain value.
@@ -46,7 +49,7 @@ const isSecret = (setting: ResolvedSetting | null): setting is { secret: true; s
 function asSecretIfNamed(key: string, setting: ResolvedSetting | undefined): ResolvedSetting | null {
   if (!setting) return null;
   if ('secret' in setting || !isSecretSettingKey(key)) return setting;
-  return { secret: true, set: setting.value !== '' && setting.value !== 'null' && setting.value !== '""' };
+  return { secret: true, set: !UNSET_FLOW_VALUES.has(setting.value.trim()) };
 }
 
 export function compareSettings(here: Record<string, ResolvedSetting>, there: Record<string, ResolvedSetting>): SettingsDifference[] {

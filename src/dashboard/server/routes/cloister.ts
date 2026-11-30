@@ -9,7 +9,7 @@ import { jsonResponse } from "../http-helpers.js";
  *   POST /api/cloister/emergency-stop
  *   POST /api/cloister/resume-spawns
  *   GET  /api/cloister/spawn-status
- *   GET  /api/cloister/config
+ *   GET  /api/cloister/config   (the Slack webhook only as notifications.slack_webhook_set, PAN-5739)
  *   PUT  /api/cloister/config
  *   GET  /api/cloister/close-out
  *   PUT  /api/cloister/close-out
@@ -22,7 +22,7 @@ import { Data, Effect, Layer } from 'effect';
 import { HttpRouter, HttpServerRequest } from 'effect/unstable/http';
 
 import { getCloisterService } from '../../../lib/cloister/service.js';
-import { loadCloisterConfigSync, saveCloisterConfigSync } from '../../../lib/cloister/config.js';
+import { loadCloisterConfigSync, saveCloisterConfigSync, type CloisterConfig } from '../../../lib/cloister/config.js';
 import {
   CloseOutSettingsError,
   readCloseOutSettings,
@@ -193,13 +193,36 @@ const getCloisterSpawnStatusRoute = HttpRouter.add(
   })),
 );
 
+// ─── Cloister config secrets (PAN-5739) ──────────────────────────────────────
+
+/** The config as the routes answer it: the Slack webhook only as set or not set. */
+function publicCloisterConfig(config: CloisterConfig): Record<string, unknown> {
+  const { slack_webhook: webhook, ...notifications } = config.notifications ?? {};
+  return { ...config, notifications: { ...notifications, slack_webhook_set: typeof webhook === 'string' && webhook !== '' } };
+}
+
+/**
+ * A PUT body made safe to save. The Settings page writes back the whole config it read, which
+ * never carries the webhook, so an absent `slack_webhook` keeps the stored one; a string
+ * replaces it and `null` or `''` clears it. The `slack_webhook_set` flag is never stored.
+ */
+function cloisterConfigToSave(updates: unknown, stored: CloisterConfig): CloisterConfig {
+  const body = (updates ?? {}) as CloisterConfig & { notifications?: Record<string, unknown> };
+  const { slack_webhook_set: _flag, ...notifications } = (body.notifications ?? {}) as Record<string, unknown>;
+  const incoming = notifications['slack_webhook'];
+  delete notifications['slack_webhook'];
+  const webhook = incoming === undefined ? stored.notifications?.slack_webhook : incoming;
+  if (typeof webhook === 'string' && webhook !== '') notifications['slack_webhook'] = webhook;
+  return { ...body, notifications } as CloisterConfig;
+}
+
 // ─── Route: GET /api/cloister/config ─────────────────────────────────────────
 
 const getCloisterConfigRoute = HttpRouter.add(
   'GET',
   '/api/cloister/config',
   httpHandler(Effect.try({
-    try: () => jsonResponse(loadCloisterConfigSync()),
+    try: () => jsonResponse(publicCloisterConfig(loadCloisterConfigSync())),
     catch: (err) => new Error(err instanceof Error ? err.message : String(err)),
   })),
 );
@@ -211,9 +234,11 @@ const putCloisterConfigRoute = HttpRouter.add(
   '/api/cloister/config',
   httpHandler(Effect.gen(function* () {
     const updates = yield* readJsonBody;
-    yield* Effect.try({
+    const saved = yield* Effect.try({
       try: () => {
-        saveCloisterConfigSync(updates);
+        const config = cloisterConfigToSave(updates, loadCloisterConfigSync());
+        saveCloisterConfigSync(config);
+        return config;
       },
       catch: (err) => new Error(err instanceof Error ? err.message : String(err)),
     });
@@ -221,7 +246,7 @@ const putCloisterConfigRoute = HttpRouter.add(
       try: () => reloadDurableCloisterConfig(),
       catch: (err) => new Error(err instanceof Error ? err.message : String(err)),
     });
-    return jsonResponse({ success: true, config: updates, reloaded: reload.accepted });
+    return jsonResponse({ success: true, config: publicCloisterConfig(saved), reloaded: reload.accepted });
   })),
 );
 
