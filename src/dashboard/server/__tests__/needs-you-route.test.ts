@@ -50,6 +50,25 @@ describe('localNeedsYou (PAN-4944)', () => {
     ]);
   });
 
+  it('leaves out an issue whose agent already has something to answer, so no item appears twice (PAN-5762)', async () => {
+    const result = await localNeedsYou(deps({
+      build: async () => feed({ agents: [{ id: 'agent-pan-1', issueId: 'pan-1', pendingInputKinds: ['askUserQuestion'] }] }),
+      snapshot: async () => ({
+        agents: [],
+        channelPermissionRequests: [
+          { requestId: 'req-1', agentId: 'agent-pan-4', issueId: 'PAN-4', toolName: 'Bash', description: 'run', inputPreview: 'ls', createdAt: '2026-11-03T00:00:00.000Z' },
+        ],
+        derivedIssueStates: [
+          { issueId: 'PAN-1', state: 'working', attention: 'needs-you' },
+          { issueId: 'PAN-4', state: 'working', attention: 'needs-you' },
+          { issueId: 'MIN-1163', state: 'in-review', attention: 'needs-you' },
+        ],
+      }),
+    }));
+    expect(result.issues).toEqual([{ issueId: 'MIN-1163', state: 'in-review' }]);
+    expect(result.agents.map((agent) => agent.id)).toEqual(['agent-pan-1', 'agent-pan-4']);
+  });
+
   it('copies a snapshot agent\'s pendingAskUserQuestion onto its row', async () => {
     const result = await localNeedsYou(deps({
       snapshot: async () => ({

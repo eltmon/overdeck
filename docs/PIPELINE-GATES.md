@@ -82,10 +82,17 @@ runs these steps in order. Each step that fails returns early with the named
    `verification.deferral-escalated` entry plus one needs-you activity entry.
    From that entry the issue's derived attention is `needs-you` (Command
    Deck, God View, the dashboard's Needs you list) until a new verification
-   run, an abort, a merge or a close; the Flywheel board shows "the stack
-   will not start", and a phone push goes out. `GET /api/needs-you` lists the
-   issue in its `issues` array (every issue whose derived attention is
-   `needs-you`), and the `list_pending_input` MCP tool passes it on.
+   run, an abort, a merge or a close. The dashboard's pipeline handler
+   schedules a derived-state refresh for every `verification.*` entry and
+   `review.aborted` (`refreshDerivedStateOnJournalEntry`), so the needs-you
+   opens and clears at once rather than on the next tracker or PR event. The
+   Flywheel board shows "the stack will not start" (unless an agent question
+   or an open `pan ask` is also waiting: that keeps its answer action), and a
+   phone push goes out. `GET /api/needs-you` lists the issue in its `issues`
+   array: every issue whose derived attention is `needs-you` and whose agent
+   has no row in `agents` (a question, a permission prompt or an open
+   `pan ask` is answered there). The `list_pending_input` MCP tool passes it
+   on.
 10. Write the per-run verification artifact and `verification-latest.json`
     (see [Verification artifacts](#verification-artifacts-fr-8)); on a gate
     failure, post a failed check run and send feedback to the work agent.
@@ -2255,7 +2262,8 @@ One piece of stored pipeline state came back, and it is not a status.
 | --- | --- |
 | `verification.started` / `.passed` / `.failed` | `cloister/verification-runner.ts`, at the start and at every outcome return |
 | `verification.deferred` (`failedCheck`, `reason`, `head`) | `cloister/deferred-verification.ts` `recordVerificationDeferral`, called by the runner when a required gate could not run because its container was down (`infraUnavailable`, PAN-5760); not a failure and not an attempt. `head` is the PR head identity, not the workspace head. The third review-door deferral in a row at one PR head stops the retries, and deacon-lite escalates it |
-| `verification.deferral-escalated` (`cause`, `deferrals`, `deferredAt`, `failedCheck`, `reason`, `head`, `refusal`) | deacon-lite (PAN-5762): `surfaceVerificationDeferrals` at the cap (`cause: 'cap'`), and `recoverStalledReviews` when the review route refused the retry `DEFERRAL_RETRY_REFUSAL_CAP` times (`cause: 'retry-refused'`, with the route's `refusal`). While no newer verification run or abort follows it, the issue's derived attention is `needs-you`; it is a phone-push edge |
+| `verification.deferral-escalated` (`cause`, `deferrals`, `deferredAt`, `failedCheck`, `reason`, `head`, `refusal`); counts only for the deferral its `deferredAt` names | deacon-lite (PAN-5762): `surfaceVerificationDeferrals` at the cap (`cause: 'cap'`), and `recoverStalledReviews` when the review route refused the retry `DEFERRAL_RETRY_REFUSAL_CAP` times (`cause: 'retry-refused'`, with the route's `refusal`). While no newer verification run or abort follows it, the issue's derived attention is `needs-you`; it is a phone-push edge |
+| `verification.retry-refused` (`deferredAt`, `refusals` or `settled`, `refusal`) | deacon-lite's `recoverStalledReviews` (PAN-5762), when the review route refused its retry of the open deferral, or answered "already running" for a run that never started; `settled: true` when the route said no review is needed. Counts refusals across deacon restarts and is the durable retry cooldown |
 | `verification.failed` (`failedCheck: 'test'`, `cycleCount`, `via: 'ci'`) | `cloister/ci-failure-feedback.ts`, when a `verification.tests: ci` project's CI test job is red on the PR head (once per head) |
 | `review.requested` | `startRequestReviewPipeline` — the one door the HTTP route, `pan review request`, `pan done` and the PR webhook all pass through; also reached over that same door by deacon-lite's `recoverUndispatchedReviews` (source `deacon-lite`), re-requesting a review a dashboard restart left undispatched, and by the conflict-repair review backstop (source `conflict-repair`) |
 | `review.dispatched` | `cloister/review-convoy.ts` `launchConvoyReviewers`, once reviewers exist |
@@ -2556,14 +2564,17 @@ leaves a trace:
    them, and skipping `merge-verify` deferrals. At
    `VERIFICATION_DEFERRAL_CAP` (3) it stops, and routine 11 escalates it.
    When the route refuses the retry (circuit breaker, dirty workspace, no
-   project), the refusal is counted per deferral; the
-   `DEFERRAL_RETRY_REFUSAL_CAP`th (2) refusal journals
+   project), or answers "already running" while the deferral is still the
+   open entry (so that run never started), the refusal is journaled as
+   `verification.retry-refused` (`deferredAt`, `refusals`, `refusal`)
+   (PAN-5762). That entry is the durable cooldown: a `retry-refused` tail is
+   retried only an hour after it, even across a deacon restart. The
+   `DEFERRAL_RETRY_REFUSAL_CAP`th (2) refusal of one deferral journals
    `verification.deferral-escalated` with `cause: 'retry-refused'` and the
-   route's reason, and that tail ends the hourly re-asks (PAN-5762). An
-   unreachable dashboard is not a refusal. A route answer that no review is
-   needed (merged, already passed) stops the re-asks for that deferral
-   without escalating. The counts are in memory, so a deacon restart starts
-   them over; the escalation entry is what lasts.
+   route's reason instead, and that tail ends the re-asks. An unreachable
+   dashboard is not a refusal. A route answer that no review is needed
+   (merged, already passed) is journaled as `retry-refused` with
+   `settled: true`, and that deferral is never asked again.
    A `merge-verify` deferral is never re-requested. A `verification.failed` tail is still never re-requested:
    the work agent owes rework. The retries do not use the review
    auto-requeue budget, which counts only reviewers that spawned.

@@ -195,3 +195,27 @@ export function verificationDeferralNeedsYouReason(issueId: string, escalation: 
   return `the stack for ${issueId} will not start: ${check} could not run ${count} times${head} (${reason}). `
     + 'Verification is not retried until the stack is fixed and review is requested again.';
 }
+
+/** PAN-5762: deacon-lite's refused retries of one deferral, read from the journal. */
+export interface DeferralRetryRefusals {
+  /** `verification.retry-refused` entries naming the deferral. */
+  readonly count: number;
+  /** The route said no review is needed: never ask again for this deferral. */
+  readonly settled: boolean;
+}
+
+/**
+ * The refused retries journaled for the deferral stamped `deferredAt`. Pure.
+ * Kept in the journal, not in memory, so a deacon restart (every reload)
+ * neither forgets the count nor re-opens a settled deferral.
+ */
+export function deferralRetryRefusals(entries: readonly PipelineJournalEntry[], deferredAt: string): DeferralRetryRefusals {
+  let count = 0;
+  let settled = false;
+  for (const entry of entries) {
+    if (entry.type !== 'verification.retry-refused' || entry.data?.['deferredAt'] !== deferredAt) continue;
+    if (entry.data?.['settled'] === true) settled = true;
+    else count += 1;
+  }
+  return { count, settled };
+}

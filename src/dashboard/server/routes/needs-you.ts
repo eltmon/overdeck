@@ -9,11 +9,13 @@
  * enrichment happens only here.
  *
  * PAN-5762: `issues` lists the issues whose derived state says
- * `attention: 'needs-you'` with no agent or conversation question to answer,
- * such as a stack that would not start (a deferred verification at its cap,
- * `verificationDeferralNeedsYou`) or an open `pan ask` decision. It comes from
- * the read model's derived issue states, the source the dashboard's own Needs
- * you list reads.
+ * `attention: 'needs-you'` and that have nothing to answer here, such as a
+ * stack that would not start (a deferred verification at its cap,
+ * `verificationDeferralNeedsYou`). It comes from the read model's derived
+ * issue states, the source the dashboard's own Needs you list reads. An issue
+ * whose agent already has a row in `agents` is left out: a blocked question or
+ * permission prompt, or an open `pan ask` (enriched as the agent's
+ * askUserQuestion), is answered there.
  */
 import { Effect, Layer } from 'effect';
 import { HttpRouter } from 'effect/unstable/http';
@@ -107,8 +109,9 @@ export async function localNeedsYou(
 
   agents.sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
 
+  const answerableIssueIds = new Set(agents.flatMap((agent) => (agent.issueId ? [agent.issueId.toUpperCase()] : [])));
   const issues: LocalNeedsYouIssue[] = (snapshot.derivedIssueStates ?? [])
-    .filter((derived) => derived.attention === 'needs-you')
+    .filter((derived) => derived.attention === 'needs-you' && !answerableIssueIds.has(derived.issueId.toUpperCase()))
     .map((derived) => ({ issueId: derived.issueId, state: derived.state ?? null }))
     .sort((a, b) => (a.issueId < b.issueId ? -1 : a.issueId > b.issueId ? 1 : 0));
 

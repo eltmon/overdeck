@@ -38,6 +38,7 @@ export const JOURNAL_ACTIVITY_LABELS: Record<PipelineJournalEntryType, string> =
   'verification.failed': 'checks failed',
   'verification.deferred': 'checks could not run',
   'verification.deferral-escalated': 'checks could not run: needs you',
+  'verification.retry-refused': 'checks retry refused',
   'review.requested': 'review requested',
   'review.dispatched': 'review started',
   'review.redispatched': 'review restarted',

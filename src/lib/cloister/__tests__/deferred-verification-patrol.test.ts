@@ -7,7 +7,7 @@
  * per deferral, one escalation and one needs-you at the cap, a new one for a
  * 4th deferral at the same head, and nothing twice across ticks or restarts.
  */
-import { mkdtempSync, rmSync } from 'node:fs';
+import { chmodSync, mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
@@ -22,7 +22,7 @@ vi.mock('../../pipeline-notifier.js', () => ({ notifyPipeline: mocks.notifyPipel
 vi.mock('../../workspaces/resolver.js', () => ({ listWorkspaces: mocks.listWorkspaces }));
 
 const { setActivityEventStoreProvider } = await import('../../activity-logger.js');
-const { appendPipelineEntry, readPipelineJournal } = await import('../pipeline-journal.js');
+const { appendPipelineEntry, pipelineJournalPath, readPipelineJournal } = await import('../pipeline-journal.js');
 const { verificationDeferralNeedsYou } = await import('../deferred-verification.js');
 const {
   __resetDeferralPatrolForTests,
@@ -178,6 +178,27 @@ describe('surfaceVerificationDeferrals', () => {
     await surfaceVerificationDeferrals(NOW + MINUTE);
 
     expect(escalations()).toHaveLength(1);
+    expect(messages().filter((message) => message.startsWith('MIN-1163 needs you:'))).toHaveLength(1);
+  });
+
+  it('posts one needs-you even when the escalation cannot be journaled and is re-attempted every tick', async () => {
+    deferredRound(200);
+    deferredRound(100);
+    deferredRound(2);
+    vi.spyOn(console, 'warn').mockImplementation(() => {});
+    chmodSync(pipelineJournalPath(workspace), 0o444);
+    try {
+      await surfaceVerificationDeferrals(NOW);
+      // Each tick stamps a new escalation entry that never lands.
+      vi.setSystemTime(NOW + MINUTE);
+      await surfaceVerificationDeferrals(NOW + MINUTE);
+      vi.setSystemTime(NOW + 2 * MINUTE);
+      await surfaceVerificationDeferrals(NOW + 2 * MINUTE);
+    } finally {
+      chmodSync(pipelineJournalPath(workspace), 0o644);
+    }
+
+    expect(escalations()).toHaveLength(0);
     expect(messages().filter((message) => message.startsWith('MIN-1163 needs you:'))).toHaveLength(1);
   });
 

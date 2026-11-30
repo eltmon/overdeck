@@ -37,7 +37,7 @@ import { startRestartAnnouncer, stopRestartAnnouncer } from './services/restart-
 import { startUatTrainReconciler, stopUatTrainReconciler } from './services/uat-train.js';
 import { runAutoMergeSchedulerTick } from './services/auto-merge-scheduler.js';
 import { runBatchAutoPromoteTick } from './services/batch-auto-promote.js';
-import { invalidatePullRequestListingOnApproval } from './services/issue-pr-refresh.js';
+import { invalidatePullRequestListingOnApproval, refreshDerivedStateOnJournalEntry } from './services/issue-pr-refresh.js';
 import { runApprovalAtHeadRefreshTick } from './services/approval-at-head-refresh.js';
 import { startTtsSummarizer, stopTtsSummarizer } from './services/tts-summarizer.js';
 import { startTtsPlayback, stopTtsPlayback } from './services/tts-playback.js';
@@ -341,6 +341,7 @@ setPipelineHandler((event) => {
         console.error('[pipeline] Failed to append pipeline.journal event:', err);
       }
       invalidatePullRequestListingOnApproval(event.entry);
+      refreshDerivedStateOnJournalEntry(event.entry);
       return;
     }
 

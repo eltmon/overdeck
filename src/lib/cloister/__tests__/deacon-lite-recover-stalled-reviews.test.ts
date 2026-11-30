@@ -349,8 +349,11 @@ describe('recoverStalledReviews', () => {
         mocks.requestReviewThroughRoute.mockResolvedValue({ requested: false, reason: 'Circuit breaker triggered' });
         deferredRound(40);
 
-        expect(await tick(0)).toEqual([]);
+        expect(await tick(0)).toEqual([expect.stringContaining('retry was refused (Circuit breaker triggered); 1/2')]);
         expect(escalations()).toHaveLength(0);
+        expect(readPipelineJournal(workspace).at(-1)).toMatchObject({
+          type: 'verification.retry-refused', source: 'deacon-lite', data: { refusals: 1, refusal: 'Circuit breaker triggered' },
+        });
         const actions = await tick(1);
         expect(actions).toEqual([expect.stringContaining("retry was refused 2 times (Circuit breaker triggered) — escalated")]);
         expect(escalations()).toEqual([expect.objectContaining({
@@ -363,6 +366,38 @@ describe('recoverStalledReviews', () => {
         await tick(3);
         expect(mocks.requestReviewThroughRoute).toHaveBeenCalledTimes(DEFERRAL_RETRY_REFUSAL_CAP);
         expect(escalations()).toHaveLength(1);
+      });
+
+      it('keeps the count and the cooldown across a deacon restart: both are in the journal', async () => {
+        mocks.requestReviewThroughRoute.mockResolvedValue({ requested: false, reason: 'workspace has uncommitted changes' });
+        deferredRound(40);
+        await tick(0);
+
+        // The deacon child restarts (a reload): every in-memory map is gone.
+        __resetStalledReviewCooldownForTests();
+        const soon = NOW + 30 * MINUTE;
+        vi.setSystemTime(soon);
+        expect(await recoverStalledReviews(soon)).toEqual([]);
+        expect(mocks.requestReviewThroughRoute).toHaveBeenCalledTimes(1);
+
+        __resetStalledReviewCooldownForTests();
+        await tick(1);
+        expect(mocks.requestReviewThroughRoute).toHaveBeenCalledTimes(2);
+        expect(escalations()).toHaveLength(1);
+      });
+
+      it('counts "already running" when the deferral is still the open entry: that run never started', async () => {
+        mocks.requestReviewThroughRoute.mockResolvedValue({ requested: true, alreadyRunning: true, message: 'Verification already running for PAN-3705' });
+        deferredRound(40);
+
+        expect(await tick(0)).toEqual([expect.stringContaining('never started); 1/2')]);
+        await tick(1);
+
+        expect(escalations()).toEqual([expect.objectContaining({
+          data: expect.objectContaining({ cause: 'retry-refused', refusal: 'verification is already running but never started' }),
+        })]);
+        await tick(2);
+        expect(mocks.requestReviewThroughRoute).toHaveBeenCalledTimes(2);
       });
 
       it('does not count an unreachable dashboard as a refusal', async () => {
@@ -380,11 +415,14 @@ describe('recoverStalledReviews', () => {
         deferredRound(40);
 
         await tick(0);
+        // Settled in the journal, so a deacon restart does not ask again either.
+        __resetStalledReviewCooldownForTests();
         await tick(1);
         await tick(2);
 
         expect(mocks.requestReviewThroughRoute).toHaveBeenCalledTimes(1);
         expect(escalations()).toHaveLength(0);
+        expect(readPipelineJournal(workspace).at(-1)).toMatchObject({ type: 'verification.retry-refused', data: { settled: true } });
       });
 
       it('counts refusals per deferral: a new deferral starts over', async () => {

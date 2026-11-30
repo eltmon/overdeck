@@ -25,6 +25,7 @@ const mocks = vi.hoisted(() => ({
   readRecordedAgentStopAt: vi.fn((): number | null => null),
   resumeCrashedWorkAgents: vi.fn(async () => [] as string[]),
   watchFlywheelLoop: vi.fn(async () => [] as string[]),
+  surfaceVerificationDeferrals: vi.fn(async () => [] as string[]),
   logDeaconEvent: vi.fn(),
 }));
 
@@ -110,6 +111,10 @@ vi.mock('../../../../src/lib/cloister/advisory-followup-patrol.js', () => ({
 
 vi.mock('../../../../src/lib/cloister/crashed-work-resume.js', () => ({
   resumeCrashedWorkAgents: mocks.resumeCrashedWorkAgents,
+}));
+vi.mock('../../../../src/lib/cloister/deferred-verification-patrol.js', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../../../../src/lib/cloister/deferred-verification-patrol.js')>()),
+  surfaceVerificationDeferrals: mocks.surfaceVerificationDeferrals,
 }));
 vi.mock('../../../../src/lib/cloister/flywheel-watchdog.js', () => ({
   watchFlywheelLoop: mocks.watchFlywheelLoop,
@@ -660,6 +665,7 @@ describe('deacon-lite', () => {
       expect(mocks.recoverAdvisoryFollowups).not.toHaveBeenCalled();
       expect(mocks.resumeCrashedWorkAgents).not.toHaveBeenCalled();
       expect(mocks.watchFlywheelLoop).not.toHaveBeenCalled();
+      expect(mocks.surfaceVerificationDeferrals).not.toHaveBeenCalled();
     });
 
     it('runs the Flywheel watchdog first and logs its lines (PAN-5667)', async () => {
@@ -716,6 +722,20 @@ describe('deacon-lite', () => {
         '[deacon-lite] Reaped agent-pan-9 — parent issue PAN-9 is closed',
         '[deacon-lite] PAN-7: 1 follow-up outcome(s)',
       ]);
+    });
+
+    it('surfaces deferred verifications once per tick, after the review retries, and logs its lines (PAN-5762)', async () => {
+      mocks.listAgentStates.mockReturnValue([]);
+      mocks.liveAgentInventory.mockResolvedValue(inventory([]));
+      mocks.surfaceVerificationDeferrals.mockResolvedValueOnce(['surfaceVerificationDeferrals: told the operator that MIN-1163 needs them (cap)']);
+
+      await runDeaconLite();
+
+      expect(mocks.surfaceVerificationDeferrals).toHaveBeenCalledTimes(1);
+      // recoverStalledReviews (real here) runs before it, recoverUndispatchedReviews after it.
+      expect(mocks.surfaceVerificationDeferrals.mock.invocationCallOrder[0])
+        .toBeLessThan(mocks.recoverUndispatchedReviews.mock.invocationCallOrder[0]!);
+      expect(mocks.logDeaconEvent).toHaveBeenCalledWith('[deacon-lite] surfaceVerificationDeferrals: told the operator that MIN-1163 needs them (cap)');
     });
 
     it('runs the advisory follow-up patrol once, after the remote reap (PAN-5218)', async () => {
