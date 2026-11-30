@@ -1,0 +1,55 @@
+/**
+ * Socket generations for WsTransport (PAN-5767).
+ *
+ * Effect's socket protocol reconnects silently after a ping timeout or a failed
+ * open (`retryTransientErrors`), so a stream request sent on the closed socket
+ * never gets an Exit. This tracker decides which in-flight attempts were sent on
+ * a socket that has since closed. A write while the socket is down waits for the
+ * next open (Socket.js `latch.whenOpen`), so such an attempt belongs to the next
+ * generation and is never restarted.
+ */
+export interface TrackedAttempt {
+  /** Called at most once, synchronously, from `onConnect`. Must not throw. */
+  readonly orphan: () => void
+}
+
+export class SocketGenerationTracker {
+  private openGeneration = 0
+  private connected = false
+  private readonly attempts = new Map<TrackedAttempt, number>()
+
+  /** The attempt is about to send its request. */
+  begin(attempt: TrackedAttempt): void {
+    this.attempts.set(attempt, this.connected ? this.openGeneration : this.openGeneration + 1)
+  }
+
+  /** The attempt ended (data stream finished, failed, interrupted, or orphaned). Idempotent. */
+  end(attempt: TrackedAttempt): void {
+    this.attempts.delete(attempt)
+  }
+
+  /** RpcClient.ConnectionHooks.onDisconnect — every socket cycle end, including failed opens. */
+  onDisconnect(): void {
+    this.connected = false
+  }
+
+  /** RpcClient.ConnectionHooks.onConnect — every successful open. */
+  onConnect(): void {
+    this.openGeneration += 1
+    this.connected = true
+    for (const [attempt, generation] of [...this.attempts]) {
+      if (generation >= this.openGeneration) continue
+      this.attempts.delete(attempt)
+      try {
+        attempt.orphan()
+      } catch {
+        /* non-fatal: one bad callback must not stop the other restarts */
+      }
+    }
+  }
+
+  /** Live attempt count — for tests. */
+  get size(): number {
+    return this.attempts.size
+  }
+}
