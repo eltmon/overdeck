@@ -1,6 +1,7 @@
 /**
  * PAN-5662 WI-3: the shared composer trigger menu and its key handler.
  */
+import { useLayoutEffect } from 'react';
 import { describe, expect, it, vi } from 'vitest';
 import { fireEvent, render, renderHook, screen } from '@testing-library/react';
 
@@ -111,5 +112,34 @@ describe('useTriggerMenuKeys', () => {
     expect(setSelectedIndex).toHaveBeenCalledTimes(2);
     fireEvent.keyDown(document, { key: 'Escape' });
     expect(onClose).toHaveBeenCalledTimes(1);
+  });
+
+  it('captures an Enter dispatched in the commit that opens the menu', () => {
+    const onSelectIndex = vi.fn();
+    const onClose = vi.fn();
+    const setSelectedIndex = vi.fn();
+
+    function OpenThenEnter({ open }: { open: boolean }) {
+      useTriggerMenuKeys({
+        open,
+        rowCount: 1,
+        selectedIndex: 0,
+        setSelectedIndex,
+        onSelectIndex,
+        onClose,
+        tabSelects: true,
+      });
+      useLayoutEffect(() => {
+        if (open) {
+          document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
+        }
+      }, [open]);
+      return null;
+    }
+
+    const { rerender } = render(<OpenThenEnter open={false} />);
+    rerender(<OpenThenEnter open={true} />);
+
+    expect(onSelectIndex).toHaveBeenCalledWith(0);
   });
 });
