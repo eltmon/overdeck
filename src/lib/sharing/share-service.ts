@@ -19,6 +19,7 @@ import type { CreateRoomResponse, ShareScope } from '@overdeck/contracts';
 
 import { getOverdeckHome } from '../paths.js';
 import { isLoopbackOrigin } from '../remote-access/loopback.js';
+import { configLoadErrorSummary } from '../config-yaml/load-error-summary.js';
 
 export const DEFAULT_SHARE_URL = 'https://share.overdeck.ai';
 export const SHARE_HTTP_TIMEOUT_MS = 10_000;
@@ -61,7 +62,8 @@ export async function readShareUrl(): Promise<ShareUrlResult> {
   try {
     doc = yaml.load(text);
   } catch (error) {
-    return { error: `Cannot parse config.yaml: ${(error as Error).message}` };
+    // PAN-5720: a js-yaml message quotes the source around the fault, API keys included.
+    return { error: `Cannot parse config.yaml: ${configLoadErrorSummary(error)}` };
   }
   const anywhere = typeof doc === 'object' && doc !== null ? (doc as { anywhere?: unknown }).anywhere : undefined;
   const raw = typeof anywhere === 'object' && anywhere !== null ? (anywhere as { share_url?: unknown }).share_url : undefined;

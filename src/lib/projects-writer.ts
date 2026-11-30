@@ -6,6 +6,7 @@ import {
   type VersionSyncConfig,
 } from './projects.js';
 import { updateProjectsConfigText } from './projects-config-write.js';
+import { configLoadErrorSummary } from './config-yaml/load-error-summary.js';
 
 function keyValue(pair: Pair): string | undefined {
   const value = pair.key && typeof pair.key === 'object' && 'value' in pair.key
@@ -74,7 +75,7 @@ function updateProjectVersionSyncContent(
 ): string {
   const doc = parseDocument(content, { keepSourceTokens: true });
   if (doc.errors.length > 0) {
-    throw new Error(`Could not parse projects.yaml: ${doc.errors.map(error => error.message).join('; ')}`);
+    throw new Error(`Could not parse projects.yaml: ${configLoadErrorSummary(doc.errors[0])}`); // PAN-5720: no source excerpt
   }
 
   const projectsNode = doc.getIn(['projects'], true);

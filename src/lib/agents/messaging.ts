@@ -63,6 +63,7 @@ import {
   getProviderEnvForModel,
   getProviderExportsForModel,
 } from './provider-env.js';
+import { writeLauncherScriptAtomic } from './launcher-write.js';
 
 export interface MessageDeliveryOutcome {
   delivered: boolean;
@@ -511,7 +512,7 @@ export async function messageAgent(
       ...fallbackCodexFields,
       ...(await prepareClaudeOverdeckMcp({ agentId: normalizedId, agentKind: 'agent', role: resumeRole, harness: fallbackHarness, cwd: agentState.workspace, issueId: agentState.issueId })),
     });
-    writeFileSync(fallbackLauncher, fallbackContent, { mode: 0o755 });
+    await writeLauncherScriptAtomic(fallbackLauncher, fallbackContent); // PAN-5720: a fresh 0700 temp file renamed into place; never new content under an old mode.
     // PAN-3960: relaunch on the backend the host selects now, stamped like a spawn.
     const fallbackIssueId = agentState.issueId || normalizedId.replace(/^(agent|planning)-/, '').toUpperCase();
     const fallbackPane = await launchAgentPane({

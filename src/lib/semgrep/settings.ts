@@ -16,6 +16,7 @@ import {
 import { writeFileAtomic } from '../model-presets/state.js';
 import { runSettingsWriteSerialized } from '../settings-api.js';
 import { SEMGREP_VERSION } from './install.js';
+import { configLoadErrorSummary } from '../config-yaml/load-error-summary.js';
 
 export const SEMGREP_SETTINGS_KEYS = ['enabled', 'mcp', 'edit_hook', 'gate', 'severity', 'configs', 'timeout_seconds'] as const;
 export type SemgrepSettingsKey = (typeof SEMGREP_SETTINGS_KEYS)[number];
@@ -53,7 +54,7 @@ async function readConfigDocument(path: string): Promise<Document> {
 /** Reads the `security.semgrep:` block out of a parsed config.yaml document. */
 function viewFromDocument(doc: Document): SemgrepSettingsView {
   if (doc.errors.length > 0) {
-    throw new SemgrepSettingsValidationError(`~/.overdeck/config.yaml has a YAML syntax error: ${doc.errors[0]!.message}`);
+    throw new SemgrepSettingsValidationError(`~/.overdeck/config.yaml has a YAML syntax error: ${configLoadErrorSummary(doc.errors[0])}`); // PAN-5720
   }
   const raw = (doc.toJS() as { security?: unknown } | null)?.security;
   let semgrep: NormalizedSemgrepConfig;
@@ -101,7 +102,7 @@ export function saveSemgrepSettings(input: unknown, deps?: SemgrepSettingsDeps):
     const doc = await readConfigDocument(path);
     if (doc.errors.length > 0) {
       throw new SemgrepSettingsValidationError(
-        `~/.overdeck/config.yaml has a YAML syntax error: ${doc.errors[0]!.message}`,
+        `~/.overdeck/config.yaml has a YAML syntax error: ${configLoadErrorSummary(doc.errors[0])}`, // PAN-5720
       );
     }
 

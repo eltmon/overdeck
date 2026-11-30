@@ -229,7 +229,7 @@ export interface LauncherConfig extends CodexNativeEndpointOption {
   setRemotePath?: boolean;
   escapeForBase64?: boolean;
 
-  // File permissions for the generated script (default: 0o755)
+  // File permissions for the generated script; writers use 0o700, since it can hold provider keys (PAN-5720)
   fileMode?: number;
 
   /**

@@ -42,6 +42,7 @@ import { writePtyToken } from '../pty-token.js';
 import { generateLauncherScript } from '../launcher-generator.js';
 import { prepareHarnessLaunch } from '../harness-binary.js';
 import { claudeSystemPromptFiles } from '../agents/runtime-command.js';
+import { writeLauncherScriptAtomic } from '../agents/launcher-write.js';
 import { markKimiContextDelivered, prepareKimiMessage } from './kimi-context-envelope.js';
 import { findKimiWirePath, kimiHomeDefault, kimiSessionsRoot, kimiWirePath } from './storage/kimi-code.js';
 import { parseKimiSession } from '../cost-parsers/kimi-parser.js';
@@ -587,7 +588,7 @@ export class KimiCodeRuntimeSync implements AgentRuntimeSync {
       appendSystemPromptFiles: await claudeSystemPromptFiles(config.workspace, 'kimi-code'),
     });
     const launcherScript = this.agentPath(config.agentId, 'launcher.sh');
-    writeFileSync(launcherScript, launcherContent, { mode: 0o755 });
+    await writeLauncherScriptAtomic(launcherScript, launcherContent); // PAN-5720: a fresh 0700 temp file renamed into place; never new content under an old mode.
 
     let pane: AgentPaneRef | null = null;
     try {

@@ -1,5 +1,5 @@
 import { existsSync, mkdirSync, readFileSync, statfsSync, statSync, writeFileSync } from 'fs';
-import { mkdir, rename as renameAsync, rm, stat as statAsync, writeFile } from 'fs/promises';
+import { mkdir, rm, stat as statAsync } from 'fs/promises';
 import { exec } from 'child_process';
 import { request as httpRequest } from 'node:http';
 import { randomUUID } from 'crypto';
@@ -77,18 +77,7 @@ export function parseRoleMcpServers(definitionPath: string): Record<string, Role
   }
 }
 
-/**
- * Write an agent launcher script atomically. Every agent shares a fixed
- * `launcher.sh` path inside its agent dir, and spawn/resume/restart paths can
- * overlap (e.g. a Deacon recovery racing a manual restart). Writing in place
- * lets one path read a half-written script; write to a unique temp file then
- * rename (atomic on the same filesystem).
- */
-export async function writeLauncherScriptAtomic(launcherScript: string, content: string): Promise<void> {
-  const tmp = `${launcherScript}.${randomUUID()}.tmp`;
-  await writeFile(tmp, content, { mode: 0o755 });
-  await renameAsync(tmp, launcherScript);
-}
+export { writeLauncherScriptAtomic } from './launcher-write.js';
 
 export { claudeSystemPromptFiles } from '../context-layers/launch-sources.js';
 

@@ -9,13 +9,14 @@
  * cost come from the host's last `get_session_stats` snapshot.
  */
 import { existsSync, readFileSync, statSync } from 'node:fs';
-import { mkdir, readFile, writeFile } from 'node:fs/promises';
+import { mkdir, readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 
 import { getAgentState, saveAgentStateSync } from '../agents/agent-state.js';
 import { deliverAgentMessage } from '../agents/delivery.js';
 import { listAgentStates } from '../agents/queries.js';
 import { getProviderAuthMode, waitForHostReady } from '../agents/runtime-command.js';
+import { writeLauncherScriptAtomic } from '../agents/launcher-write.js';
 import { prepareHarnessLaunch } from '../harness-binary.js';
 import { generateLauncherScript } from '../launcher-generator.js';
 import { getOverdeckHome } from '../paths.js';
@@ -178,13 +179,13 @@ export class PrimeAgentRuntimeSync implements AgentRuntimeSync {
     const dir = join(this.agentsRoot(), config.agentId);
     await mkdir(dir, { recursive: true });
     const launcher = join(dir, 'launcher.sh');
-    await writeFile(launcher, generateLauncherScript({
+    await writeLauncherScriptAtomic(launcher, generateLauncherScript({
       role: 'work',
       workingDir: config.workspace,
       overdeckEnv: { agentId: config.agentId },
       extraEnvExports: [launch.pathExport],
       ...fields,
-    }), { mode: 0o700 });
+    })); // PAN-5720: a fresh 0700 temp file renamed into place; never new content under an old mode.
 
     let pane: AgentPaneRef | null = null;
     try {

@@ -21,6 +21,7 @@ import { canUseHarness, type HarnessPolicyContext } from '../harness-policy.js';
 import type { RuntimeName } from '../runtimes/types.js';
 import type { AuthMode } from '../subscription-types.js';
 import { PRESET_SETTINGS, getPreset, type ModelPreset, type PresetSettingGroup, type PresetTierBand } from './presets.js';
+import { configLoadErrorSummary } from '../config-yaml/load-error-summary.js';
 
 export interface PresetPlanRow {
   /** Dotted display path; `segments` is the exact YAML path (tier names may contain dots). */
@@ -134,7 +135,7 @@ export const defaultPresetPlanDeps: PresetPlanDeps = {
 export function parseConfigDocument(text: string): Document {
   const doc = parseDocument(text);
   if (doc.errors.length > 0) {
-    throw new Error(`config.yaml does not parse: ${doc.errors.map((error) => error.message).join('; ')}`);
+    throw new Error(`config.yaml does not parse: ${configLoadErrorSummary(doc.errors[0])}`); // PAN-5720: no source excerpt
   }
   return doc;
 }

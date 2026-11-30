@@ -17,6 +17,7 @@ import {
   type RuntimeConversationsConfig,
   type YamlConfig,
 } from './schema.js';
+import { configLoadErrorSummary } from './load-error-summary.js';
 
 function resolveConversationWatchDirs(config: RuntimeConversationsConfig): RuntimeConversationsConfig {
   return {
@@ -45,7 +46,7 @@ function loadYamlFile(filePath: string): YamlConfig | null {
     const parsed = yaml.load(content) as YamlConfig;
     return parsed || {};
   } catch (error) {
-    console.error(`Error loading YAML config from ${filePath}:`, error);
+    console.error(`Error loading YAML config from ${filePath}: ${configLoadErrorSummary(error)}`);
     return null;
   }
 }
@@ -130,7 +131,7 @@ async function loadYamlFileFromDisk(filePath: string): Promise<YamlConfig | null
   } catch (error) {
     const code = (error as NodeJS.ErrnoException).code;
     if (code === 'ENOENT') return null;
-    console.error(`Error loading YAML config from ${filePath}:`, error);
+    console.error(`Error loading YAML config from ${filePath}: ${configLoadErrorSummary(error)}`);
     return null;
   }
 }

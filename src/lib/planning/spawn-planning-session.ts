@@ -54,6 +54,7 @@ import {
   readAutoSpawnOnFinalizeFlagAsync,
   writeAutoSpawnOnFinalizeFlag,
 } from './auto-spawn-consent.js';
+import { writeLauncherScriptAtomic } from '../agents/launcher-write.js';
 export {
   autoSpawnOnFinalizeFlagPath,
   claimAutoSpawnConsentForWorkStart,
@@ -615,7 +616,7 @@ export async function spawnPlanningSession(opts: SpawnPlanningOptions): Promise<
     const promptFile = join(agentStateDir, 'init-prompt.txt');
     const launcherScript = join(agentStateDir, 'launcher.sh');
     await writeFile(promptFile, initMessage);
-    await writeFile(
+    await writeLauncherScriptAtomic(
       launcherScript,
       generateLauncherScript({
         role: 'plan',
@@ -643,8 +644,7 @@ export async function spawnPlanningSession(opts: SpawnPlanningOptions): Promise<
         ...(await prepareClaudeOverdeckMcp({ agentId: sessionName, agentKind: 'agent', role: 'plan', harness: effectiveHarness, cwd: workspacePath, issueId: issue.identifier })),
         ...(effectiveHarness === 'muse' ? { museModel: planningModel, museEffort: resolvedEffort.effort, museContextFile: await materializeMuseContext(sessionName, workspacePath, roleAgentDefinitionPath('plan')) } : {}),
       }),
-      { mode: 0o755 },
-    );
+    ); // PAN-5720: a fresh 0700 temp file renamed into place; never new content under an old mode.
 
     progress(4, 'Configuring agent', `${planningModel} — prompt & launcher ready`, 'complete');
 
