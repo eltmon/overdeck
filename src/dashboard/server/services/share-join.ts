@@ -102,6 +102,7 @@ const LIVE_STATES: ReadonlySet<JoinState> = new Set(['connecting', 'lobby', 'adm
 /** Close codes the share service uses, mapped to the join state they end in (State table). */
 const CLOSE_STATES: ReadonlyMap<number, JoinState> = new Map([
   [1000, 'left'],
+  [4001, 'revoked'],
   [4003, 'revoked'],
   [4004, 'ended'],
   [4008, 'replaced'],

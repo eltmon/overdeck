@@ -16,6 +16,8 @@ export interface Env {
   ROOM_CREATE_LIMIT?: RateLimit;
   /** PAN-5701: TURN credential mints per GitHub user, across rooms. Unbound ⇒ no cap. */
   TURN_MINT_LIMIT?: RateLimit;
+  /** PAN-5701: device re-check interval in ms (a test seam; default 10 minutes). */
+  DEVICE_RECHECK_MS?: string;
   PUBLIC_BASE_URL?: string;
   TURN_KEY_ID?: string;
   TURN_KEY_API_TOKEN?: string;

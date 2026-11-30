@@ -395,3 +395,22 @@ describe('PAN-5295 turn card on the assistant row', () => {
     expect(screen.queryByTestId('turn-changes-card')).not.toBeInTheDocument();
   });
 });
+
+describe('PAN-5690 normalised slash command renders as an ordinary bubble', () => {
+  const message: ChatMessage = {
+    id: 'u-1',
+    role: 'user',
+    text: '/pan-consolidate-conversations And then recontinue',
+    createdAt: '2026-11-30T00:27:16.379Z',
+  };
+
+  it('shows the normalised text in the message markdown', () => {
+    render(<UserMessageRow message={message} />);
+    expect(screen.getByTestId('md')).toHaveTextContent('/pan-consolidate-conversations And then recontinue');
+  });
+
+  it('renders no Slash command: divider', () => {
+    render(<UserMessageRow message={message} />);
+    expect(screen.queryByText(/Slash command:/)).not.toBeInTheDocument();
+  });
+});

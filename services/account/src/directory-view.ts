@@ -33,7 +33,7 @@ export interface DirectoryView {
 
 export type RemoveMachineOutcome = 'removed' | 'unknown' | 'unavailable';
 
-const PATHS = { view: '/account-view', removeMachine: '/remove-machine', deleteAccount: '/delete-account' } as const;
+const PATHS = { view: '/account-view', removeMachine: '/remove-machine', deleteAccount: '/delete-account', revokeDevice: '/revoke-device' } as const;
 
 function stubFor(namespace: DurableObjectNamespace, userId: string): DurableObjectStub {
   return namespace.get(namespace.idFromName(userId));
@@ -98,4 +98,23 @@ export async function deleteDirectoryAccount(env: Env, userId: string): Promise<
   if (!env.DIRECTORY) throw new Error('directory delete failed: DIRECTORY is not bound');
   const res = await stubFor(env.DIRECTORY, userId).fetch(`https://directory${PATHS.deleteAccount}`, { method: 'POST' });
   if (res.status !== 200) throw new Error(`directory delete failed: HTTP ${res.status}`);
+}
+
+/**
+ * PAN-5701: closes the revoked device's open directory sockets (machine, phone or connector) at once;
+ * `deviceId` null closes every socket of the user. Best effort: a failure leaves the connect
+ * Worker's periodic re-check (AccountRpc.deviceStatus) to close them.
+ */
+export async function pushDeviceRevocation(env: Env, userId: string, deviceId: string | null): Promise<boolean> {
+  if (!env.DIRECTORY) return false;
+  try {
+    const res = await stubFor(env.DIRECTORY, userId).fetch(`https://directory${PATHS.revokeDevice}`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ deviceId }),
+    });
+    return res.status === 200;
+  } catch {
+    return false;
+  }
 }

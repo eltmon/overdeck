@@ -207,6 +207,65 @@ describe('probeTranscriptSince (PAN-1635 / PAN-1769 eaten-message detection)', (
   });
 });
 
+describe('probeTranscriptSince slash commands (PAN-5690)', () => {
+  const DFAI_RECORD =
+    '<command-message>pan-consolidate-conversations</command-message>\n<command-name>/pan-consolidate-conversations</command-name>\n<command-args>And then recontinue the stream and dfai fort 3d gauntlet loop, but make it so that its the last gauntlet loop (as they finish dont start new ones)</command-args>';
+  const DFAI_TYPED =
+    'And then recontinue the stream and dfai fort 3d gauntlet loop, but make it so that its the last gauntlet loop (as they finish dont start new ones)';
+  const COMPACT_RECORD =
+    '<command-name>/compact</command-name>\n            <command-message>compact</command-message>\n            <command-args></command-args>';
+
+  it('matches a landed real-world command record against the typed text', async () => {
+    writeSession([userRecord(DFAI_RECORD, 'u1')]);
+
+    await expect(
+      probeTranscriptSince(workspace, sessionId, 0, `/pan-consolidate-conversations ${DFAI_TYPED}`),
+    ).resolves.toEqual({ matchedUserRecord: true, realAssistantTurnCount: 0, compactBoundaryCount: 0 });
+  });
+
+  it('matches a built-in /compact record by its normalised text', async () => {
+    writeSession([userRecord(COMPACT_RECORD, 'u1')]);
+
+    await expect(
+      probeTranscriptSince(workspace, sessionId, 0, '/compact'),
+    ).resolves.toEqual({ matchedUserRecord: true, realAssistantTurnCount: 0, compactBoundaryCount: 0 });
+  });
+
+  it('does not match a /compact record against unrelated text', async () => {
+    writeSession([userRecord(COMPACT_RECORD, 'u1')]);
+
+    await expect(
+      probeTranscriptSince(workspace, sessionId, 0, 'deploy the fix now'),
+    ).resolves.toEqual({ matchedUserRecord: false, realAssistantTurnCount: 0, compactBoundaryCount: 0 });
+  });
+
+  it('does not match a bare command-name record with no command-message', async () => {
+    writeSession([userRecord('<command-name>/compact</command-name>', 'u1')]);
+
+    await expect(
+      probeTranscriptSince(workspace, sessionId, 0, '/compact'),
+    ).resolves.toEqual({ matchedUserRecord: false, realAssistantTurnCount: 0, compactBoundaryCount: 0 });
+  });
+
+  it('never counts a scheduled fire as a landing, even behind a compact boundary', async () => {
+    writeSession([
+      { type: 'system', subtype: 'compact_boundary', content: 'Conversation compacted', timestamp: '2026-06-11T06:46:25.355Z' },
+      {
+        type: 'user',
+        uuid: 'u-sched',
+        timestamp: '2026-06-10T00:00:01.000Z',
+        scheduledTaskId: 't1',
+        scheduledFireId: 'f1',
+        message: { role: 'user', content: DFAI_RECORD },
+      },
+    ]);
+
+    await expect(
+      probeTranscriptSince(workspace, sessionId, 0, `/pan-consolidate-conversations ${DFAI_TYPED}`),
+    ).resolves.toEqual({ matchedUserRecord: false, realAssistantTurnCount: 0, compactBoundaryCount: 1 });
+  });
+});
+
 describe('probeTranscriptSince pasted and queued prompts (PAN-4305)', () => {
   // Landed record, agent idle (conv 2972 line 3401)
   const LANDED_WRAPPED = '\n\n<pasted_content id="9469">\nSonnet 5.5 just released!! We need to add that and publish to NPM ASAP!\nFor the WSL related stuff, no.\n</pasted_content id="9469">\n';

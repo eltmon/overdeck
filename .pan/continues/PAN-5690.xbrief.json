@@ -1,0 +1,158 @@
+{
+  "version": "1",
+  "issueId": "PAN-5690",
+  "created": "2026-11-30T01:02:49.411Z",
+  "updated": "2026-11-30T06:07:35.749Z",
+  "gitState": {},
+  "decisions": [],
+  "hazards": [],
+  "resumePoint": null,
+  "sessionHistory": [
+    {
+      "reason": "feedback",
+      "note": "[2026-11-30T06:07Z] review-agent → CHANGES-REQUESTED — seq 1",
+      "timestamp": "2026-11-30T06:07:35.748Z"
+    }
+  ],
+  "items": {
+    "slash-helper": {
+      "status": "completed",
+      "claimedBy": "agent-pan-5690",
+      "claimedAt": "2026-11-30T01:02:49.411Z",
+      "doneAt": "2026-11-30T02:28:12.326Z"
+    },
+    "slash-helper.ac1": {
+      "status": "completed",
+      "doneAt": "2026-11-30T02:28:12.326Z"
+    },
+    "slash-helper.ac2": {
+      "status": "completed",
+      "doneAt": "2026-11-30T02:28:12.326Z"
+    },
+    "slash-helper.ac3": {
+      "status": "completed",
+      "doneAt": "2026-11-30T02:28:12.326Z"
+    },
+    "slash-helper.ac4": {
+      "status": "completed",
+      "doneAt": "2026-11-30T02:28:12.326Z"
+    },
+    "slash-helper.ac5": {
+      "status": "completed",
+      "doneAt": "2026-11-30T02:28:12.326Z"
+    },
+    "claude-parser": {
+      "status": "completed",
+      "claimedBy": "agent-pan-5690",
+      "claimedAt": "2026-11-30T02:28:22.009Z",
+      "doneAt": "2026-11-30T03:37:27.916Z"
+    },
+    "claude-parser.ac1": {
+      "status": "completed",
+      "doneAt": "2026-11-30T03:37:27.916Z"
+    },
+    "claude-parser.ac2": {
+      "status": "completed",
+      "doneAt": "2026-11-30T03:37:27.916Z"
+    },
+    "claude-parser.ac3": {
+      "status": "completed",
+      "doneAt": "2026-11-30T03:37:27.916Z"
+    },
+    "claude-parser.ac4": {
+      "status": "completed",
+      "doneAt": "2026-11-30T03:37:27.916Z"
+    },
+    "landing-probe": {
+      "status": "completed",
+      "claimedBy": "agent-pan-5690",
+      "claimedAt": "2026-11-30T03:37:32.302Z",
+      "doneAt": "2026-11-30T04:19:57.582Z"
+    },
+    "landing-probe.ac1": {
+      "status": "completed",
+      "doneAt": "2026-11-30T04:19:57.582Z"
+    },
+    "landing-probe.ac2": {
+      "status": "completed",
+      "doneAt": "2026-11-30T04:19:57.582Z"
+    },
+    "landing-probe.ac3": {
+      "status": "completed",
+      "doneAt": "2026-11-30T04:19:57.582Z"
+    },
+    "landing-probe.ac4": {
+      "status": "completed",
+      "doneAt": "2026-11-30T04:19:57.582Z"
+    },
+    "pi-parser": {
+      "status": "completed",
+      "claimedBy": "agent-pan-5690",
+      "claimedAt": "2026-11-30T04:20:07.270Z",
+      "doneAt": "2026-11-30T05:14:42.366Z"
+    },
+    "pi-parser.ac1": {
+      "status": "completed",
+      "doneAt": "2026-11-30T05:14:42.366Z"
+    },
+    "pi-parser.ac2": {
+      "status": "completed",
+      "doneAt": "2026-11-30T05:14:42.366Z"
+    },
+    "echo-tests": {
+      "status": "completed",
+      "claimedBy": "agent-pan-5690",
+      "claimedAt": "2026-11-30T05:14:50.379Z",
+      "doneAt": "2026-11-30T05:19:12.397Z"
+    },
+    "echo-tests.ac1": {
+      "status": "completed",
+      "doneAt": "2026-11-30T05:19:12.397Z"
+    },
+    "echo-tests.ac2": {
+      "status": "completed",
+      "doneAt": "2026-11-30T05:19:12.397Z"
+    },
+    "echo-tests.ac3": {
+      "status": "completed",
+      "doneAt": "2026-11-30T05:19:12.397Z"
+    },
+    "timeline-row-test": {
+      "status": "completed",
+      "claimedBy": "agent-pan-5690",
+      "claimedAt": "2026-11-30T05:19:17.266Z",
+      "doneAt": "2026-11-30T05:23:58.891Z"
+    },
+    "timeline-row-test.ac1": {
+      "status": "completed",
+      "doneAt": "2026-11-30T05:23:58.891Z"
+    },
+    "timeline-row-test.ac2": {
+      "status": "completed",
+      "doneAt": "2026-11-30T05:23:58.891Z"
+    },
+    "docs": {
+      "status": "completed",
+      "claimedBy": "agent-pan-5690",
+      "claimedAt": "2026-11-30T05:24:04.081Z",
+      "doneAt": "2026-11-30T05:44:26.303Z"
+    },
+    "docs.ac1": {
+      "status": "completed",
+      "doneAt": "2026-11-30T05:44:26.303Z"
+    },
+    "docs.ac2": {
+      "status": "completed",
+      "doneAt": "2026-11-30T05:44:26.303Z"
+    }
+  },
+  "feedback": [
+    {
+      "seq": 1,
+      "specialist": "review-agent",
+      "outcome": "changes-requested",
+      "timestamp": "2026-11-30T06:07:35Z",
+      "markdownBody": "# Review CHANGES REQUESTED for PAN-5690\n\n# Review — PAN-5690\n## Verdict: CHANGES REQUESTED — built-in slash commands (`/effort`, `/model`, `/login`, …) now leave a trailing user row, so an idle conversation reports \"working\" for 3–4 minutes\n\n## Context\n- Run ID: agent-pan-5690-review-8b12521c\n- Manifest: /home/eltmon/Projects/overdeck/workspaces/feature-pan-5690/.pan/review/agent-pan-5690-review-8b12521c/context.json\n- Branch / workspace: feature/pan-5690 / /home/eltmon/Projects/overdeck/workspaces/feature-pan-5690\n- PR: https://github.com/eltmon/overdeck/pull/5725\n- HEAD reviewed: 8b12521c461a6aabc45dbd751a9d7296ebcb4b7a\n- Base / prior cycle SHA: merge-base ffe159a0e4c6bb06f7f9f6be0ebc2187f3fd7712; no prior review cycle\n\n## Blocking Findings\n\n### [correctness/UX] A built-in local command now leaves the conversation \"working\" for 3–4 minutes — `src/dashboard/server/services/conversation/message-filters.ts:35`\n- Severity: ! MUST\n- Classification / requirement scope: specification defect with an in-PR consequence (in_pr_scope). The code follows PRD D4 exactly: \"**D4 Built-in commands become visible too.** `/model`, `/effort`, `/compact`, `/clear` records now render as user bubbles (`/effort high`), including ones Overdeck itself sends (`src/lib/agents/effort-live.ts`). They are real turns that ran; showing them is truthful…\". D4 did not consider that a built-in local command starts no model turn, while every working-state heuristic treats a trailing user message as an in-flight turn.\n- Trigger and changed-code connection: `renderableUserText()` now returns `/effort high` for the built-in record `<command-name>/effort</command-name>\\n            <command-message>effort</command-message>\\n            <command-args>high</command-args>`. Claude Code follows it only with `<local-command-stdout>…</local-command-stdout>`, which stays hidden, and writes no assistant record (verified on real transcripts: `-home-eltmon-Projects-lexerra/15442d00-….jsonl` lines 11–15 for `/model` and `/effort`; a real `/effort` followed by `<local-command-stdout>Set effort level to xhigh…`). So the parsed `messages` now end with a user row. Overdeck triggers this itself: the dashboard effort control delivers `/effort <level>` (`src/lib/agents/effort-live.ts:173`). The operator also triggers it with `/model`, `/login`, `/config`, `/mcp`, `/reload-plugins`, and `/clear` (a fresh session whose only row is `/clear`).\n- Expected / observed / impact:\n  - Frontend: `isConversationWorking()` (`src/dashboard/frontend/src/lib/workingPhase.ts:215`) returns true while the last message is a user row younger than `TURN_STALL_MS` (4 min). `ConversationPanel.tsx:263/706` then shows the working spinner (\"processing\") and offers \"Send now\" (`ConversationPanel.tsx:853`) on an idle session.\n  - Server: `summarizeConversationActivity()` (`src/dashboard/server/services/conversation/activity-summary.ts:146–152`) sets `isWorking` while `lastMsg.role === 'user'` and the file is younger than `WORKING_STALENESS_MS` (180 s). Consumers act on that value. The shared-session submit queue (`src/dashboard/server/sharing/submit-queue.ts:171–181`) holds guest submissions until `working` is false. `conversation-release-service.ts` `settleTurn()` (line 167) waits, or with `when === 'stop'` calls `abort`, on an idle session. The Agents Directory (`agent-directory.ts:295`) and issue activity (`issue-activity.ts`) also report the conversation as working.\n  - Before this change, the record was hidden, the last message was the completed assistant turn, and both checks reported idle.\n- Evidence: runtime probe with bun against this HEAD (scratch files only). The transcript held user \"hello\", assistant \"hi\" (`end_turn`), the built-in `/effort high` record, and `<local-command-stdout>`. `parseConversationMessages()` returned `[user \"hello\", assistant \"hi\", user \"/effort high\"]`. Frontend `isConversationWorking(true, …)` returned **true**, and server `summarizeConversationActivity(…, {harness:'claude-code'}).isWorking` returned **true**. With the slash row removed, which is base behaviour, the frontend returned false. Limitation: no live dashboard reproduction; the consumer effects come from a static trace.\n- Fix (spec correction + implementation): amend D4 so a rendered built-in or local command does not count as an open turn. One approach: when the parser sees a normalised command record followed by `<local-command-stdout>`/`<local-command-stderr>` (the natural discriminator; skill/plugin commands are followed by a model turn instead), mark that user `ChatMessage` as a completed local command (for example a `localCommand: true` field, or by setting a turn-completed marker). Then teach both `isConversationWorking()` and `activity-summary.ts` to treat a trailing local-command row as idle. Another approach: render built-ins as a non-user or system row that echo matching can still clear. Add tests: `/effort high` followed by local-command-stdout must be idle in both heuristics, and `/pan-consolidate-conversations args` with no assistant reply yet must still be working.\n\n## Non-blocking Findings\n\n- ~ **Substring matching can confirm a different slash command** (`src/lib/transcript-landing.ts:279`). This is the open critique-2 item. The needle is the first 120 normalised characters of the sent text, matched with `.includes()`, so a landed `/foobar` or `/help /compact` confirms an eaten `/foo` or `/compact`. Compared with baseline, slash commands never matched before, so this false-confirm path is new. It needs a different command whose text contains the sent one to land after the delivery offset, which is narrow, and prose messages already use the same substring rule. Suggested hardening: for a normalised command, compare full equality, or prefix equality when the sent text is over 120 characters.\n- ? **Scheduled fire plus its assistant reply can still confirm via the assistant-turn fallback** (critique-2 item 1). This is pre-existing: `delivery.ts` accepts a real assistant turn even when `matchedUserRecord` is false, and that code is unchanged. Before this PR, every slash command relied on that fallback. Not a regression. A delivery-level fake-timer test would establish its impact.\n- ? **Pasted content inside command args stays wrapped in the timeline.** `renderableUserText()` normalises the raw text before the pasted-content strip, so `<command-args><pasted_content …>…</pasted_content></command-args>` renders with the wrapper tags. The probe strips first, so landing still matches. No real record of this shape was found; it is rare.\n- Advisory: built-ins now count as \"first user message\". `admin.ts:66` title repair and the Simple feed kickoff (`feedEntries.ts:111`) can pick `/clear` or `/model` for a session that starts with one. This is cosmetic, and it follows from the blocking finding's D4 decision.\n\n## Coverage\n\nChanged-file ledger:\n| File | Status |\n| --- | --- |\n| src/lib/transcript-slash-commands.ts | reviewed. It matches the PRD contract (anchoring, last `</command-args>`, both tags required, pi regex). Pure, no imports, no circular risk. |\n| src/dashboard/server/services/conversation/message-filters.ts | reviewed. Source of the blocking finding (via D4). |\n| src/dashboard/server/services/conversation/parser.ts | reviewed. `scheduledTaskId` gate at lines 229/289. `queued_command` (line 583) stays on the default, per the PRD. |\n| src/dashboard/server/services/conversation/types.ts | reviewed |\n| src/dashboard/server/services/pi-conversation-parser.ts | reviewed. User role only; an unmatched record passes through unchanged. |\n| src/lib/transcript-landing.ts | reviewed. The scheduled skip comes before matching. The slash match `continue`s before the meta-prefix skip. The needle is the delivered text from both callers (`delivery.ts`, `conversation-eaten-message-watcher.ts`). |\n| src/lib/__tests__/transcript-slash-commands.test.ts | reviewed. Every WI-1 case is present, including the negatives (two names, literal closing tag, extra content, bare name, plain text). |\n| src/dashboard/server/services/conversation/__tests__/parser-slash-commands.test.ts | reviewed. Every WI-2 case is present. |\n| src/lib/__tests__/transcript-landing.test.ts | reviewed. Every WI-3 case is present; the PAN-1635 test is unchanged. |\n| src/dashboard/server/services/__tests__/pi-conversation-parser.test.ts | reviewed. Covers the skill block, assistant unchanged, and plain user unchanged. |\n| src/dashboard/frontend/src/lib/__tests__/composerEchoes.test.ts | reviewed. Now in the CI subset. |\n| src/dashboard/frontend/src/components/chat/messagesTimeline/messageRows.test.tsx | reviewed. Already in the CI subset (line 314). |\n| scripts/frontend-test-subset.txt | reviewed |\n| docs/DASHBOARD-ARCHITECTURE.md, changelog.d/pan-5690.md, .overdeck/context/codebase/concerns.md | reviewed. Accurate. The docs should be amended along with the D4 fix. |\n| .pan/drafts/*, .pan/specs/*, .pan/continues/* | not applicable (planning artifacts); read for requirements |\n\nDimensions:\n- Correctness: one blocker (working state); the probe and parser logic are otherwise correct. A read-only census of 1,500 recent Claude transcripts found 21 non-scheduled records the helper normalises. All are operator-typed (`/pan-flywheel`, `/reload-plugins`, `/pan-consolidate-conversations`, `/login`, `/packb:beta-skill`). None came from model-invoked Skill calls, so there are no phantom bubbles.\n- Security: no trust boundary crossed. The normalised text is the operator's own typed text, rendered through the existing ChatMarkdown path. No new I/O.\n- Performance: the helper runs regexes only on text that starts with a command tag. The pi regex is anchored, and its lazy body match is bounded by `\\n</skill>` occurrences. No new loops or I/O. Nothing material.\n- Requirements/UX: see the matrix. The UX regression above is the blocker. The non-goals are respected: no change to `composerEchoes.ts`, `dividers`/`parseSlashCommandMessage`, Codex, summary-fork, vault, or the orphan detector.\n\nAC-to-evidence matrix (PRD acceptance criteria; the manifest lists none):\n| AC | Status | Evidence |\n| --- | --- | --- |\n| 1 slash helper tests | met | test file has every WI-1 case; CI test shards pass |\n| 2 parser tests | met | test file; CI test shards pass |\n| 3 landing tests + PAN-1635 test green | met | test file; CI test shards pass |\n| 4 pi parser test | met | test file; CI test shards pass |\n| 5 frontend tests | met | both files in `scripts/frontend-test-subset.txt`, run by `npm run test:frontend-subset` (ci.yml:502); CI pass |\n| 6 docs + changelog + lint:docs | met | doc names the helper and the scheduled exception; changelog exists; lint groups pass |\n| 7 typecheck + lint | met | `overdeck/test` verification gate (typecheck+lint) pass; CI `lint`, `lint-group (*)` pass |\n| Issue goal: sent slash commands no longer flagged / run twice | met for skill commands; it introduces the working-state regression above for built-ins | static trace + probe |\n\n## Verification\n- `gh pr checks 5725` at HEAD 8b12521c: all test shards (1–4), build (22), lint, lint-group core/effect/skills/state, the clean install smoke test, and the `overdeck/test` verification gate pass. `test-e2e`, `bare-host-linux` and `bare-host-macos` were pending when checked, so they are unverified.\n- `npm run lint:effect-diagnostics`: covered by CI `lint-group (effect)` (`scripts/run-lint-group.mjs:16` maps it to the effect group), which passed for this HEAD.\n- Runtime probes (bun, scratchpad only): the parser output and both working heuristics for a `/effort high` built-in record (results above), and a read-only census of real transcripts using `claudeSlashCommandText`.\n- Full test suite not run (CI owns it).\n\n## Scope Note\nThe PRD lists two critique-2 items as \"Unresolved after two critic rounds\". Classification against baseline: substring matching is a new but narrow advisory, and the assistant-fallback item is pre-existing. Neither blocks.\n\nSource: /home/eltmon/Projects/overdeck/workspaces/feature-pan-5690/.pan/review/agent-pan-5690-review-8b12521c/review.md\n\n## Required action\n\nFix every blocking review finding, commit the fixes, then re-request review with:\n\n`pan review request PAN-5690 -m \"Fixed review issues\"`"
+    }
+  ]
+}

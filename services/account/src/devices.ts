@@ -5,7 +5,8 @@
  * only in mintDevice()'s return value. Revocation is a column write, and verification is one D1 lookup
  * with no cache in front of it, so a revoked token is refused on the very next request (FR-5).
  */
-import type { SignOutResult, VerifyError, VerifyResult } from './contract.ts';
+import type { DeviceStatusResult, SignOutResult, VerifyError, VerifyResult } from './contract.ts';
+import { pushDeviceRevocation } from './directory-view.ts';
 import { randomHex, sha256Hex } from './crypto.ts';
 import { billingStateFor, type SubscriptionAccessRow } from './billing/access.ts';
 import { entitlementFor, type Entitlement } from './entitlement.ts';
@@ -247,7 +248,21 @@ export async function revokeDevice(rc: DeviceContext, userId: string, deviceId: 
   const result = await rc.env.DB.prepare('UPDATE devices SET revoked_at = ?, revoked_by = ? WHERE device_id = ? AND user_id = ? AND revoked_at IS NULL')
     .bind(rc.deps.now(), revokedBy, deviceId, userId)
     .run();
-  return result.meta.changes > 0;
+  const revoked = result.meta.changes > 0;
+  // PAN-5701: a revoked device loses its open directory sockets now, not at its next reconnect.
+  if (revoked) await pushDeviceRevocation(rc.env, userId, deviceId);
+  return revoked;
+}
+
+/** PAN-5701 (AccountRpc.deviceStatus): whether a device id may still hold open sockets. */
+export async function deviceStatus(rc: DeviceContext, deviceId: string): Promise<DeviceStatusResult> {
+  const row = await rc.env.DB.prepare('SELECT d.revoked_at, u.deleted_at FROM devices d JOIN users u ON u.user_id = d.user_id WHERE d.device_id = ?')
+    .bind(deviceId)
+    .first<{ revoked_at: number | null; deleted_at: number | null }>();
+  if (!row) return { active: false, reason: 'unknown_device' };
+  if (row.deleted_at !== null) return { active: false, reason: 'account_deleted' };
+  if (row.revoked_at !== null) return { active: false, reason: 'device_revoked' };
+  return { active: true };
 }
 
 /** Revokes every active device of a user at once (operator revoke and account deletion). */
@@ -257,5 +272,6 @@ export function revokeAllForUserStatement(rc: DeviceContext, userId: string, rev
 
 export async function revokeAllForUser(rc: DeviceContext, userId: string, revokedBy: RevokedBy): Promise<number> {
   const result = await revokeAllForUserStatement(rc, userId, revokedBy).run();
+  if (result.meta.changes > 0) await pushDeviceRevocation(rc.env, userId, null);
   return result.meta.changes;
 }
