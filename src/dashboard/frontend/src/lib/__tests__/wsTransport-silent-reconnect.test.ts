@@ -140,18 +140,21 @@ describe('WsTransport silent reconnect (PAN-5767)', () => {
 
   it('does not re-issue when restartOnSilentReconnect is false', async () => {
     harness = await makeHarness()
-    const { transport, connect } = harness
-    transport.subscribe(connect, () => undefined, { restartOnSilentReconnect: false })
+    const { transport, connect, push } = harness
+    const listener = vi.fn()
+    transport.subscribe(connect, listener, { restartOnSilentReconnect: false })
     await vi.waitFor(() => expect(connect).toHaveBeenCalledTimes(1))
+    // begin() would run before connect() in the same attempt, so an opted-out
+    // attempt is visibly untracked here and no reconnect can orphan it.
+    expect(transport.socketGenerations.size).toBe(0)
     transport.socketGenerations.onConnect()
 
     transport.socketGenerations.onDisconnect()
     transport.socketGenerations.onConnect()
-    // Yield one macrotask so a (wrongly) re-issued attempt would have run.
-    await new Promise<void>((resolve) => setTimeout(resolve, 0))
+    // A value that reaches the listener proves the original stream is still live.
+    push(1)
+    await vi.waitFor(() => expect(listener).toHaveBeenCalledWith(1))
 
-    // The attempt was never tracked, so no reconnect can orphan it.
-    expect(transport.socketGenerations.size).toBe(0)
     expect(connect).toHaveBeenCalledTimes(1)
   })
 
