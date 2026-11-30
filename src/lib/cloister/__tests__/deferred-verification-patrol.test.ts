@@ -183,15 +183,33 @@ describe('surfaceVerificationDeferrals', () => {
 
   it('announces an escalation recoverStalledReviews wrote for a refused retry', async () => {
     deferredRound(2);
+    const deferredAt = readPipelineJournal(workspace).filter((entry) => entry.type === 'verification.deferred').at(-1)!.at;
     appendPipelineEntry(workspace, {
       type: 'verification.deferral-escalated', issueId: 'MIN-1163', source: 'deacon-lite',
-      data: { cause: 'retry-refused', deferrals: 1, failedCheck: 'api-build', refusal: 'Circuit breaker triggered' },
+      data: { cause: 'retry-refused', deferrals: 1, failedCheck: 'api-build', refusal: 'Circuit breaker triggered', deferredAt },
     });
 
     await surfaceVerificationDeferrals(NOW);
 
     expect(escalations()).toHaveLength(1);
     expect(messages()).toContainEqual(expect.stringContaining('MIN-1163 needs you: the deferred verification for MIN-1163 cannot be retried: Circuit breaker triggered'));
+  });
+
+  it('does not escalate a deferral a new run superseded while the activity emit was awaited', async () => {
+    deferredRound(200);
+    deferredRound(100);
+    deferredRound(2);
+    // The emit resolves only after a new verification run has started.
+    activity.appendOnce.mockImplementationOnce((event: { payload: unknown }, key: string) => {
+      appendPipelineEntry(workspace, { type: 'verification.started', issueId: 'MIN-1163', source: 'request-review', data: { head: 'abcd1234' } });
+      activity.rows.set(key, event.payload as StoredEntry);
+      return { outcome: 'appended' as const };
+    });
+
+    await surfaceVerificationDeferrals(NOW);
+
+    expect(escalations()).toHaveLength(0);
+    expect(messages().filter((message) => message.startsWith('MIN-1163 needs you:'))).toEqual([]);
   });
 
   it('never escalates a merge-door deferral', async () => {

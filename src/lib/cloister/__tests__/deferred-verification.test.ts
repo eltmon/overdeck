@@ -142,8 +142,10 @@ describe('deferredVerificationRetryReason', () => {
 });
 
 describe('the open deferral and its escalation (PAN-5762)', () => {
+  /** Escalate the newest deferral, as deacon-lite does: the entry names it by `deferredAt`. */
   function escalate(cause: string, extra: Record<string, unknown> = {}): void {
-    entry('verification.deferral-escalated', { cause, deferrals: 3, failedCheck: 'api-build', head: 'abc12345', ...extra }, 'deacon-lite');
+    const deferredAt = readPipelineJournal(workspace).filter((e) => e.type === 'verification.deferred').at(-1)?.at;
+    entry('verification.deferral-escalated', { cause, deferrals: 3, failedCheck: 'api-build', head: 'abc12345', deferredAt, ...extra }, 'deacon-lite');
   }
 
   it('is open until a newer verification run or an abort supersedes it', () => {
@@ -188,6 +190,24 @@ describe('the open deferral and its escalation (PAN-5762)', () => {
     expect(verificationDeferralNeedsYou(entries)).toBe(true);
     const reason = verificationDeferralNeedsYouReason('MIN-1161', openVerificationDeferral(entries)!.escalation!);
     expect(reason).toContain('cannot be retried: Circuit breaker triggered');
+  });
+
+  it('ignores an escalation that names an earlier deferral, even when it lands after a newer one (race)', () => {
+    vi.useFakeTimers();
+    try {
+      vi.setSystemTime(Date.parse('2026-11-30T10:00:00.000Z'));
+      deferredRound('abc12345');
+      const first = readPipelineJournal(workspace).filter((e) => e.type === 'verification.deferred').at(-1)!.at;
+      vi.setSystemTime(Date.parse('2026-11-30T11:00:00.000Z'));
+      deferredRound('abc12345');
+      vi.setSystemTime(Date.parse('2026-11-30T11:00:05.000Z'));
+      entry('verification.deferral-escalated', { cause: 'cap', deferrals: 1, deferredAt: first }, 'deacon-lite');
+      const open = openVerificationDeferral(readPipelineJournal(workspace));
+      expect(open).toMatchObject({ count: 2, escalation: null });
+      expect(verificationDeferralNeedsYou(readPipelineJournal(workspace))).toBe(false);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it('a merge-door deferral never needs you or escalation', () => {

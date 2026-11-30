@@ -133,7 +133,7 @@ export interface OpenVerificationDeferral {
   readonly count: number;
   /** True for a merge-door deferral: never retried, never escalated. */
   readonly mergeDoor: boolean;
-  /** The `verification.deferral-escalated` entry written after this deferral, or null. */
+  /** The newest `verification.deferral-escalated` entry whose `deferredAt` names this deferral, or null. */
   readonly escalation: PipelineJournalEntry | null;
 }
 
@@ -142,15 +142,17 @@ export interface OpenVerificationDeferral {
  * until a newer verification run or a `review.aborted` entry.
  */
 export function openVerificationDeferral(entries: readonly PipelineJournalEntry[]): OpenVerificationDeferral | null {
-  let escalation: PipelineJournalEntry | null = null;
   for (let index = entries.length - 1; index >= 0; index -= 1) {
     const entry = entries[index];
-    if (entry.type === 'verification.deferral-escalated') {
-      escalation ??= entry;
-      continue;
-    }
     if (!DEFERRAL_SUPERSEDERS.has(entry.type)) continue;
     if (entry.type !== 'verification.deferred') return null;
+    // Only an escalation that names this deferral counts: one written for an
+    // earlier deferral that landed after this one (a race) is ignored.
+    let escalation: PipelineJournalEntry | null = null;
+    for (let later = index + 1; later < entries.length; later += 1) {
+      const candidate = entries[later];
+      if (candidate.type === 'verification.deferral-escalated' && candidate.data?.['deferredAt'] === entry.at) escalation = candidate;
+    }
     return {
       deferral: entry,
       count: consecutiveVerificationDeferrals(entries),

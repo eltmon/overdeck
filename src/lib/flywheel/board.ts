@@ -224,6 +224,8 @@ export interface BoardFacts {
   issueId: string;
   state: IssueState;
   attention?: IssueAttention;
+  /** PAN-5762: an open `pan ask` decision, so a needs-you is told apart from a stuck stack. */
+  operatorDecisionOpen?: boolean;
   pr?: DerivedPrState;
   workStart?: DerivedWorkStart;
   prOutsidePipeline?: DerivedPrOutsidePipeline;
@@ -416,8 +418,11 @@ export function deriveBlocker(facts: BoardFacts): FlywheelBlocker | null {
   // 2–6. Attention the derived state already raised.
   switch (facts.attention) {
     case 'needs-you':
-      // PAN-5762: a deferred verification also derives needs-you; step 7b says why.
-      if (verificationDeferralNeedsYou(facts.journal)) break;
+      // PAN-5762: a deferred verification also derives needs-you; step 7b says
+      // why. An agent question (an open `pan ask`, or a blocked pane) wins:
+      // it is the one with an answer action.
+      if (verificationDeferralNeedsYou(facts.journal) && !facts.operatorDecisionOpen
+        && !facts.panes.some((pane) => pane.state === 'blocked')) break;
       return { kind: 'agent-question', severity: 'needs-you', text: 'agent is waiting for your answer', action: 'answer-agent' };
     case 'api-error':
       return { kind: 'agent-error', severity: 'stuck', text: 'agent hit a provider error (rate limit or outage)' };

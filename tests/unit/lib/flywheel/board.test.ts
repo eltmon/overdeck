@@ -342,10 +342,15 @@ describe('deriveBlocker (D11)', () => {
     expect(deriveBlocker(facts({ state: 'in-review', attention: 'needs-you', journal: capped, panes: liveWork })))
       .toEqual({ kind: 'verification-deferred', severity: 'needs-you', text: 'the stack will not start: api-build could not run 3 times' });
     const refused = [...round(0), entry('verification.deferral-escalated', '2026-11-14T12:00:00.000Z', {
-      cause: 'retry-refused', deferrals: 1, failedCheck: 'api-build', refusal: 'Circuit breaker triggered',
+      cause: 'retry-refused', deferrals: 1, failedCheck: 'api-build', refusal: 'Circuit breaker triggered', deferredAt: '2026-11-14T10:00:02.000Z',
     })];
     expect(deriveBlocker(facts({ state: 'in-review', attention: 'needs-you', journal: refused, panes: liveWork })))
       .toEqual({ kind: 'verification-deferred', severity: 'needs-you', text: 'api-build could not run and its retry was refused: Circuit breaker triggered' });
+    // An open `pan ask` or a blocked pane keeps the answer action, even with a capped deferral.
+    expect(deriveBlocker(facts({ state: 'in-review', attention: 'needs-you', operatorDecisionOpen: true, journal: capped, panes: liveWork })))
+      .toMatchObject({ kind: 'agent-question', action: 'answer-agent' });
+    expect(deriveBlocker(facts({ state: 'in-review', attention: 'needs-you', journal: capped, panes: [pane('work', 'blocked')] })))
+      .toMatchObject({ kind: 'agent-question', action: 'answer-agent' });
     // Without a deferral that needs you, derived needs-you is still an agent question.
     expect(deriveBlocker(facts({ state: 'in-review', attention: 'needs-you', journal: round(0), panes: liveWork }))?.kind)
       .toBe('agent-question');

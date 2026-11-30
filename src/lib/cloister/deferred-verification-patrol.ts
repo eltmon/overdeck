@@ -122,10 +122,14 @@ async function surfaceOne(issueId: string, workspacePath: string, now: number): 
     });
   }
 
-  let escalation = open.escalation;
-  if (verificationDeferralNeedsEscalation(open)) {
-    escalation = escalateVerificationDeferral(workspacePath, issueId, open, 'cap');
-    actions.push(`surfaceVerificationDeferrals: ${issueId} reached ${open.count} deferrals at one head — escalated to the operator`);
+  // A verification run may have started or deferred during the await above:
+  // decide on the journal as it is now, and only for the same deferral.
+  const current = openVerificationDeferral(readPipelineJournal(workspacePath));
+  if (!current || current.deferral.at !== deferral.at) return actions;
+  let escalation = current.escalation;
+  if (verificationDeferralNeedsEscalation(current)) {
+    escalation = escalateVerificationDeferral(workspacePath, issueId, current, 'cap');
+    actions.push(`surfaceVerificationDeferrals: ${issueId} reached ${current.count} deferrals at one head — escalated to the operator`);
   }
   if (escalation) {
     // Keyed on the deferral and the cause, never the escalation's own stamp:
