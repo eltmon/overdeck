@@ -157,6 +157,8 @@ describe('ComposerPromptEditor $ Skill menu (PAN-5662)', () => {
     const option = await screen.findByRole('option', { name: /\/pan-flywheel/ });
     expect(screen.getByRole('listbox', { name: 'Skills' })).toBeInTheDocument();
     expect(option).toBeInTheDocument();
+    // Enter selects the active row; the key listener registers in the same commit (PAN-5722).
+    expect(option).toHaveAttribute('aria-selected', 'true');
     expect(screen.queryByText('docx')).not.toBeInTheDocument();
     expect(fetchMock).toHaveBeenCalledWith('/api/skills/overrides?conversation=conv-skills', expect.anything());
 
