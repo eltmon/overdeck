@@ -1,6 +1,6 @@
 # Backlog Sequence
 
-_Last sequenced: 2026-11-30T06:35:10Z · model: claude-opus-5-5 · open: 972_
+_Last sequenced: 2026-11-30T08:33:01Z · model: claude-opus-5-5 · open: 973_
 
 
 | rank | issue | size | importance | condition | epic | depends-on | why |
@@ -58,6 +58,7 @@ _Last sequenced: 2026-11-30T06:35:10Z · model: claude-opus-5-5 · open: 972_
 | 34 | PAN-5717 | S | high | ok |  |  | Deep-wipe handler has no check of its own; call rejectUnsafeDashboardMutationRequest and send CSRF headers from callers. |
 | 34 | PAN-5720 | M | high | ok |  |  | Secrets reach logs (YAML error excerpts), tmux env command lines and launcher scripts; fix each site with a sentinel-key test. |
 | 35 | PAN-3285 | M | critical | ok |  |  | A supervisor pinned to a reload generation SIGTERMs every healthy dashboard and cannot start one: 3.5h outage, 1107 silent failures. |
+| 35 | PAN-5735 | S | high | ok |  |  | 5 CodeRabbit findings on merged PAN-5729 reload fix; 2 Major: reload can delete a live supervisor generation, redeploy uses wrong bundle |
 | 36 | PAN-3524 | M | critical | needs-refinement |  |  | A server-owned --changed verification loop relaunches through deacon freeze, review abort, pause and operator stop; peaked at 78 workers. |
 | 37 | PAN-4166 | S | critical | ok |  |  | write-sequence replays every superseded sequence commit and dies on an old one, so the ranked order never reaches origin/main |
 | 38 | PAN-3250 | S | critical | ok |  |  | Workspace spawn branches from local HEAD instead of origin/main, so every new feature branch inherits unpushed local-main commits. |
@@ -1192,6 +1193,10 @@ New security child of PAN-5687 (audit item 6) and the follow-up to closed PAN-57
 
 New this pass, labelled critical. A supervisor unit pinned to a pan reload generation SIGTERMs every correctly-running dashboard and is structurally incapable of starting a replacement; the observed outcome was a 3.5-hour total outage with 1,107 consecutive failed recovery attempts and no operator escalation. Manual recovery also fails, because the supervisor kills the operator's dashboard within 30 seconds. Nothing else in the backlog can take the whole product down for hours with the recovery path itself broken.
 
+### PAN-5735 (rank 35)
+
+New follow-up to the critical PAN-5729 supervisor-reload fix. Two Major findings touch deploy correctness (removing a generation a live supervisor runs from; redeploying the checkout bundle instead of the promoted generation), so it ranks beside PAN-3285, the related supervisor-generation hazard.
+
 ### PAN-3524 (rank 36)
 
 Triage: verify the --changed verification-loop relaunch against deacon-lite's smaller suppression surface. Kept in the critical band: an unstoppable server-owned test loop is the worst kind of runaway.
@@ -1296,10 +1301,6 @@ New this pass. The test gate records a real 'test failed' verdict for uniform 50
 
 New issue. The polling backstop for the CI failure relay was deleted in the Cut, so a check that completes while the dashboard reloads is never relayed and the PR stalls. Reloads are frequent, and its stated dependency PAN-4432 has closed, so it ranks high in the pipeline block.
 
-### PAN-4392 (rank 59)
-
-New issue. hasTrailerCommit greps all reachable history, so generic item ids such as docs or tests are satisfied by any merged commit and the checklist gate certifies work that was never committed. It is a gate-integrity hole with an XS fix.
-
 
 <!-- machine-readable; do not hand-edit below this line -->
 
@@ -1307,10 +1308,10 @@ New issue. hasTrailerCommit greps all reachable history, so generic item ids suc
 {
   "version": 1,
   "project": "overdeck",
-  "generatedAt": "2026-11-30T06:35:10Z",
+  "generatedAt": "2026-11-30T08:33:01Z",
   "model": "claude-opus-5-5",
   "pass": "incremental",
-  "openCount": 972,
+  "openCount": 973,
   "nodes": [
     {
       "issue": "PAN-5679",
@@ -2002,6 +2003,19 @@ New issue. hasTrailerCommit greps all reachable history, so generic item ids suc
       "dependsOn": [],
       "why": "A supervisor pinned to a reload generation SIGTERMs every healthy dashboard and cannot start one: 3.5h outage, 1107 silent failures.",
       "rationale": "New this pass, labelled critical. A supervisor unit pinned to a pan reload generation SIGTERMs every correctly-running dashboard and is structurally incapable of starting a replacement; the observed outcome was a 3.5-hour total outage with 1,107 consecutive failed recovery attempts and no operator escalation. Manual recovery also fails, because the supervisor kills the operator's dashboard within 30 seconds. Nothing else in the backlog can take the whole product down for hours with the recovery path itself broken.",
+      "gate": "auto",
+      "planning": "auto"
+    },
+    {
+      "issue": "PAN-5735",
+      "rank": 35,
+      "size": "S",
+      "importance": "high",
+      "score": 70,
+      "condition": "ok",
+      "dependsOn": [],
+      "why": "5 CodeRabbit findings on merged PAN-5729 reload fix; 2 Major: reload can delete a live supervisor generation, redeploy uses wrong bundle",
+      "rationale": "New follow-up to the critical PAN-5729 supervisor-reload fix. Two Major findings touch deploy correctness (removing a generation a live supervisor runs from; redeploying the checkout bundle instead of the promoted generation), so it ranks beside PAN-3285, the related supervisor-generation hazard.",
       "gate": "auto",
       "planning": "auto"
     },
@@ -13953,6 +13967,13 @@ New issue. hasTrailerCommit greps all reachable history, so generic item ids suc
       "confidence": 1
     },
     {
+      "from": "PAN-3285",
+      "to": "PAN-5735",
+      "type": "informs",
+      "source": "ai-inferred",
+      "confidence": 0.6
+    },
+    {
       "from": "PAN-3289",
       "to": "PAN-3627",
       "type": "informs",
@@ -14851,6 +14872,13 @@ New issue. hasTrailerCommit greps all reachable history, so generic item ids suc
     {
       "from": "PAN-5720",
       "to": "PAN-5705",
+      "type": "informs",
+      "source": "github-ref",
+      "confidence": 1
+    },
+    {
+      "from": "PAN-5729",
+      "to": "PAN-5735",
       "type": "informs",
       "source": "github-ref",
       "confidence": 1
