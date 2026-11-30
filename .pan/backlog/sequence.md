@@ -1,6 +1,6 @@
 # Backlog Sequence
 
-_Last sequenced: 2026-11-30T08:33:01Z · model: claude-opus-5-5 · open: 973_
+_Last sequenced: 2026-11-30T09:33:11Z · model: claude-opus-5-5 · open: 974_
 
 
 | rank | issue | size | importance | condition | epic | depends-on | why |
@@ -57,6 +57,7 @@ _Last sequenced: 2026-11-30T08:33:01Z · model: claude-opus-5-5 · open: 973_
 | 34 | PAN-5710 | S | high | ok |  |  | PAN-5680 CodeRabbit follow-up: a failed GitLab member listing reads as empty, and two promote deadlines miss their body/ready-set reads. |
 | 34 | PAN-5717 | S | high | ok |  |  | Deep-wipe handler has no check of its own; call rejectUnsafeDashboardMutationRequest and send CSRF headers from callers. |
 | 34 | PAN-5720 | M | high | ok |  |  | Secrets reach logs (YAML error excerpts), tmux env command lines and launcher scripts; fix each site with a sentinel-key test. |
+| 34 | PAN-5738 | S | high | ok |  | PAN-5695 | A Settings save can write a $VAR key reference back to config.yaml as the resolved secret; keep raw values for unchanged keys. |
 | 35 | PAN-3285 | M | critical | ok |  |  | A supervisor pinned to a reload generation SIGTERMs every healthy dashboard and cannot start one: 3.5h outage, 1107 silent failures. |
 | 35 | PAN-5735 | S | high | ok |  |  | 5 CodeRabbit findings on merged PAN-5729 reload fix; 2 Major: reload can delete a live supervisor generation, redeploy uses wrong bundle |
 | 36 | PAN-3524 | M | critical | needs-refinement |  |  | A server-owned --changed verification loop relaunches through deacon freeze, review abort, pause and operator stop; peaked at 78 workers. |
@@ -1189,6 +1190,10 @@ New from the PAN-5687 audit review of PR #5707. The remote request gate already 
 
 New security child of PAN-5687 (audit item 6) and the follow-up to closed PAN-5704. Item 1 is confirmed (a malformed config.yaml puts API keys in dashboard.log); items 2 and 3 still need their data flow traced. Substrate-labelled and concrete, so it takes the slot PAN-5704 held alongside the other confirmed security fixes.
 
+### PAN-5738 (rank 34)
+
+New PAN-5687 audit follow-up found while fixing PAN-5695, in the same settings-api save path. Labeled security and substrate-improvement, so it ranks high, directly after PAN-5695: both change how a Settings PUT treats untouched keys, so landing it second avoids a conflicting rewrite of the save path.
+
 ### PAN-3285 (rank 35)
 
 New this pass, labelled critical. A supervisor unit pinned to a pan reload generation SIGTERMs every correctly-running dashboard and is structurally incapable of starting a replacement; the observed outcome was a 3.5-hour total outage with 1,107 consecutive failed recovery attempts and no operator escalation. Manual recovery also fails, because the supervisor kills the operator's dashboard within 30 seconds. Nothing else in the backlog can take the whole product down for hours with the recovery path itself broken.
@@ -1297,10 +1302,6 @@ New this pass. Under concurrent review convoys the PTY supervisor returns 502 'i
 
 New this pass. The test gate records a real 'test failed' verdict for uniform 5000ms timeout signatures under host load, proven on multiple branches where the same files pass in isolation in about 19 seconds. Every false verdict costs a full rework cycle and another saturated re-test, so this is both a correctness and a cost fix. Retrying timeout-only failures in isolation before writing a verdict is the minimal change.
 
-### PAN-4439 (rank 58)
-
-New issue. The polling backstop for the CI failure relay was deleted in the Cut, so a check that completes while the dashboard reloads is never relayed and the PR stalls. Reloads are frequent, and its stated dependency PAN-4432 has closed, so it ranks high in the pipeline block.
-
 
 <!-- machine-readable; do not hand-edit below this line -->
 
@@ -1308,10 +1309,10 @@ New issue. The polling backstop for the CI failure relay was deleted in the Cut,
 {
   "version": 1,
   "project": "overdeck",
-  "generatedAt": "2026-11-30T08:33:01Z",
+  "generatedAt": "2026-11-30T09:33:11Z",
   "model": "claude-opus-5-5",
   "pass": "incremental",
-  "openCount": 973,
+  "openCount": 974,
   "nodes": [
     {
       "issue": "PAN-5679",
@@ -1990,6 +1991,21 @@ New issue. The polling backstop for the CI failure relay was deleted in the Cut,
       "dependsOn": [],
       "why": "Secrets reach logs (YAML error excerpts), tmux env command lines and launcher scripts; fix each site with a sentinel-key test.",
       "rationale": "New security child of PAN-5687 (audit item 6) and the follow-up to closed PAN-5704. Item 1 is confirmed (a malformed config.yaml puts API keys in dashboard.log); items 2 and 3 still need their data flow traced. Substrate-labelled and concrete, so it takes the slot PAN-5704 held alongside the other confirmed security fixes.",
+      "gate": "auto",
+      "planning": "auto"
+    },
+    {
+      "issue": "PAN-5738",
+      "rank": 34,
+      "size": "S",
+      "importance": "high",
+      "score": 72,
+      "condition": "ok",
+      "dependsOn": [
+        "PAN-5695"
+      ],
+      "why": "A Settings save can write a $VAR key reference back to config.yaml as the resolved secret; keep raw values for unchanged keys.",
+      "rationale": "New PAN-5687 audit follow-up found while fixing PAN-5695, in the same settings-api save path. Labeled security and substrate-improvement, so it ranks high, directly after PAN-5695: both change how a Settings PUT treats untouched keys, so landing it second avoids a conflicting rewrite of the save path.",
       "gate": "auto",
       "planning": "auto"
     },
@@ -14868,6 +14884,20 @@ New issue. The polling backstop for the CI failure relay was deleted in the Cut,
       "type": "informs",
       "source": "github-ref",
       "confidence": 1
+    },
+    {
+      "from": "PAN-5687",
+      "to": "PAN-5738",
+      "type": "informs",
+      "source": "github-ref",
+      "confidence": 1
+    },
+    {
+      "from": "PAN-5695",
+      "to": "PAN-5738",
+      "type": "unblocks",
+      "source": "ai-inferred",
+      "confidence": 0.6
     },
     {
       "from": "PAN-5720",
