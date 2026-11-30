@@ -4,17 +4,27 @@
  * generic "Plan ready" label a plan simply awaiting its first start gets.
  */
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { render, screen } from '@testing-library/react';
-import { describe, expect, it, vi } from 'vitest';
+import { fireEvent, render, screen } from '@testing-library/react';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 
 vi.mock('../DialogProvider', () => ({
   useAlert: () => vi.fn(),
   useConfirm: () => vi.fn(async () => true),
 }));
 
-import { NeedsYouRow } from './NeedsYouStrip';
+const mockUseNeedsYouItems = vi.fn();
+vi.mock('../../lib/selectors/needsYou', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../../lib/selectors/needsYou')>()),
+  useNeedsYouItems: () => mockUseNeedsYouItems(),
+}));
+
+import { NeedsYouRow, NeedsYouStrip } from './NeedsYouStrip';
 import { deriveSimpleIssue } from '../../lib/simple/derive';
+import { seedDashboardStore } from '../../test-utils/renderCounter';
+import { useDashboardStore } from '../../lib/store';
+import type { NeedsYouItem } from '../../lib/selectors/needsYou';
 import type { DerivedIssueState, Issue } from '../../types';
+import { INITIAL_READ_MODEL_STATE } from '@overdeck/contracts';
 
 function makeIssue(overrides: Partial<Issue> = {}): Issue {
   return {
@@ -60,5 +70,42 @@ describe('NeedsYouRow — work-not-started (PAN-4399)', () => {
 
     expect(screen.getByText('Plan ready')).toBeInTheDocument();
     expect(screen.queryByText('Work agent not started')).toBeNull();
+  });
+});
+
+describe('NeedsYouStrip — Flywheel item opens through item.open() (PAN-5684)', () => {
+  afterEach(() => {
+    useDashboardStore.setState({ ...INITIAL_READ_MODEL_STATE });
+    vi.clearAllMocks();
+  });
+
+  it("renders a Flywheel item with issueId as the generic item card, and Open calls the item's open mock", () => {
+    const openMock = vi.fn();
+    const flyItem: NeedsYouItem = {
+      key: 'flywheel:decide-x',
+      kind: 'flywheel',
+      title: 'PAN-1',
+      ask: 'decide X',
+      open: openMock,
+      issueId: 'PAN-1',
+      target: 'https://example.com/x',
+    };
+    mockUseNeedsYouItems.mockReturnValue([flyItem]);
+    seedDashboardStore({
+      ...INITIAL_READ_MODEL_STATE,
+      issuesRaw: [makeIssue({ identifier: 'PAN-1', id: 'PAN-1' })],
+      derivedIssueStateByIssueId: { 'PAN-1': { issueId: 'PAN-1', state: 'working', attention: 'needs-you' } as DerivedIssueState },
+    } as Parameters<typeof seedDashboardStore>[0]);
+
+    const qc = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } });
+    render(
+      <QueryClientProvider client={qc}>
+        <NeedsYouStrip onOpenIssue={vi.fn()} />
+      </QueryClientProvider>,
+    );
+
+    expect(screen.getByText('decide X')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Open' }));
+    expect(openMock).toHaveBeenCalledTimes(1);
   });
 });
