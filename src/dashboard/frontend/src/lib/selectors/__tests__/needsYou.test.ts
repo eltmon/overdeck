@@ -13,6 +13,7 @@ vi.mock('../../agentRequestDialogStore', async (importOriginal) => ({
   openAgentRequestDialog: (...args: unknown[]) => openAgentRequestDialog(...args),
 }))
 import type { DerivedIssueState } from '@overdeck/contracts'
+import { needsYouItemKey, parseNeedsYouTarget } from '@overdeck/contracts'
 import type { PendingInputSubject } from '../../store'
 import type { Decision } from '../../useDecisions'
 import type { NeedsYouRow } from '../../../components/flywheel/needsYouRows'
@@ -64,8 +65,9 @@ function derived(issueId: string): DerivedIssueState {
   return { issueId, state: 'in-progress', attention: 'needs-you' } as unknown as DerivedIssueState
 }
 
-function row(text: string, key: string): NeedsYouRow {
-  return { key, text, label: text }
+function row(text: string, key = needsYouItemKey(text)): NeedsYouRow {
+  const { label, target } = parseNeedsYouTarget(text)
+  return { key, text, label, ...(target ? { target } : {}) }
 }
 
 function secretRequest(extra: Partial<NonNullable<Decision['agentRequest']>> = {}): NonNullable<Decision['agentRequest']> {
@@ -102,19 +104,78 @@ describe('buildNeedsYouItems (PAN-5287 §6.5)', () => {
     expect(items[0].title).toContain('PAN-12')
   })
 
-  it('folds a flywheel row naming an issue into that issue and sets its ask', () => {
-    const items = buildNeedsYouItems(
-      sources({ derived: { 'PAN-12': derived('PAN-12') }, flywheelRows: [row('Merge PAN-12 needs you', 'merge-pan-12')] }),
-    )
-    expect(items).toHaveLength(1)
-    expect(items[0]).toMatchObject({ key: 'issue:PAN-12', kind: 'issue', ask: 'Merge PAN-12 needs you' })
-  })
-
   it('keeps a flywheel row without an issue id as its own item', () => {
     const items = buildNeedsYouItems(sources({ flywheelRows: [row('Approve the restart', 'approve-the-restart')] }))
     expect(items).toEqual([
       expect.objectContaining({ key: 'flywheel:approve-the-restart', kind: 'flywheel', title: 'Flywheel', ask: 'Approve the restart' }),
     ])
+  })
+
+  it('files a flywheel row naming an issue under flywheel:<key> with issueId, title and project, replacing the placeholder', () => {
+    const items = buildNeedsYouItems(
+      sources({ derived: { 'PAN-12': derived('PAN-12') }, flywheelRows: [row('Merge PAN-12 needs you', 'merge-pan-12')] }),
+    )
+    expect(items).toHaveLength(1)
+    expect(items[0]).toMatchObject({ key: 'flywheel:merge-pan-12', kind: 'flywheel', issueId: 'PAN-12', projectKey: 'panopticon-cli' })
+    expect(items[0].title).toContain('PAN-12')
+  })
+
+  it('lists two flywheel rows naming the same issue as two items', () => {
+    const items = buildNeedsYouItems(
+      sources({
+        flywheelRows: [row('MIN-1157 decide A <https://linear.app/x/issue/MIN-1157>'), row('MIN-1157 decide B')],
+      }),
+    )
+    expect(items).toHaveLength(2)
+    expect(items[0].key).not.toBe(items[1].key)
+    expect(items[0].issueId).toBe('MIN-1157')
+    expect(items[1].issueId).toBe('MIN-1157')
+    expect(items[0].ask).not.toContain('<')
+  })
+
+  it('keeps a pending-input item and a flywheel row on the same issue as two items', () => {
+    const s = subject('agent-pan-12', { issueId: 'PAN-12', pendingAskUserQuestion: auq('tu-1', 'Which way?') })
+    const items = buildNeedsYouItems(sources({ subjects: [s], flywheelRows: [row('Merge PAN-12 needs you', 'merge-pan-12')] }))
+    expect(items.map((i) => i.key)).toEqual(['issue:PAN-12', 'flywheel:merge-pan-12'])
+  })
+
+  it('strips the target from ask and opens it in a new tab', () => {
+    const openSpy = vi.spyOn(window, 'open').mockImplementation(() => null)
+    const target = 'https://example.com/decide'
+    const [item] = buildNeedsYouItems(sources({ flywheelRows: [row(`decide X <${target}>`)] }))
+    expect(item.ask).not.toContain('<')
+    expect(item.target).toBe(target)
+    item.open()
+    expect(openSpy).toHaveBeenCalledWith(target, '_blank', 'noopener,noreferrer')
+    openSpy.mockRestore()
+  })
+
+  it('ignores an issue id that appears only in the target', () => {
+    const [item] = buildNeedsYouItems(
+      sources({ flywheelRows: [row('rotate secrets <https://linear.app/x/issue/MIN-1157>')] }),
+    )
+    expect(item.issueId).toBeUndefined()
+    expect(item.title).toBe('Flywheel')
+  })
+
+  it('opens the issue page for a row without a target, and the Flywheel page for a row without an id', () => {
+    const pushState = vi.spyOn(window.history, 'pushState')
+    const [withId] = buildNeedsYouItems(sources({ flywheelRows: [row('Merge PAN-12 needs you')] }))
+    withId.open()
+    expect(window.location.pathname).toBe('/issues/PAN-12')
+
+    const [withoutId] = buildNeedsYouItems(sources({ flywheelRows: [row('Approve the restart')] }))
+    withoutId.open()
+    expect(window.location.pathname).toBe('/flywheel')
+    pushState.mockRestore()
+  })
+
+  it('sets issueId on pending-input and placeholder items', () => {
+    const s = subject('agent-pan-12', { issueId: 'PAN-12', pendingAskUserQuestion: auq('tu-1', 'Which way?') })
+    const [pendingInput] = buildNeedsYouItems(sources({ subjects: [s] }))
+    expect(pendingInput.issueId).toBe('PAN-12')
+    const [placeholder] = buildNeedsYouItems(sources({ derived: { 'PAN-12': derived('PAN-12') } }))
+    expect(placeholder.issueId).toBe('PAN-12')
   })
 
   it('lists disk-alert and fleet decisions once and never duplicates a pending-input subject', () => {
