@@ -58,6 +58,11 @@ buttons then; the issue page's Merge button still merges one feature. When
 the newest batch failed and no testable batch exists, the card offers
 **Retry batch assembly** (a forced `POST /api/merge-train/assemble`, PAN-4598).
 
+On the Flywheel page's Merge train rail and the Awaiting Merge page, the
+project name in a card's header opens that project's page
+(`/command-deck/<name>`, its Home pane), the same page the project switcher
+opens. On the project's own Home pane the name is plain text.
+
 ## The ready set
 
 `listReadyIssuesForProject(projectPath)` (`src/lib/overdeck/ready-set.ts`)

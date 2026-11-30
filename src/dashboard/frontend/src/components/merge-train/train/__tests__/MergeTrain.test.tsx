@@ -86,6 +86,16 @@ describe('MergeTrain (all projects)', () => {
     renderWithClient(<MergeTrain placement="all-projects" />);
     expect(await screen.findByText('Nothing is waiting to merge. When work passes review and checks, it lines up here.')).toBeTruthy();
   });
+
+  it('clicking a card project name calls onOpenProject with that project', async () => {
+    mockFetch({ '/api/merge-train/board': BOARD });
+    const onOpenProject = vi.fn();
+    renderWithClient(<MergeTrain placement="all-projects" onOpenProject={onOpenProject} />);
+    await screen.findByTestId('merge-train-project-overdeck');
+    fireEvent.click(screen.getByTestId('merge-train-project-name-myn'));
+    expect(onOpenProject).toHaveBeenCalledTimes(1);
+    expect(onOpenProject).toHaveBeenCalledWith('mind-your-now');
+  });
 });
 
 describe('MergeTrain (project)', () => {
