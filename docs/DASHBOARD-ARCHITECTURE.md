@@ -172,7 +172,15 @@ Origin, then session cookie or internal token — see [DASHBOARD-AUTH.md](DASHBO
   `ws-rpc-snapshot-event-loop.test.ts` keeps the event-loop delay of a warm connect
   with 1,500 issues under 100 ms (smallest `max` of three runs after one warm-up),
   and of the first connect at production volume (1,700 agents) under 300 ms.
-- `wsTransport.ts` — Effect-based RPC client with auto-reconnection
+- `wsTransport.ts` — the Effect RPC client. `subscribe()` re-issues a stream
+  that fails or ends. Since PAN-5767 it also re-issues every in-flight stream
+  after a **silent reconnect**: a ping timeout or a failed open, which Effect's
+  `retryTransientErrors` reconnects without failing in-flight requests. The rule
+  lives in `lib/socketGenerations.ts`, fed by `RpcClient.ConnectionHooks`: an
+  attempt is re-issued only when its request went out on a socket that has
+  since closed, so a server close (which fails every request) still
+  resubscribes each stream once. EventRouter's domain stream opts out
+  (`restartOnSilentReconnect: false`) and keeps its staleness watchdog.
 - Outage handling never blocks the UI: see [Degraded mode (PAN-4279)](#degraded-mode-pan-4279).
 - Store: Zustand with shared reducers from `@overdeck/contracts`
 - The Command Deck project list (`command-deck-projects`), project registry
@@ -1450,6 +1458,13 @@ Precedence is `restarting` > `unauthorized` > `unreachable` > `delayed` > `live`
   behind, that bootstrap attempt counts as failed and the normal reconnect
   backoff applies. A replay that fails for another reason still only resets
   the coordinator (tracked in PAN-4566).
+- **Silent reconnect (PAN-5767).** A ping timeout reconnects the socket with no
+  banner. The conversation, session-tree, issue, agent-output, UI-command and
+  explorer streams are re-issued on the new socket; conversations send
+  `resume`, so the server sends only the rows the tab is missing. The domain
+  stream sets `restartOnSilentReconnect: false`, so the transport never
+  re-issues it: it recovers through the 35 s staleness watchdog, which
+  resubscribes it on the live socket and bootstraps once.
 - **Retry.** The banner's and first-load screen's Retry calls
   `requestReconnect()`. EventRouter registers that on mount: it abandons any
   in-flight attempt (even one that will never settle), resets the backoff, and
