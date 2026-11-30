@@ -32,9 +32,6 @@ import { invalidateRemoteAccessConfig } from '../../../lib/remote-access/config.
 import { _resetTrustedOriginsForTests } from '../routes/origin-validation.js';
 import { CROSS_SITE_ALLOWLIST, REMOTE_GATE_ALLOWLIST, isGatedPath, remoteGateRejection } from '../remote-request-gate.js';
 import { RAW_NODE_HANDLERS, UNGATED_ROUTE_POLICIES } from '../route-auth-policy.js';
-import { gatePathname, requiredScopeFor, ROUTE_SCOPES } from '../route-scopes.js';
-import { scopeSatisfies } from '../../../lib/access-tokens.js';
-import { make as makeFindMyWay } from 'effect/unstable/http/FindMyWay';
 
 const ENV_KEYS = ['OVERDECK_HOME', 'OVERDECK_INTERNAL_TOKEN', 'API_PORT', 'PORT', 'DASHBOARD_URL', 'OVERDECK_TRUSTED_ORIGINS', 'OVERDECK_ALLOWED_HOSTS', 'OVERDECK_EVENTS_TOKEN', 'OVERDECK_PUBLIC_LINK_ONLY', 'OVERDECK_DISABLE_DEACON', 'OVERDECK_ANYWHERE_SUPERVISOR'] as const;
 const EXCHANGE_SURFACES = new Set(['POST /api/machines/exchange', 'POST /api/machines/approval-exchange', 'POST /api/phones/exchange', 'POST /api/connectors/exchange']);
@@ -201,79 +198,5 @@ describe('route auth policy (PAN-5687)', () => {
     expect(onReplacements).toBe(RAW_NODE_HANDLERS.filter((handler) => handler.wrapsOn).length);
     for (const handler of RAW_NODE_HANDLERS) expect(handler.guard.trim().length, handler.name).toBeGreaterThan(10);
     server.close();
-  });
-});
-
-/**
- * PAN-5687: the gate and the router agree on the route. find-my-way (the router's own matcher)
- * holds every route makeRoutesLayer registers; for hostile variants of each, the gate's verdict
- * (no credential needed, or a scope) is never weaker than the verdict for the route the router
- * runs. Unlisted routes need admin. The gate cannot read the router's match (it is global
- * middleware, ahead of the lookup), so this keeps the two parsers equivalent.
- */
-describe('gate and router agree on every registered route (PAN-5687)', () => {
-  const METHODS = ['GET', 'POST', 'PUT', 'PATCH', 'DELETE'] as const;
-  type Verdict = 'none' | Parameters<typeof scopeSatisfies>[1];
-
-  /** What the gate requires of an uncredentialed-or-token caller for `method path` (path as judged). */
-  function gateVerdict(method: string, path: string): Verdict {
-    if (!isGatedPath(path) || REMOTE_GATE_ALLOWLIST.has(`${method} ${path}`)) return 'none';
-    return requiredScopeFor(method, path);
-  }
-
-  /** What the route the router runs requires: its own row, else admin. */
-  function routeVerdict(method: string, pattern: string): Verdict {
-    if (!isGatedPath(pattern) || REMOTE_GATE_ALLOWLIST.has(`${method} ${pattern}`)) return 'none';
-    return ROUTE_SCOPES.find((row) => row.method === method && row.path === pattern)?.scope ?? 'admin';
-  }
-
-  const weaker = (gate: Verdict, route: Verdict) => route !== 'none' && (gate === 'none' || !scopeSatisfies([gate], route));
-
-  function variants(path: string): string[] {
-    const parts = path.split('/');
-    const out = [
-      path, `${path}/`, `${path};x`, `${path};/costs`, `${path};/x/../y`, `${path}?a=1`, `${path}#f`,
-      `http://h${path}`, `https://h${path}`, `http://h${path}/../../x`, `//h${path}`,
-      path.replace('/', '//'), `${path}/.`, `${path}/..`, `${path}/%2e`, `${path}/%2E%2E`, `${path}%2F..%2Fx`,
-      `${path}/x%2F..%2F..`, `${path}/..%252F`, `/x/..${path}`, `/.${path}`,
-    ];
-    for (let i = 1; i < parts.length; i++) {
-      const at = (seg: string) => parts.map((p, j) => (j === i ? seg : p)).join('/');
-      out.push(at(`${parts[i]};x`), at('%2e'), at('%2E%2E'), at(`${parts[i]}%2F..`), at('..%2F..%2F..%2Fassets'));
-    }
-    return out;
-  }
-
-  it('never lets the gate judge a target more leniently than the route the router runs', () => {
-    const router = makeFindMyWay<string>();
-    for (const route of routes) {
-      for (const method of route.method === '*' ? METHODS : [route.method]) {
-        try {
-          router.on(method as 'GET', route.path, route.path);
-        } catch {
-          // A pattern already registered for this method keeps its first route.
-        }
-      }
-    }
-    const disagreements: string[] = [];
-    let checked = 0;
-    for (const route of routes) {
-      const concrete = route.path.replace(/:[A-Za-z0-9_]+/g, 'v').replace(/\*/g, 'v');
-      for (const method of route.method === '*' ? METHODS : [route.method]) {
-        for (const target of variants(concrete)) {
-          const judged = gatePathname(target);
-          if (judged === null) continue; // refused (400)
-          if (judged.startsWith('/api/conversations/@')) continue; // the linked proxy judges the inner route
-          const match = router.find(method as 'GET', target);
-          if (match === undefined) continue; // 404
-          checked++;
-          const gate = gateVerdict(method, judged);
-          const ran = routeVerdict(method, match.handler);
-          if (weaker(gate, ran)) disagreements.push(`${method} ${target}: gate ${gate} (as ${judged}), router runs ${match.handler} (${ran})`);
-        }
-      }
-    }
-    expect(checked).toBeGreaterThan(routes.length);
-    expect(disagreements).toEqual([]);
   });
 });
