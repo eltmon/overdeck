@@ -29,3 +29,6 @@ export type RedeemResult =
 
 /** AccountRpc.signOutDevice result (PAN-4481 FR-4). */
 export type SignOutResult = { ok: true } | { ok: false; error: VerifyError };
+
+/** AccountRpc.deviceStatus (PAN-5701): whether a device id may still hold open sockets. */
+export type DeviceStatusResult = { active: true } | { active: false; reason: 'unknown_device' | 'device_revoked' | 'account_deleted' };

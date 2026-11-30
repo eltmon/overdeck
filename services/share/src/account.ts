@@ -23,10 +23,12 @@ export interface AccountBinding {
   redeemWebCode(input: { code: string; codeVerifier: string; redirectUri: string }): Promise<AccountRedeemResult>;
   /** Revokes the device of a valid token. */
   signOutDevice(token: string): Promise<{ ok: true } | { ok: false; error: string }>;
+  /** PAN-5701: whether a device may still hold open sockets. Optional so an older account Worker keeps working. */
+  deviceStatus?(deviceId: string): Promise<{ active: boolean }>;
 }
 
 export type VerifyIdentityResult =
-  | { ok: true; identity: ShareIdentity }
+  | { ok: true; identity: ShareIdentity; /** PAN-5701: kept off ShareIdentity, which other participants see. */ deviceId: string }
   | { ok: false; status: 401 | 403 | 503; error: string };
 
 /** A device token: `odd_` + 64 lowercase hex (PAN-4293 TOKEN_RE). */
@@ -59,5 +61,6 @@ export async function verifyDeviceIdentity(env: Env, token: string): Promise<Ver
   return {
     ok: true,
     identity: { githubId: result.githubId, login: result.githubLogin, avatarUrl: GITHUB_AVATAR_BASE + result.githubId },
+    deviceId: result.deviceId,
   };
 }

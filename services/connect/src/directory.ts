@@ -30,6 +30,7 @@ import {
   writeActivityEffect,
 } from './directory-store.ts';
 import type { ConnectIdentity, Deps, Env } from './env.ts';
+import { recheckDevice, recheckIntervalMs } from './device-recheck.ts';
 import { HDR_IDENTITY, HDR_INBOX_HEADERS, HDR_INBOX_SECRET_HASH, INTERNAL, parseConfig, parseTurnConfig } from './env.ts';
 import { keyFingerprint } from './fingerprint.ts';
 import { isWebSocketUpgrade, json } from './http.ts';
@@ -59,6 +60,10 @@ export const MACHINE_TAG = 'machine';
 interface Attachment {
   identity: ConnectIdentity;
   environmentId: string | null;
+  /** PAN-5701: last successful device check (ms). */
+  verifiedAt?: number;
+  /** PAN-5701: when the next device check is due (ms). */
+  nextCheckAt?: number;
   clientId?: string | null;
 }
 
@@ -164,18 +169,69 @@ export class DirectoryHost {
     }
     if (pathname === ACCOUNT_PATHS.removeMachine && req.method === 'POST') return this.removeMachine(req);
     if (pathname === ACCOUNT_PATHS.deleteAccount && req.method === 'POST') return this.deleteAccount();
+    if (pathname === ACCOUNT_PATHS.revokeDevice && req.method === 'POST') return this.revokeDevice(req);
     if (pathname !== INTERNAL.socket || !isWebSocketUpgrade(req)) return new Response(null, { status: 404 });
     const identity = parseIdentity(req.headers.get(HDR_IDENTITY));
     if (!identity) return new Response(null, { status: 400 });
     const [client, server] = Object.values(new WebSocketPair()) as [WebSocket, WebSocket];
     this.ctx.acceptWebSocket(server, [MACHINE_TAG]);
-    server.serializeAttachment({ identity, environmentId: null } satisfies Attachment);
+    server.serializeAttachment({ identity, environmentId: null, verifiedAt: this.deps.now() } satisfies Attachment);
     return new Response(null, { status: 101, webSocket: client });
   }
+
+  /**
+   * PAN-5701: the account Worker pushes a device revocation here; every open socket of that device
+   * (or of the whole account, for `deviceId: null`) closes with 4001.
+   */
+  private async revokeDevice(req: Request): Promise<Response> {
+    let body: unknown;
+    try {
+      body = await req.json();
+    } catch {
+      return json({ error: 'bad_request' }, 400);
+    }
+    const deviceId = (body as { deviceId?: unknown } | null)?.deviceId;
+    if (deviceId !== null && typeof deviceId !== 'string') return json({ error: 'bad_request' }, 400);
+    let closed = 0;
+    for (const ws of this.ctx.getWebSockets()) {
+      const attachment = attachmentOf(ws);
+      if (!attachment || (deviceId !== null && attachment.identity.deviceId !== deviceId)) continue;
+      safeClose(ws, CONNECT_CLOSE_CODES.unauthorized, 'device revoked');
+      closed += 1;
+    }
+    return json({ closed });
+  }
+
+  /**
+   * PAN-5701: the backstop for a missed revocation push (device-recheck.ts). Runs beside frame
+   * handling, never in front of it, and writes back a freshly read attachment. A revoked socket is
+   * closed; its webSocketClose does the bookkeeping.
+   */
+  private async recheckSocket(ws: WebSocket): Promise<void> {
+    const before = attachmentOf(ws);
+    if (!before) return;
+    const result = await recheckDevice({
+      deviceId: before.identity.deviceId,
+      state: before,
+      now: this.deps.now(),
+      deviceStatus: (deviceId) => this.env.ACCOUNT.deviceStatus!(deviceId),
+      intervalMs: recheckIntervalMs(this.env.DEVICE_RECHECK_MS),
+    });
+    if (result.outcome === 'revoked') {
+      safeClose(ws, CONNECT_CLOSE_CODES.unauthorized, 'device revoked');
+      return;
+    }
+    if (result.outcome === 'skip') return;
+    const current = attachmentOf(ws);
+    if (current) ws.serializeAttachment({ ...current, ...result.next } satisfies Attachment);
+  }
+
+
 
   async webSocketMessage(ws: WebSocket, message: string | ArrayBuffer): Promise<void> {
     const attachment = attachmentOf(ws);
     if (!attachment) return;
+    this.ctx.waitUntil(this.recheckSocket(ws).catch(() => undefined));
     const registeredAs = attachment.environmentId;
     const clientId = attachment.clientId ?? null;
     const decoded = decodeFrame(message, roleOf(attachment));
