@@ -80,9 +80,12 @@ export function redactConfigYaml(text: string): string {
   return result.join('\n');
 }
 
+/** PAN-5701: a smee.io channel URL is a capability (anyone holding it reads and replays webhook deliveries). */
+const SMEE_CHANNEL_URL = /https?:\/\/(?:www\.)?smee\.io\/[A-Za-z0-9_-]+/gi;
+
 export function redactBundleText(text: string, options: { kind: 'text' | 'config'; home?: string }): string {
   const afterKeyName = options.kind === 'config' ? redactConfigYaml(text) : text;
-  const afterShapes = redactSensitiveText(afterKeyName);
+  const afterShapes = redactSensitiveText(afterKeyName).replace(SMEE_CHANNEL_URL, 'https://smee.io/[REDACTED]');
   return options.home ? afterShapes.split(options.home).join('~') : afterShapes;
 }
 
