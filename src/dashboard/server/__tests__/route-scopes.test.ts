@@ -41,7 +41,9 @@ describe('route-scope table (PAN-2351)', () => {
     expect(requiredScopeFor('GET', '/api/agents/pan-1/tell')).toBe('admin');
     expect(requiredScopeFor('GET', '/api/conversations/a/b/messages')).toBe('admin');
     expect(requiredScopeFor('GET', '/api/issues/')).toBe('admin');
-    expect(requiredScopeFor('GET', '/API/issues')).toBe('admin');
+    // PAN-5687: the router matches case-insensitively, so the table does too: /API/issues is /api/issues.
+    expect(requiredScopeFor('GET', '/API/issues')).toBe('read:state');
+    expect(requiredScopeFor('GET', '/api/issues/RESOURCE-ALLOCATED')).toBe('admin');
     expect(requiredScopeFor('POST', '/api/agents//tell')).toBe('admin');
   });
 

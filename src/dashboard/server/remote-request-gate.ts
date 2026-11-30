@@ -156,7 +156,8 @@ export type RemoteGateRejection =
   | { status: 403; code: 'agent-fenced' }
   | { status: 403; code: 'cross-site' }
   | { status: 403; code: 'host-not-allowed' }
-  | { status: 404 };
+  | { status: 404 }
+  | { status: 400 };
 
 /** `METHOD path` pairs a pairing-mode channel may reach without a credential (PAN-4645, PAN-4835, PAN-4927). */
 export const PAIRING_CHANNEL_ALLOWLIST: ReadonlySet<string> = new Set([
@@ -178,7 +179,8 @@ export function remoteGateRejection(
   channel: ChannelMarker | null = channelOfRequest(request),
 ): RemoteGateRejection | null {
   const pathname = gatePathname(request.url);
-  if (pathname === null) return { status: 401 };
+  // PAN-5687: a path the gate cannot judge exactly as the router matches it is refused outright.
+  if (pathname === null) return { status: 400 };
   if (isTailscaleFunnelRequest(request.headers as HeaderMap)) {
     if (request.method === 'POST' && pathname.startsWith('/hooks/')) return null;
     // PAN-4927 D-16 (PAN-4947): the public MCP surface, exact raw path, only while the operator has it on.
@@ -230,6 +232,7 @@ export const remoteRequestGateLayer = HttpRouter.middleware(
         return jsonResponse({ error: 'insufficient_scope', missingScope: rejection.missingScope }, { status: 403 });
       }
       if (rejection?.status === 404) return jsonResponse({ error: 'not found' }, { status: 404 });
+      if (rejection?.status === 400) return jsonResponse({ error: 'bad request path' }, { status: 400 });
       if (rejection) return jsonResponse({ error: 'unauthorized' }, { status: 401 });
       return yield* httpEffect;
     }),

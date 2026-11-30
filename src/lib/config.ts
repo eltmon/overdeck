@@ -441,7 +441,7 @@ export function getDefaultConfig(): OverdeckConfig {
  */
 export function getDashboardApiUrl(): string {
   const internal = process.env.OVERDECK_DASHBOARD_URL || process.env.DASHBOARD_URL;
-  if (internal) return internal;
+  if (internal) return internal.replace(/\/+$/, ''); // PAN-5687: callers append /api/…, and the gate judges '//' as the router does
   const config = loadConfigSync();
   const port = config.dashboard?.api_port || 3011;
   return `http://localhost:${port}`;

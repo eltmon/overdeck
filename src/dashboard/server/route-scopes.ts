@@ -305,41 +305,75 @@ export function allowedRpcTags(scopes: readonly string[]): string[] {
 }
 
 /**
- * The request path as the gate judges it. The router matches loosely (a
- * request for `//api/x` reaches `/api/x`), so the gate normalizes before it
- * decides: it drops the query, takes the path of an absolute-form target,
- * decodes percent escapes, collapses repeated slashes and resolves `.` and
- * `..` segments. An undecodable path returns `null`, which the gate rejects.
+ * The request path as the gate judges it, or `null` when the gate must refuse the request (400).
+ *
+ * PAN-5687: the gate judges exactly the segments the router (find-my-way) matches, and never
+ * rewrites the path into a different one:
+ * - only origin-form targets (`/…`); an absolute-form target (`http://host/…`) is refused, since
+ *   the router strips its scheme and host without resolving `..` while a URL parser resolves it;
+ * - the path ends at the first `?`, `;` or `#`, where the router ends it;
+ * - repeated slashes collapse, as the router's `ignoreDuplicateSlashes` collapses them;
+ * - the judged path is lowercased, because the router matches case-insensitively, so the scope
+ *   table, the agent fence and the allowlists see the route the router runs;
+ * - a segment that decodes (once, or repeatedly) to `.` or `..`, or holds `/`, `\` or NUL after
+ *   decoding, or cannot be decoded, is refused. The one exception is a linked conversation name
+ *   (below). A trailing slash is kept.
  */
 export function gatePathname(url: string): string | null {
-  let path = url.split(/[?#]/, 1)[0] ?? '';
-  if (/^[a-z][a-z0-9+.-]*:/i.test(path)) {
+  if (!url.startsWith('/')) return null;
+  const end = url.slice(1).search(/[?;#]/);
+  const path = end === -1 ? url : url.slice(0, end + 1);
+  const raws = path.split('/').slice(1);
+  const segments: string[] = [];
+  for (const raw of raws) {
+    if (raw === '') continue; // `//` collapses; a trailing slash is kept below
+    let segment: string;
     try {
-      path = new URL(path).pathname;
+      segment = decodeURIComponent(raw);
     } catch {
       return null;
     }
+    // A linked conversation name `@<machine>/<conversation>` travels as one encoded segment right
+    // after /api/conversations (the router hands it to :name and the linked proxy splits it) or
+    // /conv (the dashboard page); the gate judges its two parts, each held to the same rules.
+    const linkedPrefix = (segments.length === 2 && segments[0] === 'api' && segments[1] === 'conversations')
+      || (segments.length === 1 && segments[0] === 'conv');
+    const linked = linkedPrefix ? /^(@[^/]+)\/([^/]+)$/.exec(segment) : null;
+    if (linked) {
+      if (isAmbiguousSegment(linked[1]!) || isAmbiguousSegment(linked[2]!)) return null;
+      segments.push(linked[1]!, linked[2]!);
+      continue;
+    }
+    if (isAmbiguousSegment(segment)) return null;
+    segments.push(segment);
   }
-  try {
-    path = decodeURIComponent(path);
-  } catch {
-    return null;
+  const trailing = path.endsWith('/') && segments.length > 0 ? '/' : '';
+  return `/${segments.join('/')}${trailing}`.toLowerCase();
+}
+
+/** A decoded segment the router and a handler could read as more than one segment, or as a step up. */
+function isAmbiguousSegment(segment: string): boolean {
+  let current = segment;
+  for (let depth = 0; depth < 4; depth++) {
+    if (current === '.' || current === '..' || /[/\\\0]/.test(current)) return true;
+    let next: string;
+    try {
+      next = decodeURIComponent(current);
+    } catch {
+      return false;
+    }
+    if (next === current) return false;
+    current = next;
   }
-  const segments: string[] = [];
-  for (const segment of path.split(/[/\\]+/)) {
-    if (segment === '' || segment === '.') continue;
-    if (segment === '..') segments.pop();
-    else segments.push(segment);
-  }
-  const trailing = /[/\\]$/.test(path) && segments.length > 0 ? '/' : '';
-  return `/${segments.join('/')}${trailing}`;
+  return true;
 }
 
 function pathMatches(pattern: string, pathname: string): boolean {
   const expected = pattern.split('/');
   const actual = pathname.split('/');
   if (expected.length !== actual.length) return false;
-  return expected.every((segment, index) => (segment.startsWith(':') ? actual[index] !== '' : segment === actual[index]));
+  // PAN-5687: literal segments compare case-insensitively, as the router matches.
+  return expected.every((segment, index) => (segment.startsWith(':') ? actual[index] !== '' : segment.toLowerCase() === actual[index]!.toLowerCase()));
 }
 
 const LINKED_CONVERSATION_PREFIX = '/api/conversations/@';
