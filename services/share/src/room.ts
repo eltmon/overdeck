@@ -10,6 +10,7 @@
  * This module uses Web APIs only; src/index.ts owns the `cloudflare:workers` import.
  */
 import { nextCheckDue, recheckDevice, recheckIntervalMs } from './device-recheck.ts';
+import { turnMintAllowed } from './turn-mint-limit.ts';
 import type { IceServer, ServiceToHostFrame, ServiceToViewerFrame, ShareIdentity } from '../../../packages/contracts/src/sharing.ts';
 import { timingSafeEqualHex } from './codes.ts';
 import type { Deps, Env, RoomInitBody, RoomStatusBody } from './env.ts';
@@ -335,6 +336,13 @@ export class RoomHost {
 
   /** Mints TURN credentials for the host or an admitted viewer; any failure is `turn_unavailable`. */
   private async sendIceServers(target: 'host' | { githubId: number }): Promise<void> {
+    // PAN-5701: the cap is per GitHub user across every room, so many rooms do not multiply it.
+    const githubId = target === 'host' ? this.record?.dataOwner.githubId : target.githubId;
+    if (githubId !== undefined && !(await turnMintAllowed(this.env.TURN_MINT_LIMIT, githubId))) {
+      const tag = target === 'host' ? HOST_TAG : viewerTag(target.githubId);
+      for (const ws of this.ctx.getWebSockets(tag)) safeSend(ws, { type: 'error', code: 'turn_unavailable' });
+      return;
+    }
     const result = await fetchIceServers(parseTurnConfig(this.env), this.deps);
     const frame: { type: 'ice-servers'; iceServers: IceServer[] } | { type: 'error'; code: 'turn_unavailable' } = result.ok
       ? { type: 'ice-servers', iceServers: result.iceServers }

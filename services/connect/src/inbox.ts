@@ -141,6 +141,11 @@ export class InboxStore {
     this.sql.exec('DELETE FROM inboxes WHERE environment_id = ?', environmentId);
   }
 
+  /** PAN-5701: whether a secret hash names an inbox (an index probe), so the caller can refuse before reading the body. */
+  knows(secretHash: string): boolean {
+    return this.inboxFor(secretHash) !== null;
+  }
+
   /** Finds the inbox whose stored secret hash equals the presented one (an index lookup, then a constant-time check). */
   private inboxFor(secretHash: string): { inboxId: string; environmentId: string } | null {
     // PAN-5701: an indexed lookup on the UNIQUE secret_hash, so a request with a
