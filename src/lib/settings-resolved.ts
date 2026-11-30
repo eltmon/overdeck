@@ -17,22 +17,13 @@ import { join } from 'node:path';
 
 import { parse, stringify } from 'yaml';
 
-import { isSecretKeyName } from './diagnostics/redact.js';
+import { isSecretSettingKey } from './diagnostics/redact.js';
 import { getOverdeckHome } from './paths.js';
 
 export type ResolvedSetting = { value: string } | { secret: true; set: boolean };
 
-/** PAN-5695: every `tracker_keys` entry is a secret except these. */
-const NON_SECRET_TRACKER_SETTINGS = new Set(['tracker_keys.jira_email', 'tracker_keys.jira_base_url']);
-
-/** PAN-5739: secrets whose names don't look like one. Anyone who knows the ntfy topic can read its notifications. */
-const SECRET_SETTINGS = new Set(['push.ntfy.topic']);
-
-export function isSecretSettingKey(key: string): boolean {
-  if (SECRET_SETTINGS.has(key)) return true;
-  if (key.startsWith('tracker_keys.')) return !NON_SECRET_TRACKER_SETTINGS.has(key);
-  return key.startsWith('api_keys.') || key.split('.').some((segment) => isSecretKeyName(segment));
-}
+/** The secret-key rule lives with the diagnostics redactor, which applies it too (PAN-5687). */
+export { isSecretSettingKey };
 
 /** A leaf value in YAML flow form, one line. */
 export function yamlFlowValue(value: unknown): string {

@@ -35,6 +35,51 @@ describe('redactConfigYaml', () => {
   });
 });
 
+describe('config.yaml secrets by path (PAN-5687)', () => {
+  // Fixture values are built at runtime so no token-shaped literal sits in the repo.
+  const VALUES = {
+    linear: ['lin', 'api', 'F'.repeat(40)].join('_'),
+    jira: `ATATT${'3xF'.repeat(12)}`,
+    rally: `_${'r'.repeat(30)}`,
+    gitlab: ['glpat', 'G'.repeat(20)].join('-'),
+    github: RUNTIME_GITHUB_TOKEN,
+    topic: 'overdeck-fixture-topic-7f3a91',
+  };
+  const config = [
+    'tracker_keys:',
+    `  linear: ${VALUES.linear}`,
+    `  jira: ${VALUES.jira}`,
+    `  rally: "${VALUES.rally}"`,
+    `  gitlab: ${VALUES.gitlab}`,
+    `  github: ${VALUES.github}`,
+    '  jira_email: dev@example.com',
+    '  jira_base_url: https://acme.atlassian.net',
+    'push:',
+    '  ntfy:',
+    '    url: https://ntfy.sh',
+    `    topic: ${VALUES.topic}`,
+    'projects_note:',
+    '  topic: release-notes',
+  ].join('\n');
+  const bundled = redactBundleText(config, { kind: 'config' });
+
+  it.each(Object.entries(VALUES))('redacts %s', (_name, value) => {
+    expect(bundled).not.toContain(value);
+  });
+
+  it('marks each tracker key and the ntfy topic as redacted, keeping the Jira email, the site and the ntfy url', () => {
+    for (const key of ['linear', 'jira', 'rally', 'gitlab', 'github']) expect(bundled).toContain(`  ${key}: [REDACTED]`);
+    expect(bundled).toContain('    topic: [REDACTED]');
+    expect(bundled).toContain('  jira_email: dev@example.com');
+    expect(bundled).toContain('  jira_base_url: https://acme.atlassian.net');
+    expect(bundled).toContain('    url: https://ntfy.sh');
+  });
+
+  it('judges a key by its full path: a topic outside push.ntfy stays', () => {
+    expect(bundled).toContain('  topic: release-notes');
+  });
+});
+
 describe('redactBundleText', () => {
   it('redacts a config entry secret by key name', () => {
     const input = `linear_api_key: ${RUNTIME_ANTHROPIC_SECRET}`;
