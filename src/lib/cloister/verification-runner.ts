@@ -63,7 +63,7 @@ import { capturePipelineStageForIssue } from '../telemetry/pipeline.js';
 import { toFeatureIdent, type TemplatePlaceholders } from '../workspace-config.js';
 import { loadWorkspaceEnvForProject } from '../workspace-env.js';
 import { snapshotWorkspaceHeads, type HeadAnchor } from '../git-utils.js';
-import { ciVerdictHead8, primaryShaFromAnchor } from './verified-head.js';
+import { ciVerdictHead8, primaryShaFromAnchor, readPrimaryHead8 } from './verified-head.js';
 import { createDecidedStopCheck, readVerifiedHead, readWorkspaceHeadShort } from './verification-decided-stop.js';
 
 const execAsync = promisify(exec);
@@ -557,12 +557,17 @@ export async function runVerificationForIssueInProcess(
       } catch { /* best-effort */ }
       console.warn(`[${logPrefix}] Gate "${failedGate.name}" could not run for ${issueId}: ${deferReason} — triggering workspace stack rebuild, attempt NOT counted (${currentCycles}/${VERIFICATION_MAX_CYCLES} used)`);
       const isMergeVerify = logPrefix === MERGE_VERIFY_SOURCE;
-      announceVerificationFailure(
-        issueId,
-        failedGate.name,
-        `Verification deferred: ${deferReason}. Workspace stack rebuild triggered; `
-          + (isMergeVerify ? 'the merge stops here.' : `the review is re-requested automatically, up to ${VERIFICATION_DEFERRAL_CAP} times at this head.`),
-      );
+      // A polyrepo workspace root is not a repo: count deferrals at the primary repo's head.
+      const deferHead = headShort ?? await readPrimaryHead8(issueId, workspacePath);
+      const deferrals = await recordVerificationDeferral({
+        issueId, workspacePath, source: logPrefix, failedCheck: failedGate.name, reason: deferReason, head: deferHead,
+      });
+      const next = isMergeVerify
+        ? 'the merge stops here.'
+        : deferrals < VERIFICATION_DEFERRAL_CAP
+          ? `the review is re-requested automatically (deferral ${deferrals}/${VERIFICATION_DEFERRAL_CAP} at this head).`
+          : `deferral ${deferrals} at this head, so it is not retried again: the stack needs you.`;
+      announceVerificationFailure(issueId, failedGate.name, `Verification deferred: ${deferReason}. Workspace stack rebuild triggered; ${next}`);
       try {
         const { rebuildWorkspaceStack } = await import('../workspace/rebuild-stack.js');
         const rebuildResult = await Effect.runPromise(rebuildWorkspaceStack(issueId, {
@@ -574,9 +579,6 @@ export async function runVerificationForIssueInProcess(
       } catch (err) {
         console.warn(`[${logPrefix}] Could not settle stack rebuild for ${issueId}: ${err instanceof Error ? err.message : String(err)}`);
       }
-      await recordVerificationDeferral({
-        issueId, workspacePath, source: logPrefix, failedCheck: failedGate.name, reason: deferReason, head: headShort,
-      });
       // The merge door would requeue a `deferred` outcome every minute with no
       // budget, rebuilding the stack each time, so it keeps its failed result.
       if (isMergeVerify) return { outcome: 'failed', failedCheck: failedGate.name, cycleCount: currentCycles, maxCycles: VERIFICATION_MAX_CYCLES };
