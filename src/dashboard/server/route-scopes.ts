@@ -268,6 +268,12 @@ export const ROUTE_SCOPES: ReadonlyArray<RouteScope> = [
   { method: 'POST', path: '/api/orders/:id/items', scope: 'operate' },
   { method: 'PATCH', path: '/api/orders/:id/items/:issue', scope: 'operate' },
   { method: 'DELETE', path: '/api/orders/:id/items/:issue', scope: 'operate' },
+  // PAN-5683: skill packs for agent tokens (MCP list/preview/add/set_skill_pack). The listing is read:state
+  // because agent tokens never hold read:settings; GET /api/skills/overrides keeps the admin default.
+  { method: 'GET', path: '/api/skills/packs/available', scope: 'read:state' },
+  { method: 'POST', path: '/api/skills/packs/preview', scope: 'operate' },
+  { method: 'POST', path: '/api/skills/packs', scope: 'operate' },
+  { method: 'PUT', path: '/api/skills/overrides', scope: 'operate' },
   // PAN-5321: POST /api/merge-train/policy/:issueId has no row on purpose. It writes the
   // operator grant labels auto-merge / hold-for-uat, so it keeps the admin default, which no
   // agent token holds. Never add a row that gives it an agent scope.
