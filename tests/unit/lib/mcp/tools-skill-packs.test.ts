@@ -5,8 +5,8 @@ import { SKILL_PACK_TOOLS } from '../../../../src/lib/mcp/tools-skill-packs.js';
 import { callTool, connectClient, fakeApi, resultJson, resultText } from './harness.js';
 
 describe('MCP skill-pack tools (PAN-5683 WI-3)', () => {
-  it('exports list_skill_packs, preview_skill_pack and add_skill_pack', () => {
-    expect(SKILL_PACK_TOOLS.map((tool) => tool.name)).toEqual(['list_skill_packs', 'preview_skill_pack', 'add_skill_pack']);
+  it('exports list_skill_packs, preview_skill_pack, add_skill_pack and set_skill_pack', () => {
+    expect(SKILL_PACK_TOOLS.map((tool) => tool.name)).toEqual(['list_skill_packs', 'preview_skill_pack', 'add_skill_pack', 'set_skill_pack']);
   });
 
   it('calls GET /api/skills/packs/available with no body and returns the fake JSON', async () => {
@@ -125,5 +125,63 @@ describe('add_skill_pack (PAN-5683 WI-5)', () => {
     const tool = SKILL_PACK_TOOLS.find((t) => t.name === 'add_skill_pack')!;
     expect(tool.description).toContain('trusts that commit');
     expect(tool.description).toContain('turns nothing on');
+  });
+});
+
+describe('set_skill_pack (PAN-5683 WI-6)', () => {
+  it('sends a global group toggle', async () => {
+    const api = fakeApi({ 'PUT /api/skills/overrides': { status: 200, json: { ok: true } } });
+    const client = await connectClient(api, ['operate']);
+    await callTool(client, 'set_skill_pack', { group: 'video', state: 'on' });
+    expect(api.calls).toEqual([{ method: 'PUT', path: '/api/skills/overrides', body: { level: 'global', group: 'video', enabled: true } }]);
+  });
+
+  it('sends a project inherit and an issue off toggle', async () => {
+    const api = fakeApi({ 'PUT /api/skills/overrides': { status: 200, json: { ok: true } } });
+    const client = await connectClient(api, ['operate']);
+    await callTool(client, 'set_skill_pack', { pack: 'remotion', state: 'inherit', project: 'myapp' });
+    await callTool(client, 'set_skill_pack', { pack: 'remotion', state: 'off', issue: 'PAN-1' });
+    expect(api.calls).toEqual([
+      { method: 'PUT', path: '/api/skills/overrides', body: { level: 'project', pack: 'remotion', enabled: null, projectKey: 'myapp' } },
+      { method: 'PUT', path: '/api/skills/overrides', body: { level: 'issue', pack: 'remotion', enabled: false, issueId: 'PAN-1' } },
+    ]);
+  });
+
+  it('refuses both pack and group, an invalid state, and both project and issue, each with no request', async () => {
+    const api = fakeApi({});
+    const client = await connectClient(api, ['operate']);
+
+    const both = await callTool(client, 'set_skill_pack', { pack: 'remotion', group: 'video', state: 'on' });
+    expect(resultText(both)).toBe('provide exactly one of pack or group');
+
+    const badState = await callTool(client, 'set_skill_pack', { pack: 'remotion', state: 'yes' });
+    expect(resultText(badState)).toBe('state must be on, off or inherit');
+
+    const projectAndIssue = await callTool(client, 'set_skill_pack', { pack: 'remotion', state: 'on', project: 'myapp', issue: 'PAN-1' });
+    expect(resultText(projectAndIssue)).toBe('use either project or issue, not both');
+
+    expect(api.calls).toEqual([]);
+  });
+
+  it('drops skills and overriddenBelow from the result but keeps packs', async () => {
+    const api = fakeApi({
+      'PUT /api/skills/overrides': {
+        status: 200,
+        json: { ok: true, skills: [{ name: 'grilling' }], overriddenBelow: { grilling: { projects: [], issues: [] } }, packs: [{ id: 'remotion' }] },
+      },
+    });
+    const client = await connectClient(api, ['operate']);
+    const result = await callTool(client, 'set_skill_pack', { pack: 'remotion', state: 'on' });
+    expect(resultJson(result)).toEqual({ ok: true, packs: [{ id: 'remotion' }] });
+  });
+
+  it('keeps group-not-added in the error text', async () => {
+    const api = fakeApi({
+      'PUT /api/skills/overrides': { status: 409, json: { error: 'pack group video has packs that are not added: hyperframes', code: 'group-not-added' } },
+    });
+    const client = await connectClient(api, ['operate']);
+    const result = await callTool(client, 'set_skill_pack', { group: 'video', state: 'on' });
+    expect(result.isError).toBe(true);
+    expect(resultText(result)).toContain('(code: group-not-added)');
   });
 });

@@ -7,7 +7,7 @@
 import type { CallToolResult } from '@modelcontextprotocol/sdk/types.js';
 
 import type { DashboardApiResponse } from './dashboard-api.js';
-import { errorResult, isOk, jsonResult, requiredString, type OverdeckTool } from './tool.js';
+import { errorResult, isOk, jsonResult, optionalString, requiredString, type OverdeckTool } from './tool.js';
 
 const COMMIT_CHANGED_HINT = ' Call preview_skill_pack again and pass its new commit.';
 const EXISTS_HINT = ' The pack is already added; turn it on with set_skill_pack.';
@@ -70,4 +70,57 @@ const addSkillPack: OverdeckTool = {
   },
 };
 
-export const SKILL_PACK_TOOLS: readonly OverdeckTool[] = [listSkillPacks, previewSkillPack, addSkillPack];
+const STATE_TO_ENABLED: Record<string, boolean | null> = { on: true, off: false, inherit: null };
+
+/** D-11: drops `skills` and `overriddenBelow` from an object result; a non-object passes through unchanged. */
+function trimOverrides(json: unknown): unknown {
+  if (!json || typeof json !== 'object' || Array.isArray(json)) return json;
+  const { skills, overriddenBelow, ...rest } = json as Record<string, unknown>;
+  return rest;
+}
+
+const setSkillPack: OverdeckTool = {
+  name: 'set_skill_pack',
+  description: 'Turn an added skill pack, or every pack of a pack group, on, off or back to inherit: for this machine (omit project and issue), one project, or one issue. Applies at each agent\'s next launch; to load skills into a running conversation now, use add_skills.',
+  scope: 'operate',
+  audience: 'any',
+  inputSchema: {
+    type: 'object',
+    properties: {
+      pack: PACK_ID_PROPERTY,
+      group: { type: 'string', description: 'A pack group name, such as video.' },
+      state: { type: 'string', enum: ['on', 'off', 'inherit'], description: 'on, off or inherit.' },
+      project: { type: 'string', description: 'A registered project key.' },
+      issue: { type: 'string', description: 'An issue id, such as PAN-123.' },
+    },
+    required: ['state'],
+  },
+  async run(args, ctx) {
+    const pack = optionalString(args, 'pack');
+    if (!pack.ok) return pack.error;
+    const group = optionalString(args, 'group');
+    if (!group.ok) return group.error;
+    if ((pack.value === undefined) === (group.value === undefined)) return errorResult('provide exactly one of pack or group');
+
+    const state = requiredString(args, 'state');
+    if (!state.ok) return state.error;
+    if (!(state.value in STATE_TO_ENABLED)) return errorResult('state must be on, off or inherit');
+
+    const project = optionalString(args, 'project');
+    if (!project.ok) return project.error;
+    const issue = optionalString(args, 'issue');
+    if (!issue.ok) return issue.error;
+    if (project.value !== undefined && issue.value !== undefined) return errorResult('use either project or issue, not both');
+
+    const body: Record<string, unknown> = {
+      level: project.value !== undefined ? 'project' : issue.value !== undefined ? 'issue' : 'global',
+      ...(pack.value !== undefined ? { pack: pack.value } : { group: group.value }),
+      enabled: STATE_TO_ENABLED[state.value],
+      ...(project.value !== undefined ? { projectKey: project.value } : {}),
+      ...(issue.value !== undefined ? { issueId: issue.value } : {}),
+    };
+    return skillPackRouteResult(await ctx.api.request('PUT', '/api/skills/overrides', body), trimOverrides);
+  },
+};
+
+export const SKILL_PACK_TOOLS: readonly OverdeckTool[] = [listSkillPacks, previewSkillPack, addSkillPack, setSkillPack];

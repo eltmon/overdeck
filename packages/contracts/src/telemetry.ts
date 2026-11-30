@@ -174,6 +174,7 @@ const TELEMETRY_MCP_TOOLS = [
   "search_conversations",
   "secret_wait",
   "send_message",
+  "set_skill_pack",
   "start_conversation",
   "start_issue",
   "start_order_book",
