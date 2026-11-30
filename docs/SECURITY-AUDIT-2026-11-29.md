@@ -2,8 +2,17 @@
 
 This audit looks for every way someone without authorization can read Overdeck
 data, send input to an agent, or run commands. The issue is
-[PAN-5687](https://github.com/eltmon/overdeck/issues/5687). Work is in
-progress; this file is updated and committed as findings are confirmed.
+[PAN-5687](https://github.com/eltmon/overdeck/issues/5687).
+
+**Outcome:**
+- The two critical findings (F-1, F-2) and three high ones (F-3, F-6, F-16)
+  are fixed and merged.
+- F-1, F-2, F-3 and F-6 shipped to npm in `@overdeck/core` 0.92.1. F-16 merged
+  after that release and ships in the next one.
+- [#5707](https://github.com/eltmon/overdeck/pull/5707) adds a permanent guard
+  test over every dashboard route.
+- Every other finding is filed as an issue. Two of them are operator
+  decisions.
 
 ## Severity scale
 
@@ -16,7 +25,7 @@ progress; this file is updated and committed as findings are confirmed.
   in depth behind a control that holds today.
 - **Low:** hardening.
 
-## How dashboard requests are authorized today
+## How dashboard requests were authorized before this audit
 
 The dashboard server binds `0.0.0.0:3011`. One global middleware, the remote
 request gate (`src/dashboard/server/remote-request-gate.ts`), decides whether
@@ -34,7 +43,8 @@ a request to `/api/*` or `/events/*` may reach a route at all:
    a loopback peer, or a host-local Docker-bridge peer.
 5. Everything else gets 401.
 
-The gate never reads `Origin`, `Referer`, `Sec-Fetch-Site` or `Host`. CSRF
+Before F-1 and F-2 were fixed, the gate never read `Origin`, `Referer`,
+`Sec-Fetch-Site` or `Host`. CSRF
 protection is left to each route: a route is protected only if its handler
 calls `rejectUnsafeDashboardMutationRequest` (credential, JSON content type,
 trusted Origin, CSRF header) or `validateOrigin`. The operator's browser runs
@@ -73,7 +83,7 @@ verification rather than fixed here.
 | F-13 | medium | Electron 40 in the desktop app has unpatched advisories | [#5702](https://github.com/eltmon/overdeck/issues/5702) |
 | F-14 | low | Remote-service hardening: revoked sockets live on, inbox replay, smee URL in diagnostics, inbox secret in error logs, inbox rate-limit bypass | [#5701](https://github.com/eltmon/overdeck/issues/5701) |
 | F-15 | low | Smaller command-building and path issues (`JSON.stringify` as shell quoting, agent id path join) | [#5702](https://github.com/eltmon/overdeck/issues/5702) |
-| F-16 | high | The stub-UI scan runs branch file names through a shell when a review starts (found by the #5703 review) | [#5706](https://github.com/eltmon/overdeck/issues/5706), fix [#5708](https://github.com/eltmon/overdeck/pull/5708) |
+| F-16 | high | The stub-UI scan runs branch file names through a shell when a review starts (found by the #5703 review) | Fixed, [#5708](https://github.com/eltmon/overdeck/pull/5708) (merged); [#5706](https://github.com/eltmon/overdeck/issues/5706) stays open for the remaining shell template strings |
 | F-17 | high | The AI status review logs the provider API key to `dashboard.log` (`routes/command-deck.ts` near line 983, found by the #5694 review) | [#5704](https://github.com/eltmon/overdeck/issues/5704) |
 
 ### F-1 (critical): any web page can call unguarded mutating routes
@@ -116,6 +126,8 @@ so the `SameSite=Strict` session cookie rides along.
 `Origin: https://evil.example`, `Sec-Fetch-Site: cross-site` and a `text/plain`
 JSON body returned 200 and changed stored state. A guarded route given the
 same request returned 401.
+
+**Shipped:** `@overdeck/core` 0.92.1.
 
 **Fix:** rule 1b in the gate refuses, with 403 `cross-site`:
 
