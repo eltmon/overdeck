@@ -50,6 +50,13 @@ export const ROUTE_SCOPES: ReadonlyArray<RouteScope> = [
   // PAN-5100: the phone reads the machine's telemetry setting.
   { method: 'GET', path: '/api/telemetry/client-config', scope: 'read:state' },
   { method: 'GET', path: '/api/conversations', scope: 'read:conversations' },
+  // PAN-5747: explicit rows ahead of the `:id` and `:turnId` patterns, so a change to those
+  // patterns cannot move these routes. A phone or a linked machine's operator reads all four
+  // (PAN-4650 FR-3 covers the diffs), and neither credential ever holds admin.
+  { method: 'GET', path: '/api/conversations/archived', scope: 'read:conversations' },
+  { method: 'GET', path: '/api/conversations/auto-settle-on-merge', scope: 'read:conversations' },
+  { method: 'GET', path: '/api/conversations/:name/diffs/full', scope: 'read:conversations' },
+  { method: 'GET', path: '/api/conversations/:name/diffs/vs-main', scope: 'read:conversations' },
   // PAN-4835: the Needs-you feed, explicit so it never depends on the `:id` pattern below.
   { method: 'GET', path: '/api/conversations/pending-input', scope: 'read:conversations' },
   { method: 'GET', path: '/api/conversations/:id', scope: 'read:conversations' },
@@ -314,12 +321,21 @@ export function allowedRpcTags(scopes: readonly string[]): string[] {
  * - the path ends at the first `?`, `;` or `#`, where the router ends it;
  * - repeated slashes collapse, as the router's `ignoreDuplicateSlashes` collapses them;
  * - the judged path is lowercased, because the router matches case-insensitively, so the scope
- *   table, the agent fence and the allowlists see the route the router runs;
+ *   table and the allowlists see the route the router runs (`gatePathnameCased` keeps the case,
+ *   for the agent fence, which looks up a conversation by the name the handler receives);
  * - a segment that decodes (once, or repeatedly) to `.` or `..`, or holds `/`, `\` or NUL after
  *   decoding, or cannot be decoded, is refused. The one exception is a linked conversation name
  *   (below). A trailing slash is kept.
  */
 export function gatePathname(url: string): string | null {
+  return gatePathnameCased(url)?.toLowerCase() ?? null;
+}
+
+/**
+ * `gatePathname` before the case fold: the router's params keep their case, so a
+ * conversation or lane name here is the one the handler receives (PAN-5747).
+ */
+export function gatePathnameCased(url: string): string | null {
   if (!url.startsWith('/')) return null;
   const end = url.slice(1).search(/[?;#]/);
   const path = end === -1 ? url : url.slice(0, end + 1);
@@ -336,8 +352,9 @@ export function gatePathname(url: string): string | null {
     // A linked conversation name `@<machine>/<conversation>` travels as one encoded segment right
     // after /api/conversations (the router hands it to :name and the linked proxy splits it) or
     // /conv (the dashboard page); the gate judges its two parts, each held to the same rules.
-    const linkedPrefix = (segments.length === 2 && segments[0] === 'api' && segments[1] === 'conversations')
-      || (segments.length === 1 && segments[0] === 'conv');
+    const lower = segments.map((s) => s.toLowerCase());
+    const linkedPrefix = (lower.length === 2 && lower[0] === 'api' && lower[1] === 'conversations')
+      || (lower.length === 1 && lower[0] === 'conv');
     const linked = linkedPrefix ? /^(@[^/]+)\/([^/]+)$/.exec(segment) : null;
     if (linked) {
       if (isAmbiguousSegment(linked[1]!) || isAmbiguousSegment(linked[2]!)) return null;
@@ -348,7 +365,7 @@ export function gatePathname(url: string): string | null {
     segments.push(segment);
   }
   const trailing = path.endsWith('/') && segments.length > 0 ? '/' : '';
-  return `/${segments.join('/')}${trailing}`.toLowerCase();
+  return `/${segments.join('/')}${trailing}`;
 }
 
 /** A decoded segment the router and a handler could read as more than one segment, or as a step up. */

@@ -188,4 +188,26 @@ describe('provenance fence (PAN-4651 D-4651-2)', () => {
     expect(remoteGateRejection(request('POST', '/api/conversations/conv-linked/message', 'agent:agent-pan-1'), LINK)).toBeNull();
     expect(remoteGateRejection(request('POST', '/api/conversations/conv-unstamped/message', 'agent:agent-pan-1'), LINK)).toEqual({ status: 403, code: 'agent-fenced' });
   });
+
+  it('PAN-5747: the gate looks provenance up by the name in the case the client sent', async () => {
+    const { createConversation } = await import('../../../lib/overdeck/conversations.js');
+    const { markConversationStartedBy } = await import('../../../lib/overdeck/conversation-provenance.js');
+    createConversation({ name: 'Conv-Mixed', tmuxSession: 'Conv-Mixed', cwd: home, harness: 'claude-code' });
+    markConversationStartedBy('Conv-Mixed', 'env-laptop');
+    expect(remoteGateRejection(request('POST', '/api/conversations/Conv-Mixed/message', 'agent:agent-pan-1'), LINK)).toBeNull();
+    // The router matches fixed segments case-insensitively, so the fence does too.
+    expect(remoteGateRejection(request('POST', '/API/Conversations/Conv-Mixed/message', 'agent:agent-pan-1'), LINK)).toBeNull();
+    expect(remoteGateRejection(request('POST', '/api/conversations/conv-mixed/message', 'agent:agent-pan-1'), LINK)).toEqual({ status: 403, code: 'agent-fenced' });
+  });
+
+  it('PAN-5747: fixed segments match in any case; names keep theirs', () => {
+    const agent = agentOf('env-laptop');
+    const mixed = { conversationStartedBy: (name: string) => (name === 'Lane-A' || name === 'Conv-A' ? 'env-laptop' : null) };
+    expect(linkActorFence(agent, 'POST', '/API/Conversations', deps)).toBe('agent-fenced');
+    expect(linkActorFence(agent, 'POST', '/Api/Lanes/x/Reap', deps)).toBe('agent-fenced');
+    expect(linkActorFence(agent, 'GET', '/WS/Terminal', deps)).toBe('agent-fenced');
+    expect(linkActorFence(agent, 'POST', '/api/LANES/Lane-A/STOP', mixed)).toBeNull();
+    expect(linkActorFence(agent, 'POST', '/api/lanes/lane-a/stop', mixed)).toBe('agent-fenced');
+    expect(linkActorFence(agent, 'POST', '/api/conversations/Conv-A/message', mixed)).toBeNull();
+  });
 });

@@ -88,6 +88,17 @@ describe('route-scope table (PAN-2351)', () => {
     }
   });
 
+  it('gives four conversation routes their own rows ahead of the patterns (PAN-5747)', () => {
+    const idRow = ROUTE_SCOPES.findIndex((row) => row.method === 'GET' && row.path === '/api/conversations/:id');
+    const turnRow = ROUTE_SCOPES.findIndex((row) => row.method === 'GET' && row.path === '/api/conversations/:name/diffs/:turnId');
+    for (const path of ['/api/conversations/archived', '/api/conversations/auto-settle-on-merge', '/api/conversations/:name/diffs/full', '/api/conversations/:name/diffs/vs-main']) {
+      const own = ROUTE_SCOPES.findIndex((row) => row.method === 'GET' && row.path === path);
+      expect(own, path).toBeGreaterThanOrEqual(0);
+      expect(own, path).toBeLessThan(Math.min(idRow, turnRow));
+      expect(ROUTE_SCOPES[own]!.scope, path).toBe('read:conversations');
+    }
+  });
+
   it('lets a read:state credential read the telemetry client config', () => {
     expect(requiredScopeFor('GET', '/api/telemetry/client-config')).toBe('read:state');
   });
