@@ -109,8 +109,8 @@ const server = http.createServer((req, res) => {
 
   switch (decision.route.id) {
     case 'health':
-      // PAN-5729: `pan reload` and `pan doctor` compare this with the dashboard's build.
-      sendJson(req, res, 200, { ok: true, port: SUPERVISOR_PORT, buildCommit: getBuildInfo().buildCommit }, trusted);
+      // PAN-5729: `pan reload` and `pan doctor` compare this with the dashboard's build; the pid tells a restarted supervisor from the old one.
+      sendJson(req, res, 200, { ok: true, port: SUPERVISOR_PORT, pid: process.pid, buildCommit: getBuildInfo().buildCommit }, trusted);
       return;
     case 'status':
       sendJson(req, res, 200, watchdog.status(), trusted);

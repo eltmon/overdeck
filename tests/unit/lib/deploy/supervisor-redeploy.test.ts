@@ -60,6 +60,7 @@ describe('redeploySupervisor (PAN-5729)', () => {
 
   it('keeps polling /health while the old supervisor still answers, until the new build does', async () => {
     const answers = [
+      () => ({ ok: true, buildCommit: OLD_SHA }), // read before the restart
       () => ({ ok: true, buildCommit: OLD_SHA }),
       () => { throw new Error('ECONNREFUSED'); },
       () => ({ ok: true, buildCommit: NEW_SHA }),
@@ -71,7 +72,32 @@ describe('redeploySupervisor (PAN-5729)', () => {
     await vi.advanceTimersByTimeAsync(1_000);
 
     await expect(pending).resolves.toEqual({ kind: 'restarted', manager: 'systemd', buildCommit: NEW_SHA });
+    expect(fetchHealth).toHaveBeenCalledTimes(4);
+  });
+
+  it('does not take an answer from the old process as the restart, even on the same commit', async () => {
+    const answers = [
+      { ok: true, pid: 100, buildCommit: NEW_SHA }, // read before the restart
+      { ok: true, pid: 100, buildCommit: NEW_SHA }, // --no-block: the old process still answers
+      { ok: true, pid: 200, buildCommit: NEW_SHA },
+    ];
+    const fetchHealth = vi.fn(async () => answers.shift() ?? { ok: true, pid: 200, buildCommit: NEW_SHA });
+    const { deps } = fakeDeps({ fetchHealth });
+
+    const pending = redeploySupervisor(NEW_SHA, deps);
+    await vi.advanceTimersByTimeAsync(1_000);
+
+    await expect(pending).resolves.toEqual({ kind: 'restarted', manager: 'systemd', buildCommit: NEW_SHA });
     expect(fetchHealth).toHaveBeenCalledTimes(3);
+  });
+
+  it('fails when only the old process keeps answering', async () => {
+    const { deps } = fakeDeps({ fetchHealth: vi.fn(async () => ({ ok: true, pid: 100, buildCommit: NEW_SHA })) });
+
+    const pending = redeploySupervisor(NEW_SHA, deps);
+    await vi.advanceTimersByTimeAsync(SUPERVISOR_HEALTH_WAIT_MS + 1_000);
+
+    expect(await pending).toMatchObject({ kind: 'failed', error: expect.stringContaining('from a new process') });
   });
 
   it('fails when the supervisor still runs another build after the wait', async () => {
@@ -143,7 +169,11 @@ describe('redeploySupervisor (PAN-5729)', () => {
     } });
     deps.systemd.available = async () => false;
 
-    expect(await redeploySupervisor(NEW_SHA, deps)).toMatchObject({ kind: 'failed', manager: 'launchd' });
+    expect(await redeploySupervisor(NEW_SHA, deps)).toMatchObject({
+      kind: 'failed',
+      manager: 'launchd',
+      error: expect.stringContaining('run `pan connect` to rewrite it'),
+    });
   });
 
   it('starts nothing when no supervisor runs', async () => {

@@ -93,17 +93,36 @@ function shortSha(sha: string | null | undefined): string {
  * when no commit is expected). Returns the last commit seen, or an error when
  * the supervisor never answered, or answered with another build, in time.
  */
+function healthUrl(d: SupervisorRedeployDeps): string {
+  return `http://127.0.0.1:${d.supervisorPort()}/health`;
+}
+
+/** The running supervisor's pid from /health, or null (not answering, or a build older than the pid field). */
+async function readSupervisorPid(d: SupervisorRedeployDeps): Promise<number | null> {
+  try {
+    const body = await d.fetchHealth(healthUrl(d), SUPERVISOR_HEALTH_REQUEST_MS) as { ok?: unknown; pid?: unknown } | null;
+    return body?.ok === true && typeof body.pid === 'number' ? body.pid : null;
+  } catch {
+    return null;
+  }
+}
+
 async function waitForSupervisorBuild(
   d: SupervisorRedeployDeps,
   expectedCommit: string | undefined,
+  previousPid: number | null,
 ): Promise<{ buildCommit: string | null } | { error: string }> {
-  const url = `http://127.0.0.1:${d.supervisorPort()}/health`;
+  const url = healthUrl(d);
   let answered = false;
   let lastCommit: string | null = null;
   for (let waited = 0; ; waited += SUPERVISOR_HEALTH_POLL_MS) {
     try {
-      const body = await d.fetchHealth(url, SUPERVISOR_HEALTH_REQUEST_MS) as { ok?: unknown; buildCommit?: unknown } | null;
-      if (body?.ok === true) {
+      const body = await d.fetchHealth(url, SUPERVISOR_HEALTH_REQUEST_MS) as { ok?: unknown; pid?: unknown; buildCommit?: unknown } | null;
+      // `restart --no-block` returns before the old process stops: an answer
+      // from the pid seen before the restart is the old supervisor, even when
+      // it already runs the expected commit (a reload of an unchanged main).
+      const fromOldProcess = previousPid !== null && body?.pid === previousPid;
+      if (body?.ok === true && !fromOldProcess) {
         answered = true;
         lastCommit = typeof body.buildCommit === 'string' && body.buildCommit.trim() ? body.buildCommit.trim() : null;
         if (!expectedCommit || lastCommit === expectedCommit) return { buildCommit: lastCommit };
@@ -117,16 +136,19 @@ async function waitForSupervisorBuild(
   const seconds = SUPERVISOR_HEALTH_WAIT_MS / 1000;
   return answered
     ? { error: `the supervisor still runs build ${shortSha(lastCommit)} after ${seconds}s, not ${shortSha(expectedCommit)}` }
-    : { error: `the supervisor did not answer ${url} within ${seconds}s after the restart` };
+    : { error: previousPid !== null
+      ? `the supervisor did not answer ${url} from a new process within ${seconds}s after the restart (pid ${previousPid} answered before it)`
+      : `the supervisor did not answer ${url} within ${seconds}s after the restart` };
 }
 
 async function confirm(
   d: SupervisorRedeployDeps,
   manager: SupervisorManager,
   expectedCommit: string | undefined,
+  previousPid: number | null,
   note?: string,
 ): Promise<SupervisorRedeployOutcome> {
-  const seen = await waitForSupervisorBuild(d, expectedCommit);
+  const seen = await waitForSupervisorBuild(d, expectedCommit, previousPid);
   if ('error' in seen) return { kind: 'failed', manager, error: seen.error };
   return { kind: 'restarted', manager, buildCommit: seen.buildCommit, ...(note ? { note } : {}) };
 }
@@ -160,12 +182,13 @@ export async function redeploySupervisor(
 
   try {
     if (d.systemd.allowed(d.env) && await d.systemd.available() && await d.systemd.active()) {
+      const previousPid = await readSupervisorPid(d);
       const retarget = await d.systemd.retarget(bundle);
       await d.systemd.restart();
       const note = retarget === 'unexpected'
         ? 'its unit has a hand-edited ExecStart=, so it was restarted without being repointed at the stable path'
         : undefined;
-      return await confirm(d, 'systemd', expectedCommit, note);
+      return await confirm(d, 'systemd', expectedCommit, previousPid, note);
     }
   } catch (error) {
     return { kind: 'failed', manager: 'systemd', error: errorText(error) };
@@ -173,11 +196,18 @@ export async function redeploySupervisor(
 
   try {
     if (d.platform === 'darwin' && (await d.launchd.loaded()).loaded) {
+      const previousPid = await readSupervisorPid(d);
       const { result } = await d.launchd.retargetAndRestart(bundle);
       if (result === 'unexpected' || result === 'missing') {
-        return { kind: 'failed', manager: 'launchd', error: `the launch agent plist is ${result === 'missing' ? 'missing' : 'hand-edited'}, so it was not restarted` };
+        // Unlike a systemd unit, a plist that does not match the rendered form
+        // is not restarted: kickstart would bring back whatever it names.
+        return {
+          kind: 'failed',
+          manager: 'launchd',
+          error: `the launch agent plist is ${result === 'missing' ? 'missing' : 'hand-edited'}, so it was not restarted; run \`pan connect\` to rewrite it`,
+        };
       }
-      return await confirm(d, 'launchd', expectedCommit);
+      return await confirm(d, 'launchd', expectedCommit, previousPid);
     }
   } catch (error) {
     return { kind: 'failed', manager: 'launchd', error: errorText(error) };
@@ -185,8 +215,9 @@ export async function redeploySupervisor(
 
   try {
     if (d.process.running()) {
+      const previousPid = await readSupervisorPid(d);
       d.process.restart();
-      return await confirm(d, 'process', expectedCommit);
+      return await confirm(d, 'process', expectedCommit, previousPid);
     }
   } catch (error) {
     return { kind: 'failed', manager: 'process', error: errorText(error) };

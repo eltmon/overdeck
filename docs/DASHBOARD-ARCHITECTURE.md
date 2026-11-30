@@ -1085,7 +1085,8 @@ path directly.
   generation (`src/lib/deploy/current-deployment.ts`). `resolveSupervisorBundle()`
   returns `current/dist/supervisor/server.js` whenever the running code is
   itself a deployed generation; a source checkout or npm install keeps its own
-  `dist/`. `pan up` creates a missing link before it writes the unit.
+  `dist/`. `pan up` and `pan connect` create a missing link before they write
+  the unit or plist.
 - **Repoint.** `pan reload` points the link at a generation at the same four
   places it repoints the CLI (`promoteGeneration` in
   `src/cli/commands/reload.ts`), and never on a rollback or discard path.
@@ -1097,9 +1098,24 @@ path directly.
   `systemctl --user reset-failed` then `restart --no-block`, `launchctl
   kickstart -k` (or bootout and bootstrap for a changed plist), or stop and
   start for a plain process. It then polls the supervisor's `/health`, which
-  reports `buildCommit`, until that names the deployed commit. A failure fails
-  the reload without rolling the dashboard back. `OVERDECK_SKIP_SUPERVISOR_CYCLE=1`
-  skips it, since a caller inside the supervisor's process tree would kill itself.
+  reports `pid` and `buildCommit`, until a process other than the one that
+  answered before the restart names the deployed commit (`restart --no-block`
+  returns while the old process may still answer). A failure fails the reload
+  without rolling the dashboard back. A plist that does not match the rendered
+  form is not restarted, and the error says to run `pan connect`; a
+  hand-edited unit is restarted as it is, with a note. A plain process restarts
+  with the reload's environment, so an `OVERDECK_TRUSTED_ORIGINS` set only in
+  the shell that ran `pan up` is not carried; the systemd and launchd paths
+  keep the installed value. `OVERDECK_SKIP_SUPERVISOR_CYCLE=1` skips the
+  restart, since a caller inside the supervisor's process tree would kill itself.
+- **Restart markers stay per invocation.** The supervisor watchdog sets
+  `OVERDECK_SKIP_SUPERVISOR_CYCLE`, `OVERDECK_RESTART_LOCK_HELD` and
+  `OVERDECK_RESTART_INITIATOR` on the `pan restart` it spawns.
+  `scrubAgentIdentityFromDashboardEnv` deletes them (and
+  `OVERDECK_RESTART_GATE_CLAIMED`) from the dashboard's spawn env, and the
+  composer `/pan reload` deletes them from its child, so a dashboard the
+  watchdog restarted cannot make a later reload skip the supervisor or a later
+  restart skip the lock and the operator gate.
 - **Drift check.** `pan doctor` compares the dashboard's `/api/health`
   `buildCommit` with the supervisor's (`doctor-supervisor-build.ts`).
 
