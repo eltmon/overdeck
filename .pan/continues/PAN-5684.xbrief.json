@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-5684",
   "created": "2026-11-30T00:29:20.158Z",
-  "updated": "2026-11-30T05:01:42.876Z",
+  "updated": "2026-11-30T05:01:57.443Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -146,6 +146,11 @@
     "indicator-external-icon.ac3": {
       "status": "completed",
       "doneAt": "2026-11-30T05:01:42.875Z"
+    },
+    "issue-flywheel-asks-component": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-5684",
+      "claimedAt": "2026-11-30T05:01:57.443Z"
     }
   }
 }
