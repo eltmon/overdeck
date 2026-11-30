@@ -1345,8 +1345,9 @@ unreachable (machine tokens never carry `admin`).
 `fleet-usage-cache.json` (0600). All machines subtracts, per window, every request hash an
 earlier machine already counted. `GET /api/fleet/settings-compare/:machine` compares
 `GET /api/settings/resolved` (`settings-resolved.ts`: explicitly set `config.yaml` keys,
-secrets only as set / not set) and prints `pan admin config set` lines; links never change
-settings.
+secrets only as set / not set; the ntfy topic counts as a secret, and a peer's `~` or other
+null spelling for a secret counts as not set, PAN-5739) and prints `pan admin config set` lines;
+links never change settings.
 
 ## Gauntlet lanes across machines (#4638)
 

@@ -71,4 +71,12 @@ describe('resolved settings (D-4651-20)', () => {
     expect(JSON.stringify(settings)).not.toContain(token);
     expect(JSON.stringify(settings)).not.toContain('phx_fixture_read');
   });
+
+  it('PAN-5739: the ntfy topic is reported only as set or not set', async () => {
+    writeFileSync(join(home, 'config.yaml'), ['push:', '  ntfy:', '    url: https://ntfy.sh', '    topic: overdeck-fixture-topic-7f3a'].join('\n'));
+    const settings = await readResolvedSettings(join(home, 'config.yaml'));
+    expect(settings['push.ntfy.topic']).toEqual({ secret: true, set: true });
+    expect(settings['push.ntfy.url']).toEqual({ value: 'https://ntfy.sh' });
+    expect(JSON.stringify(settings)).not.toContain('overdeck-fixture-topic');
+  });
 });

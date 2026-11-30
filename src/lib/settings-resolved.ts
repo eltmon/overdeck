@@ -7,8 +7,8 @@
  * is what `pan admin config set` takes. Arrays and empty maps are leaves.
  * Each value is its YAML flow form (`3`, `true`, `[a, b]`, `hello`). A key is
  * secret when any segment looks like a secret name (`isSecretKeyName`), it
- * starts with `api_keys.`, or it is a `tracker_keys.` token (not `jira_email`
- * or `jira_base_url`): a secret is reported only as set or not set, never
+ * starts with `api_keys.`, it is a `tracker_keys.` token (not `jira_email`
+ * or `jira_base_url`), or it is `push.ntfy.topic`: a secret is reported only as set or not set, never
  * its value. Only explicitly set keys appear; defaults never do. A missing or
  * unparsable file reads as no settings.
  */
@@ -25,7 +25,11 @@ export type ResolvedSetting = { value: string } | { secret: true; set: boolean }
 /** PAN-5695: every `tracker_keys` entry is a secret except these. */
 const NON_SECRET_TRACKER_SETTINGS = new Set(['tracker_keys.jira_email', 'tracker_keys.jira_base_url']);
 
+/** PAN-5739: secrets whose names don't look like one. Anyone who knows the ntfy topic can read its notifications. */
+const SECRET_SETTINGS = new Set(['push.ntfy.topic']);
+
 export function isSecretSettingKey(key: string): boolean {
+  if (SECRET_SETTINGS.has(key)) return true;
   if (key.startsWith('tracker_keys.')) return !NON_SECRET_TRACKER_SETTINGS.has(key);
   return key.startsWith('api_keys.') || key.split('.').some((segment) => isSecretKeyName(segment));
 }

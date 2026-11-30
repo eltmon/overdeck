@@ -56,4 +56,14 @@ describe('compareSettings (D-4651-20)', () => {
     ]);
     expect(JSON.stringify(differences)).not.toContain(token);
   });
+
+  it('PAN-5739: an older peer\'s ~ (or another null spelling) for a secret-named key counts as not set', () => {
+    for (const unset of ['~', 'null', 'NULL', "''", '""', '']) {
+      expect(compareSettings({}, { 'api_keys.openai': { value: unset } }), unset).toEqual([]);
+    }
+    expect(compareSettings({ 'api_keys.openai': { secret: true, set: false } }, { 'api_keys.openai': { value: '~' } })).toEqual([]);
+    expect(compareSettings({}, { 'push.ntfy.topic': { value: 'fixture-topic' } })).toEqual([
+      { key: 'push.ntfy.topic', here: null, there: { secret: true, set: true }, copyLine: null },
+    ]);
+  });
 });
