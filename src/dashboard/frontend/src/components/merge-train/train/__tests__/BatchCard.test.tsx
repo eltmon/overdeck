@@ -133,6 +133,36 @@ describe('BatchCard', () => {
     beforeEach(() => { vi.useFakeTimers({ shouldAdvanceTime: true }); });
     afterEach(() => { vi.useRealTimers(); });
 
+    // CodeRabbit: headers can arrive while the body stalls; the deadline
+    // covers the body read, and an aborted read is never a success.
+    it('stops waiting when the response body stalls after the headers', async () => {
+      const fetchImpl = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+        if (String(input).includes('/api/dashboard/session')) {
+          return { ok: true, status: 200, json: async () => ({ csrfToken: 'test-csrf-token' }) } as Response;
+        }
+        if (String(input).includes('/promote')) {
+          return {
+            ok: true,
+            status: 200,
+            json: () => new Promise((_, reject) => {
+              init?.signal?.addEventListener('abort', () => reject(new DOMException('aborted', 'AbortError')));
+            }),
+          } as Response;
+        }
+        return { ok: true, status: 200, json: async () => ({}) } as Response;
+      });
+      vi.stubGlobal('fetch', fetchImpl);
+      renderCard(gen());
+      fireEvent.click(screen.getByTestId('batch-merge-min-otter-1101-4'));
+      fireEvent.click(screen.getByTestId('batch-merge-confirm-submit-min-otter-1101-4'));
+      await waitFor(() => expect(callsTo(fetchImpl, 'POST', '/promote')).toHaveLength(1));
+
+      await act(async () => { await vi.advanceTimersByTimeAsync(BATCH_MERGE_WAIT_MS); });
+
+      const error = await screen.findByTestId('batch-merge-error-min-otter-1101-4');
+      expect(error.textContent).toBe(BATCH_MERGE_NO_ANSWER);
+    });
+
     it('stops waiting after BATCH_MERGE_WAIT_MS and says the merge may still be running', async () => {
       const fetchImpl = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
         if (String(input).includes('/api/dashboard/session')) {

@@ -938,7 +938,9 @@ export async function postUatGenerationPromotePayload(
   // and promote pushes to it. Fail closed rather than silently skipping a repo,
   // which would publish a partial batch.
   const writableKeys = polyrepo
-    ? new Set((await resolveProjectRepos(root)).filter((r) => r.required).map((r) => r.repoKey))
+    // Resolve through a member so this reads config only, never the ready set
+    // again: the member check above already bounded the forge reads.
+    ? new Set((await resolveProjectRepos(root, current.members[0]?.issueId)).filter((r) => r.required).map((r) => r.repoKey))
     : new Set<string>();
   const nowReadOnly = polyrepo ? storedRepos.filter((r) => !writableKeys.has(r.repoKey)) : [];
   if (nowReadOnly.length > 0) {
