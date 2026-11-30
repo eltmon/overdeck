@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-5683",
   "created": "2026-11-30T00:47:10.163Z",
-  "updated": "2026-11-30T04:27:53.984Z",
+  "updated": "2026-11-30T04:30:21.533Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -150,9 +150,26 @@
       "doneAt": "2026-11-30T04:27:45.813Z"
     },
     "docs-agent-pack-tools": {
-      "status": "in_progress",
+      "status": "completed",
       "claimedBy": "agent-pan-5683",
-      "claimedAt": "2026-11-30T04:27:53.984Z"
+      "claimedAt": "2026-11-30T04:27:53.984Z",
+      "doneAt": "2026-11-30T04:30:21.532Z"
+    },
+    "docs-agent-pack-tools.ac1": {
+      "status": "completed",
+      "doneAt": "2026-11-30T04:30:21.532Z"
+    },
+    "docs-agent-pack-tools.ac2": {
+      "status": "completed",
+      "doneAt": "2026-11-30T04:30:21.532Z"
+    },
+    "docs-agent-pack-tools.ac3": {
+      "status": "completed",
+      "doneAt": "2026-11-30T04:30:21.532Z"
+    },
+    "docs-agent-pack-tools.ac4": {
+      "status": "completed",
+      "doneAt": "2026-11-30T04:30:21.532Z"
     }
   }
 }
