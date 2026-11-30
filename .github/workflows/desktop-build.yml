@@ -26,6 +26,14 @@ permissions:
 
 jobs:
   desktop:
+    name: desktop (${{ matrix.target }})
+    # A newer push to the same pull request replaces its dry run. A release
+    # (reached through workflow_call, so the event is the tag push) is never
+    # cancelled. bun.lock stays a trigger: the installer bundles the whole
+    # server's dependency tree, so a dependency change can break packaging.
+    concurrency:
+      group: desktop-build-${{ github.event_name }}-${{ github.ref }}-${{ matrix.target }}
+      cancel-in-progress: ${{ github.event_name == 'pull_request' }}
     strategy:
       fail-fast: false
       matrix:
