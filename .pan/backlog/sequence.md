@@ -1,6 +1,6 @@
 # Backlog Sequence
 
-_Last sequenced: 2026-11-30T10:32:23Z · model: claude-opus-5-5 · open: 973_
+_Last sequenced: 2026-11-30T10:57:59Z · model: claude-opus-5-5 · open: 973_
 
 
 | rank | issue | size | importance | condition | epic | depends-on | why |
@@ -70,8 +70,8 @@ _Last sequenced: 2026-11-30T10:32:23Z · model: claude-opus-5-5 · open: 973_
 | 44 | PAN-4240 | S | critical | ok |  |  | Reaper rm -rf's workspaces of closed issues: unmerged polyrepo branches, and (Nov 4) untracked evidence after a merged MR. |
 | 45 | PAN-3565 | M | critical | ok |  |  | Failed review spawn wedges 'starting', and an all-lanes infra failure is synthesized as a real CHANGES REQUESTED verdict. |
 | 45 | PAN-5702 | M | high | ok |  |  | Teardown runs git push --delete with JSON.stringify quoting, so a remote branch name can run commands; also upgrade Electron 40. |
-| 45 | PAN-5721 | S | high | ok |  |  | GET /api/command-deck/activity/:issueId joins an unvalidated id into a file path; add invalidPlanningIssueId guard and route tests. |
 | 45 | PAN-5739 | S | high | ok |  |  | Admin config GET returns slack_webhook raw, resolved settings shows ntfy topic, Compare counts ~ as set; report set/unset only. |
+| 45 | PAN-5743 | S | high | ok |  | PAN-5720 | Launchers written before #5741, the Overdeck home and workspace .env stay group/world-readable; add an owner-only sweep and tests. |
 | 46 | PAN-3554 | M | critical | needs-refinement |  |  | Red main has no mechanical owner: it hid for ~5h because the merge gate renders red main as an empty queue, not an alarm. |
 | 47 | PAN-3532 | S | critical | ok |  |  | CI runs only a hand-picked slice of the frontend suite, so main stayed red on frontend for hours while every run reported green. |
 | 48 | PAN-4241 | XS | high | ok |  |  | computeWorkspaceRepoRoots joins an absolute repoPath, so polyrepo repos named unlike their path (fe/frontend) are skipped by pan task done. |
@@ -1183,7 +1183,7 @@ New security child of PAN-5687 (audit item 6) and the follow-up to closed PAN-57
 
 ### PAN-5738 (rank 34)
 
-New PAN-5687 audit follow-up found while fixing PAN-5695, in the same settings-api save path. Labeled security and substrate-improvement, so it ranks high, directly after PAN-5695: both change how a Settings PUT treats untouched keys, so landing it second avoids a conflicting rewrite of the save path. Rank unchanged on 2026-11-30: its predecessor PAN-5695 merged (PR #5737), so it is now unblocked.
+New PAN-5687 audit follow-up found while fixing PAN-5695, in the same settings-api save path. Labeled security and substrate-improvement, so it ranks high, directly after PAN-5695: both change how a Settings PUT treats untouched keys, so landing it second avoids a conflicting rewrite of the save path. Rank unchanged on 2026-11-30: its predecessor PAN-5695 merged (PR #5737), so it is now unblocked. Rank unchanged on 2026-11-30 (third pass): only metadata changed; body and acceptance are the same.
 
 ### PAN-3285 (rank 35)
 
@@ -1241,13 +1241,13 @@ New this pass. Three review-lifecycle defects, one of them severe: when all four
 
 New from the PAN-5687 audit (F-13, F-15). The teardown shell-injection path is reachable by anyone who can push a branch, so it ranks above the other medium findings; the Electron upgrade rides along.
 
-### PAN-5721 (rank 45)
-
-New security child of PAN-5687 from the PR #5694 review. Small, well-specified fix (call the existing guard, add route-level tests). Browsers cannot reach the route since F-1/F-2 shipped, so it ranks just below the confirmed secret leaks but with the other small security fixes.
-
 ### PAN-5739 (rank 45)
 
 New PAN-5687 audit follow-up left by PR #5737 (PAN-5695). Security and substrate-improvement labels set a high floor and the fix is small with clear acceptance, but the routes are admin-only or expose low-value values, so it ranks with the small security fixes below the confirmed key leaks.
+
+### PAN-5743 (rank 45)
+
+New PAN-5687 security child, a follow-up to PR #5741 (PAN-5720). Labeled security and substrate-improvement, so it ranks high. It takes the slot PAN-5721 vacated when it closed, after PAN-5720, because the sweep must match the owner-only modes #5741 introduces for new launchers.
 
 ### PAN-3554 (rank 46)
 
@@ -1308,7 +1308,7 @@ New issue. The polling backstop for the CI failure relay was deleted in the Cut,
 {
   "version": 1,
   "project": "overdeck",
-  "generatedAt": "2026-11-30T10:32:23Z",
+  "generatedAt": "2026-11-30T10:57:59Z",
   "model": "claude-opus-5-5",
   "pass": "incremental",
   "openCount": 973,
@@ -1976,7 +1976,7 @@ New issue. The polling backstop for the CI failure relay was deleted in the Cut,
       "condition": "ok",
       "dependsOn": [],
       "why": "A Settings save can write a $VAR key reference back to config.yaml as the resolved secret; keep raw values for unchanged keys.",
-      "rationale": "New PAN-5687 audit follow-up found while fixing PAN-5695, in the same settings-api save path. Labeled security and substrate-improvement, so it ranks high, directly after PAN-5695: both change how a Settings PUT treats untouched keys, so landing it second avoids a conflicting rewrite of the save path. Rank unchanged on 2026-11-30: its predecessor PAN-5695 merged (PR #5737), so it is now unblocked.",
+      "rationale": "New PAN-5687 audit follow-up found while fixing PAN-5695, in the same settings-api save path. Labeled security and substrate-improvement, so it ranks high, directly after PAN-5695: both change how a Settings PUT treats untouched keys, so landing it second avoids a conflicting rewrite of the save path. Rank unchanged on 2026-11-30: its predecessor PAN-5695 merged (PR #5737), so it is now unblocked. Rank unchanged on 2026-11-30 (third pass): only metadata changed; body and acceptance are the same.",
       "gate": "auto",
       "planning": "auto"
     },
@@ -2163,19 +2163,6 @@ New issue. The polling backstop for the CI failure relay was deleted in the Cut,
       "planning": "auto"
     },
     {
-      "issue": "PAN-5721",
-      "rank": 45,
-      "size": "S",
-      "importance": "high",
-      "score": 72,
-      "condition": "ok",
-      "dependsOn": [],
-      "why": "GET /api/command-deck/activity/:issueId joins an unvalidated id into a file path; add invalidPlanningIssueId guard and route tests.",
-      "rationale": "New security child of PAN-5687 from the PR #5694 review. Small, well-specified fix (call the existing guard, add route-level tests). Browsers cannot reach the route since F-1/F-2 shipped, so it ranks just below the confirmed secret leaks but with the other small security fixes.",
-      "gate": "auto",
-      "planning": "auto"
-    },
-    {
       "issue": "PAN-5739",
       "rank": 45,
       "size": "S",
@@ -2185,6 +2172,21 @@ New issue. The polling backstop for the CI failure relay was deleted in the Cut,
       "dependsOn": [],
       "why": "Admin config GET returns slack_webhook raw, resolved settings shows ntfy topic, Compare counts ~ as set; report set/unset only.",
       "rationale": "New PAN-5687 audit follow-up left by PR #5737 (PAN-5695). Security and substrate-improvement labels set a high floor and the fix is small with clear acceptance, but the routes are admin-only or expose low-value values, so it ranks with the small security fixes below the confirmed key leaks.",
+      "gate": "auto",
+      "planning": "auto"
+    },
+    {
+      "issue": "PAN-5743",
+      "rank": 45,
+      "size": "S",
+      "importance": "high",
+      "score": 70,
+      "condition": "ok",
+      "dependsOn": [
+        "PAN-5720"
+      ],
+      "why": "Launchers written before #5741, the Overdeck home and workspace .env stay group/world-readable; add an owner-only sweep and tests.",
+      "rationale": "New PAN-5687 security child, a follow-up to PR #5741 (PAN-5720). Labeled security and substrate-improvement, so it ranks high. It takes the slot PAN-5721 vacated when it closed, after PAN-5720, because the sweep must match the owner-only modes #5741 introduces for new launchers.",
       "gate": "auto",
       "planning": "auto"
     },
@@ -4104,7 +4106,7 @@ New issue. The polling backstop for the CI failure relay was deleted in the Cut,
       "condition": "ok",
       "dependsOn": [],
       "why": "Systematic security audit of routes, WS, terminal input, MCP tokens, paths, exec, secrets, remote services; file and fix high findings.",
-      "rationale": "Prompted by MIN-1157. Substrate-labelled and high value, but XL and audit-shaped: its real output is child issues and fixes, so it ranks below concrete substrate bugs until it is split. Rank unchanged on 2026-11-30: new comments only list more sweep targets and spawned children PAN-5704, PAN-5705 and PAN-5706. Rank unchanged on 2026-11-30 (second pass): PAN-5704 and PAN-5706 closed; new comments spawned children PAN-5720 (secret leaks) and PAN-5721 (activity-route path traversal).",
+      "rationale": "Prompted by MIN-1157. Substrate-labelled and high value, but XL and audit-shaped: its real output is child issues and fixes, so it ranks below concrete substrate bugs until it is split. Rank unchanged on 2026-11-30: new comments only list more sweep targets and spawned children PAN-5704, PAN-5705 and PAN-5706. Rank unchanged on 2026-11-30 (second pass): PAN-5704 and PAN-5706 closed; new comments spawned children PAN-5720 (secret leaks) and PAN-5721 (activity-route path traversal). Rank unchanged on 2026-11-30 (third pass): PAN-5721 closed; new child PAN-5743 (launcher and home permissions) filed from the PR #5741 review.",
       "gate": "auto",
       "planning": "auto"
     },
@@ -14857,13 +14859,6 @@ New issue. The polling backstop for the CI failure relay was deleted in the Cut,
     },
     {
       "from": "PAN-5687",
-      "to": "PAN-5721",
-      "type": "informs",
-      "source": "github-ref",
-      "confidence": 1
-    },
-    {
-      "from": "PAN-5687",
       "to": "PAN-5738",
       "type": "informs",
       "source": "github-ref",
@@ -14877,11 +14872,25 @@ New issue. The polling backstop for the CI failure relay was deleted in the Cut,
       "confidence": 1
     },
     {
+      "from": "PAN-5687",
+      "to": "PAN-5743",
+      "type": "informs",
+      "source": "github-ref",
+      "confidence": 1
+    },
+    {
       "from": "PAN-5720",
       "to": "PAN-5705",
       "type": "informs",
       "source": "github-ref",
       "confidence": 1
+    },
+    {
+      "from": "PAN-5720",
+      "to": "PAN-5743",
+      "type": "unblocks",
+      "source": "github-ref",
+      "confidence": 0.9
     },
     {
       "from": "PAN-5738",
