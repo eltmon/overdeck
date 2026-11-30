@@ -1,11 +1,11 @@
 ---
 type: feedback
 description: The Flywheel merges approved, green, mergeable Overdeck PRs itself
-  via POST /api/issues/:id/merge when main is green; operator granted 2026-10-24
-updated: 2026-10-24
+  with pan merge <id> (the merge door) when main is green; operator granted 2026-10-24
+updated: 2026-11-30
 ---
 
-The Flywheel loop may merge a PR itself, without asking, when the PR is approved at its head, every check is green, GitHub reports it MERGEABLE/CLEAN, and the newest completed CI run on main succeeded. Merge through Overdeck's own door, POST /api/issues/<id>/merge (the Merge button's route; it runs the merge gate and the post-merge lifecycle), never gh pr merge and never an admin bypass. Then deploy with pan reload once CI on the merge commit is green, and close out with pan close <id> --force.
+The Flywheel loop may merge a PR itself, without asking, when the PR is approved at its head, every check is green, GitHub reports it MERGEABLE/CLEAN, and the newest completed CI run on main succeeded. Merge through Overdeck's own door with `pan merge <id>`: it posts the Merge button's route (POST /api/issues/<id>/merge, which runs the merge gate and the post-merge lifecycle) with this machine's internal token. Never curl that route without a credential (it answers 401 since PAN-5717), never gh pr merge and never an admin bypass. Then deploy with pan reload once CI on the merge commit is green, and close out with pan close <id> --force.
 
 **Why:** on 2026-10-24 the operator said "I should not have to leave overdeck for the merge" and "you can do the merging!" after the Flywheel kept parking approved PRs as needs-you.
 

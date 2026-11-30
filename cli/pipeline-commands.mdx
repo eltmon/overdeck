@@ -308,14 +308,16 @@ See [Flywheel](/features/flywheel) for the Backlog Sequencer page and its passes
 
 ## pan merge
 
-Cancel a pending auto-merge.
+Merge an issue through the dashboard's merge door, or cancel a pending auto-merge.
 
 ```bash
+pan merge PAN-1148
 pan merge cancel PAN-1148
 ```
 
 | Command | What it does | Options |
 | --- | --- | --- |
+| `pan merge <id>` | Merges the issue through the same route as the dashboard's Merge button, which runs the merge gate and the post-merge lifecycle. It sends this machine's internal token, so the running dashboard must be reachable. It exits non-zero and prints the reason when the gate refuses. | none |
 | `pan merge cancel <id>` | Cancels a pending auto-merge (feature or strike PR) during its 5-minute cooldown window | none |
 
 See [Cancelling](/configuration/auto-merge#cancelling) for what the cooldown window is and what

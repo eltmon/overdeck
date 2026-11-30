@@ -1,8 +1,9 @@
 ---
 name: pan-merge
-description: "pan merge — cancel actionable Flywheel auto-merge rows"
+description: "pan merge — merge an issue through the dashboard merge door, or cancel actionable Flywheel auto-merge rows"
 triggers:
   - pan merge
+  - merge an issue
   - cancel auto-merge
   - flywheel auto-merge cancel
 allowed-tools:
@@ -12,13 +13,22 @@ allowed-tools:
 
 # pan merge
 
-Use this skill when cancelling a pending, blocked, or failed Flywheel auto-merge row.
+Use this skill to merge an issue through Overdeck's merge door, or to cancel a pending, blocked, or failed Flywheel auto-merge row.
 
 ## Commands
 
 ```bash
+pan merge <id>
 pan merge cancel <id>
 ```
+
+## Merge
+
+```bash
+pan merge PAN-123
+```
+
+Posts `POST /api/issues/:id/merge` (the dashboard Merge button's route) with this machine's internal token. The route runs the merge gate and the post-merge lifecycle. A refusal prints the gate's reason and exits 1. Use this instead of curling the route: the route requires a credential, so a bare curl gets 401.
 
 ## Cancel
 

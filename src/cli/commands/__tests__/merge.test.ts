@@ -10,7 +10,7 @@ vi.mock('../../../lib/internal-token.js', () => ({
   ensureInternalToken: mocks.ensureInternalToken,
 }));
 
-import { mergeCancelCommand, registerMergeCommands } from '../merge.js';
+import { mergeCancelCommand, mergeIssueCommand, registerMergeCommands } from '../merge.js';
 
 describe('merge CLI', () => {
   let fetchImpl: ReturnType<typeof vi.fn>;
@@ -118,5 +118,53 @@ describe('merge CLI', () => {
     });
     expect(logSpy).toHaveBeenCalledWith('Cancelled auto-merge for PAN-123');
     expect(process.exitCode).toBeUndefined();
+  });
+  describe('pan merge <id> (PAN-5717)', () => {
+    const response = (status: number, body: unknown) => ({ ok: status < 300, status, json: async () => body }) as unknown as Response;
+
+    it('posts the merge door with the internal token through a real Commander parse', async () => {
+      const fetchSpy = vi.fn().mockResolvedValue(response(200, { success: true, message: 'Merged PAN-123 into main' }));
+      vi.stubGlobal('fetch', fetchSpy);
+      const program = new Command();
+      program.exitOverride();
+      registerMergeCommands(program);
+
+      await program.parseAsync(['node', 'pan', 'merge', 'pan-123']);
+
+      const [url, init] = fetchSpy.mock.calls[0] as [string, RequestInit];
+      expect(url).toMatch(/\/api\/issues\/PAN-123\/merge$/);
+      expect(init.method).toBe('POST');
+      expect(init.headers).toMatchObject({ 'Content-Type': 'application/json', 'x-pan-test-token': 'secret-token' });
+      expect(logSpy).toHaveBeenCalledWith('Merged PAN-123 into main');
+      expect(process.exitCode).toBeUndefined();
+    });
+
+    it('still routes pan merge cancel <id> to the cancel subcommand', async () => {
+      const fetchSpy = vi.fn().mockResolvedValue({ ok: true, status: 200, json: async () => ({ issueId: 'PAN-9' }) });
+      vi.stubGlobal('fetch', fetchSpy);
+      const program = new Command();
+      program.exitOverride();
+      registerMergeCommands(program);
+
+      await program.parseAsync(['node', 'pan', 'merge', 'cancel', 'PAN-9']);
+
+      expect(fetchSpy).toHaveBeenCalledTimes(1);
+      expect(String(fetchSpy.mock.calls[0]![0])).toContain('/api/merge-train/auto-merge/PAN-9');
+    });
+
+    it('exits non-zero with the gate refusal', async () => {
+      const call = vi.fn().mockResolvedValue(response(409, { success: false, error: 'PR is not approved at its head' }));
+      await mergeIssueCommand('PAN-123', call as never);
+      expect(errorSpy).toHaveBeenCalledWith('Merge refused for PAN-123: PR is not approved at its head');
+      expect(process.exitCode).toBe(1);
+    });
+
+    it('exits non-zero when the dashboard does not answer', async () => {
+      const { DashboardUnreachableError } = await import('../dashboard-call.js');
+      const call = vi.fn().mockRejectedValue(new DashboardUnreachableError('ECONNREFUSED'));
+      await mergeIssueCommand('PAN-123', call as never);
+      expect(errorSpy).toHaveBeenCalledWith('The dashboard is not reachable: ECONNREFUSED');
+      expect(process.exitCode).toBe(1);
+    });
   });
 });
