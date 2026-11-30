@@ -4,17 +4,17 @@
     "created": "2026-11-30T22:26:58Z",
     "author": "overdeck/0.0.0",
     "description": "Plan for PAN-5763: bare-host-macos idle cost crept from 25 to 29 of 30; one extra sampling round fails CI",
-    "updated": "2026-11-30T22:36:56.409Z"
+    "updated": "2026-11-30T22:40:43.845Z"
   },
   "plan": {
     "id": "pan-5763",
     "title": "bare-host-macos idle cost crept from 25 to 29 of 30; one extra sampling round fails CI",
-    "status": "proposed",
+    "status": "running",
     "uid": "1f50c89e-c3fb-4697-b9ca-a5f253dbb045",
     "author": "agent:claude-opus-5-5",
-    "sequence": 2,
+    "sequence": 5,
     "created": "2026-11-30T22:26:58Z",
-    "updated": "2026-11-30T22:36:56.409Z",
+    "updated": "2026-11-30T22:40:43.845Z",
     "references": [
       {
         "uri": "https://github.com/eltmon/overdeck/issues/5763",
@@ -359,5 +359,5 @@
       }
     ]
   },
-  "status": "proposed"
+  "status": "active"
 }
