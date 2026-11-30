@@ -30,7 +30,8 @@ function socket(tags: string[], attachment: unknown, readyState = 1): FakeSocket
     tags,
     deserializeAttachment() { return this.attachment; },
     serializeAttachment(value) { this.attachment = value; },
-    close(code, reason) { this.closed = { code, reason }; this.readyState = 3; },
+    close(code, reason) { this.closed = { code, reason }; this.readyState = 2; // CLOSING, as workerd reports right after close()
+    },
     send() {},
   };
 }
@@ -105,7 +106,7 @@ describe('share room alarm (PAN-5701)', () => {
     const t = setup();
     await t.init();
     t.viewer(2, { deviceId: 'd2', verifiedAt: T0, nextCheckAt: T0 + 60_000 });
-    t.viewer(3, { deviceId: 'd3', verifiedAt: T0, nextCheckAt: T0 + 2_000 }, 3);
+    t.viewer(3, { deviceId: 'd3', verifiedAt: T0, nextCheckAt: T0 + 2_000 }, 2);
     await t.rearm();
     expect(t.alarm()).toBe(T0 + 60_000);
   });

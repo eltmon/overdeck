@@ -105,6 +105,8 @@ export const MAX_PENDING_APPROVALS_PER_ACCOUNT = 5;
 /** What the Worker verified about the device behind a socket (from `X-Connect-Identity`). */
 export interface SocketIdentity {
   readonly deviceId: string;
+  /** PAN-5700: the device's environment; '' when the account Worker reports none; null from an account Worker that predates the field. */
+  readonly environmentId: string | null;
   readonly plan: ConnectPlan;
   readonly maxDevices: number | null;
 }
@@ -306,6 +308,25 @@ function replaceRow(machines: readonly MachineRow[], row: MachineRow): MachineRo
   return machines.map((m, i) => (i === index ? row : m));
 }
 
+/**
+ * PAN-5700: why a hello may not register `id`, or null when it may. A device token is minted for
+ * one environment (a machine's environment id, or a phone or connector's client id), so it may
+ * register only that id. An account Worker that reports the field but no environment ('') means an
+ * unbound device: refused. An account Worker that predates the field (null) gets the legacy check:
+ * a device may not take over a row another device registered. Deploy order therefore does not
+ * matter: the binding starts once the account Worker reports environments.
+ */
+export function registrationRefusal(
+  identity: SocketIdentity,
+  id: string,
+  existingDeviceId: string | undefined,
+): 'environment_mismatch' | 'unbound_device' | 'not_owner' | null {
+  if (identity.environmentId === '') return 'unbound_device';
+  if (identity.environmentId != null) return identity.environmentId === id ? null : 'environment_mismatch';
+  if (existingDeviceId !== undefined && existingDeviceId !== identity.deviceId) return 'not_owner';
+  return null;
+}
+
 function hello(state: DirectoryState, event: Extract<DirectoryEvent, { kind: 'hello' }>, ctx: ReduceContext): ReduceResult {
   const { frame, identity } = event;
   const env = frame.environmentId;
@@ -319,11 +340,25 @@ function hello(state: DirectoryState, event: Extract<DirectoryEvent, { kind: 'he
     };
   }
 
+  const existing = state.machines.find((m) => m.environmentId === env);
+  const refused = registrationRefusal(identity, env, existing?.deviceId);
+  if (refused) {
+    return {
+      state,
+      effects: [
+        { kind: 'send', to: 'self', frame: errorFrame('unauthorized', 'this device token is not registered for this machine') },
+        { kind: 'close', to: 'self', code: CONNECT_CLOSE_CODES.unauthorized, reason: 'not this machine' },
+        { kind: 'log', type: 'hello', environmentId: env, outcome: refused },
+      ],
+    };
+  }
+
   const effects: DirectoryEffect[] = [];
+  // PAN-5700: an account Worker without environment ids leaves the binding off; say so in the log.
+  if (identity.environmentId == null) effects.push({ kind: 'log', type: 'hello', environmentId: env, outcome: 'legacy_unbound' });
   const planned: DirectoryState = state.plan === identity.plan ? state : { ...state, plan: identity.plan };
   if (planned !== state) effects.push({ kind: 'put-plan', plan: identity.plan });
 
-  const existing = state.machines.find((m) => m.environmentId === env);
   if (!existing && identity.maxDevices !== null && state.machines.length >= identity.maxDevices) {
     effects.push(
       { kind: 'send', to: 'self', frame: errorFrame('machine_limit', FREE_MACHINE_LIMIT_MESSAGE) },

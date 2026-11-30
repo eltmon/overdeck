@@ -61,9 +61,9 @@ function byId(...derivations: SimpleIssueDerivation[]): Map<string, SimpleIssueD
 }
 
 describe('issueIdOfItem', () => {
-  it('reads the upper-cased id from an issue: key, else undefined', () => {
-    expect(issueIdOfItem(item({ key: 'issue:pan-9' }))).toBe('PAN-9');
-    expect(issueIdOfItem(item({ key: 'conversation:x' }))).toBeUndefined();
+  it('reads the upper-cased item.issueId, else undefined (PAN-5684)', () => {
+    expect(issueIdOfItem(item({ issueId: 'pan-9' }))).toBe('PAN-9');
+    expect(issueIdOfItem(item({ key: 'conversation:x', kind: 'pending-input' }))).toBeUndefined();
   });
 });
 
@@ -83,7 +83,7 @@ describe('simpleNeedsYouCards', () => {
     );
 
     const cards = simpleNeedsYouCards(
-      [item({ key: 'issue:PAN-1' }), item({ key: 'issue:PAN-2' })],
+      [item({ key: 'issue:PAN-1', issueId: 'PAN-1' }), item({ key: 'issue:PAN-2', issueId: 'PAN-2' })],
       byId(question, startWork),
     );
 
@@ -98,12 +98,23 @@ describe('simpleNeedsYouCards', () => {
     expect(working.display.state).toBe('working');
 
     const cards = simpleNeedsYouCards(
-      [item({ key: 'issue:PAN-1', subject: {} as NeedsYouItem['subject'] })],
+      [item({ key: 'issue:PAN-1', issueId: 'PAN-1', subject: {} as NeedsYouItem['subject'] })],
       byId(working),
     );
 
     expect(cards[0].card).toBe('question');
     expect(cards[0].derivation).toBe(working);
+  });
+
+  it('renders a Flywheel item with issueId as a generic item card, skipping the derivation (PAN-5684)', () => {
+    const needsYou = deriveSimpleIssue(makeIssue({ identifier: 'PAN-1' }), [], derived('working', { attention: 'needs-you' }), []);
+    const flyItem = item({ key: 'flywheel:merge-pan-1', kind: 'flywheel', issueId: 'PAN-1', title: 'Merge PAN-1 needs you' });
+
+    const cards = simpleNeedsYouCards([flyItem], byId(needsYou));
+
+    expect(cards[0].card).toBe('item');
+    expect(cards[0].derivation).toBeUndefined();
+    expect(cards[0].title).toBe('Merge PAN-1 needs you');
   });
 
   it('maps non-issue items and issue items without a derivation to item cards', () => {
@@ -153,11 +164,12 @@ describe('simpleNeedsYouCards', () => {
     expect(sections.readyToStart.includes(question)).toBe(false);
   });
 
-  it('collects covered issue ids from issue items only', () => {
+  it('collects covered issue ids from items about an issue, excluding Flywheel items (PAN-5684 D10)', () => {
     const covered = coveredIssueIds([
-      item({ key: 'issue:PAN-1' }),
-      item({ key: 'conversation:x' }),
-      item({ key: 'flywheel:z' }),
+      item({ key: 'issue:PAN-1', issueId: 'PAN-1' }),
+      item({ key: 'conversation:x', kind: 'pending-input' }),
+      item({ key: 'flywheel:z', kind: 'flywheel' }),
+      item({ key: 'flywheel:merge-pan-9', kind: 'flywheel', issueId: 'PAN-9' }),
     ]);
     expect(covered).toEqual(new Set(['PAN-1']));
   });
@@ -166,9 +178,19 @@ describe('simpleNeedsYouCards', () => {
     const startWork = deriveSimpleIssue(makeIssue({ identifier: 'pan-7' }), [], derived('planned', { issueId: 'pan-7' }), []);
     const bucketNeedsYou = [{ derivation: startWork, kind: 'start-work' as const }];
 
-    const sections = simpleSecondarySections(bucketNeedsYou, [item({ key: 'issue:PAN-7' })]);
+    const sections = simpleSecondarySections(bucketNeedsYou, [item({ key: 'issue:PAN-7', issueId: 'PAN-7' })]);
 
     expect(sections.readyToStart).toEqual([]);
     expect(sections.trouble).toEqual([]);
+  });
+
+  it("does not cover a Flywheel item's issue, so it still reaches Ready to start (PAN-5684 D10)", () => {
+    const startWork = deriveSimpleIssue(makeIssue({ identifier: 'PAN-1' }), [], derived('planned'), []);
+    const bucketNeedsYou = [{ derivation: startWork, kind: 'start-work' as const }];
+    const flyItem = item({ key: 'flywheel:merge-pan-1', kind: 'flywheel', issueId: 'PAN-1', title: 'Merge PAN-1 needs you' });
+
+    const sections = simpleSecondarySections(bucketNeedsYou, [flyItem]);
+
+    expect(sections.readyToStart).toEqual([startWork]);
   });
 });

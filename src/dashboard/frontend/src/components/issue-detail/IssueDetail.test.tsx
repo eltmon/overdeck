@@ -84,6 +84,7 @@ vi.mock('../deft/queries', async (importOriginal) => ({
 }));
 vi.mock('../deft/DeftDecisionsTab', () => ({ DeftDecisionsTab: () => <div data-testid="deft-decisions" /> }));
 vi.mock('../issue-view/IssueBannerSlot', () => ({ IssueBannerSlot: () => <div data-testid="mock-banner-slot" /> }));
+vi.mock('../issue-view/IssueFlywheelAsks', () => ({ IssueFlywheelAsks: () => <div data-testid="mock-flywheel-asks" /> }));
 
 beforeEach(() => {
   useDeftIssueSummaryMock.mockReturnValue({ isDeft: false, summary: null, isLoading: false });
@@ -161,6 +162,20 @@ describe('IssueDetail (C-DETAIL one component)', () => {
     expect(session).toHaveAttribute('data-agent-id', 'agent-work-1');
     expect(session).toHaveAttribute('data-layout', 'conversation-header');
     expect(container.querySelector('.grid-cols-\\[minmax\\(0\\,1fr\\)_320px\\]')).toBeNull();
+  });
+
+  it('drawer density renders the Flywheel asks before the pipeline strip, in document order (PAN-5684)', () => {
+    renderDetail(
+      <IssueDetail issueId="PAN-1" density="drawer" agents={AGENTS} tab="conversation" onSelectTab={() => {}} />,
+    );
+    const asks = screen.getByTestId('mock-flywheel-asks');
+    const pipelineStrip = screen.getByTestId('mock-pipeline-strip');
+    expect(asks.compareDocumentPosition(pipelineStrip) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  });
+
+  it('rail density renders no Flywheel asks element (PAN-5684)', () => {
+    renderDetail(<IssueDetail issueId="PAN-1" density="rail" agents={AGENTS} tab="conversation" onSelectTab={() => {}} />);
+    expect(screen.queryByTestId('mock-flywheel-asks')).not.toBeInTheDocument();
   });
 
   it('the Session tab is host-controlled and preserves terminal mode', () => {

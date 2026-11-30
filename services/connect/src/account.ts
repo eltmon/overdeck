@@ -15,6 +15,8 @@ export type AccountVerifyResult =
     userId: string;
     githubId: number;
     deviceId: string;
+    /** PAN-5700: the environment the device token was minted for; '' or absent when none was recorded. */
+    environmentId?: string;
     entitlement?: { plan: string; maxDevices: number | null; relay?: boolean };
   }
   | { ok: false; error: 'invalid_token' | 'device_revoked' | 'grant_expired' | 'account_deleted' };
@@ -85,6 +87,9 @@ export async function verifyIdentity(env: Env, authorization: string | null): Pr
       userId: result.userId,
       githubId: result.githubId,
       deviceId: result.deviceId,
+      // PAN-5700: null ⇒ the account Worker predates environment ids (legacy owner check); '' ⇒ it
+      // reports the device as unbound (refused); otherwise the device's environment.
+      environmentId: typeof result.environmentId === 'string' ? result.environmentId : null,
       plan,
       maxDevices: result.entitlement?.maxDevices ?? null,
     },

@@ -109,6 +109,7 @@ export async function mintDevice(rc: DeviceContext, userId: string, platform: st
 interface LookupRow {
   device_id: string;
   user_id: string;
+  environment_id: string;
   revoked_at: number | null;
   last_used_at: number | null;
   github_id: number;
@@ -128,6 +129,8 @@ export interface DeviceAuth {
   githubId: number;
   githubLogin: string;
   deviceId: string;
+  /** PAN-5700: the environment the device token was minted for ('' when none was recorded). */
+  environmentId: string;
   entitlement: Entitlement;
   /** D-15: true when the account is neither the owner nor holds an unexpired grant nor has a non-revoked subscription. */
   grantExpired: boolean;
@@ -141,7 +144,7 @@ export async function lookupDevice(rc: DeviceContext, token: string): Promise<De
   if (!TOKEN_RE.test(token)) return { ok: false, error: 'invalid_token' };
   const now = rc.deps.now();
   const row = await rc.env.DB.prepare(
-    `SELECT d.device_id, d.user_id, d.revoked_at, d.last_used_at,
+    `SELECT d.device_id, d.user_id, d.environment_id, d.revoked_at, d.last_used_at,
             u.github_id, u.github_login, u.deleted_at,
             g.github_id AS grant_github_id, g.storage_cap_bytes, g.entitlement AS grant_entitlement, g.expires_at AS grant_expires_at,
             (SELECT json_group_array(json_object('subscription_id', s.subscription_id, 'product_key', s.product_key,
@@ -177,6 +180,7 @@ export async function lookupDevice(rc: DeviceContext, token: string): Promise<De
       githubId: row.github_id,
       githubLogin: row.github_login,
       deviceId: row.device_id,
+      environmentId: row.environment_id ?? '',
       entitlement,
       // A subscriber stays allowed without a grant, so a lapsed one can always read and export (PAN-4294 FR-7).
       grantExpired: !owner && !grantActive && !billing.hasLiveRow,
@@ -190,8 +194,8 @@ export async function verifyDeviceToken(rc: DeviceContext, token: string): Promi
   const found = await lookupDevice(rc, token);
   if (!found.ok) return found;
   if (found.auth.grantExpired) return { ok: false, error: 'grant_expired' };
-  const { userId, githubId, githubLogin, deviceId, entitlement } = found.auth;
-  return { ok: true, userId, githubId, githubLogin, deviceId, entitlement };
+  const { userId, githubId, githubLogin, deviceId, environmentId, entitlement } = found.auth;
+  return { ok: true, userId, githubId, githubLogin, deviceId, environmentId, entitlement };
 }
 
 /**

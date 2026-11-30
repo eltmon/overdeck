@@ -26,6 +26,7 @@ The kit currently owns these reusable pieces:
 - `IssueStateBadge` and `IssueCostChip` are the header facts: the derived state badge (the project tree row's `resolveFeatureStateBadge`) and the spend on the issue so far.
 - `resolveIssueTab` (`components/issue-detail/issueTabs.ts`) is the one table of tab values: every value either shell has ever accepted, mapped to an entry and a view.
 - `IssueBannerSlot` is the slot under the strip, applying the D-7 first-match order: a needs-you item that outranks a pause, the paused banner, any other needs-you item, nothing.
+- `IssueFlywheelAsks` sits above the Pipeline Band (and above `StepsTrack` in simple mode): one row per pending Flywheel needs-you item whose label names the issue, with its label and a link to its target.
 - `IssueChecksPanel` renders the PR's check runs.
 - `StackDrawer` (`components/issue-view/StackDrawer.tsx`) renders the workspace stack: services, containers, git state, and the stack actions.
 
@@ -154,7 +155,7 @@ Where each of the 16 console sections lives (the same elements also render in th
 | 15 | `DrawerAgentSession` | the Conversation tab | `session` |
 | 16 | `StartAgentCta` | the Conversation tab's no-agent start surface | `session`, no agents |
 
-Markers outside the inventory that also keep a home: `SpecialistStrip` (the reviewers row on the Conversation tab), `SkillOverrides` (the Skills tab panel), `DrawerResourcesFacet` (Details, under Workspace), `ChangedFilesView` (the Files tab) and `Header bar` (the drawer `<header>`).
+Markers outside the inventory that also keep a home: `SpecialistStrip` (the reviewers row on the Conversation tab), `SkillOverrides` (the Skills tab panel), `DrawerResourcesFacet` (Details, under Workspace), `ChangedFilesView` (the Files tab), `Header bar` (the drawer `<header>`) and `IssueFlywheelAsks` (`issue-view/IssueFlywheelAsks.tsx`, mounted above the Pipeline Band in `issue-detail/IssueDetail.tsx` and above `StepsTrack` in `simple/SimpleIssuePage.tsx`; it has no `data-section` marker of its own).
 
 Where each of the 21 cockpit sections lives. "Marker file" holds the literal `data-section="<name>"` and is the row's `home` in `inventory.ts`. Every home except row 1 is visible in both shells.
 

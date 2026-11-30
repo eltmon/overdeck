@@ -83,12 +83,13 @@ function parseIdentity(raw: string | null): ConnectIdentity | null {
     return null;
   }
   if (typeof value !== 'object' || value === null) return null;
-  const { userId, githubId, deviceId, plan, maxDevices } = value as Record<string, unknown>;
+  const { userId, githubId, deviceId, environmentId, plan, maxDevices } = value as Record<string, unknown>;
   if (typeof userId !== 'string' || typeof deviceId !== 'string') return null;
+  if (environmentId !== undefined && environmentId !== null && typeof environmentId !== 'string') return null;
   if (typeof githubId !== 'number' || !Number.isSafeInteger(githubId)) return null;
   if (!isConnectPlan(plan)) return null;
   if (maxDevices !== null && (typeof maxDevices !== 'number' || !Number.isSafeInteger(maxDevices) || maxDevices < 0)) return null;
-  return { userId, githubId, deviceId, plan, maxDevices };
+  return { userId, githubId, deviceId, environmentId: typeof environmentId === 'string' ? environmentId : null, plan, maxDevices };
 }
 
 function safeSend(ws: WebSocket, frame: DirectoryToMachineFrame | DirectoryToClientFrame): void {
@@ -234,7 +235,7 @@ export class DirectoryHost {
     const registeredAs = attachment.environmentId;
     const clientId = attachment.clientId ?? null;
     const decoded = decodeFrame(message, roleOf(attachment));
-    const { deviceId, plan, maxDevices } = attachment.identity;
+    const { deviceId, environmentId, plan, maxDevices } = attachment.identity;
     if (!decoded.ok) {
       if (clientId !== null) await this.applyClient(ws, { kind: 'client-bad-frame', clientId, reason: decoded.reason });
       else await this.apply(ws, { kind: 'bad-frame', registeredAs, reason: decoded.reason });
@@ -243,7 +244,7 @@ export class DirectoryHost {
     if (decoded.role === 'client') {
       const frame = decoded.frame;
       if (frame.type === 'hello-client') {
-        await this.applyClient(ws, { kind: 'hello-client', registeredAs: clientId, identity: { deviceId, plan, maxDevices }, frame });
+        await this.applyClient(ws, { kind: 'hello-client', registeredAs: clientId, identity: { deviceId, environmentId, plan, maxDevices }, frame });
       } else if (clientId !== null) {
         // Only a client socket decodes later client frames (D-4), so clientId is set here.
         await this.applyClient(ws, { kind: 'client-frame', clientId, frame });
@@ -253,7 +254,7 @@ export class DirectoryHost {
     const frame = decoded.frame;
     if (frame.type === 'hello') {
       const fingerprint = await keyFingerprint(frame.publicKeyHex);
-      await this.apply(ws, { kind: 'hello', registeredAs, identity: { deviceId, plan, maxDevices }, frame, fingerprint });
+      await this.apply(ws, { kind: 'hello', registeredAs, identity: { deviceId, environmentId, plan, maxDevices }, frame, fingerprint });
       return;
     }
     await this.apply(ws, { kind: 'frame', registeredAs, frame });

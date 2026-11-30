@@ -12,7 +12,7 @@ export type { AccountDataHolder } from './env.ts';
 export type VerifyError = 'invalid_token' | 'device_revoked' | 'grant_expired' | 'account_deleted';
 
 export type VerifyResult =
-  | { ok: true; userId: string; githubId: number; githubLogin: string; deviceId: string; entitlement: Entitlement }
+  | { ok: true; userId: string; githubId: number; githubLogin: string; deviceId: string; /** PAN-5700: '' when none was recorded. */ environmentId: string; entitlement: Entitlement }
   | { ok: false; error: VerifyError };
 
 /** AccountRpc.redeemWebCode input (PAN-4481 FR-3): the share Worker redeems a code issued to its callback. */

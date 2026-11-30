@@ -20,6 +20,7 @@ import { getHelpUrl } from '../../lib/simple/helpUrl';
 import { SIMPLE_STRINGS } from '../../lib/simple/strings';
 import { useSimpleActions } from '../../lib/simple/useSimpleActions';
 import { useUiMode, syncSimpleIssueUrl } from '../../lib/simple/uiMode';
+import { IssueFlywheelAsks } from '../issue-view/IssueFlywheelAsks';
 import { SimpleActivityFeed } from './SimpleActivityFeed';
 import { isRichQuestion, SimpleQuestionCard } from './SimpleQuestionCard';
 import { SimpleTerminalExcerpt } from './SimpleTerminalExcerpt';
@@ -141,6 +142,8 @@ export function SimpleIssuePage({ issueId }: { issueId: string }) {
           </div>
           <h1 className="mt-1 text-[21px] font-medium leading-snug">{d.issue.title}</h1>
         </div>
+
+        <IssueFlywheelAsks issueId={d.issue.identifier} className="mt-4" />
 
         <StepsTrack state={d.display.state} pipelineState={d.pipelineState} />
 

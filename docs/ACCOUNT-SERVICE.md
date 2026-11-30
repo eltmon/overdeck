@@ -290,6 +290,12 @@ Operator-only. No agent runs any of the commands below; the custom-domain route 
 7. Smoke test: `curl -s https://account.overdeck.ai/healthz` shows `"configured":true` (after the connect Worker is deployed too, `node scripts/anywhere/smoke-hosted.mjs` checks both services and starts one device sign-in); `pan account login` then `pan account status` shows your GitHub login; open `https://account.overdeck.ai/admin`, sign in with GitHub as the owner, add one tester by username, and have them sign in.
 8. Rollback: `npx wrangler rollback` returns to the previous Worker version (the D1 schema is additive and stays).
 
+**Device environments (PAN-5700).** From this release `verifyDevice` returns each device's `environmentId`, and the connect Worker accepts a directory `hello` only for that environment; a device the account Worker reports as unbound (`''`) is refused, and an account Worker without the field leaves the connect Worker on its older owner check (logged as `legacy_unbound`). Either deploy order keeps the directory available, but the protection starts only once this Worker is deployed:
+
+- **Preflight (read-only):** `npx wrangler d1 execute overdeck-account --remote --command "SELECT COUNT(*) AS unbound FROM devices WHERE revoked_at IS NULL AND (environment_id IS NULL OR environment_id = '')"` must report `0`. An active device without an environment would be refused by the directory after the deploy.
+- **Order:** deploy this account Worker **before** `overdeck-connect` for this change.
+- **Rollback:** roll back `overdeck-connect` first, then this Worker.
+
 **Billing (PAN-4294).** Deploy `overdeck-connect` with the paid-plan support first: until the Creem values below are set nobody can buy, so an older connect Worker never sees the `anywhere` plan. Then:
 
 1. Apply `0004_billing.sql` (`npx wrangler d1 migrations apply overdeck-account --remote`) and deploy this Worker.

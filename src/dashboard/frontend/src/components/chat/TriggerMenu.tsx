@@ -5,7 +5,7 @@
  * groups them by category, highlights the filter, closes on a click outside,
  * and keeps the selected row in view.
  */
-import { useEffect, useRef } from 'react';
+import { useEffect, useLayoutEffect, useRef } from 'react';
 import styles from '../CommandDeck/styles/command-deck.module.css';
 import type { SlashCommand } from './slashCommandTypes';
 
@@ -142,7 +142,10 @@ export interface TriggerMenuKeysOptions {
 /**
  * Arrow keys move, Enter selects when rows exist, Escape closes, Tab selects
  * or closes. Listens on the document in the capture phase so it runs before
- * Lexical's own keydown handling.
+ * Lexical's own keydown handling. The listener is added in a layout effect,
+ * in the same commit that puts the menu on screen: a passive effect flushes
+ * after paint, and a key fired in that gap (PAN-5722) would reach Lexical's
+ * own handler instead of the menu.
  */
 export function useTriggerMenuKeys({
   open,
@@ -153,7 +156,7 @@ export function useTriggerMenuKeys({
   onClose,
   tabSelects,
 }: TriggerMenuKeysOptions): void {
-  useEffect(() => {
+  useLayoutEffect(() => {
     if (!open) return;
 
     const handleKeyDown = (e: KeyboardEvent) => {

@@ -1,0 +1,250 @@
+{
+  "version": "1",
+  "issueId": "PAN-5684",
+  "created": "2026-11-30T00:29:20.158Z",
+  "updated": "2026-11-30T06:09:18.384Z",
+  "gitState": {},
+  "decisions": [],
+  "hazards": [],
+  "resumePoint": null,
+  "sessionHistory": [
+    {
+      "reason": "feedback",
+      "note": "[2026-11-30T05:50Z] ci-monitor → FAILED — seq 1",
+      "timestamp": "2026-11-30T05:50:55.339Z"
+    },
+    {
+      "reason": "feedback",
+      "note": "[2026-11-30T06:09Z] coderabbit → FINDINGS — seq 2",
+      "timestamp": "2026-11-30T06:09:18.383Z"
+    }
+  ],
+  "items": {
+    "target-helper": {
+      "status": "completed",
+      "claimedBy": "agent-pan-5684",
+      "claimedAt": "2026-11-30T00:29:20.158Z",
+      "doneAt": "2026-11-30T00:30:57.067Z"
+    },
+    "target-helper.ac1": {
+      "status": "completed",
+      "doneAt": "2026-11-30T00:30:57.067Z"
+    },
+    "target-helper.ac2": {
+      "status": "completed",
+      "doneAt": "2026-11-30T00:30:57.067Z"
+    },
+    "target-helper.ac3": {
+      "status": "completed",
+      "doneAt": "2026-11-30T00:30:57.067Z"
+    },
+    "target-helper.ac4": {
+      "status": "completed",
+      "doneAt": "2026-11-30T00:30:57.067Z"
+    },
+    "selector-flywheel-items": {
+      "status": "completed",
+      "claimedBy": "agent-pan-5684",
+      "claimedAt": "2026-11-30T00:31:22.093Z",
+      "doneAt": "2026-11-30T00:40:23.831Z"
+    },
+    "selector-flywheel-items.ac1": {
+      "status": "completed",
+      "doneAt": "2026-11-30T00:40:23.831Z"
+    },
+    "selector-flywheel-items.ac2": {
+      "status": "completed",
+      "doneAt": "2026-11-30T00:40:23.831Z"
+    },
+    "selector-flywheel-items.ac3": {
+      "status": "completed",
+      "doneAt": "2026-11-30T00:40:23.831Z"
+    },
+    "selector-flywheel-items.ac4": {
+      "status": "completed",
+      "doneAt": "2026-11-30T00:40:23.831Z"
+    },
+    "selector-flywheel-items.ac5": {
+      "status": "completed",
+      "doneAt": "2026-11-30T00:40:23.831Z"
+    },
+    "selector-flywheel-items.ac6": {
+      "status": "completed",
+      "doneAt": "2026-11-30T00:40:23.831Z"
+    },
+    "simple-cards-issue-id": {
+      "status": "completed",
+      "claimedBy": "agent-pan-5684",
+      "claimedAt": "2026-11-30T00:40:47.464Z",
+      "doneAt": "2026-11-30T01:33:49.003Z"
+    },
+    "simple-cards-issue-id.ac1": {
+      "status": "completed",
+      "doneAt": "2026-11-30T01:33:49.003Z"
+    },
+    "simple-cards-issue-id.ac2": {
+      "status": "completed",
+      "doneAt": "2026-11-30T01:33:49.003Z"
+    },
+    "simple-cards-issue-id.ac3": {
+      "status": "completed",
+      "doneAt": "2026-11-30T01:33:49.003Z"
+    },
+    "home-needs-you-panel": {
+      "status": "completed",
+      "claimedBy": "agent-pan-5684",
+      "claimedAt": "2026-11-30T01:34:11.404Z",
+      "doneAt": "2026-11-30T02:20:12.320Z"
+    },
+    "home-needs-you-panel.ac1": {
+      "status": "completed",
+      "doneAt": "2026-11-30T02:20:12.320Z"
+    },
+    "home-needs-you-panel.ac2": {
+      "status": "completed",
+      "doneAt": "2026-11-30T02:20:12.320Z"
+    },
+    "home-needs-you-panel.ac3": {
+      "status": "completed",
+      "doneAt": "2026-11-30T02:20:12.320Z"
+    },
+    "project-home-issue-ids": {
+      "status": "completed",
+      "claimedBy": "agent-pan-5684",
+      "claimedAt": "2026-11-30T02:20:22.016Z",
+      "doneAt": "2026-11-30T02:51:01.270Z"
+    },
+    "project-home-issue-ids.ac1": {
+      "status": "completed",
+      "doneAt": "2026-11-30T02:51:01.270Z"
+    },
+    "project-home-issue-ids.ac2": {
+      "status": "completed",
+      "doneAt": "2026-11-30T02:51:01.270Z"
+    },
+    "simple-kanban-open": {
+      "status": "completed",
+      "claimedBy": "agent-pan-5684",
+      "claimedAt": "2026-11-30T02:51:13.963Z",
+      "doneAt": "2026-11-30T04:23:04.430Z"
+    },
+    "simple-kanban-open.ac1": {
+      "status": "completed",
+      "doneAt": "2026-11-30T04:23:04.430Z"
+    },
+    "simple-kanban-open.ac2": {
+      "status": "completed",
+      "doneAt": "2026-11-30T04:23:04.430Z"
+    },
+    "simple-kanban-open.ac3": {
+      "status": "completed",
+      "doneAt": "2026-11-30T04:23:04.430Z"
+    },
+    "indicator-external-icon": {
+      "status": "completed",
+      "claimedBy": "agent-pan-5684",
+      "claimedAt": "2026-11-30T04:23:15.824Z",
+      "doneAt": "2026-11-30T05:01:42.875Z"
+    },
+    "indicator-external-icon.ac1": {
+      "status": "completed",
+      "doneAt": "2026-11-30T05:01:42.875Z"
+    },
+    "indicator-external-icon.ac2": {
+      "status": "completed",
+      "doneAt": "2026-11-30T05:01:42.875Z"
+    },
+    "indicator-external-icon.ac3": {
+      "status": "completed",
+      "doneAt": "2026-11-30T05:01:42.875Z"
+    },
+    "issue-flywheel-asks-component": {
+      "status": "completed",
+      "claimedBy": "agent-pan-5684",
+      "claimedAt": "2026-11-30T05:01:57.443Z",
+      "doneAt": "2026-11-30T05:16:32.221Z"
+    },
+    "issue-flywheel-asks-component.ac1": {
+      "status": "completed",
+      "doneAt": "2026-11-30T05:16:32.221Z"
+    },
+    "issue-flywheel-asks-component.ac2": {
+      "status": "completed",
+      "doneAt": "2026-11-30T05:16:32.221Z"
+    },
+    "issue-flywheel-asks-component.ac3": {
+      "status": "completed",
+      "doneAt": "2026-11-30T05:16:32.221Z"
+    },
+    "issue-flywheel-asks-component.ac4": {
+      "status": "completed",
+      "doneAt": "2026-11-30T05:16:32.221Z"
+    },
+    "issue-flywheel-asks-component.ac5": {
+      "status": "completed",
+      "doneAt": "2026-11-30T05:16:32.221Z"
+    },
+    "mount-asks-simple-issue-page": {
+      "status": "completed",
+      "claimedBy": "agent-pan-5684",
+      "claimedAt": "2026-11-30T05:16:59.897Z",
+      "doneAt": "2026-11-30T05:27:21.378Z"
+    },
+    "mount-asks-simple-issue-page.ac1": {
+      "status": "completed",
+      "doneAt": "2026-11-30T05:27:21.378Z"
+    },
+    "mount-asks-simple-issue-page.ac2": {
+      "status": "completed",
+      "doneAt": "2026-11-30T05:27:21.378Z"
+    },
+    "mount-asks-issue-detail": {
+      "status": "completed",
+      "claimedBy": "agent-pan-5684",
+      "claimedAt": "2026-11-30T05:27:29.864Z",
+      "doneAt": "2026-11-30T05:33:00.421Z"
+    },
+    "mount-asks-issue-detail.ac1": {
+      "status": "completed",
+      "doneAt": "2026-11-30T05:33:00.421Z"
+    },
+    "mount-asks-issue-detail.ac2": {
+      "status": "completed",
+      "doneAt": "2026-11-30T05:33:00.421Z"
+    },
+    "docs-and-changelog": {
+      "status": "completed",
+      "claimedBy": "agent-pan-5684",
+      "claimedAt": "2026-11-30T05:33:10.453Z",
+      "doneAt": "2026-11-30T05:40:28.279Z"
+    },
+    "docs-and-changelog.ac1": {
+      "status": "completed",
+      "doneAt": "2026-11-30T05:40:28.279Z"
+    },
+    "docs-and-changelog.ac2": {
+      "status": "completed",
+      "doneAt": "2026-11-30T05:40:28.279Z"
+    },
+    "docs-and-changelog.ac3": {
+      "status": "completed",
+      "doneAt": "2026-11-30T05:40:28.279Z"
+    }
+  },
+  "feedback": [
+    {
+      "seq": 1,
+      "specialist": "ci-monitor",
+      "outcome": "failed",
+      "timestamp": "2026-11-30T05:50:55Z",
+      "markdownBody": "# CI Failure Feedback for PAN-5684\n\nPull request: https://github.com/eltmon/overdeck/pull/5723 (head `f8f8ff30`)\n\nSource: check_run:test-e2e\n\nFailed check: test — this project runs its tests on CI (`verification.tests: ci`), so the CI test job is the verification test gate. Reproduce with the project's test runner scoped to the failing test files; do not run the full suite locally.\n\n## Failing checks (1)\n\n### test-e2e\n\nJob log: `gh api repos/eltmon/overdeck/actions/jobs/141657032553/logs`  \nCheck: https://github.com/eltmon/overdeck/actions/runs/46361366314/job/141657032553  \n```\n\u001b[41m\u001b[1m FAIL \u001b[22m\u001b[49m src/__tests__/fr7-conversation-pending-input.test.tsx\u001b[2m > \u001b[22mFR-7: Conversation-only pending input surfaces\u001b[2m > \u001b[22mNeedsYouStrip: AC-1\u001b[2m > \u001b[22mAC-1: routes conversation answer with isConversation true\n\u001b[31m\u001b[1mTestingLibraryElementError\u001b[22m: Unable to find an element with the placeholder text of: Type your answer…\n\nIgnored nodes: comments, script, style\n\u001b[36m<body>\u001b[31m\n  \u001b[36m<div>\u001b[31m\n    \u001b[36m<div\u001b[31m\n      \u001b[33mclass\u001b[31m=\u001b[32m\"mb-3 flex items-stretch gap-2.5 overflow-x-auto border-b border-border bg-warning/5 px-4 py-3\"\u001b[31m\n      \u001b[33mdata-component\u001b[31m=\u001b[32m\"needs-you-strip\"\u001b[31m\n    \u001b[36m>\u001b[31m\n      \u001b[36m<div\u001b[31m\n        \u001b[33mclass\u001b[31m=\u001b[32m\"flex flex-none flex-col justify-center pr-1\"\u001b[31m\n      \u001b[36m>\u001b[31m\n        \u001b[36m<span\u001b[31m\n          \u001b[33mclass\u001b[31m=\u001b[32m\"text-[11px] font-medium uppercase tracking-[0.1em] text-muted-foreground\"\u001b[31m\n        \u001b[36m>\u001b[31m\n          \u001b[0mNeeds you\u001b[0m\n        \u001b[36m</span>\u001b[31m\n        \u001b[36m<span\u001b[31m\n          \u001b[33mclass\u001b[31m=\u001b[32m\"text-xl font-medium text-warning-foreground\"\u001b[31m\n          \u001b[33mdata-testid\u001b[31m=\u001b[32m\"needs-you-strip-count\"\u001b[31m\n        \u001b[36m>\u001b[31m\n          \u001b[0m1\u001b[0m\n        \u001b[36m</span>\u001b[31m\n      \u001b[36m</div>\u001b[31m\n      \u001b[36m<div\u001b[31m\n        \u001b[33mclass\u001b[31m=\u001b[32m\"flex flex-none\"\u001b[31m\n        \u001b[33mdata-needs-you-key\u001b[31m=\u001b[32m\"issue:PAN-1\"\u001b[31m\n        \u001b[33mdata-testid\u001b[31m=\u001b[32m\"needs-you-strip-row\"\u001b[31m\n      \u001b[36m>\u001b[31m\n        \u001b[36m<div\u001b[31m\n          \u001b[33mclass\u001b[31m=\u001b[32m\"flex-none w-[340px] rounded-xl border bg-card p-3 shadow-sm border-warning/40\"\u001b[31m\n          \u001b[33mdata-needs-you-item\u001b[31m=\u001b[32m\"issue:PAN-1\"\u001b[31m\n        \u001b[36m>\u001b[31m\n          \u001b[36m<div\u001b[31m\n            \u001b[33mclass\u001b[31m=\u001b[32m\"text-xs font-medium\"\u001b[31m\n          \u001b[36m>\u001b[31m\n            \u001b[0mPAN-1\u001b[0m\n          \u001b[36m</div>\u001b[31m\n          \u001b[36m<div\u001b[31m\n            \u001b[33mclass\u001b[31m\n…\n\u001b[2m Test Files \u001b[22m \u001b[1m\u001b[31m1 failed\u001b[39m\u001b[22m\u001b[2m | \u001b[22m\u001b[1m\u001b[32m598 passed\u001b[39m\u001b[22m\u001b[90m (599)\u001b[39m\n```\n\n## Required action\n\nFix the failing checks, commit the fixes, and push an update. If a failure is marked [INHERITED FROM MAIN], it is not caused by your PR and does not need to be fixed in this branch.\n"
+    },
+    {
+      "seq": 2,
+      "specialist": "coderabbit",
+      "outcome": "findings",
+      "timestamp": "2026-11-30T06:09:18Z",
+      "markdownBody": "# CodeRabbit findings for PAN-5684 (PR #5723)\n\nCodeRabbit posted 5 inline finding(s). CodeRabbit is advisory: nothing waits for these,\nbut each one gets an answer, either a fix or a reply with your reason.\n\n- Thread 4735546057 · .pan/drafts/PAN-5684.md:266 [Minor]: Use the production row key in the acceptance criterion.\n  https://github.com/eltmon/overdeck/pull/5723#discussion_r4735546057\n- Thread 4735546065 · .pan/drafts/PAN-5684.md:431 [Minor]: Document that same-origin targets also open in a new tab.\n  https://github.com/eltmon/overdeck/pull/5723#discussion_r4735546065\n- Thread 4735546071 · .pan/specs/2026-11-30-PAN-5684-needs-you-rows-drop-their-link-merge-two-asks-on-one-issue-and-open-an-issue-page-that-shows-no-ask.xbrief.json:25 [Minor]: Use the exact case of the PRD path.\n  https://github.com/eltmon/overdeck/pull/5723#discussion_r4735546071\n- Thread 4735546076 · docs/DASHBOARD-ARCHITECTURE.md:2042 [Minor]: Correct the Flywheel target behavior in the architecture doc.\n  https://github.com/eltmon/overdeck/pull/5723#discussion_r4735546076\n- Thread 4735546092 · src/dashboard/frontend/src/lib/needsYouTarget.ts:3 [Minor]: Keep malformed targets out of the Open action.\n  https://github.com/eltmon/overdeck/pull/5723#discussion_r4735546092\n\n## What to do\n\n1. Read each thread (open its link, or the code at the path and line).\n2. If you agree with a finding, fix it.\n3. If you reject a finding, reply on its thread with your reason:\n   `gh api repos/eltmon/overdeck/pulls/5723/comments/<thread id>/replies -f body=\"<reason>\"`\n4. If you changed code: run the quality gates on what you touched, commit, push, then run `pan review request PAN-5684 -m \"CodeRabbit <thread ids>: <what you changed>\"`.\n   If you only replied, you are done.\n5. If PR #5723 has already merged when you read this, stop: after the merge Overdeck files a follow-up issue\n   for every thread with no reply, no later commit to its file, and no re-review request naming its thread id."
+    }
+  ]
+}
