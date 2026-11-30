@@ -83,23 +83,23 @@ describe('registrationRefusal', () => {
     expect(registrationRefusal(id('d-1', env(1)), env(2), undefined)).toBe('environment_mismatch');
     expect(registrationRefusal(id('d-1', null), env(1), 'd-2')).toBe('not_owner');
     expect(registrationRefusal(id('d-1', null), env(1), 'd-1')).toBeNull();
+    expect(registrationRefusal(id('d-1', ''), env(1), undefined)).toBe('unbound_device');
     expect(registrationRefusal({ deviceId: 'd-1', plan: 'tester', maxDevices: null } as unknown as SocketIdentity, env(1), undefined)).toBeNull();
   });
 });
 
-describe('fail closed for devices with no recorded environment (PAN-5700 review)', () => {
-  const strict = (online: string[] = []): ReduceContext => ({ ...ctx(online), requireDeviceEnvironment: true });
-
-  it('refuses an unbound device when the Worker requires environments, and allows it on the legacy path', () => {
-    const refused = reduce(EMPTY_DIRECTORY, { kind: 'hello', registeredAs: null, identity: id('d-legacy', null), frame: helloFrame(5), fingerprint: 'fp' }, strict());
+describe('fail closed only when the account Worker reports environments (PAN-5700 review)', () => {
+  it("refuses a device the account Worker reports as unbound ('')", () => {
+    const refused = reduce(EMPTY_DIRECTORY, { kind: 'hello', registeredAs: null, identity: id('d-unbound', ''), frame: helloFrame(5), fingerprint: 'fp' }, ctx());
     expect(refused.state.machines).toEqual([]);
     expect(refused.effects).toContainEqual({ kind: 'log', type: 'hello', environmentId: env(5), outcome: 'unbound_device' });
-    expect(registrationRefusal(id('d-legacy', null), env(5), undefined, false)).toBeNull();
   });
 
-  it('still registers a bound device when environments are required', () => {
-    const ok = reduce(EMPTY_DIRECTORY, { kind: 'hello', registeredAs: null, identity: id('d-1', env(1)), frame: helloFrame(1), fingerprint: 'fp' }, strict());
-    expect(ok.state.machines.map((m) => m.environmentId)).toEqual([env(1)]);
+  it('keeps the legacy owner check, and logs it, when the account Worker predates the field (null)', () => {
+    const legacy = reduce(EMPTY_DIRECTORY, { kind: 'hello', registeredAs: null, identity: id('d-legacy', null), frame: helloFrame(5), fingerprint: 'fp' }, ctx());
+    expect(legacy.state.machines.map((m) => m.environmentId)).toEqual([env(5)]);
+    expect(legacy.effects).toContainEqual({ kind: 'log', type: 'hello', environmentId: env(5), outcome: 'legacy_unbound' });
+    expect(registrationRefusal(id('d-other', null), env(5), 'd-legacy')).toBe('not_owner');
   });
 });
 
@@ -108,7 +108,7 @@ describe('a connector registers under its own client id (PAN-5700 review)', () =
     const frame: Extract<ClientToDirectoryFrame, { type: 'hello-client' }> = {
       type: 'hello-client', protocol: 1, clientId: cid(7), label: 'connector-7', publicKeyHex: 'cd'.repeat(32), appVersion: '0.92.0', platform: 'node',
     };
-    const result = reduceClient(EMPTY_DIRECTORY, { kind: 'hello-client', registeredAs: null, identity: id('c-7', cid(7)), frame }, { ...ctx(), requireDeviceEnvironment: true });
+    const result = reduceClient(EMPTY_DIRECTORY, { kind: 'hello-client', registeredAs: null, identity: id('c-7', cid(7)), frame }, ctx());
     expect(result.state.clients.map((c) => c.clientId)).toEqual([cid(7)]);
   });
 });

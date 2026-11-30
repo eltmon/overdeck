@@ -75,6 +75,10 @@ export class AccountRpc extends WorkerEntrypoint {
     if (/^odd_7+[0-9a-f]$/.test(token)) {
       return { ok: true, userId: 'u-phones', githubId: 4, deviceId: 'd-p' + token.slice(-1), entitlement: { plan: 'free', maxDevices: 3 } };
     }
+    if (/^odd_3+[0-9a-f]$/.test(token)) {
+      // PAN-5700: an account Worker that reports environments, but none for this device.
+      return { ok: true, userId: 'u-unbound', githubId: 10, deviceId: 'd-n' + token.slice(-1), environmentId: '', entitlement: { plan: 'tester', maxDevices: null } };
+    }
     if (/^odd_5+[0-9a-f]$/.test(token)) {
       // PAN-5700: a bound device, minted for environment 40 + its last hex digit.
       const n = 0x40 + parseInt(token.slice(-1), 16);
@@ -173,9 +177,6 @@ beforeAll(async () => {
             TURN_KEY_ID: { type: 'text', value: TURN_KEY_ID },
             TURN_KEY_API_TOKEN: { type: 'text', value: 'turn-api-token-test' }, // a Worker secret in production
             RELAY_CAP_BYTES: { type: 'text', value: String(RELAY_CAP) },
-            // PAN-5700: most stub devices are legacy (no environmentId), so this Worker allows them;
-            // the bound-device family still enforces its environment, and the unit tests cover fail-closed.
-            REQUIRE_DEVICE_ENVIRONMENT: { type: 'text', value: '0' },
             // Worker secrets in production (PAN-4830).
             APNS_KEY_P8: { type: 'text', value: apnsKeyP8 },
             APNS_KEY_ID: { type: 'text', value: 'KEYID12345' },
@@ -573,7 +574,6 @@ const helloClient = (n: number): Frame => ({
   platform: 'ios',
 });
 
-/** Registers phone `n` on a fresh bearer-subprotocol socket and waits for its welcome-client. */
 describe('directory registration bound to the device environment (PAN-5700)', () => {
   const boundToken = (digit: string) => 'odd_' + '5'.repeat(63) + digit;
 
@@ -590,8 +590,15 @@ describe('directory registration bound to the device environment (PAN-5700)', ()
     expect(view.machines).toEqual([expect.objectContaining({ environmentId: envId(0x41), label: 'machine-65', online: true, deviceId: 'd-b1' })]);
     owner.close();
   });
+
+  it('refuses a device the account Worker reports as unbound, with no flag set', async () => {
+    const unbound = await openSocket('odd_' + '3'.repeat(63) + '1');
+    unbound.send(hello(0x31));
+    expect(await unbound.waitClose()).toEqual({ code: 4001, reason: 'not this machine' });
+  }, SLOW);
 });
 
+/** Registers phone `n` on a fresh bearer-subprotocol socket and waits for its welcome-client. */
 async function registerPhone(token: string, n: number): Promise<{ peer: Peer; welcome: Frame }> {
   const peer = await openClientSocket(token);
   peer.send(helloClient(n));

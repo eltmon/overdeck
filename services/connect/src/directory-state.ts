@@ -105,7 +105,7 @@ export const MAX_PENDING_APPROVALS_PER_ACCOUNT = 5;
 /** What the Worker verified about the device behind a socket (from `X-Connect-Identity`). */
 export interface SocketIdentity {
   readonly deviceId: string;
-  /** PAN-5700: the environment the device token was minted for; null when none was recorded. */
+  /** PAN-5700: the device's environment; '' when the account Worker reports none; null from an account Worker that predates the field. */
   readonly environmentId: string | null;
   readonly plan: ConnectPlan;
   readonly maxDevices: number | null;
@@ -139,11 +139,6 @@ export interface ReduceContext {
   readonly turnConfigured: boolean;
   /** Client ids with an open registered socket, not counting the event's own socket; absent ⇒ none (PAN-4829). */
   readonly onlineClients?: ReadonlySet<string>;
-  /**
-   * PAN-5700: refuse a hello from a device with no recorded environment. The Worker sets it from
-   * `REQUIRE_DEVICE_ENVIRONMENT` (on unless "0"); absent ⇒ off, the legacy owner check.
-   */
-  readonly requireDeviceEnvironment?: boolean;
 }
 
 const EMPTY_SET: ReadonlySet<string> = new Set();
@@ -314,20 +309,20 @@ function replaceRow(machines: readonly MachineRow[], row: MachineRow): MachineRo
 }
 
 /**
- * PAN-5700: why a hello may not register `id`, or null when it may. A device
- * token is minted for one environment (a machine's environment id, or a phone
- * or connector's client id), so it may register only that id. A device with no
- * recorded environment may not take over a row another device registered.
+ * PAN-5700: why a hello may not register `id`, or null when it may. A device token is minted for
+ * one environment (a machine's environment id, or a phone or connector's client id), so it may
+ * register only that id. An account Worker that reports the field but no environment ('') means an
+ * unbound device: refused. An account Worker that predates the field (null) gets the legacy check:
+ * a device may not take over a row another device registered. Deploy order therefore does not
+ * matter: the binding starts once the account Worker reports environments.
  */
 export function registrationRefusal(
   identity: SocketIdentity,
   id: string,
   existingDeviceId: string | undefined,
-  requireDeviceEnvironment = false,
 ): 'environment_mismatch' | 'unbound_device' | 'not_owner' | null {
-  if (identity.environmentId != null && identity.environmentId !== '') return identity.environmentId === id ? null : 'environment_mismatch';
-  // Fail closed once the account Worker reports environments: an unbound device registers nothing.
-  if (requireDeviceEnvironment) return 'unbound_device';
+  if (identity.environmentId === '') return 'unbound_device';
+  if (identity.environmentId != null) return identity.environmentId === id ? null : 'environment_mismatch';
   if (existingDeviceId !== undefined && existingDeviceId !== identity.deviceId) return 'not_owner';
   return null;
 }
@@ -346,7 +341,7 @@ function hello(state: DirectoryState, event: Extract<DirectoryEvent, { kind: 'he
   }
 
   const existing = state.machines.find((m) => m.environmentId === env);
-  const refused = registrationRefusal(identity, env, existing?.deviceId, ctx.requireDeviceEnvironment);
+  const refused = registrationRefusal(identity, env, existing?.deviceId);
   if (refused) {
     return {
       state,
@@ -359,6 +354,8 @@ function hello(state: DirectoryState, event: Extract<DirectoryEvent, { kind: 'he
   }
 
   const effects: DirectoryEffect[] = [];
+  // PAN-5700: an account Worker without environment ids leaves the binding off; say so in the log.
+  if (identity.environmentId == null) effects.push({ kind: 'log', type: 'hello', environmentId: env, outcome: 'legacy_unbound' });
   const planned: DirectoryState = state.plan === identity.plan ? state : { ...state, plan: identity.plan };
   if (planned !== state) effects.push({ kind: 'put-plan', plan: identity.plan });
 

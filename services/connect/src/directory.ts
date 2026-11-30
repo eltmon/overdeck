@@ -84,7 +84,7 @@ function parseIdentity(raw: string | null): ConnectIdentity | null {
   if (typeof githubId !== 'number' || !Number.isSafeInteger(githubId)) return null;
   if (!isConnectPlan(plan)) return null;
   if (maxDevices !== null && (typeof maxDevices !== 'number' || !Number.isSafeInteger(maxDevices) || maxDevices < 0)) return null;
-  return { userId, githubId, deviceId, environmentId: typeof environmentId === 'string' && environmentId ? environmentId : null, plan, maxDevices };
+  return { userId, githubId, deviceId, environmentId: typeof environmentId === 'string' ? environmentId : null, plan, maxDevices };
 }
 
 function safeSend(ws: WebSocket, frame: DirectoryToMachineFrame | DirectoryToClientFrame): void {
@@ -339,8 +339,6 @@ export class DirectoryHost {
       stunUrls: config.ok ? config.config.stunUrls : [],
       relayCapBytes: relayCapBytes(this.env.RELAY_CAP_BYTES),
       turnConfigured: parseTurnConfig(this.env) !== null,
-      // PAN-5700: on unless the operator sets REQUIRE_DEVICE_ENVIRONMENT=0 (a staged rollout).
-      requireDeviceEnvironment: this.env.REQUIRE_DEVICE_ENVIRONMENT !== '0',
     };
   }
 

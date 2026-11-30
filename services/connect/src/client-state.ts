@@ -64,7 +64,7 @@ function helloClient(state: DirectoryState, event: Extract<ClientEvent, { kind: 
   }
 
   // PAN-5700: a device token registers only the client id it was minted for.
-  const refused = registrationRefusal(identity, clientId, state.clients.find((c) => c.clientId === clientId)?.deviceId, ctx.requireDeviceEnvironment);
+  const refused = registrationRefusal(identity, clientId, state.clients.find((c) => c.clientId === clientId)?.deviceId);
   if (refused) {
     return {
       state,
