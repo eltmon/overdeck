@@ -25,6 +25,7 @@ import { getDirectRestartRequest } from '../../../lib/restartRouting';
 import { useConfirm } from '../../DialogProvider';
 import { useDeckNavigation } from './deckNavigation';
 import { useDeckProjects } from './useDeckProjects';
+import { dashboardMutationJsonHeaders } from '../../../lib/wsTransport';
 
 /** The issue whose Plan dialog is open, shared by the handlers and DeckDialogsHost. */
 export const useDeckDialogs = create<{
@@ -131,7 +132,7 @@ export function useIssueSessionActions(deckKey: string | null) {
       return;
     }
     try {
-      const res = await fetch(`/api/issues/${encodeURIComponent(issueId)}/cleanup-workspace`, { method: 'POST' });
+      const res = await fetch(`/api/issues/${encodeURIComponent(issueId)}/cleanup-workspace`, { method: 'POST', headers: await dashboardMutationJsonHeaders(), });
       if (!res.ok) throw new Error('Failed to clean up orphaned resources');
       await queryClient.invalidateQueries({ queryKey: ['command-deck-projects'] });
       await refreshDashboardState(queryClient);
@@ -411,7 +412,7 @@ export function useIssueSessionActions(deckKey: string | null) {
     try {
       const res = await fetch(`/api/issues/${encodeURIComponent(issueId)}/deep-wipe`, {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: await dashboardMutationJsonHeaders(),
         body: JSON.stringify({ deleteWorkspace: true }),
       });
       if (!res.ok) throw new Error('Failed to deep wipe');

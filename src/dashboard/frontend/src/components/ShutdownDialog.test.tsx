@@ -7,6 +7,9 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 const toastError = vi.fn();
 vi.mock('sonner', () => ({ toast: { error: (m: string) => toastError(m) } }));
+vi.mock('../lib/wsTransport', () => ({
+  dashboardMutationJsonHeaders: vi.fn(async () => ({ 'Content-Type': 'application/json', 'x-overdeck-csrf-token': 'csrf-test' })),
+}));
 
 import { SHUTDOWN_OPEN_EVENT, ShutdownDialog, ShutdownSystemControl, triggerShutdownDialog } from './ShutdownDialog';
 

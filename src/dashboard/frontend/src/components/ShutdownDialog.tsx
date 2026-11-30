@@ -18,6 +18,7 @@ import { toast } from 'sonner';
 import type { ShutdownWriter } from '@overdeck/contracts';
 
 import { Modal } from './shared/Modal';
+import { dashboardMutationJsonHeaders } from '../lib/wsTransport';
 
 /** Event name any entry point dispatches to open the shutdown confirmation. */
 export const SHUTDOWN_OPEN_EVENT = 'pan:shutdown-open';
@@ -60,7 +61,7 @@ async function postShutdown(reboot: boolean): Promise<string | null> {
   try {
     const res = await fetch('/api/shutdown', {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers: await dashboardMutationJsonHeaders(),
       body: JSON.stringify({ reboot }),
     });
     if (res.ok) return null;

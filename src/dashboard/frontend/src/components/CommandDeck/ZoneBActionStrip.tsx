@@ -21,6 +21,7 @@ import { useConfirm } from '../DialogProvider';
 import { refreshDashboardState } from '../../lib/refresh-dashboard-state';
 import { isCodexBlockedResponse, setPendingCodexSpawn } from '../../lib/pending-codex-spawn';
 import { openRecoveryForStartBlock, StartBlockHandoff } from '../../lib/resumeRecovery';
+import { dashboardMutationJsonHeaders } from '../../lib/wsTransport';
 import {
   ZONE_B_SESSION_ACTIONS,
   type NonIssueActionContext,
@@ -164,7 +165,7 @@ export function ZoneBActionStrip({ session, issueId, onViewTerminal }: ZoneBActi
     try {
       const res = await fetch(`/api/issues/${targetIssueId}/deep-wipe`, {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: await dashboardMutationJsonHeaders(),
         body: JSON.stringify({ deleteWorkspace: true }),
       });
       if (!res.ok) throw new Error('Failed to deep wipe');

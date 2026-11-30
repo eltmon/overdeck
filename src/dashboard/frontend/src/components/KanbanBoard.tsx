@@ -400,7 +400,7 @@ export function KanbanBoard({ selectedIssue: externalSelectedIssue, onSelectIssu
     // Cleanup workspace if requested
     if (options?.cleanupWorkspace) {
       try {
-        await fetch(`/api/issues/${issue.identifier}/cleanup-workspace`, { method: 'POST' });
+        await fetch(`/api/issues/${issue.identifier}/cleanup-workspace`, { method: 'POST', headers: await dashboardMutationJsonHeaders(), });
       } catch (e) {
         console.error(`Failed to cleanup workspace for ${issue.identifier}:`, e);
       }

@@ -1,11 +1,12 @@
 import { Effect, Layer } from 'effect';
-import { HttpRouter } from 'effect/unstable/http';
+import { HttpRouter, HttpServerRequest } from 'effect/unstable/http';
 import type { FleetInstallMode } from '@overdeck/contracts';
 
 import { isRuntimePackageRoot } from '../../../../lib/anywhere/connect-runtime.js';
 import { getOverdeckHome, packageRoot } from '../../../../lib/paths.js';
 import { UpdateManager } from '../../../../lib/update-manager.js';
 import { jsonResponse } from '../../http-helpers.js';
+import { rejectUnsafeDashboardMutationRequest } from '../dashboard-auth.js';
 import { overdeckDevMode, readPackageVersion } from './shared.js';
 
 /**
@@ -51,7 +52,11 @@ const postUpdateCheckRoute = HttpRouter.add(
 const postUpdateInstallRoute = HttpRouter.add(
   'POST',
   '/api/update/install',
-  Effect.promise(async () => jsonResponse((await getUpdateManager()).install(), { status: 202 })),
+  Effect.gen(function* () {
+    const refused = rejectUnsafeDashboardMutationRequest(yield* HttpServerRequest.HttpServerRequest);
+    if (refused) return refused;
+    return yield* Effect.promise(async () => jsonResponse((await getUpdateManager()).install(), { status: 202 }));
+  }),
 );
 
 export const updatesRouteLayer = Layer.mergeAll(
