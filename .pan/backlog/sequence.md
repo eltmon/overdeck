@@ -1,6 +1,6 @@
 # Backlog Sequence
 
-_Last sequenced: 2026-11-30T05:21:27Z · model: claude-opus-5-5 · open: 971_
+_Last sequenced: 2026-11-30T05:28:20Z · model: claude-opus-5-5 · open: 972_
 
 
 | rank | issue | size | importance | condition | epic | depends-on | why |
@@ -11,6 +11,7 @@ _Last sequenced: 2026-11-30T05:21:27Z · model: claude-opus-5-5 · open: 971_
 | 1 | PAN-5688 | S | medium | ok |  |  | Auto-merge default toggle waits seconds with no optimistic update; also adds the missing mutation guard on two project-setting POSTs. |
 | 1 | PAN-5690 | S | high | ok |  |  | Slash-command sends show a false 'Not found in transcript' because echo matching ignores Claude's <command-name>/<command-args> tags. |
 | 1 | PAN-5711 | S | high | ok |  |  | In review: three CodeRabbit gaps in PAN-5680 batch-merge bounds (body-read timeout, ready-set deadline, failed MR listing) |
+| 1 | PAN-5722 | S | high | ok |  |  | Flaky composer skill-menu test turned main CI red; Enter fires before the menu handler is ready. Fix wait or component; 50x repeat. |
 | 3 | PAN-5013 | S | critical | ok |  |  | Liveness, parked route and read-model map a Herdr 'done' pane to stopped; finished-turn agents look dead and may be respawned. |
 | 4 | PAN-5430 | S | medium | ok |  |  | Markdown Preview prints raw HTML (README logo <div>/<picture>) as text; render it via rehype-raw + rehype-sanitize in doc previews. |
 | 5 | PAN-5567 | S | high | ok |  |  | Codex app-server threads hardcode on-request/workspace-write, so Read-only and Full access settings never apply. |
@@ -1003,6 +1004,10 @@ New and in pipeline, so it is pinned at rank 1. Labeled substrate-improvement, s
 
 New in-pipeline substrate follow-up to PAN-5680 (PR #5692 merged); pinned at rank 1 with other in-review work, high as substrate-improvement.
 
+### PAN-5722 (rank 1)
+
+New and in pipeline, so it is pinned at rank 1. A flaky test on main empties the merge gate for every PR, so this substrate fix is high importance.
+
 ### PAN-5013 (rank 3)
 
 Substrate bug in the same class as PAN-4666 (rank 10): three more readers treat Herdr's done state, which means the harness is alive and waiting, as no live agent. Derived issue state feeds pickup and respawn, so a wrong answer here can launch duplicate agents. Small, well-located fix, so it takes the rank-2 slot freed by the closure of PAN-4998.
@@ -1295,10 +1300,6 @@ New issue. The polling backstop for the CI failure relay was deleted in the Cut,
 
 New issue. hasTrailerCommit greps all reachable history, so generic item ids such as docs or tests are satisfied by any merged commit and the checklist gate certifies work that was never committed. It is a gate-integrity hole with an XS fix.
 
-### PAN-3500 (rank 60)
-
-New this pass. A review sub-role that had already written its report was resumed by a later message and edited seven tracked files, and pan start --fresh then auto-committed those reviewer-owned changes into the feature history during sync-main. Review isolation is currently prompt-level only; it has to be mechanical, because a contaminated branch is very hard to detect after the fact.
-
 
 <!-- machine-readable; do not hand-edit below this line -->
 
@@ -1306,10 +1307,10 @@ New this pass. A review sub-role that had already written its report was resumed
 {
   "version": 1,
   "project": "overdeck",
-  "generatedAt": "2026-11-30T05:21:27Z",
+  "generatedAt": "2026-11-30T05:28:20Z",
   "model": "claude-opus-5-5",
   "pass": "incremental",
-  "openCount": 971,
+  "openCount": 972,
   "nodes": [
     {
       "issue": "PAN-5679",
@@ -1386,6 +1387,19 @@ New this pass. A review sub-role that had already written its report was resumed
       "dependsOn": [],
       "why": "In review: three CodeRabbit gaps in PAN-5680 batch-merge bounds (body-read timeout, ready-set deadline, failed MR listing)",
       "rationale": "New in-pipeline substrate follow-up to PAN-5680 (PR #5692 merged); pinned at rank 1 with other in-review work, high as substrate-improvement.",
+      "gate": "auto",
+      "planning": "auto"
+    },
+    {
+      "issue": "PAN-5722",
+      "rank": 1,
+      "size": "S",
+      "importance": "high",
+      "score": 72,
+      "condition": "ok",
+      "dependsOn": [],
+      "why": "Flaky composer skill-menu test turned main CI red; Enter fires before the menu handler is ready. Fix wait or component; 50x repeat.",
+      "rationale": "New and in pipeline, so it is pinned at rank 1. A flaky test on main empties the merge gate for every PR, so this substrate fix is high importance.",
       "gate": "auto",
       "planning": "auto"
     },
