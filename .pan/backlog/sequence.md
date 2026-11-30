@@ -1,6 +1,6 @@
 # Backlog Sequence
 
-_Last sequenced: 2026-11-30T16:10:08Z · model: claude-opus-5-5 · open: 968_
+_Last sequenced: 2026-11-30T16:59:37Z · model: claude-opus-5-5 · open: 968_
 
 
 | rank | issue | size | importance | condition | epic | depends-on | why |
@@ -66,7 +66,6 @@ _Last sequenced: 2026-11-30T16:10:08Z · model: claude-opus-5-5 · open: 968_
 | 43 | PAN-5681 | M | high | ok |  |  | Claude Code usage-limit menu is pane-only; the conversation view should show it with buttons and mark the row blocked, not idle. |
 | 44 | PAN-4240 | S | critical | ok |  |  | Reaper rm -rf's workspaces of closed issues: unmerged polyrepo branches, and (Nov 4) untracked evidence after a merged MR. |
 | 45 | PAN-3565 | M | critical | ok |  |  | Failed review spawn wedges 'starting', and an all-lanes infra failure is synthesized as a real CHANGES REQUESTED verdict. |
-| 45 | PAN-5702 | M | high | ok |  |  | Teardown runs git push --delete with JSON.stringify quoting, so a remote branch name can run commands; also upgrade Electron 40. |
 | 46 | PAN-3554 | M | critical | needs-refinement |  |  | Red main has no mechanical owner: it hid for ~5h because the merge gate renders red main as an empty queue, not an alarm. |
 | 47 | PAN-3532 | S | critical | ok |  |  | CI runs only a hand-picked slice of the frontend suite, so main stayed red on frontend for hours while every run reported green. |
 | 48 | PAN-4241 | XS | high | ok |  |  | computeWorkspaceRepoRoots joins an absolute repoPath, so polyrepo repos named unlike their path (fe/frontend) are skipped by pan task done. |
@@ -134,6 +133,7 @@ _Last sequenced: 2026-11-30T16:10:08Z · model: claude-opus-5-5 · open: 968_
 | 100 | PAN-2957 | XS | high | ok |  | PAN-2337 | npm run build intermittently produces stale frontend bundles |
 | 100 | PAN-5701 | M | high | ok |  |  | Grouped overdeck.ai service fixes: device-flow phishing, unlimited TURN credentials, inbox replay and secret logging (F-11 to F-14). |
 | 101 | PAN-2850 | M | high | ok |  |  | npm test fails in clean checkout after pretest removes dashboard bundle |
+| 101 | PAN-5756 | M | high | ok |  |  | Electron windows lack navigation guards, renderer sandbox, IPC sender checks, permission handler and CSP; follow-up to the #5687 audit. |
 | 102 | PAN-2758 | S | critical | needs-refinement |  |  | Provider capacity error silently zombies a spawned agent: willRetry=false, turn reported completed, state stays status=running forever |
 | 103 | PAN-2817 | M | high | needs-refinement |  |  | Idle-at-prompt work/review agents are never redriven: gpt-5.6-sol sessions stop at the composer mid-task and sit for hours |
 | 104 | PAN-2813 | M | high | ok |  |  | Scheduler yield never self-clears: yielded work agents stay paused after the blocking review completes/merges |
@@ -1220,10 +1220,6 @@ A second incident on 2026-11-04 (MIN-1135) widened the bug: after a merged MR th
 
 New this pass. Three review-lifecycle defects, one of them severe: when all four reviewer lanes died at spawn on a record lock, the supervisor wrote a synthesis declaring CHANGES REQUESTED with every lane marked failed — an infrastructure flake recorded as a real code verdict. It was caught only because a human was watching live. Same integrity family as PAN-3283 and PAN-2746.
 
-### PAN-5702 (rank 45)
-
-Body refreshed with two more argv fixes (rebase-helper conflicted files, agent-id path validation); impact and dependencies unchanged, so it holds rank 45.
-
 ### PAN-3554 (rank 46)
 
 New this pass. Main stayed red for about five hours because nothing owns the state 'the latest main-push CI run failed' — no needs-you, no activity entry, no strike recommendation. The failure actively hides itself: the merge gate renders red main as an empty eligible set, so the operator sees a quiet queue rather than an alarm. Detection must not depend on the flywheel being awake, since it frequently is not. Condition changed after the PAN-3917 cut: the merge gate that rendered red main as an empty queue was deleted by the cut; red-main ownership still needs a home — re-scope.
@@ -1296,6 +1292,10 @@ New this pass. Review agents terminate before writing their report across five i
 
 New issue. Worker delegation is the supported path for sub-tasks, and it fails outright in every polyrepo workspace, so MYN issues cannot delegate without a manual --cwd workaround. Polyrepo correctness bugs sit in the high band in this sequence.
 
+### PAN-4390 (rank 64)
+
+New issue. Workspace creation for a polyrepo project reports failure and omits the workspace from pan workspace list although it is usable, which misleads every caller. It belongs with the other polyrepo substrate bugs.
+
 
 <!-- machine-readable; do not hand-edit below this line -->
 
@@ -1303,7 +1303,7 @@ New issue. Worker delegation is the supported path for sub-tasks, and it fails o
 {
   "version": 1,
   "project": "overdeck",
-  "generatedAt": "2026-11-30T16:10:08Z",
+  "generatedAt": "2026-11-30T16:59:37Z",
   "model": "claude-opus-5-5",
   "pass": "incremental",
   "openCount": 968,
@@ -2102,19 +2102,6 @@ New issue. Worker delegation is the supported path for sub-tasks, and it fails o
       "dependsOn": [],
       "why": "Failed review spawn wedges 'starting', and an all-lanes infra failure is synthesized as a real CHANGES REQUESTED verdict.",
       "rationale": "New this pass. Three review-lifecycle defects, one of them severe: when all four reviewer lanes died at spawn on a record lock, the supervisor wrote a synthesis declaring CHANGES REQUESTED with every lane marked failed — an infrastructure flake recorded as a real code verdict. It was caught only because a human was watching live. Same integrity family as PAN-3283 and PAN-2746.",
-      "gate": "auto",
-      "planning": "auto"
-    },
-    {
-      "issue": "PAN-5702",
-      "rank": 45,
-      "size": "M",
-      "importance": "high",
-      "score": 76,
-      "condition": "ok",
-      "dependsOn": [],
-      "why": "Teardown runs git push --delete with JSON.stringify quoting, so a remote branch name can run commands; also upgrade Electron 40.",
-      "rationale": "Body refreshed with two more argv fixes (rebase-helper conflicted files, agent-id path validation); impact and dependencies unchanged, so it holds rank 45.",
       "gate": "auto",
       "planning": "auto"
     },
@@ -2997,6 +2984,19 @@ New issue. Worker delegation is the supported path for sub-tasks, and it fails o
       "rationale": "npm test fails in clean checkout — pretest removes the dashboard bundle the test spawns against.",
       "gate": "auto",
       "planning": "skip"
+    },
+    {
+      "issue": "PAN-5756",
+      "rank": 101,
+      "size": "M",
+      "importance": "high",
+      "score": 58,
+      "condition": "ok",
+      "dependsOn": [],
+      "why": "Electron windows lack navigation guards, renderer sandbox, IPC sender checks, permission handler and CSP; follow-up to the #5687 audit.",
+      "rationale": "New PAN-5687 audit follow-up: the desktop preload bridge stays exposed while navigation and window opening are unguarded in local mode, and privileged IPC handlers do not check the sender. It is concrete, well-scoped hardening with testable acceptance (per-change tests plus the three-platform desktop dry-run), so it ranks just behind the server-side audit findings (ranks 69-100), which have a wider blast radius.",
+      "gate": "auto",
+      "planning": "auto"
     },
     {
       "issue": "PAN-2758",
@@ -14754,13 +14754,6 @@ New issue. Worker delegation is the supported path for sub-tasks, and it fails o
     },
     {
       "from": "PAN-5687",
-      "to": "PAN-5702",
-      "type": "informs",
-      "source": "github-ref",
-      "confidence": 1
-    },
-    {
-      "from": "PAN-5687",
       "to": "PAN-5705",
       "type": "informs",
       "source": "github-ref",
@@ -14769,6 +14762,13 @@ New issue. Worker delegation is the supported path for sub-tasks, and it fails o
     {
       "from": "PAN-5687",
       "to": "PAN-5754",
+      "type": "informs",
+      "source": "github-ref",
+      "confidence": 1
+    },
+    {
+      "from": "PAN-5687",
+      "to": "PAN-5756",
       "type": "informs",
       "source": "github-ref",
       "confidence": 1
