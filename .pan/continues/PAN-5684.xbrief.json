@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-5684",
   "created": "2026-11-30T00:29:20.158Z",
-  "updated": "2026-11-30T04:23:04.431Z",
+  "updated": "2026-11-30T04:23:15.825Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -128,6 +128,11 @@
     "simple-kanban-open.ac3": {
       "status": "completed",
       "doneAt": "2026-11-30T04:23:04.430Z"
+    },
+    "indicator-external-icon": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-5684",
+      "claimedAt": "2026-11-30T04:23:15.824Z"
     }
   }
 }
