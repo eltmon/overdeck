@@ -164,6 +164,9 @@ function warnInvalidTerminalBackend(raw: unknown): void {
 export function mergeConfigs(...configs: (YamlConfig | null)[]): { config: NormalizedConfig; explicitlyDisabled: Set<ModelProvider> } {
   const result: NormalizedConfig = {
     ...DEFAULT_CONFIG,
+    // PAN-5695: copies; the merge writes into these, and a shared default kept removed values.
+    apiKeys: { ...DEFAULT_CONFIG.apiKeys }, trackerKeys: { ...DEFAULT_CONFIG.trackerKeys }, providerAuth: { ...DEFAULT_CONFIG.providerAuth }, providerPlan: { ...DEFAULT_CONFIG.providerPlan },
+    conversations: { ...DEFAULT_CONFIG.conversations, enrichment: { ...DEFAULT_CONFIG.conversations.enrichment } },
     swarm: { ...DEFAULT_CONFIG.swarm },
     context: { ...DEFAULT_CONFIG.context, rules: { ...DEFAULT_CONFIG.context.rules } },
     tmux: {

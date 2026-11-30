@@ -5,6 +5,7 @@ import { toast } from 'sonner';
 import { OpenRouterModelBrowser, OpenRouterModel } from './OpenRouterModelBrowser';
 import { cn } from '../../lib/utils';
 import { invalidateAvailableModelsCache } from '../shared/ModelPicker';
+import { nextSecretInput } from '@overdeck/contracts';
 
 // ─── API helpers ──────────────────────────────────────────────────────────────
 
@@ -132,7 +133,9 @@ export function OpenRouterPage({
     }
   };
 
-  const handleKeyChange = (v: string) => {
+  const handleKeyChange = (typed: string) => {
+    // PAN-5695: a saved key arrives masked; the first edit replaces the mask.
+    const v = nextSecretInput(keyInput, typed);
     setKeyInput(v);
     setKeyStatus('idle');
     setKeyError(undefined);

@@ -15,6 +15,7 @@ const SECRET_KEY_SUBSTRINGS = [
   'api_key',
   'apikey',
   'api-key',
+  'read_key',
   'token',
   'secret',
   'password',

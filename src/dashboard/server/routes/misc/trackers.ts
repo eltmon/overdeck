@@ -97,7 +97,8 @@ const getTrackerStatusRoute = HttpRouter.add(
 
         const envVar = trackerEnvVars[trackerType] || `${trackerType.toUpperCase()}_API_KEY`;
         const hasEnvKey = !!process.env[envVar];
-        const hasConfigKey = !!(((yamlConfig as { trackerKeys?: Record<string, string | undefined> }).trackerKeys || {}) as Record<string, string | undefined>)[trackerType];
+        // PAN-5695: the keys live on the merged config (`yamlConfig.config`), as jiraKeys above reads them.
+        const hasConfigKey = !!(jiraKeys as Record<string, string | undefined> | undefined)?.[trackerType];
 
         let hasEnvFileKey = false;
         if (trackerType === 'linear') hasEnvFileKey = !!getLinearApiKey();

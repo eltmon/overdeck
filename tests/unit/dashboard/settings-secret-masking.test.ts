@@ -1,0 +1,189 @@
+/**
+ * PAN-5695: GET /api/settings never returns a stored provider API key or tracker token, and a
+ * whole-document GET-then-PUT keeps the stored secrets. Driven through the real settings routes,
+ * with config.yaml held in memory.
+ */
+import { Effect, Layer } from 'effect';
+import { HttpRouter, HttpServerRequest } from 'effect/unstable/http';
+import { parse } from 'yaml';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+
+import { mergeConfigs } from '../../../src/lib/config-yaml.js';
+
+const disk = vi.hoisted(() => ({ yaml: {} as Record<string, unknown> }));
+const loadConfigSyncMock = vi.hoisted(() => vi.fn());
+const writeFileMock = vi.hoisted(() => vi.fn(async (_path: string, text: string) => {
+  disk.yaml = (parse(text) ?? {}) as Record<string, unknown>;
+}));
+
+vi.mock('../../../src/lib/config-yaml.js', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('../../../src/lib/config-yaml.js')>();
+  return { ...actual, loadConfigSync: loadConfigSyncMock, getGlobalConfigPath: vi.fn(() => '/test/config.yaml'), clearConfigCache: vi.fn() };
+});
+vi.mock('fs/promises', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('fs/promises')>();
+  return {
+    ...actual,
+    readFile: vi.fn(async () => {
+      const error = new Error('missing config') as Error & { code: string };
+      error.code = 'ENOENT';
+      throw error;
+    }),
+    writeFile: writeFileMock,
+  };
+});
+vi.mock('../../../src/dashboard/server/services/settings-saved.js', () => ({ applySavedSettings: vi.fn(async () => undefined) }));
+const conflictsMock = vi.hoisted(() => vi.fn());
+vi.mock('../../../src/lib/claude-settings-overlay.js', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('../../../src/lib/claude-settings-overlay.js')>();
+  return { ...actual, detectProviderEnvConflicts: conflictsMock };
+});
+
+const { settingsRouteLayer } = await import('../../../src/dashboard/server/routes/settings.js');
+const { OpenRouterService } = await import('../../../src/dashboard/server/services/openrouter-service.js');
+
+const OPENAI = 'sk-proj-CANARY-openai-0123456789abcdef';
+const GITHUB = 'ghp_CANARY_github_0123456789abcdefghij';
+const OPENROUTER = 'sk-or-v1-CANARY-openrouter-0123456789';
+const CANARY = 'CANARY';
+
+const validated: string[] = [];
+const openRouterLayer = Layer.succeed(OpenRouterService, {
+  validateApiKey: (apiKey: string) => Effect.sync(() => {
+    validated.push(apiKey);
+    return { valid: true };
+  }),
+} as unknown as typeof OpenRouterService.Service);
+
+function useDisk(yaml: Record<string, unknown>): void {
+  disk.yaml = yaml;
+  loadConfigSyncMock.mockImplementation(() => ({ config: mergeConfigs(disk.yaml).config }));
+}
+
+async function call(method: string, path: string, body?: unknown) {
+  const request = HttpServerRequest.fromWeb(new Request(`http://127.0.0.1:3011${path}`, {
+    method,
+    headers: { 'content-type': 'application/json', origin: 'http://127.0.0.1:3011' },
+    ...(body === undefined ? {} : { body: JSON.stringify(body) }),
+  }));
+  const response = await Effect.runPromise(Effect.scoped(
+    Effect.flatMap(HttpRouter.toHttpEffect(settingsRouteLayer), (app) =>
+      app.pipe(Effect.provideService(HttpServerRequest.HttpServerRequest, request), Effect.provide(openRouterLayer))),
+  ) as Effect.Effect<{ status: number; body: unknown }, never, never>);
+  const raw = (response.body as { body?: Uint8Array } | null)?.body;
+  const text = raw ? new TextDecoder().decode(raw) : '';
+  return { status: response.status, text, json: (text ? JSON.parse(text) : {}) as Record<string, any> };
+}
+
+const storedApiKeys = () => (disk.yaml['api_keys'] ?? {}) as Record<string, string>;
+const storedTrackerKeys = () => (disk.yaml['tracker_keys'] ?? {}) as Record<string, string>;
+
+beforeEach(() => {
+  validated.length = 0;
+  writeFileMock.mockClear();
+  vi.spyOn(console, 'log').mockImplementation(() => undefined);
+  useDisk({
+    api_keys: { openai: OPENAI, openrouter: OPENROUTER, google: '$GOOGLE_API_KEY' },
+    tracker_keys: { github: GITHUB, jira_email: 'dev@example.com' },
+  });
+});
+afterEach(() => { vi.restoreAllMocks(); });
+
+describe('settings secret masking (PAN-5695)', () => {
+  it('GET returns no stored secret, keeps env references and non-secret tracker fields', async () => {
+    const res = await call('GET', '/api/settings');
+    expect(res.status).toBe(200);
+    expect(res.text).not.toContain(CANARY);
+    expect(res.json.api_keys.openai).toMatch(/^•{8}cdef$/);
+    expect(res.json.api_keys.google).toBe('$GOOGLE_API_KEY');
+    expect(res.json.tracker_keys.github).toMatch(/^•{8}ghij$/);
+    expect(res.json.tracker_keys.jira_email).toBe('dev@example.com');
+  });
+
+  it('a GET-then-PUT with the keys untouched keeps every stored secret', async () => {
+    const settings = (await call('GET', '/api/settings')).json;
+    expect((await call('PUT', '/api/settings', settings)).status).toBe(200);
+    expect(writeFileMock).toHaveBeenCalled();
+    expect(storedApiKeys()).toMatchObject({ openai: OPENAI, openrouter: OPENROUTER, google: '$GOOGLE_API_KEY' });
+    expect(storedTrackerKeys()).toMatchObject({ github: GITHUB, jira_email: 'dev@example.com' });
+    expect(JSON.stringify(disk.yaml)).not.toContain('•');
+  });
+
+  it('keeps a key rotated on disk between the GET and the PUT', async () => {
+    const settings = (await call('GET', '/api/settings')).json;
+    useDisk({ ...disk.yaml, api_keys: { ...storedApiKeys(), openai: 'sk-proj-ROTATED-0123456789abcdef' } });
+    await call('PUT', '/api/settings', settings);
+    expect(storedApiKeys().openai).toBe('sk-proj-ROTATED-0123456789abcdef');
+  });
+
+  it('replaces a key with a new value, and clearing a key removes it', async () => {
+    const settings = (await call('GET', '/api/settings')).json;
+    settings.api_keys.openai = 'sk-proj-NEW-value-0123456789';
+    delete settings.tracker_keys.github;
+    await call('PUT', '/api/settings', settings);
+    expect(storedApiKeys().openai).toBe('sk-proj-NEW-value-0123456789');
+    expect(storedTrackerKeys().github).toBeUndefined();
+  });
+
+  it('writes nothing for a mask whose key is no longer stored', async () => {
+    const settings = (await call('GET', '/api/settings')).json;
+    useDisk({ ...disk.yaml, api_keys: { openrouter: OPENROUTER } });
+    await call('PUT', '/api/settings', settings);
+    expect(storedApiKeys().openai).toBeUndefined();
+    expect(JSON.stringify(disk.yaml)).not.toContain('•');
+  });
+
+  it('refuses an edited mask with 400 and keeps the stored key', async () => {
+    const settings = (await call('GET', '/api/settings')).json;
+    settings.api_keys.openai = `${settings.api_keys.openai}EXTRA`;
+    const res = await call('PUT', '/api/settings', settings);
+    expect(res.status).toBe(400);
+    expect(res.json.error).toContain('api_keys.openai');
+    expect(writeFileMock).not.toHaveBeenCalled();
+  });
+
+  it('tests the stored key when the Settings page sends the mask', async () => {
+    const mask = (await call('GET', '/api/settings')).json.api_keys.openai as string;
+    const fetchSpy = vi.spyOn(globalThis, 'fetch').mockResolvedValue(new Response(JSON.stringify({ choices: [{ message: { content: '5' } }] }), { status: 200 }));
+    await call('POST', '/api/settings/test-api-key', { provider: 'openai', apiKey: mask });
+    const headers = new Headers(fetchSpy.mock.calls[0]?.[1]?.headers);
+    expect(headers.get('authorization')).toBe(`Bearer ${OPENAI}`);
+    expect((await call('POST', '/api/settings/test-api-key', { provider: 'openai', apiKey: `${mask}x` })).status).toBe(400);
+  });
+
+  it('OpenRouter: tests the stored key for a mask, keeps it on save, and answers masked', async () => {
+    const mask = (await call('GET', '/api/settings')).json.api_keys.openrouter as string;
+    await call('POST', '/api/settings/openrouter/test-key', { apiKey: mask });
+    expect(validated).toEqual([OPENROUTER]);
+    const saved = await call('PUT', '/api/settings/openrouter/api-key', { apiKey: mask });
+    expect(saved.status).toBe(200);
+    expect(saved.text).not.toContain(CANARY);
+    expect(storedApiKeys().openrouter).toBe(OPENROUTER);
+    expect((await call('PUT', '/api/settings/openrouter/api-key', { apiKey: `${mask}x` })).status).toBe(400);
+  });
+
+  it('OpenRouter: answers a newly saved key masked', async () => {
+    const fresh = 'sk-or-v1-CANARY-fresh-0123456789abcd';
+    const saved = await call('PUT', '/api/settings/openrouter/api-key', { apiKey: fresh });
+    expect(saved.status).toBe(200);
+    expect(saved.text).not.toContain(CANARY);
+    expect(saved.json.apiKey).toMatch(/^\u2022{8}abcd$/);
+    expect(storedApiKeys().openrouter).toBe(fresh);
+  });
+
+  it('reports provider env conflicts with their values masked', async () => {
+    conflictsMock.mockReturnValue(Effect.succeed([{ key: 'ANTHROPIC_AUTH_TOKEN', userValue: 'sk-ant-CANARY-user-0123456789', proposedValue: 'sk-ant-CANARY-proposed-0123456789', source: '/x' }]));
+    const res = await call('GET', '/api/settings/provider-env-conflicts?model=claude-sonnet-5-5');
+    expect(res.status).toBe(200);
+    expect(res.text).not.toContain(CANARY);
+    expect(res.json.conflicts[0].userValue).toMatch(/^\u2022{8}/);
+  });
+
+  it('refuses an unknown tracker key name', async () => {
+    const settings = (await call('GET', '/api/settings')).json;
+    settings.tracker_keys.shortcut = 'x';
+    const res = await call('PUT', '/api/settings', settings);
+    expect(res.status).toBe(400);
+    expect(res.json.error).toContain('tracker_keys.shortcut');
+  });
+});

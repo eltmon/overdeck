@@ -52,4 +52,23 @@ describe('resolved settings (D-4651-20)', () => {
     writeFileSync(join(home, 'bad.yaml'), 'a: [unclosed\n');
     expect(await readResolvedSettings(join(home, 'bad.yaml'))).toEqual({});
   });
+
+  it('PAN-5695: tracker tokens and read keys are secret; the Jira email and site are not', async () => {
+    const token = ['ghp', 'FIXTURE', 'token'].join('_');
+    writeFileSync(join(home, 'config.yaml'), [
+      'tracker_keys:',
+      `  github: ${token}`,
+      '  jira_email: dev@example.com',
+      '  jira_base_url: https://acme.atlassian.net',
+      'telemetry:',
+      '  posthog_read_key: phx_fixture_read',
+    ].join('\n'));
+    const settings = await readResolvedSettings(join(home, 'config.yaml'));
+    expect(settings['tracker_keys.github']).toEqual({ secret: true, set: true });
+    expect(settings['telemetry.posthog_read_key']).toEqual({ secret: true, set: true });
+    expect(settings['tracker_keys.jira_email']).toEqual({ value: 'dev@example.com' });
+    expect(settings['tracker_keys.jira_base_url']).toEqual({ value: 'https://acme.atlassian.net' });
+    expect(JSON.stringify(settings)).not.toContain(token);
+    expect(JSON.stringify(settings)).not.toContain('phx_fixture_read');
+  });
 });
