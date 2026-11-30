@@ -48,6 +48,10 @@ let autoMergePostGate: Promise<void> | null;
 let autoMergeGetGate: Promise<void> | null;
 /** PAN-5688: makes the auto-merge POST answer 500 without writing. */
 let autoMergePostFails: boolean;
+/** PAN-5688: holds the swarm-policy POST until the test releases it. */
+let swarmPostGate: Promise<void> | null;
+/** PAN-5688: makes the swarm-policy POST answer 500 without writing. */
+let swarmPostFails: boolean;
 
 /** A promise the test resolves by hand, to hold a mocked response. */
 function deferredGate(): { gate: Promise<void>; release: () => void } {
@@ -86,6 +90,8 @@ describe('ProjectSettingsDisclosure', () => {
     autoMergePostGate = null;
     autoMergeGetGate = null;
     autoMergePostFails = false;
+    swarmPostGate = null;
+    swarmPostFails = false;
     vi.mocked(toast.error).mockClear();
     const sastEffective = (): { effective: 'off' | 'advisory' | 'blocking'; reason: string } => {
       if (!sastSemgrepEnabled) return { effective: 'off', reason: 'security.semgrep.enabled is false' };
@@ -119,9 +125,13 @@ describe('ProjectSettingsDisclosure', () => {
         return Response.json({ configured: swarmMode ? { mode: swarmMode } : null });
       }
       if (method === 'POST' && url === '/api/projects/overdeck/swarm-policy') {
-        const value = (JSON.parse(String(init?.body)) as { value: { mode: 'off' | 'auto' | 'always' } | null }).value;
-        swarmMode = value?.mode ?? null;
-        return Response.json({ configured: value });
+        return (async () => {
+          if (swarmPostGate) await swarmPostGate;
+          if (swarmPostFails) return Response.json({ error: 'policy store locked' }, { status: 500 });
+          const value = (JSON.parse(String(init?.body)) as { value: { mode: 'off' | 'auto' | 'always' } | null }).value;
+          swarmMode = value?.mode ?? null;
+          return Response.json({ configured: value });
+        })();
       }
       // PAN-1696: per-project merge-train override.
       if (method === 'GET' && url === '/api/projects/overdeck/merge-train') {
@@ -471,6 +481,60 @@ describe('ProjectSettingsDisclosure', () => {
 
     release();
     await waitForAutoMergeLoaded();
+  });
+
+  async function waitForSwarmLoaded(): Promise<HTMLSelectElement> {
+    await waitFor(() => expect(screen.getByLabelText('Project swarm policy')).toBeEnabled());
+    return screen.getByLabelText('Project swarm policy');
+  }
+
+  it('shows the selected swarm mode before the save finishes (PAN-5688)', async () => {
+    renderDisclosure();
+    const select = await waitForSwarmLoaded();
+    const { gate, release } = deferredGate();
+    swarmPostGate = gate;
+
+    fireEvent.change(select, { target: { value: 'always' } });
+
+    await waitFor(() => expect(screen.getByLabelText('Project swarm policy')).toHaveValue('always'));
+    expect(screen.getByTestId('swarm-policy-saving')).toHaveTextContent('Saving…');
+    expect(swarmMode).toBeNull();
+
+    release();
+
+    await waitFor(() => expect(screen.queryByTestId('swarm-policy-saving')).not.toBeInTheDocument());
+    expect(swarmMode).toBe('always');
+    expect(screen.getByLabelText('Project swarm policy')).toHaveValue('always');
+  });
+
+  it('reverts the swarm mode and toasts when the save fails (PAN-5688)', async () => {
+    swarmPostFails = true;
+    renderDisclosure();
+    const select = await waitForSwarmLoaded();
+
+    fireEvent.change(select, { target: { value: 'always' } });
+
+    await waitFor(() => {
+      expect(vi.mocked(toast.error)).toHaveBeenCalledWith('Failed to save the swarm policy: policy store locked');
+      expect(screen.getByLabelText('Project swarm policy')).toHaveValue('');
+    });
+    expect(screen.queryByTestId('swarm-policy-saving')).not.toBeInTheDocument();
+  });
+
+  it('sends the dashboard CSRF token with the swarm-policy POST (PAN-5688)', async () => {
+    renderDisclosure();
+    const select = await waitForSwarmLoaded();
+
+    fireEvent.change(select, { target: { value: 'auto' } });
+
+    await waitFor(() => expect(fetchControl.fetchMock).toHaveBeenCalledWith(
+      '/api/projects/overdeck/swarm-policy',
+      expect.objectContaining({
+        method: 'POST',
+        body: JSON.stringify({ value: { mode: 'auto' } }),
+        headers: expect.objectContaining({ 'x-overdeck-csrf-token': 'test-csrf-token' }),
+      }),
+    ));
   });
 
   it('shows the explicit ship skip posture when version_sync is absent', async () => {

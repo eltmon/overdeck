@@ -428,7 +428,6 @@ function SastGateSetting({ projectKey }: { projectKey: string }) {
 
 /** PAN-1693/1695: per-project settings in the cockpit — currently the auto-merge default. */
 export function ProjectSettingsSection({ projectKey }: { projectKey: string }) {
-  const queryClient = useQueryClient();
   const { data } = useQuery({
     queryKey: ['project-auto-merge-default', projectKey],
     queryFn: async (): Promise<{ value: 'auto' | 'hold' | null }> => {
@@ -440,7 +439,22 @@ export function ProjectSettingsSection({ projectKey }: { projectKey: string }) {
   });
   const value = data?.value ?? null;
   const { data: swarmData } = useQuery({ queryKey: ['project-swarm-policy', projectKey], queryFn: async () => (await fetch(`/api/projects/${encodeURIComponent(projectKey)}/swarm-policy`)).json() as Promise<{ configured: { mode?: 'off' | 'auto' | 'always' } | null }> });
-  const swarmMutation = useMutation({ mutationFn: async (mode: 'off' | 'auto' | 'always' | null) => { const res = await fetch(`/api/projects/${encodeURIComponent(projectKey)}/swarm-policy`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ value: mode ? { mode } : null }) }); if (!res.ok) throw new Error('Failed to save swarm policy'); }, onSuccess: () => queryClient.invalidateQueries({ queryKey: ['project-swarm-policy', projectKey] }) });
+  // PAN-5688: the selected swarm mode shows at once; a failed save puts back the old one.
+  const swarmMutation = useOptimisticProjectSetting<{ configured: { mode?: 'off' | 'auto' | 'always' } | null }, 'off' | 'auto' | 'always' | null, { configured: { mode?: 'off' | 'auto' | 'always' } | null }>({
+    queryKey: ['project-swarm-policy', projectKey],
+    mutationFn: async (mode) => {
+      const res = await fetch(`/api/projects/${encodeURIComponent(projectKey)}/swarm-policy`, {
+        method: 'POST',
+        headers: await dashboardMutationJsonHeaders(),
+        body: JSON.stringify({ value: mode ? { mode } : null }),
+      });
+      const payload = await res.json().catch(() => ({})) as { configured?: { mode?: 'off' | 'auto' | 'always' } | null; error?: string };
+      if (!res.ok) throw new Error(payload.error ?? `HTTP ${res.status}`);
+      return { configured: payload.configured ?? null };
+    },
+    optimistic: (_previous, mode) => ({ configured: mode ? { mode } : null }),
+    errorLabel: 'Failed to save the swarm policy',
+  });
   const { data: mergeTrainData } = useQuery({
     queryKey: ['project-merge-train', projectKey],
     queryFn: async (): Promise<{ value: 'enabled' | 'disabled' | null; effective: boolean }> => {
@@ -529,7 +543,24 @@ export function ProjectSettingsSection({ projectKey }: { projectKey: string }) {
       <div style={{ fontSize: 11, color: 'var(--muted-foreground)' }}>
         Applies to this project's issues that have no explicit per-issue auto-merge setting.
       </div>
-      <div className="mt-2 flex flex-wrap items-center gap-3 border-t border-border pt-3"><span className="text-[13px] text-foreground">Automatic swarming</span><select aria-label="Project swarm policy" className="rounded-md border border-input bg-background px-2 py-1.5 text-xs" value={swarmData?.configured?.mode ?? ''} onChange={e => { const value = e.target.value; swarmMutation.mutate(value === 'off' || value === 'auto' || value === 'always' ? value : null); }}><option value="">Inherit global</option><option value="off">Off</option><option value="auto">Auto</option><option value="always">Always</option></select><span className="text-[11px] text-muted-foreground">Future dispatches only</span></div>
+      <div className="mt-2 flex flex-wrap items-center gap-3 border-t border-border pt-3">
+        <span className="text-[13px] text-foreground">Automatic swarming</span>
+        <select
+          aria-label="Project swarm policy"
+          aria-busy={swarmMutation.isPending}
+          disabled={swarmData === undefined || swarmMutation.isPending}
+          className="rounded-md border border-input bg-background px-2 py-1.5 text-xs"
+          value={swarmData?.configured?.mode ?? ''}
+          onChange={e => { const value = e.target.value; swarmMutation.mutate(value === 'off' || value === 'auto' || value === 'always' ? value : null); }}
+        >
+          <option value="">Inherit global</option>
+          <option value="off">Off</option>
+          <option value="auto">Auto</option>
+          <option value="always">Always</option>
+        </select>
+        {swarmMutation.isPending && <span role="status" className="text-[11px] text-muted-foreground" data-testid="swarm-policy-saving">Saving…</span>}
+        <span className="text-[11px] text-muted-foreground">Future dispatches only</span>
+      </div>
       <div className="mt-2 flex flex-wrap items-center gap-3 border-t border-border pt-3"><span className="text-[13px] text-foreground">Merge train</span><div style={{ display: 'inline-flex', border: '1px solid var(--border)', borderRadius: 8, overflow: 'hidden' }}>
         {[
           { v: 'enabled' as const, label: 'Enabled' },
