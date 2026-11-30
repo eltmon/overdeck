@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-5683",
   "created": "2026-11-30T00:47:10.163Z",
-  "updated": "2026-11-30T02:33:26.431Z",
+  "updated": "2026-11-30T02:33:35.140Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -56,6 +56,11 @@
     "route-scope-rows.ac4": {
       "status": "completed",
       "doneAt": "2026-11-30T02:33:26.430Z"
+    },
+    "list-skill-packs-tool": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-5683",
+      "claimedAt": "2026-11-30T02:33:35.140Z"
     }
   }
 }
