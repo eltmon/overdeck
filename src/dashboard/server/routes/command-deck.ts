@@ -63,6 +63,7 @@ import {
   sanitizeResourceAllocatedIssues,
 } from '../services/resource-discovery.js';
 import { httpHandler } from './http-handler.js';
+import { collectWorkspaceGitContext, invalidPlanningIssueId } from './command-deck-planning-guard.js';
 import { resolveJsonlPath } from './jsonl-resolver.js';
 import { buildReviewerNodes, readSynthesisRounds, type ReviewerRoundMetadata } from './reviewer-tree.js';
 import { PAN_CONTINUE_FILENAME, PAN_DIRNAME } from '../../../lib/pan-dir/types.js';
@@ -608,6 +609,8 @@ const getMissionControlPlanningRoute = HttpRouter.add(
     const params = yield* HttpRouter.params;
     const request = yield* HttpServerRequest.HttpServerRequest;
     const issueId = params['issueId'] ?? '';
+    const invalidId = invalidPlanningIssueId(issueId);
+    if (invalidId) return invalidId;
     const url = new URL(request.url, 'http://localhost');
     const summaryOnly = url.searchParams.get('summary') === '1';
 
@@ -799,6 +802,8 @@ const postMissionControlStatusReviewRoute = HttpRouter.add(
   httpHandler(Effect.gen(function* () {
     const params = yield* HttpRouter.params;
     const issueId = params['issueId'] ?? '';
+    const invalidId = invalidPlanningIssueId(issueId);
+    if (invalidId) return invalidId;
     const eventStore = yield* EventStoreService;
 
     const result = yield* Effect.tryPromise({
@@ -878,19 +883,7 @@ async function generateStatusReview(issueId: string): Promise<
     return { type: 'err', response: { error: 'No planning artifacts, discussions, transcripts, or issue data to review against' }, status: 400 };
   }
 
-  const execSafe = async (cmd: string, opts?: Parameters<typeof execAsync>[1]) => {
-    try {
-      const { stdout } = await execAsync(cmd, { encoding: 'utf-8', timeout: 10000, ...opts });
-      return stdout;
-    } catch { return ''; }
-  };
-
-  const [gitDiff, gitDiffFull, gitLog, filesChanged] = await Promise.all([
-    execSafe(`cd "${workspacePath}" && git diff --stat main 2>/dev/null || git diff --stat HEAD~5 2>/dev/null || echo "No git diff available"`),
-    execSafe(`cd "${workspacePath}" && git diff main 2>/dev/null || git diff HEAD~5 2>/dev/null || echo ""`, { timeout: 15000, maxBuffer: 2 * 1024 * 1024, encoding: 'utf-8' }),
-    execSafe(`cd "${workspacePath}" && git log --oneline -20 2>/dev/null || echo "No git log available"`),
-    execSafe(`cd "${workspacePath}" && git diff --name-only main 2>/dev/null || git diff --name-only HEAD~5 2>/dev/null || echo "No files changed"`),
-  ]);
+  const { gitDiff, gitDiffFull, gitLog, filesChanged } = await collectWorkspaceGitContext(workspacePath);
 
   // PAN-3917 FR-6: the status-review prompt describes the issue's DERIVED
   // position — the tracker, the PR, its checks, and the live panes — not two
@@ -1055,6 +1048,8 @@ const postMissionControlUploadRoute = HttpRouter.add(
   httpHandler(Effect.gen(function* () {
     const params = yield* HttpRouter.params;
     const issueId = params['issueId'] ?? '';
+    const invalidId = invalidPlanningIssueId(issueId);
+    if (invalidId) return invalidId;
     const body = yield* readJsonBody;
 
     const { type, filename, content } = body as { type?: string; filename?: string; content?: string };
@@ -1264,6 +1259,8 @@ const postMissionControlPlanningInitRoute = HttpRouter.add(
   httpHandler(Effect.gen(function* () {
     const params = yield* HttpRouter.params;
     const issueId = params['issueId'] ?? '';
+    const invalidId = invalidPlanningIssueId(issueId);
+    if (invalidId) return invalidId;
     const body = yield* readJsonBody;
     const eventStore = yield* EventStoreService;
 

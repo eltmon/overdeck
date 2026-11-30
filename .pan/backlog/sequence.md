@@ -1,6 +1,6 @@
 # Backlog Sequence
 
-_Last sequenced: 2026-11-30T00:29:12Z · model: claude-opus-5-5 · open: 955_
+_Last sequenced: 2026-11-30T02:17:01Z · model: claude-opus-5-5 · open: 964_
 
 
 | rank | issue | size | importance | condition | epic | depends-on | why |
@@ -9,6 +9,7 @@ _Last sequenced: 2026-11-30T00:29:12Z · model: claude-opus-5-5 · open: 955_
 | 1 | PAN-5683 | M | medium | ok |  |  | MCP tools to list, preview, add and turn on skill packs; routes gain route-scopes rows so agent tokens reach them; trust step stays. |
 | 1 | PAN-5684 | M | high | ok |  |  | Needs-you rows drop their <url>, collapse two asks on one issue, and the issue page shows no pending ask; operator can't see the decision. |
 | 1 | PAN-5688 | S | medium | ok |  |  | Auto-merge default toggle waits seconds with no optimistic update; also adds the missing mutation guard on two project-setting POSTs. |
+| 1 | PAN-5690 | S | high | ok |  |  | Slash-command sends show a false 'Not found in transcript' because echo matching ignores Claude's <command-name>/<command-args> tags. |
 | 3 | PAN-5013 | S | critical | ok |  |  | Liveness, parked route and read-model map a Herdr 'done' pane to stopped; finished-turn agents look dead and may be respawned. |
 | 4 | PAN-5430 | S | medium | ok |  |  | Markdown Preview prints raw HTML (README logo <div>/<picture>) as text; render it via rehype-raw + rehype-sanitize in doc previews. |
 | 5 | PAN-5567 | S | high | ok |  |  | Codex app-server threads hardcode on-request/workspace-write, so Read-only and Full access settings never apply. |
@@ -22,7 +23,7 @@ _Last sequenced: 2026-11-30T00:29:12Z · model: claude-opus-5-5 · open: 955_
 | 10 | PAN-5641 | M | critical | ok |  |  | Polyrepo UAT batch promote and train board read one PR from the non-git root, so no MYN batch can land; walk member repos. |
 | 10 | PAN-5663 | S | critical | ok |  |  | Close-out row 6 requires Overdeck's own CI job names from any project lacking main_verify_required_checks, so it never passes. |
 | 11 | PAN-4553 | S | critical | ok |  |  | Duplicate of PAN-4929, now in review as PR #4963; close PAN-4553 when that PR merges. |
-| 11 | PAN-5640 | S | high | needs-refinement |  |  | Overlaps PAN-5641 (derived state reads MRs at non-git polyrepo root); unique part: glab MR list omits head_pipeline, never green. |
+| 11 | PAN-5640 | S | high | ok |  | PAN-5680 | Closed by PR #5692 (PAN-5680), which reads MRs per member repo; no separate work unless that PR drops it. Verify on merge. |
 | 12 | PAN-4733 | M | high | ok |  |  | Follow-up to closed PAN-4732: root-cause the title-bar spec, move 4 browser specs to a gating test-e2e lane, un-quarantine it. |
 | 13 | PAN-4710 | S | high | ok |  |  | Deferred plan hand-off retries omit the guardrail ack, so they're refused at 'agent count high' and give up silently; needs handoff |
 | 14 | PAN-4554 | S | high | ok |  |  | pan start --plan auto finalizes planning but never spawns the work agent; re-test now that likely root cause PAN-5526 merged. |
@@ -48,6 +49,7 @@ _Last sequenced: 2026-11-30T00:29:12Z · model: claude-opus-5-5 · open: 955_
 | 33 | PAN-3050 | S | high | ok |  |  | Reaper's full-stack tier never fires for any project: it JSON-parses Docker's label string, so compose project is always undefined. |
 | 33 | PAN-3566 | XS | critical | ok |  |  | Test-role launcher execs claude with no user prompt, so the role boots an idle REPL — the deterministic producer of zombie test agents. |
 | 33 | PAN-5537 | M | high | ok |  |  | Nothing emits review.approved, so the test role and browser UAT never run after review approval; re-emit it or retire the step. |
+| 33 | PAN-5695 | S | high | ok |  |  | GET /api/settings returns every provider API key unmasked; mask on GET and keep stored keys on a masked PUT. |
 | 34 | PAN-3952 | S | critical | ok |  |  | Herdr sizes unviewed panes to 1 row: 10 of 13 work panes report nothing to pane read; every pane-text consumer is blind |
 | 35 | PAN-3285 | M | critical | ok |  |  | A supervisor pinned to a reload generation SIGTERMs every healthy dashboard and cannot start one: 3.5h outage, 1107 silent failures. |
 | 36 | PAN-3524 | M | critical | needs-refinement |  |  | A server-owned --changed verification loop relaunches through deacon freeze, review abort, pause and operator stop; peaked at 78 workers. |
@@ -61,6 +63,7 @@ _Last sequenced: 2026-11-30T00:29:12Z · model: claude-opus-5-5 · open: 955_
 | 43 | PAN-5681 | M | high | ok |  |  | Claude Code usage-limit menu is pane-only; the conversation view should show it with buttons and mark the row blocked, not idle. |
 | 44 | PAN-4240 | S | critical | ok |  |  | Reaper rm -rf's workspaces of closed issues: unmerged polyrepo branches, and (Nov 4) untracked evidence after a merged MR. |
 | 45 | PAN-3565 | M | critical | ok |  |  | Failed review spawn wedges 'starting', and an all-lanes infra failure is synthesized as a real CHANGES REQUESTED verdict. |
+| 45 | PAN-5702 | M | high | ok |  |  | Teardown runs git push --delete with JSON.stringify quoting, so a remote branch name can run commands; also upgrade Electron 40. |
 | 46 | PAN-3554 | M | critical | needs-refinement |  |  | Red main has no mechanical owner: it hid for ~5h because the merge gate renders red main as an empty queue, not an alarm. |
 | 47 | PAN-3532 | S | critical | ok |  |  | CI runs only a hand-picked slice of the frontend suite, so main stayed red on frontend for hours while every run reported green. |
 | 48 | PAN-4241 | XS | high | ok |  |  | computeWorkspaceRepoRoots joins an absolute repoPath, so polyrepo repos named unlike their path (fe/frontend) are skipped by pan task done. |
@@ -86,18 +89,22 @@ _Last sequenced: 2026-11-30T00:29:12Z · model: claude-opus-5-5 · open: 955_
 | 68 | PAN-5228 | S | high | ok |  |  | Advisory CodeRabbit journal entries land last and hide stalled reviews from recoverStalledReviews and other last-entry readers. |
 | 69 | PAN-4344 | S | high | ok |  |  | Registered projects lack the agent main-push guard; ship a pre-push hook so agents cannot push to main outside overdeck |
 | 69 | PAN-5661 | S | high | ok |  |  | Issue panel says 'Nothing needs you yet' while the Flywheel holds the issue as needs-you; read needsYouIssueIds in StatusNarrative. |
+| 69 | PAN-5698 | M | high | ok |  |  | Agent git/gh shims allow force push, push to main, branch deletes, gh pr merge and releases; refuse them outside merge/release roles. |
 | 70 | PAN-4550 | XS | medium | ok |  |  | Two unit tests read host state (DASHSCOPE_BASE_URL, git-ignored .map files), so pan release check reports false reds locally |
 | 71 | PAN-4566 | S | high | ok |  |  | A failed replayEvents leaves the coordinator un-bootstrapped; tab defers live events with no banner. PAN-4559 fallback has landed. |
 | 71 | PAN-5653 | S | high | ok |  |  | 3 CodeRabbit findings on merged PAN-5648; 2 Major: stack lock does not fence a stale holder, file-lock release can delete a new lock. |
+| 71 | PAN-5699 | M | high | ok |  |  | Any agent can type into another agent's pane through the raw Herdr socket, bypassing prompt()'s role and id checks. |
 | 72 | PAN-5193 | XS | high | ok |  |  | PRD-first gate reads a short main stub before the full workspace draft and refuses finalize for epic children. |
 | 73 | PAN-2940 | M | critical | ok |  |  | Three red-mains in one day from direct-push series bypassing PR CI |
 | 74 | PAN-3708 | M | critical | ok |  |  | pan strike dies at git worktree list on a polyrepo wrapper — the urgent-strike escape hatch is unavailable for MYN-class projects. |
 | 75 | PAN-3605 | XS | high | ok |  |  | Supply chain: lint-effect-diagnostics npx fell back to the registry and ran a squatted unscoped package; pin the scoped local bin. |
 | 76 | PAN-5133 | M | high | ok |  |  | pan pause cannot hold a planned issue whose deferred work-agent start is retried; no operator door to stop it. |
+| 76 | PAN-5700 | S | high | ok |  |  | Connect directory hello/forget match rows by environmentId only, so any account device can replace a machine entry. |
 | 77 | PAN-4792 | S | high | ok |  |  | Paste guard only knows numbered menus; a failed paste presses Enter into unnumbered selects, silently setting defaultMode=auto. |
 | 78 | PAN-3557 | S | critical | ok |  |  | Post-merge label writes have no retry; a 403 hides a merged issue from the verify-on-main sweep while lifecycle reports success. |
 | 79 | PAN-3543 | S | critical | ok |  |  | Completed-handoff agents are unstartable: start, --fresh and reset-session all refuse while the refusal itself recommends --fresh. |
 | 80 | PAN-3522 | S | critical | ok |  |  | Supervisor watchdog restart-churns under CPU storm because the probe timeout budget ignores the boot warm phase. |
+| 80 | PAN-5696 | M | high | needs-refinement |  |  | Operator decision: untrusted tracker comments reach auto-approved agents unframed; choose author filter, envelope, or narrower approval. |
 | 81 | PAN-3314 | M | critical | ok |  |  | One cgroup holds every agent pane, so a single hungry agent inflates the unit and oomd kills the whole fleet — twice now. |
 | 82 | PAN-3278 | S | critical | needs-refinement |  |  | A finished work agent with an open PR sat two hours because review was never dispatched and auto-requeue fired none of 25 attempts. |
 | 83 | PAN-5636 | S | medium | ok |  |  | UI follow-up to PAN-5633: row state word and composer notice (with Hand off) for failed Codex turns; needs 5633's providerError.kind. |
@@ -116,11 +123,13 @@ _Last sequenced: 2026-11-30T00:29:12Z · model: claude-opus-5-5 · open: 955_
 | 93 | PAN-3043 | S | critical | needs-refinement |  |  | Provider health is probed only at spawn, so a mid-run 403 quota refusal leaves an agent 'running' for days holding a slot. |
 | 94 | PAN-1824 | S | high | ok |  |  | Fix flaky main CI: fake timers + @slow exclusion for real-timer test family |
 | 95 | PAN-2932 | S | high | ok |  | PAN-2337 | intermittent dashboard boot wedge between Cloister start and ReadModel bootstrap leaves :3011 unbound (Bad Gateway) after pan reload |
+| 95 | PAN-5697 | S | high | needs-refinement |  |  | Operator decision: any host Docker bridge peer is a trusted local dashboard caller; narrow trust to the managed Traefik container. |
 | 96 | PAN-2935 | S | critical | ok |  |  | Workspace devcontainer duplicate backend hijacks Traefik router |
 | 97 | PAN-2337 | XS | critical | ok |  |  | Reload/build atomicity: an in-place `npm run build` under a live dashboard breaks new PTY-supervisor spawns until restart |
 | 98 | PAN-2422 | XS | high | ok |  | PAN-2337 | rebuilding dist under a live server breaks lazy chunk imports |
 | 99 | PAN-2699 | XS | high | ok |  |  | npm run build regenerates the committed record-cost-event.js bundle |
 | 100 | PAN-2957 | XS | high | ok |  | PAN-2337 | npm run build intermittently produces stale frontend bundles |
+| 100 | PAN-5701 | M | high | ok |  |  | Grouped overdeck.ai service fixes: device-flow phishing, unlimited TURN credentials, inbox replay and secret logging (F-11 to F-14). |
 | 101 | PAN-2850 | M | high | ok |  |  | npm test fails in clean checkout after pretest removes dashboard bundle |
 | 102 | PAN-2758 | S | critical | needs-refinement |  |  | Provider capacity error silently zombies a spawned agent: willRetry=false, turn reported completed, state stays status=running forever |
 | 103 | PAN-2817 | M | high | needs-refinement |  |  | Idle-at-prompt work/review agents are never redriven: gpt-5.6-sol sessions stop at the composer mid-task and sit for hours |
@@ -979,6 +988,10 @@ New and in pipeline, so it is pinned at rank 1. Operator decisions are the pipel
 
 New and in pipeline, so it is pinned at rank 1. Small UI fix that also closes an unguarded mutation route found by the PAN-5687 audit.
 
+### PAN-5690 (rank 1)
+
+New and in pipeline, so it is pinned at rank 1. Labeled substrate-improvement, so it is high importance: the false failure invites a resend that runs the command twice.
+
 ### PAN-5013 (rank 3)
 
 Substrate bug in the same class as PAN-4666 (rank 10): three more readers treat Herdr's done state, which means the harness is alive and waiting, as no live agent. Derived issue state feeds pickup and respawn, so a wrong answer here can launch duplicate agents. Small, well-located fix, so it takes the rank-2 slot freed by the closure of PAN-4998.
@@ -1033,7 +1046,7 @@ Rank unchanged; its duplicate PAN-4929 entered the pipeline with an open PR, so 
 
 ### PAN-5640 (rank 11)
 
-New since the prior run and filed minutes before PAN-5641 with the same first cause, so it carries a duplicate risk. Its unique second cause (GitLab's MR listing omits head_pipeline, so checks never read green) must ride with PAN-5641 or be scoped to that alone. Dependencies PAN-5637 closed, so they are dropped from dependsOn; the rank stays because it already reflects the unblocked work.
+PR #5692 for PAN-5680 now says it closes this issue, so the duplicate risk is resolved and the condition moves to ok. It depends on PAN-5680 landing; the rank stays because nothing should pick it up separately.
 
 ### PAN-4733 (rank 12)
 
@@ -1135,6 +1148,10 @@ New this pass and the highest-leverage fix in the batch: the test-role launcher'
 
 New pipeline bug found while planning PAN-5468: the review.approved event has no producer, so the reactive test-role dispatch is dead and the failed-UAT merge block can never fire. CI tests still gate merge, so it is high rather than critical. It sits beside PAN-3566 (test-role launcher boots an idle REPL), since both must be fixed before the test role does anything; the plan agent picks between re-emitting the event and retiring the step.
 
+### PAN-5695 (rank 33)
+
+New from the PAN-5687 audit (F-5, high). Small, clear acceptance, and any scoped token that can read settings gets every raw key, so it ranks with the top substrate bugs.
+
 ### PAN-3952 (rank 34)
 
 On the default backend the harness TUI renders into a one-line terminal until an operator opens it, so stuck detection, readiness scans, health capture, AUQ/permission detection and screenshots all see nothing. Deterministic pane sizing in the Herdr adapter is a small change with fleet-wide effect.
@@ -1186,6 +1203,10 @@ A second incident on 2026-11-04 (MIN-1135) widened the bug: after a merged MR th
 ### PAN-3565 (rank 45)
 
 New this pass. Three review-lifecycle defects, one of them severe: when all four reviewer lanes died at spawn on a record lock, the supervisor wrote a synthesis declaring CHANGES REQUESTED with every lane marked failed — an infrastructure flake recorded as a real code verdict. It was caught only because a human was watching live. Same integrity family as PAN-3283 and PAN-2746.
+
+### PAN-5702 (rank 45)
+
+New from the PAN-5687 audit (F-13, F-15). The teardown shell-injection path is reachable by anyone who can push a branch, so it ranks above the other medium findings; the Electron upgrade rides along.
 
 ### PAN-3554 (rank 46)
 
@@ -1271,18 +1292,6 @@ Concurrent review dispatches race fresh-spawn vs resume, second dispatch resumes
 
 Synthesis fires 42s after spawn and mislabels reviewers-with-reports-on-disk as infra-failure, bypassing review.
 
-### PAN-2706 (rank 67)
-
-Triage: verify whether a never-kicked-off test session can still absorb dispatch under the current liveness model. Rank held.
-
-### PAN-5228 (rank 68)
-
-New pipeline bug placed in a freed critical-tier slot. Reviews whose reviewers die after a CodeRabbit post are never re-dispatched, and PAN-5218 widened the masking.
-
-### PAN-4344 (rank 69)
-
-New issue from the Deft adoption PRD. Its dependency PAN-3308 has closed. The main-push guard exists only in the overdeck repo, so agents in other registered projects can still push to main, which is the PAN-2204 hazard class.
-
 
 <!-- machine-readable; do not hand-edit below this line -->
 
@@ -1290,10 +1299,10 @@ New issue from the Deft adoption PRD. Its dependency PAN-3308 has closed. The ma
 {
   "version": 1,
   "project": "overdeck",
-  "generatedAt": "2026-11-30T00:29:12Z",
+  "generatedAt": "2026-11-30T02:17:01Z",
   "model": "claude-opus-5-5",
   "pass": "incremental",
-  "openCount": 955,
+  "openCount": 964,
   "nodes": [
     {
       "issue": "PAN-5679",
@@ -1344,6 +1353,19 @@ New issue from the Deft adoption PRD. Its dependency PAN-3308 has closed. The ma
       "dependsOn": [],
       "why": "Auto-merge default toggle waits seconds with no optimistic update; also adds the missing mutation guard on two project-setting POSTs.",
       "rationale": "New and in pipeline, so it is pinned at rank 1. Small UI fix that also closes an unguarded mutation route found by the PAN-5687 audit.",
+      "gate": "auto",
+      "planning": "auto"
+    },
+    {
+      "issue": "PAN-5690",
+      "rank": 1,
+      "size": "S",
+      "importance": "high",
+      "score": 70,
+      "condition": "ok",
+      "dependsOn": [],
+      "why": "Slash-command sends show a false 'Not found in transcript' because echo matching ignores Claude's <command-name>/<command-args> tags.",
+      "rationale": "New and in pipeline, so it is pinned at rank 1. Labeled substrate-improvement, so it is high importance: the false failure invites a resend that runs the command twice.",
       "gate": "auto",
       "planning": "auto"
     },
@@ -1522,10 +1544,12 @@ New issue from the Deft adoption PRD. Its dependency PAN-3308 has closed. The ma
       "size": "S",
       "importance": "high",
       "score": 72,
-      "condition": "needs-refinement",
-      "dependsOn": [],
-      "why": "Overlaps PAN-5641 (derived state reads MRs at non-git polyrepo root); unique part: glab MR list omits head_pipeline, never green.",
-      "rationale": "New since the prior run and filed minutes before PAN-5641 with the same first cause, so it carries a duplicate risk. Its unique second cause (GitLab's MR listing omits head_pipeline, so checks never read green) must ride with PAN-5641 or be scoped to that alone. Dependencies PAN-5637 closed, so they are dropped from dependsOn; the rank stays because it already reflects the unblocked work.",
+      "condition": "ok",
+      "dependsOn": [
+        "PAN-5680"
+      ],
+      "why": "Closed by PR #5692 (PAN-5680), which reads MRs per member repo; no separate work unless that PR drops it. Verify on merge.",
+      "rationale": "PR #5692 for PAN-5680 now says it closes this issue, so the duplicate risk is resolved and the condition moves to ok. It depends on PAN-5680 landing; the rank stays because nothing should pick it up separately.",
       "gate": "auto",
       "planning": "auto"
     },
@@ -1857,6 +1881,19 @@ New issue from the Deft adoption PRD. Its dependency PAN-3308 has closed. The ma
       "planning": "auto"
     },
     {
+      "issue": "PAN-5695",
+      "rank": 33,
+      "size": "S",
+      "importance": "high",
+      "score": 80,
+      "condition": "ok",
+      "dependsOn": [],
+      "why": "GET /api/settings returns every provider API key unmasked; mask on GET and keep stored keys on a masked PUT.",
+      "rationale": "New from the PAN-5687 audit (F-5, high). Small, clear acceptance, and any scoped token that can read settings gets every raw key, so it ranks with the top substrate bugs.",
+      "gate": "auto",
+      "planning": "auto"
+    },
+    {
       "issue": "PAN-3952",
       "rank": 34,
       "size": "S",
@@ -2022,6 +2059,19 @@ New issue from the Deft adoption PRD. Its dependency PAN-3308 has closed. The ma
       "dependsOn": [],
       "why": "Failed review spawn wedges 'starting', and an all-lanes infra failure is synthesized as a real CHANGES REQUESTED verdict.",
       "rationale": "New this pass. Three review-lifecycle defects, one of them severe: when all four reviewer lanes died at spawn on a record lock, the supervisor wrote a synthesis declaring CHANGES REQUESTED with every lane marked failed — an infrastructure flake recorded as a real code verdict. It was caught only because a human was watching live. Same integrity family as PAN-3283 and PAN-2746.",
+      "gate": "auto",
+      "planning": "auto"
+    },
+    {
+      "issue": "PAN-5702",
+      "rank": 45,
+      "size": "M",
+      "importance": "high",
+      "score": 76,
+      "condition": "ok",
+      "dependsOn": [],
+      "why": "Teardown runs git push --delete with JSON.stringify quoting, so a remote branch name can run commands; also upgrade Electron 40.",
+      "rationale": "New from the PAN-5687 audit (F-13, F-15). The teardown shell-injection path is reachable by anyone who can push a branch, so it ranks above the other medium findings; the Electron upgrade rides along.",
       "gate": "auto",
       "planning": "auto"
     },
@@ -2351,6 +2401,19 @@ New issue from the Deft adoption PRD. Its dependency PAN-3308 has closed. The ma
       "planning": "auto"
     },
     {
+      "issue": "PAN-5698",
+      "rank": 69,
+      "size": "M",
+      "importance": "high",
+      "score": 74,
+      "condition": "ok",
+      "dependsOn": [],
+      "why": "Agent git/gh shims allow force push, push to main, branch deletes, gh pr merge and releases; refuse them outside merge/release roles.",
+      "rationale": "New from the PAN-5687 audit (F-8). Tied with PAN-4344 (main-push guard for registered projects), which covers part of the same gap.",
+      "gate": "auto",
+      "planning": "auto"
+    },
+    {
       "issue": "PAN-4550",
       "rank": 70,
       "size": "XS",
@@ -2386,6 +2449,19 @@ New issue from the Deft adoption PRD. Its dependency PAN-3308 has closed. The ma
       "dependsOn": [],
       "why": "3 CodeRabbit findings on merged PAN-5648; 2 Major: stack lock does not fence a stale holder, file-lock release can delete a new lock.",
       "rationale": "New CodeRabbit follow-up on the just-merged PAN-5648 stack-lock fixes. Two Major findings are lock races in the shared file-lock and stack lock that guard container stop/restore, so it ranks beside its parent as high-importance substrate hardening.",
+      "gate": "auto",
+      "planning": "auto"
+    },
+    {
+      "issue": "PAN-5699",
+      "rank": 71,
+      "size": "M",
+      "importance": "high",
+      "score": 70,
+      "condition": "ok",
+      "dependsOn": [],
+      "why": "Any agent can type into another agent's pane through the raw Herdr socket, bypassing prompt()'s role and id checks.",
+      "rationale": "New from the PAN-5687 audit (F-9). Herdr is the default backend, so the bypass applies to every install; the fix is scoped to socket access.",
       "gate": "auto",
       "planning": "auto"
     },
@@ -2455,6 +2531,19 @@ New issue from the Deft adoption PRD. Its dependency PAN-3308 has closed. The ma
       "planning": "auto"
     },
     {
+      "issue": "PAN-5700",
+      "rank": 76,
+      "size": "S",
+      "importance": "high",
+      "score": 68,
+      "condition": "ok",
+      "dependsOn": [],
+      "why": "Connect directory hello/forget match rows by environmentId only, so any account device can replace a machine entry.",
+      "rationale": "New from the PAN-5687 audit (F-10). Small fix with a stated rule; impact is limited to same-account tokens and inbox events, so it sits below the local findings.",
+      "gate": "auto",
+      "planning": "auto"
+    },
+    {
       "issue": "PAN-4792",
       "rank": 77,
       "size": "S",
@@ -2503,6 +2592,19 @@ New issue from the Deft adoption PRD. Its dependency PAN-3308 has closed. The ma
       "dependsOn": [],
       "why": "Supervisor watchdog restart-churns under CPU storm because the probe timeout budget ignores the boot warm phase.",
       "rationale": "New this pass. Under a CPU storm the supervisor watchdog counted probe timeouts through a new generation's 138-second boot warm phase and killed it anyway, producing four restarts in ten minutes, racing spawns on port 3012, and a WATCHDOG GIVING UP. Each restart re-triggered docker stack rebuilds, feeding the storm. The probe budget has to know the difference between starved and starting.",
+      "gate": "auto",
+      "planning": "auto"
+    },
+    {
+      "issue": "PAN-5696",
+      "rank": 80,
+      "size": "M",
+      "importance": "high",
+      "score": 70,
+      "condition": "needs-refinement",
+      "dependsOn": [],
+      "why": "Operator decision: untrusted tracker comments reach auto-approved agents unframed; choose author filter, envelope, or narrower approval.",
+      "rationale": "New from the PAN-5687 audit (F-4, high). High impact on public repos, but the issue asks the operator to choose among four options, so it needs refinement before pickup.",
       "gate": "auto",
       "planning": "auto"
     },
@@ -2744,6 +2846,19 @@ New issue from the Deft adoption PRD. Its dependency PAN-3308 has closed. The ma
       "planning": "auto"
     },
     {
+      "issue": "PAN-5697",
+      "rank": 95,
+      "size": "S",
+      "importance": "high",
+      "score": 62,
+      "condition": "needs-refinement",
+      "dependsOn": [],
+      "why": "Operator decision: any host Docker bridge peer is a trusted local dashboard caller; narrow trust to the managed Traefik container.",
+      "rationale": "New from the PAN-5687 audit; substrate-labelled so high importance, placed below the concrete local findings.",
+      "gate": "auto",
+      "planning": "auto"
+    },
+    {
       "issue": "PAN-2935",
       "rank": 96,
       "size": "S",
@@ -2809,6 +2924,19 @@ New issue from the Deft adoption PRD. Its dependency PAN-3308 has closed. The ma
       ],
       "why": "npm run build intermittently produces stale frontend bundles",
       "rationale": "npm run build intermittently produces stale frontend bundles, deploying pre-edit code.",
+      "gate": "auto",
+      "planning": "auto"
+    },
+    {
+      "issue": "PAN-5701",
+      "rank": 100,
+      "size": "M",
+      "importance": "high",
+      "score": 60,
+      "condition": "ok",
+      "dependsOn": [],
+      "why": "Grouped overdeck.ai service fixes: device-flow phishing, unlimited TURN credentials, inbox replay and secret logging (F-11 to F-14).",
+      "rationale": "New from the PAN-5687 audit; substrate-labelled so high importance, placed below the concrete local findings.",
       "gate": "auto",
       "planning": "auto"
     },
@@ -14042,6 +14170,13 @@ New issue from the Deft adoption PRD. Its dependency PAN-3308 has closed. The ma
       "confidence": 0.5
     },
     {
+      "from": "PAN-4344",
+      "to": "PAN-5698",
+      "type": "informs",
+      "source": "ai-inferred",
+      "confidence": 0.6
+    },
+    {
       "from": "PAN-4345",
       "to": "PAN-4346",
       "type": "informs",
@@ -14483,6 +14618,13 @@ New issue from the Deft adoption PRD. Its dependency PAN-3308 has closed. The ma
       "confidence": 0.6
     },
     {
+      "from": "PAN-5680",
+      "to": "PAN-5640",
+      "type": "unblocks",
+      "source": "github-ref",
+      "confidence": 1
+    },
+    {
       "from": "PAN-5681",
       "to": "PAN-5685",
       "type": "informs",
@@ -14492,6 +14634,62 @@ New issue from the Deft adoption PRD. Its dependency PAN-3308 has closed. The ma
     {
       "from": "PAN-5687",
       "to": "PAN-5688",
+      "type": "informs",
+      "source": "github-ref",
+      "confidence": 1
+    },
+    {
+      "from": "PAN-5687",
+      "to": "PAN-5695",
+      "type": "informs",
+      "source": "github-ref",
+      "confidence": 1
+    },
+    {
+      "from": "PAN-5687",
+      "to": "PAN-5696",
+      "type": "informs",
+      "source": "github-ref",
+      "confidence": 1
+    },
+    {
+      "from": "PAN-5687",
+      "to": "PAN-5697",
+      "type": "informs",
+      "source": "github-ref",
+      "confidence": 1
+    },
+    {
+      "from": "PAN-5687",
+      "to": "PAN-5698",
+      "type": "informs",
+      "source": "github-ref",
+      "confidence": 1
+    },
+    {
+      "from": "PAN-5687",
+      "to": "PAN-5699",
+      "type": "informs",
+      "source": "github-ref",
+      "confidence": 1
+    },
+    {
+      "from": "PAN-5687",
+      "to": "PAN-5700",
+      "type": "informs",
+      "source": "github-ref",
+      "confidence": 1
+    },
+    {
+      "from": "PAN-5687",
+      "to": "PAN-5701",
+      "type": "informs",
+      "source": "github-ref",
+      "confidence": 1
+    },
+    {
+      "from": "PAN-5687",
+      "to": "PAN-5702",
       "type": "informs",
       "source": "github-ref",
       "confidence": 1
