@@ -1,15 +1,21 @@
 # Backlog Sequence
 
-_Last sequenced: 2026-11-25T12:43:56Z · model: claude-opus-5-5 · open: 950_
+_Last sequenced: 2026-11-30T00:29:12Z · model: claude-opus-5-5 · open: 955_
 
 
 | rank | issue | size | importance | condition | epic | depends-on | why |
 |------|-------|------|------------|-----------|------|------------|-----|
+| 1 | PAN-5679 | XS | low | ok |  |  | Merge Train project-card heading is plain text; make it navigate to the project page with a hover underline and a test. |
+| 1 | PAN-5683 | M | medium | ok |  |  | MCP tools to list, preview, add and turn on skill packs; routes gain route-scopes rows so agent tokens reach them; trust step stays. |
+| 1 | PAN-5684 | M | high | ok |  |  | Needs-you rows drop their <url>, collapse two asks on one issue, and the issue page shows no pending ask; operator can't see the decision. |
+| 1 | PAN-5688 | S | medium | ok |  |  | Auto-merge default toggle waits seconds with no optimistic update; also adds the missing mutation guard on two project-setting POSTs. |
 | 3 | PAN-5013 | S | critical | ok |  |  | Liveness, parked route and read-model map a Herdr 'done' pane to stopped; finished-turn agents look dead and may be respawned. |
 | 4 | PAN-5430 | S | medium | ok |  |  | Markdown Preview prints raw HTML (README logo <div>/<picture>) as text; render it via rehype-raw + rehype-sanitize in doc previews. |
 | 5 | PAN-5567 | S | high | ok |  |  | Codex app-server threads hardcode on-request/workspace-write, so Read-only and Full access settings never apply. |
+| 6 | PAN-5680 | M | critical | ok |  |  | MYN batch merge sticks on Merging…: dashboard GitLab MR reads fail with the error swallowed; log it, fix it, bound promote with a 409. |
 | 7 | PAN-5566 | M | high | ok |  |  | UI/help text says Auto blocks destructive calls but the hook approves all; repo .pan.yaml can set bypass mode. |
 | 8 | PAN-5385 | S | critical | ok |  |  | Anywhere remote access is down for trickle clients: machine drops ICE candidates sent before session registers; small server fix |
+| 9 | PAN-5685 | S | critical | ok |  |  | agent-input-detection captures panes via tmux only; on Herdr (default) usage-limit, permission and resume menus never mark agents blocked. |
 | 10 | PAN-4636 | S | critical | ok |  |  | Adopted outside PRs fail verification on the missing xBRIEF and the failure reaches nobody; stalls PAN-4630's PR silently. |
 | 10 | PAN-5523 | S | high | ok |  |  | pan conversations move/heal send raw fetch with no token, so routes refuse with Missing origin; same fix pattern as in-pipeline PAN-5516. |
 | 10 | PAN-5625 | M | critical | ok |  |  | Approved green PR for new standalone project BT-1 sits 'held'; train never batches and per-PR scheduler defers forever. |
@@ -23,12 +29,9 @@ _Last sequenced: 2026-11-25T12:43:56Z · model: claude-opus-5-5 · open: 950_
 | 14 | PAN-5527 | M | high | needs-refinement |  |  | Overlaps merged PAN-5526 (consent field, unread marker); unique part is resuming a promotion interrupted by a dashboard death. |
 | 14 | PAN-5529 | M | high | ok |  |  | Auto-start hand-off still strands: orphaned consent claims, queued container starts lost on restart, read errors read as revoked. |
 | 15 | PAN-4666 | S | critical | ok |  |  | Flywheel status drops live agents whose Herdr pane says 'done'; loop may respawn them. Route via liveness.ts. Needs handoff. |
-| 15 | PAN-5667 | M | critical | ok |  |  | Flywheel stalled 27.5h when Claude Code killed its sleep timer; add deacon watchdog that re-delivers /pan-flywheel. TENET-10 handoff |
 | 16 | PAN-4547 | M | high | ok |  |  | Restore automatic close-out for verifying-on-main issues whose DoD fully passes; close_out.auto inert since PAN-3917 |
 | 17 | PAN-4511 | S | high | ok |  |  | pan spawn starts its worker pane with argv '--model <m>' and no harness binary, so foreman item workers never launch |
-| 18 | PAN-5666 | M | high | ok |  |  | Fresh Flywheel start drops prior run last tick, in-flight list and open needs-you (incl. security decisions); derive previousRun |
 | 19 | PAN-5381 | S | high | ok |  |  | Dashboard main thread: findProjectByPath runs realpathSync on every project root per call (10.8% of profile); cache roots once. |
-| 19 | PAN-5673 | S | high | ok |  |  | Deliberate stops live in an in-memory map; after a dashboard restart auto-resume (and PAN-5667 watchdog) can undo an operator pause |
 | 20 | PAN-4544 | S | high | ok |  |  | /api/costs/stream blocks the event loop ~1.6 s per poll with a sync scan of a 386 MB events.jsonl |
 | 21 | PAN-4551 | L | high | ok |  |  | Upgrade all Effect packages from 4.0.0-beta.73 to stable 4.0.0; run after the verification bundle merges. TENET-10: supervised |
 | 22 | PAN-4671 | M | high | ok |  |  | CodeRabbit comments posted after the reviewer snapshot merge unseen; deliver late ones to the work agent at merge. Needs handoff. |
@@ -55,6 +58,7 @@ _Last sequenced: 2026-11-25T12:43:56Z · model: claude-opus-5-5 · open: 950_
 | 40 | PAN-2954 | XS | critical | ok |  |  | postMergeLifecycle refuses GitLab projects |
 | 41 | PAN-3935 | S | critical | ok |  |  | PRD draft promotion writes the draft into the primary main checkout and deletes the feature-branch copy; PRDs are stranded untracked |
 | 42 | PAN-3657 | S | critical | ok |  |  | Merge-train queues endpoint runs the monorepo queue builder for polyrepo projects, so MYN/Auricle trains are permanently empty. |
+| 43 | PAN-5681 | M | high | ok |  |  | Claude Code usage-limit menu is pane-only; the conversation view should show it with buttons and mark the row blocked, not idle. |
 | 44 | PAN-4240 | S | critical | ok |  |  | Reaper rm -rf's workspaces of closed issues: unmerged polyrepo branches, and (Nov 4) untracked evidence after a merged MR. |
 | 45 | PAN-3565 | M | critical | ok |  |  | Failed review spawn wedges 'starting', and an all-lanes infra failure is synthesized as a real CHANGES REQUESTED verdict. |
 | 46 | PAN-3554 | M | critical | needs-refinement |  |  | Red main has no mechanical owner: it hid for ~5h because the merge gate renders red main as an empty queue, not an alarm. |
@@ -82,8 +86,6 @@ _Last sequenced: 2026-11-25T12:43:56Z · model: claude-opus-5-5 · open: 950_
 | 68 | PAN-5228 | S | high | ok |  |  | Advisory CodeRabbit journal entries land last and hide stalled reviews from recoverStalledReviews and other last-entry readers. |
 | 69 | PAN-4344 | S | high | ok |  |  | Registered projects lack the agent main-push guard; ship a pre-push hook so agents cannot push to main outside overdeck |
 | 69 | PAN-5661 | S | high | ok |  |  | Issue panel says 'Nothing needs you yet' while the Flywheel holds the issue as needs-you; read needsYouIssueIds in StatusNarrative. |
-| 69 | PAN-5665 | S | high | ok |  |  | Flywheel 'Start fresh' pane keeps showing the old run's transcript; key ConversationPanel by conversation id and show a placeholder |
-| 69 | PAN-5671 | S | high | ok |  |  | Safe-shutdown resume offer drops an idle Flywheel (wasWorking=false); offer conv-flywheel after a drain, never auto-resume it |
 | 70 | PAN-4550 | XS | medium | ok |  |  | Two unit tests read host state (DASHSCOPE_BASE_URL, git-ignored .map files), so pan release check reports false reds locally |
 | 71 | PAN-4566 | S | high | ok |  |  | A failed replayEvents leaves the coordinator un-bootstrapped; tab defers live events with no banner. PAN-4559 fallback has landed. |
 | 71 | PAN-5653 | S | high | ok |  |  | 3 CodeRabbit findings on merged PAN-5648; 2 Major: stack lock does not fence a stale holder, file-lock release can delete a new lock. |
@@ -200,6 +202,7 @@ _Last sequenced: 2026-11-25T12:43:56Z · model: claude-opus-5-5 · open: 950_
 | 177 | PAN-3854 | S | high | ok |  |  | Feature-workspace devcontainer stack 403s on POST /api/dashboard/session, blocking all in-browser mutation UAT |
 | 178 | PAN-4577 | M | high | ok |  |  | Operator's facts didn't follow them to a new Mac: no importer for Claude auto-memory. PAN-3957 merged, so W9-W11 are unblocked. |
 | 179 | PAN-3307 | XS | high | ok |  |  | commitlint scope-enum lists 11 scopes, 14 real ones are missing, and it still names the removed beads scope — trains everyone to ignore it. |
+| 180 | PAN-5687 | XL | high | ok |  |  | Systematic security audit of routes, WS, terminal input, MCP tokens, paths, exec, secrets, remote services; file and fix high findings. |
 | 181 | PAN-2642 | XL | high | ok | ✓ |  | Cost strategy: waste detection over budget policing |
 | 182 | PAN-1868 | XS | high | ok |  |  | Cost-bleed circuit breaker: progress-aware, always-on guard against runaway agent spend |
 | 183 | PAN-4847 | S | high | ok |  |  | Remote reap silently skips review request when a background writer dirties a tracked file; pipeline stalls at PR-open. |
@@ -226,6 +229,7 @@ _Last sequenced: 2026-11-25T12:43:56Z · model: claude-opus-5-5 · open: 950_
 | 202 | PAN-3256 | S | high | ok |  |  | glab mr list runs with a polyrepo wrapper root as cwd, which is not a git repo, so MYN membership fails forge_unavailable every cycle. |
 | 203 | PAN-4342 | M | medium | ok |  |  | Re-review rounds resume every lane on its own round-1 findings; give each round one fresh critic lane (Deft method) |
 | 204 | PAN-3174 | S | high | ok |  |  | Polyrepo UAT stacks 504: Traefik labels carry the old myn- prefix, Traefik isn't on the overdeck-* devnet, and the fe port is wrong. |
+| 205 | PAN-5674 | S | medium | ok |  |  | Chat renderer skips inlineCode, so backtick file paths never become chips; link inline code whose whole text is an existing path. |
 | 206 | PAN-4365 | S | medium | ok |  |  | Stale defaults: workhorses.expensive is Opus 4.8 and the flywheel role is a literal that ignores the slot; evals now unblocked |
 | 207 | PAN-2980 | XS | high | ok |  |  | The pre-push file-size guard reads the shared working tree, so another session's uncommitted edits block an unrelated, guard-clean push. |
 | 208 | PAN-5448 | S | medium | ok |  |  | Left column gains a Files item that toggles the Files dock; Ctrl+Shift+E has no always-visible button. Operator-raised, spec complete |
@@ -358,6 +362,7 @@ _Last sequenced: 2026-11-25T12:43:56Z · model: claude-opus-5-5 · open: 950_
 | 330 | PAN-1553 | M | high | ok |  |  | Investigate Claude Code Fast mode support (and fast-tier pricing) |
 | 331 | PAN-1504 | M | high | ok |  |  | pan hygiene |
 | 332 | PAN-1480 | L | high | ok |  |  | TLDR: 93% bypass rate |
+| 333 | PAN-5686 | L | medium | ok |  |  | Connect a bot from one fixed prompt: device sign-in with no pairing string, machine picker on /activate, approval stays on the machine. |
 | 334 | PAN-1479 | M | high | ok |  |  | RTK: Add telemetry to measure token savings from bash output compression |
 | 334 | PAN-5490 | M | medium | ok |  |  | MCP relay S-A: hostname registry, relay tickets in account service, wire contract. First slice; waits on PAN-5058 PRD. |
 | 335 | PAN-2950 | L | high | ok |  |  | Refactor god files back under file-size ceilings after the UX overhaul |
@@ -958,6 +963,22 @@ _Last sequenced: 2026-11-25T12:43:56Z · model: claude-opus-5-5 · open: 950_
 
 ## Rationale detail
 
+### PAN-5679 (rank 1)
+
+New and in pipeline, so it is pinned at rank 1. Cosmetic navigation fix already being implemented.
+
+### PAN-5683 (rank 1)
+
+New and in pipeline, so it is pinned at rank 1. Operator asked for it on 2026-11-29; coordinate with PAN-5497 on pack-group handling.
+
+### PAN-5684 (rank 1)
+
+New and in pipeline, so it is pinned at rank 1. Operator decisions are the pipeline's only human gate, and today a Flywheel ask can open a page that hides the ask itself.
+
+### PAN-5688 (rank 1)
+
+New and in pipeline, so it is pinned at rank 1. Small UI fix that also closes an unguarded mutation route found by the PAN-5687 audit.
+
 ### PAN-5013 (rank 3)
 
 Substrate bug in the same class as PAN-4666 (rank 10): three more readers treat Herdr's done state, which means the harness is alive and waiting, as no live agent. Derived issue state feeds pickup and respawn, so a wrong answer here can launch duplicate agents. Small, well-located fix, so it takes the rank-2 slot freed by the closure of PAN-4998.
@@ -970,6 +991,10 @@ New issue, sibling of the just-merged front-matter fix PAN-5427, and already que
 
 New bug: on the default Codex transport the permission setting is silently ignored, so a Read-only choice still lets agents write. A safety setting that does nothing ranks with the top substrate fixes; the fix is small and well specified.
 
+### PAN-5680 (rank 6)
+
+Blocks every MYN batch merge right now and hides its own cause behind a catch that returns null. It sits next to PAN-5641 and PAN-5640, which cover the same derived-state MR reads, so it takes a free top slot. TENET-10 says it goes through a supervised handoff.
+
 ### PAN-5566 (rank 7)
 
 New bug: operators choose Auto believing it gates destructive calls, and a project .pan.yaml can switch agents to bypass/full-access. Item 6 needs a decision (strip the keys or document); the text fixes are mechanical.
@@ -977,6 +1002,10 @@ New bug: operators choose Auto believing it gates destructive calls, and a proje
 ### PAN-5385 (rank 8)
 
 New issue. Phones (iOS, Android) and the connector cannot reach the machine at all, directly or through the relay, because RtcTransport.accept awaits ICE servers before registering the signalling session and drops trickle candidates that arrive in that window. The root cause and the fix (buffer candidates from offer acceptance) are stated in the body and touch only the dashboard server, so this is a small, well-defined fix for a full outage of a shipped feature. It takes the open rank-8 slot ahead of the remaining pipeline-substrate bugs.
+
+### PAN-5685 (rank 9)
+
+Same class as PAN-5013 and PAN-4666: Herdr is the default backend, and a reader that only knows tmux makes blocked agents look idle to Needs-you and the pending-decision gate. Found while fixing PAN-5681; small and well located.
 
 ### PAN-4636 (rank 10)
 
@@ -1030,10 +1059,6 @@ Rank unchanged; PAN-5498 closed, so that dependency is removed.
 
 New substrate bug in the Flywheel's own status read model: a second liveness rule in derive-status.ts hides live agents, so the loop or operator may respawn running work; small fix with clear ACs, ranked beside PAN-4636 as critical but labeled needs-handoff (TENET-10), so it goes through a supervised pan handoff.
 
-### PAN-5667 (rank 15)
-
-New issue. The Flywheel loop is the pickup engine, and twice in a week its only cadence source (a background sleep) was reaped, leaving the pipeline idle for 27.5 hours with no recovery. The fix site (deacon patrol keyed on derive-status freshness and liveness.ts idleness) and fake-timer tests are named, so it is ok and ranks beside PAN-4666 as pipeline-blocking substrate work. Per TENET-10 it should go through a supervised handoff.
-
 ### PAN-4547 (rank 16)
 
 Operator decision 2026-10-04 after the Flywheel closed 19 deployed issues by hand. With false DoD refusals fixed by PAN-4543, auto close-out only needs a patrol on the existing verify-on-main path and live settings. High because unclosed issues distort every pipeline view.
@@ -1042,17 +1067,9 @@ Operator decision 2026-10-04 after the Flywheel closed 19 deployed issues by han
 
 pan spawn is the foreman's pane-only item worker, so parallel waves cannot run any item through it on either backend. The test suite never asserts argv, so it stayed green. Small fix with a clear expected behavior.
 
-### PAN-5666 (rank 18)
-
-New issue. A fresh start after an unclean stop silently loses open needs-you items, which on 2026-11-25 included two security decisions, and the in-flight list the next run should drain. Code sites and a previousRun status block are specified with tests, so it is ok; it takes the slot vacated by closed PAN-5447.
-
 ### PAN-5381 (rank 19)
 
 New follow-up to in-pipeline PAN-5369 from the same main-thread CPU profile: about 40 call sites, several on poll paths, each pay (projects+1) synchronous realpath calls, so it is the next-largest cause of a frozen dashboard after the orphan scan. Small, verified in code, with a mechanical acceptance test, so it ranks directly after PAN-5369.
-
-### PAN-5673 (rank 19)
-
-New substrate issue. Operator intent to stop a conversation is lost on any pan reload, and the PAN-5667 Flywheel watchdog adds a second automatic reader that could resume a Flywheel the operator paused. The fix (persisted stopped_on_purpose_at column), touched files and fake-timer tests are specified, so it is ok and ranks just behind the PAN-5667/PAN-5666 Flywheel recovery work it hardens.
 
 ### PAN-4544 (rank 20)
 
@@ -1158,6 +1175,10 @@ The PAN-2858 defect in a new shape: complete-planning promotes to the primary ch
 
 New this pass. The merge-train queues endpoint correctly gathers eligible candidates and then hands them to the monorepo queue builder, which does git rev-parse against a polyrepo project root that is not a git repository — so every polyrepo project's train is permanently empty while monorepo projects populate fine. MYN and Auricle cannot use merge trains at all until this lands.
 
+### PAN-5681 (rank 43)
+
+A conversation blocked on the usage-limit menu looks idle, so the operator finds it only in the raw terminal. Substrate live-control work, routed through a supervised handoff (TENET-10); PAN-5685 extends the same detection to agents.
+
 ### PAN-4240 (rank 44)
 
 A second incident on 2026-11-04 (MIN-1135) widened the bug: after a merged MR the reaper removed the whole workspace, destroying untracked evidence files and nested worktrees that the merged-branch check never covers. Rank holds at 39 because it is already critical; the fix must now gate on untracked/nested content, not only branch merge state.
@@ -1262,22 +1283,6 @@ New pipeline bug placed in a freed critical-tier slot. Reviews whose reviewers d
 
 New issue from the Deft adoption PRD. Its dependency PAN-3308 has closed. The main-push guard exists only in the overdeck repo, so agents in other registered projects can still push to main, which is the PAN-2204 hazard class.
 
-### PAN-5661 (rank 69)
-
-New substrate-improvement bug with a clear root cause and fix: StatusNarrative.tsx derives needsYou from pipeline state only, so Flywheel needs-you items (already in the frontend as needsYouIssueIds) never reach the issue panel, and an unplanned idle issue reads as 'Planning what to build'. The label sets a high floor and it directly serves the operator's UI-discoverability priority, but it unblocks no other work, so it sits with the other high, small substrate bugs at rank 69.
-
-### PAN-5665 (rank 69)
-
-New issue labeled substrate-improvement, so it gets the high floor, but the impact is display-only: the old transcript lingers until the new run writes. Fix and component test are specified, so it is ok and S-sized; it ranks beside the other Flywheel page item PAN-5661.
-
-### PAN-5671 (rank 69)
-
-New substrate issue with the high floor, but the impact is a missing convenience: after a deliberate drain the operator must resume the Flywheel by hand. One shared predicate in two filters with named unit tests, so it is ok and S-sized; it ranks beside the other Flywheel-page item PAN-5665.
-
-### PAN-4550 (rank 70)
-
-Found cutting v0.65.0: CI was green but the local release check failed on two host-dependent tests. XS fix that removes false reds from the release verb, so it sits above routine medium work.
-
 
 <!-- machine-readable; do not hand-edit below this line -->
 
@@ -1285,11 +1290,63 @@ Found cutting v0.65.0: CI was green but the local release check failed on two ho
 {
   "version": 1,
   "project": "overdeck",
-  "generatedAt": "2026-11-25T12:43:56Z",
+  "generatedAt": "2026-11-30T00:29:12Z",
   "model": "claude-opus-5-5",
   "pass": "incremental",
-  "openCount": 950,
+  "openCount": 955,
   "nodes": [
+    {
+      "issue": "PAN-5679",
+      "rank": 1,
+      "size": "XS",
+      "importance": "low",
+      "score": 45,
+      "condition": "ok",
+      "dependsOn": [],
+      "why": "Merge Train project-card heading is plain text; make it navigate to the project page with a hover underline and a test.",
+      "rationale": "New and in pipeline, so it is pinned at rank 1. Cosmetic navigation fix already being implemented.",
+      "gate": "auto",
+      "planning": "auto"
+    },
+    {
+      "issue": "PAN-5683",
+      "rank": 1,
+      "size": "M",
+      "importance": "medium",
+      "score": 64,
+      "condition": "ok",
+      "dependsOn": [],
+      "why": "MCP tools to list, preview, add and turn on skill packs; routes gain route-scopes rows so agent tokens reach them; trust step stays.",
+      "rationale": "New and in pipeline, so it is pinned at rank 1. Operator asked for it on 2026-11-29; coordinate with PAN-5497 on pack-group handling.",
+      "gate": "auto",
+      "planning": "auto"
+    },
+    {
+      "issue": "PAN-5684",
+      "rank": 1,
+      "size": "M",
+      "importance": "high",
+      "score": 76,
+      "condition": "ok",
+      "dependsOn": [],
+      "why": "Needs-you rows drop their <url>, collapse two asks on one issue, and the issue page shows no pending ask; operator can't see the decision.",
+      "rationale": "New and in pipeline, so it is pinned at rank 1. Operator decisions are the pipeline's only human gate, and today a Flywheel ask can open a page that hides the ask itself.",
+      "gate": "auto",
+      "planning": "auto"
+    },
+    {
+      "issue": "PAN-5688",
+      "rank": 1,
+      "size": "S",
+      "importance": "medium",
+      "score": 62,
+      "condition": "ok",
+      "dependsOn": [],
+      "why": "Auto-merge default toggle waits seconds with no optimistic update; also adds the missing mutation guard on two project-setting POSTs.",
+      "rationale": "New and in pipeline, so it is pinned at rank 1. Small UI fix that also closes an unguarded mutation route found by the PAN-5687 audit.",
+      "gate": "auto",
+      "planning": "auto"
+    },
     {
       "issue": "PAN-5013",
       "rank": 3,
@@ -1330,6 +1387,19 @@ Found cutting v0.65.0: CI was green but the local release check failed on two ho
       "planning": "auto"
     },
     {
+      "issue": "PAN-5680",
+      "rank": 6,
+      "size": "M",
+      "importance": "critical",
+      "score": 82,
+      "condition": "ok",
+      "dependsOn": [],
+      "why": "MYN batch merge sticks on Merging…: dashboard GitLab MR reads fail with the error swallowed; log it, fix it, bound promote with a 409.",
+      "rationale": "Blocks every MYN batch merge right now and hides its own cause behind a catch that returns null. It sits next to PAN-5641 and PAN-5640, which cover the same derived-state MR reads, so it takes a free top slot. TENET-10 says it goes through a supervised handoff.",
+      "gate": "auto",
+      "planning": "auto"
+    },
+    {
       "issue": "PAN-5566",
       "rank": 7,
       "size": "M",
@@ -1352,6 +1422,19 @@ Found cutting v0.65.0: CI was green but the local release check failed on two ho
       "dependsOn": [],
       "why": "Anywhere remote access is down for trickle clients: machine drops ICE candidates sent before session registers; small server fix",
       "rationale": "New issue. Phones (iOS, Android) and the connector cannot reach the machine at all, directly or through the relay, because RtcTransport.accept awaits ICE servers before registering the signalling session and drops trickle candidates that arrive in that window. The root cause and the fix (buffer candidates from offer acceptance) are stated in the body and touch only the dashboard server, so this is a small, well-defined fix for a full outage of a shipped feature. It takes the open rank-8 slot ahead of the remaining pipeline-substrate bugs.",
+      "gate": "auto",
+      "planning": "auto"
+    },
+    {
+      "issue": "PAN-5685",
+      "rank": 9,
+      "size": "S",
+      "importance": "critical",
+      "score": 80,
+      "condition": "ok",
+      "dependsOn": [],
+      "why": "agent-input-detection captures panes via tmux only; on Herdr (default) usage-limit, permission and resume menus never mark agents blocked.",
+      "rationale": "Same class as PAN-5013 and PAN-4666: Herdr is the default backend, and a reader that only knows tmux makes blocked agents look idle to Needs-you and the pending-decision gate. Found while fixing PAN-5681; small and well located.",
       "gate": "auto",
       "planning": "auto"
     },
@@ -1525,19 +1608,6 @@ Found cutting v0.65.0: CI was green but the local release check failed on two ho
       "planning": "auto"
     },
     {
-      "issue": "PAN-5667",
-      "rank": 15,
-      "size": "M",
-      "importance": "critical",
-      "score": 84,
-      "condition": "ok",
-      "dependsOn": [],
-      "why": "Flywheel stalled 27.5h when Claude Code killed its sleep timer; add deacon watchdog that re-delivers /pan-flywheel. TENET-10 handoff",
-      "rationale": "New issue. The Flywheel loop is the pickup engine, and twice in a week its only cadence source (a background sleep) was reaped, leaving the pipeline idle for 27.5 hours with no recovery. The fix site (deacon patrol keyed on derive-status freshness and liveness.ts idleness) and fake-timer tests are named, so it is ok and ranks beside PAN-4666 as pipeline-blocking substrate work. Per TENET-10 it should go through a supervised handoff.",
-      "gate": "auto",
-      "planning": "auto"
-    },
-    {
       "issue": "PAN-4547",
       "rank": 16,
       "size": "M",
@@ -1564,19 +1634,6 @@ Found cutting v0.65.0: CI was green but the local release check failed on two ho
       "planning": "auto"
     },
     {
-      "issue": "PAN-5666",
-      "rank": 18,
-      "size": "M",
-      "importance": "high",
-      "score": 77,
-      "condition": "ok",
-      "dependsOn": [],
-      "why": "Fresh Flywheel start drops prior run last tick, in-flight list and open needs-you (incl. security decisions); derive previousRun",
-      "rationale": "New issue. A fresh start after an unclean stop silently loses open needs-you items, which on 2026-11-25 included two security decisions, and the in-flight list the next run should drain. Code sites and a previousRun status block are specified with tests, so it is ok; it takes the slot vacated by closed PAN-5447.",
-      "gate": "auto",
-      "planning": "auto"
-    },
-    {
       "issue": "PAN-5381",
       "rank": 19,
       "size": "S",
@@ -1586,19 +1643,6 @@ Found cutting v0.65.0: CI was green but the local release check failed on two ho
       "dependsOn": [],
       "why": "Dashboard main thread: findProjectByPath runs realpathSync on every project root per call (10.8% of profile); cache roots once.",
       "rationale": "New follow-up to in-pipeline PAN-5369 from the same main-thread CPU profile: about 40 call sites, several on poll paths, each pay (projects+1) synchronous realpath calls, so it is the next-largest cause of a frozen dashboard after the orphan scan. Small, verified in code, with a mechanical acceptance test, so it ranks directly after PAN-5369.",
-      "gate": "auto",
-      "planning": "auto"
-    },
-    {
-      "issue": "PAN-5673",
-      "rank": 19,
-      "size": "S",
-      "importance": "high",
-      "score": 76,
-      "condition": "ok",
-      "dependsOn": [],
-      "why": "Deliberate stops live in an in-memory map; after a dashboard restart auto-resume (and PAN-5667 watchdog) can undo an operator pause",
-      "rationale": "New substrate issue. Operator intent to stop a conversation is lost on any pan reload, and the PAN-5667 Flywheel watchdog adds a second automatic reader that could resume a Flywheel the operator paused. The fix (persisted stopped_on_purpose_at column), touched files and fake-timer tests are specified, so it is ok and ranks just behind the PAN-5667/PAN-5666 Flywheel recovery work it hardens.",
       "gate": "auto",
       "planning": "auto"
     },
@@ -1939,6 +1983,19 @@ Found cutting v0.65.0: CI was green but the local release check failed on two ho
       "dependsOn": [],
       "why": "Merge-train queues endpoint runs the monorepo queue builder for polyrepo projects, so MYN/Auricle trains are permanently empty.",
       "rationale": "New this pass. The merge-train queues endpoint correctly gathers eligible candidates and then hands them to the monorepo queue builder, which does git rev-parse against a polyrepo project root that is not a git repository — so every polyrepo project's train is permanently empty while monorepo projects populate fine. MYN and Auricle cannot use merge trains at all until this lands.",
+      "gate": "auto",
+      "planning": "auto"
+    },
+    {
+      "issue": "PAN-5681",
+      "rank": 43,
+      "size": "M",
+      "importance": "high",
+      "score": 74,
+      "condition": "ok",
+      "dependsOn": [],
+      "why": "Claude Code usage-limit menu is pane-only; the conversation view should show it with buttons and mark the row blocked, not idle.",
+      "rationale": "A conversation blocked on the usage-limit menu looks idle, so the operator finds it only in the raw terminal. Substrate live-control work, routed through a supervised handoff (TENET-10); PAN-5685 extends the same detection to agents.",
       "gate": "auto",
       "planning": "auto"
     },
@@ -2290,32 +2347,6 @@ Found cutting v0.65.0: CI was green but the local release check failed on two ho
       "dependsOn": [],
       "why": "Issue panel says 'Nothing needs you yet' while the Flywheel holds the issue as needs-you; read needsYouIssueIds in StatusNarrative.",
       "rationale": "New substrate-improvement bug with a clear root cause and fix: StatusNarrative.tsx derives needsYou from pipeline state only, so Flywheel needs-you items (already in the frontend as needsYouIssueIds) never reach the issue panel, and an unplanned idle issue reads as 'Planning what to build'. The label sets a high floor and it directly serves the operator's UI-discoverability priority, but it unblocks no other work, so it sits with the other high, small substrate bugs at rank 69.",
-      "gate": "auto",
-      "planning": "auto"
-    },
-    {
-      "issue": "PAN-5665",
-      "rank": 69,
-      "size": "S",
-      "importance": "high",
-      "score": 64,
-      "condition": "ok",
-      "dependsOn": [],
-      "why": "Flywheel 'Start fresh' pane keeps showing the old run's transcript; key ConversationPanel by conversation id and show a placeholder",
-      "rationale": "New issue labeled substrate-improvement, so it gets the high floor, but the impact is display-only: the old transcript lingers until the new run writes. Fix and component test are specified, so it is ok and S-sized; it ranks beside the other Flywheel page item PAN-5661.",
-      "gate": "auto",
-      "planning": "auto"
-    },
-    {
-      "issue": "PAN-5671",
-      "rank": 69,
-      "size": "S",
-      "importance": "high",
-      "score": 64,
-      "condition": "ok",
-      "dependsOn": [],
-      "why": "Safe-shutdown resume offer drops an idle Flywheel (wasWorking=false); offer conv-flywheel after a drain, never auto-resume it",
-      "rationale": "New substrate issue with the high floor, but the impact is a missing convenience: after a deliberate drain the operator must resume the Flywheel by hand. One shared predicate in two filters with named unit tests, so it is ok and S-sized; it ranks beside the other Flywheel-page item PAN-5665.",
       "gate": "auto",
       "planning": "auto"
     },
@@ -3811,6 +3842,19 @@ Found cutting v0.65.0: CI was green but the local release check failed on two ho
       "planning": "skip"
     },
     {
+      "issue": "PAN-5687",
+      "rank": 180,
+      "size": "XL",
+      "importance": "high",
+      "score": 70,
+      "condition": "ok",
+      "dependsOn": [],
+      "why": "Systematic security audit of routes, WS, terminal input, MCP tokens, paths, exec, secrets, remote services; file and fix high findings.",
+      "rationale": "Prompted by MIN-1157. Substrate-labelled and high value, but XL and audit-shaped: its real output is child issues and fixes, so it ranks below concrete substrate bugs until it is split.",
+      "gate": "auto",
+      "planning": "auto"
+    },
+    {
       "issue": "PAN-2642",
       "rank": 181,
       "size": "XL",
@@ -4136,6 +4180,19 @@ Found cutting v0.65.0: CI was green but the local release check failed on two ho
       "condition": "ok",
       "dependsOn": [],
       "why": "Polyrepo UAT stacks 504: Traefik labels carry the old myn- prefix, Traefik isn't on the overdeck-* devnet, and the fe port is wrong.",
+      "gate": "auto",
+      "planning": "auto"
+    },
+    {
+      "issue": "PAN-5674",
+      "rank": 205,
+      "size": "S",
+      "importance": "medium",
+      "score": 58,
+      "condition": "ok",
+      "dependsOn": [],
+      "why": "Chat renderer skips inlineCode, so backtick file paths never become chips; link inline code whose whole text is an existing path.",
+      "rationale": "Self-contained chat usability fix with a clear cause (ChatMarkdown TEXT_LINK_SKIP_NODE_TYPES) and testable criteria.",
       "gate": "auto",
       "planning": "auto"
     },
@@ -5782,6 +5839,19 @@ Found cutting v0.65.0: CI was green but the local release check failed on two ho
       "why": "TLDR: 93% bypass rate",
       "gate": "auto",
       "planning": "interactive"
+    },
+    {
+      "issue": "PAN-5686",
+      "rank": 333,
+      "size": "L",
+      "importance": "medium",
+      "score": 60,
+      "condition": "ok",
+      "dependsOn": [],
+      "why": "Connect a bot from one fixed prompt: device sign-in with no pairing string, machine picker on /activate, approval stays on the machine.",
+      "rationale": "Feature work for Bots Together that follows the operator's fewest-actions rule. Placed beside the MCP relay work (PAN-5490); it needs overdeck.ai accounts, so invite-only sign-up (PAN-5455) limits its reach.",
+      "gate": "auto",
+      "planning": "auto"
     },
     {
       "issue": "PAN-1479",
@@ -14154,6 +14224,13 @@ Found cutting v0.65.0: CI was green but the local release check failed on two ho
       "confidence": 0.6
     },
     {
+      "from": "PAN-5013",
+      "to": "PAN-5685",
+      "type": "informs",
+      "source": "ai-inferred",
+      "confidence": 0.4
+    },
+    {
       "from": "PAN-5048",
       "to": "PAN-5028",
       "type": "informs",
@@ -14245,6 +14322,13 @@ Found cutting v0.65.0: CI was green but the local release check failed on two ho
       "confidence": 0.6
     },
     {
+      "from": "PAN-5455",
+      "to": "PAN-5686",
+      "type": "informs",
+      "source": "github-ref",
+      "confidence": 1
+    },
+    {
       "from": "PAN-5490",
       "to": "PAN-5491",
       "type": "unblocks",
@@ -14255,6 +14339,13 @@ Found cutting v0.65.0: CI was green but the local release check failed on two ho
       "from": "PAN-5490",
       "to": "PAN-5492",
       "type": "unblocks",
+      "source": "github-ref",
+      "confidence": 1
+    },
+    {
+      "from": "PAN-5490",
+      "to": "PAN-5686",
+      "type": "informs",
       "source": "github-ref",
       "confidence": 1
     },
@@ -14315,6 +14406,13 @@ Found cutting v0.65.0: CI was green but the local release check failed on two ho
       "confidence": 1
     },
     {
+      "from": "PAN-5497",
+      "to": "PAN-5683",
+      "type": "informs",
+      "source": "github-ref",
+      "confidence": 1
+    },
+    {
       "from": "PAN-5532",
       "to": "PAN-2344",
       "type": "informs",
@@ -14364,6 +14462,20 @@ Found cutting v0.65.0: CI was green but the local release check failed on two ho
       "confidence": 0.8
     },
     {
+      "from": "PAN-5640",
+      "to": "PAN-5680",
+      "type": "informs",
+      "source": "ai-inferred",
+      "confidence": 0.6
+    },
+    {
+      "from": "PAN-5641",
+      "to": "PAN-5680",
+      "type": "informs",
+      "source": "ai-inferred",
+      "confidence": 0.6
+    },
+    {
       "from": "PAN-5663",
       "to": "PAN-5625",
       "type": "informs",
@@ -14371,39 +14483,18 @@ Found cutting v0.65.0: CI was green but the local release check failed on two ho
       "confidence": 0.6
     },
     {
-      "from": "PAN-5665",
-      "to": "PAN-5666",
-      "type": "informs",
-      "source": "ai-inferred",
-      "confidence": 0.5
-    },
-    {
-      "from": "PAN-5665",
-      "to": "PAN-5668",
+      "from": "PAN-5681",
+      "to": "PAN-5685",
       "type": "informs",
       "source": "github-ref",
       "confidence": 1
     },
     {
-      "from": "PAN-5667",
-      "to": "PAN-5666",
+      "from": "PAN-5687",
+      "to": "PAN-5688",
       "type": "informs",
-      "source": "ai-inferred",
-      "confidence": 0.5
-    },
-    {
-      "from": "PAN-5667",
-      "to": "PAN-5671",
-      "type": "informs",
-      "source": "ai-inferred",
-      "confidence": 0.5
-    },
-    {
-      "from": "PAN-5667",
-      "to": "PAN-5673",
-      "type": "informs",
-      "source": "ai-inferred",
-      "confidence": 0.6
+      "source": "github-ref",
+      "confidence": 1
     },
     {
       "from": "PAN-750",
