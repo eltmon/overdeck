@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-5690",
   "created": "2026-11-30T01:02:49.411Z",
-  "updated": "2026-11-30T04:19:57.583Z",
+  "updated": "2026-11-30T04:20:07.271Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -78,6 +78,11 @@
     "landing-probe.ac4": {
       "status": "completed",
       "doneAt": "2026-11-30T04:19:57.582Z"
+    },
+    "pi-parser": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-5690",
+      "claimedAt": "2026-11-30T04:20:07.270Z"
     }
   }
 }
