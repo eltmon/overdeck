@@ -4,17 +4,17 @@
     "created": "2026-11-30T05:33:02Z",
     "author": "overdeck/0.0.0",
     "description": "Plan for PAN-5722: Flaky ComposerPromptEditor skill-menu test turned main CI red (Enter fires before the menu is ready)",
-    "updated": "2026-11-30T05:40:22.309Z"
+    "updated": "2026-11-30T05:42:52.769Z"
   },
   "plan": {
     "id": "pan-5722",
     "title": "Flaky ComposerPromptEditor skill-menu test turned main CI red (Enter fires before the menu is ready)",
-    "status": "proposed",
+    "status": "running",
     "uid": "afbf952f-14f0-4813-99b0-82f6e626737f",
     "author": "agent:claude-opus-5-5",
-    "sequence": 2,
+    "sequence": 5,
     "created": "2026-11-30T05:33:02Z",
-    "updated": "2026-11-30T05:40:22.309Z",
+    "updated": "2026-11-30T05:42:52.769Z",
     "references": [
       {
         "uri": "https://github.com/eltmon/overdeck/issues/5722",
@@ -250,5 +250,5 @@
       "promotionIntent": "automatic"
     }
   },
-  "status": "proposed"
+  "status": "active"
 }
