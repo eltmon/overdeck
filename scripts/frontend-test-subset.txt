@@ -437,6 +437,7 @@ src/components/issue-detail/issueTabs.test.ts
 src/components/issue-view/IssueBannerSlot.test.tsx
 src/components/issue-view/IssueChecksChip.test.tsx
 src/components/issue-view/IssueChecksPanel.test.tsx
+src/components/issue-view/IssueFlywheelAsks.test.tsx
 src/components/issue-view/IssueHeaderFacts.test.tsx
 src/components/issue-view/IssueHeaderTitle.test.tsx
 src/components/issue-view/IssuePipelineStrip.test.tsx
