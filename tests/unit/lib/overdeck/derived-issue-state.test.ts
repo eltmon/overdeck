@@ -37,6 +37,7 @@ import {
   type IssueStateFacts,
 } from '../../../../src/lib/overdeck/derived-issue-state.js';
 import { requestOperatorDecision } from '../../../../src/lib/cloister/operator-decision.js';
+import { appendPipelineEntry } from '../../../../src/lib/cloister/pipeline-journal.js';
 
 const NOW = 1_800_000_000_000;
 
@@ -301,6 +302,28 @@ describe('the loader reads an open operator decision from the workspace journal 
     const loaded = await loadIssueStateFacts('PAN-3917', { ...offline, readIssue: async () => ({ open: true, labels: [] }) });
 
     expect(loaded.operatorDecisionOpen).toBe(false);
+  });
+
+  it('derives needs-you from a deferred verification at the cap, and drops it when a new run starts (PAN-5762)', async () => {
+    const workspace = join(projectPath, 'workspaces', 'feature-pan-3917');
+    mkdirSync(workspace, { recursive: true });
+    const deferral = () => appendPipelineEntry(workspace, {
+      type: 'verification.deferred', issueId: 'PAN-3917', source: 'request-review',
+      data: { failedCheck: 'api-build', reason: 'container is not running', head: 'abcd1234' },
+    });
+    const load = () => loadIssueStateFacts('PAN-3917', { ...offline, readIssue: async () => ({ open: true, labels: [] }) });
+
+    deferral();
+    deferral();
+    expect((await load()).verificationDeferralNeedsYou).toBeUndefined();
+    deferral();
+    const capped = await load();
+    expect(capped.verificationDeferralNeedsYou).toBe(true);
+    expect(deriveIssueState(capped).attention).toBe('needs-you');
+
+    // The operator fixed the stack and requested review: a new run is under way.
+    appendPipelineEntry(workspace, { type: 'verification.started', issueId: 'PAN-3917', source: 'request-review', data: { head: 'abcd1234' } });
+    expect(deriveIssueState(await load()).attention).toBeUndefined();
   });
 });
 

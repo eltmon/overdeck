@@ -32,6 +32,7 @@ import { notifyPipeline } from '../pipeline-notifier.js';
 
 export type PipelineJournalEntryType =
   | 'verification.started' | 'verification.passed' | 'verification.failed' | 'verification.deferred'
+  | 'verification.deferral-escalated'
   | 'review.requested' | 'review.dispatched' | 'review.redispatched' | 'review.halted' | 'review.verdict'
   | 'review.verdict-refused' | 'review.aborted' | 'review.synthesis-gave-up'
   | 'review.verdict-deferred' | 'review.verdict-replay-gave-up'

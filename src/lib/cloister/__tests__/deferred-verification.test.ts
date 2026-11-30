@@ -23,8 +23,12 @@ const { appendPipelineEntry, readPipelineJournal } = await import('../pipeline-j
 const {
   consecutiveVerificationDeferrals,
   deferredVerificationRetryReason,
+  openVerificationDeferral,
   recordVerificationDeferral,
   VERIFICATION_DEFERRAL_CAP,
+  verificationDeferralNeedsEscalation,
+  verificationDeferralNeedsYou,
+  verificationDeferralNeedsYouReason,
 } = await import('../deferred-verification.js');
 
 let workspace: string;
@@ -94,19 +98,13 @@ describe('recordVerificationDeferral', () => {
     failedCheck: 'api-build', reason: 'container is not running', head: 'abc12345',
   });
 
-  it('journals the deferral and raises needs-you only on the deferral that reaches the cap', async () => {
+  it('journals the deferral and returns the count, but raises nothing: the worker has no activity store (PAN-5762)', async () => {
     for (let round = 1; round <= VERIFICATION_DEFERRAL_CAP + 1; round += 1) {
       entry('review.requested', undefined, 'deacon-lite');
       entry('verification.started', { head: 'abc12345' }, 'request-review');
-      const count = await recordVerificationDeferral(input());
-      expect(count).toBe(round);
-      expect(mocks.surfaceIssueFeedbackNeedsYou).toHaveBeenCalledTimes(round >= VERIFICATION_DEFERRAL_CAP ? 1 : 0);
+      expect(await recordVerificationDeferral(input())).toBe(round);
     }
-    expect(mocks.surfaceIssueFeedbackNeedsYou).toHaveBeenCalledWith(
-      'MIN-1161',
-      expect.stringContaining('the stack for MIN-1161 will not start'),
-      expect.objectContaining({ deferrals: VERIFICATION_DEFERRAL_CAP, head: 'abc12345' }),
-    );
+    expect(mocks.surfaceIssueFeedbackNeedsYou).not.toHaveBeenCalled();
     expect(readPipelineJournal(workspace).at(-1)).toMatchObject({
       type: 'verification.deferred',
       issueId: 'MIN-1161',
@@ -140,5 +138,69 @@ describe('deferredVerificationRetryReason', () => {
     deferredRound('abc12345', 'merge-verify');
     const { entries, last } = lastEntry();
     expect(deferredVerificationRetryReason(entries, last)).toBeNull();
+  });
+});
+
+describe('the open deferral and its escalation (PAN-5762)', () => {
+  function escalate(cause: string, extra: Record<string, unknown> = {}): void {
+    entry('verification.deferral-escalated', { cause, deferrals: 3, failedCheck: 'api-build', head: 'abc12345', ...extra }, 'deacon-lite');
+  }
+
+  it('is open until a newer verification run or an abort supersedes it', () => {
+    deferredRound('abc12345');
+    expect(openVerificationDeferral(readPipelineJournal(workspace))).toMatchObject({ count: 1, mergeDoor: false, escalation: null });
+    entry('review.requested', undefined, 'deacon-lite');
+    expect(openVerificationDeferral(readPipelineJournal(workspace))).not.toBeNull();
+    entry('verification.started', { head: 'abc12345' }, 'request-review');
+    expect(openVerificationDeferral(readPipelineJournal(workspace))).toBeNull();
+    deferredRound('abc12345');
+    entry('review.aborted');
+    expect(openVerificationDeferral(readPipelineJournal(workspace))).toBeNull();
+  });
+
+  it('needs you at the cap, and needs escalation until it is escalated', () => {
+    deferredRound('abc12345');
+    deferredRound('abc12345');
+    expect(verificationDeferralNeedsYou(readPipelineJournal(workspace))).toBe(false);
+    deferredRound('abc12345');
+    const entries = readPipelineJournal(workspace);
+    expect(verificationDeferralNeedsYou(entries)).toBe(true);
+    expect(verificationDeferralNeedsEscalation(openVerificationDeferral(entries))).toBe(true);
+    escalate('cap');
+    const escalated = readPipelineJournal(workspace);
+    expect(verificationDeferralNeedsYou(escalated)).toBe(true);
+    expect(verificationDeferralNeedsEscalation(openVerificationDeferral(escalated))).toBe(false);
+  });
+
+  it('a 4th deferral at the same head is a new deferral: it needs a new escalation', () => {
+    for (let round = 0; round < VERIFICATION_DEFERRAL_CAP; round += 1) deferredRound('abc12345');
+    escalate('cap');
+    deferredRound('abc12345');
+    const open = openVerificationDeferral(readPipelineJournal(workspace));
+    expect(open).toMatchObject({ count: 4, escalation: null });
+    expect(verificationDeferralNeedsEscalation(open)).toBe(true);
+  });
+
+  it('a refused-retry escalation needs you below the cap', () => {
+    deferredRound('abc12345');
+    escalate('retry-refused', { deferrals: 1, refusal: 'Circuit breaker triggered' });
+    const entries = readPipelineJournal(workspace);
+    expect(verificationDeferralNeedsYou(entries)).toBe(true);
+    const reason = verificationDeferralNeedsYouReason('MIN-1161', openVerificationDeferral(entries)!.escalation!);
+    expect(reason).toContain('cannot be retried: Circuit breaker triggered');
+  });
+
+  it('a merge-door deferral never needs you or escalation', () => {
+    for (let round = 0; round < VERIFICATION_DEFERRAL_CAP; round += 1) deferredRound('abc12345', 'merge-verify');
+    const entries = readPipelineJournal(workspace);
+    expect(verificationDeferralNeedsYou(entries)).toBe(false);
+    expect(verificationDeferralNeedsEscalation(openVerificationDeferral(entries))).toBe(false);
+  });
+
+  it('a new head clears it', () => {
+    for (let round = 0; round < VERIFICATION_DEFERRAL_CAP; round += 1) deferredRound('abc12345');
+    escalate('cap');
+    deferredRound('def67890');
+    expect(verificationDeferralNeedsYou(readPipelineJournal(workspace))).toBe(false);
   });
 });

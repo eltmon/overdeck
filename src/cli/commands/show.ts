@@ -127,6 +127,10 @@ export function summarizePipelineEntry(entry: PipelineJournalEntry): string {
       return `${data.failedCheck ?? 'unknown check'}${data.cycleCount ? ` (attempt ${data.cycleCount})` : ''}`;
     case 'verification.deferred':
       return `${data.failedCheck ?? 'unknown check'} could not run${data.reason ? ` — ${data.reason}` : ''}`;
+    case 'verification.deferral-escalated':
+      return data.cause === 'retry-refused'
+        ? `needs you — the retry was refused${data.refusal ? ` (${data.refusal})` : ''}`
+        : `needs you — ${data.failedCheck ?? 'a check'} could not run ${data.deferrals ?? '?'} times at one head`;
     case 'review.requested':
       return entry.source ?? '';
     case 'review.dispatched':

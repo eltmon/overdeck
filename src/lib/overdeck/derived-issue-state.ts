@@ -82,6 +82,8 @@ import { findProjectByPath, resolveProjectFromIssueSync } from '../projects.js';
 import { inferProjectForge } from '../project-repos.js';
 import { cachedApprovalAtHead } from '../cloister/approval-at-head.js';
 import { readOpenOperatorDecision } from '../cloister/operator-decision.js';
+import { verificationDeferralNeedsYou } from '../cloister/deferred-verification.js';
+import { readPipelineJournal } from '../cloister/pipeline-journal.js';
 import { isDeftPipelineIssue } from '../deft/issue-pipeline.js';
 import { deriveWorkStart, readWorkStartFacts, type WorkStartFacts } from './work-start-state.js';
 import { pipelineBranchFor, readPrOutsidePipeline } from './pr-outside-pipeline.js';
@@ -165,6 +167,12 @@ export interface IssueStateFacts {
   readonly stuckAfterMs?: number;
   /** PAN-4383: an open operator decision in the issue's pipeline journal. */
   readonly operatorDecisionOpen?: boolean;
+  /**
+   * PAN-5762: a deferred verification the journal says needs the operator (the
+   * stack would not start `VERIFICATION_DEFERRAL_CAP` times at one head, or
+   * its retry kept being refused). See `verificationDeferralNeedsYou`.
+   */
+  readonly verificationDeferralNeedsYou?: boolean;
   /** The workspace journal's read on a post-planning auto-start (PAN-4399), when one exists. */
   readonly workStart?: DerivedWorkStart;
   /** An open PR on the pipeline branch that no pipeline workspace picked up (PAN-4605). */
@@ -230,6 +238,8 @@ function deriveAttention(facts: IssueStateFacts): IssueAttention | undefined {
   const livePanes = facts.panes.filter(isLive);
   // PAN-4383: the agent asked the operator with `pan ask` and waits for the answer.
   if (facts.operatorDecisionOpen === true) return 'needs-you';
+  // PAN-5762: the stack would not start, so verification cannot run.
+  if (facts.verificationDeferralNeedsYou === true) return 'needs-you';
 
   // An unanswered AskUserQuestion or a permission prompt: the backend reports
   // the pane as `blocked`.
@@ -682,6 +692,11 @@ function operatorDecisionOpenFor(issueId: string, projectPath: string): boolean 
   return readOpenOperatorDecision(join(projectPath, 'workspaces', `feature-${issueId.toLowerCase()}`)) !== null;
 }
 
+/** PAN-5762: the issue workspace's journal holds a deferred verification that needs the operator. */
+function verificationDeferralNeedsYouFor(issueId: string, projectPath: string): boolean {
+  return verificationDeferralNeedsYou(readPipelineJournal(join(projectPath, 'workspaces', `feature-${issueId.toLowerCase()}`)));
+}
+
 /**
  * The single async loader: one pass over the owners, producing the snapshot
  * `deriveIssueState` reads. Every IO is injectable so tests stay offline.
@@ -734,6 +749,7 @@ export async function loadIssueStateFacts(
     ...(pr && !pr.merged ? { prApprovedAtHead: (deps.approvalAtHead ?? cachedApprovalAtHead)(issueId, pr.headSha) === true } : {}),
     ...(deps.stuckAfterMs !== undefined ? { stuckAfterMs: deps.stuckAfterMs } : {}),
     ...(project ? { operatorDecisionOpen: operatorDecisionOpenFor(issueId, project.projectPath) } : {}),
+    ...(project && verificationDeferralNeedsYouFor(issueId, project.projectPath) ? { verificationDeferralNeedsYou: true } : {}),
     ...(workStart ? { workStart } : {}),
     ...(prOutsidePipeline ? { prOutsidePipeline } : {}),
     ...((await (deps.isDeftPipeline ?? isDeftPipelineIssue)(issueId)) ? { deftPipeline: true } : {}),
@@ -879,6 +895,7 @@ export async function loadIssueStatesForProject(
       ...(pr && !pr.merged ? { prApprovedAtHead: approvalAtHead(issueId, pr.headSha) === true } : {}),
       ...(deps.stuckAfterMs !== undefined ? { stuckAfterMs: deps.stuckAfterMs } : {}),
       operatorDecisionOpen: operatorDecisionOpenFor(issueId, projectPath),
+      ...(verificationDeferralNeedsYouFor(issueId, projectPath) ? { verificationDeferralNeedsYou: true } : {}),
       ...(workStart ? { workStart } : {}),
       ...(prOutsidePipeline ? { prOutsidePipeline } : {}),
       ...((await (deps.isDeftPipeline ?? isDeftPipelineIssue)(issueId)) ? { deftPipeline: true } : {}),

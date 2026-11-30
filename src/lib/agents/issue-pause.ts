@@ -204,7 +204,7 @@ function roleOf(agentId: string): string | undefined {
  */
 export type ReviewRequestOutcome =
   | { requested: true; message?: string }
-  | { requested: false; noReviewNeeded?: boolean; reason: string };
+  | { requested: false; noReviewNeeded?: boolean; /** The route never answered (PAN-5762). */ unreachable?: boolean; reason: string };
 
 /** The body `POST /api/review/:issueId/request` answers with, as far as the outcome needs it. */
 export interface ReviewRequestRouteBody {

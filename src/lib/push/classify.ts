@@ -81,6 +81,7 @@ const JOURNAL_EDGE_TABLE = {
   'merge.failed': { kind: 'failed', body: 'Merge failed.' },
   'review.stall-escalated': { kind: 'failed', body: 'A review stalled and needs you.' },
   'conflict.repair-escalated': { kind: 'failed', body: 'A conflict repair needs you.' },
+  'verification.deferral-escalated': { kind: 'failed', body: 'Checks could not run (the stack is down) and need you.' },
 } as const satisfies Record<Exclude<PhoneIssueEvent, 'stopped'>, JournalEdge>;
 /** `pipeline.journal` entry types that notify (D-5), with their kind and body. */
 const JOURNAL_EDGES: Readonly<Record<string, JournalEdge | undefined>> = JOURNAL_EDGE_TABLE;

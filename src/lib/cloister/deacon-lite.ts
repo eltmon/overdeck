@@ -39,7 +39,8 @@ import { reconcileClosedIssueAgents } from './closed-issue-reaper.js';
 import { checkApiErrorAgents } from './deacon-api-recovery.js';
 import { appendPipelineEntry, lastPipelineEntry, lastPipelineStep, readPipelineJournal } from './pipeline-journal.js';
 import { isRepeatedPipelineFailure, REVIEW_PIPELINE_FAILURE_SOURCE } from './review-dispatch-failure.js';
-import { deferredVerificationRetryReason } from './deferred-verification.js';
+import { deferredVerificationRetryReason, openVerificationDeferral } from './deferred-verification.js';
+import { escalateVerificationDeferral, surfaceVerificationDeferrals } from './deferred-verification-patrol.js';
 import { retryDeferredHandoffs } from './deferred-handoff.js';
 import { replayDeferredReviewVerdict } from './deferred-verdict-replay.js';
 import { recoverUndispatchedReviews } from './undispatched-review-recovery.js';
@@ -294,19 +295,34 @@ export const reapClosedIssueAgents = reconcileClosedIssueAgents;
 //     IS recovered here: nobody owes rework, so the review is re-requested
 //     through the route, at most `VERIFICATION_DEFERRAL_CAP` deferrals in a
 //     row at one head. A `merge-verify` deferral is not (the merge door
-//     reports it as a failed merge).
+//     reports it as a failed merge). A retry the route refuses
+//     `DEFERRAL_RETRY_REFUSAL_CAP` times for one deferral is escalated
+//     (`verification.deferral-escalated`, PAN-5762), and that tail ends it.
 // ============================================================================
 
 const STALLED_REVIEW_MIN_AGE_MS = 15 * 60_000;
 const STALLED_REVIEW_COOLDOWN_MS = 60 * 60_000; // one re-dispatch per issue per hour
 
 const lastReviewRedispatchAt = new Map<string, number>();
+
+/**
+ * PAN-5762: a deferred verification's retry the review route refused (circuit
+ * breaker, dirty workspace, no project). After this many refusals of one
+ * deferral, deacon-lite stops asking and escalates it to the operator.
+ */
+export const DEFERRAL_RETRY_REFUSAL_CAP = 2;
+/** `<issue>:<deferral at>` -> refusals so far. In memory: a deacon restart starts it over, still bounded. */
+const deferralRetryRefusals = new Map<string, number>();
+/** `<issue>:<deferral at>` the route said needs no review (merged, already passed): never asked again. */
+const settledDeferralRetries = new Set<string>();
 /** issueId -> pausedAt of the pause already logged, so a hold logs once, not every tick. */
 const loggedPausedSkip = new Map<string, string>();
 
 /** Test seam: clear the per-issue re-dispatch cooldown between test cases. */
 export function __resetStalledReviewCooldownForTests(): void {
   lastReviewRedispatchAt.clear();
+  deferralRetryRefusals.clear();
+  settledDeferralRetries.clear();
   loggedUnknownSynthesisLiveness.clear();
   synthesisRecoveryInFlight.clear();
   loggedPausedSkip.clear();
@@ -476,6 +492,38 @@ async function rerequestHaltedReview(issueId: string, now: number): Promise<stri
   return null;
 }
 
+/**
+ * PAN-5762: the review route refused deacon-lite's retry of a deferred
+ * verification. Without this the deferral stayed the journal's tail and was
+ * re-asked every hour as a no-op, never reaching the cap. A route that says
+ * no review is needed settles the deferral: it is not asked again. An
+ * unreachable dashboard is not a refusal. Any other refusal counts, and the
+ * `DEFERRAL_RETRY_REFUSAL_CAP`th escalates: the escalation entry becomes the
+ * tail, so retries stop, and deacon-lite tells the operator.
+ */
+function refusedDeferralRetry(
+  issueId: string,
+  workspacePath: string,
+  deferredAt: string,
+  refused: { reason: string; noReviewNeeded?: boolean; unreachable?: boolean },
+): string | null {
+  const key = `${issueId}:${deferredAt}`;
+  if (refused.noReviewNeeded) {
+    settledDeferralRetries.add(key);
+    return null;
+  }
+  if (refused.unreachable) return null;
+  const refusals = (deferralRetryRefusals.get(key) ?? 0) + 1;
+  deferralRetryRefusals.set(key, refusals);
+  if (refusals < DEFERRAL_RETRY_REFUSAL_CAP) return null;
+  const open = openVerificationDeferral(readPipelineJournal(workspacePath));
+  // The deferral was superseded while the route answered: nothing to escalate.
+  if (!open || open.deferral.at !== deferredAt || open.escalation) return null;
+  escalateVerificationDeferral(workspacePath, issueId, open, 'retry-refused', refused.reason);
+  deferralRetryRefusals.delete(key);
+  return `recoverStalledReviews: ${issueId}'s deferred-verification retry was refused ${refusals} times (${refused.reason}) — escalated to the operator`;
+}
+
 export async function recoverStalledReviews(now = Date.now()): Promise<string[]> {
   const actions: string[] = [];
   // An unreadable inventory is indeterminate: re-dispatch nobody rather than
@@ -513,6 +561,7 @@ export async function recoverStalledReviews(now = Date.now()): Promise<string[]>
     }
     const reason = stalledReviewReason(last.type, workspace.path);
     if (!reason) continue;
+    if (last.type === 'verification.deferred' && settledDeferralRetries.has(`${issueId}:${last.at}`)) continue;
     const at = Date.parse(last.at);
     if (Number.isNaN(at) || now - at < STALLED_REVIEW_MIN_AGE_MS) continue;
 
@@ -572,6 +621,10 @@ export async function recoverStalledReviews(now = Date.now()): Promise<string[]>
         if (!requested.requested) {
           if (requested.noReviewNeeded) console.log(`[deacon-lite] ${issueId}: stalled review not re-requested — ${requested.reason}`);
           else console.warn(`[deacon-lite] ${issueId}: could not re-request the stalled review — ${requested.reason}`);
+          if (last.type === 'verification.deferred') {
+            const action = refusedDeferralRetry(issueId, workspace.path, last.at, requested);
+            if (action) actions.push(action);
+          }
           continue;
         }
         via = 'request-review';
@@ -676,6 +729,8 @@ export async function runDeaconLite(): Promise<void> {
   logActions(await resumeCrashedWorkAgents());
   logActions(await reapClosedIssueAgents());
   logActions(await recoverStalledReviews());
+  // PAN-5762: after the retry pass, so a refusal escalated there is announced this tick.
+  logActions(await surfaceVerificationDeferrals());
   logActions(await recoverUndispatchedReviews());
   // PAN-4433: re-dispatch a reviewer that was dispatched but never produced output.
   logActions(await recoverSilentReviewers());
