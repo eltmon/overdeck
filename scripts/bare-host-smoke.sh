@@ -191,6 +191,18 @@ bare() {
     "$@"
 }
 
+# PAN-5763: a millisecond wall-clock stamp. macOS date has no %N, and a
+# second-granular stamp widened the macOS window to up to 32 s, so a 15 s
+# poller could land a third round in it. The smoke's own Node gives
+# milliseconds there. Called outside new_pids, so it adds no PID to a window.
+now_ms() {
+  if [ "$OS_NAME" = darwin ]; then
+    "$NODE_BIN" -e 'process.stdout.write(String(Date.now()))'
+  else
+    date +%s%3N
+  fi
+}
+
 # new_pids <secs>: processes created on this machine in a <secs> window.
 new_pids() {
   local a b
@@ -288,7 +300,7 @@ take_windows() {
       start_procs=$TREE_PROCS
       start_tasks=$TREE_TASKS
     fi
-    if [ "$OS_NAME" = darwin ]; then from="$(date +%s)000"; else from="$(date +%s%3N)"; fi
+    from="$(now_ms)"
     n=$(new_pids "$WINDOW_SECS")
     if [ "$n" -lt 0 ]; then
       if [ "$side" = idle ] && [ "$OS_NAME" = linux ]; then
@@ -296,10 +308,10 @@ take_windows() {
         start_procs=$TREE_PROCS
         start_tasks=$TREE_TASKS
       fi
-      if [ "$OS_NAME" = darwin ]; then from="$(date +%s)000"; else from="$(date +%s%3N)"; fi
+      from="$(now_ms)"
       n=$(new_pids "$WINDOW_SECS")
     fi
-    if [ "$OS_NAME" = darwin ]; then to="$(date +%s)999"; else to="$(date +%s%3N)"; fi
+    to="$(now_ms)"
     if [ "$side" = idle ] && [ "$OS_NAME" = linux ]; then
       tree_snapshot "$server"
       R_IDLE_TREE="${R_IDLE_TREE:+$R_IDLE_TREE }${start_procs}:${start_tasks}:${TREE_PROCS}:${TREE_TASKS}"

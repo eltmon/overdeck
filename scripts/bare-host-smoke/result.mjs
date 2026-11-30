@@ -25,20 +25,20 @@ import { fileURLToPath } from 'node:url';
 const minOf = (values) => (values.length === 0 ? null : Math.min(...values));
 
 /**
- * Count the traced child_process calls in `[from, to)` (or `[from, to]` when
- * `inclusiveTo`). A call is counted unless its only record is an "exit"
- * (already counted as a failed spawn). `pids` sums a weight of 2 per counted
- * call that went through a shell, 1 otherwise — a diagnostic upper bound on
- * how many PIDs that call could account for.
+ * Count the traced child_process calls in `[from, to)`. A call is counted
+ * unless its only record is an "exit" (already counted as a failed spawn).
+ * `pids` sums a weight of 2 per counted call that went through a shell, 1
+ * otherwise — a diagnostic upper bound on how many PIDs that call could
+ * account for.
  */
-export function summarizeSpawns(records, { from, to, pathEntries, inclusiveTo = false }) {
+export function summarizeSpawns(records, { from, to, pathEntries }) {
   const groups = new Map();
   let count = 0;
   let failed = 0;
   let spawnErrors = 0;
   let pids = 0;
   for (const rec of records) {
-    if (!(rec.t >= from && (inclusiveTo ? rec.t <= to : rec.t < to))) continue;
+    if (!(rec.t >= from && rec.t < to)) continue;
     const g = groups.get(rec.program) || { program: rec.program, count: 0, failed: 0, errors: [] };
     if (rec.event !== 'exit') {
       count += 1;
@@ -85,7 +85,7 @@ function mergeTop(tops) {
  * `baselineNew`/`idleNew` are the minima over their windows (so on macOS,
  * with one window per side, they equal today's single-window values).
  */
-export function decideIdle({ os, budget, booted, stayedUp, baselineWindows, idleWindows, records, pathEntries, injectedSpawnerMs }) {
+export function decideIdle({ os, budget, booted, stayedUp, baselineWindows, idleWindows, records, pathEntries, injectedSpawnerMs, windowSecs }) {
   const baselineNew = minOf(baselineWindows);
   const idleCounts = idleWindows.map((w) => w.new);
   const idleNew = minOf(idleCounts);
@@ -96,8 +96,12 @@ export function decideIdle({ os, budget, booted, stayedUp, baselineWindows, idle
   let spawns = null;
   let resolvedIdleWindows = idleWindows;
   if (idleWindows.length > 0) {
-    const perWindow = idleWindows.map((w) => summarizeSpawns(records, { from: w.from, to: w.to, pathEntries, inclusiveTo: os === 'darwin' }));
-    resolvedIdleWindows = idleWindows.map((w, i) => ({ ...w, spawns: { count: perWindow[i].count, pids: perWindow[i].pids } }));
+    // PAN-5763: macOS decides on the traced cost, so count it over exactly
+    // windowSecs. The measured `to` is stamped after new_pids returns and
+    // is always a little later, which would let a 15 s poller land a third round.
+    const tracedTo = (w) => (os === 'darwin' && Number.isFinite(windowSecs) ? Math.min(w.to, w.from + windowSecs * 1000) : w.to);
+    const perWindow = idleWindows.map((w) => summarizeSpawns(records, { from: w.from, to: tracedTo(w), pathEntries }));
+    resolvedIdleWindows = idleWindows.map((w, i) => ({ ...w, ...(os === 'darwin' ? { tracedTo: tracedTo(w) } : {}), spawns: { count: perWindow[i].count, pids: perWindow[i].pids } }));
     spawns = {
       count: perWindow.reduce((a, s) => a + s.count, 0),
       failed: perWindow.reduce((a, s) => a + s.failed, 0),
@@ -265,6 +269,7 @@ if (isMain) {
     records,
     pathEntries: Number(e.R_PATH_ENTRIES),
     injectedSpawnerMs: num(e.R_IDLE_SPAWNER_MS),
+    windowSecs,
   });
   idle.netPerSec = idle.net === null ? null : Math.round((idle.net / windowSecs) * 100) / 100;
   idle.windowsPerSide = Math.max(baselineWindows.length, idleWindows.length);
