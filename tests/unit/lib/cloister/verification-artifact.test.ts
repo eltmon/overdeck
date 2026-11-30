@@ -113,6 +113,18 @@ describe('verification artifact', () => {
     expect(read?.gates.map((g) => g.name)).toEqual(['typecheck']);
   });
 
+  it('records a deferred run as skipped, with its reason and no failed check or per-run file (PAN-5760)', () => {
+    writeVerificationArtifact(workspace, 'PAN-5', [
+      gate({ name: 'api-build', passed: false, infraUnavailable: true, error: 'container myn-api-1 is not running' }),
+    ], { skipReason: 'Verification deferred: container myn-api-1 is not running' });
+
+    const read = readVerificationArtifact(workspace);
+    expect(read).toMatchObject({ outcome: 'skipped', skipReason: 'Verification deferred: container myn-api-1 is not running' });
+    expect(read?.failedCheck).toBeUndefined();
+    expect(read?.gates[0]).toMatchObject({ name: 'api-build', passed: false, error: 'container myn-api-1 is not running' });
+    expect(existsSync(join(workspace, '.overdeck', 'verification'))).toBe(false);
+  });
+
   it('returns null for a missing or corrupt artifact', () => {
     expect(readVerificationArtifact(workspace)).toBeNull();
 

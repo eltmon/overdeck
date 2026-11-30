@@ -39,6 +39,7 @@ import { reconcileClosedIssueAgents } from './closed-issue-reaper.js';
 import { checkApiErrorAgents } from './deacon-api-recovery.js';
 import { appendPipelineEntry, lastPipelineEntry, lastPipelineStep, readPipelineJournal } from './pipeline-journal.js';
 import { isRepeatedPipelineFailure, REVIEW_PIPELINE_FAILURE_SOURCE } from './review-dispatch-failure.js';
+import { deferredVerificationRetryReason } from './deferred-verification.js';
 import { retryDeferredHandoffs } from './deferred-handoff.js';
 import { replayDeferredReviewVerdict } from './deferred-verdict-replay.js';
 import { recoverUndispatchedReviews } from './undispatched-review-recovery.js';
@@ -289,6 +290,11 @@ export const reapClosedIssueAgents = reconcileClosedIssueAgents;
 //     A `request-review` `verification.passed` tail — a dashboard restart
 //     killed the push-and-dispatch continuation, not an agent owing rework —
 //     is recovered by `recoverUndispatchedReviews` below (PAN-4221).
+//     A `verification.deferred` tail (a gate's container was down, PAN-5760)
+//     IS recovered here: nobody owes rework, so the review is re-requested
+//     through the route, at most `VERIFICATION_DEFERRAL_CAP` deferrals in a
+//     row at one head. A `merge-verify` deferral is not (the merge door
+//     reports it as a failed merge).
 // ============================================================================
 
 const STALLED_REVIEW_MIN_AGE_MS = 15 * 60_000;
@@ -310,10 +316,16 @@ export function __resetStalledReviewCooldownForTests(): void {
  * The LAST entry overall decides — never the last `review.` one. A
  * `verification.failed` written after `review.requested` means the work agent
  * owes rework, and re-dispatching there would re-run verification every hour
- * forever.
+ * forever. A `verification.deferred` one means the stack was down: that is
+ * retried, a bounded number of times (PAN-5760).
  */
 function stalledReviewReason(type: string, workspacePath: string): string | null {
   if (type === 'review.dispatch-failed') return failedDispatchRetryReason(workspacePath);
+  if (type === 'verification.deferred') {
+    const entries = readPipelineJournal(workspacePath);
+    const last = lastPipelineStep(entries);
+    return last ? deferredVerificationRetryReason(entries, last) : null;
+  }
   if (type === 'review.dispatched' || type === 'review.redispatched') {
     return 'reviewers were dispatched but none is live and no verdict was posted';
   }
@@ -542,8 +554,9 @@ export async function recoverStalledReviews(now = Date.now()): Promise<string[]>
     try {
       // PAN-5619: a failed review-request pipeline started no run, so any saved
       // parent state belongs to an earlier round. Relaunching its lanes would
-      // not review this head: re-request through the door instead.
-      const failedPipeline = last.type === 'review.dispatch-failed';
+      // not review this head: re-request through the door instead. A deferred
+      // verification (PAN-5760) started no run either.
+      const failedPipeline = last.type === 'review.dispatch-failed' || last.type === 'verification.deferred';
       const { recoverMissingConvoyReviewers } = await import('./review-convoy.js');
       const recovery = failedPipeline ? null : await recoverMissingConvoyReviewers(issueId, { source: 'deacon-lite' });
       outcome = recovery?.message ?? reason;
@@ -566,9 +579,11 @@ export async function recoverStalledReviews(now = Date.now()): Promise<string[]>
         if (!recovery) {
           // PAN-5619: journal nothing here. The door already wrote
           // `review.requested`, and a retry that fails again must leave its
-          // own `review.dispatch-failed` as the tail, in either order, so the
-          // repeat check sees it and stops. The cooldown above is in memory.
-          actions.push(`recoverStalledReviews: re-requested ${issueId} after a failed review pipeline — ${reason}`);
+          // own `review.dispatch-failed` (or `verification.deferred`) as the
+          // tail, in either order, so the repeat check sees it and stops. The
+          // cooldown above is in memory.
+          const after = last.type === 'verification.deferred' ? 'a deferred verification' : 'a failed review pipeline';
+          actions.push(`recoverStalledReviews: re-requested ${issueId} after ${after} — ${reason}`);
           continue;
         }
       } else if (!recovery.success) {

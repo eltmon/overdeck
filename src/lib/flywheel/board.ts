@@ -26,6 +26,7 @@ import type {
 
 import { isFlywheelStartedBy } from '../agents/provenance.js';
 import type { PipelineJournalEntry, PipelineJournalEntryType } from '../cloister/pipeline-journal.js';
+import { consecutiveVerificationDeferrals, MERGE_VERIFY_SOURCE, VERIFICATION_DEFERRAL_CAP } from '../cloister/deferred-verification.js';
 import type { QualityGateQueueEntry, QualityGateQueueSnapshot } from '../cloister/quality-gate-admission.js';
 
 // ─── journal labels ──────────────────────────────────────────────────────────
@@ -35,6 +36,7 @@ export const JOURNAL_ACTIVITY_LABELS: Record<PipelineJournalEntryType, string> =
   'verification.started': 'checks started',
   'verification.passed': 'checks passed',
   'verification.failed': 'checks failed',
+  'verification.deferred': 'checks could not run',
   'review.requested': 'review requested',
   'review.dispatched': 'review started',
   'review.redispatched': 'review restarted',
@@ -263,8 +265,13 @@ function newestIso(...values: readonly (string | null | undefined)[]): string | 
   return best?.iso ?? null;
 }
 
+/** PAN-5760: a deferral ends a run as surely as a verdict does. */
+const VERIFICATION_ENTRIES: readonly PipelineJournalEntryType[] = [
+  'verification.started', 'verification.passed', 'verification.failed', 'verification.deferred',
+];
+
 function verificationInFlight(journal: readonly PipelineJournalEntry[]): PipelineJournalEntry | null {
-  const latest = newest(journal, ['verification.started', 'verification.passed', 'verification.failed']);
+  const latest = newest(journal, VERIFICATION_ENTRIES);
   return latest?.type === 'verification.started' ? latest : null;
 }
 
@@ -379,8 +386,13 @@ function dataString(entry: PipelineJournalEntry, key: string): string | null {
 }
 
 function failedVerification(journal: readonly PipelineJournalEntry[]): PipelineJournalEntry | null {
-  const latest = newest(journal, ['verification.started', 'verification.passed', 'verification.failed']);
+  const latest = newest(journal, VERIFICATION_ENTRIES);
   return latest?.type === 'verification.failed' ? latest : null;
+}
+
+function deferredVerification(journal: readonly PipelineJournalEntry[]): PipelineJournalEntry | null {
+  const latest = newest(journal, VERIFICATION_ENTRIES);
+  return latest?.type === 'verification.deferred' ? latest : null;
 }
 
 /** The one sentence on why the card is not moving (D11), first match wins; null when nothing holds it. */
@@ -441,6 +453,19 @@ export function deriveBlocker(facts: BoardFacts): FlywheelBlocker | null {
       severity: 'stuck',
       text: `${failedCheck ?? 'a'} check failed${round ? ` (round ${round})` : ''}${suffix}`,
     };
+  }
+  // 7b. PAN-5760: verification could not run because the stack was down.
+  // deacon-lite retries it; past the cap the stack needs the operator.
+  const deferred = deferredVerification(facts.journal);
+  if (deferred) {
+    const check = dataString(deferred, 'failedCheck') ?? 'a check';
+    if (deferred.source === MERGE_VERIFY_SOURCE) {
+      return { kind: 'verification-deferred', severity: 'stuck', text: `${check} could not run (stack down), merge stopped` };
+    }
+    if (consecutiveVerificationDeferrals(facts.journal) >= VERIFICATION_DEFERRAL_CAP) {
+      return { kind: 'verification-deferred', severity: 'needs-you', text: `the stack will not start: ${check} could not run ${VERIFICATION_DEFERRAL_CAP} times` };
+    }
+    return { kind: 'verification-deferred', severity: 'waiting', text: `${check} could not run (stack down), retrying` };
   }
   // 8–9. The newest journal entry says delivery or merge failed.
   if (latest?.type === 'feedback.undelivered') {
