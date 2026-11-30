@@ -1126,7 +1126,10 @@ carries `pendingPermission` (and skips the PAN-3113 pane-choice check while one 
 
 **Pane choice menus (PAN-3113, PAN-5681).** Both reads pass the permission read's screen
 (`ConversationPermissionRead.paneText`, Herdr or tmux) to `claudeConversationPaneChoice`, which
-parses it and reads nothing itself. A menu whose headline says "hit your … limit" carries
+parses it and reads nothing itself. A `▔` rule bounds a dialog's context, like a `─` rule.
+Claude Code's usage-limit menu is recognized by its options ("…limit to reset", "…usage
+credits"); `usageLimitOfMenu` takes the "⎿  You've hit your … limit · resets …" line from the
+rows just above the dialog, else the time in "continue automatically at …". It carries
 `pendingPaneChoice.usageLimit` (`headline`, `resetsAt` as shown) and reports the `usageLimit`
 kind instead of `paneChoice`. The conversation list read does no pane read, so the frontend
 folds the feed's pane choices into the rows (`withPendingPaneChoices`); the row then shows the

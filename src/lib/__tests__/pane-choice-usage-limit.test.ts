@@ -1,8 +1,11 @@
 /**
  * PAN-5681: Claude Code's usage-limit menu, read from a captured pane.
  *
- * The fixture is the menu from the issue on a Claude Code screen: scrollback,
- * the dialog's top rule, the menu, then blank padding to the pane height.
+ * The fixture is a real capture of a work agent's pane (2026-11-03), padded
+ * with blank rows as a pane read returns it. Claude Code prints the limit as a
+ * transcript line ("⎿  You've hit your weekly limit · resets …"), then opens
+ * the dialog under a ▔ rule with only "What do you want to do?" and the
+ * options. The transcript copy cut the rule's last ▔ in half; it is restored.
  */
 import { readFileSync } from 'node:fs'
 
@@ -58,16 +61,29 @@ describe('usage-limit menu detection', () => {
     expect(choice).toMatchObject({
       confidence: 'high',
       selectedIndex: 0,
+      // The ▔ rule bounds the dialog, so scrollback is not its title.
+      title: 'What do you want to do?',
+      contextLines: ['What do you want to do?'],
       footerHint: 'Enter to confirm · Esc to cancel',
       options: [
         { number: 1, label: 'Stop and wait for limit to reset', recommended: false },
-        { number: 2, label: 'Wait here, then continue automatically at Dec 3, 2pm', recommended: false },
+        { number: 2, label: 'Wait here, then continue automatically at Nov 8, 8pm', recommended: false },
         { number: 3, label: 'Switch to usage credits', recommended: false },
       ],
       usageLimit: {
-        headline: "You've hit your weekly limit · resets Dec 3, 2pm (America/New_York)",
-        resetsAt: 'Dec 3, 2pm (America/New_York)',
+        headline: "You've hit your weekly limit · resets Nov 8, 8pm (America/New_York)",
+        resetsAt: 'Nov 8, 8pm (America/New_York)',
       },
+    })
+  })
+
+  it('still names the menu when the limit line has scrolled out of view', () => {
+    const lines = FIXTURE.split('\n')
+    const rule = lines.findIndex((line) => line.includes('▔▔▔'))
+    const visibleOnly = lines.slice(rule).join('\n')
+    expect(paneChoiceFromText(visibleOnly)?.usageLimit).toEqual({
+      headline: "You've hit your usage limit",
+      resetsAt: 'Nov 8, 8pm',
     })
   })
 
@@ -79,7 +95,8 @@ describe('usage-limit menu detection', () => {
     const fiveHour = ISSUE_TEXT.replace('weekly limit', '5-hour limit')
     expect(paneChoiceFromText(fiveHour)?.usageLimit?.headline).toMatch(/5-hour limit/)
     const noReset = ISSUE_TEXT.replace(' · resets Dec 3, 2pm (America/New_York)', '')
-    expect(paneChoiceFromText(noReset)?.usageLimit).toEqual({ headline: "You've hit your weekly limit", resetsAt: null })
+    // No reset in the headline: the time comes from "continue automatically at …".
+    expect(paneChoiceFromText(noReset)?.usageLimit).toEqual({ headline: "You've hit your weekly limit", resetsAt: 'Dec 3, 2pm' })
   })
 
   it('leaves every other menu unclassified', () => {
@@ -87,6 +104,11 @@ describe('usage-limit menu detection', () => {
     expect(choice).not.toBeNull()
     expect(choice?.usageLimit).toBeUndefined()
     expect(usageLimitOfMenu(parsePaneChoiceMenu(RESUME_GATE)!)).toBeNull()
+  })
+
+  it('does not name another menu that sits below an old limit line', () => {
+    const below = `  ⎿  You've hit your weekly limit · resets Nov 8, 8pm (America/New_York)\n\n${RESUME_GATE}`
+    expect(paneChoiceFromText(below)?.usageLimit).toBeUndefined()
   })
 
   it('does not report a menu that output has scrolled past', () => {
@@ -126,7 +148,7 @@ describe('pane-choice through the host terminal backend', () => {
     const result = await answerSessionPaneChoice('conv-flywheel', { selectedIndex: 1, signature }, {
       sleep: async () => undefined,
     })
-    expect(result).toEqual({ body: { ok: true, answeredLabel: 'Wait here, then continue automatically at Dec 3, 2pm' } })
+    expect(result).toEqual({ body: { ok: true, answeredLabel: 'Wait here, then continue automatically at Nov 8, 8pm' } })
     expect(tmuxSessionExists).not.toHaveBeenCalled()
     expect(io.sendKey.mock.calls.map((call) => call[0])).toEqual(['Down', 'Enter'])
   })

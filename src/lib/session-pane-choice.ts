@@ -83,7 +83,7 @@ export async function captureSessionPaneChoice(
 export function paneChoiceFromText(pane: string): PendingPaneChoice | null {
   const menu = parsePaneChoiceMenu(pane)
   if (!menu) return null
-  const usageLimit = usageLimitOfMenu(menu)
+  const usageLimit = usageLimitOfMenu(menu, pane)
   return {
     signature: paneChoiceMenuSignature(menu),
     title: menu.title,

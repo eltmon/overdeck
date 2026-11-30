@@ -55,7 +55,7 @@ afterAll(() => {
 describe('claudeConversationPaneChoice', () => {
   it('parses the supplied screen without reading the pane', () => {
     const choice = claudeConversationPaneChoice(conv(), FIXTURE);
-    expect(choice?.usageLimit?.resetsAt).toBe('Dec 3, 2pm (America/New_York)');
+    expect(choice?.usageLimit?.resetsAt).toBe('Nov 8, 8pm (America/New_York)');
     expect(resolveAgentPaneIo).not.toHaveBeenCalled();
   });
 
@@ -84,7 +84,7 @@ describe('handleConversationPaneChoiceAnswer on a Herdr pane', () => {
   });
 
   it('refuses without keys when the menu on screen changed', async () => {
-    io.read.mockResolvedValue(FIXTURE.replace('weekly', '5-hour'));
+    io.read.mockResolvedValue(FIXTURE.replace('Nov 8, 8pm\n', 'Nov 9, 8pm\n'));
     const result = await handleConversationPaneChoiceAnswer('conv-limit', {
       selectedIndex: 0,
       signature: paneChoiceFromText(FIXTURE)!.signature,

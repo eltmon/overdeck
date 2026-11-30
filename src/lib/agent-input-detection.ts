@@ -243,10 +243,11 @@ export function detectAwaitingInputFromPane(
   // PAN-5681 — Claude Code's usage-limit menu. The pane-choice parser decides
   // the menu is still the current surface; the headline says it is the limit.
   const usageLimitMenu = parsePaneChoiceMenu(pane)
-  if (usageLimitMenu && usageLimitOfMenu(usageLimitMenu)) {
+  const usageLimit = usageLimitMenu ? usageLimitOfMenu(usageLimitMenu, pane) : null
+  if (usageLimitMenu && usageLimit) {
     return {
       reason: 'usage_limit',
-      prompt: [...usageLimitMenu.contextLines, ...usageLimitMenu.options.map((o) => `${o.number}. ${o.label}`)].join('\n'),
+      prompt: [usageLimit.headline, ...usageLimitMenu.options.map((o) => `${o.number}. ${o.label}`)].join('\n'),
     }
   }
 
