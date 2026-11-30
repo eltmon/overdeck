@@ -348,8 +348,8 @@ export interface PaneChoiceUsageLimit {
 /** "You've hit your weekly limit", "You've hit your 5-hour limit", "You have hit your usage limit". */
 const USAGE_LIMIT_HEADLINE = /\bhit your\b.{0,40}\blimit\b/i
 const USAGE_LIMIT_RESETS = /\bresets\s+(?:at\s+)?(.+?)\s*$/i
-/** "Stop and wait for limit to reset", "Switch to usage credits". */
-const USAGE_LIMIT_OPTION = /\blimit to reset\b|\busage credits\b/i
+/** "Stop and wait for limit to reset", "Switch to usage credits", "…continue automatically…" (also `/rate-limit-options`). */
+const USAGE_LIMIT_OPTION = /\blimit to reset\b|\busage credits\b|\bcontinue automatically\b/i
 /** "Wait here, then continue automatically at Dec 3, 2pm". */
 const CONTINUE_AT_OPTION = /\bcontinue automatically at\s+(.+?)\s*$/i
 /** The transcript's "⎿  You've hit…" line sits a few rows above the dialog's ▔ rule. */
