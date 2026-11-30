@@ -1,6 +1,6 @@
 # Backlog Sequence
 
-_Last sequenced: 2026-11-30T04:03:32Z · model: claude-opus-5-5 · open: 969_
+_Last sequenced: 2026-11-30T04:51:20Z · model: claude-opus-5-5 · open: 970_
 
 
 | rank | issue | size | importance | condition | epic | depends-on | why |
@@ -55,6 +55,7 @@ _Last sequenced: 2026-11-30T04:03:32Z · model: claude-opus-5-5 · open: 969_
 | 34 | PAN-5704 | S | high | ok |  |  | AI status review logs providerEnvStr, writing ANTHROPIC_AUTH_TOKEN/KIMI_API_KEY values to dashboard.log in plain text; redact them. |
 | 34 | PAN-5710 | S | high | ok |  |  | PAN-5680 CodeRabbit follow-up: a failed GitLab member listing reads as empty, and two promote deadlines miss their body/ready-set reads. |
 | 34 | PAN-5714 | M | high | ok |  |  | Supervisor :3012 takes cross-site POST /restart-dashboard and rebinding reads; add Origin/Host gate plus internal-token check. |
+| 34 | PAN-5717 | S | high | ok |  |  | Deep-wipe handler has no check of its own; call rejectUnsafeDashboardMutationRequest and send CSRF headers from callers. |
 | 35 | PAN-3285 | M | critical | ok |  |  | A supervisor pinned to a reload generation SIGTERMs every healthy dashboard and cannot start one: 3.5h outage, 1107 silent failures. |
 | 36 | PAN-3524 | M | critical | needs-refinement |  |  | A server-owned --changed verification loop relaunches through deacon freeze, review abort, pause and operator stop; peaked at 78 workers. |
 | 37 | PAN-4166 | S | critical | ok |  |  | write-sequence replays every superseded sequence commit and dies on an old one, so the ranked order never reaches origin/main |
@@ -1177,6 +1178,10 @@ New follow-up from the PAN-5680 merge: the Major finding that a failed member li
 
 New from the PAN-5687 audit review of PR #5707: any web page can restart the dashboard and drop every live session, so it ranks with the sibling audit fixes PAN-5695 and PAN-5704; touches the restart path, so size M with careful review.
 
+### PAN-5717 (rank 34)
+
+New from the PAN-5687 audit review of PR #5707. The remote request gate already blocks cross-site wipes, so this is defense in depth on the most destructive route; it ranks with sibling audit fixes PAN-5704 and PAN-5714, scored slightly below them.
+
 ### PAN-3285 (rank 35)
 
 New this pass, labelled critical. A supervisor unit pinned to a pan reload generation SIGTERMs every correctly-running dashboard and is structurally incapable of starting a replacement; the observed outcome was a 3.5-hour total outage with 1,107 consecutive failed recovery attempts and no operator escalation. Manual recovery also fails, because the supervisor kills the operator's dashboard within 30 seconds. Nothing else in the backlog can take the whole product down for hours with the recovery path itself broken.
@@ -1293,10 +1298,6 @@ New this pass. A review sub-role that had already written its report was resumed
 
 New this pass. A transient upstream stream error benches CLIProxy's only auth entry, so every GPT-routed request returns 503 auth_unavailable until an internal cooldown lapses — 35 failures against 14 successes in one hour, with valid credentials throughout. The message reads as 'your credentials are gone' and sends the operator to re-authenticate, which fixes nothing. Every GPT-routed agent on the machine is affected at once.
 
-### PAN-3282 (rank 62)
-
-New this pass. Review agents terminate before writing their report across five issues and two projects, twice recurring after a successful recovery, leaving a verdict-shaped status with no artifact behind it and a stuck flag that blocks progress until someone restarts the reviewer by hand. This is the upstream condition PAN-3283 then converts into a false passed verdict.
-
 
 <!-- machine-readable; do not hand-edit below this line -->
 
@@ -1304,10 +1305,10 @@ New this pass. Review agents terminate before writing their report across five i
 {
   "version": 1,
   "project": "overdeck",
-  "generatedAt": "2026-11-30T04:03:32Z",
+  "generatedAt": "2026-11-30T04:51:20Z",
   "model": "claude-opus-5-5",
   "pass": "incremental",
-  "openCount": 969,
+  "openCount": 970,
   "nodes": [
     {
       "issue": "PAN-5679",
@@ -1960,6 +1961,19 @@ New this pass. Review agents terminate before writing their report across five i
       "dependsOn": [],
       "why": "Supervisor :3012 takes cross-site POST /restart-dashboard and rebinding reads; add Origin/Host gate plus internal-token check.",
       "rationale": "New from the PAN-5687 audit review of PR #5707: any web page can restart the dashboard and drop every live session, so it ranks with the sibling audit fixes PAN-5695 and PAN-5704; touches the restart path, so size M with careful review.",
+      "gate": "auto",
+      "planning": "auto"
+    },
+    {
+      "issue": "PAN-5717",
+      "rank": 34,
+      "size": "S",
+      "importance": "high",
+      "score": 75,
+      "condition": "ok",
+      "dependsOn": [],
+      "why": "Deep-wipe handler has no check of its own; call rejectUnsafeDashboardMutationRequest and send CSRF headers from callers.",
+      "rationale": "New from the PAN-5687 audit review of PR #5707. The remote request gate already blocks cross-site wipes, so this is defense in depth on the most destructive route; it ranks with sibling audit fixes PAN-5704 and PAN-5714, scored slightly below them.",
       "gate": "auto",
       "planning": "auto"
     },
@@ -14795,6 +14809,13 @@ New this pass. Review agents terminate before writing their report across five i
     {
       "from": "PAN-5687",
       "to": "PAN-5714",
+      "type": "informs",
+      "source": "github-ref",
+      "confidence": 1
+    },
+    {
+      "from": "PAN-5687",
+      "to": "PAN-5717",
       "type": "informs",
       "source": "github-ref",
       "confidence": 1
