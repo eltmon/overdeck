@@ -204,7 +204,7 @@ async function runAfterSecret(
     throw error;
   }
   // A failed write keeps the key in memory for this process; the delivery already happened.
-  if (result.status >= 200 && result.status < 300) await deps.replayGuard.confirm(replayKey, deps.now()).catch(() => undefined);
+  if (result.status >= 200 && result.status < 300) await deps.replayGuard.confirm(replayKey, deps.now(), record.id).catch(() => undefined);
   else deps.replayGuard.release(replayKey);
   return result;
 }

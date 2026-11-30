@@ -60,6 +60,27 @@ describe('SignedReplayGuard (PAN-5701)', () => {
     expect(await capped.claim('d', NOW)).toBe('duplicate');
   });
 
+  it('caps keys per group, so one busy trigger cannot push out the others (PAN-5701)', async () => {
+    const grouped: ReplayScopeConfig = { filename: 'g.jsonl', windowMs: 3_600_000, maxKeys: 100, maxKeysPerGroup: 2 };
+    const guard = new SignedReplayGuard(grouped, file);
+    await guard.confirm('quiet', NOW, 'trg_quiet');
+    for (const key of ['b1', 'b2', 'b3', 'b4']) await guard.confirm(key, NOW + 1, 'trg_busy');
+    expect(await guard.claim('quiet', NOW + 2)).toBe('duplicate');
+    expect(await guard.claim('b1', NOW + 2)).toBe('claimed');
+    expect(await guard.claim('b2', NOW + 2)).toBe('claimed');
+    expect(await guard.claim('b4', NOW + 2)).toBe('duplicate');
+    // The groups survive a restart, so the cap keeps applying to the busy trigger only.
+    const restarted = new SignedReplayGuard(grouped, file);
+    await restarted.confirm('b5', NOW + 3, 'trg_busy');
+    expect(await restarted.claim('quiet', NOW + 4)).toBe('duplicate');
+    expect(await restarted.claim('b3', NOW + 4)).toBe('claimed');
+    expect(await restarted.claim('b5', NOW + 4)).toBe('duplicate');
+  });
+
+  it('gives triggers a per-trigger cap', () => {
+    expect(REPLAY_SCOPES.triggers.maxKeysPerGroup).toBeLessThan(REPLAY_SCOPES.triggers.maxKeys);
+  });
+
   it('appends one line per accepted delivery and compacts the file once it doubles', async () => {
     const guard = new SignedReplayGuard({ ...SMALL, maxKeys: 10_000, windowMs: 3_600_000 }, file);
     await guard.confirm('a', NOW);
