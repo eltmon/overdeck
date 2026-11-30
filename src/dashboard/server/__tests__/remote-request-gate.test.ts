@@ -173,6 +173,10 @@ describe('remote request gate (PAN-3762)', () => {
       const state = (await createAccessToken({ name: 'state', scopes: ['read:state'], kind: 'device' })).token;
       expect(await sendIssues('/api/issues/resource-allocated;/costs', { authorization: `Bearer ${costs}` })).toBe(403);
       expect(await sendIssues('/api/issues/resource-allocated;x', { authorization: `Bearer ${state}` })).toBe(403);
+      // The router matches case-insensitively: the gate must judge the route it runs.
+      expect(await sendIssues('/api/issues/RESOURCE-ALLOCATED', { authorization: `Bearer ${state}` })).toBe(403);
+      // Repeated slashes collapse in both, so a caller whose dashboard URL ends in '/' still works.
+      expect(await sendIssues('//api/issues//PAN-1', { authorization: `Bearer ${state}` })).toBe(200);
       expect(await sendIssues('/api/issues/PAN-1', { authorization: `Bearer ${state}` })).toBe(200);
     });
 

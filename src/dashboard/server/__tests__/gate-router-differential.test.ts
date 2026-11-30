@@ -1,7 +1,7 @@
 /**
  * PAN-5687: the request gate and the router must agree on which route a target reaches. A
  * corpus of hostile targets runs through gatePathname + requiredScopeFor and through find-my-way
- * (the router's own matcher, built from the scope table): for every target the gate does not
+ * (the router's own matcher with the router's default config, built from the scope table): for every target the gate does not
  * refuse, the gate never judges it by a weaker scope than the row the router would run.
  */
 import { make as makeFindMyWay } from 'effect/unstable/http/FindMyWay';
@@ -34,6 +34,8 @@ function variants(path: string): string[] {
   ];
   for (let i = 1; i <= last; i++) {
     out.push(withSegment(i, `${parts[i]};x`), withSegment(i, '%2e'), withSegment(i, '%2E%2E'), withSegment(i, `${parts[i]}%2F..`));
+    // The router matches case-insensitively and collapses repeated slashes.
+    out.push(withSegment(i, parts[i]!.toUpperCase()), withSegment(i, `${parts[i]}/`), withSegment(i, `/${parts[i]}`));
   }
   return out;
 }
@@ -57,9 +59,12 @@ describe('gate and router agree on the route (PAN-5687)', () => {
   });
 
   it('refuses absolute-form targets, empty segments and dot segments', () => {
-    for (const target of ['http://h/api/x', 'https://h/api/x', '//api/x', '/api//x', '/api/x/%2e', '/api/x/..', '/api/%2e%2e/x']) {
+    for (const target of ['http://h/api/x', 'https://h/api/x', '/api/x/%2e', '/api/x/..', '/api/%2e%2e/x']) {
       expect(gatePathname(target), target).toBeNull();
     }
+    // Repeated slashes collapse and case folds, as the router does.
+    expect(gatePathname('//api//issues///PAN-1')).toBe('/api/issues/pan-1');
+    expect(gatePathname('/api/issues/RESOURCE-ALLOCATED')).toBe('/api/issues/resource-allocated');
     expect(gatePathname('/api/issues/resource-allocated;/costs')).toBe('/api/issues/resource-allocated');
     expect(gatePathname('/conv/%40env%2Fname')).toBe('/conv/@env/name');
   });
