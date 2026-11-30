@@ -37,7 +37,7 @@ import { CROSS_SITE_ALLOWLIST, REMOTE_GATE_ALLOWLIST, isGatedPath, remoteGateRej
 import { RAW_NODE_HANDLERS, UNGATED_ROUTE_POLICIES } from '../route-auth-policy.js';
 import { make as makeFindMyWay } from 'effect/unstable/http/FindMyWay';
 import { scopeSatisfies } from '../../../lib/access-tokens.js';
-import { gatePathname, requiredScopeFor } from '../route-scopes.js';
+import { gatePathname, requiredScopeFor, ROUTE_SCOPES } from '../route-scopes.js';
 import { concrete, variants } from './gate-target-variants.js';
 
 const ENV_KEYS = ['OVERDECK_HOME', 'OVERDECK_INTERNAL_TOKEN', 'API_PORT', 'PORT', 'DASHBOARD_URL', 'OVERDECK_TRUSTED_ORIGINS', 'OVERDECK_ALLOWED_HOSTS', 'OVERDECK_EVENTS_TOKEN', 'OVERDECK_PUBLIC_LINK_ONLY', 'OVERDECK_DISABLE_DEACON', 'OVERDECK_ANYWHERE_SUPERVISOR'] as const;
@@ -200,6 +200,17 @@ describe('route auth policy (PAN-5687)', () => {
     /** The scope the gate demands for `METHOD path`; null when it lets the request through uncredentialed. */
     const gateScope = (method: string, path: string) =>
       !isGatedPath(path) || REMOTE_GATE_ALLOWLIST.has(`${method} ${path}`) ? null : requiredScopeFor(method, path);
+    /** `/api/x/:issueId/y` and `/api/x/:id/y` name the same route. */
+    const shape = (path: string) => path.toLowerCase().replace(/:[a-z0-9_]+/g, ':');
+    /**
+     * The scope a route itself was given: its own ROUTE_SCOPES row, else admin; null when the
+     * policy declares it open. Never another row's pattern, so an unlisted route that a weaker
+     * `:param` row happens to match is still expected at admin.
+     */
+    const routeScope = (method: string, path: string) => {
+      if (REMOTE_GATE_ALLOWLIST.has(`${method} ${path.toLowerCase()}`)) return null;
+      return ROUTE_SCOPES.find((row) => row.method === method && shape(row.path) === shape(path))?.scope ?? 'admin';
+    };
 
     let checked = 0;
     const disagreements: string[] = [];
@@ -213,7 +224,7 @@ describe('route auth policy (PAN-5687)', () => {
         if (match === undefined) continue; // the router answers 404
         const ran = routes[match.handler]!;
         if (!isGatedPath(ran.path)) continue; // an ungated route's own guard is declared in UNGATED_ROUTE_POLICIES
-        const needed = gateScope(method, concrete(ran.path).toLowerCase());
+        const needed = routeScope(method, ran.path);
         if (needed === null) continue; // the route is open by declaration
         checked++;
         const judgedScope = gateScope(method, judged);
