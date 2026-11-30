@@ -95,8 +95,8 @@ export async function handle(req: Request, env: Env, deps: Deps): Promise<Respon
   try {
     return withSecurityHeaders(await matched.route.handler(req, rc));
   } catch (error) {
-    // PAN-5701: the route pattern, never the path: an inbox path carries its secret.
-    console.error('connect-service: unhandled error', matched.route.pattern, error instanceof Error ? error.message : error);
+    // PAN-5701: the route pattern and the error type only: an inbox path carries its secret, and a message can too.
+    console.error('connect-service: unhandled error', matched.route.pattern, error instanceof Error ? error.name : typeof error);
     return json({ error: 'internal_error' }, 500);
   }
 }

@@ -141,7 +141,7 @@ export class InboxStore {
     this.sql.exec('DELETE FROM inboxes WHERE environment_id = ?', environmentId);
   }
 
-  /** Finds the inbox by comparing the presented secret's hash with every stored hash in constant time. */
+  /** Finds the inbox whose stored secret hash equals the presented one (an index lookup, then a constant-time check). */
   private inboxFor(secretHash: string): { inboxId: string; environmentId: string } | null {
     // PAN-5701: an indexed lookup on the UNIQUE secret_hash, so a request with a
     // wrong secret costs one index probe instead of a scan of every inbox. The

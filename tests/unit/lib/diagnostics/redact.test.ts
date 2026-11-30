@@ -81,5 +81,6 @@ describe('smee channel URLs (PAN-5701)', () => {
     expect(out).toContain('https://smee.io/[REDACTED]');
     expect(out).not.toContain('AbCdEf123_xyz-9');
     expect(out).toContain('http://localhost:3011/api/webhooks/github');
+    expect(redactBundleText('see HTTPS://www.SMEE.io/Chan_1', { kind: 'text' })).toBe('see https://smee.io/[REDACTED]');
   });
 });

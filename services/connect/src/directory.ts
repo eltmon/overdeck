@@ -30,7 +30,6 @@ import {
   writeActivityEffect,
 } from './directory-store.ts';
 import type { ConnectIdentity, Deps, Env } from './env.ts';
-import { TurnMintLimiter } from './turn-mint-limit.ts';
 import { HDR_IDENTITY, HDR_INBOX_HEADERS, HDR_INBOX_SECRET_HASH, INTERNAL, parseConfig, parseTurnConfig } from './env.ts';
 import { keyFingerprint } from './fingerprint.ts';
 import { isWebSocketUpgrade, json } from './http.ts';
@@ -138,8 +137,6 @@ async function parseEnvironmentId(req: Request): Promise<string | null> {
 }
 
 export class DirectoryHost {
-  /** PAN-5701: TURN credential mints per socket. */
-  private readonly turnMints = new TurnMintLimiter<WebSocket>();
   private state: DirectoryState = EMPTY_DIRECTORY;
   private inbox!: InboxStore;
 
@@ -207,7 +204,6 @@ export class DirectoryHost {
   }
 
   async webSocketClose(ws: WebSocket): Promise<void> {
-    this.turnMints.forget(ws);
     // Answer the client's close frame so its close completes now, not at the runtime's timeout.
     safeClose(ws, 1000, 'closed');
     await this.onSocketGone(ws);
@@ -507,11 +503,6 @@ export class DirectoryHost {
         }
         case 'fetch-turn': {
           if (!self) break;
-          // PAN-5701: a socket gets at most TURN_MINTS_PER_WINDOW credentials per window.
-          if (!this.turnMints.allow(self, this.deps.now())) {
-            safeSend(self, { type: 'error', code: 'turn_unavailable', message: 'too many relay credential requests; try again later', requestId: e.requestId });
-            break;
-          }
           const result = await fetchIceServers(parseTurnConfig(this.env), this.deps);
           safeSend(
             self,
