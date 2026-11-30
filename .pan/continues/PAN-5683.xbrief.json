@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-5683",
   "created": "2026-11-30T00:47:10.163Z",
-  "updated": "2026-11-30T01:29:30.856Z",
+  "updated": "2026-11-30T01:29:46.370Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -34,6 +34,11 @@
     "pack-group-put.ac5": {
       "status": "completed",
       "doneAt": "2026-11-30T01:29:30.856Z"
+    },
+    "route-scope-rows": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-5683",
+      "claimedAt": "2026-11-30T01:29:46.370Z"
     }
   }
 }
