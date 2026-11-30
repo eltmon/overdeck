@@ -116,6 +116,46 @@ describe('remote request gate (PAN-3762)', () => {
     }
   });
 
+  describe('encoded separators and dot segments in a path parameter (PAN-5687)', () => {
+    // A route with a parameter; the router matches the raw path and hands the handler the decoded id.
+    const paramApp = Layer.mergeAll(
+      remoteRequestGateLayer,
+      HttpRouter.add('*', '/api/probe/:id', Effect.succeed(HttpServerResponse.text('reached'))),
+    );
+    async function sendRaw(method: string, url: string, opts: { peer?: string; headers?: Record<string, string> } = {}): Promise<number> {
+      const request = makeRequest(method, '/', opts).modify({ url });
+      const response = await Effect.runPromise(Effect.scoped(Effect.flatMap(
+        HttpRouter.toHttpEffect(paramApp),
+        (handler) => Effect.provideService(handler, HttpServerRequest.HttpServerRequest, request),
+      )));
+      return (response as { status: number }).status;
+    }
+
+    it('still gates the plain route', async () => {
+      expect(await sendRaw('GET', '/api/probe/x', { peer: LAN_PEER })).toBe(401);
+    });
+
+    it('refuses an encoded traversal that would leave /api', async () => {
+      expect(await sendRaw('GET', '/api/probe/..%2F..%2F..%2Fassets', { peer: LAN_PEER })).toBe(400);
+      expect(await sendRaw('GET', '/api/probe/..%2f..%2f..%2fassets', { peer: LAN_PEER })).toBe(400);
+      expect(await sendRaw('GET', '/api/probe/..%5C..%5C..%5Cassets', { peer: LAN_PEER })).toBe(400);
+      expect(await sendRaw('GET', '/api/probe/%2E%2E%252F%2E%2E%252Fassets', { peer: LAN_PEER })).toBe(400);
+      expect(await sendRaw('GET', '/api/probe/%252e%252e', { peer: LAN_PEER })).toBe(400);
+    });
+
+    it('refuses an encoded traversal that would land under /hooks/ through Funnel', async () => {
+      const funnel = { 'tailscale-funnel-request': '?1' };
+      expect(await sendRaw('POST', '/api/probe/..%2F..%2F..%2Fhooks%2Fx', { peer: '127.0.0.1', headers: funnel })).toBe(400);
+    });
+
+    it('refuses an encoded traversal that would be judged by a lower-scope row', async () => {
+      const { token } = await createAccessToken({ name: 'phone', scopes: ['read:state'], kind: 'device' });
+      const auth = { authorization: `Bearer ${token}` };
+      expect(await sendRaw('GET', '/api/probe/x', { peer: LAN_PEER, headers: auth })).toBe(403);
+      expect(await sendRaw('GET', '/api/probe/..%2F..%2Fissues', { peer: LAN_PEER, headers: auth })).toBe(400);
+    });
+  });
+
   it('passes static SPA paths without a credential', async () => {
     expect(await send('GET', '/', { peer: LAN_PEER })).toBe(200);
     expect(await send('GET', '/assets/index.js', { peer: LAN_PEER })).toBe(200);

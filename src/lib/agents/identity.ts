@@ -50,6 +50,8 @@ const AGENT_PREFIXES = ['agent-', 'planning-', 'conv-', 'strike-', 'inspect-'];
 
 /** Normalize agent ID: preserve known prefixes, add 'agent-' for bare issue IDs */
 export function normalizeAgentId(agentId: string): string {
+  // PAN-5687: an agent id is one directory name under agents/; refuse separators, NUL, '.' and '..'.
+  if (!agentId || agentId === '.' || agentId === '..' || /[/\\\0]/.test(agentId)) throw new Error(`Invalid agent id: ${JSON.stringify(agentId)}`);
   if (SINGLETON_AGENT_IDS.has(agentId)) return agentId;
   if (AGENT_PREFIXES.some(p => agentId.startsWith(p))) {
     return agentId;

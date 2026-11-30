@@ -8,6 +8,7 @@
  * rejects an id `parseIssueId` does not accept, and git runs with argv only.
  */
 import { execFile } from 'node:child_process';
+import { join, resolve, sep } from 'node:path';
 import { promisify } from 'node:util';
 
 import { parseIssueId } from '../../../lib/issue-id.js';
@@ -66,4 +67,18 @@ export function statusReviewLogLine(
   const names = Object.keys(providerEnv);
   const env = names.length > 0 ? ` env=[${names.join(', ')}] (values redacted)` : '';
   return `[status-review] ${issueId}: generating with provider=${providerName}${env}: ${cliCmd}${modelFlag}`;
+}
+
+/**
+ * PAN-5687: `parent/name` when it resolves to a path strictly inside `parent`, else null. Defense
+ * in depth behind the route's id check, for paths built from request input.
+ */
+export function containedChildPath(parent: string, name: string): string | null {
+  const child = join(parent, name);
+  return resolve(child).startsWith(resolve(parent) + sep) ? child : null;
+}
+
+/** Throws `message`; for `?? fail(...)` on a value that must exist. */
+export function fail(message: string): never {
+  throw new Error(message);
 }

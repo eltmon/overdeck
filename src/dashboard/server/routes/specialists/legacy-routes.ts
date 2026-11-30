@@ -26,6 +26,7 @@ import {
   type SpecialistAgentName,
   type SpecialistAutoCompleteBody,
 } from './shared.js';
+import { parseIssueId } from '../../../../lib/issue-id.js';
 
 /**
  * Append a specialist verdict to the issue's pipeline journal, where the
@@ -533,6 +534,10 @@ const postSpecialistReportStatusRoute = HttpRouter.add(
         { error: 'issueId and status required' },
         { status: 400 },
       );
+    }
+    // PAN-5687: both name a path under ~/.overdeck/specialists; refuse anything else.
+    if (!/^[a-z][a-z0-9-]{0,63}$/.test(name) || !parseIssueId(issueId)) {
+      return jsonResponse({ error: 'invalid specialist name or issue id' }, { status: 400 });
     }
 
     if (!['passed', 'blocked', 'failed', 'in-progress'].includes(status)) {

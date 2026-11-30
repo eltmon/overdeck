@@ -305,11 +305,16 @@ export function allowedRpcTags(scopes: readonly string[]): string[] {
 }
 
 /**
- * The request path as the gate judges it. The router matches loosely (a
- * request for `//api/x` reaches `/api/x`), so the gate normalizes before it
- * decides: it drops the query, takes the path of an absolute-form target,
- * decodes percent escapes, collapses repeated slashes and resolves `.` and
- * `..` segments. An undecodable path returns `null`, which the gate rejects.
+ * The request path as the gate judges it, or `null` when the gate must refuse the request (400).
+ *
+ * PAN-5687: the gate judges exactly the segments the router matches. It never resolves `.` or
+ * `..`: the router matches the raw path and hands handlers the decoded params, so a path the gate
+ * rewrote could be judged as a different, less protected route than the one that runs. A request
+ * is refused when any segment decodes (once, or repeatedly) to `.` or `..`, or holds a `/`, `\` or
+ * NUL after decoding (an encoded or double-encoded separator; the one exception is a linked
+ * conversation name, below), or cannot be decoded. Otherwise it
+ * drops the query, takes the path of an absolute-form target, decodes each segment and collapses
+ * empty segments (the router matches `//api/x` as `/api/x`).
  */
 export function gatePathname(url: string): string | null {
   let path = url.split(/[?#]/, 1)[0] ?? '';
@@ -320,19 +325,46 @@ export function gatePathname(url: string): string | null {
       return null;
     }
   }
-  try {
-    path = decodeURIComponent(path);
-  } catch {
-    return null;
-  }
   const segments: string[] = [];
-  for (const segment of path.split(/[/\\]+/)) {
-    if (segment === '' || segment === '.') continue;
-    if (segment === '..') segments.pop();
-    else segments.push(segment);
+  for (const raw of path.split('/')) {
+    let segment: string;
+    try {
+      segment = decodeURIComponent(raw);
+    } catch {
+      return null;
+    }
+    // A linked conversation name `@<machine>/<conversation>` travels as one encoded segment right
+    // after /api/conversations (the router hands it to :name, and the linked proxy splits it); the
+    // gate judges its two parts, each held to the same rules. No other encoded separator passes.
+    const linked = segments.length === 2 && segments[0] === 'api' && segments[1] === 'conversations'
+      ? /^(@[^/]+)\/([^/]+)$/.exec(segment) : null;
+    if (linked) {
+      if (isAmbiguousSegment(linked[1]!) || isAmbiguousSegment(linked[2]!)) return null;
+      segments.push(linked[1]!, linked[2]!);
+      continue;
+    }
+    if (isAmbiguousSegment(segment)) return null;
+    if (segment !== '') segments.push(segment);
   }
-  const trailing = /[/\\]$/.test(path) && segments.length > 0 ? '/' : '';
+  const trailing = path.endsWith('/') && segments.length > 0 ? '/' : '';
   return `/${segments.join('/')}${trailing}`;
+}
+
+/** A decoded segment the router and a handler could read as more than one segment, or as a step up. */
+function isAmbiguousSegment(segment: string): boolean {
+  let current = segment;
+  for (let depth = 0; depth < 4; depth++) {
+    if (current === '.' || current === '..' || /[/\\\0]/.test(current)) return true;
+    let next: string;
+    try {
+      next = decodeURIComponent(current);
+    } catch {
+      return false;
+    }
+    if (next === current) return false;
+    current = next;
+  }
+  return true;
 }
 
 function pathMatches(pattern: string, pathname: string): boolean {

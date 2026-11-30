@@ -63,7 +63,7 @@ import {
   sanitizeResourceAllocatedIssues,
 } from '../services/resource-discovery.js';
 import { httpHandler } from './http-handler.js';
-import { collectWorkspaceGitContext, invalidPlanningIssueId, statusReviewLogLine } from './command-deck-planning-guard.js';
+import { collectWorkspaceGitContext, containedChildPath, fail, invalidPlanningIssueId, statusReviewLogLine } from './command-deck-planning-guard.js';
 import { resolveJsonlPath } from './jsonl-resolver.js';
 import { buildReviewerNodes, readSynthesisRounds, type ReviewerRoundMetadata } from './reviewer-tree.js';
 import { PAN_CONTINUE_FILENAME, PAN_DIRNAME } from '../../../lib/pan-dir/types.js';
@@ -279,7 +279,7 @@ export async function fetchActivityDataWithContext(
 
   // Shared workspace path for JSONL resolution (PAN-821)
   const projectPath = getProjectPath(issuePrefix);
-  const workspacePath = join(projectPath, 'workspaces', `feature-${issueLower}`);
+  const workspacePath = containedChildPath(join(projectPath, 'workspaces'), `feature-${issueLower}`) ?? fail('Invalid issue ID'); // PAN-5687
 
   // Resolve once per request: canonical spec exists and planning has finished.
   const planningFinished = await Effect.runPromise(
@@ -300,7 +300,7 @@ export async function fetchActivityDataWithContext(
   const panesByAgent = indexPanesByAgentKey(issuePanes);
 
   for (const checkId of [planningAgentId, agentId, planRunAgentId, knowledgeAgentId, strikeAgentId]) {
-    const agentDir = join(agentsDir, checkId);
+    const agentDir = containedChildPath(agentsDir, checkId); if (agentDir === null) continue; // PAN-5687: one directory under agents/
     // PAN-1908: the agents registry decides whether a session exists — never
     // the ~/.overdeck/agents/<id>/ dir, which janitors remove after sessions end.
     const state = getAgentState(checkId);
