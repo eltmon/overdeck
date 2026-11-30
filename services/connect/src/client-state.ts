@@ -64,7 +64,7 @@ function helloClient(state: DirectoryState, event: Extract<ClientEvent, { kind: 
   }
 
   // PAN-5700: a device token registers only the client id it was minted for.
-  const refused = registrationRefusal(identity, clientId, state.clients.find((c) => c.clientId === clientId)?.deviceId);
+  const refused = registrationRefusal(identity, clientId);
   if (refused) {
     return {
       state,
@@ -77,6 +77,8 @@ function helloClient(state: DirectoryState, event: Extract<ClientEvent, { kind: 
   }
 
   const effects: DirectoryEffect[] = [];
+  // PAN-5700: an account Worker without environment ids leaves the binding off; say so in the log.
+  if (identity.environmentId == null) effects.push(log(frame.type, clientId, 'legacy_unbound'));
   // D-10: a phone's hello refreshes the plan too, so its relay check sees the current plan.
   const planned: DirectoryState = state.plan === identity.plan ? state : { ...state, plan: identity.plan };
   if (planned !== state) effects.push({ kind: 'put-plan', plan: identity.plan });

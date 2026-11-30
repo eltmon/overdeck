@@ -60,9 +60,10 @@ describe('machine hello is bound to the device environment (PAN-5700)', () => {
     expect(again.state.machines[0]?.publicKeyHex).toBe('42'.repeat(32));
   });
 
-  it('keeps a legacy device with no recorded environment off rows other devices registered', () => {
-    const registered = hello(EMPTY_DIRECTORY, 1, id('d-1', env(1))).state;
-    expect(hello(registered, 1, id('d-legacy', null), 0x99).state).toBe(registered);
+  it('registers as before PAN-5700 when the account Worker predates environment ids, so a re-signed-in device still connects', () => {
+    const registered = hello(EMPTY_DIRECTORY, 1, id('d-1', null)).state;
+    const resignedIn = hello(registered, 1, id('d-1-new', null), 0x42, [env(1)]);
+    expect(resignedIn.state.machines.map((m) => m.publicKeyHex)).toEqual(['42'.repeat(32)]);
     expect(hello(EMPTY_DIRECTORY, 5, id('d-legacy', null)).state.machines.map((m) => m.environmentId)).toEqual([env(5)]);
   });
 });
@@ -79,12 +80,11 @@ describe('phone and connector hello is bound to the device environment (PAN-5700
 
 describe('registrationRefusal', () => {
   it('names the reason', () => {
-    expect(registrationRefusal(id('d-1', env(1)), env(1), undefined)).toBeNull();
-    expect(registrationRefusal(id('d-1', env(1)), env(2), undefined)).toBe('environment_mismatch');
-    expect(registrationRefusal(id('d-1', null), env(1), 'd-2')).toBe('not_owner');
-    expect(registrationRefusal(id('d-1', null), env(1), 'd-1')).toBeNull();
-    expect(registrationRefusal(id('d-1', ''), env(1), undefined)).toBe('unbound_device');
-    expect(registrationRefusal({ deviceId: 'd-1', plan: 'tester', maxDevices: null } as unknown as SocketIdentity, env(1), undefined)).toBeNull();
+    expect(registrationRefusal(id('d-1', env(1)), env(1))).toBeNull();
+    expect(registrationRefusal(id('d-1', env(1)), env(2))).toBe('environment_mismatch');
+    expect(registrationRefusal(id('d-1', null), env(1))).toBeNull();
+    expect(registrationRefusal(id('d-1', ''), env(1))).toBe('unbound_device');
+    expect(registrationRefusal({ deviceId: 'd-1', plan: 'tester', maxDevices: null } as unknown as SocketIdentity, env(1))).toBeNull();
   });
 });
 
@@ -95,11 +95,13 @@ describe('fail closed only when the account Worker reports environments (PAN-570
     expect(refused.effects).toContainEqual({ kind: 'log', type: 'hello', environmentId: env(5), outcome: 'unbound_device' });
   });
 
-  it('keeps the legacy owner check, and logs it, when the account Worker predates the field (null)', () => {
+  it('logs legacy_unbound when the account Worker predates the field (null), for machines and clients', () => {
     const legacy = reduce(EMPTY_DIRECTORY, { kind: 'hello', registeredAs: null, identity: id('d-legacy', null), frame: helloFrame(5), fingerprint: 'fp' }, ctx());
     expect(legacy.state.machines.map((m) => m.environmentId)).toEqual([env(5)]);
     expect(legacy.effects).toContainEqual({ kind: 'log', type: 'hello', environmentId: env(5), outcome: 'legacy_unbound' });
-    expect(registrationRefusal(id('d-other', null), env(5), 'd-legacy')).toBe('not_owner');
+    const client = helloClient(EMPTY_DIRECTORY, 5, id('p-legacy', null));
+    expect(client.state.clients.map((c) => c.clientId)).toEqual([cid(5)]);
+    expect(client.effects).toContainEqual({ kind: 'log', type: 'hello-client', environmentId: null, outcome: 'legacy_unbound', clientId: cid(5) });
   });
 });
 
