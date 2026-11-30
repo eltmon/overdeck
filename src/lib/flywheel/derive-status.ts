@@ -105,6 +105,8 @@ export interface DeriveFlywheelStatusDeps {
   listIssueConversations?: (issueId: string) => readonly LegacyConversation[] | Promise<readonly LegacyConversation[]>;
   /** The issue's work agent `startedBy` provenance. */
   readStartedBy?: (issueId: string) => string | null | Promise<string | null>;
+  /** PAN-5762: whether the workspace journal holds an open `pan ask` decision. */
+  readOperatorDecisionOpen?: (workspacePath: string) => boolean | Promise<boolean>;
   /** The issue's cost-event aggregate in USD (D21). */
   issueCost?: (issueId: string) => number | null | Promise<number | null>;
   readGateQueue?: () => Promise<QualityGateQueueSnapshot>;
@@ -278,6 +280,11 @@ async function defaultListIssueConversations(issueId: string): Promise<readonly 
 async function defaultReadStartedBy(issueId: string): Promise<string | null> {
   const { getAgentState } = await import('../agents/agent-state-read.js');
   return getAgentState(`agent-${issueId.toLowerCase()}`)?.startedBy ?? null;
+}
+
+async function defaultReadOperatorDecisionOpen(workspacePath: string): Promise<boolean> {
+  const { readOpenOperatorDecision } = await import('../cloister/operator-decision.js');
+  return readOpenOperatorDecision(workspacePath) !== null;
 }
 
 async function defaultIssueCost(issueId: string): Promise<number | null> {
@@ -662,15 +669,20 @@ export async function deriveFlywheelStatus(options: DeriveFlywheelStatusOptions 
     const attention = strikePr && derived?.attention === 'work-not-started' ? undefined : derived?.attention;
     const pr = derived?.pr ?? strikePr ?? undefined;
     const conversations = conversationsById.get(id) ?? [];
-    const [startedBy, aggregateCost, autoMergeRow] = await Promise.all([
+    const [startedBy, aggregateCost, autoMergeRow, operatorDecisionOpen] = await Promise.all([
       attempt(() => (deps.readStartedBy ?? defaultReadStartedBy)(id), null),
       attempt(() => (deps.issueCost ?? defaultIssueCost)(id), null),
       attempt(() => (deps.readAutoMerge ?? defaultReadAutoMerge)(id), null),
+      // Only a needs-you row needs it (PAN-5762): the board tells a `pan ask` from a stuck stack.
+      attention === 'needs-you' && candidate.workspacePath
+        ? attempt(() => (deps.readOperatorDecisionOpen ?? defaultReadOperatorDecisionOpen)(candidate.workspacePath!), false)
+        : Promise.resolve(false),
     ]);
     const facts: BoardFacts = {
       issueId: id,
       state,
       ...(attention ? { attention } : {}),
+      ...(operatorDecisionOpen ? { operatorDecisionOpen: true } : {}),
       ...(pr ? { pr } : {}),
       ...(derived?.workStart ? { workStart: derived.workStart } : {}),
       ...(derived?.prOutsidePipeline ? { prOutsidePipeline: derived.prOutsidePipeline } : {}),

@@ -8,7 +8,7 @@
  * against what `readBranchWithGit` reported, and keep the injected
  * `deps.readBranch` seam per-issue (and git-free).
  */
-import { mkdtempSync, rmSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { promisify } from 'node:util';
@@ -434,5 +434,42 @@ describe('a branch with several PRs (an epic\'s slices)', () => {
       approvalAtHead: () => undefined, isDeftPipeline: async () => false,
     });
     expect(states.get(ISSUE)?.state).toBe('merged');
+  });
+});
+
+describe('the batch door reads a deferred verification that needs you (PAN-5762)', () => {
+  let projectPath: string;
+
+  beforeEach(() => {
+    projectPath = mkdtempSync(join(tmpdir(), 'derived-issue-state-batch-deferral-'));
+    git.calls.length = 0;
+    git.handler = gitListings({});
+  });
+
+  afterEach(() => {
+    rmSync(projectPath, { recursive: true, force: true });
+  });
+
+  it('derives needs-you from the workspace journal at the cap, and not below it', async () => {
+    const { appendPipelineEntry } = await import('../../../../src/lib/cloister/pipeline-journal.js');
+    const deferral = (issueId: string) => appendPipelineEntry(join(projectPath, 'workspaces', `feature-${issueId.toLowerCase()}`), {
+      type: 'verification.deferred', issueId, source: 'request-review',
+      data: { failedCheck: 'api-build', reason: 'container is not running', head: 'abcd1234' },
+    });
+    mkdirSync(join(projectPath, 'workspaces', 'feature-pan-7'), { recursive: true });
+    mkdirSync(join(projectPath, 'workspaces', 'feature-pan-8'), { recursive: true });
+    for (let round = 0; round < 3; round += 1) deferral('PAN-7');
+    deferral('PAN-8');
+
+    const states = await loadIssueStatesForProject(projectPath, ['PAN-7', 'PAN-8'], {
+      now: () => 1_800_000_000_000,
+      panes: [],
+      issues: openIssues(['PAN-7', 'PAN-8']),
+      listPullRequests: async () => [],
+      readBranch: async () => null,
+    });
+
+    expect(states.get('PAN-7')?.attention).toBe('needs-you');
+    expect(states.get('PAN-8')?.attention).toBeUndefined();
   });
 });

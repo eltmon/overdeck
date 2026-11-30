@@ -73,6 +73,7 @@ describe('push classifier (PAN-2354)', () => {
     ['merge.failed', 'failed', 'Merge failed.'],
     ['review.stall-escalated', 'failed', 'A review stalled and needs you.'],
     ['conflict.repair-escalated', 'failed', 'A conflict repair needs you.'],
+    ['verification.deferral-escalated', 'failed', 'Checks could not run (the stack is down) and need you.'],
   ])('maps pipeline.journal %s to %s with a link to the issue sheet', (type, kind, body) => {
     const n = edgeNotificationFromEvent({
       type: 'pipeline.journal',

@@ -58,6 +58,13 @@ describe('summarizePipelineEntry', () => {
       .toBe('head=aaaa1111 needs you — unreachable');
   });
 
+  it('says why a deferred verification needs you (PAN-5762)', () => {
+    expect(summarizePipelineEntry(entry('verification.deferral-escalated', { cause: 'cap', failedCheck: 'api-build', deferrals: 3 })))
+      .toBe('needs you — api-build could not run 3 times at one head');
+    expect(summarizePipelineEntry(entry('verification.deferral-escalated', { cause: 'retry-refused', refusal: 'Circuit breaker triggered' })))
+      .toBe('needs you — the retry was refused (Circuit breaker triggered)');
+  });
+
   it('names the silent reviewer, how long, and its pane (PAN-4433)', () => {
     expect(summarizePipelineEntry(entry('review.stalled', {
       reviewer: 'agent-pan-4383-review',

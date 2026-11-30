@@ -59,7 +59,7 @@ const liveWork = [pane('work')];
 describe('activity labels (FR-5)', () => {
   it('JOURNAL_ACTIVITY_LABELS has a label for every journal type and none contains a dot', () => {
     const types: PipelineJournalEntryType[] = [
-      'verification.started', 'verification.passed', 'verification.failed', 'verification.deferred',
+      'verification.started', 'verification.passed', 'verification.failed', 'verification.deferred', 'verification.deferral-escalated', 'verification.retry-refused',
       'review.requested', 'review.dispatched', 'review.redispatched', 'review.halted', 'review.verdict',
       'review.verdict-refused', 'review.aborted', 'review.synthesis-gave-up',
       'review.verdict-deferred', 'review.verdict-replay-gave-up',
@@ -331,6 +331,29 @@ describe('deriveBlocker (D11)', () => {
     const mergeDeferral = { ...entry('verification.deferred', '2026-11-14T11:00:00.000Z', { failedCheck: 'api-build' }), source: 'merge-verify' };
     expect(deriveBlocker(facts({ state: 'ready', journal: [mergeDeferral], panes: liveWork })))
       .toEqual({ kind: 'verification-deferred', severity: 'stuck', text: 'api-build could not run (stack down), merge stopped' });
+  });
+
+  it('rule 7b: the deferral says why derived needs-you holds, never "agent question"; a refused retry names the refusal (PAN-5762)', () => {
+    const round = (minute: number) => [
+      entry('verification.started', `2026-11-14T1${minute}:00:01.000Z`, { head: 'abcd1234' }),
+      entry('verification.deferred', `2026-11-14T1${minute}:00:02.000Z`, { failedCheck: 'api-build', head: 'abcd1234' }),
+    ];
+    const capped = [...round(0), ...round(1), ...round(2)];
+    expect(deriveBlocker(facts({ state: 'in-review', attention: 'needs-you', journal: capped, panes: liveWork })))
+      .toEqual({ kind: 'verification-deferred', severity: 'needs-you', text: 'the stack will not start: api-build could not run 3 times' });
+    const refused = [...round(0), entry('verification.deferral-escalated', '2026-11-14T12:00:00.000Z', {
+      cause: 'retry-refused', deferrals: 1, failedCheck: 'api-build', refusal: 'Circuit breaker triggered', deferredAt: '2026-11-14T10:00:02.000Z',
+    })];
+    expect(deriveBlocker(facts({ state: 'in-review', attention: 'needs-you', journal: refused, panes: liveWork })))
+      .toEqual({ kind: 'verification-deferred', severity: 'needs-you', text: 'api-build could not run and its retry was refused: Circuit breaker triggered' });
+    // An open `pan ask` or a blocked pane keeps the answer action, even with a capped deferral.
+    expect(deriveBlocker(facts({ state: 'in-review', attention: 'needs-you', operatorDecisionOpen: true, journal: capped, panes: liveWork })))
+      .toMatchObject({ kind: 'agent-question', action: 'answer-agent' });
+    expect(deriveBlocker(facts({ state: 'in-review', attention: 'needs-you', journal: capped, panes: [pane('work', 'blocked')] })))
+      .toMatchObject({ kind: 'agent-question', action: 'answer-agent' });
+    // Without a deferral that needs you, derived needs-you is still an agent question.
+    expect(deriveBlocker(facts({ state: 'in-review', attention: 'needs-you', journal: round(0), panes: liveWork }))?.kind)
+      .toBe('agent-question');
   });
 
   it('rule 8: undelivered feedback, naming CodeRabbit', () => {

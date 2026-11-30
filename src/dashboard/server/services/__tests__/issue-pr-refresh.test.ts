@@ -35,7 +35,7 @@ vi.mock('../project-resource-refresh-queue.js', () => ({
   enqueueProjectResourceRefresh: mocks.enqueueProjectResourceRefresh,
 }));
 
-import { invalidatePullRequestListingOnApproval, refreshIssuePullRequestStateNow } from '../issue-pr-refresh.js';
+import { invalidatePullRequestListingOnApproval, refreshDerivedStateOnJournalEntry, refreshIssuePullRequestStateNow } from '../issue-pr-refresh.js';
 
 const PROJECT_CONFIG = { name: 'overdeck', path: '/repos/overdeck', github_repo: 'o/r' };
 
@@ -163,5 +163,27 @@ describe('invalidatePullRequestListingOnApproval (PAN-5036)', () => {
 
       expect(() => invalidatePullRequestListingOnApproval({ type: 'merge.completed', issueId: 'PAN-7' })).not.toThrow();
     });
+  });
+});
+
+describe('refreshDerivedStateOnJournalEntry (PAN-5762)', () => {
+  it.each([
+    'verification.started', 'verification.passed', 'verification.failed',
+    'verification.deferred', 'verification.deferral-escalated', 'review.aborted',
+  ])('schedules a derived-state refresh for %s, so deferral needs-you opens and clears at once', (type) => {
+    refreshDerivedStateOnJournalEntry({ type, issueId: 'min-1163' });
+    expect(mocks.scheduleDerivedStateRefreshForIssues).toHaveBeenCalledWith([{ identifier: 'MIN-1163' }]);
+  });
+
+  it('ignores entries that cannot change deferral attention', () => {
+    refreshDerivedStateOnJournalEntry({ type: 'review.dispatched', issueId: 'MIN-1163' });
+    refreshDerivedStateOnJournalEntry({ type: 'stack.reclaimed', issueId: 'MIN-1163' });
+    expect(mocks.scheduleDerivedStateRefreshForIssues).not.toHaveBeenCalled();
+  });
+
+  it('never throws', () => {
+    mocks.scheduleDerivedStateRefreshForIssues.mockImplementation(() => { throw new Error('boom'); });
+    vi.spyOn(console, 'warn').mockImplementation(() => {});
+    expect(() => refreshDerivedStateOnJournalEntry({ type: 'verification.passed', issueId: 'MIN-1163' })).not.toThrow();
   });
 });

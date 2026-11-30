@@ -26,7 +26,7 @@ import type {
 
 import { isFlywheelStartedBy } from '../agents/provenance.js';
 import type { PipelineJournalEntry, PipelineJournalEntryType } from '../cloister/pipeline-journal.js';
-import { consecutiveVerificationDeferrals, MERGE_VERIFY_SOURCE, VERIFICATION_DEFERRAL_CAP } from '../cloister/deferred-verification.js';
+import { MERGE_VERIFY_SOURCE, openVerificationDeferral, VERIFICATION_DEFERRAL_CAP, verificationDeferralNeedsYou } from '../cloister/deferred-verification.js';
 import type { QualityGateQueueEntry, QualityGateQueueSnapshot } from '../cloister/quality-gate-admission.js';
 
 // ─── journal labels ──────────────────────────────────────────────────────────
@@ -37,6 +37,8 @@ export const JOURNAL_ACTIVITY_LABELS: Record<PipelineJournalEntryType, string> =
   'verification.passed': 'checks passed',
   'verification.failed': 'checks failed',
   'verification.deferred': 'checks could not run',
+  'verification.deferral-escalated': 'checks could not run: needs you',
+  'verification.retry-refused': 'checks retry refused',
   'review.requested': 'review requested',
   'review.dispatched': 'review started',
   'review.redispatched': 'review restarted',
@@ -223,6 +225,8 @@ export interface BoardFacts {
   issueId: string;
   state: IssueState;
   attention?: IssueAttention;
+  /** PAN-5762: an open `pan ask` decision, so a needs-you is told apart from a stuck stack. */
+  operatorDecisionOpen?: boolean;
   pr?: DerivedPrState;
   workStart?: DerivedWorkStart;
   prOutsidePipeline?: DerivedPrOutsidePipeline;
@@ -415,6 +419,11 @@ export function deriveBlocker(facts: BoardFacts): FlywheelBlocker | null {
   // 2–6. Attention the derived state already raised.
   switch (facts.attention) {
     case 'needs-you':
+      // PAN-5762: a deferred verification also derives needs-you; step 7b says
+      // why. An agent question (an open `pan ask`, or a blocked pane) wins:
+      // it is the one with an answer action.
+      if (verificationDeferralNeedsYou(facts.journal) && !facts.operatorDecisionOpen
+        && !facts.panes.some((pane) => pane.state === 'blocked')) break;
       return { kind: 'agent-question', severity: 'needs-you', text: 'agent is waiting for your answer', action: 'answer-agent' };
     case 'api-error':
       return { kind: 'agent-error', severity: 'stuck', text: 'agent hit a provider error (rate limit or outage)' };
@@ -463,7 +472,12 @@ export function deriveBlocker(facts: BoardFacts): FlywheelBlocker | null {
     if (deferred.source === MERGE_VERIFY_SOURCE) {
       return { kind: 'verification-deferred', severity: 'stuck', text: `${check} could not run (stack down), merge stopped` };
     }
-    if (consecutiveVerificationDeferrals(facts.journal) >= VERIFICATION_DEFERRAL_CAP) {
+    if (verificationDeferralNeedsYou(facts.journal)) {
+      const escalation = openVerificationDeferral(facts.journal)?.escalation;
+      if (escalation?.data?.['cause'] === 'retry-refused') {
+        const refusal = dataString(escalation, 'refusal');
+        return { kind: 'verification-deferred', severity: 'needs-you', text: `${check} could not run and its retry was refused${refusal ? `: ${refusal}` : ''}` };
+      }
       return { kind: 'verification-deferred', severity: 'needs-you', text: `the stack will not start: ${check} could not run ${VERIFICATION_DEFERRAL_CAP} times` };
     }
     return { kind: 'verification-deferred', severity: 'waiting', text: `${check} could not run (stack down), retrying` };

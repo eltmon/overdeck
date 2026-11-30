@@ -9,12 +9,19 @@
  * stack at the start of every run (PAN-5623).
  *
  * The retry is bounded. The third consecutive review-door deferral at the same
- * PR head means the stack will not start: deacon-lite stops re-requesting, and
- * the Flywheel board shows a needs-you blocker derived from the journal. The
- * runner also emits a needs-you activity entry when it journals that deferral;
- * that is best-effort, because the detached verification worker has no
- * activity store and drops it. A new PR head, or any verification that
- * reaches a verdict, starts the count over.
+ * PR head means the stack will not start, and deacon-lite stops re-requesting.
+ * A new PR head, or any verification that reaches a verdict, starts the count
+ * over.
+ *
+ * PAN-5762: the runner only journals. It runs in the detached verification
+ * worker, which has no activity store, so anything it announced was dropped.
+ * deacon-lite (`surfaceVerificationDeferrals`, in
+ * deferred-verification-patrol.ts) reads the journal every tick and does the
+ * telling: one activity entry per deferral, and at the cap a
+ * `verification.deferral-escalated` journal entry plus a needs-you activity
+ * entry. The same entry records a retry the review route keeps refusing.
+ * Derived attention, the Flywheel board and phone push all read the
+ * escalation from the journal through `verificationDeferralNeedsYou`.
  */
 // Type-only at load: the Flywheel board (pure, no I/O) imports the counter.
 import type { PipelineJournalEntry } from './pipeline-journal.js';
@@ -71,10 +78,9 @@ export interface VerificationDeferralInput {
 }
 
 /**
- * Journal one deferral. When it is the `VERIFICATION_DEFERRAL_CAP`th review-door
- * deferral in a row at this PR head, emit a needs-you activity entry
- * (best-effort, see above): deacon-lite stops retrying from here. Returns the
- * consecutive count, this deferral included. Never throws.
+ * Journal one deferral and return the consecutive count, this deferral
+ * included. Never throws. It tells no one: the worker that calls it has no
+ * activity store (PAN-5762), so deacon-lite announces it from the journal.
  */
 export async function recordVerificationDeferral(input: VerificationDeferralInput): Promise<number> {
   const issueId = input.issueId.toUpperCase();
@@ -85,21 +91,7 @@ export async function recordVerificationDeferral(input: VerificationDeferralInpu
     source: input.source,
     data: { failedCheck: input.failedCheck, reason: input.reason, ...(input.head ? { head: input.head } : {}) },
   });
-  const count = consecutiveVerificationDeferrals(readPipelineJournal(input.workspacePath));
-  if (count === VERIFICATION_DEFERRAL_CAP && input.source !== MERGE_VERIFY_SOURCE) {
-    try {
-      const { surfaceIssueFeedbackNeedsYou } = await import('./feedback-target.js');
-      await surfaceIssueFeedbackNeedsYou(
-        issueId,
-        `the stack for ${issueId} will not start: ${input.failedCheck} could not run ${count} times`
-          + `${input.head ? ` at ${input.head}` : ''} (${input.reason}). Verification is not retried until the stack is fixed and review is requested again.`,
-        { failedCheck: input.failedCheck, reason: input.reason, deferrals: count, ...(input.head ? { head: input.head } : {}) },
-      );
-    } catch (err) {
-      console.warn(`[deferred-verification] Could not raise needs-you for ${issueId}: ${err instanceof Error ? err.message : String(err)}`);
-    }
-  }
-  return count;
+  return consecutiveVerificationDeferrals(readPipelineJournal(input.workspacePath));
 }
 
 /**
@@ -113,4 +105,117 @@ export function deferredVerificationRetryReason(entries: readonly PipelineJourna
   if (count >= VERIFICATION_DEFERRAL_CAP) return null;
   const failedCheck = typeof last.data?.['failedCheck'] === 'string' ? last.data['failedCheck'] : 'a gate';
   return `verification could not run (${failedCheck}: its container was not running); retrying (deferral ${count}/${VERIFICATION_DEFERRAL_CAP})`;
+}
+
+// ─── PAN-5762: the open deferral and its escalation ─────────────────────────
+
+/**
+ * Entries that end an open deferral. A newer verification run (started,
+ * passed, failed or deferred) replaces it; an operator abort ends its retries
+ * (deacon-lite never recovers an aborted review). Stack housekeeping and the
+ * retry's own `review.requested` do not.
+ */
+const DEFERRAL_SUPERSEDERS: ReadonlySet<string> = new Set([
+  'verification.started',
+  'verification.passed',
+  'verification.failed',
+  'verification.deferred',
+  'review.aborted',
+]);
+
+/** Why deacon-lite told the operator: the cap, or a retry the review route kept refusing. */
+export type VerificationDeferralEscalationCause = 'cap' | 'retry-refused';
+
+export interface OpenVerificationDeferral {
+  /** The newest `verification.deferred` entry; nothing has superseded it. */
+  readonly deferral: PipelineJournalEntry;
+  /** `consecutiveVerificationDeferrals` over the same journal. */
+  readonly count: number;
+  /** True for a merge-door deferral: never retried, never escalated. */
+  readonly mergeDoor: boolean;
+  /** The newest `verification.deferral-escalated` entry whose `deferredAt` names this deferral, or null. */
+  readonly escalation: PipelineJournalEntry | null;
+}
+
+/**
+ * The deferral that still holds the issue, or null. Pure. A deferral holds
+ * until a newer verification run or a `review.aborted` entry.
+ */
+export function openVerificationDeferral(entries: readonly PipelineJournalEntry[]): OpenVerificationDeferral | null {
+  for (let index = entries.length - 1; index >= 0; index -= 1) {
+    const entry = entries[index];
+    if (!DEFERRAL_SUPERSEDERS.has(entry.type)) continue;
+    if (entry.type !== 'verification.deferred') return null;
+    // Only an escalation that names this deferral counts: one written for an
+    // earlier deferral that landed after this one (a race) is ignored.
+    let escalation: PipelineJournalEntry | null = null;
+    for (let later = index + 1; later < entries.length; later += 1) {
+      const candidate = entries[later];
+      if (candidate.type === 'verification.deferral-escalated' && candidate.data?.['deferredAt'] === entry.at) escalation = candidate;
+    }
+    return {
+      deferral: entry,
+      count: consecutiveVerificationDeferrals(entries),
+      mergeDoor: entry.source === MERGE_VERIFY_SOURCE,
+      escalation,
+    };
+  }
+  return null;
+}
+
+/** True when a review-door deferral at or past the cap has not been escalated yet. */
+export function verificationDeferralNeedsEscalation(open: OpenVerificationDeferral | null): boolean {
+  return open !== null && !open.mergeDoor && open.escalation === null && open.count >= VERIFICATION_DEFERRAL_CAP;
+}
+
+/**
+ * PAN-5762: whether a deferred verification needs the operator. True while a
+ * review-door deferral holds the issue and it either reached the cap or
+ * deacon-lite escalated it (a refused retry). Derived attention, the Flywheel
+ * board and deacon-lite all ask this, so they cannot disagree. Pure.
+ */
+export function verificationDeferralNeedsYou(entries: readonly PipelineJournalEntry[]): boolean {
+  const open = openVerificationDeferral(entries);
+  if (!open || open.mergeDoor) return false;
+  return open.escalation !== null || open.count >= VERIFICATION_DEFERRAL_CAP;
+}
+
+/** The operator sentence for an escalation entry. */
+export function verificationDeferralNeedsYouReason(issueId: string, escalation: PipelineJournalEntry): string {
+  const data = escalation.data ?? {};
+  const check = typeof data['failedCheck'] === 'string' ? data['failedCheck'] : 'a gate';
+  const head = typeof data['head'] === 'string' ? ` at ${data['head']}` : '';
+  const reason = typeof data['reason'] === 'string' ? data['reason'] : 'its container was not running';
+  if (data['cause'] === 'retry-refused') {
+    const refusal = typeof data['refusal'] === 'string' ? data['refusal'] : 'the review route refused it';
+    return `the deferred verification for ${issueId} cannot be retried: ${refusal}. ${check} could not run${head} (${reason}). `
+      + 'Fix what the route refused, then request review again.';
+  }
+  const count = typeof data['deferrals'] === 'number' ? data['deferrals'] : VERIFICATION_DEFERRAL_CAP;
+  return `the stack for ${issueId} will not start: ${check} could not run ${count} times${head} (${reason}). `
+    + 'Verification is not retried until the stack is fixed and review is requested again.';
+}
+
+/** PAN-5762: deacon-lite's refused retries of one deferral, read from the journal. */
+export interface DeferralRetryRefusals {
+  /** `verification.retry-refused` entries naming the deferral. */
+  readonly count: number;
+  /** The route said no review is needed: never ask again for this deferral. */
+  readonly settled: boolean;
+}
+
+/**
+ * The refused retries journaled for the deferral stamped `deferredAt`. Pure.
+ * Kept in the journal, not in memory, so a deacon restart (every reload)
+ * neither forgets the count nor re-opens a settled deferral.
+ */
+export function deferralRetryRefusals(entries: readonly PipelineJournalEntry[], deferredAt: string): DeferralRetryRefusals {
+  let count = 0;
+  let settled = false;
+  for (const entry of entries) {
+    if (entry.type !== 'verification.retry-refused' || entry.data?.['deferredAt'] !== deferredAt) continue;
+    if (entry.data?.['settled'] === true) settled = true;
+    else count += 1;
+  }
+  return { count, settled };
 }

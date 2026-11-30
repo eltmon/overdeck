@@ -1886,7 +1886,8 @@ one dispatcher from four sources:
    question reaches the phone in about a second.
 4. Edge events: `agent.heartbeat_dead`, and `pipeline.journal` entries of type
    `verification.started`, `merge.completed` (finished), `merge.failed`,
-   `review.stall-escalated` and `conflict.repair-escalated` (failed).
+   `review.stall-escalated`, `conflict.repair-escalated` and
+   `verification.deferral-escalated` (PAN-5762) (failed).
    An `agent.heartbeat_dead` for an agent whose stop was recorded before that
    event (`readRecordedAgentStopAt` with `beforeSequence`) sends nothing
    (PAN-5074), so a planning agent ended by finalize never pushes "The agent

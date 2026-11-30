@@ -68,16 +68,31 @@ runs these steps in order. Each step that fails returns early with the named
    `deferred`; the merge door (`merge-verify`) still gets `failed`, because the
    auto-merge executor requeues a `deferred` merge every minute with no budget.
    deacon-lite's `recoverStalledReviews` re-requests a review-door deferral
-   (see [Deacon-lite](#deacon-lite-ten-routines)). The third consecutive
+   (see [Deacon-lite](#deacon-lite-eleven-routines)). The third consecutive
    review-door deferral at the same PR head stops the retries. The count is
    keyed on the PR head on origin (`readPrHeadIdentity`, every member repo in
    a polyrepo), never on the workspace head: a deferred run's own merge of
    `origin/<target>` is never pushed, so the workspace head moves every
-   round. At the cap the Flywheel board shows a `needs-you` blocker ("the
-   stack will not start"), derived from the journal. The runner also emits a
-   needs-you activity entry, but only on a best-effort basis: the detached
-   verification worker has no activity store and drops it. A push, or a run
-   that reaches a verdict, starts the count over.
+   round. A push, or a run that reaches a verdict, starts the count over.
+   The runner only journals the deferral: it runs in the detached
+   verification worker, which has no activity store, so anything it
+   announced was dropped (PAN-5762). deacon-lite's
+   `surfaceVerificationDeferrals` does the telling from the journal: one
+   activity entry per deferral, and at the cap a
+   `verification.deferral-escalated` entry plus one needs-you activity entry.
+   From that entry the issue's derived attention is `needs-you` (Command
+   Deck, God View, the dashboard's Needs you list) until a new verification
+   run, an abort, a merge or a close. The dashboard's pipeline handler
+   schedules a derived-state refresh for every `verification.*` entry and
+   `review.aborted` (`refreshDerivedStateOnJournalEntry`), so the needs-you
+   opens and clears at once rather than on the next tracker or PR event. The
+   Flywheel board shows "the stack will not start" (unless an agent question
+   or an open `pan ask` is also waiting: that keeps its answer action), and a
+   phone push goes out. `GET /api/needs-you` lists the issue in its `issues`
+   array: every issue whose derived attention is `needs-you` and whose agent
+   has no row in `agents` (a question, a permission prompt or an open
+   `pan ask` is answered there). The `list_pending_input` MCP tool passes it
+   on.
 10. Write the per-run verification artifact and `verification-latest.json`
     (see [Verification artifacts](#verification-artifacts-fr-8)); on a gate
     failure, post a failed check run and send feedback to the work agent.
@@ -1800,7 +1815,7 @@ Auto-resume is intentionally suppressible:
 - **Boot no-resume:** `OVERDECK_NO_RESUME=1`, `pan dev --no-resume`, or
   `pan up --no-resume` marks a human-driven boot. For that dashboard boot
   only, the deacon-lite routine `resumeCrashedWorkAgents` (PAN-5354, see
-  "Deacon-lite: ten routines") resumes no crashed work agent,
+  "Deacon-lite: eleven routines") resumes no crashed work agent,
   `watchFlywheelLoop` (PAN-5667) does not resume the Flywheel after a host
   reboot, and no autonomous backlog sequencer pass runs. Nothing else
   auto-resumes a stopped agent: the orphan recovery and stopped-agent auto-resume this flag used to
@@ -2250,7 +2265,9 @@ One piece of stored pipeline state came back, and it is not a status.
 | Type | Written by |
 | --- | --- |
 | `verification.started` / `.passed` / `.failed` | `cloister/verification-runner.ts`, at the start and at every outcome return |
-| `verification.deferred` (`failedCheck`, `reason`, `head`) | `cloister/deferred-verification.ts` `recordVerificationDeferral`, called by the runner when a required gate could not run because its container was down (`infraUnavailable`, PAN-5760); not a failure and not an attempt. `head` is the PR head identity, not the workspace head. The third review-door deferral in a row at one PR head stops the retries and needs you |
+| `verification.deferred` (`failedCheck`, `reason`, `head`) | `cloister/deferred-verification.ts` `recordVerificationDeferral`, called by the runner when a required gate could not run because its container was down (`infraUnavailable`, PAN-5760); not a failure and not an attempt. `head` is the PR head identity, not the workspace head. The third review-door deferral in a row at one PR head stops the retries, and deacon-lite escalates it |
+| `verification.deferral-escalated` (`cause`, `deferrals`, `deferredAt`, `failedCheck`, `reason`, `head`, `refusal`); counts only for the deferral its `deferredAt` names | deacon-lite (PAN-5762): `surfaceVerificationDeferrals` at the cap (`cause: 'cap'`), and `recoverStalledReviews` when the review route refused the retry `DEFERRAL_RETRY_REFUSAL_CAP` times (`cause: 'retry-refused'`, with the route's `refusal`). While no newer verification run or abort follows it, the issue's derived attention is `needs-you`; it is a phone-push edge |
+| `verification.retry-refused` (`deferredAt`, `refusals` or `settled`, `refusal`) | deacon-lite's `recoverStalledReviews` (PAN-5762), when the review route refused its retry of the open deferral, or answered "already running" for a run that never started; `settled: true` when the route said no review is needed. Counts refusals across deacon restarts and is the durable retry cooldown |
 | `verification.failed` (`failedCheck: 'test'`, `cycleCount`, `via: 'ci'`) | `cloister/ci-failure-feedback.ts`, when a `verification.tests: ci` project's CI test job is red on the PR head (once per head) |
 | `review.requested` | `startRequestReviewPipeline` — the one door the HTTP route, `pan review request`, `pan done` and the PR webhook all pass through; also reached over that same door by deacon-lite's `recoverUndispatchedReviews` (source `deacon-lite`), re-requesting a review a dashboard restart left undispatched, and by the conflict-repair review backstop (source `conflict-repair`) |
 | `review.dispatched` | `cloister/review-convoy.ts` `launchConvoyReviewers`, once reviewers exist |
@@ -2504,7 +2521,7 @@ Every surface reads that one rule:
 The journal dies with the workspace, so an issue whose workspace is gone has no
 open decision.
 
-## Deacon-lite: ten routines
+## Deacon-lite: eleven routines
 
 `runDeaconLite()` runs on a 60s tick and holds the routines below. None
 reconciles a stored copy of anything. Most only observe and nudge; the
@@ -2549,7 +2566,19 @@ leaves a trace:
    deferrals at the newest deferral's PR head, skipping the
    `review.requested`, `verification.started` and `stack.*` entries between
    them, and skipping `merge-verify` deferrals. At
-   `VERIFICATION_DEFERRAL_CAP` (3) it stops, and the board shows needs-you.
+   `VERIFICATION_DEFERRAL_CAP` (3) it stops, and routine 11 escalates it.
+   When the route refuses the retry (circuit breaker, dirty workspace, no
+   project), or answers "already running" while the deferral is still the
+   open entry (so that run never started), the refusal is journaled as
+   `verification.retry-refused` (`deferredAt`, `refusals`, `refusal`)
+   (PAN-5762). That entry is the durable cooldown: a `retry-refused` tail is
+   retried only an hour after it, even across a deacon restart. The
+   `DEFERRAL_RETRY_REFUSAL_CAP`th (2) refusal of one deferral journals
+   `verification.deferral-escalated` with `cause: 'retry-refused'` and the
+   route's reason instead, and that tail ends the re-asks. An unreachable
+   dashboard is not a refusal. A route answer that no review is needed
+   (merged, already passed) is journaled as `retry-refused` with
+   `settled: true`, and that deferral is never asked again.
    A `merge-verify` deferral is never re-requested. A `verification.failed` tail is still never re-requested:
    the work agent owes rework. The retries do not use the review
    auto-requeue budget, which counts only reviewers that spawned.
@@ -2629,6 +2658,29 @@ leaves a trace:
 
     Each nudge and resume also goes to the dashboard activity feed. The
     routine never throws, so a failure cannot stop the routines after it.
+11. `surfaceVerificationDeferrals` (`cloister/deferred-verification-patrol.ts`,
+    PAN-5762) — runs right after `recoverStalledReviews` and tells the
+    operator about deferred verifications, which the verification worker only
+    journals. For the deferral that still holds an issue (no newer
+    verification run and no `review.aborted` after it,
+    `openVerificationDeferral`):
+    - It posts one activity entry, "Verification deferred for `<issue>`",
+      while the deferral is under an hour old, so a deacon restart does not
+      replay old deferrals into the feed.
+    - At `VERIFICATION_DEFERRAL_CAP` review-door deferrals in a row at one PR
+      head, it journals `verification.deferral-escalated` (`cause: 'cap'`)
+      once for that deferral. A 4th deferral at the same head after a manual
+      re-request is a new deferral and escalates again.
+    - For every escalation, the cap or a refused retry from routine 5, it
+      posts one "`<issue>` needs you" activity entry.
+
+    Activity entries go through `emitActivityEntryOnce`, keyed by the
+    deferral's timestamp (plus the escalation cause for a needs-you), so
+    repeated ticks and deacon restarts never post one twice, and an entry the
+    store did not take is retried next tick.
+    `verificationDeferralNeedsYou` (`cloister/deferred-verification.ts`) is
+    the one predicate derived attention, the Flywheel board and this routine
+    share.
 
 While the Deacon is frozen (`deacon.globally_paused`), `runDeaconLite()`
 returns before any of the routines run — none of them fires at all

@@ -109,6 +109,7 @@ vi.mock('../../../../src/lib/work/done-preflight.js', () => ({
 import { MERGED_VERIFICATION_REASON } from '../../../../src/lib/cloister/verification-escalation.js';
 import { runVerificationForIssueInProcess } from '../../../../src/lib/cloister/verification-runner.js';
 import { readPipelineJournal } from '../../../../src/lib/cloister/pipeline-journal.js';
+import { verificationDeferralNeedsYou } from '../../../../src/lib/cloister/deferred-verification.js';
 
 const workspacePath = '/tmp/feature-pan-2901-verification-test';
 const workspaceInfo = { isRemote: false };
@@ -211,7 +212,7 @@ describe('runVerificationForIssueInProcess merged issue guard', () => {
     expect(mockWriteFeedbackFile).not.toHaveBeenCalled();
   });
 
-  it('counts deferrals at the PR head, so the cap trips on the third even as the workspace head moves (PAN-5760)', async () => {
+  it('counts deferrals at the PR head, so the cap trips on the third even as the workspace head moves; the worker only journals (PAN-5760, PAN-5762)', async () => {
     // Each deferred run leaves its unpushed merge of main in the workspace, so the
     // local head differs every round; only the agent's pushes move the PR head.
     mockReadPrHeadIdentity.mockResolvedValue('api@aaaaaaaa frontend@bbbbbbbb');
@@ -223,10 +224,13 @@ describe('runVerificationForIssueInProcess merged issue guard', () => {
     for (let round = 1; round <= 3; round += 1) {
       mockSnapshotWorkspaceHeads.mockResolvedValue(`api@${String(round).repeat(40)} frontend@${'b'.repeat(40)}`);
       await runVerificationForIssueInProcess('PAN-2901', workspacePath, workspaceInfo, 'request-review', { syncTargetBranch: false });
-      expect(mockSurfaceNeedsYou).toHaveBeenCalledTimes(round === 3 ? 1 : 0);
     }
-    expect(readPipelineJournal(workspacePath).at(-1)?.data).toMatchObject({ head: 'api@aaaaaaaa frontend@bbbbbbbb' });
-    expect(mockSurfaceNeedsYou).toHaveBeenCalledWith('PAN-2901', expect.stringContaining('will not start'), expect.objectContaining({ deferrals: 3 }));
+    const journal = readPipelineJournal(workspacePath);
+    expect(journal.at(-1)?.data).toMatchObject({ head: 'api@aaaaaaaa frontend@bbbbbbbb' });
+    // The cap is reached: deacon-lite escalates it from the journal.
+    expect(verificationDeferralNeedsYou(journal)).toBe(true);
+    // PAN-5762: the worker has no activity store, so it raises nothing itself.
+    expect(mockSurfaceNeedsYou).not.toHaveBeenCalled();
   });
 
   it('journals a merge-door deferral as deferred but still fails the merge (PAN-5760)', async () => {

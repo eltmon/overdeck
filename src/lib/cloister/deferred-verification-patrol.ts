@@ -1,0 +1,168 @@
+/**
+ * PAN-5762: deacon-lite tells the operator about deferred verifications.
+ *
+ * The verification runner journals `verification.deferred` from the detached
+ * verification worker, which has no activity store, so it announces nothing.
+ * This deacon-lite routine reads every workspace's journal each tick and, for
+ * the deferral that still holds an issue (`openVerificationDeferral`):
+ *
+ * - announces it once as an activity entry (only while it is recent, so a
+ *   restart does not replay old deferrals into the feed);
+ * - at the cap (`VERIFICATION_DEFERRAL_CAP` review-door deferrals in a row at
+ *   one PR head) journals `verification.deferral-escalated`, once per
+ *   deferral: a 4th deferral at the same head after a manual re-request is a
+ *   new deferral and escalates again;
+ * - for every escalation (the cap, or a retry the review route kept refusing,
+ *   see `escalateVerificationDeferral` in recoverStalledReviews) emits one
+ *   needs-you activity entry.
+ *
+ * The journal entry is the durable fact: derived attention, the Flywheel board
+ * and phone push read it. Activity entries are keyed by the deferral's
+ * timestamp (and, for a needs-you, the escalation cause) and sent with
+ * `emitActivityEntryOnce`, so a deacon restart or a repeated tick never posts
+ * one twice. Never throws.
+ */
+import { existsSync } from 'node:fs';
+
+import { emitActivityEntryOnce } from '../activity-logger.js';
+import { listWorkspaces } from '../workspaces/resolver.js';
+import {
+  openVerificationDeferral,
+  VERIFICATION_DEFERRAL_CAP,
+  verificationDeferralNeedsEscalation,
+  verificationDeferralNeedsYouReason,
+  type OpenVerificationDeferral,
+  type VerificationDeferralEscalationCause,
+} from './deferred-verification.js';
+import { appendPipelineEntry, readPipelineJournal, type PipelineJournalEntry } from './pipeline-journal.js';
+
+/** A deferral older than this is not announced: it predates this deacon, or was announced already. */
+export const DEFERRAL_ANNOUNCE_MAX_AGE_MS = 60 * 60_000;
+
+/** Activity ids the store already holds. Saves a round trip per tick; the id is the real dedupe. */
+const settledActivityIds = new Set<string>();
+
+/** Test seam. */
+export function __resetDeferralPatrolForTests(): void {
+  settledActivityIds.clear();
+}
+
+function dataString(entry: PipelineJournalEntry, key: string): string | undefined {
+  const value = entry.data?.[key];
+  return typeof value === 'string' && value ? value : undefined;
+}
+
+/** Emit once per id. True when this call put the entry on the feed. */
+async function emitOnce(
+  id: string,
+  options: { level: 'info' | 'warn'; message: string; issueId: string; details?: string },
+): Promise<boolean> {
+  if (settledActivityIds.has(id)) return false;
+  const outcome = await emitActivityEntryOnce({ id, source: 'cloister', ...options });
+  // 'unconfirmed' was handed off; sending it again could post it twice.
+  if (outcome !== 'failed') settledActivityIds.add(id);
+  return outcome === 'appended' || outcome === 'unconfirmed';
+}
+
+/**
+ * Journal `verification.deferral-escalated` for the open deferral. The entry
+ * becomes the journal's tail, so deacon-lite's retry check stops there too.
+ */
+export function escalateVerificationDeferral(
+  workspacePath: string,
+  issueId: string,
+  open: OpenVerificationDeferral,
+  cause: VerificationDeferralEscalationCause,
+  refusal?: string,
+): PipelineJournalEntry {
+  const { deferral } = open;
+  const head = dataString(deferral, 'head');
+  const failedCheck = dataString(deferral, 'failedCheck');
+  const reason = dataString(deferral, 'reason');
+  return appendPipelineEntry(workspacePath, {
+    type: 'verification.deferral-escalated',
+    issueId: issueId.toUpperCase(),
+    source: 'deacon-lite',
+    data: {
+      cause,
+      deferrals: open.count,
+      deferredAt: deferral.at,
+      ...(failedCheck ? { failedCheck } : {}),
+      ...(reason ? { reason } : {}),
+      ...(head ? { head } : {}),
+      ...(refusal ? { refusal } : {}),
+    },
+  });
+}
+
+function deferralDetails(open: OpenVerificationDeferral): string {
+  const reason = dataString(open.deferral, 'reason') ?? 'its container was not running';
+  const next = open.mergeDoor
+    ? 'The merge stops here.'
+    : open.count < VERIFICATION_DEFERRAL_CAP
+      ? `The review is re-requested automatically (deferral ${open.count}/${VERIFICATION_DEFERRAL_CAP} at this head).`
+      : `Deferral ${open.count} at this head, so it is not retried again: the stack needs you.`;
+  return `${reason}. The workspace stack was rebuilt. ${next}`;
+}
+
+async function surfaceOne(issueId: string, workspacePath: string, now: number): Promise<string[]> {
+  const actions: string[] = [];
+  const open = openVerificationDeferral(readPipelineJournal(workspacePath));
+  if (!open) return actions;
+  const { deferral } = open;
+
+  const deferredAtMs = Date.parse(deferral.at);
+  if (Number.isFinite(deferredAtMs) && now - deferredAtMs <= DEFERRAL_ANNOUNCE_MAX_AGE_MS) {
+    const check = dataString(deferral, 'failedCheck') ?? 'a gate';
+    await emitOnce(`verification-deferred:${issueId}:${deferral.at}`, {
+      level: 'warn',
+      message: `Verification deferred for ${issueId}: ${check} could not run`,
+      issueId,
+      details: deferralDetails(open),
+    });
+  }
+
+  // A verification run may have started or deferred during the await above:
+  // decide on the journal as it is now, and only for the same deferral.
+  const current = openVerificationDeferral(readPipelineJournal(workspacePath));
+  if (!current || current.deferral.at !== deferral.at) return actions;
+  let escalation = current.escalation;
+  if (verificationDeferralNeedsEscalation(current)) {
+    escalation = escalateVerificationDeferral(workspacePath, issueId, current, 'cap');
+    actions.push(`surfaceVerificationDeferrals: ${issueId} reached ${current.count} deferrals at one head — escalated to the operator`);
+  }
+  if (escalation) {
+    // Keyed on the deferral and the cause, never the escalation's own stamp:
+    // a journal write that failed would stamp a new one every tick.
+    const cause = String(escalation.data?.['cause'] ?? 'cap');
+    const posted = await emitOnce(`verification-deferral-escalated:${issueId}:${deferral.at}:${cause}`, {
+      level: 'warn',
+      message: `${issueId} needs you: ${verificationDeferralNeedsYouReason(issueId, escalation)}`,
+      issueId,
+      details: JSON.stringify(escalation.data ?? {}),
+    });
+    if (posted) actions.push(`surfaceVerificationDeferrals: told the operator that ${issueId} needs them (${cause})`);
+  }
+  return actions;
+}
+
+export async function surfaceVerificationDeferrals(now = Date.now()): Promise<string[]> {
+  let workspaces: ReturnType<typeof listWorkspaces>;
+  try {
+    workspaces = listWorkspaces();
+  } catch (err) {
+    console.error('[deacon-lite] Could not list workspaces for deferred-verification surfacing:', err);
+    return [];
+  }
+  const actions: string[] = [];
+  for (const workspace of workspaces) {
+    const issueId = workspace.issueId?.toUpperCase();
+    if (!issueId || !workspace.path || !existsSync(workspace.path)) continue;
+    try {
+      actions.push(...await surfaceOne(issueId, workspace.path, now));
+    } catch (err) {
+      console.warn(`[deacon-lite] Could not surface the deferred verification for ${issueId}: ${err instanceof Error ? err.message : String(err)}`);
+    }
+  }
+  return actions;
+}

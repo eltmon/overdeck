@@ -39,7 +39,8 @@ import { reconcileClosedIssueAgents } from './closed-issue-reaper.js';
 import { checkApiErrorAgents } from './deacon-api-recovery.js';
 import { appendPipelineEntry, lastPipelineEntry, lastPipelineStep, readPipelineJournal } from './pipeline-journal.js';
 import { isRepeatedPipelineFailure, REVIEW_PIPELINE_FAILURE_SOURCE } from './review-dispatch-failure.js';
-import { deferredVerificationRetryReason } from './deferred-verification.js';
+import { deferralRetryRefusals, deferredVerificationRetryReason, openVerificationDeferral } from './deferred-verification.js';
+import { escalateVerificationDeferral, surfaceVerificationDeferrals } from './deferred-verification-patrol.js';
 import { retryDeferredHandoffs } from './deferred-handoff.js';
 import { replayDeferredReviewVerdict } from './deferred-verdict-replay.js';
 import { recoverUndispatchedReviews } from './undispatched-review-recovery.js';
@@ -294,13 +295,23 @@ export const reapClosedIssueAgents = reconcileClosedIssueAgents;
 //     IS recovered here: nobody owes rework, so the review is re-requested
 //     through the route, at most `VERIFICATION_DEFERRAL_CAP` deferrals in a
 //     row at one head. A `merge-verify` deferral is not (the merge door
-//     reports it as a failed merge).
+//     reports it as a failed merge). Each retry the route refuses is
+//     journaled (`verification.retry-refused`, PAN-5762), which is also the
+//     durable cooldown; the `DEFERRAL_RETRY_REFUSAL_CAP`th is escalated
+//     (`verification.deferral-escalated`), and that tail ends it.
 // ============================================================================
 
 const STALLED_REVIEW_MIN_AGE_MS = 15 * 60_000;
 const STALLED_REVIEW_COOLDOWN_MS = 60 * 60_000; // one re-dispatch per issue per hour
 
 const lastReviewRedispatchAt = new Map<string, number>();
+
+/**
+ * PAN-5762: a deferred verification's retry the review route refused (circuit
+ * breaker, dirty workspace, no project). After this many refusals of one
+ * deferral, deacon-lite stops asking and escalates it to the operator.
+ */
+export const DEFERRAL_RETRY_REFUSAL_CAP = 2;
 /** issueId -> pausedAt of the pause already logged, so a hold logs once, not every tick. */
 const loggedPausedSkip = new Map<string, string>();
 
@@ -321,10 +332,12 @@ export function __resetStalledReviewCooldownForTests(): void {
  */
 function stalledReviewReason(type: string, workspacePath: string): string | null {
   if (type === 'review.dispatch-failed') return failedDispatchRetryReason(workspacePath);
-  if (type === 'verification.deferred') {
+  if (type === 'verification.deferred' || type === 'verification.retry-refused') {
+    // PAN-5762: a refused retry leaves the deferral open; it decides.
     const entries = readPipelineJournal(workspacePath);
-    const last = lastPipelineStep(entries);
-    return last ? deferredVerificationRetryReason(entries, last) : null;
+    const open = openVerificationDeferral(entries);
+    if (!open || open.escalation || deferralRetryRefusals(entries, open.deferral.at).settled) return null;
+    return deferredVerificationRetryReason(entries, open.deferral);
   }
   if (type === 'review.dispatched' || type === 'review.redispatched') {
     return 'reviewers were dispatched but none is live and no verdict was posted';
@@ -476,6 +489,48 @@ async function rerequestHaltedReview(issueId: string, now: number): Promise<stri
   return null;
 }
 
+/**
+ * PAN-5762: the review route refused deacon-lite's retry of a deferred
+ * verification. Without this the deferral stayed the journal's tail and was
+ * re-asked every hour as a no-op, never reaching the cap. Each refusal is
+ * journaled as `verification.retry-refused` (naming the deferral), so the
+ * count and the cooldown survive a deacon restart. A route that says no
+ * review is needed settles the deferral (`settled: true`): it is not asked
+ * again. "Already running" counts as a refusal: the deferral is still the
+ * open entry, so that run has not started. An unreachable dashboard is not a
+ * refusal. The `DEFERRAL_RETRY_REFUSAL_CAP`th refusal escalates instead: the
+ * escalation entry ends the retries, and deacon-lite tells the operator.
+ */
+function refusedDeferralRetry(
+  issueId: string,
+  workspacePath: string,
+  refused: { reason: string; noReviewNeeded?: boolean; unreachable?: boolean },
+): string | null {
+  if (refused.unreachable) return null;
+  const entries = readPipelineJournal(workspacePath);
+  const open = openVerificationDeferral(entries);
+  // The deferral was superseded while the route answered: nothing to record.
+  if (!open || open.escalation) return null;
+  const deferredAt = open.deferral.at;
+  if (refused.noReviewNeeded) {
+    appendPipelineEntry(workspacePath, {
+      type: 'verification.retry-refused', issueId, source: 'deacon-lite',
+      data: { deferredAt, settled: true, refusal: refused.reason },
+    });
+    return null;
+  }
+  const refusals = deferralRetryRefusals(entries, deferredAt).count + 1;
+  if (refusals < DEFERRAL_RETRY_REFUSAL_CAP) {
+    appendPipelineEntry(workspacePath, {
+      type: 'verification.retry-refused', issueId, source: 'deacon-lite',
+      data: { deferredAt, refusals, refusal: refused.reason },
+    });
+    return `recoverStalledReviews: ${issueId}'s deferred-verification retry was refused (${refused.reason}); ${refusals}/${DEFERRAL_RETRY_REFUSAL_CAP}`;
+  }
+  escalateVerificationDeferral(workspacePath, issueId, open, 'retry-refused', refused.reason);
+  return `recoverStalledReviews: ${issueId}'s deferred-verification retry was refused ${refusals} times (${refused.reason}) — escalated to the operator`;
+}
+
 export async function recoverStalledReviews(now = Date.now()): Promise<string[]> {
   const actions: string[] = [];
   // An unreadable inventory is indeterminate: re-dispatch nobody rather than
@@ -513,8 +568,11 @@ export async function recoverStalledReviews(now = Date.now()): Promise<string[]>
     }
     const reason = stalledReviewReason(last.type, workspace.path);
     if (!reason) continue;
+    const deferralTail = last.type === 'verification.deferred' || last.type === 'verification.retry-refused';
     const at = Date.parse(last.at);
     if (Number.isNaN(at) || now - at < STALLED_REVIEW_MIN_AGE_MS) continue;
+    // PAN-5762: a journaled refusal is the cooldown that survives a restart.
+    if (last.type === 'verification.retry-refused' && now - at < STALLED_REVIEW_COOLDOWN_MS) continue;
 
     // An operator issue pause holds the whole issue, reviewers included
     // (PAN-3911). An unreadable pause is a hold too. getIssuePause never throws.
@@ -556,7 +614,7 @@ export async function recoverStalledReviews(now = Date.now()): Promise<string[]>
       // parent state belongs to an earlier round. Relaunching its lanes would
       // not review this head: re-request through the door instead. A deferred
       // verification (PAN-5760) started no run either.
-      const failedPipeline = last.type === 'review.dispatch-failed' || last.type === 'verification.deferred';
+      const failedPipeline = last.type === 'review.dispatch-failed' || deferralTail;
       const { recoverMissingConvoyReviewers } = await import('./review-convoy.js');
       const recovery = failedPipeline ? null : await recoverMissingConvoyReviewers(issueId, { source: 'deacon-lite' });
       outcome = recovery?.message ?? reason;
@@ -572,6 +630,19 @@ export async function recoverStalledReviews(now = Date.now()): Promise<string[]>
         if (!requested.requested) {
           if (requested.noReviewNeeded) console.log(`[deacon-lite] ${issueId}: stalled review not re-requested — ${requested.reason}`);
           else console.warn(`[deacon-lite] ${issueId}: could not re-request the stalled review — ${requested.reason}`);
+          if (deferralTail) {
+            const action = refusedDeferralRetry(issueId, workspace.path, requested);
+            if (action) actions.push(action);
+          }
+          continue;
+        }
+        if (deferralTail && requested.alreadyRunning) {
+          // PAN-5762: a run is in flight, yet the deferral is still the open
+          // entry, so it never started (queued or stuck). Counted, so a stuck
+          // run cannot keep this asking every hour.
+          console.warn(`[deacon-lite] ${issueId}: deferred verification not retried — ${requested.message ?? 'verification already running'}`);
+          const action = refusedDeferralRetry(issueId, workspace.path, { reason: 'verification is already running but never started' });
+          if (action) actions.push(action);
           continue;
         }
         via = 'request-review';
@@ -582,7 +653,7 @@ export async function recoverStalledReviews(now = Date.now()): Promise<string[]>
           // own `review.dispatch-failed` (or `verification.deferred`) as the
           // tail, in either order, so the repeat check sees it and stops. The
           // cooldown above is in memory.
-          const after = last.type === 'verification.deferred' ? 'a deferred verification' : 'a failed review pipeline';
+          const after = deferralTail ? 'a deferred verification' : 'a failed review pipeline';
           actions.push(`recoverStalledReviews: re-requested ${issueId} after ${after} — ${reason}`);
           continue;
         }
@@ -676,6 +747,8 @@ export async function runDeaconLite(): Promise<void> {
   logActions(await resumeCrashedWorkAgents());
   logActions(await reapClosedIssueAgents());
   logActions(await recoverStalledReviews());
+  // PAN-5762: after the retry pass, so a refusal escalated there is announced this tick.
+  logActions(await surfaceVerificationDeferrals());
   logActions(await recoverUndispatchedReviews());
   // PAN-4433: re-dispatch a reviewer that was dispatched but never produced output.
   logActions(await recoverSilentReviewers());

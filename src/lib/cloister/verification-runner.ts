@@ -561,16 +561,13 @@ export async function runVerificationForIssueInProcess(
       // move. The workspace head is useless here: this run's merge of the
       // target branch is never pushed after a deferral, so it would be a new
       // head every round and the cap would never trip.
+      // PAN-5762: journal only. This worker has no activity store; deacon-lite
+      // announces the deferral, and escalates the cap, from the journal.
       const deferHead = await readPrHeadIdentity(issueId, workspacePath);
       const deferrals = await recordVerificationDeferral({
         issueId, workspacePath, source: logPrefix, failedCheck: failedGate.name, reason: deferReason, head: deferHead,
       });
-      const next = isMergeVerify
-        ? 'the merge stops here.'
-        : deferrals < VERIFICATION_DEFERRAL_CAP
-          ? `the review is re-requested automatically (deferral ${deferrals}/${VERIFICATION_DEFERRAL_CAP} at this head).`
-          : `deferral ${deferrals} at this head, so it is not retried again: the stack needs you.`;
-      announceVerificationFailure(issueId, failedGate.name, `Verification deferred: ${deferReason}. Workspace stack rebuild triggered; ${next}`);
+      console.warn(`[${logPrefix}] ${issueId}: deferral ${deferrals} at this PR head (deacon-lite retries up to ${VERIFICATION_DEFERRAL_CAP})`);
       try {
         const { rebuildWorkspaceStack } = await import('../workspace/rebuild-stack.js');
         const rebuildResult = await Effect.runPromise(rebuildWorkspaceStack(issueId, {

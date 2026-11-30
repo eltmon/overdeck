@@ -36,7 +36,7 @@ export async function requestReviewThroughRoute(
     });
   } catch (err) {
     const cause = (err as { cause?: { code?: string } })?.cause?.code;
-    return { requested: false, reason: `dashboard unreachable (${cause ?? (err instanceof Error ? err.message : String(err))})` };
+    return { requested: false, unreachable: true, reason: `dashboard unreachable (${cause ?? (err instanceof Error ? err.message : String(err))})` };
   }
   const body = await response.json().catch(() => ({})) as ReviewRequestRouteBody;
   return reviewRequestOutcomeFromRoute(response.ok, response.status, body);

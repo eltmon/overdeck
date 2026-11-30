@@ -203,8 +203,8 @@ function roleOf(agentId: string): string | undefined {
  * did not start one; that is not a failure.
  */
 export type ReviewRequestOutcome =
-  | { requested: true; message?: string }
-  | { requested: false; noReviewNeeded?: boolean; reason: string };
+  | { requested: true; message?: string; /** PAN-5762: the route found a run already in flight and started nothing new. */ alreadyRunning?: boolean }
+  | { requested: false; noReviewNeeded?: boolean; /** The route never answered (PAN-5762). */ unreachable?: boolean; reason: string };
 
 /** The body `POST /api/review/:issueId/request` answers with, as far as the outcome needs it. */
 export interface ReviewRequestRouteBody {
@@ -215,6 +215,7 @@ export interface ReviewRequestRouteBody {
   alreadyMerged?: boolean;
   alreadyPassed?: boolean;
   requeued?: boolean;
+  alreadyRunning?: boolean;
 }
 
 /**
@@ -229,7 +230,7 @@ export function reviewRequestOutcomeFromRoute(ok: boolean, status: number, body:
     return { requested: false, reason: body.error ?? body.message ?? `the review route answered ${status}` };
   }
   if (body.alreadyPassed === true || body.requeued === true) return { requested: false, noReviewNeeded: true, reason: text };
-  return { requested: true, ...(body.message ? { message: body.message } : {}) };
+  return { requested: true, ...(body.message ? { message: body.message } : {}), ...(body.alreadyRunning === true ? { alreadyRunning: true } : {}) };
 }
 
 /** What `restartIssueAfterUnpause` did. */
