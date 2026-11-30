@@ -23,7 +23,7 @@ import { appCoversRepo } from '../github-app-installations.js';
 import { listOpenGitLabMergeRequests, type GitLabMergeRequestRow } from '../gitlab-merge-requests.js';
 import { bumpIssuePrTabCacheGeneration } from '../../dashboard/server/services/pr-tab-cache.js';
 import { fetchIssuePullRequest, type IssuePullRequestData } from '../overdeck/pull-requests.js';
-import { resolveProjectReposForIssue, type ResolvedProjectRepo } from '../project-repos.js';
+import { gitLabReposInOrder, resolveProjectReposForIssue, type ResolvedProjectRepo } from '../project-repos.js';
 import { checksPass, withMemberCi } from './member-ci.js';
 import { approvalProvenAtHead, recordReadApprovalAtHead } from './approval-at-head.js';
 import {
@@ -536,15 +536,6 @@ function gitLabFacts(
   };
 }
 
-/**
- * The GitLab repos an issue's MR may live in, writable members first. PAN-5614:
- * a polyrepo issue opens an MR only in the repos it changed (MIN-1144: api and
- * infra, not frontend), so the reader tries each in turn instead of the first.
- */
-function gitLabReposInOrder(repos: readonly ResolvedProjectRepo[]): ResolvedProjectRepo[] {
-  const gitlab = repos.filter((repo) => repo.forge === 'gitlab');
-  return [...gitlab.filter((repo) => repo.required), ...gitlab.filter((repo) => !repo.required)];
-}
 
 /**
  * Read the forge's own account of an issue's pull/merge request.

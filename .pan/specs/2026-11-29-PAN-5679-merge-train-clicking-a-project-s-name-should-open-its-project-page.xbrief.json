@@ -1,0 +1,279 @@
+{
+  "xBRIEFInfo": {
+    "version": "0.8",
+    "created": "2026-11-29T23:18:25Z",
+    "author": "overdeck/0.0.0",
+    "description": "Plan for PAN-5679: Merge Train: clicking a project's name should open its project page",
+    "updated": "2026-11-29T23:23:00.358Z"
+  },
+  "plan": {
+    "id": "pan-5679",
+    "title": "Merge Train: clicking a project's name should open its project page",
+    "status": "running",
+    "uid": "ad91bc93-ad54-4eae-ab88-b367088c3b2b",
+    "author": "agent:claude-opus-5-5",
+    "sequence": 5,
+    "created": "2026-11-29T23:18:25Z",
+    "updated": "2026-11-29T23:23:00.358Z",
+    "references": [
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/5679",
+        "label": "PAN-5679",
+        "type": "issue"
+      },
+      {
+        "uri": ".pan/drafts/pan-5679.md",
+        "label": "PRD",
+        "type": "prd"
+      }
+    ],
+    "tags": [
+      "dashboard",
+      "frontend",
+      "merge-train",
+      "navigation"
+    ],
+    "narratives": {
+      "Problem": "On the Merge Train views (the Flywheel page's Merge train rail and the Awaiting Merge page's Merge train section), each ProjectTrainCard heading is plain text (ProjectTrainCard.tsx line 151), so an operator has no one-click way to open the project whose train they are looking at.",
+      "Proposal": "Add an optional onOpenProject?: (deckKey: string) => void callback to ProjectTrainCard and MergeTrain, mirroring onNavigateIssue. With the callback, the card's <h3> wraps a <button type=\"button\"> (cursor-pointer, hover:underline) that calls onOpenProject(projectDeckKey({ key: projectKey, name: projectName })). The two all-projects hosts (FlywheelMergeTrainRail via FlywheelPage, MergeTrainSection via AwaitingMergePage) receive it from AppRoutes.onSelectProject, which is App's handleSelectProject, the same function the project switcher calls. See .pan/drafts/pan-5679.md.",
+      "NonGoals": "- No link on the project's own Home pane (MergeTrain placement=\"project\" in ProjectHome/ProjectOverview); the name stays plain text there.\n- No <a href> link, middle-click or open-in-new-tab behavior.\n- No changes to the project filter chips at the top of the all-projects board.\n- No server, board payload or deckNavigation.tsx changes.\n- No change to handleSelectProject or to which page the switcher opens.\n- No new useMemo/useCallback/memo."
+    },
+    "autoDecisions": [
+      {
+        "summary": "The card navigates with the deck key projectDeckKey({ key: projectKey, name: projectName }) (= projectName), not projectKey.",
+        "rationale": "The project switcher selects projects by deck key (name ?? key); passing projectKey would open /command-deck/<key>, which is the unknown-project state when name and key differ (panopticon-cli vs overdeck). This matches the issue's intent: the page the switcher opens for that project."
+      },
+      {
+        "summary": "Thread an optional onOpenProject prop instead of calling useDeckNavigation() in the card or hosts.",
+        "rationale": "useDeckNavigation() throws outside a DeckNavigationProvider and four existing suites (ProjectTrainCard, MergeTrain, AwaitingMergePage, FlywheelPage tests) render without one; the callback path mirrors how the card already receives onNavigateIssue."
+      },
+      {
+        "summary": "Wire both all-projects hosts: the Flywheel page rail and the Awaiting Merge page section.",
+        "rationale": "\"The Merge Train page\" in the issue is ambiguous between the two, and both show every project's card."
+      },
+      {
+        "summary": "No link in the project placement (the project's own Home pane).",
+        "rationale": "There the name would link to the page the operator is already on; the plain-text fallback when no callback is passed keeps today's markup."
+      }
+    ],
+    "metadata": {
+      "sizeJustification": "Three small frontend items; 13 files, one subsystem.",
+      "canonicalFilename": "2026-11-29-PAN-5679-merge-train-clicking-a-project-s-name-should-open-its-project-page.xbrief.json",
+      "promotionIntent": "automatic"
+    },
+    "items": [
+      {
+        "id": "card-project-link",
+        "title": "Make the project name on ProjectTrainCard a button that calls onOpenProject with the deck key",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-11-29T23:18:25Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "frontend",
+          "issueLabel": "pan-5679",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/components/merge-train/train/ProjectTrainCard.tsx",
+            "src/dashboard/frontend/src/components/merge-train/train/MergeTrain.tsx",
+            "src/dashboard/frontend/src/components/merge-train/train/__tests__/ProjectTrainCard.test.tsx",
+            "src/dashboard/frontend/src/components/merge-train/train/__tests__/MergeTrain.test.tsx"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "cd src/dashboard/frontend && npx vitest run src/components/merge-train/train/__tests__/ProjectTrainCard.test.tsx src/components/merge-train/train/__tests__/MergeTrain.test.tsx",
+            "npm run typecheck",
+            "npm run lint:manual-memo"
+          ],
+          "expected_outputs": [
+            "ProjectTrainCard.test.tsx and MergeTrain.test.tsx pass, including the new project-name tests",
+            "typecheck completes without errors",
+            "lint:manual-memo reports no new manual memo"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "FR-2",
+            "FR-3",
+            "FR-4",
+            "NFR-1",
+            "NFR-2"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow PRD WI-1 exactly. In ProjectTrainCard.tsx: import { projectDeckKey } from '@overdeck/contracts'; add `onOpenProject?: (deckKey: string) => void` (with a doc comment) to ProjectTrainCardProps after onNavigateIssue and destructure it. Replace line 151 `<h3 className=\"text-[16px] font-medium text-foreground\">{project.projectName}</h3>` with the same <h3> wrapping, when onOpenProject is set, `<button type=\"button\" onClick={() => onOpenProject(projectDeckKey({ key: project.projectKey, name: project.projectName }))} title={`Open ${project.projectName}`} data-testid={`merge-train-project-name-${project.projectKey}`} className=\"cursor-pointer text-left underline-offset-2 hover:underline\">{project.projectName}</button>`, else plain `{project.projectName}`. Update the module header comment to mention it. In MergeTrain.tsx add `onOpenProject?: (deckKey: string) => void` to MergeTrainProps, destructure it, and pass onOpenProject={onOpenProject} to both ProjectTrainCard renders (project placement line 107, all-projects lines 168-174). Add the two ProjectTrainCard tests (HOLD fixture: key myn, name mind-your-now) and one MergeTrain all-projects test described in the PRD. No useMemo/useCallback/memo."
+        },
+        "items": [
+          {
+            "id": "card-project-link.ac1",
+            "title": "Given ProjectTrainCard renders the HOLD fixture (projectKey myn, projectName mind-your-now) with an onOpenProject spy, when the test clicks merge-train-project-name-myn, then the spy is called exactly once with 'mind-your-now' (ProjectTrainCard.test.tsx passes)",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "card-project-link.ac2",
+            "title": "Given no onOpenProject prop, the card renders the <h3> with text mind-your-now and queryByTestId('merge-train-project-name-myn') returns null, preserving today's plain-text markup",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "card-project-link.ac3",
+            "title": "The <h3> keeps the classes text-[16px] font-medium text-foreground and the inner BUTTON element renders with classes cursor-pointer and hover:underline (asserted in ProjectTrainCard.test.tsx)",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "card-project-link.ac4",
+            "title": "Given MergeTrain placement=\"all-projects\" with an onOpenProject spy and the test board, when the test clicks a card's merge-train-project-name-<key>, then the spy receives that project's projectName (MergeTrain.test.tsx passes)",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "host-wiring",
+        "title": "Pass AppRoutes.onSelectProject to the Flywheel rail and Awaiting Merge merge-train hosts as onOpenProject",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-11-29T23:18:25Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "frontend",
+          "issueLabel": "pan-5679",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/components/flywheel/FlywheelMergeTrainRail.tsx",
+            "src/dashboard/frontend/src/pages/FlywheelPage.tsx",
+            "src/dashboard/frontend/src/components/merge-train/MergeTrainSection.tsx",
+            "src/dashboard/frontend/src/components/AwaitingMergePage.tsx",
+            "src/dashboard/frontend/src/App/AppRoutes.tsx",
+            "src/dashboard/frontend/src/pages/__tests__/FlywheelPage.test.tsx",
+            "src/dashboard/frontend/src/components/AwaitingMergePage.test.tsx"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "cd src/dashboard/frontend && npx vitest run src/pages/__tests__/FlywheelPage.test.tsx src/components/AwaitingMergePage.test.tsx",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "FlywheelPage.test.tsx and AwaitingMergePage.test.tsx pass, including the new onOpenProject wiring tests",
+            "typecheck completes without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-5",
+            "FR-6",
+            "NFR-2"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow PRD WI-2 exactly. FlywheelMergeTrainRail accepts onOpenProject?: (deckKey: string) => void and passes it to <MergeTrain placement=\"all-projects\" …/>. FlywheelPage adds onOpenProject to FlywheelPageProps (line 51) and passes it to <FlywheelMergeTrainRail …/> (line 210). MergeTrainSection becomes `MergeTrainSection({ onOpenProject }: { onOpenProject?: (deckKey: string) => void } = {})` and passes it to its MergeTrain (line 52). AwaitingMergePage becomes `AwaitingMergePage({ onOpenProject }: { onOpenProject?: (deckKey: string) => void } = {})` and renders <MergeTrainSection onOpenProject={onOpenProject} /> (line 90). AppRoutes passes onOpenProject={onSelectProject} to <AwaitingMergePage /> (line 173) and <FlywheelPage …/> (line 256). Tests: extend the FlywheelPage.test.tsx MergeTrain mock (lines 15-17) to render a mock-open-project button calling onOpenProject?.('mind-your-now') and assert a spy passed to FlywheelPage receives it; in AwaitingMergePage.test.tsx let the merge-train renderPage helper (near line 238) accept onOpenProject, click merge-train-project-name-overdeck, assert the spy receives 'Overdeck'. Browser UAT must use an isolated Playwright browser/profile."
+        },
+        "items": [
+          {
+            "id": "host-wiring.ac1",
+            "title": "Given AwaitingMergePage renders the board fixture (projectKey overdeck, projectName Overdeck) with an onOpenProject spy, when the test clicks merge-train-project-name-overdeck, then the spy receives 'Overdeck' (AwaitingMergePage.test.tsx passes)",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "host-wiring.ac2",
+            "title": "Given FlywheelPage renders with an onOpenProject spy and the mocked MergeTrain, when the test clicks mock-open-project, then the spy receives 'mind-your-now', proving the page -> rail -> MergeTrain prop path (FlywheelPage.test.tsx passes)",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "host-wiring.ac3",
+            "title": "AppRoutes.tsx passes onOpenProject={onSelectProject} to both <AwaitingMergePage> and <FlywheelPage> (visible in the diff) and npm run typecheck exits 0",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "host-wiring.ac4",
+            "title": "Browser UAT in an isolated browser: on /flywheel and on /awaiting-merge, clicking a project name in a Merge train card changes the URL to /command-deck/<project name> and renders that project's Home pane",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "docs-changelog",
+        "title": "Document the clickable project name in docs/MERGE-TRAIN.md and add changelog.d/pan-5679.md",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-11-29T23:18:25Z",
+        "metadata": {
+          "difficulty": "trivial",
+          "kind": "docs",
+          "issueLabel": "pan-5679",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "docs/MERGE-TRAIN.md",
+            "changelog.d/pan-5679.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npm run lint:docs",
+            "grep -n \"opens that project's page\" docs/MERGE-TRAIN.md"
+          ],
+          "expected_outputs": [
+            "lint:docs completes without errors",
+            "grep prints the new MERGE-TRAIN.md sentence"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-7"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow PRD WI-3. In docs/MERGE-TRAIN.md, at the end of the 'Manual merges stay allowed' paragraph (around line 56, it ends with 'Retry batch assembly … PAN-4598).'), add: \"On the Flywheel page's Merge train rail and the Awaiting Merge page, the project name in a card's header opens that project's page (`/command-deck/<name>`, its Home pane), the same page the project switcher opens. On the project's own Home pane the name is plain text.\" Create changelog.d/pan-5679.md with an `#### Improved` heading and one bullet: `- **Open a project from the merge train:** click a project's name on its Merge train card (Flywheel page or Awaiting Merge) to open that project's page. ([#5679](https://github.com/eltmon/overdeck/issues/5679))`. Never edit changelog.mdx. Run npm run lint:docs."
+        },
+        "items": [
+          {
+            "id": "docs-changelog.ac1",
+            "title": "docs/MERGE-TRAIN.md contains a sentence stating that the card header's project name opens that project's page (/command-deck/<name>) on the Flywheel rail and Awaiting Merge, and stays plain text on the project's own Home pane",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs-changelog.ac2",
+            "title": "changelog.d/pan-5679.md exists with exactly one `#### Improved` heading and one bullet linking https://github.com/eltmon/overdeck/issues/5679, and npm run lint:docs exits 0",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      }
+    ],
+    "edges": [
+      {
+        "from": "card-project-link",
+        "to": "host-wiring",
+        "type": "blocks"
+      }
+    ]
+  },
+  "status": "active"
+}

@@ -68,7 +68,7 @@ import {
   type UatGeneration,
   type UatGenerationRepo,
 } from '../../../lib/overdeck/merge-sync.js';
-import { forgeForProject, getDerivedIssueState, listReadyIssuesForProject, mergedIssueIdsForProject } from './derived-issue-state.js';
+import { forgeForProject, listReadyIssuesForProject, mergedIssueIdsForProject } from './derived-issue-state.js';
 import { orderPolyrepoQueue, PolyrepoRefsUnavailableError, resolveReposForIssue } from './polyrepo-queue.js';
 import { evaluateIssueMergeGate } from '../../../lib/cloister/merge-gate.js';
 import { extractACFromDocument } from '../../../lib/xbrief/acceptance-criteria.js';
@@ -835,6 +835,27 @@ export async function postUatGenerationStackPayload(name: string): Promise<
   return { ok: true, frontendUrl: result.frontendUrl!, evicted: result.evicted };
 }
 
+/**
+ * PAN-5680: how long a batch merge waits for its members' merge-gate reads
+ * before it refuses. The gate makes several forge reads per member (listing,
+ * MR view, approvals, a 3 s mergeability re-read), each with its own 30 s
+ * limit; one deadline bounds the click as a whole.
+ */
+export const PROMOTE_MEMBER_READ_DEADLINE_MS = 60_000;
+
+/** The work's answer, or a rejection once `ms` passes without one. */
+async function withDeadline<T>(work: Promise<T>, ms: number): Promise<T> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const deadline = new Promise<never>((_, reject) => {
+    timer = setTimeout(() => reject(new Error(`the forge reads did not answer within ${Math.round(ms / 1000)} s`)), ms);
+  });
+  try {
+    return await Promise.race([work, deadline]);
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
 export async function postUatGenerationPromotePayload(
   name: string,
   // Typed as the full promote contract, not `(issueId) => boolean`: the narrow
@@ -869,20 +890,37 @@ export async function postUatGenerationPromotePayload(
 
   // PAN-3917 FR-9: a member may land only if its own PR is still ready —
   // approved, green, mergeable. `uat-promote`'s gate is synchronous, so the
-  // states are derived up front and the closure reads the loaded answers.
+  // answers are read up front and the closure reads them.
+  //
+  // PAN-5680: the answer is the merge gate's own verdict. It used to be the
+  // derived state, which reads only the forge listing: a GitLab listing row
+  // carries no pipeline and no approval, and a polyrepo root is not a repo,
+  // so no MYN member could ever derive `ready`. The gate reads each MR's view,
+  // approvals and member CI. All the reads share one deadline, so a slow or
+  // rate-limited forge refuses with a reason instead of holding the click.
+  //
+  // The gate judges one MR per issue. A polyrepo issue has one per member
+  // repo, so a polyrepo member must also still be in the ready set, which
+  // requires every one of its member PRs and MRs to be ready (PAN-5641).
+  const polyrepo = projectConfig?.workspace?.type === 'polyrepo';
+  const readyIds = polyrepo
+    ? withDeadline(listReadyIssuesForProject(root), PROMOTE_MEMBER_READ_DEADLINE_MS)
+      .then((ready) => new Set(ready.map((issue) => issue.issueId.toUpperCase())))
+    : null;
+  // Read once for every member below; a rejection is handled there.
+  readyIds?.catch(() => {});
   const memberStates = new Map<string, { eligible: boolean; reason?: string }>();
   await Promise.all(current.members.map(async (member) => {
     const issueId = member.issueId.toUpperCase();
     try {
-      // #4066 review: derived `ready` applies the merge gate's approval answer
-      // for the member's head. The auto-merge scheduler never gates a member
-      // held for UAT, so run the gate here (the operator's promote click) to
-      // record a fresh answer before deriving.
-      await evaluateIssueMergeGate(issueId);
-      const derived = await getDerivedIssueState(issueId);
-      memberStates.set(issueId, derived.state === 'ready'
-        ? { eligible: true }
-        : { eligible: false, reason: `is ${derived.state}, not ready to merge` });
+      const gate = await withDeadline(evaluateIssueMergeGate(issueId), PROMOTE_MEMBER_READ_DEADLINE_MS);
+      if (!gate.ready) {
+        memberStates.set(issueId, { eligible: false, reason: `is not ready to merge: ${gate.reason ?? 'the merge gate gave no reason'}` });
+        return;
+      }
+      memberStates.set(issueId, readyIds && !(await readyIds).has(issueId)
+        ? { eligible: false, reason: 'is not ready to merge: one of its member-repo PRs or MRs is not ready' }
+        : { eligible: true });
     } catch (error) {
       memberStates.set(issueId, {
         eligible: false,
@@ -893,7 +931,6 @@ export async function postUatGenerationPromotePayload(
   // A polyrepo generation merges into each member repo's own target branch, so
   // it needs per-repo promote git. Supplying it is what selects the two-phase
   // (trial-merge everything, then publish) path.
-  const polyrepo = projectConfig?.workspace?.type === 'polyrepo';
   const storedRepos = polyrepo ? (current.repos ?? []) : [];
 
   // Re-check writability against CURRENT config, not the config that was live

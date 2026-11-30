@@ -37,6 +37,7 @@ export interface MergeTrainProps {
   /** Poll while on screen (default true). */
   active?: boolean;
   onNavigateIssue?: (issueId: string) => void;
+  onOpenProject?: (deckKey: string) => void;
 }
 
 function readStoredFilter(): string[] | null {
@@ -73,7 +74,7 @@ export function isIdleProject(project: BoardProject): boolean {
 
 const CHIP = 'rounded-md border px-2 py-0.5 text-[11px]';
 
-export function MergeTrain({ placement, projectKey, active = true, onNavigateIssue }: MergeTrainProps) {
+export function MergeTrain({ placement, projectKey, active = true, onNavigateIssue, onOpenProject }: MergeTrainProps) {
   const scoped = placement === 'project' ? projectKey : undefined;
   const { data: board, isLoading, isError } = useMergeTrainBoard({ projectKey: scoped, active });
   const backendUnavailable = useMergeBackendUnavailable(active);
@@ -104,7 +105,7 @@ export function MergeTrain({ placement, projectKey, active = true, onNavigateIss
       <div id="merge-train" data-testid="merge-train" className="scroll-mt-4 space-y-2">
         {backendNote}
         {project
-          ? <ProjectTrainCard project={project} masterEnabled={masterEnabled} runs={runs} onNavigateIssue={onNavigateIssue} />
+          ? <ProjectTrainCard project={project} masterEnabled={masterEnabled} runs={runs} onNavigateIssue={onNavigateIssue} onOpenProject={onOpenProject} />
           : <p className="text-[12px] text-muted-foreground">{isLoading ? LOADING_LINE : isError ? LOAD_FAILED_LINE : NO_PROJECTS_LINE}</p>}
       </div>
     );
@@ -171,6 +172,7 @@ export function MergeTrain({ placement, projectKey, active = true, onNavigateIss
             masterEnabled={masterEnabled}
             runs={runs}
             onNavigateIssue={onNavigateIssue}
+            onOpenProject={onOpenProject}
           />
         ))
       )}

@@ -1381,8 +1381,9 @@ itself always asks the gate. Conditions 3 and
 4 still surface as the refusal when the button is clicked. The UAT train's
 candidate set (`listReadyIssuesForProject`) keeps the forge's own decision: it
 is mostly held issues the scheduler never gates. Promoting a UAT batch lands
-each member only when its derived state is `ready`, so the promote click runs
-the gate for every member first, recording a fresh answer for its head.
+each member only when the gate answers ready for it, read fresh on the click
+under one 60-second deadline; a polyrepo member must also still be in the
+ready set (PAN-5680, see "Promote member check" in docs/MERGE-TRAIN.md).
 
 **Trusted verdict comments.** The repository is public and anyone can comment
 on a PR, so a verdict marker counts only when its comment's author is `OWNER`,
