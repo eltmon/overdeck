@@ -1,7 +1,8 @@
-import { exec } from 'node:child_process';
+import { exec, execFile } from 'node:child_process';
 import { promisify } from 'node:util';
 
 const execAsync = promisify(exec);
+const execFileAsync = promisify(execFile); // PAN-5702 (F-15): refs and branch names as argv, never through a shell
 
 /**
  * Canonical stash kinds Overdeck creates.
@@ -192,7 +193,7 @@ async function resolveStashOperationRef(repoPath: string, ref: string, stackRef?
   // against the expected SHA immediately before use.
   const candidateRef = /^stash@\{\d+\}$/.test(ref) ? ref : stackRef;
   if (candidateRef) {
-    const { stdout: resolvedSha } = await execAsync(`git rev-parse --verify ${JSON.stringify(candidateRef)}`, {
+    const { stdout: resolvedSha } = await execFileAsync('git', ['rev-parse', '--verify', '--end-of-options', candidateRef], {
       cwd: repoPath,
       encoding: 'utf-8',
     });
@@ -208,7 +209,7 @@ async function resolveStashOperationRef(repoPath: string, ref: string, stackRef?
     throw new Error(`Stash ${ref} not found`);
   }
 
-  const { stdout: resolvedSha } = await execAsync(`git rev-parse --verify ${JSON.stringify(matchingEntry.stackRef)}`, {
+  const { stdout: resolvedSha } = await execFileAsync('git', ['rev-parse', '--verify', '--end-of-options', matchingEntry.stackRef], {
     cwd: repoPath,
     encoding: 'utf-8',
   });
@@ -222,7 +223,7 @@ async function resolveStashOperationRef(repoPath: string, ref: string, stackRef?
 /** Drop a stash by SHA (preferred) or stack ref. */
 export async function dropStash(repoPath: string, ref: string, stackRef?: string): Promise<void> {
   const operationRef = await resolveStashOperationRef(repoPath, ref, stackRef);
-  await execAsync(`git stash drop ${JSON.stringify(operationRef)}`, { cwd: repoPath, encoding: 'utf-8' });
+  await execFileAsync('git', ['stash', 'drop', operationRef], { cwd: repoPath, encoding: 'utf-8' });
 }
 
 /** Materialise a recovery branch from a stash. Returns the new branch name. */
@@ -236,7 +237,7 @@ export async function createRecoveryBranchFromStash(
   const operationRef = await resolveStashOperationRef(repoPath, stashRef, stackRef);
   const normalizedIssueId = validateIssueId(issueId);
   const branchName = `recovery/${normalizedIssueId}-${sanitizeShortDescription(shortDescription)}`;
-  await execAsync(`git branch ${JSON.stringify(branchName)} ${JSON.stringify(operationRef)}`, {
+  await execFileAsync('git', ['branch', branchName, operationRef], {
     cwd: repoPath,
     encoding: 'utf-8',
   });

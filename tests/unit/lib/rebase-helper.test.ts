@@ -15,7 +15,12 @@ vi.mock('node:child_process', async (importOriginal) => {
   }
 
   (exec as any)[kCustom] = execMock;
-  return { ...actual, exec };
+  // PAN-5702: file names go through execFile as argv; the mock sees the same joined command.
+  function execFile(file: string, args: string[], options: any, callback: any) {
+    exec([file, ...args].join(' '), options, callback);
+  }
+  (execFile as any)[kCustom] = (file: string, args: string[], options?: any) => execMock([file, ...args].join(' '), options);
+  return { ...actual, exec, execFile };
 });
 
 vi.mock('node:fs', async (importOriginal) => {

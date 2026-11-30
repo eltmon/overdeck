@@ -14,7 +14,7 @@ import { existsSync } from 'fs';
 import { readFile, rm } from 'fs/promises';
 import { join, basename, dirname } from 'path';
 import { homedir } from 'os';
-import { exec } from 'child_process';
+import { exec, execFile } from 'child_process';
 import { promisify } from 'util';
 import { Effect } from 'effect';
 import { AGENTS_DIR } from '../paths.js';
@@ -32,6 +32,8 @@ import { revokeAgentMcpTokensForIssue } from '../mcp/agent-token.js';
 import { toFeatureIdent } from '../workspace-config.js';
 
 const execAsync = promisify(exec);
+// PAN-5702 (F-15): branch names (some read from `git ls-remote origin`) go to git as argv, never through a shell.
+const execFileAsync = promisify(execFile);
 
 /**
  * Kill tmux sessions associated with an issue.
@@ -391,7 +393,15 @@ async function removeAgentStateImpl(issueLower: string): Promise<StepResult> {
 /**
  * Delete feature branches (local + remote).
  */
-function deleteBranches(
+/**
+ * PAN-5702: a slot branch name read from `git ls-remote origin` is untrusted text that ends up in
+ * the close-out comment; show it as a Markdown code span (backticks in it become ').
+ */
+function codeSpan(name: string): string {
+  return `\`${name.replace(/`/g, "'")}\``;
+}
+
+export function deleteBranches(
   projectPath: string,
   issueLower: string,
 ): Effect.Effect<StepResult> {
@@ -412,14 +422,14 @@ async function deleteBranchesImpl(
   const step = 'teardown:branches';
   const branchName = `feature/${issueLower}`;
   const details: string[] = [];
-  const localSlots = await execAsync(`git for-each-ref --format="%(refname:short)" "refs/heads/feature/${issueLower}-slot-*"`, { cwd: projectPath, encoding: 'utf-8' })
+  const localSlots = await execFileAsync('git', ['for-each-ref', '--format=%(refname:short)', `refs/heads/feature/${issueLower}-slot-*`], { cwd: projectPath, encoding: 'utf-8' })
     .then(({ stdout }) => stdout.trim().split('\n').filter(Boolean)).catch(() => [] as string[]);
-  const remoteSlots = await execAsync(`git ls-remote --heads origin "feature/${issueLower}-slot-*"`, { cwd: projectPath, encoding: 'utf-8' })
+  const remoteSlots = await execFileAsync('git', ['ls-remote', '--heads', 'origin', `feature/${issueLower}-slot-*`], { cwd: projectPath, encoding: 'utf-8' })
     .then(({ stdout }) => stdout.trim().split('\n').map(line => line.split('refs/heads/')[1]).filter((name): name is string => Boolean(name))).catch(() => [] as string[]);
 
   // Delete local branch
   try {
-    await execAsync(`git branch -D "${branchName}"`, { cwd: projectPath, encoding: 'utf-8' });
+    await execFileAsync('git', ['branch', '-D', branchName], { cwd: projectPath, encoding: 'utf-8' });
     details.push(`Deleted local branch ${branchName}`);
   } catch {
     details.push(`Local branch ${branchName} not found (already deleted)`);
@@ -427,14 +437,14 @@ async function deleteBranchesImpl(
 
   for (const slotBranch of localSlots) {
     try {
-      await execAsync(`git branch -D ${JSON.stringify(slotBranch)}`, { cwd: projectPath, encoding: 'utf-8' });
-      details.push(`Deleted local branch ${slotBranch}`);
-    } catch { details.push(`Failed to delete local branch ${slotBranch}`); }
+      await execFileAsync('git', ['branch', '-D', slotBranch], { cwd: projectPath, encoding: 'utf-8' });
+      details.push(`Deleted local branch ${codeSpan(slotBranch)}`);
+    } catch { details.push(`Failed to delete local branch ${codeSpan(slotBranch)}`); }
   }
 
   // Delete remote branch
   try {
-    await execAsync(`git push origin --delete "${branchName}"`, { cwd: projectPath, encoding: 'utf-8' });
+    await execFileAsync('git', ['push', 'origin', '--delete', branchName], { cwd: projectPath, encoding: 'utf-8' });
     details.push(`Deleted remote branch ${branchName}`);
   } catch {
     details.push(`Remote branch ${branchName} not found (already deleted)`);
@@ -442,9 +452,9 @@ async function deleteBranchesImpl(
 
   for (const slotBranch of remoteSlots) {
     try {
-      await execAsync(`git push origin --delete ${JSON.stringify(slotBranch)}`, { cwd: projectPath, encoding: 'utf-8' });
-      details.push(`Deleted remote branch ${slotBranch}`);
-    } catch { details.push(`Failed to delete remote branch ${slotBranch}`); }
+      await execFileAsync('git', ['push', 'origin', '--delete', slotBranch], { cwd: projectPath, encoding: 'utf-8' });
+      details.push(`Deleted remote branch ${codeSpan(slotBranch)}`);
+    } catch { details.push(`Failed to delete remote branch ${codeSpan(slotBranch)}`); }
   }
 
   return stepOk(step, details);

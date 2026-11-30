@@ -4,7 +4,9 @@ import type { LivenessVerdict } from '../../agents/liveness.js';
 const execMock = vi.hoisted(() => vi.fn());
 vi.mock('child_process', async (importOriginal) => {
   const actual = await importOriginal<typeof import('child_process')>();
-  return { ...actual, exec: execMock };
+  // PAN-5702: branch names and paths go through execFile as argv; the mock sees the joined command.
+  const execFile = (file: string, args: string[], options: unknown, callback: unknown) => execMock([file, ...args].join(' '), options, callback);
+  return { ...actual, exec: execMock, execFile };
 });
 
 const DEAD: LivenessVerdict = { alive: false, reason: 'no-session' };

@@ -9,7 +9,7 @@ import { homedir } from 'os'
 import { basename, join } from 'path'
 import { claudeProjectDir } from './runtimes/storage/claude-code.js'
 import { promisify } from 'util'
-import { exec } from 'child_process'
+import { execFile } from 'child_process'
 import { Effect } from 'effect'
 import { getAgentState } from './agents/agent-state.js'
 import { deftEscalationQuestions, deftMenuQuestion } from './deft/pending.js'
@@ -31,7 +31,7 @@ import {
   type OperatorDecision,
 } from './cloister/operator-decision.js'
 
-const execAsync = promisify(exec)
+const execFileAsync = promisify(execFile)
 
 // ─── Types ────────────────────────────────────────────────────────────────────
 
@@ -239,10 +239,8 @@ export async function getAgentWorkspace(agentId: string): Promise<string | null>
   const workspace = getAgentState(agentId)?.workspace;
   if (workspace) return workspace;
   try {
-    const { stdout: paneCwd } = await execAsync(
-      `tmux display-message -t ${agentId} -p '#{pane_current_path}' 2>/dev/null`,
-      { encoding: 'utf-8' }
-    )
+    // PAN-5702: the agent id comes from a route param; argv, never a shell string.
+    const { stdout: paneCwd } = await execFileAsync('tmux', ['display-message', '-t', agentId, '-p', '#{pane_current_path}'], { encoding: 'utf-8' })
     const trimmed = paneCwd.trim()
     if (trimmed && existsSync(trimmed)) return trimmed
   } catch {}

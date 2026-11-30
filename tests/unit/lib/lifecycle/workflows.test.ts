@@ -1455,8 +1455,11 @@ describe('workflows', () => {
       expect((await findSpecByIssue(testDir, 'PAN-100'))?.status).toBe('active');
       expect((await findSpecByIssue(testDir, 'PAN-100'))?.document.plan.status).toBe('active');
 
-      const commands = mockExecAsync.mock.calls.map(([command]) => String(command));
+      const commands = mockExecAsync.mock.calls.map(([command, args]) => (Array.isArray(args) ? [command, ...args].join(' ') : String(command)));
       expect(commands.some(command => command.includes('gh issue close 100'))).toBe(true);
+      // PAN-5702: the close comment carries teardown details (remote branch names); it goes to gh as argv.
+      const close = mockExecAsync.mock.calls.find(([file, args]) => file === 'gh' && Array.isArray(args) && args[0] === 'issue' && args[1] === 'close');
+      expect(close?.[1]).toEqual(expect.arrayContaining(['issue', 'close', '100', '--repo', 'eltmon/overdeck']));
       expect(commands.some(command => command.includes('--add-label "closed-out"'))).toBe(true);
       expect(commands.some(command => command.includes('--remove-label "verifying-on-main"'))).toBe(true);
       expect(commands.some(command => command.includes('--remove-label "needs-close-out"'))).toBe(true);
@@ -1729,7 +1732,7 @@ describe('workflows', () => {
 
       await closeOut(ctx);
 
-      const commands = mockExecAsync.mock.calls.map(([command]) => String(command));
+      const commands = mockExecAsync.mock.calls.map(([command, args]) => (Array.isArray(args) ? [command, ...args].join(' ') : String(command)));
       expect(commands.some(command => command.includes('--add-label "closed-out"'))).toBe(true);
       expect(commands.some(command => command.includes('--remove-label "verifying-on-main"'))).toBe(true);
       expect(commands.some(command => command.includes('--remove-label "needs-close-out"'))).toBe(true);
