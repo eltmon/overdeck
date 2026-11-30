@@ -1,6 +1,6 @@
 # Backlog Sequence
 
-_Last sequenced: 2026-11-30T11:57:38Z · model: claude-opus-5-5 · open: 973_
+_Last sequenced: 2026-11-30T13:17:17Z · model: claude-opus-5-5 · open: 973_
 
 
 | rank | issue | size | importance | condition | epic | depends-on | why |
@@ -53,7 +53,7 @@ _Last sequenced: 2026-11-30T11:57:38Z · model: claude-opus-5-5 · open: 973_
 | 33 | PAN-5537 | M | high | ok |  |  | Nothing emits review.approved, so the test role and browser UAT never run after review approval; re-emit it or retire the step. |
 | 34 | PAN-3952 | S | critical | ok |  |  | Herdr sizes unviewed panes to 1 row: 10 of 13 work panes report nothing to pane read; every pane-text consumer is blind |
 | 34 | PAN-5710 | S | high | ok |  |  | PAN-5680 CodeRabbit follow-up: a failed GitLab member listing reads as empty, and two promote deadlines miss their body/ready-set reads. |
-| 34 | PAN-5717 | S | high | ok |  |  | Deep-wipe handler has no check of its own; call rejectUnsafeDashboardMutationRequest and send CSRF headers from callers. |
+| 34 | PAN-5717 | S | high | ok |  |  | Fix in flight: PR #5748 (hand-made branch) guards deep-wipe and other destructive routes; review it, don't start a duplicate. |
 | 34 | PAN-5746 | S | high | ok |  |  | A full settings save can write env-only provider keys and tracker tokens into config.yaml in plain text; save only held/entered secrets. |
 | 35 | PAN-3285 | M | critical | ok |  |  | A supervisor pinned to a reload generation SIGTERMs every healthy dashboard and cannot start one: 3.5h outage, 1107 silent failures. |
 | 35 | PAN-5735 | S | high | ok |  |  | 5 CodeRabbit findings on merged PAN-5729 reload fix; 2 Major: reload can delete a live supervisor generation, redeploy uses wrong bundle |
@@ -1175,7 +1175,7 @@ New follow-up from the PAN-5680 merge: the Major finding that a failed member li
 
 ### PAN-5717 (rank 34)
 
-New from the PAN-5687 audit review of PR #5707. The remote request gate already blocks cross-site wipes, so this is defense in depth on the most destructive route; it ranks with sibling audit fixes PAN-5704 and PAN-5714, scored slightly below them.
+New from the PAN-5687 audit review of PR #5707. The remote request gate already blocks cross-site wipes, so this is defense in depth on the most destructive route; it ranks with sibling audit fixes PAN-5704 and PAN-5714, scored slightly below them. Rank held on the 2026-11-30 incremental pass: open PR #5748 now closes this issue and widens the guard to the audit's other destructive routes, so the impact inputs are unchanged.
 
 ### PAN-5746 (rank 34)
 
@@ -1308,7 +1308,7 @@ New issue. The polling backstop for the CI failure relay was deleted in the Cut,
 {
   "version": 1,
   "project": "overdeck",
-  "generatedAt": "2026-11-30T11:57:38Z",
+  "generatedAt": "2026-11-30T13:17:17Z",
   "model": "claude-opus-5-5",
   "pass": "incremental",
   "openCount": 973,
@@ -1949,8 +1949,8 @@ New issue. The polling backstop for the CI failure relay was deleted in the Cut,
       "score": 75,
       "condition": "ok",
       "dependsOn": [],
-      "why": "Deep-wipe handler has no check of its own; call rejectUnsafeDashboardMutationRequest and send CSRF headers from callers.",
-      "rationale": "New from the PAN-5687 audit review of PR #5707. The remote request gate already blocks cross-site wipes, so this is defense in depth on the most destructive route; it ranks with sibling audit fixes PAN-5704 and PAN-5714, scored slightly below them.",
+      "why": "Fix in flight: PR #5748 (hand-made branch) guards deep-wipe and other destructive routes; review it, don't start a duplicate.",
+      "rationale": "New from the PAN-5687 audit review of PR #5707. The remote request gate already blocks cross-site wipes, so this is defense in depth on the most destructive route; it ranks with sibling audit fixes PAN-5704 and PAN-5714, scored slightly below them. Rank held on the 2026-11-30 incremental pass: open PR #5748 now closes this issue and widens the guard to the audit's other destructive routes, so the impact inputs are unchanged.",
       "gate": "auto",
       "planning": "auto"
     },
