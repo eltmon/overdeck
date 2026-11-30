@@ -37,6 +37,29 @@ describe('ProjectTrainCard', () => {
     vi.useRealTimers();
   });
 
+  it('the project name opens the project when onOpenProject is given', () => {
+    mockFetch({});
+    const onOpenProject = vi.fn();
+    renderWithClient(<ProjectTrainCard project={HOLD} masterEnabled onOpenProject={onOpenProject} />);
+    const nameButton = screen.getByTestId('merge-train-project-name-myn');
+    expect(nameButton.tagName).toBe('BUTTON');
+    expect(nameButton.className).toContain('cursor-pointer');
+    expect(nameButton.className).toContain('hover:underline');
+    expect(nameButton.closest('h3')?.className).toContain('text-[16px] font-medium text-foreground');
+    fireEvent.click(nameButton);
+    expect(onOpenProject).toHaveBeenCalledTimes(1);
+    expect(onOpenProject).toHaveBeenCalledWith('mind-your-now');
+  });
+
+  it('renders a plain project name with no onOpenProject', () => {
+    mockFetch({});
+    renderCard(HOLD);
+    const heading = screen.getByTestId('merge-train-project-myn').querySelector('h3');
+    expect(heading?.textContent).toBe('mind-your-now');
+    expect(heading?.className).toContain('text-[16px] font-medium text-foreground');
+    expect(screen.queryByTestId('merge-train-project-name-myn')).toBeNull();
+  });
+
   it('shows the mode chip and repo line', () => {
     mockFetch({});
     renderCard(project());

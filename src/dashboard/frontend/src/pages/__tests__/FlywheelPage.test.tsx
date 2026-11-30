@@ -13,7 +13,11 @@ vi.mock('../../components/flywheel/FlywheelHeadlineStrip', () => ({
 }));
 // PAN-4753 WI-11: the component's own tests cover the cards; here only its placement matters.
 vi.mock('../../components/merge-train/train/MergeTrain', () => ({
-  MergeTrain: ({ placement }: { placement: string }) => <div data-testid="merge-train-component" data-placement={placement} />,
+  MergeTrain: ({ placement, onOpenProject }: { placement: string; onOpenProject?: (deckKey: string) => void }) => (
+    <div data-testid="merge-train-component" data-placement={placement}>
+      <button type="button" data-testid="mock-open-project" onClick={() => onOpenProject?.('mind-your-now')}>open</button>
+    </div>
+  ),
 }));
 
 import { FlywheelPage } from '../FlywheelPage';
@@ -79,6 +83,16 @@ describe('FlywheelPage (PAN-3964 FR-8)', () => {
     await screen.findByTestId('flywheel-run-chip');
     expect(screen.getByRole('region', { name: 'Merge train' })).toBeInTheDocument();
     expect(screen.getByTestId('merge-train-component')).toBeInTheDocument();
+  });
+
+  it('passes onOpenProject through the rail to the merge train (PAN-5679)', async () => {
+    setup(flywheelStatus({ run: 'idle', conversation: null, lastTick: null, freshness: null }));
+    const onOpenProject = vi.fn();
+    renderWithQuery(<FlywheelPage onOpenProject={onOpenProject} />);
+    await screen.findByTestId('flywheel-run-chip');
+    fireEvent.click(screen.getByTestId('mock-open-project'));
+    expect(onOpenProject).toHaveBeenCalledTimes(1);
+    expect(onOpenProject).toHaveBeenCalledWith('mind-your-now');
   });
 
   it.each([
