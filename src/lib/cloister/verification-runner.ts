@@ -50,7 +50,7 @@ import { MERGE_VERIFY_SOURCE, recordVerificationDeferral, VERIFICATION_DEFERRAL_
 import { restoreReclaimedStack } from '../workspace/stack-restore.js';
 import { resolveIssueFeedbackTarget } from './feedback-target.js';
 import { isAdoptedWorkspaceWithoutPlan, withAdoptedPlanChecklistSkip } from './adopted-plan-checklist.js';
-import { syncSingleRepo, syncWorkspaceRootsToPrHead, type SyncResult } from './workspace-pr-head-sync.js';
+import { readPrHeadIdentity, syncSingleRepo, syncWorkspaceRootsToPrHead, type SyncResult } from './workspace-pr-head-sync.js';
 import { buildSyncFailureFeedback, getSyncTargetBranch } from './verification-sync.js';
 import { messageAgent } from '../agents.js';
 import { findProjectByPath, resolveProjectFromIssueSync } from '../projects.js';
@@ -62,7 +62,7 @@ import { checkIncompletePlanItems } from '../work/done-preflight.js';
 import { capturePipelineStageForIssue } from '../telemetry/pipeline.js';
 import { toFeatureIdent, type TemplatePlaceholders } from '../workspace-config.js';
 import { loadWorkspaceEnvForProject } from '../workspace-env.js';
-import { formatAnchorShort, snapshotWorkspaceHeads, type HeadAnchor } from '../git-utils.js';
+import { snapshotWorkspaceHeads, type HeadAnchor } from '../git-utils.js';
 import { ciVerdictHead8, primaryShaFromAnchor } from './verified-head.js';
 import { createDecidedStopCheck, readVerifiedHead, readWorkspaceHeadShort } from './verification-decided-stop.js';
 
@@ -557,11 +557,11 @@ export async function runVerificationForIssueInProcess(
       } catch { /* best-effort */ }
       console.warn(`[${logPrefix}] Gate "${failedGate.name}" could not run for ${issueId}: ${deferReason} — triggering workspace stack rebuild, attempt NOT counted (${currentCycles}/${VERIFICATION_MAX_CYCLES} used)`);
       const isMergeVerify = logPrefix === MERGE_VERIFY_SOURCE;
-      // Key the deferral count on every member repo's head, so a commit to any
-      // of them starts the count over. A degraded polyrepo has no snapshot: it
-      // records no head rather than the wrapper's, which never moves.
-      const polyrepoLayout = repoRoots.some(root => root.isPolyrepo || root.degradedPolyrepo);
-      const deferHead = launchHead ? formatAnchorShort(launchHead) : polyrepoLayout ? undefined : headShort;
+      // Key the deferral count on the PR head, which only the agent's pushes
+      // move. The workspace head is useless here: this run's merge of the
+      // target branch is never pushed after a deferral, so it would be a new
+      // head every round and the cap would never trip.
+      const deferHead = await readPrHeadIdentity(issueId, workspacePath);
       const deferrals = await recordVerificationDeferral({
         issueId, workspacePath, source: logPrefix, failedCheck: failedGate.name, reason: deferReason, head: deferHead,
       });

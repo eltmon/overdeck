@@ -74,6 +74,13 @@ describe('consecutiveVerificationDeferrals', () => {
     expect(consecutiveVerificationDeferrals(readPipelineJournal(workspace))).toBe(1);
   });
 
+  it('skips merge-door deferrals: they are not part of the review retry run', () => {
+    deferredRound('abc12345');
+    deferredRound('abc12345', 'merge-verify');
+    deferredRound('abc12345');
+    expect(consecutiveVerificationDeferrals(readPipelineJournal(workspace))).toBe(2);
+  });
+
   it('is zero when the newest verification outcome is not a deferral', () => {
     deferredRound('abc12345');
     entry('verification.passed', { head: 'abc12345' });

@@ -69,8 +69,14 @@ runs these steps in order. Each step that fails returns early with the named
    auto-merge executor requeues a `deferred` merge every minute with no budget.
    deacon-lite's `recoverStalledReviews` re-requests a review-door deferral
    (see [Deacon-lite](#deacon-lite-ten-routines)). The third consecutive
-   deferral at the same head raises needs-you ("the stack for `<issue>` will
-   not start") once, and nothing retries it after that. A new head, or a run
+   review-door deferral at the same PR head stops the retries. The count is
+   keyed on the PR head on origin (`readPrHeadIdentity`, every member repo in
+   a polyrepo), never on the workspace head: a deferred run's own merge of
+   `origin/<target>` is never pushed, so the workspace head moves every
+   round. At the cap the Flywheel board shows a `needs-you` blocker ("the
+   stack will not start"), derived from the journal. The runner also emits a
+   needs-you activity entry, but only on a best-effort basis: the detached
+   verification worker has no activity store and drops it. A push, or a run
    that reaches a verdict, starts the count over.
 10. Write the per-run verification artifact and `verification-latest.json`
     (see [Verification artifacts](#verification-artifacts-fr-8)); on a gate
@@ -2240,7 +2246,7 @@ One piece of stored pipeline state came back, and it is not a status.
 | Type | Written by |
 | --- | --- |
 | `verification.started` / `.passed` / `.failed` | `cloister/verification-runner.ts`, at the start and at every outcome return |
-| `verification.deferred` (`failedCheck`, `reason`, `head`) | `cloister/deferred-verification.ts` `recordVerificationDeferral`, called by the runner when a required gate could not run because its container was down (`infraUnavailable`, PAN-5760); not a failure and not an attempt. The third in a row at one head raises needs-you |
+| `verification.deferred` (`failedCheck`, `reason`, `head`) | `cloister/deferred-verification.ts` `recordVerificationDeferral`, called by the runner when a required gate could not run because its container was down (`infraUnavailable`, PAN-5760); not a failure and not an attempt. `head` is the PR head identity, not the workspace head. The third review-door deferral in a row at one PR head stops the retries and needs you |
 | `verification.failed` (`failedCheck: 'test'`, `cycleCount`, `via: 'ci'`) | `cloister/ci-failure-feedback.ts`, when a `verification.tests: ci` project's CI test job is red on the PR head (once per head) |
 | `review.requested` | `startRequestReviewPipeline` — the one door the HTTP route, `pan review request`, `pan done` and the PR webhook all pass through; also reached over that same door by deacon-lite's `recoverUndispatchedReviews` (source `deacon-lite`), re-requesting a review a dashboard restart left undispatched, and by the conflict-repair review backstop (source `conflict-repair`) |
 | `review.dispatched` | `cloister/review-convoy.ts` `launchConvoyReviewers`, once reviewers exist |
@@ -2535,12 +2541,12 @@ leaves a trace:
    A `verification.deferred` tail (a gate's container was down, PAN-5760)
    is re-requested the same way: straight to the route, after the usual
    15-minute age and the hourly cooldown, journaling nothing of its own.
-   `cloister/deferred-verification.ts` counts the consecutive deferrals at
-   the newest deferral's head, skipping the `review.requested`,
-   `verification.started` and `stack.*` entries between them. At
-   `VERIFICATION_DEFERRAL_CAP` (3) it stops, because the runner already
-   raised needs-you on the third. A `merge-verify` deferral is never
-   re-requested. A `verification.failed` tail is still never re-requested:
+   `cloister/deferred-verification.ts` counts the consecutive review-door
+   deferrals at the newest deferral's PR head, skipping the
+   `review.requested`, `verification.started` and `stack.*` entries between
+   them, and skipping `merge-verify` deferrals. At
+   `VERIFICATION_DEFERRAL_CAP` (3) it stops, and the board shows needs-you.
+   A `merge-verify` deferral is never re-requested. A `verification.failed` tail is still never re-requested:
    the work agent owes rework. The retries do not use the review
    auto-requeue budget, which counts only reviewers that spawned.
 6. `retryDeferredHandoffs` (`cloister/deferred-handoff.ts`, PAN-4155) —

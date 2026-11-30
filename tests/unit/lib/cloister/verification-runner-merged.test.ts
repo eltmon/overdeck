@@ -14,7 +14,11 @@ const {
   mockRebuildWorkspaceStack,
   mockMarkRunningSkipped,
   mockSnapshotWorkspaceHeads,
+  mockReadPrHeadIdentity,
+  mockSurfaceNeedsYou,
 } = vi.hoisted(() => ({
+  mockReadPrHeadIdentity: vi.fn(async (): Promise<string | undefined> => undefined),
+  mockSurfaceNeedsYou: vi.fn(async () => {}),
   mockSnapshotWorkspaceHeads: vi.fn(async (): Promise<string | undefined> => undefined),
   mockGetPrFacts: vi.fn(),
   mockEmitActivity: vi.fn(),
@@ -66,6 +70,16 @@ vi.mock('../../../../src/lib/git-utils.js', async (importOriginal) => ({
   snapshotWorkspaceHeads: mockSnapshotWorkspaceHeads,
 }));
 
+vi.mock('../../../../src/lib/cloister/workspace-pr-head-sync.js', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../../../../src/lib/cloister/workspace-pr-head-sync.js')>()),
+  readPrHeadIdentity: mockReadPrHeadIdentity,
+}));
+
+vi.mock('../../../../src/lib/cloister/feedback-target.js', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../../../../src/lib/cloister/feedback-target.js')>()),
+  surfaceIssueFeedbackNeedsYou: mockSurfaceNeedsYou,
+}));
+
 vi.mock('../../../../src/lib/workspace/rebuild-stack.js', () => ({
   rebuildWorkspaceStack: mockRebuildWorkspaceStack,
 }));
@@ -114,6 +128,7 @@ describe('runVerificationForIssueInProcess merged issue guard', () => {
     mockWriteFeedbackFile.mockResolvedValue({ success: false, error: 'not written' });
     mockRebuildWorkspaceStack.mockReturnValue(Effect.succeed({ success: true }));
     mockSnapshotWorkspaceHeads.mockResolvedValue(undefined);
+    mockReadPrHeadIdentity.mockResolvedValue(undefined);
     mkdirSync(`${workspacePath}/repo/.git`, { recursive: true });
   });
 
@@ -196,16 +211,22 @@ describe('runVerificationForIssueInProcess merged issue guard', () => {
     expect(mockWriteFeedbackFile).not.toHaveBeenCalled();
   });
 
-  it('keys a polyrepo deferral on every member repo head, not the wrapper HEAD (PAN-5760)', async () => {
-    mockSnapshotWorkspaceHeads.mockResolvedValue(`api@${'a'.repeat(40)} frontend@${'b'.repeat(40)}`);
+  it('counts deferrals at the PR head, so the cap trips on the third even as the workspace head moves (PAN-5760)', async () => {
+    // Each deferred run leaves its unpushed merge of main in the workspace, so the
+    // local head differs every round; only the agent's pushes move the PR head.
+    mockReadPrHeadIdentity.mockResolvedValue('api@aaaaaaaa frontend@bbbbbbbb');
     mockRunQualityGates.mockReturnValue([{
       name: 'api-build', passed: false, required: true, infraUnavailable: true,
       error: 'container myn-api-1 is not running', output: '', durationMs: 25,
     }]);
 
-    await runVerificationForIssueInProcess('PAN-2901', workspacePath, workspaceInfo, 'request-review', { syncTargetBranch: false });
-
+    for (let round = 1; round <= 3; round += 1) {
+      mockSnapshotWorkspaceHeads.mockResolvedValue(`api@${String(round).repeat(40)} frontend@${'b'.repeat(40)}`);
+      await runVerificationForIssueInProcess('PAN-2901', workspacePath, workspaceInfo, 'request-review', { syncTargetBranch: false });
+      expect(mockSurfaceNeedsYou).toHaveBeenCalledTimes(round === 3 ? 1 : 0);
+    }
     expect(readPipelineJournal(workspacePath).at(-1)?.data).toMatchObject({ head: 'api@aaaaaaaa frontend@bbbbbbbb' });
+    expect(mockSurfaceNeedsYou).toHaveBeenCalledWith('PAN-2901', expect.stringContaining('will not start'), expect.objectContaining({ deferrals: 3 }));
   });
 
   it('journals a merge-door deferral as deferred but still fails the merge (PAN-5760)', async () => {

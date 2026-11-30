@@ -8,10 +8,13 @@
  * verification (`recoverStalledReviews`); the runner restores a reclaimed
  * stack at the start of every run (PAN-5623).
  *
- * The retry is bounded. The third consecutive deferral at the same head means
- * the stack will not start: the runner raises needs-you once, when it journals
- * that deferral, and deacon-lite stops re-requesting. A new head, or any
- * verification that reaches a verdict, starts the count over.
+ * The retry is bounded. The third consecutive review-door deferral at the same
+ * PR head means the stack will not start: deacon-lite stops re-requesting, and
+ * the Flywheel board shows a needs-you blocker derived from the journal. The
+ * runner also emits a needs-you activity entry when it journals that deferral;
+ * that is best-effort, because the detached verification worker has no
+ * activity store and drops it. A new PR head, or any verification that
+ * reaches a verdict, starts the count over.
  */
 // Type-only at load: the Flywheel board (pure, no I/O) imports the counter.
 import type { PipelineJournalEntry } from './pipeline-journal.js';
@@ -37,7 +40,8 @@ const VERIFICATION_OUTCOMES: ReadonlySet<string> = new Set([
  * history, all at the head of the newest one. Only verification outcomes
  * count: the `review.requested`, `verification.started` and `stack.*` entries
  * of each retry sit between the deferrals and do not break the run. A pass, a
- * failure, or a deferral at another head ends it.
+ * failure, or a deferral at another head ends it. Merge-door deferrals are
+ * skipped: deacon-lite never retries them, so they are not part of the run.
  */
 export function consecutiveVerificationDeferrals(entries: readonly PipelineJournalEntry[]): number {
   let count = 0;
@@ -46,6 +50,7 @@ export function consecutiveVerificationDeferrals(entries: readonly PipelineJourn
     const entry = entries[index];
     if (!VERIFICATION_OUTCOMES.has(entry.type)) continue;
     if (entry.type !== 'verification.deferred') break;
+    if (entry.source === MERGE_VERIFY_SOURCE) continue;
     const entryHead = entry.data?.['head'];
     if (count === 0) head = entryHead;
     else if (entryHead !== head) break;
@@ -61,13 +66,15 @@ export interface VerificationDeferralInput {
   readonly source: string;
   readonly failedCheck: string;
   readonly reason: string;
+  /** The PR head identity (`readPrHeadIdentity`), never the workspace head. */
   readonly head: string | undefined;
 }
 
 /**
- * Journal one deferral. When it is the `VERIFICATION_DEFERRAL_CAP`th in a row
- * at this head, raise needs-you: deacon-lite stops retrying from here. Returns
- * the consecutive count, this deferral included. Never throws.
+ * Journal one deferral. When it is the `VERIFICATION_DEFERRAL_CAP`th review-door
+ * deferral in a row at this PR head, emit a needs-you activity entry
+ * (best-effort, see above): deacon-lite stops retrying from here. Returns the
+ * consecutive count, this deferral included. Never throws.
  */
 export async function recordVerificationDeferral(input: VerificationDeferralInput): Promise<number> {
   const issueId = input.issueId.toUpperCase();
@@ -79,7 +86,7 @@ export async function recordVerificationDeferral(input: VerificationDeferralInpu
     data: { failedCheck: input.failedCheck, reason: input.reason, ...(input.head ? { head: input.head } : {}) },
   });
   const count = consecutiveVerificationDeferrals(readPipelineJournal(input.workspacePath));
-  if (count === VERIFICATION_DEFERRAL_CAP) {
+  if (count === VERIFICATION_DEFERRAL_CAP && input.source !== MERGE_VERIFY_SOURCE) {
     try {
       const { surfaceIssueFeedbackNeedsYou } = await import('./feedback-target.js');
       await surfaceIssueFeedbackNeedsYou(
