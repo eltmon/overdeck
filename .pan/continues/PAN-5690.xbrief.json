@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-5690",
   "created": "2026-11-30T01:02:49.411Z",
-  "updated": "2026-11-30T05:19:12.397Z",
+  "updated": "2026-11-30T05:19:17.266Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -110,6 +110,11 @@
     "echo-tests.ac3": {
       "status": "completed",
       "doneAt": "2026-11-30T05:19:12.397Z"
+    },
+    "timeline-row-test": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-5690",
+      "claimedAt": "2026-11-30T05:19:17.266Z"
     }
   }
 }
