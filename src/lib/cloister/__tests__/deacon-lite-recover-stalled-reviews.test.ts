@@ -245,6 +245,98 @@ describe('recoverStalledReviews', () => {
     });
   });
 
+  describe('deferred verifications: the stack was down (PAN-5760)', () => {
+    /** One round as production journals it: the request, the run, the deferral, the reclaim. */
+    function deferredRound(minutesAgo: number, head = 'abcd1234', source = 'request-review'): void {
+      const at = (offset: number) => vi.setSystemTime(NOW - (minutesAgo + offset) * MINUTE);
+      at(2);
+      appendPipelineEntry(workspace, { type: 'review.requested', issueId: 'PAN-3705', source: 'deacon-lite' });
+      appendPipelineEntry(workspace, { type: 'verification.started', issueId: 'PAN-3705', source, data: { head } });
+      at(0);
+      appendPipelineEntry(workspace, {
+        type: 'verification.deferred', issueId: 'PAN-3705', source,
+        data: { failedCheck: 'api-build', reason: 'container myn-api-1 is not running', head },
+      });
+      at(-1);
+      appendPipelineEntry(workspace, { type: 'stack.reclaimed', issueId: 'PAN-3705', source: 'stack-idle-stop', data: { containers: ['myn-api-1'], reason: 'idle' } });
+      vi.setSystemTime(NOW);
+    }
+
+    it('re-requests a stale deferral through the door, never by relaunching an earlier run, and journals nothing itself', async () => {
+      deferredRound(40);
+      const before = readPipelineJournal(workspace).length;
+
+      const actions = await recoverStalledReviews(NOW);
+
+      expect(mocks.recoverMissingConvoyReviewers).not.toHaveBeenCalled();
+      expect(mocks.requestReviewThroughRoute).toHaveBeenCalledWith('PAN-3705', expect.objectContaining({
+        source: 'deacon-lite',
+        message: expect.stringContaining('verification could not run'),
+      }));
+      expect(actions).toEqual([expect.stringContaining('re-requested PAN-3705 after a deferred verification')]);
+      expect(readPipelineJournal(workspace)).toHaveLength(before);
+    });
+
+    it('waits out the usual age before retrying', async () => {
+      deferredRound(5);
+
+      expect(await recoverStalledReviews(NOW)).toEqual([]);
+      expect(mocks.requestReviewThroughRoute).not.toHaveBeenCalled();
+    });
+
+    it('still never retries a real verification failure', async () => {
+      journal([
+        { type: 'review.requested', minutesAgo: 120 },
+        { type: 'verification.started', minutesAgo: 119 },
+        { type: 'verification.failed', minutesAgo: 118 },
+      ]);
+
+      expect(await recoverStalledReviews(NOW)).toEqual([]);
+      expect(mocks.requestReviewThroughRoute).not.toHaveBeenCalled();
+      expect(mocks.recoverMissingConvoyReviewers).not.toHaveBeenCalled();
+    });
+
+    it('retries once per cooldown, then again after it, until the third deferral at the head stops it', async () => {
+      deferredRound(200);
+
+      // Tick 1: the first deferral is retried.
+      expect(await recoverStalledReviews(NOW)).toHaveLength(1);
+      // Tick 2, inside the cooldown: nothing.
+      vi.setSystemTime(NOW + 30 * MINUTE);
+      expect(await recoverStalledReviews(NOW + 30 * MINUTE)).toEqual([]);
+      expect(mocks.requestReviewThroughRoute).toHaveBeenCalledTimes(1);
+
+      // The retry deferred again; past the cooldown it is retried once more.
+      deferredRound(-40);
+      const second = NOW + 61 * MINUTE;
+      vi.setSystemTime(second);
+      expect(await recoverStalledReviews(second)).toHaveLength(1);
+      expect(mocks.requestReviewThroughRoute).toHaveBeenCalledTimes(2);
+
+      // The third consecutive deferral at the same head is the cap: no more retries.
+      deferredRound(-100);
+      const third = NOW + 180 * MINUTE;
+      vi.setSystemTime(third);
+      expect(await recoverStalledReviews(third)).toEqual([]);
+      expect(mocks.requestReviewThroughRoute).toHaveBeenCalledTimes(2);
+    });
+
+    it('retries again after a new head', async () => {
+      deferredRound(300);
+      deferredRound(200);
+      deferredRound(100, 'ef015678');
+
+      expect(await recoverStalledReviews(NOW)).toHaveLength(1);
+    });
+
+    it('never retries a merge-door deferral', async () => {
+      deferredRound(40, 'abcd1234', 'merge-verify');
+
+      expect(await recoverStalledReviews(NOW)).toEqual([]);
+      expect(mocks.requestReviewThroughRoute).not.toHaveBeenCalled();
+    });
+  });
+
   it('leaves a fresh request alone', async () => {
     journal([{ type: 'review.requested', minutesAgo: 3 }]);
 

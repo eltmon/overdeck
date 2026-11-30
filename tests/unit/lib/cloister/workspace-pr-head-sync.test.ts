@@ -6,6 +6,8 @@ import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import {
+  readPrHeadIdentity,
+  syncSingleRepo,
   syncWorkspaceRootsToPrHead,
   syncWorkspaceToPrHead,
 } from '../../../../src/lib/cloister/workspace-pr-head-sync.js';
@@ -58,6 +60,7 @@ describe('syncWorkspaceToPrHead (PAN-4810)', () => {
   });
 
   afterEach(() => {
+    vi.unstubAllEnvs();
     rmSync(root, { recursive: true, force: true });
   });
 
@@ -182,6 +185,52 @@ describe('syncWorkspaceToPrHead (PAN-4810)', () => {
       expect(failures[0]).toMatchObject({ repoDir: ws, targetBranch: BRANCH, success: false });
       expect(failures[0].errorOutput).toContain('(diverged)');
       expect(journal).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('readPrHeadIdentity (PAN-5760)', () => {
+    const roots = (): WorkspaceRepoRoot[] => [
+      { repoKey: 'ws', dir: ws, sourceBranch: BRANCH, targetBranch: 'main', isPolyrepo: false } as WorkspaceRepoRoot,
+    ];
+
+    /** main moves on from the other checkout. */
+    const moveMain = (round: number): void => {
+      git(other, 'fetch', '-q', 'origin', 'main');
+      git(other, 'checkout', '-q', '-B', 'tmp-main', 'origin/main');
+      commit(other, 'main.txt', `main ${round}\n`);
+      git(other, 'push', '-q', 'origin', 'HEAD:main');
+      git(other, 'checkout', '-q', BRANCH);
+    };
+
+    it('stays put across deferred rounds whose unpushed merges of main move the workspace head', async () => {
+      // syncSingleRepo's merge commit needs an identity from the environment.
+      for (const key of ['GIT_AUTHOR_NAME', 'GIT_COMMITTER_NAME']) vi.stubEnv(key, 'test');
+      for (const key of ['GIT_AUTHOR_EMAIL', 'GIT_COMMITTER_EMAIL']) vi.stubEnv(key, 'test@example.com');
+      const prHead = git(ws, 'rev-parse', 'HEAD').slice(0, 8);
+      const workspaceHeads = new Set<string>();
+      for (let round = 1; round <= 3; round += 1) {
+        moveMain(round);
+        // What the runner does before a gate defers: sync to the PR head, then merge main. Nothing is pushed.
+        await syncWorkspaceRootsToPrHead('PAN-1', ws, 'test', { roots: roots(), journal: vi.fn() });
+        await syncSingleRepo(ws, 'main');
+        workspaceHeads.add(git(ws, 'rev-parse', 'HEAD'));
+        await expect(readPrHeadIdentity('PAN-1', ws, { roots: roots() })).resolves.toBe(prHead);
+      }
+      // The workspace head moved every round; the PR head identity did not.
+      expect(workspaceHeads.size).toBe(3);
+    });
+
+    it('changes when the agent pushes', async () => {
+      const pushed = pushFromElsewhere();
+      await syncWorkspaceRootsToPrHead('PAN-1', ws, 'test', { roots: roots(), journal: vi.fn() });
+      await expect(readPrHeadIdentity('PAN-1', ws, { roots: roots() })).resolves.toBe(pushed.slice(0, 8));
+    });
+
+    it('names each member in a polyrepo, and has no identity for a degraded one', async () => {
+      const prHead = git(ws, 'rev-parse', 'HEAD').slice(0, 8);
+      const member = { ...roots()[0], repoKey: 'api', isPolyrepo: true } as WorkspaceRepoRoot;
+      await expect(readPrHeadIdentity('PAN-1', ws, { roots: [member] })).resolves.toBe(`api@${prHead}`);
+      await expect(readPrHeadIdentity('PAN-1', ws, { roots: [{ ...member, degradedPolyrepo: true } as WorkspaceRepoRoot] })).resolves.toBeUndefined();
     });
   });
 });

@@ -46,10 +46,11 @@ import { readLatestCiTestResult, readVerificationCycleState } from './verificati
 import { postVerificationCheckRun } from './verification-check-run.js';
 import { writeFeedbackFile } from './feedback-writer.js';
 import { appendPipelineEntry } from './pipeline-journal.js';
+import { MERGE_VERIFY_SOURCE, recordVerificationDeferral, VERIFICATION_DEFERRAL_CAP } from './deferred-verification.js';
 import { restoreReclaimedStack } from '../workspace/stack-restore.js';
 import { resolveIssueFeedbackTarget } from './feedback-target.js';
 import { isAdoptedWorkspaceWithoutPlan, withAdoptedPlanChecklistSkip } from './adopted-plan-checklist.js';
-import { syncSingleRepo, syncWorkspaceRootsToPrHead, type SyncResult } from './workspace-pr-head-sync.js';
+import { readPrHeadIdentity, syncSingleRepo, syncWorkspaceRootsToPrHead, type SyncResult } from './workspace-pr-head-sync.js';
 import { buildSyncFailureFeedback, getSyncTargetBranch } from './verification-sync.js';
 import { messageAgent } from '../agents.js';
 import { findProjectByPath, resolveProjectFromIssueSync } from '../projects.js';
@@ -544,19 +545,32 @@ export async function runVerificationForIssueInProcess(
 
     // PAN-2461: an infra-unavailable gate (container/docker missing) is NOT a code
     // failure — it must not consume a verification attempt or pause the agent.
-    // Trigger stack recovery and leave verification pending for the next cycle.
+    // PAN-5760: it is journaled `verification.deferred`, which deacon-lite
+    // re-requests (bounded), instead of `verification.failed`, which it never does.
     if (failedGate?.infraUnavailable) {
+      const deferReason = failedGate.error ?? `${failedGate.name} could not run`;
       // Finalize the live artifact so the Test/Lint node doesn't stay stuck at
-      // "running" — the infra gate's error explains what could not run.
+      // "running" — the infra gate's error explains what could not run. It is
+      // latest-only (no per-run file), so it never counts as a failed cycle.
       try {
-        writeVerificationArtifact(workspacePath, issueId, gateResults);
+        writeVerificationArtifact(workspacePath, issueId, gateResults, { skipReason: `Verification deferred: ${deferReason}` });
       } catch { /* best-effort */ }
-      console.warn(`[${logPrefix}] Gate "${failedGate.name}" could not run for ${issueId}: ${failedGate.error} — triggering workspace stack rebuild, attempt NOT counted (${currentCycles}/${VERIFICATION_MAX_CYCLES} used)`);
-      announceVerificationFailure(
-        issueId,
-        failedGate.name,
-        `Verification deferred: ${failedGate.error}. Workspace stack rebuild triggered; verification re-runs on the next cycle.`,
-      );
+      console.warn(`[${logPrefix}] Gate "${failedGate.name}" could not run for ${issueId}: ${deferReason} — triggering workspace stack rebuild, attempt NOT counted (${currentCycles}/${VERIFICATION_MAX_CYCLES} used)`);
+      const isMergeVerify = logPrefix === MERGE_VERIFY_SOURCE;
+      // Key the deferral count on the PR head, which only the agent's pushes
+      // move. The workspace head is useless here: this run's merge of the
+      // target branch is never pushed after a deferral, so it would be a new
+      // head every round and the cap would never trip.
+      const deferHead = await readPrHeadIdentity(issueId, workspacePath);
+      const deferrals = await recordVerificationDeferral({
+        issueId, workspacePath, source: logPrefix, failedCheck: failedGate.name, reason: deferReason, head: deferHead,
+      });
+      const next = isMergeVerify
+        ? 'the merge stops here.'
+        : deferrals < VERIFICATION_DEFERRAL_CAP
+          ? `the review is re-requested automatically (deferral ${deferrals}/${VERIFICATION_DEFERRAL_CAP} at this head).`
+          : `deferral ${deferrals} at this head, so it is not retried again: the stack needs you.`;
+      announceVerificationFailure(issueId, failedGate.name, `Verification deferred: ${deferReason}. Workspace stack rebuild triggered; ${next}`);
       try {
         const { rebuildWorkspaceStack } = await import('../workspace/rebuild-stack.js');
         const rebuildResult = await Effect.runPromise(rebuildWorkspaceStack(issueId, {
@@ -568,7 +582,10 @@ export async function runVerificationForIssueInProcess(
       } catch (err) {
         console.warn(`[${logPrefix}] Could not settle stack rebuild for ${issueId}: ${err instanceof Error ? err.message : String(err)}`);
       }
-      return failedOutcome(failedGate.name, currentCycles);
+      // The merge door would requeue a `deferred` outcome every minute with no
+      // budget, rebuilding the stack each time, so it keeps its failed result.
+      if (isMergeVerify) return { outcome: 'failed', failedCheck: failedGate.name, cycleCount: currentCycles, maxCycles: VERIFICATION_MAX_CYCLES };
+      return { outcome: 'deferred', reason: `Verification deferred: ${failedGate.name} could not run (${deferReason})` };
     }
 
     // Durable terminal record of this gate run, surfaced by the issue tree's

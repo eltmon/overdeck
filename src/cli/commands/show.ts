@@ -125,6 +125,8 @@ export function summarizePipelineEntry(entry: PipelineJournalEntry): string {
       return data.head ? `head=${shortSha(data.head)}` : '';
     case 'verification.failed':
       return `${data.failedCheck ?? 'unknown check'}${data.cycleCount ? ` (attempt ${data.cycleCount})` : ''}`;
+    case 'verification.deferred':
+      return `${data.failedCheck ?? 'unknown check'} could not run${data.reason ? ` — ${data.reason}` : ''}`;
     case 'review.requested':
       return entry.source ?? '';
     case 'review.dispatched':

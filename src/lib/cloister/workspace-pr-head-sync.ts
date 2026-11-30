@@ -195,3 +195,35 @@ export async function syncWorkspaceRootsToPrHead(
   }
   return failures;
 }
+
+/**
+ * PAN-5760: the PR head of every repo root as one short identity
+ * (`<repoKey>@<sha8>` per root in a polyrepo, the bare sha8 otherwise). Only
+ * the agent's pushes move it. Verification's own merge of `origin/<target>`
+ * does not, and neither does the unpushed merge commit a deferred run leaves
+ * in the workspace. Reads the remote-tracking refs `syncWorkspaceRootsToPrHead`
+ * fetched. Undefined for a degraded polyrepo (its wrapper is not the code,
+ * PAN-3254) or when no root has a PR branch. Never throws.
+ */
+export async function readPrHeadIdentity(
+  issueId: string,
+  workspacePath: string,
+  deps: { roots?: WorkspaceRepoRoot[]; git?: PrHeadGit } = {},
+): Promise<string | undefined> {
+  let roots: WorkspaceRepoRoot[];
+  try {
+    roots = deps.roots ?? resolveWorkspaceRepoRoots(issueId, workspacePath);
+  } catch {
+    return undefined;
+  }
+  if (roots.some((root) => root.degradedPolyrepo)) return undefined;
+  const git = deps.git ?? defaultGit;
+  const heads: string[] = [];
+  for (const root of roots) {
+    try {
+      const sha = (await git(root.dir, ['rev-parse', '--verify', `refs/remotes/origin/${root.sourceBranch}`])).slice(0, 8);
+      if (sha) heads.push(root.isPolyrepo ? `${root.repoKey}@${sha}` : sha);
+    } catch { /* no PR branch for this root — omit it */ }
+  }
+  return heads.length > 0 ? heads.join(' ') : undefined;
+}

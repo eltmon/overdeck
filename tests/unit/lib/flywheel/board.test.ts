@@ -59,7 +59,7 @@ const liveWork = [pane('work')];
 describe('activity labels (FR-5)', () => {
   it('JOURNAL_ACTIVITY_LABELS has a label for every journal type and none contains a dot', () => {
     const types: PipelineJournalEntryType[] = [
-      'verification.started', 'verification.passed', 'verification.failed',
+      'verification.started', 'verification.passed', 'verification.failed', 'verification.deferred',
       'review.requested', 'review.dispatched', 'review.redispatched', 'review.halted', 'review.verdict',
       'review.verdict-refused', 'review.aborted', 'review.synthesis-gave-up',
       'review.verdict-deferred', 'review.verdict-replay-gave-up',
@@ -170,6 +170,11 @@ describe('deriveStage (D1)', () => {
     expect(deriveStage(facts({
       journal: [entry('verification.started', '2026-11-14T11:00:00.000Z'), entry('verification.passed', '2026-11-14T11:05:00.000Z')],
     }))).toBe('build');
+    // PAN-5760: a deferral ends the run; the card does not sit in checks.
+    expect(deriveStage(facts({
+      state: 'in-review',
+      journal: [entry('verification.started', '2026-11-14T11:00:00.000Z'), entry('verification.deferred', '2026-11-14T11:00:01.000Z')],
+    }))).toBe('review');
   });
 
   it('rule 4: in-review is review', () => {
@@ -302,6 +307,30 @@ describe('deriveBlocker (D11)', () => {
       journal: [...failed({ failedCheck: 'lint' }), entry('verification.passed', '2026-11-14T10:10:00.000Z')],
       panes: liveWork,
     }))).toBeNull();
+  });
+
+  it('rule 7b: a deferred verification waits on the retry, and needs you at the cap (PAN-5760)', () => {
+    const round = (minute: number, head = 'abcd1234') => [
+      entry('review.requested', `2026-11-14T1${minute}:00:00.000Z`),
+      entry('verification.started', `2026-11-14T1${minute}:00:01.000Z`, { head }),
+      entry('verification.deferred', `2026-11-14T1${minute}:00:02.000Z`, { failedCheck: 'api-build', head }),
+    ];
+    expect(deriveBlocker(facts({ state: 'in-review', journal: round(0), panes: liveWork })))
+      .toEqual({ kind: 'verification-deferred', severity: 'waiting', text: 'api-build could not run (stack down), retrying' });
+    expect(deriveBlocker(facts({ state: 'in-review', journal: [...round(0), ...round(1), ...round(2)], panes: liveWork })))
+      .toEqual({ kind: 'verification-deferred', severity: 'needs-you', text: 'the stack will not start: api-build could not run 3 times' });
+    // A newer deferral supersedes an older failure.
+    const failedThenDeferred = [entry('verification.failed', '2026-11-14T09:00:00.000Z', { failedCheck: 'lint' }), ...round(0)];
+    expect(deriveBlocker(facts({ state: 'in-review', journal: failedThenDeferred, panes: liveWork }))?.kind).toBe('verification-deferred');
+    // An operator abort after the deferral ends the retries; stack housekeeping does not.
+    expect(deriveBlocker(facts({ state: 'in-review', journal: [...round(0), entry('review.aborted', '2026-11-14T10:30:00.000Z')], panes: liveWork }))?.kind)
+      .not.toBe('verification-deferred');
+    expect(deriveBlocker(facts({ state: 'in-review', journal: [...round(0), entry('stack.reclaimed', '2026-11-14T10:30:00.000Z')], panes: liveWork }))?.kind)
+      .toBe('verification-deferred');
+    // The merge door's deferral is not retried, so it does not say so.
+    const mergeDeferral = { ...entry('verification.deferred', '2026-11-14T11:00:00.000Z', { failedCheck: 'api-build' }), source: 'merge-verify' };
+    expect(deriveBlocker(facts({ state: 'ready', journal: [mergeDeferral], panes: liveWork })))
+      .toEqual({ kind: 'verification-deferred', severity: 'stuck', text: 'api-build could not run (stack down), merge stopped' });
   });
 
   it('rule 8: undelivered feedback, naming CodeRabbit', () => {

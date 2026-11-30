@@ -46,6 +46,11 @@ describe('summarizePipelineEntry', () => {
       .toBe('lint (attempt 2)');
   });
 
+  it('says which gate could not run for a deferred verification (PAN-5760)', () => {
+    expect(summarizePipelineEntry(entry('verification.deferred', { failedCheck: 'api-build', reason: 'container myn-api-1 is not running' })))
+      .toBe('api-build could not run — container myn-api-1 is not running');
+  });
+
   it('names the head and outcome of a conflict repair (PAN-4384)', () => {
     expect(summarizePipelineEntry(entry('conflict.repair-requested', { head: 'aaaa1111', agentId: 'agent-pan-1166' })))
       .toBe('head=aaaa1111 sync-main repair to agent-pan-1166');
