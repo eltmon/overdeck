@@ -3,7 +3,10 @@
  * packs, built on the same `addPack` core the CLI uses.
  *
  * On open it previews every pack in order, one request at a time (each
- * request fetches a git repo). Each preview shows what `pan skills pack add`
+ * request fetches a git repo; a pack's first fetch clones it and can take
+ * tens of seconds). Rows not yet started say "Waiting…"; the row being
+ * fetched counts its seconds, so a slow first fetch never looks frozen
+ * (PAN-5682). Each preview shows what `pan skills pack add`
  * prints before "Trust this commit?". **Trust and add** then adds the
  * previewed packs one at a time with their previewed commits. A pack already
  * added is skipped; a pack whose ref moved since the preview is previewed
@@ -16,7 +19,8 @@ import formStyles from '../shared/ModalForm.module.css';
 import { addPack, PACK_ADD_INVALIDATES, previewPack, type PackPreviewDto } from './availablePacks';
 
 type RowState =
-  | { kind: 'previewing' }
+  | { kind: 'queued' }
+  | { kind: 'previewing'; startedAt: number }
   | { kind: 'ready'; preview: PackPreviewDto }
   | { kind: 'adding'; preview: PackPreviewDto }
   | { kind: 'added'; preview: PackPreviewDto }
@@ -37,6 +41,10 @@ export interface AddPacksDialogProps {
 }
 
 const CHANGED_NOTE = 'The pack changed since the preview.';
+/** After this many seconds the fetching row explains why it is slow. */
+const SLOW_FETCH_SECONDS = 10;
+/** A row whose fetch starts now; called from the preview loop, never during render. */
+const fetchStarted = (): RowState => ({ kind: 'previewing', startedAt: Date.now() });
 const short = (commit: string) => commit.slice(0, 7);
 const plural = (n: number) => `${n} pack${n === 1 ? '' : 's'}`;
 const messageOf = (error: unknown) => (error instanceof Error ? error.message : String(error));
@@ -44,7 +52,7 @@ const messageOf = (error: unknown) => (error instanceof Error ? error.message : 
 export function AddPacksDialog({ title, packIds, onClose, onAdded }: AddPacksDialogProps) {
   const queryClient = useQueryClient();
   const [rows, setRows] = useState<Record<string, Row>>(() =>
-    Object.fromEntries(packIds.map(id => [id, { state: { kind: 'previewing' } } satisfies Row])),
+    Object.fromEntries(packIds.map(id => [id, { state: { kind: 'queued' } } satisfies Row])),
   );
   const [adding, setAdding] = useState(false);
   const [addedCount, setAddedCount] = useState<number | null>(null);
@@ -54,7 +62,7 @@ export function AddPacksDialog({ title, packIds, onClose, onAdded }: AddPacksDia
     setRows(prev => ({ ...prev, [id]: { state, note: note === null ? undefined : (note ?? prev[id]?.note) } }));
 
   const runPreview = async (id: string) => {
-    setRow(id, { kind: 'previewing' });
+    setRow(id, fetchStarted());
     try {
       const result = await previewPack(id);
       if (result.ok && result.body) setRow(id, { kind: 'ready', preview: result.body.preview });
@@ -77,7 +85,7 @@ export function AddPacksDialog({ title, packIds, onClose, onAdded }: AddPacksDia
       if (result.code === 'exists') {
         setRow(id, { kind: 'skipped' });
       } else if (result.code === 'commit-changed') {
-        setRow(id, { kind: 'previewing' }, CHANGED_NOTE);
+        setRow(id, fetchStarted(), CHANGED_NOTE);
         await runPreview(id);
       } else {
         setRow(id, { kind: 'failed', message: result.error ?? `HTTP ${result.status}`, retry: 'add', preview });
@@ -107,7 +115,8 @@ export function AddPacksDialog({ title, packIds, onClose, onAdded }: AddPacksDia
     const state = rows[id]?.state;
     return state?.kind === 'ready' ? [{ id, preview: state.preview }] : [];
   });
-  const busy = adding || packIds.some(id => rows[id]?.state.kind === 'previewing' || rows[id]?.state.kind === 'adding');
+  const busy =
+    adding || packIds.some(id => ['queued', 'previewing', 'adding'].includes(rows[id]?.state.kind ?? ''));
 
   const trust = async () => {
     setAdding(true);
@@ -174,6 +183,8 @@ export function AddPacksDialog({ title, packIds, onClose, onAdded }: AddPacksDia
 
 function statusText(state: RowState): string {
   switch (state.kind) {
+    case 'queued':
+      return 'Waiting…';
     case 'previewing':
       return 'Fetching…';
     case 'ready':
@@ -204,6 +215,7 @@ function PackPreviewRow({ id, row, disabled, onRetry }: PackPreviewRowProps) {
       <div className="flex items-baseline gap-2">
         <span className="font-mono-ui text-[13px] text-foreground">{id}</span>
         <span className="text-muted-foreground">{statusText(state)}</span>
+        {state.kind === 'previewing' && <FetchElapsed startedAt={state.startedAt} />}
       </div>
       {row.note && <p className="text-body-foreground">{row.note}</p>}
       {state.kind === 'failed' && (
@@ -216,6 +228,21 @@ function PackPreviewRow({ id, row, disabled, onRetry }: PackPreviewRowProps) {
       )}
       {preview && <PreviewDetails preview={preview} />}
     </div>
+  );
+}
+
+/** Seconds since the fetch started, ticking once a second; a hint once it is slow. */
+function FetchElapsed({ startedAt }: { startedAt: number }) {
+  const [now, setNow] = useState(() => Date.now());
+  useEffect(() => {
+    const timer = setInterval(() => setNow(Date.now()), 1000);
+    return () => clearInterval(timer);
+  }, []);
+  const seconds = Math.max(0, Math.floor((now - startedAt) / 1000));
+  return (
+    <span className="text-muted-foreground" data-fetch-elapsed>
+      {seconds}s{seconds >= SLOW_FETCH_SECONDS && ' · the first fetch of a pack clones its repo'}
+    </span>
   );
 }
 

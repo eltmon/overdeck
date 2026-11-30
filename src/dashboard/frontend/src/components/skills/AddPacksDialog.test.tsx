@@ -4,7 +4,7 @@
  * answers.
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 
 vi.mock('../../lib/wsTransport', () => ({
@@ -99,6 +99,9 @@ describe('AddPacksDialog', () => {
     const trust = screen.getByRole('button', { name: /Trust and add/ }) as HTMLButtonElement;
     expect(trust.disabled).toBe(true);
     expect(within(row('remotion')).getByText('Fetching…')).toBeTruthy();
+    // PAN-5682: a pack that has not started yet waits; it does not claim to be fetching.
+    expect(within(row('hyperframes')).getByText('Waiting…')).toBeTruthy();
+    expect(within(row('hyperframes')).queryByText('Fetching…')).toBeNull();
 
     releaseFirst();
     await waitFor(() => expect(urls()).toEqual(['/api/skills/packs/preview remotion', '/api/skills/packs/preview hyperframes']));
@@ -113,6 +116,26 @@ describe('AddPacksDialog', () => {
       expect(text).toContain('docs (https://docs.example/mcp)');
       expect(text).toContain('Not applied');
       expect(text).toContain(`${id} talks to nobody.`);
+    }
+  });
+
+  it('counts the seconds of a slow fetch and explains it after 10 seconds (PAN-5682)', async () => {
+    vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval', 'Date'] });
+    try {
+      onPreview = () => new Promise(() => {});
+      renderDialog(['openmontage']);
+      // vi.waitFor polls on real timers; Testing Library's waitFor would poll on the faked setInterval.
+      await vi.waitFor(() => expect(urls()).toEqual(['/api/skills/packs/preview openmontage']));
+      const elapsed = () => row('openmontage').querySelector('[data-fetch-elapsed]')?.textContent ?? '';
+      expect(elapsed()).toBe('0s');
+
+      act(() => { vi.advanceTimersByTime(4000); });
+      expect(elapsed()).toBe('4s');
+
+      act(() => { vi.advanceTimersByTime(8000); });
+      expect(elapsed()).toBe('12s · the first fetch of a pack clones its repo');
+    } finally {
+      vi.useRealTimers();
     }
   });
 
