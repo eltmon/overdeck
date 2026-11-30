@@ -22,8 +22,11 @@ export interface ResolvedProjectRepo {
  * The GitLab repos an issue's MR may live in, writable members first. PAN-5614:
  * a polyrepo issue opens an MR only in the repos it changed (MIN-1144: api and
  * infra, not frontend), so a reader tries each in turn instead of the first.
- * The merge gate (`pr-facts.ts`) and the derived state read in this order, so
- * both pick the same MR and the gate's approval-at-head answer matches it.
+ * The merge gate (`pr-facts.ts`) and the derived state read in this order.
+ * The gate reads only open MRs, and the derived read prefers an open MR over a
+ * merged one in any repo, so while the issue has an open MR both pick the same
+ * one and the gate's approval-at-head answer matches it. The derived read
+ * falls back to a merged MR only when no repo has an open one.
  */
 export function gitLabReposInOrder(repos: readonly ResolvedProjectRepo[]): ResolvedProjectRepo[] {
   const gitlab = repos.filter((repo) => repo.forge === 'gitlab');

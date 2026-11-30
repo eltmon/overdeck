@@ -173,13 +173,25 @@ export function gitLabMrSources(
   return gitLabReposInOrder(resolveRepos(issueId) ?? []).map((repo) => ({ repoPath: repo.repoPath, branch: repo.sourceBranch }));
 }
 
-/** The issue's MR on its branch, from the first source that lists one. */
+/**
+ * The issue's MR on its branch: the first open one across the sources, else
+ * the first merged one. Each repo's listing already puts open rows first;
+ * this applies the same rule across repos. A polyrepo merge that stopped
+ * partway leaves one member MR merged and another open, and the issue is not
+ * merged until the open one lands (review of PAN-5680): reading the merged
+ * one first would derive `merged` and refuse the retry "Already merged".
+ */
 export async function readMrWithGlab(issueId: string, projectPath: string, branch: string): Promise<LoadedPr | null> {
+  let merged: LoadedPr | null = null;
   for (const source of gitLabMrSources(issueId, projectPath, branch)) {
     const rows = await listRepoMergeRequests(source.repoPath);
-    const row = rows.find((candidate) => candidate.source_branch === source.branch);
-    const mr = row ? mrFromGlabRow(row) : null;
-    if (mr) return mr;
+    for (const row of rows) {
+      if (row.source_branch !== source.branch) continue;
+      const mr = mrFromGlabRow(row);
+      if (!mr) continue;
+      if (!mr.merged) return mr;
+      merged ??= mr;
+    }
   }
-  return null;
+  return merged;
 }

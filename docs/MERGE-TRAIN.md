@@ -82,7 +82,7 @@ an approval. The reconciler then skips the tick instead of reading an empty
 ready set, which it would treat as authoritative and use to invalidate the live
 batch. The queue route reports the project's error instead.
 
-The listing read is `readRepoMergeRequests` (`src/lib/overdeck/derived-issue-state.ts`),
+The listing read is `readRepoMergeRequests` (`src/lib/overdeck/gitlab-mr-listing.ts`, re-exported from `derived-issue-state.ts`),
 cached for 30 seconds per repo path. It calls `glab api
 projects/:fullpath/merge_requests`, never `projects/:id`: glab expands `:id`
 with an extra API request, and GitLab.com limits each user to a burst of 100
@@ -93,7 +93,9 @@ success after it logs `[mr-listing] <repo>: GitLab MR listing read again`
 (PAN-5680). The derived state reads a polyrepo issue's MR from its member
 GitLab repos in the merge gate's order (`gitLabMrSources`, using
 `gitLabReposInOrder` from `src/lib/project-repos.ts`), never from the polyrepo
-root, which is not a git repo.
+root, which is not a git repo. It returns an open MR from any member repo
+before a merged one, so a polyrepo merge that stopped partway still derives
+as not merged and its retry can resume.
 
 A polyrepo GitHub member row is judged on the listing alone when GitHub
 reported a review decision (`approved` or `changes-requested`) — most member

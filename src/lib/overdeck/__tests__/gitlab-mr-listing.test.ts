@@ -159,4 +159,54 @@ describe('derived state for a polyrepo GitLab issue (PAN-5680)', () => {
     expect(states.get('MIN-7')).toMatchObject({ state: 'in-review', pr: { number: 42 } });
     expect(mockGlab.mock.calls.map(([cwd]) => cwd)).not.toContain('/poly');
   });
+
+  // Review of PAN-5680: a polyrepo merge that stopped partway leaves fe's MR
+  // merged and api's open. The issue is not merged, so its retry can resume.
+  it('prefers an open member MR over a merged one in an earlier repo', async () => {
+    mockFindProjectByPath.mockReturnValue({ name: 'myn', path: '/partial', gitlab_repo: 'me/myn', workspace: { type: 'polyrepo' } });
+    mockResolveProjectReposForIssue.mockReturnValue([
+      repo('fe', true, { repoPath: '/partial/fe' }),
+      repo('api', true, { repoPath: '/partial/api' }),
+    ]);
+    mockGlab.mockImplementation((cwd, args) => {
+      if (cwd === '/partial/fe' && args[1]?.includes('state=merged')) {
+        return [{ iid: 7, web_url: 'https://gitlab.com/me/fe/-/merge_requests/7', state: 'merged', source_branch: 'feature/min-7', sha: 'fe1' }];
+      }
+      if (cwd === '/partial/api' && args[1]?.includes('state=opened')) {
+        return [{ iid: 43, web_url: 'https://gitlab.com/me/api/-/merge_requests/43', state: 'opened', source_branch: 'feature/min-7', detailed_merge_status: 'mergeable', sha: 'api1' }];
+      }
+      return [];
+    });
+
+    const states = await loadIssueStatesForProject('/partial', ['MIN-7'], {
+      panes: [],
+      issues: { 'MIN-7': { open: true, labels: [] } },
+      isDeftPipeline: async () => false,
+      readPrOutsidePipeline: async () => undefined,
+    });
+
+    expect(states.get('MIN-7')).toMatchObject({ state: 'in-review', pr: { number: 43 } });
+  });
+
+  it('falls back to a merged member MR when no repo has an open one', async () => {
+    mockFindProjectByPath.mockReturnValue({ name: 'myn', path: '/landed', gitlab_repo: 'me/myn', workspace: { type: 'polyrepo' } });
+    mockResolveProjectReposForIssue.mockReturnValue([
+      repo('fe', true, { repoPath: '/landed/fe' }),
+      repo('api', true, { repoPath: '/landed/api' }),
+    ]);
+    mockGlab.mockImplementation((cwd, args) => (
+      cwd === '/landed/api' && args[1]?.includes('state=merged')
+        ? [{ iid: 44, web_url: 'https://gitlab.com/me/api/-/merge_requests/44', state: 'merged', source_branch: 'feature/min-7', sha: 'api2' }]
+        : []
+    ));
+
+    const states = await loadIssueStatesForProject('/landed', ['MIN-7'], {
+      panes: [],
+      issues: { 'MIN-7': { open: true, labels: [] } },
+      isDeftPipeline: async () => false,
+      readPrOutsidePipeline: async () => undefined,
+    });
+
+    expect(states.get('MIN-7')).toMatchObject({ state: 'merged' });
+  });
 });
