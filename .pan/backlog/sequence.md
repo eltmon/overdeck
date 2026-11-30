@@ -1,6 +1,6 @@
 # Backlog Sequence
 
-_Last sequenced: 2026-11-30T14:16:19Z · model: claude-opus-5-5 · open: 971_
+_Last sequenced: 2026-11-30T14:54:47Z · model: claude-opus-5-5 · open: 970_
 
 
 | rank | issue | size | importance | condition | epic | depends-on | why |
@@ -68,7 +68,6 @@ _Last sequenced: 2026-11-30T14:16:19Z · model: claude-opus-5-5 · open: 971_
 | 44 | PAN-4240 | S | critical | ok |  |  | Reaper rm -rf's workspaces of closed issues: unmerged polyrepo branches, and (Nov 4) untracked evidence after a merged MR. |
 | 45 | PAN-3565 | M | critical | ok |  |  | Failed review spawn wedges 'starting', and an all-lanes infra failure is synthesized as a real CHANGES REQUESTED verdict. |
 | 45 | PAN-5702 | M | high | ok |  |  | Teardown runs git push --delete with JSON.stringify quoting, so a remote branch name can run commands; also upgrade Electron 40. |
-| 45 | PAN-5739 | S | high | ok |  |  | Admin config GET returns slack_webhook raw, resolved settings shows ntfy topic, Compare counts ~ as set; report set/unset only. |
 | 45 | PAN-5743 | S | high | ok |  |  | Launchers written before #5741, the Overdeck home and workspace .env stay group/world-readable; add an owner-only sweep and tests. |
 | 46 | PAN-3554 | M | critical | needs-refinement |  |  | Red main has no mechanical owner: it hid for ~5h because the merge gate renders red main as an empty queue, not an alarm. |
 | 47 | PAN-3532 | S | critical | ok |  |  | CI runs only a hand-picked slice of the frontend suite, so main stayed red on frontend for hours while every run reported green. |
@@ -1231,10 +1230,6 @@ New this pass. Three review-lifecycle defects, one of them severe: when all four
 
 New from the PAN-5687 audit (F-13, F-15). The teardown shell-injection path is reachable by anyone who can push a branch, so it ranks above the other medium findings; the Electron upgrade rides along.
 
-### PAN-5739 (rank 45)
-
-New PAN-5687 audit follow-up left by PR #5737 (PAN-5695). Security and substrate-improvement labels set a high floor and the fix is small with clear acceptance, but the routes are admin-only or expose low-value values, so it ranks with the small security fixes below the confirmed key leaks.
-
 ### PAN-5743 (rank 45)
 
 Now in the pipeline, so it stays pinned at rank 45; its dependency PAN-5720 closed when PR #5741 merged, so the edge is dropped.
@@ -1299,6 +1294,10 @@ New issue. hasTrailerCommit greps all reachable history, so generic item ids suc
 
 New this pass. A review sub-role that had already written its report was resumed by a later message and edited seven tracked files, and pan start --fresh then auto-committed those reviewer-owned changes into the feature history during sync-main. Review isolation is currently prompt-level only; it has to be mechanical, because a contaminated branch is very hard to detect after the fact.
 
+### PAN-3313 (rank 61)
+
+New this pass. A transient upstream stream error benches CLIProxy's only auth entry, so every GPT-routed request returns 503 auth_unavailable until an internal cooldown lapses — 35 failures against 14 successes in one hour, with valid credentials throughout. The message reads as 'your credentials are gone' and sends the operator to re-authenticate, which fixes nothing. Every GPT-routed agent on the machine is affected at once.
+
 
 <!-- machine-readable; do not hand-edit below this line -->
 
@@ -1306,10 +1305,10 @@ New this pass. A review sub-role that had already written its report was resumed
 {
   "version": 1,
   "project": "overdeck",
-  "generatedAt": "2026-11-30T14:16:19Z",
+  "generatedAt": "2026-11-30T14:54:47Z",
   "model": "claude-opus-5-5",
   "pass": "incremental",
-  "openCount": 971,
+  "openCount": 970,
   "nodes": [
     {
       "issue": "PAN-5679",
@@ -2131,19 +2130,6 @@ New this pass. A review sub-role that had already written its report was resumed
       "dependsOn": [],
       "why": "Teardown runs git push --delete with JSON.stringify quoting, so a remote branch name can run commands; also upgrade Electron 40.",
       "rationale": "New from the PAN-5687 audit (F-13, F-15). The teardown shell-injection path is reachable by anyone who can push a branch, so it ranks above the other medium findings; the Electron upgrade rides along.",
-      "gate": "auto",
-      "planning": "auto"
-    },
-    {
-      "issue": "PAN-5739",
-      "rank": 45,
-      "size": "S",
-      "importance": "high",
-      "score": 68,
-      "condition": "ok",
-      "dependsOn": [],
-      "why": "Admin config GET returns slack_webhook raw, resolved settings shows ntfy topic, Compare counts ~ as set; report set/unset only.",
-      "rationale": "New PAN-5687 audit follow-up left by PR #5737 (PAN-5695). Security and substrate-improvement labels set a high floor and the fix is small with clear acceptance, but the routes are admin-only or expose low-value values, so it ranks with the small security fixes below the confirmed key leaks.",
       "gate": "auto",
       "planning": "auto"
     },
@@ -14809,13 +14795,6 @@ New this pass. A review sub-role that had already written its report was resumed
     {
       "from": "PAN-5687",
       "to": "PAN-5705",
-      "type": "informs",
-      "source": "github-ref",
-      "confidence": 1
-    },
-    {
-      "from": "PAN-5687",
-      "to": "PAN-5739",
       "type": "informs",
       "source": "github-ref",
       "confidence": 1
