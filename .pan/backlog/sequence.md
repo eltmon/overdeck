@@ -1,6 +1,6 @@
 # Backlog Sequence
 
-_Last sequenced: 2026-11-30T15:22:55Z · model: claude-opus-5-5 · open: 970_
+_Last sequenced: 2026-11-30T15:49:02Z · model: claude-opus-5-5 · open: 969_
 
 
 | rank | issue | size | importance | condition | epic | depends-on | why |
@@ -68,7 +68,6 @@ _Last sequenced: 2026-11-30T15:22:55Z · model: claude-opus-5-5 · open: 970_
 | 44 | PAN-4240 | S | critical | ok |  |  | Reaper rm -rf's workspaces of closed issues: unmerged polyrepo branches, and (Nov 4) untracked evidence after a merged MR. |
 | 45 | PAN-3565 | M | critical | ok |  |  | Failed review spawn wedges 'starting', and an all-lanes infra failure is synthesized as a real CHANGES REQUESTED verdict. |
 | 45 | PAN-5702 | M | high | ok |  |  | Teardown runs git push --delete with JSON.stringify quoting, so a remote branch name can run commands; also upgrade Electron 40. |
-| 45 | PAN-5743 | S | high | ok |  |  | Launchers written before #5741, the Overdeck home and workspace .env stay group/world-readable; add an owner-only sweep and tests. |
 | 46 | PAN-3554 | M | critical | needs-refinement |  |  | Red main has no mechanical owner: it hid for ~5h because the merge gate renders red main as an empty queue, not an alarm. |
 | 47 | PAN-3532 | S | critical | ok |  |  | CI runs only a hand-picked slice of the frontend suite, so main stayed red on frontend for hours while every run reported green. |
 | 48 | PAN-4241 | XS | high | ok |  |  | computeWorkspaceRepoRoots joins an absolute repoPath, so polyrepo repos named unlike their path (fe/frontend) are skipped by pan task done. |
@@ -98,7 +97,6 @@ _Last sequenced: 2026-11-30T15:22:55Z · model: claude-opus-5-5 · open: 970_
 | 70 | PAN-4550 | XS | medium | ok |  |  | Two unit tests read host state (DASHSCOPE_BASE_URL, git-ignored .map files), so pan release check reports false reds locally |
 | 71 | PAN-4566 | S | high | ok |  |  | A failed replayEvents leaves the coordinator un-bootstrapped; tab defers live events with no banner. PAN-4559 fallback has landed. |
 | 71 | PAN-5653 | S | high | ok |  |  | 3 CodeRabbit findings on merged PAN-5648; 2 Major: stack lock does not fence a stale holder, file-lock release can delete a new lock. |
-| 71 | PAN-5699 | M | high | ok |  |  | Any agent can type into another agent's pane through the raw Herdr socket, bypassing prompt()'s role and id checks. |
 | 72 | PAN-5193 | XS | high | ok |  |  | PRD-first gate reads a short main stub before the full workspace draft and refuses finalize for epic children. |
 | 73 | PAN-2940 | M | critical | ok |  |  | Three red-mains in one day from direct-push series bypassing PR CI |
 | 74 | PAN-3708 | M | critical | ok |  |  | pan strike dies at git worktree list on a polyrepo wrapper — the urgent-strike escape hatch is unavailable for MYN-class projects. |
@@ -111,6 +109,7 @@ _Last sequenced: 2026-11-30T15:22:55Z · model: claude-opus-5-5 · open: 970_
 | 80 | PAN-3522 | S | critical | ok |  |  | Supervisor watchdog restart-churns under CPU storm because the probe timeout budget ignores the boot warm phase. |
 | 80 | PAN-5696 | M | high | needs-refinement |  |  | Operator decision: untrusted tracker comments reach auto-approved agents unframed; choose author filter, envelope, or narrower approval. |
 | 81 | PAN-3314 | M | critical | ok |  |  | One cgroup holds every agent pane, so a single hungry agent inflates the unit and oomd kills the whole fleet — twice now. |
+| 81 | PAN-5754 | L | high | needs-refinement |  | PAN-5696 | Design: agents use per-agent tokens, never the operator credential; waits on the #5696 operator decision. |
 | 82 | PAN-3278 | S | critical | needs-refinement |  |  | A finished work agent with an open PR sat two hours because review was never dispatched and auto-requeue fired none of 25 attempts. |
 | 83 | PAN-5636 | S | medium | ok |  |  | UI follow-up to PAN-5633: row state word and composer notice (with Hand off) for failed Codex turns; needs 5633's providerError.kind. |
 | 84 | PAN-3234 | S | critical | needs-refinement |  |  | Agents freeze indefinitely on blocking choice menus and no health surface notices; the detector is wired only to delivery refusal. |
@@ -1228,11 +1227,7 @@ New this pass. Three review-lifecycle defects, one of them severe: when all four
 
 ### PAN-5702 (rank 45)
 
-New from the PAN-5687 audit (F-13, F-15). The teardown shell-injection path is reachable by anyone who can push a branch, so it ranks above the other medium findings; the Electron upgrade rides along.
-
-### PAN-5743 (rank 45)
-
-Fix PR #5752 is open; scope grew by one comment (projects.yaml parse-error logging) but impact and dependencies are unchanged, so it holds rank 45.
+Body refreshed with two more argv fixes (rebase-helper conflicted files, agent-id path validation); impact and dependencies unchanged, so it holds rank 45.
 
 ### PAN-3554 (rank 46)
 
@@ -1298,6 +1293,10 @@ New this pass. A review sub-role that had already written its report was resumed
 
 New this pass. A transient upstream stream error benches CLIProxy's only auth entry, so every GPT-routed request returns 503 auth_unavailable until an internal cooldown lapses — 35 failures against 14 successes in one hour, with valid credentials throughout. The message reads as 'your credentials are gone' and sends the operator to re-authenticate, which fixes nothing. Every GPT-routed agent on the machine is affected at once.
 
+### PAN-3282 (rank 62)
+
+New this pass. Review agents terminate before writing their report across five issues and two projects, twice recurring after a successful recovery, leaving a verdict-shaped status with no artifact behind it and a stuck flag that blocks progress until someone restarts the reviewer by hand. This is the upstream condition PAN-3283 then converts into a false passed verdict.
+
 
 <!-- machine-readable; do not hand-edit below this line -->
 
@@ -1305,10 +1304,10 @@ New this pass. A transient upstream stream error benches CLIProxy's only auth en
 {
   "version": 1,
   "project": "overdeck",
-  "generatedAt": "2026-11-30T15:22:55Z",
+  "generatedAt": "2026-11-30T15:49:02Z",
   "model": "claude-opus-5-5",
   "pass": "incremental",
-  "openCount": 970,
+  "openCount": 969,
   "nodes": [
     {
       "issue": "PAN-5679",
@@ -2129,20 +2128,7 @@ New this pass. A transient upstream stream error benches CLIProxy's only auth en
       "condition": "ok",
       "dependsOn": [],
       "why": "Teardown runs git push --delete with JSON.stringify quoting, so a remote branch name can run commands; also upgrade Electron 40.",
-      "rationale": "New from the PAN-5687 audit (F-13, F-15). The teardown shell-injection path is reachable by anyone who can push a branch, so it ranks above the other medium findings; the Electron upgrade rides along.",
-      "gate": "auto",
-      "planning": "auto"
-    },
-    {
-      "issue": "PAN-5743",
-      "rank": 45,
-      "size": "S",
-      "importance": "high",
-      "score": 70,
-      "condition": "ok",
-      "dependsOn": [],
-      "why": "Launchers written before #5741, the Overdeck home and workspace .env stay group/world-readable; add an owner-only sweep and tests.",
-      "rationale": "Fix PR #5752 is open; scope grew by one comment (projects.yaml parse-error logging) but impact and dependencies are unchanged, so it holds rank 45.",
+      "rationale": "Body refreshed with two more argv fixes (rebase-helper conflicted files, agent-id path validation); impact and dependencies unchanged, so it holds rank 45.",
       "gate": "auto",
       "planning": "auto"
     },
@@ -2524,19 +2510,6 @@ New this pass. A transient upstream stream error benches CLIProxy's only auth en
       "planning": "auto"
     },
     {
-      "issue": "PAN-5699",
-      "rank": 71,
-      "size": "M",
-      "importance": "high",
-      "score": 70,
-      "condition": "ok",
-      "dependsOn": [],
-      "why": "Any agent can type into another agent's pane through the raw Herdr socket, bypassing prompt()'s role and id checks.",
-      "rationale": "New from the PAN-5687 audit (F-9). Herdr is the default backend, so the bypass applies to every install; the fix is scoped to socket access.",
-      "gate": "auto",
-      "planning": "auto"
-    },
-    {
       "issue": "PAN-5193",
       "rank": 72,
       "size": "XS",
@@ -2689,6 +2662,21 @@ New this pass. A transient upstream stream error benches CLIProxy's only auth en
       "dependsOn": [],
       "why": "One cgroup holds every agent pane, so a single hungry agent inflates the unit and oomd kills the whole fleet — twice now.",
       "rationale": "New this pass. Every agent pane is a child of one transient tmux-server unit, so agent memory is the unit's memory and systemd-oomd's kill decision is all-or-nothing: one hungry agent takes the entire fleet with it. That has now happened twice, the second time killing seven work agents, four strikes and a live review convoy. Blast-radius containment is a different fix from choosing a better victim.",
+      "gate": "auto",
+      "planning": "auto"
+    },
+    {
+      "issue": "PAN-5754",
+      "rank": 81,
+      "size": "L",
+      "importance": "high",
+      "score": 62,
+      "condition": "needs-refinement",
+      "dependsOn": [
+        "PAN-5696"
+      ],
+      "why": "Design: agents use per-agent tokens, never the operator credential; waits on the #5696 operator decision.",
+      "rationale": "New PAN-5687 follow-up (design only). It inherits the scope of the now-closed PAN-5699 and its direction depends on the pending PAN-5696 decision, so it ranks just after that decision and needs refinement until it lands.",
       "gate": "auto",
       "planning": "auto"
     },
@@ -14766,13 +14754,6 @@ New this pass. A transient upstream stream error benches CLIProxy's only auth en
     },
     {
       "from": "PAN-5687",
-      "to": "PAN-5699",
-      "type": "informs",
-      "source": "github-ref",
-      "confidence": 1
-    },
-    {
-      "from": "PAN-5687",
       "to": "PAN-5700",
       "type": "informs",
       "source": "github-ref",
@@ -14801,15 +14782,22 @@ New this pass. A transient upstream stream error benches CLIProxy's only auth en
     },
     {
       "from": "PAN-5687",
-      "to": "PAN-5743",
+      "to": "PAN-5746",
       "type": "informs",
       "source": "github-ref",
       "confidence": 1
     },
     {
       "from": "PAN-5687",
-      "to": "PAN-5746",
+      "to": "PAN-5754",
       "type": "informs",
+      "source": "github-ref",
+      "confidence": 1
+    },
+    {
+      "from": "PAN-5696",
+      "to": "PAN-5754",
+      "type": "unblocks",
       "source": "github-ref",
       "confidence": 1
     },
