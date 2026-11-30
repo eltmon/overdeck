@@ -16,7 +16,7 @@ import {
   type TriggerDeliveryDeps,
 } from '../../../../src/lib/triggers/deliver.js';
 import { hashUrlSecret, type TriggerRecord } from '../../../../src/lib/triggers/store.js';
-import { SignedReplayGuard } from '../../../../src/lib/signed-delivery-replay.js';
+import { REPLAY_SCOPES, SignedReplayGuard } from '../../../../src/lib/signed-delivery-replay.js';
 
 const URL_SECRET = 'a'.repeat(64);
 const HOUR = 3_600_000;
@@ -49,7 +49,7 @@ function deps(triggers: TriggerRecord[], overrides: Partial<TriggerDeliveryDeps>
     startConversation: vi.fn(async () => ({ status: 201, body: { name: '20261101-0042', id: 42 } })),
     log: vi.fn(),
     // PAN-5701: a fresh replay guard per deps, in its own temp file.
-    replayGuard: new SignedReplayGuard(() => join(tmpdir(), `pan-5701-replay-${randomUUID()}.json`)),
+    replayGuard: new SignedReplayGuard(REPLAY_SCOPES.triggers, () => join(tmpdir(), `pan-5701-replay-${randomUUID()}.json`)),
     ...overrides,
   };
   return { deps: fake, advance: (ms: number) => (clock += ms) };
@@ -118,6 +118,36 @@ describe('deliverTriggerEvent (PAN-4648)', () => {
     saturated = false;
     expect((await deliverTriggerEvent(input, d)).status).toBe(202);
     expect(d.sendMessage).toHaveBeenCalledTimes(1);
+  });
+
+  it('releases the key when delivery throws, so a retry runs (PAN-5701)', async () => {
+    const rawBody = Buffer.from('{"action":"opened","number":9}');
+    const signature = `sha256=${createHmac('sha256', 'gh-secret-value').update(rawBody).digest('hex')}`;
+    const sendMessage = vi.fn()
+      .mockRejectedValueOnce(new Error('door crashed'))
+      .mockResolvedValue({ status: 200, body: { success: true } });
+    const { deps: d } = deps([record({ verify: 'github', signingSecret: 'gh-secret-value' })], { sendMessage });
+    const input = event({ rawBody, headers: { 'x-hub-signature-256': signature, 'x-github-event': 'pull_request' } });
+    await expect(deliverTriggerEvent(input, d)).rejects.toThrow('door crashed');
+    expect((await deliverTriggerEvent(input, d)).status).toBe(202);
+    expect(sendMessage).toHaveBeenCalledTimes(2);
+  });
+
+  it('answers 503 to a copy that arrives while the first is still being delivered (PAN-5701)', async () => {
+    const rawBody = Buffer.from('{"action":"opened","number":10}');
+    const signature = `sha256=${createHmac('sha256', 'gh-secret-value').update(rawBody).digest('hex')}`;
+    let finish: () => void = () => {};
+    const sendMessage = vi.fn(() => new Promise<{ status: number; body: unknown }>((resolve) => { finish = () => resolve({ status: 200, body: {} }); }));
+    const { deps: d } = deps([record({ verify: 'github', signingSecret: 'gh-secret-value' })], { sendMessage });
+    const input = event({ rawBody, headers: { 'x-hub-signature-256': signature, 'x-github-event': 'pull_request' } });
+    const first = deliverTriggerEvent(input, d);
+    await vi.waitFor(() => expect(sendMessage).toHaveBeenCalledTimes(1));
+    const second = await deliverTriggerEvent(input, d);
+    expect(second.status).toBe(503);
+    expect(second.retryAfterSeconds).toBeGreaterThan(0);
+    finish();
+    expect((await first).status).toBe(202);
+    expect(await deliverTriggerEvent(input, d)).toEqual({ status: 200, body: { duplicate: true } });
   });
 
   it('does not deduplicate an unsigned trigger (PAN-5701)', async () => {

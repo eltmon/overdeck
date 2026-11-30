@@ -9,7 +9,8 @@
  *    `timingSafeEqual`. An unknown id and a wrong secret give the same 404.
  * 2. Signature (`github` / `stripe`) over the raw bytes; no signing secret → 503.
  *    A signed body already accepted within the replay window answers 200
- *    `{ duplicate: true }` and does nothing (signed-delivery-replay.ts, PAN-5701).
+ *    `{ duplicate: true }` and does nothing; one still being handled answers
+ *    503 (signed-delivery-replay.ts, PAN-5701).
  * 3. Rate limit: 6 starts (project) or 60 messages (conversation) per rolling
  *    hour, in memory, reset on restart. Only events that reach step 6 count.
  * 4. CPU hold: `saturated` → 503. Nothing is queued; the sender retries.
@@ -185,12 +186,16 @@ async function runAfterSecret(
     source = record.verify;
   }
 
-  // PAN-5701: a signed body seen within the replay window is answered as a success and does
+  // PAN-5701: a signed body accepted within the replay window is answered as a success and does
   // nothing (GitHub signatures carry no timestamp, so a captured delivery would verify again).
-  // The key is released when the delivery is refused, so a genuine retry still runs.
+  // The key is confirmed only after the delivery succeeded and released when it was refused or
+  // threw, so a genuine retry still runs.
   if (source === 'unsigned') return deliverVerified(record, input, source, deps);
   const replayKey = signedDeliveryKey(`trigger:${record.id}`, input.rawBody);
-  if (!(await deps.replayGuard.claim(replayKey, deps.now()))) return DUPLICATE_DELIVERY;
+  const claim = await deps.replayGuard.claim(replayKey, deps.now());
+  if (claim === 'duplicate') return DUPLICATE_DELIVERY;
+  // Another copy is still being handled: the sender retries, and gets `duplicate` once it succeeded.
+  if (claim === 'in-flight') return held('the same delivery is still being handled');
   let result: TriggerDeliveryResult;
   try {
     result = await deliverVerified(record, input, source, deps);

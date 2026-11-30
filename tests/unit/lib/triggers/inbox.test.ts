@@ -16,7 +16,7 @@ import type { MachineKeyPair } from '../../../../src/lib/anywhere/machine-key.js
 import { _resetTriggerRateLimitsForTests, type TriggerDeliveryDeps } from '../../../../src/lib/triggers/deliver.js';
 import { handleInboxEvent, InboxDedupe, type InboxEventFrame } from '../../../../src/lib/triggers/inbox.js';
 import type { TriggerRecord } from '../../../../src/lib/triggers/store.js';
-import { SignedReplayGuard } from '../../../../src/lib/signed-delivery-replay.js';
+import { REPLAY_SCOPES, SignedReplayGuard } from '../../../../src/lib/signed-delivery-replay.js';
 
 interface Sodium {
   crypto_box_seed_keypair(pk: Buffer, sk: Buffer, seed: Buffer): void;
@@ -71,7 +71,7 @@ function deps(record: TriggerRecord = trigger()) {
     },
     startConversation: async () => ({ status: 201, body: {} }),
     log: () => undefined,
-    replayGuard: new SignedReplayGuard(() => join(home, 'webhook-replays.json')),
+    replayGuard: new SignedReplayGuard(REPLAY_SCOPES.triggers, () => join(home, 'webhook-replays.json')),
   };
   return { keyPair: async () => keys, delivery, dedupe: new InboxDedupe(() => join(home, 'inbox-delivered.json')) };
 }

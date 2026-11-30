@@ -68,7 +68,7 @@ const generateTitle = (name: string, message: string) => generateAiTitle(name, m
 
 export const triggerDeliveryDependencies: TriggerDeliveryDeps = {
   readTriggers: listTriggers,
-  replayGuard: sharedSignedReplayGuard(),
+  replayGuard: sharedSignedReplayGuard('triggers'),
   now: () => Date.now(),
   cpuPressure: assessCpuPressure,
   pendingInputKinds: async (conversationName) => {
