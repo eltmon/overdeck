@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-5767",
   "created": "2026-11-30T23:08:50.761Z",
-  "updated": "2026-11-30T23:21:30.977Z",
+  "updated": "2026-11-30T23:32:48.642Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -76,9 +76,30 @@
       "doneAt": "2026-11-30T23:21:23.702Z"
     },
     "e2e-silent-reconnect-spec": {
-      "status": "in_progress",
+      "status": "completed",
       "claimedBy": "agent-pan-5767",
-      "claimedAt": "2026-11-30T23:21:30.977Z"
+      "claimedAt": "2026-11-30T23:21:30.977Z",
+      "doneAt": "2026-11-30T23:32:48.642Z"
+    },
+    "e2e-silent-reconnect-spec.ac1": {
+      "status": "completed",
+      "doneAt": "2026-11-30T23:32:48.642Z"
+    },
+    "e2e-silent-reconnect-spec.ac2": {
+      "status": "completed",
+      "doneAt": "2026-11-30T23:32:48.642Z"
+    },
+    "e2e-silent-reconnect-spec.ac3": {
+      "status": "completed",
+      "doneAt": "2026-11-30T23:32:48.642Z"
+    },
+    "e2e-silent-reconnect-spec.ac4": {
+      "status": "completed",
+      "doneAt": "2026-11-30T23:32:48.642Z"
+    },
+    "e2e-silent-reconnect-spec.ac5": {
+      "status": "completed",
+      "doneAt": "2026-11-30T23:32:48.642Z"
     }
   }
 }
