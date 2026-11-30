@@ -30,18 +30,21 @@ const PLIST = {
 const ENV = { OVERDECK_TRUSTED_ORIGINS: 'https://dash.example.com', OVERDECK_DASHBOARD_CSRF_TOKEN: 'csrf-override' };
 
 describe('supervisor unit pass-through env (PAN-5714)', () => {
-  it('writes the dashboard trusted origins and CSRF override into the systemd unit when set', () => {
+  it('writes the dashboard trusted origins, and never the CSRF override, into the systemd unit', () => {
     const unit = renderSupervisorUnit({ ...UNIT, env: ENV });
     expect(unit).toContain('OVERDECK_TRUSTED_ORIGINS=https://dash.example.com');
-    expect(unit).toContain('OVERDECK_DASHBOARD_CSRF_TOKEN=csrf-override');
+    // A secret never goes into the world-readable unit file.
+    expect(unit).not.toContain('OVERDECK_DASHBOARD_CSRF_TOKEN');
+    expect(unit).not.toContain('csrf-override');
     expect(renderSupervisorUnit({ ...UNIT, env: {} })).not.toContain('OVERDECK_TRUSTED_ORIGINS');
   });
 
-  it('writes them into the launchd plist when set', () => {
+  it('writes the trusted origins, and never the CSRF override, into the launchd plist', () => {
     const plist = renderSupervisorPlist({ ...PLIST, env: ENV });
     expect(plist).toContain('<key>OVERDECK_TRUSTED_ORIGINS</key>');
     expect(plist).toContain('https://dash.example.com');
-    expect(plist).toContain('<key>OVERDECK_DASHBOARD_CSRF_TOKEN</key>');
+    expect(plist).not.toContain('OVERDECK_DASHBOARD_CSRF_TOKEN');
+    expect(plist).not.toContain('csrf-override');
     expect(renderSupervisorPlist({ ...PLIST, env: {} })).not.toContain('OVERDECK_TRUSTED_ORIGINS');
   });
 });

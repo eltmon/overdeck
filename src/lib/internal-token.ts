@@ -93,7 +93,8 @@ export function getInternalTokenRetryingMissing(): string | null {
  * The dashboard CSRF token for an internal token (PAN-5714): an HMAC of the
  * internal token, so it survives dashboard restarts and the supervisor can
  * check the token a dashboard tab sends without sharing any other state.
- * `OVERDECK_DASHBOARD_CSRF_TOKEN` overrides it in both processes.
+ * `OVERDECK_DASHBOARD_CSRF_TOKEN` overrides it in a process that has it set;
+ * the supervisor's service unit never carries it, so the supervisor derives it.
  */
 export function dashboardCsrfTokenFor(internalToken: string, env: NodeJS.ProcessEnv = process.env): string {
   const override = env['OVERDECK_DASHBOARD_CSRF_TOKEN'];

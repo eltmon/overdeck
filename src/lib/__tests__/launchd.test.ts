@@ -19,6 +19,7 @@ const OPTIONS: RenderSupervisorPlistOptions = {
   supervisorPort: 3012,
   path: '/opt/homebrew/bin:/usr/bin:/bin',
   logPath: '/Users/alice/.overdeck/logs/supervisor.log',
+  env: {},
 };
 
 const PLIST = '/Users/alice/Library/LaunchAgents/ai.overdeck.supervisor.plist';

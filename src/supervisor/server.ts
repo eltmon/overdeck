@@ -64,15 +64,15 @@ function trustedOrigins(): string[] {
   return supervisorTrustedOrigins(platformConfig, getTrustedOrigins());
 }
 
-function applyCors(req: http.IncomingMessage, res: http.ServerResponse): void {
+function applyCors(req: http.IncomingMessage, res: http.ServerResponse, trusted: readonly string[]): void {
   const origin = typeof req.headers.origin === 'string' ? req.headers.origin : undefined;
-  for (const [name, value] of Object.entries(supervisorCorsHeaders(origin, trustedOrigins()))) res.setHeader(name, value);
+  for (const [name, value] of Object.entries(supervisorCorsHeaders(origin, trusted))) res.setHeader(name, value);
 }
 
-function sendJson(req: http.IncomingMessage, res: http.ServerResponse, status: number, body: unknown): void {
+function sendJson(req: http.IncomingMessage, res: http.ServerResponse, status: number, body: unknown, trusted: readonly string[]): void {
   res.statusCode = status;
   res.setHeader('Content-Type', 'application/json');
-  applyCors(req, res);
+  applyCors(req, res, trusted);
   res.end(JSON.stringify(body));
 }
 
@@ -90,40 +90,41 @@ const ttsWatchdog = new TtsWatchdog({
 
 const server = http.createServer((req, res) => {
   const internalToken = getInternalTokenRetryingMissing();
+  const trusted = trustedOrigins();
   const decision = supervisorGate(
     { method: req.method ?? 'GET', url: req.url ?? '/', headers: req.headers },
-    { trustedOrigins: trustedOrigins(), internalToken, csrfToken: internalToken ? dashboardCsrfTokenFor(internalToken) : null },
+    { trustedOrigins: trusted, internalToken, csrfToken: internalToken ? dashboardCsrfTokenFor(internalToken) : null },
   );
   if (decision.kind === 'reject') {
-    sendJson(req, res, decision.status, decision.body);
+    sendJson(req, res, decision.status, decision.body, trusted);
     return;
   }
   if (decision.kind === 'preflight') {
     res.statusCode = 204;
-    applyCors(req, res);
+    applyCors(req, res, trusted);
     res.end();
     return;
   }
 
   switch (decision.route.id) {
     case 'health':
-      sendJson(req, res, 200, { ok: true, port: SUPERVISOR_PORT });
+      sendJson(req, res, 200, { ok: true, port: SUPERVISOR_PORT }, trusted);
       return;
     case 'status':
-      sendJson(req, res, 200, watchdog.status());
+      sendJson(req, res, 200, watchdog.status(), trusted);
       return;
     case 'tts-status':
-      sendJson(req, res, 200, ttsWatchdog.status());
+      sendJson(req, res, 200, ttsWatchdog.status(), trusted);
       return;
     case 'restart-dashboard':
       void (async () => {
         await log('received restart-dashboard request');
         const result = await spawnRestart();
         if (result.error) {
-          sendJson(req, res, 500, { error: result.error });
+          sendJson(req, res, 500, { error: result.error }, trusted);
           return;
         }
-        sendJson(req, res, 202, { ok: true, pid: result.pid });
+        sendJson(req, res, 202, { ok: true, pid: result.pid }, trusted);
       })();
       return;
   }
