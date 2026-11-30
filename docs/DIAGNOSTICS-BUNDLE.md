@@ -65,6 +65,8 @@ Every file above passes through redaction before it's written:
 - Config values whose dotted path is a secret, by the same rule Compare settings
   uses (`isSecretSettingKey`): every `api_keys.*` entry, every `tracker_keys.*`
   entry except `jira_email` and `jira_base_url`, and `push.ntfy.topic`.
+  A flow-style map on one line under `api_keys`, `tracker_keys`, `push` or
+  `push.ntfy` (`tracker_keys: {linear: …}`) is redacted whole.
 - The home directory path, replaced everywhere with `~`.
 
 Redaction never touches the shared `redactSensitiveText` patterns

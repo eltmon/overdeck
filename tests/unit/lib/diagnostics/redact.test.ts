@@ -78,6 +78,19 @@ describe('config.yaml secrets by path (PAN-5687)', () => {
   it('judges a key by its full path: a topic outside push.ntfy stays', () => {
     expect(bundled).toContain('  topic: release-notes');
   });
+
+  it('redacts a flow-style map under a secret parent whole', () => {
+    const flow = [
+      `tracker_keys: {linear: ${VALUES.linear}, jira: ${VALUES.jira}}`,
+      `push: {ntfy: {url: https://ntfy.sh, topic: ${VALUES.topic}}}`,
+      `api_keys: {openai: ${VALUES.rally}}`,
+      'agents: {rtk: {enabled: true}}',
+    ].join('\n');
+    const out = redactBundleText(flow, { kind: 'config' });
+    for (const value of [VALUES.linear, VALUES.jira, VALUES.topic, VALUES.rally]) expect(out).not.toContain(value);
+    expect(out).toContain('tracker_keys: [REDACTED]');
+    expect(out).toContain('agents: {rtk: {enabled: true}}');
+  });
 });
 
 describe('redactBundleText', () => {

@@ -45,6 +45,9 @@ export function isSecretSettingKey(key: string): boolean {
   return key.startsWith('api_keys.') || key.split('.').some((segment) => isSecretKeyName(segment));
 }
 
+/** Keys whose children include a secret path, so an inline flow map under one is redacted whole. */
+const SECRET_PARENT_PATHS = new Set(['api_keys', 'tracker_keys', 'push', 'push.ntfy']);
+
 function isRedactableValue(value: string): boolean {
   const trimmed = value.trim();
   if (trimmed === '') return false;
@@ -81,7 +84,9 @@ export function redactConfigYaml(text: string): string {
       while (parents.length > 0 && parents[parents.length - 1]!.indent >= indent) parents.pop();
       const path = [...parents.map((parent) => parent.key), key].join('.');
       if (rawValue.trim() === '' || rawValue.trim().startsWith('#')) parents.push({ indent, key });
-      if (isSecretKeyName(key) || isSecretSettingKey(path)) {
+      // A flow map or list (`tracker_keys: {linear: …}`) holds its children on this one line.
+      const flowUnderSecretParent = SECRET_PARENT_PATHS.has(path) && /^[{[]/.test(rawValue.trim());
+      if (isSecretKeyName(key) || isSecretSettingKey(path) || flowUnderSecretParent) {
         const value = rawValue.trim();
         if (BLOCK_SCALAR_INDICATOR.test(value)) {
           result.push(`${prefix}${quote}${key}${quote}${sep}[REDACTED]`);
