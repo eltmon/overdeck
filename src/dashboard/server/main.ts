@@ -147,7 +147,7 @@ void (async () => {
 })();
 
 // Ensure OVERDECK_HOME exists before any service that needs it (e.g. CacheService opening cache.db)
-await mkdir(getOverdeckHome(), { recursive: true });
+await mkdir(getOverdeckHome(), { recursive: true, mode: 0o700 }).then(() => import('../../lib/home-permissions.js')).then((m) => m.tightenOverdeckHomeDirectory(getOverdeckHome())); // PAN-5743: owner-only
 
 await import('../../lib/claude-permission-mode-pin.js').then(async (m) => { const r = await m.pinClaudePermissionModeOnce(); if (r.notice) console.log(`[overdeck] ${r.notice}`); }).catch(() => undefined); // PAN-5151
 if (process.env.OVERDECK_MODE === 'desktop') void import('../../lib/claude-hooks-provision.js').then((m) => m.provisionClaudeHooksForDesktopBoot()); // PAN-2595

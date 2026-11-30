@@ -80,6 +80,17 @@ describe('semgrep settings door (PAN-4594)', () => {
     expect(await readFile(configPath, 'utf8')).toBe(original);
   });
 
+  it('PAN-5720: a syntax error names its position, never the file\'s text (read and save)', async () => {
+    const canary = ['sk', 'CANARY', 'semgrep', '0123456789'].join('-');
+    await writeFile(configPath, `jev: [${canary}\n`);
+    for (const attempt of [readSemgrepSettings({ configPath }), saveSemgrepSettings({ enabled: true }, { configPath })]) {
+      const error = await attempt.then(() => null, (e: Error) => e);
+      expect(error).toBeInstanceOf(SemgrepSettingsValidationError);
+      expect(error!.message).toMatch(/line \d+/);
+      expect(error!.message).not.toContain('CANARY');
+    }
+  });
+
   it('writes configs as a YAML sequence', async () => {
     await saveSemgrepSettings({ configs: [' p/default ', 'rules/x.yml'] }, { configPath });
 
