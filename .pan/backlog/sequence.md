@@ -1,6 +1,6 @@
 # Backlog Sequence
 
-_Last sequenced: 2026-11-30T00:29:12Z · model: claude-opus-5-5 · open: 955_
+_Last sequenced: 2026-11-30T00:59:44Z · model: claude-opus-5-5 · open: 956_
 
 
 | rank | issue | size | importance | condition | epic | depends-on | why |
@@ -9,6 +9,7 @@ _Last sequenced: 2026-11-30T00:29:12Z · model: claude-opus-5-5 · open: 955_
 | 1 | PAN-5683 | M | medium | ok |  |  | MCP tools to list, preview, add and turn on skill packs; routes gain route-scopes rows so agent tokens reach them; trust step stays. |
 | 1 | PAN-5684 | M | high | ok |  |  | Needs-you rows drop their <url>, collapse two asks on one issue, and the issue page shows no pending ask; operator can't see the decision. |
 | 1 | PAN-5688 | S | medium | ok |  |  | Auto-merge default toggle waits seconds with no optimistic update; also adds the missing mutation guard on two project-setting POSTs. |
+| 1 | PAN-5690 | S | high | ok |  |  | Slash-command sends show a false 'Not found in transcript' because echo matching ignores Claude's <command-name>/<command-args> tags. |
 | 3 | PAN-5013 | S | critical | ok |  |  | Liveness, parked route and read-model map a Herdr 'done' pane to stopped; finished-turn agents look dead and may be respawned. |
 | 4 | PAN-5430 | S | medium | ok |  |  | Markdown Preview prints raw HTML (README logo <div>/<picture>) as text; render it via rehype-raw + rehype-sanitize in doc previews. |
 | 5 | PAN-5567 | S | high | ok |  |  | Codex app-server threads hardcode on-request/workspace-write, so Read-only and Full access settings never apply. |
@@ -22,7 +23,7 @@ _Last sequenced: 2026-11-30T00:29:12Z · model: claude-opus-5-5 · open: 955_
 | 10 | PAN-5641 | M | critical | ok |  |  | Polyrepo UAT batch promote and train board read one PR from the non-git root, so no MYN batch can land; walk member repos. |
 | 10 | PAN-5663 | S | critical | ok |  |  | Close-out row 6 requires Overdeck's own CI job names from any project lacking main_verify_required_checks, so it never passes. |
 | 11 | PAN-4553 | S | critical | ok |  |  | Duplicate of PAN-4929, now in review as PR #4963; close PAN-4553 when that PR merges. |
-| 11 | PAN-5640 | S | high | needs-refinement |  |  | Overlaps PAN-5641 (derived state reads MRs at non-git polyrepo root); unique part: glab MR list omits head_pipeline, never green. |
+| 11 | PAN-5640 | S | high | ok |  | PAN-5680 | Closed by PR #5692 (PAN-5680), which reads MRs per member repo; no separate work unless that PR drops it. Verify on merge. |
 | 12 | PAN-4733 | M | high | ok |  |  | Follow-up to closed PAN-4732: root-cause the title-bar spec, move 4 browser specs to a gating test-e2e lane, un-quarantine it. |
 | 13 | PAN-4710 | S | high | ok |  |  | Deferred plan hand-off retries omit the guardrail ack, so they're refused at 'agent count high' and give up silently; needs handoff |
 | 14 | PAN-4554 | S | high | ok |  |  | pan start --plan auto finalizes planning but never spawns the work agent; re-test now that likely root cause PAN-5526 merged. |
@@ -979,6 +980,10 @@ New and in pipeline, so it is pinned at rank 1. Operator decisions are the pipel
 
 New and in pipeline, so it is pinned at rank 1. Small UI fix that also closes an unguarded mutation route found by the PAN-5687 audit.
 
+### PAN-5690 (rank 1)
+
+New and in pipeline, so it is pinned at rank 1. Labeled substrate-improvement, so it is high importance: the false failure invites a resend that runs the command twice.
+
 ### PAN-5013 (rank 3)
 
 Substrate bug in the same class as PAN-4666 (rank 10): three more readers treat Herdr's done state, which means the harness is alive and waiting, as no live agent. Derived issue state feeds pickup and respawn, so a wrong answer here can launch duplicate agents. Small, well-located fix, so it takes the rank-2 slot freed by the closure of PAN-4998.
@@ -1033,7 +1038,7 @@ Rank unchanged; its duplicate PAN-4929 entered the pipeline with an open PR, so 
 
 ### PAN-5640 (rank 11)
 
-New since the prior run and filed minutes before PAN-5641 with the same first cause, so it carries a duplicate risk. Its unique second cause (GitLab's MR listing omits head_pipeline, so checks never read green) must ride with PAN-5641 or be scoped to that alone. Dependencies PAN-5637 closed, so they are dropped from dependsOn; the rank stays because it already reflects the unblocked work.
+PR #5692 for PAN-5680 now says it closes this issue, so the duplicate risk is resolved and the condition moves to ok. It depends on PAN-5680 landing; the rank stays because nothing should pick it up separately.
 
 ### PAN-4733 (rank 12)
 
@@ -1279,10 +1284,6 @@ Triage: verify whether a never-kicked-off test session can still absorb dispatch
 
 New pipeline bug placed in a freed critical-tier slot. Reviews whose reviewers die after a CodeRabbit post are never re-dispatched, and PAN-5218 widened the masking.
 
-### PAN-4344 (rank 69)
-
-New issue from the Deft adoption PRD. Its dependency PAN-3308 has closed. The main-push guard exists only in the overdeck repo, so agents in other registered projects can still push to main, which is the PAN-2204 hazard class.
-
 
 <!-- machine-readable; do not hand-edit below this line -->
 
@@ -1290,10 +1291,10 @@ New issue from the Deft adoption PRD. Its dependency PAN-3308 has closed. The ma
 {
   "version": 1,
   "project": "overdeck",
-  "generatedAt": "2026-11-30T00:29:12Z",
+  "generatedAt": "2026-11-30T00:59:44Z",
   "model": "claude-opus-5-5",
   "pass": "incremental",
-  "openCount": 955,
+  "openCount": 956,
   "nodes": [
     {
       "issue": "PAN-5679",
@@ -1344,6 +1345,19 @@ New issue from the Deft adoption PRD. Its dependency PAN-3308 has closed. The ma
       "dependsOn": [],
       "why": "Auto-merge default toggle waits seconds with no optimistic update; also adds the missing mutation guard on two project-setting POSTs.",
       "rationale": "New and in pipeline, so it is pinned at rank 1. Small UI fix that also closes an unguarded mutation route found by the PAN-5687 audit.",
+      "gate": "auto",
+      "planning": "auto"
+    },
+    {
+      "issue": "PAN-5690",
+      "rank": 1,
+      "size": "S",
+      "importance": "high",
+      "score": 70,
+      "condition": "ok",
+      "dependsOn": [],
+      "why": "Slash-command sends show a false 'Not found in transcript' because echo matching ignores Claude's <command-name>/<command-args> tags.",
+      "rationale": "New and in pipeline, so it is pinned at rank 1. Labeled substrate-improvement, so it is high importance: the false failure invites a resend that runs the command twice.",
       "gate": "auto",
       "planning": "auto"
     },
@@ -1522,10 +1536,12 @@ New issue from the Deft adoption PRD. Its dependency PAN-3308 has closed. The ma
       "size": "S",
       "importance": "high",
       "score": 72,
-      "condition": "needs-refinement",
-      "dependsOn": [],
-      "why": "Overlaps PAN-5641 (derived state reads MRs at non-git polyrepo root); unique part: glab MR list omits head_pipeline, never green.",
-      "rationale": "New since the prior run and filed minutes before PAN-5641 with the same first cause, so it carries a duplicate risk. Its unique second cause (GitLab's MR listing omits head_pipeline, so checks never read green) must ride with PAN-5641 or be scoped to that alone. Dependencies PAN-5637 closed, so they are dropped from dependsOn; the rank stays because it already reflects the unblocked work.",
+      "condition": "ok",
+      "dependsOn": [
+        "PAN-5680"
+      ],
+      "why": "Closed by PR #5692 (PAN-5680), which reads MRs per member repo; no separate work unless that PR drops it. Verify on merge.",
+      "rationale": "PR #5692 for PAN-5680 now says it closes this issue, so the duplicate risk is resolved and the condition moves to ok. It depends on PAN-5680 landing; the rank stays because nothing should pick it up separately.",
       "gate": "auto",
       "planning": "auto"
     },
@@ -14481,6 +14497,13 @@ New issue from the Deft adoption PRD. Its dependency PAN-3308 has closed. The ma
       "type": "informs",
       "source": "ai-inferred",
       "confidence": 0.6
+    },
+    {
+      "from": "PAN-5680",
+      "to": "PAN-5640",
+      "type": "unblocks",
+      "source": "github-ref",
+      "confidence": 1
     },
     {
       "from": "PAN-5681",
