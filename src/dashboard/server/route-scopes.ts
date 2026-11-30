@@ -52,6 +52,10 @@ export const ROUTE_SCOPES: ReadonlyArray<RouteScope> = [
   { method: 'GET', path: '/api/conversations', scope: 'read:conversations' },
   // PAN-4835: the Needs-you feed, explicit so it never depends on the `:id` pattern below.
   { method: 'GET', path: '/api/conversations/pending-input', scope: 'read:conversations' },
+  // PAN-5687: static siblings of /api/conversations/:id, listed so the gate and the router judge
+  // the same row (each was read:conversations in effect through the :id row).
+  { method: 'GET', path: '/api/conversations/archived', scope: 'read:conversations' },
+  { method: 'GET', path: '/api/conversations/auto-settle-on-merge', scope: 'read:conversations' },
   { method: 'GET', path: '/api/conversations/:id', scope: 'read:conversations' },
   { method: 'GET', path: '/api/conversations/:name/messages', scope: 'read:conversations' },
   { method: 'GET', path: '/api/conversations/:name/about', scope: 'read:conversations' },
@@ -207,6 +211,8 @@ export const ROUTE_SCOPES: ReadonlyArray<RouteScope> = [
   { method: 'GET', path: '/api/conversations/:name/tool-body/:toolUseId', scope: 'read:conversations' },
   { method: 'GET', path: '/api/conversations/:name/message-locator', scope: 'read:conversations' },
   { method: 'GET', path: '/api/conversations/:name/diffs', scope: 'read:conversations' },
+  { method: 'GET', path: '/api/conversations/:name/diffs/full', scope: 'read:conversations' }, // PAN-5687: before :turnId, as the router ranks it
+  { method: 'GET', path: '/api/conversations/:name/diffs/vs-main', scope: 'read:conversations' },
   { method: 'GET', path: '/api/conversations/:name/diffs/:turnId', scope: 'read:conversations' },
   { method: 'GET', path: '/api/conversations/:name/changes', scope: 'read:conversations' },
   { method: 'GET', path: '/api/conversations/:name/changes/lines', scope: 'read:conversations' },
