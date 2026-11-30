@@ -17,6 +17,7 @@ import {
   formatGateStarvationLine,
   GATE_STARVATION_FILE,
   gateAdmissionRoot,
+  gateStarvationPrecheck,
   gateStarvationStatusLine,
   readGateStarvationRecord,
   resolveQualityGateStarvationMs,
@@ -114,6 +115,58 @@ describe('evaluateGateStarvation (PAN-5621)', () => {
       memory: { memAvailableBytes: 20e9, memTotalBytes: 62 * GiB }, now: 1e9, ...base,
     })
     expect(verdict).toEqual({ starved: false, reason: 'fits-alone' })
+  })
+})
+
+describe('gateStarvationPrecheck (PAN-5763)', () => {
+  const memory = { memAvailableBytes: 10.4e9, memTotalBytes: 62 * GiB }
+  const hardReserveBytes = 8 * GiB
+  const precheckBase = { headEstimateBytes: 2_864_852_992, starvationMs: STARVATION_MS }
+
+  it('returns empty for no waiters', () => {
+    expect(gateStarvationPrecheck({ snapshot: { slots: 1, owners: [], waiters: [] }, now: 1e9, ...precheckBase })).toBe('empty')
+  })
+
+  it('returns owner-running when an owner holds a slot', () => {
+    expect(
+      gateStarvationPrecheck({ snapshot: { slots: 1, owners: [owner()], waiters: [head()] }, now: 1e9, ...precheckBase }),
+    ).toBe('owner-running')
+  })
+
+  it('returns head-not-memory-blocked when the head has no footprintKey', () => {
+    expect(
+      gateStarvationPrecheck({
+        snapshot: { slots: 1, owners: [], waiters: [head({ footprintKey: undefined })] }, now: 1e9, ...precheckBase,
+      }),
+    ).toBe('head-not-memory-blocked')
+  })
+
+  it('returns under-threshold when blocked for less than starvationMs', () => {
+    expect(
+      gateStarvationPrecheck({
+        snapshot: { slots: 1, owners: [], waiters: [head({ memoryBlockedSince: 0 })] }, now: STARVATION_MS - 1, ...precheckBase,
+      }),
+    ).toBe('under-threshold')
+  })
+
+  it('returns null when the head is blocked exactly starvationMs with no owner', () => {
+    expect(
+      gateStarvationPrecheck({
+        snapshot: { slots: 1, owners: [], waiters: [head({ memoryBlockedSince: 0 })] }, now: STARVATION_MS, ...precheckBase,
+      }),
+    ).toBeNull()
+  })
+
+  it.each([
+    ['empty', { slots: 1, owners: [], waiters: [] }, 1e9],
+    ['owner-running', { slots: 1, owners: [owner()], waiters: [head()] }, 1e9],
+    ['head-not-memory-blocked', { slots: 1, owners: [], waiters: [head({ footprintKey: undefined })] }, 1e9],
+    ['under-threshold', { slots: 1, owners: [], waiters: [head({ memoryBlockedSince: 0 })] }, STARVATION_MS - 1],
+  ] as const)('agrees with evaluateGateStarvation on %s', (reason, snapshot, now) => {
+    const precheckInput = { snapshot, now, ...precheckBase }
+    expect(gateStarvationPrecheck(precheckInput)).toBe(reason)
+    const verdict = evaluateGateStarvation({ ...precheckInput, memory, hardReserveBytes })
+    expect(verdict).toEqual({ starved: false, reason })
   })
 })
 

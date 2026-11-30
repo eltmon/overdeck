@@ -1,6 +1,6 @@
 # Backlog Sequence
 
-_Last sequenced: 2026-11-30T22:00:40Z · model: claude-opus-5-5 · open: 972_
+_Last sequenced: 2026-11-30T22:50:54Z · model: claude-opus-5-5 · open: 974_
 
 
 | rank | issue | size | importance | condition | epic | depends-on | why |
@@ -12,6 +12,7 @@ _Last sequenced: 2026-11-30T22:00:40Z · model: claude-opus-5-5 · open: 972_
 | 1 | PAN-5690 | S | high | ok |  |  | Slash-command sends show a false 'Not found in transcript' because echo matching ignores Claude's <command-name>/<command-args> tags. |
 | 1 | PAN-5711 | S | high | ok |  |  | In review: three CodeRabbit gaps in PAN-5680 batch-merge bounds (body-read timeout, ready-set deadline, failed MR listing) |
 | 1 | PAN-5722 | S | high | ok |  |  | Flaky composer skill-menu test turned main CI red; Enter fires before the menu handler is ready. Fix wait or component; 50x repeat. |
+| 1 | PAN-5767 | M | high | ok |  |  | Conversation view freezes after a silent WS reconnect: ping timeout orphans subscribe() streams; re-issue them on reconnect. |
 | 3 | PAN-5013 | S | critical | ok |  |  | Liveness, parked route and read-model map a Herdr 'done' pane to stopped; finished-turn agents look dead and may be respawned. |
 | 4 | PAN-5430 | S | medium | ok |  |  | Markdown Preview prints raw HTML (README logo <div>/<picture>) as text; render it via rehype-raw + rehype-sanitize in doc previews. |
 | 5 | PAN-5567 | S | high | ok |  |  | Codex app-server threads hardcode on-request/workspace-write, so Read-only and Full access settings never apply. |
@@ -34,6 +35,7 @@ _Last sequenced: 2026-11-30T22:00:40Z · model: claude-opus-5-5 · open: 972_
 | 14 | PAN-5529 | M | high | ok |  |  | Auto-start hand-off still strands: orphaned consent claims, queued container starts lost on restart, read errors read as revoked. |
 | 14 | PAN-5762 | S | high | ok |  |  | Deferral-cap needs-you and activity are raised in the verification worker, which has no activity store, so the operator never sees them. |
 | 15 | PAN-4666 | S | critical | ok |  |  | Flywheel status drops live agents whose Herdr pane says 'done'; loop may respawn them. Route via liveness.ts. Needs handoff. |
+| 15 | PAN-5766 | S | high | ok |  | PAN-5762 | announceVerificationFailure runs in the verification worker (no activity store), so failures are dropped; announce from dashboard. |
 | 16 | PAN-4547 | M | high | ok |  |  | Restore automatic close-out for verifying-on-main issues whose DoD fully passes; close_out.auto inert since PAN-3917 |
 | 17 | PAN-4511 | S | high | ok |  |  | pan spawn starts its worker pane with argv '--model <m>' and no harness binary, so foreman item workers never launch |
 | 19 | PAN-5381 | S | high | ok |  |  | Dashboard main thread: findProjectByPath runs realpathSync on every project root per call (10.8% of profile); cache roots once. |
@@ -1008,6 +1010,10 @@ New in-pipeline substrate follow-up to PAN-5680 (PR #5692 merged); pinned at ran
 
 New and in pipeline, so it is pinned at rank 1. A flaky test on main empties the merge gate for every PR, so this substrate fix is high importance.
 
+### PAN-5767 (rank 1)
+
+New and in pipeline, so it is pinned at rank 1. The root cause is reproduced: with retryTransientErrors, an RPC ping timeout reconnects the socket without broadcasting an error, so every subscribe() stream, including conversation transcripts, hangs until a page reload. It is high importance because operators lose the live view of working agents.
+
 ### PAN-5013 (rank 3)
 
 Substrate bug in the same class as PAN-4666 (rank 10): three more readers treat Herdr's done state, which means the harness is alive and waiting, as no live agent. Derived issue state feeds pickup and respawn, so a wrong answer here can launch duplicate agents. Small, well-located fix, so it takes the rank-2 slot freed by the closure of PAN-4998.
@@ -1095,6 +1101,10 @@ New substrate follow-up to PAN-5760 found in independent review: the cap's needs
 ### PAN-4666 (rank 15)
 
 New substrate bug in the Flywheel's own status read model: a second liveness rule in derive-status.ts hides live agents, so the loop or operator may respawn running work; small fix with clear ACs, ranked beside PAN-4636 as critical but labeled needs-handoff (TENET-10), so it goes through a supervised pan handoff.
+
+### PAN-5766 (rank 15)
+
+New substrate follow-up found while fixing PAN-5762: verification-runner announces gate failures, empty changesets and stuck escalations from the detached worker, which has no activity store, so those feed entries are dropped. It ranks at 15, right behind PAN-5762, because the fix should reuse PAN-5762's dashboard-side surfacing path (PR #5765). It is pipeline machinery, so TENET-10 applies: implement through a supervised handoff.
 
 ### PAN-4547 (rank 16)
 
@@ -1292,14 +1302,6 @@ New issue. The polling backstop for the CI failure relay was deleted in the Cut,
 
 New issue. hasTrailerCommit greps all reachable history, so generic item ids such as docs or tests are satisfied by any merged commit and the checklist gate certifies work that was never committed. It is a gate-integrity hole with an XS fix.
 
-### PAN-3500 (rank 60)
-
-New this pass. A review sub-role that had already written its report was resumed by a later message and edited seven tracked files, and pan start --fresh then auto-committed those reviewer-owned changes into the feature history during sync-main. Review isolation is currently prompt-level only; it has to be mechanical, because a contaminated branch is very hard to detect after the fact.
-
-### PAN-3313 (rank 61)
-
-New this pass. A transient upstream stream error benches CLIProxy's only auth entry, so every GPT-routed request returns 503 auth_unavailable until an internal cooldown lapses — 35 failures against 14 successes in one hour, with valid credentials throughout. The message reads as 'your credentials are gone' and sends the operator to re-authenticate, which fixes nothing. Every GPT-routed agent on the machine is affected at once.
-
 
 <!-- machine-readable; do not hand-edit below this line -->
 
@@ -1307,10 +1309,10 @@ New this pass. A transient upstream stream error benches CLIProxy's only auth en
 {
   "version": 1,
   "project": "overdeck",
-  "generatedAt": "2026-11-30T22:00:40Z",
+  "generatedAt": "2026-11-30T22:50:54Z",
   "model": "claude-opus-5-5",
   "pass": "incremental",
-  "openCount": 972,
+  "openCount": 974,
   "nodes": [
     {
       "issue": "PAN-5679",
@@ -1400,6 +1402,19 @@ New this pass. A transient upstream stream error benches CLIProxy's only auth en
       "dependsOn": [],
       "why": "Flaky composer skill-menu test turned main CI red; Enter fires before the menu handler is ready. Fix wait or component; 50x repeat.",
       "rationale": "New and in pipeline, so it is pinned at rank 1. A flaky test on main empties the merge gate for every PR, so this substrate fix is high importance.",
+      "gate": "auto",
+      "planning": "auto"
+    },
+    {
+      "issue": "PAN-5767",
+      "rank": 1,
+      "size": "M",
+      "importance": "high",
+      "score": 74,
+      "condition": "ok",
+      "dependsOn": [],
+      "why": "Conversation view freezes after a silent WS reconnect: ping timeout orphans subscribe() streams; re-issue them on reconnect.",
+      "rationale": "New and in pipeline, so it is pinned at rank 1. The root cause is reproduced: with retryTransientErrors, an RPC ping timeout reconnects the socket without broadcasting an error, so every subscribe() stream, including conversation transcripts, hangs until a page reload. It is high importance because operators lose the live view of working agents.",
       "gate": "auto",
       "planning": "auto"
     },
@@ -1688,6 +1703,21 @@ New this pass. A transient upstream stream error benches CLIProxy's only auth en
       "dependsOn": [],
       "why": "Flywheel status drops live agents whose Herdr pane says 'done'; loop may respawn them. Route via liveness.ts. Needs handoff.",
       "rationale": "New substrate bug in the Flywheel's own status read model: a second liveness rule in derive-status.ts hides live agents, so the loop or operator may respawn running work; small fix with clear ACs, ranked beside PAN-4636 as critical but labeled needs-handoff (TENET-10), so it goes through a supervised pan handoff.",
+      "gate": "auto",
+      "planning": "auto"
+    },
+    {
+      "issue": "PAN-5766",
+      "rank": 15,
+      "size": "S",
+      "importance": "high",
+      "score": 72,
+      "condition": "ok",
+      "dependsOn": [
+        "PAN-5762"
+      ],
+      "why": "announceVerificationFailure runs in the verification worker (no activity store), so failures are dropped; announce from dashboard.",
+      "rationale": "New substrate follow-up found while fixing PAN-5762: verification-runner announces gate failures, empty changesets and stuck escalations from the detached worker, which has no activity store, so those feed entries are dropped. It ranks at 15, right behind PAN-5762, because the fix should reuse PAN-5762's dashboard-side surfacing path (PR #5765). It is pipeline machinery, so TENET-10 applies: implement through a supervised handoff.",
       "gate": "auto",
       "planning": "auto"
     },
@@ -14856,6 +14886,20 @@ New this pass. A transient upstream stream error benches CLIProxy's only auth en
       "type": "informs",
       "source": "ai-inferred",
       "confidence": 0.9
+    },
+    {
+      "from": "PAN-5762",
+      "to": "PAN-5766",
+      "type": "informs",
+      "source": "github-ref",
+      "confidence": 0.9
+    },
+    {
+      "from": "PAN-5762",
+      "to": "PAN-5766",
+      "type": "unblocks",
+      "source": "ai-inferred",
+      "confidence": 0.7
     },
     {
       "from": "PAN-750",

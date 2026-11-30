@@ -638,7 +638,11 @@ already queued, without killing them:
   0 and under 30), and `MemAvailable < resources.governor_hard_reserve_gb` plus
   the head's clamped footprint, the primary dashboard's 30 s poll
   (`gate-starvation-service.ts`) opens a starvation episode: a durable record
-  at `~/.overdeck/verification-workers/admission/starvation.json`. One episode
+  at `~/.overdeck/verification-workers/admission/starvation.json`. The poll
+  reads memory only after the cheaper checks (empty queue, running owner,
+  head not memory-blocked, under the threshold) all pass, so an idle queue
+  costs no memory read; on macOS each read spawns four processes (PAN-5763).
+  One episode
   produces one warning and one recovery, never more: a new head hands the
   episode over with refreshed figures instead of re-announcing, and a
   dashboard restart replays an unsettled announcement with the same id rather

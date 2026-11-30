@@ -125,6 +125,43 @@ describe('decideIdle (macOS traced-cost, unchanged)', () => {
   });
 });
 
+describe('decideIdle darwin traced span (PAN-5763)', () => {
+  const base = {
+    os: 'darwin' as const,
+    budget: 30,
+    booted: true,
+    stayedUp: true,
+    baselineWindows: [8],
+    pathEntries: 6,
+    injectedSpawnerMs: null,
+  };
+
+  it('caps the traced span at windowSecs when the measured end is later', () => {
+    const records: Rec[] = [rec(0, 'node'), rec(15000, 'node'), rec(30000, 'node')];
+    const r = decideIdle({ ...base, idleWindows: [window(25, 0, 30050)], records, windowSecs: 30 });
+    expect(r.spawns?.count).toBe(2);
+    expect(r.idleWindows[0].to).toBe(30050);
+    expect((r.idleWindows[0] as { tracedTo?: number }).tracedTo).toBe(30000);
+  });
+
+  it('counts a record 1 ms before the cap', () => {
+    const records: Rec[] = [rec(0, 'node'), rec(29999, 'node')];
+    const r = decideIdle({ ...base, idleWindows: [window(25, 0, 30050)], records, windowSecs: 30 });
+    expect(r.spawns?.count).toBe(2);
+  });
+
+  it('keeps a shorter measured window as is', () => {
+    const records: Rec[] = [
+      ...Array.from({ length: 20 }, (_, i) => rec(1000 + i, 'claude')),
+      rec(1010, 'tmux', { event: 'error', error: 'ENOENT' }),
+    ];
+    const withoutWindowSecs = decideIdle({ ...base, idleWindows: [window(25, 0, 2000)], records });
+    expect(withoutWindowSecs.spawns?.count).toBe(21);
+    const withWindowSecs = decideIdle({ ...base, idleWindows: [window(25, 0, 2000)], records, windowSecs: 30 });
+    expect(withWindowSecs.spawns?.count).toBe(21);
+  });
+});
+
 describe('mergeTop (via decideIdle)', () => {
   it('reports the program with the highest total across windows, even when no single window ranks it in its own top 10', () => {
     const windowBounds = [[0, 30000], [30000, 60000]];
@@ -147,7 +184,7 @@ describe('mergeTop (via decideIdle)', () => {
 describe('summarizeSpawns', () => {
   it('weighs shell calls 2 in pids but leaves cost unchanged', () => {
     const records: Rec[] = [rec(10, 'npm', { shell: true }), rec(11, 'npx', { shell: true }), rec(12, 'node')];
-    const s = summarizeSpawns(records, { from: 0, to: 100, pathEntries: 6, inclusiveTo: false });
+    const s = summarizeSpawns(records, { from: 0, to: 100, pathEntries: 6 });
     expect(s.count).toBe(3);
     expect(s.pids).toBe(5);
     expect(s.cost).toBe(3);
@@ -155,8 +192,8 @@ describe('summarizeSpawns', () => {
 
   it('half-open Linux bounds put a record at to_k into window k+1 only', () => {
     const records: Rec[] = [rec(30000, 'node')];
-    const w0 = summarizeSpawns(records, { from: 0, to: 30000, pathEntries: 6, inclusiveTo: false });
-    const w1 = summarizeSpawns(records, { from: 30000, to: 60000, pathEntries: 6, inclusiveTo: false });
+    const w0 = summarizeSpawns(records, { from: 0, to: 30000, pathEntries: 6 });
+    const w1 = summarizeSpawns(records, { from: 30000, to: 60000, pathEntries: 6 });
     expect(w0.count).toBe(0);
     expect(w1.count).toBe(1);
   });
