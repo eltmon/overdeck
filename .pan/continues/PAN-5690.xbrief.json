@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-5690",
   "created": "2026-11-30T01:02:49.411Z",
-  "updated": "2026-11-30T02:28:12.327Z",
+  "updated": "2026-11-30T02:28:22.009Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -34,6 +34,11 @@
     "slash-helper.ac5": {
       "status": "completed",
       "doneAt": "2026-11-30T02:28:12.326Z"
+    },
+    "claude-parser": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-5690",
+      "claimedAt": "2026-11-30T02:28:22.009Z"
     }
   }
 }
