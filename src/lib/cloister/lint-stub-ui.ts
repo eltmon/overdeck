@@ -7,7 +7,7 @@
  * internal failure returns an empty array and logs a non-fatal warning.
  */
 
-import { exec } from 'child_process';
+import { execFile } from 'child_process';
 import { promisify } from 'util';
 import {
   STUB_UI_PATTERNS,
@@ -17,7 +17,16 @@ import {
 
 export type { StubUiFinding };
 
-const execAsync = promisify(exec);
+// PAN-5706: argv-only git. The diff base and the changed file names (which a
+// branch under review controls) used to sit inside shell strings, so a file
+// named like `a$(cmd).tsx` ran a command whenever a review started.
+const execFileAsync = promisify(execFile);
+
+/** A diff base must name a revision, never an option. */
+function revisionRange(diffBase: string): string {
+  if (diffBase.startsWith('-')) throw new Error(`invalid diff base: ${diffBase}`);
+  return `${diffBase}...HEAD`;
+}
 
 interface ChangedFileEntry {
   path: string;
@@ -25,8 +34,8 @@ interface ChangedFileEntry {
 }
 
 async function listChangedFiles(workspace: string, diffBase: string): Promise<ChangedFileEntry[]> {
-  const { stdout } = await execAsync(
-    `git diff --name-status "${diffBase}"...HEAD`,
+  const { stdout } = await execFileAsync(
+    'git', ['diff', '--name-status', revisionRange(diffBase)],
     { cwd: workspace, encoding: 'utf-8', maxBuffer: 4 * 1024 * 1024 },
   );
 
@@ -61,8 +70,8 @@ async function* addedLinesForFile(
   diffBase: string,
   filePath: string,
 ): AsyncGenerator<{ lineNumber: number; content: string }> {
-  const { stdout } = await execAsync(
-    `git diff -U0 "${diffBase}"...HEAD -- "${filePath}"`,
+  const { stdout } = await execFileAsync(
+    'git', ['diff', '-U0', revisionRange(diffBase), '--', filePath],
     { cwd: workspace, encoding: 'utf-8', maxBuffer: 4 * 1024 * 1024 },
   );
 
