@@ -75,6 +75,12 @@ export class AccountRpc extends WorkerEntrypoint {
     if (/^odd_7+[0-9a-f]$/.test(token)) {
       return { ok: true, userId: 'u-phones', githubId: 4, deviceId: 'd-p' + token.slice(-1), entitlement: { plan: 'free', maxDevices: 3 } };
     }
+    if (/^odd_5+[0-9a-f]$/.test(token)) {
+      // PAN-5700: a bound device, minted for environment 40 + its last hex digit.
+      const n = 0x40 + parseInt(token.slice(-1), 16);
+      return { ok: true, userId: 'u-bound', githubId: 9, deviceId: 'd-b' + token.slice(-1),
+        environmentId: '00000000-0000-4000-8000-' + n.toString(16).padStart(12, '0'), entitlement: { plan: 'tester', maxDevices: null } };
+    }
     if (/^odd_f+[0-9a-f]$/.test(token)) {
       return { ok: true, userId: 'u-free', githubId: 1, deviceId: 'd-' + token.slice(-1), entitlement: { plan: 'free', maxDevices: 3 } };
     }
@@ -167,6 +173,9 @@ beforeAll(async () => {
             TURN_KEY_ID: { type: 'text', value: TURN_KEY_ID },
             TURN_KEY_API_TOKEN: { type: 'text', value: 'turn-api-token-test' }, // a Worker secret in production
             RELAY_CAP_BYTES: { type: 'text', value: String(RELAY_CAP) },
+            // PAN-5700: most stub devices are legacy (no environmentId), so this Worker allows them;
+            // the bound-device family still enforces its environment, and the unit tests cover fail-closed.
+            REQUIRE_DEVICE_ENVIRONMENT: { type: 'text', value: '0' },
             // Worker secrets in production (PAN-4830).
             APNS_KEY_P8: { type: 'text', value: apnsKeyP8 },
             APNS_KEY_ID: { type: 'text', value: 'KEYID12345' },
@@ -565,6 +574,24 @@ const helloClient = (n: number): Frame => ({
 });
 
 /** Registers phone `n` on a fresh bearer-subprotocol socket and waits for its welcome-client. */
+describe('directory registration bound to the device environment (PAN-5700)', () => {
+  const boundToken = (digit: string) => 'odd_' + '5'.repeat(63) + digit;
+
+  it("registers a bound device's own machine and refuses a second device's takeover", async () => {
+    const owner = await register(boundToken('1'), 0x41);
+    const attacker = await openSocket(boundToken('2'));
+    attacker.send(hello(0x41, 'takeover', 'ee'.repeat(32)));
+    expect(await attacker.waitClose()).toEqual({ code: 4001, reason: 'not this machine' });
+    // The owner keeps its socket and its row, with its own label and key.
+    expect(owner.closed).toBeNull();
+    const ns = await mf.getDurableObjectNamespace('DIRECTORY');
+    const res = await ns.get(ns.idFromName('u-bound')).fetch('https://directory/account-view');
+    const view = (await res.json()) as { machines: Frame[] };
+    expect(view.machines).toEqual([expect.objectContaining({ environmentId: envId(0x41), label: 'machine-65', online: true, deviceId: 'd-b1' })]);
+    owner.close();
+  });
+});
+
 async function registerPhone(token: string, n: number): Promise<{ peer: Peer; welcome: Frame }> {
   const peer = await openClientSocket(token);
   peer.send(helloClient(n));

@@ -339,6 +339,8 @@ export class DirectoryHost {
       stunUrls: config.ok ? config.config.stunUrls : [],
       relayCapBytes: relayCapBytes(this.env.RELAY_CAP_BYTES),
       turnConfigured: parseTurnConfig(this.env) !== null,
+      // PAN-5700: on unless the operator sets REQUIRE_DEVICE_ENVIRONMENT=0 (a staged rollout).
+      requireDeviceEnvironment: this.env.REQUIRE_DEVICE_ENVIRONMENT !== '0',
     };
   }
 

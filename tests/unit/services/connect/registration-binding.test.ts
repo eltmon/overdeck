@@ -86,3 +86,29 @@ describe('registrationRefusal', () => {
     expect(registrationRefusal({ deviceId: 'd-1', plan: 'tester', maxDevices: null } as unknown as SocketIdentity, env(1), undefined)).toBeNull();
   });
 });
+
+describe('fail closed for devices with no recorded environment (PAN-5700 review)', () => {
+  const strict = (online: string[] = []): ReduceContext => ({ ...ctx(online), requireDeviceEnvironment: true });
+
+  it('refuses an unbound device when the Worker requires environments, and allows it on the legacy path', () => {
+    const refused = reduce(EMPTY_DIRECTORY, { kind: 'hello', registeredAs: null, identity: id('d-legacy', null), frame: helloFrame(5), fingerprint: 'fp' }, strict());
+    expect(refused.state.machines).toEqual([]);
+    expect(refused.effects).toContainEqual({ kind: 'log', type: 'hello', environmentId: env(5), outcome: 'unbound_device' });
+    expect(registrationRefusal(id('d-legacy', null), env(5), undefined, false)).toBeNull();
+  });
+
+  it('still registers a bound device when environments are required', () => {
+    const ok = reduce(EMPTY_DIRECTORY, { kind: 'hello', registeredAs: null, identity: id('d-1', env(1)), frame: helloFrame(1), fingerprint: 'fp' }, strict());
+    expect(ok.state.machines.map((m) => m.environmentId)).toEqual([env(1)]);
+  });
+});
+
+describe('a connector registers under its own client id (PAN-5700 review)', () => {
+  it('registers a node connector whose token was minted for its client id', () => {
+    const frame: Extract<ClientToDirectoryFrame, { type: 'hello-client' }> = {
+      type: 'hello-client', protocol: 1, clientId: cid(7), label: 'connector-7', publicKeyHex: 'cd'.repeat(32), appVersion: '0.92.0', platform: 'node',
+    };
+    const result = reduceClient(EMPTY_DIRECTORY, { kind: 'hello-client', registeredAs: null, identity: id('c-7', cid(7)), frame }, { ...ctx(), requireDeviceEnvironment: true });
+    expect(result.state.clients.map((c) => c.clientId)).toEqual([cid(7)]);
+  });
+});

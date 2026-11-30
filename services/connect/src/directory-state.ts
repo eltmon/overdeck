@@ -139,6 +139,11 @@ export interface ReduceContext {
   readonly turnConfigured: boolean;
   /** Client ids with an open registered socket, not counting the event's own socket; absent ⇒ none (PAN-4829). */
   readonly onlineClients?: ReadonlySet<string>;
+  /**
+   * PAN-5700: refuse a hello from a device with no recorded environment. The Worker sets it from
+   * `REQUIRE_DEVICE_ENVIRONMENT` (on unless "0"); absent ⇒ off, the legacy owner check.
+   */
+  readonly requireDeviceEnvironment?: boolean;
 }
 
 const EMPTY_SET: ReadonlySet<string> = new Set();
@@ -314,8 +319,15 @@ function replaceRow(machines: readonly MachineRow[], row: MachineRow): MachineRo
  * or connector's client id), so it may register only that id. A device with no
  * recorded environment may not take over a row another device registered.
  */
-export function registrationRefusal(identity: SocketIdentity, id: string, existingDeviceId: string | undefined): 'environment_mismatch' | 'not_owner' | null {
+export function registrationRefusal(
+  identity: SocketIdentity,
+  id: string,
+  existingDeviceId: string | undefined,
+  requireDeviceEnvironment = false,
+): 'environment_mismatch' | 'unbound_device' | 'not_owner' | null {
   if (identity.environmentId != null && identity.environmentId !== '') return identity.environmentId === id ? null : 'environment_mismatch';
+  // Fail closed once the account Worker reports environments: an unbound device registers nothing.
+  if (requireDeviceEnvironment) return 'unbound_device';
   if (existingDeviceId !== undefined && existingDeviceId !== identity.deviceId) return 'not_owner';
   return null;
 }
@@ -334,7 +346,7 @@ function hello(state: DirectoryState, event: Extract<DirectoryEvent, { kind: 'he
   }
 
   const existing = state.machines.find((m) => m.environmentId === env);
-  const refused = registrationRefusal(identity, env, existing?.deviceId);
+  const refused = registrationRefusal(identity, env, existing?.deviceId, ctx.requireDeviceEnvironment);
   if (refused) {
     return {
       state,
