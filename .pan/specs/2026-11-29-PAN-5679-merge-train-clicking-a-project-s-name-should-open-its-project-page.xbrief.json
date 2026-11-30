@@ -4,17 +4,17 @@
     "created": "2026-11-29T23:18:25Z",
     "author": "overdeck/0.0.0",
     "description": "Plan for PAN-5679: Merge Train: clicking a project's name should open its project page",
-    "updated": "2026-11-29T23:21:18.929Z"
+    "updated": "2026-11-29T23:23:00.358Z"
   },
   "plan": {
     "id": "pan-5679",
     "title": "Merge Train: clicking a project's name should open its project page",
-    "status": "proposed",
+    "status": "running",
     "uid": "ad91bc93-ad54-4eae-ab88-b367088c3b2b",
     "author": "agent:claude-opus-5-5",
-    "sequence": 2,
+    "sequence": 5,
     "created": "2026-11-29T23:18:25Z",
-    "updated": "2026-11-29T23:21:18.929Z",
+    "updated": "2026-11-29T23:23:00.358Z",
     "references": [
       {
         "uri": "https://github.com/eltmon/overdeck/issues/5679",
@@ -275,5 +275,5 @@
       }
     ]
   },
-  "status": "proposed"
+  "status": "active"
 }
