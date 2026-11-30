@@ -390,8 +390,16 @@ export default function App() {
       if (!supervisorUrl) {
         throw new Error('Dashboard is unreachable and supervisor URL is unknown — try restarting from the CLI.');
       }
+      // PAN-5714: the supervisor restarts only for the internal token or this tab's CSRF token.
+      // The session mint behind the headers may hang on a wedged dashboard, so it gets 2 s.
+      let headerTimer: ReturnType<typeof setTimeout> | undefined;
+      const headers = await Promise.race([
+        dashboardMutationJsonHeaders(),
+        new Promise<never>((_, reject) => { headerTimer = setTimeout(() => reject(new Error('CSRF headers timed out')), 2000); }),
+      ]).catch(() => ({})).finally(() => clearTimeout(headerTimer));
       const res = await fetch(`${supervisorUrl}/restart-dashboard`, {
         method: 'POST',
+        headers,
         signal: AbortSignal.timeout(5000),
       });
       if (!res.ok) throw new Error(`Supervisor returned ${res.status}`);

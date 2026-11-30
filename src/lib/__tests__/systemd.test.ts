@@ -244,6 +244,7 @@ describe('supervisor systemd unit helpers', () => {
     const { renderSupervisorUnit } = await import('../systemd.js');
 
     const unit = renderSupervisorUnit({
+      env: {},
       nodePath: '/usr/bin/node',
       supervisorBundle: '/opt/overdeck/dist/supervisor/server.js',
       supervisorPort: 3012,
@@ -278,6 +279,7 @@ describe('supervisor systemd unit helpers', () => {
     const { renderSupervisorUnit } = await import('../systemd.js');
 
     const unit = renderSupervisorUnit({
+      env: {},
       nodePath: '/usr/bin/node',
       supervisorBundle: '/opt/overdeck/dist/supervisor/server.js',
       supervisorPort: 3012,
@@ -292,6 +294,7 @@ describe('supervisor systemd unit helpers', () => {
     const { renderSupervisorUnit } = await import('../systemd.js');
 
     const unit = renderSupervisorUnit({
+      env: {},
       nodePath: '/opt/100%/node',
       supervisorBundle: '/opt/$HOME/server.js',
       supervisorPort: 3012,
@@ -371,6 +374,7 @@ describe('supervisor systemd unit helpers', () => {
     });
     const { installSupervisorUnit, renderSupervisorUnit, startSupervisorUnitIfAvailable } = await import('../systemd.js');
     const unitText = renderSupervisorUnit({
+      env: {},
       nodePath: '/usr/bin/node',
       supervisorBundle: '/opt/overdeck/dist/supervisor/server.js',
       supervisorPort: 3012,

@@ -64,8 +64,6 @@
  * gate only decides whether an uncredentialed request may reach them at all.
  */
 import { createHash, timingSafeEqual } from 'node:crypto';
-import { isIP } from 'node:net';
-import { hostname as osHostname } from 'node:os';
 
 import { Effect } from 'effect';
 import { HttpRouter, HttpServerRequest } from 'effect/unstable/http';
@@ -75,7 +73,11 @@ import { isPublicMcpEnabled, publicMcpSurface } from '../../lib/mcp/public-mcp.j
 import { type ChannelMarker, channelOfRequest } from './channel-peer.js';
 import { jsonResponse } from './http-helpers.js';
 import { AGENT_FENCED_MESSAGE, linkActorFence } from './link-fence.js';
-import { INTERNAL_TOKEN_HEADER } from '../../lib/internal-token.js';
+import {
+  hostnameOfHostHeader,
+  isAllowedLocalHost as isAllowedLocalHostFor,
+  isCrossSiteBrowserRequest as isCrossSiteBrowserRequestFor,
+} from '../../lib/browser-request-guard.js';
 import { gatePathname, requiredScopeFor } from './route-scopes.js';
 import {
   credentialScopes,
@@ -85,7 +87,7 @@ import {
   isTrustedLocalCaller,
   resolveDashboardCredential,
 } from './routes/dashboard-auth.js';
-import { getHeaderFromMap, getTrustedOrigins, normalizeOrigin, type HeaderMap } from './routes/origin-validation.js';
+import { getHeaderFromMap, getTrustedOrigins, type HeaderMap } from './routes/origin-validation.js';
 
 export { gatePathname } from './route-scopes.js';
 
@@ -128,67 +130,19 @@ export const CROSS_SITE_ALLOWLIST: ReadonlySet<string> = new Set([
 
 export const CROSS_SITE_MESSAGE = 'cross-site request refused: open the dashboard from a trusted origin';
 
-/**
- * Rule 1b (PAN-5687 F-1): true when a browser on another site sent this request.
- * `Origin: null` (a sandboxed frame or a data: URL) is never trusted.
- */
+/** Rule 1b (PAN-5687 F-1): a browser on another site sent this request (`src/lib/browser-request-guard.ts`). */
 export function isCrossSiteBrowserRequest(headers: HeaderMap): boolean {
-  // Bearer only: a browser may attach cached Basic credentials cross-site on its own.
-  if (/^bearer\s+\S/i.test(getHeaderFromMap(headers, 'authorization') ?? '')) return false;
-  if (getHeaderFromMap(headers, INTERNAL_TOKEN_HEADER) !== undefined) return false;
-  const origin = getHeaderFromMap(headers, 'origin');
-  if (origin !== undefined) {
-    const normalized = normalizeOrigin(origin.trim());
-    return !(normalized !== null && getTrustedOrigins().includes(normalized));
-  }
-  const site = getHeaderFromMap(headers, 'sec-fetch-site')?.trim().toLowerCase();
-  return site === 'cross-site' || site === 'same-site';
+  return isCrossSiteBrowserRequestFor(headers, getTrustedOrigins());
 }
 
 export const HOST_NOT_ALLOWED_MESSAGE =
   'Host not allowed: open the dashboard at localhost, or add this host as a trusted origin or to OVERDECK_ALLOWED_HOSTS';
 
-const DOCKER_HOST_NAMES = new Set(['host.docker.internal', 'gateway.docker.internal']);
+export { hostnameOfHostHeader };
 
-/** The hostname part of a `Host` header, lower-cased, without port or IPv6 brackets. */
-export function hostnameOfHostHeader(host: string): string {
-  const trimmed = host.trim().toLowerCase();
-  if (trimmed.startsWith('[')) {
-    const end = trimmed.indexOf(']');
-    return end === -1 ? trimmed : trimmed.slice(1, end);
-  }
-  const colon = trimmed.lastIndexOf(':');
-  // A bare IPv6 literal has several colons and no port.
-  const name = colon !== -1 && trimmed.indexOf(':') === colon ? trimmed.slice(0, colon) : trimmed;
-  return name.replace(/\.$/, '');
-}
-
-/**
- * Rule 4's Host check (PAN-5687 F-2): true when `host` names this machine.
- * A DNS-rebinding attack needs a domain name the attacker controls, so an IP
- * literal and names that resolve only locally are safe to allow.
- */
+/** Rule 4's Host check (PAN-5687 F-2): `host` names this machine (`src/lib/browser-request-guard.ts`). */
 export function isAllowedLocalHost(host: string | undefined, env: NodeJS.ProcessEnv = process.env): boolean {
-  if (host === undefined || host.trim() === '') return true;
-  const name = hostnameOfHostHeader(host);
-  if (isIP(name) !== 0) return true;
-  if (name === 'localhost' || name.endsWith('.localhost')) return true;
-  if (DOCKER_HOST_NAMES.has(name) || name.endsWith('.ts.net')) return true;
-  const machine = osHostname().toLowerCase();
-  if (machine && (name === machine || name === `${machine}.local`)) return true;
-  for (const origin of getTrustedOrigins()) {
-    try {
-      if (new URL(origin).hostname.toLowerCase().replace(/^\[|\]$/g, '') === name) return true;
-    } catch {
-      // An unparseable origin never matches.
-    }
-  }
-  for (const raw of (env['OVERDECK_ALLOWED_HOSTS'] ?? '').split(',')) {
-    const entry = raw.trim().toLowerCase();
-    if (!entry) continue;
-    if (entry.startsWith('.') ? name.endsWith(entry) || name === entry.slice(1) : name === entry) return true;
-  }
-  return false;
+  return isAllowedLocalHostFor(host, getTrustedOrigins(), env);
 }
 
 /** True when this server answers only secure channels and local callers (rule 0b). */

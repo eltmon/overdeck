@@ -15,6 +15,8 @@ import { homedir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { promisify } from 'node:util';
 
+import { SUPERVISOR_PASSTHROUGH_ENV } from './supervisor.js';
+
 export const SUPERVISOR_AGENT_LABEL = 'ai.overdeck.supervisor';
 
 const LAUNCHCTL_TIMEOUT_MS = 10_000;
@@ -32,6 +34,8 @@ export interface RenderSupervisorPlistOptions {
   /** The operator's PATH, so the supervisor's `pan restart` finds node and the harness CLIs. */
   path: string;
   logPath: string;
+  /** PAN-5714: where SUPERVISOR_PASSTHROUGH_ENV values are read; defaults to process.env. */
+  env?: Readonly<Record<string, string | undefined>>;
 }
 
 export interface LaunchdDeps {
@@ -112,6 +116,8 @@ export function renderSupervisorPlist(o: RenderSupervisorPlistOptions): string {
     `    ${plistString(String(o.supervisorPort))}`,
     '    <key>PATH</key>',
     `    ${plistString(o.path)}`,
+    // PAN-5714: the supervisor trusts the same origins and CSRF override as the dashboard.
+    ...SUPERVISOR_PASSTHROUGH_ENV.filter((name) => (o.env ?? process.env)[name]).flatMap((name) => [`    <key>${name}</key>`, `    ${plistString((o.env ?? process.env)[name]!)}`]),
     '  </dict>',
     '  <key>RunAtLoad</key>',
     '  <true/>',

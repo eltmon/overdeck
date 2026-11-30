@@ -20,7 +20,7 @@ allowed-tools:
 
 The dashboard the browser talks to is the **pre-built `dist/dashboard/server.js` running under Node 22**, started from the **primary repo checkout** (NOT a `workspaces/feature-*` copy). It serves both the built frontend and the API on one port. **Never** run the production server via `npm run dev`, `tsx`, `vite`, or Bun — that violates the dashboard-node22-only rule (node-pty native addon + circular ESM). `pan dev` is the *development* path (vite HMR for the frontend + Node server); `pan up` is the *production* path.
 
-The **supervisor sidecar** (`overdeck-supervisor.service`, port 3012) owns the dashboard lifecycle: it health-checks the server and respawns it as a systemd unit with the full env from `config.yaml`. Restart **through** it (`POST :3012/restart-dashboard`) — a manually spawned server is a duplicate it will replace, and racing it costs minutes of churn. The manual detached start below is the fallback for when the supervisor itself is down, and it must carry the Traefik env block (gotcha 7).
+The **supervisor sidecar** (`overdeck-supervisor.service`, port 3012) owns the dashboard lifecycle: it health-checks the server and respawns it as a systemd unit with the full env from `config.yaml`. Restart **through** it (`POST :3012/restart-dashboard` with the internal token) — a manually spawned server is a duplicate it will replace, and racing it costs minutes of churn. The manual detached start below is the fallback for when the supervisor itself is down, and it must carry the Traefik env block (gotcha 7).
 
 ## When to use this skill
 
@@ -54,8 +54,10 @@ npm run build
 
 # 2. PREFERRED: restart through the supervisor (it owns the lifecycle, sets the
 #    correct env from config.yaml, and systemd-manages the result). Skip to step 3
-#    only when port 3012 refuses connections.
-curl -s -X POST http://127.0.0.1:3012/restart-dashboard   # → 202 Accepted
+#    only when port 3012 refuses connections. The supervisor restarts only for the
+#    internal token (PAN-5714); without it the answer is 401 unauthorized.
+curl -s -X POST http://127.0.0.1:3012/restart-dashboard \
+  -H "x-overdeck-internal-token: $(cat ~/.overdeck/internal-token)"   # → 202 Accepted
 
 # 3. Supervisor down? Manual detached start — WITH the Traefik env block (gotcha 7).
 #    Kill the old server by EXPLICIT PID (never pkill -f self-matching).

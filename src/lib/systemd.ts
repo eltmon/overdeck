@@ -6,7 +6,7 @@ import { promisify } from 'node:util';
 import { loadConfigSync } from './config-yaml/load.js';
 import { hostToolNotFoundError, resolveHostTool } from './host-tools.js';
 import { OVERDECK_HOME, getCanonicalOverdeckHome } from './paths.js';
-import { getSupervisorPort, resolveSupervisorBundle, resolveSupervisorPrimaryRepoRoot } from './supervisor.js';
+import { getSupervisorPort, resolveSupervisorBundle, resolveSupervisorPrimaryRepoRoot, SUPERVISOR_PASSTHROUGH_ENV } from './supervisor.js';
 
 const execAsync = promisify(exec);
 
@@ -29,6 +29,8 @@ export interface RenderSupervisorUnitOptions {
   startLimitBurst?: number;
   /** PAN-4311: systemd CPUWeight; defaults to resources.dashboard_cpu_weight. */
   cpuWeight?: number;
+  /** PAN-5714: where SUPERVISOR_PASSTHROUGH_ENV values are read; defaults to process.env. */
+  env?: Readonly<Record<string, string | undefined>>;
 }
 
 export interface InstallSupervisorUnitOptions extends RenderSupervisorUnitOptions {
@@ -83,10 +85,13 @@ export function renderSupervisorUnit(options: RenderSupervisorUnitOptions = {}):
   const startLimitIntervalSec = options.startLimitIntervalSec ?? DEFAULT_START_LIMIT_INTERVAL_SEC;
   const startLimitBurst = options.startLimitBurst ?? DEFAULT_START_LIMIT_BURST;
   const cpuWeight = options.cpuWeight ?? loadConfigSync().config.resources.dashboardCpuWeight;
+  const passthroughEnv = options.env ?? process.env;
 
   const environment = [
     `OVERDECK_SUPERVISOR_PORT=${supervisorPort}`,
     `OVERDECK_HOME=${overdeckHome}`,
+    // PAN-5714: the supervisor trusts the same origins and CSRF override as the dashboard.
+    ...SUPERVISOR_PASSTHROUGH_ENV.filter((name) => passthroughEnv[name]).map((name) => `${name}=${passthroughEnv[name]}`),
   ].map(systemdQuote).join(' ');
 
   return [
