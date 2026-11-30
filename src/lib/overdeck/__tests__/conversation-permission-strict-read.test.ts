@@ -31,11 +31,11 @@ describe('readConversationPermission legacyTmuxFallback', () => {
     resolveSpy.mockReset();
   });
 
-  it('resolves tmuxPaneText null when resolveAgentPaneIo rejects, passing legacyTmuxFallback: false through', async () => {
+  it('resolves paneText null when resolveAgentPaneIo rejects, passing legacyTmuxFallback: false through', async () => {
     const conv = createConversation({ name: 'conv-x', tmuxSession: 'conv-x', cwd: '/tmp', harness: 'claude-code' });
     resolveSpy.mockRejectedValue(new Error('herdr holds no pane for conv-x'));
     const result = await readConversationPermission(conv, { legacyTmuxFallback: false });
-    expect(result.tmuxPaneText).toBeNull();
+    expect(result.paneText).toBeNull();
     expect(resolveSpy).toHaveBeenCalledWith('conv-x', undefined, { legacyTmuxFallback: false });
   });
 
@@ -43,7 +43,7 @@ describe('readConversationPermission legacyTmuxFallback', () => {
     const conv = createConversation({ name: 'conv-y', tmuxSession: 'conv-y', cwd: '/tmp', harness: 'claude-code' });
     resolveSpy.mockResolvedValue({ backend: 'tmux', read: async () => 'screen', sendKey: vi.fn() });
     const result = await readConversationPermission(conv);
-    expect(result.tmuxPaneText).toBe('screen');
+    expect(result.paneText).toBe('screen');
     const thirdArg = resolveSpy.mock.calls[0]?.[2];
     expect(thirdArg?.legacyTmuxFallback).not.toBe(false);
   });

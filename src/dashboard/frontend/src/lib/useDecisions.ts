@@ -62,13 +62,18 @@ export interface ConversationPendingInputRow {
   heldKickoff?: { since: string; focus?: string };
 }
 
+/** PAN-5681 — the usage-limit menu is a pane choice the operator should recognize as a limit. */
+export function paneChoiceKind(choice: PendingPaneChoice): 'paneChoice' | 'usageLimit' {
+  return choice.usageLimit ? 'usageLimit' : 'paneChoice';
+}
+
 /** Kinds a conversation row reports, derived when the REST door does not spell them out. */
 function conversationKinds(c: ConversationPendingInputRow): string[] {
   if (c.pendingInputKinds?.length) return [...c.pendingInputKinds];
   return [
     ...(c.pendingAskUserQuestion ? ['askUserQuestion'] : []),
     ...(c.pendingProposedPlan ? ['exitPlanMode'] : []),
-    ...(c.pendingPaneChoice ? ['paneChoice'] : []),
+    ...(c.pendingPaneChoice ? [paneChoiceKind(c.pendingPaneChoice)] : []),
     ...(c.pendingPermission ? ['permissionRequest'] : []),
     ...(c.heldKickoff ? ['heldKickoff'] : []),
   ];
@@ -174,6 +179,8 @@ const BLOCKING_KINDS = new Set([
   // A pane choice menu (session-resume gate et al.) owns the session's input
   // loop — nothing advances until a human picks an option.
   'paneChoice',
+  // PAN-5681 — the usage-limit menu holds the session until a choice is made.
+  'usageLimit',
   'agentTurnEnded',
   'permissionRequest',
   // PAN-3233 review fix — a paneQuestion (terminal prompt with no structured
@@ -309,6 +316,42 @@ export function withPendingAgentRequests<C extends { name: string; pendingInputC
     return { ...conversation, pendingInputKinds: kinds, pendingInputCount: kinds.length };
   });
 }
+
+/**
+ * PAN-5681: the conversation rows with each pane choice menu from the
+ * pending-input feed folded in as `paneChoice` or `usageLimit`, for local list
+ * sectioning and the row indicator. The list read carries no pane read, so
+ * without this a conversation held by the usage-limit menu looked idle.
+ */
+export function withPendingPaneChoices<C extends { name: string; pendingInputCount?: number; pendingInputKinds?: ReadonlyArray<string> }>(
+  conversations: readonly C[],
+  feedRows: readonly ConversationPendingInputRow[],
+): C[] {
+  const kindByName = new Map<string, string>();
+  for (const row of feedRows) {
+    if (row.pendingPaneChoice) kindByName.set(row.name, paneChoiceKind(row.pendingPaneChoice));
+  }
+  if (kindByName.size === 0) return [...conversations];
+  return conversations.map((conversation) => {
+    const kind = kindByName.get(conversation.name);
+    const existing = conversation.pendingInputKinds ?? [];
+    if (!kind || existing.includes(kind)) return conversation;
+    const kinds = [...existing, kind];
+    return { ...conversation, pendingInputKinds: kinds, pendingInputCount: kinds.length };
+  });
+}
+
+/** The shared pending-input feed rows (same query key as the decision surfaces, so no extra poll). */
+export function useConversationPendingInputRows(): ConversationPendingInputRow[] {
+  const { data } = useQuery({
+    queryKey: ['conv-ask-user-question'],
+    queryFn: ({ signal }) => fetchConversationPendingInput(signal),
+    refetchInterval: 5000,
+  });
+  return Array.isArray(data) ? data : EMPTY_PENDING_INPUT_ROWS;
+}
+
+const EMPTY_PENDING_INPUT_ROWS: ConversationPendingInputRow[] = [];
 
 /** PAN-4946 — pending MCP OAuth sign-ins as blocking decisions, one row per approval. */
 export function mcpSignInDecisions(rows: ReadonlyArray<McpSignInApproval>): Decision[] {

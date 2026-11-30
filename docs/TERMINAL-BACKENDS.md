@@ -633,7 +633,7 @@ with a 90 s spawn grace (Herdr's 60 s detection window plus the 30 s tmux grace)
 tmux census only for a conversation Herdr does not hold. When Herdr does not answer it marks
 nothing. Readiness reads the pane through `readAgentPaneText` (Herdr `pane.read` with
 `source: visible`, or tmux `capture-pane`): `recent` is empty while a full-screen TUI (omp, kimi,
-muse, the codex TUI) draws on the alternate screen, so the agent TUI waiters read `visible` too. The numbered-menu capture in `conversation-pane-choice.ts` stays tmux-only, and a Herdr host skips it (PAN-5169).
+muse, the codex TUI) draws on the alternate screen, so the agent TUI waiters read `visible` too. Numbered choice menus (PAN-3113) are parsed from the screen the polled permission read already took, on either backend, and answered through `resolveAgentPaneIo` (Herdr `pane.send_keys`, or tmux `send-keys`) after the signature check (PAN-5681). Agent pane detection (`detectAwaitingInputForAgent`) still reads tmux only (PAN-5685).
 
 The polled conversation pane reads — the input target, the needs-terminal check and the pane
 permission prompt — call `resolveAgentPaneIo` with `legacyTmuxFallback: false` (PAN-5169). On a

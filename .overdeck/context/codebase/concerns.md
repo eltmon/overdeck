@@ -965,7 +965,8 @@ Live landmines a change in this repo can step on. Verified 2026-09-26 (Fly, link
   `~/.claude.json`; trusting only the worktree (`preTrustDirectory`) is not enough. Hooks alone do not trigger it.
   `copyOverdeckSettingsToWorkspace` (`workspace-manager/migration.ts`) copies the operator's whole
   `~/.claude/settings.json`, `permissions.allow` included, into every workspace. The dialog's options are
-  unnumbered, so `parsePaneChoiceMenu` never matches it, and pane-choice capture is tmux-only.
+  unnumbered, so `parsePaneChoiceMenu` never matches it (PAN-4242 later added an exact-label match). Pane-choice
+  capture now reads either backend (PAN-5681).
 - **Codex failed turns live in the rollout** (PAN-5633) — a failed Codex turn is recorded as
   `task_complete.error` with `codex_error_info` (`unauthorized`, `context_window_exceeded`); a successful
   `task_complete` has no `error` key. A running app-server re-reads the shared `~/.codex/auth.json` after

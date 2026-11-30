@@ -19,6 +19,8 @@ vi.mock('../../Settings/anywhere/machinesApi', () => ({
 vi.mock('../../../lib/useDecisions', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../../../lib/useDecisions')>()),
   usePendingAgentRequestDecisions: () => ({ decisions: [], isFetched: true }),
+  // PAN-5681: the pane-choice fold reads the shared pending-input feed; same reason.
+  useConversationPendingInputRows: () => [],
 }));
 vi.mock('../../DialogProvider', () => ({
   DialogProvider: ({ children }: { children: React.ReactNode }) => children,

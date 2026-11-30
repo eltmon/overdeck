@@ -333,6 +333,35 @@ export function paneHasBlockingChoiceMenu(paneText: string): boolean {
   return parsePaneChoiceMenu(paneText, { mode: 'guard' }) !== null
 }
 
+/** PAN-5681: what a Claude Code usage-limit menu says, read from its headline. */
+export interface PaneChoiceUsageLimit {
+  /** The headline as shown, e.g. "You've hit your weekly limit · resets Dec 3, 2pm (America/New_York)". */
+  headline: string
+  /** The reset time as the pane shows it ("Dec 3, 2pm (America/New_York)"), or null when absent. */
+  resetsAt: string | null
+}
+
+/** "You've hit your weekly limit", "You've hit your 5-hour limit", "You have hit your usage limit". */
+const USAGE_LIMIT_HEADLINE = /\bhit your\b.{0,40}\blimit\b/i
+const USAGE_LIMIT_RESETS = /\bresets\s+(?:at\s+)?(.+?)\s*$/i
+
+/**
+ * PAN-5681: Claude Code's usage-limit menu ("You've hit your weekly limit ·
+ * resets …", then "Stop and wait…", "Wait here, then continue…", "Switch to
+ * usage credits") is an ordinary numbered menu to the parser; this names it so
+ * the dashboard can say the conversation is blocked on a usage limit. Matched
+ * on the headline alone, so a reworded option list still classifies. Null for
+ * every other menu.
+ */
+export function usageLimitOfMenu(menu: Pick<PaneChoiceMenu, 'contextLines' | 'title'>): PaneChoiceUsageLimit | null {
+  const lines = [menu.title, ...menu.contextLines]
+  const headline = lines.find((line) => USAGE_LIMIT_HEADLINE.test(line))
+  if (!headline) return null
+  // The reset time sits on the headline today; a wrapped headline puts it on a later line.
+  const resets = [headline, ...lines].map((line) => USAGE_LIMIT_RESETS.exec(line)).find((match) => match !== null)
+  return { headline, resetsAt: resets?.[1]?.trim() || null }
+}
+
 /** Stable identity for patrol dedupe — same menu re-parsed must not re-surface. */
 export function paneChoiceMenuSignature(menu: PaneChoiceMenu): string {
   return `${menu.title}::${menu.options.map((o) => `${o.number}:${o.label}`).join('|')}`

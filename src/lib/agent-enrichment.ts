@@ -64,6 +64,10 @@ export type PendingInputKind =
   // conversation's pane (session-resume gate et al.). Carries parsed options
   // and is answerable from the dashboard via /api/conversations/:id/pane-choice.
   | 'paneChoice'
+  // PAN-5681 — Claude Code's usage-limit menu ("You've hit your weekly limit ·
+  // resets …") on the pane. Same answer path as paneChoice; its own kind so
+  // the row and Needs-you say "blocked on a usage limit", not "choice menu".
+  | 'usageLimit'
   // An interactive session ended its turn — the operator's move. This is the
   // only kind for a question asked in prose, which carries no tool call and no
   // modal, and is therefore invisible to every other detector.
@@ -126,6 +130,9 @@ export function appendPaneDetectionKind(detection: AwaitingInputDetection | null
   if (detection?.reason === 'rate_limit' && !kinds.includes('rateLimit')) {
     kinds.push('rateLimit')
   }
+  if (detection?.reason === 'usage_limit' && !kinds.includes('usageLimit')) {
+    kinds.push('usageLimit')
+  }
   // PAN-3070 — the same promotion for a detected tool-permission prompt. The
   // Decisions surface already derives `permissionRequest` from this detection at
   // read time (PAN-3051), but nothing folded it in here, so every other consumer
@@ -165,6 +172,7 @@ const BLOCKING_AWAITING_INPUT_REASONS: ReadonlySet<string> = new Set<AwaitingInp
   'planning_done',
   'session_resume',
   'rate_limit',
+  'usage_limit',
   'startup_blocked',
 ])
 

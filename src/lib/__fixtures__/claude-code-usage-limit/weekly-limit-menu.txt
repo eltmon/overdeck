@@ -1,0 +1,16 @@
+
+❯ keep ticking the flywheel
+
+● Checking the in-flight issues before the next tick.
+  ⎿  Read 1 file
+
+────────────────────────────────────────────────────────────────────────────────────────────────
+ You've hit your weekly limit · resets Dec 3, 2pm (America/New_York)
+ What do you want to do?
+ ❯ 1. Stop and wait for limit to reset
+   2. Wait here, then continue automatically at Dec 3, 2pm
+   3. Switch to usage credits
+ Enter to confirm · Esc to cancel
+
+
+

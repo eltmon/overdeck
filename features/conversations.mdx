@@ -202,6 +202,21 @@ Messages you send go out one at a time, in order. While a message reads **Sendin
 
 Messages sent to an agent's own session (not a conversation) can be cancelled only before they start sending.
 
+### Choice menus and the usage-limit menu
+
+Some Claude Code prompts are menus drawn in the terminal, not messages in the
+transcript: the session-resume gate, and the menu Claude Code shows when your
+account hits its usage limit ("You've hit your weekly limit · resets …").
+The conversation shows these as a card at the end of the timeline, so you can
+answer without opening the terminal. This works on Herdr and on tmux.
+
+The usage-limit card shows the limit, when it resets, and one button per
+choice: **Stop and wait for limit to reset**, **Wait here, then continue
+automatically at …**, and **Switch to usage credits**. A click sends that
+choice to the session. No choice is pre-selected, because switching to usage
+credits spends money. While the menu is up, the conversation row and Needs you
+show **Blocked on usage limit**, and the row sorts into Needs you.
+
 ### Changing effort while a conversation runs
 
 Pick a level in the composer's effort picker while the session runs. For Claude
