@@ -188,6 +188,35 @@ describe('derived state for a polyrepo GitLab issue (PAN-5680)', () => {
     expect(states.get('MIN-7')).toMatchObject({ state: 'in-review', pr: { number: 43 } });
   });
 
+  // CodeRabbit: an unread member could hold the open MR, so a merged MR in
+  // another repo is not proof the issue merged.
+  it('reports no MR, not merged, when another member listing failed', async () => {
+    vi.spyOn(console, 'warn').mockImplementation(() => {});
+    mockFindProjectByPath.mockReturnValue({ name: 'myn', path: '/unread', gitlab_repo: 'me/myn', workspace: { type: 'polyrepo' } });
+    mockResolveProjectReposForIssue.mockReturnValue([
+      repo('fe', true, { repoPath: '/unread/fe' }),
+      repo('api', true, { repoPath: '/unread/api' }),
+    ]);
+    mockGlab.mockImplementation((cwd, args) => {
+      if (cwd === '/unread/api') throw new Error('glab: HTTP 429');
+      return cwd === '/unread/fe' && args[1]?.includes('state=merged')
+        ? [{ iid: 8, web_url: 'https://gitlab.com/me/fe/-/merge_requests/8', state: 'merged', source_branch: 'feature/min-7', sha: 'fe2' }]
+        : [];
+    });
+
+    const states = await loadIssueStatesForProject('/unread', ['MIN-7'], {
+      panes: [],
+      issues: { 'MIN-7': { open: true, labels: [] } },
+      isDeftPipeline: async () => false,
+      readPrOutsidePipeline: async () => undefined,
+      readBranch: async () => null,
+      readWorkStart: () => null,
+    });
+
+    expect(states.get('MIN-7')?.state).not.toBe('merged');
+    expect(states.get('MIN-7')?.pr).toBeUndefined();
+  });
+
   it('falls back to a merged member MR when no repo has an open one', async () => {
     mockFindProjectByPath.mockReturnValue({ name: 'myn', path: '/landed', gitlab_repo: 'me/myn', workspace: { type: 'polyrepo' } });
     mockResolveProjectReposForIssue.mockReturnValue([

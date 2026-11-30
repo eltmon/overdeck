@@ -859,6 +859,32 @@ describe('postUatGenerationPromotePayload', () => {
     beforeEach(() => { vi.useFakeTimers(); });
     afterEach(() => { vi.useRealTimers(); });
 
+    // CodeRabbit: the polyrepo path must not read the ready set again after
+    // the deadline (the writable-repo check resolves through a member).
+    it('a polyrepo ready set that never answers refuses at the deadline without a second read', async () => {
+      mocks.findProjectByPath.mockReturnValue({ name: 'myn', path: '/myn', workspace: { type: 'polyrepo' } });
+      mocks.getUatGeneration.mockReturnValue({ status: 'ready', members: [{ issueId: 'MIN-1' }], repos: [] });
+      mocks.evaluateIssueMergeGate.mockResolvedValue({ ready: true });
+      mocks.listReadyIssuesForProject.mockReturnValue(new Promise(() => {}));
+      let eligibility: ((issueId: string) => { eligible: boolean; reason?: string }) | undefined;
+      mocks.promoteUatGeneration.mockImplementation(async (_name: string, _root: string, deps: { memberEligibility: typeof eligibility }) => {
+        eligibility = deps.memberEligibility;
+        return { success: false, reason: 'member-not-ready', message: 'x' };
+      });
+
+      let settled = false;
+      const pending = postUatGenerationPromotePayload('uat/min-dune-1128-3', vi.fn()).then((result) => { settled = true; return result; });
+      await vi.advanceTimersByTimeAsync(PROMOTE_MEMBER_READ_DEADLINE_MS);
+      await pending;
+
+      expect(settled).toBe(true);
+      expect(mocks.listReadyIssuesForProject).toHaveBeenCalledTimes(1);
+      expect(eligibility?.('MIN-1')).toEqual({
+        eligible: false,
+        reason: `state could not be read (the forge reads did not answer within ${PROMOTE_MEMBER_READ_DEADLINE_MS / 1000} s)`,
+      });
+    });
+
     it('a gate read that never answers refuses the member once the deadline passes', async () => {
       mocks.getUatGeneration.mockReturnValue({ status: 'ready', members: [{ issueId: 'PAN-1' }, { issueId: 'PAN-2' }] });
       mocks.evaluateIssueMergeGate.mockImplementation((issueId: string) => (
