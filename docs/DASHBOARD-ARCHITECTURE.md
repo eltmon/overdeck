@@ -2032,8 +2032,8 @@ answered/dismissed rule; (b) issues whose derived state has
 `flywheel:<key>`; a row whose label names an issue id carries that `issueId`,
 files under its project, and replaces only that issue's placeholder
 `Waiting on your input` item; its `ask` is the label without the
-`<https://…>` target, and `open()` opens the target (same origin in-app,
-otherwise a new tab), else the issue, else the Flywheel page; (d) every other
+`<https://…>` target, and `open()` opens the target in a new tab, else the
+issue, else the Flywheel page; (d) every other
 decision (fleet rows, unreachable machines, disk alert, harness updates,
 restart recovery, MCP sign-ins, connector notices, agent requests). Items
 dedupe by key (`issue:<ID>`, `conversation:<name>`, `agent:<id>`,

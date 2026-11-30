@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { openNeedsYouTarget, targetHostLabel } from '../needsYouTarget';
+import { isParsableNeedsYouTarget, openNeedsYouTarget, targetHostLabel } from '../needsYouTarget';
 
 describe('openNeedsYouTarget', () => {
   it('opens an external target in a new tab', () => {
@@ -24,6 +24,21 @@ describe('openNeedsYouTarget', () => {
     expect(openSpy).toHaveBeenCalledWith(target, '_blank', 'noopener,noreferrer');
     expect(window.location.pathname).toBe(pathnameBefore);
     openSpy.mockRestore();
+  });
+
+  it('is a no-op for a malformed target, instead of letting window.open throw (review finding)', () => {
+    const openSpy = vi.spyOn(window, 'open').mockImplementation(() => null);
+
+    expect(() => openNeedsYouTarget('https://%')).not.toThrow();
+    expect(openSpy).not.toHaveBeenCalled();
+    openSpy.mockRestore();
+  });
+});
+
+describe('isParsableNeedsYouTarget', () => {
+  it('is true for a parseable URL and false for a malformed one', () => {
+    expect(isParsableNeedsYouTarget('https://linear.app/x')).toBe(true);
+    expect(isParsableNeedsYouTarget('https://%')).toBe(false);
   });
 });
 

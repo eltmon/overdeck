@@ -20,7 +20,7 @@ import { openAgentRequestDialog } from '../agentRequestDialogStore'
 import { describePendingInput } from '../pendingInput'
 import { formatIssueRef } from '../issueLabel'
 import { requestRevealNeedsYou } from '../flywheelReveal'
-import { openNeedsYouTarget } from '../needsYouTarget'
+import { isParsableNeedsYouTarget, openNeedsYouTarget } from '../needsYouTarget'
 import { useFlywheelStatus } from '../flywheelApi'
 import { navigateToIssue } from '../../components/AgentPillPopoverRow'
 import { needsYouRows, type NeedsYouRow } from '../../components/flywheel/needsYouRows'
@@ -208,7 +208,9 @@ export function buildNeedsYouItems(sources: NeedsYouSources, opts?: { projectKey
       const placeholder = items.get(`issue:${issueId}`)
       if (placeholder?.kind === 'issue' && placeholder.ask === DEFAULT_ISSUE_ASK) items.delete(`issue:${issueId}`)
     }
-    const target = row.target
+    // A malformed target (bad input upstream) is treated as absent, so open() falls back to the
+    // issue or the Flywheel page instead of a dead window.open call (review finding).
+    const target = row.target && isParsableNeedsYouTarget(row.target) ? row.target : undefined
     const projectKey = issueId ? projectOf.issue(issueId) : undefined
     items.set(key, {
       key,

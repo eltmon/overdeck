@@ -113,10 +113,10 @@ describe('buildNeedsYouItems (PAN-5287 §6.5)', () => {
 
   it('files a flywheel row naming an issue under flywheel:<key> with issueId, title and project, replacing the placeholder', () => {
     const items = buildNeedsYouItems(
-      sources({ derived: { 'PAN-12': derived('PAN-12') }, flywheelRows: [row('Merge PAN-12 needs you', 'merge-pan-12')] }),
+      sources({ derived: { 'PAN-12': derived('PAN-12') }, flywheelRows: [row('Merge PAN-12 needs you')] }),
     )
     expect(items).toHaveLength(1)
-    expect(items[0]).toMatchObject({ key: 'flywheel:merge-pan-12', kind: 'flywheel', issueId: 'PAN-12', projectKey: 'panopticon-cli' })
+    expect(items[0]).toMatchObject({ key: `flywheel:${needsYouItemKey('Merge PAN-12 needs you')}`, kind: 'flywheel', issueId: 'PAN-12', projectKey: 'panopticon-cli' })
     expect(items[0].title).toContain('PAN-12')
   })
 
@@ -148,6 +148,19 @@ describe('buildNeedsYouItems (PAN-5287 §6.5)', () => {
     item.open()
     expect(openSpy).toHaveBeenCalledWith(target, '_blank', 'noopener,noreferrer')
     openSpy.mockRestore()
+  })
+
+  it('treats a malformed target as absent, falling back to the issue instead of a dead window.open (review finding)', () => {
+    const openSpy = vi.spyOn(window, 'open').mockImplementation(() => null)
+    const pushState = vi.spyOn(window.history, 'pushState')
+    const [item] = buildNeedsYouItems(sources({ flywheelRows: [row('Review PAN-12 <https://%>')] }))
+    expect(item.target).toBeUndefined()
+    expect(item.issueId).toBe('PAN-12')
+    item.open()
+    expect(openSpy).not.toHaveBeenCalled()
+    expect(window.location.pathname).toBe('/issues/PAN-12')
+    openSpy.mockRestore()
+    pushState.mockRestore()
   })
 
   it('ignores an issue id that appears only in the target', () => {
