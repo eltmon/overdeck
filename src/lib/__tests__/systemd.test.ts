@@ -555,3 +555,104 @@ describe('generic user units (PAN-3956 W7)', () => {
     expect(execAsyncMock).not.toHaveBeenCalled();
   });
 });
+
+describe('retargetSupervisorUnit and restartSupervisorUnit (PAN-5729)', () => {
+  const GENERATION_BUNDLE = '/home/op/.overdeck/deployments/dashboard/.pan-reload-generation-b/dist/supervisor/server.js';
+  const STABLE_BUNDLE = '/home/op/.overdeck/deployments/dashboard/current/dist/supervisor/server.js';
+
+  async function installedUnit(unitDir: string): Promise<string> {
+    const { installSupervisorUnit, renderSupervisorUnit } = await import('../systemd.js');
+    const unitText = renderSupervisorUnit({
+      nodePath: '/opt/node-22/bin/node',
+      supervisorBundle: GENERATION_BUNDLE,
+      supervisorPort: 3012,
+      workingDirectory: '/home/op/Projects/overdeck',
+      overdeckHome: '/home/op/.overdeck',
+      cpuWeight: 200,
+      env: { OVERDECK_TRUSTED_ORIGINS: 'https://deck.example.com' },
+    });
+    await installSupervisorUnit({ unitDir, unitText });
+    return unitText;
+  }
+
+  it('moves only the bundle path: node, trusted origins and every other line stay', async () => {
+    const unitDir = mkdtempSync(join(tmpdir(), 'pan-5729-unit-'));
+    try {
+      const before = await installedUnit(unitDir);
+      execAsyncMock.mockClear();
+      const { retargetSupervisorUnit, supervisorUnitPath } = await import('../systemd.js');
+
+      await expect(retargetSupervisorUnit(STABLE_BUNDLE, unitDir)).resolves.toBe('retargeted');
+
+      const after = readFileSync(supervisorUnitPath(unitDir), 'utf-8');
+      expect(after).toContain(`ExecStart="/opt/node-22/bin/node" "${STABLE_BUNDLE}"`);
+      expect(after).toContain('OVERDECK_TRUSTED_ORIGINS=https://deck.example.com');
+      expect(after.replace(STABLE_BUNDLE, GENERATION_BUNDLE)).toBe(before);
+      expect(execAsyncMock).toHaveBeenCalledWith('systemctl --user daemon-reload', expect.anything());
+    } finally {
+      rmSync(unitDir, { recursive: true, force: true });
+    }
+  });
+
+  it('writes nothing when the unit already names the stable bundle', async () => {
+    const unitDir = mkdtempSync(join(tmpdir(), 'pan-5729-unit-'));
+    try {
+      await installedUnit(unitDir);
+      const { retargetSupervisorUnit } = await import('../systemd.js');
+      await retargetSupervisorUnit(STABLE_BUNDLE, unitDir);
+      execAsyncMock.mockClear();
+
+      await expect(retargetSupervisorUnit(STABLE_BUNDLE, unitDir)).resolves.toBe('unchanged');
+      expect(execAsyncMock).not.toHaveBeenCalledWith('systemctl --user daemon-reload', expect.anything());
+    } finally {
+      rmSync(unitDir, { recursive: true, force: true });
+    }
+  });
+
+  it('leaves a hand-edited ExecStart= alone', async () => {
+    const unitDir = mkdtempSync(join(tmpdir(), 'pan-5729-unit-'));
+    try {
+      const { installSupervisorUnit, retargetSupervisorUnit, supervisorUnitPath } = await import('../systemd.js');
+      const unitText = '[Service]\nExecStart=/usr/bin/env node /srv/supervisor.js\n';
+      await installSupervisorUnit({ unitDir, unitText });
+
+      await expect(retargetSupervisorUnit(STABLE_BUNDLE, unitDir)).resolves.toBe('unexpected');
+      expect(readFileSync(supervisorUnitPath(unitDir), 'utf-8')).toBe(unitText);
+    } finally {
+      rmSync(unitDir, { recursive: true, force: true });
+    }
+  });
+
+  it('reports a missing unit without creating one', async () => {
+    const unitDir = mkdtempSync(join(tmpdir(), 'pan-5729-unit-'));
+    try {
+      const { retargetSupervisorUnit } = await import('../systemd.js');
+      await expect(retargetSupervisorUnit(STABLE_BUNDLE, unitDir)).resolves.toBe('missing');
+    } finally {
+      rmSync(unitDir, { recursive: true, force: true });
+    }
+  });
+
+  it('clears the start limit, then restarts without blocking on the stop job', async () => {
+    const { restartSupervisorUnit } = await import('../systemd.js');
+
+    await restartSupervisorUnit();
+
+    const commands = execAsyncMock.mock.calls.map(([command]) => command);
+    expect(commands).toEqual([
+      'systemctl --user reset-failed overdeck-supervisor.service',
+      'systemctl --user restart --no-block overdeck-supervisor.service',
+    ]);
+  });
+
+  it('still restarts when reset-failed has nothing to reset', async () => {
+    execAsyncMock.mockImplementation(async (command: string) => {
+      if (command.includes('reset-failed')) throw exitError('');
+      return managerAnswer(command);
+    });
+    const { restartSupervisorUnit } = await import('../systemd.js');
+
+    await expect(restartSupervisorUnit()).resolves.toBeUndefined();
+    expect(execAsyncMock).toHaveBeenCalledWith('systemctl --user restart --no-block overdeck-supervisor.service', expect.anything());
+  });
+});

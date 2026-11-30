@@ -53,6 +53,20 @@ describe('composer reload', () => {
     expect(await readFile(options[1].env.OVERDECK_COMPOSER_RELOAD_LOG!, 'utf8')).toBe('');
   });
 
+  it('never passes restart-invocation markers a watchdog-started dashboard carried to the reload (PAN-5729)', async () => {
+    vi.stubEnv('OVERDECK_SKIP_SUPERVISOR_CYCLE', '1');
+    vi.stubEnv('OVERDECK_RESTART_LOCK_HELD', '1');
+    vi.stubEnv('OVERDECK_RESTART_GATE_CLAIMED', '1');
+    vi.stubEnv('OVERDECK_RESTART_INITIATOR', 'supervisor-watchdog');
+    const { spawn } = spawnDouble();
+    await runComposerReload(['reload'], { overdeckHome: home, spawnPanCli: spawn });
+    const env = (spawn.mock.calls[0] as unknown as [string[], { env: NodeJS.ProcessEnv }])[1].env;
+    expect(env.OVERDECK_SKIP_SUPERVISOR_CYCLE).toBeUndefined();
+    expect(env.OVERDECK_RESTART_LOCK_HELD).toBeUndefined();
+    expect(env.OVERDECK_RESTART_GATE_CLAIMED).toBeUndefined();
+    expect(env.OVERDECK_RESTART_INITIATOR).toBe('operator:composer');
+  });
+
   it('preserves explicit CLI options', async () => {
     const { spawn } = spawnDouble();
     await runComposerReload(['reload', '--skip-build', '--health-timeout', '180s'], { overdeckHome: home, spawnPanCli: spawn });

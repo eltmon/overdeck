@@ -28,6 +28,7 @@ import { checkAtlassianMcp } from './doctor-atlassian.js';
 import { checkDeployedHooksDrift } from './doctor-hooks-drift.js';
 import { checkSyncSourceCheckout } from './doctor-sync-source-freshness.js';
 import { checkCliGenerationLink } from './doctor-cli-generation.js';
+import { checkSupervisorBuild } from './doctor-supervisor-build.js';
 import { checkPanOnPath } from './doctor-pan-path.js';
 import { checkFileManagerIntegration } from './doctor-file-manager.js';
 import { checkInotify } from './doctor-inotify.js';
@@ -809,6 +810,7 @@ export async function collectDoctorChecks(options: DoctorOptions = {}): Promise<
   checks.push(checkDeployedHooksDrift(), await checkSyncSourceCheckout(), (await import('./doctor-okf-skill.js')).checkOkfSkillVersion()); // PAN-3327, PAN-3881, PAN-4408
   checks.push(await (await import('./doctor-permission-mode.js')).checkClaudePermissionModeLive()); // PAN-5151
   checks.push(await checkCliGenerationLink(), checkPanOnPath());
+  checks.push(await checkSupervisorBuild()); // PAN-5729
 
   // Check environment variables
   const envFile = join(homedir(), '.overdeck.env');

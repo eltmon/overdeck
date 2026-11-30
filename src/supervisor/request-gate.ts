@@ -38,7 +38,7 @@ export interface SupervisorRoute {
 }
 
 export const SUPERVISOR_ROUTES: ReadonlyArray<SupervisorRoute> = [
-  { method: 'GET', path: '/health', id: 'health', auth: 'local', reason: 'liveness probe for the restart announcer and pan diagnose; answers only { ok, port }' },
+  { method: 'GET', path: '/health', id: 'health', auth: 'local', reason: 'liveness probe for the restart announcer, pan diagnose, pan reload and pan doctor; answers only { ok, port, pid, buildCommit }' },
   { method: 'GET', path: '/status', id: 'status', auth: 'local', reason: 'dashboard watchdog state for pan diagnose and the dashboard; no secrets' },
   { method: 'GET', path: '/tts-status', id: 'tts-status', auth: 'local', reason: 'TTS watchdog state; no secrets' },
   {

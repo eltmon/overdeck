@@ -18,6 +18,7 @@ import { join } from 'node:path';
 import { LOGS_DIR, OVERDECK_HOME, packageRoot } from './paths.js';
 import { readPlatformConfig } from './platform-lifecycle.js';
 import { readActiveDashboardBundle } from './deploy/active-dashboard-bundle.js';
+import { stableSupervisorBundle } from './deploy/current-deployment.js';
 
 const SUPERVISOR_PID_PATH = join(OVERDECK_HOME, 'supervisor.pid');
 const SUPERVISOR_LOG_PATH = join(LOGS_DIR, 'supervisor.log');
@@ -79,6 +80,11 @@ export function resolveSupervisorBundle(): string {
   // the bundle — leaving the supervisor sidecar silently un-started so agent
   // delivery fell back to legacy tmux paste. packageRoot is the same primitive
   // agents.ts uses to locate dist/pty-supervisor.js.
+  // PAN-5729: a deployed build runs the supervisor through the stable
+  // `deployments/dashboard/current` link, never a generation `pan reload`
+  // rebuilds in place.
+  const stable = stableSupervisorBundle();
+  if (stable) return stable;
   const bundle = join(packageRoot, 'dist', 'supervisor', 'server.js');
   if (existsSync(bundle)) return bundle;
   throw new Error(`Supervisor bundle not found at ${bundle}. Run \`npm run build\`.`);

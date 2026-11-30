@@ -233,6 +233,13 @@ function searchedBundlePaths(): string[] {
 // it and every record-lock owner string lied. Preserve the inherited identity
 // under a dedicated var for the PAN-2322 port-override guard, which
 // legitimately needs to know WHO spawned us.
+const RESTART_INVOCATION_ENV = [
+  'OVERDECK_SKIP_SUPERVISOR_CYCLE',
+  'OVERDECK_RESTART_LOCK_HELD',
+  'OVERDECK_RESTART_INITIATOR',
+  RESTART_GATE_CLAIMED_ENV,
+] as const;
+
 export function scrubAgentIdentityFromDashboardEnv(env: NodeJS.ProcessEnv): void {
   if (env.OVERDECK_AGENT_ID !== undefined) {
     env.OVERDECK_DASHBOARD_SPAWNED_BY = env.OVERDECK_AGENT_ID;
@@ -240,6 +247,12 @@ export function scrubAgentIdentityFromDashboardEnv(env: NodeJS.ProcessEnv): void
   delete env.OVERDECK_AGENT_ID;
   delete env.OVERDECK_ISSUE_ID;
   delete env.OVERDECK_SESSION_TYPE;
+  // PAN-5729: these mark one restart invocation (the supervisor watchdog sets
+  // the first three on the `pan restart` it spawns). A dashboard that kept
+  // them would hand them to every `pan reload` or `pan restart` it starts
+  // later: the reload would skip the supervisor restart, and the restart would
+  // skip the restart lock and the operator gate.
+  for (const name of RESTART_INVOCATION_ENV) delete env[name];
   // An agent-launched restart inherits the launcher's git-guard shim dir on
   // PATH; a dashboard running behind that shim has every `git stash`/`git
   // rebase` it issues rejected (the 2026-07-26 workspaces-route GitError storm).

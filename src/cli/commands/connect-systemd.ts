@@ -16,6 +16,7 @@ import {
   tryEnableLinger,
   waitForLinger,
 } from '../../lib/systemd-user-session.js';
+import { ensureCurrentDeployment } from '../../lib/deploy/current-deployment.js';
 import type { ServiceContext, ServiceOutcome } from './connect-service.js';
 
 type EnterSource = Pick<NodeJS.ReadStream, 'once' | 'removeListener' | 'pause'>;
@@ -33,7 +34,13 @@ export interface LinuxServiceDeps {
 }
 
 const defaultDeps: LinuxServiceDeps = {
-  installSupervisorUnit: () => installSupervisorUnit(),
+  // PAN-5729: create the stable deployment link first, so the unit names it
+  // rather than a generation `pan reload` rebuilds. Without the link the unit
+  // keeps the generation path until the next reload retargets it.
+  installSupervisorUnit: async () => {
+    await ensureCurrentDeployment().catch(() => undefined);
+    return installSupervisorUnit();
+  },
   enableUserUnit,
   persistUserManagerPath: (path) => persistUserManagerPath(path),
   startSupervisorUnit,

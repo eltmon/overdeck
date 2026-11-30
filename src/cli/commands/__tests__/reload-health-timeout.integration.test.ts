@@ -64,6 +64,14 @@ vi.mock('../../../lib/deploy/global-cli-link.js', () => ({
   repointGlobalCliToDeployment: mocks.repointGlobalCliToDeployment,
 }));
 
+// PAN-5729: never touch the real deployment link, systemctl or launchctl.
+vi.mock('../../../lib/deploy/current-deployment.js', () => ({
+  pointCurrentDeployment: vi.fn(async () => undefined),
+}));
+vi.mock('../../../lib/deploy/supervisor-redeploy.js', () => ({
+  redeploySupervisor: vi.fn(async () => ({ kind: 'not-running' })),
+}));
+
 // PAN-5225: without this mock the real writer finds no CLI bundle in this
 // fixture and returns missing-bundle, changing the test's result for a
 // reason unrelated to the health timeout.
