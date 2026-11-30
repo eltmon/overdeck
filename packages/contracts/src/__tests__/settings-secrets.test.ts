@@ -2,7 +2,7 @@
  * PAN-5695: the mask format the settings API and the Settings page share.
  */
 import { describe, expect, it } from 'vitest';
-import { isEditedSecretMask, isSecretMask, maskSecret, nextSecretInput, restoreMaskedSecrets, SECRET_MASK, unknownTrackerKeyErrors } from '../settings-secrets';
+import { isEditedSecretMask, isEnvReference, isSecretMask, maskSecret, maskSettingsSecrets, nextSecretInput, restoreMaskedSecrets, SECRET_MASK, unknownTrackerKeyErrors } from '../settings-secrets';
 
 describe('settings secret masks (PAN-5695)', () => {
   it('masks a stored secret, showing the last four characters of a long one', () => {
@@ -44,5 +44,19 @@ describe('settings secret masks (PAN-5695)', () => {
 
   it('names unknown tracker keys', () => {
     expect(unknownTrackerKeyErrors({ tracker_keys: { github: 'x', jira_email: 'y', shortcut: 'z' } })).toEqual(['Unknown tracker key: tracker_keys.shortcut']);
+  });
+
+  it('PAN-5738: shows and keeps a $VAR reference for a secret the save did not change', () => {
+    const resolved = 'sk-resolved-from-env-0123456789';
+    const references = { apiKeys: { openai: '$OPENAI_KEY' }, trackerKeys: { github: '${GH_TOKEN}' } };
+    const shown = maskSettingsSecrets({ api_keys: { openai: resolved, google: 'sk-google-plain-0123456789' }, tracker_keys: { github: 'ghp-resolved-0123456789' } }, references);
+    expect(shown.api_keys).toEqual({ openai: '$OPENAI_KEY', google: `${SECRET_MASK}6789` });
+    expect(shown.tracker_keys).toEqual({ github: '${GH_TOKEN}' });
+    const stored = { apiKeys: { openai: resolved } };
+    expect(restoreMaskedSecrets({ api_keys: { openai: resolved } }, stored, references).api_keys).toEqual({ openai: '$OPENAI_KEY' });
+    expect(restoreMaskedSecrets({ api_keys: { openai: `${SECRET_MASK}6789` } }, stored, references).api_keys).toEqual({ openai: '$OPENAI_KEY' });
+    expect(restoreMaskedSecrets({ api_keys: { openai: 'sk-new-typed' } }, stored, references).api_keys).toEqual({ openai: 'sk-new-typed' });
+    expect(isEnvReference('$A_B')).toBe(true);
+    expect(isEnvReference('$A-B')).toBe(false);
   });
 });
