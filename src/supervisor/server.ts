@@ -8,7 +8,7 @@
  * has crashed.
  *
  * Endpoints:
- *   GET  /health             → 200 OK; lightweight liveness probe
+ *   GET  /health             → 200 OK; liveness probe that also names this build's commit (PAN-5729)
  *   GET  /status             → current dashboard watchdog state
  *   POST /restart-dashboard  → 202 Accepted; spawns `pan restart --dashboard`
  *
@@ -25,6 +25,7 @@ import * as http from 'node:http';
 import * as os from 'node:os';
 import * as path from 'node:path';
 import { appendFile } from 'node:fs/promises';
+import { getBuildInfo } from '../lib/deploy/build-info.js';
 import { dashboardCsrfTokenFor, getInternalTokenRetryingMissing } from '../lib/internal-token.js';
 import { readPlatformConfig } from '../lib/platform-lifecycle.js';
 import { getTrustedOrigins, invalidateTrustedOriginsCache } from '../dashboard/server/routes/origin-validation.js';
@@ -108,7 +109,8 @@ const server = http.createServer((req, res) => {
 
   switch (decision.route.id) {
     case 'health':
-      sendJson(req, res, 200, { ok: true, port: SUPERVISOR_PORT }, trusted);
+      // PAN-5729: `pan reload` and `pan doctor` compare this with the dashboard's build.
+      sendJson(req, res, 200, { ok: true, port: SUPERVISOR_PORT, buildCommit: getBuildInfo().buildCommit }, trusted);
       return;
     case 'status':
       sendJson(req, res, 200, watchdog.status(), trusted);

@@ -181,6 +181,52 @@ export async function startSupervisorUnitIfAvailable(options: StartSupervisorUni
   return true;
 }
 
+/** `ExecStart="<node>" "<bundle>"` exactly as renderSupervisorUnit writes it. */
+const SUPERVISOR_EXEC_START = /^ExecStart=("(?:[^"\\]|\\.)*") ("(?:[^"\\]|\\.)*")$/m;
+
+/**
+ * PAN-5729: move the installed unit's bundle to `supervisorBundle` and change
+ * nothing else. A reload runs from the Flywheel's or the dashboard's
+ * environment, so a fresh render could drop OVERDECK_TRUSTED_ORIGINS (the
+ * #5715 gate) or swap the node binary; only the bundle word is rewritten.
+ * `unexpected` means the unit's ExecStart= is not in the rendered form (hand
+ * edited), and it is left as it is.
+ */
+export async function retargetSupervisorUnit(
+  supervisorBundle: string,
+  unitDir?: string,
+): Promise<'retargeted' | 'unchanged' | 'missing' | 'unexpected'> {
+  const path = supervisorUnitPath(unitDir);
+  let existing: string;
+  try {
+    existing = await readFile(path, 'utf-8');
+  } catch {
+    return 'missing';
+  }
+  const match = SUPERVISOR_EXEC_START.exec(existing);
+  if (!match) return 'unexpected';
+  const updated = existing.replace(SUPERVISOR_EXEC_START, () => `ExecStart=${match[1]} ${execStartQuote(supervisorBundle)}`);
+  if (updated === existing) {
+    if (await unitNeedsDaemonReload(SUPERVISOR_UNIT_NAME)) await systemctl('daemon-reload');
+    return 'unchanged';
+  }
+  await writeFile(path, updated, 'utf-8');
+  await systemctl('daemon-reload');
+  return 'retargeted';
+}
+
+/**
+ * PAN-5729: restart the supervisor unit on whatever its ExecStart= names now.
+ * `reset-failed` first: manual starts count against StartLimitBurst, so a
+ * fourth reload inside StartLimitIntervalSec would otherwise leave the unit
+ * stopped. `--no-block` because the stop job can outlast the systemctl budget;
+ * the caller confirms the restart through the supervisor's /health.
+ */
+export async function restartSupervisorUnit(): Promise<void> {
+  await systemctl(`reset-failed ${SUPERVISOR_UNIT_NAME}`).catch(() => undefined);
+  await systemctl(`restart --no-block ${SUPERVISOR_UNIT_NAME}`);
+}
+
 export async function stopSupervisorUnitIfActive(): Promise<boolean> {
   if (!supervisorUnitAllowed()) return false;
   if (!(await systemdUserAvailable())) return false;

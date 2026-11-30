@@ -4,7 +4,8 @@ import { join } from 'node:path';
 
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
-const { ensureHerdrMock, startSupervisorProcessMock, startSupervisorUnitMock, isSupervisorAgentLoadedMock } = vi.hoisted(() => ({
+const { ensureHerdrMock, startSupervisorProcessMock, startSupervisorUnitMock, isSupervisorAgentLoadedMock, ensureCurrentDeploymentMock } = vi.hoisted(() => ({
+  ensureCurrentDeploymentMock: vi.fn(async () => 'exists'),
   ensureHerdrMock: vi.fn(),
   startSupervisorProcessMock: vi.fn(),
   startSupervisorUnitMock: vi.fn(),
@@ -24,6 +25,11 @@ vi.mock('../../../src/lib/supervisor.js', () => ({
 vi.mock('../../../src/lib/systemd.js', () => ({
   startSupervisorUnitIfAvailable: startSupervisorUnitMock,
   SUPERVISOR_UNIT_NAME: 'overdeck-supervisor.service',
+}));
+
+// PAN-5729: never create the real ~/.overdeck/deployments/dashboard/current link.
+vi.mock('../../../src/lib/deploy/current-deployment.js', () => ({
+  ensureCurrentDeployment: ensureCurrentDeploymentMock,
 }));
 
 vi.mock('../../../src/lib/launchd.js', () => ({
@@ -159,5 +165,30 @@ describe('startSupervisorSidecar defers to a loaded launchd agent (PAN-4656)', (
 
     expect(startSupervisorProcessMock).toHaveBeenCalledOnce();
     expect(lines.join('\n')).toContain('✓ Supervisor listening on http://127.0.0.1:3012');
+  });
+});
+
+describe('startSupervisorSidecar creates the stable deployment link first (PAN-5729)', () => {
+  it('ensures the current link before the unit is written', async () => {
+    vi.spyOn(console, 'log').mockImplementation(() => undefined);
+    const order: string[] = [];
+    ensureCurrentDeploymentMock.mockImplementationOnce(async () => { order.push('link'); return 'created'; });
+    startSupervisorUnitMock.mockImplementationOnce(async () => { order.push('unit'); return true; });
+
+    await startSupervisorSidecar();
+
+    expect(order).toEqual(['link', 'unit']);
+  });
+
+  it('still starts the supervisor when the link cannot be created', async () => {
+    const lines: string[] = [];
+    vi.spyOn(console, 'log').mockImplementation((...args: unknown[]) => { lines.push(args.map(String).join(' ')); });
+    ensureCurrentDeploymentMock.mockRejectedValueOnce(new Error('EACCES'));
+    startSupervisorUnitMock.mockResolvedValueOnce(true);
+
+    await startSupervisorSidecar();
+
+    expect(lines.join('\n')).toContain('Could not create the supervisor deployment link: EACCES');
+    expect(lines.join('\n')).toContain('✓ Supervisor managed by overdeck-supervisor.service');
   });
 });

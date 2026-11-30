@@ -1071,6 +1071,42 @@ The helpers live in `src/lib/diffs/diff-output.ts` (`DiffOptions`,
 the conversation cwd, and the `/popout/diff` route passes its `repo` param. The
 panel's pop-out button carries `repo` and the compare keys.
 
+## Supervisor deployment (PAN-5729)
+
+The supervisor (`src/supervisor/server.ts`, `127.0.0.1:<API port + 1>`) is a
+separate process from the dashboard: the `overdeck-supervisor.service` user
+unit on Linux, the `ai.overdeck.supervisor` launch agent on a connected Mac,
+or a plain process with a pidfile. `pan reload` builds into one of two
+generation worktrees under `~/.overdeck/deployments/dashboard/` and rebuilds a
+generation in place on a later reload, so no supervisor may run a generation
+path directly.
+
+- **Stable path.** `deployments/dashboard/current` is a symlink to the active
+  generation (`src/lib/deploy/current-deployment.ts`). `resolveSupervisorBundle()`
+  returns `current/dist/supervisor/server.js` whenever the running code is
+  itself a deployed generation; a source checkout or npm install keeps its own
+  `dist/`. `pan up` creates a missing link before it writes the unit.
+- **Repoint.** `pan reload` points the link at a generation at the same four
+  places it repoints the CLI (`promoteGeneration` in
+  `src/cli/commands/reload.ts`), and never on a rollback or discard path.
+- **Restart.** `redeploySupervisor` (`src/lib/deploy/supervisor-redeploy.ts`)
+  runs after the dashboard is confirmed healthy on the new build. It finds the
+  manager in `pan up` order, retargets the unit's `ExecStart=` or the plist's
+  `ProgramArguments` (only the bundle word changes, so the node binary, `PATH`
+  and `OVERDECK_TRUSTED_ORIGINS` the operator installed stay), and restarts:
+  `systemctl --user reset-failed` then `restart --no-block`, `launchctl
+  kickstart -k` (or bootout and bootstrap for a changed plist), or stop and
+  start for a plain process. It then polls the supervisor's `/health`, which
+  reports `buildCommit`, until that names the deployed commit. A failure fails
+  the reload without rolling the dashboard back. `OVERDECK_SKIP_SUPERVISOR_CYCLE=1`
+  skips it, since a caller inside the supervisor's process tree would kill itself.
+- **Drift check.** `pan doctor` compares the dashboard's `/api/health`
+  `buildCommit` with the supervisor's (`doctor-supervisor-build.ts`).
+
+The dashboard runs in its own transient systemd unit (PAN-2804), so a
+supervisor restart never stops it, and a supervisor that boots beside a healthy
+dashboard only starts its health poll.
+
 ## CPU weight and the runaway patrol (PAN-4311)
 
 The dashboard runs in its own transient systemd unit started with
