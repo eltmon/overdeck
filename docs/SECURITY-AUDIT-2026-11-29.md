@@ -5,14 +5,16 @@ data, send input to an agent, or run commands. The issue is
 [PAN-5687](https://github.com/eltmon/overdeck/issues/5687).
 
 **Outcome:**
-- The two critical findings (F-1, F-2) and three high ones (F-3, F-6, F-16)
-  are fixed and merged. A fourth high one (F-18, the supervisor) has a fix in
-  review.
+- The two critical findings (F-1, F-2) and the high ones (F-3, F-6, F-16,
+  F-17, F-18) are fixed and merged.
 - F-1, F-2, F-3 and F-6 shipped to npm in `@overdeck/core` 0.92.1. F-16 merged
   after that release and ships in the next one.
 - [#5707](https://github.com/eltmon/overdeck/pull/5707), merged, adds a
   permanent guard test over every dashboard route and raw Node listener.
-- F-17 (an API key in `dashboard.log`) is fixed and merged.
+- The remote-service findings F-10 and F-12 are fixed and merged, and most of
+  F-14 is; the F-14 replay fix is in review. They take effect only when the
+  operator deploys the Workers: account first (after its read-only preflight),
+  then connect, then share.
 - Every other finding is filed as an issue. Two of them are operator
   decisions.
 
@@ -79,15 +81,15 @@ verification rather than fixed here.
 | F-7 | medium (operator decision) | Any Docker container on the host is a trusted local caller | [#5697](https://github.com/eltmon/overdeck/issues/5697), on the operator's needs-you list |
 | F-8 | medium | The git and `gh` shims guard where an agent pushes from, not what it does | [#5698](https://github.com/eltmon/overdeck/issues/5698) |
 | F-9 | medium | Any agent can type into another agent's Herdr pane | [#5699](https://github.com/eltmon/overdeck/issues/5699) |
-| F-10 | medium | Connect: any device on an account can take over another machine's directory entry | [#5700](https://github.com/eltmon/overdeck/issues/5700) |
+| F-10 | medium | Connect: any device on an account can take over another machine's directory entry | Fixed, [#5724](https://github.com/eltmon/overdeck/pull/5724) and [#5732](https://github.com/eltmon/overdeck/pull/5732) (merged); takes effect when the operator deploys the account, then connect Workers |
 | F-11 | medium | Account: device-flow consent phishing yields a device token | [#5701](https://github.com/eltmon/overdeck/issues/5701) |
-| F-12 | medium | Share and connect: TURN credentials can be minted without limit | [#5701](https://github.com/eltmon/overdeck/issues/5701) |
+| F-12 | medium | Share and connect: TURN credentials can be minted without limit | Fixed, [#5731](https://github.com/eltmon/overdeck/pull/5731) (merged); takes effect when the operator deploys the connect and share Workers |
 | F-13 | medium | Electron 40 in the desktop app has unpatched advisories | [#5702](https://github.com/eltmon/overdeck/issues/5702) |
-| F-14 | low | Remote-service hardening: revoked sockets live on, inbox replay, smee URL in diagnostics, inbox secret in error logs, inbox rate-limit bypass | [#5701](https://github.com/eltmon/overdeck/issues/5701) |
+| F-14 | low | Remote-service hardening: revoked sockets live on, inbox replay, smee URL in diagnostics, inbox secret in error logs, inbox rate-limit bypass | Revoked sockets: [#5727](https://github.com/eltmon/overdeck/pull/5727) (merged). Secret in logs, smee URL and wrong-secret cost: [#5726](https://github.com/eltmon/overdeck/pull/5726) and [#5731](https://github.com/eltmon/overdeck/pull/5731) (merged). Replay: [#5733](https://github.com/eltmon/overdeck/pull/5733) (in review). Rate-limit key: kept on the secret hash by decision, see below |
 | F-15 | low | Smaller command-building and path issues (`JSON.stringify` as shell quoting, agent id path join) | [#5702](https://github.com/eltmon/overdeck/issues/5702) |
 | F-16 | high | The stub-UI scan runs branch file names through a shell when a review starts (found by the #5703 review) | Fixed, [#5708](https://github.com/eltmon/overdeck/pull/5708) (merged); [#5706](https://github.com/eltmon/overdeck/issues/5706) stays open for the remaining shell template strings |
 | F-17 | high | The AI status review logs the provider API key to `dashboard.log` (`routes/command-deck.ts` near line 983, found by the #5694 review) | Fixed, [#5716](https://github.com/eltmon/overdeck/pull/5716) (merged); existing `dashboard.log` files may still hold the key, so rotation is the operator's call |
-| F-18 | high | The dashboard supervisor (127.0.0.1:3012) accepted a cross-site `POST /restart-dashboard` and DNS-rebinding reads of `/status` (found by the #5707 review) | [#5714](https://github.com/eltmon/overdeck/issues/5714), fix [#5715](https://github.com/eltmon/overdeck/pull/5715) (in review) |
+| F-18 | high | The dashboard supervisor (127.0.0.1:3012) accepted a cross-site `POST /restart-dashboard` and DNS-rebinding reads of `/status` (found by the #5707 review) | Fixed, [#5715](https://github.com/eltmon/overdeck/pull/5715) (merged) |
 | F-19 | medium | `GET /api/command-deck/activity/:issueId` joins an unvalidated id into a read path (found by the #5694 review) | [#5721](https://github.com/eltmon/overdeck/issues/5721) |
 | F-20 | medium | Secrets can reach logs, process lists and launcher files: js-yaml error excerpts, tmux `env` command lines, `export` launcher lines (found by the #5716 review) | [#5720](https://github.com/eltmon/overdeck/issues/5720) |
 | F-21 | follow-up | Deep-wipe relies only on the gate; require the CSRF token on it and the other destructive routes (raised by the #5707 review) | [#5717](https://github.com/eltmon/overdeck/issues/5717) |
@@ -264,6 +266,13 @@ issues with their file and line evidence:
   `services/connect/src/ice-relay.ts:22-47`.
 - **F-13:** Electron 40.10.6 in `apps/desktop`; the fixes need 41.10.6 or later.
 - **F-14:** remote-service hardening items.
+  - **Replay:** the fix keys on the signed body, not on `X-GitHub-Delivery`, because that header
+    (and `X-GitHub-Event`) is unsigned. A replayed POST to an inbox URL also gets a fresh
+    directory event id and receive time, so the guard sits in the trigger core and the GitHub
+    webhook route on the machine. GitHub signatures carry no timestamp, so it is a 7-day window.
+  - **Rate-limit key:** `INBOX_LIMIT` stays keyed on the secret hash (Flywheel decision,
+    2026-11-30). Keying it on the Durable Object id would let anyone who knows the id throttle
+    a live inbox, and a wrong secret is now cheap: an index probe, with no body read.
 - **F-15:** smaller command-building and path issues.
 
 ## Permanent guard
