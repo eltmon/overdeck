@@ -1,6 +1,6 @@
 # Backlog Sequence
 
-_Last sequenced: 2026-11-30T04:51:20Z · model: claude-opus-5-5 · open: 970_
+_Last sequenced: 2026-11-30T05:21:27Z · model: claude-opus-5-5 · open: 971_
 
 
 | rank | issue | size | importance | condition | epic | depends-on | why |
@@ -52,10 +52,10 @@ _Last sequenced: 2026-11-30T04:51:20Z · model: claude-opus-5-5 · open: 970_
 | 33 | PAN-5537 | M | high | ok |  |  | Nothing emits review.approved, so the test role and browser UAT never run after review approval; re-emit it or retire the step. |
 | 33 | PAN-5695 | S | high | ok |  |  | GET /api/settings returns every provider API key unmasked; mask on GET and keep stored keys on a masked PUT. |
 | 34 | PAN-3952 | S | critical | ok |  |  | Herdr sizes unviewed panes to 1 row: 10 of 13 work panes report nothing to pane read; every pane-text consumer is blind |
-| 34 | PAN-5704 | S | high | ok |  |  | AI status review logs providerEnvStr, writing ANTHROPIC_AUTH_TOKEN/KIMI_API_KEY values to dashboard.log in plain text; redact them. |
 | 34 | PAN-5710 | S | high | ok |  |  | PAN-5680 CodeRabbit follow-up: a failed GitLab member listing reads as empty, and two promote deadlines miss their body/ready-set reads. |
 | 34 | PAN-5714 | M | high | ok |  |  | Supervisor :3012 takes cross-site POST /restart-dashboard and rebinding reads; add Origin/Host gate plus internal-token check. |
 | 34 | PAN-5717 | S | high | ok |  |  | Deep-wipe handler has no check of its own; call rejectUnsafeDashboardMutationRequest and send CSRF headers from callers. |
+| 34 | PAN-5720 | M | high | ok |  |  | Secrets reach logs (YAML error excerpts), tmux env command lines and launcher scripts; fix each site with a sentinel-key test. |
 | 35 | PAN-3285 | M | critical | ok |  |  | A supervisor pinned to a reload generation SIGTERMs every healthy dashboard and cannot start one: 3.5h outage, 1107 silent failures. |
 | 36 | PAN-3524 | M | critical | needs-refinement |  |  | A server-owned --changed verification loop relaunches through deacon freeze, review abort, pause and operator stop; peaked at 78 workers. |
 | 37 | PAN-4166 | S | critical | ok |  |  | write-sequence replays every superseded sequence commit and dies on an old one, so the ranked order never reaches origin/main |
@@ -69,6 +69,7 @@ _Last sequenced: 2026-11-30T04:51:20Z · model: claude-opus-5-5 · open: 970_
 | 44 | PAN-4240 | S | critical | ok |  |  | Reaper rm -rf's workspaces of closed issues: unmerged polyrepo branches, and (Nov 4) untracked evidence after a merged MR. |
 | 45 | PAN-3565 | M | critical | ok |  |  | Failed review spawn wedges 'starting', and an all-lanes infra failure is synthesized as a real CHANGES REQUESTED verdict. |
 | 45 | PAN-5702 | M | high | ok |  |  | Teardown runs git push --delete with JSON.stringify quoting, so a remote branch name can run commands; also upgrade Electron 40. |
+| 45 | PAN-5721 | S | high | ok |  |  | GET /api/command-deck/activity/:issueId joins an unvalidated id into a file path; add invalidPlanningIssueId guard and route tests. |
 | 46 | PAN-3554 | M | critical | needs-refinement |  |  | Red main has no mechanical owner: it hid for ~5h because the merge gate renders red main as an empty queue, not an alarm. |
 | 47 | PAN-3532 | S | critical | ok |  |  | CI runs only a hand-picked slice of the frontend suite, so main stayed red on frontend for hours while every run reported green. |
 | 48 | PAN-4241 | XS | high | ok |  |  | computeWorkspaceRepoRoots joins an absolute repoPath, so polyrepo repos named unlike their path (fe/frontend) are skipped by pan task done. |
@@ -1166,10 +1167,6 @@ New from the PAN-5687 audit (F-5, high). Small, clear acceptance, and any scoped
 
 On the default backend the harness TUI renders into a one-line terminal until an operator opens it, so stuck detection, readiness scans, health capture, AUQ/permission detection and screenshots all see nothing. Deterministic pane sizing in the Herdr adapter is a small change with fleet-wide effect.
 
-### PAN-5704 (rank 34)
-
-New audit finding (secrets in logs) with the same severity as the unmasked-settings leak PAN-5695 at rank 33. It is a small redaction fix with a named test, so it sits directly behind that issue.
-
 ### PAN-5710 (rank 34)
 
 New follow-up from the PAN-5680 merge: the Major finding that a failed member listing is treated as an empty listing can make the merge-train ready set wrong, so it ranks beside the top merge-door fixes. The other two findings bound the promote deadline; all three are small edits to files PAN-5680 just touched.
@@ -1181,6 +1178,10 @@ New from the PAN-5687 audit review of PR #5707: any web page can restart the das
 ### PAN-5717 (rank 34)
 
 New from the PAN-5687 audit review of PR #5707. The remote request gate already blocks cross-site wipes, so this is defense in depth on the most destructive route; it ranks with sibling audit fixes PAN-5704 and PAN-5714, scored slightly below them.
+
+### PAN-5720 (rank 34)
+
+New security child of PAN-5687 (audit item 6) and the follow-up to closed PAN-5704. Item 1 is confirmed (a malformed config.yaml puts API keys in dashboard.log); items 2 and 3 still need their data flow traced. Substrate-labelled and concrete, so it takes the slot PAN-5704 held alongside the other confirmed security fixes.
 
 ### PAN-3285 (rank 35)
 
@@ -1233,6 +1234,10 @@ New this pass. Three review-lifecycle defects, one of them severe: when all four
 ### PAN-5702 (rank 45)
 
 New from the PAN-5687 audit (F-13, F-15). The teardown shell-injection path is reachable by anyone who can push a branch, so it ranks above the other medium findings; the Electron upgrade rides along.
+
+### PAN-5721 (rank 45)
+
+New security child of PAN-5687 from the PR #5694 review. Small, well-specified fix (call the existing guard, add route-level tests). Browsers cannot reach the route since F-1/F-2 shipped, so it ranks just below the confirmed secret leaks but with the other small security fixes.
 
 ### PAN-3554 (rank 46)
 
@@ -1294,10 +1299,6 @@ New issue. hasTrailerCommit greps all reachable history, so generic item ids suc
 
 New this pass. A review sub-role that had already written its report was resumed by a later message and edited seven tracked files, and pan start --fresh then auto-committed those reviewer-owned changes into the feature history during sync-main. Review isolation is currently prompt-level only; it has to be mechanical, because a contaminated branch is very hard to detect after the fact.
 
-### PAN-3313 (rank 61)
-
-New this pass. A transient upstream stream error benches CLIProxy's only auth entry, so every GPT-routed request returns 503 auth_unavailable until an internal cooldown lapses — 35 failures against 14 successes in one hour, with valid credentials throughout. The message reads as 'your credentials are gone' and sends the operator to re-authenticate, which fixes nothing. Every GPT-routed agent on the machine is affected at once.
-
 
 <!-- machine-readable; do not hand-edit below this line -->
 
@@ -1305,10 +1306,10 @@ New this pass. A transient upstream stream error benches CLIProxy's only auth en
 {
   "version": 1,
   "project": "overdeck",
-  "generatedAt": "2026-11-30T04:51:20Z",
+  "generatedAt": "2026-11-30T05:21:27Z",
   "model": "claude-opus-5-5",
   "pass": "incremental",
-  "openCount": 970,
+  "openCount": 971,
   "nodes": [
     {
       "issue": "PAN-5679",
@@ -1926,19 +1927,6 @@ New this pass. A transient upstream stream error benches CLIProxy's only auth en
       "planning": "auto"
     },
     {
-      "issue": "PAN-5704",
-      "rank": 34,
-      "size": "S",
-      "importance": "high",
-      "score": 78,
-      "condition": "ok",
-      "dependsOn": [],
-      "why": "AI status review logs providerEnvStr, writing ANTHROPIC_AUTH_TOKEN/KIMI_API_KEY values to dashboard.log in plain text; redact them.",
-      "rationale": "New audit finding (secrets in logs) with the same severity as the unmasked-settings leak PAN-5695 at rank 33. It is a small redaction fix with a named test, so it sits directly behind that issue.",
-      "gate": "auto",
-      "planning": "auto"
-    },
-    {
       "issue": "PAN-5710",
       "rank": 34,
       "size": "S",
@@ -1974,6 +1962,19 @@ New this pass. A transient upstream stream error benches CLIProxy's only auth en
       "dependsOn": [],
       "why": "Deep-wipe handler has no check of its own; call rejectUnsafeDashboardMutationRequest and send CSRF headers from callers.",
       "rationale": "New from the PAN-5687 audit review of PR #5707. The remote request gate already blocks cross-site wipes, so this is defense in depth on the most destructive route; it ranks with sibling audit fixes PAN-5704 and PAN-5714, scored slightly below them.",
+      "gate": "auto",
+      "planning": "auto"
+    },
+    {
+      "issue": "PAN-5720",
+      "rank": 34,
+      "size": "M",
+      "importance": "high",
+      "score": 76,
+      "condition": "ok",
+      "dependsOn": [],
+      "why": "Secrets reach logs (YAML error excerpts), tmux env command lines and launcher scripts; fix each site with a sentinel-key test.",
+      "rationale": "New security child of PAN-5687 (audit item 6) and the follow-up to closed PAN-5704. Item 1 is confirmed (a malformed config.yaml puts API keys in dashboard.log); items 2 and 3 still need their data flow traced. Substrate-labelled and concrete, so it takes the slot PAN-5704 held alongside the other confirmed security fixes.",
       "gate": "auto",
       "planning": "auto"
     },
@@ -2143,6 +2144,19 @@ New this pass. A transient upstream stream error benches CLIProxy's only auth en
       "dependsOn": [],
       "why": "Teardown runs git push --delete with JSON.stringify quoting, so a remote branch name can run commands; also upgrade Electron 40.",
       "rationale": "New from the PAN-5687 audit (F-13, F-15). The teardown shell-injection path is reachable by anyone who can push a branch, so it ranks above the other medium findings; the Electron upgrade rides along.",
+      "gate": "auto",
+      "planning": "auto"
+    },
+    {
+      "issue": "PAN-5721",
+      "rank": 45,
+      "size": "S",
+      "importance": "high",
+      "score": 72,
+      "condition": "ok",
+      "dependsOn": [],
+      "why": "GET /api/command-deck/activity/:issueId joins an unvalidated id into a file path; add invalidPlanningIssueId guard and route tests.",
+      "rationale": "New security child of PAN-5687 from the PR #5694 review. Small, well-specified fix (call the existing guard, add route-level tests). Browsers cannot reach the route since F-1/F-2 shipped, so it ranks just below the confirmed secret leaks but with the other small security fixes.",
       "gate": "auto",
       "planning": "auto"
     },
@@ -4062,7 +4076,7 @@ New this pass. A transient upstream stream error benches CLIProxy's only auth en
       "condition": "ok",
       "dependsOn": [],
       "why": "Systematic security audit of routes, WS, terminal input, MCP tokens, paths, exec, secrets, remote services; file and fix high findings.",
-      "rationale": "Prompted by MIN-1157. Substrate-labelled and high value, but XL and audit-shaped: its real output is child issues and fixes, so it ranks below concrete substrate bugs until it is split. Rank unchanged on 2026-11-30: new comments only list more sweep targets and spawned children PAN-5704, PAN-5705 and PAN-5706.",
+      "rationale": "Prompted by MIN-1157. Substrate-labelled and high value, but XL and audit-shaped: its real output is child issues and fixes, so it ranks below concrete substrate bugs until it is split. Rank unchanged on 2026-11-30: new comments only list more sweep targets and spawned children PAN-5704, PAN-5705 and PAN-5706. Rank unchanged on 2026-11-30 (second pass): PAN-5704 and PAN-5706 closed; new comments spawned children PAN-5720 (secret leaks) and PAN-5721 (activity-route path traversal).",
       "gate": "auto",
       "planning": "auto"
     },
@@ -14794,13 +14808,6 @@ New this pass. A transient upstream stream error benches CLIProxy's only auth en
     },
     {
       "from": "PAN-5687",
-      "to": "PAN-5704",
-      "type": "informs",
-      "source": "github-ref",
-      "confidence": 1
-    },
-    {
-      "from": "PAN-5687",
       "to": "PAN-5705",
       "type": "informs",
       "source": "github-ref",
@@ -14821,11 +14828,25 @@ New this pass. A transient upstream stream error benches CLIProxy's only auth en
       "confidence": 1
     },
     {
-      "from": "PAN-5704",
+      "from": "PAN-5687",
+      "to": "PAN-5720",
+      "type": "informs",
+      "source": "github-ref",
+      "confidence": 1
+    },
+    {
+      "from": "PAN-5687",
+      "to": "PAN-5721",
+      "type": "informs",
+      "source": "github-ref",
+      "confidence": 1
+    },
+    {
+      "from": "PAN-5720",
       "to": "PAN-5705",
       "type": "informs",
-      "source": "ai-inferred",
-      "confidence": 0.6
+      "source": "github-ref",
+      "confidence": 1
     },
     {
       "from": "PAN-750",
