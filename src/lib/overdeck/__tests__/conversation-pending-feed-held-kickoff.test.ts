@@ -15,7 +15,7 @@ vi.mock('../conversation-kickoff-store.js', async (importOriginal) => ({
   listHeldKickoffNames,
 }));
 vi.mock('../conversation-delivery.js', () => ({ codexConversationPendingInput: async () => ({}) }));
-vi.mock('../conversation-pane-choice.js', () => ({ claudeConversationPaneChoice: async () => null }));
+vi.mock('../conversation-pane-choice.js', () => ({ claudeConversationPaneChoice: () => null }));
 vi.mock('../conversation-permission.js', () => ({
   readConversationPermission,
   conversationPendingPermission: async () => null,
@@ -43,7 +43,7 @@ async function feed(liveSessions: string[], resolveSessionFile = vi.fn().mockRes
 describe('getConversationsPendingInputFeed held kickoffs (PAN-4596)', () => {
   beforeEach(() => {
     vi.clearAllMocks();
-    readConversationPermission.mockResolvedValue({ pendingPermission: null, tmuxPaneText: null });
+    readConversationPermission.mockResolvedValue({ pendingPermission: null, paneText: null });
   });
 
   it('lists an ended held conversation with since and focus, without scanning it', async () => {
@@ -67,7 +67,7 @@ describe('getConversationsPendingInputFeed held kickoffs (PAN-4596)', () => {
   it('a live held conversation with a pending permission keeps it and gains heldKickoff', async () => {
     listConversations.mockReturnValue([row({ name: 'held-live', tmuxSession: 'conv-held-live' })]);
     listHeldKickoffNames.mockReturnValue(new Set(['held-live']));
-    readConversationPermission.mockResolvedValue({ pendingPermission: PERMISSION, tmuxPaneText: null });
+    readConversationPermission.mockResolvedValue({ pendingPermission: PERMISSION, paneText: null });
 
     const { rows } = await feed(['conv-held-live']);
 
@@ -98,7 +98,7 @@ describe('getConversationsPendingInputFeed held kickoffs (PAN-4596)', () => {
       row({ name: 'held-live', tmuxSession: 'conv-held-live' }),
     ]);
     listHeldKickoffNames.mockReturnValue(new Set(['held-ended', 'held-live']));
-    readConversationPermission.mockResolvedValue({ pendingPermission: PERMISSION, tmuxPaneText: null });
+    readConversationPermission.mockResolvedValue({ pendingPermission: PERMISSION, paneText: null });
 
     const { rows } = await feed(['conv-held-live']);
 

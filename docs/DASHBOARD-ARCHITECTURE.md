@@ -1124,6 +1124,19 @@ the dialog then labels the agent from the prompt's title. `GET /api/conversation
 carries `pendingPermission` (and skips the PAN-3113 pane-choice check while one is pending);
 `GET /api/conversations/:id` adds `permissionRequest` to `pendingInputKinds`.
 
+**Pane choice menus (PAN-3113, PAN-5681).** Both reads pass the permission read's screen
+(`ConversationPermissionRead.paneText`, Herdr or tmux) to `claudeConversationPaneChoice`, which
+parses it and reads nothing itself. A `▔` rule bounds a dialog's context, like a `─` rule.
+Claude Code's usage-limit menu is recognized by its options ("…limit to reset", "…usage
+credits"); `usageLimitOfMenu` takes the "⎿  You've hit your … limit · resets …" line from the
+rows just above the dialog, else the time in "continue automatically at …". It carries
+`pendingPaneChoice.usageLimit` (`headline`, `resetsAt` as shown) and reports the `usageLimit`
+kind instead of `paneChoice`. The conversation list read does no pane read, so the frontend
+folds the feed's pane choices into the rows (`withPendingPaneChoices`); the row then shows the
+awaiting-input indicator and sorts into Needs you. `PaneChoiceCard` renders the usage-limit
+variant with one button per option. `POST /api/conversations/:id/pane-choice` answers through
+`resolveAgentPaneIo`, so a Herdr pane is answered with `pane.send_keys`.
+
 **The dialog.** `TerminalPermissionDialog` opens for the oldest pending permission and names
 the conversation, the agent (`Main agent` or `Subagent: <description>`), the tool, the command
 and the reason. For a clipped prompt it adds a **Command (start)** field from `inputPreview`,

@@ -1,6 +1,7 @@
 import { capturePane } from './tmux.js'
+import { parsePaneChoiceMenu, usageLimitOfMenu } from './pane-choice-menu.js'
 
-export type AwaitingInputReason = 'tool_permission' | 'user_question' | 'disambiguation' | 'confirmation' | 'planning_done' | 'session_resume' | 'rate_limit' | 'startup_blocked' | 'other'
+export type AwaitingInputReason = 'tool_permission' | 'user_question' | 'disambiguation' | 'confirmation' | 'planning_done' | 'session_resume' | 'rate_limit' | 'usage_limit' | 'startup_blocked' | 'other'
 
 export interface AwaitingInputDetection {
   reason: AwaitingInputReason
@@ -238,6 +239,17 @@ export function detectAwaitingInputFromPane(
 
   const recentLines = lines.slice(-45)
   const recentText = recentLines.join('\n')
+
+  // PAN-5681 — Claude Code's usage-limit menu. The pane-choice parser decides
+  // the menu is still the current surface; the headline says it is the limit.
+  const usageLimitMenu = parsePaneChoiceMenu(pane)
+  const usageLimit = usageLimitMenu ? usageLimitOfMenu(usageLimitMenu, pane) : null
+  if (usageLimitMenu && usageLimit) {
+    return {
+      reason: 'usage_limit',
+      prompt: [usageLimit.headline, ...usageLimitMenu.options.map((o) => `${o.number}. ${o.label}`)].join('\n'),
+    }
+  }
 
   if (looksLikeClaudePermissionMenu(recentText) && looksLikePermissionText(recentText)) {
     const menuIndex = lastIndexMatching(lines, (line) => /❯?\s*1\.\s*Yes\b/i.test(line))

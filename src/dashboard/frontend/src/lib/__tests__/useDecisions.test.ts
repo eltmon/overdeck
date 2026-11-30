@@ -20,6 +20,7 @@ import {
   useDecisions,
   usePendingAgentRequestDecisions,
   withPendingAgentRequests,
+  withPendingPaneChoices,
 } from '../useDecisions';
 import type { McpSignInApproval } from '../../components/Settings/anywhere/anywhereApi';
 import type { ConnectorNoticeRow } from '../../components/Settings/anywhere/botsApi';
@@ -610,5 +611,58 @@ describe('withPendingAgentRequests (PAN-5541 D9)', () => {
     };
     const conversations = [{ name: 'agent-pan-7' }];
     expect(withPendingAgentRequests(conversations, [agentDecision])[0]).toBe(conversations[0]);
+  });
+});
+
+// PAN-5681 — a conversation held by Claude Code's usage-limit menu.
+const USAGE_LIMIT_HEADLINE = "You've hit your weekly limit · resets Dec 3, 2pm (America/New_York)";
+const usageLimitChoice = {
+  signature: 'sig-limit',
+  title: USAGE_LIMIT_HEADLINE,
+  contextLines: [USAGE_LIMIT_HEADLINE, 'What do you want to do?'],
+  options: [
+    { number: 1, label: 'Stop and wait for limit to reset', recommended: false },
+    { number: 2, label: 'Wait here, then continue automatically at Dec 3, 2pm', recommended: false },
+    { number: 3, label: 'Switch to usage credits', recommended: false },
+  ],
+  selectedIndex: 0,
+  footerHint: 'Enter to confirm · Esc to cancel',
+  confidence: 'high' as const,
+  usageLimit: { headline: USAGE_LIMIT_HEADLINE, resetsAt: 'Dec 3, 2pm (America/New_York)' },
+};
+const resumeGateChoice = { ...usageLimitChoice, signature: 'sig-resume', title: 'This session is 4h old', contextLines: ['This session is 4h old'], usageLimit: undefined };
+
+describe('usage-limit menu in Needs-you (PAN-5681)', () => {
+  it('reports a blocking usageLimit decision, labelled as a usage limit', () => {
+    const { result } = renderDecisions([{ name: 'conv-flywheel', title: 'Flywheel', pendingPaneChoice: usageLimitChoice }]);
+    const decision = result.current.find((d) => d.id === 'conv-flywheel');
+    expect(decision).toMatchObject({ kinds: ['usageLimit'], blocking: true, pendingPaneChoice: usageLimitChoice });
+    expect(describePendingInput(decision!.kinds)).toBe('Blocked on usage limit — pick an option');
+  });
+
+  it('keeps the paneChoice kind for other menus', () => {
+    const { result } = renderDecisions([{ name: 'conv-x', pendingPaneChoice: resumeGateChoice }]);
+    expect(result.current.find((d) => d.id === 'conv-x')?.kinds).toEqual(['paneChoice']);
+  });
+});
+
+describe('withPendingPaneChoices (PAN-5681)', () => {
+  it('folds the usage-limit menu into the conversation row so it leaves the idle state', () => {
+    const conversations = [
+      { name: 'conv-flywheel', pendingInputCount: 0, pendingInputKinds: [] as string[] },
+      { name: 'conv-other', pendingInputCount: 0, pendingInputKinds: [] as string[] },
+    ];
+    const result = withPendingPaneChoices(conversations, [
+      { name: 'conv-flywheel', pendingPaneChoice: usageLimitChoice },
+      { name: 'conv-other', pendingAskUserQuestion: undefined },
+    ]);
+    expect(result[0]).toMatchObject({ pendingInputKinds: ['usageLimit'], pendingInputCount: 1 });
+    expect(result[1]).toBe(conversations[1]);
+  });
+
+  it('does not double-count a kind the row already reports', () => {
+    const row = { name: 'conv-x', pendingInputCount: 1, pendingInputKinds: ['paneChoice'] };
+    const [folded] = withPendingPaneChoices([row], [{ name: 'conv-x', pendingPaneChoice: resumeGateChoice }]);
+    expect(folded).toBe(row);
   });
 });

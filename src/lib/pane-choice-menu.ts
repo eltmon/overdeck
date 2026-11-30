@@ -52,8 +52,12 @@ const CURSOR_CHARS = ['❯', '›']
 /** "❯ 1. Resume from summary (recommended)" / "  2. Resume full session as-is" */
 const OPTION_LINE = /^\s*(❯|›)?\s*(\d{1,2})[.)]\s+(\S.*)$/
 
-/** Box-drawing separator lines (Claude draws ─── rules around its input box). */
-const SEPARATOR_LINE = /^\s*[─━═]{6,}\s*$/
+/**
+ * Box-drawing separator lines. Claude draws ─── rules around its input box and
+ * a ▔▔▔ rule along the top of a dialog (PAN-5681: the usage-limit menu), so
+ * either bounds a menu's context.
+ */
+const SEPARATOR_LINE = /^\s*[─━═▔]{6,}\s*$/
 
 /** Bare input prompt with nothing typed — the menu is gone when this follows. */
 const BARE_PROMPT_LINE = /^\s*(❯|›)\s*$/
@@ -331,6 +335,67 @@ function parseClaudeTrustDialog(lines: string[], end: number): PaneChoiceMenu | 
  */
 export function paneHasBlockingChoiceMenu(paneText: string): boolean {
   return parsePaneChoiceMenu(paneText, { mode: 'guard' }) !== null
+}
+
+/** PAN-5681: what a Claude Code usage-limit menu says. */
+export interface PaneChoiceUsageLimit {
+  /** The limit line, e.g. "You've hit your weekly limit · resets Dec 3, 2pm (America/New_York)". */
+  headline: string
+  /** The reset time as the pane shows it ("Dec 3, 2pm (America/New_York)"), or null when absent. */
+  resetsAt: string | null
+}
+
+/** "You've hit your weekly limit", "You've hit your 5-hour limit", "You have hit your usage limit". */
+const USAGE_LIMIT_HEADLINE = /\bhit your\b.{0,40}\blimit\b/i
+const USAGE_LIMIT_RESETS = /\bresets\s+(?:at\s+)?(.+?)\s*$/i
+/** "Stop and wait for limit to reset", "Switch to usage credits", "…continue automatically…" (also `/rate-limit-options`). */
+const USAGE_LIMIT_OPTION = /\blimit to reset\b|\busage credits\b|\bcontinue automatically\b/i
+/** "Wait here, then continue automatically at Dec 3, 2pm". */
+const CONTINUE_AT_OPTION = /\bcontinue automatically at\s+(.+?)\s*$/i
+/** The transcript's "⎿  You've hit…" line sits a few rows above the dialog's ▔ rule. */
+const HEADLINE_SCAN_LINES = 12
+const LEADING_GLYPHS = /^[\s\u00a0⎿│]+/
+const FALLBACK_HEADLINE = "You've hit your usage limit"
+
+/**
+ * PAN-5681: names Claude Code's usage-limit menu, or null for every other menu.
+ *
+ * Claude Code prints the limit as a transcript line ("⎿  You've hit your
+ * weekly limit · resets …") and then opens a dialog under a ▔ rule that holds
+ * only "What do you want to do?" and the options. So the menu is recognized by
+ * its own options ("…limit to reset", "…usage credits"): a limit line in the
+ * context alone could be scrollback above some other menu. The headline and
+ * reset time come from the dialog or the few pane lines above the options when
+ * `paneText` holds them; when the headline has scrolled out of view, the reset
+ * time comes from "continue automatically at …".
+ */
+export function usageLimitOfMenu(
+  menu: Pick<PaneChoiceMenu, 'contextLines' | 'title' | 'options'>,
+  paneText = '',
+): PaneChoiceUsageLimit | null {
+  if (!menu.options.some((option) => USAGE_LIMIT_OPTION.test(option.label))) return null
+  const inDialog = [menu.title, ...menu.contextLines].find((line) => USAGE_LIMIT_HEADLINE.test(line))
+
+  const headline = (inDialog ?? headlineAboveMenu(paneText, menu))?.replace(LEADING_GLYPHS, '').trim()
+  const resets = headline ? USAGE_LIMIT_RESETS.exec(headline)?.[1] : undefined
+  const continueAt = menu.options.map((option) => CONTINUE_AT_OPTION.exec(option.label)?.[1]).find(Boolean)
+  return { headline: headline || FALLBACK_HEADLINE, resetsAt: (resets ?? continueAt)?.trim() || null }
+}
+
+/** The nearest "hit your … limit" line within a few rows above the menu's first option. */
+function headlineAboveMenu(paneText: string, menu: Pick<PaneChoiceMenu, 'options'>): string | undefined {
+  const first = menu.options[0]
+  if (!paneText || !first) return undefined
+  const lines = paneText.split('\n').map(cleanLine)
+  let optionRow = -1
+  for (let i = lines.length - 1; i >= 0; i -= 1) {
+    const parsed = parseOptionLine(lines[i]!)
+    if (parsed && parsed.number === 1 && parsed.rawLabel.startsWith(first.label)) { optionRow = i; break }
+  }
+  for (let i = optionRow - 1; i >= 0 && optionRow - i <= HEADLINE_SCAN_LINES; i -= 1) {
+    if (USAGE_LIMIT_HEADLINE.test(lines[i]!)) return lines[i]
+  }
+  return undefined
 }
 
 /** Stable identity for patrol dedupe — same menu re-parsed must not re-surface. */

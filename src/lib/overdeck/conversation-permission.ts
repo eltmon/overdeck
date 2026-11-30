@@ -68,11 +68,11 @@ export interface ConversationPermissionDeps {
 export interface ConversationPermissionRead {
   pendingPermission: PendingPermission | null;
   /**
-   * The screen this read used, when it came from a tmux pane: the PAN-3113
-   * pane-choice check reuses it instead of capturing again. Null for Herdr,
-   * whose pane the tmux-only pane-choice path cannot answer.
+   * The screen this read used, from whichever backend holds the pane: the
+   * PAN-3113 pane-choice check reuses it instead of reading again (PAN-5681).
+   * Null when the pane could not be read.
    */
-  tmuxPaneText: string | null;
+  paneText: string | null;
 }
 
 const PREVIEW_MATCH_CHARS = 80;
@@ -174,16 +174,14 @@ export async function readConversationPermission(
   conv: Conversation,
   deps: ConversationPermissionDeps = {},
 ): Promise<ConversationPermissionRead> {
-  if (!isClaudeCodeConversation(conv)) return { pendingPermission: null, tmuxPaneText: null };
+  if (!isClaudeCodeConversation(conv)) return { pendingPermission: null, paneText: null };
   const now = deps.now?.() ?? new Date().toISOString();
   let paneText: string | null = null;
-  let backend: 'herdr' | 'tmux' | null = null;
   try {
     if (deps.read) {
       paneText = await deps.read(conv.tmuxSession);
     } else {
       const io = await resolveAgentPaneIo(conv.tmuxSession, undefined, { legacyTmuxFallback: deps.legacyTmuxFallback });
-      backend = io.backend;
       paneText = await io.read(PANE_CAPTURE_LINES);
     }
   } catch {
@@ -192,7 +190,7 @@ export async function readConversationPermission(
   }
   return {
     pendingPermission: pendingPermissionFromPane(conv, paneText, now),
-    tmuxPaneText: backend === 'tmux' ? paneText : null,
+    paneText,
   };
 }
 

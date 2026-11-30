@@ -10,8 +10,9 @@
  * Conversation readiness reads through here too (PAN-3921). The polled
  * conversation reads (input target, needs-terminal, pane permission) pass
  * `legacyTmuxFallback: false`, so a Herdr host never reads them through tmux
- * (PAN-5169). Pane-choice detection stays tmux-only and is skipped on a
- * Herdr host.
+ * (PAN-5169). Pane-choice detection parses the permission read's screen, and
+ * the pane-choice answer reads and keys through here, on either backend
+ * (PAN-5681).
  */
 
 import { stripVTControlCharacters } from 'node:util';

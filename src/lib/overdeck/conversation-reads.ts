@@ -80,7 +80,7 @@ import { codexConversationPendingInput } from './conversation-delivery.js';
 import { readConversationInputTarget } from './conversation-input-target.js';
 import { resolveConversationClaudeSessionId } from './conversation-claude-session.js';
 import { claudeConversationPaneChoice, type PendingPaneChoice } from './conversation-pane-choice.js';
-import { conversationPendingPermission, readConversationPermission, type PendingPermission } from './conversation-permission.js';
+import { readConversationPermission, type PendingPermission } from './conversation-permission.js';
 import { findClaudeSessionFileById } from './claude-session-file-search.js';
 import { ACP_TRANSCRIPT_FILE } from '../runtimes/storage/acp.js';
 import { isKimiWirePath } from '../runtimes/storage/kimi-code.js';
@@ -436,11 +436,10 @@ export async function getConversationsPendingInputFeed(
         // decision surface shows at a time.
         const permission = await readConversationPermission(conv, { legacyTmuxFallback: false }); // PAN-5169
         const pendingPermission = permission.pendingPermission;
-        let paneChoice: PendingPaneChoice | null = null;
-        if (!pending && !pendingPlan && !pendingPermission) {
-          const sharedPane = permission.tmuxPaneText;
-          paneChoice = await claudeConversationPaneChoice(conv, sharedPane !== null ? { capture: async () => sharedPane } : {});
-        }
+        // PAN-5681: the same screen serves Herdr and tmux, so a menu is seen on either.
+        const paneChoice: PendingPaneChoice | null = !pending && !pendingPlan && !pendingPermission
+          ? claudeConversationPaneChoice(conv, permission.paneText)
+          : null;
         if (!pending && !pendingPlan && !paneChoice && !pendingPermission) return null;
         return {
           name: conv.name,
@@ -533,8 +532,11 @@ export async function getConversationRead(
     // PAN-4278 — a terminal permission prompt on the pane (or a hook entry
     // for one) blocks the conversation whatever else is pending.
     let pendingPermission: PendingPermission | null = null;
+    let paneText: string | null = null;
     if (sessionAlive) {
-      pendingPermission = await conversationPendingPermission(conv, { legacyTmuxFallback: false }); // PAN-5169
+      const permission = await readConversationPermission(conv, { legacyTmuxFallback: false }); // PAN-5169
+      pendingPermission = permission.pendingPermission;
+      paneText = permission.paneText;
       if (pendingPermission) {
         pendingInputKinds = [...pendingInputKinds, 'permissionRequest'];
         pendingInputCount = pendingInputKinds.length;
@@ -542,11 +544,12 @@ export async function getConversationRead(
     }
     // PAN-3113 — pane choice menus are pane-only; check them when nothing
     // else is pending so one decision surface shows at a time.
+    // PAN-5681: one screen read serves the permission and pane-choice checks.
     let pendingPaneChoice: PendingPaneChoice | null = null;
     if (sessionAlive && pendingInputCount === 0) {
-      pendingPaneChoice = await claudeConversationPaneChoice(conv);
+      pendingPaneChoice = claudeConversationPaneChoice(conv, paneText);
       if (pendingPaneChoice) {
-        pendingInputKinds = [...pendingInputKinds, 'paneChoice'];
+        pendingInputKinds = [...pendingInputKinds, pendingPaneChoice.usageLimit ? 'usageLimit' : 'paneChoice'];
         pendingInputCount = pendingInputKinds.length;
       }
     }

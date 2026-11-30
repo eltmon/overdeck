@@ -10,14 +10,14 @@ vi.mock('../conversations.js', () => ({ listConversations }));
 // and the real store would open a database under HOME.
 vi.mock('../conversation-kickoff-store.js', () => ({ listHeldKickoffNames: () => new Set(), heldKickoffFocus: () => null }));
 vi.mock('../conversation-delivery.js', () => ({ codexConversationPendingInput: async () => ({}) }));
-vi.mock('../conversation-pane-choice.js', () => ({ claudeConversationPaneChoice: async () => null }));
+vi.mock('../conversation-pane-choice.js', () => ({ claudeConversationPaneChoice: () => null }));
 vi.mock('../conversation-permission.js', () => ({
   readConversationPermission: async () => ({
     pendingPermission: {
       signature: 'sig', answerable: true, agentLabel: 'Main agent', agentKey: null,
       toolName: 'Bash', header: null, clipped: false,
     },
-    tmuxPaneText: null,
+    paneText: null,
   }),
   conversationPendingPermission: async () => null,
 }));

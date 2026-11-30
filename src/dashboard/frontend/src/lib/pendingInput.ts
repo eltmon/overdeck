@@ -17,6 +17,8 @@ export type PendingInputKind =
   | 'sessionResume'
   | 'rateLimit'
   | 'paneChoice'
+  /** PAN-5681 — Claude Code's usage-limit menu is up; the session waits for a choice. */
+  | 'usageLimit'
   | 'agentTurnEnded'
   | 'paneQuestion'
   /** PAN-4596 — a `--hold` handoff whose kickoff was never sent. */
@@ -49,6 +51,7 @@ export const PENDING_INPUT_KIND_LABEL: Record<string, string> = {
   sessionResume: 'Session resume waiting',
   rateLimit: 'Rate-limit modal — pick a model',
   paneChoice: 'Choice menu waiting — pick an option',
+  usageLimit: 'Blocked on usage limit — pick an option',
   agentTurnEnded: 'Answer the agent',
   paneQuestion: 'Question in terminal — answer the agent',
   heldKickoff: 'Held handoff — kickoff not sent',

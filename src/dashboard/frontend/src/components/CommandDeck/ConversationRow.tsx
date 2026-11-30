@@ -573,10 +573,11 @@ export function ConversationRow({
             // requestAskUserQuestionReopen would be a dead click — so open
             // the conversation instead, where the pinned card answers it.
             const kinds = conv.pendingInputKinds ?? [];
-            const isAgentRequest =
-              (kinds.includes('secretRequest') || kinds.includes('machineLink')) &&
-              !kinds.includes('askUserQuestion') && !kinds.includes('exitPlanMode') && !kinds.includes('enterPlanMode');
-            if (isAgentRequest) onSelect(conv.name);
+            // PAN-5681: a pane choice menu (the usage-limit menu included) is
+            // answered from the card in the conversation, so it opens that too.
+            const hasDialog = kinds.includes('askUserQuestion') || kinds.includes('exitPlanMode') || kinds.includes('enterPlanMode');
+            const answeredInConversation = ['secretRequest', 'machineLink', 'paneChoice', 'usageLimit'].some((k) => kinds.includes(k));
+            if (answeredInConversation && !hasDialog) onSelect(conv.name);
             else requestAskUserQuestionReopen(conv.name);
           }}
         />
