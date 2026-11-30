@@ -21,6 +21,14 @@
  *      path, the static SPA included. The `/ws/link` upgrade is handled
  *      before this gate, so home still links in.
  *   1. The path is not under `/api/` or `/events/` (the static SPA): pass.
+ *  1b. A browser request from another site gets 403 `{ "code": "cross-site" }`
+ *      (PAN-5687 F-1): an `Origin` header that is not a trusted origin, or no
+ *      `Origin` with `Sec-Fetch-Site: cross-site` or `same-site`. Every
+ *      browser sends `Origin` on a cross-site POST, so this stops a web page
+ *      from driving routes whose handler has no CSRF check. A request that
+ *      carries `Authorization: Bearer` or the internal-token header is exempt: a
+ *      browser cannot attach either cross-site without a preflight the server
+ *      does not grant. CLI, hook and agent callers send no `Origin` and pass.
  *   2. `METHOD path` is on REMOTE_GATE_ALLOWLIST: pass.
  *   3. The request carries a dashboard credential: pass when its scopes satisfy
  *      the route-scope table (`route-scopes.ts`; unlisted routes need `admin`),
@@ -67,6 +75,7 @@ import { isPublicMcpEnabled, publicMcpSurface } from '../../lib/mcp/public-mcp.j
 import { type ChannelMarker, channelOfRequest } from './channel-peer.js';
 import { jsonResponse } from './http-helpers.js';
 import { AGENT_FENCED_MESSAGE, linkActorFence } from './link-fence.js';
+import { INTERNAL_TOKEN_HEADER } from '../../lib/internal-token.js';
 import { gatePathname, requiredScopeFor } from './route-scopes.js';
 import {
   credentialScopes,
@@ -76,7 +85,7 @@ import {
   isTrustedLocalCaller,
   resolveDashboardCredential,
 } from './routes/dashboard-auth.js';
-import { getHeaderFromMap, getTrustedOrigins, type HeaderMap } from './routes/origin-validation.js';
+import { getHeaderFromMap, getTrustedOrigins, normalizeOrigin, type HeaderMap } from './routes/origin-validation.js';
 
 export { gatePathname } from './route-scopes.js';
 
@@ -103,6 +112,36 @@ function hasEventsStreamToken(headers: HeaderMap): boolean {
   if (scheme?.toLowerCase() !== 'bearer' || !token) return false;
   const digest = (value: string) => createHash('sha256').update(value).digest();
   return timingSafeEqual(digest(token), digest(expected));
+}
+
+/**
+ * `METHOD path` pairs that other sites call on purpose, so rule 1b skips them:
+ * the share-probe answers the Shared Sessions page with its own CORS check,
+ * and GitHub webhooks are HMAC-verified by their route.
+ */
+export const CROSS_SITE_ALLOWLIST: ReadonlySet<string> = new Set([
+  'GET /api/share-probe',
+  'OPTIONS /api/share-probe',
+  'POST /api/webhooks/github',
+]);
+
+export const CROSS_SITE_MESSAGE = 'cross-site request refused: open the dashboard from a trusted origin';
+
+/**
+ * Rule 1b (PAN-5687 F-1): true when a browser on another site sent this request.
+ * `Origin: null` (a sandboxed frame or a data: URL) is never trusted.
+ */
+export function isCrossSiteBrowserRequest(headers: HeaderMap): boolean {
+  // Bearer only: a browser may attach cached Basic credentials cross-site on its own.
+  if (/^bearer\s+\S/i.test(getHeaderFromMap(headers, 'authorization') ?? '')) return false;
+  if (getHeaderFromMap(headers, INTERNAL_TOKEN_HEADER) !== undefined) return false;
+  const origin = getHeaderFromMap(headers, 'origin');
+  if (origin !== undefined) {
+    const normalized = normalizeOrigin(origin.trim());
+    return !(normalized !== null && getTrustedOrigins().includes(normalized));
+  }
+  const site = getHeaderFromMap(headers, 'sec-fetch-site')?.trim().toLowerCase();
+  return site === 'cross-site' || site === 'same-site';
 }
 
 export const HOST_NOT_ALLOWED_MESSAGE =
@@ -160,6 +199,7 @@ export type RemoteGateRejection =
   | { status: 401 }
   | { status: 403; missingScope: AccessTokenScope }
   | { status: 403; code: 'agent-fenced' }
+  | { status: 403; code: 'cross-site' }
   | { status: 403; code: 'host-not-allowed' }
   | { status: 404 };
 
@@ -197,6 +237,9 @@ export function remoteGateRejection(
   const surface = `${request.method} ${pathname}`;
   if (channel?.mode === 'pairing') return PAIRING_CHANNEL_ALLOWLIST.has(surface) ? null : { status: 401 };
   if (channel?.mode === 'approval') return APPROVAL_CHANNEL_ALLOWLIST.has(surface) ? null : { status: 401 };
+  if (channel === null && !CROSS_SITE_ALLOWLIST.has(surface) && isCrossSiteBrowserRequest(request.headers as HeaderMap)) {
+    return { status: 403, code: 'cross-site' };
+  }
   if (surface === MACHINES_EXCHANGE || surface === APPROVAL_EXCHANGE || surface === PHONES_EXCHANGE || surface === CONNECTORS_EXCHANGE) return { status: 401 };
   if (REMOTE_GATE_ALLOWLIST.has(surface)) return null;
   const headers = request.headers as HeaderMap;
@@ -223,7 +266,9 @@ export const remoteRequestGateLayer = HttpRouter.middleware(
       const request = yield* HttpServerRequest.HttpServerRequest;
       const rejection = remoteGateRejection(request);
       if (rejection?.status === 403 && 'code' in rejection) {
-        const error = rejection.code === 'host-not-allowed' ? HOST_NOT_ALLOWED_MESSAGE : AGENT_FENCED_MESSAGE;
+        const error = rejection.code === 'cross-site' ? CROSS_SITE_MESSAGE
+          : rejection.code === 'host-not-allowed' ? HOST_NOT_ALLOWED_MESSAGE
+          : AGENT_FENCED_MESSAGE;
         return jsonResponse({ error, code: rejection.code }, { status: 403 });
       }
       if (rejection?.status === 403) {
