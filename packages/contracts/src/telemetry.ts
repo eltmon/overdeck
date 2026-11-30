@@ -163,6 +163,7 @@ const TELEMETRY_MCP_TOOLS = [
   "memory_add",
   "memory_search",
   "preview_order_book_brief",
+  "preview_skill_pack",
   "read_conversation",
   "remove_order_book_issue",
   "request_secret",

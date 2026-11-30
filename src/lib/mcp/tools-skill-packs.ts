@@ -7,7 +7,7 @@
 import type { CallToolResult } from '@modelcontextprotocol/sdk/types.js';
 
 import type { DashboardApiResponse } from './dashboard-api.js';
-import { errorResult, isOk, jsonResult, type OverdeckTool } from './tool.js';
+import { errorResult, isOk, jsonResult, requiredString, type OverdeckTool } from './tool.js';
 
 const COMMIT_CHANGED_HINT = ' Call preview_skill_pack again and pass its new commit.';
 const EXISTS_HINT = ' The pack is already added; turn it on with set_skill_pack.';
@@ -34,4 +34,19 @@ const listSkillPacks: OverdeckTool = {
   },
 };
 
-export const SKILL_PACK_TOOLS: readonly OverdeckTool[] = [listSkillPacks];
+const PACK_ID_PROPERTY = { type: 'string', description: 'A known pack id from list_skill_packs, such as remotion.' } as const;
+
+const previewSkillPack: OverdeckTool = {
+  name: 'preview_skill_pack',
+  description: 'Fetch a known skill pack and show what adding it would trust: commit, license, skills, executables, MCP servers and disclosure. Registers nothing; pass the returned commit to add_skill_pack.',
+  scope: 'operate',
+  audience: 'any',
+  inputSchema: { type: 'object', properties: { id: PACK_ID_PROPERTY }, required: ['id'] },
+  async run(args, ctx) {
+    const id = requiredString(args, 'id');
+    if (!id.ok) return id.error;
+    return skillPackRouteResult(await ctx.api.request('POST', '/api/skills/packs/preview', { id: id.value }));
+  },
+};
+
+export const SKILL_PACK_TOOLS: readonly OverdeckTool[] = [listSkillPacks, previewSkillPack];

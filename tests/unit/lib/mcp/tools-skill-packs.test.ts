@@ -5,8 +5,8 @@ import { SKILL_PACK_TOOLS } from '../../../../src/lib/mcp/tools-skill-packs.js';
 import { callTool, connectClient, fakeApi, resultJson, resultText } from './harness.js';
 
 describe('MCP skill-pack tools (PAN-5683 WI-3)', () => {
-  it('exports list_skill_packs', () => {
-    expect(SKILL_PACK_TOOLS.map((tool) => tool.name)).toEqual(['list_skill_packs']);
+  it('exports list_skill_packs and preview_skill_pack', () => {
+    expect(SKILL_PACK_TOOLS.map((tool) => tool.name)).toEqual(['list_skill_packs', 'preview_skill_pack']);
   });
 
   it('calls GET /api/skills/packs/available with no body and returns the fake JSON', async () => {
@@ -32,5 +32,49 @@ describe('MCP skill-pack tools (PAN-5683 WI-3)', () => {
     const client = await connectClient(fakeApi({}), ['read:conversations']);
     const { tools } = await client.listTools();
     expect(tools.map((tool) => tool.name)).not.toContain('list_skill_packs');
+  });
+});
+
+describe('preview_skill_pack (PAN-5683 WI-4)', () => {
+  it('sends only { id }, even when the call passes url and ref too', async () => {
+    const api = fakeApi({
+      'POST /api/skills/packs/preview': { status: 200, json: { preview: { id: 'remotion', commit: 'a'.repeat(40) } } },
+    });
+    const client = await connectClient(api, ['operate']);
+    const result = await callTool(client, 'preview_skill_pack', { id: 'remotion', url: 'https://x', ref: 'main' });
+    expect(resultJson(result)).toEqual({ preview: { id: 'remotion', commit: 'a'.repeat(40) } });
+    expect(api.calls).toEqual([{ method: 'POST', path: '/api/skills/packs/preview', body: { id: 'remotion' } }]);
+  });
+
+  it('refuses a missing id and makes no request', async () => {
+    const api = fakeApi({});
+    const client = await connectClient(api, ['operate']);
+    const result = await callTool(client, 'preview_skill_pack', {});
+    expect(result.isError).toBe(true);
+    expect(resultText(result)).toBe('id is required and must be a non-empty string');
+    expect(api.calls).toEqual([]);
+  });
+
+  it('maps a 409 exists to the route text plus the exists hint', async () => {
+    const api = fakeApi({
+      'POST /api/skills/packs/preview': { status: 409, json: { error: 'pack remotion is already added', code: 'exists' } },
+    });
+    const client = await connectClient(api, ['operate']);
+    const result = await callTool(client, 'preview_skill_pack', { id: 'remotion' });
+    expect(result.isError).toBe(true);
+    expect(resultText(result)).toBe('HTTP 409: pack remotion is already added (code: exists) The pack is already added; turn it on with set_skill_pack.');
+  });
+
+  it('keeps the route\'s CLI command in the text for a 422 not-addable answer', async () => {
+    const api = fakeApi({
+      'POST /api/skills/packs/preview': {
+        status: 422,
+        json: { error: 'mattpocock is not dashboard-addable; run pan skills pack add mattpocock', code: 'not-addable' },
+      },
+    });
+    const client = await connectClient(api, ['operate']);
+    const result = await callTool(client, 'preview_skill_pack', { id: 'mattpocock' });
+    expect(result.isError).toBe(true);
+    expect(resultText(result)).toBe('HTTP 422: mattpocock is not dashboard-addable; run pan skills pack add mattpocock (code: not-addable)');
   });
 });
