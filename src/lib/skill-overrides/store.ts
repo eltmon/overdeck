@@ -57,7 +57,8 @@ import {
 } from './resolve.js';
 
 export type SkillOverrideErrorCode =
-  | 'core-skill' | 'unknown-skill' | 'unknown-pack' | 'unknown-project' | 'unknown-issue' | 'unknown-conversation' | 'bad-request';
+  | 'core-skill' | 'unknown-skill' | 'unknown-pack' | 'unknown-project' | 'unknown-issue' | 'unknown-conversation' | 'bad-request'
+  | 'unknown-group' | 'group-not-added';
 
 export class SkillOverrideError extends Error {
   constructor(readonly code: SkillOverrideErrorCode, message: string) {
