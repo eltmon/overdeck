@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-5722",
   "created": "2026-11-30T05:44:44.055Z",
-  "updated": "2026-11-30T05:54:47.863Z",
+  "updated": "2026-11-30T06:00:50.847Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -32,9 +32,10 @@
       "doneAt": "2026-11-30T05:52:00.590Z"
     },
     "skill-test-active-option": {
-      "status": "in_progress",
+      "status": "completed",
       "claimedBy": "agent-pan-5722",
-      "claimedAt": "2026-11-30T05:52:21.661Z"
+      "claimedAt": "2026-11-30T05:52:21.661Z",
+      "doneAt": "2026-11-30T06:00:50.846Z"
     },
     "changelog-entry": {
       "status": "completed",
@@ -49,6 +50,18 @@
     "changelog-entry.ac2": {
       "status": "completed",
       "doneAt": "2026-11-30T05:54:47.862Z"
+    },
+    "skill-test-active-option.ac1": {
+      "status": "completed",
+      "doneAt": "2026-11-30T06:00:50.846Z"
+    },
+    "skill-test-active-option.ac2": {
+      "status": "completed",
+      "doneAt": "2026-11-30T06:00:50.846Z"
+    },
+    "skill-test-active-option.ac3": {
+      "status": "completed",
+      "doneAt": "2026-11-30T06:00:50.846Z"
     }
   }
 }
