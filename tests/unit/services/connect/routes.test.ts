@@ -119,7 +119,8 @@ describe('connect routes (PAN-2356 WI-3)', () => {
     expect(dir.calls[0]?.name).toBe('u-1');
     expect(dir.calls[0]?.path).toBe('/socket');
     const identity = JSON.parse(dir.calls[0]?.headers.get(HDR_IDENTITY) ?? '{}') as ConnectIdentity;
-    expect(identity).toEqual({ userId: 'u-1', githubId: 1, deviceId: 'd-1', plan: 'tester', maxDevices: null });
+    // PAN-5700: environmentId is null here because the fake account binding records none.
+    expect(identity).toEqual({ userId: 'u-1', githubId: 1, deviceId: 'd-1', environmentId: null, plan: 'tester', maxDevices: null });
   });
 
   it('answers 503 when PUBLIC_BASE_URL is unset, except /healthz', async () => {

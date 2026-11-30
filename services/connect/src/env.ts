@@ -107,6 +107,8 @@ export interface ConnectIdentity {
   userId: string;
   githubId: number;
   deviceId: string;
+  /** PAN-5700: the environment (machine environment id or phone/connector client id) the device was minted for; null when none was recorded. */
+  environmentId: string | null;
   plan: ConnectPlan;
   /** null ⇒ no machine limit. */
   maxDevices: number | null;
