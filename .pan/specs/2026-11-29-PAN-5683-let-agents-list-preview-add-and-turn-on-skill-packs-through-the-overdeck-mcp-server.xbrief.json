@@ -4,17 +4,17 @@
     "created": "2026-11-29T23:44:58Z",
     "author": "overdeck/0.0.0",
     "description": "Plan for PAN-5683: Let agents list, preview, add and turn on skill packs through the Overdeck MCP server",
-    "updated": "2026-11-29T23:52:47.904Z"
+    "updated": "2026-11-30T00:45:10.463Z"
   },
   "plan": {
     "id": "pan-5683",
     "title": "Let agents list, preview, add and turn on skill packs through the Overdeck MCP server",
-    "status": "proposed",
+    "status": "running",
     "uid": "3407eaf9-86b3-49df-b264-711d22200f1b",
     "author": "agent:claude-opus-5-5",
-    "sequence": 2,
+    "sequence": 5,
     "created": "2026-11-29T23:44:58Z",
-    "updated": "2026-11-29T23:52:47.904Z",
+    "updated": "2026-11-30T00:45:10.463Z",
     "references": [
       {
         "uri": "https://github.com/eltmon/overdeck/issues/5683",
@@ -637,5 +637,5 @@
       }
     ]
   },
-  "status": "proposed"
+  "status": "active"
 }
