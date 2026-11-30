@@ -1,3 +1,4 @@
+import type { Server as NodeServer } from 'node:http';
 import { jsonResponse } from "./http-helpers.js";
 /**
  * Dashboard HTTP server — Effect-based with dual-runtime support (PAN-428 B5)
@@ -188,6 +189,42 @@ import { holdRequestsUntilServed, retryDashboardBind } from './server-bind.js';
 import { setupWorkspaceWakeHost, workspaceWakeRouteLayer } from './routes/workspace-wake.js';
 import { buildDashboardHealthResponse } from './health-response.js';
 
+/**
+ * The raw Node listeners that see requests and upgrades before the Effect
+ * router (PAN-5687). Each one guards itself and is declared in
+ * `route-auth-policy.ts` (`RAW_NODE_HANDLERS`); the route auth guard test
+ * installs them on a bare server and fails when a listener appears that the
+ * declarations do not account for.
+ */
+export function installRawNodeHandlers(nodeServer: NodeServer): void {
+  // PAN-5649 D14: before every other request/upgrade listener, so a marked wake-host request reaches none of them.
+  setupWorkspaceWakeHost(nodeServer);
+  setupTerminalWebSocket(nodeServer);
+  setupLinkedWebSocket(nodeServer);
+  setupForwardWebSocket(nodeServer);
+  setupKnowledgeViewerProxy(nodeServer);
+  setupVoiceWebSocket(nodeServer);
+  setupAutoPresoWebSocket(nodeServer);
+  // PAN-4645: secure machine channels on the dashboard port (the primary, or a
+  // peer-mode dashboard that opted in; see hostsMachineLinks). An IK initiator is
+  // pinned when an active machine, phone or connector token is bound to its key
+  // (PAN-4835, PAN-4927); a pairing initiator must name a live `pan pair` credential.
+  installChannelListener(nodeServer, {
+    primary: hostsMachineLinks(),
+    localKey: ensureMachineKey,
+    isPinnedPeer: (remoteKeyHex) => findActiveChannelTokenByKey(remoteKeyHex) !== null,
+    takePairing: (pairingId) => {
+      const taken = takePairingById(pairingId);
+      return taken === 'unknown' || taken === 'expired' ? 'unknown' : taken;
+    },
+    onPairingFailure: recordPairingExchangeFailure,
+    serverVersion: getOverdeckVersion,
+    // PAN-2356: an approval channel only for this machine's own live join request.
+    takeApproval: (requestId) => currentApprovalService()?.takeApproval(requestId) ?? false,
+    onApprovalChannel: (channel) => currentApprovalService()?.onIncomingChannel(channel),
+  });
+}
+
 // ─── Dual-runtime layers ──────────────────────────────────────────────────────
 
 const HttpServerLive = Layer.unwrap(
@@ -205,32 +242,7 @@ const HttpServerLive = Layer.unwrap(
     const bind = retryDashboardBind(NodeHttpServer.make(() => {
       const nodeServer = NodeHttp.createServer();
       holdRequestsUntilServed(nodeServer);
-      // PAN-5649 D14: before every other request/upgrade listener, so a marked wake-host request reaches none of them.
-      setupWorkspaceWakeHost(nodeServer);
-      setupTerminalWebSocket(nodeServer);
-      setupLinkedWebSocket(nodeServer);
-      setupForwardWebSocket(nodeServer);
-      setupKnowledgeViewerProxy(nodeServer);
-      setupVoiceWebSocket(nodeServer);
-      setupAutoPresoWebSocket(nodeServer);
-      // PAN-4645: secure machine channels on the dashboard port (the primary, or a
-      // peer-mode dashboard that opted in; see hostsMachineLinks). An IK initiator is
-      // pinned when an active machine, phone or connector token is bound to its key
-      // (PAN-4835, PAN-4927); a pairing initiator must name a live `pan pair` credential.
-      installChannelListener(nodeServer, {
-        primary: hostsMachineLinks(),
-        localKey: ensureMachineKey,
-        isPinnedPeer: (remoteKeyHex) => findActiveChannelTokenByKey(remoteKeyHex) !== null,
-        takePairing: (pairingId) => {
-          const taken = takePairingById(pairingId);
-          return taken === 'unknown' || taken === 'expired' ? 'unknown' : taken;
-        },
-        onPairingFailure: recordPairingExchangeFailure,
-        serverVersion: getOverdeckVersion,
-        // PAN-2356: an approval channel only for this machine's own live join request.
-        takeApproval: (requestId) => currentApprovalService()?.takeApproval(requestId) ?? false,
-        onApprovalChannel: (channel) => currentApprovalService()?.onIncomingChannel(channel),
-      });
+      installRawNodeHandlers(nodeServer);
       return nodeServer;
     }, {
       host: config.host,
