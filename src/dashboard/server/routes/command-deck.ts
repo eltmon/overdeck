@@ -196,6 +196,9 @@ const getMissionControlActivityRoute = HttpRouter.add(
     const request = yield* HttpServerRequest.HttpServerRequest;
     const readModel = yield* ReadModelService;
     const issueId = params['issueId'] ?? '';
+    // PAN-5721: the id reaches workspace and agent paths; refuse anything that is not an issue id.
+    const invalidId = invalidPlanningIssueId(issueId);
+    if (invalidId) return invalidId;
     const url = new URL(request.url, 'http://localhost');
     const includeTranscripts = url.searchParams.get('summary') !== '1';
     const snapshot = yield* readModel.getSnapshot;
