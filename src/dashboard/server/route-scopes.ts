@@ -307,26 +307,28 @@ export function allowedRpcTags(scopes: readonly string[]): string[] {
 /**
  * The request path as the gate judges it, or `null` when the gate must refuse the request (400).
  *
- * PAN-5687: the gate judges exactly the segments the router matches. It never resolves `.` or
- * `..`: the router matches the raw path and hands handlers the decoded params, so a path the gate
- * rewrote could be judged as a different, less protected route than the one that runs. A request
- * is refused when any segment decodes (once, or repeatedly) to `.` or `..`, or holds a `/`, `\` or
- * NUL after decoding (an encoded or double-encoded separator; the one exception is a linked
- * conversation name, below), or cannot be decoded. Otherwise it
- * drops the query, takes the path of an absolute-form target, decodes each segment and collapses
- * empty segments (the router matches `//api/x` as `/api/x`).
+ * PAN-5687: the gate judges exactly the segments the router (find-my-way) matches, and never
+ * rewrites the path into a different one:
+ * - only origin-form targets (`/…`); an absolute-form target (`http://host/…`) is refused, since
+ *   the router strips its scheme and host without resolving `..` while a URL parser resolves it;
+ * - the path ends at the first `?`, `;` or `#`, where the router ends it;
+ * - an empty segment (`//`) is refused: the router does not collapse it;
+ * - a segment that decodes (once, or repeatedly) to `.` or `..`, or holds `/`, `\` or NUL after
+ *   decoding, or cannot be decoded, is refused. The one exception is a linked conversation name
+ *   (below). A trailing slash is kept.
  */
 export function gatePathname(url: string): string | null {
-  let path = url.split(/[?#]/, 1)[0] ?? '';
-  if (/^[a-z][a-z0-9+.-]*:/i.test(path)) {
-    try {
-      path = new URL(path).pathname;
-    } catch {
+  if (!url.startsWith('/')) return null;
+  const end = url.slice(1).search(/[?;#]/);
+  const path = end === -1 ? url : url.slice(0, end + 1);
+  const raws = path.split('/').slice(1);
+  const segments: string[] = [];
+  for (const [index, raw] of raws.entries()) {
+    if (raw === '') {
+      if (index === raws.length - 1 && segments.length > 0) break; // trailing slash
+      if (raws.length === 1) break; // the root path `/`
       return null;
     }
-  }
-  const segments: string[] = [];
-  for (const raw of path.split('/')) {
     let segment: string;
     try {
       segment = decodeURIComponent(raw);
@@ -334,17 +336,18 @@ export function gatePathname(url: string): string | null {
       return null;
     }
     // A linked conversation name `@<machine>/<conversation>` travels as one encoded segment right
-    // after /api/conversations (the router hands it to :name, and the linked proxy splits it); the
-    // gate judges its two parts, each held to the same rules. No other encoded separator passes.
-    const linked = segments.length === 2 && segments[0] === 'api' && segments[1] === 'conversations'
-      ? /^(@[^/]+)\/([^/]+)$/.exec(segment) : null;
+    // after /api/conversations (the router hands it to :name and the linked proxy splits it) or
+    // /conv (the dashboard page); the gate judges its two parts, each held to the same rules.
+    const linkedPrefix = (segments.length === 2 && segments[0] === 'api' && segments[1] === 'conversations')
+      || (segments.length === 1 && segments[0] === 'conv');
+    const linked = linkedPrefix ? /^(@[^/]+)\/([^/]+)$/.exec(segment) : null;
     if (linked) {
       if (isAmbiguousSegment(linked[1]!) || isAmbiguousSegment(linked[2]!)) return null;
       segments.push(linked[1]!, linked[2]!);
       continue;
     }
     if (isAmbiguousSegment(segment)) return null;
-    if (segment !== '') segments.push(segment);
+    segments.push(segment);
   }
   const trailing = path.endsWith('/') && segments.length > 0 ? '/' : '';
   return `/${segments.join('/')}${trailing}`;

@@ -148,12 +148,44 @@ describe('remote request gate (PAN-3762)', () => {
       expect(await sendRaw('POST', '/api/probe/..%2F..%2F..%2Fhooks%2Fx', { peer: '127.0.0.1', headers: funnel })).toBe(400);
     });
 
+    it('refuses an absolute-form target, which a URL parser would resolve but the router does not (B1)', async () => {
+      expect(await sendRaw('GET', 'http://h/api/probe/../../x', { peer: LAN_PEER })).toBe(400);
+      expect(await sendRaw('GET', 'http://h/api/probe/%2e/x', { peer: LAN_PEER })).toBe(400);
+      expect(await sendRaw('GET', 'https://h/api/probe/x', { peer: LAN_PEER })).toBe(400);
+    });
+
+    it("judges a ';' target as the router does: the path ends at ';' (B2)", async () => {
+      const issuesApp = Layer.mergeAll(
+        remoteRequestGateLayer,
+        HttpRouter.add('GET', '/api/issues/resource-allocated', Effect.succeed(HttpServerResponse.text('admin route'))),
+        HttpRouter.add('GET', '/api/issues/:id', Effect.succeed(HttpServerResponse.text('issue'))),
+        HttpRouter.add('GET', '/api/issues/:id/costs', Effect.succeed(HttpServerResponse.text('costs'))),
+      );
+      const sendIssues = async (url: string, headers: Record<string, string>) => {
+        const request = makeRequest('GET', '/', { peer: LAN_PEER, headers }).modify({ url });
+        const response = await Effect.runPromise(Effect.scoped(Effect.flatMap(
+          HttpRouter.toHttpEffect(issuesApp),
+          (handler) => Effect.provideService(handler, HttpServerRequest.HttpServerRequest, request),
+        )));
+        return (response as { status: number }).status;
+      };
+      const costs = (await createAccessToken({ name: 'costs', scopes: ['read:costs'], kind: 'device' })).token;
+      const state = (await createAccessToken({ name: 'state', scopes: ['read:state'], kind: 'device' })).token;
+      expect(await sendIssues('/api/issues/resource-allocated;/costs', { authorization: `Bearer ${costs}` })).toBe(403);
+      expect(await sendIssues('/api/issues/resource-allocated;x', { authorization: `Bearer ${state}` })).toBe(403);
+      expect(await sendIssues('/api/issues/PAN-1', { authorization: `Bearer ${state}` })).toBe(200);
+    });
+
     it('refuses an encoded traversal that would be judged by a lower-scope row', async () => {
       const { token } = await createAccessToken({ name: 'phone', scopes: ['read:state'], kind: 'device' });
       const auth = { authorization: `Bearer ${token}` };
       expect(await sendRaw('GET', '/api/probe/x', { peer: LAN_PEER, headers: auth })).toBe(403);
       expect(await sendRaw('GET', '/api/probe/..%2F..%2Fissues', { peer: LAN_PEER, headers: auth })).toBe(400);
     });
+  });
+
+  it('passes a shared /conv/ link to a linked conversation (B3)', async () => {
+    expect(await send('GET', '/conv/%40env%2Fname', { peer: LAN_PEER })).toBe(200);
   });
 
   it('passes static SPA paths without a credential', async () => {
