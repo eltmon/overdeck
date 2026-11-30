@@ -100,7 +100,8 @@ export const REMOTE_GATE_ALLOWLIST: ReadonlySet<string> = new Set([
   'POST /api/webhooks/github',
 ]);
 
-function isGatedPath(pathname: string): boolean {
+/** True for the paths the gate judges: `/api`, `/events` and everything under them. */
+export function isGatedPath(pathname: string): boolean {
   const lower = pathname.toLowerCase();
   return lower === '/api' || lower === '/events' || lower.startsWith('/api/') || lower.startsWith('/events/');
 }
