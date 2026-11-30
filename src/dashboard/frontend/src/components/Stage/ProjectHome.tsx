@@ -107,7 +107,7 @@ export function ProjectHome({
   const needsYouAll = useNeedsYouItems({ projectKey })
   const needsYou = projectKey ? needsYouAll : []
   const needsYouIssueIds = useMemo(
-    () => new Set(needsYou.filter((item) => item.key.startsWith('issue:')).map((item) => item.key.slice('issue:'.length).toUpperCase())),
+    () => new Set(needsYou.flatMap((item) => (item.issueId ? [item.issueId.toUpperCase()] : []))),
     [needsYou],
   )
 

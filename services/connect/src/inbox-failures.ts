@@ -1,8 +1,9 @@
 /**
- * PAN-5701: wrong-secret inbox requests per client IP, in one account's Directory object. Past
- * INBOX_FAILURES_PER_MINUTE in a minute an IP gets 429 before any lookup. In memory: it resets when
- * the object is evicted, which is fine for a rate limit. A Workers rate-limit binding cannot do
- * this without also counting good deliveries, which share GitHub's IPs.
+ * PAN-5701: wrong-secret inbox requests per client address, in one account's Directory object.
+ * Past INBOX_FAILURES_PER_MINUTE wrong secrets in a minute an address gets 429 instead of 404 for
+ * further wrong secrets; a request with a valid secret is never limited here. In memory: it resets
+ * when the object is evicted, which is acceptable for a rate limit. IPv6 is keyed by /64, because a
+ * single client usually holds a whole /64.
  */
 export const INBOX_FAILURES_PER_MINUTE = 30;
 const WINDOW_MS = 60_000;
@@ -27,4 +28,14 @@ export class InboxFailureWindow {
     }
     this.failures.set(ip, [...(this.failures.get(ip) ?? []), now]);
   }
+}
+
+/** The limiter key for a client IP: an IPv4 address as is, an IPv6 address by its /64 prefix. */
+export function inboxClientKey(ip: string): string {
+  if (!ip.includes(':')) return ip;
+  const [head = '', tail] = ip.toLowerCase().split('::');
+  const left = head ? head.split(':') : [];
+  const right = tail !== undefined && tail ? tail.split(':') : [];
+  const groups = tail === undefined ? left : [...left, ...Array<string>(Math.max(0, 8 - left.length - right.length)).fill('0'), ...right];
+  return groups.slice(0, 4).map((g) => g.replace(/^0+(?=.)/, '')).join(':') + '::/64';
 }

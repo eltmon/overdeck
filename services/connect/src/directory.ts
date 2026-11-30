@@ -30,8 +30,8 @@ import {
   writeActivityEffect,
 } from './directory-store.ts';
 import type { ConnectIdentity, Deps, Env } from './env.ts';
-import { recordTurnMint, turnMintAllowed } from './turn-mints.ts';
-import { InboxFailureWindow } from './inbox-failures.ts';
+import { releaseTurnMint, reserveTurnMint } from './turn-mints.ts';
+import { InboxFailureWindow, inboxClientKey } from './inbox-failures.ts';
 import { readCapped } from './inbox-intake.ts';
 import { HDR_IDENTITY, HDR_INBOX_CLIENT_IP, HDR_INBOX_HEADERS, HDR_INBOX_SECRET_HASH, INTERNAL, parseConfig, parseTurnConfig } from './env.ts';
 import { keyFingerprint } from './fingerprint.ts';
@@ -81,12 +81,13 @@ function parseIdentity(raw: string | null): ConnectIdentity | null {
     return null;
   }
   if (typeof value !== 'object' || value === null) return null;
-  const { userId, githubId, deviceId, plan, maxDevices } = value as Record<string, unknown>;
+  const { userId, githubId, deviceId, environmentId, plan, maxDevices } = value as Record<string, unknown>;
   if (typeof userId !== 'string' || typeof deviceId !== 'string') return null;
+  if (environmentId !== undefined && environmentId !== null && typeof environmentId !== 'string') return null;
   if (typeof githubId !== 'number' || !Number.isSafeInteger(githubId)) return null;
   if (!isConnectPlan(plan)) return null;
   if (maxDevices !== null && (typeof maxDevices !== 'number' || !Number.isSafeInteger(maxDevices) || maxDevices < 0)) return null;
-  return { userId, githubId, deviceId, plan, maxDevices };
+  return { userId, githubId, deviceId, environmentId: typeof environmentId === 'string' ? environmentId : null, plan, maxDevices };
 }
 
 function safeSend(ws: WebSocket, frame: DirectoryToMachineFrame | DirectoryToClientFrame): void {
@@ -183,7 +184,7 @@ export class DirectoryHost {
     const registeredAs = attachment.environmentId;
     const clientId = attachment.clientId ?? null;
     const decoded = decodeFrame(message, roleOf(attachment));
-    const { deviceId, plan, maxDevices } = attachment.identity;
+    const { deviceId, environmentId, plan, maxDevices } = attachment.identity;
     if (!decoded.ok) {
       if (clientId !== null) await this.applyClient(ws, { kind: 'client-bad-frame', clientId, reason: decoded.reason });
       else await this.apply(ws, { kind: 'bad-frame', registeredAs, reason: decoded.reason });
@@ -192,7 +193,7 @@ export class DirectoryHost {
     if (decoded.role === 'client') {
       const frame = decoded.frame;
       if (frame.type === 'hello-client') {
-        await this.applyClient(ws, { kind: 'hello-client', registeredAs: clientId, identity: { deviceId, plan, maxDevices }, frame });
+        await this.applyClient(ws, { kind: 'hello-client', registeredAs: clientId, identity: { deviceId, environmentId, plan, maxDevices }, frame });
       } else if (clientId !== null) {
         // Only a client socket decodes later client frames (D-4), so clientId is set here.
         await this.applyClient(ws, { kind: 'client-frame', clientId, frame });
@@ -202,7 +203,7 @@ export class DirectoryHost {
     const frame = decoded.frame;
     if (frame.type === 'hello') {
       const fingerprint = await keyFingerprint(frame.publicKeyHex);
-      await this.apply(ws, { kind: 'hello', registeredAs, identity: { deviceId, plan, maxDevices }, frame, fingerprint });
+      await this.apply(ws, { kind: 'hello', registeredAs, identity: { deviceId, environmentId, plan, maxDevices }, frame, fingerprint });
       return;
     }
     await this.apply(ws, { kind: 'frame', registeredAs, frame });
@@ -252,13 +253,15 @@ export class DirectoryHost {
 
   /** A webhook event for one of this account's inboxes (the Worker already capped the body). */
   private async intake(req: Request): Promise<Response> {
-    // PAN-5701: refuse a wrong secret (and an IP sending many) before reading the body.
+    // PAN-5701: refuse a wrong secret before reading the body. The secret is checked first, so a
+    // valid delivery is never throttled by its address (GitHub and Stripe share IP ranges); only
+    // wrong secrets count toward an address's limit.
     const secretHash = req.headers.get(HDR_INBOX_SECRET_HASH) ?? '';
-    const clientIp = req.headers.get(HDR_INBOX_CLIENT_IP) ?? '';
-    const now = this.deps.now();
-    if (this.inboxFailures.blocked(clientIp, now)) return json({ error: 'rate limited' }, 429, { 'Retry-After': '60' });
     if (!this.inbox.knows(secretHash)) {
-      this.inboxFailures.record(clientIp, now);
+      const client = inboxClientKey(req.headers.get(HDR_INBOX_CLIENT_IP) ?? '');
+      const now = this.deps.now();
+      if (this.inboxFailures.blocked(client, now)) return json({ error: 'rate limited' }, 429, { 'Retry-After': '60' });
+      this.inboxFailures.record(client, now);
       logFrame('inbox-event', null, '404');
       return json(NOT_FOUND, 404);
     }
@@ -521,14 +524,21 @@ export class DirectoryHost {
         case 'fetch-turn': {
           if (!self) break;
           // PAN-5701: at most TURN_MINTS_PER_WINDOW successful mints per device per window, in storage.
+          // Reserve before the await (other messages run during it); release on failure.
           const deviceId = attachmentOf(self)?.identity.deviceId ?? '';
           const now = this.deps.now();
-          if (!turnMintAllowed(this.ctx.storage.sql, deviceId, now)) {
+          if (!reserveTurnMint(this.ctx.storage.sql, deviceId, now)) {
             safeSend(self, { type: 'error', code: 'turn_unavailable', message: 'too many relay credential requests; try again in a few minutes', requestId: e.requestId });
             break;
           }
-          const result = await fetchIceServers(parseTurnConfig(this.env), this.deps);
-          if (result.ok) recordTurnMint(this.ctx.storage.sql, deviceId, now);
+          let result: Awaited<ReturnType<typeof fetchIceServers>>;
+          try {
+            result = await fetchIceServers(parseTurnConfig(this.env), this.deps);
+          } catch (error) {
+            releaseTurnMint(this.ctx.storage.sql, deviceId, now);
+            throw error;
+          }
+          if (!result.ok) releaseTurnMint(this.ctx.storage.sql, deviceId, now);
           safeSend(
             self,
             result.ok

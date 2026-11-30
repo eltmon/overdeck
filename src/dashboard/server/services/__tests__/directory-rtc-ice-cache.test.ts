@@ -3,9 +3,10 @@
  * because the directory caps TURN credential mints per device. STUN-only answers and refusals are
  * not cached.
  */
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 
-import { directorySignalingPort, type DirectoryPort } from '../directory-rtc.js';
+import { TURN_TTL_SECONDS } from '../../../../../services/connect/src/turn.js';
+import { directorySignalingPort, RELAY_ICE_CACHE_MS, type DirectoryPort } from '../directory-rtc.js';
 
 type Handler = (frame: Record<string, unknown>) => void;
 
@@ -33,6 +34,26 @@ function fakeDirectory(answer: (frame: { requestId: string; relay: boolean }) =>
 const TURN = [{ urls: ['turns:turn.example:443'], username: 'u', credential: 'c' }];
 
 describe('relay ICE cache (PAN-5701)', () => {
+  afterEach(() => { vi.useRealTimers(); });
+
+  it('expires at least a minute before the directory TURN credentials do', () => {
+    expect(RELAY_ICE_CACHE_MS).toBeLessThanOrEqual(TURN_TTL_SECONDS * 1000 - 60_000);
+  });
+
+  it('asks again once the cached answer is RELAY_ICE_CACHE_MS old', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(Date.UTC(2026, 10, 30, 12));
+    const { directory, sent } = fakeDirectory(({ requestId }) => ({ type: 'ice-servers', requestId, iceServers: TURN }));
+    const port = directorySignalingPort(directory);
+    await port.iceServers(true);
+    vi.setSystemTime(Date.UTC(2026, 10, 30, 12) + RELAY_ICE_CACHE_MS - 1);
+    await port.iceServers(true);
+    expect(sent).toHaveLength(1);
+    vi.setSystemTime(Date.UTC(2026, 10, 30, 12) + RELAY_ICE_CACHE_MS);
+    await port.iceServers(true);
+    expect(sent).toHaveLength(2);
+  });
+
   it('asks the directory once for relay credentials across peer connections', async () => {
     const { directory, sent } = fakeDirectory(({ requestId }) => ({ type: 'ice-servers', requestId, iceServers: TURN }));
     const port = directorySignalingPort(directory);

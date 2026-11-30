@@ -18,7 +18,7 @@ import {
   wirePlanOf,
 } from '../../../packages/contracts/src/connect.ts';
 import type { ClientPlatform, ClientToDirectoryFrame } from '../../../packages/contracts/src/connect.ts';
-import { errorFrame, onlineClientsOf, toDirectoryMachines } from './directory-state.ts';
+import { errorFrame, onlineClientsOf, registrationRefusal, toDirectoryMachines } from './directory-state.ts';
 import type { ClientRow, DirectoryEffect, DirectoryState, ReduceContext, ReduceResult, SocketIdentity } from './directory-state.ts';
 import { activityRegistrationAnswer, withoutClientReports } from './activity-state.ts';
 import { iceServersAnswer, relayUsageAnswer } from './ice-relay.ts';
@@ -59,6 +59,19 @@ function helloClient(state: DirectoryState, event: Extract<ClientEvent, { kind: 
       effects: [
         { kind: 'send', to: 'self', frame: errorFrame('bad_frame', 'hello was already sent on this socket') },
         log(frame.type, event.registeredAs, 'repeated'),
+      ],
+    };
+  }
+
+  // PAN-5700: a device token registers only the client id it was minted for.
+  const refused = registrationRefusal(identity, clientId, state.clients.find((c) => c.clientId === clientId)?.deviceId);
+  if (refused) {
+    return {
+      state,
+      effects: [
+        { kind: 'send', to: 'self', frame: errorFrame('unauthorized', 'this device token is not registered for this client') },
+        { kind: 'close', to: 'self', code: CONNECT_CLOSE_CODES.unauthorized, reason: 'not this client' },
+        log(frame.type, clientId, refused),
       ],
     };
   }

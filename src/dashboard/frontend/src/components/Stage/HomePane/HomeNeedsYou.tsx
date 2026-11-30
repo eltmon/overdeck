@@ -16,7 +16,13 @@ const ACTION: Record<NeedsYouKind, string> = {
 }
 
 function itemId(item: NeedsYouItem): string {
-  return item.key.startsWith('issue:') ? item.key.slice('issue:'.length) : ''
+  return item.issueId ?? ''
+}
+
+/** PAN-5684: a Flywheel item's button names its destination. */
+function actionLabel(item: NeedsYouItem): string {
+  if (item.kind !== 'flywheel') return ACTION[item.kind]
+  return item.target ? 'Open link' : item.issueId ? 'Open' : 'Open Flywheel'
 }
 
 export interface HomeNeedsYouProps {
@@ -60,7 +66,7 @@ export const HomeNeedsYou = forwardRef<HTMLElement, HomeNeedsYouProps>(function 
                 onClick={() => item.open()}
                 className="inline-flex h-7 items-center rounded-md border border-border bg-card px-2.5 text-[12px] text-foreground hover:bg-accent"
               >
-                {ACTION[item.kind]}
+                {actionLabel(item)}
               </button>
             </span>
           </div>

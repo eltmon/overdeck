@@ -61,6 +61,10 @@ const TOKENS = {
   free: [1, 2, 3, 4].map((n) => `odd_${'f'.repeat(63)}${n}`),
 };
 
+// PAN-5700: each device token is minted for one environment; the stub reports it and the directory
+// accepts a hello only for that environment, so each dashboard and raw socket uses its token's id.
+const ENV_BY_TOKEN = Object.fromEntries([TOKENS.a, TOKENS.b, ...TOKENS.free].map((token) => [token, randomUUID()]));
+
 const started = Date.now();
 const log = (line) => console.log(`[${((Date.now() - started) / 1000).toFixed(1).padStart(6)} s] ${line}`);
 const sleep = (ms) => new Promise((done) => setTimeout(done, ms));
@@ -106,13 +110,14 @@ const ACCOUNT_STUB = `
 import { WorkerEntrypoint } from 'cloudflare:workers';
 const TESTER = ${JSON.stringify([TOKENS.a, TOKENS.b])};
 const FREE = ${JSON.stringify(TOKENS.free)};
+const ENVS = ${JSON.stringify(ENV_BY_TOKEN)};
 export class AccountRpc extends WorkerEntrypoint {
   async verifyDevice(token) {
     if (TESTER.includes(token)) {
-      return { ok: true, userId: 'u-smoke', githubId: 1, deviceId: 'd-' + token.slice(-1), entitlement: { plan: 'tester', maxDevices: null } };
+      return { ok: true, userId: 'u-smoke', githubId: 1, deviceId: 'd-' + token.slice(-1), environmentId: ENVS[token], entitlement: { plan: 'tester', maxDevices: null } };
     }
     if (FREE.includes(token)) {
-      return { ok: true, userId: 'u-free', githubId: 2, deviceId: 'f-' + token.slice(-1), entitlement: { plan: 'free', maxDevices: 3 } };
+      return { ok: true, userId: 'u-free', githubId: 2, deviceId: 'f-' + token.slice(-1), environmentId: ENVS[token], entitlement: { plan: 'free', maxDevices: 3 } };
     }
     return { ok: false, error: 'invalid_token' };
   }
@@ -173,6 +178,13 @@ async function startDirectory() {
 function prepareHome(name, directoryUrl) {
   const home = HOMES[name];
   freshDir(home);
+  // PAN-5700: the dashboard's environment is the one its device token was minted for.
+  writeFileSync(join(home, 'environment-id.json'), JSON.stringify({
+    v: 1,
+    environmentId: ENV_BY_TOKEN[TOKENS[name]],
+    label: `smoke-${name}`,
+    createdAt: new Date().toISOString(),
+  }));
   writeFileSync(join(home, 'account.json'), JSON.stringify({
     v: 1,
     baseUrl: 'https://overdeck.ai',
@@ -305,7 +317,7 @@ function rawHello(base, token) {
     ws.on('open', () => ws.send(JSON.stringify({
       type: 'hello',
       protocol: 1,
-      environmentId: randomUUID(),
+      environmentId: ENV_BY_TOKEN[token],
       label: 'smoke-raw',
       publicKeyHex: randomBytes(32).toString('hex'),
       serverVersion: 'smoke',

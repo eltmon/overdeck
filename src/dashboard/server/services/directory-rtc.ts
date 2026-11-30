@@ -40,11 +40,13 @@ export class IceServersRefusedError extends Error {
 }
 
 /**
- * PAN-5701: relay credentials are one-hour TURN credentials and the directory caps mints per device,
- * so a machine reuses one answer for 50 minutes across its peer connections (the share hub does the
- * same, peer-hub.ts). STUN-only answers are cheap and not cached.
+ * PAN-5701: the directory caps relay credential mints per device, so a machine reuses one relay
+ * answer across its peer connections for RELAY_ICE_CACHE_MS. The directory's TURN credentials live
+ * 10 minutes (TURN_TTL_SECONDS in services/connect/src/turn.ts); the cache stays 2 minutes under
+ * that, so a peer connection never starts on credentials about to expire. STUN-only answers are
+ * cheap and not cached.
  */
-export const RELAY_ICE_CACHE_MS = 50 * 60 * 1000;
+export const RELAY_ICE_CACHE_MS = 8 * 60 * 1000;
 const relayIceCache = new WeakMap<DirectoryPort, { at: number; servers: Promise<RTCIceServerLike[]> }>();
 
 /** Asks the directory for ICE servers (relay answers cached, see RELAY_ICE_CACHE_MS). */

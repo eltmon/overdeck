@@ -95,7 +95,7 @@ const base = flywheelStatus();
 const LAST_TICK: FlywheelLastTick = {
   ...base.lastTick!,
   needsYou: 'PAN-2 needs a scope decision; decide the release window',
-  // One row naming PAN-2 (folds into its issue item) and one with no issue id.
+  // One row naming PAN-2 (replaces its placeholder issue item) and one with no issue id.
   needsYouItems: [{ text: 'PAN-2 needs a scope decision' }, { text: 'decide the release window' }],
 } as FlywheelLastTick;
 
@@ -160,8 +160,10 @@ describe('top bar and Home counts agree (PAN-5292 FR-E9)', () => {
     });
     const expectedWorking = buildAgentsWorking(Object.values(AGENTS), CONVERSATIONS, projectOf);
 
-    // The fixture covers every source: a pending-input item, an issue-attention item and a Flywheel item.
-    expect(new Set(expectedNeedsYou.map((item) => item.kind))).toEqual(new Set(['pending-input', 'issue', 'flywheel']));
+    // The fixture covers every source: a pending-input item and a Flywheel item naming PAN-2.
+    expect(new Set(expectedNeedsYou.map((item) => item.kind))).toEqual(new Set(['pending-input', 'flywheel']));
+    expect(expectedNeedsYou.map((i) => i.key)).toContain('flywheel:pan-2 needs a scope decision');
+    expect(expectedNeedsYou.map((i) => i.key)).not.toContain('issue:PAN-2');
     expect(expectedNeedsYou.length).toBeGreaterThanOrEqual(3);
     // Two running agents plus the conv-fixture session, counted once as the conversation.
     expect(expectedWorking.count).toBeGreaterThanOrEqual(2);

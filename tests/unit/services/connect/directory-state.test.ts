@@ -123,7 +123,11 @@ describe('directory reducer: presence and the machine limit (PAN-2356 WI-5)', ()
       { now: NOW, online: new Set(), stunUrls: [], relayCapBytes: RELAY_MONTHLY_CAP_BYTES, turnConfigured: false },
     );
     const logs = effects.filter((e) => e.kind === 'log');
-    expect(logs).toEqual([{ kind: 'log', type: 'hello', environmentId: env(1), outcome: 'registered' }]);
+    // PAN-5700: FREE carries no environmentId (an account Worker that predates it), which is logged too.
+    expect(logs).toEqual([
+      { kind: 'log', type: 'hello', environmentId: env(1), outcome: 'legacy_unbound' },
+      { kind: 'log', type: 'hello', environmentId: env(1), outcome: 'registered' },
+    ]);
   });
 });
 
