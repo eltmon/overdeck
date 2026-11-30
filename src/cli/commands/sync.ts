@@ -26,7 +26,7 @@ import {
   writeSyncManifest,
 } from '../../lib/sync.js';
 import { executeAgentSkills, planAgentSkills } from '../../lib/harness-skill-sync.js';
-import { SYNC_TARGET, SYNC_SOURCES, isDevMode, isDeploymentGenerationRoot, packageRoot } from '../../lib/paths.js';
+import { SYNC_TARGET, SYNC_SOURCES, getOverdeckHome, isDevMode, isDeploymentGenerationRoot, packageRoot } from '../../lib/paths.js';
 import { checkDevrootDeprecation } from '../../lib/config.js';
 import { listProjectsSync } from '../../lib/projects.js';
 import { inferMissingProjectTrackers } from '../../lib/projects/infer-tracker.js';
@@ -139,6 +139,8 @@ export async function syncCommand(options: SyncOptions): Promise<void> {
   // PAN-4578: operator memory changes on other machines are not a sync input, so pull
   // before the --if-changed shortcut. Silent when the store is not synced; never throws.
   if (!options.dryRun && !options.backupOnly) await runOperatorMemorySyncStep();
+  // PAN-5743: the Overdeck home, its agent and conversation dirs and their launchers are owner-only.
+  if (!options.dryRun && !options.backupOnly) await timeAsync('home-permissions', () => import('../../lib/home-permissions.js').then((m) => m.tightenOverdeckHome(getOverdeckHome())));
 
   // Startup-only shortcut: skip the expensive full sync when inputs are unchanged.
   if (options.ifChanged && !options.force) {

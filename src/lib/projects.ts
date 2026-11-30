@@ -64,6 +64,7 @@ import { isAbsolute, join, resolve } from 'path';
 import { parse as parseYaml, stringify as stringifyYaml } from 'yaml';
 import { Effect } from 'effect';
 import { ConfigParseError, FsError } from './errors.js';
+import { configLoadErrorSummary } from './config-yaml/load-error-summary.js';
 import { OVERDECK_HOME } from './paths.js';
 import {
   atomicWriteProjectsConfigSync,
@@ -600,6 +601,10 @@ export function invalidateProjectsConfigCache(): void {
   notifyProjectsConfigInvalidated();
 }
 
+/** PAN-5743: a YAML parse error quotes the file's lines, so only its code and position leave here. */
+const projectsParseMessage = (cause: unknown): string =>
+  cause instanceof Error && !cause.name.startsWith('YAML') ? cause.message : configLoadErrorSummary(cause);
+
 export function loadProjectsConfigSync(): ProjectsConfig {
   if (!existsSync(PROJECTS_CONFIG_FILE)) {
     return { projects: {} };
@@ -615,8 +620,8 @@ export function loadProjectsConfigSync(): ProjectsConfig {
     _projectsCache = { mtime, config };
     return config;
   } catch (error: any) {
-    console.error(`Failed to parse projects.yaml: ${error.message}`);
-    throw error;
+    console.error(`Failed to parse projects.yaml: ${projectsParseMessage(error)}`);
+    throw String(error?.name).startsWith('YAML') ? new Error(`Failed to parse projects.yaml: ${projectsParseMessage(error)}`) : error;
   }
 }
 
@@ -636,8 +641,7 @@ function parseProjectsConfigForUpdate(content: string): ProjectsConfig {
   } catch (cause) {
     throw new ConfigParseError({
       path: PROJECTS_CONFIG_FILE,
-      message: cause instanceof Error ? cause.message : String(cause),
-      cause,
+      message: projectsParseMessage(cause),
     });
   }
 }
@@ -1119,8 +1123,7 @@ export const loadProjectsConfig = (): Effect.Effect<ProjectsConfig, ConfigParseE
       catch: (cause) =>
         new ConfigParseError({
           path: PROJECTS_CONFIG_FILE,
-          message: cause instanceof Error ? cause.message : String(cause),
-          cause,
+          message: projectsParseMessage(cause),
         }),
     });
     _projectsCache = { mtime, config };

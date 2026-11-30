@@ -1,7 +1,7 @@
 import { exec, execFile } from 'node:child_process';
 import { promisify } from 'node:util';
-import { getManagedTmuxSocketName } from '../tmux.js';
-import { redactEnvValues } from '../child-env.js';
+import { ensureOverdeckTmuxServerAsync, getManagedTmuxSocketName } from '../tmux.js';
+import { buildChildEnv, redactEnvValues } from '../child-env.js';
 
 const execAsync = promisify(exec);
 const execFileAsync = promisify(execFile);
@@ -31,13 +31,16 @@ export async function tmuxKillSession(agentId: string): Promise<void> {
 
 /**
  * PAN-5720: the env (provider keys among it) goes to tmux as `-e KEY=VALUE` argv, never into a
- * shell string, and a failure reports tmux's own error with every env value redacted, because
+ * shell string, the managed server is started first (PAN-5743), and a failure reports tmux's own error with every env value redacted, because
  * Node's exec error message repeats the whole command line.
  */
 export async function tmuxCreateSession(agentId: string, workspace: string, command: string, env: Record<string, string> = {}): Promise<void> {
   const args = ['-L', getManagedTmuxSocketName(), 'new-session', '-d', '-s', agentId, '-c', workspace];
   for (const [key, value] of Object.entries(env)) args.push('-e', `${key}=${value}`);
   args.push(`bash -lc ${shellQuote(command)}`);
+  // PAN-5743 (PAN-1798): the managed server must already live in its own unit, so this
+  // session never founds it and the server never inherits this spawn's environment.
+  await ensureOverdeckTmuxServerAsync(buildChildEnv());
   try {
     await execFileAsync('tmux', args);
   } catch (error) {

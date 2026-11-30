@@ -80,4 +80,13 @@ describe('computer-use settings door (PAN-5461 WI-3a)', () => {
     await expect(readComputerUseSettings({ configPath })).rejects.toBeInstanceOf(ComputerUseConfigSyntaxError);
     expect(await readFile(configPath, 'utf8')).toBe(broken);
   });
+
+  it('PAN-5720: a syntax error names its position, never the file\'s text', async () => {
+    const canary = ['sk', 'CANARY', 'computer', '0123456789'].join('-');
+    await writeFile(configPath, `computer_use:\n  enabled: [${canary}\n`);
+    const error = await readComputerUseSettings({ configPath }).then(() => null, (e: Error) => e);
+    expect(error).toBeInstanceOf(ComputerUseConfigSyntaxError);
+    expect(error!.message).toMatch(/line \d+/);
+    expect(error!.message).not.toContain('CANARY');
+  });
 });
