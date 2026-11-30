@@ -30,7 +30,7 @@ import {
   updateProviderApiKey,
 } from '../../../lib/settings-api.js';
 import { getClaudeAuthStatus } from '../../../lib/claude-auth.js';
-import { editedSecretMaskErrors, isEditedSecretMask, maskSecret, maskSettingsSecrets, resolveSecretInput } from '@overdeck/contracts';
+import { editedSecretMaskErrors, isEditedSecretMask, maskSecret, maskSettingsSecrets, resolveSecretInput, unknownTrackerKeyErrors } from '@overdeck/contracts';
 import { setUiTheme } from '../../../lib/ui-theme.js';
 import { getCodexAuthPath, getOpenAIAuthStatus } from '../../../lib/openai-auth.js';
 import { FsError } from '../../../lib/errors.js';
@@ -736,7 +736,7 @@ const putSettingsRoute = HttpRouter.add(
         const validation = validateSettingsApi(newSettings);
         // PAN-5695: a value with the mask character that is not an unchanged mask was typed after
         // the mask; refuse it instead of keeping the old key and reporting success.
-        const maskErrors = editedSecretMaskErrors(newSettings);
+        const maskErrors = [...editedSecretMaskErrors(newSettings), ...unknownTrackerKeyErrors(newSettings)];
         if (!validation.valid || maskErrors.length > 0) {
           return jsonResponse({ error: [...maskErrors, ...validation.errors].join('; ') }, { status: 400 });
         }
@@ -945,7 +945,8 @@ const getProviderEnvConflictsRoute = HttpRouter.add(
       try {
         const providerEnv = await getProviderEnvForModel(model);
         const conflicts = await Effect.runPromise(detectProviderEnvConflicts(providerEnv));
-        return jsonResponse({ conflicts });
+        // PAN-5695: the values are provider keys and tokens; report them masked.
+        return jsonResponse({ conflicts: conflicts.map((c) => ({ ...c, userValue: maskSecret(c.userValue), proposedValue: maskSecret(c.proposedValue) })) });
       } catch (err) {
         const msg = err instanceof Error ? err.message : String(err);
         return jsonResponse({ error: msg }, { status: 500 });

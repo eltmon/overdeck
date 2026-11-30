@@ -33,6 +33,11 @@ vi.mock('fs/promises', async (importOriginal) => {
   };
 });
 vi.mock('../../../src/dashboard/server/services/settings-saved.js', () => ({ applySavedSettings: vi.fn(async () => undefined) }));
+const conflictsMock = vi.hoisted(() => vi.fn());
+vi.mock('../../../src/lib/claude-settings-overlay.js', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('../../../src/lib/claude-settings-overlay.js')>();
+  return { ...actual, detectProviderEnvConflicts: conflictsMock };
+});
 
 const { settingsRouteLayer } = await import('../../../src/dashboard/server/routes/settings.js');
 const { OpenRouterService } = await import('../../../src/dashboard/server/services/openrouter-service.js');
@@ -155,5 +160,30 @@ describe('settings secret masking (PAN-5695)', () => {
     expect(saved.text).not.toContain(CANARY);
     expect(storedApiKeys().openrouter).toBe(OPENROUTER);
     expect((await call('PUT', '/api/settings/openrouter/api-key', { apiKey: `${mask}x` })).status).toBe(400);
+  });
+
+  it('OpenRouter: answers a newly saved key masked', async () => {
+    const fresh = 'sk-or-v1-CANARY-fresh-0123456789abcd';
+    const saved = await call('PUT', '/api/settings/openrouter/api-key', { apiKey: fresh });
+    expect(saved.status).toBe(200);
+    expect(saved.text).not.toContain(CANARY);
+    expect(saved.json.apiKey).toMatch(/^\u2022{8}abcd$/);
+    expect(storedApiKeys().openrouter).toBe(fresh);
+  });
+
+  it('reports provider env conflicts with their values masked', async () => {
+    conflictsMock.mockReturnValue(Effect.succeed([{ key: 'ANTHROPIC_AUTH_TOKEN', userValue: 'sk-ant-CANARY-user-0123456789', proposedValue: 'sk-ant-CANARY-proposed-0123456789', source: '/x' }]));
+    const res = await call('GET', '/api/settings/provider-env-conflicts?model=claude-sonnet-5-5');
+    expect(res.status).toBe(200);
+    expect(res.text).not.toContain(CANARY);
+    expect(res.json.conflicts[0].userValue).toMatch(/^\u2022{8}/);
+  });
+
+  it('refuses an unknown tracker key name', async () => {
+    const settings = (await call('GET', '/api/settings')).json;
+    settings.tracker_keys.shortcut = 'x';
+    const res = await call('PUT', '/api/settings', settings);
+    expect(res.status).toBe(400);
+    expect(res.json.error).toContain('tracker_keys.shortcut');
   });
 });

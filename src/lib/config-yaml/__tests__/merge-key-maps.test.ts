@@ -14,4 +14,17 @@ describe('mergeConfigs key maps (PAN-5695)', () => {
     expect(second.trackerKeys.github).toBeUndefined();
     expect(second.apiKeys).not.toBe(first.apiKeys);
   });
+
+  it('drops provider auth, provider plan and conversation settings removed from the config', () => {
+    const first = mergeConfigs({
+      models: { providers: { anthropic: { enabled: true, auth: 'api-key', plan: 'max' } } },
+      conversations: { title_model: 'claude-sonnet-5-5', enrichment: { max_parallel: 9 } },
+    } as never).config;
+    expect(first.providerAuth.anthropic).toBe('api-key');
+    const second = mergeConfigs({}).config;
+    expect(second.providerAuth.anthropic).toBeUndefined();
+    expect(second.providerPlan.anthropic).toBeUndefined();
+    expect(second.conversations.titleModel).not.toBe('claude-sonnet-5-5');
+    expect(second.conversations.enrichment.maxParallel).toBe(4);
+  });
 });

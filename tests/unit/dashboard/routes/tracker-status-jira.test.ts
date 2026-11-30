@@ -66,4 +66,17 @@ describe('GET /api/tracker-status with a Jira project (PAN-5152)', () => {
     const { body } = await request('GET', '/api/tracker-status');
     expect(body.configured.some((entry: { type: string }) => entry.type === 'jira')).toBe(false);
   });
+
+  it('PAN-5695: counts a Linear key set in config.yaml', async () => {
+    const saved = process.env.LINEAR_API_KEY;
+    delete process.env.LINEAR_API_KEY;
+    mocks.listProjectsSync.mockReturnValue([{ key: 'lin', config: { name: 'Lin', path: '/l', linear_project: 'LIN', issue_prefix: 'LIN' } }]);
+    mocks.loadYamlConfig.mockReturnValue({ config: { trackerKeys: { linear: fakeToken } } });
+    try {
+      const { body } = await request('GET', '/api/tracker-status');
+      expect(body.configured).toContainEqual(expect.objectContaining({ type: 'linear', hasKey: true }));
+    } finally {
+      if (saved !== undefined) process.env.LINEAR_API_KEY = saved;
+    }
+  });
 });

@@ -3,8 +3,8 @@
  * without returning it, and how a save recognises that it was left unchanged.
  *
  * A stored secret is shown as SECRET_MASK followed by its last four characters (none when the
- * secret is shorter than 16 characters). An environment reference (`$OPENAI_API_KEY`) is not a
- * secret and is shown as is. A save that sends back exactly that shape (SECRET_MASK plus at most
+ * secret is shorter than 16 characters). A whole environment reference (`$OPENAI_API_KEY`) is not
+ * a secret and is shown as is. A save that sends back exactly that shape (SECRET_MASK plus at most
  * four characters) keeps the stored value; any other value that contains the mask character is an
  * edited mask and is refused, so a key typed after the mask is never silently dropped.
  */
@@ -12,9 +12,12 @@ export const SECRET_MASK_CHAR = '•';
 export const SECRET_MASK = SECRET_MASK_CHAR.repeat(8);
 const SHOW_TAIL_FROM_LENGTH = 16;
 
-/** The masked form of `value`; empty, missing and `$VAR` values are returned as they are. */
+/** A whole environment reference (`$VAR` or `${VAR}`), which is shown as written. */
+const ENV_REFERENCE = /^\$(?:[A-Za-z_][A-Za-z0-9_]*|\{[A-Za-z_][A-Za-z0-9_]*\})$/;
+
+/** The masked form of `value`; empty and missing values and whole `$VAR` references are returned as they are. */
 export function maskSecret(value: string | undefined): string | undefined {
-  if (!value || value.startsWith('$')) return value;
+  if (!value || ENV_REFERENCE.test(value)) return value;
   return SECRET_MASK + (value.length >= SHOW_TAIL_FROM_LENGTH ? value.slice(-4) : '');
 }
 
@@ -72,6 +75,16 @@ function mapSecrets(map: object | undefined, isSecret: (key: string) => boolean,
 }
 
 const allSecret = (): boolean => true;
+/** `map[key]` only for an own property, so `__proto__` or `constructor` never reads the prototype. */
+const ownValue = (map: SecretMap, key: string): string | undefined => (Object.hasOwn(map, key) ? map[key] : undefined);
+
+/** The `tracker_keys` names the settings API accepts. */
+export const TRACKER_KEY_FIELDS: ReadonlySet<string> = new Set(['linear', 'github', 'gitlab', 'rally', 'jira', 'jira_email', 'jira_base_url']);
+
+/** One error per `tracker_keys` name the settings API does not know. */
+export function unknownTrackerKeyErrors(settings: { tracker_keys?: object }): string[] {
+  return Object.keys(settings.tracker_keys ?? {}).filter((key) => !TRACKER_KEY_FIELDS.has(key)).map((key) => `Unknown tracker key: tracker_keys.${key}`);
+}
 const trackerSecret = (key: string): boolean => !NON_SECRET_TRACKER_FIELDS.has(key);
 
 /** A copy of `settings` with every secret masked. */
@@ -95,9 +108,9 @@ export function restoreMaskedSecrets<T extends SecretFields>(
   const storedTracker = (stored.trackerKeys ?? {}) as SecretMap;
   return {
     ...settings,
-    api_keys: mapSecrets(settings.api_keys, allSecret, (key, value) => (isSecretMask(value) ? storedApi[key] : value)) ?? {},
+    api_keys: mapSecrets(settings.api_keys, allSecret, (key, value) => (isSecretMask(value) ? ownValue(storedApi, key) : value)) ?? {},
     ...(settings.tracker_keys
-      ? { tracker_keys: mapSecrets(settings.tracker_keys, trackerSecret, (key, value) => (isSecretMask(value) ? storedTracker[key] : value)) }
+      ? { tracker_keys: mapSecrets(settings.tracker_keys, trackerSecret, (key, value) => (isSecretMask(value) ? ownValue(storedTracker, key) : value)) }
       : {}),
   } as T;
 }
