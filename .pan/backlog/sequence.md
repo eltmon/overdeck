@@ -1,6 +1,6 @@
 # Backlog Sequence
 
-_Last sequenced: 2026-11-30T15:49:02Z · model: claude-opus-5-5 · open: 969_
+_Last sequenced: 2026-11-30T16:10:08Z · model: claude-opus-5-5 · open: 968_
 
 
 | rank | issue | size | importance | condition | epic | depends-on | why |
@@ -53,7 +53,6 @@ _Last sequenced: 2026-11-30T15:49:02Z · model: claude-opus-5-5 · open: 969_
 | 33 | PAN-5537 | M | high | ok |  |  | Nothing emits review.approved, so the test role and browser UAT never run after review approval; re-emit it or retire the step. |
 | 34 | PAN-3952 | S | critical | ok |  |  | Herdr sizes unviewed panes to 1 row: 10 of 13 work panes report nothing to pane read; every pane-text consumer is blind |
 | 34 | PAN-5710 | S | high | ok |  |  | PAN-5680 CodeRabbit follow-up: a failed GitLab member listing reads as empty, and two promote deadlines miss their body/ready-set reads. |
-| 34 | PAN-5746 | S | high | ok |  |  | A full settings save can write env-only provider keys and tracker tokens into config.yaml in plain text; save only held/entered secrets. |
 | 35 | PAN-3285 | M | critical | ok |  |  | A supervisor pinned to a reload generation SIGTERMs every healthy dashboard and cannot start one: 3.5h outage, 1107 silent failures. |
 | 35 | PAN-5735 | S | high | ok |  |  | 5 CodeRabbit findings on merged PAN-5729 reload fix; 2 Major: reload can delete a live supervisor generation, redeploy uses wrong bundle |
 | 36 | PAN-3524 | M | critical | needs-refinement |  |  | A server-owned --changed verification loop relaunches through deacon freeze, review abort, pause and operator stop; peaked at 78 workers. |
@@ -1169,10 +1168,6 @@ On the default backend the harness TUI renders into a one-line terminal until an
 
 New follow-up from the PAN-5680 merge: the Major finding that a failed member listing is treated as an empty listing can make the merge-train ready set wrong, so it ranks beside the top merge-door fixes. The other two findings bound the promote deadline; all three are small edits to files PAN-5680 just touched.
 
-### PAN-5746 (rank 34)
-
-New PAN-5687 security follow-up to PR #5745, labeled security and substrate-improvement, so it ranks high. It takes the slot closed PAN-5720 vacated and sits beside PAN-5738, which fixes the same settings save path writing resolved $VAR values back to config.yaml.
-
 ### PAN-3285 (rank 35)
 
 New this pass, labelled critical. A supervisor unit pinned to a pan reload generation SIGTERMs every correctly-running dashboard and is structurally incapable of starting a replacement; the observed outcome was a 3.5-hour total outage with 1,107 consecutive failed recovery attempts and no operator escalation. Manual recovery also fails, because the supervisor kills the operator's dashboard within 30 seconds. Nothing else in the backlog can take the whole product down for hours with the recovery path itself broken.
@@ -1297,6 +1292,10 @@ New this pass. A transient upstream stream error benches CLIProxy's only auth en
 
 New this pass. Review agents terminate before writing their report across five issues and two projects, twice recurring after a successful recovery, leaving a verdict-shaped status with no artifact behind it and a stuck flag that blocks progress until someone restarts the reviewer by hand. This is the upstream condition PAN-3283 then converts into a false passed verdict.
 
+### PAN-4391 (rank 63)
+
+New issue. Worker delegation is the supported path for sub-tasks, and it fails outright in every polyrepo workspace, so MYN issues cannot delegate without a manual --cwd workaround. Polyrepo correctness bugs sit in the high band in this sequence.
+
 
 <!-- machine-readable; do not hand-edit below this line -->
 
@@ -1304,10 +1303,10 @@ New this pass. Review agents terminate before writing their report across five i
 {
   "version": 1,
   "project": "overdeck",
-  "generatedAt": "2026-11-30T15:49:02Z",
+  "generatedAt": "2026-11-30T16:10:08Z",
   "model": "claude-opus-5-5",
   "pass": "incremental",
-  "openCount": 969,
+  "openCount": 968,
   "nodes": [
     {
       "issue": "PAN-5679",
@@ -1934,19 +1933,6 @@ New this pass. Review agents terminate before writing their report across five i
       "dependsOn": [],
       "why": "PAN-5680 CodeRabbit follow-up: a failed GitLab member listing reads as empty, and two promote deadlines miss their body/ready-set reads.",
       "rationale": "New follow-up from the PAN-5680 merge: the Major finding that a failed member listing is treated as an empty listing can make the merge-train ready set wrong, so it ranks beside the top merge-door fixes. The other two findings bound the promote deadline; all three are small edits to files PAN-5680 just touched.",
-      "gate": "auto",
-      "planning": "auto"
-    },
-    {
-      "issue": "PAN-5746",
-      "rank": 34,
-      "size": "S",
-      "importance": "high",
-      "score": 72,
-      "condition": "ok",
-      "dependsOn": [],
-      "why": "A full settings save can write env-only provider keys and tracker tokens into config.yaml in plain text; save only held/entered secrets.",
-      "rationale": "New PAN-5687 security follow-up to PR #5745, labeled security and substrate-improvement, so it ranks high. It takes the slot closed PAN-5720 vacated and sits beside PAN-5738, which fixes the same settings save path writing resolved $VAR values back to config.yaml.",
       "gate": "auto",
       "planning": "auto"
     },
@@ -14776,13 +14762,6 @@ New this pass. Review agents terminate before writing their report across five i
     {
       "from": "PAN-5687",
       "to": "PAN-5705",
-      "type": "informs",
-      "source": "github-ref",
-      "confidence": 1
-    },
-    {
-      "from": "PAN-5687",
-      "to": "PAN-5746",
       "type": "informs",
       "source": "github-ref",
       "confidence": 1
