@@ -203,12 +203,16 @@ export function getClaudeCodeContextPolicyForModel(model: string): ClaudeCodeCon
   return { autoCompactWindow: contextWindow, maxContextTokens: contextWindow };
 }
 
+/** PAN-5720: one launcher export, single-quoted so a `$` or backtick in a key never expands. */
+export function providerExportLine(key: string, value: string): string {
+  return `export ${key}='${value.replace(/'/g, `'\\''`)}'`;
+}
+
 export async function getProviderExportsForModel(model: string, harness?: RuntimeName): Promise<string> {
   const envVars = await getProviderEnvForModel(model, harness);
   const unsetLines = PROVIDER_ENV_KEYS.map(key => `unset ${key}`);
   const contextPolicy = getClaudeCodeContextPolicyForModel(model);
-  const exportLines = Object.entries(envVars)
-    .map(([k, v]) => `export ${k}="${v.replace(/"/g, '\\"')}"`);
+  const exportLines = Object.entries(envVars).map(([k, v]) => providerExportLine(k, v));
   if (contextPolicy.maxContextTokens !== undefined) {
     exportLines.push(`export CLAUDE_CODE_MAX_CONTEXT_TOKENS="${contextPolicy.maxContextTokens}"`);
   }

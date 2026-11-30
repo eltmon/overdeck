@@ -29,7 +29,7 @@ import { Effect } from 'effect';
 import { getCanonicalOverdeckHome, getOverdeckHome } from './paths.js';
 import { DEFAULT_INSTANCE_NAME, managedInstanceName } from './instance-name.js';
 import { loadConfigSync, type TmuxConfigMode } from './config-yaml.js';
-import { buildChildEnv } from './child-env.js';
+import { buildChildEnv, redactEnvValues } from './child-env.js';
 import { MessageDeliveryFailed, TmuxError } from './errors.js';
 
 export { MessageDeliveryFailed } from './errors.js';
@@ -959,7 +959,7 @@ export const createSession = (
         // Best-effort: a failed theme stamp must not fail session creation.
       }
     },
-    catch: (cause) => toTmuxError('create-session', cause),
+    catch: (cause) => toTmuxError('create-session', redactEnvValues(cause instanceof Error ? cause.message : String(cause), Object.values(options?.env ?? {}))), // PAN-5720: Node repeats the argv, -e provider keys included
   });
 
 export const killSession = (name: string): Effect.Effect<void, TmuxError> =>

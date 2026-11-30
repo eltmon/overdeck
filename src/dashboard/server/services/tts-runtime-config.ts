@@ -8,6 +8,7 @@ import {
   type NormalizedTtsDaemonConfig,
   type YamlConfig,
 } from '../../../lib/config-yaml.js';
+import { configLoadErrorSummary } from '../../../lib/config-yaml/load-error-summary.js';
 
 let currentConfig: NormalizedTtsDaemonConfig = getDefaultTtsDaemonConfig();
 
@@ -27,7 +28,7 @@ async function readYamlConfig(filePath: string): Promise<YamlConfig | null> {
     return (yaml.load(content) as YamlConfig | undefined) ?? {};
   } catch (error) {
     if ((error as NodeJS.ErrnoException).code === 'ENOENT') return null;
-    console.error(`Error loading YAML config from ${filePath}:`, error);
+    console.error(`Error loading YAML config from ${filePath}: ${configLoadErrorSummary(error)}`); // PAN-5720: no source excerpt
     return null;
   }
 }

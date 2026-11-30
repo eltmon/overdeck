@@ -1,5 +1,5 @@
 import { existsSync } from 'node:fs';
-import { mkdir, readFile, rename, stat, writeFile } from 'node:fs/promises';
+import { chmod, mkdir, readFile, rename, stat, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 
 import { Effect, Layer } from 'effect';
@@ -356,8 +356,9 @@ Continue the PLANNING session. Do NOT implement anything.
             promptInline: `Please read the continuation prompt at ${continuationPromptPath} and continue the planning session.`,
             ...(await prepareClaudeOverdeckMcp({ agentId: sessionName, agentKind: 'agent', role: 'plan', harness: 'claude-code', cwd: agentCwd, issueId })),
           }),
-          { mode: 0o755 },
+          { mode: 0o700 },
         );
+        await chmod(launcherScript, 0o700); // PAN-5720: provider keys; a rewrite keeps the old mode otherwise
 
         // Mark the planner as starting BEFORE anything is closed or launched,
         // with the claude-code harness the continuation runs (the oracle looks

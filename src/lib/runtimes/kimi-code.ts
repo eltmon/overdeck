@@ -27,7 +27,7 @@
 import { exec } from 'node:child_process';
 import { getManagedTmuxSocketName } from '../tmux.js';
 import { createHash } from 'node:crypto';
-import { mkdirSync, readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
+import { chmodSync, mkdirSync, readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
 import { mkdir as mkdirAsync, readdir as readdirAsync, readFile as readFileAsync, rename as renameAsync, rm as rmAsync, stat as statAsync, writeFile as writeFileAsync } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
 import { promisify } from 'node:util';
@@ -587,7 +587,8 @@ export class KimiCodeRuntimeSync implements AgentRuntimeSync {
       appendSystemPromptFiles: await claudeSystemPromptFiles(config.workspace, 'kimi-code'),
     });
     const launcherScript = this.agentPath(config.agentId, 'launcher.sh');
-    writeFileSync(launcherScript, launcherContent, { mode: 0o755 });
+    writeFileSync(launcherScript, launcherContent, { mode: 0o700 });
+    chmodSync(launcherScript, 0o700); // PAN-5720: provider keys; a rewrite keeps the old mode otherwise
 
     let pane: AgentPaneRef | null = null;
     try {

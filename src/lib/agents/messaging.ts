@@ -1,5 +1,5 @@
 import { createHash } from 'crypto';
-import { existsSync, mkdirSync, writeFileSync } from 'fs';
+import { chmodSync, existsSync, mkdirSync, writeFileSync } from 'fs';
 import { join } from 'path';
 import { Effect } from 'effect';
 import { emitActivityEntry } from '../activity-logger.js';
@@ -511,7 +511,8 @@ export async function messageAgent(
       ...fallbackCodexFields,
       ...(await prepareClaudeOverdeckMcp({ agentId: normalizedId, agentKind: 'agent', role: resumeRole, harness: fallbackHarness, cwd: agentState.workspace, issueId: agentState.issueId })),
     });
-    writeFileSync(fallbackLauncher, fallbackContent, { mode: 0o755 });
+    writeFileSync(fallbackLauncher, fallbackContent, { mode: 0o700 });
+    chmodSync(fallbackLauncher, 0o700); // PAN-5720: provider keys; a rewrite keeps the old mode otherwise
     // PAN-3960: relaunch on the backend the host selects now, stamped like a spawn.
     const fallbackIssueId = agentState.issueId || normalizedId.replace(/^(agent|planning)-/, '').toUpperCase();
     const fallbackPane = await launchAgentPane({

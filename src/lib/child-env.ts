@@ -103,3 +103,11 @@ export function buildChildEnvWithoutTmux(
   }
   return out;
 }
+
+/**
+ * PAN-5720: `text` with each env value of 8 characters or more replaced by [REDACTED]. Used where
+ * an error message repeats a command line that carried env values (provider keys).
+ */
+export function redactEnvValues(text: string, values: readonly string[]): string {
+  return values.filter((value) => value.length >= 8).reduce((out, value) => out.split(value).join('[REDACTED]'), text);
+}

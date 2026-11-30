@@ -86,7 +86,7 @@ export function parseRoleMcpServers(definitionPath: string): Record<string, Role
  */
 export async function writeLauncherScriptAtomic(launcherScript: string, content: string): Promise<void> {
   const tmp = `${launcherScript}.${randomUUID()}.tmp`;
-  await writeFile(tmp, content, { mode: 0o755 });
+  await writeFile(tmp, content, { mode: 0o700 }); // PAN-5720: launchers can hold provider keys; owner only
   await renameAsync(tmp, launcherScript);
 }
 

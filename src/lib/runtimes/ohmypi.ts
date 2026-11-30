@@ -372,7 +372,7 @@ export class OhmypiRuntimeSync implements AgentRuntimeSync {
 
     const launcherPath = join(dir, `${this.name}-launcher.sh`)
     writeFileSync(launcherPath, launcherScript)
-    chmodSync(launcherPath, 0o755)
+    chmodSync(launcherPath, 0o700) // PAN-5720: owner only
 
     await Effect.runPromise(createSession(agentId, config.workspace, `bash ${launcherPath}`, {
       env: { OVERDECK_AGENT_ID: agentId },
