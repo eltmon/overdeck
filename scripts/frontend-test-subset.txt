@@ -510,6 +510,7 @@ src/components/sidebar/__tests__/MachinesNavItem.test.tsx
 src/components/sidebar/__tests__/projectOwners.test.ts
 src/components/simple/SimpleQuestionCard.test.tsx
 src/components/simple/simple-flywheel-asks.test.tsx
+src/components/simple/simple-issue-flywheel-asks.test.tsx
 src/components/skills/useIssueSkillOverrideCount.test.tsx
 src/components/skills/AddPacksDialog.test.tsx
 src/components/skills/SkillControls.test.tsx
