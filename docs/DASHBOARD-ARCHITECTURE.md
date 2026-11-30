@@ -795,7 +795,21 @@ door that does not exist; a real record read door would be a separate change.
   in both landed and queued records; the parser (`renderableUserText()`) and the
   landing probe strip that wrapper through `src/lib/pasted-content.ts` before any
   further checks, so the timeline shows the operator's own text with no tags
-  (PAN-4305). `reconcileComposerEchoes()` compares bubble and transcript text with
+  (PAN-4305). Claude Code records a typed slash command as tags too —
+  `<command-message>X</command-message>`/`<command-name>/X</command-name>`/an
+  optional `<command-args>ARGS</command-args>` — rather than the typed text;
+  `renderableUserText()` turns a tags-only record back into `/name args` through
+  `src/lib/transcript-slash-commands.ts` before the `<` system-injection filter
+  runs, so the timeline and echo matching see the command instead of nothing. A
+  scheduled `/loop` or cron fire (carrying `scheduledTaskId`) stays hidden, as
+  does a bare `<command-name>` record with no `<command-message>`.
+  `probeTranscriptSince()` matches a landed slash command through the same
+  normalised text (skipping any `scheduledTaskId` record first), so `pan tell`
+  and the eaten-message watcher no longer redeliver — and run — the command a
+  second time. Pi expands a typed `/skill:name args` into a `<skill name=...
+  location=...>` block before recording it; the pi parser renders that block
+  back as `/skill:name args` the same way (PAN-5690). `reconcileComposerEchoes()`
+  compares bubble and transcript text with
   whitespace collapsed rather than exact, so attachment references Claude Code joins
   with a space still match a bubble that joined them with a newline, and it also
   clears a bubble whose full text is contained in a later user record (a merged
