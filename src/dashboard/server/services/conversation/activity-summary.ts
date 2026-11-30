@@ -143,11 +143,14 @@ export async function summarizeConversationActivity(
       workGapWorking = Number.isNaN(msgTs) || workTs >= msgTs;
     }
   }
+  // PAN-5690 review: a rendered built-in/local command (e.g. `/effort high`) is a
+  // completed turn on its own — it starts no model turn — so it must not read as
+  // an open prompt the way a real sent message does.
   const isWorking = workingFileRecent && !lastTurnCompletedAt && (
     streaming ||
     pendingToolUse.size > 0 ||
     messages.length === 0 ||
-    lastMsg?.role === 'user' ||
+    (lastMsg?.role === 'user' && !lastMsg.localCommand) ||
     (lastMsg?.role === 'assistant' && !lastMsg.completedAt) ||
     workGapWorking);
 

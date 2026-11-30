@@ -140,6 +140,8 @@ export interface JsonlEntry {
   requestId?: string;
   /** True on the user entry carrying a compaction summary written after a compact_boundary. */
   isCompactSummary?: boolean;
+  /** Set on a record Claude Code wrote for a scheduled /loop or cron fire (PAN-5690). */
+  scheduledTaskId?: string;
 }
 
 export interface ContentBlock {

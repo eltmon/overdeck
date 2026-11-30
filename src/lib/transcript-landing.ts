@@ -3,6 +3,7 @@ import { readdir, readFile, stat } from 'node:fs/promises';
 import { join } from 'node:path';
 import { sessionFilePath } from './runtimes/storage/claude-code.js';
 import { stripPastedContentWrappers } from './pasted-content.js';
+import { claudeSlashCommandText } from './transcript-slash-commands.js';
 
 const DEFAULT_TAIL_BYTES = 512 * 1024;
 
@@ -178,7 +179,10 @@ function queuedPromptText(entry: unknown): string | null {
  * continuation summary, `<command-name>`/`<local-command-*>` entries), and a
  * continuation summary can even quote the watched message — counting any of
  * these as a landing would mask exactly the eaten-by-compaction case the
- * probe exists to detect (PAN-1635 / PAN-1769).
+ * probe exists to detect (PAN-1635 / PAN-1769). A `<command-name>` record
+ * that is also a well-formed slash-command record is matched earlier, through
+ * its normalised `/name args` text (PAN-5690); this prefix skip only ever
+ * reaches a bare or malformed one.
  */
 const META_USER_CONTENT_PREFIXES = [
   'This session is being continued',
@@ -269,6 +273,12 @@ export async function probeTranscriptSince(
         const strippedText = stripPastedContentWrappers(text);
         if (isLandedUserRecord(entry)) {
           afterTaskNotification = strippedText.startsWith(TASK_NOTIFICATION_PREFIX);
+        }
+        if ((entry as { scheduledTaskId?: unknown }).scheduledTaskId !== undefined) continue;
+        const slashText = claudeSlashCommandText(strippedText);
+        if (slashText !== null) {
+          if (normalizeForContentMatch(slashText).includes(needle)) matchedUserRecord = true;
+          continue;
         }
         if (META_USER_CONTENT_PREFIXES.some((prefix) => strippedText.startsWith(prefix))) continue;
         if (normalizeForContentMatch(strippedText).includes(needle)) matchedUserRecord = true;

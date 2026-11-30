@@ -43,6 +43,11 @@ export interface ChatMessage {
   completedAt?: string;
   streaming?: boolean;
   sequence?: number;
+  /** True on a user row that is a self-contained completed local command (e.g. a
+   * Claude Code built-in slash command like `/effort high`) rather than an open
+   * prompt — working-state heuristics must not treat it as an in-flight turn
+   * (PAN-5690 review: D4 amendment). */
+  localCommand?: boolean;
   acknowledged?: boolean;
   /** Local send identity and transcript reconciliation metadata. */
   clientMessageId?: string;

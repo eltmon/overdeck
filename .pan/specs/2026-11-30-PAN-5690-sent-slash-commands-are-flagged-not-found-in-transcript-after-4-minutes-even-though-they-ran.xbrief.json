@@ -1,0 +1,543 @@
+{
+  "xBRIEFInfo": {
+    "version": "0.8",
+    "created": "2026-11-30T00:51:05Z",
+    "author": "overdeck/0.0.0",
+    "description": "Plan for PAN-5690: Sent slash commands are flagged 'Not found in transcript' after 4 minutes even though they ran",
+    "updated": "2026-11-30T01:02:23.632Z"
+  },
+  "plan": {
+    "id": "pan-5690",
+    "title": "Sent slash commands are flagged 'Not found in transcript' after 4 minutes even though they ran",
+    "status": "running",
+    "uid": "0ed194d5-4d75-4b4a-af06-79f7aaf4af69",
+    "author": "agent:claude-opus-5-5",
+    "sequence": 5,
+    "created": "2026-11-30T00:51:05Z",
+    "updated": "2026-11-30T01:02:23.632Z",
+    "references": [
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/5690",
+        "label": "PAN-5690",
+        "type": "issue"
+      },
+      {
+        "uri": ".pan/drafts/pan-5690.md",
+        "label": "PRD",
+        "type": "prd"
+      }
+    ],
+    "tags": [
+      "conversation-ui",
+      "composer",
+      "transcript-parser",
+      "delivery",
+      "pi"
+    ],
+    "narratives": {
+      "Problem": "Claude Code records a slash command as tagged text (<command-message>X</command-message>\\n<command-name>/X</command-name>\\n<command-args>ARGS</command-args>; built-ins put <command-name> first, indented, with an always-present args tag). isSystemInjection() in src/dashboard/server/services/conversation/message-filters.ts drops every user text starting with '<', so the record never becomes a ChatMessage: the timeline never shows the command and composer echo matching cannot clear the sent bubble, which turns red as 'Not found in transcript' after 4 minutes. The server-side landing probe probeTranscriptSince() (src/lib/transcript-landing.ts) has the same blind spot, so deliverMessageWithTranscriptConfirmation() (pan tell) and the eaten-message watcher redeliver a slash command and run it twice. Pi records '/skill:name args' as a <skill name=... location=...> block, so the pi timeline shows the whole skill body and echo matching fails there too.",
+      "Proposal": "Add one pure helper module, src/lib/transcript-slash-commands.ts, with claudeSlashCommandText() (tags-only Claude Code record -> '/name args') and piSkillCommandText() (pi skill block -> '/skill:name args'). Call claudeSlashCommandText() inside renderableUserText() before the '<' filter, behind an option the Claude parser turns off for scheduled fires (records with scheduledTaskId). Match the same normalised text in probeTranscriptSince() before its meta-prefix skip. Apply piSkillCommandText() to pi user messages. The frontend needs no production change: the server now emits '/name args' user messages, which the existing echo matcher and UserMessageRow already handle; frontend tests lock that contract. Full detail, before/after snippets and the real record evidence are in .pan/drafts/pan-5690.md.",
+      "NonGoals": "- No change to reconcileComposerEchoes() matching logic in src/dashboard/frontend/src/lib/composerEchoes.ts.\n- No change to the PAN-1458 SlashCommandDivider / parseSlashCommandMessage code in messageRows.tsx and dividers.tsx.\n- Scheduled /loop and cron fires (records carrying scheduledTaskId) must stay hidden in the timeline.\n- The skill body record ('Base directory for this skill: ...') must stay hidden.\n- No normalisation for pi prompt templates, Codex custom prompts, or the ohmypi, kimi, muse and acp parsers.\n- No Codex code or test change (Codex records slash commands and $skill mentions as typed).\n- No de-duplication of a queued slash command that could appear as both a queued_command attachment and a later command record.\n- No change to summary-fork.ts, src/lib/vault/turns.ts or the /clear orphan detector in conversation-lifecycle.ts."
+    },
+    "autoDecisions": [
+      {
+        "summary": "Normalise on the server (renderableUserText and probeTranscriptSince), not in composerEchoes.ts.",
+        "rationale": "The frontend never receives the tagged record because isSystemInjection() drops '<'-text on the server, and the server-side landing probe needs the same normalisation to stop pan tell and the eaten-message watcher from redelivering."
+      },
+      {
+        "summary": "Include the landing-probe fix (FR-6) in this issue.",
+        "rationale": "Same root cause (no code parses <command-args>), shared helper, and the probe's miss causes the exact duplicate-run harm the issue warns about (deliverMessageWithTranscriptConfirmation redelivers once)."
+      },
+      {
+        "summary": "Scheduled /loop and cron fires stay hidden.",
+        "rationale": "They are not operator messages; 175 of 196 sampled command records were scheduled fires, so rendering them would add a bubble to every Flywheel tick. scheduledTaskId appears on no human-typed record."
+      },
+      {
+        "summary": "Built-in commands (/model, /effort, /compact, /clear) become visible user bubbles, including ones Overdeck sends.",
+        "rationale": "They are real turns that ran; rendering them is truthful and lets a composer-sent built-in confirm. The issue asks for slash-command records generally."
+      },
+      {
+        "summary": "Codex needs no change and gets no test.",
+        "rationale": "Overdeck Codex skills are $name mentions recorded as typed; no local rollout holds a rewritten slash command; a test that passes before the change proves nothing."
+      },
+      {
+        "summary": "Pi skill blocks normalise to '/skill:name args' using pi 1.7.0's own parseSkillBlock regex; prompt templates are out of scope.",
+        "rationale": "Pi rewrites /skill: into a <skill> block (verified in the installed package source); prompt templates expand without any marker, so the typed text is unrecoverable."
+      },
+      {
+        "summary": "Critique round 1: require both <command-name> and <command-message> tags, and skip scheduledTaskId records in probeTranscriptSince.",
+        "rationale": "A bare <command-name> compaction record must stay hidden and must not confirm a /compact send; a scheduled fire written after the delivery offset must not confirm an eaten send."
+      }
+    ],
+    "metadata": {
+      "sizeJustification": "Small fix: 1 new module, 5 touched source files, 6 test files, 3 doc files.",
+      "canonicalFilename": "2026-11-30-PAN-5690-sent-slash-commands-are-flagged-not-found-in-transcript-after-4-minutes-even-though-they-ran.xbrief.json",
+      "promotionIntent": "automatic"
+    },
+    "items": [
+      {
+        "id": "slash-helper",
+        "title": "Add the shared slash-command record helper module",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-11-30T00:51:05Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "backend",
+          "issueLabel": "pan-5690",
+          "requiresInspection": true,
+          "inspectionDepth": "fast",
+          "foundationFor": [
+            "claude-parser",
+            "landing-probe",
+            "pi-parser"
+          ],
+          "files_scope": [
+            "src/lib/transcript-slash-commands.ts",
+            "src/lib/__tests__/transcript-slash-commands.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/lib/__tests__/transcript-slash-commands.test.ts",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "transcript-slash-commands.test.ts passes every case listed in PRD WI-1",
+            "typecheck completes without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "FR-2",
+            "FR-3",
+            "FR-7",
+            "NFR-1"
+          ]
+        },
+        "narrative": {
+          "Action": "Create src/lib/transcript-slash-commands.ts exporting claudeSlashCommandText(text): string | null and piSkillCommandText(text): string | null exactly per PRD WI-1 (.pan/drafts/pan-5690.md), with a module header citing PAN-5690 and both record shapes. The module imports nothing. Claude rule: trimmed text must start with <command-message> or <command-name>; args run from the first <command-args> to the LAST </command-args>, which must end the string; the remainder must be exactly one <command-name>/X</command-name> (X starts with '/') and exactly one <command-message>…</command-message> plus whitespace (a bare <command-name> record returns null); output '/X args' or '/X' when trimmed args are empty. Pi rule: pi 1.7.0 regex /^<skill name=\"([^\"]+)\" location=\"([^\"]+)\">\\n([\\s\\S]*?)\\n<\\/skill>(?:\\n\\n([\\s\\S]+))?$/ -> '/skill:name args'. Write src/lib/__tests__/transcript-slash-commands.test.ts with the real records from the PRD Evidence section and every case listed in WI-1."
+        },
+        "items": [
+          {
+            "id": "slash-helper.ac1",
+            "title": "Given the real dfai record '<command-message>pan-consolidate-conversations</command-message>\\n<command-name>/pan-consolidate-conversations</command-name>\\n<command-args>And then recontinue …</command-args>', claudeSlashCommandText returns '/pan-consolidate-conversations And then recontinue …'; without the args tag it returns '/pan-consolidate-conversations'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "slash-helper.ac2",
+            "title": "Given the built-in record '<command-name>/login</command-name>\\n            <command-message>login</command-message>\\n            <command-args></command-args>', claudeSlashCommandText returns '/login'; multi-line args return '/loop line one\\nline two' with the newline preserved",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "slash-helper.ac3",
+            "title": "claudeSlashCommandText returns null for '/foo bar', for a <system-reminder> that contains command tags, for text with any non-whitespace outside the tags, and for a bare '<command-name>/compact</command-name>' with no <command-message>",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "slash-helper.ac4",
+            "title": "piSkillCommandText returns '/skill:review check the diff' for a pi skill block with args, '/skill:review' without args, and null for non-skill text",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "slash-helper.ac5",
+            "title": "Given args containing a literal '</command-args>', claudeSlashCommandText returns the args captured up to the last closing tag",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "claude-parser",
+        "title": "Render Claude Code slash-command records as '/name args' user messages",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-11-30T00:51:05Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "backend",
+          "issueLabel": "pan-5690",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/server/services/conversation/message-filters.ts",
+            "src/dashboard/server/services/conversation/parser.ts",
+            "src/dashboard/server/services/conversation/types.ts",
+            "src/dashboard/server/services/conversation/__tests__/parser-slash-commands.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/dashboard/server/services/conversation/__tests__/parser-slash-commands.test.ts src/dashboard/server/services/conversation/__tests__/message-filters.test.ts src/dashboard/server/services/conversation/__tests__/parser-pasted-content.test.ts",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "parser-slash-commands.test.ts, message-filters.test.ts and parser-pasted-content.test.ts pass",
+            "typecheck completes without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "FR-4",
+            "FR-5",
+            "FR-8",
+            "NFR-2"
+          ]
+        },
+        "narrative": {
+          "Action": "Per PRD WI-2: give renderableUserText(text, options = {}) an optional { slashCommands?: boolean } (default true); after the channel unwrap and before the pasted-content/'<' checks, return claudeSlashCommandText(text) when it is non-null and slashCommands !== false. Update the isSystemInjection doc comment. Add 'scheduledTaskId?: string' with a PAN-5690 doc comment to JsonlEntry in types.ts. In parser.ts pass { slashCommands: entry.scheduledTaskId === undefined } at the string-content call (line ~229) and the array text-block call (line ~289); leave the queued_command call (line ~583) on the default. Write src/dashboard/server/services/conversation/__tests__/parser-slash-commands.test.ts in the style of parser-pasted-content.test.ts, calling parseConversationMessages on temp JSONL files with the cases listed in WI-2."
+        },
+        "items": [
+          {
+            "id": "claude-parser.ac1",
+            "title": "Given a JSONL holding the real dfai command record followed by its isMeta skill body record ('Base directory for this skill: … ARGUMENTS: …'), parseConversationMessages returns exactly one user message whose text is '/pan-consolidate-conversations And then recontinue …'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "claude-parser.ac2",
+            "title": "Given the built-in '/login' record followed by a '<local-command-stdout>Login successful</local-command-stdout>' record, parseConversationMessages returns one user message with text '/login'; the same command record as an array text block also returns one normalised user message",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "claude-parser.ac3",
+            "title": "Given the command record carrying scheduledTaskId and scheduledFireId keys, or a bare '<command-name>/compact</command-name>' record, parseConversationMessages returns zero user messages",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "claude-parser.ac4",
+            "title": "When the existing message-filters.test.ts and parser-pasted-content.test.ts run unchanged, both pass and renderableUserText still returns null for a plain <system-reminder>",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "landing-probe",
+        "title": "Let probeTranscriptSince match a landed slash-command record",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-11-30T00:51:05Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "backend",
+          "issueLabel": "pan-5690",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/transcript-landing.ts",
+            "src/lib/__tests__/transcript-landing.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/lib/__tests__/transcript-landing.test.ts",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "transcript-landing.test.ts passes, including the new PAN-5690 describe block and the unchanged PAN-1635 compaction test",
+            "typecheck completes without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-2",
+            "FR-6"
+          ]
+        },
+        "narrative": {
+          "Action": "Per PRD WI-3: in probeTranscriptSince() in src/lib/transcript-landing.ts, after 'const strippedText = stripPastedContentWrappers(text);' and the task-notification check, and before the META_USER_CONTENT_PREFIXES skip, first skip (continue) any record whose raw entry has a scheduledTaskId key, then compute claudeSlashCommandText(strippedText); when non-null, set matchedUserRecord = true if normalizeForContentMatch(slashText).includes(needle), then continue. Update the META_USER_CONTENT_PREFIXES doc comment to say a command record matches only through its normalised text. Add describe('probeTranscriptSince slash commands (PAN-5690)') to src/lib/__tests__/transcript-landing.test.ts with probe-level cases (no timers)."
+        },
+        "items": [
+          {
+            "id": "landing-probe.ac1",
+            "title": "Given a session file holding the real dfai command record, probeTranscriptSince with the typed text '/pan-consolidate-conversations And then recontinue …' returns matchedUserRecord: true",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "landing-probe.ac2",
+            "title": "Given a built-in '<command-name>/compact</command-name>\\n <command-message>compact</command-message>\\n <command-args></command-args>' record, probeTranscriptSince returns matchedUserRecord: true for needle '/compact' and false for needle 'deploy the fix now'; a bare '<command-name>/compact</command-name>' record returns false for needle '/compact'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "landing-probe.ac4",
+            "title": "Given a compact boundary followed by the dfai command record carrying scheduledTaskId, probeTranscriptSince with the typed text returns matchedUserRecord: false and compactBoundaryCount: 1",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "landing-probe.ac3",
+            "title": "The existing test 'counts compact boundaries and refuses to treat compaction meta user records as a landing' passes without edits",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "pi-parser",
+        "title": "Render pi skill blocks as the typed '/skill:name args' command",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-11-30T00:51:05Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "backend",
+          "issueLabel": "pan-5690",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/server/services/pi-conversation-parser.ts",
+            "src/dashboard/server/services/__tests__/pi-conversation-parser.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/dashboard/server/services/__tests__/pi-conversation-parser.test.ts",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "pi-conversation-parser.test.ts passes including the skill-block cases",
+            "typecheck completes without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-7"
+          ]
+        },
+        "narrative": {
+          "Action": "Per PRD WI-4: in parsePiConversationMessages (src/dashboard/server/services/pi-conversation-parser.ts, line ~252 'const text = extractText(entry.message.content);'), rename to rawText and set text = role === 'user' ? (piSkillCommandText(rawText) ?? rawText) : rawText. Add test cases to pi-conversation-parser.test.ts. Implementation checkpoint: if pi runs locally, send '/skill:<installed skill> hello' and confirm the user record matches the regex; if not possible, keep pi's own regex (unmatched text passes through unchanged) and say so in the PR body."
+        },
+        "items": [
+          {
+            "id": "pi-parser.ac1",
+            "title": "Given a pi session whose user message text is '<skill name=\"review\" location=\"/x/SKILL.md\">\\nReferences are relative to /x.\\n\\nBody\\n</skill>\\n\\ncheck the diff', parsePiConversationMessages returns one user message with text '/skill:review check the diff'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "pi-parser.ac2",
+            "title": "Given an assistant message with the same skill-block text, parsePiConversationMessages returns that assistant text unchanged; a plain user message is also returned unchanged",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "echo-tests",
+        "title": "Lock composer echo matching for normalised slash commands and run it on CI",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-11-30T00:51:05Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "test",
+          "issueLabel": "pan-5690",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/lib/__tests__/composerEchoes.test.ts",
+            "scripts/frontend-test-subset.txt"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "cd src/dashboard/frontend && npx vitest run src/lib/__tests__/composerEchoes.test.ts",
+            "node scripts/run-frontend-test-subset.mjs --dry-run"
+          ],
+          "expected_outputs": [
+            "composerEchoes.test.ts passes including the PAN-5690 describe block",
+            "the dry-run list includes src/lib/__tests__/composerEchoes.test.ts"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-8"
+          ]
+        },
+        "narrative": {
+          "Action": "Per PRD WI-5: add describe('reconcileComposerEchoes slash commands (PAN-5690)') to src/dashboard/frontend/src/lib/__tests__/composerEchoes.test.ts using the file's optimisticMessage/makeState helpers. Cases: bubble '/pan-consolidate-conversations And then recontinue …' clears against a later user ChatMessage with the same text; bubble '/login' clears against '/login'; bubble '/loop line one\\nline two' clears against a user message '/loop line one\\nline two'. No production change. composerEchoes.test.ts is not in scripts/frontend-test-subset.txt, so CI never runs it: run it first; if the whole file passes, append the line 'src/lib/__tests__/composerEchoes.test.ts'; if it fails on main for unrelated reasons, do not append it and say so in the PR body."
+        },
+        "items": [
+          {
+            "id": "echo-tests.ac1",
+            "title": "Given an optimistic bubble '/pan-consolidate-conversations And then recontinue …' and a later user message with the same text, reconcileComposerEchoes removes the bubble from optimistic and records the message id in consumedEchoIds",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "echo-tests.ac2",
+            "title": "Given a bubble '/login' with no args and a bubble '/loop line one\\nline two' with multi-line args, reconcileComposerEchoes clears each against its normalised user message",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "echo-tests.ac3",
+            "title": "When node scripts/run-frontend-test-subset.mjs --dry-run runs, its printed args contain src/lib/__tests__/composerEchoes.test.ts (or the PR body records why the file was not appended)",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "timeline-row-test",
+        "title": "Lock the timeline rendering of a normalised slash command as an operator bubble",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-11-30T00:51:05Z",
+        "metadata": {
+          "difficulty": "trivial",
+          "kind": "test",
+          "issueLabel": "pan-5690",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/components/chat/messagesTimeline/messageRows.test.tsx"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "cd src/dashboard/frontend && npx vitest run src/components/chat/messagesTimeline/messageRows.test.tsx"
+          ],
+          "expected_outputs": [
+            "messageRows.test.tsx passes including the PAN-5690 case"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "FR-5"
+          ]
+        },
+        "narrative": {
+          "Action": "Per PRD WI-5: add a describe block to src/dashboard/frontend/src/components/chat/messagesTimeline/messageRows.test.tsx that renders <UserMessageRow message={{ id: 'u-1', role: 'user', text: '/pan-consolidate-conversations And then recontinue', createdAt: '2026-11-30T00:27:16.379Z' }} /> and asserts the mocked ChatMarkdown (test id 'md') shows that text and no 'Slash command:' divider label renders. No production change."
+        },
+        "items": [
+          {
+            "id": "timeline-row-test.ac1",
+            "title": "Given a user ChatMessage with text '/pan-consolidate-conversations And then recontinue', UserMessageRow renders that text inside the 'md' test id element",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "timeline-row-test.ac2",
+            "title": "The same render produces no element containing 'Slash command:' (the PAN-1458 divider does not render)",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "docs",
+        "title": "Document slash-command normalisation in the dashboard architecture doc and changelog",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-11-30T00:51:05Z",
+        "metadata": {
+          "difficulty": "trivial",
+          "kind": "docs",
+          "issueLabel": "pan-5690",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "docs/DASHBOARD-ARCHITECTURE.md",
+            "changelog.d/pan-5690.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npm run lint:docs",
+            "grep -n 'transcript-slash-commands' docs/DASHBOARD-ARCHITECTURE.md"
+          ],
+          "expected_outputs": [
+            "lint:docs exits 0",
+            "grep prints a line in the composer echo paragraph"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "FR-4",
+            "FR-6",
+            "FR-7"
+          ]
+        },
+        "narrative": {
+          "Action": "Per PRD WI-6: in docs/DASHBOARD-ARCHITECTURE.md, in the composer echo paragraph (search 'reconcileComposerEchoes() compares bubble and transcript text'), add sentences saying Claude Code records a slash command as <command-message>/<command-name>/<command-args> tags; renderableUserText() turns a tags-only record into '/name args' through src/lib/transcript-slash-commands.ts; scheduled /loop fires (scheduledTaskId) stay hidden; probeTranscriptSince() matches the same normalised text so pan tell does not redeliver; pi skill blocks render as '/skill:name args' (PAN-5690). Create changelog.d/pan-5690.md with a '#### Fixed' heading and one bullet per the changelog.d/README.md format, linking ([#5690](https://github.com/eltmon/overdeck/issues/5690)). Run npm run lint:docs."
+        },
+        "items": [
+          {
+            "id": "docs.ac1",
+            "title": "docs/DASHBOARD-ARCHITECTURE.md's composer echo paragraph contains 'src/lib/transcript-slash-commands.ts' and says scheduled /loop fires stay hidden and probeTranscriptSince() matches the normalised '/name args' text",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs.ac2",
+            "title": "changelog.d/pan-5690.md exists with a single '#### Fixed' section whose bullet says a sent slash command now shows as '/name args' instead of turning red as 'Not found in transcript', and npm run lint:docs exits 0",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      }
+    ],
+    "edges": [
+      {
+        "from": "slash-helper",
+        "to": "claude-parser",
+        "type": "blocks"
+      },
+      {
+        "from": "slash-helper",
+        "to": "landing-probe",
+        "type": "blocks"
+      },
+      {
+        "from": "slash-helper",
+        "to": "pi-parser",
+        "type": "blocks"
+      }
+    ]
+  },
+  "status": "active"
+}

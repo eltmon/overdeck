@@ -338,3 +338,51 @@ describe('reconcileComposerEchoes attachment messages rewritten for non-Claude h
     expect(result.optimistic).toEqual([local]);
   });
 });
+
+describe('reconcileComposerEchoes slash commands (PAN-5690)', () => {
+  it('clears a sent skill-form command against its normalised text', () => {
+    const text = '/pan-consolidate-conversations And then recontinue the stream and dfai fort 3d gauntlet loop';
+    const local = optimisticMessage({ text, createdAt: '2026-11-29T10:00:00.000Z' });
+    const echo: ChatMessage = {
+      id: 'main-1',
+      role: 'user',
+      text,
+      createdAt: '2026-11-29T10:00:05.000Z',
+    };
+
+    const result = reconcileComposerEchoes(makeState([local]), [echo]);
+
+    expect(result.optimistic).toEqual([]);
+    expect(result.consumedEchoIds).toContain('main-1');
+  });
+
+  it('clears a built-in command with no args', () => {
+    const local = optimisticMessage({ text: '/login', createdAt: '2026-11-29T10:00:00.000Z' });
+    const echo: ChatMessage = {
+      id: 'main-2',
+      role: 'user',
+      text: '/login',
+      createdAt: '2026-11-29T10:00:05.000Z',
+    };
+
+    const result = reconcileComposerEchoes(makeState([local]), [echo]);
+
+    expect(result.optimistic).toEqual([]);
+    expect(result.consumedEchoIds).toContain('main-2');
+  });
+
+  it('clears a command bubble with multi-line args', () => {
+    const local = optimisticMessage({ text: '/loop line one\nline two', createdAt: '2026-11-29T10:00:00.000Z' });
+    const echo: ChatMessage = {
+      id: 'main-3',
+      role: 'user',
+      text: '/loop line one\nline two',
+      createdAt: '2026-11-29T10:00:05.000Z',
+    };
+
+    const result = reconcileComposerEchoes(makeState([local]), [echo]);
+
+    expect(result.optimistic).toEqual([]);
+    expect(result.consumedEchoIds).toContain('main-3');
+  });
+});
