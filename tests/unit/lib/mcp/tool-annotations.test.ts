@@ -51,6 +51,7 @@ const SINGLE_ROUTE_PATHS: Record<string, { method: string; path: string }> = {
   memory_search: { method: 'POST', path: '/api/self/memory/search' },
   list_skill_packs: { method: 'GET', path: '/api/skills/packs/available' },
   preview_skill_pack: { method: 'POST', path: '/api/skills/packs/preview' },
+  add_skill_pack: { method: 'POST', path: '/api/skills/packs' },
 };
 
 describe('MCP tool annotations (PAN-4927 W-MCP1)', () => {

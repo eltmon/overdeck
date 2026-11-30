@@ -5,8 +5,8 @@ import { SKILL_PACK_TOOLS } from '../../../../src/lib/mcp/tools-skill-packs.js';
 import { callTool, connectClient, fakeApi, resultJson, resultText } from './harness.js';
 
 describe('MCP skill-pack tools (PAN-5683 WI-3)', () => {
-  it('exports list_skill_packs and preview_skill_pack', () => {
-    expect(SKILL_PACK_TOOLS.map((tool) => tool.name)).toEqual(['list_skill_packs', 'preview_skill_pack']);
+  it('exports list_skill_packs, preview_skill_pack and add_skill_pack', () => {
+    expect(SKILL_PACK_TOOLS.map((tool) => tool.name)).toEqual(['list_skill_packs', 'preview_skill_pack', 'add_skill_pack']);
   });
 
   it('calls GET /api/skills/packs/available with no body and returns the fake JSON', async () => {
@@ -76,5 +76,54 @@ describe('preview_skill_pack (PAN-5683 WI-4)', () => {
     const result = await callTool(client, 'preview_skill_pack', { id: 'mattpocock' });
     expect(result.isError).toBe(true);
     expect(resultText(result)).toBe('HTTP 422: mattpocock is not dashboard-addable; run pan skills pack add mattpocock (code: not-addable)');
+  });
+});
+
+describe('add_skill_pack (PAN-5683 WI-5)', () => {
+  const commit = 'a'.repeat(40);
+
+  it('sends only { id, commit }, even when the call passes url and adapter too, and returns the route JSON', async () => {
+    const api = fakeApi({
+      'POST /api/skills/packs': { status: 201, json: { added: true, preview: { id: 'remotion', commit } } },
+    });
+    const client = await connectClient(api, ['operate']);
+    const result = await callTool(client, 'add_skill_pack', { id: 'remotion', commit, url: 'https://x', adapter: 'plain' });
+    expect(resultJson(result)).toEqual({ added: true, preview: { id: 'remotion', commit } });
+    expect(api.calls).toEqual([{ method: 'POST', path: '/api/skills/packs', body: { id: 'remotion', commit } }]);
+  });
+
+  it('refuses a short commit and makes no request', async () => {
+    const api = fakeApi({});
+    const client = await connectClient(api, ['operate']);
+    const result = await callTool(client, 'add_skill_pack', { id: 'remotion', commit: 'abc123' });
+    expect(result.isError).toBe(true);
+    expect(resultText(result)).toBe('commit must be the 40-hex commit preview_skill_pack returned');
+    expect(api.calls).toEqual([]);
+  });
+
+  it('maps a 409 commit-changed to the route text plus the commit-changed hint', async () => {
+    const api = fakeApi({
+      'POST /api/skills/packs': { status: 409, json: { error: 'pack remotion now resolves main to a different commit', code: 'commit-changed' } },
+    });
+    const client = await connectClient(api, ['operate']);
+    const result = await callTool(client, 'add_skill_pack', { id: 'remotion', commit });
+    expect(result.isError).toBe(true);
+    expect(resultText(result)).toContain('(code: commit-changed) Call preview_skill_pack again and pass its new commit.');
+  });
+
+  it('maps a 409 exists to the exists hint', async () => {
+    const api = fakeApi({
+      'POST /api/skills/packs': { status: 409, json: { error: 'pack remotion is already added', code: 'exists' } },
+    });
+    const client = await connectClient(api, ['operate']);
+    const result = await callTool(client, 'add_skill_pack', { id: 'remotion', commit });
+    expect(result.isError).toBe(true);
+    expect(resultText(result)).toContain('(code: exists) The pack is already added; turn it on with set_skill_pack.');
+  });
+
+  it('description says adding trusts the commit and turns nothing on', () => {
+    const tool = SKILL_PACK_TOOLS.find((t) => t.name === 'add_skill_pack')!;
+    expect(tool.description).toContain('trusts that commit');
+    expect(tool.description).toContain('turns nothing on');
   });
 });
