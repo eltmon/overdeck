@@ -7,23 +7,10 @@
  * `account_service_outdated`.
  */
 import type { ConnectPlan } from '../../../packages/contracts/src/connect.ts';
+import type { AccountBinding, AccountVerifyResult } from './account-types.ts';
 import type { ConnectIdentity, Env } from './env.ts';
 
-export type AccountVerifyResult =
-  | {
-    ok: true;
-    userId: string;
-    githubId: number;
-    deviceId: string;
-    /** PAN-5700: the environment the device token was minted for; '' or absent when none was recorded. */
-    environmentId?: string;
-    entitlement?: { plan: string; maxDevices: number | null; relay?: boolean };
-  }
-  | { ok: false; error: 'invalid_token' | 'device_revoked' | 'grant_expired' | 'account_deleted' };
-
-export interface AccountBinding {
-  verifyDevice(token: string): Promise<AccountVerifyResult>;
-}
+export type { AccountBinding, AccountVerifyResult } from './account-types.ts';
 
 export type VerifyIdentityResult =
   | { ok: true; identity: ConnectIdentity }

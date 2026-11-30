@@ -41,15 +41,14 @@ describe('relay ICE cache (PAN-5701)', () => {
   });
 
   it('asks again once the cached answer is RELAY_ICE_CACHE_MS old', async () => {
-    vi.useFakeTimers({ toFake: ['Date'] });
-    vi.setSystemTime(Date.UTC(2026, 10, 30, 12));
+    vi.useFakeTimers({ toFake: ['performance'] });
     const { directory, sent } = fakeDirectory(({ requestId }) => ({ type: 'ice-servers', requestId, iceServers: TURN }));
     const port = directorySignalingPort(directory);
     await port.iceServers(true);
-    vi.setSystemTime(Date.UTC(2026, 10, 30, 12) + RELAY_ICE_CACHE_MS - 1);
+    vi.advanceTimersByTime(RELAY_ICE_CACHE_MS - 1);
     await port.iceServers(true);
     expect(sent).toHaveLength(1);
-    vi.setSystemTime(Date.UTC(2026, 10, 30, 12) + RELAY_ICE_CACHE_MS);
+    vi.advanceTimersByTime(1);
     await port.iceServers(true);
     expect(sent).toHaveLength(2);
   });

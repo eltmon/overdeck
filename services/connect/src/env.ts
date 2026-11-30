@@ -7,7 +7,7 @@
  * 503 either: that platform's pushes answer `delivery_failed` (push/config.ts, PAN-4830).
  */
 import type { ConnectPlan } from '../../../packages/contracts/src/connect.ts';
-import type { AccountBinding } from './account.ts';
+import type { AccountBinding } from './account-types.ts';
 
 export interface Env {
   DIRECTORY: DurableObjectNamespace;

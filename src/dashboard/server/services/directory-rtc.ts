@@ -50,7 +50,8 @@ export const RELAY_ICE_CACHE_MS = 8 * 60 * 1000;
 const relayIceCache = new WeakMap<DirectoryPort, { at: number; servers: Promise<RTCIceServerLike[]> }>();
 
 /** Asks the directory for ICE servers (relay answers cached, see RELAY_ICE_CACHE_MS). */
-function requestIceServers(directory: DirectoryPort, relay: boolean, now = Date.now()): Promise<RTCIceServerLike[]> {
+function requestIceServers(directory: DirectoryPort, relay: boolean, now = performance.now()): Promise<RTCIceServerLike[]> {
+  // performance.now(): a monotonic clock, so a wall-clock step cannot keep an expired answer.
   if (!relay) return fetchIceServers(directory, false);
   const cached = relayIceCache.get(directory);
   if (cached && now - cached.at < RELAY_ICE_CACHE_MS) return cached.servers.then((servers) => servers.map((server) => ({ ...server, urls: [...server.urls] })));

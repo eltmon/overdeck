@@ -30,8 +30,11 @@ export class InboxFailureWindow {
   }
 }
 
-/** The limiter key for a client IP: an IPv4 address as is, an IPv6 address by its /64 prefix. */
+/** The limiter key for a client IP: an IPv4 (or IPv4-mapped) address as is, an IPv6 address by its /64 prefix. */
 export function inboxClientKey(ip: string): string {
+  // An IPv4-mapped address (::ffff:203.0.113.9) is keyed as its IPv4 address, not by the shared ::/64.
+  const mapped = /^::ffff:(\d{1,3}(?:\.\d{1,3}){3})$/i.exec(ip);
+  if (mapped?.[1]) return mapped[1];
   if (!ip.includes(':')) return ip;
   const [head = '', tail] = ip.toLowerCase().split('::');
   const left = head ? head.split(':') : [];

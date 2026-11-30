@@ -24,5 +24,7 @@ describe('inboxClientKey (PAN-5701)', () => {
     expect(inboxClientKey('2001:DB8:1:2:ffff:ffff:ffff:ffff')).toBe('2001:db8:1:2::/64');
     expect(inboxClientKey('2001:db8::1')).toBe('2001:db8:0:0::/64');
     expect(inboxClientKey('::1')).toBe('0:0:0:0::/64');
+    expect(inboxClientKey('::ffff:203.0.113.9')).toBe('203.0.113.9');
+    expect(inboxClientKey('::FFFF:198.51.100.1')).toBe('198.51.100.1');
   });
 });
