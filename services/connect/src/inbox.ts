@@ -142,6 +142,11 @@ export class InboxStore {
   }
 
   /** Finds the inbox by comparing the presented secret's hash with every stored hash in constant time. */
+  /** PAN-5701: whether a secret hash names an inbox, so the caller can refuse before reading the body. */
+  knows(secretHash: string): boolean {
+    return this.inboxFor(secretHash) !== null;
+  }
+
   private inboxFor(secretHash: string): { inboxId: string; environmentId: string } | null {
     let found: { inboxId: string; environmentId: string } | null = null;
     const rows = this.sql

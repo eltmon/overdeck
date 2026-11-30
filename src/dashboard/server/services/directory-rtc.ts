@@ -39,8 +39,28 @@ export class IceServersRefusedError extends Error {
   }
 }
 
+/**
+ * PAN-5701: relay credentials are one-hour TURN credentials and the directory caps mints per device,
+ * so a machine reuses one answer for 50 minutes across its peer connections (the share hub does the
+ * same, peer-hub.ts). STUN-only answers are cheap and not cached.
+ */
+export const RELAY_ICE_CACHE_MS = 50 * 60 * 1000;
+const relayIceCache = new WeakMap<DirectoryPort, { at: number; servers: Promise<RTCIceServerLike[]> }>();
+
+/** Asks the directory for ICE servers (relay answers cached, see RELAY_ICE_CACHE_MS). */
+function requestIceServers(directory: DirectoryPort, relay: boolean, now = Date.now()): Promise<RTCIceServerLike[]> {
+  if (!relay) return fetchIceServers(directory, false);
+  const cached = relayIceCache.get(directory);
+  if (cached && now - cached.at < RELAY_ICE_CACHE_MS) return cached.servers.then((servers) => servers.map((server) => ({ ...server, urls: [...server.urls] })));
+  const servers = fetchIceServers(directory, true);
+  relayIceCache.set(directory, { at: now, servers });
+  // A refusal or timeout is not cached: the next request asks again.
+  servers.catch(() => { if (relayIceCache.get(directory)?.servers === servers) relayIceCache.delete(directory); });
+  return servers;
+}
+
 /** Asks the directory for ICE servers and waits for the matching answer or refusal. */
-function requestIceServers(directory: DirectoryPort, relay: boolean): Promise<RTCIceServerLike[]> {
+function fetchIceServers(directory: DirectoryPort, relay: boolean): Promise<RTCIceServerLike[]> {
   const requestId = randomBytes(8).toString('hex');
   return new Promise<RTCIceServerLike[]>((resolve, reject) => {
     const offs: Array<() => void> = [];

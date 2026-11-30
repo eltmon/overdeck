@@ -98,6 +98,8 @@ export const INTERNAL = {
 export const HDR_INBOX_SECRET_HASH = 'X-Connect-Inbox-Secret-Hash';
 /** JSON object of the kept webhook headers (inbox.ts KEPT_HEADERS), lower-cased. */
 export const HDR_INBOX_HEADERS = 'X-Connect-Inbox-Headers';
+/** PAN-5701: the inbox caller's IP (`CF-Connecting-IP`), for the wrong-secret limit. */
+export const HDR_INBOX_CLIENT_IP = 'X-Connect-Inbox-Client-Ip';
 
 /** JSON `ConnectIdentity` of the verified device (D-2356-2). */
 export const HDR_IDENTITY = 'X-Connect-Identity';

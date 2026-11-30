@@ -14,6 +14,8 @@ export interface Env {
   ACCOUNT: AccountBinding;
   /** Absent ⇒ no limit (Miniflare and unit tests); the production wrangler config always binds it. */
   ROOM_CREATE_LIMIT?: RateLimit;
+  /** PAN-5701: TURN credential mints per GitHub user, across rooms. Unbound ⇒ no cap. */
+  TURN_MINT_LIMIT?: RateLimit;
   PUBLIC_BASE_URL?: string;
   TURN_KEY_ID?: string;
   TURN_KEY_API_TOKEN?: string;

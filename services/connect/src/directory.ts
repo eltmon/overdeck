@@ -10,7 +10,7 @@
  * trusted here; the public `Authorization` header is never read.
  * This module uses Web APIs only; src/index.ts owns the `cloudflare:workers` import.
  */
-import { CONNECT_CLOSE_CODES, isConnectPlan } from '../../../packages/contracts/src/connect.ts';
+import { CONNECT_CLOSE_CODES, INBOX_BODY_MAX_BYTES, isConnectPlan } from '../../../packages/contracts/src/connect.ts';
 import type { DirectoryToClientFrame, DirectoryToMachineFrame } from '../../../packages/contracts/src/connect.ts';
 import { ACCOUNT_PATHS, ACCOUNT_TABLES, accountView } from './account-view.ts';
 import { reduceClient } from './client-state.ts';
@@ -30,7 +30,10 @@ import {
   writeActivityEffect,
 } from './directory-store.ts';
 import type { ConnectIdentity, Deps, Env } from './env.ts';
-import { HDR_IDENTITY, HDR_INBOX_HEADERS, HDR_INBOX_SECRET_HASH, INTERNAL, parseConfig, parseTurnConfig } from './env.ts';
+import { recordTurnMint, turnMintAllowed } from './turn-mints.ts';
+import { InboxFailureWindow } from './inbox-failures.ts';
+import { readCapped } from './inbox-intake.ts';
+import { HDR_IDENTITY, HDR_INBOX_CLIENT_IP, HDR_INBOX_HEADERS, HDR_INBOX_SECRET_HASH, INTERNAL, parseConfig, parseTurnConfig } from './env.ts';
 import { keyFingerprint } from './fingerprint.ts';
 import { isWebSocketUpgrade, json } from './http.ts';
 import { bytesToBase64, InboxStore, NOT_FOUND } from './inbox.ts';
@@ -137,6 +140,8 @@ async function parseEnvironmentId(req: Request): Promise<string | null> {
 }
 
 export class DirectoryHost {
+  /** PAN-5701: wrong-secret inbox requests per client IP. */
+  private readonly inboxFailures = new InboxFailureWindow();
   private state: DirectoryState = EMPTY_DIRECTORY;
   private inbox!: InboxStore;
 
@@ -247,10 +252,22 @@ export class DirectoryHost {
 
   /** A webhook event for one of this account's inboxes (the Worker already capped the body). */
   private async intake(req: Request): Promise<Response> {
+    // PAN-5701: refuse a wrong secret (and an IP sending many) before reading the body.
+    const secretHash = req.headers.get(HDR_INBOX_SECRET_HASH) ?? '';
+    const clientIp = req.headers.get(HDR_INBOX_CLIENT_IP) ?? '';
+    const now = this.deps.now();
+    if (this.inboxFailures.blocked(clientIp, now)) return json({ error: 'rate limited' }, 429, { 'Retry-After': '60' });
+    if (!this.inbox.knows(secretHash)) {
+      this.inboxFailures.record(clientIp, now);
+      logFrame('inbox-event', null, '404');
+      return json(NOT_FOUND, 404);
+    }
+    const read = await readCapped(req, INBOX_BODY_MAX_BYTES);
+    if (!read.ok) return json({ error: 'event too large for the directory inbox' }, 413);
     const result = this.inbox.intake({
-      secretHash: req.headers.get(HDR_INBOX_SECRET_HASH) ?? '',
+      secretHash,
       headers: parseHeaders(req.headers.get(HDR_INBOX_HEADERS)),
-      body: new Uint8Array(await req.arrayBuffer()),
+      body: read.body,
       plan: this.state.plan,
       publicKeyHexOf: (env) => this.state.machines.find((m) => m.environmentId === env)?.publicKeyHex ?? null,
     });
@@ -503,7 +520,15 @@ export class DirectoryHost {
         }
         case 'fetch-turn': {
           if (!self) break;
+          // PAN-5701: at most TURN_MINTS_PER_WINDOW successful mints per device per window, in storage.
+          const deviceId = attachmentOf(self)?.identity.deviceId ?? '';
+          const now = this.deps.now();
+          if (!turnMintAllowed(this.ctx.storage.sql, deviceId, now)) {
+            safeSend(self, { type: 'error', code: 'turn_unavailable', message: 'too many relay credential requests; try again in a few minutes', requestId: e.requestId });
+            break;
+          }
           const result = await fetchIceServers(parseTurnConfig(this.env), this.deps);
+          if (result.ok) recordTurnMint(this.ctx.storage.sql, deviceId, now);
           safeSend(
             self,
             result.ok

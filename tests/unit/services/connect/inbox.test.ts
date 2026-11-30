@@ -182,7 +182,8 @@ describe('POST /h/:id (PAN-2356 WI-8)', () => {
       },
       get: () => ({
         fetch: async (_url: string, init: RequestInit) => {
-          calls.push({ headers: new Headers(init.headers), body: new Uint8Array(init.body as Uint8Array) });
+          // PAN-5701: the Worker forwards the request body stream; the Directory object reads it.
+          calls.push({ headers: new Headers(init.headers), body: new Uint8Array(await new Response(init.body ?? null).arrayBuffer()) });
           return new Response(JSON.stringify({ queued: true }), { status: 202 });
         },
       }),
@@ -193,9 +194,11 @@ describe('POST /h/:id (PAN-2356 WI-8)', () => {
   const post = (id: string, body: BodyInit, headers: HeadersInit = {}) =>
     new Request(`https://c.test/h/${id}`, { method: 'POST', body, headers });
 
-  it('answers a body of INBOX_BODY_MAX_BYTES + 1 with 413 and accepts exactly the cap', async () => {
+  it('answers a declared body of INBOX_BODY_MAX_BYTES + 1 with 413 and accepts exactly the cap', async () => {
+    // PAN-5701: the Worker refuses a declared oversize body; the Directory object caps an undeclared one
+    // after the secret matched, so a wrong secret never costs the read.
     const { env: e, calls } = env();
-    const big = await handle(post(`${DO_ID}.${'1'.repeat(32)}`, new Uint8Array(INBOX_BODY_MAX_BYTES + 1)), e, deps);
+    const big = await handle(post(`${DO_ID}.${'1'.repeat(32)}`, new Uint8Array(INBOX_BODY_MAX_BYTES + 1), { 'Content-Length': String(INBOX_BODY_MAX_BYTES + 1) }), e, deps);
     expect(big.status).toBe(413);
     expect(await big.json()).toEqual({ error: 'event too large for the directory inbox' });
     const ok = await handle(post(`${DO_ID}.${'1'.repeat(32)}`, new Uint8Array(INBOX_BODY_MAX_BYTES)), e, deps);
