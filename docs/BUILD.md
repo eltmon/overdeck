@@ -246,7 +246,9 @@ Each `dist:*` command also stamps the generated `latest*.yml`/`beta*.yml` manife
 
 ### macOS Signing and Notarization
 
-Packaging uses electron-builder 26, with Electron exact-pinned to `40.10.6` in `apps/desktop/package.json` (an exact version, not a range, because `bun update` does not move exact pins — bumping Electron requires editing the pin by hand).
+Packaging uses electron-builder 26, with Electron exact-pinned to `43.8.13` in `apps/desktop/package.json` (an exact version, not a range, because `bun update` does not move exact pins — bumping Electron requires editing the pin by hand). Electron 43 embeds Node 24.22 (module ABI 148). Pick the lowest Electron major that is still supported (it shipped releases alongside the newest one) and clears every open advisory for the `electron` npm package, at its newest patch.
+
+Since Electron 42 the `electron` package no longer downloads its binary in `postinstall`. `require("electron")` downloads it on first use instead, synchronously, into `node_modules/electron/dist`. So the first `prepare-server-resources.mjs` load check, the first `start`, or the first launch of an npx/global `@overdeck/desktop` install fetches it. That needs network access and a writable `node_modules/electron`; for a root-owned global install, run `npx install-electron --no` once as the installing user. `electron-builder` downloads its own copy for packaging.
 
 `build.mac` sets `notarize: false`, which disables electron-builder's built-in notarization. Notarization instead runs in the `afterSign` hook (`apps/desktop/scripts/notarize.cjs`), and only when all three App Store Connect API-key environment variables are present:
 
