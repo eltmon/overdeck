@@ -150,6 +150,15 @@ describe('deliverTriggerEvent (PAN-4648)', () => {
     expect(await deliverTriggerEvent(input, d)).toEqual({ status: 200, body: { duplicate: true } });
   });
 
+  it('records a delivered key under its trigger, for the per-trigger cap (PAN-5701)', async () => {
+    const rawBody = Buffer.from('{"action":"opened","number":11}');
+    const signature = `sha256=${createHmac('sha256', 'gh-secret-value').update(rawBody).digest('hex')}`;
+    const { deps: d } = deps([record({ verify: 'github', signingSecret: 'gh-secret-value' })]);
+    const confirm = vi.spyOn(d.replayGuard, 'confirm');
+    await deliverTriggerEvent(event({ rawBody, headers: { 'x-hub-signature-256': signature, 'x-github-event': 'pull_request' } }), d);
+    expect(confirm).toHaveBeenCalledWith(expect.any(String), expect.any(Number), 'trg_000000000001');
+  });
+
   it('does not deduplicate an unsigned trigger (PAN-5701)', async () => {
     const { deps: d } = deps([record()]);
     await deliverTriggerEvent(event(), d);

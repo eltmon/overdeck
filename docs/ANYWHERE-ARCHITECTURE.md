@@ -611,7 +611,7 @@ machine opens events with sodium-native's `crypto_box_seal_open`
 (`inbox-delivered.json`), refuses events older than 24 h 5 min, and runs steps 2-6 of the
 trigger core (`deliverInboxEvent`; a Stripe signature is checked against `receivedAt`).
 A replayed POST to the inbox URL gets a new event id and `receivedAt`, so the trigger core
-also skips a signed body it delivered in the last 7 days (at most 5,000 bodies;
+also skips a signed body it delivered in the last 7 days (at most 10,100 per trigger and 30,000 in all;
 `src/lib/signed-delivery-replay.ts`, PAN-5701), answering it as a success so the event is acked.
 2xx and terminal 4xx answers send `inbox-ack`; `503` and `429` send `inbox-nack`, re-sent after
 `max(retryAfter, 60 s)`. The Durable Object alarm deletes events after 24 hours.

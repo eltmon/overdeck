@@ -7,6 +7,7 @@ import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
 import { REPLAY_SCOPES, SignedReplayGuard, signedDeliveryKey, type ReplayScopeConfig } from '../../../src/lib/signed-delivery-replay.js';
+import { TRIGGER_CONVERSATION_MESSAGES_PER_HOUR } from '../../../src/lib/triggers/deliver.js';
 
 const NOW = Date.UTC(2026, 10, 30, 12);
 const SMALL: ReplayScopeConfig = { filename: 'replays.jsonl', windowMs: 60_000, maxKeys: 3 };
@@ -58,6 +59,43 @@ describe('SignedReplayGuard (PAN-5701)', () => {
     for (const key of ['a', 'b', 'c', 'd']) await capped.confirm(key, NOW);
     expect(await capped.claim('a', NOW)).toBe('claimed');
     expect(await capped.claim('d', NOW)).toBe('duplicate');
+  });
+
+  it('caps keys per group, so one busy trigger cannot push out the others (PAN-5701)', async () => {
+    const grouped: ReplayScopeConfig = { filename: 'g.jsonl', windowMs: 3_600_000, maxKeys: 100, maxKeysPerGroup: 2 };
+    const guard = new SignedReplayGuard(grouped, file);
+    await guard.confirm('quiet', NOW, 'trg_quiet');
+    for (const key of ['b1', 'b2', 'b3', 'b4']) await guard.confirm(key, NOW + 1, 'trg_busy');
+    expect(await guard.claim('quiet', NOW + 2)).toBe('duplicate');
+    expect(await guard.claim('b1', NOW + 2)).toBe('claimed');
+    expect(await guard.claim('b2', NOW + 2)).toBe('claimed');
+    expect(await guard.claim('b4', NOW + 2)).toBe('duplicate');
+    // The groups survive a restart, so the cap keeps applying to the busy trigger only.
+    const restarted = new SignedReplayGuard(grouped, file);
+    await restarted.confirm('b5', NOW + 3, 'trg_busy');
+    expect(await restarted.claim('quiet', NOW + 4)).toBe('duplicate');
+    expect(await restarted.claim('b3', NOW + 4)).toBe('claimed');
+    expect(await restarted.claim('b5', NOW + 4)).toBe('duplicate');
+  });
+
+  it('keeps the per-trigger cap after a compaction and a restart (PAN-5701)', async () => {
+    const grouped: ReplayScopeConfig = { filename: 'g.jsonl', windowMs: 3_600_000, maxKeys: 100, maxKeysPerGroup: 2 };
+    const guard = new SignedReplayGuard(grouped, file);
+    await guard.confirm('b1', NOW, 'trg_busy');
+    await guard.confirm('b2', NOW + 1, 'trg_busy');
+    // Re-confirming one ungrouped key 1,100 times forces a compaction, which must keep the groups.
+    for (let i = 0; i < 1_100; i++) await guard.confirm('other', NOW + 2 + i);
+    expect((await lines()).length).toBeLessThan(1_100);
+    const restarted = new SignedReplayGuard(grouped, file);
+    await restarted.confirm('b3', NOW + 2_000, 'trg_busy');
+    expect(await restarted.claim('b1', NOW + 2_001)).toBe('claimed');
+    expect(await restarted.claim('b2', NOW + 2_001)).toBe('duplicate');
+  }, 60_000);
+
+  it('sizes the per-trigger cap for a conversation trigger at its rate limit for the whole window', () => {
+    const { maxKeys, maxKeysPerGroup, windowMs } = REPLAY_SCOPES.triggers;
+    expect(maxKeysPerGroup).toBeGreaterThanOrEqual(TRIGGER_CONVERSATION_MESSAGES_PER_HOUR * (windowMs / 3_600_000));
+    expect(maxKeys).toBeGreaterThan(maxKeysPerGroup);
   });
 
   it('appends one line per accepted delivery and compacts the file once it doubles', async () => {
