@@ -266,6 +266,12 @@ describe('the pipeline journal owns an open operator decision', () => {
     expect(deriveIssueState(facts({ ...idleWithUnpushedWork, operatorDecisionOpen: true })).attention).toBe('needs-you');
   });
 
+  it('needs you for a deferred verification that needs the operator, until the PR merges or the issue closes (PAN-5762)', () => {
+    expect(deriveIssueState(facts({ verificationDeferralNeedsYou: true })).attention).toBe('needs-you');
+    expect(deriveIssueState(facts({ verificationDeferralNeedsYou: true, prMerged: true })).attention).toBeUndefined();
+    expect(deriveIssueState(facts({ verificationDeferralNeedsYou: true, issueOpen: false })).attention).toBeUndefined();
+  });
+
   it('keeps the old result when no decision is open', () => {
     expect(deriveIssueState(facts({ ...idleWithUnpushedWork, operatorDecisionOpen: false })).attention).toBe('stuck');
     expect(deriveIssueState(facts({ operatorDecisionOpen: false })).attention).toBeUndefined();

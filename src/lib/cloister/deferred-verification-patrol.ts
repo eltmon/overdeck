@@ -17,9 +17,10 @@
  *   needs-you activity entry.
  *
  * The journal entry is the durable fact: derived attention, the Flywheel board
- * and phone push read it. Activity entries are keyed by the journal entry's
- * timestamp and sent with `emitActivityEntryOnce`, so a deacon restart or a
- * repeated tick never posts one twice. Never throws.
+ * and phone push read it. Activity entries are keyed by the deferral's
+ * timestamp (and, for a needs-you, the escalation cause) and sent with
+ * `emitActivityEntryOnce`, so a deacon restart or a repeated tick never posts
+ * one twice. Never throws.
  */
 import { existsSync } from 'node:fs';
 
@@ -127,13 +128,16 @@ async function surfaceOne(issueId: string, workspacePath: string, now: number): 
     actions.push(`surfaceVerificationDeferrals: ${issueId} reached ${open.count} deferrals at one head — escalated to the operator`);
   }
   if (escalation) {
-    const posted = await emitOnce(`verification-deferral-escalated:${issueId}:${escalation.at}`, {
+    // Keyed on the deferral and the cause, never the escalation's own stamp:
+    // a journal write that failed would stamp a new one every tick.
+    const cause = String(escalation.data?.['cause'] ?? 'cap');
+    const posted = await emitOnce(`verification-deferral-escalated:${issueId}:${deferral.at}:${cause}`, {
       level: 'warn',
       message: `${issueId} needs you: ${verificationDeferralNeedsYouReason(issueId, escalation)}`,
       issueId,
       details: JSON.stringify(escalation.data ?? {}),
     });
-    if (posted) actions.push(`surfaceVerificationDeferrals: told the operator that ${issueId} needs them (${String(escalation.data?.['cause'] ?? 'cap')})`);
+    if (posted) actions.push(`surfaceVerificationDeferrals: told the operator that ${issueId} needs them (${cause})`);
   }
   return actions;
 }

@@ -26,10 +26,28 @@ async function read(response: HttpServerResponse.HttpServerResponse): Promise<{ 
 }
 
 describe('localNeedsYou (PAN-4944)', () => {
-  it('returns { conversations, agents } and drops hash', async () => {
+  it('returns { conversations, agents, issues } and drops hash', async () => {
     const result = await localNeedsYou(deps());
-    expect(result).toEqual({ conversations: [{ name: 'conv-a' }], agents: [{ id: 'agent-pan-1', issueId: 'PAN-1', pendingInputKinds: ['exitPlanMode'] }] });
+    expect(result).toEqual({ conversations: [{ name: 'conv-a' }], agents: [{ id: 'agent-pan-1', issueId: 'PAN-1', pendingInputKinds: ['exitPlanMode'] }], issues: [] });
     expect(result).not.toHaveProperty('hash');
+  });
+
+  it('lists the issues whose derived attention is needs-you, such as a stack that will not start (PAN-5762)', async () => {
+    const result = await localNeedsYou(deps({
+      snapshot: async () => ({
+        agents: [],
+        derivedIssueStates: [
+          { issueId: 'MIN-1163', state: 'in-review', attention: 'needs-you' },
+          { issueId: 'PAN-2', state: 'working', attention: 'stuck' },
+          { issueId: 'MIN-1161', state: 'in-review', attention: 'needs-you' },
+          { issueId: 'PAN-3', state: 'working' },
+        ],
+      }),
+    }));
+    expect(result.issues).toEqual([
+      { issueId: 'MIN-1161', state: 'in-review' },
+      { issueId: 'MIN-1163', state: 'in-review' },
+    ]);
   });
 
   it('copies a snapshot agent\'s pendingAskUserQuestion onto its row', async () => {

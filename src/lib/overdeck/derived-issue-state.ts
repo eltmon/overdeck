@@ -238,8 +238,9 @@ function deriveAttention(facts: IssueStateFacts): IssueAttention | undefined {
   const livePanes = facts.panes.filter(isLive);
   // PAN-4383: the agent asked the operator with `pan ask` and waits for the answer.
   if (facts.operatorDecisionOpen === true) return 'needs-you';
-  // PAN-5762: the stack would not start, so verification cannot run.
-  if (facts.verificationDeferralNeedsYou === true) return 'needs-you';
+  // PAN-5762: the stack would not start, so verification cannot run. A merge
+  // or a close ends it: no later verification run will supersede the deferral.
+  if (facts.verificationDeferralNeedsYou === true && !facts.prMerged && facts.issueOpen !== false) return 'needs-you';
 
   // An unanswered AskUserQuestion or a permission prompt: the backend reports
   // the pane as `blocked`.

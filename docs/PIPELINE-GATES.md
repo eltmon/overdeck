@@ -81,10 +81,11 @@ runs these steps in order. Each step that fails returns early with the named
    activity entry per deferral, and at the cap a
    `verification.deferral-escalated` entry plus one needs-you activity entry.
    From that entry the issue's derived attention is `needs-you` (Command
-   Deck, God View, the dashboard's Needs you list), the Flywheel board shows
-   "the stack will not start", and a phone push goes out. `GET
-   /api/needs-you` is unchanged: it lists only agents and conversations with
-   input to answer, and an issue-level needs-you has no answer tool there.
+   Deck, God View, the dashboard's Needs you list) until a new verification
+   run, an abort, a merge or a close; the Flywheel board shows "the stack
+   will not start", and a phone push goes out. `GET /api/needs-you` lists the
+   issue in its `issues` array (every issue whose derived attention is
+   `needs-you`), and the `list_pending_input` MCP tool passes it on.
 10. Write the per-run verification artifact and `verification-latest.json`
     (see [Verification artifacts](#verification-artifacts-fr-8)); on a gate
     failure, post a failed check run and send feedback to the work agent.
@@ -2658,9 +2659,10 @@ leaves a trace:
     - For every escalation, the cap or a refused retry from routine 5, it
       posts one "`<issue>` needs you" activity entry.
 
-    Activity entries go through `emitActivityEntryOnce`, keyed by the journal
-    entry's timestamp, so repeated ticks and deacon restarts never post one
-    twice, and an entry the store did not take is retried next tick.
+    Activity entries go through `emitActivityEntryOnce`, keyed by the
+    deferral's timestamp (plus the escalation cause for a needs-you), so
+    repeated ticks and deacon restarts never post one twice, and an entry the
+    store did not take is retried next tick.
     `verificationDeferralNeedsYou` (`cloister/deferred-verification.ts`) is
     the one predicate derived attention, the Flywheel board and this routine
     share.

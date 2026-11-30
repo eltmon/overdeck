@@ -7,6 +7,13 @@
  * `permissionRequests` (from the read model's open channel permission
  * requests, preview redacted). `buildNeedsYou()` itself is untouched (NFR-6);
  * enrichment happens only here.
+ *
+ * PAN-5762: `issues` lists the issues whose derived state says
+ * `attention: 'needs-you'` with no agent or conversation question to answer,
+ * such as a stack that would not start (a deferred verification at its cap,
+ * `verificationDeferralNeedsYou`) or an open `pan ask` decision. It comes from
+ * the read model's derived issue states, the source the dashboard's own Needs
+ * you list reads.
  */
 import { Effect, Layer } from 'effect';
 import { HttpRouter } from 'effect/unstable/http';
@@ -21,6 +28,13 @@ import { redactPermissionInputPreview } from './agent-permissions.js';
 export interface LocalNeedsYouSnapshot {
   agents: ReadonlyArray<{ id: string; issueId?: string | null; pendingAskUserQuestion?: unknown }>;
   channelPermissionRequests?: ReadonlyArray<ChannelPermissionRequestSnapshot>;
+  derivedIssueStates?: ReadonlyArray<{ issueId: string; state?: string; attention?: string }>;
+}
+
+/** PAN-5762: an issue that needs the operator, with nothing on an agent to answer. */
+export interface LocalNeedsYouIssue {
+  issueId: string;
+  state: string | null;
 }
 
 export interface LocalNeedsYouDeps {
@@ -43,7 +57,7 @@ export interface LocalNeedsYouAgent extends NeedsYouAgent {
 
 export async function localNeedsYou(
   deps: LocalNeedsYouDeps,
-): Promise<{ conversations: unknown[]; agents: LocalNeedsYouAgent[] }> {
+): Promise<{ conversations: unknown[]; agents: LocalNeedsYouAgent[]; issues: LocalNeedsYouIssue[] }> {
   const [feed, snapshot] = await Promise.all([deps.build(), deps.snapshot()]);
 
   const requestsByAgent = new Map<string, LocalNeedsYouPermissionRequest[]>();
@@ -93,7 +107,12 @@ export async function localNeedsYou(
 
   agents.sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
 
-  return { conversations: feed.conversations, agents };
+  const issues: LocalNeedsYouIssue[] = (snapshot.derivedIssueStates ?? [])
+    .filter((derived) => derived.attention === 'needs-you')
+    .map((derived) => ({ issueId: derived.issueId, state: derived.state ?? null }))
+    .sort((a, b) => (a.issueId < b.issueId ? -1 : a.issueId > b.issueId ? 1 : 0));
+
+  return { conversations: feed.conversations, agents, issues };
 }
 
 export async function handleLocalNeedsYou(deps: LocalNeedsYouDeps): Promise<ReturnType<typeof jsonResponse>> {
