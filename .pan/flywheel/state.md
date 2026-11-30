@@ -836,3 +836,12 @@ Known substrate bug at book start: the post-planning hand-off to the work agent 
 - 2026-11-25 ~15:2xZ: PAN-5671 (#5675) and PAN-5673 (#5676) merged, deployed (3676ced4) and closed out; all five Flywheel fixes from this run are live. Two PRs that edit the same files and both go green separately must be re-verified after the first merges: have the second one's handoff merge main, run its gates and push, even when git merge-tree shows no textual conflict. `gh pr view --json statusCheckRollup` hides a re-run check behind its earlier completed run; when the merge route refuses with "CI checks still pending", read `repos/<o>/<r>/commits/<head>/check-runs` for `status != completed`.
 - 2026-11-26: host memory went critical (swap full, mem PSI some avg10 82) while the operator streamed Dwarf Fortress + OBS + Ollama, and Claude Code killed the Flywheel's background tick timer. The three idle MYN workspace API containers (MIN-1142/1145/1147, all approved and waiting for a merge go) showed only ~1 GB each in `docker stats`, but `docker stop` on them freed ~20 GB (MemAvailable 11.5 -> 31.8 GB, PSI 82 -> 3). Rule: stop the API container of any MYN workspace that is approved and idle; `docker start` it again before its merge (the merge's api-build gate runs inside it). The PAN-5667 watchdog should re-send /pan-flywheel to this loop once its last tick is over 20 minutes old; that is its first live test.
 - 2026-11-26 08:22Z: PAN-5667 verified live. After Claude Code killed the tick timer (memory pressure), deacon-lite logged `watchFlywheelLoop: sent /pan-flywheel to conv-flywheel — the loop was idle and its last tick (90) was 20 min old` (~/.overdeck/logs/deacon.log) and the loop resumed with no operator action. A killed timer no longer needs a needs-you item.
+
+## 2026-11-30 — merge door moved to `pan merge <id>` (PAN-5717 / #5748)
+
+The loopback `curl -X POST /api/issues/<id>/merge` recipe is dead: since #5748 the merge, approve, deep-wipe,
+reset, abort, cleanup-workspace, update/install and shutdown routes run `rejectUnsafeDashboardMutationRequest`,
+which needs a credential and does not exempt loopback (verified live: 401). Merge approved, green PRs with
+`pan merge <id>` (posts through `callDashboard` with the internal token; refuses extra args and non-issue ids).
+Also learned this run: `pan reload` restarts the supervisor itself since PAN-5729 (#5730 + #5736); no manual
+`systemctl --user restart overdeck-supervisor.service` after deploys.
