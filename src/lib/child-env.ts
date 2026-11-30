@@ -109,5 +109,6 @@ export function buildChildEnvWithoutTmux(
  * an error message repeats a command line that carried env values (provider keys).
  */
 export function redactEnvValues(text: string, values: readonly string[]): string {
-  return values.filter((value) => value.length >= 8).reduce((out, value) => out.split(value).join('[REDACTED]'), text);
+  // Longest first, so a value that is a prefix of another cannot leave the other's tail behind.
+  return values.filter((value) => value.length >= 8).sort((a, b) => b.length - a.length).reduce((out, value) => out.split(value).join('[REDACTED]'), text);
 }

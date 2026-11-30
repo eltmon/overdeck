@@ -100,4 +100,10 @@ describe('secrets stay out of logs, command lines and world-readable files (PAN-
     expect(redacted).toContain('duplicate session');
     expect(redacted).toContain('TERM=xterm');
   });
+
+  it('redacts the longer of two env values that share a prefix in full', () => {
+    const short = 'sk-prefix-0123';
+    const long = `${short}-TAIL-SECRET-456`;
+    expect(redactEnvValues(`a=${short} b=${long}`, [short, long])).toBe('a=[REDACTED] b=[REDACTED]');
+  });
 });

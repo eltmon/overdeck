@@ -27,7 +27,7 @@
 import { exec } from 'node:child_process';
 import { getManagedTmuxSocketName } from '../tmux.js';
 import { createHash } from 'node:crypto';
-import { chmodSync, mkdirSync, readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
+import { mkdirSync, readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
 import { mkdir as mkdirAsync, readdir as readdirAsync, readFile as readFileAsync, rename as renameAsync, rm as rmAsync, stat as statAsync, writeFile as writeFileAsync } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
 import { promisify } from 'node:util';
@@ -42,6 +42,7 @@ import { writePtyToken } from '../pty-token.js';
 import { generateLauncherScript } from '../launcher-generator.js';
 import { prepareHarnessLaunch } from '../harness-binary.js';
 import { claudeSystemPromptFiles } from '../agents/runtime-command.js';
+import { writeLauncherScriptAtomic } from '../agents/launcher-write.js';
 import { markKimiContextDelivered, prepareKimiMessage } from './kimi-context-envelope.js';
 import { findKimiWirePath, kimiHomeDefault, kimiSessionsRoot, kimiWirePath } from './storage/kimi-code.js';
 import { parseKimiSession } from '../cost-parsers/kimi-parser.js';
@@ -587,8 +588,7 @@ export class KimiCodeRuntimeSync implements AgentRuntimeSync {
       appendSystemPromptFiles: await claudeSystemPromptFiles(config.workspace, 'kimi-code'),
     });
     const launcherScript = this.agentPath(config.agentId, 'launcher.sh');
-    writeFileSync(launcherScript, launcherContent, { mode: 0o700 });
-    chmodSync(launcherScript, 0o700); // PAN-5720: provider keys; a rewrite keeps the old mode otherwise
+    await writeLauncherScriptAtomic(launcherScript, launcherContent); // PAN-5720: a fresh 0700 temp file renamed into place; never new content under an old mode.
 
     let pane: AgentPaneRef | null = null;
     try {

@@ -1,5 +1,5 @@
 import { existsSync } from 'node:fs';
-import { chmod, mkdir, readFile, rename, stat, writeFile } from 'node:fs/promises';
+import { mkdir, readFile, rename, stat, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 
 import { Effect, Layer } from 'effect';
@@ -33,6 +33,7 @@ import {
   isGitHubIssue,
   readJsonBody,
 } from './shared.js';
+import { writeLauncherScriptAtomic } from '../../../../lib/agents/launcher-write.js';
 
 const PLANNING_FINISHED_STATUSES = new Set(['proposed', 'approved', 'pending', 'running', 'completed', 'blocked']);
 
@@ -345,7 +346,7 @@ Continue the PLANNING session. Do NOT implement anything.
         const launcherScript = join(agentStateDir, 'continuation-launcher.sh');
         await mkdir(agentStateDir, { recursive: true });
 
-        await writeFile(
+        await writeLauncherScriptAtomic(
           launcherScript,
           generateLauncherScript({
             role: 'plan',
@@ -356,9 +357,7 @@ Continue the PLANNING session. Do NOT implement anything.
             promptInline: `Please read the continuation prompt at ${continuationPromptPath} and continue the planning session.`,
             ...(await prepareClaudeOverdeckMcp({ agentId: sessionName, agentKind: 'agent', role: 'plan', harness: 'claude-code', cwd: agentCwd, issueId })),
           }),
-          { mode: 0o700 },
-        );
-        await chmod(launcherScript, 0o700); // PAN-5720: provider keys; a rewrite keeps the old mode otherwise
+        ); // PAN-5720: a fresh 0700 temp file renamed into place; never new content under an old mode.
 
         // Mark the planner as starting BEFORE anything is closed or launched,
         // with the claude-code harness the continuation runs (the oracle looks

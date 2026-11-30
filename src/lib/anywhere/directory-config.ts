@@ -15,6 +15,7 @@ import yaml from 'js-yaml';
 
 import { getOverdeckHome } from '../paths.js';
 import { isLoopbackOrigin } from '../remote-access/loopback.js';
+import { configLoadErrorSummary } from '../config-yaml/load-error-summary.js';
 
 export const DEFAULT_DIRECTORY_URL = 'https://connect.overdeck.ai';
 
@@ -52,7 +53,8 @@ export async function readDirectoryUrl(): Promise<DirectoryUrlResult> {
   try {
     doc = yaml.load(text);
   } catch (error) {
-    return { error: `Cannot parse config.yaml: ${(error as Error).message}` };
+    // PAN-5720: a js-yaml message quotes the source around the fault, API keys included.
+    return { error: `Cannot parse config.yaml: ${configLoadErrorSummary(error)}` };
   }
   const anywhere = typeof doc === 'object' && doc !== null ? (doc as { anywhere?: unknown }).anywhere : undefined;
   const raw = typeof anywhere === 'object' && anywhere !== null ? (anywhere as { directory_url?: unknown }).directory_url : undefined;
