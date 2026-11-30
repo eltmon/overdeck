@@ -312,18 +312,13 @@ function replaceRow(machines: readonly MachineRow[], row: MachineRow): MachineRo
  * PAN-5700: why a hello may not register `id`, or null when it may. A device token is minted for
  * one environment (a machine's environment id, or a phone or connector's client id), so it may
  * register only that id. An account Worker that reports the field but no environment ('') means an
- * unbound device: refused. An account Worker that predates the field (null) gets the legacy check:
- * a device may not take over a row another device registered. Deploy order therefore does not
- * matter: the binding starts once the account Worker reports environments.
+ * unbound device: refused. An account Worker that predates the field (null) leaves registration as
+ * it was before PAN-5700 (logged as legacy_unbound), so a re-signed-in device still connects. Deploy
+ * order therefore does not matter: the binding starts once the account Worker reports environments.
  */
-export function registrationRefusal(
-  identity: SocketIdentity,
-  id: string,
-  existingDeviceId: string | undefined,
-): 'environment_mismatch' | 'unbound_device' | 'not_owner' | null {
+export function registrationRefusal(identity: SocketIdentity, id: string): 'environment_mismatch' | 'unbound_device' | null {
   if (identity.environmentId === '') return 'unbound_device';
   if (identity.environmentId != null) return identity.environmentId === id ? null : 'environment_mismatch';
-  if (existingDeviceId !== undefined && existingDeviceId !== identity.deviceId) return 'not_owner';
   return null;
 }
 
@@ -341,7 +336,7 @@ function hello(state: DirectoryState, event: Extract<DirectoryEvent, { kind: 'he
   }
 
   const existing = state.machines.find((m) => m.environmentId === env);
-  const refused = registrationRefusal(identity, env, existing?.deviceId);
+  const refused = registrationRefusal(identity, env);
   if (refused) {
     return {
       state,
