@@ -1,6 +1,6 @@
 # Backlog Sequence
 
-_Last sequenced: 2026-11-30T09:33:11Z · model: claude-opus-5-5 · open: 974_
+_Last sequenced: 2026-11-30T10:02:33Z · model: claude-opus-5-5 · open: 974_
 
 
 | rank | issue | size | importance | condition | epic | depends-on | why |
@@ -52,12 +52,11 @@ _Last sequenced: 2026-11-30T09:33:11Z · model: claude-opus-5-5 · open: 974_
 | 33 | PAN-3050 | S | high | ok |  |  | Reaper's full-stack tier never fires for any project: it JSON-parses Docker's label string, so compose project is always undefined. |
 | 33 | PAN-3566 | XS | critical | ok |  |  | Test-role launcher execs claude with no user prompt, so the role boots an idle REPL — the deterministic producer of zombie test agents. |
 | 33 | PAN-5537 | M | high | ok |  |  | Nothing emits review.approved, so the test role and browser UAT never run after review approval; re-emit it or retire the step. |
-| 33 | PAN-5695 | S | high | ok |  |  | GET /api/settings returns every provider API key unmasked; mask on GET and keep stored keys on a masked PUT. |
 | 34 | PAN-3952 | S | critical | ok |  |  | Herdr sizes unviewed panes to 1 row: 10 of 13 work panes report nothing to pane read; every pane-text consumer is blind |
 | 34 | PAN-5710 | S | high | ok |  |  | PAN-5680 CodeRabbit follow-up: a failed GitLab member listing reads as empty, and two promote deadlines miss their body/ready-set reads. |
 | 34 | PAN-5717 | S | high | ok |  |  | Deep-wipe handler has no check of its own; call rejectUnsafeDashboardMutationRequest and send CSRF headers from callers. |
 | 34 | PAN-5720 | M | high | ok |  |  | Secrets reach logs (YAML error excerpts), tmux env command lines and launcher scripts; fix each site with a sentinel-key test. |
-| 34 | PAN-5738 | S | high | ok |  | PAN-5695 | A Settings save can write a $VAR key reference back to config.yaml as the resolved secret; keep raw values for unchanged keys. |
+| 34 | PAN-5738 | S | high | ok |  |  | A Settings save can write a $VAR key reference back to config.yaml as the resolved secret; keep raw values for unchanged keys. |
 | 35 | PAN-3285 | M | critical | ok |  |  | A supervisor pinned to a reload generation SIGTERMs every healthy dashboard and cannot start one: 3.5h outage, 1107 silent failures. |
 | 35 | PAN-5735 | S | high | ok |  |  | 5 CodeRabbit findings on merged PAN-5729 reload fix; 2 Major: reload can delete a live supervisor generation, redeploy uses wrong bundle |
 | 36 | PAN-3524 | M | critical | needs-refinement |  |  | A server-owned --changed verification loop relaunches through deacon freeze, review abort, pause and operator stop; peaked at 78 workers. |
@@ -73,6 +72,7 @@ _Last sequenced: 2026-11-30T09:33:11Z · model: claude-opus-5-5 · open: 974_
 | 45 | PAN-3565 | M | critical | ok |  |  | Failed review spawn wedges 'starting', and an all-lanes infra failure is synthesized as a real CHANGES REQUESTED verdict. |
 | 45 | PAN-5702 | M | high | ok |  |  | Teardown runs git push --delete with JSON.stringify quoting, so a remote branch name can run commands; also upgrade Electron 40. |
 | 45 | PAN-5721 | S | high | ok |  |  | GET /api/command-deck/activity/:issueId joins an unvalidated id into a file path; add invalidPlanningIssueId guard and route tests. |
+| 45 | PAN-5739 | S | high | ok |  |  | Admin config GET returns slack_webhook raw, resolved settings shows ntfy topic, Compare counts ~ as set; report set/unset only. |
 | 46 | PAN-3554 | M | critical | needs-refinement |  |  | Red main has no mechanical owner: it hid for ~5h because the merge gate renders red main as an empty queue, not an alarm. |
 | 47 | PAN-3532 | S | critical | ok |  |  | CI runs only a hand-picked slice of the frontend suite, so main stayed red on frontend for hours while every run reported green. |
 | 48 | PAN-4241 | XS | high | ok |  |  | computeWorkspaceRepoRoots joins an absolute repoPath, so polyrepo repos named unlike their path (fe/frontend) are skipped by pan task done. |
@@ -1170,10 +1170,6 @@ New this pass and the highest-leverage fix in the batch: the test-role launcher'
 
 New pipeline bug found while planning PAN-5468: the review.approved event has no producer, so the reactive test-role dispatch is dead and the failed-UAT merge block can never fire. CI tests still gate merge, so it is high rather than critical. It sits beside PAN-3566 (test-role launcher boots an idle REPL), since both must be fixed before the test role does anything; the plan agent picks between re-emitting the event and retiring the step.
 
-### PAN-5695 (rank 33)
-
-New from the PAN-5687 audit (F-5, high). Small, clear acceptance, and any scoped token that can read settings gets every raw key, so it ranks with the top substrate bugs.
-
 ### PAN-3952 (rank 34)
 
 On the default backend the harness TUI renders into a one-line terminal until an operator opens it, so stuck detection, readiness scans, health capture, AUQ/permission detection and screenshots all see nothing. Deterministic pane sizing in the Herdr adapter is a small change with fleet-wide effect.
@@ -1192,7 +1188,7 @@ New security child of PAN-5687 (audit item 6) and the follow-up to closed PAN-57
 
 ### PAN-5738 (rank 34)
 
-New PAN-5687 audit follow-up found while fixing PAN-5695, in the same settings-api save path. Labeled security and substrate-improvement, so it ranks high, directly after PAN-5695: both change how a Settings PUT treats untouched keys, so landing it second avoids a conflicting rewrite of the save path.
+New PAN-5687 audit follow-up found while fixing PAN-5695, in the same settings-api save path. Labeled security and substrate-improvement, so it ranks high, directly after PAN-5695: both change how a Settings PUT treats untouched keys, so landing it second avoids a conflicting rewrite of the save path. Rank unchanged on 2026-11-30: its predecessor PAN-5695 merged (PR #5737), so it is now unblocked.
 
 ### PAN-3285 (rank 35)
 
@@ -1254,6 +1250,10 @@ New from the PAN-5687 audit (F-13, F-15). The teardown shell-injection path is r
 
 New security child of PAN-5687 from the PR #5694 review. Small, well-specified fix (call the existing guard, add route-level tests). Browsers cannot reach the route since F-1/F-2 shipped, so it ranks just below the confirmed secret leaks but with the other small security fixes.
 
+### PAN-5739 (rank 45)
+
+New PAN-5687 audit follow-up left by PR #5737 (PAN-5695). Security and substrate-improvement labels set a high floor and the fix is small with clear acceptance, but the routes are admin-only or expose low-value values, so it ranks with the small security fixes below the confirmed key leaks.
+
 ### PAN-3554 (rank 46)
 
 New this pass. Main stayed red for about five hours because nothing owns the state 'the latest main-push CI run failed' — no needs-you, no activity entry, no strike recommendation. The failure actively hides itself: the merge gate renders red main as an empty eligible set, so the operator sees a quiet queue rather than an alarm. Detection must not depend on the flywheel being awake, since it frequently is not. Condition changed after the PAN-3917 cut: the merge gate that rendered red main as an empty queue was deleted by the cut; red-main ownership still needs a home — re-scope.
@@ -1309,7 +1309,7 @@ New this pass. The test gate records a real 'test failed' verdict for uniform 50
 {
   "version": 1,
   "project": "overdeck",
-  "generatedAt": "2026-11-30T09:33:11Z",
+  "generatedAt": "2026-11-30T10:02:33Z",
   "model": "claude-opus-5-5",
   "pass": "incremental",
   "openCount": 974,
@@ -1930,19 +1930,6 @@ New this pass. The test gate records a real 'test failed' verdict for uniform 50
       "planning": "auto"
     },
     {
-      "issue": "PAN-5695",
-      "rank": 33,
-      "size": "S",
-      "importance": "high",
-      "score": 80,
-      "condition": "ok",
-      "dependsOn": [],
-      "why": "GET /api/settings returns every provider API key unmasked; mask on GET and keep stored keys on a masked PUT.",
-      "rationale": "New from the PAN-5687 audit (F-5, high). Small, clear acceptance, and any scoped token that can read settings gets every raw key, so it ranks with the top substrate bugs.",
-      "gate": "auto",
-      "planning": "auto"
-    },
-    {
       "issue": "PAN-3952",
       "rank": 34,
       "size": "S",
@@ -2001,11 +1988,9 @@ New this pass. The test gate records a real 'test failed' verdict for uniform 50
       "importance": "high",
       "score": 72,
       "condition": "ok",
-      "dependsOn": [
-        "PAN-5695"
-      ],
+      "dependsOn": [],
       "why": "A Settings save can write a $VAR key reference back to config.yaml as the resolved secret; keep raw values for unchanged keys.",
-      "rationale": "New PAN-5687 audit follow-up found while fixing PAN-5695, in the same settings-api save path. Labeled security and substrate-improvement, so it ranks high, directly after PAN-5695: both change how a Settings PUT treats untouched keys, so landing it second avoids a conflicting rewrite of the save path.",
+      "rationale": "New PAN-5687 audit follow-up found while fixing PAN-5695, in the same settings-api save path. Labeled security and substrate-improvement, so it ranks high, directly after PAN-5695: both change how a Settings PUT treats untouched keys, so landing it second avoids a conflicting rewrite of the save path. Rank unchanged on 2026-11-30: its predecessor PAN-5695 merged (PR #5737), so it is now unblocked.",
       "gate": "auto",
       "planning": "auto"
     },
@@ -2201,6 +2186,19 @@ New this pass. The test gate records a real 'test failed' verdict for uniform 50
       "dependsOn": [],
       "why": "GET /api/command-deck/activity/:issueId joins an unvalidated id into a file path; add invalidPlanningIssueId guard and route tests.",
       "rationale": "New security child of PAN-5687 from the PR #5694 review. Small, well-specified fix (call the existing guard, add route-level tests). Browsers cannot reach the route since F-1/F-2 shipped, so it ranks just below the confirmed secret leaks but with the other small security fixes.",
+      "gate": "auto",
+      "planning": "auto"
+    },
+    {
+      "issue": "PAN-5739",
+      "rank": 45,
+      "size": "S",
+      "importance": "high",
+      "score": 68,
+      "condition": "ok",
+      "dependsOn": [],
+      "why": "Admin config GET returns slack_webhook raw, resolved settings shows ntfy topic, Compare counts ~ as set; report set/unset only.",
+      "rationale": "New PAN-5687 audit follow-up left by PR #5737 (PAN-5695). Security and substrate-improvement labels set a high floor and the fix is small with clear acceptance, but the routes are admin-only or expose low-value values, so it ranks with the small security fixes below the confirmed key leaks.",
       "gate": "auto",
       "planning": "auto"
     },
@@ -14803,13 +14801,6 @@ New this pass. The test gate records a real 'test failed' verdict for uniform 50
     },
     {
       "from": "PAN-5687",
-      "to": "PAN-5695",
-      "type": "informs",
-      "source": "github-ref",
-      "confidence": 1
-    },
-    {
-      "from": "PAN-5687",
       "to": "PAN-5696",
       "type": "informs",
       "source": "github-ref",
@@ -14893,11 +14884,11 @@ New this pass. The test gate records a real 'test failed' verdict for uniform 50
       "confidence": 1
     },
     {
-      "from": "PAN-5695",
-      "to": "PAN-5738",
-      "type": "unblocks",
-      "source": "ai-inferred",
-      "confidence": 0.6
+      "from": "PAN-5687",
+      "to": "PAN-5739",
+      "type": "informs",
+      "source": "github-ref",
+      "confidence": 1
     },
     {
       "from": "PAN-5720",
@@ -14912,6 +14903,13 @@ New this pass. The test gate records a real 'test failed' verdict for uniform 50
       "type": "informs",
       "source": "github-ref",
       "confidence": 1
+    },
+    {
+      "from": "PAN-5738",
+      "to": "PAN-5739",
+      "type": "informs",
+      "source": "ai-inferred",
+      "confidence": 0.4
     },
     {
       "from": "PAN-750",
