@@ -204,7 +204,7 @@ describe('settings secret masking (PAN-5695)', () => {
 
   describe('$VAR references in config.yaml (PAN-5738)', () => {
     const REF_VALUE = 'sk-proj-ENVONLY-from-env-0123456789';
-    beforeEach(() => { vi.stubEnv('PAN5738_OPENAI_KEY', REF_VALUE); vi.stubEnv('PAN5738_GOOGLE_KEY', REF_VALUE); });
+    beforeEach(() => { vi.stubEnv('PAN5738_OPENAI_KEY', REF_VALUE); vi.stubEnv('PAN5738_GOOGLE_KEY', REF_VALUE); vi.stubEnv('PAN5738_GH_TOKEN', REF_VALUE); });
     afterEach(() => { vi.unstubAllEnvs(); });
 
     it('shows a reference as written and keeps it on an untouched save', async () => {
@@ -232,6 +232,28 @@ describe('settings secret masking (PAN-5695)', () => {
       useDisk({ api_keys: { openrouter: OPENROUTER }, models: { providers: { google: { enabled: true, api_key: '$PAN5738_GOOGLE_KEY' } } } });
       const settings = (await call('GET', '/api/settings')).json;
       await call('PUT', '/api/settings', settings);
+      expect(JSON.stringify(disk.yaml)).not.toContain(REF_VALUE);
+    });
+
+    it('keeps references through the theme and token-mint writers, which skip the PUT route', async () => {
+      useDisk({ api_keys: { openai: '$PAN5738_OPENAI_KEY', openrouter: OPENROUTER }, tracker_keys: { github: '$PAN5738_GH_TOKEN' } });
+      const { saveDesignLanguage, saveRequireTokenMint } = await import('../../../src/lib/settings-api.js');
+      await saveDesignLanguage('ledger');
+      expect(storedApiKeys().openai).toBe('$PAN5738_OPENAI_KEY');
+      expect(storedTrackerKeys().github).toBe('$PAN5738_GH_TOKEN');
+      await saveRequireTokenMint();
+      expect(storedApiKeys().openai).toBe('$PAN5738_OPENAI_KEY');
+      expect(storedTrackerKeys().github).toBe('$PAN5738_GH_TOKEN');
+      expect(JSON.stringify(disk.yaml)).not.toContain(REF_VALUE);
+    });
+
+    it('shows and keeps a tracker-token reference', async () => {
+      useDisk({ api_keys: { openrouter: OPENROUTER }, tracker_keys: { github: '$PAN5738_GH_TOKEN' } });
+      const settings = (await call('GET', '/api/settings')).json;
+      expect(settings.tracker_keys.github).toBe('$PAN5738_GH_TOKEN');
+      settings.tracker_keys.github = `${'\u2022'.repeat(8)}6789`;
+      await call('PUT', '/api/settings', settings);
+      expect(storedTrackerKeys().github).toBe('$PAN5738_GH_TOKEN');
       expect(JSON.stringify(disk.yaml)).not.toContain(REF_VALUE);
     });
 

@@ -58,5 +58,8 @@ describe('settings secret masks (PAN-5695)', () => {
     expect(restoreMaskedSecrets({ api_keys: { openai: 'sk-new-typed' } }, stored, references).api_keys).toEqual({ openai: 'sk-new-typed' });
     expect(isEnvReference('$A_B')).toBe(true);
     expect(isEnvReference('$A-B')).toBe(false);
+    // resolveEnvVar resolves uppercase names only, so a lowercase '$' value is a literal secret.
+    expect(isEnvReference('$myLiteralSecretValue123')).toBe(false);
+    expect(maskSecret('$myLiteralSecretValue123')).toBe(`${SECRET_MASK}e123`);
   });
 });

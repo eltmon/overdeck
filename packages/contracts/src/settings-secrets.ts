@@ -13,7 +13,8 @@ export const SECRET_MASK = SECRET_MASK_CHAR.repeat(8);
 const SHOW_TAIL_FROM_LENGTH = 16;
 
 /** A whole environment reference (`$VAR` or `${VAR}`), which is shown as written. */
-const ENV_REFERENCE = /^\$(?:[A-Za-z_][A-Za-z0-9_]*|\{[A-Za-z_][A-Za-z0-9_]*\})$/;
+// Uppercase only, as resolveEnvVar (config-yaml/merge.ts) resolves: `$myLiteral` is a literal secret, so it is masked.
+const ENV_REFERENCE = /^\$(?:[A-Z_][A-Z0-9_]*|\{[A-Z_][A-Z0-9_]*\})$/;
 
 /** True for a whole environment reference (`$VAR` or `${VAR}`). */
 export function isEnvReference(value: unknown): value is string {
