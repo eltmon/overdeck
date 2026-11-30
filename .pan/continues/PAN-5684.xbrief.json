@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-5684",
   "created": "2026-11-30T00:29:20.158Z",
-  "updated": "2026-11-30T05:27:21.379Z",
+  "updated": "2026-11-30T05:27:29.864Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -186,6 +186,11 @@
     "mount-asks-simple-issue-page.ac2": {
       "status": "completed",
       "doneAt": "2026-11-30T05:27:21.378Z"
+    },
+    "mount-asks-issue-detail": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-5684",
+      "claimedAt": "2026-11-30T05:27:29.864Z"
     }
   }
 }
