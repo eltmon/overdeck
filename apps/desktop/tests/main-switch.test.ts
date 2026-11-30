@@ -24,6 +24,8 @@ const electron = vi.hoisted(() => {
     webContents = {
       on: vi.fn(),
       setWindowOpenHandler: vi.fn(),
+      // PAN-5756: each dashboard window installs permission handlers on its session.
+      session: { setPermissionRequestHandler: vi.fn(), setPermissionCheckHandler: vi.fn() },
       send: vi.fn(),
     };
     constructor(public options: { webPreferences?: { partition?: string } }) {
@@ -151,6 +153,37 @@ describe("main process on a chosen machine", () => {
   it("guards navigation, redirects and child windows of the remote window", () => {
     const events = remoteMainWindow()!.webContents.on.mock.calls.map(([name]) => name);
     expect(events).toEqual(expect.arrayContaining(["will-navigate", "will-redirect", "did-create-window"]));
+  });
+
+  it("PAN-5756: runs the dashboard windows sandboxed", () => {
+    expect(remoteMainWindow()!.options.webPreferences?.sandbox).toBe(true);
+  });
+
+  it("PAN-5756: a privileged bridge channel answers only the dashboard's main frame", async () => {
+    const { ipcMain } = await import("electron");
+    const { updateDesktopSetting } = await import("../src/settings.js");
+    const handler = vi.mocked(ipcMain.handle).mock.calls.find(([channel]) => channel === "pan:update-desktop-setting")![1] as (...args: unknown[]) => unknown;
+    vi.mocked(updateDesktopSetting).mockClear();
+
+    for (const senderFrame of [
+      { url: "https://evil.example/page", parent: null },
+      { url: `${RECORD.baseUrl}/x`, parent: {} },
+      null,
+    ]) {
+      expect(() => handler({ senderFrame }, "autoStart.enabled", true)).toThrow(/not the dashboard/);
+    }
+    expect(updateDesktopSetting).not.toHaveBeenCalled();
+
+    handler({ senderFrame: { url: `${RECORD.baseUrl}/settings`, parent: null } }, "autoStart.enabled", false);
+    expect(updateDesktopSetting).toHaveBeenCalledWith("autoStart.enabled", false);
+  });
+
+  it("PAN-5756: a refused sync bridge call still answers, so the renderer never hangs", async () => {
+    const { ipcMain } = await import("electron");
+    const listener = vi.mocked(ipcMain.on).mock.calls.find(([channel]) => channel === "pan:get-server-url")![1] as (event: { senderFrame: unknown; returnValue?: unknown }) => void;
+    const event: { senderFrame: unknown; returnValue?: unknown } = { senderFrame: { url: "https://evil.example/", parent: null } };
+    listener(event);
+    expect(event.returnValue).toBe("");
   });
 
   it("switches to this computer from the menu or tray without quitting the app", () => {

@@ -82,6 +82,9 @@ function spawnServer(): void {
         // The server's config reads API_PORT || PORT (src/dashboard/server/config.ts)
         API_PORT: String(port),
         OVERDECK_PORT: String(port),
+        // PAN-5756: the exact origin the window loads, so the server's own absolute links
+        // (and child processes' dashboard calls) use it, never a localhost alias.
+        DASHBOARD_URL: `http://127.0.0.1:${port}`,
         // Packaged layout puts the frontend at resources/server/public, which
         // the server cannot derive from its own bundle path (it assumes a
         // repo-root dist/dashboard/public layout).
