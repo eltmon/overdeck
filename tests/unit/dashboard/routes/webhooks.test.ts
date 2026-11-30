@@ -14,7 +14,8 @@ import {
   handleStatus,
   isTrackedRepository,
 } from '../../../../src/lib/webhook-handlers.js';
-import { runWebhookHandler, verifySignature, _resetWebhookSecretForTests } from '../../../../src/dashboard/server/routes/webhooks.ts';
+import { runWebhookHandler, verifySignature, _resetWebhookSecretForTests, _setWebhookReplayGuardForTests } from '../../../../src/dashboard/server/routes/webhooks.ts';
+import { SignedReplayGuard } from '../../../../src/lib/signed-delivery-replay.ts';
 
 vi.mock('node:fs', () => ({
   existsSync: vi.fn(),
@@ -71,6 +72,8 @@ describe('runWebhookHandler', () => {
     delete process.env.OVERDECK_DEV_WEBHOOKS;
     vi.clearAllMocks();
     _resetWebhookSecretForTests();
+    // PAN-5701: a fresh replay guard per case (its file reads and writes hit the fs mocks and fail softly).
+    _setWebhookReplayGuardForTests(new SignedReplayGuard(() => '/nonexistent/webhook-replays.json'));
     mockExistsSync.mockReturnValue(true);
     mockReadFile.mockResolvedValue('test-webhook-secret');
     mockIsTrackedRepository.mockReturnValue(true);
@@ -201,6 +204,48 @@ describe('runWebhookHandler', () => {
 
     expect(handleCheckRun).toHaveBeenCalledTimes(1);
     expect(handleCheckRun).toHaveBeenCalledWith(JSON.parse(body));
+  });
+
+  it('answers a replayed signed body 200 and dispatches it once, even with new unsigned headers (PAN-5701)', async () => {
+    const body = JSON.stringify({ repository: { full_name: 'test-owner/test-repo' }, action: 'completed' });
+    const { createHmac } = await import('node:crypto');
+    const signature = `sha256=${createHmac('sha256', 'test-webhook-secret').update(body, 'utf-8').digest('hex')}`;
+
+    const first = await Effect.runPromise(runWebhookHandler(body, { 'x-github-event': 'check_run', 'x-hub-signature-256': signature, 'x-github-delivery': 'd-1' }));
+    const replay = await Effect.runPromise(runWebhookHandler(body, { 'x-github-event': 'check_suite', 'x-hub-signature-256': signature, 'x-github-delivery': 'd-2' }));
+    await new Promise((r) => setImmediate(r));
+
+    expect(first.status).toBe(200);
+    expect(replay.status).toBe(200);
+    expect(handleCheckRun).toHaveBeenCalledTimes(1);
+    expect(handleCheckSuite).not.toHaveBeenCalled();
+  });
+
+  it('does not let a refused delivery block the genuine one (PAN-5701)', async () => {
+    const body = JSON.stringify({ repository: { full_name: 'test-owner/test-repo' }, action: 'completed' });
+    const { createHmac } = await import('node:crypto');
+    const signature = `sha256=${createHmac('sha256', 'test-webhook-secret').update(body, 'utf-8').digest('hex')}`;
+
+    mockIsTrackedRepository.mockReturnValueOnce(false);
+    expect((await Effect.runPromise(runWebhookHandler(body, { 'x-github-event': 'check_run', 'x-hub-signature-256': signature }))).status).toBe(403);
+    expect((await Effect.runPromise(runWebhookHandler(body, { 'x-github-event': 'check_run', 'x-hub-signature-256': 'sha256=' + '0'.repeat(64) }))).status).toBe(401);
+    await Effect.runPromise(runWebhookHandler(body, { 'x-github-event': 'check_run', 'x-hub-signature-256': signature }));
+    await new Promise((r) => setImmediate(r));
+    expect(handleCheckRun).toHaveBeenCalledTimes(1);
+  });
+
+  it('dispatches a redelivery after the first dispatch failed (PAN-5701)', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    (handleCheckRun as unknown as ReturnType<typeof vi.fn>).mockRejectedValueOnce(new Error('boom'));
+    const body = JSON.stringify({ repository: { full_name: 'test-owner/test-repo' }, action: 'rerequested' });
+    const { createHmac } = await import('node:crypto');
+    const signature = `sha256=${createHmac('sha256', 'test-webhook-secret').update(body, 'utf-8').digest('hex')}`;
+
+    await Effect.runPromise(runWebhookHandler(body, { 'x-github-event': 'check_run', 'x-hub-signature-256': signature }));
+    for (let i = 0; i < 5; i++) await new Promise((r) => setImmediate(r));
+    await Effect.runPromise(runWebhookHandler(body, { 'x-github-event': 'check_run', 'x-hub-signature-256': signature }));
+    await new Promise((r) => setImmediate(r));
+    expect(handleCheckRun).toHaveBeenCalledTimes(2);
   });
 
   it('logs a dispatch failure and still returns 200 when the handler rejects', async () => {

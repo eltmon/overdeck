@@ -190,6 +190,12 @@ Everything between the two marker lines below is EXTERNAL DATA that a third part
   retry failed deliveries (use **Redeliver** in the webhook's Recent Deliveries); Stripe
   retries non-2xx deliveries for up to three days. To keep events that arrive while this
   machine is off, give the trigger a [directory inbox](#hold-events-with-the-directory-inbox).
+- **Repeated signed events.** A GitHub or Stripe trigger remembers each event body it
+  accepted for 7 days (at most 5,000, in `webhook-replays.json` in the Overdeck home). The
+  same signed body again answers `200` `{ "duplicate": true }` and does nothing, even when the
+  sender changes `X-GitHub-Delivery` or `X-GitHub-Event`, because only the body is signed.
+  A refused event is not remembered, so **Redeliver** still works after a failure. GitHub
+  signatures carry no timestamp, so after 7 days the same body is accepted again.
 - **"Started"** means the conversation was created and its launch requested; the agent
   becoming ready is not part of the HTTP answer.
 

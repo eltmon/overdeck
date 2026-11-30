@@ -18,6 +18,7 @@ import { join } from 'node:path';
 import { homedir } from 'node:os';
 import { jsonResponse } from '../http-helpers.js';
 import { httpHandler } from './http-handler.js';
+import { sharedSignedReplayGuard, signedDeliveryKey, type SignedReplayGuard } from '../../../lib/signed-delivery-replay.js';
 import {
   handleCheckSuite,
   handleCheckRun,
@@ -68,6 +69,18 @@ function getWebhookSecret(): string | null | undefined {
 export function _resetWebhookSecretForTests(): void {
   _cachedWebhookSecret = undefined;
   _secretLoadPromise = null;
+  _replayGuardForTests = null;
+}
+
+let _replayGuardForTests: SignedReplayGuard | null = null;
+
+/** Tests give each case its own replay guard; production uses the process-wide one. */
+export function _setWebhookReplayGuardForTests(guard: SignedReplayGuard | null): void {
+  _replayGuardForTests = guard;
+}
+
+function replayGuard(): SignedReplayGuard {
+  return _replayGuardForTests ?? sharedSignedReplayGuard();
 }
 
 export function verifySignature(body: string, signature: string, secret: string): boolean {
@@ -175,10 +188,27 @@ export function runWebhookHandler(
       return jsonResponse({ error: 'Repository not allowed' }, { status: 403 });
     }
 
+    // PAN-5701: a signed body already accepted within the replay window is answered 200 and not
+    // dispatched again. GitHub signatures carry no timestamp, and X-GitHub-Delivery and
+    // X-GitHub-Event are unsigned, so the key is the signed body (signed-delivery-replay.ts).
+    const replayKey = secret ? signedDeliveryKey('github-webhook', body) : null;
+    const guard = replayGuard();
+    if (replayKey) {
+      const now = Date.now();
+      if (!(yield* Effect.promise(() => guard.claim(replayKey, now)))) {
+        console.log(`[webhook] Duplicate ${eventType} delivery from ${repoFullName} ignored`);
+        return jsonResponse({ received: true, duplicate: true, event: eventType });
+      }
+      // A failed write keeps the key in memory for this process; it never refuses the delivery.
+      yield* Effect.promise(() => guard.confirm(replayKey, now).catch(() => undefined));
+    }
+
     // Dispatch handlers detached from this request: they run after the 200
-    // response is sent, and a failed dispatch logs `[webhook] Dispatch failed`.
+    // response is sent, and a failed dispatch logs `[webhook] Dispatch failed`
+    // and forgets the replay key, so a manual redelivery runs again.
     void dispatchWebhook(eventType, payload).catch((err: unknown) => {
       console.error(`[webhook] Dispatch failed for ${eventType}:`, err);
+      if (replayKey) void guard.forget(replayKey, Date.now()).catch(() => undefined);
     });
 
     console.log(`[webhook] Received ${eventType} event from ${repoFullName}`);
