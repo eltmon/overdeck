@@ -65,7 +65,7 @@ The `video` group is `remotion`, `hyperframes`, `openmontage` and `video-use`. O
    pan skills add self --pack remotion --pack hyperframes --pack openmontage --pack video-use
    ```
 
-`mattpocock`, `deft` and `gstack` need a ref: `pan skills pack add gstack --ref <ref>`. Adding `sageox` builds `ox` and adding `gstack` runs its setup, so both can take minutes. A managed agent can also use the `add_skills` tool for step 3. The operator can add the same packs from the dashboard: Skills page, then Available packs, then **Add…**.
+`mattpocock`, `deft` and `gstack` need a ref: `pan skills pack add gstack --ref <ref>`. Adding `sageox` builds `ox` and adding `gstack` runs its setup, so both can take minutes. A managed agent can also use the `add_skills` tool for step 3. A managed agent can do steps 1 and 2 with the MCP tools `list_skill_packs`, `preview_skill_pack`, `add_skill_pack` and `set_skill_pack`. The operator can add the same packs from the dashboard: Skills page, then Available packs, then **Add…**.
 
 ## Other commands
 

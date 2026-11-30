@@ -129,7 +129,7 @@ pan handoff self --group video "<focus>"                  # one conversation, ev
 pan skills pack list                                      # lists known packs not added, then the groups with their missing members
 ```
 
-`pan skills pack add --group` prints `<id>: already added` for a member that is registered and continues; it exits 1 at the end when any member was declined or failed. `pan skills set --group` writes nothing and exits 1 when any member is not added yet (`pack <id> is not added; run pan skills pack add --group <name>`). `--group` and `--pack` cannot be combined.
+`pan skills pack add --group` prints `<id>: already added` for a member that is registered and continues; it exits 1 at the end when any member was declined or failed. `pan skills set --group` writes nothing and exits 1 when any member is not added yet (`pack <id> is not added; run pan skills pack add --group <name>`). `--group` and `--pack` cannot be combined. The MCP tool `set_skill_pack` with `group` follows the same rule; it writes nothing and answers `group-not-added` when a member is not added.
 
 Define your own groups, or replace a built-in, in `~/.overdeck/config.yaml`:
 
@@ -188,6 +188,8 @@ The dashboard adds a known pack only when it has a default ref and adding it bui
 **Add…** opens a dialog that previews each pack in turn: source and commit, adapter, license, skills and opt-in skills, executables, MCP servers, the Not applied list, and the disclosure. Nothing is registered until you press **Trust and add**. The dashboard then adds each previewed pack at its previewed commit, one at a time. A pack that is already added is skipped. If a pack's ref moved since the preview, nothing is written for it; the dialog says "The pack changed since the preview.", previews it again and waits for another **Trust and add**. Adding turns nothing on: turn packs on with their switches under Skill packs.
 
 The new-conversation skills field (and **Add skills** on a running conversation) shows the same groups as rows such as `video · 4 packs not added`, with **Add…** opening the same dialog over it. After the add, the new packs appear in the field as groups.
+
+An agent adds packs through the Overdeck MCP tools `list_skill_packs`, `preview_skill_pack`, `add_skill_pack` (at the previewed commit; turns nothing on) and `set_skill_pack`. It can add the same packs the dashboard can.
 
 ### What is not applied
 
