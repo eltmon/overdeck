@@ -10,7 +10,8 @@
  * it; add registers it through `addPack` only when its ref still resolves to the previewed commit
  * (D-2). The bodies accept a known pack id (and the commit) only, never a url, ref or adapter (FR-6).
  *
- * The routes have no ROUTE_SCOPES row, so a remote credential needs `admin` (the fail-closed default).
+ * ROUTE_SCOPES (PAN-5683): GET needs read:state; preview and add need operate, so agent tokens reach them
+ * through the MCP tools preview_skill_pack and add_skill_pack.
  * Errors answer `{ error, code }`.
  */
 import { Effect, Layer } from 'effect';

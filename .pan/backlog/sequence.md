@@ -1,6 +1,6 @@
 # Backlog Sequence
 
-_Last sequenced: 2026-11-30T05:28:20Z · model: claude-opus-5-5 · open: 972_
+_Last sequenced: 2026-11-30T05:58:40Z · model: claude-opus-5-5 · open: 971_
 
 
 | rank | issue | size | importance | condition | epic | depends-on | why |
@@ -54,7 +54,6 @@ _Last sequenced: 2026-11-30T05:28:20Z · model: claude-opus-5-5 · open: 972_
 | 33 | PAN-5695 | S | high | ok |  |  | GET /api/settings returns every provider API key unmasked; mask on GET and keep stored keys on a masked PUT. |
 | 34 | PAN-3952 | S | critical | ok |  |  | Herdr sizes unviewed panes to 1 row: 10 of 13 work panes report nothing to pane read; every pane-text consumer is blind |
 | 34 | PAN-5710 | S | high | ok |  |  | PAN-5680 CodeRabbit follow-up: a failed GitLab member listing reads as empty, and two promote deadlines miss their body/ready-set reads. |
-| 34 | PAN-5714 | M | high | ok |  |  | Supervisor :3012 takes cross-site POST /restart-dashboard and rebinding reads; add Origin/Host gate plus internal-token check. |
 | 34 | PAN-5717 | S | high | ok |  |  | Deep-wipe handler has no check of its own; call rejectUnsafeDashboardMutationRequest and send CSRF headers from callers. |
 | 34 | PAN-5720 | M | high | ok |  |  | Secrets reach logs (YAML error excerpts), tmux env command lines and launcher scripts; fix each site with a sentinel-key test. |
 | 35 | PAN-3285 | M | critical | ok |  |  | A supervisor pinned to a reload generation SIGTERMs every healthy dashboard and cannot start one: 3.5h outage, 1107 silent failures. |
@@ -1176,10 +1175,6 @@ On the default backend the harness TUI renders into a one-line terminal until an
 
 New follow-up from the PAN-5680 merge: the Major finding that a failed member listing is treated as an empty listing can make the merge-train ready set wrong, so it ranks beside the top merge-door fixes. The other two findings bound the promote deadline; all three are small edits to files PAN-5680 just touched.
 
-### PAN-5714 (rank 34)
-
-New from the PAN-5687 audit review of PR #5707: any web page can restart the dashboard and drop every live session, so it ranks with the sibling audit fixes PAN-5695 and PAN-5704; touches the restart path, so size M with careful review.
-
 ### PAN-5717 (rank 34)
 
 New from the PAN-5687 audit review of PR #5707. The remote request gate already blocks cross-site wipes, so this is defense in depth on the most destructive route; it ranks with sibling audit fixes PAN-5704 and PAN-5714, scored slightly below them.
@@ -1300,6 +1295,10 @@ New issue. The polling backstop for the CI failure relay was deleted in the Cut,
 
 New issue. hasTrailerCommit greps all reachable history, so generic item ids such as docs or tests are satisfied by any merged commit and the checklist gate certifies work that was never committed. It is a gate-integrity hole with an XS fix.
 
+### PAN-3500 (rank 60)
+
+New this pass. A review sub-role that had already written its report was resumed by a later message and edited seven tracked files, and pan start --fresh then auto-committed those reviewer-owned changes into the feature history during sync-main. Review isolation is currently prompt-level only; it has to be mechanical, because a contaminated branch is very hard to detect after the fact.
+
 
 <!-- machine-readable; do not hand-edit below this line -->
 
@@ -1307,10 +1306,10 @@ New issue. hasTrailerCommit greps all reachable history, so generic item ids suc
 {
   "version": 1,
   "project": "overdeck",
-  "generatedAt": "2026-11-30T05:28:20Z",
+  "generatedAt": "2026-11-30T05:58:40Z",
   "model": "claude-opus-5-5",
   "pass": "incremental",
-  "openCount": 972,
+  "openCount": 971,
   "nodes": [
     {
       "issue": "PAN-5679",
@@ -1950,19 +1949,6 @@ New issue. hasTrailerCommit greps all reachable history, so generic item ids suc
       "dependsOn": [],
       "why": "PAN-5680 CodeRabbit follow-up: a failed GitLab member listing reads as empty, and two promote deadlines miss their body/ready-set reads.",
       "rationale": "New follow-up from the PAN-5680 merge: the Major finding that a failed member listing is treated as an empty listing can make the merge-train ready set wrong, so it ranks beside the top merge-door fixes. The other two findings bound the promote deadline; all three are small edits to files PAN-5680 just touched.",
-      "gate": "auto",
-      "planning": "auto"
-    },
-    {
-      "issue": "PAN-5714",
-      "rank": 34,
-      "size": "M",
-      "importance": "high",
-      "score": 78,
-      "condition": "ok",
-      "dependsOn": [],
-      "why": "Supervisor :3012 takes cross-site POST /restart-dashboard and rebinding reads; add Origin/Host gate plus internal-token check.",
-      "rationale": "New from the PAN-5687 audit review of PR #5707: any web page can restart the dashboard and drop every live session, so it ranks with the sibling audit fixes PAN-5695 and PAN-5704; touches the restart path, so size M with careful review.",
       "gate": "auto",
       "planning": "auto"
     },
@@ -14823,13 +14809,6 @@ New issue. hasTrailerCommit greps all reachable history, so generic item ids suc
     {
       "from": "PAN-5687",
       "to": "PAN-5705",
-      "type": "informs",
-      "source": "github-ref",
-      "confidence": 1
-    },
-    {
-      "from": "PAN-5687",
-      "to": "PAN-5714",
       "type": "informs",
       "source": "github-ref",
       "confidence": 1
