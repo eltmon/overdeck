@@ -13,6 +13,9 @@
  *   `UNGATED_ROUTE_POLICIES`, with no stale entries.
  * - The raw Node listeners `installRawNodeHandlers` adds must match
  *   `RAW_NODE_HANDLERS`, so a new `server.on('upgrade')` fails here.
+ * - For hostile variants of every registered route, the gate never judges a
+ *   target by a weaker scope than the route find-my-way (the router's own
+ *   matcher, loaded as HttpRouter loads it) would run (PAN-5747).
  *
  * Services a route layer needs while it is built are stubbed generically:
  * no route handler runs except the static fallback, which answers an
@@ -32,6 +35,10 @@ import { invalidateRemoteAccessConfig } from '../../../lib/remote-access/config.
 import { _resetTrustedOriginsForTests } from '../routes/origin-validation.js';
 import { CROSS_SITE_ALLOWLIST, REMOTE_GATE_ALLOWLIST, isGatedPath, remoteGateRejection } from '../remote-request-gate.js';
 import { RAW_NODE_HANDLERS, UNGATED_ROUTE_POLICIES } from '../route-auth-policy.js';
+import { make as makeFindMyWay } from 'effect/unstable/http/FindMyWay';
+import { scopeSatisfies } from '../../../lib/access-tokens.js';
+import { gatePathname, requiredScopeFor } from '../route-scopes.js';
+import { concrete, variants } from './gate-target-variants.js';
 
 const ENV_KEYS = ['OVERDECK_HOME', 'OVERDECK_INTERNAL_TOKEN', 'API_PORT', 'PORT', 'DASHBOARD_URL', 'OVERDECK_TRUSTED_ORIGINS', 'OVERDECK_ALLOWED_HOSTS', 'OVERDECK_EVENTS_TOKEN', 'OVERDECK_PUBLIC_LINK_ONLY', 'OVERDECK_DISABLE_DEACON', 'OVERDECK_ANYWHERE_SUPERVISOR'] as const;
 const EXCHANGE_SURFACES = new Set(['POST /api/machines/exchange', 'POST /api/machines/approval-exchange', 'POST /api/phones/exchange', 'POST /api/connectors/exchange']);
@@ -173,6 +180,50 @@ describe('route auth policy (PAN-5687)', () => {
     expect(await serve('GET', '/api/settings', {}, '192.0.2.44')).toMatchObject({ status: 401 });
     // Positive control: a trusted local caller passes the gate and reaches the static fallback.
     expect(await serve('GET', '/api/pan-5687-unregistered', { host: 'localhost:3011' })).toMatchObject({ status: 404, json: { error: 'Not Found' } });
+  });
+
+  it('never lets the gate judge a target by a weaker scope than the registered route the router runs (PAN-5747)', () => {
+    // Loaded as HttpRouter loads routes: in registration order, and a `/*` route also without its `/*`.
+    const router = makeFindMyWay<number>();
+    const register = (method: string, path: string, index: number) => {
+      try {
+        if (method === '*') router.all(path, index);
+        else router.on(method as 'GET', path, index);
+      } catch {
+        // A duplicate pattern keeps its first route, as the real router does.
+      }
+    };
+    routes.forEach((route, index) => {
+      register(route.method, route.path, index);
+      if (route.path.endsWith('/*')) register(route.method, route.path.slice(0, -2), index);
+    });
+    /** The scope the gate demands for `METHOD path`; null when it lets the request through uncredentialed. */
+    const gateScope = (method: string, path: string) =>
+      !isGatedPath(path) || REMOTE_GATE_ALLOWLIST.has(`${method} ${path}`) ? null : requiredScopeFor(method, path);
+
+    let checked = 0;
+    const disagreements: string[] = [];
+    for (const route of gated()) {
+      const method = route.method === '*' ? 'POST' : route.method;
+      for (const target of variants(concrete(route.path))) {
+        const judged = gatePathname(target);
+        if (judged === null) continue; // refused (400)
+        if (judged.startsWith('/api/conversations/@') || judged.startsWith('/conv/@')) continue; // the linked proxy re-judges
+        const match = router.find(method as 'GET', target);
+        if (match === undefined) continue; // the router answers 404
+        const ran = routes[match.handler]!;
+        if (!isGatedPath(ran.path)) continue; // an ungated route's own guard is declared in UNGATED_ROUTE_POLICIES
+        const needed = gateScope(method, concrete(ran.path).toLowerCase());
+        if (needed === null) continue; // the route is open by declaration
+        checked++;
+        const judgedScope = gateScope(method, judged);
+        if (judgedScope === null || !scopeSatisfies([judgedScope], needed)) {
+          disagreements.push(`${method} ${target}: gate ${judgedScope ?? 'open'} (as ${judged}), router runs ${ran.surface} (${needed})`);
+        }
+      }
+    }
+    expect(checked).toBeGreaterThan(10_000);
+    expect(disagreements).toEqual([]);
   });
 
   it('accounts for every raw Node listener installRawNodeHandlers adds', async () => {

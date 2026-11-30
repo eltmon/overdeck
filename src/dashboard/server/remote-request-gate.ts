@@ -78,7 +78,7 @@ import {
   isAllowedLocalHost as isAllowedLocalHostFor,
   isCrossSiteBrowserRequest as isCrossSiteBrowserRequestFor,
 } from '../../lib/browser-request-guard.js';
-import { gatePathname, requiredScopeFor } from './route-scopes.js';
+import { gatePathnameCased, requiredScopeFor } from './route-scopes.js';
 import {
   credentialScopes,
   hasProxyForwardingHeader,
@@ -178,9 +178,10 @@ export function remoteGateRejection(
   request: HttpServerRequest.HttpServerRequest,
   channel: ChannelMarker | null = channelOfRequest(request),
 ): RemoteGateRejection | null {
-  const pathname = gatePathname(request.url);
+  const casedPath = gatePathnameCased(request.url);
   // PAN-5687: a path the gate cannot judge exactly as the router matches it is refused outright.
-  if (pathname === null) return { status: 400 };
+  if (casedPath === null) return { status: 400 };
+  const pathname = casedPath.toLowerCase();
   if (isTailscaleFunnelRequest(request.headers as HeaderMap)) {
     if (request.method === 'POST' && pathname.startsWith('/hooks/')) return null;
     // PAN-4927 D-16 (PAN-4947): the public MCP surface, exact raw path, only while the operator has it on.
@@ -203,7 +204,7 @@ export function remoteGateRejection(
   const credential = resolveDashboardCredential(headers, channel);
   if (credential !== null) {
     // PAN-4650 D-4650-7: an agent on a linked machine reads conversations but never changes them.
-    if (linkActorFence(credential, request.method, pathname)) return { status: 403, code: 'agent-fenced' };
+    if (linkActorFence(credential, request.method, casedPath)) return { status: 403, code: 'agent-fenced' };
     // PAN-2351 D-7: a registry credential is judged by its scopes, never by the peer.
     const required = requiredScopeFor(request.method, pathname);
     return scopeSatisfies(credentialScopes(credential), required) ? null : { status: 403, missingScope: required };

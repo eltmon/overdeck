@@ -1257,6 +1257,9 @@ instead of this machine's path (PAN-4872). `conversations` runs
 only conversations whose provenance is its own environment; bare creates
 (`/api/conversations`, `/api/workers`, `/api/lanes`), the project door, `/ws/terminal` and
 `/ws/forward` stay refused. `POST /api/workers/:id/stop` checks `worker.json` itself.
+The gate hands the fence the path in the case the client sent (`gatePathnameCased`): the
+fence matches fixed segments case-insensitively, as the router does, and looks a
+conversation or lane up by the name the handler receives (PAN-5747).
 
 ### Delegation follower (D-4651-4/5/6/7)
 
