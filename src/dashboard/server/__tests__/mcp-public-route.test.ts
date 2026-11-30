@@ -129,7 +129,9 @@ describe('/api/mcp/public (PAN-4947)', () => {
 
   it('refuses a cross-site PUT without the internal token', async () => {
     const response = await send('PUT', { origin: 'https://evil.example' }, JSON.stringify({ enabled: true }), '127.0.0.1');
-    expect(response.status).toBe(401);
+    // PAN-5687 F-1: the remote request gate refuses the cross-site request before the route's own 401.
+    expect(response.status).toBe(403);
+    expect(response.json).toMatchObject({ code: 'cross-site' });
     expect(save).not.toHaveBeenCalled();
   });
 });
