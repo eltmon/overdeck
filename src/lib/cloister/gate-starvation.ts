@@ -66,21 +66,37 @@ export interface EvaluateGateStarvationInput {
   now: number
 }
 
+export type GateStarvationPrecheckReason = 'empty' | 'owner-running' | 'head-not-memory-blocked' | 'under-threshold'
+
+/**
+ * PAN-5763: the not-starved reasons that need no memory sample, in the D3
+ * order; null when only memory can decide. The poll calls it before it reads
+ * memory, because on macOS one memory read spawns four processes.
+ */
+export function gateStarvationPrecheck(
+  input: Omit<EvaluateGateStarvationInput, 'memory' | 'hardReserveBytes'>,
+): GateStarvationPrecheckReason | null {
+  const head = input.snapshot.waiters[0]
+  if (!head) return 'empty'
+  if (input.snapshot.owners.length > 0) return 'owner-running'
+  if (!head.footprintKey || !head.ticketId || !Number.isFinite(head.memoryBlockedSince) || input.headEstimateBytes === null) {
+    return 'head-not-memory-blocked'
+  }
+  if (input.now - head.memoryBlockedSince! < input.starvationMs) return 'under-threshold'
+  return null
+}
+
 /** D3: pure starvation predicate. Reasons are checked in a fixed order so a test can target any one. */
 export function evaluateGateStarvation(input: EvaluateGateStarvationInput): GateStarvationVerdict {
-  const head = input.snapshot.waiters[0]
-  if (!head) return { starved: false, reason: 'empty' }
-  if (input.snapshot.owners.length > 0) return { starved: false, reason: 'owner-running' }
-  if (!head.footprintKey || !head.ticketId || !Number.isFinite(head.memoryBlockedSince) || input.headEstimateBytes === null) {
-    return { starved: false, reason: 'head-not-memory-blocked' }
-  }
-  if (input.now - head.memoryBlockedSince! < input.starvationMs) return { starved: false, reason: 'under-threshold' }
+  const early = gateStarvationPrecheck(input)
+  if (early !== null) return { starved: false, reason: early }
+  const head = input.snapshot.waiters[0]!
   if (!input.memory || input.memory.memAvailableBytes <= 0) return { starved: false, reason: 'memory-unreadable' }
   const verdict = fitsAloneAboveHardReserve({
     memAvailableBytes: input.memory.memAvailableBytes,
     memTotalBytes: input.memory.memTotalBytes,
     hardReserveBytes: input.hardReserveBytes,
-    estimateBytes: input.headEstimateBytes,
+    estimateBytes: input.headEstimateBytes!,
   })
   if (verdict.ok) return { starved: false, reason: 'fits-alone' }
   return { starved: true, head, memAvailableBytes: input.memory.memAvailableBytes, footprintBytes: verdict.footprintBytes }
