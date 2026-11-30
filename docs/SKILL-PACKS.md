@@ -47,6 +47,7 @@ every config key, see
 | `launch-pack-mcp.ts` | `resolveLaunchPackMcpServers`: one launch's pack MCP servers, after consent and the collision rules against reserved names (PAN-5165) |
 | `launcher-lines.ts` | `launcherSkillOverrideLines`, `deftEnvReadLine`, `skillPackLinkPath`, `claudeSkillOverrideLaunch`, `codexSkillOverrideLines` (leaf module) |
 | `conversation-flags.ts` | `expandConversationSkillFlags`, `resolveConversationSkillFlags` |
+| `pack-group-override.ts` | `parsePackGroupOverrideUpdate`, `setPackGroupOverride`: the PUT's `group` branch, writing nothing unless every member is registered (D-11, PAN-5683) |
 
 ### `src/lib/deft/` — per-issue Deft pipeline (PAN-4820)
 
@@ -386,6 +387,24 @@ skill map and then apply it. The CLI (`pan skills add`), the MCP tool
   `gstack-runtime` pack, or a pack in the selection's `mcp[]` needs
   launch-time settings, so it always answers `needs-restart`. So does any
   native skill name, because native skills are hidden through `--settings`.
+
+## Agent pack tools (PAN-5683)
+
+`src/lib/mcp/tools-skill-packs.ts` exports `SKILL_PACK_TOOLS`, four tools that
+each proxy one existing route:
+
+| Tool | Route | Scope |
+|---|---|---|
+| `list_skill_packs` | `GET /api/skills/packs/available` | `read:state` |
+| `preview_skill_pack` | `POST /api/skills/packs/preview` | `operate` |
+| `add_skill_pack` | `POST /api/skills/packs` | `operate` |
+| `set_skill_pack` | `PUT /api/skills/overrides` | `operate` |
+
+`list_skill_packs` needs `read:state`, not `read:settings`: agent tokens never
+hold `read:settings` (`AGENT_TOKEN_SCOPES`), so a `read:settings` row would
+hide the tool from every agent. The listing carries the same class of data as
+the other `read:state` reads — pack ids, public repo urls, refs and
+disclosure text.
 
 ## Tests
 
