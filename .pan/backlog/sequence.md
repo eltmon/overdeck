@@ -1,6 +1,6 @@
 # Backlog Sequence
 
-_Last sequenced: 2026-11-30T03:28:05Z · model: claude-opus-5-5 · open: 967_
+_Last sequenced: 2026-11-30T03:32:28Z · model: claude-opus-5-5 · open: 968_
 
 
 | rank | issue | size | importance | condition | epic | depends-on | why |
@@ -10,6 +10,7 @@ _Last sequenced: 2026-11-30T03:28:05Z · model: claude-opus-5-5 · open: 967_
 | 1 | PAN-5684 | M | high | ok |  |  | Needs-you rows drop their <url>, collapse two asks on one issue, and the issue page shows no pending ask; operator can't see the decision. |
 | 1 | PAN-5688 | S | medium | ok |  |  | Auto-merge default toggle waits seconds with no optimistic update; also adds the missing mutation guard on two project-setting POSTs. |
 | 1 | PAN-5690 | S | high | ok |  |  | Slash-command sends show a false 'Not found in transcript' because echo matching ignores Claude's <command-name>/<command-args> tags. |
+| 1 | PAN-5711 | S | high | ok |  |  | In review: three CodeRabbit gaps in PAN-5680 batch-merge bounds (body-read timeout, ready-set deadline, failed MR listing) |
 | 3 | PAN-5013 | S | critical | ok |  |  | Liveness, parked route and read-model map a Herdr 'done' pane to stopped; finished-turn agents look dead and may be respawned. |
 | 4 | PAN-5430 | S | medium | ok |  |  | Markdown Preview prints raw HTML (README logo <div>/<picture>) as text; render it via rehype-raw + rehype-sanitize in doc previews. |
 | 5 | PAN-5567 | S | high | ok |  |  | Codex app-server threads hardcode on-request/workspace-write, so Read-only and Full access settings never apply. |
@@ -995,6 +996,10 @@ New and in pipeline, so it is pinned at rank 1. Small UI fix that also closes an
 
 New and in pipeline, so it is pinned at rank 1. Labeled substrate-improvement, so it is high importance: the false failure invites a resend that runs the command twice.
 
+### PAN-5711 (rank 1)
+
+New in-pipeline substrate follow-up to PAN-5680 (PR #5692 merged); pinned at rank 1 with other in-review work, high as substrate-improvement.
+
 ### PAN-5013 (rank 3)
 
 Substrate bug in the same class as PAN-4666 (rank 10): three more readers treat Herdr's done state, which means the harness is alive and waiting, as no live agent. Derived issue state feeds pickup and respawn, so a wrong answer here can launch duplicate agents. Small, well-located fix, so it takes the rank-2 slot freed by the closure of PAN-4998.
@@ -1291,10 +1296,6 @@ New this pass. Review agents terminate before writing their report across five i
 
 New issue. Worker delegation is the supported path for sub-tasks, and it fails outright in every polyrepo workspace, so MYN issues cannot delegate without a manual --cwd workaround. Polyrepo correctness bugs sit in the high band in this sequence.
 
-### PAN-4390 (rank 64)
-
-New issue. Workspace creation for a polyrepo project reports failure and omits the workspace from pan workspace list although it is usable, which misleads every caller. It belongs with the other polyrepo substrate bugs.
-
 
 <!-- machine-readable; do not hand-edit below this line -->
 
@@ -1302,10 +1303,10 @@ New issue. Workspace creation for a polyrepo project reports failure and omits t
 {
   "version": 1,
   "project": "overdeck",
-  "generatedAt": "2026-11-30T03:28:05Z",
+  "generatedAt": "2026-11-30T03:32:28Z",
   "model": "claude-opus-5-5",
   "pass": "incremental",
-  "openCount": 967,
+  "openCount": 968,
   "nodes": [
     {
       "issue": "PAN-5679",
@@ -1369,6 +1370,19 @@ New issue. Workspace creation for a polyrepo project reports failure and omits t
       "dependsOn": [],
       "why": "Slash-command sends show a false 'Not found in transcript' because echo matching ignores Claude's <command-name>/<command-args> tags.",
       "rationale": "New and in pipeline, so it is pinned at rank 1. Labeled substrate-improvement, so it is high importance: the false failure invites a resend that runs the command twice.",
+      "gate": "auto",
+      "planning": "auto"
+    },
+    {
+      "issue": "PAN-5711",
+      "rank": 1,
+      "size": "S",
+      "importance": "high",
+      "score": 74,
+      "condition": "ok",
+      "dependsOn": [],
+      "why": "In review: three CodeRabbit gaps in PAN-5680 batch-merge bounds (body-read timeout, ready-set deadline, failed MR listing)",
+      "rationale": "New in-pipeline substrate follow-up to PAN-5680 (PR #5692 merged); pinned at rank 1 with other in-review work, high as substrate-improvement.",
       "gate": "auto",
       "planning": "auto"
     },
@@ -14672,6 +14686,13 @@ New issue. Workspace creation for a polyrepo project reports failure and omits t
       "type": "informs",
       "source": "github-ref",
       "confidence": 1
+    },
+    {
+      "from": "PAN-5680",
+      "to": "PAN-5711",
+      "type": "informs",
+      "source": "ai-inferred",
+      "confidence": 0.9
     },
     {
       "from": "PAN-5681",
