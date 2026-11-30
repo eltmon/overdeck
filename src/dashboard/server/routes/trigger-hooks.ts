@@ -35,6 +35,7 @@ import { listTriggers } from '../../../lib/triggers/store.js';
 import { jsonResponse } from '../http-helpers.js';
 import { conversationReadDependencies } from './conversations.js';
 import { httpHandler } from './http-handler.js';
+import { sharedSignedReplayGuard } from '../../../lib/signed-delivery-replay.js';
 
 export const TRIGGER_HOOK_BODY_MAX_BYTES = 1_048_576;
 
@@ -67,6 +68,7 @@ const generateTitle = (name: string, message: string) => generateAiTitle(name, m
 
 export const triggerDeliveryDependencies: TriggerDeliveryDeps = {
   readTriggers: listTriggers,
+  replayGuard: sharedSignedReplayGuard('triggers'),
   now: () => Date.now(),
   cpuPressure: assessCpuPressure,
   pendingInputKinds: async (conversationName) => {
