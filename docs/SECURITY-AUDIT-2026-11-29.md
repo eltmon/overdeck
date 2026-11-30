@@ -80,7 +80,7 @@ verification rather than fixed here.
 | F-6 | high | Workspace file names reach a shell in the clean preview | Fixed, [#5703](https://github.com/eltmon/overdeck/pull/5703) (merged) |
 | F-7 | medium (operator decision) | Any Docker container on the host is a trusted local caller | [#5697](https://github.com/eltmon/overdeck/issues/5697), on the operator's needs-you list |
 | F-8 | medium | The git and `gh` shims guard where an agent pushes from, not what it does | [#5698](https://github.com/eltmon/overdeck/issues/5698) |
-| F-9 | medium | Any agent can type into another agent's Herdr pane | [#5699](https://github.com/eltmon/overdeck/issues/5699) |
+| F-9 | limitation | Any agent can type into another agent's Herdr pane. Not a separate boundary: agents run as the operator's user and can act as the operator (see F-9 below) | [#5754](https://github.com/eltmon/overdeck/issues/5754) (design; [#5699](https://github.com/eltmon/overdeck/issues/5699) closed as tracked there) |
 | F-10 | medium | Connect: any device on an account can take over another machine's directory entry | Fixed, [#5724](https://github.com/eltmon/overdeck/pull/5724) and [#5732](https://github.com/eltmon/overdeck/pull/5732) (merged); takes effect when the operator deploys the account, then connect Workers |
 | F-11 | medium | Account: device-flow consent phishing yields a device token | [#5701](https://github.com/eltmon/overdeck/issues/5701) |
 | F-12 | medium | Share and connect: TURN credentials can be minted without limit | Fixed, [#5731](https://github.com/eltmon/overdeck/pull/5731) (merged); takes effect when the operator deploys the connect and share Workers |
@@ -256,8 +256,23 @@ issues with their file and line evidence:
 - **F-8:** the git guard (`src/lib/launcher-git-guard.ts:548-558`) refuses
   pushes only from the wrong branch. Force push, `HEAD:main`, branch delete
   and `--no-verify` pass. The `gh` shim guards only four labels.
-- **F-9:** Herdr's `pane.send_text` (`src/lib/terminal-backends/herdr-api.ts:76`)
-  has no sender check.
+- **F-9 (threat-model limitation, downgraded from medium):** Herdr's
+  `pane.send_text` (`src/lib/terminal-backends/herdr-api.ts:76`) has no sender
+  check, but the socket is not a separate boundary. Agents run as the
+  operator's uid, and the Herdr socket sits at a well-known path
+  (`src/lib/terminal-backends/select.ts:105`), so file permissions cannot
+  separate them from the server. More importantly, an agent can already act
+  as the operator: its own hooks read `~/.overdeck/internal-token`
+  (`sync-sources/hooks/pan-hook-lib.sh:274-275`), a full operator credential
+  on the dashboard. A command-text hook like `tmux-send-keys-guard` would be
+  defeated by `eval` or a variable, so none is added (Flywheel decision,
+  2026-11-30). The fix is agent isolation, designed in
+  [#5754](https://github.com/eltmon/overdeck/issues/5754): per-agent tokens for
+  hooks and the CLI, an operator credential that agent processes cannot read
+  (a separate uid or the harness sandbox), and a non-Claude equivalent. It
+  shares its root with F-4 ([#5696](https://github.com/eltmon/overdeck/issues/5696)),
+  a prompt-injected, auto-approved agent holding the operator token, and that
+  pending operator decision sets its direction.
 - **F-10:**
   `services/connect/src/directory-state.ts:326-352` never compares the row's
   `deviceId` with the caller.
