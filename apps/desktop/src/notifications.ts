@@ -19,7 +19,8 @@ import { app, ipcMain, Notification } from "electron";
 import { IPC } from "./main.js";
 import { showOrCreateWindow } from "./main.js";
 import { getDesktopSettings } from "./settings.js";
-import { resolveResourcePath } from "./main.js";
+import { resolveResourcePath, resolveWindowUrl } from "./main.js";
+import { isTrustedSender } from "./window-security.js";
 import type { NotificationEventType } from "./settings.js";
 
 // ─── Send notification ────────────────────────────────────────────────────────
@@ -65,7 +66,9 @@ function reportNotificationFailure(error: string): void {
 // ─── IPC handler registration ─────────────────────────────────────────────────
 
 export function registerNotificationHandlers(): void {
-  ipcMain.handle(IPC.NOTIFY, (_event, eventType: unknown, title: unknown, body: unknown) => {
+  ipcMain.handle(IPC.NOTIFY, (event, eventType: unknown, title: unknown, body: unknown) => {
+    // PAN-5756: only the dashboard's own main frame may post notifications.
+    if (!isTrustedSender(event.senderFrame, resolveWindowUrl())) throw new Error(`${IPC.NOTIFY}: refused a sender that is not the dashboard`);
     if (
       typeof eventType === "string" &&
       typeof title === "string" &&

@@ -6,7 +6,8 @@
  *
  * Security model:
  *   - contextIsolation: true — renderer JS cannot access Node.js APIs
- *   - sandbox: false — allows contextBridge to expose typed APIs
+ *   - sandbox: true — the preload needs only electron's contextBridge and ipcRenderer (PAN-5756);
+ *     the bundle must keep requiring nothing but "electron"
  *   - All IPC channels are explicitly listed; no dynamic channel names
  *   - External URL validation happens in the main process (ipcMain.handle)
  */

@@ -170,6 +170,16 @@ The protocol handler includes path-traversal protection — paths containing `..
 
 The Electron preload script exposes `window.overdeckBridge` to the renderer via `contextBridge`. This is the only communication channel between the sandboxed renderer and the main process.
 
+### Window security
+
+The dashboard and terminal windows are hardened (`apps/desktop/src/window-security.ts`, PAN-5756):
+
+- **Sandbox:** both run with `sandbox: true` and `contextIsolation: true`. The preload bundle may require nothing but `electron`.
+- **Navigation:** in local and remote mode, navigation, redirects and `window.open` stay on the dashboard the window shows. Any other `http(s)` URL opens in the browser, and other schemes are dropped. The `overdeck://` fallback page is matched by scheme and host, never by its `null` origin.
+- **Bridge senders:** every `overdeckBridge` channel answers only the dashboard's main frame, checked against the dashboard URL at the time of the call. A refused call is rejected, and a refused synchronous call returns `""`.
+- **Permissions:** a window's session grants only `media`, `clipboard-read`, `clipboard-sanitized-write`, `notifications` and `fullscreen`, and only to the dashboard's main frame.
+- **Diagnostics:** a `preload-error` or `render-process-gone` is logged with its cause.
+
 Available methods:
 
 | Method | Description |
