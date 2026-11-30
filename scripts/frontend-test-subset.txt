@@ -127,6 +127,7 @@ src/components/GodView/confluence/__tests__/topbar-enrichment.test.tsx
 src/components/GodView/confluence/__tests__/useConfluenceData.test.ts
 src/components/HealthDashboard.test.tsx
 src/components/IssueActionMenu/__tests__/useIssueActions.render-count.test.tsx
+src/components/KanbanBoard/NeedsYouStrip.test.tsx
 src/components/KanbanBoard/cards/KanbanCards.jira.test.tsx
 src/components/RestartApprovalBanner.test.tsx
 src/components/Settings/__tests__/ColorThemeEditor.test.tsx
@@ -436,6 +437,7 @@ src/components/issue-detail/issueTabs.test.ts
 src/components/issue-view/IssueBannerSlot.test.tsx
 src/components/issue-view/IssueChecksChip.test.tsx
 src/components/issue-view/IssueChecksPanel.test.tsx
+src/components/issue-view/IssueFlywheelAsks.test.tsx
 src/components/issue-view/IssueHeaderFacts.test.tsx
 src/components/issue-view/IssueHeaderTitle.test.tsx
 src/components/issue-view/IssuePipelineStrip.test.tsx
@@ -507,6 +509,8 @@ src/components/sidebar/__tests__/AddProjectToMachineDialog.test.tsx
 src/components/sidebar/__tests__/MachinesNavItem.test.tsx
 src/components/sidebar/__tests__/projectOwners.test.ts
 src/components/simple/SimpleQuestionCard.test.tsx
+src/components/simple/simple-flywheel-asks.test.tsx
+src/components/simple/simple-issue-flywheel-asks.test.tsx
 src/components/skills/useIssueSkillOverrideCount.test.tsx
 src/components/skills/AddPacksDialog.test.tsx
 src/components/skills/SkillControls.test.tsx
@@ -551,6 +555,7 @@ src/lib/__tests__/linkedConversation.test.ts
 src/lib/__tests__/markdownDocLinks.test.ts
 src/lib/__tests__/monaco-setup.test.ts
 src/lib/__tests__/nativeQuietReads.test.tsx
+src/lib/__tests__/needsYouTarget.test.ts
 src/lib/__tests__/paneLayout.preset.test.ts
 src/lib/__tests__/panesStore.code.test.ts
 src/lib/__tests__/panesStore.explorer.test.ts

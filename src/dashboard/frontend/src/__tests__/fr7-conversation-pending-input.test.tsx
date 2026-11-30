@@ -221,6 +221,7 @@ describe('FR-7: Conversation-only pending input surfaces', () => {
           title: 'PAN-1',
           ask: 'Respond?',
           open: vi.fn(),
+          issueId: 'PAN-1',
           subject: {
             agentId: 'conv-route-test',
             source: 'conversation',
@@ -290,6 +291,7 @@ describe('FR-7: Conversation-only pending input surfaces', () => {
           title: 'PAN-1',
           ask: 'Agent needs input',
           open: vi.fn(),
+          issueId: 'PAN-1',
           subject: {
             agentId: 'agent-test-1',
             source: 'agent',
@@ -378,6 +380,7 @@ describe('FR-7: Conversation-only pending input surfaces', () => {
           title: 'PAN-1',
           ask: 'Which schema?',
           open: vi.fn(),
+          issueId: 'PAN-1',
           subject: {
             agentId: 'agent-worker',
             source: 'agent',

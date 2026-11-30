@@ -1,0 +1,858 @@
+{
+  "xBRIEFInfo": {
+    "version": "0.8",
+    "created": "2026-11-30T00:06:26Z",
+    "author": "overdeck/0.0.0",
+    "description": "Plan for PAN-5684: Needs-you rows drop their link, merge two asks on one issue, and open an issue page that shows no ask",
+    "updated": "2026-11-30T00:28:26.763Z"
+  },
+  "plan": {
+    "id": "pan-5684",
+    "title": "Needs-you rows drop their link, merge two asks on one issue, and open an issue page that shows no ask",
+    "status": "running",
+    "uid": "41bb2c5e-f4bd-4459-a211-094aa3193571",
+    "author": "agent:claude-opus-5-5",
+    "sequence": 4,
+    "created": "2026-11-30T00:06:26Z",
+    "updated": "2026-11-30T00:28:26.763Z",
+    "references": [
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/5684",
+        "label": "PAN-5684",
+        "type": "issue"
+      },
+      {
+        "uri": ".pan/drafts/pan-5684.md",
+        "label": "PRD draft (.pan/drafts/pan-5684.md)",
+        "type": "prd"
+      }
+    ],
+    "tags": [
+      "dashboard",
+      "frontend",
+      "needs-you",
+      "flywheel",
+      "issue-page"
+    ],
+    "narratives": {
+      "Problem": "Flywheel needs-you rows that name an issue are folded into one issue:<ID> item: the row's <https://...> target is dropped, a second ask on the same issue disappears, the raw URL shows as text, and the issue page the row opens shows nothing about the ask (operator report on MIN-1157).",
+      "Proposal": "Make the shared selector emit one flywheel:<key> item per row with issueId, target and the label as ask, opening the target (new tab when external) else the issue else the Flywheel page; fold only the placeholder issue item. Move key-prefix consumers to item.issueId, keep Flywheel items as generic cards that open through item.open(), mark external rows in the top bar, and add IssueFlywheelAsks above the progress card on SimpleIssuePage and IssueDetail. Full detail: .pan/drafts/PAN-5684.md.",
+      "NonGoals": "- No change to MobileNeedsYou (it reads useDecisions only and never sees Flywheel rows)\n- No change to server-side needs-you derivation (needs-you-feed.ts, routes/needs-you.ts, push classify.ts)\n- No change to the Flywheel page's own action cards (FlywheelNeedsYouCards / buildNeedsYouCards)\n- No change to the tick-marker format, parseNeedsYouTarget or needsYouItemKey\n- No since/sort change for Flywheel items; they stay undated after dated items\n- No change to the issue-id regex shape (pre-existing matches like GPT-5 stay)\n- The issue page must not answer, dismiss or edit a Flywheel ask; it only shows and links it\n- Must not add a new network request or poll for the issue-page asks"
+    },
+    "autoDecisions": [
+      {
+        "summary": "Key every Flywheel row as flywheel:<row.key>, including rows that name an issue",
+        "rationale": "The issue's AC asks for rows keyed by row text; the target never changes the key because row.key is the lower-cased label."
+      },
+      {
+        "summary": "A Flywheel row folds only into the issue's placeholder 'Waiting on your input' item, never into a pending-input item",
+        "rationale": "The placeholder carries no information; an agent question and a Flywheel decision are different asks, and dropping the row hid its link (gap 2). The badge rises by one in that case."
+      },
+      {
+        "summary": "Match issue ids on row.label, never the URL",
+        "rationale": "A Linear URL contains the issue id, so matching row.text would file a row under an issue its sentence never names."
+      },
+      {
+        "summary": "Every target opens in a new tab with noopener,noreferrer, same-origin included",
+        "rationale": "Matches FlywheelNeedsYouCards (PAN-5239); an in-app pushState branch would render the SPA Home for a same-origin /api document (plan critique)."
+      },
+      {
+        "summary": "The issue-page asks read the Flywheel status cache only (enabled:false)",
+        "rationale": "The top bar's NeedsYouIndicator polls it on every page in both modes, so the page adds no request (plan critique)."
+      },
+      {
+        "summary": "Show the asks on both issue-page renderings (SimpleIssuePage and IssueDetail)",
+        "rationale": "Simple mode is the default only for fresh profiles; existing footprints stay advanced (uiMode.ts line 28), and one shared component costs little."
+      },
+      {
+        "summary": "The issue page shows a row on every issue its label names; the selector files it under the first id",
+        "rationale": "A row about two issues is relevant on both pages, while the count must list it once."
+      },
+      {
+        "summary": "Add an explicit issueId field to NeedsYouItem and move every key-prefix reader to it",
+        "rationale": "HomeNeedsYou, ProjectHome and needsYouCards read the id from the 'issue:' prefix, which re-keying would break silently."
+      },
+      {
+        "summary": "Flywheel items do not count in coveredIssueIds",
+        "rationale": "A Flywheel item is now a generic card with only Open; the issue must still reach Ready to start / Having trouble so its Start work / Get it unstuck button survives."
+      },
+      {
+        "summary": "New frontend test files join scripts/frontend-test-subset.txt; unlisted touched files join only if they pass whole",
+        "rationale": "CI runs only listed frontend tests, so an unlisted test never guards the change."
+      },
+      {
+        "summary": "Flywheel items render as the generic card on Simple Home and the Kanban strip and open through item.open()",
+        "rationale": "Those surfaces otherwise open the issue whenever a derivation exists, so the link would still be lost there."
+      }
+    ],
+    "items": [
+      {
+        "id": "target-helper",
+        "title": "Add the needs-you target opener (always a new tab) and the host-label helper",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-11-30T00:06:26Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "frontend",
+          "issueLabel": "pan-5684",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/lib/needsYouTarget.ts",
+            "src/dashboard/frontend/src/lib/__tests__/needsYouTarget.test.ts",
+            "scripts/frontend-test-subset.txt"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "cd src/dashboard/frontend && npx vitest run --configLoader runner src/lib/__tests__/needsYouTarget.test.ts",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "vitest reports every test in needsYouTarget.test.ts passing",
+            "typecheck completes without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-1 step 1 (.pan/drafts/PAN-5684.md). Create src/dashboard/frontend/src/lib/needsYouTarget.ts (no imports from components/ or App/) exporting openNeedsYouTarget(target) = window.open(target, '_blank', 'noopener,noreferrer') for every target (PRD D4: no in-app pushState branch, because a same-origin /api document would render the SPA Home) and targetHostLabel(target) = 'Open <hostname>' when new URL(target) parses, else 'Open link' (parse errors caught; parseNeedsYouTarget accepts 'https://%'). Write lib/__tests__/needsYouTarget.test.ts with a vi.spyOn(window, 'open') spy. Add src/lib/__tests__/needsYouTarget.test.ts to scripts/frontend-test-subset.txt in sorted position (CI runs only listed frontend files; PRD D11)."
+        },
+        "items": [
+          {
+            "id": "target-helper.ac1",
+            "title": "Given the external target https://linear.app/x/issue/MIN-1157, when openNeedsYouTarget runs, then the window.open spy receives (target, '_blank', 'noopener,noreferrer') once",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "target-helper.ac2",
+            "title": "Given a same-origin target window.location.origin + '/api/conversations/x/export', when openNeedsYouTarget runs, then the window.open spy receives it with '_blank' and window.location.pathname stays unchanged",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "target-helper.ac3",
+            "title": "Given 'https://linear.app/x', targetHostLabel returns 'Open linear.app'; given 'https://%', it returns 'Open link' and does not throw",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "target-helper.ac4",
+            "title": "scripts/frontend-test-subset.txt contains the line src/lib/__tests__/needsYouTarget.test.ts",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "selector-flywheel-items",
+        "title": "Selector: one needs-you item per Flywheel row with issueId, target and label ask",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-11-30T00:06:26Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "frontend",
+          "issueLabel": "pan-5684",
+          "requiresInspection": true,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/lib/selectors/needsYou.ts",
+            "src/dashboard/frontend/src/lib/selectors/__tests__/needsYou.test.ts",
+            "src/dashboard/frontend/src/App/__tests__/countAgreement.test.tsx"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "cd src/dashboard/frontend && npx vitest run --configLoader runner src/lib/selectors/__tests__/needsYou.test.ts src/App/__tests__/countAgreement.test.tsx",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "vitest reports every test in needsYou.test.ts, countAgreement.test.tsx passing",
+            "typecheck completes without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "FR-2",
+            "FR-3",
+            "FR-4",
+            "FR-5",
+            "FR-6",
+            "FR-7"
+          ],
+          "foundationFor": [
+            "simple-cards-issue-id",
+            "home-needs-you-panel",
+            "project-home-issue-ids",
+            "indicator-external-icon",
+            "issue-flywheel-asks-component"
+          ],
+          "acJustification": "Foundation item for FR-1..FR-7: each AC pins one distinct selector rule (fold, two rows, pending-input, target/label, destinations, count agreement) that downstream items build on."
+        },
+        "narrative": {
+          "Action": "PRD WI-1 steps 2-7. In src/dashboard/frontend/src/lib/selectors/needsYou.ts: add issueId?: string and target?: string to NeedsYouItem; set issueId on issueItem() and on pending-input items with subject.issueId; add exported flywheelRowIssueIds(row) that matches /\\b[A-Z][A-Z0-9]+-\\d+\\b/g on row.label only (never row.text) and returns distinct ids in order; replace the (c) loop (lines 188-201) with the PRD's loop: key `flywheel:${row.key}`, kind 'flywheel', ask row.label, title issueTitle(issueId) or 'Flywheel', projectKey projectOf.issue(issueId), open = target ? openNeedsYouTarget(target) : issueId ? navigateToIssue(issueId) : openFlywheel; delete the issue:<ID> item only when it is kind 'issue' with ask DEFAULT_ISSUE_ASK; never drop the row for a pending-input item. Extract the needsYouTick->needsYouRows memo into exported useFlywheelNeedsYouRows(opts: { poll?: boolean } = {}): poll true (default) uses useFlywheelStatus({ refetchInterval: 30_000 }), poll false uses useFlywheelStatus({ enabled: false }) (cache-only, NFR-1); useNeedsYouItems calls it with the default. Update the header comment and key doc comment. Change the test helper row() (needsYou.test.ts line 67) to derive label/target with parseNeedsYouTarget and default key to needsYouItemKey(text). Rewrite the test at line 105 and add the PRD's named cases. Update App/__tests__/countAgreement.test.tsx line 164 to expect kinds {'pending-input','flywheel'} plus key assertions (PRD WI-1, countAgreement paragraph)."
+        },
+        "items": [
+          {
+            "id": "selector-flywheel-items.ac1",
+            "title": "Given derived PAN-12 attention needs-you and the row 'Merge PAN-12 needs you', buildNeedsYouItems returns exactly one item with key 'flywheel:merge-pan-12', kind 'flywheel', issueId 'PAN-12' and projectKey 'panopticon-cli'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "selector-flywheel-items.ac2",
+            "title": "Given rows 'MIN-1157 decide A <https://linear.app/x/issue/MIN-1157>' and 'MIN-1157 decide B', buildNeedsYouItems returns two items with different keys and issueId 'MIN-1157' on both, and the first item's ask contains no '<'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "selector-flywheel-items.ac3",
+            "title": "Given a pending-input subject on PAN-12 and a Flywheel row naming PAN-12, buildNeedsYouItems returns keys ['issue:PAN-12', 'flywheel:<row key>']",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "selector-flywheel-items.ac4",
+            "title": "Given the row 'rotate secrets <https://linear.app/x/issue/MIN-1157>', the item has no issueId, title 'Flywheel', target set to the URL, and open() calls window.open with (url, '_blank', 'noopener,noreferrer')",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "selector-flywheel-items.ac5",
+            "title": "Given a row naming PAN-12 without a target, open() moves window.location.pathname to /issues/PAN-12; given a row with no id and no target, open() moves it to /flywheel",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "selector-flywheel-items.ac6",
+            "title": "Given the countAgreement first fixture, buildNeedsYouItems returns keys that contain 'flywheel:pan-2 needs a scope decision' and not 'issue:PAN-2', and the top bar shows the same count N",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "simple-cards-issue-id",
+        "title": "Simple needs-you cards read item.issueId and render Flywheel items as generic cards",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-11-30T00:06:26Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "frontend",
+          "issueLabel": "pan-5684",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/lib/simple/needsYouCards.ts",
+            "src/dashboard/frontend/src/lib/simple/needsYouCards.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "cd src/dashboard/frontend && npx vitest run --configLoader runner src/lib/simple/needsYouCards.test.ts",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "vitest reports every test in needsYouCards.test.ts passing",
+            "typecheck completes without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-7",
+            "FR-8"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-2 step 1. issueIdOfItem(item) returns item.issueId?.toUpperCase(). In simpleNeedsYouCards, look up the derivation only when item.kind !== 'flywheel'. Title: card 'item' and kind 'flywheel' without issueId -> SIMPLE_STRINGS.home.waitingDecisionTitle, otherwise item.title. coveredIssueIds skips items with kind 'flywheel' (PRD D10) so the issue keeps its Ready to start / Having trouble card and action button. Add issueId to the existing issue:PAN-1 fixtures in needsYouCards.test.ts and add the Flywheel case."
+        },
+        "items": [
+          {
+            "id": "simple-cards-issue-id.ac1",
+            "title": "Given a kind 'flywheel' item with issueId 'PAN-1' and a needs-you derivation for pan-1, simpleNeedsYouCards returns card 'item' with derivation undefined and title equal to item.title",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "simple-cards-issue-id.ac2",
+            "title": "Given that same item, coveredIssueIds returns a set that does not contain 'PAN-1', and simpleSecondarySections still lists PAN-1's start-work entry under readyToStart",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "simple-cards-issue-id.ac3",
+            "title": "Given a kind 'flywheel' item without issueId, simpleNeedsYouCards returns title 'A decision is waiting'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "home-needs-you-panel",
+        "title": "Project Home Needs-you panel shows a Flywheel item's issue id and the right button label",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-11-30T00:06:26Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "frontend",
+          "issueLabel": "pan-5684",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/components/Stage/HomePane/HomeNeedsYou.tsx",
+            "src/dashboard/frontend/src/components/Stage/HomePane/HomeNeedsYou.test.tsx"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "cd src/dashboard/frontend && npx vitest run --configLoader runner src/components/Stage/HomePane/HomeNeedsYou.test.tsx",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "vitest reports every test in HomeNeedsYou.test.tsx passing",
+            "typecheck completes without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-10",
+            "FR-7"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-2 step 2. itemId(item) returns item.issueId ?? ''. Replace the ACTION lookup in the button with actionLabel(item): non-flywheel kinds keep ACTION[kind]; flywheel -> 'Open link' when item.target, 'Open' when item.issueId, else 'Open Flywheel'."
+        },
+        "items": [
+          {
+            "id": "home-needs-you-panel.ac1",
+            "title": "Given a Flywheel item with issueId 'MIN-1157' and a target, HomeNeedsYou renders 'MIN-1157' in the row's id column and a button labelled 'Open link'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "home-needs-you-panel.ac2",
+            "title": "Given a Flywheel item with issueId and no target, the button reads 'Open'; with neither, it reads 'Open Flywheel'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "home-needs-you-panel.ac3",
+            "title": "Given an issue item with key 'issue:PAN-3' and issueId 'PAN-3', the id column still renders 'PAN-3'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "project-home-issue-ids",
+        "title": "ProjectHome builds needsYouIssueIds from item.issueId",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-11-30T00:06:26Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "frontend",
+          "issueLabel": "pan-5684",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/components/Stage/ProjectHome.tsx",
+            "src/dashboard/frontend/src/components/Stage/ProjectHome.test.tsx"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "cd src/dashboard/frontend && npx vitest run --configLoader runner src/components/Stage/ProjectHome.test.tsx",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "vitest reports every test in ProjectHome.test.tsx passing",
+            "typecheck completes without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-7"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-2 step 3. Replace the key-prefix filter at ProjectHome.tsx lines 109-112 with new Set(needsYou.flatMap((item) => (item.issueId ? [item.issueId.toUpperCase()] : []))). Add a ProjectHome.test.tsx case where useNeedsYouItems returns a 'flywheel:x' item with issueId 'PAN-1' and assert the lane component receives PAN-1 in needsYouIssueIds (follow the file's existing mock pattern)."
+        },
+        "items": [
+          {
+            "id": "project-home-issue-ids.ac1",
+            "title": "Given useNeedsYouItems returns a 'flywheel:decide-pan-1' item with issueId 'PAN-1', ProjectHome passes a needsYouIssueIds set containing 'PAN-1' to the lanes",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "project-home-issue-ids.ac2",
+            "title": "Given an item without issueId, ProjectHome passes a needsYouIssueIds set that does not contain an entry for it",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "simple-kanban-open",
+        "title": "Simple Home and Kanban strip open Flywheel items through item.open()",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-11-30T00:06:26Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "frontend",
+          "issueLabel": "pan-5684",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/components/simple/simple-pages.test.tsx",
+            "src/dashboard/frontend/src/components/KanbanBoard/NeedsYouStrip.test.tsx",
+            "scripts/frontend-test-subset.txt"
+          ],
+          "files_scope_confidence": "medium",
+          "verify_commands": [
+            "cd src/dashboard/frontend && npx vitest run --configLoader runner src/components/simple/simple-pages.test.tsx src/components/KanbanBoard/NeedsYouStrip.test.tsx",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "vitest reports every test in simple-pages.test.tsx, NeedsYouStrip.test.tsx passing",
+            "typecheck completes without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-8"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-3. Add tests: Simple Home and the Kanban NeedsYouStrip, given a selector item { kind: 'flywheel', issueId: 'PAN-1', target: 'https://example.com/x', ask: 'decide X', open: vi.fn() } and a needs-you derivation for PAN-1, render the generic card with 'decide X' and the Open button calls that open mock. After simple-cards-issue-id lands this should hold with no component change; only if a test fails, make NeedsYouCardView.onOpen (SimpleHomePage.tsx) and StripCardView (NeedsYouStrip.tsx) call card.item.open() when card.item.kind === 'flywheel'. Neither test file is in scripts/frontend-test-subset.txt: append each when the whole file passes locally; if a file has failures that also occur on origin/main (check in a throwaway git worktree, never git stash), move this item's new cases for that surface into a focused file (components/simple/simple-flywheel-asks.test.tsx or components/KanbanBoard/NeedsYouStrip.flywheel.test.tsx) and list that file instead, so every new case runs in CI (PRD D11)."
+        },
+        "items": [
+          {
+            "id": "simple-kanban-open.ac1",
+            "title": "Given that Flywheel item on Simple Home, clicking the card's Open button calls the item's open mock once and does not call openSimpleIssue",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "simple-kanban-open.ac2",
+            "title": "Given that Flywheel item on the Kanban NeedsYouStrip, the strip renders 'decide X' and clicking Open calls the item's open mock once",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "simple-kanban-open.ac3",
+            "title": "scripts/frontend-test-subset.txt contains every test file that holds this item's new cases",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "indicator-external-icon",
+        "title": "Top-bar Needs-you row marks an external target and the real selector lists both MIN-1157 asks",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-11-30T00:06:26Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "frontend",
+          "issueLabel": "pan-5684",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/components/flywheel/NeedsYouIndicator.tsx",
+            "src/dashboard/frontend/src/components/flywheel/__tests__/NeedsYouIndicator.test.tsx"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "cd src/dashboard/frontend && npx vitest run --configLoader runner src/components/flywheel/__tests__/NeedsYouIndicator.test.tsx",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "vitest reports every test in NeedsYouIndicator.test.tsx passing",
+            "typecheck completes without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "FR-2",
+            "FR-3"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-4. In NeedsYouIndicator.tsx wrap the title span (line 141) and, when item.target is set, a lucide ExternalLink (size 12, aria-hidden, data-testid 'needs-you-row-external', className 'shrink-0 text-muted-foreground') in a 'flex items-center gap-1' span keeping the title truncating. Update the header comment. Tests: mocked-selector cases for icon presence/absence, and one real-selector case using the file's stubFetch pattern (test line 118) where /api/flywheel/status returns a lastTick whose needsYou is 'MIN-1157 decide A <https://linear.app/x/issue/MIN-1157>; MIN-1157 decide B'."
+        },
+        "items": [
+          {
+            "id": "indicator-external-icon.ac1",
+            "title": "Given a mocked item with target https://linear.app/x, the menu row renders the needs-you-row-external icon, and a row without a target renders none",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "indicator-external-icon.ac2",
+            "title": "Given the real selector and the two-row MIN-1157 tick, the trigger renders 'Needs you · 2' and the open menu renders two needs-you-row rows",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "indicator-external-icon.ac3",
+            "title": "Given that menu, no needs-you-row-subline text contains '<https', and clicking the first row calls a window.open spy with https://linear.app/x/issue/MIN-1157",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "issue-flywheel-asks-component",
+        "title": "Add IssueFlywheelAsks: the Flywheel's pending asks for one issue, with links",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-11-30T00:06:26Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "frontend",
+          "issueLabel": "pan-5684",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/components/issue-view/IssueFlywheelAsks.tsx",
+            "src/dashboard/frontend/src/components/issue-view/IssueFlywheelAsks.test.tsx",
+            "scripts/frontend-test-subset.txt"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "cd src/dashboard/frontend && npx vitest run --configLoader runner src/components/issue-view/IssueFlywheelAsks.test.tsx",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "vitest reports every test in IssueFlywheelAsks.test.tsx passing",
+            "typecheck completes without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-9",
+            "NFR-1",
+            "NFR-2"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-5 step 1. New component IssueFlywheelAsks({ issueId, className }) uses useFlywheelNeedsYouRows({ poll: false }) (cache-only; the top bar's NeedsYouIndicator polls on every page) and flywheelRowIssueIds(row).includes(issueId.toUpperCase()); returns null with no match; otherwise a section (data-testid 'issue-flywheel-asks', aria-label 'The Flywheel needs your decision') with one row per ask (data-testid 'issue-flywheel-ask'): AlertCircle size 15 text-warning-foreground, bold 'The Flywheel needs your decision', then ' — ' + row.label, and when row.target an anchor (data-testid 'issue-flywheel-ask-link', href = target, target '_blank', rel 'noopener noreferrer') whose text is targetHostLabel(target) followed by ExternalLink size 12. Style rows like NeedsYouSlot (rounded-[var(--radius-sm)] border badge-border-warning badge-bg-warning px-3.5 py-2.5 text-[12.5px]) stacked with flex flex-col gap-2. Tests seed a retry:false QueryClient with setQueryData(FLYWHEEL_STATUS_QUERY_KEY, flywheelStatus({...}) from components/flywheel/__tests__/fixtures.tsx) and install stubFetch(() => undefined) so any request is recorded. Add src/components/issue-view/IssueFlywheelAsks.test.tsx to scripts/frontend-test-subset.txt in sorted position."
+        },
+        "items": [
+          {
+            "id": "issue-flywheel-asks-component.ac1",
+            "title": "Given the two-row MIN-1157 tick in the query cache, IssueFlywheelAsks for 'MIN-1157' renders two issue-flywheel-ask rows whose text contains 'decide A' and 'decide B' and no '<https'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "issue-flywheel-asks-component.ac2",
+            "title": "Given that tick, the first row's issue-flywheel-ask-link has href https://linear.app/x/issue/MIN-1157, target '_blank' and text 'Open linear.app'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "issue-flywheel-asks-component.ac3",
+            "title": "Given that tick, IssueFlywheelAsks for 'PAN-9' renders nothing, and a row 'Merge PAN-1 after PAN-2' renders on both 'PAN-1' and 'PAN-2'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "issue-flywheel-asks-component.ac4",
+            "title": "Given lastTick null and previousRun.lastTick carrying the MIN-1157 rows, IssueFlywheelAsks falls back to those rows and renders both asks",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "issue-flywheel-asks-component.ac5",
+            "title": "Given a cache entry 31 s old and a row target 'https://%', IssueFlywheelAsks renders link text 'Open link' and the stubFetch mock records no /api/flywheel/status request after mount",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "mount-asks-simple-issue-page",
+        "title": "Render IssueFlywheelAsks above the steps track on SimpleIssuePage",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-11-30T00:06:26Z",
+        "metadata": {
+          "difficulty": "trivial",
+          "kind": "frontend",
+          "issueLabel": "pan-5684",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/components/simple/SimpleIssuePage.tsx",
+            "src/dashboard/frontend/src/components/simple/simple-pages.test.tsx"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "cd src/dashboard/frontend && npx vitest run --configLoader runner src/components/simple/simple-pages.test.tsx",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "vitest reports every test in simple-pages.test.tsx passing",
+            "typecheck completes without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-9"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-5 step 2. In SimpleIssuePage.tsx render <IssueFlywheelAsks issueId={d.issue.identifier} className=\"mt-4\" /> immediately before <StepsTrack .../> (line 145). Add a simple-pages.test.tsx case that seeds the QueryClient with a tick naming PAN-1 and asserts order."
+        },
+        "items": [
+          {
+            "id": "mount-asks-simple-issue-page.ac1",
+            "title": "Given a Flywheel tick whose item names PAN-1, SimpleIssuePage for PAN-1 renders the issue-flywheel-asks section before the steps track (role 'list') in document order",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "mount-asks-simple-issue-page.ac2",
+            "title": "Given no Flywheel tick, SimpleIssuePage renders no issue-flywheel-asks section",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "mount-asks-issue-detail",
+        "title": "Render IssueFlywheelAsks above the Pipeline Band in IssueDetail",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-11-30T00:06:26Z",
+        "metadata": {
+          "difficulty": "trivial",
+          "kind": "frontend",
+          "issueLabel": "pan-5684",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/components/issue-detail/IssueDetail.tsx",
+            "src/dashboard/frontend/src/components/issue-detail/IssueDetail.test.tsx"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "cd src/dashboard/frontend && npx vitest run --configLoader runner src/components/issue-detail/IssueDetail.test.tsx src/components/issue-detail/issue-session-tabs.no-loss.test.tsx src/components/Stage/cockpit/IssueMissionControl.sections.test.tsx",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "vitest reports every test in IssueDetail.test.tsx, issue-session-tabs.no-loss.test.tsx, IssueMissionControl.sections.test.tsx passing",
+            "typecheck completes without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-9"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-5 steps 3-4. In IssueDetail.tsx, non-rail return, render <IssueFlywheelAsks issueId={issueId} className=\"shrink-0 pb-[8px] pl-[20px] pr-[16px]\" /> immediately before <div data-section=\"Pipeline Band\">. Not in density 'rail'. In IssueDetail.test.tsx add vi.mock('../issue-view/IssueFlywheelAsks', ...) rendering data-testid 'mock-flywheel-asks' and assert placement. Also run issue-session-tabs.no-loss.test.tsx and Stage/cockpit/IssueMissionControl.sections.test.tsx, which mount the real IssueDetail; if either fails because of the new component, add vi.mock('<relative path>/issue-view/IssueFlywheelAsks', () => ({ IssueFlywheelAsks: () => null })) next to its IssueBannerSlot mock (that file then joins this item's scope)."
+        },
+        "items": [
+          {
+            "id": "mount-asks-issue-detail.ac1",
+            "title": "Given drawer density, IssueDetail renders mock-flywheel-asks before the pipeline strip in document order (compareDocumentPosition)",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "mount-asks-issue-detail.ac2",
+            "title": "Given rail density, IssueDetail renders no mock-flywheel-asks element",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "docs-and-changelog",
+        "title": "Document per-row Flywheel needs-you items and the issue-page asks; add the changelog entry",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-11-30T00:06:26Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "docs",
+          "issueLabel": "pan-5684",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "docs/DASHBOARD-ARCHITECTURE.md",
+            "docs/FLYWHEEL.md",
+            "docs/ISSUE-VIEW.md",
+            "changelog.d/pan-5684.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npm run lint:docs"
+          ],
+          "expected_outputs": [
+            "lint:docs exits 0 with no findings for changelog.d/pan-5684.md"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-9",
+            "FR-3"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-6. Edit docs/DASHBOARD-ARCHITECTURE.md section 'Needs-you and agents-working selectors' (~line 2011) and top-bar item 4 (~line 2221); docs/FLYWHEEL.md 'Needs-you indicator' row (line 41); docs/ISSUE-VIEW.md after the IssueBannerSlot bullet (line 28) and the section table near line 164; create changelog.d/pan-5684.md with the PRD's exact text. Then run npm run lint:docs."
+        },
+        "items": [
+          {
+            "id": "docs-and-changelog.ac1",
+            "title": "docs/DASHBOARD-ARCHITECTURE.md no longer contains 'folds into `issue:<ID>`' and states that each Flywheel row is its own item keyed flywheel:<key> carrying issueId, and that consumers read item.issueId",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs-and-changelog.ac2",
+            "title": "docs/ISSUE-VIEW.md names IssueFlywheelAsks and says it renders above the Pipeline Band and above StepsTrack in simple mode",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs-and-changelog.ac3",
+            "title": "changelog.d/pan-5684.md exists under a '#### Fixed' heading linking issue #5684, and npm run lint:docs exits 0",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      }
+    ],
+    "edges": [
+      {
+        "from": "target-helper",
+        "to": "selector-flywheel-items",
+        "type": "blocks"
+      },
+      {
+        "from": "selector-flywheel-items",
+        "to": "simple-cards-issue-id",
+        "type": "blocks"
+      },
+      {
+        "from": "selector-flywheel-items",
+        "to": "home-needs-you-panel",
+        "type": "blocks"
+      },
+      {
+        "from": "selector-flywheel-items",
+        "to": "project-home-issue-ids",
+        "type": "blocks"
+      },
+      {
+        "from": "selector-flywheel-items",
+        "to": "indicator-external-icon",
+        "type": "blocks"
+      },
+      {
+        "from": "selector-flywheel-items",
+        "to": "issue-flywheel-asks-component",
+        "type": "blocks"
+      },
+      {
+        "from": "simple-cards-issue-id",
+        "to": "simple-kanban-open",
+        "type": "blocks"
+      },
+      {
+        "from": "issue-flywheel-asks-component",
+        "to": "mount-asks-simple-issue-page",
+        "type": "blocks"
+      },
+      {
+        "from": "issue-flywheel-asks-component",
+        "to": "mount-asks-issue-detail",
+        "type": "blocks"
+      },
+      {
+        "from": "simple-kanban-open",
+        "to": "mount-asks-simple-issue-page",
+        "type": "blocks"
+      }
+    ],
+    "metadata": {
+      "sizeJustification": "The projected surface is exactly 25 files in one subsystem (dashboard frontend) plus docs; the only conditional extra file is a focused test file that D11 requires if an existing test file fails on main.",
+      "canonicalFilename": "2026-11-30-PAN-5684-needs-you-rows-drop-their-link-merge-two-asks-on-one-issue-and-open-an-issue-page-that-shows-no-ask.xbrief.json",
+      "promotionIntent": "automatic"
+    }
+  },
+  "status": "active"
+}
