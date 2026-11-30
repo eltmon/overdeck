@@ -393,6 +393,14 @@ async function removeAgentStateImpl(issueLower: string): Promise<StepResult> {
 /**
  * Delete feature branches (local + remote).
  */
+/**
+ * PAN-5702: a slot branch name read from `git ls-remote origin` is untrusted text that ends up in
+ * the close-out comment; show it as a Markdown code span (backticks in it become ').
+ */
+function codeSpan(name: string): string {
+  return `\`${name.replace(/`/g, "'")}\``;
+}
+
 export function deleteBranches(
   projectPath: string,
   issueLower: string,
@@ -430,8 +438,8 @@ async function deleteBranchesImpl(
   for (const slotBranch of localSlots) {
     try {
       await execFileAsync('git', ['branch', '-D', slotBranch], { cwd: projectPath, encoding: 'utf-8' });
-      details.push(`Deleted local branch ${slotBranch}`);
-    } catch { details.push(`Failed to delete local branch ${slotBranch}`); }
+      details.push(`Deleted local branch ${codeSpan(slotBranch)}`);
+    } catch { details.push(`Failed to delete local branch ${codeSpan(slotBranch)}`); }
   }
 
   // Delete remote branch
@@ -445,8 +453,8 @@ async function deleteBranchesImpl(
   for (const slotBranch of remoteSlots) {
     try {
       await execFileAsync('git', ['push', 'origin', '--delete', slotBranch], { cwd: projectPath, encoding: 'utf-8' });
-      details.push(`Deleted remote branch ${slotBranch}`);
-    } catch { details.push(`Failed to delete remote branch ${slotBranch}`); }
+      details.push(`Deleted remote branch ${codeSpan(slotBranch)}`);
+    } catch { details.push(`Failed to delete remote branch ${codeSpan(slotBranch)}`); }
   }
 
   return stepOk(step, details);

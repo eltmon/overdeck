@@ -4,7 +4,9 @@ const execMock = vi.hoisted(() => vi.fn());
 
 vi.mock('node:child_process', async (importOriginal) => {
   const actual = await importOriginal<typeof import('node:child_process')>();
-  return { ...actual, exec: execMock };
+  // PAN-5702: refs and branch names go through execFile as argv; the mock sees the joined command.
+  const execFile = (file: string, args: string[], options: unknown, callback: unknown) => execMock([file, ...args].join(' '), options, callback);
+  return { ...actual, exec: execMock, execFile };
 });
 
 import {
@@ -162,9 +164,9 @@ describe('stashes', () => {
           stdout: 'stash@{3}\tabc123def456abc123def456abc123def456abcd\t2026-04-27T14:15:16+00:00\tOn feature/pan-879: pre-merge:PAN-879:2026-04-27T14:15:16Z',
         };
       }
-      if (cmd === 'git rev-parse --verify "stash@{3}"') return { stdout: 'abc123def456abc123def456abc123def456abcd\n' };
-      if (cmd === 'git stash drop "stash@{3}"') return { stdout: '' };
-      if (cmd === 'git branch "recovery/PAN-879-ui-draft-notes" "stash@{3}"') return { stdout: '' };
+      if (cmd === 'git rev-parse --verify --end-of-options stash@{3}') return { stdout: 'abc123def456abc123def456abc123def456abcd\n' };
+      if (cmd === 'git stash drop stash@{3}') return { stdout: '' };
+      if (cmd === 'git branch recovery/PAN-879-ui-draft-notes stash@{3}') return { stdout: '' };
       throw new Error(`unexpected command: ${cmd}`);
     });
 
@@ -174,8 +176,8 @@ describe('stashes', () => {
 
   it('uses the provided stack ref to avoid rescanning the stash list', async () => {
     mockExecImplementation((cmd) => {
-      if (cmd === 'git rev-parse --verify "stash@{7}"') return { stdout: 'abc123def456abc123def456abc123def456abcd\n' };
-      if (cmd === 'git stash drop "stash@{7}"') return { stdout: '' };
+      if (cmd === 'git rev-parse --verify --end-of-options stash@{7}') return { stdout: 'abc123def456abc123def456abc123def456abcd\n' };
+      if (cmd === 'git stash drop stash@{7}') return { stdout: '' };
       throw new Error(`unexpected command: ${cmd}`);
     });
 
@@ -190,7 +192,7 @@ describe('stashes', () => {
 
   it('rejects invalid issue ids when creating recovery branches', async () => {
     mockExecImplementation((cmd) => {
-      if (cmd === 'git rev-parse --verify "stash@{3}"') return { stdout: 'abc123def456abc123def456abc123def456abcd\n' };
+      if (cmd === 'git rev-parse --verify --end-of-options stash@{3}') return { stdout: 'abc123def456abc123def456abc123def456abcd\n' };
       throw new Error(`unexpected command: ${cmd}`);
     });
 

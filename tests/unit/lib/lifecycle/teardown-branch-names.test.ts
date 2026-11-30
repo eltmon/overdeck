@@ -14,8 +14,11 @@ import { deleteBranches } from '../../../../src/lib/lifecycle/teardown-workspace
 
 let root = '';
 const git = (cwd: string, ...args: string[]) => execFileSync('git', args, { cwd, stdio: 'pipe', encoding: 'utf-8' });
+const savedGlobalConfig = process.env['GIT_CONFIG_GLOBAL'];
 
 beforeEach(() => {
+  // A global commit.gpgsign or hooksPath must not change these repositories (teardown inherits it too).
+  process.env['GIT_CONFIG_GLOBAL'] = '/dev/null';
   root = mkdtempSync(join(tmpdir(), 'pan-5702-teardown-'));
   git(root, 'init', '--bare', '-b', 'main', 'origin.git');
   git(root, 'clone', '-q', 'origin.git', 'project');
@@ -26,7 +29,11 @@ beforeEach(() => {
   git(project, 'push', '-q', 'origin', 'HEAD:main');
 });
 
-afterEach(() => { rmSync(root, { recursive: true, force: true }); });
+afterEach(() => {
+  if (savedGlobalConfig === undefined) delete process.env['GIT_CONFIG_GLOBAL'];
+  else process.env['GIT_CONFIG_GLOBAL'] = savedGlobalConfig;
+  rmSync(root, { recursive: true, force: true });
+});
 
 describe('teardown branch deletion (PAN-5702 F-15)', () => {
   it('deletes a slot branch whose name holds a command substitution without running it', async () => {
@@ -40,6 +47,7 @@ describe('teardown branch deletion (PAN-5702 F-15)', () => {
     expect(existsSync(join(project, 'pwned'))).toBe(false);
     expect(git(project, 'ls-remote', '--heads', 'origin')).not.toContain('pan-1-slot');
     expect(git(project, 'branch', '--list', 'feature/pan-1-slot-*')).toBe('');
-    expect(JSON.stringify(result)).toContain(`Deleted remote branch ${hostile}`);
+    // The close-out comment shows the untrusted name as a code span.
+    expect(JSON.stringify(result)).toContain(`Deleted remote branch \`${hostile}\``);
   });
 });
