@@ -1,6 +1,6 @@
 # Backlog Sequence
 
-_Last sequenced: 2026-11-30T17:34:23Z · model: claude-opus-5-5 · open: 969_
+_Last sequenced: 2026-11-30T18:04:23Z · model: claude-opus-5-5 · open: 969_
 
 
 | rank | issue | size | importance | condition | epic | depends-on | why |
@@ -133,7 +133,7 @@ _Last sequenced: 2026-11-30T17:34:23Z · model: claude-opus-5-5 · open: 969_
 | 100 | PAN-2957 | XS | high | ok |  | PAN-2337 | npm run build intermittently produces stale frontend bundles |
 | 100 | PAN-5701 | M | high | ok |  |  | Grouped overdeck.ai service fixes: device-flow phishing, unlimited TURN credentials, inbox replay and secret logging (F-11 to F-14). |
 | 101 | PAN-2850 | M | high | ok |  |  | npm test fails in clean checkout after pretest removes dashboard bundle |
-| 101 | PAN-5756 | M | high | ok |  |  | Electron windows lack navigation guards, renderer sandbox, IPC sender checks, permission handler and CSP; follow-up to the #5687 audit. |
+| 101 | PAN-5759 | M | high | ok |  |  | Add a hashed script CSP to the desktop dashboard window, local main frame only, proven first by a Playwright violation check. |
 | 102 | PAN-2758 | S | critical | needs-refinement |  |  | Provider capacity error silently zombies a spawned agent: willRetry=false, turn reported completed, state stays status=running forever |
 | 102 | PAN-5758 | S | medium | needs-refinement |  |  | Desktop dashboard server listens on 0.0.0.0; bind to loopback, but first check Docker workspaces that call back via host gateway. |
 | 103 | PAN-2817 | M | high | needs-refinement |  |  | Idle-at-prompt work/review agents are never redriven: gpt-5.6-sol sessions stop at the composer mid-task and sit for hours |
@@ -216,7 +216,7 @@ _Last sequenced: 2026-11-30T17:34:23Z · model: claude-opus-5-5 · open: 969_
 | 177 | PAN-3854 | S | high | ok |  |  | Feature-workspace devcontainer stack 403s on POST /api/dashboard/session, blocking all in-browser mutation UAT |
 | 178 | PAN-4577 | M | high | ok |  |  | Operator's facts didn't follow them to a new Mac: no importer for Claude auto-memory. PAN-3957 merged, so W9-W11 are unblocked. |
 | 179 | PAN-3307 | XS | high | ok |  |  | commitlint scope-enum lists 11 scopes, 14 real ones are missing, and it still names the removed beads scope — trains everyone to ignore it. |
-| 180 | PAN-5687 | XL | high | ok |  |  | Systematic security audit of routes, WS, terminal input, MCP tokens, paths, exec, secrets, remote services; file and fix high findings. |
+| 180 | PAN-5687 | XL | high | ok |  |  | Audit fixes mostly merged (closing summary posted); left: #5698 shims, #5758, #5759, #5754 and operator decisions #5696/#5697. |
 | 181 | PAN-2642 | XL | high | ok | ✓ |  | Cost strategy: waste detection over budget policing |
 | 182 | PAN-1868 | XS | high | ok |  |  | Cost-bleed circuit breaker: progress-aware, always-on guard against runaway agent spend |
 | 183 | PAN-4847 | S | high | ok |  |  | Remote reap silently skips review request when a background writer dirties a tracked file; pipeline stalls at PR-open. |
@@ -1304,7 +1304,7 @@ New issue. Workspace creation for a polyrepo project reports failure and omits t
 {
   "version": 1,
   "project": "overdeck",
-  "generatedAt": "2026-11-30T17:34:23Z",
+  "generatedAt": "2026-11-30T18:04:23Z",
   "model": "claude-opus-5-5",
   "pass": "incremental",
   "openCount": 969,
@@ -2987,15 +2987,15 @@ New issue. Workspace creation for a polyrepo project reports failure and omits t
       "planning": "skip"
     },
     {
-      "issue": "PAN-5756",
+      "issue": "PAN-5759",
       "rank": 101,
       "size": "M",
       "importance": "high",
-      "score": 58,
+      "score": 55,
       "condition": "ok",
       "dependsOn": [],
-      "why": "Electron windows lack navigation guards, renderer sandbox, IPC sender checks, permission handler and CSP; follow-up to the #5687 audit.",
-      "rationale": "New PAN-5687 audit follow-up: the desktop preload bridge stays exposed while navigation and window opening are unguarded in local mode, and privileged IPC handlers do not check the sender. It is concrete, well-scoped hardening with testable acceptance (per-change tests plus the three-platform desktop dry-run), so it ranks just behind the server-side audit findings (ranks 69-100), which have a wider blast radius.",
+      "why": "Add a hashed script CSP to the desktop dashboard window, local main frame only, proven first by a Playwright violation check.",
+      "rationale": "New follow-up that carries the CSP item left over from the now-closed PAN-5756 (its other window-hardening items shipped in #5757). It takes PAN-5756's slot at rank 101 because it is the last open piece of that well-scoped desktop hardening, with clear testable acceptance.",
       "gate": "auto",
       "planning": "auto"
     },
@@ -4049,8 +4049,8 @@ New issue. Workspace creation for a polyrepo project reports failure and omits t
       "score": 70,
       "condition": "ok",
       "dependsOn": [],
-      "why": "Systematic security audit of routes, WS, terminal input, MCP tokens, paths, exec, secrets, remote services; file and fix high findings.",
-      "rationale": "Prompted by MIN-1157. Substrate-labelled and high value, but XL and audit-shaped: its real output is child issues and fixes, so it ranks below concrete substrate bugs until it is split. Rank unchanged on 2026-11-30: new comments only list more sweep targets and spawned children PAN-5704, PAN-5705 and PAN-5706. Rank unchanged on 2026-11-30 (second pass): PAN-5704 and PAN-5706 closed; new comments spawned children PAN-5720 (secret leaks) and PAN-5721 (activity-route path traversal). Rank unchanged on 2026-11-30 (third pass): PAN-5721 closed; new child PAN-5743 (launcher and home permissions) filed from the PR #5741 review.",
+      "why": "Audit fixes mostly merged (closing summary posted); left: #5698 shims, #5758, #5759, #5754 and operator decisions #5696/#5697.",
+      "rationale": "Prompted by MIN-1157. Substrate-labelled and high value, but XL and audit-shaped: its real output is child issues and fixes, so it ranks below concrete substrate bugs until it is split. Rank unchanged on 2026-11-30: new comments only list more sweep targets and spawned children PAN-5704, PAN-5705 and PAN-5706. Rank unchanged on 2026-11-30 (second pass): PAN-5704 and PAN-5706 closed; new comments spawned children PAN-5720 (secret leaks) and PAN-5721 (activity-route path traversal). Rank unchanged on 2026-11-30 (third pass): PAN-5721 closed; new child PAN-5743 (launcher and home permissions) filed from the PR #5741 review. Rank unchanged on 2026-11-30 (fourth pass): a closing summary lists the merged fixes; open follow-ups are PAN-5698, PAN-5758, PAN-5759 (replacing closed PAN-5756) and PAN-5754, plus operator items.",
       "gate": "auto",
       "planning": "auto"
     },
@@ -14782,14 +14782,14 @@ New issue. Workspace creation for a polyrepo project reports failure and omits t
     },
     {
       "from": "PAN-5687",
-      "to": "PAN-5756",
+      "to": "PAN-5758",
       "type": "informs",
       "source": "github-ref",
       "confidence": 1
     },
     {
       "from": "PAN-5687",
-      "to": "PAN-5758",
+      "to": "PAN-5759",
       "type": "informs",
       "source": "github-ref",
       "confidence": 1
@@ -14800,13 +14800,6 @@ New issue. Workspace creation for a polyrepo project reports failure and omits t
       "type": "unblocks",
       "source": "github-ref",
       "confidence": 1
-    },
-    {
-      "from": "PAN-5756",
-      "to": "PAN-5758",
-      "type": "informs",
-      "source": "ai-inferred",
-      "confidence": 0.5
     },
     {
       "from": "PAN-750",
