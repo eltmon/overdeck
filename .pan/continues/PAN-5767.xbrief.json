@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-5767",
   "created": "2026-11-30T23:08:50.761Z",
-  "updated": "2026-11-30T23:10:51.421Z",
+  "updated": "2026-11-30T23:20:26.842Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -36,9 +36,30 @@
       "doneAt": "2026-11-30T23:10:33.101Z"
     },
     "transport-silent-restart": {
-      "status": "in_progress",
+      "status": "completed",
       "claimedBy": "agent-pan-5767",
-      "claimedAt": "2026-11-30T23:10:51.421Z"
+      "claimedAt": "2026-11-30T23:10:51.421Z",
+      "doneAt": "2026-11-30T23:20:26.842Z"
+    },
+    "transport-silent-restart.ac1": {
+      "status": "completed",
+      "doneAt": "2026-11-30T23:20:26.842Z"
+    },
+    "transport-silent-restart.ac2": {
+      "status": "completed",
+      "doneAt": "2026-11-30T23:20:26.842Z"
+    },
+    "transport-silent-restart.ac3": {
+      "status": "completed",
+      "doneAt": "2026-11-30T23:20:26.842Z"
+    },
+    "transport-silent-restart.ac4": {
+      "status": "completed",
+      "doneAt": "2026-11-30T23:20:26.842Z"
+    },
+    "transport-silent-restart.ac5": {
+      "status": "completed",
+      "doneAt": "2026-11-30T23:20:26.842Z"
     }
   }
 }
