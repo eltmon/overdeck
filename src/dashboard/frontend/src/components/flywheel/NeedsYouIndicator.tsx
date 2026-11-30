@@ -5,14 +5,14 @@
  * shares (PAN-5287 D-8), so the top bar and the Home page agree. The button is
  * always present: "Needs you · 0" renders neutral, and amber appears only when
  * something is waiting. The menu groups the items by project and each row opens
- * its own subject through `item.open()` (Flywheel items open the Flywheel page
- * themselves).
+ * its own subject through `item.open()`; a row with a target opens it (PAN-5684).
  *
  * This is aggregate chrome (docs/DASHBOARD-ARCHITECTURE.md "Render discipline
  * (PAN-4560)"): it must stay a leaf and never move into AppChrome or App.
  */
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
+import { ExternalLink } from 'lucide-react';
 
 import { useNeedsYouItems, type NeedsYouItem } from '../../lib/selectors/needsYou';
 import { formatRelativeTime } from '../../lib/formatRelativeTime';
@@ -138,7 +138,17 @@ export function NeedsYouIndicator() {
                   >
                     <span aria-hidden="true" className="h-1.5 w-1.5 shrink-0 rounded-full bg-state-needs-you" />
                     <span className="min-w-0 flex-1">
-                      <span className="block truncate font-medium">{item.title}</span>
+                      <span className="flex items-center gap-1">
+                        <span className="truncate font-medium">{item.title}</span>
+                        {item.target && (
+                          <ExternalLink
+                            size={12}
+                            aria-hidden="true"
+                            data-testid="needs-you-row-external"
+                            className="shrink-0 text-muted-foreground"
+                          />
+                        )}
+                      </span>
                       <NeedsYouRowSubline item={item} />
                     </span>
                   </MenuItemButton>
