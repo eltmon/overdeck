@@ -103,6 +103,20 @@ describe('supervisor lifecycle', () => {
     });
   });
 
+  describe('startSupervisorProcess with a bundle (PAN-5729)', () => {
+    it('spawns the bundle it is given instead of this checkout\'s dist/', () => {
+      makeBundle();
+      const promoted = join(home, 'deployments', 'dashboard', 'current', 'dist', 'supervisor', 'server.js');
+      vi.spyOn(console, 'error').mockImplementation(() => {});
+      vi.mocked(spawn as unknown as ReturnType<typeof vi.fn>).mockReturnValue(fakeChild(DEAD_PID) as never);
+
+      expect(() => startSupervisorProcess(promoted)).toThrow(/exited immediately/);
+
+      expect(spawn).toHaveBeenCalledWith(process.execPath, [promoted], expect.anything());
+      expect(spawn).not.toHaveBeenCalledWith(process.execPath, [join(home, 'dist', 'supervisor', 'server.js')], expect.anything());
+    });
+  });
+
   describe('stopSupervisorProcess', () => {
     it('waits for the process to exit before removing the pidfile', () => {
       const pid = 1_234_567;

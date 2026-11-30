@@ -99,7 +99,19 @@ export async function ensureCurrentDeployment(): Promise<'exists' | 'created' | 
     if ((error as NodeJS.ErrnoException).code !== 'EEXIST') throw error;
   }
   if (existsSync(link)) return 'exists';
-  // A dangling link (its generation is gone): reload never leaves one, so replace it.
-  await pointCurrentDeployment(target);
-  return 'created';
+  // A dangling link (its generation is gone): reload never leaves one. Remove
+  // it while it is still dangling, then create-only again, so a promotion
+  // that lands meanwhile still wins.
+  try {
+    if (!existsSync(link)) await fs.unlink(link);
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error;
+  }
+  try {
+    await fs.symlink(target, link, 'dir');
+    return 'created';
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code === 'EEXIST') return 'exists';
+    throw error;
+  }
 }
