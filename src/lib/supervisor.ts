@@ -188,3 +188,10 @@ export function stopSupervisorProcess(): void {
     // ignore
   }
 }
+
+/**
+ * Dashboard env the supervisor's service unit carries when it is set where
+ * the unit is written (PAN-5714): custom trusted origins, so the Force Restart
+ * fallback's Origin is trusted, and the CSRF token override.
+ */
+export const SUPERVISOR_PASSTHROUGH_ENV = ['OVERDECK_TRUSTED_ORIGINS', 'OVERDECK_DASHBOARD_CSRF_TOKEN'] as const;

@@ -92,8 +92,43 @@ function bearer(headers: BrowserHeaderMap): string | undefined {
 function hasRestartCredential(headers: BrowserHeaderMap, deps: SupervisorGateDeps): boolean {
   if (tokenEquals(header(headers, INTERNAL_TOKEN_HEADER), deps.internalToken)) return true;
   if (tokenEquals(bearer(headers), deps.internalToken)) return true;
-  // A dashboard tab's CSRF token counts only with its trusted Origin (checked in step 1, which a present untrusted Origin fails).
-  return header(headers, 'origin') !== undefined && tokenEquals(header(headers, CSRF_HEADER), deps.csrfToken);
+  // A dashboard tab's CSRF token counts only together with one of the dashboard's own origins.
+  const origin = header(headers, 'origin')?.trim();
+  return origin !== undefined && deps.trustedOrigins.includes(origin) && tokenEquals(header(headers, CSRF_HEADER), deps.csrfToken);
+}
+
+export interface SupervisorPlatformOrigins {
+  dashboardPort: number;
+  dashboardApiPort: number;
+  traefikDomain: string;
+}
+
+/**
+ * The origins the supervisor trusts: localhost and 127.0.0.1 on the
+ * dashboard's frontend and API ports, the Traefik domain, and every origin the
+ * dashboard itself trusts (`getTrustedOrigins`, passed in).
+ */
+export function supervisorTrustedOrigins(platform: SupervisorPlatformOrigins, dashboardTrusted: readonly string[]): string[] {
+  const ports = [...new Set([platform.dashboardPort, platform.dashboardApiPort])];
+  return [...new Set([
+    ...ports.flatMap((port) => [`http://localhost:${port}`, `http://127.0.0.1:${port}`]),
+    `https://${platform.traefikDomain}`,
+    ...dashboardTrusted,
+  ])];
+}
+
+/**
+ * CORS headers for a supervisor response. Only a trusted origin is echoed,
+ * and only it may send the CSRF header the Force Restart fallback needs.
+ */
+export function supervisorCorsHeaders(origin: string | undefined, trusted: readonly string[]): Record<string, string> {
+  const headers: Record<string, string> = { 'Access-Control-Allow-Methods': 'GET,POST,OPTIONS', 'Access-Control-Allow-Headers': 'content-type' };
+  if (origin !== undefined && trusted.includes(origin)) {
+    headers['Access-Control-Allow-Origin'] = origin;
+    headers['Vary'] = 'Origin';
+    headers['Access-Control-Allow-Headers'] = `content-type, ${CSRF_HEADER}`;
+  }
+  return headers;
 }
 
 /** Decide one supervisor request. */

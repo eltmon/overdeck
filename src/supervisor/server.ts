@@ -25,12 +25,12 @@ import * as http from 'node:http';
 import * as os from 'node:os';
 import * as path from 'node:path';
 import { appendFile } from 'node:fs/promises';
-import { dashboardCsrfTokenFor, getInternalToken } from '../lib/internal-token.js';
+import { dashboardCsrfTokenFor, getInternalTokenRetryingMissing } from '../lib/internal-token.js';
 import { readPlatformConfig } from '../lib/platform-lifecycle.js';
-import { getTrustedOrigins } from '../dashboard/server/routes/origin-validation.js';
+import { getTrustedOrigins, invalidateTrustedOriginsCache } from '../dashboard/server/routes/origin-validation.js';
 import { resolveSupervisorPrimaryRepoRoot } from '../lib/supervisor.js';
 import { readWatchdogConfig, SupervisorWatchdog } from './watchdog.js';
-import { CSRF_HEADER, supervisorGate } from './request-gate.js';
+import { supervisorCorsHeaders, supervisorGate, supervisorTrustedOrigins } from './request-gate.js';
 import { createSupervisorRestartSpawner, resolveBundledPanInvocation } from './restart-spawn.js';
 import { readTtsWatchdogConfig, TtsWatchdog } from './tts-watchdog.js';
 
@@ -54,30 +54,19 @@ async function log(msg: string): Promise<void> {
   }
 }
 
-/** The dashboard's own origins plus every origin the dashboard trusts (PAN-5714). */
+/**
+ * The dashboard's own origins (frontend and API port) plus every origin the
+ * dashboard trusts (PAN-5714). Re-read on each request: supervisor requests
+ * are rare, and an origin saved in Settings must not need a supervisor restart.
+ */
 function trustedOrigins(): string[] {
-  return [...new Set([
-    `http://localhost:${platformConfig.dashboardPort}`,
-    `http://127.0.0.1:${platformConfig.dashboardPort}`,
-    `https://${platformConfig.traefikDomain}`,
-    ...getTrustedOrigins(),
-  ])];
-}
-
-function allowedOrigin(req: http.IncomingMessage): string | null {
-  const origin = req.headers.origin;
-  if (typeof origin !== 'string') return null;
-  return trustedOrigins().includes(origin) ? origin : null;
+  invalidateTrustedOriginsCache();
+  return supervisorTrustedOrigins(platformConfig, getTrustedOrigins());
 }
 
 function applyCors(req: http.IncomingMessage, res: http.ServerResponse): void {
-  const origin = allowedOrigin(req);
-  if (origin) {
-    res.setHeader('Access-Control-Allow-Origin', origin);
-    res.setHeader('Vary', 'Origin');
-  }
-  res.setHeader('Access-Control-Allow-Methods', 'GET,POST,OPTIONS');
-  res.setHeader('Access-Control-Allow-Headers', `content-type, ${CSRF_HEADER}`);
+  const origin = typeof req.headers.origin === 'string' ? req.headers.origin : undefined;
+  for (const [name, value] of Object.entries(supervisorCorsHeaders(origin, trustedOrigins()))) res.setHeader(name, value);
 }
 
 function sendJson(req: http.IncomingMessage, res: http.ServerResponse, status: number, body: unknown): void {
@@ -100,7 +89,7 @@ const ttsWatchdog = new TtsWatchdog({
 });
 
 const server = http.createServer((req, res) => {
-  const internalToken = getInternalToken();
+  const internalToken = getInternalTokenRetryingMissing();
   const decision = supervisorGate(
     { method: req.method ?? 'GET', url: req.url ?? '/', headers: req.headers },
     { trustedOrigins: trustedOrigins(), internalToken, csrfToken: internalToken ? dashboardCsrfTokenFor(internalToken) : null },

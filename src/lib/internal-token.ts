@@ -80,6 +80,16 @@ export function getInternalToken(): string | null {
 }
 
 /**
+ * {@link getInternalToken}, but a cached "no token" is read again (PAN-5714).
+ * The supervisor can start before `pan up` writes the token file; caching the
+ * miss would refuse every restart until the supervisor restarts.
+ */
+export function getInternalTokenRetryingMissing(): string | null {
+  if (cached === null) cached = undefined;
+  return getInternalToken();
+}
+
+/**
  * The dashboard CSRF token for an internal token (PAN-5714): an HMAC of the
  * internal token, so it survives dashboard restarts and the supervisor can
  * check the token a dashboard tab sends without sharing any other state.

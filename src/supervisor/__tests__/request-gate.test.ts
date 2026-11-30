@@ -4,15 +4,15 @@
  * DNS-rebinding page. `supervisorGate` now refuses both, and a restart needs
  * the internal token or the dashboard CSRF token a dashboard tab holds.
  */
-import { mkdtempSync, rmSync } from 'node:fs';
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
-import { _resetInternalTokenCacheForTests, dashboardCsrfTokenFor } from '../../lib/internal-token.js';
+import { _resetInternalTokenCacheForTests, dashboardCsrfTokenFor, getInternalTokenRetryingMissing } from '../../lib/internal-token.js';
 import { _resetDashboardSessionTokenForTests, dashboardCsrfToken } from '../../dashboard/server/routes/dashboard-auth.js';
-import { SUPERVISOR_ROUTES, supervisorGate, type SupervisorGateDeps } from '../request-gate.js';
+import { SUPERVISOR_ROUTES, supervisorCorsHeaders, supervisorGate, supervisorTrustedOrigins, type SupervisorGateDeps } from '../request-gate.js';
 
 const INTERNAL = 'supervisor-gate-internal-token';
 const TRUSTED = ['http://localhost:3011', 'http://127.0.0.1:3011', 'https://overdeck.localhost'];
@@ -120,5 +120,60 @@ describe('the CSRF token the supervisor checks', () => {
 
   it('is the token the dashboard hands its tabs', () => {
     expect(dashboardCsrfToken()).toBe(dashboardCsrfTokenFor(INTERNAL, {}));
+  });
+});
+
+describe('supervisor wiring (PAN-5714 review)', () => {
+  it('trusts localhost and 127.0.0.1 on both the frontend and the API port, the Traefik domain and the dashboard origins', () => {
+    const origins = supervisorTrustedOrigins({ dashboardPort: 3110, dashboardApiPort: 3111, traefikDomain: 'dash.localhost' }, ['https://box.tail1.ts.net']);
+    for (const origin of ['http://localhost:3110', 'http://127.0.0.1:3110', 'http://localhost:3111', 'http://127.0.0.1:3111', 'https://dash.localhost', 'https://box.tail1.ts.net']) {
+      expect(origins, origin).toContain(origin);
+    }
+  });
+
+  it('admits the Force Restart fallback from a dashboard on a non-3011 API port', () => {
+    const trusted = supervisorTrustedOrigins({ dashboardPort: 3111, dashboardApiPort: 3111, traefikDomain: 'overdeck.localhost' }, []);
+    const custom = { ...deps, trustedOrigins: trusted };
+    const origin = 'http://localhost:3111';
+    expect(supervisorGate({ method: 'OPTIONS', url: '/restart-dashboard', headers: { ...LOCAL, origin } }, custom)).toEqual({ kind: 'preflight' });
+    expect(supervisorGate({ method: 'POST', url: '/restart-dashboard', headers: { ...LOCAL, origin, 'x-overdeck-csrf-token': deps.csrfToken! } }, custom))
+      .toMatchObject({ kind: 'route', route: { id: 'restart-dashboard' } });
+    expect(supervisorCorsHeaders(origin, trusted)).toMatchObject({ 'Access-Control-Allow-Origin': origin, 'Access-Control-Allow-Headers': 'content-type, x-overdeck-csrf-token' });
+  });
+
+  it('echoes no origin and no CSRF header to an untrusted origin', () => {
+    const headers = supervisorCorsHeaders('https://evil.example', TRUSTED);
+    expect(headers['Access-Control-Allow-Origin']).toBeUndefined();
+    expect(headers['Access-Control-Allow-Headers']).toBe('content-type');
+  });
+
+  it('refuses a CSRF token sent with an untrusted Origin even when a junk internal-token header skips the cross-site check', () => {
+    expect(gate('POST', '/restart-dashboard', { origin: 'https://evil.example', 'x-overdeck-internal-token': 'junk', 'x-overdeck-csrf-token': deps.csrfToken! }))
+      .toMatchObject({ status: 401 });
+  });
+});
+
+describe('getInternalTokenRetryingMissing (PAN-5714 review)', () => {
+  const saved = { home: process.env.OVERDECK_HOME, internal: process.env.OVERDECK_INTERNAL_TOKEN };
+  let home = '';
+  beforeEach(() => {
+    home = mkdtempSync(join(tmpdir(), 'pan-5714-token-'));
+    process.env.OVERDECK_HOME = home;
+    delete process.env.OVERDECK_INTERNAL_TOKEN;
+    _resetInternalTokenCacheForTests();
+  });
+  afterEach(() => {
+    if (saved.home === undefined) delete process.env.OVERDECK_HOME;
+    else process.env.OVERDECK_HOME = saved.home;
+    if (saved.internal === undefined) delete process.env.OVERDECK_INTERNAL_TOKEN;
+    else process.env.OVERDECK_INTERNAL_TOKEN = saved.internal;
+    rmSync(home, { recursive: true, force: true });
+    _resetInternalTokenCacheForTests();
+  });
+
+  it('finds a token file written after a first miss', () => {
+    expect(getInternalTokenRetryingMissing()).toBeNull();
+    writeFileSync(join(home, 'internal-token'), 'written-later\n', { mode: 0o600 });
+    expect(getInternalTokenRetryingMissing()).toBe('written-later');
   });
 });
