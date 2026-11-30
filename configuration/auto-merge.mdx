@@ -155,11 +155,14 @@ shows the current auto-merge and swarming values at a glance. The project defaul
 applies only to issues without an explicit per-issue auto-merge setting.
 
 Changes are saved through `POST /api/projects/:key/auto-merge-default` and stored
-in `~/.overdeck/projects.yaml`.
+in `~/.overdeck/projects.yaml`. The clicked option shows as selected at once with
+a muted **Saving…** label. If the save fails, the previous option comes back and
+an error toast says why. Like every dashboard mutation, the POST needs a
+dashboard session with its CSRF token, or a bearer token.
 
 The same panel has a per-project **Merge train** setting
 (`merge_train: enabled | disabled`); set it to **Disabled** to opt the project
-out of the train.
+out of the train. It shows the change at once the same way.
 
 <Note>
 **Auto-merge vs. batches (PAN-4970, PAN-4753).** This toggle controls *per-issue*

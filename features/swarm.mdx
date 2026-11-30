@@ -38,7 +38,7 @@ A plan is eligible for the gated slot swarm when at least two items are slot-eli
 
 `pan swarm <id>` starts or attaches the foreman; it does not dispatch slot work itself, and it prints that the foreman owns dispatch. It refuses a plan that is not eligible and lists the reasons. When the effective swarm mode is Off, it first stores `swarm.policy.mode=always` for that issue, so the foreman stays managed. The foreman is what drives slots forward, with `pan swarm dispatch`, `pan swarm wait`, `pan swarm merge` and the rest of the `pan swarm` subcommands.
 
-Settings → Swarming holds the swarm policy for this mechanism: "Automatic selection" (Off, Auto, Always), "Maximum slots per issue", and "Advance waves automatically" (defaults: Off, 3 slots with a range of 1 to 12, advance on). A project's own "Automatic swarming" select (Inherit global, Off, Auto, Always) overrides the global setting for that project.
+Settings → Swarming holds the swarm policy for this mechanism: "Automatic selection" (Off, Auto, Always), "Maximum slots per issue", and "Advance waves automatically" (defaults: Off, 3 slots with a range of 1 to 12, advance on). A project's own "Automatic swarming" select (Inherit global, Off, Auto, Always) overrides the global setting for that project. The select shows the new value at once and puts back the old one, with an error toast, if the save fails.
 
 ## CLI
 
