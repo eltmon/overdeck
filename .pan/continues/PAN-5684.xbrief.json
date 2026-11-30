@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-5684",
   "created": "2026-11-30T00:29:20.158Z",
-  "updated": "2026-11-30T01:33:49.004Z",
+  "updated": "2026-11-30T01:34:11.404Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -78,6 +78,11 @@
     "simple-cards-issue-id.ac3": {
       "status": "completed",
       "doneAt": "2026-11-30T01:33:49.003Z"
+    },
+    "home-needs-you-panel": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-5684",
+      "claimedAt": "2026-11-30T01:34:11.404Z"
     }
   }
 }
