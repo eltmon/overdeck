@@ -390,8 +390,9 @@ function failedVerification(journal: readonly PipelineJournalEntry[]): PipelineJ
   return latest?.type === 'verification.failed' ? latest : null;
 }
 
+/** A deferral nothing has superseded; a later operator abort ends its retries (deacon-lite never recovers an aborted review). */
 function deferredVerification(journal: readonly PipelineJournalEntry[]): PipelineJournalEntry | null {
-  const latest = newest(journal, VERIFICATION_ENTRIES);
+  const latest = newest(journal, [...VERIFICATION_ENTRIES, 'review.aborted']);
   return latest?.type === 'verification.deferred' ? latest : null;
 }
 

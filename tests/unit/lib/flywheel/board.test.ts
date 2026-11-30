@@ -322,6 +322,11 @@ describe('deriveBlocker (D11)', () => {
     // A newer deferral supersedes an older failure.
     const failedThenDeferred = [entry('verification.failed', '2026-11-14T09:00:00.000Z', { failedCheck: 'lint' }), ...round(0)];
     expect(deriveBlocker(facts({ state: 'in-review', journal: failedThenDeferred, panes: liveWork }))?.kind).toBe('verification-deferred');
+    // An operator abort after the deferral ends the retries; stack housekeeping does not.
+    expect(deriveBlocker(facts({ state: 'in-review', journal: [...round(0), entry('review.aborted', '2026-11-14T10:30:00.000Z')], panes: liveWork }))?.kind)
+      .not.toBe('verification-deferred');
+    expect(deriveBlocker(facts({ state: 'in-review', journal: [...round(0), entry('stack.reclaimed', '2026-11-14T10:30:00.000Z')], panes: liveWork }))?.kind)
+      .toBe('verification-deferred');
     // The merge door's deferral is not retried, so it does not say so.
     const mergeDeferral = { ...entry('verification.deferred', '2026-11-14T11:00:00.000Z', { failedCheck: 'api-build' }), source: 'merge-verify' };
     expect(deriveBlocker(facts({ state: 'ready', journal: [mergeDeferral], panes: liveWork })))

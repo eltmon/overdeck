@@ -13,7 +13,9 @@ const {
   mockWriteVerificationArtifact,
   mockRebuildWorkspaceStack,
   mockMarkRunningSkipped,
+  mockSnapshotWorkspaceHeads,
 } = vi.hoisted(() => ({
+  mockSnapshotWorkspaceHeads: vi.fn(async (): Promise<string | undefined> => undefined),
   mockGetPrFacts: vi.fn(),
   mockEmitActivity: vi.fn(),
   mockPostCheckRun: vi.fn(async () => null),
@@ -57,6 +59,11 @@ vi.mock('../../../../src/lib/cloister/verification-artifact.js', () => ({
   verificationArtifactPath: mockVerificationArtifactPath,
   writeVerificationArtifact: mockWriteVerificationArtifact,
   markRunningVerificationArtifactSkipped: mockMarkRunningSkipped,
+}));
+
+vi.mock('../../../../src/lib/git-utils.js', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../../../../src/lib/git-utils.js')>()),
+  snapshotWorkspaceHeads: mockSnapshotWorkspaceHeads,
 }));
 
 vi.mock('../../../../src/lib/workspace/rebuild-stack.js', () => ({
@@ -106,6 +113,7 @@ describe('runVerificationForIssueInProcess merged issue guard', () => {
     mockGetPrFacts.mockResolvedValue(prFacts());
     mockWriteFeedbackFile.mockResolvedValue({ success: false, error: 'not written' });
     mockRebuildWorkspaceStack.mockReturnValue(Effect.succeed({ success: true }));
+    mockSnapshotWorkspaceHeads.mockResolvedValue(undefined);
     mkdirSync(`${workspacePath}/repo/.git`, { recursive: true });
   });
 
@@ -186,6 +194,18 @@ describe('runVerificationForIssueInProcess merged issue guard', () => {
       { skipReason: 'Verification deferred: frontend container is stuck Created' },
     );
     expect(mockWriteFeedbackFile).not.toHaveBeenCalled();
+  });
+
+  it('keys a polyrepo deferral on every member repo head, not the wrapper HEAD (PAN-5760)', async () => {
+    mockSnapshotWorkspaceHeads.mockResolvedValue(`api@${'a'.repeat(40)} frontend@${'b'.repeat(40)}`);
+    mockRunQualityGates.mockReturnValue([{
+      name: 'api-build', passed: false, required: true, infraUnavailable: true,
+      error: 'container myn-api-1 is not running', output: '', durationMs: 25,
+    }]);
+
+    await runVerificationForIssueInProcess('PAN-2901', workspacePath, workspaceInfo, 'request-review', { syncTargetBranch: false });
+
+    expect(readPipelineJournal(workspacePath).at(-1)?.data).toMatchObject({ head: 'api@aaaaaaaa frontend@bbbbbbbb' });
   });
 
   it('journals a merge-door deferral as deferred but still fails the merge (PAN-5760)', async () => {

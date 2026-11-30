@@ -62,8 +62,8 @@ import { checkIncompletePlanItems } from '../work/done-preflight.js';
 import { capturePipelineStageForIssue } from '../telemetry/pipeline.js';
 import { toFeatureIdent, type TemplatePlaceholders } from '../workspace-config.js';
 import { loadWorkspaceEnvForProject } from '../workspace-env.js';
-import { snapshotWorkspaceHeads, type HeadAnchor } from '../git-utils.js';
-import { ciVerdictHead8, primaryShaFromAnchor, readPrimaryHead8 } from './verified-head.js';
+import { formatAnchorShort, snapshotWorkspaceHeads, type HeadAnchor } from '../git-utils.js';
+import { ciVerdictHead8, primaryShaFromAnchor } from './verified-head.js';
 import { createDecidedStopCheck, readVerifiedHead, readWorkspaceHeadShort } from './verification-decided-stop.js';
 
 const execAsync = promisify(exec);
@@ -557,8 +557,11 @@ export async function runVerificationForIssueInProcess(
       } catch { /* best-effort */ }
       console.warn(`[${logPrefix}] Gate "${failedGate.name}" could not run for ${issueId}: ${deferReason} — triggering workspace stack rebuild, attempt NOT counted (${currentCycles}/${VERIFICATION_MAX_CYCLES} used)`);
       const isMergeVerify = logPrefix === MERGE_VERIFY_SOURCE;
-      // A polyrepo workspace root is not a repo: count deferrals at the primary repo's head.
-      const deferHead = headShort ?? await readPrimaryHead8(issueId, workspacePath);
+      // Key the deferral count on every member repo's head, so a commit to any
+      // of them starts the count over. A degraded polyrepo has no snapshot: it
+      // records no head rather than the wrapper's, which never moves.
+      const polyrepoLayout = repoRoots.some(root => root.isPolyrepo || root.degradedPolyrepo);
+      const deferHead = launchHead ? formatAnchorShort(launchHead) : polyrepoLayout ? undefined : headShort;
       const deferrals = await recordVerificationDeferral({
         issueId, workspacePath, source: logPrefix, failedCheck: failedGate.name, reason: deferReason, head: deferHead,
       });
