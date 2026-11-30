@@ -14,6 +14,7 @@ import {
   evaluateGateStarvation,
   formatGateStarvationLine,
   gateAdmissionRoot,
+  gateStarvationPrecheck,
   type GateStarvationHolder,
   type GateStarvationRecord,
   readGateStarvationRecord,
@@ -230,10 +231,13 @@ async function runGateStarvationPoll(deps: GateStarvationServiceDeps): Promise<v
 
   // Step 5: detect a new episode.
   const starvationMs = await deps.readStarvationMs();
-  const memory = await deps.readMemory();
-  const hardReserveBytes = await deps.readHardReserveBytes();
   const head = snapshot.waiters[0];
   const headEstimateBytes = head?.footprintKey ? await deps.readEstimate(head.footprintKey) : null;
+  // PAN-5763: on macOS one memory read spawns memory_pressure, vm_stat and two
+  // sysctl calls; an idle (empty) queue must not pay that every 30 s.
+  if (gateStarvationPrecheck({ snapshot, headEstimateBytes, starvationMs, now: nowMs }) !== null) return;
+  const memory = await deps.readMemory();
+  const hardReserveBytes = await deps.readHardReserveBytes();
   const verdict = evaluateGateStarvation({ snapshot, memory, hardReserveBytes, headEstimateBytes, starvationMs, now: nowMs });
   if (!verdict.starved) return;
 

@@ -96,6 +96,50 @@ describe('gate starvation service (PAN-5621)', () => {
     expect(push).not.toHaveBeenCalled();
   });
 
+  it('an empty queue never reads memory (PAN-5763)', async () => {
+    startGateStarvationService(makeDeps());
+    await flush();
+    await vi.advanceTimersByTimeAsync(3 * GATE_STARVATION_POLL_MS);
+    expect(readMemory).not.toHaveBeenCalled();
+    expect(readHardReserveBytes).not.toHaveBeenCalled();
+    expect(record).toBeNull();
+  });
+
+  it('a running owner or an under-threshold head never reads memory (PAN-5763)', async () => {
+    const base = Date.now();
+
+    readQueue.mockImplementation(async () => ({
+      slots: 1,
+      owners: [{ workspacePath: '/ws/owner', gateName: 'vitest', createdAt: 0, acquiredAt: 0 }],
+      waiters: [head({ memoryBlockedSince: base - 20 * 60_000 })],
+    }));
+    startGateStarvationService(makeDeps());
+    await flush();
+    await pollGateStarvationOnceForTests();
+    expect(readMemory).not.toHaveBeenCalled();
+    expect(record).toBeNull();
+    stopGateStarvationService();
+
+    readMemory.mockClear();
+    readQueue.mockImplementation(async () => ({
+      slots: 1, owners: [], waiters: [head({ memoryBlockedSince: base - 60_000 })],
+    }));
+    startGateStarvationService(makeDeps());
+    await flush();
+    await pollGateStarvationOnceForTests();
+    expect(readMemory).not.toHaveBeenCalled();
+    expect(record).toBeNull();
+  });
+
+  it('a head past the threshold reads memory once per poll (PAN-5763)', async () => {
+    const base = Date.now();
+    readQueue.mockImplementation(async () => ({ slots: 1, owners: [], waiters: [head({ memoryBlockedSince: base - 15 * 60_000 })] }));
+    startGateStarvationService(makeDeps());
+    await flush();
+    expect(readMemory).toHaveBeenCalledTimes(1);
+    expect(record).not.toBeNull();
+  });
+
   it('retries a failed opening emit with the same id until it settles', async () => {
     const base = Date.now();
     readQueue.mockImplementation(async () => ({ slots: 1, owners: [], waiters: [head({ memoryBlockedSince: base - 15 * 60_000 })] }));
