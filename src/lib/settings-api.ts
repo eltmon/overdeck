@@ -39,7 +39,7 @@ import type { RuntimeName } from './runtimes/types.js';
 import { getBuiltInDefaultHarness } from './providers.js';
 import { defaultBackgroundAiFeatures, type BackgroundAiFeature } from './background-ai/registry.js';
 import { hasModelCapability, MODEL_DEPRECATIONS, resolveModelId } from './model-capabilities.js';
-import { isEffortLevel, KNOWN_HARNESSES } from '@overdeck/contracts';
+import { isEffortLevel, KNOWN_HARNESSES, restoreMaskedSecrets } from '@overdeck/contracts';
 import { effortConfigErrors } from './agents/effort-support.js';
 import { synchronizeAnalyticsServices } from './telemetry/service.js';
 import { ensureOperatorHash } from './telemetry/operator-hash.js';
@@ -918,7 +918,7 @@ export function runSettingsWriteSerialized<T>(fn: () => Promise<T>): Promise<T> 
 
 /** Persist API settings through the serialized settings write queue. */
 export async function saveSettingsApi(settings: ApiSettingsConfig): Promise<void> {
-  return runSettingsWriteSerialized(async () => saveSettingsApiPromiseUnlocked(await keepTokenMintWhileServing(settings)));
+  return runSettingsWriteSerialized(async () => saveSettingsApiPromiseUnlocked(restoreMaskedSecrets(await keepTokenMintWhileServing(settings), loadConfigSync().config))); // PAN-5695: masks → stored values, in the write turn
 }
 
 /**

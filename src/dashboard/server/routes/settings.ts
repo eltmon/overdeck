@@ -30,6 +30,7 @@ import {
   updateProviderApiKey,
 } from '../../../lib/settings-api.js';
 import { getClaudeAuthStatus } from '../../../lib/claude-auth.js';
+import { editedSecretMaskErrors, isEditedSecretMask, maskSecret, maskSettingsSecrets, resolveSecretInput } from '@overdeck/contracts';
 import { setUiTheme } from '../../../lib/ui-theme.js';
 import { getCodexAuthPath, getOpenAIAuthStatus } from '../../../lib/openai-auth.js';
 import { FsError } from '../../../lib/errors.js';
@@ -125,7 +126,8 @@ const getSettingsRoute = HttpRouter.add(
   'GET',
   '/api/settings',
   httpHandler(Effect.try({
-    try: () => jsonResponse(loadSettingsApi()),
+    // PAN-5695: provider API keys and tracker tokens leave masked; saves restore them.
+    try: () => jsonResponse(maskSettingsSecrets(loadSettingsApi())),
     catch: (err) => new Error(err instanceof Error ? err.message : String(err)),
   })),
 );
@@ -195,10 +197,16 @@ const postTestApiKeyRoute = HttpRouter.add(
   '/api/settings/test-api-key',
   httpHandler(Effect.gen(function* () {
     const body = yield* readJsonBody;
-    const { provider, apiKey, model } = body as Record<string, string | undefined>;
+    const { provider, apiKey: sentKey, model } = body as Record<string, string | undefined>;
 
-    if (!provider || !apiKey) {
+    if (!provider || !sentKey) {
       return jsonResponse({ error: 'Provider and apiKey are required' }, { status: 400 });
+    }
+    // PAN-5695: the Settings page holds the masked key; test the stored one for that provider.
+    const storedKeys = loadSettingsApi().api_keys as Partial<Record<string, string>>;
+    const apiKey = resolveSecretInput(sentKey, Object.hasOwn(storedKeys, provider) ? storedKeys[provider] : undefined);
+    if (!apiKey) {
+      return jsonResponse({ error: 'Enter the whole API key to test it' }, { status: 400 });
     }
 
     // Test the API key by sending a minimal prompt. Errors are returned as
@@ -726,8 +734,11 @@ const putSettingsRoute = HttpRouter.add(
       try {
         const newSettings = body as Parameters<typeof validateSettingsApi>[0];
         const validation = validateSettingsApi(newSettings);
-        if (!validation.valid) {
-          return jsonResponse({ error: validation.errors.join('; ') }, { status: 400 });
+        // PAN-5695: a value with the mask character that is not an unchanged mask was typed after
+        // the mask; refuse it instead of keeping the old key and reporting success.
+        const maskErrors = editedSecretMaskErrors(newSettings);
+        if (!validation.valid || maskErrors.length > 0) {
+          return jsonResponse({ error: [...maskErrors, ...validation.errors].join('; ') }, { status: 400 });
         }
         await saveSettingsApi(newSettings);
         await applySavedSettings();
@@ -844,13 +855,17 @@ const putOpenRouterApiKeyRoute = HttpRouter.add(
     if (apiKey !== undefined && typeof apiKey !== 'string') {
       return jsonResponse({ error: 'apiKey must be a string when provided' }, { status: 400 });
     }
+    // PAN-5695: an unchanged mask keeps the stored key (the save restores it); an edited one is refused.
+    if (isEditedSecretMask(apiKey)) {
+      return jsonResponse({ error: 'Clear the field and enter the whole API key' }, { status: 400 });
+    }
 
     return yield* Effect.promise(async () => {
       try {
         const settings = await updateProviderApiKey('openrouter', apiKey?.trim() || undefined);
         return jsonResponse({
           success: true,
-          apiKey: settings.api_keys.openrouter,
+          apiKey: maskSecret(settings.api_keys.openrouter),
           message: 'OpenRouter API key saved',
         });
       } catch (err) {
@@ -867,10 +882,15 @@ const postOpenRouterTestKeyRoute = HttpRouter.add(
   '/api/settings/openrouter/test-key',
   httpHandler(Effect.gen(function* () {
     const body = yield* readJsonBody;
-    const { apiKey } = body as { apiKey?: string };
+    const { apiKey: sentKey } = body as { apiKey?: string };
 
-    if (!apiKey) {
+    if (!sentKey) {
       return jsonResponse({ error: 'apiKey is required' }, { status: 400 });
+    }
+    // PAN-5695: a masked key means the stored OpenRouter key.
+    const apiKey = resolveSecretInput(sentKey, loadSettingsApi().api_keys.openrouter);
+    if (!apiKey) {
+      return jsonResponse({ error: 'Enter the whole API key to test it' }, { status: 400 });
     }
 
     const orService = yield* OpenRouterService;

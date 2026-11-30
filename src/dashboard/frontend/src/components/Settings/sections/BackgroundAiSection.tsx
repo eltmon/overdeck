@@ -15,6 +15,7 @@ import { EMBEDDING_MODELS_BY_PROVIDER } from '../embeddingModels';
 import { formatRelativeTime } from '../../../lib/formatRelativeTime';
 import { BG_FEATURE_COST_SOURCE } from '../settingsPageConstants';
 import { JevSettingsPanel } from './JevSettingsPanel';
+import { nextSecretInput } from '@overdeck/contracts';
 
 const JEV_FEATURE_KEYS = ['jevTurnEndAssessment', 'jevAcceptanceCriteriaReview', 'jevMemoryRelevance'] as const;
 
@@ -294,7 +295,8 @@ export function BackgroundAiSection({
             value={formData.api_keys?.typesafe ?? ''}
             onChange={(e) =>
               onSettingsChange(
-                { ...formData, api_keys: { ...formData.api_keys, typesafe: e.target.value || undefined } },
+                // PAN-5695: a saved key arrives masked; the first edit replaces the mask.
+                { ...formData, api_keys: { ...formData.api_keys, typesafe: nextSecretInput(formData.api_keys?.typesafe, e.target.value) || undefined } },
                 { debounce: true },
               )
             }

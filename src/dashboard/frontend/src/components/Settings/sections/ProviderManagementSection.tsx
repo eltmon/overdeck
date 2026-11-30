@@ -21,6 +21,7 @@ import { CliproxyAccountsPanel } from './CliproxyAccountsPanel';
 import { OpenRouterPage } from '../OpenRouterPage';
 import { MODELS_BY_PROVIDER } from '../modelCatalog';
 import type { Harness, HarnessOverride, Provider, SettingsConfig } from '../types';
+import { nextSecretInput } from '@overdeck/contracts';
 
 interface TestApiKeyResult {
   success: boolean;
@@ -190,8 +191,10 @@ export function ProviderManagementSection({
     });
   };
 
-  const handleApiKeyChange = (provider: Provider, key: string) => {
+  const handleApiKeyChange = (provider: Provider, typed: string) => {
     if (provider === 'anthropic') return;
+    // PAN-5695: a saved key arrives masked; the first edit replaces the mask instead of appending to it.
+    const key = nextSecretInput(formData.api_keys[provider as keyof typeof formData.api_keys], typed);
     onSettingsChange({
       ...formData,
       api_keys: {
