@@ -39,6 +39,7 @@ import {
   execAsync,
   getAgentWorkspace,
 } from './shared.js';
+import { assertSafeAgentId } from '../../../../lib/agents/agent-state-read.js';
 
 // ─── Route: GET /api/agents/:id/output ───────────────────────────────────────
 
@@ -54,7 +55,8 @@ export interface AgentOutputDeps {
 }
 
 function agentStateDir(agentId: string): string {
-  return join(homedir(), '.overdeck', 'agents', agentId);
+  // PAN-5702 (F-15): the id is a URL-decoded route param; it must stay one directory name.
+  return join(homedir(), '.overdeck', 'agents', assertSafeAgentId(agentId));
 }
 
 async function readRemoteStateDefault(agentId: string): Promise<{ location?: string; vmName?: string } | null> {

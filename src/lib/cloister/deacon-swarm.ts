@@ -1,4 +1,4 @@
-import { exec } from 'node:child_process';
+import { exec, execFile } from 'node:child_process';
 import { existsSync } from 'node:fs';
 import { promisify } from 'node:util';
 import { Effect } from 'effect';
@@ -118,7 +118,7 @@ const defaultDeps: CoordinateSwarmSlotsDeps = {
   getPaneOutputDigest: async (sessionName) => capturePane(sessionName, 200),
   getBranchTipCommitTime: async (workspacePath, branch) => {
     try {
-      const { stdout } = await execAsync(`git log -1 --format=%ct ${JSON.stringify(branch)}`, { cwd: workspacePath });
+      const { stdout } = await promisify(execFile)('git', ['log', '-1', '--format=%ct', branch, '--'], { cwd: workspacePath }); // PAN-5702: argv, no shell
       const seconds = Number(stdout.trim());
       return Number.isFinite(seconds) ? seconds * 1000 : null;
     } catch {

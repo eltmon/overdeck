@@ -13,13 +13,14 @@
  *   - Any other conflicts: abort rebase, surface error, agent resolves manually.
  */
 
-import { exec } from 'node:child_process';
+import { exec, execFile } from 'node:child_process';
 import { existsSync } from 'node:fs';
 import { join } from 'node:path';
 import { promisify } from 'node:util';
 import { MergeSet } from './merge-set.js';
 
 const execAsync = promisify(exec);
+const execFileAsync = promisify(execFile); // PAN-5702 (F-15): conflicted file names as argv, never through a shell
 
 export interface RebaseResult {
   repoKey: string;
@@ -248,8 +249,8 @@ async function tryResolvePlanningConflicts(
     }
 
     for (const file of conflictFiles) {
-      await execAsync(`git checkout --ours "${file}"`, { cwd: repoPath, encoding: 'utf-8', timeout: 10000 });
-      await execAsync(`git add "${file}"`, { cwd: repoPath, encoding: 'utf-8', timeout: 10000 });
+      await execFileAsync('git', ['checkout', '--ours', '--', file], { cwd: repoPath, encoding: 'utf-8', timeout: 10000 });
+      await execFileAsync('git', ['add', '--', file], { cwd: repoPath, encoding: 'utf-8', timeout: 10000 });
     }
 
     await execAsync('git rebase --continue', {

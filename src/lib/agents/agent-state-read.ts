@@ -242,12 +242,23 @@ export function isOperatorPause(state: Pick<AgentState, 'paused' | 'pausedBy'>):
   return state.paused === true && state.pausedBy === 'operator';
 }
 
+/**
+ * PAN-5702 (F-15): an agent id is one directory name under `agents/`. Route params arrive
+ * URL-decoded, so `..%2F` would otherwise walk out of it; refuse path separators, NUL, `.` and `..`.
+ */
+export function assertSafeAgentId(agentId: string): string {
+  if (!agentId || agentId === '.' || agentId === '..' || /[/\\\0]/.test(agentId)) {
+    throw new Error(`Invalid agent id: ${JSON.stringify(agentId)}`);
+  }
+  return agentId;
+}
+
 export function getAgentDir(agentId: string): string {
-  return join(getOverdeckHome(), 'agents', agentId);
+  return join(getOverdeckHome(), 'agents', assertSafeAgentId(agentId));
 }
 
 export function getAgentStateFilePath(agentId: string): string {
-  return join(getOverdeckHome(), 'agents', agentId, 'state.json');
+  return join(getOverdeckHome(), 'agents', assertSafeAgentId(agentId), 'state.json');
 }
 
 export function cleanAgentState(raw: AgentState): AgentState {

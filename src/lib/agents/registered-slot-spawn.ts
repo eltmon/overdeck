@@ -1,4 +1,4 @@
-import { exec } from 'node:child_process';
+import { exec, execFile } from 'node:child_process';
 import { existsSync } from 'node:fs';
 import { mkdir } from 'node:fs/promises';
 import { dirname } from 'node:path';
@@ -10,6 +10,7 @@ import { resolveWorkspaceRepoRoots } from '../project-repos.js';
 import type { RegisteredSlotSpawn } from './spawn-prep.js';
 
 const execAsync = promisify(exec);
+const execFileAsync = promisify(execFile); // PAN-5702 (F-15): branches and paths as argv, never through a shell
 
 export function buildRegisteredSlotPrompt(
   issueId: string,
@@ -73,10 +74,10 @@ export async function ensureRegisteredSlotWorktree(issueId: string, baseWorkspac
     try {
       for (const root of expected) {
         const branchExists = await gitBranchExists(root.dir, slot.branch);
-        const command = branchExists
-          ? `git worktree add ${JSON.stringify(root.target)} ${JSON.stringify(slot.branch)}`
-          : `git worktree add -b ${JSON.stringify(slot.branch)} ${JSON.stringify(root.target)} ${JSON.stringify(root.sourceBranch)}`;
-        await execAsync(command, { cwd: root.dir });
+        const args = branchExists
+          ? ['worktree', 'add', '--', root.target, slot.branch]
+          : ['worktree', 'add', '-b', slot.branch, '--', root.target, root.sourceBranch];
+        await execFileAsync('git', args, { cwd: root.dir });
       }
     } catch (error) {
       throw new Error(`Could not create isolated polyrepo slot workspace ${slot.workspace}: ${error instanceof Error ? error.message : String(error)}`);
@@ -97,17 +98,15 @@ export async function ensureRegisteredSlotWorktree(issueId: string, baseWorkspac
   if (branchExists && !(await gitRefsEqual(baseWorkspace, slot.branch, repoRoots[0].sourceBranch))) {
     throw new Error(`Registered slot branch ${slot.branch} is not at ${repoRoots[0].sourceBranch}; refusing to reuse stale work.`);
   }
-  const target = JSON.stringify(slot.workspace);
-  const branch = JSON.stringify(slot.branch);
-  const command = branchExists
-    ? `git worktree add ${target} ${branch}`
-    : `git worktree add -b ${branch} ${target} ${JSON.stringify(repoRoots[0].sourceBranch)}`;
-  await execAsync(command, { cwd: baseWorkspace });
+  const args = branchExists
+    ? ['worktree', 'add', '--', slot.workspace, slot.branch]
+    : ['worktree', 'add', '-b', slot.branch, '--', slot.workspace, repoRoots[0].sourceBranch];
+  await execFileAsync('git', args, { cwd: baseWorkspace });
 }
 
 async function gitBranchExists(workspace: string, branch: string): Promise<boolean> {
   try {
-    await execAsync(`git show-ref --verify --quiet ${JSON.stringify(`refs/heads/${branch}`)}`, { cwd: workspace });
+    await execFileAsync('git', ['show-ref', '--verify', '--quiet', `refs/heads/${branch}`], { cwd: workspace });
     return true;
   } catch {
     return false;
@@ -117,8 +116,8 @@ async function gitBranchExists(workspace: string, branch: string): Promise<boole
 async function gitRefsEqual(workspace: string, left: string, right: string): Promise<boolean> {
   try {
     const [leftResult, rightResult] = await Promise.all([
-      execAsync(`git rev-parse ${JSON.stringify(left)}`, { cwd: workspace }),
-      execAsync(`git rev-parse ${JSON.stringify(right)}`, { cwd: workspace }),
+      execFileAsync('git', ['rev-parse', '--verify', '--end-of-options', left], { cwd: workspace }),
+      execFileAsync('git', ['rev-parse', '--verify', '--end-of-options', right], { cwd: workspace }),
     ]);
     return leftResult.stdout.trim() === rightResult.stdout.trim();
   } catch {
