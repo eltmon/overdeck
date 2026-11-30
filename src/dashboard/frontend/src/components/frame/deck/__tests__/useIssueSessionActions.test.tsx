@@ -12,6 +12,9 @@ import type { ProjectData } from '../../../CommandDeck/projectsData';
 
 vi.mock('../../../DialogProvider', () => ({ useConfirm: () => vi.fn(async () => true) }));
 vi.mock('../../../../lib/refresh-dashboard-state', () => ({ refreshDashboardState: vi.fn(async () => undefined) }));
+vi.mock('../../../../lib/wsTransport', () => ({
+  dashboardMutationJsonHeaders: vi.fn(async () => ({ 'Content-Type': 'application/json', 'x-overdeck-csrf-token': 'csrf-test' })),
+}));
 
 const projects: ProjectData[] = [
   { key: 'proj', name: 'proj', path: '/p/proj', features: [{ issueId: 'PAN-1' } as ProjectData['features'][number]] },
@@ -90,7 +93,10 @@ describe('useIssueSessionActions (PAN-5293 WI-4)', () => {
     await act(async () => {
       await result.current.handleCleanupOrphanedResources('PAN-1');
     });
-    expect(fetchMock).toHaveBeenCalledWith('/api/issues/PAN-1/cleanup-workspace', { method: 'POST' });
+    expect(fetchMock).toHaveBeenCalledWith('/api/issues/PAN-1/cleanup-workspace', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'x-overdeck-csrf-token': 'csrf-test' },
+    });
     expect(invalidate).toHaveBeenCalledWith({ queryKey: ['command-deck-projects'] });
     confirmSpy.mockRestore();
   });

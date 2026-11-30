@@ -23,6 +23,7 @@ import type { ShutdownSnapshot } from '@overdeck/contracts';
 import { useDashboardStore, type DashboardState } from '../lib/store';
 import { navigateToIssue } from './AgentPillPopoverRow';
 import { navigateToDecisionSubject } from '../lib/navigateToDecision';
+import { dashboardMutationJsonHeaders } from '../lib/wsTransport';
 
 type PendingSession = ShutdownSnapshot['pending'][number];
 
@@ -90,7 +91,8 @@ async function postShutdownAction(path: string, body?: unknown): Promise<boolean
   try {
     const res = await fetch(path, {
       method: 'POST',
-      ...(body === undefined ? {} : { headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) }),
+      headers: await dashboardMutationJsonHeaders(),
+      ...(body === undefined ? {} : { body: JSON.stringify(body) }),
     });
     if (res.ok) return true;
     const data = (await res.json().catch(() => null)) as { error?: string } | null;

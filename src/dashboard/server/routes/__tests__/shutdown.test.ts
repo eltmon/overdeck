@@ -4,7 +4,7 @@
  */
 import { Effect } from 'effect';
 import { HttpRouter, HttpServerRequest } from 'effect/unstable/http';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { ShutdownSnapshot } from '@overdeck/contracts';
 
 const mocks = vi.hoisted(() => ({
@@ -38,6 +38,17 @@ vi.mock('../../../../lib/internal-token.js', async (importOriginal) => ({
 
 import { shutdownRouteLayer } from '../shutdown.js';
 import { requiredScopeFor } from '../../route-scopes.js';
+import { _resetDashboardSessionTokenForTests, dashboardCsrfToken } from '../dashboard-auth.js';
+
+/** What `pan shutdown` sends (`callDashboard`): JSON and the internal token. */
+const CLI = { 'content-type': 'application/json', 'x-overdeck-internal-token': 'test-internal-token' };
+/** A dashboard tab: the session cookie, a trusted Origin and the CSRF token (PAN-5717). */
+const BROWSER = () => ({
+  'content-type': 'application/json',
+  cookie: 'overdeck_session=shutdown-test-session',
+  origin: 'http://localhost:3011',
+  'x-overdeck-csrf-token': dashboardCsrfToken(),
+});
 
 const SNAPSHOT: ShutdownSnapshot = {
   phase: 'draining',
@@ -52,12 +63,10 @@ const SNAPSHOT: ShutdownSnapshot = {
   warnings: [],
 };
 
-async function call(method: 'GET' | 'POST', path: string, body?: unknown | string, headers: Record<string, string> = {}) {
+/** A POST carries the CLI's credential unless the test passes its own headers. */
+async function call(method: 'GET' | 'POST', path: string, body?: unknown | string, headers: Record<string, string> = method === 'POST' ? CLI : {}) {
   const init: RequestInit = { method, headers: { ...headers } };
-  if (body !== undefined) {
-    init.body = typeof body === 'string' ? body : JSON.stringify(body);
-    init.headers = { ...headers, 'content-type': 'application/json' };
-  }
+  if (body !== undefined) init.body = typeof body === 'string' ? body : JSON.stringify(body);
   const request = HttpServerRequest.fromWeb(new Request(`http://localhost${path}`, init));
   const response = await Effect.runPromise(Effect.scoped(Effect.flatMap(
     HttpRouter.toHttpEffect(shutdownRouteLayer),
@@ -70,12 +79,19 @@ async function call(method: 'GET' | 'POST', path: string, body?: unknown | strin
 
 beforeEach(() => {
   vi.clearAllMocks();
+  vi.stubEnv('OVERDECK_DASHBOARD_SESSION_TOKEN', 'shutdown-test-session');
+  _resetDashboardSessionTokenForTests();
   mocks.validateOrigin.mockReturnValue({ ok: true });
   mocks.getShutdownSnapshot.mockReturnValue(null);
   mocks.startShutdown.mockResolvedValue({ started: true, snapshot: SNAPSHOT });
   mocks.cancelShutdown.mockResolvedValue('cancelled');
   mocks.forceStopSession.mockResolvedValue(true);
   mocks.forceAll.mockResolvedValue(true);
+});
+
+afterEach(() => {
+  vi.unstubAllEnvs();
+  _resetDashboardSessionTokenForTests();
 });
 
 describe('GET /api/shutdown', () => {
@@ -246,7 +262,7 @@ describe('origin check', () => {
     ['/api/shutdown/force-all', undefined],
   ])('POST %s answers 403 for an untrusted origin and calls nothing', async (path, body) => {
     mocks.validateOrigin.mockReturnValue({ ok: false, error: 'Forbidden origin' });
-    const res = await call('POST', path, body);
+    const res = await call('POST', path, body, BROWSER());
     expect(res.status).toBe(403);
     expect(res.json).toEqual({ error: 'Forbidden origin' });
     expect(mocks.startShutdown).not.toHaveBeenCalled();
@@ -267,21 +283,39 @@ describe('origin check', () => {
       ['/api/shutdown/force-stop', { id: 'agent-pan-1' }, 200, mocks.forceStopSession],
       ['/api/shutdown/force-all', undefined, 200, mocks.forceAll],
     ])('POST %s accepts the CLI request: internal token, no Origin', async (path, body, status, door) => {
-      const res = await call('POST', path, body, { 'x-overdeck-internal-token': 'test-internal-token' });
+      const res = await call('POST', path, body, CLI);
       expect(res.status).toBe(status);
       expect(door).toHaveBeenCalledTimes(1);
     });
 
-    it('answers 403 Missing origin to a POST with no Origin and no credential', async () => {
-      const res = await call('POST', '/api/shutdown', { deadlineSeconds: 120 });
-      expect(res.status).toBe(403);
-      expect(res.json).toEqual({ error: 'Missing origin' });
+    it.each([
+      ['/api/shutdown', { deadlineSeconds: 120 }, 202, mocks.startShutdown],
+      ['/api/shutdown/cancel', undefined, 200, mocks.cancelShutdown],
+      ['/api/shutdown/force-stop', { id: 'agent-pan-1' }, 200, mocks.forceStopSession],
+      ['/api/shutdown/force-all', undefined, 200, mocks.forceAll],
+    ])('POST %s accepts a dashboard tab with the CSRF token', async (path, body, status, door) => {
+      const res = await call('POST', path, body, BROWSER());
+      expect(res.status).toBe(status);
+      expect(door).toHaveBeenCalledTimes(1);
+    });
+
+    it('answers 401 to a POST with no credential (PAN-5717)', async () => {
+      const res = await call('POST', '/api/shutdown', { deadlineSeconds: 120 }, { 'content-type': 'application/json', origin: 'http://localhost:3011' });
+      expect(res.status).toBe(401);
       expect(mocks.startShutdown).not.toHaveBeenCalled();
     });
 
-    it('answers 403 to a POST with a wrong internal token', async () => {
-      const res = await call('POST', '/api/shutdown/cancel', undefined, { 'x-overdeck-internal-token': 'wrong' });
+    it('answers 403 to a dashboard tab without the CSRF token (PAN-5717)', async () => {
+      const { 'x-overdeck-csrf-token': _csrf, ...noCsrf } = BROWSER();
+      const res = await call('POST', '/api/shutdown/force-all', undefined, noCsrf);
       expect(res.status).toBe(403);
+      expect(res.json).toEqual({ error: 'Invalid CSRF token' });
+      expect(mocks.forceAll).not.toHaveBeenCalled();
+    });
+
+    it('answers 401 to a POST with a wrong internal token', async () => {
+      const res = await call('POST', '/api/shutdown/cancel', undefined, { ...CLI, 'x-overdeck-internal-token': 'wrong' });
+      expect(res.status).toBe(401);
       expect(mocks.cancelShutdown).not.toHaveBeenCalled();
     });
   });

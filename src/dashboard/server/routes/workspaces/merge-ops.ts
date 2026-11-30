@@ -41,6 +41,8 @@ import { EventStoreService } from '../../services/domain-services.js';
 import { clearMergeRun, getMergeRun, listMergeRuns, setMergeRun, setMergeQueueAdvanceHandler, type MergeRunPatch } from '../../services/merge-queue-service.js';
 import { getDerivedIssueState } from '../../services/derived-issue-state.js';
 import { httpHandler } from '../http-handler.js';
+import { rejectUnsafeDashboardMutationRequest } from '../dashboard-auth.js';
+import { INTERNAL_TOKEN_HEADER, ensureInternalToken } from '../../../../lib/internal-token.js';
 import { _serverManagedMerges } from '../specialists.js';
 import { completePendingOperation, getPendingOperation, getProjectPath, getWorkspaceInfoForIssue, readJsonBody, setPendingOperation } from '../workspaces.js';
 import { ensurePRExists } from './ensure-pr.js';
@@ -1206,6 +1208,8 @@ const postWorkspaceMergeRoute = HttpRouter.add(
   'POST',
   '/api/issues/:issueId/merge',
   httpHandler(Effect.gen(function* () {
+    const refused = rejectUnsafeDashboardMutationRequest(yield* HttpServerRequest.HttpServerRequest);
+    if (refused) return refused;
     const params = yield* HttpRouter.params;
     const issueId = params['issueId'] ?? '';
     if (!parseIssueId(issueId)) {
@@ -1464,6 +1468,8 @@ const postWorkspaceApproveRoute = HttpRouter.add(
   'POST',
   '/api/issues/:issueId/approve',
   httpHandler(Effect.gen(function* () {
+    const refused = rejectUnsafeDashboardMutationRequest(yield* HttpServerRequest.HttpServerRequest);
+    if (refused) return refused;
     const params = yield* HttpRouter.params;
     const issueId = params['issueId'] ?? '';
     if (!parseIssueId(issueId)) {
@@ -1480,7 +1486,8 @@ const postWorkspaceApproveRoute = HttpRouter.add(
       try {
         const mergeRes = yield* Effect.promise(() => fetch(
           `http://localhost:${apiPort}/api/issues/${issueId}/merge`,
-          { method: 'POST', headers: { 'Content-Type': 'application/json' } }
+          // The merge route requires a credential (PAN-5717); this caller passed the same guard above.
+          { method: 'POST', headers: { 'Content-Type': 'application/json', [INTERNAL_TOKEN_HEADER]: ensureInternalToken() } }
         ));
         const mergeData = (yield* Effect.promise(() => mergeRes.json())) as any;
         return jsonResponse(mergeData, { status: mergeRes.status });

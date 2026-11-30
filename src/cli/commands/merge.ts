@@ -1,5 +1,6 @@
 import { Command } from 'commander';
 import { ensureInternalToken, INTERNAL_TOKEN_HEADER } from '../../lib/internal-token.js';
+import { callDashboard, isDashboardUnreachable } from './dashboard-call.js';
 
 function dashboardBaseUrl(): string {
   return (process.env.OVERDECK_DASHBOARD_URL || process.env.DASHBOARD_URL || 'http://localhost:3011').replace(/\/$/, '');
@@ -53,10 +54,54 @@ export async function mergeCancelCommand(issueId: string, fetchImpl: typeof fetc
   }
 }
 
+const ISSUE_ID_SHAPE = /^[A-Z][A-Z0-9]*-\d+$/;
+
+/**
+ * `pan merge <id>`: merge an issue through the dashboard's merge door
+ * (`POST /api/issues/:id/merge`, the Merge button's route), which runs the merge
+ * gate and the post-merge lifecycle. It sends the internal token, which that
+ * route requires (PAN-5717).
+ */
+export async function mergeIssueCommand(issueId: string, call: typeof callDashboard = callDashboard): Promise<void> {
+  const normalizedIssueId = issueId.trim().toUpperCase();
+  try {
+    // Only an issue-shaped id posts, so a mistyped word (`pan merge help`) never reaches the merge door.
+    if (!ISSUE_ID_SHAPE.test(normalizedIssueId)) {
+      throw new Error(`'${issueId}' is not an issue id (expected PREFIX-123). To cancel an auto-merge: pan merge cancel <id>`);
+    }
+    const res = await call(`/api/issues/${encodeURIComponent(normalizedIssueId)}/merge`, { method: 'POST', body: {} });
+    const payload = await res.json().catch(() => ({})) as { success?: unknown; message?: unknown; error?: unknown };
+    if (res.ok && payload.success !== false) {
+      console.log(typeof payload.message === 'string' ? payload.message : `Merge started for ${normalizedIssueId}`);
+      return;
+    }
+    const reason = typeof payload.error === 'string' ? payload.error
+      : typeof payload.message === 'string' ? payload.message
+      : `Dashboard returned HTTP ${res.status}`;
+    console.error(`Merge refused for ${normalizedIssueId}: ${reason}`);
+    process.exitCode = 1;
+  } catch (error) {
+    const message = error instanceof Error ? error.message : String(error);
+    console.error(isDashboardUnreachable(error) ? `The dashboard is not reachable: ${message}` : message);
+    process.exitCode = 1;
+  }
+}
+
 export function registerMergeCommands(program: Command): void {
   const merge = program
     .command('merge')
-    .description('Merge workflow helpers');
+    .description('Merge an issue through the dashboard merge door, or manage Flywheel auto-merge')
+    .argument('[id]', 'issue to merge (runs the merge gate and the post-merge lifecycle)')
+    // `pan merge PAN-9 cancel` must fail, not merge the PR its author meant to cancel.
+    .allowExcessArguments(false)
+    .action((id: string | undefined) => {
+      if (!id) {
+        merge.outputHelp({ error: true });
+        process.exitCode = 1;
+        return;
+      }
+      return mergeIssueCommand(id);
+    });
 
   merge
     .command('cancel <id>')

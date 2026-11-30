@@ -16,7 +16,9 @@
  * - `POST /api/shutdown/force-all` (`admin`): stop every pending session at the
  *   next tick; 409 `not-running` when no drain runs.
  *
- * Every POST checks the request origin and answers 403 on failure. A request
+ * Every POST needs a credential and `Content-Type: application/json`; a browser
+ * session also needs the CSRF token (PAN-5717). Every POST checks the request
+ * origin and answers 403 on failure. A request
  * that carries a header-borne credential (the internal token `pan shutdown`
  * sends, an access token, a phone or a connector) skips the check, because a
  * cross-site page cannot send those headers (the PAN-2351 FR-9 rule).
@@ -33,7 +35,7 @@ import {
   startShutdown,
 } from '../services/shutdown/drain-service.js';
 import { getShutdownPreview } from '../services/shutdown/preview.js';
-import { resolveRequestCredential } from './dashboard-auth.js';
+import { rejectUnsafeDashboardMutationRequest, resolveRequestCredential } from './dashboard-auth.js';
 import { httpHandler } from './http-handler.js';
 import { validateOrigin } from './origin-validation.js';
 
@@ -83,6 +85,9 @@ const readJsonBody = Effect.gen(function* () {
 
 const forbiddenOrigin = Effect.gen(function* () {
   const request = yield* HttpServerRequest.HttpServerRequest;
+  // PAN-5717: a credential, a JSON body type, and for a browser session the CSRF token.
+  const refused = rejectUnsafeDashboardMutationRequest(request);
+  if (refused) return refused;
   const credentialKind = resolveRequestCredential(request)?.kind;
   if (credentialKind && HEADER_BORNE_CREDENTIALS.has(credentialKind)) return null;
   const originCheck = validateOrigin(request);

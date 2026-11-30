@@ -8,6 +8,9 @@ import type { ShutdownSnapshot } from '@overdeck/contracts';
 
 const toastError = vi.fn();
 vi.mock('sonner', () => ({ toast: { error: (m: string) => toastError(m) } }));
+vi.mock('../lib/wsTransport', () => ({
+  dashboardMutationJsonHeaders: vi.fn(async () => ({ 'Content-Type': 'application/json', 'x-overdeck-csrf-token': 'csrf-test' })),
+}));
 
 import { useDashboardStore } from '../lib/store';
 import { HiddenWhenShutDown, ShutdownBanner } from './ShutdownBanner';
@@ -123,6 +126,8 @@ describe('ShutdownBanner', () => {
     expect(url).toBe('/api/shutdown/force-stop');
     expect(init.method).toBe('POST');
     expect(JSON.parse(String(init.body))).toEqual({ id: 'agent-pan-7' });
+    // PAN-5717: every shutdown POST carries the CSRF token.
+    expect(init.headers).toMatchObject({ 'x-overdeck-csrf-token': 'csrf-test' });
   });
 
   it('posts Force all and Cancel shutdown, and toasts a route error', async () => {

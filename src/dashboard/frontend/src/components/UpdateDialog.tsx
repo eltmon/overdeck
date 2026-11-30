@@ -5,6 +5,7 @@ import remarkGfm from 'remark-gfm';
 import type { UpdateSnapshot } from '@overdeck/contracts';
 import { Modal } from './shared/Modal';
 import formStyles from './shared/ModalForm.module.css';
+import { dashboardMutationJsonHeaders } from '../lib/wsTransport';
 
 interface UpdateDialogProps {
   isOpen: boolean;
@@ -13,7 +14,7 @@ interface UpdateDialogProps {
 }
 
 async function requestSnapshot(path: string, method: 'GET' | 'POST'): Promise<UpdateSnapshot> {
-  const response = await fetch(path, { method });
+  const response = await fetch(path, method === 'POST' ? { method, headers: await dashboardMutationJsonHeaders() } : { method });
   const payload = await response.json() as UpdateSnapshot & { error?: string };
   if (!response.ok) throw new Error(payload.error ?? `Update request failed (${response.status})`);
   return payload;

@@ -386,6 +386,8 @@ const postIssueAbortRoute = HttpRouter.add(
   'POST',
   '/api/issues/:id/abort',
   httpHandler(Effect.gen(function* () {
+    const refused = rejectUnsafeDashboardMutationRequest(yield* HttpServerRequest.HttpServerRequest);
+    if (refused) return refused;
     const params = yield* HttpRouter.params;
     const id = params['id'] ?? '';
     if (!parseIssueId(id)) {
@@ -403,6 +405,8 @@ const postIssueResetRoute = HttpRouter.add(
   'POST',
   '/api/issues/:id/reset',
   httpHandler(Effect.gen(function* () {
+    const refused = rejectUnsafeDashboardMutationRequest(yield* HttpServerRequest.HttpServerRequest);
+    if (refused) return refused;
     const params = yield* HttpRouter.params;
     const id = params['id'] ?? '';
     if (!parseIssueId(id)) {
@@ -501,6 +505,8 @@ const postIssueCleanupWorkspaceRoute = HttpRouter.add(
   'POST',
   '/api/issues/:id/cleanup-workspace',
   httpHandler(Effect.gen(function* () {
+    const refused = rejectUnsafeDashboardMutationRequest(yield* HttpServerRequest.HttpServerRequest);
+    if (refused) return refused;
     const params = yield* HttpRouter.params;
     const rawId = params['id'] ?? '';
     const eventStore = yield* EventStoreService;
@@ -514,6 +520,8 @@ const postIssueDeepWipeRoute = HttpRouter.add(
   'POST',
   '/api/issues/:id/deep-wipe',
   httpHandler(Effect.gen(function* () {
+    const refused = rejectUnsafeDashboardMutationRequest(yield* HttpServerRequest.HttpServerRequest);
+    if (refused) return refused;
     const params = yield* HttpRouter.params;
     const id = params['id'] ?? '';
     const body = yield* readJsonBody;
