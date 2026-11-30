@@ -23,6 +23,7 @@ const { _resetTrustedOriginsForTests } = await import('../routes/origin-validati
 const { crossSiteWriteRefusal, linkedConversationProxyLayer } = await import('../linked-conversation-proxy.js');
 const { conversationPullRouteLayer } = await import('../routes/conversation-pull.js');
 const { linkedOpenRouteLayer } = await import('../routes/linked-open.js');
+const { remoteRequestGateLayer } = await import('../remote-request-gate.js');
 
 const INTERNAL_TOKEN = 'linked-proxy-internal-token-0123456789';
 const SESSION_TOKEN = 'linked-proxy-session-token-0123456789';
@@ -56,7 +57,8 @@ async function send(layer: Layer.Layer<never, never, never>, path: string, heade
   return { status: raw.status, json };
 }
 
-const proxy = Layer.mergeAll(fallthrough, linkedConversationProxyLayer) as Layer.Layer<never, never, never>;
+// Composed like makeRoutesLayer: the proxy passes a request the gate refuses on to the gate, which answers it.
+const proxy = Layer.mergeAll(remoteRequestGateLayer, linkedConversationProxyLayer, fallthrough) as Layer.Layer<never, never, never>;
 const MESSAGE = '/api/conversations/@desk/20261101-4426/message';
 
 beforeEach(async () => {
@@ -87,7 +89,9 @@ afterEach(async () => {
 describe('linked conversation proxy: cross-site writes', () => {
   it('refuses a text/plain POST from a foreign Origin with 403 and never forwards it', async () => {
     const answer = await send(proxy, MESSAGE, { origin: 'https://evil.example', 'content-type': 'text/plain' });
-    expect(answer).toMatchObject({ status: 403, json: { error: 'Invalid origin' } });
+    // PAN-5687 F-1: the remote request gate refuses it first; the proxy's own check stays as defense in depth.
+    expect(answer).toMatchObject({ status: 403, json: { code: 'cross-site' } });
+    expect(crossSiteWriteRefusal({ origin: 'https://evil.example', 'content-type': 'text/plain' }, 'POST')).not.toBeNull();
   });
 
   it('refuses a POST with no Origin and no header-borne credential', async () => {
