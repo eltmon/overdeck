@@ -356,7 +356,8 @@ async function openExternalSafe(url: string): Promise<void> {
   } catch {
     return;
   }
-  if (parsed.protocol !== "https:" && parsed.protocol !== "http:") return;
+  // PAN-5756: mailto: links (the office viewers' email links) open in the mail client.
+  if (parsed.protocol !== "https:" && parsed.protocol !== "http:" && parsed.protocol !== "mailto:") return;
   await shell.openExternal(parsed.toString());
 }
 
@@ -404,6 +405,26 @@ function onTrusted(channel: string, listener: (event: IpcMainEvent, ...args: any
   });
 }
 
+/**
+ * PAN-5756: a crash restart moves the embedded server to the next port. A terminal window
+ * still on the old origin would have its bridge refused, so move it to the new one, keeping
+ * its path and query (the session it shows).
+ */
+function repointTerminalWindows(dashboardUrl: string): void {
+  const origin = new URL(dashboardUrl).origin;
+  for (const win of terminalWindows.values()) {
+    if (win.isDestroyed()) continue;
+    let current: URL;
+    try {
+      current = new URL(win.webContents.getURL());
+    } catch {
+      continue;
+    }
+    if (current.origin === origin || (current.protocol !== "http:" && current.protocol !== "https:")) continue;
+    void win.loadURL(`${origin}${current.pathname}${current.search}${current.hash}`);
+  }
+}
+
 /** A window's partition cannot change, so a mode switch recreates every dashboard window (H-4). */
 function destroyDashboardWindows(): void {
   if (mainWindow && !mainWindow.isDestroyed()) mainWindow.destroy();
@@ -445,6 +466,7 @@ function onLocalServerReady(port: number, wsUrl: string): void {
   // The ready callback fires again after every server crash-restart. One
   // window per callback multiplied windows under a crash loop (PAN-2570) —
   // reuse the existing window and repoint it at the current server URL.
+  repointTerminalWindows(serverUrl);
   if (mainWindow && !mainWindow.isDestroyed()) {
     void mainWindow.loadURL(resolveWindowUrl());
     return;

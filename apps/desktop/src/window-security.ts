@@ -38,14 +38,11 @@ export function isDashboardUrl(url: string, dashboardUrl: string): boolean {
     return target.protocol === DESKTOP_PROTOCOL && target.host === base.host;
   }
   if (target.protocol !== "http:" && target.protocol !== "https:") return false;
-  if (target.origin === base.origin) return true;
-  // The embedded server is reached as 127.0.0.1, but it calls itself localhost (it gets no
-  // DASHBOARD_URL), so a loopback alias on the same scheme and port is the same dashboard.
-  return LOOPBACK_HOSTS.has(target.hostname) && LOOPBACK_HOSTS.has(base.hostname)
-    && target.protocol === base.protocol && target.port === base.port;
+  // Exact origin only. A loopback alias is NOT the same dashboard: the embedded server binds
+  // IPv4 only, so [::1]:<port> (which localhost may resolve to) is a socket any local process
+  // can own. The server is told its exact origin instead (DASHBOARD_URL in server.ts).
+  return target.origin === base.origin;
 }
-
-const LOOPBACK_HOSTS: ReadonlySet<string> = new Set(["127.0.0.1", "localhost", "[::1]"]);
 
 /** The parts of an IPC event's sender frame these checks read. */
 export interface SenderFrameLike {

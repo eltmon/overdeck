@@ -26,10 +26,11 @@ describe("isDashboardUrl", () => {
     expect(isDashboardUrl("not a url", LOCAL)).toBe(false);
   });
 
-  it("treats loopback aliases of the embedded server (it calls itself localhost) as the same dashboard", () => {
-    expect(isDashboardUrl("http://localhost:7825/conv/a", LOCAL)).toBe(true);
-    expect(isDashboardUrl("http://[::1]:7825/", LOCAL)).toBe(true);
-    expect(isDashboardUrl("http://localhost:7825/", "http://100.64.0.1:3011")).toBe(false);
+  it("never treats a loopback alias as the dashboard: [::1] or localhost on the same port can be another process", () => {
+    expect(isDashboardUrl("http://localhost:7825/conv/a", LOCAL)).toBe(false);
+    expect(isDashboardUrl("http://[::1]:7825/", LOCAL)).toBe(false);
+    expect(isDashboardUrl("http://127.0.0.2:7825/", LOCAL)).toBe(false);
+    expect(isDashboardUrl("http://0.0.0.0:7825/", LOCAL)).toBe(false);
   });
 
   it("matches the overdeck:// fallback by scheme and host, never by its null origin", () => {
