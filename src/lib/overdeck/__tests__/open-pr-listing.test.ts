@@ -139,8 +139,8 @@ describe('listOpenPullRequestsForProject — GitLab (PAN-4597)', () => {
     // The gitlab path never touches gh — the merge request listing is read instead.
     expect(mocks.runGh).not.toHaveBeenCalled();
     expect(mocks.execFileAsync.mock.calls.filter(([file]) => file === 'glab').map(([, args]) => (args as string[])[1])).toEqual([
-      'projects/:id/merge_requests?state=opened&per_page=100&page=1',
-      'projects/:id/merge_requests?state=merged&order_by=updated_at&per_page=100',
+      'projects/:fullpath/merge_requests?state=opened&per_page=100&page=1',
+      'projects/:fullpath/merge_requests?state=merged&order_by=updated_at&per_page=100',
     ]);
   });
 });

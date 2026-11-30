@@ -23,12 +23,39 @@ export class MergeTrainRequestError extends Error {
   }
 }
 
-export async function postJson<T>(url: string, body?: unknown): Promise<T> {
-  const res = await fetch(url, {
-    method: 'POST',
-    headers: await dashboardMutationJsonHeaders(),
-    body: body === undefined ? '{}' : JSON.stringify(body),
-  });
+/** PAN-5680: the `reason` of a POST the caller stopped waiting for. */
+export const NO_ANSWER_REASON = 'no-answer';
+
+/**
+ * POST a JSON body. With `waitMs`, stop waiting after that long and throw a
+ * `MergeTrainRequestError` whose reason is `no-answer` (status 0) and whose
+ * message is `noAnswerMessage`: the server may still be working, so the
+ * caller must not report it as a failure.
+ */
+export async function postJson<T>(
+  url: string,
+  body?: unknown,
+  options: { waitMs?: number; noAnswerMessage?: string } = {},
+): Promise<T> {
+  const controller = new AbortController();
+  let gaveUp = false;
+  const timer = options.waitMs === undefined
+    ? undefined
+    : setTimeout(() => { gaveUp = true; controller.abort(); }, options.waitMs);
+  let res: Response;
+  try {
+    res = await fetch(url, {
+      method: 'POST',
+      headers: await dashboardMutationJsonHeaders(),
+      body: body === undefined ? '{}' : JSON.stringify(body),
+      signal: controller.signal,
+    });
+  } catch (error) {
+    if (gaveUp) throw new MergeTrainRequestError(options.noAnswerMessage ?? `${url} did not answer`, 0, NO_ANSWER_REASON);
+    throw error;
+  } finally {
+    clearTimeout(timer);
+  }
   const payload = (await res.json().catch(() => ({}))) as T & { error?: string; message?: string; reason?: unknown };
   if (!res.ok) {
     throw new MergeTrainRequestError(
