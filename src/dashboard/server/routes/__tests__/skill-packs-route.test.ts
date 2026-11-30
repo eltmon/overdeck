@@ -1,7 +1,7 @@
 /**
  * PAN-5540: the known-pack routes. The known-pack core is mocked except for its error class and
- * preview serializer; the routes stay admin-only for remote credentials because they have no
- * ROUTE_SCOPES row.
+ * preview serializer. PAN-5683 gave the listing `read:state` and the preview/add mutations
+ * `operate` so agent MCP tokens can reach them (route-scopes.ts).
  */
 import { Effect } from 'effect';
 import { HttpRouter, HttpServerRequest } from 'effect/unstable/http';
@@ -97,8 +97,8 @@ describe('GET /api/skills/packs/available', () => {
     expect(res.body).toEqual({ error: 'config unreadable', code: 'internal' });
   });
 
-  it('requires admin scope for remote credentials', () => {
-    expect(requiredScopeFor('GET', '/api/skills/packs/available')).toBe('admin');
+  it('requires read:state scope for remote credentials (PAN-5683)', () => {
+    expect(requiredScopeFor('GET', '/api/skills/packs/available')).toBe('read:state');
   });
 });
 
@@ -187,8 +187,8 @@ describe('POST /api/skills/packs', () => {
 });
 
 describe('route scopes', () => {
-  it('requires admin scope for the preview and add routes', () => {
-    expect(requiredScopeFor('POST', '/api/skills/packs/preview')).toBe('admin');
-    expect(requiredScopeFor('POST', '/api/skills/packs')).toBe('admin');
+  it('requires operate scope for the preview and add routes (PAN-5683)', () => {
+    expect(requiredScopeFor('POST', '/api/skills/packs/preview')).toBe('operate');
+    expect(requiredScopeFor('POST', '/api/skills/packs')).toBe('operate');
   });
 });

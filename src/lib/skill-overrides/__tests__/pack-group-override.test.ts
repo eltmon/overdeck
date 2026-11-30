@@ -108,10 +108,20 @@ describe('setPackGroupOverride', () => {
     });
   });
 
-  it('propagates a non-SkillOverrideError from setSkillOverride unchanged', async () => {
+  it('propagates a non-SkillOverrideError from setSkillOverride unchanged when it is the first member', async () => {
     const boom = new Error('boom');
     mocks.setSkillOverride.mockRejectedValueOnce(boom);
 
     await expect(setPackGroupOverride({ level: 'global', group: 'video', enabled: true })).rejects.toBe(boom);
+  });
+
+  it('appends which members already succeeded when a later member fails with a non-SkillOverrideError', async () => {
+    const boom = new Error('boom');
+    mocks.setSkillOverride
+      .mockResolvedValueOnce({ committed: true, sha: 'abc', pushed: true })
+      .mockRejectedValueOnce(boom);
+
+    await expect(setPackGroupOverride({ level: 'global', group: 'video', enabled: true })).rejects.toBe(boom);
+    expect(boom.message).toBe('boom (already set: remotion)');
   });
 });

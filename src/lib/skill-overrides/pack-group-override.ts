@@ -51,9 +51,11 @@ export async function setPackGroupOverride(update: PackGroupOverrideUpdate): Pro
       results.push({ pack, ...result });
       done.push(pack);
     } catch (error) {
-      if (error instanceof SkillOverrideError && done.length > 0) {
-        throw new SkillOverrideError(error.code, `${error.message} (already set: ${done.join(', ')})`);
+      if (error instanceof SkillOverrideError) {
+        if (done.length > 0) throw new SkillOverrideError(error.code, `${error.message} (already set: ${done.join(', ')})`);
+        throw error;
       }
+      if (done.length > 0 && error instanceof Error) error.message = `${error.message} (already set: ${done.join(', ')})`;
       throw error;
     }
   }
