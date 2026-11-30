@@ -52,6 +52,9 @@ vi.mock('../../src/lib/config-yaml.js', async () => {
     })),
     getGlobalConfigPath: vi.fn(() => '/test/config.yaml'),
     clearConfigCache: vi.fn(),
+    // PAN-5746: the mocked config stands for config.yaml itself, so every resolved secret is file-held.
+    fileHeldSecrets: (resolved: unknown) => resolved,
+    withoutEnvironmentOnlySecrets: (settings: unknown) => settings,
   };
 });
 

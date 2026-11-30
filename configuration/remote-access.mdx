@@ -274,6 +274,10 @@ and an environment reference such as `$OPENAI_API_KEY` shows as written. Sending
 mask back in a save keeps the stored value. A mask with other text added is refused
 with `400`, so a key typed after the mask is never lost silently.
 
+A key set only in the environment (for example `OPENAI_API_KEY` or `GITHUB_TOKEN`) also
+shows masked, but a save never writes it into `config.yaml`. A save writes only the
+secrets `config.yaml` already holds and the ones you enter.
+
 Send the token on every request as `Authorization: Bearer odk_…`. It works over
 HTTP, the event stream and WebSocket upgrades. It does not work as a cookie or a
 URL parameter, and a request carrying it needs no `Origin` header or CSRF token.

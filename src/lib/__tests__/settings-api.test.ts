@@ -23,6 +23,9 @@ vi.mock('fs/promises', () => ({
 vi.mock('../config-yaml.js', () => ({
   // PAN-5738: no $VAR references in these fixtures.
   rawSecretReferences: () => ({ apiKeys: {}, trackerKeys: {} }),
+  // PAN-5746: these fixtures model config.yaml itself, so every resolved secret is file-held.
+  fileHeldSecrets: (resolved: unknown) => resolved,
+  withoutEnvironmentOnlySecrets: (settings: unknown) => settings,
   DEFAULT_CONFIG: {
     ui: { openInEditorCommand: null, theme: 'broadsheet' },
   },

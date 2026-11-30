@@ -32,6 +32,9 @@ vi.mock('../../../src/lib/config-yaml.js', async (importOriginal) => {
     getGlobalConfigPath: vi.fn(() => '/test/config.yaml'),
     clearConfigCache: vi.fn(),
     rawSecretReferences: () => actual.rawSecretReferences(disk.rawPath),
+    fileHeldSecrets: (resolved: Parameters<typeof actual.fileHeldSecrets>[0]) => actual.fileHeldSecrets(resolved, disk.rawPath),
+    withoutEnvironmentOnlySecrets: <T extends { api_keys?: object; tracker_keys?: object }>(settings: T, resolved: Parameters<typeof actual.withoutEnvironmentOnlySecrets>[1]) =>
+      actual.withoutEnvironmentOnlySecrets(settings, resolved, disk.rawPath),
   };
 });
 vi.mock('fs/promises', async (importOriginal) => {
@@ -73,6 +76,15 @@ function useDisk(yaml: Record<string, unknown>): void {
   disk.yaml = yaml;
   writeFileSync(disk.rawPath, stringify(yaml));
   loadConfigSyncMock.mockImplementation(() => ({ config: mergeConfigs(disk.yaml).config }));
+}
+
+/** PAN-5746: the resolved config also fills keys from the environment, as applyEnvironmentFallbacks does. */
+function useDiskWithEnvironment(yaml: Record<string, unknown>, env: { apiKeys?: Record<string, string>; trackerKeys?: Record<string, string> }): void {
+  useDisk(yaml);
+  loadConfigSyncMock.mockImplementation(() => {
+    const { config } = mergeConfigs(disk.yaml);
+    return { config: { ...config, apiKeys: { ...env.apiKeys, ...config.apiKeys }, trackerKeys: { ...env.trackerKeys, ...config.trackerKeys } } };
+  });
 }
 
 async function call(method: string, path: string, body?: unknown) {
@@ -263,6 +275,41 @@ describe('settings secret masking (PAN-5695)', () => {
       settings.api_keys.openai = 'sk-proj-typed-by-user-0123456789';
       await call('PUT', '/api/settings', settings);
       expect(storedApiKeys().openai).toBe('sk-proj-typed-by-user-0123456789');
+    });
+  });
+
+  describe('environment-only keys (PAN-5746)', () => {
+    const ENV_OPENAI = 'sk-proj-ENVONLY-openai-0123456789abcd';
+    const ENV_GITHUB = 'ghp_ENVONLY_github_0123456789abcdefgh';
+    beforeEach(() => {
+      useDiskWithEnvironment(
+        { api_keys: { openrouter: OPENROUTER }, tracker_keys: { jira_email: 'dev@example.com' } },
+        { apiKeys: { openai: ENV_OPENAI }, trackerKeys: { github: ENV_GITHUB } },
+      );
+    });
+
+    it('a GET-then-PUT with the keys untouched writes no environment-only key', async () => {
+      const settings = (await call('GET', '/api/settings')).json;
+      expect(settings.api_keys.openai).toMatch(/^\u2022{8}/);
+      expect((await call('PUT', '/api/settings', settings)).status).toBe(200);
+      expect(writeFileMock).toHaveBeenCalled();
+      expect(JSON.stringify(disk.yaml)).not.toContain('ENVONLY');
+      expect(storedApiKeys()).toEqual({ openrouter: OPENROUTER });
+    });
+
+    it('an internal writer (the OpenRouter key save) writes no environment-only key', async () => {
+      const fresh = 'sk-or-v1-fresh-0123456789abcdefgh';
+      expect((await call('PUT', '/api/settings/openrouter/api-key', { apiKey: fresh })).status).toBe(200);
+      expect(storedApiKeys()).toEqual({ openrouter: fresh });
+      expect(JSON.stringify(disk.yaml)).not.toContain('ENVONLY');
+    });
+
+    it('a value the user enters for an environment-only key is saved', async () => {
+      const settings = (await call('GET', '/api/settings')).json;
+      settings.api_keys.openai = 'sk-proj-ENTERED-by-the-user-01234';
+      await call('PUT', '/api/settings', settings);
+      expect(storedApiKeys().openai).toBe('sk-proj-ENTERED-by-the-user-01234');
+      expect(JSON.stringify(disk.yaml)).not.toContain('ENVONLY');
     });
   });
 });

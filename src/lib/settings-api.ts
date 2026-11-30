@@ -13,7 +13,7 @@ import {
   DEFAULT_WORKHORSES,
   PARENT_MODEL_REF,
   loadConfigSync,
-  getGlobalConfigPath, rawSecretReferences,
+  getGlobalConfigPath, rawSecretReferences, fileHeldSecrets, withoutEnvironmentOnlySecrets,
   clearConfigCache,
   mergeConfigs,
   RETIRED_SUB_ROLES,
@@ -938,7 +938,7 @@ async function saveSettingsApiPromiseUnlocked(
   { honorThemeFromSettings = false }: { honorThemeFromSettings?: boolean } = {},
 ): Promise<void> {
   const { config: currentConfig } = loadConfigSync();
-  settings = restoreMaskedSecrets(settings, currentConfig, rawSecretReferences()); // PAN-5695/5738: every writer: masks → stored values, $VAR references kept
+  settings = withoutEnvironmentOnlySecrets(restoreMaskedSecrets(settings, fileHeldSecrets(currentConfig), rawSecretReferences()), currentConfig); // PAN-5695/5738/5746: masks → values config.yaml holds, $VAR references kept, env-only keys never written
   // Convert API format to YAML format
   const yamlConfig: YamlConfig = {
     swarm: settings.swarm,
