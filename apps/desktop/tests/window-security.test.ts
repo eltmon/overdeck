@@ -19,9 +19,17 @@ describe("isDashboardUrl", () => {
   it("matches the dashboard origin over http(s) only", () => {
     expect(isDashboardUrl(`${LOCAL}/conv/x?y=1`, LOCAL)).toBe(true);
     expect(isDashboardUrl("http://127.0.0.1:7826/", LOCAL)).toBe(false);
-    expect(isDashboardUrl("http://localhost:7825/", LOCAL)).toBe(false);
+    expect(isDashboardUrl("http://localhost:7826/", LOCAL)).toBe(false);
+    expect(isDashboardUrl("https://localhost:7825/", LOCAL)).toBe(false);
+    expect(isDashboardUrl("http://evil.localhost:7825/", LOCAL)).toBe(false);
     expect(isDashboardUrl("https://evil.example/", LOCAL)).toBe(false);
     expect(isDashboardUrl("not a url", LOCAL)).toBe(false);
+  });
+
+  it("treats loopback aliases of the embedded server (it calls itself localhost) as the same dashboard", () => {
+    expect(isDashboardUrl("http://localhost:7825/conv/a", LOCAL)).toBe(true);
+    expect(isDashboardUrl("http://[::1]:7825/", LOCAL)).toBe(true);
+    expect(isDashboardUrl("http://localhost:7825/", "http://100.64.0.1:3011")).toBe(false);
   });
 
   it("matches the overdeck:// fallback by scheme and host, never by its null origin", () => {
