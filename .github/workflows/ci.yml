@@ -501,6 +501,11 @@ jobs:
       - name: Frontend test subset
         run: npm run test:frontend-subset
 
+      # PAN-5702: the root vitest include skips apps/desktop, so run its suite here.
+      - name: Desktop app tests
+        working-directory: apps/desktop
+        run: npx vitest run --configLoader runner
+
       - name: Resource discovery benchmark
         run: VITEST_INCLUDE_BENCH=1 npx vitest run src/dashboard/server/services/resource-discovery.bench.ts
 

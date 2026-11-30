@@ -44,7 +44,22 @@ export function sendNotification(
   });
 
   notification.on("click", () => showOrCreateWindow());
+  notification.on("failed", (_event, error) => reportNotificationFailure(error));
   notification.show();
+}
+
+let notificationFailureReported = false;
+
+/**
+ * PAN-5702: since Electron 42, macOS notifications use the UNNotification API, which only works
+ * for a code-signed app, so an unsigned build fails every notification. Say so once, with the
+ * cause, rather than failing silently or logging on every event.
+ */
+function reportNotificationFailure(error: string): void {
+  if (notificationFailureReported) return;
+  notificationFailureReported = true;
+  const hint = process.platform === "darwin" ? " (macOS shows notifications only for a code-signed app)" : "";
+  console.warn(`[desktop/notifications] A desktop notification failed: ${error}${hint}`);
 }
 
 // ─── IPC handler registration ─────────────────────────────────────────────────

@@ -376,7 +376,10 @@ try {
     console.error("[prepare-server] @lydell/node-pty failed to load under Electron.");
     process.exit(1);
   }
-  console.warn("[prepare-server] electron binary not resolvable here — skipping the ABI load check");
+  // PAN-5702: since Electron 42, require("electron") downloads the binary on first use, so a
+  // throw here is a failed download, not a missing optional tool. Never ship without the check.
+  console.error(`[prepare-server] could not get the Electron binary for the ABI load check: ${error?.message ?? error}`);
+  process.exit(1);
 }
 
 // The secure-channel stack (PAN-4645 D-4645-2) reaches sodium-native's Node-API
@@ -394,7 +397,8 @@ try {
     console.error("[prepare-server] sodium-native / noise-handshake / @hyperswarm/secret-stream failed to load under Electron.");
     process.exit(1);
   }
-  console.warn("[prepare-server] electron binary not resolvable here — skipping the Noise stack load check");
+  console.error(`[prepare-server] could not get the Electron binary for the Noise stack load check: ${error?.message ?? error}`);
+  process.exit(1);
 }
 
 // ─── Stage the pan CLI runtime (PAN-2768) ────────────────────────────────────
