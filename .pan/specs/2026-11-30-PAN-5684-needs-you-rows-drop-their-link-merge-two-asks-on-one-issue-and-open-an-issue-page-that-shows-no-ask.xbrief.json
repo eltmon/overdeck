@@ -4,17 +4,17 @@
     "created": "2026-11-30T00:06:26Z",
     "author": "overdeck/0.0.0",
     "description": "Plan for PAN-5684: Needs-you rows drop their link, merge two asks on one issue, and open an issue page that shows no ask",
-    "updated": "2026-11-30T00:09:15.869Z"
+    "updated": "2026-11-30T00:28:26.763Z"
   },
   "plan": {
     "id": "pan-5684",
     "title": "Needs-you rows drop their link, merge two asks on one issue, and open an issue page that shows no ask",
-    "status": "proposed",
+    "status": "running",
     "uid": "41bb2c5e-f4bd-4459-a211-094aa3193571",
     "author": "agent:claude-opus-5-5",
-    "sequence": 2,
+    "sequence": 4,
     "created": "2026-11-30T00:06:26Z",
-    "updated": "2026-11-30T00:09:15.869Z",
+    "updated": "2026-11-30T00:28:26.763Z",
     "references": [
       {
         "uri": "https://github.com/eltmon/overdeck/issues/5684",
@@ -854,5 +854,5 @@
       "promotionIntent": "automatic"
     }
   },
-  "status": "proposed"
+  "status": "active"
 }
