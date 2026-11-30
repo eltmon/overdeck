@@ -5,6 +5,7 @@ import { calculateCost, getPricing } from '../../../../lib/cost.js';
 import { summarizeToolInputForWorkLog } from '../format-tool-input.js';
 import { findLastCompactBoundary } from './compact-boundary.js';
 import { renderableUserText } from './message-filters.js';
+import { isBuiltInSlashCommandRecord } from '../../../../lib/transcript-slash-commands.js';
 import { providerFromModel } from './provider.js';
 import {
   MAX_FALLBACK_BYTES,
@@ -235,6 +236,7 @@ export async function parseConversationMessages(
             text,
             createdAt: ts,
             sequence: lineSequence,
+            ...(isBuiltInSlashCommandRecord(rawContent) ? { localCommand: true } : {}),
           });
         }
       } else if (Array.isArray(rawContent)) {
@@ -284,10 +286,14 @@ export async function parseConversationMessages(
 
         // Collect all text blocks, joining with newlines to preserve multiline input
         const textBlocks: string[] = [];
+        let hasBuiltInSlashCommand = false;
         for (const block of rawContent as ContentBlock[]) {
           if (block.type === 'text' && block.text) {
             const text = renderableUserText(block.text, { slashCommands: entry.scheduledTaskId === undefined });
-            if (text !== null) textBlocks.push(text);
+            if (text !== null) {
+              textBlocks.push(text);
+              if (isBuiltInSlashCommandRecord(block.text)) hasBuiltInSlashCommand = true;
+            }
           }
         }
         if (textBlocks.length > 0) {
@@ -297,6 +303,7 @@ export async function parseConversationMessages(
             role: 'user',
             text: textBlocks.join('\n'),
             createdAt: ts,
+            ...(hasBuiltInSlashCommand ? { localCommand: true } : {}),
             sequence: lineSequence,
           });
         }
@@ -657,7 +664,9 @@ export async function parseConversationMessages(
   const fileRecent = Date.now() - fileStats.mtimeMs < 5000;
   if (assistantIncomplete && fileRecent) {
     streaming = true;
-  } else if (lastMsg?.role === 'user' && fileRecent) {
+  } else if (lastMsg?.role === 'user' && !lastMsg.localCommand && fileRecent) {
+    // PAN-5690 review: a rendered built-in/local command starts no model turn,
+    // so it must not read as an about-to-respond prompt either.
     streaming = true;
   }
 

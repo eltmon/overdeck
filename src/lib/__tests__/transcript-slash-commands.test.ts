@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { claudeSlashCommandText, piSkillCommandText } from '../transcript-slash-commands.js';
+import { claudeSlashCommandText, isBuiltInSlashCommandRecord, piSkillCommandText } from '../transcript-slash-commands.js';
 
 describe('claudeSlashCommandText', () => {
   it('normalises the real dfai skill-form record with args', () => {
@@ -73,5 +73,27 @@ describe('piSkillCommandText', () => {
 
   it('returns null for non-skill text', () => {
     expect(piSkillCommandText('just a regular message')).toBeNull();
+  });
+});
+
+describe('isBuiltInSlashCommandRecord (PAN-5690 review: D4 amendment)', () => {
+  it('returns true for the built-in /login record (name-first shape)', () => {
+    const text =
+      '<command-name>/login</command-name>\n            <command-message>login</command-message>\n            <command-args></command-args>';
+    expect(isBuiltInSlashCommandRecord(text)).toBe(true);
+  });
+
+  it('returns false for the skill-form record (message-first shape)', () => {
+    const text =
+      '<command-message>pan-consolidate-conversations</command-message>\n<command-name>/pan-consolidate-conversations</command-name>';
+    expect(isBuiltInSlashCommandRecord(text)).toBe(false);
+  });
+
+  it('returns false for a bare command-name record with no command-message', () => {
+    expect(isBuiltInSlashCommandRecord('<command-name>/compact</command-name>')).toBe(false);
+  });
+
+  it('returns false for plain typed text that is not a record', () => {
+    expect(isBuiltInSlashCommandRecord('/foo bar')).toBe(false);
   });
 });

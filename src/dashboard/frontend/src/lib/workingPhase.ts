@@ -212,7 +212,10 @@ export function isConversationWorking(
     const errorTs = Date.parse(lastWork.createdAt || '');
     if (!Number.isNaN(errorTs) && (!lastMsg || Number.isNaN(msgTs) || errorTs >= msgTs)) return false;
   }
-  if (msgRecent && (lastMsg?.role === 'user' || (lastMsg?.role === 'assistant' && !lastMsg.completedAt))) {
+  // PAN-5690 review: a rendered built-in/local command (e.g. `/effort high`) is a
+  // completed turn on its own — it starts no model turn — so it must not read as
+  // an open prompt the way a real sent message does.
+  if (msgRecent && ((lastMsg?.role === 'user' && !lastMsg.localCommand) || (lastMsg?.role === 'assistant' && !lastMsg.completedAt))) {
     return true;
   }
 

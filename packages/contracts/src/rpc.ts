@@ -205,6 +205,11 @@ export const ChatMessage = Schema.Struct({
   completedAt: Schema.optional(Schema.String),
   streaming: Schema.optional(Schema.Boolean),
   sequence: Schema.optional(Schema.Number),
+  /** True on a user row that is a self-contained completed local command (e.g. a
+   * Claude Code built-in slash command like `/effort high`) rather than an open
+   * prompt — working-state heuristics must not treat it as an in-flight turn
+   * (PAN-5690 review: D4 amendment). */
+  localCommand: Schema.optional(Schema.Boolean),
 })
 export type ChatMessage = typeof ChatMessage.Type
 

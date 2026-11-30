@@ -117,6 +117,39 @@ describe('parseConversationMessages — slash commands (PAN-5690)', () => {
     expect(userMessages[0].text).toBe('/login');
   });
 
+  it('marks a built-in command as localCommand so it does not read as an open prompt (PAN-5690 review: D4 amendment)', async () => {
+    const dir = makeTestDir();
+    const file = join(dir, 'session.jsonl');
+    writeFileSync(file, `${userStringLine(LOGIN_RECORD)}\n`);
+
+    const result = await parseConversationMessages(file, 0);
+
+    const userMessages = result.messages.filter((m) => m.role === 'user');
+    expect(userMessages[0].localCommand).toBe(true);
+  });
+
+  it('marks a built-in command carried in an array text block as localCommand', async () => {
+    const dir = makeTestDir();
+    const file = join(dir, 'session.jsonl');
+    writeFileSync(file, `${userArrayLine(LOGIN_RECORD)}\n`);
+
+    const result = await parseConversationMessages(file, 0);
+
+    const userMessages = result.messages.filter((m) => m.role === 'user');
+    expect(userMessages[0].localCommand).toBe(true);
+  });
+
+  it('does not mark a skill-form command as localCommand — it runs a real model turn', async () => {
+    const dir = makeTestDir();
+    const file = join(dir, 'session.jsonl');
+    writeFileSync(file, `${userStringLine(DFAI_RECORD)}\n`);
+
+    const result = await parseConversationMessages(file, 0);
+
+    const userMessages = result.messages.filter((m) => m.role === 'user');
+    expect(userMessages[0].localCommand).toBeUndefined();
+  });
+
   it('hides a scheduled fire carrying the same record text', async () => {
     const dir = makeTestDir();
     const file = join(dir, 'session.jsonl');

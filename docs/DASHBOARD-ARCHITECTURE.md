@@ -802,7 +802,14 @@ door that does not exist; a real record read door would be a separate change.
   `src/lib/transcript-slash-commands.ts` before the `<` system-injection filter
   runs, so the timeline and echo matching see the command instead of nothing. A
   scheduled `/loop` or cron fire (carrying `scheduledTaskId`) stays hidden, as
-  does a bare `<command-name>` record with no `<command-message>`.
+  does a bare `<command-name>` record with no `<command-message>`. A built-in
+  command (`/model`, `/effort`, `/login`, `/config`, `/mcp`, `/clear`, …) starts
+  no model turn — Claude Code follows it with `<local-command-stdout>`/
+  `<local-command-stderr>` at most — so the parser marks that rendered row
+  `localCommand: true`; `isConversationWorking()` and
+  `summarizeConversationActivity()` both treat a trailing `localCommand` row as
+  idle instead of an open prompt, the way a real sent message or a skill/plugin
+  command (which does run a model turn) still is.
   `probeTranscriptSince()` matches a landed slash command through the same
   normalised text (skipping any `scheduledTaskId` record first), so `pan tell`
   and the eaten-message watcher no longer redeliver — and run — the command a

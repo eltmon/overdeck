@@ -36,6 +36,20 @@ export function claudeSlashCommandText(text: string): string | null {
   return args ? `${name} ${args}` : name;
 }
 
+/**
+ * True when `text` is a well-formed Claude Code slash-command record in the
+ * built-in (name-first) shape — `/model`, `/effort`, `/login`, `/config`,
+ * `/mcp`, `/clear`, `/reload-plugins`, etc. Claude Code follows one of these
+ * only with `<local-command-stdout>`/`<local-command-stderr>` (or nothing, for
+ * a fresh `/clear`) — never a model turn — unlike a skill/plugin command
+ * (message-first shape), which runs the skill as a real conversation turn.
+ * Rendering it still counts as a completed local command, not an open prompt
+ * (PAN-5690 review: D4 amendment).
+ */
+export function isBuiltInSlashCommandRecord(text: string): boolean {
+  return claudeSlashCommandText(text) !== null && text.trim().startsWith('<command-name>');
+}
+
 const PI_SKILL_BLOCK =
   /^<skill name="([^"]+)" location="([^"]+)">\n([\s\S]*?)\n<\/skill>(?:\n\n([\s\S]+))?$/;
 
