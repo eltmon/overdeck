@@ -1,6 +1,6 @@
 # Backlog Sequence
 
-_Last sequenced: 2026-11-30T18:04:23Z · model: claude-opus-5-5 · open: 969_
+_Last sequenced: 2026-11-30T20:25:36Z · model: claude-opus-5-5 · open: 970_
 
 
 | rank | issue | size | importance | condition | epic | depends-on | why |
@@ -24,6 +24,7 @@ _Last sequenced: 2026-11-30T18:04:23Z · model: claude-opus-5-5 · open: 969_
 | 10 | PAN-5625 | M | critical | ok |  |  | Approved green PR for new standalone project BT-1 sits 'held'; train never batches and per-PR scheduler defers forever. |
 | 10 | PAN-5641 | M | critical | ok |  |  | Polyrepo UAT batch promote and train board read one PR from the non-git root, so no MYN batch can land; walk member repos. |
 | 10 | PAN-5663 | S | critical | ok |  |  | Close-out row 6 requires Overdeck's own CI job names from any project lacking main_verify_required_checks, so it never passes. |
+| 10 | PAN-5760 | M | critical | ok |  |  | Infra-deferred verification journals as verification.failed, so deacon-lite never re-runs it; issues sit in review forever. |
 | 11 | PAN-4553 | S | critical | ok |  |  | Duplicate of PAN-4929, now in review as PR #4963; close PAN-4553 when that PR merges. |
 | 11 | PAN-5640 | S | high | ok |  | PAN-5680 | Closed by PR #5692 (PAN-5680), which reads MRs per member repo; no separate work unless that PR drops it. Verify on merge. |
 | 12 | PAN-4733 | M | high | ok |  |  | Follow-up to closed PAN-4732: root-cause the title-bar spec, move 4 browser specs to a gating test-e2e lane, un-quarantine it. |
@@ -1053,6 +1054,10 @@ New since the prior run. It is the last step before a polyrepo batch can merge: 
 
 New bug with a verified cause: DEFAULT_MAIN_VERIFY_REQUIRED_CHECKS in src/lib/lifecycle/dod-gate.ts holds Overdeck's job names, so pan close fails row 6 for every other project that has not set the list. It blocks the pipeline's final step for every newly registered project, with only a hand-edited projects.yaml workaround, so it ranks beside PAN-5625, which came out of the same BT-1 close-out.
 
+### PAN-5760 (rank 10)
+
+New substrate issue with a verified root cause: an infraUnavailable gate journals a plain verification.failed, deacon-lite's stalledReviewReason refuses to re-dispatch after that entry, and the idle-stack reaper then reclaims the stack, so MIN-1161 and MIN-1163 stalled in review for ~18 hours. It blocks the pipeline itself, so it is critical and tied at rank 10 with PAN-4636, the other verification stall; the fix is a distinct verification.deferred entry, a bounded deacon-lite retry and a needs-you item. TENET-10 applies: implement through a supervised handoff, not pan start.
+
 ### PAN-4553 (rank 11)
 
 Rank unchanged; its duplicate PAN-4929 entered the pipeline with an open PR, so this issue now waits on that PR instead of being picked up separately.
@@ -1293,10 +1298,6 @@ New this pass. Review agents terminate before writing their report across five i
 
 New issue. Worker delegation is the supported path for sub-tasks, and it fails outright in every polyrepo workspace, so MYN issues cannot delegate without a manual --cwd workaround. Polyrepo correctness bugs sit in the high band in this sequence.
 
-### PAN-4390 (rank 64)
-
-New issue. Workspace creation for a polyrepo project reports failure and omits the workspace from pan workspace list although it is usable, which misleads every caller. It belongs with the other polyrepo substrate bugs.
-
 
 <!-- machine-readable; do not hand-edit below this line -->
 
@@ -1304,10 +1305,10 @@ New issue. Workspace creation for a polyrepo project reports failure and omits t
 {
   "version": 1,
   "project": "overdeck",
-  "generatedAt": "2026-11-30T18:04:23Z",
+  "generatedAt": "2026-11-30T20:25:36Z",
   "model": "claude-opus-5-5",
   "pass": "incremental",
-  "openCount": 969,
+  "openCount": 970,
   "nodes": [
     {
       "issue": "PAN-5679",
@@ -1553,6 +1554,19 @@ New issue. Workspace creation for a polyrepo project reports failure and omits t
       "dependsOn": [],
       "why": "Close-out row 6 requires Overdeck's own CI job names from any project lacking main_verify_required_checks, so it never passes.",
       "rationale": "New bug with a verified cause: DEFAULT_MAIN_VERIFY_REQUIRED_CHECKS in src/lib/lifecycle/dod-gate.ts holds Overdeck's job names, so pan close fails row 6 for every other project that has not set the list. It blocks the pipeline's final step for every newly registered project, with only a hand-edited projects.yaml workaround, so it ranks beside PAN-5625, which came out of the same BT-1 close-out.",
+      "gate": "auto",
+      "planning": "auto"
+    },
+    {
+      "issue": "PAN-5760",
+      "rank": 10,
+      "size": "M",
+      "importance": "critical",
+      "score": 84,
+      "condition": "ok",
+      "dependsOn": [],
+      "why": "Infra-deferred verification journals as verification.failed, so deacon-lite never re-runs it; issues sit in review forever.",
+      "rationale": "New substrate issue with a verified root cause: an infraUnavailable gate journals a plain verification.failed, deacon-lite's stalledReviewReason refuses to re-dispatch after that entry, and the idle-stack reaper then reclaims the stack, so MIN-1161 and MIN-1163 stalled in review for ~18 hours. It blocks the pipeline itself, so it is critical and tied at rank 10 with PAN-4636, the other verification stall; the fix is a distinct verification.deferred entry, a bounded deacon-lite retry and a needs-you item. TENET-10 applies: implement through a supervised handoff, not pan start.",
       "gate": "auto",
       "planning": "auto"
     },
@@ -14478,6 +14492,13 @@ New issue. Workspace creation for a polyrepo project reports failure and omits t
       "type": "informs",
       "source": "ai-inferred",
       "confidence": 0.5
+    },
+    {
+      "from": "PAN-5228",
+      "to": "PAN-5760",
+      "type": "informs",
+      "source": "ai-inferred",
+      "confidence": 0.6
     },
     {
       "from": "PAN-5241",
