@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-5722",
   "created": "2026-11-30T05:44:44.055Z",
-  "updated": "2026-11-30T05:52:00.590Z",
+  "updated": "2026-11-30T05:52:21.662Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -30,6 +30,11 @@
     "hook-layout-effect.ac4": {
       "status": "completed",
       "doneAt": "2026-11-30T05:52:00.590Z"
+    },
+    "skill-test-active-option": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-5722",
+      "claimedAt": "2026-11-30T05:52:21.661Z"
     }
   }
 }
