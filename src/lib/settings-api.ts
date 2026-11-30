@@ -13,7 +13,7 @@ import {
   DEFAULT_WORKHORSES,
   PARENT_MODEL_REF,
   loadConfigSync,
-  getGlobalConfigPath,
+  getGlobalConfigPath, rawSecretReferences,
   clearConfigCache,
   mergeConfigs,
   RETIRED_SUB_ROLES,
@@ -918,7 +918,7 @@ export function runSettingsWriteSerialized<T>(fn: () => Promise<T>): Promise<T> 
 
 /** Persist API settings through the serialized settings write queue. */
 export async function saveSettingsApi(settings: ApiSettingsConfig): Promise<void> {
-  return runSettingsWriteSerialized(async () => saveSettingsApiPromiseUnlocked(restoreMaskedSecrets(await keepTokenMintWhileServing(settings), loadConfigSync().config))); // PAN-5695: masks → stored values, in the write turn
+  return runSettingsWriteSerialized(async () => saveSettingsApiPromiseUnlocked(await keepTokenMintWhileServing(settings)));
 }
 
 /**
@@ -938,6 +938,7 @@ async function saveSettingsApiPromiseUnlocked(
   { honorThemeFromSettings = false }: { honorThemeFromSettings?: boolean } = {},
 ): Promise<void> {
   const { config: currentConfig } = loadConfigSync();
+  settings = restoreMaskedSecrets(settings, currentConfig, rawSecretReferences()); // PAN-5695/5738: every writer: masks → stored values, $VAR references kept
   // Convert API format to YAML format
   const yamlConfig: YamlConfig = {
     swarm: settings.swarm,

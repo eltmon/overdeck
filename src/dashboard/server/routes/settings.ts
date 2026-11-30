@@ -30,6 +30,7 @@ import {
   updateProviderApiKey,
 } from '../../../lib/settings-api.js';
 import { getClaudeAuthStatus } from '../../../lib/claude-auth.js';
+import { rawSecretReferences } from '../../../lib/config-yaml.js';
 import { editedSecretMaskErrors, isEditedSecretMask, maskSecret, maskSettingsSecrets, resolveSecretInput, unknownTrackerKeyErrors } from '@overdeck/contracts';
 import { setUiTheme } from '../../../lib/ui-theme.js';
 import { getCodexAuthPath, getOpenAIAuthStatus } from '../../../lib/openai-auth.js';
@@ -127,7 +128,8 @@ const getSettingsRoute = HttpRouter.add(
   '/api/settings',
   httpHandler(Effect.try({
     // PAN-5695: provider API keys and tracker tokens leave masked; saves restore them.
-    try: () => jsonResponse(maskSettingsSecrets(loadSettingsApi())),
+    // PAN-5738: a $VAR reference in config.yaml shows as written, not as its resolved value.
+    try: () => jsonResponse(maskSettingsSecrets(loadSettingsApi(), rawSecretReferences())),
     catch: (err) => new Error(err instanceof Error ? err.message : String(err)),
   })),
 );

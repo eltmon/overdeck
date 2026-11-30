@@ -21,6 +21,8 @@ vi.mock('fs/promises', () => ({
 }));
 
 vi.mock('../config-yaml.js', () => ({
+  // PAN-5738: no $VAR references in these fixtures.
+  rawSecretReferences: () => ({ apiKeys: {}, trackerKeys: {} }),
   DEFAULT_CONFIG: {
     ui: { openInEditorCommand: null, theme: 'broadsheet' },
   },

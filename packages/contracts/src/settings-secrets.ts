@@ -13,7 +13,22 @@ export const SECRET_MASK = SECRET_MASK_CHAR.repeat(8);
 const SHOW_TAIL_FROM_LENGTH = 16;
 
 /** A whole environment reference (`$VAR` or `${VAR}`), which is shown as written. */
-const ENV_REFERENCE = /^\$(?:[A-Za-z_][A-Za-z0-9_]*|\{[A-Za-z_][A-Za-z0-9_]*\})$/;
+// Uppercase only, as resolveEnvVar (config-yaml/merge.ts) resolves: `$myLiteral` is a literal secret, so it is masked.
+const ENV_REFERENCE = /^\$(?:[A-Z_][A-Z0-9_]*|\{[A-Z_][A-Z0-9_]*\})$/;
+
+/** True for a whole environment reference (`$VAR` or `${VAR}`). */
+export function isEnvReference(value: unknown): value is string {
+  return typeof value === 'string' && ENV_REFERENCE.test(value);
+}
+
+/**
+ * PAN-5738: the secrets config.yaml holds as whole `$VAR` references (the resolved config replaces
+ * a set reference with its value). Shown as written, and written back for an unchanged secret.
+ */
+export interface SecretReferences {
+  apiKeys?: object;
+  trackerKeys?: object;
+}
 
 /** The masked form of `value`; empty and missing values and whole `$VAR` references are returned as they are. */
 export function maskSecret(value: string | undefined): string | undefined {
@@ -87,30 +102,49 @@ export function unknownTrackerKeyErrors(settings: { tracker_keys?: object }): st
 }
 const trackerSecret = (key: string): boolean => !NON_SECRET_TRACKER_FIELDS.has(key);
 
-/** A copy of `settings` with every secret masked. */
-export function maskSettingsSecrets<T extends SecretFields>(settings: T): T {
+/**
+ * A copy of `settings` with every secret masked. A secret config.yaml holds as a whole `$VAR`
+ * reference (`references`) is shown as that reference instead of its resolved value.
+ */
+export function maskSettingsSecrets<T extends SecretFields>(settings: T, references: SecretReferences = {}): T {
+  const apiRefs = (references.apiKeys ?? {}) as SecretMap;
+  const trackerRefs = (references.trackerKeys ?? {}) as SecretMap;
+  const show = (refs: SecretMap) => (key: string, value: string | undefined) => {
+    const reference = ownValue(refs, key);
+    return isEnvReference(reference) ? reference : maskSecret(value);
+  };
   return {
     ...settings,
-    api_keys: mapSecrets(settings.api_keys, allSecret, (_key, value) => maskSecret(value)) ?? {},
-    ...(settings.tracker_keys ? { tracker_keys: mapSecrets(settings.tracker_keys, trackerSecret, (_key, value) => maskSecret(value)) } : {}),
+    api_keys: mapSecrets(settings.api_keys, allSecret, show(apiRefs)) ?? {},
+    ...(settings.tracker_keys ? { tracker_keys: mapSecrets(settings.tracker_keys, trackerSecret, show(trackerRefs)) } : {}),
   } as T;
 }
 
 /**
- * A copy of `settings` where every unchanged mask is replaced with the stored value, or dropped
- * when nothing is stored. `stored` holds the raw values as config.yaml has them.
+ * A copy of `settings` ready to save:
+ * - a secret config.yaml holds as a whole `$VAR` reference stays that reference when the save
+ *   sends its mask or its resolved value (PAN-5738: the save did not change it);
+ * - any other unchanged mask becomes the stored value, or is dropped when nothing is stored.
+ * `stored` holds the resolved values; `references` the raw references.
  */
 export function restoreMaskedSecrets<T extends SecretFields>(
   settings: T,
   stored: { apiKeys?: object; trackerKeys?: object },
+  references: SecretReferences = {},
 ): T {
+  const restore = (storedMap: SecretMap, refs: SecretMap) => (key: string, value: string | undefined) => {
+    const reference = ownValue(refs, key);
+    const storedValue = ownValue(storedMap, key);
+    if (isEnvReference(reference) && (isSecretMask(value) || value === storedValue)) return reference;
+    return isSecretMask(value) ? storedValue : value;
+  };
   const storedApi = (stored.apiKeys ?? {}) as SecretMap;
   const storedTracker = (stored.trackerKeys ?? {}) as SecretMap;
   return {
     ...settings,
-    api_keys: mapSecrets(settings.api_keys, allSecret, (key, value) => (isSecretMask(value) ? ownValue(storedApi, key) : value)) ?? {},
+    api_keys: mapSecrets(settings.api_keys, allSecret, restore(storedApi, (references.apiKeys ?? {}) as SecretMap)) ?? {},
     ...(settings.tracker_keys
-      ? { tracker_keys: mapSecrets(settings.tracker_keys, trackerSecret, (key, value) => (isSecretMask(value) ? ownValue(storedTracker, key) : value)) }
+      ? { tracker_keys: mapSecrets(settings.tracker_keys, trackerSecret, restore(storedTracker, (references.trackerKeys ?? {}) as SecretMap)) }
       : {}),
   } as T;
 }

@@ -5,20 +5,34 @@
  */
 import { Effect, Layer } from 'effect';
 import { HttpRouter, HttpServerRequest } from 'effect/unstable/http';
-import { parse } from 'yaml';
+import { writeFileSync } from 'node:fs';
+import { parse, stringify } from 'yaml';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { mergeConfigs } from '../../../src/lib/config-yaml.js';
 
-const disk = vi.hoisted(() => ({ yaml: {} as Record<string, unknown> }));
+const disk = vi.hoisted(() => {
+  const { mkdtempSync } = require('node:fs') as typeof import('node:fs');
+  const { tmpdir } = require('node:os') as typeof import('node:os');
+  const { join } = require('node:path') as typeof import('node:path');
+  // PAN-5738: a real file mirrors the in-memory config.yaml, for the raw $VAR reference reader.
+  return { yaml: {} as Record<string, unknown>, rawPath: join(mkdtempSync(join(tmpdir(), 'pan-5738-')), 'config.yaml') };
+});
 const loadConfigSyncMock = vi.hoisted(() => vi.fn());
 const writeFileMock = vi.hoisted(() => vi.fn(async (_path: string, text: string) => {
   disk.yaml = (parse(text) ?? {}) as Record<string, unknown>;
+  (require('node:fs') as typeof import('node:fs')).writeFileSync(disk.rawPath, text);
 }));
 
 vi.mock('../../../src/lib/config-yaml.js', async (importOriginal) => {
   const actual = await importOriginal<typeof import('../../../src/lib/config-yaml.js')>();
-  return { ...actual, loadConfigSync: loadConfigSyncMock, getGlobalConfigPath: vi.fn(() => '/test/config.yaml'), clearConfigCache: vi.fn() };
+  return {
+    ...actual,
+    loadConfigSync: loadConfigSyncMock,
+    getGlobalConfigPath: vi.fn(() => '/test/config.yaml'),
+    clearConfigCache: vi.fn(),
+    rawSecretReferences: () => actual.rawSecretReferences(disk.rawPath),
+  };
 });
 vi.mock('fs/promises', async (importOriginal) => {
   const actual = await importOriginal<typeof import('fs/promises')>();
@@ -57,6 +71,7 @@ const openRouterLayer = Layer.succeed(OpenRouterService, {
 
 function useDisk(yaml: Record<string, unknown>): void {
   disk.yaml = yaml;
+  writeFileSync(disk.rawPath, stringify(yaml));
   loadConfigSyncMock.mockImplementation(() => ({ config: mergeConfigs(disk.yaml).config }));
 }
 
@@ -185,5 +200,69 @@ describe('settings secret masking (PAN-5695)', () => {
     const res = await call('PUT', '/api/settings', settings);
     expect(res.status).toBe(400);
     expect(res.json.error).toContain('tracker_keys.shortcut');
+  });
+
+  describe('$VAR references in config.yaml (PAN-5738)', () => {
+    const REF_VALUE = 'sk-proj-ENVONLY-from-env-0123456789';
+    beforeEach(() => { vi.stubEnv('PAN5738_OPENAI_KEY', REF_VALUE); vi.stubEnv('PAN5738_GOOGLE_KEY', REF_VALUE); vi.stubEnv('PAN5738_GH_TOKEN', REF_VALUE); });
+    afterEach(() => { vi.unstubAllEnvs(); });
+
+    it('shows a reference as written and keeps it on an untouched save', async () => {
+      useDisk({ api_keys: { openai: '$PAN5738_OPENAI_KEY', openrouter: OPENROUTER } });
+      const settings = (await call('GET', '/api/settings')).json;
+      expect(settings.api_keys.openai).toBe('$PAN5738_OPENAI_KEY');
+      await call('PUT', '/api/settings', settings);
+      expect(storedApiKeys().openai).toBe('$PAN5738_OPENAI_KEY');
+      expect(JSON.stringify(disk.yaml)).not.toContain(REF_VALUE);
+    });
+
+    it('keeps the reference when a page sends the mask or another path saves the resolved value', async () => {
+      useDisk({ api_keys: { openai: '$PAN5738_OPENAI_KEY', openrouter: OPENROUTER } });
+      const settings = (await call('GET', '/api/settings')).json;
+      settings.api_keys.openai = `${'\u2022'.repeat(8)}6789`;
+      await call('PUT', '/api/settings', settings);
+      expect(storedApiKeys().openai).toBe('$PAN5738_OPENAI_KEY');
+      // The OpenRouter key save rewrites the whole document from the resolved config.
+      await call('PUT', '/api/settings/openrouter/api-key', { apiKey: 'sk-or-v1-other-key-0123456789' });
+      expect(storedApiKeys().openai).toBe('$PAN5738_OPENAI_KEY');
+      expect(JSON.stringify(disk.yaml)).not.toContain(REF_VALUE);
+    });
+
+    it('keeps a provider-block reference as a reference', async () => {
+      useDisk({ api_keys: { openrouter: OPENROUTER }, models: { providers: { google: { enabled: true, api_key: '$PAN5738_GOOGLE_KEY' } } } });
+      const settings = (await call('GET', '/api/settings')).json;
+      await call('PUT', '/api/settings', settings);
+      expect(JSON.stringify(disk.yaml)).not.toContain(REF_VALUE);
+    });
+
+    it('keeps references through the theme and token-mint writers, which skip the PUT route', async () => {
+      useDisk({ api_keys: { openai: '$PAN5738_OPENAI_KEY', openrouter: OPENROUTER }, tracker_keys: { github: '$PAN5738_GH_TOKEN' } });
+      const { saveDesignLanguage, saveRequireTokenMint } = await import('../../../src/lib/settings-api.js');
+      await saveDesignLanguage('ledger');
+      expect(storedApiKeys().openai).toBe('$PAN5738_OPENAI_KEY');
+      expect(storedTrackerKeys().github).toBe('$PAN5738_GH_TOKEN');
+      await saveRequireTokenMint();
+      expect(storedApiKeys().openai).toBe('$PAN5738_OPENAI_KEY');
+      expect(storedTrackerKeys().github).toBe('$PAN5738_GH_TOKEN');
+      expect(JSON.stringify(disk.yaml)).not.toContain(REF_VALUE);
+    });
+
+    it('shows and keeps a tracker-token reference', async () => {
+      useDisk({ api_keys: { openrouter: OPENROUTER }, tracker_keys: { github: '$PAN5738_GH_TOKEN' } });
+      const settings = (await call('GET', '/api/settings')).json;
+      expect(settings.tracker_keys.github).toBe('$PAN5738_GH_TOKEN');
+      settings.tracker_keys.github = `${'\u2022'.repeat(8)}6789`;
+      await call('PUT', '/api/settings', settings);
+      expect(storedTrackerKeys().github).toBe('$PAN5738_GH_TOKEN');
+      expect(JSON.stringify(disk.yaml)).not.toContain(REF_VALUE);
+    });
+
+    it('writes a new value the user typed over a reference', async () => {
+      useDisk({ api_keys: { openai: '$PAN5738_OPENAI_KEY', openrouter: OPENROUTER } });
+      const settings = (await call('GET', '/api/settings')).json;
+      settings.api_keys.openai = 'sk-proj-typed-by-user-0123456789';
+      await call('PUT', '/api/settings', settings);
+      expect(storedApiKeys().openai).toBe('sk-proj-typed-by-user-0123456789');
+    });
   });
 });
