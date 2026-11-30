@@ -8,7 +8,7 @@ import { HttpServerRequest, HttpServerResponse } from 'effect/unstable/http';
 
 import { CONNECTOR_SCOPE_CHOICES, scopeSatisfies, verifyAccessToken, type AccessTokenScope, type MachineAccess } from '../../../lib/access-tokens.js';
 import { effectiveScopes, LINK_ACTOR_HEADER, LINK_CEILING_HEADER, type LinkActor, parseLinkActor } from '../../../lib/anywhere/link-actor.js';
-import { getInternalToken, INTERNAL_TOKEN_HEADER } from '../../../lib/internal-token.js';
+import { dashboardCsrfTokenFor, getInternalToken, INTERNAL_TOKEN_HEADER } from '../../../lib/internal-token.js';
 import { readRemoteAccessConfig } from '../../../lib/remote-access/config.js';
 import { type ChannelMarker, channelOfRequest } from '../channel-peer.js';
 import { jsonResponse } from '../http-helpers.js';
@@ -67,11 +67,9 @@ export function dashboardCsrfToken(): string {
   // random-per-process value 403'd every mutation from open tabs after each
   // dashboard restart — and the flywheel restarts the dashboard on every
   // post-merge deploy. Distinct context string keeps it independent of the
-  // session token.
+  // session token. The supervisor derives the same value (PAN-5714).
   const internal = getInternalToken();
-  browserCsrfToken = internal
-    ? createHmac('sha256', internal).update('overdeck-dashboard-csrf-v1').digest('base64url')
-    : randomBytes(32).toString('base64url');
+  browserCsrfToken = internal ? dashboardCsrfTokenFor(internal) : randomBytes(32).toString('base64url');
   return browserCsrfToken;
 }
 

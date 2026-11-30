@@ -390,8 +390,11 @@ export default function App() {
       if (!supervisorUrl) {
         throw new Error('Dashboard is unreachable and supervisor URL is unknown — try restarting from the CLI.');
       }
+      // PAN-5714: the supervisor restarts only for the internal token or this tab's CSRF token.
+      const headers = await dashboardMutationJsonHeaders().catch(() => ({}));
       const res = await fetch(`${supervisorUrl}/restart-dashboard`, {
         method: 'POST',
+        headers,
         signal: AbortSignal.timeout(5000),
       });
       if (!res.ok) throw new Error(`Supervisor returned ${res.status}`);

@@ -29,7 +29,7 @@
  * already durable, so no domain event is ever lost.
  */
 import { existsSync, mkdirSync, readFileSync, writeFileSync, chmodSync } from 'node:fs';
-import { randomBytes } from 'node:crypto';
+import { createHmac, randomBytes } from 'node:crypto';
 import { join } from 'node:path';
 
 import { getOverdeckHome } from './paths.js';
@@ -77,6 +77,18 @@ export function getInternalToken(): string | null {
     cached = fromEnv ? { token: fromEnv, source: 'env' } : null;
   }
   return cached?.token ?? null;
+}
+
+/**
+ * The dashboard CSRF token for an internal token (PAN-5714): an HMAC of the
+ * internal token, so it survives dashboard restarts and the supervisor can
+ * check the token a dashboard tab sends without sharing any other state.
+ * `OVERDECK_DASHBOARD_CSRF_TOKEN` overrides it in both processes.
+ */
+export function dashboardCsrfTokenFor(internalToken: string, env: NodeJS.ProcessEnv = process.env): string {
+  const override = env['OVERDECK_DASHBOARD_CSRF_TOKEN'];
+  if (override) return override;
+  return createHmac('sha256', internalToken).update('overdeck-dashboard-csrf-v1').digest('base64url');
 }
 
 /**

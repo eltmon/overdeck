@@ -12,6 +12,10 @@
  *   GET  /status             → current dashboard watchdog state
  *   POST /restart-dashboard  → 202 Accepted; spawns `pan restart --dashboard`
  *
+ * Every request passes `supervisorGate` (`request-gate.ts`, PAN-5714) first:
+ * cross-site and DNS-rebinding requests are refused, and a restart needs the
+ * internal token or the dashboard CSRF token.
+ *
  * Started by `pan up` via `startSupervisorProcessSync()` in `src/lib/supervisor.ts`.
  * Stopped by `pan down`, and by `pan machines ssh-helper stop` when a linked machine
  * removes a server it started (PAN-4861). Independent of the dashboard's own lifecycle.
@@ -21,9 +25,12 @@ import * as http from 'node:http';
 import * as os from 'node:os';
 import * as path from 'node:path';
 import { appendFile } from 'node:fs/promises';
+import { dashboardCsrfTokenFor, getInternalToken } from '../lib/internal-token.js';
 import { readPlatformConfig } from '../lib/platform-lifecycle.js';
+import { getTrustedOrigins } from '../dashboard/server/routes/origin-validation.js';
 import { resolveSupervisorPrimaryRepoRoot } from '../lib/supervisor.js';
 import { readWatchdogConfig, SupervisorWatchdog } from './watchdog.js';
+import { CSRF_HEADER, supervisorGate } from './request-gate.js';
 import { createSupervisorRestartSpawner, resolveBundledPanInvocation } from './restart-spawn.js';
 import { readTtsWatchdogConfig, TtsWatchdog } from './tts-watchdog.js';
 
@@ -47,15 +54,20 @@ async function log(msg: string): Promise<void> {
   }
 }
 
-function allowedOrigin(req: http.IncomingMessage): string | null {
-  const origin = req.headers.origin;
-  if (typeof origin !== 'string') return null;
-  const allowed = new Set([
+/** The dashboard's own origins plus every origin the dashboard trusts (PAN-5714). */
+function trustedOrigins(): string[] {
+  return [...new Set([
     `http://localhost:${platformConfig.dashboardPort}`,
     `http://127.0.0.1:${platformConfig.dashboardPort}`,
     `https://${platformConfig.traefikDomain}`,
-  ]);
-  return allowed.has(origin) ? origin : null;
+    ...getTrustedOrigins(),
+  ])];
+}
+
+function allowedOrigin(req: http.IncomingMessage): string | null {
+  const origin = req.headers.origin;
+  if (typeof origin !== 'string') return null;
+  return trustedOrigins().includes(origin) ? origin : null;
 }
 
 function applyCors(req: http.IncomingMessage, res: http.ServerResponse): void {
@@ -65,7 +77,7 @@ function applyCors(req: http.IncomingMessage, res: http.ServerResponse): void {
     res.setHeader('Vary', 'Origin');
   }
   res.setHeader('Access-Control-Allow-Methods', 'GET,POST,OPTIONS');
-  res.setHeader('Access-Control-Allow-Headers', 'content-type');
+  res.setHeader('Access-Control-Allow-Headers', `content-type, ${CSRF_HEADER}`);
 }
 
 function sendJson(req: http.IncomingMessage, res: http.ServerResponse, status: number, body: unknown): void {
@@ -88,42 +100,44 @@ const ttsWatchdog = new TtsWatchdog({
 });
 
 const server = http.createServer((req, res) => {
-  if (req.method === 'OPTIONS') {
+  const internalToken = getInternalToken();
+  const decision = supervisorGate(
+    { method: req.method ?? 'GET', url: req.url ?? '/', headers: req.headers },
+    { trustedOrigins: trustedOrigins(), internalToken, csrfToken: internalToken ? dashboardCsrfTokenFor(internalToken) : null },
+  );
+  if (decision.kind === 'reject') {
+    sendJson(req, res, decision.status, decision.body);
+    return;
+  }
+  if (decision.kind === 'preflight') {
     res.statusCode = 204;
     applyCors(req, res);
     res.end();
     return;
   }
 
-  if (req.method === 'GET' && req.url === '/health') {
-    sendJson(req, res, 200, { ok: true, port: SUPERVISOR_PORT });
-    return;
+  switch (decision.route.id) {
+    case 'health':
+      sendJson(req, res, 200, { ok: true, port: SUPERVISOR_PORT });
+      return;
+    case 'status':
+      sendJson(req, res, 200, watchdog.status());
+      return;
+    case 'tts-status':
+      sendJson(req, res, 200, ttsWatchdog.status());
+      return;
+    case 'restart-dashboard':
+      void (async () => {
+        await log('received restart-dashboard request');
+        const result = await spawnRestart();
+        if (result.error) {
+          sendJson(req, res, 500, { error: result.error });
+          return;
+        }
+        sendJson(req, res, 202, { ok: true, pid: result.pid });
+      })();
+      return;
   }
-
-  if (req.method === 'GET' && req.url === '/status') {
-    sendJson(req, res, 200, watchdog.status());
-    return;
-  }
-
-  if (req.method === 'GET' && req.url === '/tts-status') {
-    sendJson(req, res, 200, ttsWatchdog.status());
-    return;
-  }
-
-  if (req.method === 'POST' && req.url === '/restart-dashboard') {
-    void (async () => {
-      await log('received restart-dashboard request');
-      const result = await spawnRestart();
-      if (result.error) {
-        sendJson(req, res, 500, { error: result.error });
-        return;
-      }
-      sendJson(req, res, 202, { ok: true, pid: result.pid });
-    })();
-    return;
-  }
-
-  sendJson(req, res, 404, { error: 'not found' });
 });
 
 server.on('error', (err: NodeJS.ErrnoException) => {
