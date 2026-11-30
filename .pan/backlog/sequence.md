@@ -1,6 +1,6 @@
 # Backlog Sequence
 
-_Last sequenced: 2026-11-30T14:54:47Z · model: claude-opus-5-5 · open: 970_
+_Last sequenced: 2026-11-30T15:22:55Z · model: claude-opus-5-5 · open: 970_
 
 
 | rank | issue | size | importance | condition | epic | depends-on | why |
@@ -1232,7 +1232,7 @@ New from the PAN-5687 audit (F-13, F-15). The teardown shell-injection path is r
 
 ### PAN-5743 (rank 45)
 
-Now in the pipeline, so it stays pinned at rank 45; its dependency PAN-5720 closed when PR #5741 merged, so the edge is dropped.
+Fix PR #5752 is open; scope grew by one comment (projects.yaml parse-error logging) but impact and dependencies are unchanged, so it holds rank 45.
 
 ### PAN-3554 (rank 46)
 
@@ -1305,7 +1305,7 @@ New this pass. A transient upstream stream error benches CLIProxy's only auth en
 {
   "version": 1,
   "project": "overdeck",
-  "generatedAt": "2026-11-30T14:54:47Z",
+  "generatedAt": "2026-11-30T15:22:55Z",
   "model": "claude-opus-5-5",
   "pass": "incremental",
   "openCount": 970,
@@ -2142,7 +2142,7 @@ New this pass. A transient upstream stream error benches CLIProxy's only auth en
       "condition": "ok",
       "dependsOn": [],
       "why": "Launchers written before #5741, the Overdeck home and workspace .env stay group/world-readable; add an owner-only sweep and tests.",
-      "rationale": "Now in the pipeline, so it stays pinned at rank 45; its dependency PAN-5720 closed when PR #5741 merged, so the edge is dropped.",
+      "rationale": "Fix PR #5752 is open; scope grew by one comment (projects.yaml parse-error logging) but impact and dependencies are unchanged, so it holds rank 45.",
       "gate": "auto",
       "planning": "auto"
     },
