@@ -6,6 +6,7 @@ import { shortName } from '../merge-train/mergeTrainCopy';
 import type { BoardProject, UatGenerationPayload } from '../merge-train/train/boardTypes';
 import { useApplyProjectTrainWrite, useMergeTrainBoard, type ProjectTrainWrite } from '../merge-train/train/useMergeTrainBoard';
 import { ProjectSkillsSection } from '../skills/SkillOverridesSections';
+import { useOptimisticProjectSetting } from './useOptimisticProjectSetting';
 
 interface VersionSyncConfig {
   set?: Array<{ path: string; json_field: string }>;
@@ -464,17 +465,21 @@ export function ProjectSettingsSection({ projectKey }: { projectKey: string }) {
     // PAN-5363: refreshes the merge train board too, not only this panel.
     onSuccess: (write) => applyTrainWrite(projectKey, write),
   });
-  const mutation = useMutation({
-    mutationFn: async (next: 'auto' | 'hold' | null) => {
+  // PAN-5688: the clicked option shows at once; a failed save puts back the old one.
+  const mutation = useOptimisticProjectSetting<{ value: 'auto' | 'hold' | null }, 'auto' | 'hold' | null, { value: 'auto' | 'hold' | null }>({
+    queryKey: ['project-auto-merge-default', projectKey],
+    mutationFn: async (next) => {
       const res = await fetch(`/api/projects/${encodeURIComponent(projectKey)}/auto-merge-default`, {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: await dashboardMutationJsonHeaders(),
         body: JSON.stringify({ value: next }),
       });
-      if (!res.ok) throw new Error('Failed to save project setting');
-      return res.json();
+      const payload = await res.json().catch(() => ({})) as { value?: 'auto' | 'hold' | null; error?: string };
+      if (!res.ok) throw new Error(payload.error ?? `HTTP ${res.status}`);
+      return { value: payload.value ?? null };
     },
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: ['project-auto-merge-default', projectKey] }),
+    optimistic: (_previous, next) => ({ value: next }),
+    errorLabel: 'Failed to save the auto-merge default',
   });
   const options: Array<{ v: 'auto' | 'hold' | null; label: string; color: string }> = [
     { v: 'auto', label: '⚡ Auto', color: 'var(--success)' },
@@ -486,7 +491,7 @@ export function ProjectSettingsSection({ projectKey }: { projectKey: string }) {
       <div style={{ fontSize: 11, fontWeight: 650, textTransform: 'uppercase', letterSpacing: '0.04em', color: 'var(--muted-foreground)' }}>Project settings</div>
       <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
         <span style={{ fontSize: 13, color: 'var(--foreground)' }}>Auto-merge default</span>
-        <div style={{ display: 'inline-flex', border: '1px solid var(--border)', borderRadius: 8, overflow: 'hidden' }}>
+        <div aria-busy={mutation.isPending} style={{ display: 'inline-flex', border: '1px solid var(--border)', borderRadius: 8, overflow: 'hidden' }}>
           {options.map((o, i) => {
             const active = value === o.v;
             return (
@@ -498,7 +503,9 @@ export function ProjectSettingsSection({ projectKey }: { projectKey: string }) {
                 // two are indistinguishable to a screen reader (and to a query).
                 aria-label={`Auto-merge default: ${o.label}`}
                 aria-pressed={active}
-                disabled={mutation.isPending}
+                // FR-10: no click before the GET loads (there would be nothing to
+                // revert to), and none while a save is pending (no racing writes).
+                disabled={data === undefined || mutation.isPending}
                 onClick={() => mutation.mutate(o.v)}
                 style={{
                   appearance: 'none',
@@ -517,6 +524,7 @@ export function ProjectSettingsSection({ projectKey }: { projectKey: string }) {
             );
           })}
         </div>
+        {mutation.isPending && <span role="status" className="text-[11px] text-muted-foreground" data-testid="auto-merge-default-saving">Saving…</span>}
       </div>
       <div style={{ fontSize: 11, color: 'var(--muted-foreground)' }}>
         Applies to this project's issues that have no explicit per-issue auto-merge setting.

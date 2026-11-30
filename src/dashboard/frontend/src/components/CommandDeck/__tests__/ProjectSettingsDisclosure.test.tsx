@@ -1,8 +1,13 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, render as rtlRender, screen, waitFor } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { toast } from 'sonner';
 import { ProjectSettingsDisclosure } from '../ProjectSettingsDisclosure';
 import { installStrictFetchMock } from '../../../test-utils/strictFetchMock';
+
+vi.mock('sonner', () => ({
+  toast: { success: vi.fn(), error: vi.fn() },
+}));
 
 let fetchControl: ReturnType<typeof installStrictFetchMock>;
 let autoMergeValue: 'auto' | 'hold' | null;
@@ -38,6 +43,18 @@ let mergeTrainPostFails: boolean;
 let sastValue: 'off' | 'advisory' | 'blocking' | null;
 let sastSemgrepEnabled: boolean;
 let sastGetFails: boolean;
+/** PAN-5688: holds the auto-merge POST / GET until the test releases it. */
+let autoMergePostGate: Promise<void> | null;
+let autoMergeGetGate: Promise<void> | null;
+/** PAN-5688: makes the auto-merge POST answer 500 without writing. */
+let autoMergePostFails: boolean;
+
+/** A promise the test resolves by hand, to hold a mocked response. */
+function deferredGate(): { gate: Promise<void>; release: () => void } {
+  let release!: () => void;
+  const gate = new Promise<void>((resolve) => { release = resolve; });
+  return { gate, release };
+}
 
 function renderDisclosure() {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
@@ -66,6 +83,10 @@ describe('ProjectSettingsDisclosure', () => {
     sastValue = null;
     sastSemgrepEnabled = true;
     sastGetFails = false;
+    autoMergePostGate = null;
+    autoMergeGetGate = null;
+    autoMergePostFails = false;
+    vi.mocked(toast.error).mockClear();
     const sastEffective = (): { effective: 'off' | 'advisory' | 'blocking'; reason: string } => {
       if (!sastSemgrepEnabled) return { effective: 'off', reason: 'security.semgrep.enabled is false' };
       if (sastValue) return { effective: sastValue, reason: `verification.sast: ${sastValue} in projects.yaml` };
@@ -81,11 +102,18 @@ describe('ProjectSettingsDisclosure', () => {
         return Response.json({ value: sastValue, semgrepEnabled: sastSemgrepEnabled, ...sastEffective() });
       }
       if (method === 'GET' && url === '/api/projects/overdeck/auto-merge-default') {
-        return Response.json({ value: autoMergeValue });
+        return (async () => {
+          if (autoMergeGetGate) await autoMergeGetGate;
+          return Response.json({ value: autoMergeValue });
+        })();
       }
       if (method === 'POST' && url === '/api/projects/overdeck/auto-merge-default') {
-        autoMergeValue = (JSON.parse(String(init?.body)) as { value: 'auto' | 'hold' | null }).value;
-        return Response.json({ value: autoMergeValue });
+        return (async () => {
+          if (autoMergePostGate) await autoMergePostGate;
+          if (autoMergePostFails) return Response.json({ error: 'disk full' }, { status: 500 });
+          autoMergeValue = (JSON.parse(String(init?.body)) as { value: 'auto' | 'hold' | null }).value;
+          return Response.json({ value: autoMergeValue });
+        })();
       }
       if (method === 'GET' && url === '/api/projects/overdeck/swarm-policy') {
         return Response.json({ configured: swarmMode ? { mode: swarmMode } : null });
@@ -334,6 +362,7 @@ describe('ProjectSettingsDisclosure', () => {
   it('posts the selected auto-merge value', async () => {
     renderDisclosure();
     await screen.findByTestId('project-settings-collapsed-summary');
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Auto-merge default: ⚡ Auto' })).toBeEnabled());
 
     fireEvent.click(screen.getByRole('button', { name: 'Auto-merge default: ⚡ Auto' }));
 
@@ -346,6 +375,102 @@ describe('ProjectSettingsDisclosure', () => {
         }),
       );
     });
+  });
+
+  function autoMergeGetCount(): number {
+    return fetchControl.fetchMock.mock.calls.filter(([input, init]) =>
+      String(input) === '/api/projects/overdeck/auto-merge-default' && (init?.method ?? 'GET') === 'GET').length;
+  }
+
+  async function waitForAutoMergeLoaded(): Promise<void> {
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Auto-merge default: 🔒 Hold for UAT' })).toBeEnabled());
+  }
+
+  it('shows the clicked auto-merge option before the save finishes (PAN-5688)', async () => {
+    renderDisclosure();
+    await waitForAutoMergeLoaded();
+    const getsBefore = autoMergeGetCount();
+    const { gate, release } = deferredGate();
+    autoMergePostGate = gate;
+
+    fireEvent.click(screen.getByRole('button', { name: 'Auto-merge default: 🔒 Hold for UAT' }));
+
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Auto-merge default: 🔒 Hold for UAT' }))
+      .toHaveAttribute('aria-pressed', 'true'));
+    expect(screen.getByTestId('auto-merge-default-saving')).toHaveTextContent('Saving…');
+    expect(autoMergeValue).toBeNull();
+
+    release();
+
+    await waitFor(() => expect(screen.queryByTestId('auto-merge-default-saving')).not.toBeInTheDocument());
+    expect(autoMergeValue).toBe('hold');
+    expect(screen.getByRole('button', { name: 'Auto-merge default: 🔒 Hold for UAT' })).toHaveAttribute('aria-pressed', 'true');
+    // The confirmed value comes from the POST response; no GET refetch follows.
+    expect(autoMergeGetCount()).toBe(getsBefore);
+  });
+
+  it('reverts the auto-merge option and toasts when the save fails (PAN-5688)', async () => {
+    autoMergePostFails = true;
+    renderDisclosure();
+    await waitForAutoMergeLoaded();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Auto-merge default: 🔒 Hold for UAT' }));
+
+    await waitFor(() => {
+      expect(screen.getByRole('button', { name: 'Auto-merge default: Global default' })).toHaveAttribute('aria-pressed', 'true');
+      expect(vi.mocked(toast.error)).toHaveBeenCalledWith('Failed to save the auto-merge default: disk full');
+    });
+    expect(screen.getByRole('button', { name: 'Auto-merge default: 🔒 Hold for UAT' })).toHaveAttribute('aria-pressed', 'false');
+    expect(screen.queryByTestId('auto-merge-default-saving')).not.toBeInTheDocument();
+  });
+
+  it('the collapsed summary shows the pending auto-merge value (PAN-5688)', async () => {
+    renderDisclosure();
+    await screen.findByTestId('project-settings-collapsed-summary');
+    await waitForAutoMergeLoaded();
+    const { gate, release } = deferredGate();
+    autoMergePostGate = gate;
+
+    fireEvent.click(screen.getByRole('button', { name: 'Auto-merge default: 🔒 Hold for UAT' }));
+
+    await waitFor(() => expect(screen.getByTestId('project-settings-collapsed-summary').textContent)
+      .toContain('🔒 Hold for UAT'));
+    expect(screen.getByTestId('auto-merge-default-saving')).toBeInTheDocument();
+
+    release();
+    await waitFor(() => expect(screen.queryByTestId('auto-merge-default-saving')).not.toBeInTheDocument());
+  });
+
+  it('sends the dashboard CSRF token with the auto-merge POST (PAN-5688)', async () => {
+    renderDisclosure();
+    await waitForAutoMergeLoaded();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Auto-merge default: 🔒 Hold for UAT' }));
+
+    await waitFor(() => expect(fetchControl.fetchMock).toHaveBeenCalledWith(
+      '/api/projects/overdeck/auto-merge-default',
+      expect.objectContaining({
+        method: 'POST',
+        headers: expect.objectContaining({ 'x-overdeck-csrf-token': 'test-csrf-token' }),
+      }),
+    ));
+  });
+
+  it('keeps the auto-merge buttons disabled until the setting loads (PAN-5688)', async () => {
+    const { gate, release } = deferredGate();
+    autoMergeGetGate = gate;
+    renderDisclosure();
+
+    const buttons = await screen.findAllByRole('button', { name: /^Auto-merge default:/ });
+    expect(buttons).toHaveLength(3);
+    for (const button of buttons) expect(button).toBeDisabled();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Auto-merge default: 🔒 Hold for UAT' }));
+    expect(fetchControl.fetchMock.mock.calls.some(([input, init]) =>
+      String(input) === '/api/projects/overdeck/auto-merge-default' && init?.method === 'POST')).toBe(false);
+
+    release();
+    await waitForAutoMergeLoaded();
   });
 
   it('shows the explicit ship skip posture when version_sync is absent', async () => {
