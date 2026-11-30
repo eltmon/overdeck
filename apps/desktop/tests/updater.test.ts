@@ -39,7 +39,9 @@ describe('desktop updater', () => {
     vi.stubGlobal('fetch', vi.fn()
       .mockResolvedValueOnce(new Response(JSON.stringify([{
         tag_name: 'v1.2.4', prerelease: false, name: 'Overdeck 1.2.4', body: 'Changes', html_url: 'https://example.test/release',
-        assets: [{ name: 'latest-linux.yml', browser_download_url: 'https://example.test/latest-linux.yml' }],
+        // The updater reads its own platform's metadata (latest.yml, latest-mac.yml or
+        // latest-linux.yml), so the release offers all three, as real releases do (PAN-5702).
+        assets: ['latest.yml', 'latest-mac.yml', 'latest-linux.yml'].map((name) => ({ name, browser_download_url: `https://example.test/${name}` })),
       }])))
       .mockResolvedValueOnce(new Response('version: 1.2.4\noverdeckDashboardProtocol: 1\noverdeckAgentProtocol: 1\n')));
     initializeAutoUpdater();

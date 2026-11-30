@@ -227,7 +227,8 @@ function registerIpcHandlers(): void {
 
   ipcMain.handle(IPC.PICK_FOLDER, async () => {
     const { dialog } = await import("electron");
-    const result = await dialog.showOpenDialog({ properties: ["openDirectory"] });
+    // PAN-5702: since Electron 43 a dialog with no defaultPath opens in Downloads; start at home.
+    const result = await dialog.showOpenDialog({ properties: ["openDirectory"], defaultPath: OS.homedir() });
     return result.canceled ? null : (result.filePaths[0] ?? null);
   });
 

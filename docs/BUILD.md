@@ -246,7 +246,9 @@ Each `dist:*` command also stamps the generated `latest*.yml`/`beta*.yml` manife
 
 ### macOS Signing and Notarization
 
-Packaging uses electron-builder 26, with Electron exact-pinned to `40.10.6` in `apps/desktop/package.json` (an exact version, not a range, because `bun update` does not move exact pins — bumping Electron requires editing the pin by hand).
+Packaging uses electron-builder 26, with Electron exact-pinned to `43.8.13` in `apps/desktop/package.json` (an exact version, not a range, because `bun update` does not move exact pins — bumping Electron requires editing the pin by hand). Electron 43 embeds Node 24.22 (module ABI 148). Pick the lowest Electron major that is still supported (it shipped releases alongside the newest one) and clears every open advisory for the `electron` npm package, at its newest patch.
+
+Since Electron 42 the `electron` package no longer downloads its binary in `postinstall`. `require("electron")` downloads it on first use instead, synchronously, into `node_modules/electron/dist`. So the first `prepare-server-resources.mjs` load check, the first `start`, or the first launch of an npx/global `@overdeck/desktop` install fetches it. That needs network access and a writable `node_modules/electron`; for a root-owned global install, run `npx install-electron --no` once as the installing user, from inside the installed `electron` package directory (for example `cd "$(npm root -g)/@overdeck/desktop/node_modules/electron"`). The `overdeck-desktop` launcher prints that directory when the download fails. `electron-builder` downloads its own copy for packaging.
 
 `build.mac` sets `notarize: false`, which disables electron-builder's built-in notarization. Notarization instead runs in the `afterSign` hook (`apps/desktop/scripts/notarize.cjs`), and only when all three App Store Connect API-key environment variables are present:
 
@@ -260,9 +262,9 @@ These are set by the macOS runner in `.github/workflows/release.yml`. Without th
 
 ### Native Addon Rebuild
 
-After packaging, `scripts/afterPack.cjs` runs `electron-rebuild` to recompile `node-pty` against the Electron Node.js version. This is required because the addon is compiled for the system Node.js version during `bun install`, which differs from Electron's embedded Node.js ABI.
+The native addons the packaged server loads, `@lydell/node-pty`, `sodium-native` and `@parcel/watcher`, ship Node-API prebuilds, so one binary works under both the system Node and Electron's embedded Node; no ABI-specific rebuild is needed. `scripts/prepare-server-resources.mjs` proves it before packaging: it loads node-pty and the sodium-native channel stack under the real Electron binary (`ELECTRON_RUN_AS_NODE=1`) and fails the build if either does not load, or if the Electron binary itself cannot be fetched.
 
-The `postinstall` script in `apps/desktop/package.json` also runs `electron-rebuild` after `bun install`.
+`scripts/afterPack.cjs` and the `postinstall` script still call `electron-rebuild` on a best-effort basis; a failure there is logged and ignored, and nothing depends on it.
 
 ### Extra Resources
 

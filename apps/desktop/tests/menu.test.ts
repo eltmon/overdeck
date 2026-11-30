@@ -64,7 +64,10 @@ import type { MenuItemConstructorOptions } from "electron";
 function overdeckSubmenu(): MenuItemConstructorOptions[] {
   const calls = vi.mocked(Menu.buildFromTemplate).mock.calls;
   const template = calls[calls.length - 1]?.[0] as MenuItemConstructorOptions[];
-  const overdeck = template.find((item) => item.label === "Overdeck");
+  // On macOS the app menu comes first and also carries the app name, so pick the
+  // "Overdeck" menu that holds the machine items, not the app menu (PAN-5702).
+  const overdeck = template.find((item) => item.label === "Overdeck"
+    && (item.submenu as MenuItemConstructorOptions[]).some((entry) => entry.label === "Use This Computer"));
   return overdeck?.submenu as MenuItemConstructorOptions[];
 }
 
