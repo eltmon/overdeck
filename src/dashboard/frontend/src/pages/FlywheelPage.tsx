@@ -53,9 +53,10 @@ interface FlywheelPageProps {
   onNavigateIssue?: (issueId: string) => void;
   /** PAN-5239: opens conv-flywheel's own Command Deck pane at a message. */
   onOpenConversationMessage?: (conversationName: string, messageId: string) => void;
+  onOpenProject?: (deckKey: string) => void;
 }
 
-export function FlywheelPage({ onOpenSettings, onNavigateIssue, onOpenConversationMessage }: FlywheelPageProps) {
+export function FlywheelPage({ onOpenSettings, onNavigateIssue, onOpenConversationMessage, onOpenProject }: FlywheelPageProps) {
   const statusQuery = useFlywheelStatus();
   const status = statusQuery.data;
   const unreachable = statusQuery.isError;
@@ -207,7 +208,7 @@ export function FlywheelPage({ onOpenSettings, onNavigateIssue, onOpenConversati
           style={{ '--fw-left': `${leftWidth}px` } as CSSProperties}
           aria-label="Flywheel control rail"
         >
-          <FlywheelMergeTrainRail onNavigateIssue={onNavigateIssue} />
+          <FlywheelMergeTrainRail onNavigateIssue={onNavigateIssue} onOpenProject={onOpenProject} />
           <FlywheelOrderBookCard bookId={status?.orderBook?.id ?? null} />
           <RailCard
             label="Flywheel"

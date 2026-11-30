@@ -22,7 +22,7 @@ import { fetchUatContext, fetchWorkspace, forgeApprove, forgeMerge, mergeIssue, 
 import type { WorkspaceContainerStatus, WorkspacePendingOperation } from './CommandDeck/ZoneCOverviewTabs/queries';
 import type { DerivedIssueState, Issue } from '../types';
 
-export function AwaitingMergePage() {
+export function AwaitingMergePage({ onOpenProject }: { onOpenProject?: (deckKey: string) => void } = {}) {
   const queryClient = useQueryClient();
   const awaiting = useDashboardStore(selectAwaitingMerge);
   const issues = useDashboardStore(selectIssues) as unknown as Issue[];
@@ -87,7 +87,7 @@ export function AwaitingMergePage() {
           </p>
         </header>
 
-        <MergeTrainSection />
+        <MergeTrainSection onOpenProject={onOpenProject} />
 
         <MergePolicySection />
 

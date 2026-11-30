@@ -170,7 +170,7 @@ export function AppRoutes({
       )}
       {activeTab === 'awaiting-merge' && (
         <div className="w-full h-full overflow-auto">
-          <AwaitingMergePage />
+          <AwaitingMergePage onOpenProject={onSelectProject} />
         </div>
       )}
       {activeTab === 'kanban' && (
@@ -253,7 +253,7 @@ export function AppRoutes({
       )}
       {activeTab === 'flywheel' && (
         <div className="w-full h-full overflow-hidden">
-          <FlywheelPage onOpenSettings={onOpenSettings} onNavigateIssue={onOpenIssue} onOpenConversationMessage={onOpenConversationMessage} />
+          <FlywheelPage onOpenSettings={onOpenSettings} onNavigateIssue={onOpenIssue} onOpenConversationMessage={onOpenConversationMessage} onOpenProject={onSelectProject} />
         </div>
       )}
       {activeTab === 'orders' && (
