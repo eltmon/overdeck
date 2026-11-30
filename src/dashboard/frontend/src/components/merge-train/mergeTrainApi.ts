@@ -42,7 +42,9 @@ export async function postJson<T>(
   const timer = options.waitMs === undefined
     ? undefined
     : setTimeout(() => { gaveUp = true; controller.abort(); }, options.waitMs);
+  const noAnswer = () => new MergeTrainRequestError(options.noAnswerMessage ?? `${url} did not answer`, 0, NO_ANSWER_REASON);
   let res: Response;
+  let payload: T & { error?: string; message?: string; reason?: unknown };
   try {
     res = await fetch(url, {
       method: 'POST',
@@ -50,13 +52,16 @@ export async function postJson<T>(
       body: body === undefined ? '{}' : JSON.stringify(body),
       signal: controller.signal,
     });
+    // The body read stays under the same deadline: headers can arrive while
+    // the body stalls, and an aborted read must not pass as an empty payload.
+    payload = (await res.json().catch(() => ({}))) as typeof payload;
+    if (gaveUp) throw noAnswer();
   } catch (error) {
-    if (gaveUp) throw new MergeTrainRequestError(options.noAnswerMessage ?? `${url} did not answer`, 0, NO_ANSWER_REASON);
+    if (gaveUp) throw noAnswer();
     throw error;
   } finally {
     clearTimeout(timer);
   }
-  const payload = (await res.json().catch(() => ({}))) as T & { error?: string; message?: string; reason?: unknown };
   if (!res.ok) {
     throw new MergeTrainRequestError(
       payload.error ?? payload.message ?? `${url} → ${res.status}`,

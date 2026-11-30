@@ -180,11 +180,19 @@ export function gitLabMrSources(
  * partway leaves one member MR merged and another open, and the issue is not
  * merged until the open one lands (review of PAN-5680): reading the merged
  * one first would derive `merged` and refuse the retry "Already merged".
+ * A member whose listing failed rules out the merged fallback (CodeRabbit).
  */
 export async function readMrWithGlab(issueId: string, projectPath: string, branch: string): Promise<LoadedPr | null> {
   let merged: LoadedPr | null = null;
+  // An unread member could hold the open MR, so a merged one alone is not
+  // proof the issue merged: with a failed read, report no MR (unknown).
+  let unread = false;
   for (const source of gitLabMrSources(issueId, projectPath, branch)) {
-    const rows = await listRepoMergeRequests(source.repoPath);
+    const rows = await readRepoMergeRequests(source.repoPath);
+    if (rows === null) {
+      unread = true;
+      continue;
+    }
     for (const row of rows) {
       if (row.source_branch !== source.branch) continue;
       const mr = mrFromGlabRow(row);
@@ -193,5 +201,5 @@ export async function readMrWithGlab(issueId: string, projectPath: string, branc
       merged ??= mr;
     }
   }
-  return merged;
+  return unread ? null : merged;
 }
