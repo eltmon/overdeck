@@ -9,6 +9,7 @@
  * env.ts are trusted here; the public `Authorization` header is never read.
  * This module uses Web APIs only; src/index.ts owns the `cloudflare:workers` import.
  */
+import { TurnMintLimiter } from './turn-mint-limit.ts';
 import type { IceServer, ServiceToHostFrame, ServiceToViewerFrame, ShareIdentity } from '../../../packages/contracts/src/sharing.ts';
 import { timingSafeEqualHex } from './codes.ts';
 import type { Deps, Env, RoomInitBody, RoomStatusBody } from './env.ts';
@@ -72,6 +73,8 @@ function safeClose(ws: WebSocket, code: number, reason: string): void {
 }
 
 export class RoomHost {
+  /** PAN-5701: TURN credential mints per host or viewer tag. */
+  private readonly turnMints = new TurnMintLimiter<string>();
   private record: RoomRecord | null = null;
 
   constructor(
@@ -254,11 +257,16 @@ export class RoomHost {
 
   /** Mints TURN credentials for the host or an admitted viewer; any failure is `turn_unavailable`. */
   private async sendIceServers(target: 'host' | { githubId: number }): Promise<void> {
+    const tag = target === 'host' ? HOST_TAG : viewerTag(target.githubId);
+    // PAN-5701: the host and each viewer get at most TURN_MINTS_PER_WINDOW credentials per window.
+    if (!this.turnMints.allow(tag, this.deps.now())) {
+      for (const ws of this.ctx.getWebSockets(tag)) safeSend(ws, { type: 'error', code: 'turn_unavailable' });
+      return;
+    }
     const result = await fetchIceServers(parseTurnConfig(this.env), this.deps);
     const frame: { type: 'ice-servers'; iceServers: IceServer[] } | { type: 'error'; code: 'turn_unavailable' } = result.ok
       ? { type: 'ice-servers', iceServers: result.iceServers }
       : { type: 'error', code: 'turn_unavailable' };
-    const tag = target === 'host' ? HOST_TAG : viewerTag(target.githubId);
     for (const ws of this.ctx.getWebSockets(tag)) safeSend(ws, frame);
   }
 }

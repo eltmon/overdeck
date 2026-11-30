@@ -74,3 +74,12 @@ describe('countRedactions', () => {
     expect(countRedactions('nothing redacted here')).toBe(0);
   });
 });
+
+describe('smee channel URLs (PAN-5701)', () => {
+  it('redacts a smee.io channel URL in a log excerpt', () => {
+    const out = redactBundleText('Connected to https://smee.io/AbCdEf123_xyz-9\nForwarding to http://localhost:3011/api/webhooks/github', { kind: 'text' });
+    expect(out).toContain('https://smee.io/[REDACTED]');
+    expect(out).not.toContain('AbCdEf123_xyz-9');
+    expect(out).toContain('http://localhost:3011/api/webhooks/github');
+  });
+});
