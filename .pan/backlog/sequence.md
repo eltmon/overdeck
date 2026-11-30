@@ -1,6 +1,6 @@
 # Backlog Sequence
 
-_Last sequenced: 2026-11-30T02:17:01Z · model: claude-opus-5-5 · open: 964_
+_Last sequenced: 2026-11-30T02:47:09Z · model: claude-opus-5-5 · open: 967_
 
 
 | rank | issue | size | importance | condition | epic | depends-on | why |
@@ -50,7 +50,9 @@ _Last sequenced: 2026-11-30T02:17:01Z · model: claude-opus-5-5 · open: 964_
 | 33 | PAN-3566 | XS | critical | ok |  |  | Test-role launcher execs claude with no user prompt, so the role boots an idle REPL — the deterministic producer of zombie test agents. |
 | 33 | PAN-5537 | M | high | ok |  |  | Nothing emits review.approved, so the test role and browser UAT never run after review approval; re-emit it or retire the step. |
 | 33 | PAN-5695 | S | high | ok |  |  | GET /api/settings returns every provider API key unmasked; mask on GET and keep stored keys on a masked PUT. |
+| 33 | PAN-5706 | S | critical | ok |  |  | Review start runs git diff through a shell with branch file names; a file named x$(cmd).tsx runs cmd on the operator machine. |
 | 34 | PAN-3952 | S | critical | ok |  |  | Herdr sizes unviewed panes to 1 row: 10 of 13 work panes report nothing to pane read; every pane-text consumer is blind |
+| 34 | PAN-5704 | S | high | ok |  |  | AI status review logs providerEnvStr, writing ANTHROPIC_AUTH_TOKEN/KIMI_API_KEY values to dashboard.log in plain text; redact them. |
 | 35 | PAN-3285 | M | critical | ok |  |  | A supervisor pinned to a reload generation SIGTERMs every healthy dashboard and cannot start one: 3.5h outage, 1107 silent failures. |
 | 36 | PAN-3524 | M | critical | needs-refinement |  |  | A server-owned --changed verification loop relaunches through deacon freeze, review abort, pause and operator stop; peaked at 78 workers. |
 | 37 | PAN-4166 | S | critical | ok |  |  | write-sequence replays every superseded sequence commit and dies on an old one, so the ranked order never reaches origin/main |
@@ -156,6 +158,7 @@ _Last sequenced: 2026-11-30T02:17:01Z · model: claude-opus-5-5 · open: 964_
 | 123 | PAN-2639 | S | high | ok |  | PAN-2331 | codex-resume replays a rotated-out (revoked) refresh token → codex review convoys wedge with 401 |
 | 124 | PAN-2331 | S | high | ok |  |  | codex rate-limit 'Switch to gpt-5.4-mini?' modal stalls autonomous agents (no auto-dismiss) |
 | 125 | PAN-2333 | M | high | ok |  |  | feat: handle codex weekly-quota exhaustion gracefully |
+| 125 | PAN-5705 | S | high | ok |  |  | AI status review passes its prompt via exec input, which async exec ignores; every review waits 120 s and falls back to the template. |
 | 126 | PAN-4184 | S | high | needs-refinement |  |  | --no-deacon on the host port is refused as a peer after the old server stops, so the escape hatch may leave no dashboard; fix unpicked |
 | 127 | PAN-2511 | XS | high | ok |  |  | Work agents burn 20+ min on false test failures |
 | 128 | PAN-2763 | S | high | ok |  |  | Workspace node_modules is symlinked to the primary repo, breaking test resolution |
@@ -1152,9 +1155,17 @@ New pipeline bug found while planning PAN-5468: the review.approved event has no
 
 New from the PAN-5687 audit (F-5, high). Small, clear acceptance, and any scoped token that can read settings gets every raw key, so it ranks with the top substrate bugs.
 
+### PAN-5706 (rank 33)
+
+New audit finding from the PAN-5687 sweep, the same command-injection class as F-6: branch content an agent wrote reaches a shell when any review starts. The operator directed that critical audit findings ship immediately, and the fix is a small execFile conversion with a named regression test, so it ranks with the top security fixes beside PAN-5695.
+
 ### PAN-3952 (rank 34)
 
 On the default backend the harness TUI renders into a one-line terminal until an operator opens it, so stuck detection, readiness scans, health capture, AUQ/permission detection and screenshots all see nothing. Deterministic pane sizing in the Herdr adapter is a small change with fleet-wide effect.
+
+### PAN-5704 (rank 34)
+
+New audit finding (secrets in logs) with the same severity as the unmasked-settings leak PAN-5695 at rank 33. It is a small redaction fix with a named test, so it sits directly behind that issue.
 
 ### PAN-3285 (rank 35)
 
@@ -1284,14 +1295,6 @@ New issue. Worker delegation is the supported path for sub-tasks, and it fails o
 
 New issue. Workspace creation for a polyrepo project reports failure and omits the workspace from pan workspace list although it is usable, which misleads every caller. It belongs with the other polyrepo substrate bugs.
 
-### PAN-2695 (rank 65)
-
-Concurrent review dispatches race fresh-spawn vs resume, second dispatch resumes a still-booting parent and wedges.
-
-### PAN-2742 (rank 66)
-
-Synthesis fires 42s after spawn and mislabels reviewers-with-reports-on-disk as infra-failure, bypassing review.
-
 
 <!-- machine-readable; do not hand-edit below this line -->
 
@@ -1299,10 +1302,10 @@ Synthesis fires 42s after spawn and mislabels reviewers-with-reports-on-disk as 
 {
   "version": 1,
   "project": "overdeck",
-  "generatedAt": "2026-11-30T02:17:01Z",
+  "generatedAt": "2026-11-30T02:47:09Z",
   "model": "claude-opus-5-5",
   "pass": "incremental",
-  "openCount": 964,
+  "openCount": 967,
   "nodes": [
     {
       "issue": "PAN-5679",
@@ -1894,6 +1897,19 @@ Synthesis fires 42s after spawn and mislabels reviewers-with-reports-on-disk as 
       "planning": "auto"
     },
     {
+      "issue": "PAN-5706",
+      "rank": 33,
+      "size": "S",
+      "importance": "critical",
+      "score": 84,
+      "condition": "ok",
+      "dependsOn": [],
+      "why": "Review start runs git diff through a shell with branch file names; a file named x$(cmd).tsx runs cmd on the operator machine.",
+      "rationale": "New audit finding from the PAN-5687 sweep, the same command-injection class as F-6: branch content an agent wrote reaches a shell when any review starts. The operator directed that critical audit findings ship immediately, and the fix is a small execFile conversion with a named regression test, so it ranks with the top security fixes beside PAN-5695.",
+      "gate": "auto",
+      "planning": "auto"
+    },
+    {
       "issue": "PAN-3952",
       "rank": 34,
       "size": "S",
@@ -1903,6 +1919,19 @@ Synthesis fires 42s after spawn and mislabels reviewers-with-reports-on-disk as 
       "dependsOn": [],
       "why": "Herdr sizes unviewed panes to 1 row: 10 of 13 work panes report nothing to pane read; every pane-text consumer is blind",
       "rationale": "On the default backend the harness TUI renders into a one-line terminal until an operator opens it, so stuck detection, readiness scans, health capture, AUQ/permission detection and screenshots all see nothing. Deterministic pane sizing in the Herdr adapter is a small change with fleet-wide effect.",
+      "gate": "auto",
+      "planning": "auto"
+    },
+    {
+      "issue": "PAN-5704",
+      "rank": 34,
+      "size": "S",
+      "importance": "high",
+      "score": 78,
+      "condition": "ok",
+      "dependsOn": [],
+      "why": "AI status review logs providerEnvStr, writing ANTHROPIC_AUTH_TOKEN/KIMI_API_KEY values to dashboard.log in plain text; redact them.",
+      "rationale": "New audit finding (secrets in logs) with the same severity as the unmasked-settings leak PAN-5695 at rank 33. It is a small redaction fix with a named test, so it sits directly behind that issue.",
       "gate": "auto",
       "planning": "auto"
     },
@@ -3274,6 +3303,19 @@ Synthesis fires 42s after spawn and mislabels reviewers-with-reports-on-disk as 
       "planning": "auto"
     },
     {
+      "issue": "PAN-5705",
+      "rank": 125,
+      "size": "S",
+      "importance": "high",
+      "score": 62,
+      "condition": "ok",
+      "dependsOn": [],
+      "why": "AI status review passes its prompt via exec input, which async exec ignores; every review waits 120 s and falls back to the template.",
+      "rationale": "New bug found in the PAN-5694 review. The substrate label sets a high floor, but the impact is one dashboard feature that degrades to a static fallback, so it ranks below pipeline blockers. It touches the same code as PAN-5704 and should be fixed alongside it.",
+      "gate": "auto",
+      "planning": "auto"
+    },
+    {
       "issue": "PAN-4184",
       "rank": 126,
       "size": "S",
@@ -3978,7 +4020,7 @@ Synthesis fires 42s after spawn and mislabels reviewers-with-reports-on-disk as 
       "condition": "ok",
       "dependsOn": [],
       "why": "Systematic security audit of routes, WS, terminal input, MCP tokens, paths, exec, secrets, remote services; file and fix high findings.",
-      "rationale": "Prompted by MIN-1157. Substrate-labelled and high value, but XL and audit-shaped: its real output is child issues and fixes, so it ranks below concrete substrate bugs until it is split.",
+      "rationale": "Prompted by MIN-1157. Substrate-labelled and high value, but XL and audit-shaped: its real output is child issues and fixes, so it ranks below concrete substrate bugs until it is split. Rank unchanged on 2026-11-30: new comments only list more sweep targets and spawned children PAN-5704, PAN-5705 and PAN-5706.",
       "gate": "auto",
       "planning": "auto"
     },
@@ -14693,6 +14735,41 @@ Synthesis fires 42s after spawn and mislabels reviewers-with-reports-on-disk as 
       "type": "informs",
       "source": "github-ref",
       "confidence": 1
+    },
+    {
+      "from": "PAN-5687",
+      "to": "PAN-5704",
+      "type": "informs",
+      "source": "github-ref",
+      "confidence": 1
+    },
+    {
+      "from": "PAN-5687",
+      "to": "PAN-5705",
+      "type": "informs",
+      "source": "github-ref",
+      "confidence": 1
+    },
+    {
+      "from": "PAN-5687",
+      "to": "PAN-5706",
+      "type": "informs",
+      "source": "github-ref",
+      "confidence": 1
+    },
+    {
+      "from": "PAN-5696",
+      "to": "PAN-5706",
+      "type": "informs",
+      "source": "github-ref",
+      "confidence": 1
+    },
+    {
+      "from": "PAN-5704",
+      "to": "PAN-5705",
+      "type": "informs",
+      "source": "ai-inferred",
+      "confidence": 0.6
     },
     {
       "from": "PAN-750",
