@@ -33,7 +33,7 @@ import { _resetTrustedOriginsForTests } from '../routes/origin-validation.js';
 import { CROSS_SITE_ALLOWLIST, REMOTE_GATE_ALLOWLIST, isGatedPath, remoteGateRejection } from '../remote-request-gate.js';
 import { RAW_NODE_HANDLERS, UNGATED_ROUTE_POLICIES } from '../route-auth-policy.js';
 
-const ENV_KEYS = ['OVERDECK_HOME', 'OVERDECK_INTERNAL_TOKEN', 'API_PORT', 'PORT', 'DASHBOARD_URL', 'OVERDECK_TRUSTED_ORIGINS', 'OVERDECK_ALLOWED_HOSTS', 'OVERDECK_EVENTS_TOKEN', 'OVERDECK_PUBLIC_LINK_ONLY'] as const;
+const ENV_KEYS = ['OVERDECK_HOME', 'OVERDECK_INTERNAL_TOKEN', 'API_PORT', 'PORT', 'DASHBOARD_URL', 'OVERDECK_TRUSTED_ORIGINS', 'OVERDECK_ALLOWED_HOSTS', 'OVERDECK_EVENTS_TOKEN', 'OVERDECK_PUBLIC_LINK_ONLY', 'OVERDECK_DISABLE_DEACON', 'OVERDECK_ANYWHERE_SUPERVISOR'] as const;
 const EXCHANGE_SURFACES = new Set(['POST /api/machines/exchange', 'POST /api/machines/approval-exchange', 'POST /api/phones/exchange', 'POST /api/connectors/exchange']);
 const saved: Partial<Record<(typeof ENV_KEYS)[number], string | undefined>> = {};
 let home: string;
@@ -50,7 +50,8 @@ beforeAll(async () => {
   process.env.OVERDECK_HOME = home;
   process.env.OVERDECK_INTERNAL_TOKEN = 'route-auth-policy-token';
   process.env.API_PORT = '3011';
-  for (const key of ['PORT', 'DASHBOARD_URL', 'OVERDECK_TRUSTED_ORIGINS', 'OVERDECK_ALLOWED_HOSTS', 'OVERDECK_EVENTS_TOKEN', 'OVERDECK_PUBLIC_LINK_ONLY'] as const) delete process.env[key];
+  // OVERDECK_DISABLE_DEACON and OVERDECK_ANYWHERE_SUPERVISOR decide whether the channel listener installs (hostsMachineLinks).
+  for (const key of ['PORT', 'DASHBOARD_URL', 'OVERDECK_TRUSTED_ORIGINS', 'OVERDECK_ALLOWED_HOSTS', 'OVERDECK_EVENTS_TOKEN', 'OVERDECK_PUBLIC_LINK_ONLY', 'OVERDECK_DISABLE_DEACON', 'OVERDECK_ANYWHERE_SUPERVISOR'] as const) delete process.env[key];
   _resetInternalTokenCacheForTests();
   _resetTrustedOriginsForTests();
   invalidateRemoteAccessConfig();
@@ -162,7 +163,8 @@ describe('route auth policy (PAN-5687)', () => {
   });
 
   it('serves makeRoutesLayer with the gate in front of the routes', async () => {
-    expect(await serve('POST', '/api/issues/PAN-1/deep-wipe', { origin: 'https://evil.example', 'content-type': 'text/plain' }))
+    // Probe POSTs go to an unregistered path: if the gate ever regresses, no route handler runs on the host.
+    expect(await serve('POST', '/api/pan-5687-unregistered', { origin: 'https://evil.example', 'content-type': 'text/plain' }))
       .toMatchObject({ status: 403, json: { code: 'cross-site' } });
     expect(await serve('GET', '/api/settings', { 'sec-fetch-site': 'cross-site' }))
       .toMatchObject({ status: 403, json: { code: 'cross-site' } });
@@ -194,6 +196,7 @@ describe('route auth policy (PAN-5687)', () => {
     }
     expect(added, 'declare the new listener in RAW_NODE_HANDLERS (route-auth-policy.ts)').toEqual(declared);
     expect(onReplacements).toBe(RAW_NODE_HANDLERS.filter((handler) => handler.wrapsOn).length);
+    for (const handler of RAW_NODE_HANDLERS) expect(handler.guard.trim().length, handler.name).toBeGreaterThan(10);
     server.close();
   });
 });
