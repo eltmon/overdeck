@@ -1,6 +1,6 @@
 # Backlog Sequence
 
-_Last sequenced: 2026-11-30T02:47:09Z · model: claude-opus-5-5 · open: 967_
+_Last sequenced: 2026-11-30T03:28:05Z · model: claude-opus-5-5 · open: 967_
 
 
 | rank | issue | size | importance | condition | epic | depends-on | why |
@@ -50,9 +50,9 @@ _Last sequenced: 2026-11-30T02:47:09Z · model: claude-opus-5-5 · open: 967_
 | 33 | PAN-3566 | XS | critical | ok |  |  | Test-role launcher execs claude with no user prompt, so the role boots an idle REPL — the deterministic producer of zombie test agents. |
 | 33 | PAN-5537 | M | high | ok |  |  | Nothing emits review.approved, so the test role and browser UAT never run after review approval; re-emit it or retire the step. |
 | 33 | PAN-5695 | S | high | ok |  |  | GET /api/settings returns every provider API key unmasked; mask on GET and keep stored keys on a masked PUT. |
-| 33 | PAN-5706 | S | critical | ok |  |  | Review start runs git diff through a shell with branch file names; a file named x$(cmd).tsx runs cmd on the operator machine. |
 | 34 | PAN-3952 | S | critical | ok |  |  | Herdr sizes unviewed panes to 1 row: 10 of 13 work panes report nothing to pane read; every pane-text consumer is blind |
 | 34 | PAN-5704 | S | high | ok |  |  | AI status review logs providerEnvStr, writing ANTHROPIC_AUTH_TOKEN/KIMI_API_KEY values to dashboard.log in plain text; redact them. |
+| 34 | PAN-5710 | S | high | ok |  |  | PAN-5680 CodeRabbit follow-up: a failed GitLab member listing reads as empty, and two promote deadlines miss their body/ready-set reads. |
 | 35 | PAN-3285 | M | critical | ok |  |  | A supervisor pinned to a reload generation SIGTERMs every healthy dashboard and cannot start one: 3.5h outage, 1107 silent failures. |
 | 36 | PAN-3524 | M | critical | needs-refinement |  |  | A server-owned --changed verification loop relaunches through deacon freeze, review abort, pause and operator stop; peaked at 78 workers. |
 | 37 | PAN-4166 | S | critical | ok |  |  | write-sequence replays every superseded sequence commit and dies on an old one, so the ranked order never reaches origin/main |
@@ -1155,10 +1155,6 @@ New pipeline bug found while planning PAN-5468: the review.approved event has no
 
 New from the PAN-5687 audit (F-5, high). Small, clear acceptance, and any scoped token that can read settings gets every raw key, so it ranks with the top substrate bugs.
 
-### PAN-5706 (rank 33)
-
-New audit finding from the PAN-5687 sweep, the same command-injection class as F-6: branch content an agent wrote reaches a shell when any review starts. The operator directed that critical audit findings ship immediately, and the fix is a small execFile conversion with a named regression test, so it ranks with the top security fixes beside PAN-5695.
-
 ### PAN-3952 (rank 34)
 
 On the default backend the harness TUI renders into a one-line terminal until an operator opens it, so stuck detection, readiness scans, health capture, AUQ/permission detection and screenshots all see nothing. Deterministic pane sizing in the Herdr adapter is a small change with fleet-wide effect.
@@ -1166,6 +1162,10 @@ On the default backend the harness TUI renders into a one-line terminal until an
 ### PAN-5704 (rank 34)
 
 New audit finding (secrets in logs) with the same severity as the unmasked-settings leak PAN-5695 at rank 33. It is a small redaction fix with a named test, so it sits directly behind that issue.
+
+### PAN-5710 (rank 34)
+
+New follow-up from the PAN-5680 merge: the Major finding that a failed member listing is treated as an empty listing can make the merge-train ready set wrong, so it ranks beside the top merge-door fixes. The other two findings bound the promote deadline; all three are small edits to files PAN-5680 just touched.
 
 ### PAN-3285 (rank 35)
 
@@ -1302,7 +1302,7 @@ New issue. Workspace creation for a polyrepo project reports failure and omits t
 {
   "version": 1,
   "project": "overdeck",
-  "generatedAt": "2026-11-30T02:47:09Z",
+  "generatedAt": "2026-11-30T03:28:05Z",
   "model": "claude-opus-5-5",
   "pass": "incremental",
   "openCount": 967,
@@ -1897,19 +1897,6 @@ New issue. Workspace creation for a polyrepo project reports failure and omits t
       "planning": "auto"
     },
     {
-      "issue": "PAN-5706",
-      "rank": 33,
-      "size": "S",
-      "importance": "critical",
-      "score": 84,
-      "condition": "ok",
-      "dependsOn": [],
-      "why": "Review start runs git diff through a shell with branch file names; a file named x$(cmd).tsx runs cmd on the operator machine.",
-      "rationale": "New audit finding from the PAN-5687 sweep, the same command-injection class as F-6: branch content an agent wrote reaches a shell when any review starts. The operator directed that critical audit findings ship immediately, and the fix is a small execFile conversion with a named regression test, so it ranks with the top security fixes beside PAN-5695.",
-      "gate": "auto",
-      "planning": "auto"
-    },
-    {
       "issue": "PAN-3952",
       "rank": 34,
       "size": "S",
@@ -1932,6 +1919,19 @@ New issue. Workspace creation for a polyrepo project reports failure and omits t
       "dependsOn": [],
       "why": "AI status review logs providerEnvStr, writing ANTHROPIC_AUTH_TOKEN/KIMI_API_KEY values to dashboard.log in plain text; redact them.",
       "rationale": "New audit finding (secrets in logs) with the same severity as the unmasked-settings leak PAN-5695 at rank 33. It is a small redaction fix with a named test, so it sits directly behind that issue.",
+      "gate": "auto",
+      "planning": "auto"
+    },
+    {
+      "issue": "PAN-5710",
+      "rank": 34,
+      "size": "S",
+      "importance": "high",
+      "score": 76,
+      "condition": "ok",
+      "dependsOn": [],
+      "why": "PAN-5680 CodeRabbit follow-up: a failed GitLab member listing reads as empty, and two promote deadlines miss their body/ready-set reads.",
+      "rationale": "New follow-up from the PAN-5680 merge: the Major finding that a failed member listing is treated as an empty listing can make the merge-train ready set wrong, so it ranks beside the top merge-door fixes. The other two findings bound the promote deadline; all three are small edits to files PAN-5680 just touched.",
       "gate": "auto",
       "planning": "auto"
     },
@@ -14667,6 +14667,13 @@ New issue. Workspace creation for a polyrepo project reports failure and omits t
       "confidence": 1
     },
     {
+      "from": "PAN-5680",
+      "to": "PAN-5710",
+      "type": "informs",
+      "source": "github-ref",
+      "confidence": 1
+    },
+    {
       "from": "PAN-5681",
       "to": "PAN-5685",
       "type": "informs",
@@ -14746,20 +14753,6 @@ New issue. Workspace creation for a polyrepo project reports failure and omits t
     {
       "from": "PAN-5687",
       "to": "PAN-5705",
-      "type": "informs",
-      "source": "github-ref",
-      "confidence": 1
-    },
-    {
-      "from": "PAN-5687",
-      "to": "PAN-5706",
-      "type": "informs",
-      "source": "github-ref",
-      "confidence": 1
-    },
-    {
-      "from": "PAN-5696",
-      "to": "PAN-5706",
       "type": "informs",
       "source": "github-ref",
       "confidence": 1
