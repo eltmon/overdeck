@@ -54,6 +54,8 @@ export async function mergeCancelCommand(issueId: string, fetchImpl: typeof fetc
   }
 }
 
+const ISSUE_ID_SHAPE = /^[A-Z][A-Z0-9]*-\d+$/;
+
 /**
  * `pan merge <id>`: merge an issue through the dashboard's merge door
  * (`POST /api/issues/:id/merge`, the Merge button's route), which runs the merge
@@ -63,7 +65,10 @@ export async function mergeCancelCommand(issueId: string, fetchImpl: typeof fetc
 export async function mergeIssueCommand(issueId: string, call: typeof callDashboard = callDashboard): Promise<void> {
   const normalizedIssueId = issueId.trim().toUpperCase();
   try {
-    if (!normalizedIssueId) throw new Error('Issue ID is required');
+    // Only an issue-shaped id posts, so a mistyped word (`pan merge help`) never reaches the merge door.
+    if (!ISSUE_ID_SHAPE.test(normalizedIssueId)) {
+      throw new Error(`'${issueId}' is not an issue id (expected PREFIX-123). To cancel an auto-merge: pan merge cancel <id>`);
+    }
     const res = await call(`/api/issues/${encodeURIComponent(normalizedIssueId)}/merge`, { method: 'POST', body: {} });
     const payload = await res.json().catch(() => ({})) as { success?: unknown; message?: unknown; error?: unknown };
     if (res.ok && payload.success !== false) {
@@ -87,9 +92,12 @@ export function registerMergeCommands(program: Command): void {
     .command('merge')
     .description('Merge an issue through the dashboard merge door, or manage Flywheel auto-merge')
     .argument('[id]', 'issue to merge (runs the merge gate and the post-merge lifecycle)')
+    // `pan merge PAN-9 cancel` must fail, not merge the PR its author meant to cancel.
+    .allowExcessArguments(false)
     .action((id: string | undefined) => {
       if (!id) {
-        merge.help();
+        merge.outputHelp({ error: true });
+        process.exitCode = 1;
         return;
       }
       return mergeIssueCommand(id);

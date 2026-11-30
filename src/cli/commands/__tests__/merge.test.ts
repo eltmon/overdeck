@@ -152,6 +152,45 @@ describe('merge CLI', () => {
       expect(String(fetchSpy.mock.calls[0]![0])).toContain('/api/merge-train/auto-merge/PAN-9');
     });
 
+    it('refuses words in the wrong order (pan merge PAN-9 cancel) without posting anything', async () => {
+      const fetchSpy = vi.fn();
+      vi.stubGlobal('fetch', fetchSpy);
+      const program = new Command();
+      program.exitOverride();
+      registerMergeCommands(program);
+      program.commands.find((command) => command.name() === 'merge')!.exitOverride().configureOutput({ writeErr: () => {} });
+
+      await expect(program.parseAsync(['node', 'pan', 'merge', 'PAN-9', 'cancel'])).rejects.toThrow(/too many arguments/);
+      expect(fetchSpy).not.toHaveBeenCalled();
+    });
+
+    it('refuses an id that is not issue-shaped (pan merge help) without posting anything', async () => {
+      const fetchSpy = vi.fn();
+      vi.stubGlobal('fetch', fetchSpy);
+      const program = new Command();
+      program.exitOverride();
+      registerMergeCommands(program);
+
+      await program.parseAsync(['node', 'pan', 'merge', 'help']);
+      expect(fetchSpy).not.toHaveBeenCalled();
+      expect(errorSpy).toHaveBeenCalledWith(expect.stringContaining("'help' is not an issue id"));
+      expect(process.exitCode).toBe(1);
+    });
+
+    it('exits 1 for a bare pan merge, printing help to stderr', async () => {
+      const fetchSpy = vi.fn();
+      vi.stubGlobal('fetch', fetchSpy);
+      const stderr = vi.spyOn(process.stderr, 'write').mockImplementation(() => true);
+      const program = new Command();
+      program.exitOverride();
+      registerMergeCommands(program);
+
+      await program.parseAsync(['node', 'pan', 'merge']);
+      expect(fetchSpy).not.toHaveBeenCalled();
+      expect(stderr).toHaveBeenCalledWith(expect.stringContaining('Usage:'));
+      expect(process.exitCode).toBe(1);
+    });
+
     it('exits non-zero with the gate refusal', async () => {
       const call = vi.fn().mockResolvedValue(response(409, { success: false, error: 'PR is not approved at its head' }));
       await mergeIssueCommand('PAN-123', call as never);

@@ -60,7 +60,7 @@ pan reopen PAN-123 --force
 # The route needs a credential: from a shell, send this machine's internal token.
 curl -X POST http://localhost:3011/api/issues/PAN-123/reopen \
   -H "Content-Type: application/json" \
-  -H "x-overdeck-internal-token: $(cat ~/.overdeck/internal-token)" \
+  -H "x-overdeck-internal-token: $(cat "${OVERDECK_HOME:-$HOME/.overdeck}/internal-token")" \
   -d '{"reason": "Post-merge regression found"}'
 ```
 
