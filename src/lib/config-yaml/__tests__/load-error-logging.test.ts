@@ -18,7 +18,7 @@ vi.mock('../defaults.js', async (importOriginal) => ({
   GLOBAL_CONFIG_PATH: configPath,
 }));
 
-import { clearConfigCache, loadConfigSync } from '../load.js';
+import { clearConfigCache, loadConfigSync, loadGlobalConfigNoMigration } from '../load.js';
 
 const SENTINEL = ['sk', 'kimi', 'SENTINEL123', '0123456789'].join('-');
 
@@ -35,6 +35,17 @@ describe('config.yaml load errors (PAN-5720)', () => {
     const logged = lines.filter((line) => line.includes('Error loading YAML config'));
     expect(logged.length).toBeGreaterThan(0);
     expect(logged.join('\n')).toMatch(/line \d+, column \d+/);
+    expect(lines.join('\n')).not.toContain(SENTINEL);
+  });
+
+  it('does the same on the async load path', async () => {
+    writeFileSync(configPath, `api_keys:\n  kimi: ${SENTINEL}\n  bad: : x\n`);
+    clearConfigCache();
+    const lines: string[] = [];
+    const spy = vi.spyOn(console, 'error').mockImplementation((...args: unknown[]) => { lines.push(args.map((a) => (a instanceof Error ? `${a.message}` : String(a))).join(' ')); });
+    await loadGlobalConfigNoMigration();
+    spy.mockRestore();
+    expect(lines.filter((line) => line.includes('Error loading YAML config')).join('\n')).toMatch(/line \d+, column \d+/);
     expect(lines.join('\n')).not.toContain(SENTINEL);
   });
 });

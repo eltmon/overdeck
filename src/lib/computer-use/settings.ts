@@ -9,6 +9,7 @@ import { isMap, parseDocument, type Document } from 'yaml';
 import { clearConfigCache, getGlobalConfigPath } from '../config-yaml/load.js';
 import { writeFileAtomic } from '../model-presets/state.js';
 import { runSettingsWriteSerialized } from '../settings-api.js';
+import { configLoadErrorSummary } from '../config-yaml/load-error-summary.js';
 
 export interface ComputerUseSettingsDeps {
   configPath?: string;
@@ -45,7 +46,7 @@ async function readConfigDocument(path: string): Promise<Document> {
 
 function assertNoSyntaxError(doc: Document): void {
   if (doc.errors.length > 0) {
-    throw new ComputerUseConfigSyntaxError(`~/.overdeck/config.yaml has a YAML syntax error: ${doc.errors[0]!.message}`);
+    throw new ComputerUseConfigSyntaxError(`~/.overdeck/config.yaml has a YAML syntax error: ${configLoadErrorSummary(doc.errors[0])}`); // PAN-5720
   }
 }
 

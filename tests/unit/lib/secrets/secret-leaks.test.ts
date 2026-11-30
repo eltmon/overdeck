@@ -32,6 +32,10 @@ vi.mock('node:child_process', async (importOriginal) => {
 
 import { configLoadErrorSummary } from '../../../../src/lib/config-yaml/load-error-summary.js';
 import yaml from 'js-yaml';
+import { parseDocument } from 'yaml';
+import { parseConfigDocument } from '../../../../src/lib/model-presets/plan.js';
+import { readShareUrl } from '../../../../src/lib/sharing/share-service.js';
+import { readDirectoryUrl } from '../../../../src/lib/anywhere/directory-config.js';
 import { tmuxCreateSession } from '../../../../src/lib/runtimes/tmux-cli.js';
 import { writeLauncherScriptAtomic } from '../../../../src/lib/agents/runtime-command.js';
 import { providerExportLine } from '../../../../src/lib/agents/provider-env.js';
@@ -105,5 +109,36 @@ describe('secrets stay out of logs, command lines and world-readable files (PAN-
     const short = 'sk-prefix-0123';
     const long = `${short}-TAIL-SECRET-456`;
     expect(redactEnvValues(`a=${short} b=${long}`, [short, long])).toBe('a=[REDACTED] b=[REDACTED]');
+  });
+
+  it('summarises a yaml-package parse error by code and position, never the failing line', () => {
+    const doc = parseDocument(`api_keys:\n  kimi: ${SENTINEL} x: y\n`);
+    expect(doc.errors.length).toBeGreaterThan(0);
+    // The raw YAMLParseError quotes the failing line, key included: what used to reach logs and bodies.
+    expect(doc.errors[0]!.message).toContain(SENTINEL);
+    expect(configLoadErrorSummary(doc.errors[0])).toMatch(/^[A-Z_]+ at line \d+, column \d+$/);
+    expect(configLoadErrorSummary(doc.errors[0])).not.toContain(SENTINEL);
+    // The model-presets parser (its message reaches a 500 body) uses the summary.
+    expect(() => parseConfigDocument(`api_keys:\n  kimi: ${SENTINEL} x: y\n`)).toThrow(/does not parse: [A-Z_]+ at line/);
+    let thrown = '';
+    try { parseConfigDocument(`api_keys:\n  kimi: ${SENTINEL} x: y\n`); } catch (e) { thrown = String(e); }
+    expect(thrown).not.toContain(SENTINEL);
+  });
+
+  it('keeps a malformed config.yaml out of the share and directory URL errors', async () => {
+    const saved = process.env.OVERDECK_HOME;
+    process.env.OVERDECK_HOME = dir;
+    try {
+      writeFileSync(join(dir, 'config.yaml'), `api_keys:\n  kimi: ${SENTINEL}\n  bad: : x\n`);
+      const share = await readShareUrl();
+      const directory = await readDirectoryUrl();
+      expect('error' in share && share.error).toMatch(/Cannot parse config.yaml: .*line \d+/);
+      expect(JSON.stringify(share)).not.toContain(SENTINEL);
+      expect(JSON.stringify(directory)).not.toContain(SENTINEL);
+      expect('error' in directory && directory.error).toMatch(/Cannot parse config.yaml/);
+    } finally {
+      if (saved === undefined) delete process.env.OVERDECK_HOME;
+      else process.env.OVERDECK_HOME = saved;
+    }
   });
 });

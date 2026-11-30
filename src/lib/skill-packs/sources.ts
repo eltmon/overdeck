@@ -37,6 +37,7 @@ import {
 } from './browser.js';
 import { assertGoAvailable, buildOx, isOxBuildReady, OxBuildError, oxBuildCommands, oxBuildDownloads } from './ox-build.js';
 import { assertRenderable, isRenderReady, RenderError, renderCommand, renderRuntimePack } from './render.js';
+import { configLoadErrorSummary } from '../config-yaml/load-error-summary.js';
 
 export const PACK_ID_PATTERN = /^[a-z0-9][a-z0-9-]*$/;
 const COMMIT_PATTERN = /^[0-9a-f]{40}$/;
@@ -179,7 +180,7 @@ async function editGlobalConfig(edit: (doc: Document) => boolean): Promise<void>
   await runSettingsWriteSerialized(async () => {
     const path = getGlobalConfigPath();
     const doc = parseDocument(await readTextOrEmpty(path));
-    if (doc.errors.length > 0) throw new Error(`cannot parse ${path}: ${doc.errors[0]?.message ?? 'invalid YAML'}`);
+    if (doc.errors.length > 0) throw new Error(`cannot parse ${path}: ${configLoadErrorSummary(doc.errors[0])}`); // PAN-5720: no source excerpt
     if (!edit(doc)) return;
     await mkdir(dirname(path), { recursive: true });
     await writeFile(path, doc.toString(), 'utf8');

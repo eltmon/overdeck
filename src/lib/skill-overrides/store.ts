@@ -55,6 +55,7 @@ import {
   type SkillOverrideMap,
   type SkillState,
 } from './resolve.js';
+import { configLoadErrorSummary } from '../config-yaml/load-error-summary.js';
 
 export type SkillOverrideErrorCode =
   | 'core-skill' | 'unknown-skill' | 'unknown-pack' | 'unknown-project' | 'unknown-issue' | 'unknown-conversation' | 'bad-request'
@@ -413,7 +414,7 @@ async function setGlobal(skill: string, enabled: boolean | null): Promise<SkillO
     const path = getGlobalConfigPath();
     const doc = parseDocument(await readTextOrEmpty(path));
     if (doc.errors.length > 0) {
-      throw new SkillOverrideError('bad-request', `cannot parse ${path}: ${doc.errors[0]?.message ?? 'invalid YAML'}`);
+      throw new SkillOverrideError('bad-request', `cannot parse ${path}: ${configLoadErrorSummary(doc.errors[0])}`);
     }
     // Native skills: global is two-state; "on" is the default, so it is stored as no key.
     // Pack skills (PD-6): store only the deviation from the resting state, which is
@@ -581,7 +582,7 @@ async function setPackOverride(update: PackOverrideUpdate): Promise<SkillOverrid
         const path = getGlobalConfigPath();
         const doc = parseDocument(await readTextOrEmpty(path));
         if (doc.errors.length > 0) {
-          throw new SkillOverrideError('bad-request', `cannot parse ${path}: ${doc.errors[0]?.message ?? 'invalid YAML'}`);
+          throw new SkillOverrideError('bad-request', `cannot parse ${path}: ${configLoadErrorSummary(doc.errors[0])}`);
         }
         const keyPath = ['skills', 'pack_overrides', pack];
         if (enabled === true) {
