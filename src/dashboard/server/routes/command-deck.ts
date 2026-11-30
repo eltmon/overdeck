@@ -63,7 +63,7 @@ import {
   sanitizeResourceAllocatedIssues,
 } from '../services/resource-discovery.js';
 import { httpHandler } from './http-handler.js';
-import { collectWorkspaceGitContext, invalidPlanningIssueId } from './command-deck-planning-guard.js';
+import { collectWorkspaceGitContext, invalidPlanningIssueId, statusReviewLogLine } from './command-deck-planning-guard.js';
 import { resolveJsonlPath } from './jsonl-resolver.js';
 import { buildReviewerNodes, readSynthesisRounds, type ReviewerRoundMetadata } from './reviewer-tree.js';
 import { PAN_CONTINUE_FILENAME, PAN_DIRNAME } from '../../../lib/pan-dir/types.js';
@@ -967,7 +967,6 @@ Be specific: reference actual file names, function names, requirement text, disc
 
   // Build provider env vars for non-Anthropic models
   const { getProviderForModel, getProviderEnv } = await import('../../../lib/providers.js');
-  let providerEnvStr = '';
   let providerEnv: Record<string, string> = {};
   const statusProvider = getProviderForModel(statusModelId);
   if (statusProvider.name !== 'anthropic') {
@@ -975,12 +974,11 @@ Be specific: reference actual file names, function names, requirement text, disc
     const apiKey = config.apiKeys[statusProvider.name as keyof typeof config.apiKeys];
     if (apiKey) {
       providerEnv = getProviderEnv(statusProvider, apiKey);
-      providerEnvStr = Object.entries(providerEnv).map(([k, v]) => `${k}="${v}"`).join(' ') + ' ';
     }
   }
 
   await writeFile(promptFile, analysisPrompt, 'utf-8');
-  console.log(`[status-review] ${issueId}: generating with ${providerEnvStr}${cliCmd}${modelFlag}`);
+  console.log(statusReviewLogLine(issueId, statusProvider.name, providerEnv, cliCmd, modelFlag));
 
   try {
     const env = buildChildEnv(process.env, providerEnv);

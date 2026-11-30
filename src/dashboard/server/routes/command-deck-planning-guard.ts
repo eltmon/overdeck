@@ -49,3 +49,21 @@ export async function collectWorkspaceGitContext(workspacePath: string): Promise
 export function invalidPlanningIssueId(issueId: string) {
   return parseIssueId(issueId) ? null : jsonResponse({ error: 'Invalid issue ID' }, { status: 400 });
 }
+
+/**
+ * PAN-5704: the status review's "generating with" log line. It names the
+ * provider and the env vars it sets, never their values: the old line
+ * printed `ANTHROPIC_AUTH_TOKEN="<key>"` (and `KIMI_API_KEY` for kimi) into
+ * dashboard.log.
+ */
+export function statusReviewLogLine(
+  issueId: string,
+  providerName: string,
+  providerEnv: Readonly<Record<string, string>>,
+  cliCmd: string,
+  modelFlag: string,
+): string {
+  const names = Object.keys(providerEnv);
+  const env = names.length > 0 ? ` env=[${names.join(', ')}] (values redacted)` : '';
+  return `[status-review] ${issueId}: generating with provider=${providerName}${env}: ${cliCmd}${modelFlag}`;
+}
