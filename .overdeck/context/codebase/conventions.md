@@ -73,6 +73,9 @@
   even for keys the stylesheet lacks: import `styles` and assert `toHaveClass(styles.x)`, but prove
   a rule exists by grep, not by a test. A mutation test that needs `invalidateQueries` to wait must
   mount a `useQuery` observer on that key; with no observer it resolves at once.
+- A `document` key listener that must be live as soon as its UI renders goes in `useLayoutEffect`:
+  a render caused by a fetch flushes `useEffect` after paint, and RTL's `findBy*` can return in
+  that gap, so a key fired next is dropped (PAN-5722).
 - Playwright `getByRole(..., { name })` is a case-insensitive substring match (testing-library's is
   whole-string): use `exact: true` for short names like `Yes`, and build e2e fixture timestamps
   from `Date.now()` (PAN-4757).
