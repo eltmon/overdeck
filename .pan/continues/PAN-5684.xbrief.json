@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-5684",
   "created": "2026-11-30T00:29:20.158Z",
-  "updated": "2026-11-30T00:31:22.093Z",
+  "updated": "2026-11-30T00:40:23.831Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -32,9 +32,34 @@
       "doneAt": "2026-11-30T00:30:57.067Z"
     },
     "selector-flywheel-items": {
-      "status": "in_progress",
+      "status": "completed",
       "claimedBy": "agent-pan-5684",
-      "claimedAt": "2026-11-30T00:31:22.093Z"
+      "claimedAt": "2026-11-30T00:31:22.093Z",
+      "doneAt": "2026-11-30T00:40:23.831Z"
+    },
+    "selector-flywheel-items.ac1": {
+      "status": "completed",
+      "doneAt": "2026-11-30T00:40:23.831Z"
+    },
+    "selector-flywheel-items.ac2": {
+      "status": "completed",
+      "doneAt": "2026-11-30T00:40:23.831Z"
+    },
+    "selector-flywheel-items.ac3": {
+      "status": "completed",
+      "doneAt": "2026-11-30T00:40:23.831Z"
+    },
+    "selector-flywheel-items.ac4": {
+      "status": "completed",
+      "doneAt": "2026-11-30T00:40:23.831Z"
+    },
+    "selector-flywheel-items.ac5": {
+      "status": "completed",
+      "doneAt": "2026-11-30T00:40:23.831Z"
+    },
+    "selector-flywheel-items.ac6": {
+      "status": "completed",
+      "doneAt": "2026-11-30T00:40:23.831Z"
     }
   }
 }
