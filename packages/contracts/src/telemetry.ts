@@ -158,6 +158,7 @@ const TELEMETRY_MCP_TOOLS = [
   "list_pending_input",
   "list_pull_request_watches",
   "list_scheduled",
+  "list_skill_packs",
   "list_workers",
   "memory_add",
   "memory_search",

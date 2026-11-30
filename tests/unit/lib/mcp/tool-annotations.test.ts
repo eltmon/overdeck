@@ -11,6 +11,7 @@ import { PR_LINK_TOOLS, PR_WATCH_TOOLS } from '../../../../src/lib/mcp/tools-pr.
 import { READ_TOOLS } from '../../../../src/lib/mcp/tools-read.js';
 import { SCHEDULE_TOOLS } from '../../../../src/lib/mcp/tools-schedule.js';
 import { SELF_TOOLS } from '../../../../src/lib/mcp/tools-self.js';
+import { SKILL_PACK_TOOLS } from '../../../../src/lib/mcp/tools-skill-packs.js';
 import { WRITE_TOOLS } from '../../../../src/lib/mcp/tools-write.js';
 
 const SINGLE_ROUTE_PATHS: Record<string, { method: string; path: string }> = {
@@ -48,11 +49,12 @@ const SINGLE_ROUTE_PATHS: Record<string, { method: string; path: string }> = {
   link_machine_wait: { method: 'GET', path: '/api/self/machine-link-requests/abc/wait' },
   memory_add: { method: 'POST', path: '/api/self/memory/facts' },
   memory_search: { method: 'POST', path: '/api/self/memory/search' },
+  list_skill_packs: { method: 'GET', path: '/api/skills/packs/available' },
 };
 
 describe('MCP tool annotations (PAN-4927 W-MCP1)', () => {
-  it('every READ, WRITE, SCHEDULE and APPROVE tool declares audience: any, and every agent-only tool declares audience: agent', () => {
-    for (const tool of [...READ_TOOLS, ...WRITE_TOOLS, ...SCHEDULE_TOOLS, ...PR_LINK_TOOLS, ...APPROVE_TOOLS]) {
+  it('every READ, WRITE, SCHEDULE, APPROVE and skill-pack tool declares audience: any, and every agent-only tool declares audience: agent', () => {
+    for (const tool of [...READ_TOOLS, ...WRITE_TOOLS, ...SCHEDULE_TOOLS, ...PR_LINK_TOOLS, ...APPROVE_TOOLS, ...SKILL_PACK_TOOLS]) {
       expect(tool.audience, tool.name).toBe('any');
     }
     for (const tool of [...SELF_TOOLS, ...PR_WATCH_TOOLS]) {
