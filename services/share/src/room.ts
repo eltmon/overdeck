@@ -29,6 +29,8 @@ import {
 const STORAGE_KEY = 'room';
 const HOST_TAG = 'host';
 const VIEWER_TAG = 'viewer';
+/** WebSocket.OPEN, as a literal so tests can supply plain fakes. */
+const WS_OPEN = 1;
 
 function viewerTag(githubId: number): string {
   return `v:${githubId}`;
@@ -144,6 +146,8 @@ export class RoomHost {
    * webSocketClose does the bookkeeping.
    */
   private async recheckViewer(ws: WebSocket): Promise<void> {
+    // A socket already closing keeps its past-due check time; never re-check or re-arm for it.
+    if (ws.readyState !== WS_OPEN) return;
     const before = ws.deserializeAttachment() as Attachment | null;
     if (!before || before.role !== 'viewer') return;
     const result = await recheckDevice({
@@ -180,6 +184,7 @@ export class RoomHost {
       due.push(room.hostDisconnectedAt + HOST_RECONNECT_WINDOW_MS);
     }
     for (const ws of this.ctx.getWebSockets(VIEWER_TAG)) {
+      if (ws.readyState !== WS_OPEN) continue;
       const attachment = ws.deserializeAttachment() as Attachment | null;
       if (attachment?.role === 'viewer' && attachment.deviceId) due.push(nextCheckDue(attachment, now, this.recheckInterval()));
     }
