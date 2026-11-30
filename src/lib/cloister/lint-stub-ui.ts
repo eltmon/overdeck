@@ -7,7 +7,7 @@
  * internal failure returns an empty array and logs a non-fatal warning.
  */
 
-import { exec } from 'child_process';
+import { execFile } from 'child_process';
 import { promisify } from 'util';
 import {
   STUB_UI_PATTERNS,
@@ -17,7 +17,16 @@ import {
 
 export type { StubUiFinding };
 
-const execAsync = promisify(exec);
+// PAN-5706: argv-only git. The diff base and the changed file names (which a
+// branch under review controls) used to sit inside shell strings, so a file
+// named like `a$(cmd).tsx` ran a command whenever a review started.
+const execFileAsync = promisify(execFile);
+
+/** A diff base must name a revision, never an option. */
+function revisionRange(diffBase: string): string {
+  if (diffBase.startsWith('-')) throw new Error(`invalid diff base: ${diffBase}`);
+  return `${diffBase}...HEAD`;
+}
 
 interface ChangedFileEntry {
   path: string;
@@ -25,17 +34,21 @@ interface ChangedFileEntry {
 }
 
 async function listChangedFiles(workspace: string, diffBase: string): Promise<ChangedFileEntry[]> {
-  const { stdout } = await execAsync(
-    `git diff --name-status "${diffBase}"...HEAD`,
+  // -z: NUL-separated and unquoted, so names with tabs, quotes or non-ASCII bytes are scanned as-is.
+  const { stdout } = await execFileAsync(
+    'git', ['diff', '--name-status', '-z', '--end-of-options', revisionRange(diffBase)],
     { cwd: workspace, encoding: 'utf-8', maxBuffer: 4 * 1024 * 1024 },
   );
 
   const entries: ChangedFileEntry[] = [];
-  for (const line of stdout.split('\n')) {
-    if (!line.trim()) continue;
-    const parts = line.split('\t');
-    const status = parts[0]?.[0] ?? 'M';
-    const path = parts[parts.length - 1] ?? '';
+  const fields = stdout.split('\0');
+  for (let i = 0; i < fields.length; ) {
+    const statusField = fields[i++] ?? '';
+    if (!statusField) continue;
+    const status = statusField[0] ?? 'M';
+    // A rename or copy (R100, C075) names the old path, then the new one.
+    if (status === 'R' || status === 'C') i++;
+    const path = fields[i++] ?? '';
     if (!path) continue;
     entries.push({ path, status });
   }
@@ -61,8 +74,9 @@ async function* addedLinesForFile(
   diffBase: string,
   filePath: string,
 ): AsyncGenerator<{ lineNumber: number; content: string }> {
-  const { stdout } = await execAsync(
-    `git diff -U0 "${diffBase}"...HEAD -- "${filePath}"`,
+  const { stdout } = await execFileAsync(
+    // --literal-pathspecs: a name such as `[x]*.tsx` is a file, never a glob.
+    'git', ['--literal-pathspecs', 'diff', '-U0', '--end-of-options', revisionRange(diffBase), '--', filePath],
     { cwd: workspace, encoding: 'utf-8', maxBuffer: 4 * 1024 * 1024 },
   );
 
