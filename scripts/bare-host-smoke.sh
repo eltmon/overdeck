@@ -66,6 +66,10 @@ SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd -P)"
 #   macOS unchanged (one window per side, traced-cost): the 0.86.0 leg passed
 #     at cost 25 with windowsPerSide 1; the 0.81.0 known-bad leg failed at
 #     cost 126 with the expected tmux forbidden-tool lines.
+# PAN-5763 2026-11-30: macOS cost rose 25 -> 29 from PAN-5621's empty-queue
+# memory read (fixed); the macOS traced cost is now counted over exactly
+# 30 000 ms (millisecond stamps, capped span). Budget unchanged at 30 by the
+# D14 rule above; expected value 25.
 IDLE_BUDGET_MACOS=30
 IDLE_BUDGET_LINUX=30
 BARE_PATH_ENTRIES=6
