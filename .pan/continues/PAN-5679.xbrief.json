@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-5679",
   "created": "2026-11-29T23:23:20.034Z",
-  "updated": "2026-11-30T00:51:30.699Z",
+  "updated": "2026-11-30T00:51:42.526Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -54,6 +54,11 @@
     "host-wiring.ac3": {
       "status": "completed",
       "doneAt": "2026-11-30T00:51:30.699Z"
+    },
+    "docs-changelog": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-5679",
+      "claimedAt": "2026-11-30T00:51:42.525Z"
     }
   },
   "agentModel": "claude-sonnet-5"
