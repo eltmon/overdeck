@@ -38,7 +38,27 @@ export function generationRootOf(path: string): string | null {
  * source checkout or an npm install, which keep their own `dist/`.
  */
 export function stableSupervisorBundle(fromRoot: string = packageRoot): string | null {
-  if (!generationRootOf(fromRoot)) return null;
+  return stableDeploymentPath(['dist', 'supervisor', 'server.js'], fromRoot);
+}
+
+/**
+ * `relativePath` inside the active deployment, through the `current` link,
+ * when `fromPath` is inside a reload generation and the file exists there.
+ * The supervisor uses it to spawn `pan`: a path inside its own generation can
+ * be mid-rebuild when that generation is no longer the active one.
+ */
+export function stableDeploymentPath(relativePath: readonly string[], fromPath: string): string | null {
+  if (!generationRootOf(fromPath)) return null;
+  const path = join(currentDeploymentLink(), ...relativePath);
+  return existsSync(path) ? path : null;
+}
+
+/**
+ * The promoted generation's supervisor bundle through the `current` link, for
+ * `pan reload`'s supervisor restart, whatever checkout the reload runs from.
+ * Null when the link does not resolve to a built supervisor.
+ */
+export function currentSupervisorBundle(): string | null {
   const bundle = join(currentDeploymentLink(), 'dist', 'supervisor', 'server.js');
   return existsSync(bundle) ? bundle : null;
 }
@@ -64,10 +84,22 @@ export async function pointCurrentDeployment(deployRoot: string): Promise<void> 
  * to a generation path. Leaves a resolving link alone: only `pan reload` moves it.
  */
 export async function ensureCurrentDeployment(): Promise<'exists' | 'created' | 'not-deployed'> {
-  if (existsSync(currentDeploymentLink())) return 'exists';
+  const link = currentDeploymentLink();
+  if (existsSync(link)) return 'exists';
   const recorded = readActiveDashboardBundle()?.deployRoot;
   const target = (recorded ? generationRootOf(recorded) : null) ?? generationRootOf(packageRoot);
   if (!target) return 'not-deployed';
+  try {
+    // Create-only: `pan up` takes no reload lock, so a reload may promote a
+    // generation between the check above and here. symlink() never replaces
+    // an existing entry, so that promotion wins.
+    await fs.symlink(target, link, 'dir');
+    return 'created';
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code !== 'EEXIST') throw error;
+  }
+  if (existsSync(link)) return 'exists';
+  // A dangling link (its generation is gone): reload never leaves one, so replace it.
   await pointCurrentDeployment(target);
   return 'created';
 }

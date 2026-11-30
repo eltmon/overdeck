@@ -35,7 +35,7 @@ The supervisor (`127.0.0.1:3012`, the Force Restart fallback) follows the build 
 
 If the supervisor restart fails, or the supervisor still reports another build, the reload exits 1, like a failed CLI repoint (PAN-3538). The dashboard is not rolled back: it is healthy on the new build. `pan doctor` (**Supervisor Build**) flags a supervisor whose build differs from the dashboard's. A supervisor that is not running is not started; `pan up` starts it. A reload whose new dashboard is alive but unverified moves the link but leaves the supervisor running.
 
-The first reload that deploys this change runs the previous CLI, which does not restart the supervisor. Restart it once by hand (`systemctl --user restart overdeck-supervisor.service`), or run a second reload.
+The first reload that deploys this change runs the previous CLI, which neither restarts the supervisor nor retargets its unit. Run a second reload to put the supervisor on the new build. A manual `systemctl --user restart overdeck-supervisor.service` after the first reload restarts the unit's old `ExecStart=` bundle, which is the previous build.
 
 ## Operator restart hold (PAN-5007)
 

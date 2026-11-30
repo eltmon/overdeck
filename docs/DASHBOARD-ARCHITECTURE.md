@@ -1140,9 +1140,29 @@ path directly.
 - **Drift check.** `pan doctor` compares the dashboard's `/api/health`
   `buildCommit` with the supervisor's (`doctor-supervisor-build.ts`).
 
-The dashboard runs in its own transient systemd unit (PAN-2804), so a
-supervisor restart never stops it, and a supervisor that boots beside a healthy
-dashboard only starts its health poll.
+On Linux, when `spawnDashboardDetached` starts the dashboard in its own
+transient systemd unit (PAN-2804), a supervisor restart does not stop it. When
+`systemd-run` fails, the dashboard falls back to a detached process in the
+invoker's cgroup and warns that restarting that unit can kill it; a dashboard
+the supervisor watchdog started that way can stop with the supervisor. macOS
+never uses a transient unit: the dashboard is a detached process in its own
+process group, outside the launch agent's group. A supervisor that boots
+beside a healthy dashboard only starts its health poll.
+
+- **Restart target.** The restart always uses the promoted generation's
+  bundle through `current` (`currentSupervisorBundle`), also when `pan reload`
+  runs from a source checkout; the checkout's own `dist/` is used only for a
+  plain start.
+- **Watchdog `pan`.** The supervisor spawns `pan restart --dashboard` from
+  `current/dist/cli/index.js` when it runs from a generation
+  (`resolveBundledPanInvocation`). The generation it loaded at start can stop
+  being the active one (a reload that left the new dashboard unverified, or a
+  failed supervisor restart), and the next reload rebuilds that generation in
+  place; `current` always names an intact one.
+- **Link creation is create-only.** `ensureCurrentDeployment` (`pan up`,
+  `pan connect`) creates the link with `symlink()`, which never replaces an
+  existing entry, so it cannot undo a promotion a concurrent reload made. Only
+  a dangling link is replaced.
 
 ## CPU weight and the runaway patrol (PAN-4311)
 

@@ -139,13 +139,13 @@ describe('redeploySupervisor (PAN-5729)', () => {
 
   it('leaves the shared unit alone for a non-canonical home and restarts that home\'s own process', async () => {
     const { deps, calls } = fakeDeps({
-      process: { running: () => true, restart: vi.fn(() => { calls.push('process:restart'); }) },
+      process: { running: () => true, restart: vi.fn((bundle: string) => { calls.push(`process:restart ${bundle}`); }) },
     });
     deps.systemd.allowed = () => false;
 
     const outcome = await redeploySupervisor(NEW_SHA, deps);
 
-    expect(calls).toEqual(['process:restart']);
+    expect(calls).toEqual([`process:restart ${STABLE_BUNDLE}`]);
     expect(outcome).toEqual({ kind: 'restarted', manager: 'process', buildCommit: NEW_SHA });
   });
 

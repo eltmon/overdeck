@@ -39,7 +39,7 @@ export interface SupervisorRedeployDeps {
   };
   readonly process: {
     readonly running: () => boolean;
-    readonly restart: () => void;
+    readonly restart: (bundle: string) => void;
   };
   readonly fetchHealth: (url: string, timeoutMs: number) => Promise<unknown>;
 }
@@ -53,11 +53,14 @@ async function defaultDeps(): Promise<SupervisorRedeployDeps> {
   const systemd = await import('../systemd.js');
   const launchd = await import('../launchd.js');
   const supervisor = await import('../supervisor.js');
+  const { currentSupervisorBundle } = await import('./current-deployment.js');
   return {
     env: process.env,
     platform: process.platform,
     supervisorPort: supervisor.getSupervisorPort,
-    supervisorBundle: supervisor.resolveSupervisorBundle,
+    // The promoted generation through `current`, even when the reload runs
+    // from a source checkout; the checkout fallback is for plain starts only.
+    supervisorBundle: () => currentSupervisorBundle() ?? supervisor.resolveSupervisorBundle(),
     systemd: {
       allowed: systemd.supervisorUnitAllowed,
       available: systemd.systemdUserAvailable,
@@ -71,9 +74,9 @@ async function defaultDeps(): Promise<SupervisorRedeployDeps> {
     },
     process: {
       running: supervisor.isSupervisorRunning,
-      restart: () => {
+      restart: (bundle) => {
         supervisor.stopSupervisorProcess();
-        supervisor.startSupervisorProcess();
+        supervisor.startSupervisorProcess(bundle);
       },
     },
     fetchHealth: fetchHealthBody,
@@ -216,7 +219,7 @@ export async function redeploySupervisor(
   try {
     if (d.process.running()) {
       const previousPid = await readSupervisorPid(d);
-      d.process.restart();
+      d.process.restart(bundle);
       return await confirm(d, 'process', expectedCommit, previousPid);
     }
   } catch (error) {
