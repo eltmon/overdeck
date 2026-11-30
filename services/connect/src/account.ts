@@ -21,6 +21,8 @@ export type AccountVerifyResult =
 
 export interface AccountBinding {
   verifyDevice(token: string): Promise<AccountVerifyResult>;
+  /** PAN-5701: whether a device may still hold open sockets. Optional so an older account Worker keeps working. */
+  deviceStatus?(deviceId: string): Promise<{ active: boolean }>;
 }
 
 export type VerifyIdentityResult =

@@ -9,6 +9,7 @@
  * env.ts are trusted here; the public `Authorization` header is never read.
  * This module uses Web APIs only; src/index.ts owns the `cloudflare:workers` import.
  */
+import { recheckDevice } from './device-recheck.ts';
 import type { IceServer, ServiceToHostFrame, ServiceToViewerFrame, ShareIdentity } from '../../../packages/contracts/src/sharing.ts';
 import { timingSafeEqualHex } from './codes.ts';
 import type { Deps, Env, RoomInitBody, RoomStatusBody } from './env.ts';
@@ -33,7 +34,20 @@ function viewerTag(githubId: number): string {
   return `v:${githubId}`;
 }
 
-type Attachment = { role: 'host' } | { role: 'viewer'; identity: ShareIdentity };
+type Attachment =
+  | { role: 'host' }
+  /** PAN-5701: `deviceId` and `verifiedAt` let a viewer socket be re-checked; absent on sockets accepted before. */
+  | { role: 'viewer'; identity: ShareIdentity; deviceId?: string; verifiedAt?: number };
+
+/** The device id the Worker adds beside the identity in `HDR_IDENTITY`, or undefined. */
+function parseDeviceId(raw: string | null): string | undefined {
+  try {
+    const value = JSON.parse(raw ?? 'null') as { deviceId?: unknown } | null;
+    return typeof value?.deviceId === 'string' && value.deviceId !== '' ? value.deviceId : undefined;
+  } catch {
+    return undefined;
+  }
+}
 
 function notFound(): Response {
   return new Response(null, { status: 404 });
@@ -114,10 +128,33 @@ export class RoomHost {
       await this.apply({ kind: 'host-frame', frame: decoded.frame });
       return;
     }
+    if (await this.closedAfterRecheck(ws, attachment)) return;
     const decoded = decodeViewerFrame(message);
     if (!decoded.ok) return safeSend(ws, { type: 'error', code: decoded.code });
     await this.apply({ kind: 'viewer-frame', githubId: attachment.identity.githubId, frame: decoded.frame });
   }
+
+  /**
+   * PAN-5701: at most every DEVICE_RECHECK_MS a viewer's next frame re-checks its device; a revoked
+   * one closes with 4001. No device id, an account Worker without `deviceStatus`, or an RPC failure
+   * keeps the socket (fail open).
+   */
+  private async closedAfterRecheck(ws: WebSocket, attachment: Extract<Attachment, { role: 'viewer' }>): Promise<boolean> {
+    const now = this.deps.now();
+    const account = this.env.ACCOUNT;
+    const outcome = await recheckDevice({
+      deviceId: attachment.deviceId,
+      verifiedAt: attachment.verifiedAt,
+      now,
+      deviceStatus: account.deviceStatus ? (deviceId) => account.deviceStatus!(deviceId) : undefined,
+    });
+    if (outcome === 'active') ws.serializeAttachment({ ...attachment, verifiedAt: now } satisfies Attachment);
+    if (outcome !== 'revoked') return false;
+    safeClose(ws, 4001, 'device revoked');
+    await this.onSocketGone(ws);
+    return true;
+  }
+
 
   async webSocketClose(ws: WebSocket): Promise<void> {
     await this.onSocketGone(ws);
@@ -185,7 +222,8 @@ export class RoomHost {
     const [client, server] = Object.values(new WebSocketPair()) as [WebSocket, WebSocket];
     for (const old of this.ctx.getWebSockets(tag)) safeClose(old, 4008, 'replaced');
     this.ctx.acceptWebSocket(server, [VIEWER_TAG, tag]);
-    server.serializeAttachment({ role: 'viewer', identity } satisfies Attachment);
+    const deviceId = parseDeviceId(req.headers.get(HDR_IDENTITY));
+    server.serializeAttachment({ role: 'viewer', identity, ...(deviceId ? { deviceId, verifiedAt: this.deps.now() } : {}) } satisfies Attachment);
     // Refusals (blocked, is-host, full) arrive after the upgrade as close codes, so the client sees a reason.
     await this.apply({ kind: 'viewer-connected', identity });
     return new Response(null, { status: 101, webSocket: client });

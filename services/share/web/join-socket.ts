@@ -64,6 +64,7 @@ const OPEN = 1;
 /** Close codes the share service uses, mapped to the state they end in. */
 const CLOSE_STATES: ReadonlyMap<number, BrowserJoinState> = new Map([
   [1000, 'left'],
+  [4001, 'revoked'],
   [4003, 'revoked'],
   [4004, 'ended'],
   [4008, 'replaced'],
