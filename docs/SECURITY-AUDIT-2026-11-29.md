@@ -74,7 +74,7 @@ verification rather than fixed here.
 | F-14 | low | Remote-service hardening: revoked sockets live on, inbox replay, smee URL in diagnostics, inbox secret in error logs, inbox rate-limit bypass | [#5701](https://github.com/eltmon/overdeck/issues/5701) |
 | F-15 | low | Smaller command-building and path issues (`JSON.stringify` as shell quoting, agent id path join) | [#5702](https://github.com/eltmon/overdeck/issues/5702) |
 | F-16 | high | The stub-UI scan runs branch file names through a shell when a review starts (found by the #5703 review) | [#5706](https://github.com/eltmon/overdeck/issues/5706), fix [#5708](https://github.com/eltmon/overdeck/pull/5708) |
-| F-17 | high | `POST /api/settings` key validation logs the API key to `dashboard.log` (found by the #5694 review) | [#5704](https://github.com/eltmon/overdeck/issues/5704) |
+| F-17 | high | The AI status review logs the provider API key to `dashboard.log` (`routes/command-deck.ts` near line 983, found by the #5694 review) | [#5704](https://github.com/eltmon/overdeck/issues/5704) |
 
 ### F-1 (critical): any web page can call unguarded mutating routes
 
