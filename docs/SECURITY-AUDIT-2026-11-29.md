@@ -6,7 +6,8 @@ data, send input to an agent, or run commands. The issue is
 
 **Outcome:**
 - The two critical findings (F-1, F-2) and three high ones (F-3, F-6, F-16)
-  are fixed and merged.
+  are fixed and merged. A fourth high one (F-18, the supervisor) has a fix in
+  review.
 - F-1, F-2, F-3 and F-6 shipped to npm in `@overdeck/core` 0.92.1. F-16 merged
   after that release and ships in the next one.
 - [#5707](https://github.com/eltmon/overdeck/pull/5707) adds a permanent guard
@@ -85,6 +86,7 @@ verification rather than fixed here.
 | F-15 | low | Smaller command-building and path issues (`JSON.stringify` as shell quoting, agent id path join) | [#5702](https://github.com/eltmon/overdeck/issues/5702) |
 | F-16 | high | The stub-UI scan runs branch file names through a shell when a review starts (found by the #5703 review) | Fixed, [#5708](https://github.com/eltmon/overdeck/pull/5708) (merged); [#5706](https://github.com/eltmon/overdeck/issues/5706) stays open for the remaining shell template strings |
 | F-17 | high | The AI status review logs the provider API key to `dashboard.log` (`routes/command-deck.ts` near line 983, found by the #5694 review) | [#5704](https://github.com/eltmon/overdeck/issues/5704) |
+| F-18 | high | The dashboard supervisor (127.0.0.1:3012) accepted a cross-site `POST /restart-dashboard` and DNS-rebinding reads of `/status` (found by the #5707 review) | [#5714](https://github.com/eltmon/overdeck/issues/5714), fix [#5715](https://github.com/eltmon/overdeck/pull/5715) |
 
 ### F-1 (critical): any web page can call unguarded mutating routes
 
@@ -264,24 +266,45 @@ issues with their file and line evidence:
 
 [#5707](https://github.com/eltmon/overdeck/pull/5707) adds
 `src/dashboard/server/__tests__/route-auth-policy.test.ts` and the declaration
-list `src/dashboard/server/route-auth-policy.ts`.
+module `src/dashboard/server/route-auth-policy.ts`. The test:
 
-**How it enumerates:** the test records every `HttpRouter.add` made while
-`server.ts` imports the route modules.
+- **Enumerates every route** by building `makeRoutesLayer` against a recording
+  router. This also sees routes registered while a layer is built, such as
+  `GET /ws/rpc`. It reads no source text.
+- **Checks every `/api` and `/events` route against the gate.** Each one must
+  get the exact refusal: 403 `cross-site` for a cross-site page, 403
+  `host-not-allowed` for a DNS-rebinding page, and 401 for a LAN peer with no
+  credential. Only the gate's declared allowlists are exempt.
+- **Serves `makeRoutesLayer` itself.** It covers both cross-site branches, the
+  rebinding Host, a LAN peer, and a trusted-local positive control, so removing
+  the gate from the layer fails the test.
+- **Requires every other route to be declared** in `UNGATED_ROUTE_POLICIES`
+  with its guard and a reason, with no stale entries. Its first run found
+  `GET /oauth/account/callback`, which the static scan below had missed.
+- **Accounts for every raw Node listener.** It checks the listeners and
+  `server.on` wrappers that `installRawNodeHandlers` (`server.ts`) adds against
+  `RAW_NODE_HANDLERS`, so a new `server.on('upgrade')` fails the test.
 
-**What it requires:**
-- **Gated routes:** every route under `/api/` or `/events/` must be refused by
-  the real gate to a cross-site page, a DNS-rebinding page and a LAN peer with
-  no credential, except the gate's own declared allowlists.
-- **Other routes:** every route outside those prefixes must be declared with
-  its guard and a reason, with no stale entries.
+The supervisor has its own route table (`src/supervisor/request-gate.ts`, from
+F-18). Every route there carries an auth policy, and the server dispatches
+only through that table.
 
-**What its first run found:** `GET /oauth/account/callback`, which the static
-scan in this audit had missed. That route guards itself (loopback peers only,
-then the PKCE sign-in slot).
+## Release notes
 
-**One route it cannot see:** `GET /ws/rpc` registers inside `Layer.unwrap`.
-It is declared with `registeredAtLayerBuild`.
+`@overdeck/core` 0.92.1 shipped F-1, F-2, F-3 and F-6. Before releasing:
+
+- **CI:** `main` CI was green on the release commit.
+- **Clean install:** `npx @overdeck/core@0.92.1 --version` from an empty
+  cache and an empty global prefix printed `0.92.1`.
+- **Local preflight:** the release preflight's local test suite was skipped
+  on this evidence. Its 18 red files re-ran to 4, and those 4 fail
+  identically on the pre-fix base (a missing `tsx` file in the clone's
+  `node_modules`, and agent-environment detection).
+
+The release workflow's npm job then failed: the 469 MB desktop package took
+longer than its 20-minute visibility wait. The version was not staged, and npm
+showed `@overdeck/desktop@0.92.1` with CI's integrity hash, so the failed job
+was re-run. Its script skips versions that are already published.
 
 ## What was checked and found sound
 
