@@ -2,7 +2,8 @@
  * PAN-5743: the owner-only sweep of the Overdeck home. Everything runs in a temp directory;
  * `os.homedir()` is pointed at one too, so the refusal case can never touch the real home.
  */
-import { chmodSync, mkdirSync, mkdtempSync, rmSync, statSync, symlinkSync, writeFileSync } from 'node:fs';
+import { chmodSync, linkSync, mkdirSync, mkdtempSync, rmSync, statSync, symlinkSync, writeFileSync } from 'node:fs';
+import { execFileSync } from 'node:child_process';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
@@ -97,5 +98,33 @@ describe('tightenOverdeckHome (PAN-5743)', () => {
     expect(await tightenOverdeckHomeDirectory(home)).toBe(true);
     expect(mode(home)).toBe(0o700);
     expect(mode(join(home, 'agents'))).toBe(0o755);
+  });
+
+  it('tightens a home that is a symlink to the real directory, on sync and at boot', async () => {
+    const real = join(root, 'bigger-disk', 'overdeck');
+    mkdirSync(join(real, 'agents', 'agent-z'), { recursive: true });
+    chmodSync(real, 0o775);
+    file(join(real, 'agents', 'agent-z', 'launcher.sh'), 0o755);
+    const linked = join(root, 'linked-home');
+    symlinkSync(real, linked);
+
+    expect(await tightenOverdeckHomeDirectory(linked)).toBe(true);
+    expect(mode(real)).toBe(0o700);
+    chmodSync(real, 0o775);
+    await tightenOverdeckHome(linked);
+    expect(mode(real)).toBe(0o700);
+    expect(mode(join(real, 'agents', 'agent-z', 'launcher.sh'))).toBe(0o700);
+  });
+
+  it('skips a launcher with a second hard link, whose mode belongs to a file outside the home too', async () => {
+    linkSync(join(outside, 'launcher.sh'), join(home, 'agents', 'agent-a', 'hardlinked-launcher.sh'));
+    await tightenOverdeckHome(home);
+    expect(mode(join(outside, 'launcher.sh'))).toBe(0o755);
+  });
+
+  it('never stalls on a FIFO named like a launcher', async () => {
+    execFileSync('mkfifo', ['-m', '0644', join(home, 'agents', 'agent-a', 'fifo-launcher.sh')]);
+    await tightenOverdeckHome(home);
+    expect(mode(join(home, 'agents', 'agent-a', 'launcher.sh'))).toBe(0o700);
   });
 });

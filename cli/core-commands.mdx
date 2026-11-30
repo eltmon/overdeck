@@ -50,7 +50,7 @@ This command:
 - Skips empty bundled skill directories instead of propagating them into caches
 - Copies native skill bundles to `~/.agents/skills/`, where Codex, Pi and Oh My Pi discover them
 - Installs/updates git hooks in all registered projects
-- Makes the Overdeck home owner-only (mode `0700`), with its `agents/` and `conversations/` directories and every launcher script in them, so no other user on the machine can read them. It changes nothing outside those paths and never follows a symlink.
+- Makes the Overdeck home owner-only (mode `0700`), with its `agents/` and `conversations/` directories and every launcher script in them, so no other user on the machine can read them. A home that is a symlink (for example, moved to a bigger disk) is resolved first. Below the home it never follows a symlink and skips a launcher with a second hard link, so it changes nothing outside those paths.
 
 Run this after:
 - Installing Overdeck
