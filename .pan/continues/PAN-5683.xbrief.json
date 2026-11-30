@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-5683",
   "created": "2026-11-30T00:47:10.163Z",
-  "updated": "2026-11-30T03:44:01.025Z",
+  "updated": "2026-11-30T03:44:08.912Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -100,6 +100,11 @@
     "preview-skill-pack-tool.ac4": {
       "status": "completed",
       "doneAt": "2026-11-30T03:44:01.024Z"
+    },
+    "add-skill-pack-tool": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-5683",
+      "claimedAt": "2026-11-30T03:44:08.912Z"
     }
   }
 }
