@@ -40,6 +40,7 @@ import { PickupGateControls, pickupStageFor } from '../backlog/PickupGateControl
 import { useDeftIssueSummary } from '../deft/queries';
 import { DeftDecisionsTab } from '../deft/DeftDecisionsTab';
 import { IssueBannerSlot } from '../issue-view/IssueBannerSlot';
+import { IssueFlywheelAsks } from '../issue-view/IssueFlywheelAsks';
 import { ISSUE_DETAIL_TABS, entryClickValue, resolveIssueTab, type IssueTabValue } from './issueTabs';
 import {
   IssueActivityBody,
@@ -259,6 +260,7 @@ export function IssueDetail({ issueId, density, agents, derived, tab, onSelectTa
   const sessionTab = entry === 'session';
   return (
     <div data-component="issue-detail" data-density={density} data-tab={entry ?? undefined} data-view={resolved?.view ?? undefined} className={cn('flex min-h-0 flex-1 flex-col', className)}>
+      <IssueFlywheelAsks issueId={issueId} className="shrink-0 pb-[8px] pl-[20px] pr-[16px]" />
       <div data-section="Pipeline Band" className="contents">
         <div data-section="PhaseTimeline" className="shrink-0 pb-[8px] pl-[14px] pr-[16px]">
           <IssuePipelineStrip

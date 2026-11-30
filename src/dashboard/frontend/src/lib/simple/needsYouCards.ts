@@ -21,15 +21,16 @@ export interface SimpleNeedsYouCard {
   title: string;
 }
 
-/** The upper-case issue id of an `issue:<ID>` item, else undefined. */
+/** The upper-case issue id this item is about (PAN-5684), else undefined. */
 export function issueIdOfItem(item: NeedsYouItem): string | undefined {
-  return item.key.startsWith('issue:') ? item.key.slice('issue:'.length).toUpperCase() : undefined;
+  return item.issueId?.toUpperCase();
 }
 
-/** The upper-case ids of every `issue:<ID>` item (N-D6, N-D10). */
+/** The upper-case ids of every item about an issue, except Flywheel items (N-D6, PAN-5684 D10). */
 export function coveredIssueIds(items: readonly NeedsYouItem[]): Set<string> {
   const ids = new Set<string>();
   for (const item of items) {
+    if (item.kind === 'flywheel') continue;
     const id = issueIdOfItem(item);
     if (id) ids.add(id);
   }
@@ -43,7 +44,7 @@ export function simpleNeedsYouCards(
 ): SimpleNeedsYouCard[] {
   return items.map((item) => {
     const issueId = issueIdOfItem(item);
-    const derivation = issueId ? byIdentifier.get(issueId.toLowerCase()) : undefined;
+    const derivation = issueId && item.kind !== 'flywheel' ? byIdentifier.get(issueId.toLowerCase()) : undefined;
 
     let card: SimpleNeedsYouCardKind;
     if (derivation && derivation.display.state === 'needs-you') {
@@ -55,7 +56,7 @@ export function simpleNeedsYouCards(
     }
 
     const title = card === 'item'
-      ? (item.kind === 'flywheel' ? SIMPLE_STRINGS.home.waitingDecisionTitle : item.title)
+      ? (item.kind === 'flywheel' && !item.issueId ? SIMPLE_STRINGS.home.waitingDecisionTitle : item.title)
       : item.title;
 
     return { item, derivation, card, title };

@@ -2028,13 +2028,18 @@ Every count surface must use these two selectors, so the numbers agree.
 `useNeedsYouItems({ projectKey? })` (`lib/selectors/needsYou.ts`) merges, in
 order: (a) pending input on agents and conversations, with the Needs-you
 answered/dismissed rule; (b) issues whose derived state has
-`attention: 'needs-you'`; (c) Flywheel needs-you rows, where a row naming an
-issue id folds into `issue:<ID>`; (d) every other decision (fleet rows,
-unreachable machines, disk alert, harness updates, restart recovery, MCP
-sign-ins, connector notices, agent requests). Items dedupe by key
-(`issue:<ID>`, `conversation:<name>`, `agent:<id>`, `flywheel:<key>`,
-`decision:<id>`) and sort oldest first. An agent-request item carries a
-project key (PAN-5541 D4) and its `open()` calls `openAgentRequestDialog`
+`attention: 'needs-you'`; (c) Flywheel needs-you rows, one item per row keyed
+`flywheel:<key>`; a row whose label names an issue id carries that `issueId`,
+files under its project, and replaces only that issue's placeholder
+`Waiting on your input` item; its `ask` is the label without the
+`<https://…>` target, and `open()` opens the target in a new tab, else the
+issue, else the Flywheel page; (d) every other
+decision (fleet rows, unreachable machines, disk alert, harness updates,
+restart recovery, MCP sign-ins, connector notices, agent requests). Items
+dedupe by key (`issue:<ID>`, `conversation:<name>`, `agent:<id>`,
+`flywheel:<key>`, `decision:<id>`) and sort oldest first. Consumers read
+`item.issueId`, never the key prefix. An agent-request item carries a project
+key (PAN-5541 D4) and its `open()` calls `openAgentRequestDialog`
 (`lib/agentRequestDialogStore.ts`, rendered by
 `components/AgentRequestDialogHost.tsx`) instead of navigating.
 
@@ -2234,7 +2239,8 @@ opens Home (`/`). After the brand, left to right, the bar holds:
 4. **Needs you · N** (`components/flywheel/NeedsYouIndicator.tsx`), counted by
    `useNeedsYouItems()` (`lib/selectors/needsYou.ts`). It is always visible and
    amber only when N > 0. The menu groups items by project (items without one
-   under "Other"); a row calls its item's `open()`, and **Open Activity** goes
+   under "Other"); a row calls its item's `open()`, and a row with an external
+   target also shows an external-link icon. **Open Activity** goes
    to `/activity`. Simple Home (`components/simple/SimpleHomePage.tsx`) uses the
    same selector for its headline and its Needs-you cards (`lib/simple/needsYouCards.ts`
    picks each card); the Simple reasons the selector does not count (`start-work`,
