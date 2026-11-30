@@ -5,8 +5,8 @@ data, send input to an agent, or run commands. The issue is
 [PAN-5687](https://github.com/eltmon/overdeck/issues/5687).
 
 **Outcome:**
-- The two critical findings (F-1, F-2) and the high ones (F-3, F-6, F-16,
-  F-17, F-18) are fixed and merged.
+- The two critical findings (F-1, F-2) and the high ones (F-3, F-5, F-6,
+  F-16, F-17, F-18) are fixed and merged.
 - F-1, F-2, F-3 and F-6 shipped to npm in `@overdeck/core` 0.92.1. F-16 merged
   after that release and ships in the next one.
 - [#5707](https://github.com/eltmon/overdeck/pull/5707), merged, adds a
@@ -76,7 +76,7 @@ verification rather than fixed here.
 | F-2 | critical | DNS rebinding reads every GET route | Fixed, [#5691](https://github.com/eltmon/overdeck/pull/5691) (merged) |
 | F-3 | high | Shell injection through `:issueId` in the Command Deck planning routes | Fixed, [#5694](https://github.com/eltmon/overdeck/pull/5694) (merged) |
 | F-4 | high (operator decision) | Untrusted tracker text reaches agents that approve their own commands | [#5696](https://github.com/eltmon/overdeck/issues/5696), on the operator's needs-you list |
-| F-5 | high | `GET /api/settings` returns API keys and tracker tokens unmasked | [#5695](https://github.com/eltmon/overdeck/issues/5695) (needs the Settings PUT round trip changed first) |
+| F-5 | high | `GET /api/settings` returns API keys and tracker tokens unmasked | Fixed, [#5737](https://github.com/eltmon/overdeck/pull/5737) (merged), with `/api/settings/resolved`, Compare settings and provider-env conflicts; follow-ups [#5738](https://github.com/eltmon/overdeck/issues/5738), [#5739](https://github.com/eltmon/overdeck/issues/5739) |
 | F-6 | high | Workspace file names reach a shell in the clean preview | Fixed, [#5703](https://github.com/eltmon/overdeck/pull/5703) (merged) |
 | F-7 | medium (operator decision) | Any Docker container on the host is a trusted local caller | [#5697](https://github.com/eltmon/overdeck/issues/5697), on the operator's needs-you list |
 | F-8 | medium | The git and `gh` shims guard where an agent pushes from, not what it does | [#5698](https://github.com/eltmon/overdeck/issues/5698) |
