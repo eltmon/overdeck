@@ -99,7 +99,8 @@ describe('route auth policy (PAN-5687)', () => {
 
   it('keeps no stale UNGATED_ROUTE_POLICIES entries', () => {
     const present = new Set(ungated().map((route) => route.surface));
-    const stale = UNGATED_ROUTE_POLICIES.map((policy) => policy.surface).filter((surface) => !present.has(surface));
+    const stale = UNGATED_ROUTE_POLICIES.filter((policy) => !policy.registeredAtLayerBuild)
+      .map((policy) => policy.surface).filter((surface) => !present.has(surface));
     expect(stale).toEqual([]);
   });
 

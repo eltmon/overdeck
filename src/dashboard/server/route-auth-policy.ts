@@ -21,11 +21,14 @@ export interface UngatedRoutePolicy {
   /** `route`: the handler checks the caller itself. `public`: reachable by anyone on purpose. */
   guard: 'route' | 'public';
   reason: string;
+  /** Registered while its layer is built rather than at import, so the guard test cannot see it and skips its stale check. */
+  registeredAtLayerBuild?: true;
 }
 
 export const UNGATED_ROUTE_POLICIES: ReadonlyArray<UngatedRoutePolicy> = [
   { surface: 'GET *', guard: 'public', reason: 'static SPA shell and assets; remote plain-HTTP browsers get "Use HTTPS" (plain-http-guard.ts)' },
-  { surface: 'GET /ws/rpc', guard: 'route', reason: 'authorizeRpcUpgrade: trusted Origin, then a credential with a read scope' },
+  { surface: 'GET /ws/rpc', guard: 'route', reason: 'authorizeRpcUpgrade: trusted Origin, then a credential with a read scope', registeredAtLayerBuild: true },
+  { surface: 'GET /oauth/account/callback', guard: 'route', reason: 'account sign-in redirect_uri: answers only a direct loopback peer with no forwarding headers, then consumes its PKCE sign-in slot' },
   { surface: 'GET /knowledge-viewer/*', guard: 'route', reason: 'rejectUnauthorizedDashboardRequest, then the per-project viewer access token' },
   { surface: 'GET /a/:slug', guard: 'public', reason: 'shared artifact link served by slug; an unshared artifact answers 410' },
   { surface: 'POST /mcp', guard: 'route', reason: 'an untrusted Origin is refused, then an odk_ bearer token whose scopes the MCP tools enforce' },
