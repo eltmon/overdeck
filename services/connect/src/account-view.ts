@@ -22,6 +22,7 @@ export const ACCOUNT_TABLES = [
   'inbox_events',
   'client_activities',
   'activity_reports',
+  'turn_mints',
 ] as const;
 
 export interface AccountViewMachine {

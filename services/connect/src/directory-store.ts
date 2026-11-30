@@ -66,6 +66,8 @@ export const SCHEMA = [
     reported_at INTEGER NOT NULL,
     PRIMARY KEY (client_id, environment_id)
   )`,
+  // PAN-5701: successful TURN credential mints per device, for the cap in turn-mints.ts.
+  `CREATE TABLE IF NOT EXISTS turn_mints (device_id TEXT NOT NULL, at INTEGER NOT NULL)`,
 ];
 
 /** The `clients` upsert. It never writes the push columns, so a re-registering phone keeps them (D-13). */
