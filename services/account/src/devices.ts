@@ -5,7 +5,8 @@
  * only in mintDevice()'s return value. Revocation is a column write, and verification is one D1 lookup
  * with no cache in front of it, so a revoked token is refused on the very next request (FR-5).
  */
-import type { SignOutResult, VerifyError, VerifyResult } from './contract.ts';
+import type { DeviceStatusResult, SignOutResult, VerifyError, VerifyResult } from './contract.ts';
+import { pushDeviceRevocation } from './directory-view.ts';
 import { randomHex, sha256Hex } from './crypto.ts';
 import { billingStateFor, type SubscriptionAccessRow } from './billing/access.ts';
 import { entitlementFor, type Entitlement } from './entitlement.ts';
@@ -108,6 +109,7 @@ export async function mintDevice(rc: DeviceContext, userId: string, platform: st
 interface LookupRow {
   device_id: string;
   user_id: string;
+  environment_id: string;
   revoked_at: number | null;
   last_used_at: number | null;
   github_id: number;
@@ -127,6 +129,8 @@ export interface DeviceAuth {
   githubId: number;
   githubLogin: string;
   deviceId: string;
+  /** PAN-5700: the environment the device token was minted for ('' when none was recorded). */
+  environmentId: string;
   entitlement: Entitlement;
   /** D-15: true when the account is neither the owner nor holds an unexpired grant nor has a non-revoked subscription. */
   grantExpired: boolean;
@@ -140,7 +144,7 @@ export async function lookupDevice(rc: DeviceContext, token: string): Promise<De
   if (!TOKEN_RE.test(token)) return { ok: false, error: 'invalid_token' };
   const now = rc.deps.now();
   const row = await rc.env.DB.prepare(
-    `SELECT d.device_id, d.user_id, d.revoked_at, d.last_used_at,
+    `SELECT d.device_id, d.user_id, d.environment_id, d.revoked_at, d.last_used_at,
             u.github_id, u.github_login, u.deleted_at,
             g.github_id AS grant_github_id, g.storage_cap_bytes, g.entitlement AS grant_entitlement, g.expires_at AS grant_expires_at,
             (SELECT json_group_array(json_object('subscription_id', s.subscription_id, 'product_key', s.product_key,
@@ -176,6 +180,7 @@ export async function lookupDevice(rc: DeviceContext, token: string): Promise<De
       githubId: row.github_id,
       githubLogin: row.github_login,
       deviceId: row.device_id,
+      environmentId: row.environment_id ?? '',
       entitlement,
       // A subscriber stays allowed without a grant, so a lapsed one can always read and export (PAN-4294 FR-7).
       grantExpired: !owner && !grantActive && !billing.hasLiveRow,
@@ -189,8 +194,8 @@ export async function verifyDeviceToken(rc: DeviceContext, token: string): Promi
   const found = await lookupDevice(rc, token);
   if (!found.ok) return found;
   if (found.auth.grantExpired) return { ok: false, error: 'grant_expired' };
-  const { userId, githubId, githubLogin, deviceId, entitlement } = found.auth;
-  return { ok: true, userId, githubId, githubLogin, deviceId, entitlement };
+  const { userId, githubId, githubLogin, deviceId, environmentId, entitlement } = found.auth;
+  return { ok: true, userId, githubId, githubLogin, deviceId, environmentId, entitlement };
 }
 
 /**
@@ -243,7 +248,21 @@ export async function revokeDevice(rc: DeviceContext, userId: string, deviceId: 
   const result = await rc.env.DB.prepare('UPDATE devices SET revoked_at = ?, revoked_by = ? WHERE device_id = ? AND user_id = ? AND revoked_at IS NULL')
     .bind(rc.deps.now(), revokedBy, deviceId, userId)
     .run();
-  return result.meta.changes > 0;
+  const revoked = result.meta.changes > 0;
+  // PAN-5701: a revoked device loses its open directory sockets now, not at its next reconnect.
+  if (revoked) await pushDeviceRevocation(rc.env, userId, deviceId);
+  return revoked;
+}
+
+/** PAN-5701 (AccountRpc.deviceStatus): whether a device id may still hold open sockets. */
+export async function deviceStatus(rc: DeviceContext, deviceId: string): Promise<DeviceStatusResult> {
+  const row = await rc.env.DB.prepare('SELECT d.revoked_at, u.deleted_at FROM devices d JOIN users u ON u.user_id = d.user_id WHERE d.device_id = ?')
+    .bind(deviceId)
+    .first<{ revoked_at: number | null; deleted_at: number | null }>();
+  if (!row) return { active: false, reason: 'unknown_device' };
+  if (row.deleted_at !== null) return { active: false, reason: 'account_deleted' };
+  if (row.revoked_at !== null) return { active: false, reason: 'device_revoked' };
+  return { active: true };
 }
 
 /** Revokes every active device of a user at once (operator revoke and account deletion). */
@@ -253,5 +272,6 @@ export function revokeAllForUserStatement(rc: DeviceContext, userId: string, rev
 
 export async function revokeAllForUser(rc: DeviceContext, userId: string, revokedBy: RevokedBy): Promise<number> {
   const result = await revokeAllForUserStatement(rc, userId, revokedBy).run();
+  if (result.meta.changes > 0) await pushDeviceRevocation(rc.env, userId, null);
   return result.meta.changes;
 }

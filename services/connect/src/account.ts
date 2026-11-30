@@ -15,12 +15,20 @@ export type AccountVerifyResult =
     userId: string;
     githubId: number;
     deviceId: string;
+    /** PAN-5700: the environment the device token was minted for; '' or absent when none was recorded. */
+    environmentId?: string;
     entitlement?: { plan: string; maxDevices: number | null; relay?: boolean };
   }
   | { ok: false; error: 'invalid_token' | 'device_revoked' | 'grant_expired' | 'account_deleted' };
 
 export interface AccountBinding {
   verifyDevice(token: string): Promise<AccountVerifyResult>;
+  /**
+   * PAN-5701: whether a device may still hold open sockets. On a service binding a missing method
+   * still resolves to a callable that throws, so an older account Worker shows up as an RPC error
+   * (retried, and after a day the socket reconnects and re-verifies).
+   */
+  deviceStatus?(deviceId: string): Promise<{ active: boolean }>;
 }
 
 export type VerifyIdentityResult =
@@ -79,6 +87,9 @@ export async function verifyIdentity(env: Env, authorization: string | null): Pr
       userId: result.userId,
       githubId: result.githubId,
       deviceId: result.deviceId,
+      // PAN-5700: null ⇒ the account Worker predates environment ids (registration as before PAN-5700); '' ⇒ it
+      // reports the device as unbound (refused); otherwise the device's environment.
+      environmentId: typeof result.environmentId === 'string' ? result.environmentId : null,
       plan,
       maxDevices: result.entitlement?.maxDevices ?? null,
     },

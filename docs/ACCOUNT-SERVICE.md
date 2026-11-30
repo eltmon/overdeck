@@ -101,7 +101,7 @@ Bearer failures: `invalid_token`, `device_revoked` and `account_deleted` → 401
 
 ## RPC contract
 
-`src/index.ts` exports `class AccountRpc extends WorkerEntrypoint<Env>` with `verifyDevice(token: string): Promise<VerifyResult>`, and, for the share Worker's browser sign-in (PAN-4481), `redeemWebCode(input: RedeemWebCodeInput): Promise<RedeemResult>` and `signOutDevice(token: string): Promise<SignOutResult>`. Other Workers reach it through a service binding (`"services": [{ "binding": "ACCOUNT", "service": "overdeck-account", "entrypoint": "AccountRpc" }]`), never over the public internet. Types live in `src/contract.ts`:
+`src/index.ts` exports `class AccountRpc extends WorkerEntrypoint<Env>` with `verifyDevice(token: string): Promise<VerifyResult>`, `deviceStatus(deviceId: string): Promise<DeviceStatusResult>` (PAN-5701: `{ active: true }`, or `{ active: false, reason }` for an unknown device, a revoked device or a deleted account; the connect and share Workers use it to re-check open sockets), and, for the share Worker's browser sign-in (PAN-4481), `redeemWebCode(input: RedeemWebCodeInput): Promise<RedeemResult>` and `signOutDevice(token: string): Promise<SignOutResult>`. Other Workers reach it through a service binding (`"services": [{ "binding": "ACCOUNT", "service": "overdeck-account", "entrypoint": "AccountRpc" }]`), never over the public internet. Types live in `src/contract.ts`:
 
 ```ts
 type VerifyResult =
@@ -143,6 +143,8 @@ npx wrangler d1 execute overdeck-account --remote --command "UPDATE grants SET e
 ```
 
 The change applies on the account's next `verifyDevice`, so a connected machine sees it when its directory socket next reconnects.
+
+Revoking devices also closes their open directory sockets at once (PAN-5701): `revokeDevice`, `revokeAllForUser` and the operator grant revoke push `POST /revoke-device` to the account's Directory object in the connect Worker. A failed push is not retried; the connect and share Workers' 10-minute `deviceStatus` re-check closes the sockets instead. A grant that lapses on its own is not pushed and is not part of the re-check yet: those sockets see it when they reconnect.
 
 ## Billing
 
@@ -287,6 +289,12 @@ Operator-only. No agent runs any of the commands below; the custom-domain route 
 6. Deploy `overdeck-connect` first (`docs/CONNECT-SERVICE.md` "Deploy"): this Worker's `DIRECTORY` binding names its `AccountDirectory` class and the internal paths the account page calls. Then `npx wrangler deploy` (uploads the Worker, binds D1 and `DIRECTORY`, registers the hourly cron and the `account.overdeck.ai` custom domain).
 7. Smoke test: `curl -s https://account.overdeck.ai/healthz` shows `"configured":true` (after the connect Worker is deployed too, `node scripts/anywhere/smoke-hosted.mjs` checks both services and starts one device sign-in); `pan account login` then `pan account status` shows your GitHub login; open `https://account.overdeck.ai/admin`, sign in with GitHub as the owner, add one tester by username, and have them sign in.
 8. Rollback: `npx wrangler rollback` returns to the previous Worker version (the D1 schema is additive and stays).
+
+**Device environments (PAN-5700).** From this release `verifyDevice` returns each device's `environmentId`, and the connect Worker accepts a directory `hello` only for that environment; a device the account Worker reports as unbound (`''`) is refused, and an account Worker without the field leaves registration as it was before this change (logged as `legacy_unbound` for machines, phones and connectors). Either deploy order keeps the directory available, but the protection starts only once this Worker is deployed:
+
+- **Preflight (read-only):** `npx wrangler d1 execute overdeck-account --remote --command "SELECT COUNT(*) AS unbound FROM devices WHERE revoked_at IS NULL AND (environment_id IS NULL OR environment_id = '')"` must report `0`. An active device without an environment would be refused by the directory after the deploy.
+- **Order:** deploy this account Worker **before** `overdeck-connect` for this change.
+- **Rollback:** roll back `overdeck-connect` first, then this Worker.
 
 **Billing (PAN-4294).** Deploy `overdeck-connect` with the paid-plan support first: until the Creem values below are set nobody can buy, so an older connect Worker never sees the `anywhere` plan. Then:
 

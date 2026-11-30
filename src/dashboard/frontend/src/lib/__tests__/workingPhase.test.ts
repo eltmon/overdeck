@@ -45,6 +45,18 @@ describe('isConversationWorking', () => {
     expect(isConversationWorking(true, [m], [], NOW)).toBe(false);
   });
 
+  // PAN-5690 review: a rendered built-in command (e.g. `/effort high`) starts no
+  // model turn, so a trailing one must not spin the "working" indicator.
+  it('does not spin on a recent built-in command (PAN-5690 review: D4 amendment)', () => {
+    const m = msg({ role: 'user', createdAt: new Date(NOW - 5_000).toISOString(), localCommand: true });
+    expect(isConversationWorking(true, [m], [], NOW)).toBe(false);
+  });
+
+  it('still spins on a recent skill/plugin slash command — it runs a real model turn', () => {
+    const m = msg({ role: 'user', createdAt: new Date(NOW - 5_000).toISOString(), text: '/pan-consolidate-conversations args' });
+    expect(isConversationWorking(true, [m], [], NOW)).toBe(true);
+  });
+
   it('keeps spinning for codex-style narration followed by newer tool activity (PAN-3770)', () => {
     // user prompt → completed-looking agent message → tool call after it
     const messages = [

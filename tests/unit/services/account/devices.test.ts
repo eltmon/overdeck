@@ -159,6 +159,8 @@ describe('verifyDeviceToken (FR-5, FR-6)', () => {
       githubId: 100,
       githubLogin: 'user100',
       deviceId: tester.deviceId,
+      // PAN-5700: the environment the device was minted for, so connect can bind its hello.
+      environmentId: ENV_A,
       entitlement: { plan: 'tester', storageBytesCap: 2147483648, maxDevices: null, relay: true, inbox: true, vaultMaxMachines: null, lapse: null },
     });
 

@@ -22,6 +22,8 @@ export interface Env {
   TURN_KEY_API_TOKEN?: string;
   /** Positive integer overriding the 50 GB monthly relay cap, for staging tests only. */
   RELAY_CAP_BYTES?: string;
+  /** PAN-5701: device re-check interval in ms (a test seam; default 10 minutes). */
+  DEVICE_RECHECK_MS?: string;
   /** Worker secrets for iOS push (PAN-4830): the `.p8` auth key PEM, its key id and the team id. */
   APNS_KEY_P8?: string;
   APNS_KEY_ID?: string;
@@ -107,6 +109,11 @@ export interface ConnectIdentity {
   userId: string;
   githubId: number;
   deviceId: string;
+  /**
+   * PAN-5700: the environment (machine environment id or phone/connector client id) the device was
+   * minted for; '' when the account Worker reports none; null when the account Worker predates the field.
+   */
+  environmentId: string | null;
   plan: ConnectPlan;
   /** null ⇒ no machine limit. */
   maxDevices: number | null;

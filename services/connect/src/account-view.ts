@@ -9,7 +9,7 @@ import type { RelayStatus } from '../../../packages/contracts/src/connect.ts';
 import type { DirectoryState } from './directory-state.ts';
 import { relayStatusOf } from './relay-meter.ts';
 
-export const ACCOUNT_PATHS = { view: '/account-view', removeMachine: '/remove-machine', deleteAccount: '/delete-account' } as const;
+export const ACCOUNT_PATHS = { view: '/account-view', removeMachine: '/remove-machine', deleteAccount: '/delete-account', revokeDevice: '/revoke-device' } as const;
 
 /** Every table of the Directory DO; `/delete-account` empties each one and keeps the schema (D-6). */
 export const ACCOUNT_TABLES = [

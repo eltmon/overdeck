@@ -37,6 +37,10 @@ export interface StartShareWorkerOptions {
   readonly turn?: { readonly keyId: string; readonly apiToken: string };
   /** Binds ROOM_CREATE_LIMIT as `{ type: 'rate-limit', namespace, simple: { limit, period } }`. */
   readonly rateLimit?: { readonly namespace: string; readonly limit: number; readonly period: 10 | 60 };
+  /** PAN-5701: device ids the stub's `deviceStatus` reports as revoked (each user's device id is `d<githubId>`). */
+  readonly revokedDeviceIds?: readonly string[];
+  /** Extra text bindings, for example `DEVICE_RECHECK_MS`. */
+  readonly vars?: Readonly<Record<string, string>>;
 }
 
 export interface ShareWorker {
@@ -51,7 +55,7 @@ export interface ShareWorker {
 }
 
 /** Account RPC stub: accepts `tokenFor(id)` for each user and answers with that identity. */
-function accountStub(users: readonly ShareTestUser[]): string {
+function accountStub(users: readonly ShareTestUser[], revokedDeviceIds: readonly string[] = []): string {
   const byToken = Object.fromEntries(users.map((u) => [tokenFor(u.id), { githubId: u.id, githubLogin: u.login }]));
   return `
 import { WorkerEntrypoint } from 'cloudflare:workers';
@@ -61,6 +65,9 @@ export class AccountRpc extends WorkerEntrypoint {
     const user = USERS[token];
     if (!user) return { ok: false, error: 'invalid_token' };
     return { ok: true, userId: 'u' + user.githubId, githubId: user.githubId, githubLogin: user.githubLogin, deviceId: 'd' + user.githubId };
+  }
+  async deviceStatus(deviceId) {
+    return { active: !${JSON.stringify(revokedDeviceIds)}.includes(deviceId) };
   }
 }
 export default { fetch() { return new Response('account stub'); } };
@@ -90,6 +97,7 @@ export async function startShareWorker(options: StartShareWorkerOptions): Promis
               ROOMS: { type: 'durable-object', worker: 'overdeck-share', exportName: 'ShareRoom' },
               ACCOUNT: { type: 'worker', worker: 'account-stub', exportName: 'AccountRpc' },
               PUBLIC_BASE_URL: { type: 'text', value: BASE },
+              ...Object.fromEntries(Object.entries(options.vars ?? {}).map(([name, value]) => [name, { type: 'text', value }])),
               // Worker secrets in production; this Miniflare refuses `value` on `type: 'secret'`, and a
               // text binding is the same string at runtime.
               ...(turn
@@ -115,7 +123,7 @@ export async function startShareWorker(options: StartShareWorkerOptions): Promis
           config: {
             name: 'account-stub',
             compatibilityDate: '2026-09-01',
-            manifest: { mainModule: 'stub.js', modules: { 'stub.js': { type: 'esm', contents: accountStub(options.users) } } },
+            manifest: { mainModule: 'stub.js', modules: { 'stub.js': { type: 'esm', contents: accountStub(options.users, options.revokedDeviceIds) } } },
           },
         },
       ],

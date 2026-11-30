@@ -56,6 +56,13 @@ const upgrade = (authorization?: string): RequestInit => ({
 });
 
 describe('connect routes (PAN-2356 WI-3)', () => {
+  it('answers 404 to /revoke-device on the public Worker: only the account Worker reaches it (PAN-5701)', async () => {
+    for (const method of ['GET', 'POST']) {
+      const res = await handle(new Request(`${BASE}/revoke-device`, { method, body: method === 'POST' ? '{"deviceId":null}' : undefined }), envWith(), deps);
+      expect(res.status, method).toBe(404);
+    }
+  });
+
   it('GET /healthz reports configuration and TURN without revealing values', async () => {
     const res = await handle(new Request(`${BASE}/healthz`), envWith(), deps);
     expect(res.status).toBe(200);
@@ -119,7 +126,8 @@ describe('connect routes (PAN-2356 WI-3)', () => {
     expect(dir.calls[0]?.name).toBe('u-1');
     expect(dir.calls[0]?.path).toBe('/socket');
     const identity = JSON.parse(dir.calls[0]?.headers.get(HDR_IDENTITY) ?? '{}') as ConnectIdentity;
-    expect(identity).toEqual({ userId: 'u-1', githubId: 1, deviceId: 'd-1', plan: 'tester', maxDevices: null });
+    // PAN-5700: environmentId is null here because the fake account binding records none.
+    expect(identity).toEqual({ userId: 'u-1', githubId: 1, deviceId: 'd-1', environmentId: null, plan: 'tester', maxDevices: null });
   });
 
   it('answers 503 when PUBLIC_BASE_URL is unset, except /healthz', async () => {
