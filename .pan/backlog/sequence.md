@@ -1,6 +1,6 @@
 # Backlog Sequence
 
-_Last sequenced: 2026-11-30T20:25:36Z · model: claude-opus-5-5 · open: 970_
+_Last sequenced: 2026-11-30T22:00:40Z · model: claude-opus-5-5 · open: 972_
 
 
 | rank | issue | size | importance | condition | epic | depends-on | why |
@@ -32,6 +32,7 @@ _Last sequenced: 2026-11-30T20:25:36Z · model: claude-opus-5-5 · open: 970_
 | 14 | PAN-4554 | S | high | ok |  |  | pan start --plan auto finalizes planning but never spawns the work agent; re-test now that likely root cause PAN-5526 merged. |
 | 14 | PAN-5527 | M | high | needs-refinement |  |  | Overlaps merged PAN-5526 (consent field, unread marker); unique part is resuming a promotion interrupted by a dashboard death. |
 | 14 | PAN-5529 | M | high | ok |  |  | Auto-start hand-off still strands: orphaned consent claims, queued container starts lost on restart, read errors read as revoked. |
+| 14 | PAN-5762 | S | high | ok |  |  | Deferral-cap needs-you and activity are raised in the verification worker, which has no activity store, so the operator never sees them. |
 | 15 | PAN-4666 | S | critical | ok |  |  | Flywheel status drops live agents whose Herdr pane says 'done'; loop may respawn them. Route via liveness.ts. Needs handoff. |
 | 16 | PAN-4547 | M | high | ok |  |  | Restore automatic close-out for verifying-on-main issues whose DoD fully passes; close_out.auto inert since PAN-3917 |
 | 17 | PAN-4511 | S | high | ok |  |  | pan spawn starts its worker pane with argv '--model <m>' and no harness binary, so foreman item workers never launch |
@@ -42,6 +43,7 @@ _Last sequenced: 2026-11-30T20:25:36Z · model: claude-opus-5-5 · open: 970_
 | 23 | PAN-4675 | S | critical | ok |  |  | One transient gh label timeout aborts post-merge lifecycle; merge door replies Already merged, so the issue can never close. |
 | 24 | PAN-4705 | S | high | ok |  |  | quality-gate-admission test leaks a poller past afterEach rmSync; unhandled ENOENT fails unrelated PR CI shards. |
 | 25 | PAN-4746 | S | high | ok |  |  | CI test shard flakes on ENOTEMPTY: afterEach rmSync races an unawaited snapshot write; reds unrelated PRs (seen on #4745). |
+| 25 | PAN-5763 | S | high | ok |  |  | bare-host-macos idle cost is 29 of a 30 budget; one extra polling round turned main CI red. Cut macOS sampling before recalibrating. |
 | 26 | PAN-5104 | XS | high | ok |  |  | Stale cost hook bundle prices Fable 5.1/5.2 at Fable 5 rates; reconciler never corrects it. Unblocked: PAN-5103 merged. |
 | 27 | PAN-4572 | M | medium | ok |  |  | Residual re-render offenders PAN-4560 profiled but left: unmemoized deck rows, App 5 s poll, clock/selector identity bugs. |
 | 28 | PAN-4586 | XS | critical | ok |  |  | Herdr pane.read nests text under result.read; every Overdeck pane-text reader gets '' — detection, inventory, resume all blind |
@@ -1086,6 +1088,10 @@ Rank unchanged; PAN-5526 merged, so that dependency is removed and the remaining
 
 Rank unchanged; PAN-5498 closed, so that dependency is removed.
 
+### PAN-5762 (rank 14)
+
+New substrate follow-up to PAN-5760 found in independent review: the cap's needs-you entry and the 'Verification deferred' activity are emitted inside the verification worker process, which has no activity store, so both are dropped (overdeck.db has zero such entries although MIN-1163 hit that path). Without the signal, a stack that will not start stalls an issue silently, which is the failure PAN-5760 set out to end. It ranks high, tied at 14 with the other hand-off strand fixes; the fix moves emission into the dashboard process and fires on every deferral at or past the cap. TENET-10 applies: implement through a supervised handoff, not pan start.
+
 ### PAN-4666 (rank 15)
 
 New substrate bug in the Flywheel's own status read model: a second liveness rule in derive-status.ts hides live agents, so the loop or operator may respawn running work; small fix with clear ACs, ranked beside PAN-4636 as critical but labeled needs-handoff (TENET-10), so it goes through a supervised pan handoff.
@@ -1125,6 +1131,10 @@ New since the prior pass. A latent race in the PAN-4546 admission test fails who
 ### PAN-4746 (rank 25)
 
 New flaky-test bug: a background membership-snapshot write races the test's teardown rmSync and turned an unrelated PR's CI shard red. Ranked next to PAN-4705, the same leaked-async-work-vs-teardown pattern, because each red shard costs a PR a rerun on the path to merge.
+
+### PAN-5763 (rank 25)
+
+New substrate issue: bare-host-macos failed on main with traced idle cost 33 against a budget of 30, and the last four green runs all scored 29, so the check now fails whenever the 30 s window catches one more sysctl/vm_stat/memory_pressure round. A red main empties the merge gate, so this ranks with the other main-CI flake fixes at 25. The fix is to find what raised idle cost since 2026-11-15 (likely the resource-governor sampling) and poll less, recalibrating only if the sampling is intended.
 
 ### PAN-5104 (rank 26)
 
@@ -1290,14 +1300,6 @@ New this pass. A review sub-role that had already written its report was resumed
 
 New this pass. A transient upstream stream error benches CLIProxy's only auth entry, so every GPT-routed request returns 503 auth_unavailable until an internal cooldown lapses — 35 failures against 14 successes in one hour, with valid credentials throughout. The message reads as 'your credentials are gone' and sends the operator to re-authenticate, which fixes nothing. Every GPT-routed agent on the machine is affected at once.
 
-### PAN-3282 (rank 62)
-
-New this pass. Review agents terminate before writing their report across five issues and two projects, twice recurring after a successful recovery, leaving a verdict-shaped status with no artifact behind it and a stuck flag that blocks progress until someone restarts the reviewer by hand. This is the upstream condition PAN-3283 then converts into a false passed verdict.
-
-### PAN-4391 (rank 63)
-
-New issue. Worker delegation is the supported path for sub-tasks, and it fails outright in every polyrepo workspace, so MYN issues cannot delegate without a manual --cwd workaround. Polyrepo correctness bugs sit in the high band in this sequence.
-
 
 <!-- machine-readable; do not hand-edit below this line -->
 
@@ -1305,10 +1307,10 @@ New issue. Worker delegation is the supported path for sub-tasks, and it fails o
 {
   "version": 1,
   "project": "overdeck",
-  "generatedAt": "2026-11-30T20:25:36Z",
+  "generatedAt": "2026-11-30T22:00:40Z",
   "model": "claude-opus-5-5",
   "pass": "incremental",
-  "openCount": 970,
+  "openCount": 972,
   "nodes": [
     {
       "issue": "PAN-5679",
@@ -1664,6 +1666,19 @@ New issue. Worker delegation is the supported path for sub-tasks, and it fails o
       "planning": "auto"
     },
     {
+      "issue": "PAN-5762",
+      "rank": 14,
+      "size": "S",
+      "importance": "high",
+      "score": 76,
+      "condition": "ok",
+      "dependsOn": [],
+      "why": "Deferral-cap needs-you and activity are raised in the verification worker, which has no activity store, so the operator never sees them.",
+      "rationale": "New substrate follow-up to PAN-5760 found in independent review: the cap's needs-you entry and the 'Verification deferred' activity are emitted inside the verification worker process, which has no activity store, so both are dropped (overdeck.db has zero such entries although MIN-1163 hit that path). Without the signal, a stack that will not start stalls an issue silently, which is the failure PAN-5760 set out to end. It ranks high, tied at 14 with the other hand-off strand fixes; the fix moves emission into the dashboard process and fires on every deferral at or past the cap. TENET-10 applies: implement through a supervised handoff, not pan start.",
+      "gate": "auto",
+      "planning": "auto"
+    },
+    {
       "issue": "PAN-4666",
       "rank": 15,
       "size": "S",
@@ -1790,6 +1805,19 @@ New issue. Worker delegation is the supported path for sub-tasks, and it fails o
       "dependsOn": [],
       "why": "CI test shard flakes on ENOTEMPTY: afterEach rmSync races an unawaited snapshot write; reds unrelated PRs (seen on #4745).",
       "rationale": "New flaky-test bug: a background membership-snapshot write races the test's teardown rmSync and turned an unrelated PR's CI shard red. Ranked next to PAN-4705, the same leaked-async-work-vs-teardown pattern, because each red shard costs a PR a rerun on the path to merge.",
+      "gate": "auto",
+      "planning": "auto"
+    },
+    {
+      "issue": "PAN-5763",
+      "rank": 25,
+      "size": "S",
+      "importance": "high",
+      "score": 74,
+      "condition": "ok",
+      "dependsOn": [],
+      "why": "bare-host-macos idle cost is 29 of a 30 budget; one extra polling round turned main CI red. Cut macOS sampling before recalibrating.",
+      "rationale": "New substrate issue: bare-host-macos failed on main with traced idle cost 33 against a budget of 30, and the last four green runs all scored 29, so the check now fails whenever the 30 s window catches one more sysctl/vm_stat/memory_pressure round. A red main empties the merge gate, so this ranks with the other main-CI flake fixes at 25. The fix is to find what raised idle cost since 2026-11-15 (likely the resource-governor sampling) and poll less, recalibrating only if the sampling is intended.",
       "gate": "auto",
       "planning": "auto"
     },
@@ -14821,6 +14849,13 @@ New issue. Worker delegation is the supported path for sub-tasks, and it fails o
       "type": "unblocks",
       "source": "github-ref",
       "confidence": 1
+    },
+    {
+      "from": "PAN-5760",
+      "to": "PAN-5762",
+      "type": "informs",
+      "source": "ai-inferred",
+      "confidence": 0.9
     },
     {
       "from": "PAN-750",
