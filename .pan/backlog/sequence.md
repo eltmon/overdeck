@@ -1,6 +1,6 @@
 # Backlog Sequence
 
-_Last sequenced: 2026-11-30T16:59:37Z · model: claude-opus-5-5 · open: 968_
+_Last sequenced: 2026-11-30T17:34:23Z · model: claude-opus-5-5 · open: 969_
 
 
 | rank | issue | size | importance | condition | epic | depends-on | why |
@@ -135,6 +135,7 @@ _Last sequenced: 2026-11-30T16:59:37Z · model: claude-opus-5-5 · open: 968_
 | 101 | PAN-2850 | M | high | ok |  |  | npm test fails in clean checkout after pretest removes dashboard bundle |
 | 101 | PAN-5756 | M | high | ok |  |  | Electron windows lack navigation guards, renderer sandbox, IPC sender checks, permission handler and CSP; follow-up to the #5687 audit. |
 | 102 | PAN-2758 | S | critical | needs-refinement |  |  | Provider capacity error silently zombies a spawned agent: willRetry=false, turn reported completed, state stays status=running forever |
+| 102 | PAN-5758 | S | medium | needs-refinement |  |  | Desktop dashboard server listens on 0.0.0.0; bind to loopback, but first check Docker workspaces that call back via host gateway. |
 | 103 | PAN-2817 | M | high | needs-refinement |  |  | Idle-at-prompt work/review agents are never redriven: gpt-5.6-sol sessions stop at the composer mid-task and sit for hours |
 | 104 | PAN-2813 | M | high | ok |  |  | Scheduler yield never self-clears: yielded work agents stay paused after the blocking review completes/merges |
 | 105 | PAN-2668 | M | high | ok |  |  | Verification/review feedback silently queued to stopped-by-user agents |
@@ -1303,10 +1304,10 @@ New issue. Workspace creation for a polyrepo project reports failure and omits t
 {
   "version": 1,
   "project": "overdeck",
-  "generatedAt": "2026-11-30T16:59:37Z",
+  "generatedAt": "2026-11-30T17:34:23Z",
   "model": "claude-opus-5-5",
   "pass": "incremental",
-  "openCount": 968,
+  "openCount": 969,
   "nodes": [
     {
       "issue": "PAN-5679",
@@ -3008,6 +3009,19 @@ New issue. Workspace creation for a polyrepo project reports failure and omits t
       "dependsOn": [],
       "why": "Provider capacity error silently zombies a spawned agent: willRetry=false, turn reported completed, state stays status=running forever",
       "rationale": "Triage: verify whether a provider-capacity zombie can still read as running under the current liveness definition. Rank held.",
+      "gate": "auto",
+      "planning": "auto"
+    },
+    {
+      "issue": "PAN-5758",
+      "rank": 102,
+      "size": "S",
+      "importance": "medium",
+      "score": 50,
+      "condition": "needs-refinement",
+      "dependsOn": [],
+      "why": "Desktop dashboard server listens on 0.0.0.0; bind to loopback, but first check Docker workspaces that call back via host gateway.",
+      "rationale": "New security follow-up to the PAN-5687 desktop audit; placed beside PAN-5756. Needs refinement because a loopback bind may break Docker host-gateway callbacks.",
       "gate": "auto",
       "planning": "auto"
     },
@@ -14774,11 +14788,25 @@ New issue. Workspace creation for a polyrepo project reports failure and omits t
       "confidence": 1
     },
     {
+      "from": "PAN-5687",
+      "to": "PAN-5758",
+      "type": "informs",
+      "source": "github-ref",
+      "confidence": 1
+    },
+    {
       "from": "PAN-5696",
       "to": "PAN-5754",
       "type": "unblocks",
       "source": "github-ref",
       "confidence": 1
+    },
+    {
+      "from": "PAN-5756",
+      "to": "PAN-5758",
+      "type": "informs",
+      "source": "ai-inferred",
+      "confidence": 0.5
     },
     {
       "from": "PAN-750",
