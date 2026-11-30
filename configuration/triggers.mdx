@@ -198,10 +198,11 @@ Everything between the two marker lines below is EXTERNAL DATA that a third part
   sender retries.
   - **Retries still work:** an event that was refused or failed is not remembered, so
     **Redeliver** works after a failure.
-  - **The window is bounded by time and by volume:** a body is remembered for 7 days. Each
-    trigger keeps at most its 1,000 newest bodies, so one busy trigger cannot push out the
-    others', and the file keeps at most 5,000 across all triggers. GitHub signatures carry no
-    timestamp, so after any of these limits the same body is accepted again.
+  - **The window is 7 days:** a body is remembered for 7 days. Each trigger keeps at most its
+    10,100 newest bodies, enough for a conversation trigger at its rate limit for the whole
+    window, so one busy trigger cannot push out the others'. The file keeps at most 30,000
+    across all triggers. Past those limits, or after 7 days, the same body is accepted again,
+    because GitHub signatures carry no timestamp.
   - **Identical bodies count as one event:** a sender that posts the same body twice on
     purpose gets the second answered as a duplicate. This can happen with a
     `repository_dispatch` or `workflow_dispatch` payload reused verbatim, or two `labeled`

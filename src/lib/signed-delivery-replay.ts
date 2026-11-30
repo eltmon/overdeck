@@ -47,10 +47,12 @@ const HOUR = 3_600_000;
 export const REPLAY_SCOPES = {
   /**
    * Trigger hooks and the directory inbox, grouped by trigger. A conversation trigger accepts at
-   * most 60 events an hour (deliver.ts), about 10,000 a week, so each trigger keeps its own 1,000
-   * newest keys and one busy trigger cannot push out the others'.
+   * most 60 events an hour (TRIGGER_CONVERSATION_MESSAGES_PER_HOUR in deliver.ts), 10,080 a week,
+   * so one trigger's 10,100 keys cover the whole window even at its rate limit, and the cap only
+   * stops one trigger from pushing out the others'. 30,000 in all covers three triggers at that
+   * rate (about 3 MB of JSONL).
    */
-  triggers: { filename: 'webhook-replays-triggers.jsonl', windowMs: 7 * 24 * HOUR, maxKeys: 5_000, maxKeysPerGroup: 1_000 },
+  triggers: { filename: 'webhook-replays-triggers.jsonl', windowMs: 7 * 24 * HOUR, maxKeys: 30_000, maxKeysPerGroup: 10_100 },
   /**
    * POST /api/webhooks/github. Refuses bodies whose signed timestamps are older than 24 hours
    * (webhook-freshness.ts), so the window only needs to cover that, with margin.
