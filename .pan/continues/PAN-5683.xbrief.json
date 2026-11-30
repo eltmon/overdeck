@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-5683",
   "created": "2026-11-30T00:47:10.163Z",
-  "updated": "2026-11-30T02:33:35.140Z",
+  "updated": "2026-11-30T03:22:56.390Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -58,9 +58,26 @@
       "doneAt": "2026-11-30T02:33:26.430Z"
     },
     "list-skill-packs-tool": {
-      "status": "in_progress",
+      "status": "completed",
       "claimedBy": "agent-pan-5683",
-      "claimedAt": "2026-11-30T02:33:35.140Z"
+      "claimedAt": "2026-11-30T02:33:35.140Z",
+      "doneAt": "2026-11-30T03:22:56.389Z"
+    },
+    "list-skill-packs-tool.ac1": {
+      "status": "completed",
+      "doneAt": "2026-11-30T03:22:56.389Z"
+    },
+    "list-skill-packs-tool.ac2": {
+      "status": "completed",
+      "doneAt": "2026-11-30T03:22:56.389Z"
+    },
+    "list-skill-packs-tool.ac3": {
+      "status": "completed",
+      "doneAt": "2026-11-30T03:22:56.389Z"
+    },
+    "list-skill-packs-tool.ac4": {
+      "status": "completed",
+      "doneAt": "2026-11-30T03:22:56.389Z"
     }
   }
 }
