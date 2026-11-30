@@ -304,6 +304,19 @@ describe('settings secret masking (PAN-5695)', () => {
       expect(JSON.stringify(disk.yaml)).not.toContain('ENVONLY');
     });
 
+    it('keeps a key that config.yaml holds only in its provider block through a whole-settings save', async () => {
+      const PROVIDER_KEY = 'sk-proj-PROVIDERBLOCK-0123456789ab';
+      useDiskWithEnvironment(
+        { models: { providers: { openai: { enabled: true, api_key: PROVIDER_KEY } } } },
+        { trackerKeys: { github: ENV_GITHUB } },
+      );
+      const settings = (await call('GET', '/api/settings')).json;
+      expect(settings.api_keys.openai).toMatch(/^\u2022{8}/);
+      expect((await call('PUT', '/api/settings', settings)).status).toBe(200);
+      expect(JSON.stringify(disk.yaml)).toContain(PROVIDER_KEY);
+      expect(JSON.stringify(disk.yaml)).not.toContain('ENVONLY');
+    });
+
     it('a value the user enters for an environment-only key is saved', async () => {
       const settings = (await call('GET', '/api/settings')).json;
       settings.api_keys.openai = 'sk-proj-ENTERED-by-the-user-01234';
