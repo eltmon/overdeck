@@ -101,7 +101,7 @@ Bearer failures: `invalid_token`, `device_revoked` and `account_deleted` → 401
 
 ## RPC contract
 
-`src/index.ts` exports `class AccountRpc extends WorkerEntrypoint<Env>` with `verifyDevice(token: string): Promise<VerifyResult>`, and, for the share Worker's browser sign-in (PAN-4481), `redeemWebCode(input: RedeemWebCodeInput): Promise<RedeemResult>` and `signOutDevice(token: string): Promise<SignOutResult>`. Other Workers reach it through a service binding (`"services": [{ "binding": "ACCOUNT", "service": "overdeck-account", "entrypoint": "AccountRpc" }]`), never over the public internet. Types live in `src/contract.ts`:
+`src/index.ts` exports `class AccountRpc extends WorkerEntrypoint<Env>` with `verifyDevice(token: string): Promise<VerifyResult>`, `deviceStatus(deviceId: string): Promise<DeviceStatusResult>` (PAN-5701: `{ active: true }`, or `{ active: false, reason }` for an unknown device, a revoked device or a deleted account; the connect and share Workers use it to re-check open sockets), and, for the share Worker's browser sign-in (PAN-4481), `redeemWebCode(input: RedeemWebCodeInput): Promise<RedeemResult>` and `signOutDevice(token: string): Promise<SignOutResult>`. Other Workers reach it through a service binding (`"services": [{ "binding": "ACCOUNT", "service": "overdeck-account", "entrypoint": "AccountRpc" }]`), never over the public internet. Types live in `src/contract.ts`:
 
 ```ts
 type VerifyResult =
@@ -143,6 +143,8 @@ npx wrangler d1 execute overdeck-account --remote --command "UPDATE grants SET e
 ```
 
 The change applies on the account's next `verifyDevice`, so a connected machine sees it when its directory socket next reconnects.
+
+Revoking devices also closes their open directory sockets at once (PAN-5701): `revokeDevice`, `revokeAllForUser` and the operator grant revoke push `POST /revoke-device` to the account's Directory object in the connect Worker. A failed push is not retried; the connect and share Workers' 10-minute `deviceStatus` re-check closes the sockets instead. A grant that lapses on its own is not pushed and is not part of the re-check yet: those sockets see it when they reconnect.
 
 ## Billing
 

@@ -75,10 +75,19 @@ export class AccountRpc extends WorkerEntrypoint {
     if (/^odd_7+[0-9a-f]$/.test(token)) {
       return { ok: true, userId: 'u-phones', githubId: 4, deviceId: 'd-p' + token.slice(-1), entitlement: { plan: 'free', maxDevices: 3 } };
     }
+    if (/^odd_4+[0-9a-f]$/.test(token)) {
+      // PAN-5701: device 'd-g…' is revoked per deviceStatus; 'd-k…' devices are pushed a revocation.
+      const digit = token.slice(-1);
+      return { ok: true, userId: 'u-revoke', githubId: 11, deviceId: (digit === '1' ? 'd-g' : 'd-k') + digit, entitlement: { plan: 'tester', maxDevices: null } };
+    }
     if (/^odd_f+[0-9a-f]$/.test(token)) {
       return { ok: true, userId: 'u-free', githubId: 1, deviceId: 'd-' + token.slice(-1), entitlement: { plan: 'free', maxDevices: 3 } };
     }
     return { ok: false, error: 'invalid_token' };
+  }
+  // PAN-5701: the re-check RPC; the 'g' family's devices count as revoked.
+  async deviceStatus(deviceId) {
+    return { active: !deviceId.startsWith('d-g') };
   }
 }
 export default { fetch() { return new Response('account stub'); } };
@@ -167,6 +176,8 @@ beforeAll(async () => {
             TURN_KEY_ID: { type: 'text', value: TURN_KEY_ID },
             TURN_KEY_API_TOKEN: { type: 'text', value: 'turn-api-token-test' }, // a Worker secret in production
             RELAY_CAP_BYTES: { type: 'text', value: String(RELAY_CAP) },
+            // PAN-5701: every frame re-checks its device, so the wiring is exercised without waiting.
+            DEVICE_RECHECK_MS: { type: 'text', value: '0' },
             // Worker secrets in production (PAN-4830).
             APNS_KEY_P8: { type: 'text', value: apnsKeyP8 },
             APNS_KEY_ID: { type: 'text', value: 'KEYID12345' },
@@ -562,6 +573,31 @@ const helloClient = (n: number): Frame => ({
   publicKeyHex: (0xa0 + n).toString(16).repeat(32),
   appVersion: '1.0.0',
   platform: 'ios',
+});
+
+describe('device revocation on real workerd (PAN-5701)', () => {
+  const revokeToken = (digit: string) => 'odd_' + '4'.repeat(63) + digit;
+
+  it('closes the open sockets of a device the account Worker pushes a revocation for', async () => {
+    const kept = await register(revokeToken('2'), 0x52);
+    const pushed = await register(revokeToken('3'), 0x53);
+    const ns = await mf.getDurableObjectNamespace('DIRECTORY');
+    const res = await ns.get(ns.idFromName('u-revoke')).fetch('https://directory/revoke-device', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ deviceId: 'd-k3' }),
+    });
+    expect(await res.json()).toEqual({ closed: 1 });
+    expect(await pushed.waitClose()).toEqual({ code: 4001, reason: 'device revoked' });
+    expect(kept.closed).toBeNull();
+    kept.close();
+  }, SLOW);
+
+  it('closes a revoked device on its next frame through the deviceStatus re-check', async () => {
+    const revoked = await openSocket(revokeToken('1'));
+    revoked.send(hello(0x51));
+    expect(await revoked.waitClose()).toEqual({ code: 4001, reason: 'device revoked' });
+  }, SLOW);
 });
 
 /** Registers phone `n` on a fresh bearer-subprotocol socket and waits for its welcome-client. */

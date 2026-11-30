@@ -86,7 +86,7 @@ Error codes: `invalid_frame`, `frame_too_large`, `not_admitted`, `unknown_partic
 | Close code | Meaning |
 | --- | --- |
 | 1000 | the viewer sent `leave` |
-| 4001 | unauthorized (reserved; auth failures are HTTP errors before the upgrade) |
+| 4001 | unauthorized: the viewer's device was revoked, found by the room's device re-check (PAN-5701); other auth failures are HTTP errors before the upgrade |
 | 4003 | blocked: the identity is on the room's block list |
 | 4004 | the room ended |
 | 4008 | replaced: the same identity (or the host) connected again |
@@ -237,7 +237,7 @@ The viewer is the joiner's own dashboard: its server holds the device token and 
 | --- | --- |
 | `status lobby` / `admitted` (+ `contributor`) / `host-disconnected` / `host-reconnected` | `lobby` / `admitted` / `host-disconnected` / `admitted` |
 | close 1000, or any close after **Leave** | `left` |
-| close 4003 or 4011 | `revoked` |
+| close 4001, 4003 or 4011 | `revoked` |
 | close 4004 / 4008 / 4009 / 4010 / 4013 | `ended` / `replaced` / `is-host` / `kicked` / `full` |
 | close after the grace timer | `away` |
 | any other close, or 75 s without a pong | `reconnecting` (`connection_lost`) for a seated join, `disconnected` otherwise |

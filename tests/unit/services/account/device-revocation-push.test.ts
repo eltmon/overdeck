@@ -5,6 +5,7 @@
  */
 import { describe, expect, it } from 'vitest';
 import { deviceStatus, mintDevice, revokeAllForUser, revokeDevice } from '../../../../services/account/src/devices.ts';
+import { revokeGrant } from '../../../../services/account/src/grants.ts';
 import { makeDeps, makeEnv, makeRc } from './helpers/harness.ts';
 
 const ENV_A = '11111111-2222-4333-8444-555555555555';
@@ -55,6 +56,13 @@ describe('device revocation push (PAN-5701)', () => {
     await mintDevice(rc, 'u-1', 'linux-x64', ENV_A);
     await mintDevice(rc, 'u-1', 'linux-x64', ENV_B);
     expect(await revokeAllForUser(rc, 'u-1', 'operator')).toBe(2);
+    expect(directory.pushes).toEqual([{ name: 'u-1', path: '/revoke-device', body: { deviceId: null } }]);
+  });
+
+  it('pushes an account-wide revocation for the operator grant revoke (the admin path)', async () => {
+    const { rc, directory } = await setup();
+    await mintDevice(rc, 'u-1', 'linux-x64', ENV_A);
+    await revokeGrant(rc, 101);
     expect(directory.pushes).toEqual([{ name: 'u-1', path: '/revoke-device', body: { deviceId: null } }]);
   });
 

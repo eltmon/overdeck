@@ -30,7 +30,7 @@ import {
   writeActivityEffect,
 } from './directory-store.ts';
 import type { ConnectIdentity, Deps, Env } from './env.ts';
-import { recheckDevice } from './device-recheck.ts';
+import { recheckDevice, recheckIntervalMs } from './device-recheck.ts';
 import { HDR_IDENTITY, HDR_INBOX_HEADERS, HDR_INBOX_SECRET_HASH, INTERNAL, parseConfig, parseTurnConfig } from './env.ts';
 import { keyFingerprint } from './fingerprint.ts';
 import { isWebSocketUpgrade, json } from './http.ts';
@@ -60,8 +60,10 @@ export const MACHINE_TAG = 'machine';
 interface Attachment {
   identity: ConnectIdentity;
   environmentId: string | null;
-  /** PAN-5701: when the socket's device was last confirmed active (ms). */
+  /** PAN-5701: last successful device check (ms). */
   verifiedAt?: number;
+  /** PAN-5701: when the next device check is due (ms). */
+  nextCheckAt?: number;
   clientId?: string | null;
 }
 
@@ -194,38 +196,41 @@ export class DirectoryHost {
       const attachment = attachmentOf(ws);
       if (!attachment || (deviceId !== null && attachment.identity.deviceId !== deviceId)) continue;
       safeClose(ws, CONNECT_CLOSE_CODES.unauthorized, 'device revoked');
-      await this.onSocketGone(ws);
       closed += 1;
     }
     return json({ closed });
   }
 
   /**
-   * PAN-5701: the backstop for a missed revocation push. At most every DEVICE_RECHECK_MS a socket's
-   * next frame re-checks its device; an inactive one closes with 4001. An account Worker without
-   * `deviceStatus`, or an RPC failure, keeps the socket (fail open: availability over a backstop).
+   * PAN-5701: the backstop for a missed revocation push (device-recheck.ts). Runs beside frame
+   * handling, never in front of it, and writes back a freshly read attachment. A revoked socket is
+   * closed; its webSocketClose does the bookkeeping.
    */
-  private async closedAfterRecheck(ws: WebSocket, attachment: Attachment): Promise<boolean> {
-    const now = this.deps.now();
-    const account = this.env.ACCOUNT;
-    const outcome = await recheckDevice({
-      deviceId: attachment.identity.deviceId,
-      verifiedAt: attachment.verifiedAt,
-      now,
-      deviceStatus: account.deviceStatus ? (deviceId) => account.deviceStatus!(deviceId) : undefined,
+  private async recheckSocket(ws: WebSocket): Promise<void> {
+    const before = attachmentOf(ws);
+    if (!before) return;
+    const result = await recheckDevice({
+      deviceId: before.identity.deviceId,
+      state: before,
+      now: this.deps.now(),
+      deviceStatus: (deviceId) => this.env.ACCOUNT.deviceStatus!(deviceId),
+      intervalMs: recheckIntervalMs(this.env.DEVICE_RECHECK_MS),
     });
-    if (outcome === 'active') ws.serializeAttachment({ ...attachment, verifiedAt: now } satisfies Attachment);
-    if (outcome !== 'revoked') return false;
-    safeClose(ws, CONNECT_CLOSE_CODES.unauthorized, 'device revoked');
-    await this.onSocketGone(ws);
-    return true;
+    if (result.outcome === 'revoked') {
+      safeClose(ws, CONNECT_CLOSE_CODES.unauthorized, 'device revoked');
+      return;
+    }
+    if (result.outcome === 'skip') return;
+    const current = attachmentOf(ws);
+    if (current) ws.serializeAttachment({ ...current, ...result.next } satisfies Attachment);
   }
+
 
 
   async webSocketMessage(ws: WebSocket, message: string | ArrayBuffer): Promise<void> {
     const attachment = attachmentOf(ws);
     if (!attachment) return;
-    if (await this.closedAfterRecheck(ws, attachment)) return;
+    this.ctx.waitUntil(this.recheckSocket(ws).catch(() => undefined));
     const registeredAs = attachment.environmentId;
     const clientId = attachment.clientId ?? null;
     const decoded = decodeFrame(message, roleOf(attachment));

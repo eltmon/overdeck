@@ -56,6 +56,13 @@ const upgrade = (authorization?: string): RequestInit => ({
 });
 
 describe('connect routes (PAN-2356 WI-3)', () => {
+  it('answers 404 to /revoke-device on the public Worker: only the account Worker reaches it (PAN-5701)', async () => {
+    for (const method of ['GET', 'POST']) {
+      const res = await handle(new Request(`${BASE}/revoke-device`, { method, body: method === 'POST' ? '{"deviceId":null}' : undefined }), envWith(), deps);
+      expect(res.status, method).toBe(404);
+    }
+  });
+
   it('GET /healthz reports configuration and TURN without revealing values', async () => {
     const res = await handle(new Request(`${BASE}/healthz`), envWith(), deps);
     expect(res.status).toBe(200);

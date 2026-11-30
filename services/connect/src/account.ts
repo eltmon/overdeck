@@ -21,7 +21,11 @@ export type AccountVerifyResult =
 
 export interface AccountBinding {
   verifyDevice(token: string): Promise<AccountVerifyResult>;
-  /** PAN-5701: whether a device may still hold open sockets. Optional so an older account Worker keeps working. */
+  /**
+   * PAN-5701: whether a device may still hold open sockets. On a service binding a missing method
+   * still resolves to a callable that throws, so an older account Worker shows up as an RPC error
+   * (retried, and after a day the socket reconnects and re-verifies).
+   */
   deviceStatus?(deviceId: string): Promise<{ active: boolean }>;
 }
 

@@ -9,7 +9,7 @@
  * env.ts are trusted here; the public `Authorization` header is never read.
  * This module uses Web APIs only; src/index.ts owns the `cloudflare:workers` import.
  */
-import { recheckDevice } from './device-recheck.ts';
+import { nextCheckDue, recheckDevice, recheckIntervalMs } from './device-recheck.ts';
 import type { IceServer, ServiceToHostFrame, ServiceToViewerFrame, ShareIdentity } from '../../../packages/contracts/src/sharing.ts';
 import { timingSafeEqualHex } from './codes.ts';
 import type { Deps, Env, RoomInitBody, RoomStatusBody } from './env.ts';
@@ -36,8 +36,8 @@ function viewerTag(githubId: number): string {
 
 type Attachment =
   | { role: 'host' }
-  /** PAN-5701: `deviceId` and `verifiedAt` let a viewer socket be re-checked; absent on sockets accepted before. */
-  | { role: 'viewer'; identity: ShareIdentity; deviceId?: string; verifiedAt?: number };
+  /** PAN-5701: `deviceId` and the re-check state let a viewer socket be re-checked; absent on sockets accepted before. */
+  | { role: 'viewer'; identity: ShareIdentity; deviceId?: string; verifiedAt?: number; nextCheckAt?: number };
 
 /** The device id the Worker adds beside the identity in `HDR_IDENTITY`, or undefined. */
 function parseDeviceId(raw: string | null): string | undefined {
@@ -128,32 +128,66 @@ export class RoomHost {
       await this.apply({ kind: 'host-frame', frame: decoded.frame });
       return;
     }
-    if (await this.closedAfterRecheck(ws, attachment)) return;
+    this.ctx.waitUntil(this.recheckViewer(ws).catch(() => undefined));
     const decoded = decodeViewerFrame(message);
     if (!decoded.ok) return safeSend(ws, { type: 'error', code: decoded.code });
     await this.apply({ kind: 'viewer-frame', githubId: attachment.identity.githubId, frame: decoded.frame });
   }
 
-  /**
-   * PAN-5701: at most every DEVICE_RECHECK_MS a viewer's next frame re-checks its device; a revoked
-   * one closes with 4001. No device id, an account Worker without `deviceStatus`, or an RPC failure
-   * keeps the socket (fail open).
-   */
-  private async closedAfterRecheck(ws: WebSocket, attachment: Extract<Attachment, { role: 'viewer' }>): Promise<boolean> {
-    const now = this.deps.now();
-    const account = this.env.ACCOUNT;
-    const outcome = await recheckDevice({
-      deviceId: attachment.deviceId,
-      verifiedAt: attachment.verifiedAt,
-      now,
-      deviceStatus: account.deviceStatus ? (deviceId) => account.deviceStatus!(deviceId) : undefined,
-    });
-    if (outcome === 'active') ws.serializeAttachment({ ...attachment, verifiedAt: now } satisfies Attachment);
-    if (outcome !== 'revoked') return false;
-    safeClose(ws, 4001, 'device revoked');
-    await this.onSocketGone(ws);
-    return true;
+  private recheckInterval(): number {
+    return recheckIntervalMs(this.env.DEVICE_RECHECK_MS);
   }
+
+  /**
+   * PAN-5701: re-checks a viewer's device (device-recheck.ts), beside frame handling and from the
+   * alarm, and writes back a freshly read attachment. A revoked viewer is closed with 4001; its
+   * webSocketClose does the bookkeeping.
+   */
+  private async recheckViewer(ws: WebSocket): Promise<void> {
+    const before = ws.deserializeAttachment() as Attachment | null;
+    if (!before || before.role !== 'viewer') return;
+    const result = await recheckDevice({
+      deviceId: before.deviceId,
+      state: before,
+      now: this.deps.now(),
+      deviceStatus: (deviceId) => this.env.ACCOUNT.deviceStatus!(deviceId),
+      intervalMs: this.recheckInterval(),
+    });
+    if (result.outcome === 'revoked') {
+      safeClose(ws, 4001, 'device revoked');
+      return;
+    }
+    if (result.outcome === 'skip') return;
+    const current = ws.deserializeAttachment() as Attachment | null;
+    if (current?.role === 'viewer') ws.serializeAttachment({ ...current, ...result.next } satisfies Attachment);
+  }
+
+  /**
+   * PAN-5701: one alarm serves two schedules: the host reconnect deadline (derived from the record;
+   * onAlarm is a no-op before it) and the next viewer re-check (an idle viewer sends no frames,
+   * because pings are answered by the runtime). Arms the earlier, or clears the alarm.
+   */
+  private async rearm(): Promise<void> {
+    const now = this.deps.now();
+    const room = this.record;
+    // An ended room (storage deleted) never arms again.
+    if (!room || room.status !== 'active') {
+      await this.ctx.storage.deleteAlarm();
+      return;
+    }
+    const due: number[] = [];
+    if (!room.hostConnected && room.hostDisconnectedAt !== null) {
+      due.push(room.hostDisconnectedAt + HOST_RECONNECT_WINDOW_MS);
+    }
+    for (const ws of this.ctx.getWebSockets(VIEWER_TAG)) {
+      const attachment = ws.deserializeAttachment() as Attachment | null;
+      if (attachment?.role === 'viewer' && attachment.deviceId) due.push(nextCheckDue(attachment, now, this.recheckInterval()));
+    }
+    // At least a second ahead, so a socket still closing cannot spin the alarm.
+    if (due.length === 0) await this.ctx.storage.deleteAlarm();
+    else await this.ctx.storage.setAlarm(Math.max(now + 1_000, Math.min(...due)));
+  }
+
 
 
   async webSocketClose(ws: WebSocket): Promise<void> {
@@ -165,7 +199,10 @@ export class RoomHost {
   }
 
   async alarm(): Promise<void> {
+    // Safe to run early: onAlarm ends a room only once the reconnect window has passed.
     await this.apply({ kind: 'alarm' });
+    await Promise.all(this.ctx.getWebSockets(VIEWER_TAG).map((ws) => this.recheckViewer(ws).catch(() => undefined)));
+    if (this.record) await this.rearm();
   }
 
   private async init(req: Request): Promise<Response> {
@@ -223,9 +260,11 @@ export class RoomHost {
     for (const old of this.ctx.getWebSockets(tag)) safeClose(old, 4008, 'replaced');
     this.ctx.acceptWebSocket(server, [VIEWER_TAG, tag]);
     const deviceId = parseDeviceId(req.headers.get(HDR_IDENTITY));
-    server.serializeAttachment({ role: 'viewer', identity, ...(deviceId ? { deviceId, verifiedAt: this.deps.now() } : {}) } satisfies Attachment);
+    const now = this.deps.now();
+    server.serializeAttachment({ role: 'viewer', identity, ...(deviceId ? { deviceId, verifiedAt: now, nextCheckAt: now + this.recheckInterval() } : {}) } satisfies Attachment);
     // Refusals (blocked, is-host, full) arrive after the upgrade as close codes, so the client sees a reason.
     await this.apply({ kind: 'viewer-connected', identity });
+    await this.rearm();
     return new Response(null, { status: 101, webSocket: client });
   }
 
@@ -274,10 +313,9 @@ export class RoomHost {
           for (const ws of this.ctx.getWebSockets()) safeClose(ws, effect.code, effect.reason);
           break;
         case 'set-alarm':
-          await this.ctx.storage.setAlarm(effect.at);
-          break;
         case 'cancel-alarm':
-          await this.ctx.storage.deleteAlarm();
+          // PAN-5701: the reconnect deadline shares the alarm with viewer re-checks.
+          await this.rearm();
           break;
         case 'delete-storage':
           await this.ctx.storage.deleteAlarm();

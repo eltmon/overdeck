@@ -5,6 +5,7 @@
  * sign-in and every token exchange passes before anything is minted. The owner (OWNER_GITHUB_ID) has no
  * grant row and is always allowed.
  */
+import { pushDeviceRevocation } from './directory-view.ts';
 import type { RequestContext } from './env.ts';
 
 /** What the allowlist needs from the request: the database, the clock and the owner id. */
@@ -119,6 +120,9 @@ export async function revokeGrant(rc: GrantsContext, githubId: number): Promise<
        WHERE revoked_at IS NULL AND user_id IN (SELECT user_id FROM users WHERE github_id = ?)`,
     ).bind(now, now, githubId),
   ]);
+  // PAN-5701: the account's open directory sockets close now, not at their next reconnect.
+  const users = await rc.env.DB.prepare('SELECT user_id FROM users WHERE github_id = ?').bind(githubId).all<{ user_id: string }>();
+  for (const { user_id: userId } of users.results ?? []) await pushDeviceRevocation(rc.env, userId, null);
   return (results[0]?.results.length ?? 0) > 0;
 }
 
