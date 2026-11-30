@@ -81,7 +81,7 @@ export async function verifyIdentity(env: Env, authorization: string | null): Pr
       userId: result.userId,
       githubId: result.githubId,
       deviceId: result.deviceId,
-      // PAN-5700: null ⇒ the account Worker predates environment ids (legacy owner check); '' ⇒ it
+      // PAN-5700: null ⇒ the account Worker predates environment ids (registration as before PAN-5700); '' ⇒ it
       // reports the device as unbound (refused); otherwise the device's environment.
       environmentId: typeof result.environmentId === 'string' ? result.environmentId : null,
       plan,
