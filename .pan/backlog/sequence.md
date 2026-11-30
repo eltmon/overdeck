@@ -1,6 +1,6 @@
 # Backlog Sequence
 
-_Last sequenced: 2026-11-30T11:28:10Z · model: claude-opus-5-5 · open: 974_
+_Last sequenced: 2026-11-30T11:57:38Z · model: claude-opus-5-5 · open: 973_
 
 
 | rank | issue | size | importance | condition | epic | depends-on | why |
@@ -54,7 +54,6 @@ _Last sequenced: 2026-11-30T11:28:10Z · model: claude-opus-5-5 · open: 974_
 | 34 | PAN-3952 | S | critical | ok |  |  | Herdr sizes unviewed panes to 1 row: 10 of 13 work panes report nothing to pane read; every pane-text consumer is blind |
 | 34 | PAN-5710 | S | high | ok |  |  | PAN-5680 CodeRabbit follow-up: a failed GitLab member listing reads as empty, and two promote deadlines miss their body/ready-set reads. |
 | 34 | PAN-5717 | S | high | ok |  |  | Deep-wipe handler has no check of its own; call rejectUnsafeDashboardMutationRequest and send CSRF headers from callers. |
-| 34 | PAN-5738 | S | high | ok |  |  | A Settings save can write a $VAR key reference back to config.yaml as the resolved secret; keep raw values for unchanged keys. |
 | 34 | PAN-5746 | S | high | ok |  |  | A full settings save can write env-only provider keys and tracker tokens into config.yaml in plain text; save only held/entered secrets. |
 | 35 | PAN-3285 | M | critical | ok |  |  | A supervisor pinned to a reload generation SIGTERMs every healthy dashboard and cannot start one: 3.5h outage, 1107 silent failures. |
 | 35 | PAN-5735 | S | high | ok |  |  | 5 CodeRabbit findings on merged PAN-5729 reload fix; 2 Major: reload can delete a live supervisor generation, redeploy uses wrong bundle |
@@ -1178,10 +1177,6 @@ New follow-up from the PAN-5680 merge: the Major finding that a failed member li
 
 New from the PAN-5687 audit review of PR #5707. The remote request gate already blocks cross-site wipes, so this is defense in depth on the most destructive route; it ranks with sibling audit fixes PAN-5704 and PAN-5714, scored slightly below them.
 
-### PAN-5738 (rank 34)
-
-New PAN-5687 audit follow-up found while fixing PAN-5695, in the same settings-api save path. Labeled security and substrate-improvement, so it ranks high, directly after PAN-5695: both change how a Settings PUT treats untouched keys, so landing it second avoids a conflicting rewrite of the save path. Rank unchanged on 2026-11-30: its predecessor PAN-5695 merged (PR #5737), so it is now unblocked. Rank unchanged on 2026-11-30 (third pass): only metadata changed; body and acceptance are the same.
-
 ### PAN-5746 (rank 34)
 
 New PAN-5687 security follow-up to PR #5745, labeled security and substrate-improvement, so it ranks high. It takes the slot closed PAN-5720 vacated and sits beside PAN-5738, which fixes the same settings save path writing resolved $VAR values back to config.yaml.
@@ -1302,6 +1297,10 @@ New this pass. Under concurrent review convoys the PTY supervisor returns 502 'i
 
 New this pass. The test gate records a real 'test failed' verdict for uniform 5000ms timeout signatures under host load, proven on multiple branches where the same files pass in isolation in about 19 seconds. Every false verdict costs a full rework cycle and another saturated re-test, so this is both a correctness and a cost fix. Retrying timeout-only failures in isolation before writing a verdict is the minimal change.
 
+### PAN-4439 (rank 58)
+
+New issue. The polling backstop for the CI failure relay was deleted in the Cut, so a check that completes while the dashboard reloads is never relayed and the PR stalls. Reloads are frequent, and its stated dependency PAN-4432 has closed, so it ranks high in the pipeline block.
+
 
 <!-- machine-readable; do not hand-edit below this line -->
 
@@ -1309,10 +1308,10 @@ New this pass. The test gate records a real 'test failed' verdict for uniform 50
 {
   "version": 1,
   "project": "overdeck",
-  "generatedAt": "2026-11-30T11:28:10Z",
+  "generatedAt": "2026-11-30T11:57:38Z",
   "model": "claude-opus-5-5",
   "pass": "incremental",
-  "openCount": 974,
+  "openCount": 973,
   "nodes": [
     {
       "issue": "PAN-5679",
@@ -1952,19 +1951,6 @@ New this pass. The test gate records a real 'test failed' verdict for uniform 50
       "dependsOn": [],
       "why": "Deep-wipe handler has no check of its own; call rejectUnsafeDashboardMutationRequest and send CSRF headers from callers.",
       "rationale": "New from the PAN-5687 audit review of PR #5707. The remote request gate already blocks cross-site wipes, so this is defense in depth on the most destructive route; it ranks with sibling audit fixes PAN-5704 and PAN-5714, scored slightly below them.",
-      "gate": "auto",
-      "planning": "auto"
-    },
-    {
-      "issue": "PAN-5738",
-      "rank": 34,
-      "size": "S",
-      "importance": "high",
-      "score": 72,
-      "condition": "ok",
-      "dependsOn": [],
-      "why": "A Settings save can write a $VAR key reference back to config.yaml as the resolved secret; keep raw values for unchanged keys.",
-      "rationale": "New PAN-5687 audit follow-up found while fixing PAN-5695, in the same settings-api save path. Labeled security and substrate-improvement, so it ranks high, directly after PAN-5695: both change how a Settings PUT treats untouched keys, so landing it second avoids a conflicting rewrite of the save path. Rank unchanged on 2026-11-30: its predecessor PAN-5695 merged (PR #5737), so it is now unblocked. Rank unchanged on 2026-11-30 (third pass): only metadata changed; body and acceptance are the same.",
       "gate": "auto",
       "planning": "auto"
     },
@@ -14864,13 +14850,6 @@ New this pass. The test gate records a real 'test failed' verdict for uniform 50
     },
     {
       "from": "PAN-5687",
-      "to": "PAN-5738",
-      "type": "informs",
-      "source": "github-ref",
-      "confidence": 1
-    },
-    {
-      "from": "PAN-5687",
       "to": "PAN-5739",
       "type": "informs",
       "source": "github-ref",
@@ -14896,20 +14875,6 @@ New this pass. The test gate records a real 'test failed' verdict for uniform 50
       "type": "informs",
       "source": "github-ref",
       "confidence": 1
-    },
-    {
-      "from": "PAN-5738",
-      "to": "PAN-5739",
-      "type": "informs",
-      "source": "ai-inferred",
-      "confidence": 0.4
-    },
-    {
-      "from": "PAN-5738",
-      "to": "PAN-5746",
-      "type": "informs",
-      "source": "ai-inferred",
-      "confidence": 0.6
     },
     {
       "from": "PAN-750",
