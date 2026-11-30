@@ -1,0 +1,545 @@
+{
+  "xBRIEFInfo": {
+    "version": "0.8",
+    "created": "2026-11-30T00:44:14Z",
+    "author": "overdeck/0.0.0",
+    "description": "Plan for PAN-5688: Project settings: Auto-merge default toggle takes several seconds to show the change",
+    "updated": "2026-11-30T00:56:08.669Z"
+  },
+  "plan": {
+    "id": "pan-5688",
+    "title": "Project settings: Auto-merge default toggle takes several seconds to show the change",
+    "status": "running",
+    "uid": "5de1ad33-c29b-4939-8c58-42ed46b9739c",
+    "author": "agent:claude-opus-5-5",
+    "sequence": 5,
+    "created": "2026-11-30T00:44:14Z",
+    "updated": "2026-11-30T00:56:08.669Z",
+    "references": [
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/5688",
+        "label": "PAN-5688",
+        "type": "issue"
+      },
+      {
+        "uri": ".pan/drafts/PAN-5688.md",
+        "label": "PRD",
+        "type": "prd"
+      }
+    ],
+    "tags": [
+      "dashboard",
+      "frontend",
+      "project-settings",
+      "optimistic-ui",
+      "security"
+    ],
+    "narratives": {
+      "Problem": "In Project settings (project Home → Settings), the Auto-merge default, Automatic swarming and Merge train controls only show a new value after the POST (and, for two of them, a refetch) completes, so the operator sees nothing for 0.3–8 s. Planning measured the projects.yaml write at 15–45 ms of real I/O; the typical 0.3–1.2 s POST is ~15 sequential awaits each paying event-loop latency (p50 31–37 ms), and the multi-second outliers are dashboard-wide event-loop stalls that GETs hit too (PAN-1711). Separately, the auto-merge-default and swarm-policy POST routes skip rejectUnsafeDashboardMutationRequest and the frontend sends them without CSRF headers (PAN-5687 side finding).",
+      "Proposal": "Add one shared hook, useOptimisticProjectSetting (onMutate cancel+snapshot+setQueryData, onError restore + toast.error, onSuccess setQueryData from the POST response), and use it for the three controls with an aria-busy + 'Saving…' status span while pending. Send both unguarded POSTs with dashboardMutationJsonHeaders, then add the mutation guard first in both routes. Explain the server latency in the PR with the PRD Findings table instead of changing the shared write path. Update configuration/auto-merge.mdx, features/swarm.mdx and changelog.d/pan-5688.md.",
+      "NonGoals": "- Do not change the shared projects.yaml write path (src/lib/projects-config-write.ts, src/lib/projects-config-lock.ts)\n- Do not attempt to fix dashboard-wide event-loop stalls (PAN-1711)\n- Do not add optimistic updates to the Semgrep gate or version sync controls\n- Do not change setProjectSwarmPolicyMutation's replace-not-merge handling of maxSlots/autoAdvance\n- Do not add the mutation guard to any other route or add auth to the GET routes\n- Do not patch the merge train board cache optimistically (it stays confirm-only per PAN-5363)\n- Do not add a Playwright e2e spec\n- Do not make the collapsed summary's Merge train label optimistic (it stays board-driven and confirm-only)"
+    },
+    "autoDecisions": [
+      {
+        "summary": "AC3: explain the server latency with timing evidence instead of changing the write path",
+        "rationale": "Planning measured the write's real I/O at 15–45 ms; the 0.3–1.2 s POSTs are event-loop latency across ~15 sequential awaits and the outliers are global stalls (PAN-1711). The shared atomic write is used by every projects.yaml writer, so changing it for a few hundred ms is not worth the durability risk, and the optimistic UI removes the visible wait."
+      },
+      {
+        "summary": "One shared hook (useOptimisticProjectSetting) for all three controls",
+        "rationale": "Three call sites with identical onMutate/onError/onSuccess logic; a hook keeps them consistent and testable. The merge-train control passes onConfirmed to keep the PAN-5363 board patch."
+      },
+      {
+        "summary": "Pending indicator = aria-busy on the control plus a muted 'Saving…' role=status span with a per-control testid; controls stay disabled while pending",
+        "rationale": "Subtle, matches pan-style-guide (muted text, no color signal), is assertable in tests, and disabling prevents racing writes."
+      },
+      {
+        "summary": "Confirm with setQueryData from the POST response, not invalidate-and-refetch",
+        "rationale": "Matches SastGateSetting; the auto-merge GET maps any non-OK to {value:null}, so a failed refetch would wrongly show Global default."
+      },
+      {
+        "summary": "Hide the merge-train effective gloss while the write is pending",
+        "rationale": "effective is server-computed; for an optimistic null it is unknown, so showing a guess could mislead."
+      },
+      {
+        "summary": "Guard goes first in each handler, before the project lookup, and lands after the frontend sends CSRF headers",
+        "rationale": "Matches projects-merge-train.ts; the ordering edge keeps every intermediate commit working."
+      },
+      {
+        "summary": "Browser baseline measured on the live main build with a reversible flip on an idle project (orbacade)",
+        "rationale": "Issue AC1 asks for a signed-in-browser reproduction; the flip is reverted and verified byte-identical with cmp, as done during planning."
+      },
+      {
+        "summary": "Each control is disabled until its GET has data",
+        "rationale": "TanStack Query v5.103.2 treats setQueryData(key, undefined) as a no-op, so with no snapshot a failed early click could not revert; disabling until loaded (the AutoSettleOnMergeRow pattern) removes the case."
+      }
+    ],
+    "metadata": {
+      "canonicalFilename": "2026-11-30-PAN-5688-project-settings-auto-merge-default-toggle-takes-several-seconds-to-show-the-change.xbrief.json",
+      "promotionIntent": "automatic"
+    },
+    "items": [
+      {
+        "id": "browser-baseline",
+        "title": "Measure the auto-merge toggle latency in an isolated signed-in browser",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-11-30T00:44:14Z",
+        "metadata": {
+          "difficulty": "simple",
+          "issueLabel": "pan-5688",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope_confidence": "medium",
+          "readiness": "ready",
+          "kind": "spike",
+          "files_scope": [
+            ".pan/drafts/PAN-5688.md",
+            ".pan/drafts/pan-5688.md"
+          ],
+          "verify_commands": [
+            "grep -n 'Browser (Playwright, live main build)' .pan/drafts/[Pp][Aa][Nn]-5688.md"
+          ],
+          "expected_outputs": [
+            "grep prints the Findings row with the POST ms and click-to-pressed ms"
+          ],
+          "traces": [
+            "FR-1"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow PRD WI-1 exactly. Launch an isolated Playwright Chromium context (no shared profile) against http://localhost:3011. Open the orbacade project Home (confirm GET /api/projects/orbacade/auto-merge-default returns {\"value\":null}; otherwise pick another project whose value is null and that has no live workspace). Back up ~/.overdeck/projects.yaml to your scratchpad. Click Settings, then 'Auto-merge default: 🔒 Hold for UAT'. Record the POST duration (requestfinished timing) and the time from click until that button has aria-pressed=true. Click 'Auto-merge default: Global default' to revert, then cmp projects.yaml against the backup. Append a row 'Browser (Playwright, live main build)' with both numbers to the PRD's ## Findings table. This measures the live main build, before the fix. If http://localhost:3011 does not reach the project Home, use https://overdeck.localhost (never copy cookies from another browser). Right after the click also record the uptime load average and /api/metrics/summary eventLoop.p50/p99 in the row. Decision rule: if the POST exceeds 300 ms while eventLoop.p50 is under 10 ms, file a follow-up GitHub issue titled 'projects.yaml write POSTs take >300 ms with an idle event loop' with the numbers and link it in the row; otherwise note 'consistent with event-loop latency (PAN-1711)'. The PRD may be .pan/drafts/PAN-5688.md or lowercase pan-5688.md after promotion; edit whichever exists. Critique round 1: /api/metrics/summary returns the last completed 60 s histogram — wait ~65 s after the click and read it until sampledAt covers the click; record sampledAt/p50/p99/max. Follow-up rule: POST > 300 ms AND covering-window max < 100 ms AND p50 < 10 ms ⇒ file 'Auto-merge-default POST latency is not explained by event-loop delay' stating the cause is not yet located (never claim the write path without timed steps)."
+        },
+        "items": [
+          {
+            "id": "browser-baseline.ac1",
+            "title": "Given the isolated Playwright browser on the live dashboard, when Hold for UAT is clicked on a project whose value was null, then the PRD ## Findings table records a 'Browser (Playwright, live main build)' row with POST ms, click-to-aria-pressed ms, load average and eventLoop sampledAt/p50/p99/max from a 60 s window that covers the click",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "browser-baseline.ac2",
+            "title": "Given the recorded numbers, when the POST exceeds 300 ms while the covering window's max is under 100 ms and p50 under 10 ms, then the row links a newly created follow-up GitHub issue; otherwise the row contains 'consistent with event-loop latency (PAN-1711)'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "browser-baseline.ac3",
+            "title": "Given the revert click on Global default, when cmp compares ~/.overdeck/projects.yaml with the pre-test backup, then cmp exits 0 (the file is byte-identical)",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "optimistic-auto-merge",
+        "title": "Add the optimistic project-setting hook and use it for the Auto-merge default control",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-11-30T00:44:14Z",
+        "metadata": {
+          "difficulty": "medium",
+          "issueLabel": "pan-5688",
+          "requiresInspection": true,
+          "inspectionDepth": "fast",
+          "files_scope_confidence": "high",
+          "readiness": "ready",
+          "kind": "frontend",
+          "foundationFor": [
+            "optimistic-swarm",
+            "optimistic-merge-train"
+          ],
+          "files_scope": [
+            "src/dashboard/frontend/src/components/CommandDeck/useOptimisticProjectSetting.ts",
+            "src/dashboard/frontend/src/components/CommandDeck/ProjectSettingsDisclosure.tsx",
+            "src/dashboard/frontend/src/components/CommandDeck/__tests__/ProjectSettingsDisclosure.test.tsx"
+          ],
+          "verify_commands": [
+            "cd src/dashboard/frontend && npx vitest run src/components/CommandDeck/__tests__/ProjectSettingsDisclosure.test.tsx",
+            "npm run typecheck",
+            "npm run lint:manual-memo"
+          ],
+          "expected_outputs": [
+            "ProjectSettingsDisclosure.test.tsx passes including the three new PAN-5688 auto-merge tests",
+            "typecheck completes without errors",
+            "manual-memo ratchet reports no new memo"
+          ],
+          "traces": [
+            "FR-1",
+            "FR-2",
+            "FR-3",
+            "FR-6",
+            "FR-7",
+            "FR-9",
+            "NFR-1",
+            "NFR-3",
+            "FR-10"
+          ],
+          "acJustification": "Six ACs: optimistic, confirm, revert, shared summary key, CSRF header and the disabled-before-load guard are distinct observable behaviors of the foundation item."
+        },
+        "narrative": {
+          "Action": "Follow PRD WI-2. Create useOptimisticProjectSetting.ts with the exact hook shape from the PRD (onMutate: cancelQueries, snapshot, setQueryData(optimistic); onError: restore snapshot + toast.error(`${errorLabel}: ${message}`); onSuccess: onConfirmed(result) or cancelQueries + setQueryData(queryKey, result)). Replace the auto-merge `mutation` in ProjectSettingsSection with the hook: POST with `await dashboardMutationJsonHeaders()`, throw payload.error ?? `HTTP <status>`, optimistic `{ value: next }`, errorLabel 'Failed to save the auto-merge default'. Add aria-busy={mutation.isPending} on the button group div, set disabled={data === undefined || mutation.isPending} on the buttons (FR-10: TanStack v5 setQueryData(key, undefined) is a no-op, so a click before the GET loads could not revert), and render `<span role=\"status\" className=\"text-[11px] text-muted-foreground\" data-testid=\"auto-merge-default-saving\">Saving…</span>` while pending. Add the three tests named in the PRD using a deferred POST gate and vi.mock('sonner'); release every gate before the test ends. Existing tests that click right after findByRole must first waitFor the button to be enabled."
+        },
+        "items": [
+          {
+            "id": "optimistic-auto-merge.ac1",
+            "title": "Given the auto-merge POST is held pending, when the operator clicks 'Auto-merge default: 🔒 Hold for UAT', then that button renders aria-pressed=true and the auto-merge-default-saving status span renders before the POST resolves",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "optimistic-auto-merge.ac2",
+            "title": "Given the held POST is released with 200, when the response settles, then the saving span is removed and Hold for UAT stays pressed without a refetch of GET /api/projects/:key/auto-merge-default",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "optimistic-auto-merge.ac3",
+            "title": "Given the auto-merge POST returns 500 {error:'disk full'}, when Hold for UAT is clicked, then Global default renders aria-pressed=true again and toast.error is called with 'Failed to save the auto-merge default: disk full'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "optimistic-auto-merge.ac4",
+            "title": "Given the POST is held pending, when Hold for UAT is clicked, then project-settings-collapsed-summary text contains '🔒 Hold for UAT'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "optimistic-auto-merge.ac5",
+            "title": "Given the auto-merge POST is sent, when fetch is inspected, then its headers include x-overdeck-csrf-token from dashboardMutationJsonHeaders",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "optimistic-auto-merge.ac6",
+            "title": "Given the auto-merge GET is held unresolved, when the panel renders, then every Auto-merge default button renders disabled and a click sends no POST",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "optimistic-swarm",
+        "title": "Make the Automatic swarming select optimistic with a pending indicator and revert",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-11-30T00:44:14Z",
+        "metadata": {
+          "difficulty": "simple",
+          "issueLabel": "pan-5688",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope_confidence": "high",
+          "readiness": "ready",
+          "kind": "frontend",
+          "files_scope": [
+            "src/dashboard/frontend/src/components/CommandDeck/ProjectSettingsDisclosure.tsx",
+            "src/dashboard/frontend/src/components/CommandDeck/__tests__/ProjectSettingsDisclosure.test.tsx"
+          ],
+          "verify_commands": [
+            "cd src/dashboard/frontend && npx vitest run src/components/CommandDeck/__tests__/ProjectSettingsDisclosure.test.tsx",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "ProjectSettingsDisclosure.test.tsx passes including the two new swarm tests",
+            "typecheck completes without errors"
+          ],
+          "traces": [
+            "FR-4",
+            "FR-6",
+            "FR-7",
+            "FR-9",
+            "FR-10"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow PRD WI-3. Replace the one-line swarmMutation with useOptimisticProjectSetting: queryKey ['project-swarm-policy', projectKey], POST with `await dashboardMutationJsonHeaders()` and body { value: mode ? { mode } : null }, throw payload.error ?? `HTTP <status>`, return { configured: payload.configured ?? null }, optimistic ({ configured: mode ? { mode } : null }), errorLabel 'Failed to save the swarm policy'. The select gets aria-busy={swarmMutation.isPending} and disabled={swarmData === undefined || swarmMutation.isPending}; render the swarm-policy-saving span (same markup as the auto-merge one) before the 'Future dispatches only' hint. Reformat that JSX line over several lines. Add the two tests from the PRD."
+        },
+        "items": [
+          {
+            "id": "optimistic-swarm.ac1",
+            "title": "Given the swarm POST is held pending, when the 'Project swarm policy' select changes to always, then the select's value is 'always' and the swarm-policy-saving span renders before the POST resolves",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "optimistic-swarm.ac2",
+            "title": "Given the swarm POST returns 500 with an error message, when the select changes to always, then the select's value falls back to '' and toast.error is called with 'Failed to save the swarm policy: <message>'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "optimistic-swarm.ac3",
+            "title": "Given the swarm POST is sent, when fetch is inspected, then its headers include x-overdeck-csrf-token",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "optimistic-merge-train",
+        "title": "Make the Merge train group optimistic while keeping the board patch on confirm",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-11-30T00:44:14Z",
+        "metadata": {
+          "difficulty": "medium",
+          "issueLabel": "pan-5688",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope_confidence": "high",
+          "readiness": "ready",
+          "kind": "frontend",
+          "files_scope": [
+            "src/dashboard/frontend/src/components/CommandDeck/ProjectSettingsDisclosure.tsx",
+            "src/dashboard/frontend/src/components/CommandDeck/__tests__/ProjectSettingsDisclosure.test.tsx",
+            "src/dashboard/frontend/src/components/merge-train/train/useMergeTrainBoard.ts",
+            "src/dashboard/frontend/src/components/merge-train/train/__tests__/MergeTrain.test.tsx"
+          ],
+          "verify_commands": [
+            "cd src/dashboard/frontend && npx vitest run src/components/CommandDeck/__tests__/ProjectSettingsDisclosure.test.tsx src/components/merge-train/train/__tests__/MergeTrain.test.tsx",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "ProjectSettingsDisclosure.test.tsx and MergeTrain.test.tsx pass including the new merge-train tests",
+            "typecheck completes without errors"
+          ],
+          "traces": [
+            "FR-5",
+            "FR-10",
+            "FR-7"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow PRD WI-4. Replace mergeTrainMutation with useOptimisticProjectSetting: queryKey projectTrainQueryKey(projectKey) (import from ../merge-train/train/useMergeTrainBoard), mutationFn unchanged except it throws payload.error ?? `HTTP <status>`, optimistic (previous, next) => ({ value: next, effective: next === 'enabled' ? true : next === 'disabled' ? false : previous?.effective ?? false }), onConfirmed (write) => applyTrainWrite(projectKey, write), errorLabel 'Failed to save the merge train setting'. Do NOT patch the board optimistically. Add aria-busy on the group div, set disabled={mergeTrainData === undefined || mergeTrainMutation.isPending} on the buttons, render the merge-train-saving span after it, and hide the merge-train-effective gloss while pending. Update the existing 'a failed Merge train write leaves the board alone (PAN-5363)' test so its value-null assertion is inside waitFor and it also asserts the exact toast; add the optimistic + pending test starting from mergeTrainValue='enabled' and clicking 'Merge train: Global default' while gated. Existing merge-train tests must waitFor the button to be enabled before clicking. Also (critique round 1): in useMergeTrainBoard.ts useApplyProjectTrainWrite, delete `void queryClient.invalidateQueries({ queryKey: settingsKey });` — keep both cancelQueries, the board patch, setQueryData(settingsKey, write) and the board invalidation — and update its JSDoc and the module header (lines 10-12) to say only the board is invalidated. Extend MergeTrain.test.tsx's 'useApplyProjectTrainWrite patches every board placement and the settings query' with isInvalidated assertions (settings false, board true). Add the disclosure test 'a confirmed Merge train write survives a failing settings GET (PAN-5688)'. The collapsed summary's Merge train label stays board-driven and is not optimistic."
+        },
+        "items": [
+          {
+            "id": "optimistic-merge-train.ac1",
+            "title": "Given mergeTrainValue='enabled' and the merge-train POST held pending, when 'Merge train: Global default' is clicked, then that button renders aria-pressed=true, merge-train-saving renders and merge-train-effective is absent; when the gate is released, then merge-train-effective renders",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "optimistic-merge-train.ac2",
+            "title": "Given the merge-train POST returns 500, when 'Merge train: Disabled' is clicked, then the merge-train board GET count stays unchanged, the ['project-merge-train','overdeck'] cache value falls back to null and toast.error is called with 'Failed to save the merge train setting: Failed to save merge-train setting'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "optimistic-merge-train.ac3",
+            "title": "Given the merge-train POST succeeds, when it settles, then the board is refetched (boardGetCount increases) as in the existing PAN-5363 test",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "optimistic-merge-train.ac4",
+            "title": "Given the merge-train settings GET starts failing after the initial load, when 'Merge train: Disabled' is clicked and the POST returns 200, then 'Merge train: Disabled' stays pressed, the ['project-merge-train','overdeck'] cache value stays {value:'disabled'} and no further merge-train GET is sent",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "optimistic-merge-train.ac5",
+            "title": "Given useApplyProjectTrainWrite runs with a confirmed write, when the query state is inspected, then the board query is marked invalidated and the project-merge-train settings query is not",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "guard-settings-posts",
+        "title": "Guard the auto-merge-default and swarm-policy POST routes with the dashboard mutation check",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-11-30T00:44:14Z",
+        "metadata": {
+          "difficulty": "simple",
+          "issueLabel": "pan-5688",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope_confidence": "high",
+          "readiness": "ready",
+          "kind": "api",
+          "files_scope": [
+            "src/dashboard/server/routes/projects.ts",
+            "tests/unit/dashboard/routes/projects-settings-guard.test.ts"
+          ],
+          "verify_commands": [
+            "npx vitest run tests/unit/dashboard/routes/projects-settings-guard.test.ts",
+            "npm run typecheck",
+            "bash scripts/lint-file-size.sh"
+          ],
+          "expected_outputs": [
+            "projects-settings-guard.test.ts passes for both routes",
+            "typecheck completes without errors",
+            "file-size guard reports no violation; wc -l of routes/projects.ts is at most 1000"
+          ],
+          "traces": [
+            "FR-8",
+            "NFR-2"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow PRD WI-5. As the first statements of the postProjectAutoMergeDefaultRoute and postProjectSwarmPolicyRoute generators insert: `const request = yield* HttpServerRequest.HttpServerRequest; const authError = rejectUnsafeDashboardMutationRequest(request); if (authError) return authError;` (both already imported; model: projects-merge-train.ts lines 36-38). Create tests/unit/dashboard/routes/projects-settings-guard.test.ts with the knowledge-viewer.test.ts harness (routeResponse via HttpServerRequest.fromWeb + HttpRouter.toHttpEffect(projectsRouteLayer), env + reset hooks) and vi.mock of src/lib/projects.js with importActual exactly as tests/unit/dashboard/routes/project-create-routes.test.ts lines 50-60 (but do NOT mock dashboard-auth.js — the real guard must run), overriding getProjectSync, setProjectAutoMergeDefault and setProjectSwarmPolicy. This item must land after optimistic-auto-merge and optimistic-swarm because those make the frontend send the CSRF header."
+        },
+        "items": [
+          {
+            "id": "guard-settings-posts.ac1",
+            "title": "Given a cookie-session POST with a trusted origin but no x-overdeck-csrf-token, when it hits /api/projects/demo/auto-merge-default or /api/projects/demo/swarm-policy, then the route returns 403 {error:'Invalid CSRF token'} and the setter mock is not called",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "guard-settings-posts.ac2",
+            "title": "Given a POST with no dashboard credentials (OVERDECK_INTERNAL_TOKEN set by the harness), when it hits either route, then the route returns 401 {error:'unauthorized'} and the setter mock is not called",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "guard-settings-posts.ac3",
+            "title": "Given a cookie-session POST with a trusted origin and x-overdeck-csrf-token: test-csrf-token, when it hits either route, then the route returns 200 and the setter is called with ('demo','hold') or ('demo',{mode:'auto'})",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "guard-settings-posts.ac4",
+            "title": "Given the change, when wc -l src/dashboard/server/routes/projects.ts runs, then it prints a count of at most 1000",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "docs-changelog",
+        "title": "Document the immediate-feedback settings controls and add the changelog entry",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-11-30T00:44:14Z",
+        "metadata": {
+          "difficulty": "simple",
+          "issueLabel": "pan-5688",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope_confidence": "high",
+          "readiness": "ready",
+          "kind": "docs",
+          "files_scope": [
+            "configuration/auto-merge.mdx",
+            "features/swarm.mdx",
+            "changelog.d/pan-5688.md"
+          ],
+          "verify_commands": [
+            "grep -n 'Saving…' configuration/auto-merge.mdx",
+            "grep -n 'puts back the old one' features/swarm.mdx",
+            "npm run lint:docs"
+          ],
+          "expected_outputs": [
+            "both greps print a matching line",
+            "lint:docs completes without errors"
+          ],
+          "traces": [
+            "FR-1",
+            "FR-3",
+            "FR-4",
+            "FR-5",
+            "FR-8"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow PRD WI-6 verbatim: add the Saving…/revert/CSRF sentences to configuration/auto-merge.mdx '## Per-project default' after the 'Changes are saved through POST /api/projects/:key/auto-merge-default' sentence (plus one sentence that the Merge train setting shows changes at once the same way); add the swarm sentence to features/swarm.mdx line 41; create changelog.d/pan-5688.md with the exact #### Fixed entry from the PRD. Run npm run lint:docs."
+        },
+        "items": [
+          {
+            "id": "docs-changelog.ac1",
+            "title": "Given configuration/auto-merge.mdx, when grep searches for 'Saving…', then it matches a sentence in '## Per-project default' saying the clicked option shows at once, the previous option comes back with an error toast on failure, and the POST needs a dashboard session with its CSRF token or a bearer token",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs-changelog.ac2",
+            "title": "Given features/swarm.mdx, when grep searches for 'puts back the old one', then it matches the sentence about the project Automatic swarming select",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs-changelog.ac3",
+            "title": "Given changelog.d/pan-5688.md, when npm run lint:docs runs, then it accepts the file's single '#### Fixed' heading and bullet linking #5688",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      }
+    ],
+    "edges": [
+      {
+        "from": "optimistic-auto-merge",
+        "to": "optimistic-swarm",
+        "type": "blocks"
+      },
+      {
+        "from": "optimistic-swarm",
+        "to": "optimistic-merge-train",
+        "type": "blocks"
+      },
+      {
+        "from": "optimistic-auto-merge",
+        "to": "guard-settings-posts",
+        "type": "blocks"
+      },
+      {
+        "from": "optimistic-swarm",
+        "to": "guard-settings-posts",
+        "type": "blocks"
+      }
+    ]
+  },
+  "status": "active"
+}

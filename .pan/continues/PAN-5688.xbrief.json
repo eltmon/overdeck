@@ -1,0 +1,145 @@
+{
+  "version": "1",
+  "issueId": "PAN-5688",
+  "created": "2026-11-30T00:56:23.791Z",
+  "updated": "2026-11-30T03:17:06.125Z",
+  "gitState": {},
+  "decisions": [],
+  "hazards": [],
+  "resumePoint": null,
+  "sessionHistory": [],
+  "items": {
+    "browser-baseline": {
+      "status": "completed",
+      "claimedBy": "agent-pan-5688",
+      "claimedAt": "2026-11-30T00:56:23.791Z",
+      "doneAt": "2026-11-30T01:00:21.604Z"
+    },
+    "browser-baseline.ac1": {
+      "status": "completed",
+      "doneAt": "2026-11-30T01:00:21.604Z"
+    },
+    "browser-baseline.ac2": {
+      "status": "completed",
+      "doneAt": "2026-11-30T01:00:21.604Z"
+    },
+    "browser-baseline.ac3": {
+      "status": "completed",
+      "doneAt": "2026-11-30T01:00:21.604Z"
+    },
+    "optimistic-auto-merge": {
+      "status": "completed",
+      "claimedBy": "agent-pan-5688",
+      "claimedAt": "2026-11-30T01:00:38.008Z",
+      "doneAt": "2026-11-30T01:46:21.173Z"
+    },
+    "optimistic-auto-merge.ac1": {
+      "status": "completed",
+      "doneAt": "2026-11-30T01:46:21.173Z"
+    },
+    "optimistic-auto-merge.ac2": {
+      "status": "completed",
+      "doneAt": "2026-11-30T01:46:21.173Z"
+    },
+    "optimistic-auto-merge.ac3": {
+      "status": "completed",
+      "doneAt": "2026-11-30T01:46:21.173Z"
+    },
+    "optimistic-auto-merge.ac4": {
+      "status": "completed",
+      "doneAt": "2026-11-30T01:46:21.173Z"
+    },
+    "optimistic-auto-merge.ac5": {
+      "status": "completed",
+      "doneAt": "2026-11-30T01:46:21.173Z"
+    },
+    "optimistic-auto-merge.ac6": {
+      "status": "completed",
+      "doneAt": "2026-11-30T01:46:21.173Z"
+    },
+    "optimistic-swarm": {
+      "status": "completed",
+      "claimedBy": "agent-pan-5688",
+      "claimedAt": "2026-11-30T01:46:28.267Z",
+      "doneAt": "2026-11-30T02:32:32.396Z"
+    },
+    "optimistic-swarm.ac1": {
+      "status": "completed",
+      "doneAt": "2026-11-30T02:32:32.396Z"
+    },
+    "optimistic-swarm.ac2": {
+      "status": "completed",
+      "doneAt": "2026-11-30T02:32:32.396Z"
+    },
+    "optimistic-swarm.ac3": {
+      "status": "completed",
+      "doneAt": "2026-11-30T02:32:32.396Z"
+    },
+    "optimistic-merge-train": {
+      "status": "completed",
+      "claimedBy": "agent-pan-5688",
+      "claimedAt": "2026-11-30T02:32:39.797Z",
+      "doneAt": "2026-11-30T02:54:41.340Z"
+    },
+    "optimistic-merge-train.ac1": {
+      "status": "completed",
+      "doneAt": "2026-11-30T02:54:41.340Z"
+    },
+    "optimistic-merge-train.ac2": {
+      "status": "completed",
+      "doneAt": "2026-11-30T02:54:41.340Z"
+    },
+    "optimistic-merge-train.ac3": {
+      "status": "completed",
+      "doneAt": "2026-11-30T02:54:41.340Z"
+    },
+    "optimistic-merge-train.ac4": {
+      "status": "completed",
+      "doneAt": "2026-11-30T02:54:41.340Z"
+    },
+    "optimistic-merge-train.ac5": {
+      "status": "completed",
+      "doneAt": "2026-11-30T02:54:41.340Z"
+    },
+    "guard-settings-posts": {
+      "status": "completed",
+      "claimedBy": "agent-pan-5688",
+      "claimedAt": "2026-11-30T02:54:44.915Z",
+      "doneAt": "2026-11-30T03:16:24.862Z"
+    },
+    "guard-settings-posts.ac1": {
+      "status": "completed",
+      "doneAt": "2026-11-30T03:16:24.862Z"
+    },
+    "guard-settings-posts.ac2": {
+      "status": "completed",
+      "doneAt": "2026-11-30T03:16:24.862Z"
+    },
+    "guard-settings-posts.ac3": {
+      "status": "completed",
+      "doneAt": "2026-11-30T03:16:24.862Z"
+    },
+    "guard-settings-posts.ac4": {
+      "status": "completed",
+      "doneAt": "2026-11-30T03:16:24.862Z"
+    },
+    "docs-changelog": {
+      "status": "completed",
+      "claimedBy": "agent-pan-5688",
+      "claimedAt": "2026-11-30T03:16:26.593Z",
+      "doneAt": "2026-11-30T03:17:06.125Z"
+    },
+    "docs-changelog.ac1": {
+      "status": "completed",
+      "doneAt": "2026-11-30T03:17:06.125Z"
+    },
+    "docs-changelog.ac2": {
+      "status": "completed",
+      "doneAt": "2026-11-30T03:17:06.125Z"
+    },
+    "docs-changelog.ac3": {
+      "status": "completed",
+      "doneAt": "2026-11-30T03:17:06.125Z"
+    }
+  }
+}
