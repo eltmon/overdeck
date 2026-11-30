@@ -10,8 +10,9 @@ data, send input to an agent, or run commands. The issue is
   review.
 - F-1, F-2, F-3 and F-6 shipped to npm in `@overdeck/core` 0.92.1. F-16 merged
   after that release and ships in the next one.
-- [#5707](https://github.com/eltmon/overdeck/pull/5707) adds a permanent guard
-  test over every dashboard route.
+- [#5707](https://github.com/eltmon/overdeck/pull/5707), merged, adds a
+  permanent guard test over every dashboard route and raw Node listener.
+- F-17 (an API key in `dashboard.log`) is fixed and merged.
 - Every other finding is filed as an issue. Two of them are operator
   decisions.
 
@@ -85,8 +86,11 @@ verification rather than fixed here.
 | F-14 | low | Remote-service hardening: revoked sockets live on, inbox replay, smee URL in diagnostics, inbox secret in error logs, inbox rate-limit bypass | [#5701](https://github.com/eltmon/overdeck/issues/5701) |
 | F-15 | low | Smaller command-building and path issues (`JSON.stringify` as shell quoting, agent id path join) | [#5702](https://github.com/eltmon/overdeck/issues/5702) |
 | F-16 | high | The stub-UI scan runs branch file names through a shell when a review starts (found by the #5703 review) | Fixed, [#5708](https://github.com/eltmon/overdeck/pull/5708) (merged); [#5706](https://github.com/eltmon/overdeck/issues/5706) stays open for the remaining shell template strings |
-| F-17 | high | The AI status review logs the provider API key to `dashboard.log` (`routes/command-deck.ts` near line 983, found by the #5694 review) | [#5704](https://github.com/eltmon/overdeck/issues/5704) |
-| F-18 | high | The dashboard supervisor (127.0.0.1:3012) accepted a cross-site `POST /restart-dashboard` and DNS-rebinding reads of `/status` (found by the #5707 review) | [#5714](https://github.com/eltmon/overdeck/issues/5714), fix [#5715](https://github.com/eltmon/overdeck/pull/5715) |
+| F-17 | high | The AI status review logs the provider API key to `dashboard.log` (`routes/command-deck.ts` near line 983, found by the #5694 review) | Fixed, [#5716](https://github.com/eltmon/overdeck/pull/5716) (merged); existing `dashboard.log` files may still hold the key, so rotation is the operator's call |
+| F-18 | high | The dashboard supervisor (127.0.0.1:3012) accepted a cross-site `POST /restart-dashboard` and DNS-rebinding reads of `/status` (found by the #5707 review) | [#5714](https://github.com/eltmon/overdeck/issues/5714), fix [#5715](https://github.com/eltmon/overdeck/pull/5715) (in review) |
+| F-19 | medium | `GET /api/command-deck/activity/:issueId` joins an unvalidated id into a read path (found by the #5694 review) | [#5721](https://github.com/eltmon/overdeck/issues/5721) |
+| F-20 | medium | Secrets can reach logs, process lists and launcher files: js-yaml error excerpts, tmux `env` command lines, `export` launcher lines (found by the #5716 review) | [#5720](https://github.com/eltmon/overdeck/issues/5720) |
+| F-21 | follow-up | Deep-wipe relies only on the gate; require the CSRF token on it and the other destructive routes (raised by the #5707 review) | [#5717](https://github.com/eltmon/overdeck/issues/5717) |
 
 ### F-1 (critical): any web page can call unguarded mutating routes
 
