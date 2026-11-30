@@ -4,7 +4,7 @@ import { ChevronRight } from 'lucide-react';
 import { dashboardMutationJsonHeaders } from '../../lib/wsTransport';
 import { shortName } from '../merge-train/mergeTrainCopy';
 import type { BoardProject, UatGenerationPayload } from '../merge-train/train/boardTypes';
-import { useApplyProjectTrainWrite, useMergeTrainBoard, type ProjectTrainWrite } from '../merge-train/train/useMergeTrainBoard';
+import { projectTrainQueryKey, useApplyProjectTrainWrite, useMergeTrainBoard, type ProjectTrainWrite } from '../merge-train/train/useMergeTrainBoard';
 import { ProjectSkillsSection } from '../skills/SkillOverridesSections';
 import { useOptimisticProjectSetting } from './useOptimisticProjectSetting';
 
@@ -465,19 +465,28 @@ export function ProjectSettingsSection({ projectKey }: { projectKey: string }) {
     enabled: !!projectKey,
   });
   const applyTrainWrite = useApplyProjectTrainWrite();
-  const mergeTrainMutation = useMutation({
-    mutationFn: async (next: 'enabled' | 'disabled' | null): Promise<ProjectTrainWrite> => {
+  // PAN-5688: the clicked option shows at once; a failed save puts back the old
+  // one. The board is patched only once the server confirms the write.
+  const mergeTrainMutation = useOptimisticProjectSetting<ProjectTrainWrite, 'enabled' | 'disabled' | null, ProjectTrainWrite>({
+    queryKey: projectTrainQueryKey(projectKey),
+    mutationFn: async (next) => {
       const headers = await dashboardMutationJsonHeaders();
       const res = await fetch(`/api/projects/${encodeURIComponent(projectKey)}/merge-train`, {
         method: 'POST',
         headers,
         body: JSON.stringify({ value: next }),
       });
-      if (!res.ok) throw new Error('Failed to save merge-train setting');
-      return res.json() as Promise<ProjectTrainWrite>;
+      const payload = await res.json().catch(() => ({})) as Partial<ProjectTrainWrite> & { error?: string };
+      if (!res.ok) throw new Error(payload.error ?? `HTTP ${res.status}`);
+      return payload as ProjectTrainWrite;
     },
+    optimistic: (previous, next) => ({
+      value: next,
+      effective: next === 'enabled' ? true : next === 'disabled' ? false : previous?.effective ?? false,
+    }),
     // PAN-5363: refreshes the merge train board too, not only this panel.
-    onSuccess: (write) => applyTrainWrite(projectKey, write),
+    onConfirmed: (write) => applyTrainWrite(projectKey, write),
+    errorLabel: 'Failed to save the merge train setting',
   });
   // PAN-5688: the clicked option shows at once; a failed save puts back the old one.
   const mutation = useOptimisticProjectSetting<{ value: 'auto' | 'hold' | null }, 'auto' | 'hold' | null, { value: 'auto' | 'hold' | null }>({
@@ -561,7 +570,7 @@ export function ProjectSettingsSection({ projectKey }: { projectKey: string }) {
         {swarmMutation.isPending && <span role="status" className="text-[11px] text-muted-foreground" data-testid="swarm-policy-saving">Saving…</span>}
         <span className="text-[11px] text-muted-foreground">Future dispatches only</span>
       </div>
-      <div className="mt-2 flex flex-wrap items-center gap-3 border-t border-border pt-3"><span className="text-[13px] text-foreground">Merge train</span><div style={{ display: 'inline-flex', border: '1px solid var(--border)', borderRadius: 8, overflow: 'hidden' }}>
+      <div className="mt-2 flex flex-wrap items-center gap-3 border-t border-border pt-3"><span className="text-[13px] text-foreground">Merge train</span><div aria-busy={mergeTrainMutation.isPending} style={{ display: 'inline-flex', border: '1px solid var(--border)', borderRadius: 8, overflow: 'hidden' }}>
         {[
           { v: 'enabled' as const, label: 'Enabled' },
           { v: 'disabled' as const, label: 'Disabled' },
@@ -574,7 +583,7 @@ export function ProjectSettingsSection({ projectKey }: { projectKey: string }) {
               type="button"
               aria-label={`Merge train: ${o.label}`}
               aria-pressed={active}
-              disabled={mergeTrainMutation.isPending}
+              disabled={mergeTrainData === undefined || mergeTrainMutation.isPending}
               onClick={() => mergeTrainMutation.mutate(o.v)}
               style={{
                 appearance: 'none',
@@ -593,10 +602,13 @@ export function ProjectSettingsSection({ projectKey }: { projectKey: string }) {
           );
         })}
       </div>
+      {mergeTrainMutation.isPending && <span role="status" className="text-[11px] text-muted-foreground" data-testid="merge-train-saving">Saving…</span>}
       {/* PAN-1696 ac1: "Global default" alone does not tell the operator whether
           the train is actually running here, so resolve it from the endpoint's
-          effective field. An explicit Enabled/Disabled needs no gloss. */}
-      {mergeTrainData && mergeTrainData.value === null && (
+          effective field. An explicit Enabled/Disabled needs no gloss. PAN-5688:
+          hidden while a save is pending, because a pending null's effective
+          value is a guess. */}
+      {mergeTrainData && mergeTrainData.value === null && !mergeTrainMutation.isPending && (
         <span className="text-[11px] text-muted-foreground" data-testid="merge-train-effective">
           {mergeTrainData.effective ? 'Global default: on while the merge train is on for all projects' : 'Off for this project'}
         </span>

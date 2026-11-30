@@ -52,6 +52,10 @@ let autoMergePostFails: boolean;
 let swarmPostGate: Promise<void> | null;
 /** PAN-5688: makes the swarm-policy POST answer 500 without writing. */
 let swarmPostFails: boolean;
+/** PAN-5688: holds the merge-train POST until the test releases it. */
+let mergeTrainPostGate: Promise<void> | null;
+/** PAN-5688: makes the merge-train settings GET answer 500. */
+let mergeTrainGetFails: boolean;
 
 /** A promise the test resolves by hand, to hold a mocked response. */
 function deferredGate(): { gate: Promise<void>; release: () => void } {
@@ -92,6 +96,8 @@ describe('ProjectSettingsDisclosure', () => {
     autoMergePostFails = false;
     swarmPostGate = null;
     swarmPostFails = false;
+    mergeTrainPostGate = null;
+    mergeTrainGetFails = false;
     vi.mocked(toast.error).mockClear();
     const sastEffective = (): { effective: 'off' | 'advisory' | 'blocking'; reason: string } => {
       if (!sastSemgrepEnabled) return { effective: 'off', reason: 'security.semgrep.enabled is false' };
@@ -135,12 +141,16 @@ describe('ProjectSettingsDisclosure', () => {
       }
       // PAN-1696: per-project merge-train override.
       if (method === 'GET' && url === '/api/projects/overdeck/merge-train') {
+        if (mergeTrainGetFails) return Response.json({ error: 'registry unavailable' }, { status: 500 });
         return Response.json({ value: mergeTrainValue, effective: mergeTrainValue === null ? mergeTrainEffective : mergeTrainValue !== 'disabled' });
       }
       if (method === 'POST' && url === '/api/projects/overdeck/merge-train') {
-        if (mergeTrainPostFails) return Response.json({ error: 'Failed to save merge-train setting' }, { status: 500 });
-        mergeTrainValue = (JSON.parse(String(init?.body)) as { value: 'enabled' | 'disabled' | null }).value;
-        return Response.json({ value: mergeTrainValue, effective: mergeTrainValue === null ? mergeTrainEffective : mergeTrainValue !== 'disabled' });
+        return (async () => {
+          if (mergeTrainPostGate) await mergeTrainPostGate;
+          if (mergeTrainPostFails) return Response.json({ error: 'Failed to save merge-train setting' }, { status: 500 });
+          mergeTrainValue = (JSON.parse(String(init?.body)) as { value: 'enabled' | 'disabled' | null }).value;
+          return Response.json({ value: mergeTrainValue, effective: mergeTrainValue === null ? mergeTrainEffective : mergeTrainValue !== 'disabled' });
+        })();
       }
       if (method === 'GET' && url === '/api/projects/overdeck/version-sync') {
         if (versionSyncLoadFails) return Response.json({ error: 'registry unavailable' }, { status: 503 });
@@ -258,9 +268,19 @@ describe('ProjectSettingsDisclosure', () => {
     return fetchControl.fetchMock.mock.calls.filter(([input]) => String(input).startsWith('/api/merge-train/board')).length;
   }
 
+  function mergeTrainGetCount(): number {
+    return fetchControl.fetchMock.mock.calls.filter(([input, init]) =>
+      String(input) === '/api/projects/overdeck/merge-train' && (init?.method ?? 'GET') === 'GET').length;
+  }
+
+  async function waitForMergeTrainLoaded(): Promise<void> {
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Merge train: Disabled' })).toBeEnabled());
+  }
+
   it('the Merge train control refreshes the merge train board (PAN-5363)', async () => {
     const { client } = renderDisclosure();
     await screen.findByRole('button', { name: 'Merge train: Disabled' });
+    await waitForMergeTrainLoaded();
     const before = boardGetCount();
 
     fireEvent.click(screen.getByRole('button', { name: 'Merge train: Disabled' }));
@@ -275,14 +295,54 @@ describe('ProjectSettingsDisclosure', () => {
     mergeTrainPostFails = true;
     const { client } = renderDisclosure();
     await screen.findByRole('button', { name: 'Merge train: Disabled' });
+    await waitForMergeTrainLoaded();
     const before = boardGetCount();
 
     fireEvent.click(screen.getByRole('button', { name: 'Merge train: Disabled' }));
 
     await waitFor(() => expect(fetchControl.fetchMock.mock.calls.some(([input, init]) =>
       String(input) === '/api/projects/overdeck/merge-train' && (init?.method ?? 'GET') === 'POST')).toBe(true));
+    // The optimistic 'disabled' stays until the 500 settles, then reverts.
+    await waitFor(() => expect(client.getQueryData(['project-merge-train', 'overdeck'])).toMatchObject({ value: null }));
+    expect(vi.mocked(toast.error)).toHaveBeenCalledWith('Failed to save the merge train setting: Failed to save merge-train setting');
     expect(boardGetCount()).toBe(before);
-    expect(client.getQueryData(['project-merge-train', 'overdeck'])).toMatchObject({ value: null });
+  });
+
+  it('shows the clicked Merge train option before the save finishes (PAN-5688)', async () => {
+    mergeTrainValue = 'enabled';
+    renderDisclosure();
+    await waitForMergeTrainLoaded();
+    expect(screen.queryByTestId('merge-train-effective')).not.toBeInTheDocument();
+    const { gate, release } = deferredGate();
+    mergeTrainPostGate = gate;
+
+    fireEvent.click(screen.getByRole('button', { name: 'Merge train: Global default' }));
+
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Merge train: Global default' }))
+      .toHaveAttribute('aria-pressed', 'true'));
+    expect(screen.getByTestId('merge-train-saving')).toHaveTextContent('Saving…');
+    expect(screen.queryByTestId('merge-train-effective')).not.toBeInTheDocument();
+
+    release();
+
+    expect(await screen.findByTestId('merge-train-effective')).toBeInTheDocument();
+    expect(screen.queryByTestId('merge-train-saving')).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Merge train: Global default' })).toHaveAttribute('aria-pressed', 'true');
+  });
+
+  it('a confirmed Merge train write survives a failing settings GET (PAN-5688)', async () => {
+    const { client } = renderDisclosure();
+    await waitForMergeTrainLoaded();
+    mergeTrainGetFails = true;
+    const getsBefore = mergeTrainGetCount();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Merge train: Disabled' }));
+
+    await waitFor(() => expect(mergeTrainValue).toBe('disabled'));
+    await waitFor(() => expect(screen.queryByTestId('merge-train-saving')).not.toBeInTheDocument());
+    expect(screen.getByRole('button', { name: 'Merge train: Disabled' })).toHaveAttribute('aria-pressed', 'true');
+    expect(client.getQueryData(['project-merge-train', 'overdeck'])).toMatchObject({ value: 'disabled' });
+    expect(mergeTrainGetCount()).toBe(getsBefore);
   });
 
   // PAN-1696 fe-cockpit-toggle ac3.

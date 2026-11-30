@@ -258,5 +258,8 @@ describe('Train switch writes (PAN-5363)', () => {
     expect(all?.projects.find((p) => p.projectKey === 'myn')).toMatchObject({ override: null, enabled: true });
     expect(scoped?.projects.find((p) => p.projectKey === 'overdeck')).toMatchObject({ override: 'disabled', enabled: false });
     expect(client.getQueryData(['project-merge-train', 'overdeck'])).toEqual({ value: 'disabled', effective: false });
+    // PAN-5688: the settings query keeps the confirmed value; only the board refetches.
+    expect(client.getQueryState(['project-merge-train', 'overdeck'])?.isInvalidated).toBe(false);
+    expect(client.getQueryState(['merge-train', 'board', 'all'])?.isInvalidated).toBe(true);
   });
 });
