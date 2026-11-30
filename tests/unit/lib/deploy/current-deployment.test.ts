@@ -1,11 +1,12 @@
-import { promises as fs, mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
+import { promises as fs, mkdirSync, mkdtempSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import {
   currentDeploymentLink,
+  currentSupervisorBundle,
   ensureCurrentDeployment,
   generationRootOf,
   pointCurrentDeployment,
@@ -116,5 +117,53 @@ describe('the stable supervisor deployment link (PAN-5729)', () => {
 
   it('pan up creates nothing when no generation is recorded and this is not a deployed build', async () => {
     await expect(ensureCurrentDeployment()).resolves.toBe('not-deployed');
+  });
+
+  it('pan up never undoes a promotion that lands between its check and its create', async () => {
+    buildGeneration('a');
+    buildGeneration('b');
+    await writeActiveDashboardBundle({
+      repoRoot: '/repo',
+      deployRoot: generation('a'),
+      serverPath: join(generation('a'), 'dist', 'dashboard', 'server.js'),
+    });
+    // A reload promotes b after pan up decided the link was missing: simulate
+    // it by making the link appear the moment pan up first looks it up.
+    const realSymlink = fs.symlink.bind(fs);
+    let promoted = false;
+    const spy = vi.spyOn(fs, 'symlink').mockImplementation(async (target, path, type) => {
+      if (!promoted) {
+        promoted = true;
+        await realSymlink(generation('b'), currentDeploymentLink(), 'dir');
+      }
+      return realSymlink(target, path, type);
+    });
+    try {
+      await expect(ensureCurrentDeployment()).resolves.toBe('exists');
+    } finally {
+      spy.mockRestore();
+    }
+    expect(realpathSync(currentDeploymentLink())).toBe(realpathSync(generation('b')));
+  });
+
+  it('pan up replaces a dangling link', async () => {
+    buildGeneration('a');
+    symlinkSync(join(home, 'deployments', 'dashboard', '.pan-reload-generation-gone'), currentDeploymentLink(), 'dir');
+
+    await expect(ensureCurrentDeployment()).resolves.toBe('not-deployed');
+    await writeActiveDashboardBundle({
+      repoRoot: '/repo',
+      deployRoot: generation('a'),
+      serverPath: join(generation('a'), 'dist', 'dashboard', 'server.js'),
+    });
+    await expect(ensureCurrentDeployment()).resolves.toBe('created');
+    expect(realpathSync(currentDeploymentLink())).toBe(realpathSync(generation('a')));
+  });
+
+  it('gives a reload the promoted bundle whatever checkout it runs from', async () => {
+    buildGeneration('b');
+    expect(currentSupervisorBundle()).toBeNull();
+    await pointCurrentDeployment(generation('b'));
+    expect(currentSupervisorBundle()).toBe(join(currentDeploymentLink(), 'dist', 'supervisor', 'server.js'));
   });
 });

@@ -25,7 +25,8 @@ export interface SupervisorRedeployDeps {
   readonly env: NodeJS.ProcessEnv;
   readonly platform: NodeJS.Platform;
   readonly supervisorPort: () => number;
-  readonly supervisorBundle: () => string;
+  /** The bundle to restart on; null skips the restart. */
+  readonly supervisorBundle: () => string | null;
   readonly systemd: {
     readonly allowed: (env: NodeJS.ProcessEnv) => boolean;
     readonly available: () => Promise<boolean>;
@@ -39,7 +40,7 @@ export interface SupervisorRedeployDeps {
   };
   readonly process: {
     readonly running: () => boolean;
-    readonly restart: () => void;
+    readonly restart: (bundle: string) => void;
   };
   readonly fetchHealth: (url: string, timeoutMs: number) => Promise<unknown>;
 }
@@ -53,11 +54,15 @@ async function defaultDeps(): Promise<SupervisorRedeployDeps> {
   const systemd = await import('../systemd.js');
   const launchd = await import('../launchd.js');
   const supervisor = await import('../supervisor.js');
+  const { currentSupervisorBundle } = await import('./current-deployment.js');
   return {
     env: process.env,
     platform: process.platform,
     supervisorPort: supervisor.getSupervisorPort,
-    supervisorBundle: supervisor.resolveSupervisorBundle,
+    // The promoted generation through `current`, even when the reload runs
+    // from a source checkout. No fallback to resolveSupervisorBundle(): that
+    // would retarget the unit at the invoking checkout's dist/.
+    supervisorBundle: currentSupervisorBundle,
     systemd: {
       allowed: systemd.supervisorUnitAllowed,
       available: systemd.systemdUserAvailable,
@@ -71,9 +76,9 @@ async function defaultDeps(): Promise<SupervisorRedeployDeps> {
     },
     process: {
       running: supervisor.isSupervisorRunning,
-      restart: () => {
+      restart: (bundle) => {
         supervisor.stopSupervisorProcess();
-        supervisor.startSupervisorProcess();
+        supervisor.startSupervisorProcess(bundle);
       },
     },
     fetchHealth: fetchHealthBody,
@@ -173,11 +178,14 @@ export async function redeploySupervisor(
     return { kind: 'skipped', reason: 'OVERDECK_SKIP_SUPERVISOR_CYCLE=1 (called from inside the supervisor)' };
   }
 
-  let bundle: string;
+  let bundle: string | null;
   try {
     bundle = d.supervisorBundle();
   } catch (error) {
     return { kind: 'skipped', reason: errorText(error) };
+  }
+  if (!bundle) {
+    return { kind: 'skipped', reason: 'deployments/dashboard/current does not resolve to a built supervisor, so nothing was retargeted or restarted' };
   }
 
   try {
@@ -216,7 +224,7 @@ export async function redeploySupervisor(
   try {
     if (d.process.running()) {
       const previousPid = await readSupervisorPid(d);
-      d.process.restart();
+      d.process.restart(bundle);
       return await confirm(d, 'process', expectedCommit, previousPid);
     }
   } catch (error) {

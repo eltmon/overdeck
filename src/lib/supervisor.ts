@@ -90,8 +90,12 @@ export function resolveSupervisorBundle(): string {
   throw new Error(`Supervisor bundle not found at ${bundle}. Run \`npm run build\`.`);
 }
 
-/** Idempotent start. No-op if the supervisor is already running. */
-export function startSupervisorProcess(): void {
+/**
+ * Idempotent start. No-op if the supervisor is already running. `bundle`
+ * defaults to resolveSupervisorBundle(); `pan reload` passes the promoted
+ * generation's bundle (PAN-5729).
+ */
+export function startSupervisorProcess(bundleOverride?: string): void {
   if (isSupervisorRunning()) return;
 
   // Stale pidfile from a previous crash — clear it so writeFile below succeeds cleanly.
@@ -103,7 +107,7 @@ export function startSupervisorProcess(): void {
 
   let bundle: string;
   try {
-    bundle = resolveSupervisorBundle();
+    bundle = bundleOverride ?? resolveSupervisorBundle();
   } catch (err) {
     console.error('[supervisor]', err instanceof Error ? err.message : err);
     return;
