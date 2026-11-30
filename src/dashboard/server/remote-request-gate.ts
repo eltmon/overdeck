@@ -31,6 +31,14 @@
  *      browser, or the host-local Traefik) is local, except that with
  *      `dashboard.require_token_mint` a loopback peer carrying a proxy
  *      forwarding header is remote, and a Funnel request is never local.
+ *      The `Host` header must also name this machine (PAN-5687 F-2), else
+ *      403 `{ "code": "host-not-allowed" }`: a DNS-rebinding page reaches the
+ *      dashboard from a loopback peer with its own domain in `Host`, and
+ *      without this check it could read every GET route. Allowed: no `Host`,
+ *      an IP literal, `localhost` and `*.localhost`, the Docker host names,
+ *      `*.ts.net` (Tailscale Serve), this machine's hostname (and
+ *      `<hostname>.local`), the host of any trusted origin, and the
+ *      comma-separated `OVERDECK_ALLOWED_HOSTS` (a leading `.` matches a suffix).
  *   5. Otherwise: 401 `{ "error": "unauthorized" }`.
  *
  * Secure channels (PAN-4645 WI-4): a request whose socket is a `ChannelSocket`
@@ -48,6 +56,8 @@
  * gate only decides whether an uncredentialed request may reach them at all.
  */
 import { createHash, timingSafeEqual } from 'node:crypto';
+import { isIP } from 'node:net';
+import { hostname as osHostname } from 'node:os';
 
 import { Effect } from 'effect';
 import { HttpRouter, HttpServerRequest } from 'effect/unstable/http';
@@ -66,7 +76,7 @@ import {
   isTrustedLocalCaller,
   resolveDashboardCredential,
 } from './routes/dashboard-auth.js';
-import { getHeaderFromMap, type HeaderMap } from './routes/origin-validation.js';
+import { getHeaderFromMap, getTrustedOrigins, type HeaderMap } from './routes/origin-validation.js';
 
 export { gatePathname } from './route-scopes.js';
 
@@ -95,6 +105,52 @@ function hasEventsStreamToken(headers: HeaderMap): boolean {
   return timingSafeEqual(digest(token), digest(expected));
 }
 
+export const HOST_NOT_ALLOWED_MESSAGE =
+  'Host not allowed: open the dashboard at localhost, or add this host as a trusted origin or to OVERDECK_ALLOWED_HOSTS';
+
+const DOCKER_HOST_NAMES = new Set(['host.docker.internal', 'gateway.docker.internal']);
+
+/** The hostname part of a `Host` header, lower-cased, without port or IPv6 brackets. */
+export function hostnameOfHostHeader(host: string): string {
+  const trimmed = host.trim().toLowerCase();
+  if (trimmed.startsWith('[')) {
+    const end = trimmed.indexOf(']');
+    return end === -1 ? trimmed : trimmed.slice(1, end);
+  }
+  const colon = trimmed.lastIndexOf(':');
+  // A bare IPv6 literal has several colons and no port.
+  const name = colon !== -1 && trimmed.indexOf(':') === colon ? trimmed.slice(0, colon) : trimmed;
+  return name.replace(/\.$/, '');
+}
+
+/**
+ * Rule 4's Host check (PAN-5687 F-2): true when `host` names this machine.
+ * A DNS-rebinding attack needs a domain name the attacker controls, so an IP
+ * literal and names that resolve only locally are safe to allow.
+ */
+export function isAllowedLocalHost(host: string | undefined, env: NodeJS.ProcessEnv = process.env): boolean {
+  if (host === undefined || host.trim() === '') return true;
+  const name = hostnameOfHostHeader(host);
+  if (isIP(name) !== 0) return true;
+  if (name === 'localhost' || name.endsWith('.localhost')) return true;
+  if (DOCKER_HOST_NAMES.has(name) || name.endsWith('.ts.net')) return true;
+  const machine = osHostname().toLowerCase();
+  if (machine && (name === machine || name === `${machine}.local`)) return true;
+  for (const origin of getTrustedOrigins()) {
+    try {
+      if (new URL(origin).hostname.toLowerCase().replace(/^\[|\]$/g, '') === name) return true;
+    } catch {
+      // An unparseable origin never matches.
+    }
+  }
+  for (const raw of (env['OVERDECK_ALLOWED_HOSTS'] ?? '').split(',')) {
+    const entry = raw.trim().toLowerCase();
+    if (!entry) continue;
+    if (entry.startsWith('.') ? name.endsWith(entry) || name === entry.slice(1) : name === entry) return true;
+  }
+  return false;
+}
+
 /** True when this server answers only secure channels and local callers (rule 0b). */
 export function publicLinkOnly(env: NodeJS.ProcessEnv = process.env): boolean {
   return env['OVERDECK_PUBLIC_LINK_ONLY'] === '1';
@@ -104,6 +160,7 @@ export type RemoteGateRejection =
   | { status: 401 }
   | { status: 403; missingScope: AccessTokenScope }
   | { status: 403; code: 'agent-fenced' }
+  | { status: 403; code: 'host-not-allowed' }
   | { status: 404 };
 
 /** `METHOD path` pairs a pairing-mode channel may reach without a credential (PAN-4645, PAN-4835, PAN-4927). */
@@ -154,7 +211,9 @@ export function remoteGateRejection(
   // A channel request is never a trusted local caller (D-4645-10).
   if (channel !== null) return { status: 401 };
   if (pathname === '/events/stream' && hasEventsStreamToken(headers)) return null;
-  if (isTrustedLocalCaller(request)) return null;
+  if (isTrustedLocalCaller(request)) {
+    return isAllowedLocalHost(getHeaderFromMap(headers, 'host')) ? null : { status: 403, code: 'host-not-allowed' };
+  }
   return { status: 401 };
 }
 
@@ -164,7 +223,8 @@ export const remoteRequestGateLayer = HttpRouter.middleware(
       const request = yield* HttpServerRequest.HttpServerRequest;
       const rejection = remoteGateRejection(request);
       if (rejection?.status === 403 && 'code' in rejection) {
-        return jsonResponse({ error: AGENT_FENCED_MESSAGE, code: rejection.code }, { status: 403 });
+        const error = rejection.code === 'host-not-allowed' ? HOST_NOT_ALLOWED_MESSAGE : AGENT_FENCED_MESSAGE;
+        return jsonResponse({ error, code: rejection.code }, { status: 403 });
       }
       if (rejection?.status === 403) {
         return jsonResponse({ error: 'insufficient_scope', missingScope: rejection.missingScope }, { status: 403 });
