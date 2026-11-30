@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-5684",
   "created": "2026-11-30T00:29:20.158Z",
-  "updated": "2026-11-30T05:01:57.443Z",
+  "updated": "2026-11-30T05:16:32.221Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -148,9 +148,30 @@
       "doneAt": "2026-11-30T05:01:42.875Z"
     },
     "issue-flywheel-asks-component": {
-      "status": "in_progress",
+      "status": "completed",
       "claimedBy": "agent-pan-5684",
-      "claimedAt": "2026-11-30T05:01:57.443Z"
+      "claimedAt": "2026-11-30T05:01:57.443Z",
+      "doneAt": "2026-11-30T05:16:32.221Z"
+    },
+    "issue-flywheel-asks-component.ac1": {
+      "status": "completed",
+      "doneAt": "2026-11-30T05:16:32.221Z"
+    },
+    "issue-flywheel-asks-component.ac2": {
+      "status": "completed",
+      "doneAt": "2026-11-30T05:16:32.221Z"
+    },
+    "issue-flywheel-asks-component.ac3": {
+      "status": "completed",
+      "doneAt": "2026-11-30T05:16:32.221Z"
+    },
+    "issue-flywheel-asks-component.ac4": {
+      "status": "completed",
+      "doneAt": "2026-11-30T05:16:32.221Z"
+    },
+    "issue-flywheel-asks-component.ac5": {
+      "status": "completed",
+      "doneAt": "2026-11-30T05:16:32.221Z"
     }
   }
 }
