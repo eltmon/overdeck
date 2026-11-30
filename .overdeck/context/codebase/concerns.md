@@ -460,6 +460,13 @@ Live landmines a change in this repo can step on. Verified 2026-09-26 (Fly, link
   in landed and queued records (closer carries the id). Any filter that drops
   user text starting with `<` (`isSystemInjection`, `summary-fork.ts`) hides
   the operator's own message; unwrap through `src/lib/pasted-content.ts` first.
+- **Claude Code records a slash command as tags, not the typed text** (PAN-5690) —
+  `<command-message>X</command-message>\n<command-name>/X</command-name>\n<command-args>ARGS</command-args>`
+  (built-ins put `<command-name>` first, indented, with an always-present args tag;
+  args are unescaped). The `<` filter hides it, so any text matcher (composer echo
+  matching, `probeTranscriptSince()`) misses it and redelivery paths run it twice.
+  Normalise through `src/lib/transcript-slash-commands.ts`; scheduled `/loop` fires
+  carry `scheduledTaskId` and stay hidden.
 - **The spec is immutable after planning** (PAN-1728) — the required
   `plan-integrity` verification check (`cloister/plan-integrity-run.ts`) fails
   any change to `.pan/specs/<…>-<ISSUE>-*.xbrief.json` beyond five lifecycle

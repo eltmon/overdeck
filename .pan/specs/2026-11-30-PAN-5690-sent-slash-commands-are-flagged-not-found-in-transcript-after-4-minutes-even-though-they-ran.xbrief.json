@@ -4,17 +4,17 @@
     "created": "2026-11-30T00:51:05Z",
     "author": "overdeck/0.0.0",
     "description": "Plan for PAN-5690: Sent slash commands are flagged 'Not found in transcript' after 4 minutes even though they ran",
-    "updated": "2026-11-30T01:00:20.469Z"
+    "updated": "2026-11-30T01:02:23.632Z"
   },
   "plan": {
     "id": "pan-5690",
     "title": "Sent slash commands are flagged 'Not found in transcript' after 4 minutes even though they ran",
-    "status": "proposed",
+    "status": "running",
     "uid": "0ed194d5-4d75-4b4a-af06-79f7aaf4af69",
     "author": "agent:claude-opus-5-5",
-    "sequence": 2,
+    "sequence": 5,
     "created": "2026-11-30T00:51:05Z",
-    "updated": "2026-11-30T01:00:20.469Z",
+    "updated": "2026-11-30T01:02:23.632Z",
     "references": [
       {
         "uri": "https://github.com/eltmon/overdeck/issues/5690",
@@ -539,5 +539,5 @@
       }
     ]
   },
-  "status": "proposed"
+  "status": "active"
 }
