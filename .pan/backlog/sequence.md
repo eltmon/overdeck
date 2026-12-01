@@ -1,6 +1,6 @@
 # Backlog Sequence
 
-_Last sequenced: 2026-12-01T11:07:34Z · model: claude-opus-5-5 · open: 976_
+_Last sequenced: 2026-12-01T12:05:38Z · model: claude-opus-5-5 · open: 977_
 
 
 | rank | issue | size | importance | condition | epic | depends-on | why |
@@ -13,7 +13,6 @@ _Last sequenced: 2026-12-01T11:07:34Z · model: claude-opus-5-5 · open: 976_
 | 1 | PAN-5711 | S | high | ok |  |  | In review: three CodeRabbit gaps in PAN-5680 batch-merge bounds (body-read timeout, ready-set deadline, failed MR listing) |
 | 1 | PAN-5722 | S | high | ok |  |  | Flaky composer skill-menu test turned main CI red; Enter fires before the menu handler is ready. Fix wait or component; 50x repeat. |
 | 1 | PAN-5767 | M | high | ok |  |  | Conversation view freezes after a silent WS reconnect: ping timeout orphans subscribe() streams; re-issue them on reconnect. |
-| 1 | PAN-5783 | S | high | ok |  |  | Flaky vault two-machine rotation e2e times out at 5s on loaded CI, then cascades ENOTEMPTY/EEXIST; add timeout, unique temp dirs. |
 | 3 | PAN-5013 | S | critical | ok |  |  | Liveness, parked route and read-model map a Herdr 'done' pane to stopped; finished-turn agents look dead and may be respawned. |
 | 4 | PAN-5430 | S | medium | ok |  |  | Markdown Preview prints raw HTML (README logo <div>/<picture>) as text; render it via rehype-raw + rehype-sanitize in doc previews. |
 | 5 | PAN-5567 | S | high | ok |  |  | Codex app-server threads hardcode on-request/workspace-write, so Read-only and Full access settings never apply. |
@@ -38,6 +37,7 @@ _Last sequenced: 2026-12-01T11:07:34Z · model: claude-opus-5-5 · open: 976_
 | 14 | PAN-5782 | M | high | ok |  |  | Record a reviewed head per repo at polyrepo approval so merge checks compare against it; removes the root cause of merge holes. |
 | 15 | PAN-4666 | S | critical | ok |  |  | Flywheel status drops live agents whose Herdr pane says 'done'; loop may respawn them. Route via liveness.ts. Needs handoff. |
 | 15 | PAN-5779 | S | high | ok |  |  | 3 unsettled CodeRabbit findings from merged PR #5778: gates can see uncommitted files, index unprotected, untracked files skip dirty check. |
+| 15 | PAN-5786 | M | critical | ok |  | PAN-5782 | UAT batch promote merges pushed heads, not reviewed heads; MYN's live merge path skips review. Also server-write reviewedHeads. |
 | 16 | PAN-4547 | M | high | ok |  |  | Restore automatic close-out for verifying-on-main issues whose DoD fully passes; close_out.auto inert since PAN-3917 |
 | 17 | PAN-4511 | S | high | ok |  |  | pan spawn starts its worker pane with argv '--model <m>' and no harness binary, so foreman item workers never launch |
 | 19 | PAN-5381 | S | high | ok |  |  | Dashboard main thread: findProjectByPath runs realpathSync on every project root per call (10.8% of profile); cache roots once. |
@@ -981,6 +981,7 @@ _Last sequenced: 2026-12-01T11:07:34Z · model: claude-opus-5-5 · open: 976_
 | 903 | PAN-5444 | XS | low | ok |  |  | Two Minor CodeRabbit findings left on merged PR #5443: semgrep repo rules resolve from event cwd; hook tests not isolated from Docker. |
 | 904 | PAN-5405 | S | medium | ok |  |  | CodeRabbit follow-up on PR #5403: changes-query refetch after turns, Send menu keyboard/scheduling guard, tab-menu focus. |
 | 905 | PAN-2423 | XS | low | stale |  |  | Likely fixed: rebuild now uses the PAN-3049 resolver (docker.ts:181) and reap has no hardcoded prefix; confirm and close. |
+| 906 | PAN-5783 | S | low | ok |  |  | Closed: fixed by merged PR #5784 (explicit timeouts, per-attempt temp dirs); no further work. |
 
 ## Rationale detail
 
@@ -1015,10 +1016,6 @@ New and in pipeline, so it is pinned at rank 1. A flaky test on main empties the
 ### PAN-5767 (rank 1)
 
 New and in pipeline, so it is pinned at rank 1. The root cause is reproduced: with retryTransientErrors, an RPC ping timeout reconnects the socket without broadcasting an error, so every subscribe() stream, including conversation transcripts, hangs until a page reload. It is high importance because operators lose the live view of working agents.
-
-### PAN-5783 (rank 1)
-
-New and in pipeline, so it is pinned at rank 1. A flaky CI test fails unrelated PRs' test shards and can empty the merge gate, so this substrate fix is high importance.
 
 ### PAN-5013 (rank 3)
 
@@ -1115,6 +1112,10 @@ New substrate bug in the Flywheel's own status read model: a second liveness rul
 ### PAN-5779 (rank 15)
 
 New CodeRabbit follow-up to the just-merged PAN-5776 fix. Two of the three findings are Major and concern the same reviewed-head integrity theme in merge-ops.ts, so it ranks right after PAN-5780 and should be done before or alongside it to avoid conflicting edits in that file.
+
+### PAN-5786 (rank 15)
+
+New issue from the independent review of PR #5785 (PAN-5782). The UAT batch promote is MYN's live merge path and merges each polyrepo member from its pushed head, so the reviewed-head fix in PAN-5782 does not cover it, and the journal record can be forged by a work agent. It ranks directly after PAN-5782, which it builds on, and needs a supervised handoff under TENET-10.
 
 ### PAN-4547 (rank 16)
 
@@ -1311,10 +1312,10 @@ New this pass. The test gate records a real 'test failed' verdict for uniform 50
 {
   "version": 1,
   "project": "overdeck",
-  "generatedAt": "2026-12-01T11:07:34Z",
+  "generatedAt": "2026-12-01T12:05:38Z",
   "model": "claude-opus-5-5",
   "pass": "incremental",
-  "openCount": 976,
+  "openCount": 977,
   "nodes": [
     {
       "issue": "PAN-5679",
@@ -1417,19 +1418,6 @@ New this pass. The test gate records a real 'test failed' verdict for uniform 50
       "dependsOn": [],
       "why": "Conversation view freezes after a silent WS reconnect: ping timeout orphans subscribe() streams; re-issue them on reconnect.",
       "rationale": "New and in pipeline, so it is pinned at rank 1. The root cause is reproduced: with retryTransientErrors, an RPC ping timeout reconnects the socket without broadcasting an error, so every subscribe() stream, including conversation transcripts, hangs until a page reload. It is high importance because operators lose the live view of working agents.",
-      "gate": "auto",
-      "planning": "auto"
-    },
-    {
-      "issue": "PAN-5783",
-      "rank": 1,
-      "size": "S",
-      "importance": "high",
-      "score": 72,
-      "condition": "ok",
-      "dependsOn": [],
-      "why": "Flaky vault two-machine rotation e2e times out at 5s on loaded CI, then cascades ENOTEMPTY/EEXIST; add timeout, unique temp dirs.",
-      "rationale": "New and in pipeline, so it is pinned at rank 1. A flaky CI test fails unrelated PRs' test shards and can empty the merge gate, so this substrate fix is high importance.",
       "gate": "auto",
       "planning": "auto"
     },
@@ -1744,6 +1732,21 @@ New this pass. The test gate records a real 'test failed' verdict for uniform 50
       "dependsOn": [],
       "why": "3 unsettled CodeRabbit findings from merged PR #5778: gates can see uncommitted files, index unprotected, untracked files skip dirty check.",
       "rationale": "New CodeRabbit follow-up to the just-merged PAN-5776 fix. Two of the three findings are Major and concern the same reviewed-head integrity theme in merge-ops.ts, so it ranks right after PAN-5780 and should be done before or alongside it to avoid conflicting edits in that file.",
+      "gate": "auto",
+      "planning": "auto"
+    },
+    {
+      "issue": "PAN-5786",
+      "rank": 15,
+      "size": "M",
+      "importance": "critical",
+      "score": 80,
+      "condition": "ok",
+      "dependsOn": [
+        "PAN-5782"
+      ],
+      "why": "UAT batch promote merges pushed heads, not reviewed heads; MYN's live merge path skips review. Also server-write reviewedHeads.",
+      "rationale": "New issue from the independent review of PR #5785 (PAN-5782). The UAT batch promote is MYN's live merge path and merges each polyrepo member from its pushed head, so the reviewed-head fix in PAN-5782 does not cover it, and the journal record can be forged by a work agent. It ranks directly after PAN-5782, which it builds on, and needs a supervised handoff under TENET-10.",
       "gate": "auto",
       "planning": "auto"
     },
@@ -13517,6 +13520,19 @@ New this pass. The test gate records a real 'test failed' verdict for uniform 50
       "rationale": "Demoted: a 2026-11-23 comment and a code check show both the rebuild and reap hardcodes are gone, so only an operator close remains.",
       "gate": "auto",
       "planning": "auto"
+    },
+    {
+      "issue": "PAN-5783",
+      "rank": 906,
+      "size": "S",
+      "importance": "low",
+      "score": 5,
+      "condition": "ok",
+      "dependsOn": [],
+      "why": "Closed: fixed by merged PR #5784 (explicit timeouts, per-attempt temp dirs); no further work.",
+      "rationale": "The issue closed via PR #5784 after the close-out ceremony, so it leaves the top tier and drops to the tail.",
+      "gate": "auto",
+      "planning": "auto"
     }
   ],
   "edges": [
@@ -14795,6 +14811,13 @@ New this pass. The test gate records a real 'test failed' verdict for uniform 50
       "confidence": 0.6
     },
     {
+      "from": "PAN-5641",
+      "to": "PAN-5786",
+      "type": "informs",
+      "source": "ai-inferred",
+      "confidence": 0.6
+    },
+    {
       "from": "PAN-5663",
       "to": "PAN-5625",
       "type": "informs",
@@ -14911,6 +14934,13 @@ New this pass. The test gate records a real 'test failed' verdict for uniform 50
       "to": "PAN-5762",
       "type": "informs",
       "source": "ai-inferred",
+      "confidence": 0.9
+    },
+    {
+      "from": "PAN-5782",
+      "to": "PAN-5786",
+      "type": "unblocks",
+      "source": "github-ref",
       "confidence": 0.9
     },
     {

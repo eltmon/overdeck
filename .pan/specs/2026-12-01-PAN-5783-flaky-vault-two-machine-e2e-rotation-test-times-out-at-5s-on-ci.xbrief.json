@@ -1,0 +1,275 @@
+{
+  "xBRIEFInfo": {
+    "version": "0.8",
+    "created": "2026-12-01T10:30:33Z",
+    "author": "overdeck/0.0.0",
+    "description": "Plan for PAN-5783: Flaky: vault two-machine e2e rotation test times out at 5s on CI",
+    "updated": "2026-12-01T10:42:55.630Z"
+  },
+  "plan": {
+    "id": "pan-5783",
+    "title": "Flaky: vault two-machine e2e rotation test times out at 5s on CI",
+    "status": "running",
+    "uid": "46b99708-6669-4db2-b47c-e78d04030ab7",
+    "author": "agent:claude-opus-5-5",
+    "sequence": 5,
+    "created": "2026-12-01T10:30:33Z",
+    "updated": "2026-12-01T10:42:55.630Z",
+    "references": [
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/5783",
+        "label": "PAN-5783",
+        "type": "issue"
+      }
+    ],
+    "tags": [
+      "flaky-test",
+      "vitest",
+      "vault",
+      "ci"
+    ],
+    "narratives": {
+      "Problem": "tests/unit/lib/vault/two-machine.e2e.test.ts runs many real git subprocesses (~1.4 s and ~2.0 s locally). On a loaded CI runner the rotation case exceeded the 5000 ms default timeout. Vitest does not stop a timed-out body, and the CI retry re-runs beforeEach; because the fixture paths live in describe-scoped `let` variables, the stale body wrote into the retry's fixture and moved process.env under it. Cleanup then failed ENOTEMPTY and the retry failed EEXIST on b-checkout.",
+      "Proposal": "Give both cases an explicit { timeout: 30_000 } in the normal file. Replace the describe-scoped fixture variables with a per-attempt Attempt object that each body captures on its first line, guard useMachine and run with a per-attempt liveness flag that afterEach clears, and remove the fixture root with rmSync maxRetries/retryDelay. Document the pattern in docs/TESTING.md.",
+      "NonGoals": "- No change to vitest.config.ts (global testTimeout, retry, slow-file exclusion)\n- No move to *.slow.test.ts and no ci.yml change\n- No scripts/flaky-quarantine.txt entry\n- No change to src/lib/vault/ or src/cli/commands/vault/ source\n- No change to any expect(...) assertion in the two cases\n- No new test that forces a timeout to prove retry safety\n- No change to tests/unit/lib/vault/round-trip.e2e.test.ts\n- No vi.useFakeTimers() in this file (its time is real git work)\n- No changelog.d entry (test and docs only)"
+    },
+    "autoDecisions": [
+      {
+        "summary": "Explicit per-test timeout instead of moving the file to *.slow.test.ts",
+        "rationale": "Slow files are excluded from the CI shards, so the plaintext-leak and rotation checks would stop running in CI; docs/TESTING.md reserves slow files for wall-clock-dependent cases, which these are not. The issue lists the timeout as an acceptable direction."
+      },
+      {
+        "summary": "Timeout of 30_000 ms on both cases",
+        "rationale": "15x the slowest local run (1995 ms); CI already exceeded 2.5x local time. Repo precedent is 20_000; the heavier git flow justifies 30 s, and the first case runs the same kind of flow."
+      },
+      {
+        "summary": "Per-attempt fixture object plus a liveness flag, not context.signal",
+        "rationale": "Vitest 4.1.11 creates the test context once per test, so context.signal stays aborted during the retry and a throwIfAborted guard would fail the live retry. The issue's 'unique temp dir' direction is already met by mkdtempSync; the real defect is the shared describe-scoped variables."
+      },
+      {
+        "summary": "No dedicated regression test for the stale-attempt cascade",
+        "rationale": "With an explicit per-test timeout, --testTimeout cannot force the cascade; a forced-timeout test would itself be timing-dependent. Mechanical grep checks plus diff review verify the change."
+      }
+    ],
+    "metadata": {
+      "canonicalFilename": "2026-12-01-PAN-5783-flaky-vault-two-machine-e2e-rotation-test-times-out-at-5s-on-ci.xbrief.json",
+      "promotionIntent": "automatic"
+    },
+    "items": [
+      {
+        "id": "e2e-timeout",
+        "title": "Give both two-machine vault e2e cases an explicit 30 s timeout",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-01T10:30:33Z",
+        "metadata": {
+          "difficulty": "trivial",
+          "kind": "test",
+          "issueLabel": "pan-5783",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "tests/unit/lib/vault/two-machine.e2e.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "grep -c '{ timeout: 30_000 }' tests/unit/lib/vault/two-machine.e2e.test.ts",
+            "npx vitest run tests/unit/lib/vault/two-machine.e2e.test.ts"
+          ],
+          "expected_outputs": [
+            "grep prints 2",
+            "vitest reports 2 passed for two-machine.e2e.test.ts"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "NFR-1"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD W1 (.pan/drafts/PAN-5783.md). Lands after e2e-attempt-fixture (D5). In tests/unit/lib/vault/two-machine.e2e.test.ts, add the options argument { timeout: 30_000 } to both it() calls: 'setup on A, join on B, ...' (about line 147) and 'rotation: A rotates, ...' (about line 256), with the one-line comment above each shown in the PRD. Keep the file a normal *.test.ts file; do not touch vitest.config.ts. Commit with trailer 'Item: e2e-timeout'."
+        },
+        "items": [
+          {
+            "id": "e2e-timeout.ac1",
+            "title": "Given the edited file, when `grep -c '{ timeout: 30_000 }' tests/unit/lib/vault/two-machine.e2e.test.ts` runs, then it prints 2 (both it() cases declare the explicit timeout).",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "e2e-timeout.ac2",
+            "title": "Given the edited file, when `npx vitest run tests/unit/lib/vault/two-machine.e2e.test.ts` runs locally, then it reports 2 passed and exits 0.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "e2e-timeout.ac3",
+            "title": "Given the change, when `git diff origin/main...HEAD --name-only` runs, then vitest.config.ts and .github/workflows/ci.yml are not listed and the file is not renamed to *.slow.test.ts.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "e2e-attempt-fixture",
+        "title": "Make the two-machine e2e fixture per-attempt with a liveness guard and retrying cleanup",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-01T10:30:33Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "test",
+          "issueLabel": "pan-5783",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "tests/unit/lib/vault/two-machine.e2e.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "test \"$(grep -cE '^  let (root|remote|cwdA|originalEnv)' tests/unit/lib/vault/two-machine.e2e.test.ts)\" = 0",
+            "test \"$(grep -c 'run(() =>' tests/unit/lib/vault/two-machine.e2e.test.ts)\" = 0",
+            "test \"$(grep -c 'maxRetries: 5, retryDelay: 100' tests/unit/lib/vault/two-machine.e2e.test.ts)\" = 1",
+            "npx vitest run tests/unit/lib/vault/two-machine.e2e.test.ts --testTimeout=800 --retry=1 2>&1 | grep -c EEXIST || true",
+            "npx vitest run tests/unit/lib/vault/two-machine.e2e.test.ts",
+            "npm run lint"
+          ],
+          "expected_outputs": [
+            "exits 0",
+            "exits 0",
+            "exits 0",
+            "checkpoint (before e2e-timeout lands) prints 0: no EEXIST under a forced 800 ms timeout with one retry",
+            "vitest reports 2 passed",
+            "lint exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-2",
+            "FR-3",
+            "FR-4",
+            "NFR-2",
+            "NFR-3"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD W2 steps 1-6 (.pan/drafts/PAN-5783.md), all in tests/unit/lib/vault/two-machine.e2e.test.ts: add StaleAttemptError, the Attempt interface and assertLive(); change run(fn) to run(attempt, fn) calling assertLive first and rewrite all 25 `run(() =>` call sites to `run(attempt, () =>`; replace the describe-scoped `let root/remote/cwdA/originalEnv` with `let current: Attempt` built in beforeEach; change useMachine(name) to useMachine(attempt, name) calling assertLive; change expectNoPlaintext(needles) to expectNoPlaintext(remote, needles); in afterEach set attempt.live = false before restoring env and call rmSync(attempt.root, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 }); make the first two statements of both it() bodies `const attempt = current;` and `const { root, remote, cwdA } = attempt;`. Do not use context.signal (it stays aborted across retries). Do not change any expect(...) assertion. Before committing, run the Step 7 checkpoint `npx vitest run tests/unit/lib/vault/two-machine.e2e.test.ts --testTimeout=800 --retry=1`: pass rule (PRD D5): no EEXIST, and every error is 'Test timed out in 800ms', a StaleAttemptError, or an afterEach cleanup ENOTEMPTY (record any ENOTEMPTY output in continue.json); an EEXIST or any other assertion failure means the guard is miswired (fix it). This item lands BEFORE e2e-timeout so --testTimeout still applies. Commit with trailer 'Item: e2e-attempt-fixture'."
+        },
+        "items": [
+          {
+            "id": "e2e-attempt-fixture.ac1",
+            "title": "Given the edited file, when `grep -cE '^  let (root|remote|cwdA|originalEnv)' tests/unit/lib/vault/two-machine.e2e.test.ts` and `grep -c 'run(() =>' tests/unit/lib/vault/two-machine.e2e.test.ts` run, then both print 0 (no describe-scoped fixture paths, every run call passes its attempt).",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "e2e-attempt-fixture.ac2",
+            "title": "Given the per-test timeout is not yet added, when `npx vitest run tests/unit/lib/vault/two-machine.e2e.test.ts --testTimeout=800 --retry=1` runs, then the output contains no EEXIST and every error is a timeout, a StaleAttemptError or a cleanup ENOTEMPTY (any ENOTEMPTY output is recorded in continue.json).",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "e2e-attempt-fixture.ac3",
+            "title": "Given the edited afterEach, when `grep -c 'maxRetries: 5, retryDelay: 100' tests/unit/lib/vault/two-machine.e2e.test.ts` runs, then it prints 1 and the rmSync call removes attempt.root.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "e2e-attempt-fixture.ac4",
+            "title": "Given F=tests/unit/lib/vault/two-machine.e2e.test.ts, when `diff <(git show origin/main:$F | grep 'expect(') <(sed 's/run(attempt, () =>/run(() =>/g' $F | grep 'expect(')` runs, then it prints nothing (assertions preserved).",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "e2e-attempt-fixture.ac5",
+            "title": "Given the edited file, when `npx vitest run tests/unit/lib/vault/two-machine.e2e.test.ts`, `npm run typecheck` and `npm run lint` run, then each exits 0 and vitest reports 2 passed.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "testing-docs",
+        "title": "Document real-I/O test timeouts and per-attempt fixtures in docs/TESTING.md",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-01T10:30:33Z",
+        "metadata": {
+          "difficulty": "trivial",
+          "kind": "docs",
+          "issueLabel": "pan-5783",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "docs/TESTING.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "grep -n '### Real-I/O tests over the 5 s default' docs/TESTING.md",
+            "grep -n '### Wall-clock tests\\|### Real-I/O tests\\|### Signals and fixture PIDs' docs/TESTING.md"
+          ],
+          "expected_outputs": [
+            "the new heading is found",
+            "the new heading's line number is between the Wall-clock and Signals headings"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-5"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD W3 (.pan/drafts/PAN-5783.md). Insert the subsection '### Real-I/O tests over the 5 s default' (text given verbatim in the PRD) into docs/TESTING.md right after the line 'Example: `tests/scripts/pan-hook-lib-guards.slow.test.ts` (PAN-5117).' and before '### Signals and fixture PIDs'. Commit with trailer 'Item: testing-docs'."
+        },
+        "items": [
+          {
+            "id": "testing-docs.ac1",
+            "title": "Given docs/TESTING.md, when the headings are listed with grep -n, then '### Real-I/O tests over the 5 s default' appears after '### Wall-clock tests (*.slow.test.ts)' and before '### Signals and fixture PIDs'.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "testing-docs.ac2",
+            "title": "Given the new subsection, when a reader opens it, then it states that such tests stay in a normal *.test.ts file with `{ timeout: 30_000 }` because slow files are excluded from the CI shards.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "testing-docs.ac3",
+            "title": "Given the new subsection, when a reader opens it, then it contains the explanation that a timed-out body keeps running while the retry re-runs beforeEach and that the liveness flag stops it only at the next guarded call, names `context.signal` as unusable, and cites tests/unit/lib/vault/two-machine.e2e.test.ts (PAN-5783).",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      }
+    ],
+    "edges": [
+      {
+        "from": "e2e-attempt-fixture",
+        "to": "e2e-timeout",
+        "type": "blocks"
+      }
+    ]
+  },
+  "status": "active"
+}
