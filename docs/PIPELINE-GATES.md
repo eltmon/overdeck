@@ -2600,8 +2600,9 @@ leaves a trace:
    `verification.deferral-escalated` with `cause: 'retry-refused'` and the
    route's reason instead, and that tail ends the re-asks. An unreachable
    dashboard is not a refusal. Neither is "already running" when the run in
-   flight is the run that deferred, still rebuilding the stack: its worker
-   state (`readVerificationWorkerState`) started before the deferral
+   flight is the run that deferred, still rebuilding the stack: a live
+   worker with no result (`isVerificationWorkerActive`) whose state started
+   before the deferral
    (`classifyInFlightDeferredRun`, PAN-5766). It is waited for until
    `DEFERRED_REBUILD_GRACE_MS` (an hour) after the deferral; after that it
    counts, so a hung rebuild still escalates. A route answer that no review is needed
@@ -2719,6 +2720,8 @@ leaves a trace:
       `<check>`", with the stuck reason ahead of the summary when the
       failure escalated.
     - When `undelivered` is set, it posts one "`<issue>` needs you" entry.
+      A stuck failure's feedback is never delivered (the pause holds the
+      agent), so for a stuck failure the reason goes into the one entry.
 
     Both go through `emitActivityEntryOnce`, keyed by the journal entry's
     timestamp, so repeated ticks and deacon restarts never post one twice,

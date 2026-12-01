@@ -117,6 +117,34 @@ describe('surfaceVerificationFailures', () => {
     ]);
   });
 
+  it('folds an undelivered reason into a stuck failure\'s one entry: the pause holds the agent', async () => {
+    failed(2, {
+      failedCheck: 'lint',
+      cycleCount: 3,
+      summary: 'Verification FAILED at lint',
+      stuck: 'needs-you: verification stuck after 3/3 attempts (lint)',
+      undelivered: 'Verification stuck: agent-pan-5766 is paused for the operator; the stuck notice is queued to its mail',
+    });
+
+    await surfaceVerificationFailures(NOW);
+
+    expect(rows()).toHaveLength(1);
+    expect(rows()[0].details).toBe([
+      'needs-you: verification stuck after 3/3 attempts (lint)',
+      'Verification stuck: agent-pan-5766 is paused for the operator; the stuck notice is queued to its mail',
+      'Verification FAILED at lint',
+    ].join('\n\n'));
+  });
+
+  it.each(['review', 'request-review', 'merge-verify'])('announces a failure from the %s door exactly once', async (door) => {
+    failed(2, { failedCheck: 'typecheck', cycleCount: 1, summary: `from ${door}` }, door);
+
+    await surfaceVerificationFailures(NOW);
+    await surfaceVerificationFailures(NOW + MINUTE);
+
+    expect(rows()).toEqual([expect.objectContaining({ message: 'Verification failed for PAN-5766 at typecheck', details: `from ${door}` })]);
+  });
+
   it('announces every failure in the window, not just the tail', async () => {
     failed(30, { failedCheck: 'lint', cycleCount: 1, summary: 'first' });
     appendPipelineEntry(workspace, { type: 'feedback.delivered', issueId: 'PAN-5766' });

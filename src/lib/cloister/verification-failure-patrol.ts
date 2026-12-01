@@ -11,7 +11,9 @@
  *
  * - announces it once ("Verification failed for X at <check>"), with the
  *   stuck reason ahead of the summary when it escalated;
- * - when feedback was not delivered, announces one needs-you entry.
+ * - when feedback was not delivered, announces one needs-you entry. A stuck
+ *   failure's feedback is never delivered (the pause holds the agent), so
+ *   for a stuck failure the reason goes into the one entry instead.
  *
  * Every door that runs the gate (the review route, the request-review
  * pipeline, merge-verify) journals through the runner, so this is the one
@@ -47,7 +49,8 @@ async function announceFailure(issueId: string, entry: PipelineJournalEntry): Pr
   const check = dataString(entry, 'failedCheck') ?? 'a gate';
   const summary = dataString(entry, 'summary');
   const stuck = dataString(entry, 'stuck');
-  const details = [stuck, summary].filter(Boolean).join('\n\n');
+  const undelivered = dataString(entry, 'undelivered');
+  const details = [stuck, stuck ? undelivered : undefined, summary].filter(Boolean).join('\n\n');
   const posted = await emitOnce(`verification-failed:${issueId}:${entry.at}`, {
     level: 'warn',
     message: `Verification failed for ${issueId} at ${check}`,
@@ -56,8 +59,7 @@ async function announceFailure(issueId: string, entry: PipelineJournalEntry): Pr
   });
   if (posted) actions.push(`surfaceVerificationFailures: announced ${issueId}'s failure at ${check}${stuck ? ' (stuck)' : ''}`);
 
-  const undelivered = dataString(entry, 'undelivered');
-  if (undelivered) {
+  if (undelivered && !stuck) {
     const told = await emitOnce(`verification-feedback-undelivered:${issueId}:${entry.at}`, {
       level: 'warn',
       message: `${issueId} needs you: ${undelivered}`,

@@ -25,6 +25,7 @@ const mocks = vi.hoisted(() => ({
   requestReviewThroughRoute: vi.fn(),
   replayDeferredReviewVerdict: vi.fn(),
   readVerificationWorkerState: vi.fn(),
+  isVerificationWorkerActive: vi.fn(),
 }));
 
 vi.mock('../../terminal-backends/inventory.js', () => ({ liveAgentInventory: mocks.liveAgentInventory }));
@@ -46,6 +47,7 @@ vi.mock('../deferred-verdict-replay.js', () => ({ replayDeferredReviewVerdict: m
 vi.mock('../verification-worker-supervisor.js', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../verification-worker-supervisor.js')>()),
   readVerificationWorkerState: mocks.readVerificationWorkerState,
+  isVerificationWorkerActive: mocks.isVerificationWorkerActive,
 }));
 
 const { appendPipelineEntry, readPipelineJournal } = await import('../pipeline-journal.js');
@@ -88,6 +90,7 @@ beforeEach(() => {
   });
   mocks.requestReviewThroughRoute.mockResolvedValue({ requested: true });
   mocks.readVerificationWorkerState.mockReturnValue(null);
+  mocks.isVerificationWorkerActive.mockReturnValue(true);
   vi.spyOn(console, 'error').mockImplementation(() => {});
   vi.spyOn(console, 'warn').mockImplementation(() => {});
 });
@@ -438,6 +441,14 @@ describe('recoverStalledReviews', () => {
           expect(escalations()).toEqual([expect.objectContaining({
             data: expect.objectContaining({ cause: 'retry-refused', refusal: 'the run that deferred has been rebuilding the stack for 162 minutes' }),
           })]);
+        });
+
+        it('does not take a finished worker\'s leftover state for a rebuild in progress', async () => {
+          deferredRound(40);
+          mocks.readVerificationWorkerState.mockReturnValue({ startedAt: new Date(deferredAt() - 2 * MINUTE).toISOString(), phase: 'running' });
+          mocks.isVerificationWorkerActive.mockReturnValue(false);
+
+          expect(await tick(0)).toEqual([expect.stringContaining('no run has started since the deferral); 1/2')]);
         });
 
         it('counts a newer run that is still queued for CPU admission', async () => {

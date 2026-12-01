@@ -35,7 +35,7 @@ import {
   type VerificationDeferralEscalationCause,
 } from './deferred-verification.js';
 import { appendPipelineEntry, readPipelineJournal, type PipelineJournalEntry } from './pipeline-journal.js';
-import { readVerificationWorkerState, type WorkerState } from './verification-worker-supervisor.js';
+import { isVerificationWorkerActive, readVerificationWorkerState, type WorkerState } from './verification-worker-supervisor.js';
 
 /** A deferral older than this is not announced: it predates this deacon, or was announced already. */
 export const DEFERRAL_ANNOUNCE_MAX_AGE_MS = 60 * 60_000;
@@ -188,13 +188,18 @@ export type InFlightDeferredRun =
  * while the deferral is still the open entry. If that run started before the
  * deferral, it is the run that deferred, still rebuilding the stack: it
  * started, so it must not be reported as one that never did. Otherwise a run
- * has been accepted but has journaled no start.
+ * has been accepted but has journaled no start. Only a live worker with no
+ * result counts: the state file outlives the worker.
  */
+function readActiveWorkerState(issueId: string): WorkerState | null {
+  return isVerificationWorkerActive(issueId) ? readVerificationWorkerState(issueId) : null;
+}
+
 export function classifyInFlightDeferredRun(
   issueId: string,
   workspacePath: string,
   now: number,
-  readWorkerState: (issueId: string) => WorkerState | null = readVerificationWorkerState,
+  readWorkerState: (issueId: string) => WorkerState | null = readActiveWorkerState,
 ): InFlightDeferredRun {
   const open = openVerificationDeferral(readPipelineJournal(workspacePath));
   const worker = readWorkerState(issueId);
