@@ -298,4 +298,20 @@ describe('agentPushRefusal (PAN-5780)', () => {
     await expect(agentPushRefusal(noPatchIds, { reviewedHead, newHead: pushed, targetBranch: 'main' }))
       .resolves.toContain('"feat: extend feature" changes shared.ts, which its reviewed commit did not');
   });
+
+  // CodeRabbit on #5781: a comparison that could not run proves nothing about the push, so origin is left alone.
+  it('refuses without resetting origin when the comparison cannot run', async () => {
+    advanceMain({ 'other.ts': lines({ 1: 'main one' }) });
+    git('rebase', '-q', 'origin/main');
+    const pushed = agentPush();
+    const fetchFails: GitRun = args => (args === 'fetch origin main' ? Promise.reject(new Error('network down')) : run(args));
+    const repos = [{ repoKey: 'fe', sourceBranch: 'feature/pan-1', targetBranch: 'main' }];
+
+    const refused = await polyrepoPushRefusal(repos, new Map([['fe', reviewedHead]]), new Map([['fe', pushed]]), () => fetchFails);
+
+    expect(refused?.refusal).toContain("could not compare fe: the work agent's push");
+    expect(refused?.refusal).not.toContain('Overdeck reset');
+    expect(git('ls-remote', 'origin', 'refs/heads/feature/pan-1').split(/\s+/)[0]).toBe(pushed);
+  });
 });
+

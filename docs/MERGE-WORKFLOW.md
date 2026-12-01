@@ -477,7 +477,9 @@ bypasses it.
      already contains its target needs no agent, so nothing would check it
      again. The refused commits stay in the workspace, so the next merge
      refuses at its start check until they are pushed for review or
-     dropped. When the reset fails the refusal says so. The merge
+     dropped. When the reset fails the refusal says so. A comparison git
+     could not run (a failed fetch, say) refuses without a reset, because
+     it proves nothing about the push. The merge
      checks every repo's workspace HEAD against its freshly
      fetched pushed branch before any gate runs (a failed fetch refuses with
      its own `could not read <repo>'s pushed branch` error), requires each

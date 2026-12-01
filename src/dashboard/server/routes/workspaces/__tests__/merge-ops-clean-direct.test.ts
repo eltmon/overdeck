@@ -989,7 +989,8 @@ describe('reconcileGitHubMergeStatus on an uncovered repository (PAN-5153)', () 
 
 // PAN-5780: the .planning/ strip pushes a new head from the workspace, and that head is what merges.
 describe('triggerMerge .planning/ strip (PAN-5780)', () => {
-  const STRIPPED = 'a'.repeat(40);
+  // Not HEAD_SHA, so a merge pinned to the pre-strip head fails the assertions (CodeRabbit on #5781).
+  const STRIPPED = '5'.repeat(40);
   let stripped = false;
   let staged = '';
   const commands = () => mocks.exec.mock.calls.map(([command]) => command as string);

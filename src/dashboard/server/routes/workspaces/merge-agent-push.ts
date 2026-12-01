@@ -114,10 +114,23 @@ export async function agentPushRefusal(
   git: GitRun,
   push: { reviewedHead: string; newHead: string; targetBranch: string; repo?: string },
 ): Promise<string | null> {
+  const compared = await comparePush(git, push);
+  return compared && ('mismatch' in compared ? compared.mismatch : compared.error);
+}
+
+/**
+ * {@link agentPushRefusal}, telling a proven mismatch (`mismatch`) from a
+ * comparison git could not run (`error`). Both refuse; only a mismatch may be
+ * reset, because an inconclusive comparison proves nothing about the push.
+ */
+async function comparePush(
+  git: GitRun,
+  push: { reviewedHead: string; newHead: string; targetBranch: string; repo?: string },
+): Promise<{ mismatch: string } | { error: string } | null> {
   const { reviewedHead, newHead, targetBranch } = push;
   const subject = `${push.repo ? `${push.repo}: ` : ''}the work agent's push ${short(newHead)}`;
-  const refuse = (detail: string): string => `Cannot merge: ${subject} is not only the reviewed PR head ${short(reviewedHead)} `
-    + `rebased onto ${targetBranch}: ${detail}. Its changes need a new review; push them for review, then merge again`;
+  const refuse = (detail: string) => ({ mismatch: `Cannot merge: ${subject} is not only the reviewed PR head ${short(reviewedHead)} `
+    + `rebased onto ${targetBranch}: ${detail}. Its changes need a new review; push them for review, then merge again` });
   if (sameKnownCommit(newHead, reviewedHead)) return null;
   const target = `origin/${targetBranch}`;
   try {
@@ -133,8 +146,10 @@ export async function agentPushRefusal(
     if (drifted.length) return refuse(`it changes ${listed(drifted)} differently from the reviewed head, although ${targetBranch} did not change them`);
     return null;
   } catch (error) {
-    return `Cannot merge: could not compare ${subject} with the reviewed PR head ${short(reviewedHead)} `
-      + `(${error instanceof Error ? error.message.slice(0, 200) : String(error)}), so it may hold commits nobody reviewed; merge again`;
+    return {
+      error: `Cannot merge: could not compare ${subject} with the reviewed PR head ${short(reviewedHead)} `
+        + `(${error instanceof Error ? error.message.slice(0, 200) : String(error)}), so it may hold commits nobody reviewed; merge again`,
+    };
   }
 }
 
@@ -146,7 +161,8 @@ export async function agentPushRefusal(
  * and was pushed anyway, is checked at the head that lands. A repo still at
  * its reviewed head passes. A repo with no head in either map refuses.
  *
- * Each refused head is reset on origin to the reviewed head
+ * Each head proven not to be its reviewed head rebased (not one git could not
+ * compare, which refuses but proves nothing) is reset on origin to the reviewed head
  * ({@link resetRefusedPush}): it would otherwise be the pushed branch the next
  * merge starts from, and a branch that already contains the target needs no
  * agent, so nothing would check it again.
@@ -167,8 +183,10 @@ export async function polyrepoPushRefusal<Repo extends { repoKey: string; source
       continue;
     }
     const git = gitFor(repo.repoKey);
-    const refusal = await agentPushRefusal(git, { reviewedHead, newHead, targetBranch: repo.targetBranch, repo: repo.repoKey });
-    if (refusal) refused.push({ repoKey: repo.repoKey, refusal: `${refusal}. ${await resetRefusedPush(git, repo.sourceBranch, reviewedHead, newHead)}` });
+    const compared = await comparePush(git, { reviewedHead, newHead, targetBranch: repo.targetBranch, repo: repo.repoKey });
+    // CodeRabbit on #5781: a comparison that could not run proves nothing, so it refuses without rewriting origin.
+    if (compared && 'error' in compared) refused.push({ repoKey: repo.repoKey, refusal: compared.error });
+    else if (compared) refused.push({ repoKey: repo.repoKey, refusal: `${compared.mismatch}. ${await resetRefusedPush(git, repo.sourceBranch, reviewedHead, newHead)}` });
   }
   if (refused.length === 0) return null;
   const repoKeys = refused.map(entry => entry.repoKey);

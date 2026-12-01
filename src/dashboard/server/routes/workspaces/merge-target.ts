@@ -10,7 +10,7 @@
  * `GitRun` the caller passes, and never the forge.
  */
 
-import { isOverdeckOwnedOnlyStatus } from '../../../../lib/state-plane.js';
+import { isOverdeckOwnedOnlyStatus, parsePorcelainStatusPaths } from '../../../../lib/state-plane.js';
 
 /** True when two non-empty SHAs (full or abbreviated) name the same commit. An empty SHA matches nothing. */
 export function sameKnownCommit(a: string | null | undefined, b: string | null | undefined): boolean {
@@ -128,6 +128,12 @@ export async function readRepoHeads(git: GitRun, sourceBranch: string, cleanTree
  * uncommitted) do not count, nor do paths under an `exempt` prefix. A status
  * git cannot read refuses too. Null when the tree is clean.
  */
+/** True when every path a porcelain line names (unquoted, both sides of a rename) is under an `exempt` prefix. */
+function isExemptStatus(line: string, exempt: ReadonlyArray<string>): boolean {
+  const paths = parsePorcelainStatusPaths(line);
+  return exempt.length > 0 && paths.length > 0 && paths.every(path => exempt.some(prefix => path.startsWith(prefix)));
+}
+
 export async function dirtyTreeRefusal(git: GitRun, tree = 'the workspace', exempt: ReadonlyArray<string> = []): Promise<string | null> {
   let status: string;
   try {
@@ -136,7 +142,7 @@ export async function dirtyTreeRefusal(git: GitRun, tree = 'the workspace', exem
     return `Cannot merge: could not read the status of ${tree} (${error instanceof Error ? error.message.slice(0, 200) : String(error)}), so local verification could check uncommitted changes; merge again`;
   }
   const changes = status.split('\n')
-    .filter(line => line.trim() && !isOverdeckOwnedOnlyStatus(line) && !exempt.some(prefix => line.slice(3).trim().startsWith(prefix)));
+    .filter(line => line.trim() && !isOverdeckOwnedOnlyStatus(line) && !isExemptStatus(line, exempt));
   if (changes.length === 0) return null;
   const listed = changes.slice(0, 5).map(line => line.slice(3).trim()).join(', ') + (changes.length > 5 ? `, and ${changes.length - 5} more` : '');
   return `Cannot merge: ${tree} has uncommitted changes (${listed}), which local verification would check but the merge would not land; `
