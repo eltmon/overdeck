@@ -87,8 +87,8 @@ import { readPipelineJournal } from '../cloister/pipeline-journal.js';
 import { isDeftPipelineIssue } from '../deft/issue-pipeline.js';
 import { deriveWorkStart, readWorkStartFacts, type WorkStartFacts } from './work-start-state.js';
 import { pipelineBranchFor, readPrOutsidePipeline } from './pr-outside-pipeline.js';
-import { listRepoMergeRequests, type LoadedPr, mrFromGlabRow, readMrWithGlab } from './gitlab-mr-listing.js';
-import { type GhPrRow, listRepoPullRequests, readMergedPullRequestForBranch, readOpenRepoPullRequests } from './pr-listing.js';
+import { type LoadedPr, readMrWithGlab } from './gitlab-mr-listing.js';
+import { type GhPrRow, listRepoPullRequests, readMergedPullRequestForBranch } from './pr-listing.js';
 
 export {
   type GhPrRow,
@@ -777,25 +777,9 @@ export function issueIdFromBranch(branch: string | undefined): string | null {
 // The ready set (`listReadyIssuesForProject`) lives in `ready-set.ts`
 // (PAN-4753 WI-4); the server adapter re-exports it.
 
-/**
- * PAN-4597: the project's open, non-draft PRs (GitHub) or MRs (GitLab) by
- * issue, from the same cached listings the board derives from, so the
- * approval refresher sees exactly the heads the board looks up.
- */
-export async function listOpenPullRequestsForProject(
-  projectPath: string,
-): Promise<Array<{ readonly issueId: string; readonly pr: LoadedPr }>> {
-  const gitlab = forgeForProject(projectPath) === 'gitlab';
-  const rows = gitlab
-    ? (await listRepoMergeRequests(projectPath)).map((row) => ({ branch: row.source_branch, draft: row.draft === true, pr: mrFromGlabRow(row) }))
-    : ((await readOpenRepoPullRequests(projectPath)) ?? []).map((row) => ({ branch: row.headRefName, draft: row.isDraft === true, pr: prFromGhRow(row) }));
-  const open: Array<{ issueId: string; pr: LoadedPr }> = [];
-  for (const row of rows) {
-    const issueId = issueIdFromBranch(row.branch);
-    if (issueId && !row.draft && row.pr && !row.pr.merged) open.push({ issueId, pr: row.pr });
-  }
-  return open;
-}
+// `listOpenPullRequestsForProject` (PAN-4597) moved to `project-pr-listing.ts`
+// (PAN-5789 WI-2): a polyrepo project's root is a wrapper directory, not a
+// git repo, so the read now goes to each writable member repo instead.
 
 // ─── the batch door ──────────────────────────────────────────────────────────
 

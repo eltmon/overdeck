@@ -1,0 +1,13 @@
+plan-digest: 54cb951a87ea076b8627c01fc6ecb4d0544d7703ebc484e64501ae417d372e39
+
+## blocks-the-design: First-member deduplication hides refresh candidates
+
+The PRD's FR-3 (line 90) keeps only the first member's rows for an issue. In a mixed polyrepo with a GitLab MR in `fe` and an approved GitHub PR in later `myn-skills`, the GitHub row is discarded. `mrFromGlabRow` maps a listed MR without approval and pipeline fields to `reviewState: 'none'` and `checks: 'pending'` (`src/lib/overdeck/gitlab-mr-listing.ts`, lines 53–80); `runApprovalAtHeadRefreshTick` only evaluates candidates that are approved, green and mergeable (`src/dashboard/server/services/approval-at-head-refresh.ts`, lines 41–42 and 67–75). The gate is never refreshed for that issue even though the GitHub PR could trigger it. The PRD itself says GitLab list rows lack those fields (D6, line 112). Change FR-3 and WI-2 so candidate eligibility is checked before cross-repo deduplication, and add a mixed-forge test with a GitLab MR before an eligible GitHub PR. Keep at most one gate evaluation per issue per tick in the refresher.
+
+## sharpens-framing: One PR per issue contradicts the required behavior
+
+WI-5 tells `docs/PIPELINE-GATES.md` to say the listing returns “one PR per issue” (PRD line 330), and the xBRIEF auto-decision says the same. FR-3 (PRD line 90) and WI-2's acceptance test explicitly keep multiple PRs on the same branch within the chosen repo; the existing implementation also appends every qualifying row (`src/lib/overdeck/derived-issue-state.ts`, lines 792–797). Change the summary and doc instruction to “rows from the first qualifying repo for each issue; all qualifying rows within that repo remain.”
+
+## sharpens-framing: Cached readers still add forge traffic
+
+NFR-1 says there are “No new forge reads” because the board and ready set already fill the member caches (PRD line 99). The refresher runs for every registered project (`src/dashboard/server/services/approval-at-head-refresh.ts`, lines 45–62), while the ready-set reconciler visits only projects with merge train enabled (`src/dashboard/server/services/uat-train.ts`, lines 473–490), and the board reads listings only when requested (`src/dashboard/server/services/merge-train-board.ts`, lines 385–393). An uncached member read calls GitLab's open and merged endpoints (`src/lib/overdeck/gitlab-mr-listing.ts`, lines 95–103 and 135–151); the cache does not make that read free. Replace NFR-1 with the precise shared-cache claim, acknowledge the per-member reads on the 60-second tick (`src/dashboard/server/services/uat-train.ts`, lines 86 and 522–527), and state the acceptable request volume or a guard for projects that do not need refresh.

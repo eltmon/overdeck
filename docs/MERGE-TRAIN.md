@@ -102,6 +102,15 @@ root, which is not a git repo. It returns an open MR from any member repo
 before a merged one, so a polyrepo merge that stopped partway still derives
 as not merged and its retry can resume.
 
+The approval refresher's `listOpenPullRequestsForProject` and the Flywheel
+strike lookup's `readStrikePrFromListings` read a polyrepo project the same
+way: through `src/lib/overdeck/project-pr-listing.ts`
+(`projectListingRepos`, `listProjectPullRequests`), which lists every
+writable member repo with its own forge and branch prefix and never the
+wrapper root (PAN-5789). #5791 tracks the remaining GitHub callers that
+still read a project's root listing directly instead of going through that
+module.
+
 A polyrepo GitHub member row is judged on the listing alone when GitHub
 reported a review decision (`approved` or `changes-requested`) — most member
 repos leave branch protection off, so this read runs for the common

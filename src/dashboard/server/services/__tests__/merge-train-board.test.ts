@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 
 import { getMergeTrainBoard, type BoardDeps, type OpenPr } from '../merge-train-board.js';
 import type { PrFacts } from '../../../../lib/cloister/pr-facts.js';
@@ -356,6 +356,28 @@ describe('getMergeTrainBoard projects', () => {
     expect(project.error).toBeUndefined();
     expect(project.cars.map((car) => [car.issueId, car.prs.map((pr) => pr.label)])).toEqual([['MIN-1', ['fe !11', 'skills #30']]]);
     expect(project.recent.flatMap((merge) => merge.issueIds)).toEqual(['MIN-2']);
+  });
+
+  it('a polyrepo project never calls forgeOf and never lists the project root itself (PAN-5789 WI-4)', async () => {
+    const POLY = { name: 'myn', path: '/repos/myn', workspace: { type: 'polyrepo', repos: [] } } as unknown as ProjectConfig;
+    const forgeOf = vi.fn(() => { throw new Error('forgeOf must not run for a polyrepo project'); });
+    const listedPaths: string[] = [];
+    const base = deps({ projects: [{ key: 'myn', config: POLY }] });
+
+    const board = await getMergeTrainBoard({}, {
+      ...base,
+      forgeOf,
+      memberRepos: () => [{ repoKey: 'fe', repoPath: '/repos/myn/frontend', forge: 'gitlab' }],
+      listing: async (repoPath) => {
+        if (repoPath === '/repos/myn') return Promise.reject(new Error('listing must never read the project root'));
+        listedPaths.push(repoPath);
+        return { open: [], merged: [] };
+      },
+    });
+
+    expect(forgeOf).not.toHaveBeenCalled();
+    expect(board.projects[0]!.error).toBeUndefined();
+    expect(listedPaths).toEqual(['/repos/myn/frontend']);
   });
 
   it('a polyrepo issue whose first member PR is approved stays a candidate when a later one is undecided', async () => {
