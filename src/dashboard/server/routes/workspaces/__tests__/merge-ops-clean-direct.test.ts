@@ -19,7 +19,10 @@ const mocks = vi.hoisted(() => ({
   derivedState: 'ready' as IssueState,
   runVerificationForIssue: vi.fn(),
   setMergeRun: vi.fn(),
-  mergeRun: null as { phase: string } | null,
+  mergeRun: null as { phase: string; step?: string } | null,
+  clearMergeRun: vi.fn(),
+  appendPipelineEntry: vi.fn(),
+  issueWorkspacePath: null as string | null,
   mergeGate: vi.fn(),
   getCurrentMerge: vi.fn((..._args: unknown[]): string | null => null),
   enqueueMerge: vi.fn(() => 1),
@@ -201,10 +204,16 @@ vi.mock('../../../services/merge-queue-service.js', () => ({
   setMergeQueueAdvanceHandler: vi.fn(),
   setMergeRun: (issueId: string, patch: Record<string, unknown>) => mocks.setMergeRun(issueId, patch),
   getMergeRun: () => mocks.mergeRun,
-  clearMergeRun: vi.fn(),
+  clearMergeRun: (...args: unknown[]) => mocks.clearMergeRun(...args),
+}));
+vi.mock('../../../../../lib/cloister/pipeline-journal.js', () => ({
+  appendPipelineEntry: (...args: unknown[]) => mocks.appendPipelineEntry(...args),
+}));
+vi.mock('../../../../../lib/overdeck/issue-projects.js', () => ({
+  getIssueWorkspacePath: () => mocks.issueWorkspacePath,
 }));
 
-import { reconcileGitHubMergeStatus, triggerMerge } from '../merge-ops.js';
+import { endQueuedMergeRun, reconcileGitHubMergeStatus, triggerMerge } from '../merge-ops.js';
 
 function pullRequestState(overrides: Partial<GitHubPullRequestState> = {}): GitHubPullRequestState {
   return {
@@ -574,6 +583,53 @@ describe('triggerMerge post-rebase verification outcomes (PAN-5771)', () => {
     expect(result).toEqual({ success: false, statusCode: 503, error: `Merge verification could not run: ${reason}` });
     expect(mocks.postMergeLifecycle).not.toHaveBeenCalled();
     expect(mocks.mergeReviewArtifact).not.toHaveBeenCalled();
+  });
+});
+
+// PAN-5771: the auto-merge executor ends a merge run it left `queued` once
+// its row ends; nothing else is its to end.
+describe('endQueuedMergeRun (PAN-5771)', () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    mocks.issueWorkspacePath = '/workspace/feature-pan-3110';
+  });
+
+  it('ends a queued run as failed and journals merge.failed', () => {
+    mocks.mergeRun = { phase: 'queued', step: 'verifying' };
+
+    expect(endQueuedMergeRun('PAN-3110', { failed: 'PAN-3110 PR head moved' })).toBe(true);
+
+    expect(mocks.setMergeRun).toHaveBeenCalledWith('PAN-3110', { phase: 'failed', notes: 'PAN-3110 PR head moved' });
+    expect(mocks.appendPipelineEntry).toHaveBeenCalledWith('/workspace/feature-pan-3110', expect.objectContaining({
+      type: 'merge.failed',
+      issueId: 'PAN-3110',
+      data: { reason: 'PAN-3110 PR head moved' },
+    }));
+    expect(mocks.clearMergeRun).not.toHaveBeenCalled();
+  });
+
+  it('clears a queued run on a cancel without journaling a failure', () => {
+    mocks.mergeRun = { phase: 'queued', step: 'verifying' };
+
+    expect(endQueuedMergeRun('PAN-3110', { cleared: true })).toBe(true);
+
+    expect(mocks.clearMergeRun).toHaveBeenCalledWith('PAN-3110');
+    expect(mocks.setMergeRun).not.toHaveBeenCalled();
+    expect(mocks.appendPipelineEntry).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    { name: 'a run waiting in the manual merge queue', run: { phase: 'queued', step: 'queued' } },
+    { name: 'a run in another phase', run: { phase: 'verifying', step: 'verifying' } },
+    { name: 'no run', run: null },
+  ])('leaves $name alone', ({ run }) => {
+    mocks.mergeRun = run;
+
+    expect(endQueuedMergeRun('PAN-3110', { failed: 'ended' })).toBe(false);
+
+    expect(mocks.setMergeRun).not.toHaveBeenCalled();
+    expect(mocks.clearMergeRun).not.toHaveBeenCalled();
+    expect(mocks.appendPipelineEntry).not.toHaveBeenCalled();
   });
 });
 

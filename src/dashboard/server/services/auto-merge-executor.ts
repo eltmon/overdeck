@@ -1,5 +1,6 @@
 import { emitActivityTts } from '../../../lib/activity-logger.js';
 import {
+  getLatestAutoMerge,
   listDuePendingAutoMerges,
   markBlocked,
   markFailed,
@@ -38,7 +39,7 @@ export const FAILED_MERGE_MAX_RETRIES = 3;
  * head reads as zero, and a merge clears it, so an old head's failures never
  * block a new head's first attempt.
  */
-const mergeRetryCounts = new Map<string, { headSha: string | undefined; count: number }>();
+const mergeRetryCounts = new Map<string, { issueId: string; headSha: string | undefined; count: number }>();
 
 function readMergeRetryCount(issueId: string, headSha?: string): number {
   const recorded = mergeRetryCounts.get(issueId.toUpperCase());
@@ -47,7 +48,7 @@ function readMergeRetryCount(issueId: string, headSha?: string): number {
 
 function writeMergeRetryCount(issueId: string, count: number, headSha?: string): void {
   if (count === 0) mergeRetryCounts.delete(issueId.toUpperCase());
-  else mergeRetryCounts.set(issueId.toUpperCase(), { headSha, count });
+  else mergeRetryCounts.set(issueId.toUpperCase(), { issueId, headSha, count });
 }
 
 /** Test seam: forget every retry budget. */
@@ -98,8 +99,10 @@ export interface AutoMergeExecutorDeps {
   getMergeRetryCount?: (issueId: string, headSha?: string) => number;
   setMergeRetryCount?: (issueId: string, count: number, headSha?: string) => void;
   announceFailure?: (issueId: string, reason: string) => void;
-  /** PAN-5771: end the issue's `queued` merge run as failed at the retry limit. */
-  markRunFailed?: (issueId: string, reason: string) => Promise<void> | void;
+  /** PAN-5771: the issue's newest auto-merge row, any status (the end-of-tick sweep). */
+  latestEntry?: (issueId: string) => PendingAutoMerge | null;
+  /** PAN-5771: end a merge run this executor left `queued` once its row ended. */
+  endQueuedRun?: (issueId: string, end: { failed: string } | { cleared: true }) => Promise<boolean> | boolean;
   log?: (message: string) => void;
 }
 
@@ -181,9 +184,42 @@ function dueOrder(a: PendingAutoMerge, b: PendingAutoMerge): number {
     || a.scheduledMergeAt.localeCompare(b.scheduledMergeAt) || a.id - b.id;
 }
 
-async function defaultMarkRunFailed(issueId: string, reason: string): Promise<void> {
-  const { recordMergeRunFailure } = await import('../routes/workspaces/merge-ops.js');
-  recordMergeRunFailure(issueId, reason);
+async function defaultEndQueuedRun(issueId: string, end: { failed: string } | { cleared: true }): Promise<boolean> {
+  const { endQueuedMergeRun } = await import('../routes/workspaces/merge-ops.js');
+  return endQueuedMergeRun(issueId, end);
+}
+
+/**
+ * PAN-5771: the one exit point for merge runs this executor left `queued`.
+ *
+ * A retryable merge stop leaves the issue's merge run `queued` and its retry
+ * count above zero while the row waits for the next attempt. Every way the row
+ * can end — blocked (eligibility, a Deft hold, the gate, a moved head, a closed
+ * issue), refused, failed, retries exhausted, or cancelled by the operator
+ * between ticks — leaves that run behind. After every tick, each such issue
+ * whose newest row is no longer `pending` or `merging` gets its run ended:
+ * `failed` with the row's reason for a blocked or failed row, `cleared` for a
+ * cancel (an operator choice, not a failure) or a missing row. Its retry count
+ * goes too.
+ */
+async function settleEndedRuns(deps: AutoMergeExecutorDeps): Promise<void> {
+  const log = deps.log ?? console.log;
+  // The row's own issue id (as stored) is what the row lookup matches.
+  for (const [key, { issueId }] of [...mergeRetryCounts]) {
+    try {
+      const latest = (deps.latestEntry ?? getLatestAutoMerge)(issueId);
+      if (latest && (latest.status === 'pending' || latest.status === 'merging')) continue;
+      mergeRetryCounts.delete(key);
+      const end = latest && (latest.status === 'blocked' || latest.status === 'failed')
+        ? { failed: latest.failureReason ?? `Auto-merge for ${issueId} ${latest.status}` }
+        : { cleared: true as const };
+      if (await (deps.endQueuedRun ?? defaultEndQueuedRun)(issueId, end)) {
+        log(`[auto-merge] ended the queued merge run for ${issueId}: its auto-merge row is ${latest?.status ?? 'gone'}`);
+      }
+    } catch (error) {
+      log(`[auto-merge] could not settle the merge run for ${issueId}: ${errorMessage(error)}`);
+    }
+  }
 }
 
 function defaultAnnounceFailure(issueId: string, reason: string): void {
@@ -198,6 +234,14 @@ function defaultAnnounceFailure(issueId: string, reason: string): void {
 
 export async function tickAutoMergeExecutor(deps: AutoMergeExecutorDeps = {}): Promise<void> {
   if ((deps.isDraining ?? isShutdownDrainingSync)()) return; // PAN-5342
+  try {
+    await processDueEntries(deps);
+  } finally {
+    await settleEndedRuns(deps);
+  }
+}
+
+async function processDueEntries(deps: AutoMergeExecutorDeps): Promise<void> {
   const now = deps.now ?? (() => new Date());
   const nowDate = now();
   const entries = deps.listEntries
@@ -334,11 +378,6 @@ export async function tickAutoMergeExecutor(deps: AutoMergeExecutorDeps = {}): P
           const blockedReason = `Auto-merge for ${entry.issueId} blocked: ${reason} (retried ${retryCount} times — fix the underlying cause and re-schedule)`;
           const blocked = (deps.markMergeRetriesExhausted ?? markMergeRetriesExhausted)(entry.id, blockedReason);
           if (blocked) {
-            try {
-              await (deps.markRunFailed ?? defaultMarkRunFailed)(entry.issueId, blockedReason);
-            } catch (error) {
-              log(`[auto-merge] could not mark the merge run failed for ${entry.issueId}: ${errorMessage(error)}`);
-            }
             (deps.announceFailure ?? defaultAnnounceFailure)(entry.issueId, blockedReason);
           } else {
             log(`[auto-merge] lost circuit-breaker block race for ${entry.issueId} (#${entry.id}), skipping announcement`);

@@ -1095,8 +1095,8 @@ export async function triggerMerge(issueId: string, request: TriggerMergeRequest
     // code does not know verified nothing, so the merge stops before it stamps a
     // success status. For an automatic merge (`approvedHead`), `error` is
     // retryable and leaves the run `queued`: the auto-merge executor retries it
-    // FAILED_MERGE_MAX_RETRIES times, then marks the run failed and announces it
-    // once (recordMergeRunFailure). Nothing retries a manual merge (the Merge
+    // FAILED_MERGE_MAX_RETRIES times, and once its row ends the run ends too
+    // (endQueuedMergeRun). Nothing retries a manual merge (the Merge
     // button, merge-train merge-next, queue advance), so it fails now. A breaker
     // trip or an unknown outcome repeats on retry, so it always fails outright.
     if (verifyResult.outcome !== 'passed') {
@@ -1226,11 +1226,20 @@ export async function triggerMerge(issueId: string, request: TriggerMergeRequest
 setMergeQueueAdvanceHandler((projectKey) => dequeueNextMerge(projectKey));
 
 /**
- * PAN-5771: the auto-merge executor gave up retrying a `queued` merge. End the
- * run as failed, which also journals `merge.failed` (and its one push).
+ * PAN-5771: the auto-merge executor's row for this issue ended (blocked,
+ * failed, cancelled or gone) while a retryable stop had left the merge run
+ * `queued`. End the run so nothing shows a merge in progress: `failed` journals
+ * `merge.failed` (and its one push); `cleared` (an operator cancel) drops it.
+ * A run in any other phase, or `queued` behind another merge in the manual
+ * merge queue (step `queued`), is not the executor's to end. Returns whether it
+ * ended the run.
  */
-export function recordMergeRunFailure(issueId: string, reason: string): void {
-  setStatus(issueId, { phase: 'failed', notes: reason });
+export function endQueuedMergeRun(issueId: string, end: { failed: string } | { cleared: true }): boolean {
+  const run = getMergeRun(issueId);
+  if (run?.phase !== 'queued' || run.step === 'queued') return false;
+  if ('failed' in end) setStatus(issueId, { phase: 'failed', notes: end.failed });
+  else clearMergeRun(issueId);
+  return true;
 }
 
 // ─── Route: POST /api/issues/:issueId/merge ───────────────────────────────

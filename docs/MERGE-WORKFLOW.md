@@ -362,8 +362,14 @@ bypasses it.
      success status and runs no squash-merge. For an automatic merge, an
      `error` is retryable: the merge run shows `queued` with the reason, and
      the auto-merge executor retries it `FAILED_MERGE_MAX_RETRIES` (3) times.
-     At that limit it blocks the row, ends the run as `failed` (one
-     `merge.failed` journal entry and its push), and announces it once.
+     At that limit it blocks the row and announces it once. However the row
+     ends before a merge (the retry limit, a moved head, a gate or
+     eligibility block, a Deft hold, a closed issue, a refusal, or an
+     operator cancel), the executor's end-of-tick sweep
+     (`settleEndedRuns` calling `endQueuedMergeRun`) ends the `queued` run.
+     A blocked or failed row ends it `failed`, with one `merge.failed`
+     journal entry and its push. A cancel, which is the operator's choice
+     and not a failure, clears it.
      Nothing retries a manual merge (the Merge button, merge-train
      merge-next, queue advance), so its `error` ends `failed` at once. A
      `skipped` or unknown outcome would repeat on retry, so it always fails
