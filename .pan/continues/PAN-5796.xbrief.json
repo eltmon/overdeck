@@ -1,0 +1,18 @@
+{
+  "version": "1",
+  "issueId": "PAN-5796",
+  "created": "2026-12-01T16:35:31.580Z",
+  "updated": "2026-12-01T16:35:31.580Z",
+  "gitState": {},
+  "decisions": [],
+  "hazards": [],
+  "resumePoint": null,
+  "sessionHistory": [],
+  "items": {
+    "layout-install": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-5796",
+      "claimedAt": "2026-12-01T16:35:31.580Z"
+    }
+  }
+}
