@@ -466,10 +466,16 @@ bypasses it.
      `review.verdict` entry, [`reviewed-heads.ts`](../src/lib/cloister/reviewed-heads.ts)).
      The merge gate judges one PR head, so for every other repo this record
      is the only tie between what was reviewed and what merges. A missing
-     record (an approval from before PAN-5782, or one whose heads could not
-     be proven), a rejection, or a review round started since the approval
+     record (an approval whose heads could not be proven, or one that fails
+     the record's checks: it must come from `pan admin specialists done`, its
+     full-SHA heads must hash to its run id, and the run must have been
+     dispatched), a rejection, or a review round started since the approval
      refuses with 409 and asks for a new review (`pan review request <id>`);
-     nothing falls back to the pushed branch. Then every repo's freshly
+     nothing falls back to the pushed branch. An approval recorded before
+     PAN-5782 has no record; its heads are backfilled from the workspace when
+     the current snapshot still hashes to the review's run id, and it refuses
+     otherwise. This is the per-issue merge route only: UAT batch promote
+     (`uat-train.ts`) still builds each repo from its pushed branch. Then every repo's freshly
      fetched pushed branch and workspace HEAD must both be its recorded
      reviewed head before the merge asks the work agent to rebase
      (`polyrepoMergeStart` per repo): the agent pushes each workspace, so an

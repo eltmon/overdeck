@@ -105,10 +105,19 @@ it: a GitLab MR reports only that it is approved, never at which commit. The
 heads are the workspace snapshot at verdict time, recorded only when it hashes
 to the digest in the run id, which proves the workspace is still where the
 review read it; otherwise nothing is recorded and the merge refuses until a new
-review records them. An operator who records a pass with no review run
-approves the current snapshot. The merge uses the newest review round only: a
-later request, a rejection or an approval without the record refuses, and an
-older approval never stands in ([MERGE-WORKFLOW.md](MERGE-WORKFLOW.md)).
+review records them; the approval then carries `reviewedHeadsUnproven` with
+the reason. Both carry `reviewedRunId`, the run the heads were checked
+against. A pass with no review run (an operator's, say) proves nothing and
+records the reason. Heads are always full SHAs. The per-issue merge route
+(`triggerMerge`) uses the newest review round only: a later request, a
+rejection or an unproven approval refuses, and an older approval never stands
+in. It also requires the entry to come from `pan admin specialists done`, its
+heads to hash to its run id, and the run to have been dispatched (a
+`review.dispatched` entry naming it, or the review agent's `reviewRunId`,
+because a quick review journals no dispatch). An approval recorded before
+PAN-5782 carries neither field; the merge backfills its heads from the
+workspace only when the current snapshot still hashes to the run id. UAT batch
+promote does not read the record yet ([MERGE-WORKFLOW.md](MERGE-WORKFLOW.md)).
 
 ---
 

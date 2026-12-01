@@ -17,9 +17,10 @@
  *     repair routine, and no API that exports one.
  *   - **Not authority.** Readers take the last entry plus the PR. If the two
  *     disagree, the PR wins and the journal is merely stale. One entry
- *     restricts a merge without granting one: a polyrepo merge lands each
- *     repo only at the `reviewedHeads` its newest approval recorded
- *     (PAN-5782, `reviewed-heads.ts`), which the forge cannot hold.
+ *     restricts a merge without granting one: the per-issue merge route
+ *     (`triggerMerge`) lands each polyrepo repo only at the `reviewedHeads`
+ *     its newest approval recorded (PAN-5782, `reviewed-heads.ts`), which the
+ *     forge cannot hold. UAT batch promote does not read it yet.
  *   - **Event-based, never polled.** Appending fires `pipeline.entry` on the
  *     existing pipeline-notifier; consumers subscribe.
  *   - **Disposable.** It lives in the workspace runtime dir beside

@@ -525,9 +525,11 @@ describe('polyrepo rebase wait on a Herdr-backed work agent (PAN-5652)', () => {
     const pushesOrMerges = () => mocks.exec.mock.calls.map(([command]) => command).filter(command => /git (push|commit|rebase)\b/.test(command));
 
     it('refuses an approval that recorded no reviewed heads, before any agent message or push', async () => {
+      const runId = 'agent-pan-5652-review-0123abcd';
       mocks.reviewedHeadsForMerge.mockImplementation((_workspace: string, issueId: string) => recordedReviewedHeads(
-        [{ at: '2026-12-01T00:00:00Z', type: 'review.verdict', issueId, data: { verdict: 'APPROVED' } }],
+        [{ at: '2026-12-01T00:00:00Z', type: 'review.verdict', issueId, source: 'pan-specialists-done', data: { verdict: 'APPROVED', runId, reviewedRunId: runId, reviewedHeadsUnproven: 'the workspace moved since the review read it' } }],
         issueId,
+        { snapshot: async () => undefined, reviewAgentRunId: () => runId },
       ));
 
       const result = await triggerMerge('PAN-5652');
@@ -535,7 +537,7 @@ describe('polyrepo rebase wait on a Herdr-backed work agent (PAN-5652)', () => {
       expect(result).toEqual({
         success: false,
         statusCode: 409,
-        error: expect.stringContaining('the newest review approval recorded no reviewed head per repo. Re-request review (`pan review request PAN-5652`)'),
+        error: expect.stringContaining('the newest review approval recorded no reviewed heads: the workspace moved since the review read it. Re-request review (`pan review request PAN-5652`)'),
       });
       expect(mocks.reviewedHeadsForMerge).toHaveBeenCalledWith('/workspace', 'PAN-5652');
       expect(mocks.prepareWorkAgentForRebase).not.toHaveBeenCalled();

@@ -256,7 +256,8 @@ describe('specialists done review: GitLab polyrepo (PAN-5614)', () => {
       const { exit } = await recordReview('review', 'passed', runFor(ANCHOR));
 
       expect(exit).not.toHaveBeenCalledWith(1);
-      expect(verdictEntry()?.data).toEqual(expect.objectContaining({ verdict: 'APPROVED', reviewedHeads: { api: API_HEAD, infra: INFRA_HEAD } }));
+      expect(verdictEntry()?.data).toEqual(expect.objectContaining({ verdict: 'APPROVED', reviewedHeads: { api: API_HEAD, infra: INFRA_HEAD }, reviewedRunId: runFor(ANCHOR) }));
+      expect(verdictEntry()?.data).not.toHaveProperty('reviewedHeadsUnproven');
       expect(mocks.postReviewVerdict.mock.calls.every((c) => c[0].body.includes(`Reviewed heads: api@${API_HEAD.slice(0, 12)} infra@${INFRA_HEAD.slice(0, 12)}`))).toBe(true);
     });
 
@@ -267,6 +268,10 @@ describe('specialists done review: GitLab polyrepo (PAN-5614)', () => {
 
       expect(exit).not.toHaveBeenCalledWith(1);
       expect(verdictEntry()?.data).not.toHaveProperty('reviewedHeads');
+      expect(verdictEntry()?.data).toEqual(expect.objectContaining({
+        reviewedHeadsUnproven: expect.stringContaining('the workspace moved since the review read it'),
+        reviewedRunId: runFor(ANCHOR),
+      }));
       expect(warn).toContain('Recording no reviewed heads: the workspace moved since the review read it');
       expect(warn).toContain('The merge refuses until a new review records them');
     });
@@ -279,6 +284,7 @@ describe('specialists done review: GitLab polyrepo (PAN-5614)', () => {
 
       expect(mocks.snapshotWorkspaceHeads).not.toHaveBeenCalled();
       expect(verdictEntry()?.data).not.toHaveProperty('reviewedHeads');
+      expect(verdictEntry()?.data).not.toHaveProperty('reviewedHeadsUnproven');
     });
   });
 

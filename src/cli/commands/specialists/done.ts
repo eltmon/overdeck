@@ -430,19 +430,24 @@ export async function doneCommand(
     const verdict = options.status === 'passed' ? 'approve' : 'request-changes';
     let result: Awaited<ReturnType<typeof postReviewVerdict>>;
     let reviewedHeads: ReviewedHeads | undefined;
+    let reviewedHeadsUnproven: string | undefined;
     if (resolved.polyrepo && !strike) {
-      // PAN-5782: an approval records the head of every repo the review read;
-      // a polyrepo merge lands nothing else. Unproven heads record nothing, and
-      // the merge then refuses until a new review records them.
+      // PAN-5782: an approval records the head of every repo the review read,
+      // proven against the run id; the per-issue merge route lands nothing
+      // else. Unproven heads record the reason instead, and that merge refuses
+      // until a new review records them.
       if (options.status === 'passed') {
         const recorded = reviewedHeadsToRecord({
           issueId: normalizedIssueId,
           anchor: await snapshotWorkspaceHeads(normalizedIssueId, workspacePath),
           runId,
-          withoutRun: caller.kind === 'operator' && !runId,
         });
-        if ('heads' in recorded) reviewedHeads = recorded.heads;
-        else console.warn(chalk.yellow(`Recording no reviewed heads: ${recorded.reason}. The merge refuses until a new review records them.`));
+        if ('heads' in recorded) {
+          reviewedHeads = recorded.heads;
+        } else {
+          reviewedHeadsUnproven = recorded.reason;
+          console.warn(chalk.yellow(`Recording no reviewed heads: ${recorded.reason}. The merge refuses until a new review records them.`));
+        }
       }
       // PAN-5614: the polyrepo ready set wants every open MR approved, so the
       // verdict goes on each member's MR, read on its own.
@@ -487,6 +492,8 @@ export async function doneCommand(
         // PAN-4753: the strike lane shows `summary` when flagged; a car shows `uatNotes`.
         ...(reviewedHead ? { headSha: reviewedHead } : {}),
         ...(reviewedHeads ? { reviewedHeads } : {}),
+        ...(reviewedHeadsUnproven ? { reviewedHeadsUnproven } : {}),
+        ...(reviewedHeads || reviewedHeadsUnproven ? { reviewedRunId: runId ?? null } : {}),
         ...(options.notes ? { summary: options.notes.slice(0, 500) } : {}),
         ...(options.uatNotes ? { uatNotes: options.uatNotes.slice(0, 1000) } : {}),
       },

@@ -461,8 +461,9 @@ export async function triggerMerge(issueId: string, request: TriggerMergeRequest
       }
 
       // PAN-5782: each repo merges only the head its review approval recorded (or its checked rebase).
-      const reviewed = reviewedHeadsForMerge(workspacePath, issueId);
+      const reviewed = await reviewedHeadsForMerge(workspacePath, issueId);
       if ('refusal' in reviewed) return refuseMerge(reviewed.refusal);
+      if (reviewed.backfilled) console.log(`[merge] ${issueId}: reviewed heads backfilled from the workspace, which still hashes to the approved review run`);
       const agentId = `agent-${issueId.toLowerCase()}`;
 
       mergeSet = {
