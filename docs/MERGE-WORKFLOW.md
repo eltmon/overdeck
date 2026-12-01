@@ -351,8 +351,20 @@ bypasses it.
      and pushes with `--force-with-lease`.
    - Escalates real conflicts to the work agent for resolution — the server
      never invents a conflict resolution.
-   - Calls `gh pr merge --squash` once the branch is clean, then runs the
-     post-merge handoff (below).
+   - Runs post-rebase verification (`merge-verify`) on the commit it will
+     merge, unless CI is already green on that exact commit. The merge goes
+     on only when the outcome is `passed` (PAN-5771). `failed` blocks the
+     merge and comments on the PR. Any other outcome, such as a worker that
+     died or timed out (`error`), the verification circuit breaker
+     (`skipped`), or a value the server does not know, verified nothing. In
+     that case the merge stops with `Merge verification could not run:
+     <reason>` (HTTP 503). It writes no `overdeck/review` or `overdeck/test`
+     success status and runs no squash-merge. An `error` is retryable, so
+     the auto-merge executor retries it `FAILED_MERGE_MAX_RETRIES` (3) times,
+     then blocks the row and announces it. A `skipped` or unknown outcome
+     would repeat on retry, so it fails at once.
+   - Calls `gh pr merge --squash` once the branch is clean and verified, then
+     runs the post-merge handoff (below).
 
 ## Merge-executor escalation
 

@@ -23,6 +23,8 @@ const mocks = vi.hoisted(() => ({
   mergeGate: vi.fn(),
   getCurrentMerge: vi.fn((..._args: unknown[]): string | null => null),
   enqueueMerge: vi.fn(() => 1),
+  ciGreen: true,
+  reportCommitStatus: vi.fn(async (..._args: unknown[]) => undefined),
 }));
 
 vi.mock('../../../../../lib/git-activity.js', () => ({ listGitOperations: vi.fn(() => []) }));
@@ -77,16 +79,16 @@ vi.mock('../../../../../lib/github-app-installations.js', () => ({
 }));
 vi.mock('../../../../../lib/github-app.js', () => ({
   getCiCheckRunsState: vi.fn(async () => ({
-    green: true,
+    green: mocks.ciGreen,
     total: 2,
-    successCount: 2,
-    verdict: 'success',
+    successCount: mocks.ciGreen ? 2 : 1,
+    verdict: mocks.ciGreen ? 'success' : 'pending',
   })),
   getPullRequestState: (...args: unknown[]) => mocks.getPullRequestState(...args),
   isGitHubAppConfigured: vi.fn(() => true),
   isIntegrationPermissionError: vi.fn(() => false),
   parsePullRequestRef: vi.fn(() => ({ owner: 'eltmon', repo: 'overdeck', number: 3102 })),
-  reportCommitStatus: vi.fn(async () => undefined),
+  reportCommitStatus: (...args: unknown[]) => mocks.reportCommitStatus(...args),
   verifyAppCanMerge: vi.fn(async () => ({ ok: true })),
 }));
 
@@ -228,6 +230,7 @@ describe('triggerMerge clean PR direct merge', () => {
     vi.clearAllMocks();
     mocks.derivedState = 'ready';
     mocks.mergeRun = null;
+    mocks.ciGreen = true;
     mocks.getCurrentMerge.mockReturnValue(null);
     mocks.mergeGate.mockResolvedValue({ ready: true, facts: { headBranch: 'feature/pan-3110', headSha: HEAD_SHA, url: PR_URL } });
     mocks.runVerificationForIssue.mockReturnValue(Effect.succeed({ outcome: 'passed' }));
@@ -448,6 +451,80 @@ describe('triggerMerge clean PR direct merge', () => {
 
     expect(result).toEqual(expect.objectContaining({ success: false, error: 'Already merged' }));
     expect(mocks.mergeGate).not.toHaveBeenCalled();
+  });
+});
+
+// PAN-5771: only an explicit `passed` post-rebase verification merges. Any
+// other outcome stops before the success commit statuses and the squash-merge.
+describe('triggerMerge post-rebase verification outcomes (PAN-5771)', () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    mocks.derivedState = 'ready';
+    mocks.mergeRun = null;
+    // CI not green on the rebased tip, so the merge runs local verification.
+    mocks.ciGreen = false;
+    mocks.getCurrentMerge.mockReturnValue(null);
+    mocks.mergeGate.mockResolvedValue({ ready: true, facts: { headBranch: 'feature/pan-3110', headSha: HEAD_SHA, url: PR_URL } });
+    mocks.getPullRequestState.mockResolvedValue(pullRequestState({ mergeableState: 'behind' }));
+    mocks.mergeReviewArtifact.mockResolvedValue(undefined);
+    mocks.ensureAgentReadyForMerge.mockResolvedValue(undefined);
+    mocks.exec.mockImplementation(async (command) => ({
+      stdout: command.includes('git rev-parse HEAD') ? `${HEAD_SHA}\n` : '',
+      stderr: '',
+    }));
+    mocks.execFile.mockImplementation(async (file, args) => {
+      if (file === 'gh' && args[0] === 'pr' && args[1] === 'list') {
+        return { stdout: JSON.stringify([{ url: PR_URL, state: 'OPEN' }]), stderr: '' };
+      }
+      if (file === 'git' && args[0] === 'merge-base') throw new Error('not rebased');
+      return { stdout: '', stderr: '' };
+    });
+  });
+
+  const successStamps = () => mocks.reportCommitStatus.mock.calls.filter(call => call[3] === 'success');
+
+  it('merges and stamps success statuses when verification passed', async () => {
+    mocks.runVerificationForIssue.mockReturnValue(Effect.succeed({ outcome: 'passed' }));
+
+    const result = await triggerMerge('PAN-3110');
+
+    expect(mocks.runVerificationForIssue).toHaveBeenCalledOnce();
+    expect(result).toEqual(expect.objectContaining({ success: true, outcome: 'merged' }));
+    expect(successStamps().map(call => call[4])).toEqual(['overdeck/review', 'overdeck/test']);
+    expect(mocks.mergeReviewArtifact).toHaveBeenCalledOnce();
+  });
+
+  it.each([
+    {
+      name: 'error',
+      outcome: { outcome: 'error', message: 'verification worker exited without a result' },
+      error: 'Merge verification could not run: verification worker exited without a result',
+      retryable: true,
+    },
+    {
+      name: 'skipped',
+      outcome: { outcome: 'skipped', reason: 'Circuit breaker: 3/3 cycles exceeded on this commit — skipping verification' },
+      error: 'Merge verification could not run: Circuit breaker: 3/3 cycles exceeded on this commit — skipping verification',
+      retryable: undefined,
+    },
+    {
+      name: 'an unknown value',
+      outcome: { outcome: 'bogus' },
+      error: 'Merge verification could not run: unknown verification outcome "bogus"',
+      retryable: undefined,
+    },
+  ])('stops the merge and writes no success status when verification ends in $name', async ({ outcome, error, retryable }) => {
+    mocks.runVerificationForIssue.mockReturnValue(Effect.succeed(outcome));
+
+    const result = await triggerMerge('PAN-3110');
+
+    expect(mocks.runVerificationForIssue).toHaveBeenCalledOnce();
+    expect(result).toEqual({ success: false, statusCode: 503, error, ...(retryable ? { retryable } : {}) });
+    expect(mocks.mergeReviewArtifact).not.toHaveBeenCalled();
+    expect(mocks.reportCommitStatus).not.toHaveBeenCalled();
+    expect(mocks.postMergeLifecycle).not.toHaveBeenCalled();
+    expect(mocks.setMergeRun).toHaveBeenCalledWith('PAN-3110', { phase: 'failed', notes: error });
+    expect(mocks.completePendingOperation).toHaveBeenCalledWith('PAN-3110', error);
   });
 });
 

@@ -1070,7 +1070,23 @@ export async function triggerMerge(issueId: string, request: TriggerMergeRequest
 
       return { success: false, statusCode: 500, error };
     }
-    console.log(`[merge] Post-rebase verification ${verifyResult.outcome} for ${issueId}`);
+    // PAN-5771: only an explicit `passed` merges. `error` (the worker died, timed
+    // out or never started), the circuit breaker's `skipped` and any outcome this
+    // code does not know verified nothing, so the merge stops before it stamps a
+    // success status. `error` is retryable: the auto-merge executor retries it
+    // FAILED_MERGE_MAX_RETRIES times, then blocks the row and announces it. A
+    // breaker trip or an unknown outcome repeats on retry, so it fails outright.
+    if (verifyResult.outcome !== 'passed') {
+      const unverified = verifyResult as { outcome: unknown; message?: string; reason?: string };
+      const reason = unverified.message ?? unverified.reason ?? `unknown verification outcome ${JSON.stringify(unverified.outcome)}`;
+      const error = `Merge verification could not run: ${reason}`;
+      console.log(`[merge] ${error} (${issueId})`);
+      appendShipLog(issueId, `✗ ${error}`, 'verifying');
+      setStatus(issueId, { phase: 'failed', notes: error });
+      completePendingOperation(issueId, error);
+      return { success: false, statusCode: 503, error, ...(unverified.outcome === 'error' ? { retryable: true } : {}) };
+    }
+    console.log(`[merge] Post-rebase verification passed for ${issueId}`);
 
     // Step 4a: Report commit statuses on post-rebase HEAD (branch protection requires them).
     // Must happen AFTER rebase because rebase changes the HEAD SHA.

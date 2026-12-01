@@ -127,7 +127,10 @@ Verification starts from two doors: `startRequestReviewPipeline`
 `triggerMerge` (`src/dashboard/server/routes/workspaces/merge-ops.ts`, log
 prefix `merge-verify`), which runs the same checks again at merge time with no
 target-branch sync, skipped when CI is already green on the exact tip commit
-(PAN-2487). So one issue's gates can run twice.
+(PAN-2487). So one issue's gates can run twice. The merge door merges only
+on an explicit `passed`. `error`, `skipped` and unknown outcomes stop the
+merge before it stamps any success commit status (PAN-5771; see
+[MERGE-WORKFLOW.md](MERGE-WORKFLOW.md)).
 
 ### Why verification is slow
 
