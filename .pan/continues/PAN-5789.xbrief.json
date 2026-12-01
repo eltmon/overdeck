@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-5789",
   "created": "2026-12-01T14:45:18.516Z",
-  "updated": "2026-12-01T15:25:08.927Z",
+  "updated": "2026-12-01T15:31:03.692Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -98,9 +98,26 @@
       "doneAt": "2026-12-01T15:24:56.209Z"
     },
     "wi6-refresher-gate-limits": {
-      "status": "in_progress",
+      "status": "completed",
       "claimedBy": "agent-pan-5789",
-      "claimedAt": "2026-12-01T15:25:08.927Z"
+      "claimedAt": "2026-12-01T15:25:08.927Z",
+      "doneAt": "2026-12-01T15:31:03.691Z"
+    },
+    "wi6-refresher-gate-limits.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-01T15:31:03.691Z"
+    },
+    "wi6-refresher-gate-limits.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-01T15:31:03.691Z"
+    },
+    "wi6-refresher-gate-limits.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-01T15:31:03.691Z"
+    },
+    "wi6-refresher-gate-limits.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-01T15:31:03.691Z"
     }
   }
 }
