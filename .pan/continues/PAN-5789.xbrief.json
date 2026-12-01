@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-5789",
   "created": "2026-12-01T14:45:18.516Z",
-  "updated": "2026-12-01T14:45:18.516Z",
+  "updated": "2026-12-01T15:00:46.934Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -10,9 +10,34 @@
   "sessionHistory": [],
   "items": {
     "wi1-project-listing-module": {
-      "status": "in_progress",
+      "status": "completed",
       "claimedBy": "agent-pan-5789",
-      "claimedAt": "2026-12-01T14:45:18.516Z"
+      "claimedAt": "2026-12-01T14:45:18.516Z",
+      "doneAt": "2026-12-01T15:00:46.934Z"
+    },
+    "wi1-project-listing-module.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-01T15:00:46.934Z"
+    },
+    "wi1-project-listing-module.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-01T15:00:46.934Z"
+    },
+    "wi1-project-listing-module.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-01T15:00:46.934Z"
+    },
+    "wi1-project-listing-module.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-01T15:00:46.934Z"
+    },
+    "wi1-project-listing-module.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-01T15:00:46.934Z"
+    },
+    "wi1-project-listing-module.ac6": {
+      "status": "completed",
+      "doneAt": "2026-12-01T15:00:46.934Z"
     }
   }
 }
