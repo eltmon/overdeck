@@ -182,6 +182,11 @@ describe('deriveIssueState — a Herdr `done` pane is live and idle (PAN-5013)',
     expect(state.state).toBe('working');
   });
 
+  it('a work pane in `unknown` keeps the issue working: unknown is not death', () => {
+    const state = deriveIssueState(facts({ specExists: true, panes: [pane({ state: 'unknown' })] }));
+    expect(state.state).toBe('working');
+  });
+
   it('a reviewer pane in `done` keeps the issue in review', () => {
     const state = deriveIssueState(facts({ specExists: true, panes: [pane({ role: 'review', state: 'done' })] }));
     expect(state.state).toBe('in-review');

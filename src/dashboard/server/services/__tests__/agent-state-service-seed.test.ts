@@ -49,4 +49,12 @@ describe('a Herdr `done` pane is live and idle (PAN-5013)', () => {
     expect(seeded['agent-pan-2']?.activity).toBe('stopped');
     expect(liveById['agent-pan-2']).toBe(false);
   });
+
+  it('seeds an `unknown` pane as live and idle', () => {
+    const unknown = pane({ id: 'wKZ:p3', agentId: 'agent-pan-3', state: 'unknown' });
+    const { seeded, liveById } = seedRuntimeFromPanes([unknown]);
+
+    expect(seeded['agent-pan-3']?.activity).toBe('idle');
+    expect(liveById['agent-pan-3']).toBe(true);
+  });
 });

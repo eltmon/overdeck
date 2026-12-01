@@ -123,7 +123,10 @@ export async function resolveDerivedParkedRows(deps: ResolveParkedDeps = {}): Pr
     }
 
     if (state.attention === 'stuck') {
-      const idlePane = livePanes.find((pane) => pane.state === 'idle') ?? livePanes[0];
+      // The stuck pane is the longest-idle one; PAN-5013: a `done` pane is idle too.
+      const idlePane = livePanes
+        .filter((pane) => pane.state === 'idle' || pane.state === 'done')
+        .sort((a, b) => (a.stateSince ?? now) - (b.stateSince ?? now))[0] ?? livePanes[0];
       const since = idlePane?.stateSince ?? now;
       rows.push({
         issueId,

@@ -76,4 +76,35 @@ describe('resolveDerivedParkedRows — pane liveness (PAN-5013)', () => {
     const rows = await resolveDerivedParkedRows({ now: () => 0, panes: [pane('exited')], issueIds: ['PAN-1'], loadStates });
     expect(rows).toEqual([]);
   });
+
+  it('an `unknown` pane on a merged issue is live: unknown is not evidence of death', async () => {
+    const rows = await resolveDerivedParkedRows({ now: () => 0, panes: [pane('unknown')], issueIds: ['PAN-1'], loadStates });
+    expect(rows.map((row) => row.orbit)).toEqual(['zombie-session']);
+  });
+
+  it('the stuck row names the long-idle `done` pane, not a working one', async () => {
+    const now = 3 * 60 * 60_000;
+    const working = { ...pane('working'), stateSince: now };
+    const done = { ...pane('done'), stateSince: now - 90 * 60_000 };
+    const stuckStates = async (_path: string, ids: readonly string[]) =>
+      new Map(ids.map((id) => [id, { issueId: id, state: 'working', attention: 'stuck' } as DerivedIssueState]));
+
+    const rows = await resolveDerivedParkedRows({ now: () => now, panes: [working, done], issueIds: ['PAN-1'], loadStates: stuckStates });
+
+    expect(rows).toHaveLength(1);
+    expect(rows[0]?.orbit).toBe('idle-running');
+    expect(rows[0]?.details).toMatchObject({ agentId: 'w1:done', idleMinutes: 90 });
+  });
+
+  it('the stuck row names the longest-idle pane when several are idle', async () => {
+    const now = 3 * 60 * 60_000;
+    const recent = { ...pane('idle'), id: 'w1:recent', stateSince: now - 5 * 60_000 };
+    const oldest = { ...pane('done'), id: 'w1:oldest', stateSince: now - 120 * 60_000 };
+    const stuckStates = async (_path: string, ids: readonly string[]) =>
+      new Map(ids.map((id) => [id, { issueId: id, state: 'working', attention: 'stuck' } as DerivedIssueState]));
+
+    const rows = await resolveDerivedParkedRows({ now: () => now, panes: [recent, oldest], issueIds: ['PAN-1'], loadStates: stuckStates });
+
+    expect(rows[0]?.details).toMatchObject({ agentId: 'w1:oldest', idleMinutes: 120 });
+  });
 });
