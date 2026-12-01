@@ -30,6 +30,7 @@ const routeMocks = vi.hoisted(() => ({
   spawnRun: vi.fn(),
   pushLocalReviewBranches: vi.fn(),
   runVerificationForIssue: vi.fn(),
+  eventStoreAppend: vi.fn(),
   resolveProjectFromIssueSync: vi.fn(),
   spawnReviewRoleForIssue: vi.fn(),
   refreshIssuePullRequestStateNow: vi.fn(),
@@ -58,6 +59,19 @@ vi.mock('../../../../../lib/deft/issue-pipeline.js', () => ({
 }));
 
 // PAN-4820: a pass-through spy, so a test can prove nothing was journalled.
+// PAN-5766: every activity emitter is observed, so a door that announces a
+// verification failure itself (a double emit next to deacon-lite's) fails.
+vi.mock('../../../../../lib/activity-logger.js', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('../../../../../lib/activity-logger.js')>();
+  return {
+    ...actual,
+    emitActivityEntry: vi.fn(actual.emitActivityEntry),
+    emitActivityEntryOnce: vi.fn(actual.emitActivityEntryOnce),
+    emitActivityEntryOncePortable: vi.fn(actual.emitActivityEntryOncePortable),
+    emitActivityDetailed: vi.fn(actual.emitActivityDetailed),
+  };
+});
+
 vi.mock('../../../../../lib/cloister/pipeline-journal.js', async (importOriginal) => {
   const actual = await importOriginal<typeof import('../../../../../lib/cloister/pipeline-journal.js')>();
   return { ...actual, appendPipelineEntry: vi.fn(actual.appendPipelineEntry) };
@@ -134,7 +148,8 @@ vi.mock('../../../../../lib/overdeck/conversation-retrospective.js', () => ({}))
 vi.mock('../../../../../lib/cloister/flywheel.js', () => ({}));
 vi.mock('../../../../../lib/agents/spawn.js', () => ({ spawnRun: vi.fn(), spawnAgent: vi.fn(), spawnRunPromise: vi.fn() }));
 
-import { EventStoreService } from '../../../services/domain-services.js';
+import { EventStoreService, mapDomainEventToDetailed } from '../../../services/domain-services.js';
+import * as activityLogger from '../../../../../lib/activity-logger.js';
 import { reviewPipelineRouteLayer, _resetAutoRequeueCountsForTests, requestReviewGuarded, startRequestReviewPipeline } from '../review-pipeline.js';
 import { requestReviewPipeline } from '../../../../../lib/cloister/request-review-pipeline.js';
 
@@ -153,7 +168,7 @@ async function post(path: string, init: RequestInit = {}): Promise<{ status: num
     Effect.scoped(
       Effect.flatMap(HttpRouter.toHttpEffect(reviewPipelineRouteLayer), (app) => app.pipe(
         Effect.provideService(HttpServerRequest.HttpServerRequest, request),
-        Effect.provideService(EventStoreService, { append: () => Effect.succeed(1) } as never),
+        Effect.provideService(EventStoreService, { append: (event: unknown) => { routeMocks.eventStoreAppend(event); return Effect.succeed(1); } } as never),
       )),
     ),
   );
@@ -174,6 +189,9 @@ beforeEach(() => {
   _resetInternalTokenCacheForTests();
   _resetAutoRequeueCountsForTests();
   for (const mock of Object.values(routeMocks)) mock.mockReset();
+  for (const emit of [activityLogger.emitActivityEntry, activityLogger.emitActivityEntryOnce, activityLogger.emitActivityEntryOncePortable, activityLogger.emitActivityDetailed]) {
+    vi.mocked(emit).mockClear();
+  }
   routeMocks.getProjectPath.mockReturnValue('/repo');
   routeMocks.getWorkspaceInfoForIssue.mockReturnValue({
     exists: true,
@@ -440,8 +458,78 @@ describe('POST /api/review/:issueId/trigger — verification (FR-8)', () => {
     // FR-14: the per-item tier escalation is deleted, so no reviewer is spawned
     // on a failed verification either.
     expect(routeMocks.spawnReviewRoleForIssue).not.toHaveBeenCalled();
+    // PAN-5766: deacon-lite announces the journaled failure; this door does not.
+    expect(appendedTypes()).not.toContain('pipeline.verification-failed');
+    expect(await failureActivityFromDoor()).toEqual([]);
+  });
+
+  it('the request-review door posts no activity for a failed verification either (PAN-5766)', async () => {
+    routeMocks.getDerivedIssueState.mockResolvedValue(derived({ issueId: 'PAN-3341' }));
+    routeMocks.getWorkspaceInfoForIssue.mockReturnValue({
+      exists: true,
+      isRemote: false,
+      localPath: '/repo/workspaces/feature-pan-3341',
+    });
+    routeMocks.runVerificationForIssue.mockReturnValue(Effect.succeed({ outcome: 'failed', failedCheck: 'lint', cycleCount: 1, maxCycles: 3 }));
+
+    const result = await post('/api/review/PAN-3341/request', {
+      method: 'POST',
+      headers: authHeaders,
+      body: JSON.stringify({ source: 'pan-review-request' }),
+    });
+
+    expect(result.status).toBe(202);
+    await vi.waitFor(() => {
+      expect(routeMocks.completePendingOperation).toHaveBeenCalledWith('PAN-3341', 'Verification failed at lint — fix and resubmit');
+    });
+    expect(routeMocks.spawnReviewRoleForIssue).not.toHaveBeenCalled();
+    expect(await failureActivityFromDoor()).toEqual([]);
+  });
+
+  it('leaves an infrastructure error to the supervisor\'s one announcement (PAN-5766)', async () => {
+    routeMocks.pushLocalReviewBranches.mockResolvedValue(undefined);
+    routeMocks.runVerificationForIssue.mockReturnValue(
+      Effect.succeed({ outcome: 'error', message: 'docker is not running' }),
+    );
+
+    await trigger({ method: 'POST', headers: authHeaders, body: '{}' });
+
+    await vi.waitFor(() => {
+      expect(routeMocks.completePendingOperation).toHaveBeenCalledWith(
+        'PAN-3340',
+        'Verification infrastructure error: docker is not running',
+      );
+    });
+    expect(appendedTypes()).toContain('pipeline.verification-started');
+    expect(appendedTypes()).not.toContain('pipeline.verification-failed');
+    expect(await failureActivityFromDoor()).toEqual([]);
   });
 });
+
+function appendedTypes(): string[] {
+  return routeMocks.eventStoreAppend.mock.calls.map(([event]) => (event as { type: string }).type);
+}
+
+/**
+ * PAN-5766: every activity row the door produced that reports a failure or
+ * error: direct emits, and each event-store append as the Detailed stream
+ * would map it. One announcer owns each failure, and it is not the door.
+ */
+async function failureActivityFromDoor(): Promise<string[]> {
+  // A late emit behind a dynamic import still counts.
+  await vi.dynamicImportSettled();
+  await new Promise((resolve) => setImmediate(resolve));
+  const emitted = [
+    activityLogger.emitActivityEntry,
+    activityLogger.emitActivityEntryOnce,
+    activityLogger.emitActivityEntryOncePortable,
+    activityLogger.emitActivityDetailed,
+  ].flatMap((fn) => vi.mocked(fn).mock.calls.map(([options]) => (options as { message: string }).message));
+  const mapped = routeMocks.eventStoreAppend.mock.calls
+    .map(([event]) => mapDomainEventToDetailed({ sequence: 1, ...(event as { type: string; timestamp: string; payload: unknown }) } as never)?.message)
+    .filter((message): message is string => typeof message === 'string');
+  return [...emitted, ...mapped].filter((message) => /fail|error/i.test(message));
+}
 
 describe('POST /api/review/:issueId/trigger — conflict gate', () => {
   it('defers with 409 when the cached mergeability says conflicts', async () => {

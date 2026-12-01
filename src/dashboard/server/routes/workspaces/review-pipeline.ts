@@ -510,6 +510,9 @@ const postWorkspaceReviewRoute = HttpRouter.add(
               workspaceInfo,
               'review'
             ));
+            // PAN-5766: this door announces neither outcome. deacon-lite
+            // announces the runner's journaled failure, and the supervisor an
+            // infrastructure error, once for every door.
             if (verifyOutcome.outcome === 'failed') {
               // FR-8: the failure is already in `verification-latest.json` and
               // its check run. The operator sees it through the pending
@@ -518,13 +521,6 @@ const postWorkspaceReviewRoute = HttpRouter.add(
                 issueId,
                 `Verification failed at ${verifyOutcome.failedCheck}`
               );
-              try {
-                (await Effect.runPromise(eventStore.append({
-                  type: 'pipeline.verification-failed',
-                  timestamp: new Date().toISOString(),
-                  payload: { issueId, failedCheck: verifyOutcome.failedCheck },
-                })));
-              } catch { /* non-fatal */ }
               return;
             }
             if (verifyOutcome.outcome === 'error') {
@@ -532,13 +528,6 @@ const postWorkspaceReviewRoute = HttpRouter.add(
                 issueId,
                 `Verification infrastructure error: ${verifyOutcome.message}`
               );
-              try {
-                (await Effect.runPromise(eventStore.append({
-                  type: 'pipeline.verification-failed',
-                  timestamp: new Date().toISOString(),
-                  payload: { issueId, message: verifyOutcome.message },
-                })));
-              } catch { /* non-fatal */ }
               return;
             }
             if (verifyOutcome.outcome === 'deferred') {

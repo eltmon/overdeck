@@ -35,6 +35,7 @@ import {
   type VerificationDeferralEscalationCause,
 } from './deferred-verification.js';
 import { appendPipelineEntry, readPipelineJournal, type PipelineJournalEntry } from './pipeline-journal.js';
+import { isVerificationWorkerActive, readVerificationWorkerState, type WorkerState } from './verification-worker-supervisor.js';
 
 /** A deferral older than this is not announced: it predates this deacon, or was announced already. */
 export const DEFERRAL_ANNOUNCE_MAX_AGE_MS = 60 * 60_000;
@@ -52,8 +53,11 @@ function dataString(entry: PipelineJournalEntry, key: string): string | undefine
   return typeof value === 'string' && value ? value : undefined;
 }
 
-/** Emit once per id. True when this call put the entry on the feed. */
-async function emitOnce(
+/**
+ * Emit once per id. True when this call put the entry on the feed. Shared by
+ * the failure patrol (verification-failure-patrol.ts, PAN-5766).
+ */
+export async function emitOnce(
   id: string,
   options: { level: 'info' | 'warn'; message: string; issueId: string; details?: string },
 ): Promise<boolean> {
@@ -165,4 +169,52 @@ export async function surfaceVerificationDeferrals(now = Date.now()): Promise<st
     }
   }
   return actions;
+}
+
+/**
+ * PAN-5766: how long the run that deferred may keep rebuilding the stack
+ * before deacon-lite counts it as a refused retry.
+ */
+export const DEFERRED_REBUILD_GRACE_MS = 60 * 60_000;
+
+export type InFlightDeferredRun =
+  /** The run that deferred is still rebuilding the stack, within the grace: wait for it. */
+  | { kind: 'rebuilding'; reason: string }
+  /** The run that deferred is past the grace, or a newer run has not started: a refused retry. */
+  | { kind: 'rebuild-overdue' | 'not-started'; reason: string };
+
+/**
+ * PAN-5766: the review route says a verification run is already in flight
+ * while the deferral is still the open entry. If that run started before the
+ * deferral, it is the run that deferred, still rebuilding the stack: it
+ * started, so it must not be reported as one that never did. Otherwise a run
+ * has been accepted but has journaled no start. Only a live worker with no
+ * result counts: the state file outlives the worker.
+ */
+function readActiveWorkerState(issueId: string): WorkerState | null {
+  return isVerificationWorkerActive(issueId) ? readVerificationWorkerState(issueId) : null;
+}
+
+export function classifyInFlightDeferredRun(
+  issueId: string,
+  workspacePath: string,
+  now: number,
+  readWorkerState: (issueId: string) => WorkerState | null = readActiveWorkerState,
+): InFlightDeferredRun {
+  const open = openVerificationDeferral(readPipelineJournal(workspacePath));
+  const worker = readWorkerState(issueId);
+  const deferredAt = open ? Date.parse(open.deferral.at) : Number.NaN;
+  const startedAt = worker ? Date.parse(worker.startedAt) : Number.NaN;
+  if (Number.isFinite(deferredAt) && Number.isFinite(startedAt) && startedAt <= deferredAt) {
+    const minutes = Math.max(0, Math.round((now - deferredAt) / 60_000));
+    return now - deferredAt < DEFERRED_REBUILD_GRACE_MS
+      ? { kind: 'rebuilding', reason: `the run that deferred is still rebuilding the stack (${minutes} min since the deferral)` }
+      : { kind: 'rebuild-overdue', reason: `the run that deferred has been rebuilding the stack for ${minutes} minutes` };
+  }
+  return {
+    kind: 'not-started',
+    reason: worker?.phase === 'queued'
+      ? 'a newer verification run is queued for CPU admission and has not started'
+      : 'verification is reported running, but no run has started since the deferral',
+  };
 }

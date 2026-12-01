@@ -21,6 +21,7 @@ const mocks = vi.hoisted(() => ({
   /** Results the next fresh workers write, in order; then `passed`. */
   results: [] as Array<Record<string, unknown>>,
   failConsumptionWrite: false,
+  announceVerificationFailure: vi.fn(),
 }));
 
 vi.mock('node:fs', async (importOriginal) => {
@@ -42,6 +43,10 @@ vi.mock('../../project-repos.js', () => ({
     targetBranch: 'main',
     isPolyrepo: false,
   }],
+}));
+vi.mock('../verification-escalation.js', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../verification-escalation.js')>()),
+  announceVerificationFailure: mocks.announceVerificationFailure,
 }));
 vi.mock('../../config-yaml/load.js', () => ({
   loadConfigSync: () => ({ config: { resources: { verificationCpuWeight: 100 } } }),
@@ -165,6 +170,7 @@ beforeEach(() => {
   mocks.launches = [];
   mocks.results = [];
   mocks.failConsumptionWrite = false;
+  mocks.announceVerificationFailure.mockReset();
   execFileSync('git', ['init', '-q', '--bare', '-b', 'main', origin]);
   execFileSync('git', ['clone', '-q', origin, mocks.workspace], { stdio: 'ignore' });
   git('checkout', '-q', '-b', 'main');
@@ -356,6 +362,31 @@ describe('adopting an unconsumed result (PAN-4532)', () => {
     registerFinishedWorker(git('rev-parse', 'HEAD'));
     await runSupervisedVerification('PAN-1', mocks.workspace, { isRemote: false }, 'request-review', { skipPlanChecklist: true });
     expect(mocks.launches).toHaveLength(2);
+  });
+});
+
+describe('an infrastructure error (PAN-5766)', () => {
+  it('is announced once by the supervising process, however many doors share the run', async () => {
+    commit('a');
+    mocks.results = [{ outcome: 'error', message: 'docker is not running' }];
+
+    const [first, second] = await Promise.all([review(), review()]);
+
+    expect(first).toEqual({ outcome: 'error', message: 'docker is not running' });
+    expect(second).toBe(first);
+    expect(mocks.announceVerificationFailure).toHaveBeenCalledTimes(1);
+    expect(mocks.announceVerificationFailure).toHaveBeenCalledWith('PAN-1', 'infrastructure', 'Verification infrastructure error: docker is not running');
+  });
+
+  it('announces nothing for a pass or a failure: the worker journals a failure, deacon-lite announces it', async () => {
+    commit('a');
+    mocks.results = [{ outcome: 'failed', failedCheck: 'lint', cycleCount: 1, maxCycles: 3 }];
+
+    expect(await review()).toMatchObject({ outcome: 'failed' });
+    commit('b');
+    expect(await review()).toEqual({ outcome: 'passed' });
+
+    expect(mocks.announceVerificationFailure).not.toHaveBeenCalled();
   });
 });
 

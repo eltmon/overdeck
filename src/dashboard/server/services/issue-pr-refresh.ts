@@ -108,3 +108,13 @@ export function refreshDerivedStateOnJournalEntry(entry: { type: string; issueId
     console.warn(`[issue-pr-refresh] ${entry.issueId}: ${entry.type} derived-state refresh failed:`, error);
   }
 }
+
+/**
+ * Every refresh a journaled pipeline entry triggers, for the dashboard's
+ * `pipeline.entry` handler (main.ts). One call there, so a test here pins
+ * both (PAN-5766). Never throws.
+ */
+export function refreshOnPipelineJournalEntry(entry: { type: string; issueId: string; data?: Record<string, unknown> }): void {
+  invalidatePullRequestListingOnApproval(entry);
+  refreshDerivedStateOnJournalEntry(entry);
+}

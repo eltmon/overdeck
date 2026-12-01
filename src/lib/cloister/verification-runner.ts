@@ -28,7 +28,6 @@ import { evaluatePlanIntegrityGate } from './plan-integrity-run.js';
 import { runSastGate } from './sast-run.js';
 import { buildFinalFailureInstructions } from './verification-feedback.js';
 import {
-  announceVerificationFailure,
   deliverVerificationFeedback,
   escalateVerificationStuck,
   shouldEscalateVerificationFailure,
@@ -149,6 +148,13 @@ export async function workspaceChangesetHasContent(
   return diffFailed ? undefined : false;
 }
 
+/** PAN-5766: a failure summary on a journal entry is capped; the artifact holds the rest. */
+export const JOURNAL_SUMMARY_MAX_CHARS = 2_000;
+
+function capJournalSummary(summary: string): string {
+  return summary.length <= JOURNAL_SUMMARY_MAX_CHARS ? summary : `${summary.slice(0, JOURNAL_SUMMARY_MAX_CHARS - 1)}…`;
+}
+
 /**
  * FR-8: report the run as an `overdeck/verification` check run where the GitHub
  * App is installed. Non-fatal — the workspace artifact is the primary record.
@@ -218,13 +224,34 @@ export async function runVerificationForIssueInProcess(
   // PAN-5623: container gates `docker exec` into the stack; start a reclaimed stack first.
   await restoreReclaimedStack({ issueId, workspacePath, trigger: 'verification' });
 
+  // PAN-5766: this worker has no activity store, so it announces nothing. The
+  // failure's summary, the stuck pause reason and an undelivered-feedback
+  // reason go on the `verification.failed` entry; deacon-lite announces them
+  // (verification-failure-patrol.ts). A run fails at most once.
+  let stuckReason: string | null = null;
+  let undeliveredReason: string | undefined;
+  const escalateStuck = async (failedCheck: string, cycleCount: number): Promise<void> => {
+    stuckReason = await escalateVerificationStuck(issueId, failedCheck, cycleCount, logPrefix);
+  };
+  const deliverFeedback = (message: string, details: Record<string, unknown>) =>
+    deliverVerificationFeedback(issueId, message, details, logPrefix, async (_issueId, reason) => {
+      undeliveredReason = reason;
+      console.warn(`[${logPrefix}] ${issueId} needs you: ${reason}`);
+    });
+
   /** Journal the failure at the point of the failing return, then return it. */
-  const failedOutcome = (failedCheck: string, cycleCount: number): VerificationRunnerOutcome => {
+  const failedOutcome = (failedCheck: string, cycleCount: number, summary: string): VerificationRunnerOutcome => {
     appendPipelineEntry(workspacePath, {
       type: 'verification.failed',
       issueId,
       source: logPrefix,
-      data: { failedCheck, cycleCount },
+      data: {
+        failedCheck,
+        cycleCount,
+        summary: capJournalSummary(summary),
+        ...(stuckReason ? { stuck: stuckReason } : {}),
+        ...(undeliveredReason ? { undelivered: undeliveredReason } : {}),
+      },
     });
     return { outcome: 'failed', failedCheck, cycleCount, maxCycles: VERIFICATION_MAX_CYCLES };
   };
@@ -264,10 +291,8 @@ export async function runVerificationForIssueInProcess(
           const failedCheck = 'sync-target-branch';
           const { summary, feedbackBody } = buildSyncFailureFeedback(issueId, failures, isPolyrepo, newCycleCount);
 
-          announceVerificationFailure(issueId, failedCheck, summary);
-
           if (shouldEscalateVerificationFailure(cycles, failedCheck, newCycleCount)) {
-            await escalateVerificationStuck(issueId, failedCheck, newCycleCount, summary, logPrefix);
+            await escalateStuck(failedCheck, newCycleCount);
           }
 
           try {
@@ -285,16 +310,16 @@ export async function runVerificationForIssueInProcess(
               const msg = shouldEscalateVerificationFailure(cycles, failedCheck, newCycleCount)
                 ? `VERIFICATION STUCK for ${issueId}.\nFailed check: ${failedCheck}${hasConflicts ? ' — merge conflicts' : ''} in ${repoList} after repeated attempts.\n\nMUST READ: ${fileResult.filePath}\n\nFix every reported failure, commit and push the corrections, then run pan done ${issueId} -c "<summary>" to reset verification and return the latest commit to the normal pipeline.`
                 : `VERIFICATION FAILED for ${issueId}.\nFailed check: ${failedCheck}${hasConflicts ? ' — merge conflicts' : ''} in ${repoList}.\n\nMUST READ: ${fileResult.filePath}\n\nUse your Read tool to open this file, read every line, fix the sync issues, commit and push every change, then request a new review with pan review request. Do NOT stop at the prompt — keep working until pan review request completes successfully.`;
-              await deliverVerificationFeedback(issueId, msg, {
+              await deliverFeedback(msg, {
                 failedCheck,
                 feedbackPath: fileResult.filePath,
-              }, logPrefix);
+              });
             }
           } catch (feedbackErr: any) {
             console.error(`[${logPrefix}] Failed to write sync-target feedback for ${issueId}:`, feedbackErr);
           }
 
-          return failedOutcome(failedCheck, newCycleCount);
+          return failedOutcome(failedCheck, newCycleCount, summary);
         }
 
         for (const result of syncResults) {
@@ -613,13 +638,12 @@ export async function runVerificationForIssueInProcess(
       const fullOutputPath = runArtifactPath ?? verificationArtifactPath(workspacePath);
       const summary = `Verification FAILED at ${failedCheck} (${failedGate.durationMs}ms).\n\nFull gate output: ${fullOutputPath}`;
 
-      announceVerificationFailure(issueId, failedCheck, summary);
       await reportVerificationCheckRun(workspacePath, issueId, headShort, 'failure', `verification failed at ${failedCheck}`, summary, logPrefix);
 
       const shouldEscalate = shouldEscalateVerificationFailure(cycles, failedCheck, newCycleCount);
 
       if (shouldEscalate) {
-        await escalateVerificationStuck(issueId, failedCheck, newCycleCount, summary, logPrefix);
+        await escalateStuck(failedCheck, newCycleCount);
       }
 
       const feedbackBody = shouldEscalate
@@ -639,16 +663,16 @@ export async function runVerificationForIssueInProcess(
           const msg = shouldEscalate
             ? `VERIFICATION STUCK for ${issueId}.\nFailed check: ${failedCheck} after repeated attempts.\n\nMUST READ: ${fileResult.filePath}\n\nFix every reported failure, commit and push the corrections, then run pan done ${issueId} -c "<summary>" to reset verification and return the latest commit to the normal pipeline.`
             : `VERIFICATION FAILED for ${issueId}.\nFailed check: ${failedCheck}.\n\nMUST READ: ${fileResult.filePath}\n\nUse your Read tool to open this file, read every line, fix the failing check, commit every change, and invoke /rebase-and-submit. The skill will push and request a new review with pan review request, which returns as soon as the request is accepted. When it exits 0 you are done: end your turn and wait — do not poll pan show, files, or terminals. Overdeck will message you when verification passes or fails and when reviewers request changes.`;
-          await deliverVerificationFeedback(issueId, msg, {
+          await deliverFeedback(msg, {
             failedCheck,
             feedbackPath: fileResult.filePath,
-          }, logPrefix);
+          });
         }
       } catch (feedbackErr: any) {
         console.error(`[${logPrefix}] Failed to write verification feedback for ${issueId}:`, feedbackErr);
       }
 
-      return failedOutcome(failedCheck, newCycleCount);
+      return failedOutcome(failedCheck, newCycleCount, summary);
     }
 
     // xBRIEF AC gate: check all acceptance criteria are completed (runs after quality gates)
@@ -662,9 +686,8 @@ export async function runVerificationForIssueInProcess(
         const newCycleCount = currentCycles + 1;
         const failedCheck = 'vbrief-conflicts';
         const summary = `xBRIEF spec has unresolved git merge conflict markers. Resolve all conflict markers in the spec file and commit before resubmitting.`;
-        announceVerificationFailure(issueId, failedCheck, summary);
         if (shouldEscalateVerificationFailure(cycles, failedCheck, newCycleCount)) {
-          await escalateVerificationStuck(issueId, failedCheck, newCycleCount, summary, logPrefix);
+          await escalateStuck(failedCheck, newCycleCount);
         }
         const feedbackBody = shouldEscalateVerificationFailure(cycles, failedCheck, newCycleCount)
           ? `VERIFICATION STUCK for ${issueId} (attempt ${newCycleCount}/${VERIFICATION_MAX_CYCLES}):\n\nFailed check: ${failedCheck}\n\n${summary}\n\n${buildFinalFailureInstructions(issueId)}`
@@ -682,15 +705,15 @@ export async function runVerificationForIssueInProcess(
             const msg = shouldEscalateVerificationFailure(cycles, failedCheck, newCycleCount)
               ? `VERIFICATION STUCK for ${issueId}.\nFailed check: ${failedCheck} after repeated attempts.\n\nMUST READ: ${fileResult.filePath}\n\nFix every reported failure, commit and push the corrections, then run pan done ${issueId} -c "<summary>" to reset verification and return the latest commit to the normal pipeline.`
               : `VERIFICATION FAILED for ${issueId}.\nFailed check: ${failedCheck} — the xBRIEF document has merge conflict markers.\n\nMUST READ: ${fileResult.filePath}\n\nUse your Read tool to open this file, read every line, resolve the merge conflict markers, commit and push the fix, then request a new review with pan review request. Do NOT stop at the prompt — keep working until pan review request completes successfully.`;
-            await deliverVerificationFeedback(issueId, msg, {
+            await deliverFeedback(msg, {
               failedCheck,
               feedbackPath: fileResult.filePath,
-            }, logPrefix);
+            });
           }
         } catch (feedbackErr: any) {
           console.error(`[${logPrefix}] Failed to write xBRIEF conflict feedback for ${issueId}:`, feedbackErr);
         }
-        return failedOutcome(failedCheck, newCycleCount);
+        return failedOutcome(failedCheck, newCycleCount, summary);
       }
       throw xbriefErr;
     }
@@ -709,9 +732,8 @@ export async function runVerificationForIssueInProcess(
         .join('\n\n');
       const summary = `Acceptance criteria check FAILED — ${acStatus.totalPending}/${acStatus.totalCount} AC incomplete:\n\n${incompleteList}`;
 
-      announceVerificationFailure(issueId, failedCheck, summary);
       if (shouldEscalateVerificationFailure(cycles, failedCheck, newCycleCount)) {
-        await escalateVerificationStuck(issueId, failedCheck, newCycleCount, summary, logPrefix);
+        await escalateStuck(failedCheck, newCycleCount);
       }
 
       const feedbackBody = shouldEscalateVerificationFailure(cycles, failedCheck, newCycleCount)
@@ -731,16 +753,16 @@ export async function runVerificationForIssueInProcess(
           const msg = shouldEscalateVerificationFailure(cycles, failedCheck, newCycleCount)
             ? `VERIFICATION STUCK for ${issueId}.\nFailed check: ${failedCheck} after repeated attempts.\n\nMUST READ: ${fileResult.filePath}\n\nFix every reported failure, commit and push the corrections, then run pan done ${issueId} -c "<summary>" to reset verification and return the latest commit to the normal pipeline.`
             : `VERIFICATION FAILED for ${issueId}.\nFailed check: ${failedCheck} — ${acStatus.totalPending} AC incomplete.\n\nMUST READ: ${fileResult.filePath}\n\nUse your Read tool to open this file, read every line, complete all pending acceptance criteria, commit and push every change, then request a new review with pan review request. Do NOT stop at the prompt — keep working until pan review request completes successfully.`;
-          await deliverVerificationFeedback(issueId, msg, {
+          await deliverFeedback(msg, {
             failedCheck,
             feedbackPath: fileResult.filePath,
-          }, logPrefix);
+          });
         }
       } catch (feedbackErr: any) {
         console.error(`[${logPrefix}] Failed to write AC verification feedback for ${issueId}:`, feedbackErr);
       }
 
-      return failedOutcome(failedCheck, newCycleCount);
+      return failedOutcome(failedCheck, newCycleCount, summary);
     }
 
     // PAN-4810: decided again here; adoption may journal its entry after this run was dispatched.
@@ -758,9 +780,8 @@ export async function runVerificationForIssueInProcess(
         .filter((id): id is string => Boolean(id));
       const summary = `Checklist completion check FAILED — ${itemIds.length} incomplete item(s) remain:\n\n${taskBlockers.join('\n')}`;
 
-      announceVerificationFailure(issueId, failedCheck, summary);
       if (shouldEscalateVerificationFailure(cycles, failedCheck, newCycleCount)) {
-        await escalateVerificationStuck(issueId, failedCheck, newCycleCount, summary, logPrefix);
+        await escalateStuck(failedCheck, newCycleCount);
       }
 
       const feedbackBody = shouldEscalateVerificationFailure(cycles, failedCheck, newCycleCount)
@@ -780,16 +801,16 @@ export async function runVerificationForIssueInProcess(
           const msg = shouldEscalateVerificationFailure(cycles, failedCheck, newCycleCount)
             ? `VERIFICATION STUCK for ${issueId}.\nFailed check: ${failedCheck} after repeated attempts.\n\nMUST READ: ${fileResult.filePath}\n\nFix every reported failure, commit and push the corrections, then run pan done ${issueId} -c "<summary>" to reset verification and return the latest commit to the normal pipeline.`
             : `VERIFICATION FAILED for ${issueId}.\nFailed check: ${failedCheck} — ${itemIds.length} incomplete item(s) remain.\n\nMUST READ: ${fileResult.filePath}\n\nRead the file, complete every listed item with pan task after committing and pushing, then request a new review with pan review request.`;
-          await deliverVerificationFeedback(issueId, msg, {
+          await deliverFeedback(msg, {
             failedCheck,
             feedbackPath: fileResult.filePath,
-          }, logPrefix);
+          });
         }
       } catch (feedbackErr: any) {
         console.error(`[${logPrefix}] Failed to write open-task verification feedback for ${issueId}:`, feedbackErr);
       }
 
-      return failedOutcome(failedCheck, newCycleCount);
+      return failedOutcome(failedCheck, newCycleCount, summary);
     }
 
     // PAN-2179: reject a plan-only / zombie changeset before it can reach
@@ -806,23 +827,22 @@ export async function runVerificationForIssueInProcess(
       const failedCheck = 'empty-changeset';
       const comparedTargets = repoRoots.map(root => `${root.repoKey}:origin/${root.targetBranch}`).join(', ');
       const summary = `Branch has no implementation — only pipeline artifacts (.pan/xBRIEF task state) changed across workspace repos vs ${comparedTargets}. The work agent produced no code (likely a kickoff-delivery zombie — PAN-2179).`;
-      announceVerificationFailure(issueId, failedCheck, summary);
       if (shouldEscalateVerificationFailure(cycles, failedCheck, newCycleCount)) {
-        await escalateVerificationStuck(issueId, failedCheck, newCycleCount, summary, logPrefix);
+        await escalateStuck(failedCheck, newCycleCount);
       }
       try {
         const msg = shouldEscalateVerificationFailure(cycles, failedCheck, newCycleCount)
           ? `VERIFICATION STUCK for ${issueId}.\nFailed check: ${failedCheck} after ${newCycleCount}/${VERIFICATION_MAX_CYCLES} attempts — branch still has no implementation.\n\n${buildFinalFailureInstructions(issueId)}`
           : `VERIFICATION FAILED for ${issueId}.\nFailed check: ${failedCheck} — your branch contains NO code (only .pan/xBRIEF task state changed across ${comparedTargets}).\n\nYou must actually implement the issue: read the plan (.pan/spec.vbrief.json + the issue body), write and commit the code, push, then run pan review request. Do NOT stop at the prompt — keep working until pan review request completes.`;
-        await deliverVerificationFeedback(issueId, msg, {
+        await deliverFeedback(msg, {
           failedCheck,
           changedBase: comparedTargets,
-        }, logPrefix);
+        });
         console.error(`[${logPrefix}] VERIFICATION FAILED for ${issueId}: empty-changeset (no content files across ${comparedTargets})`);
       } catch (feedbackErr: any) {
         console.error(`[${logPrefix}] Failed to send empty-changeset feedback for ${issueId}:`, feedbackErr);
       }
-      return failedOutcome(failedCheck, newCycleCount);
+      return failedOutcome(failedCheck, newCycleCount, summary);
     }
     if (changesetHasContent === undefined) {
       console.warn(`[${logPrefix}] empty-changeset guard skipped (one or more repo diffs failed)`);
@@ -897,7 +917,7 @@ export async function runVerificationForIssueInProcess(
     const errorMergedOutcome = await skipMergedVerification(issueId, logPrefix);
     if (errorMergedOutcome) return errorMergedOutcome;
 
-    announceVerificationFailure(issueId, 'infrastructure', `Verification infrastructure error: ${verifyErr.message}`);
+    // PAN-5766: the supervisor announces an `error` outcome in the dashboard.
     console.error(`[${logPrefix}] Verification infrastructure error for ${issueId}:`, verifyErr);
     return { outcome: 'error', message: verifyErr.message };
   }
