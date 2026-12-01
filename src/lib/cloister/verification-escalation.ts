@@ -46,7 +46,7 @@ export async function skipMergedVerification(
     try { markRunningVerificationArtifactSkipped(workspacePath, MERGED_VERIFICATION_REASON); }
     catch (err) { console.warn(`[${logPrefix}] Could not finalize the running verification artifact for ${issueId}: ${err instanceof Error ? err.message : String(err)}`); }
   }
-  return { outcome: 'skipped', reason: MERGED_VERIFICATION_REASON };
+  return { outcome: 'skipped', reason: MERGED_VERIFICATION_REASON, merged: true };
 }
 
 /**
