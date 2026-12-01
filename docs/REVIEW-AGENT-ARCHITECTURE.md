@@ -108,7 +108,14 @@ review read it; otherwise nothing is recorded and the merge refuses until a new
 review records them; the approval then carries `reviewedHeadsUnproven` with
 the reason. Both carry `reviewedRunId`, the run the heads were checked
 against. A pass with no review run (an operator's, say) proves nothing and
-records the reason. Heads are always full SHAs. The per-issue merge route
+records the reason. There is no operator bypass by design: a pass, the
+operator's included, records heads only against a review run at the heads
+that merge. When an approval's heads are unproven (the workspace moved during
+the review, or there was no run), the operator re-requests review
+(`pan review request <id>`). Then they let that run pass, or record the pass
+themselves with `pan admin specialists done review <id> --status passed
+--run-id <that run>` while the workspace is still at the heads it read. Heads
+are always full SHAs. The per-issue merge route
 (`triggerMerge`) uses the newest review round only: a later request, a
 rejection or an unproven approval refuses, and an older approval never stands
 in. It also requires the entry to come from `pan admin specialists done`, its
