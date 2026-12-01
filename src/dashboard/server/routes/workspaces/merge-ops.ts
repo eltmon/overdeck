@@ -49,7 +49,7 @@ import { ensurePRExists } from './ensure-pr.js';
 import { buildLocalMainRecoveryError } from './git-recovery-advice.js';
 import { freshMergeArtifact } from './merge-artifact.js';
 import { postInternalPipelineNotifyRoute } from './internal-pipeline-notify.js';
-import { guardedHeadPin, polyrepoMergeHeads, resolveMergeTarget, verifiedHeadMoved, verifiedTreeRefusal } from './merge-target.js';
+import { dirtyTreeRefusal, guardedHeadPin, manualMergeStart, polyrepoHeadMoved, polyrepoMergeHeads, readRepoHeads, readWorkspaceHead, resolveMergeTarget, verifiedHeadMoved, verifiedTreeRefusal, type GitRun } from './merge-target.js';
 import { activeStrikeMerge, advanceMergeQueue, automaticMergeHead, automaticMergeStartRefusal, busyMergeRefusal, forgeMergeGate, manualMergeHeadMoved, mergeHeadPin, mergeTargetRefusal, mergeVerificationOptions, normalMergeEligibility, prepareWorkAgentForRebase, rebaseWithAgentFallback, validateStrikeMergeRequest, type TriggerMergeRequest, type TriggerMergeResult } from './merge-strike.js';
 const execAsync = promisify(exec);
 const execFileAsync = promisify(execFile);
@@ -649,12 +649,9 @@ export async function triggerMerge(issueId: string, request: TriggerMergeRequest
         return { success: false, statusCode: 500, error };
       }
 
-      // PAN-5773: each repo merges, pinned, the workspace HEAD its gates verify.
-      const polyHeads = await polyrepoMergeHeads(activeRepos, async (repo) => {
-        const git = async (args: string) => (await execAsync(`git ${args}`, { cwd: join(workspacePath, repo.repoKey), encoding: 'utf-8', timeout: 30000 }).catch(() => ({ stdout: '' }))).stdout.trim() || null;
-        await git(`fetch origin ${repo.sourceBranch}`);
-        return { workspace: await git('rev-parse HEAD'), remote: await git(`rev-parse origin/${repo.sourceBranch}`) };
-      });
+      // PAN-5773: each repo merges, pinned, the workspace HEAD its gates verify (re-checked after them).
+      const repoGit = (repoKey: string) => (args: string) => execAsync(`git ${args}`, { cwd: join(workspacePath, repoKey), encoding: 'utf-8', timeout: 30000 });
+      const polyHeads = await polyrepoMergeHeads(activeRepos, repo => readRepoHeads(repoGit(repo.repoKey), repo.sourceBranch, `${repo.repoKey}'s workspace`));
       if ('refusal' in polyHeads) return refuseMerge(polyHeads.refusal);
       setStatus(issueId, { phase: 'verifying', notes: null });
       // PAN-2461: gates must run with rendered placeholders and the workspace ROOT.
@@ -714,6 +711,8 @@ export async function triggerMerge(issueId: string, request: TriggerMergeRequest
         upsertMergeSet(mergeSet);
       }
 
+      const polyMoved = await polyrepoHeadMoved(polyHeads.heads, repoKey => readWorkspaceHead(repoGit(repoKey)));
+      if (polyMoved) return refuseMerge(polyMoved);
       setStatus(issueId, { phase: 'merging' });
       for (const repo of activeRepos) {
         const repoWorkspacePath = join(workspacePath, repo.repoKey);
@@ -881,6 +880,9 @@ export async function triggerMerge(issueId: string, request: TriggerMergeRequest
     let rebaseResult: { success: boolean; reason?: string; conflictFiles?: string[]; newHead?: string; retryable?: boolean } | undefined;
     const canMergeCleanPrDirectly = preMergePrState?.mergeable === true && preMergePrState.mergeableState === 'clean' && !preMergePrState.checksFailed && !preMergePrState.checksPending && !preMergePrState.draft && !preMergePrState.merged;
 
+    const wsGit: GitRun = args => execAsync(`git ${args}`, { cwd: workspacePath, encoding: 'utf-8', timeout: 30000 });
+    const manualStart = approvedHead ? null : await manualMergeStart(wsGit, branchName, gate.facts?.headSha);
+    if (manualStart && 'refusal' in manualStart) return refuseMerge(manualStart.refusal);
     const startRefusal = approvedHead
       ? await automaticMergeStartRefusal(approvedHead, canMergeCleanPrDirectly ? preMergePrState!.headSha : null, workspacePath, branchName)
       : null;
@@ -927,7 +929,7 @@ export async function triggerMerge(issueId: string, request: TriggerMergeRequest
           rebaseMsg,
           allowFreshStart: request.kind !== 'strike',
           liveAgentOnly: request.kind === 'strike',
-          ...(approvedHead ? { expectedHead: approvedHead } : {}),
+          ...(approvedHead ? { expectedHead: approvedHead } : manualStart ? { reviewedHead: manualStart.head } : {}),
           setStatus: update => setStatus(issueId, update),
         });
       }
@@ -994,8 +996,8 @@ export async function triggerMerge(issueId: string, request: TriggerMergeRequest
       // will catch any .planning/ files that slip through.
     }
     // PAN-5773: one SHA is CI-checked, verified, stamped and pinned (merge-target.ts).
-    const readWorkspaceHead = async () => (await execAsync('git rev-parse HEAD', { cwd: workspacePath, encoding: 'utf-8', timeout: 10000 }).catch(() => ({ stdout: '' }))).stdout.trim() || null;
-    const target = resolveMergeTarget(approvedHead !== null, rebaseResult.newHead, approvedHead ? null : await readWorkspaceHead());
+    const workspaceHead = () => readWorkspaceHead(wsGit);
+    const target = resolveMergeTarget(approvedHead !== null, rebaseResult.newHead, approvedHead ? null : await workspaceHead());
     if ('refusal' in target) return refuseMerge(target.refusal);
     const targetSha = target.sha;
 
@@ -1033,7 +1035,7 @@ export async function triggerMerge(issueId: string, request: TriggerMergeRequest
       }
     }
     if (skipLocalVerification) appendShipLog(issueId, '✓ Local verification skipped — CI already green on this exact commit', 'verifying');
-    const treeRefusal = skipLocalVerification ? null : verifiedTreeRefusal(targetSha, await readWorkspaceHead(), 'start');
+    const treeRefusal = skipLocalVerification ? null : verifiedTreeRefusal(targetSha, await workspaceHead(), 'start') ?? await dirtyTreeRefusal(wsGit);
     if (treeRefusal) return refuseMerge(treeRefusal);
     const verifyResult = skipLocalVerification
       ? { outcome: 'passed' as const }
@@ -1121,7 +1123,7 @@ export async function triggerMerge(issueId: string, request: TriggerMergeRequest
       completePendingOperation(issueId, error);
       return { success: false, statusCode: 503, error, ...(retryable ? { retryable: true } : {}) };
     }
-    const movedDuringVerify = skipLocalVerification ? null : verifiedTreeRefusal(targetSha, await readWorkspaceHead(), 'end');
+    const movedDuringVerify = skipLocalVerification ? null : verifiedTreeRefusal(targetSha, await workspaceHead(), 'end');
     if (movedDuringVerify) return refuseMerge(movedDuringVerify);
     console.log(`[merge] Post-rebase verification passed for ${issueId}`);
 
