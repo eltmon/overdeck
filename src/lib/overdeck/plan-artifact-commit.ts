@@ -82,8 +82,9 @@ export async function commitPlanArtifacts(
  * writer dirtied inside `workspacePath`, before a caller runs `git rebase`
  * there — a dirty tracked file makes rebase refuse, and server writers
  * (feedback, session history, spec transitions) never commit their own
- * writes (PAN-4225). Both `pan done`'s rebase-and-push step and the merge
- * pipeline's in-place feature-branch rebase call this first.
+ * writes (PAN-4225). `pan done`'s rebase-and-push step and the approve
+ * route's in-place pre-review rebase call this first. A merge's rebase does
+ * not: it rebases the reviewed PR head in its own worktree (PAN-5776).
  */
 export async function commitPendingIssueArtifacts(workspacePath: string, issueId: string): Promise<void> {
   const planHome = resolvePlanHome(workspacePath);

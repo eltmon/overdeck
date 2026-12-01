@@ -1,0 +1,181 @@
+/**
+ * PAN-5780: when a manual merge hands its rebase to the work agent, the merge
+ * lands whatever the agent pushes. `agentPushRefusal` lets the push through
+ * only when it is the reviewed head rebased onto (or merged with) main. These
+ * tests build real repositories, because patch-ids and merge bases are what
+ * the check reads.
+ */
+import { exec, execFileSync } from 'node:child_process';
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { promisify } from 'node:util';
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { agentPushRefusal, polyrepoPushRefusal } from '../merge-agent-push.js';
+import type { GitRun } from '../merge-target.js';
+
+const execAsync = promisify(exec);
+
+let root: string;
+let work: string;
+
+function git(...args: string[]): string {
+  return execFileSync('git', args, { cwd: work, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] }).trim();
+}
+
+/** A ten-line file whose line `n` (1-based) reads `text`. */
+function lines(changes: Record<number, string> = {}): string {
+  return Array.from({ length: 10 }, (_, i) => changes[i + 1] ?? `line ${i + 1}`).join('\n') + '\n';
+}
+
+function commit(message: string, files: Record<string, string>): string {
+  for (const [file, content] of Object.entries(files)) writeFileSync(join(work, file), content);
+  git('add', '-A');
+  git('commit', '-q', '-m', message);
+  return git('rev-parse', 'HEAD');
+}
+
+const run: GitRun = args => execAsync(`git ${args}`, { cwd: work, encoding: 'utf-8' });
+
+/** Main moves on and the feature branch, checked out again, is left at the reviewed head. */
+function advanceMain(files: Record<string, string>): void {
+  git('checkout', '-q', 'main');
+  commit('main: moves on', files);
+  git('push', '-q', 'origin', 'main');
+  git('checkout', '-q', 'feature/pan-1');
+}
+
+/** The work agent's push: whatever HEAD is now, force-pushed to the PR branch. */
+function agentPush(): string {
+  git('push', '-q', '--force', 'origin', 'HEAD:feature/pan-1');
+  return git('rev-parse', 'HEAD');
+}
+
+let reviewedHead: string;
+const check = (newHead: string) => agentPushRefusal(run, { reviewedHead, newHead, targetBranch: 'main' });
+
+beforeEach(() => {
+  root = mkdtempSync(join(tmpdir(), 'pan-5780-agent-push-'));
+  execFileSync('git', ['init', '-q', '--bare', '-b', 'main', join(root, 'origin.git')]);
+  work = join(root, 'work');
+  execFileSync('git', ['clone', '-q', join(root, 'origin.git'), work], { stdio: 'ignore' });
+  git('config', 'user.email', 'test@overdeck.local');
+  git('config', 'user.name', 'Overdeck Test');
+  git('symbolic-ref', 'HEAD', 'refs/heads/main');
+  commit('base', { 'shared.ts': lines(), 'other.ts': lines() });
+  git('push', '-q', 'origin', 'main');
+  git('checkout', '-q', '-b', 'feature/pan-1');
+  commit('feat: edit shared and add feature', { 'shared.ts': lines({ 6: 'feature six' }), 'feature.ts': 'export const a = 1;\n' });
+  reviewedHead = commit('feat: extend feature', { 'feature.ts': 'export const a = 1;\nexport const b = 2;\n' });
+  git('push', '-q', 'origin', 'feature/pan-1');
+});
+
+afterEach(() => {
+  rmSync(root, { recursive: true, force: true });
+});
+
+describe('agentPushRefusal (PAN-5780)', () => {
+  it('passes a clean rebase onto main', async () => {
+    advanceMain({ 'other.ts': lines({ 1: 'main one' }) });
+    git('rebase', '-q', 'origin/main');
+
+    await expect(check(agentPush())).resolves.toBeNull();
+  });
+
+  it('passes a conflict resolution, whose patch-id changes, inside a file both sides changed', async () => {
+    advanceMain({ 'shared.ts': lines({ 6: 'main six' }) });
+    expect(() => git('rebase', '-q', 'origin/main')).toThrow();
+    writeFileSync(join(work, 'shared.ts'), lines({ 6: 'main six and feature six' }));
+    git('add', 'shared.ts');
+    execFileSync('git', ['-c', 'core.editor=true', 'rebase', '--continue'], { cwd: work, stdio: 'ignore' });
+    const pushed = agentPush();
+    expect(git('show', `${pushed}~1`, '--format=', '--', 'shared.ts')).toContain('main six and feature six');
+
+    await expect(check(pushed)).resolves.toBeNull();
+  });
+
+  it('passes main merged into the branch, as `pan sync-main` does', async () => {
+    advanceMain({ 'other.ts': lines({ 1: 'main one' }) });
+    git('merge', '-q', '--no-edit', 'origin/main');
+
+    await expect(check(agentPush())).resolves.toBeNull();
+  });
+
+  it('refuses a push that adds a commit, naming it', async () => {
+    advanceMain({ 'other.ts': lines({ 1: 'main one' }) });
+    git('rebase', '-q', 'origin/main');
+    commit('fix: something nobody reviewed', { 'feature.ts': 'export const a = 1;\nexport const b = 3;\n' });
+    const pushed = agentPush();
+
+    const refusal = await check(pushed);
+    expect(refusal).toContain(`the work agent's push ${pushed.slice(0, 12)} is not only the reviewed PR head ${reviewedHead.slice(0, 12)} rebased onto main`);
+    expect(refusal).toContain('it has 3 commit(s) where the review had 2; not reviewed: "fix: something nobody reviewed"');
+    expect(refusal).toContain('need a new review');
+  });
+
+  it('refuses a push that folds a file the review never saw into a rebased commit', async () => {
+    advanceMain({ 'shared.ts': lines({ 6: 'main six' }) });
+    expect(() => git('rebase', '-q', 'origin/main')).toThrow();
+    writeFileSync(join(work, 'shared.ts'), lines({ 6: 'main six and feature six' }));
+    writeFileSync(join(work, 'backdoor.ts'), 'export const open = true;\n');
+    git('add', 'shared.ts', 'backdoor.ts');
+    execFileSync('git', ['-c', 'core.editor=true', 'rebase', '--continue'], { cwd: work, stdio: 'ignore' });
+
+    await expect(check(agentPush())).resolves.toContain('changes backdoor.ts, which its reviewed commit did not');
+  });
+
+  it('refuses a merge commit that brings in a file the review never saw', async () => {
+    advanceMain({ 'other.ts': lines({ 1: 'main one' }) });
+    git('merge', '-q', '--no-commit', 'origin/main');
+    writeFileSync(join(work, 'backdoor.ts'), 'export const open = true;\n');
+    git('add', 'backdoor.ts');
+    git('commit', '-q', '--no-edit');
+
+    await expect(check(agentPush())).resolves.toContain('it changes backdoor.ts, which the reviewed change did not');
+  });
+
+  it('refuses a rebased commit that changes a reviewed file main never touched', async () => {
+    advanceMain({ 'other.ts': lines({ 1: 'main one' }) });
+    git('rebase', '-q', 'origin/main');
+    writeFileSync(join(work, 'feature.ts'), 'export const a = 1;\nexport const b = 999;\n');
+    git('commit', '-q', '-a', '--amend', '--no-edit');
+
+    await expect(check(agentPush())).resolves.toContain('it changes feature.ts differently from the reviewed head, although main did not change them');
+  });
+
+  it('refuses a push that rewords a reviewed commit', async () => {
+    advanceMain({ 'other.ts': lines({ 1: 'main one' }) });
+    git('rebase', '-q', 'origin/main');
+    git('commit', '-q', '--amend', '-m', 'feat: something else entirely');
+
+    await expect(check(agentPush())).resolves.toContain('commit 2 is "feat: something else entirely" where the review had "feat: extend feature"');
+  });
+
+  it('refuses a push that squashes the reviewed commits', async () => {
+    advanceMain({ 'other.ts': lines({ 1: 'main one' }) });
+    git('rebase', '-q', 'origin/main');
+    git('reset', '-q', '--soft', 'origin/main');
+    git('commit', '-q', '-m', 'feat: everything');
+
+    await expect(check(agentPush())).resolves.toContain('it has 1 commit(s) where the review had 2');
+  });
+
+  it('refuses when git cannot read the push', async () => {
+    const refusal = await check('f'.repeat(40));
+    expect(refusal).toContain(`could not compare the work agent's push ffffffffffff with the reviewed PR head ${reviewedHead.slice(0, 12)}`);
+  });
+
+  it('checks each pushed polyrepo repo and names the one that refuses', async () => {
+    advanceMain({ 'other.ts': lines({ 1: 'main one' }) });
+    git('rebase', '-q', 'origin/main');
+    const clean = agentPush();
+    commit('fix: unreviewed', { 'feature.ts': 'export const z = 0;\n' });
+    const extra = agentPush();
+    const repos = [{ repoKey: 'fe', targetBranch: 'main' }, { repoKey: 'api', targetBranch: 'main' }, { repoKey: 'docs', targetBranch: 'main' }];
+    const reviewed = new Map([['fe', reviewedHead], ['api', reviewedHead], ['docs', reviewedHead]]);
+
+    await expect(polyrepoPushRefusal(repos, reviewed, new Map([['fe', clean]]), () => run)).resolves.toBeNull();
+    const refused = await polyrepoPushRefusal(repos, reviewed, new Map([['fe', clean], ['api', extra]]), () => run);
+    expect(refused).toEqual({ repoKey: 'api', refusal: expect.stringContaining("api: the work agent's push") });
+  });
+});

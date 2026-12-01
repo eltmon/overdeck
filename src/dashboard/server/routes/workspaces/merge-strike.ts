@@ -21,7 +21,8 @@ import type { VerificationRunnerOptions } from '../../../../lib/cloister/verific
 import type { DerivedIssueState } from '@overdeck/contracts';
 import { rebaseFeatureBranch } from '../../../../lib/cloister/merge-rebase.js';
 import type { MergeRunPatch, MergeRunPhase } from '../../services/merge-queue-service.js';
-import { sameKnownCommit, WORKSPACE_REMEDY } from './merge-target.js';
+import { agentPushRefusal } from './merge-agent-push.js';
+import { sameKnownCommit, WORKSPACE_REMEDY, type GitRun } from './merge-target.js';
 
 const execAsync = promisify(exec);
 const execFileAsync = promisify(execFile);
@@ -615,7 +616,8 @@ export async function rebaseWithAgentFallback(options: {
    * work agent makes in the shared workspace meanwhile is never pushed. Unlike
    * `expectedHead`, a failed server rebase still goes to the work agent, but
    * only while the workspace is still at this head: the merge lands what the
-   * agent pushes, so it must start from reviewed code.
+   * agent pushes, so it must start from reviewed code. PAN-5780: the push must
+   * also be this head rebased and nothing more (`agentPushRefusal`).
    */
   reviewedHead?: string;
   setStatus: (update: MergeRunPatch) => void;
@@ -716,7 +718,16 @@ export async function rebaseWithAgentFallback(options: {
       }
     }
 
-    if (newHead) return { success: true, newHead };
+    // PAN-5780: the merge lands this push, so it must be the reviewed head rebased and nothing more.
+    if (newHead) {
+      const git: GitRun = args => execAsync(`git ${args}`, { cwd: workspacePath, encoding: 'utf-8', timeout: 30000 });
+      const refusal = reviewedHead
+        ? await agentPushRefusal(git, { reviewedHead, newHead, targetBranch })
+        : `Cannot merge: there is no reviewed head to compare the work agent's push ${newHead.slice(0, 12)} with; merge again`;
+      if (!refusal) return { success: true, newHead };
+      console.log(`[merge] ${refusal} (${issueId})`);
+      return { success: false, reason: refusal, conflictFiles: [], retryable: false };
+    }
     if (isConfirmedDead(await isAlive(agentId))) {
       const agentReason = `Work agent ${agentId} stopped before completing the rebase onto ${targetBranch}`;
       return {

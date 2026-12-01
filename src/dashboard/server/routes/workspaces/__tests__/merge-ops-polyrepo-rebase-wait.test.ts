@@ -22,7 +22,11 @@ const mocks = vi.hoisted(() => ({
   tmuxSessionExists: vi.fn(),
   heads: new Map<string, string>(),
   workspaceHeads: new Map<string, string>(),
+  polyrepoPushRefusal: vi.fn(),
 }));
+
+// PAN-5780: the push check itself runs against real repositories in merge-agent-push.test.ts.
+vi.mock('../merge-agent-push.js', () => ({ polyrepoPushRefusal: mocks.polyrepoPushRefusal }));
 
 // PAN-3917: config-yaml's defaults import lib/agents/tier-table, which still
 // reaches the record plane W3 is deleting. Stub the one constant it needs.
@@ -243,6 +247,7 @@ describe('polyrepo rebase wait on a Herdr-backed work agent (PAN-5652)', () => {
     mocks.discoverArtifact.mockResolvedValue(null);
     mocks.findMergedArtifact.mockResolvedValue(null);
     mocks.mergeReviewArtifact.mockResolvedValue(undefined);
+    mocks.polyrepoPushRefusal.mockResolvedValue(null);
     mocks.exec.mockImplementation(async (command, options) => {
       // Neither branch contains origin/main yet, so both need the agent's rebase.
       if (command.includes('merge-base --is-ancestor')) throw Object.assign(new Error('not ancestor'), { stdout: '', stderr: '' });
@@ -425,5 +430,43 @@ describe('polyrepo rebase wait on a Herdr-backed work agent (PAN-5652)', () => {
       success: false,
       error: 'Work agent agent-pan-5652 stopped before completing polyrepo rebases for repo-a, repo-b',
     }));
+  });
+
+  // PAN-5780: the agent rebases each repo's workspace and pushes it, so an
+  // unpushed local commit would go along. Every repo is checked first.
+  it('refuses a repo whose workspace is ahead of its pushed branch, with no agent message and no push', async () => {
+    mocks.workspaceHeads.set('repo-b', 'ahead-b');
+
+    const result = await triggerMerge('PAN-5652');
+
+    const error = expect.stringContaining('repo-b: Cannot merge: the workspace HEAD ahead-b is not the PR head old-b');
+    expect(result).toEqual({ success: false, statusCode: 409, error });
+    expect(mocks.prepareWorkAgentForRebase).not.toHaveBeenCalled();
+    expect(mocks.exec.mock.calls.map(([command]) => command).filter(command => /git (push|commit|rebase)\b/.test(command))).toEqual([]);
+    expect(mocks.mergeReviewArtifact).not.toHaveBeenCalled();
+    expect(mocks.setMergeRun).toHaveBeenLastCalledWith('PAN-5652', { phase: 'failed', notes: error });
+  });
+
+  it('checks every agent push against its reviewed head and merges nothing when one is refused', async () => {
+    const refusal = "Cannot merge: repo-b: the work agent's push new-b is not only the reviewed PR head old-b rebased onto main: it has 2 commit(s) where the review had 1";
+    mocks.polyrepoPushRefusal.mockResolvedValue({ repoKey: 'repo-b', refusal });
+    const entered = waitEntered();
+    const result = triggerMerge('PAN-5652');
+    await entered;
+
+    mocks.heads.set('repo-a', 'new-a');
+    mocks.heads.set('repo-b', 'new-b');
+    await vi.advanceTimersByTimeAsync(POLL_MS);
+
+    await expect(result).resolves.toEqual({ success: false, statusCode: 409, error: refusal });
+    expect(mocks.polyrepoPushRefusal).toHaveBeenCalledWith(
+      expect.arrayContaining([expect.objectContaining({ repoKey: 'repo-a' }), expect.objectContaining({ repoKey: 'repo-b' })]),
+      new Map([['repo-a', 'old-a'], ['repo-b', 'old-b']]),
+      new Map([['repo-a', 'new-a'], ['repo-b', 'new-b']]),
+      expect.any(Function),
+    );
+    expect(mocks.mergeReviewArtifact).not.toHaveBeenCalled();
+    expect(mocks.setMergeRun).not.toHaveBeenCalledWith('PAN-5652', expect.objectContaining({ phase: 'verifying' }));
+    expect(mocks.setMergeRun).toHaveBeenLastCalledWith('PAN-5652', { phase: 'failed', notes: refusal });
   });
 });
