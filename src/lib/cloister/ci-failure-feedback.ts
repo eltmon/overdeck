@@ -337,6 +337,8 @@ function recordCiTestGateFailure(
       `[ci-failure-feedback] Could not record the CI test failure for ${issueId}: ${err instanceof Error ? err.message : String(err)}`,
     );
   }
+  // `via: 'ci'`: this process announces the failure itself, so deacon-lite's
+  // failure patrol skips the entry (PAN-5766).
   appendPipelineEntry(workspacePath, {
     type: 'verification.failed',
     issueId,
@@ -642,10 +644,11 @@ async function deliverCiTestGateFeedback(
   const head8 = opts.headSha.slice(0, 8);
   const { cycleCount } = counted;
   const summary = `CI test job failed on PR head ${head8} (attempt ${cycleCount}/${VERIFICATION_MAX_CYCLES}).\n\nFeedback: ${feedbackPath}`;
-  announceVerificationFailure(issueId, TEST_GATE_NAME, summary);
-  if (counted.escalate) {
-    await escalateVerificationStuck(issueId, TEST_GATE_NAME, cycleCount, summary, 'ci-failure-feedback');
-  }
+  // PAN-5766: one announcement per failure, with the stuck reason when it escalated.
+  const stuck = counted.escalate
+    ? await escalateVerificationStuck(issueId, TEST_GATE_NAME, cycleCount, 'ci-failure-feedback')
+    : null;
+  announceVerificationFailure(issueId, TEST_GATE_NAME, stuck ? `${stuck}\n\n${summary}` : summary);
   const message = counted.escalate
     ? `VERIFICATION STUCK for ${issueId}.\nFailed check: ${TEST_GATE_NAME} — the CI test job failed on ${cycleCount} attempts.\n\n` +
       `MUST READ: ${feedbackPath}\n\n${buildFinalFailureInstructions(issueId)}`

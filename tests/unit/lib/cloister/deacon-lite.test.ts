@@ -26,6 +26,7 @@ const mocks = vi.hoisted(() => ({
   resumeCrashedWorkAgents: vi.fn(async () => [] as string[]),
   watchFlywheelLoop: vi.fn(async () => [] as string[]),
   surfaceVerificationDeferrals: vi.fn(async () => [] as string[]),
+  surfaceVerificationFailures: vi.fn(async () => [] as string[]),
   logDeaconEvent: vi.fn(),
 }));
 
@@ -111,6 +112,9 @@ vi.mock('../../../../src/lib/cloister/advisory-followup-patrol.js', () => ({
 
 vi.mock('../../../../src/lib/cloister/crashed-work-resume.js', () => ({
   resumeCrashedWorkAgents: mocks.resumeCrashedWorkAgents,
+}));
+vi.mock('../../../../src/lib/cloister/verification-failure-patrol.js', () => ({
+  surfaceVerificationFailures: mocks.surfaceVerificationFailures,
 }));
 vi.mock('../../../../src/lib/cloister/deferred-verification-patrol.js', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../../../../src/lib/cloister/deferred-verification-patrol.js')>()),
@@ -666,6 +670,7 @@ describe('deacon-lite', () => {
       expect(mocks.resumeCrashedWorkAgents).not.toHaveBeenCalled();
       expect(mocks.watchFlywheelLoop).not.toHaveBeenCalled();
       expect(mocks.surfaceVerificationDeferrals).not.toHaveBeenCalled();
+      expect(mocks.surfaceVerificationFailures).not.toHaveBeenCalled();
     });
 
     it('runs the Flywheel watchdog first and logs its lines (PAN-5667)', async () => {
@@ -736,6 +741,17 @@ describe('deacon-lite', () => {
       expect(mocks.surfaceVerificationDeferrals.mock.invocationCallOrder[0])
         .toBeLessThan(mocks.recoverUndispatchedReviews.mock.invocationCallOrder[0]!);
       expect(mocks.logDeaconEvent).toHaveBeenCalledWith('[deacon-lite] surfaceVerificationDeferrals: told the operator that MIN-1163 needs them (cap)');
+    });
+
+    it('surfaces failed verifications once per tick and logs its lines (PAN-5766)', async () => {
+      mocks.listAgentStates.mockReturnValue([]);
+      mocks.liveAgentInventory.mockResolvedValue(inventory([]));
+      mocks.surfaceVerificationFailures.mockResolvedValueOnce(["surfaceVerificationFailures: announced PAN-9's failure at lint"]);
+
+      await runDeaconLite();
+
+      expect(mocks.surfaceVerificationFailures).toHaveBeenCalledTimes(1);
+      expect(mocks.logDeaconEvent).toHaveBeenCalledWith("[deacon-lite] surfaceVerificationFailures: announced PAN-9's failure at lint");
     });
 
     it('runs the advisory follow-up patrol once, after the remote reap (PAN-5218)', async () => {

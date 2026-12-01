@@ -40,7 +40,8 @@ vi.mock('../../../../src/lib/projects.js', () => ({
 }));
 
 const mockWriteFeedbackFile = vi.fn();
-const mockEscalate = vi.fn(async () => undefined);
+const mockEscalate = vi.fn(async (): Promise<string | null> => 'needs-you: verification stuck after 3/3 attempts (test)');
+const mockAnnounce = vi.fn();
 /** Resolves the door's delivery outcome: true = the agent accepted the message. */
 const mockDeliverVerificationFeedback = vi.fn(async (): Promise<boolean> => true);
 const mockLiftStuckPause = vi.fn(async (): Promise<boolean> => false);
@@ -48,7 +49,7 @@ const mockLiftStuckPause = vi.fn(async (): Promise<boolean> => false);
 // PAN-3965: the attempt rule (verification-cycles) is the real one; only the
 // side effects — pause, delivery, activity announcement — are observed.
 vi.mock('../../../../src/lib/cloister/verification-escalation.js', () => ({
-  announceVerificationFailure: vi.fn(),
+  announceVerificationFailure: (...args: unknown[]) => mockAnnounce(...(args as [])),
   escalateVerificationStuck: (...args: unknown[]) => mockEscalate(...(args as [])),
   deliverVerificationFeedback: (...args: unknown[]) => mockDeliverVerificationFeedback(...(args as [])),
   liftVerificationStuckPause: (...args: unknown[]) => mockLiftStuckPause(...(args as [])),
@@ -628,7 +629,7 @@ describe('PAN-3965: the CI test job is the verification test gate', () => {
 
     expect(third).toMatchObject({ cycleCount: 3, escalated: true });
     expect(mockEscalate).toHaveBeenCalledTimes(1);
-    expect(mockEscalate).toHaveBeenCalledWith('PAN-1801', 'test', 3, expect.any(String), 'ci-failure-feedback');
+    expect(mockEscalate).toHaveBeenCalledWith('PAN-1801', 'test', 3, 'ci-failure-feedback');
     expect(mockDeliverVerificationFeedback).toHaveBeenLastCalledWith(
       'PAN-1801',
       expect.stringContaining('VERIFICATION STUCK for PAN-1801'),
@@ -636,6 +637,14 @@ describe('PAN-3965: the CI test job is the verification test gate', () => {
       'ci-failure-feedback',
     );
     expect(failedEntries().map((entry) => entry.data?.cycleCount)).toEqual([1, 2, 3]);
+    // PAN-5766: one announcement per red head; the stuck one carries the pause reason.
+    expect(mockAnnounce).toHaveBeenCalledTimes(3);
+    expect(mockAnnounce).toHaveBeenLastCalledWith(
+      'PAN-1801',
+      'test',
+      expect.stringMatching(/^needs-you: verification stuck after 3\/3 attempts \(test\)\n\nCI test job failed on PR head cccccccc/),
+    );
+    expect(failedEntries().every((entry) => entry.data?.via === 'ci')).toBe(true);
   });
 
   it('a green CI test job on a head resets the count', async () => {
@@ -683,7 +692,7 @@ describe('PAN-3965: the CI test job is the verification test gate', () => {
     const result = await redHead('abc123def456');
 
     expect(result).toMatchObject({ cycleCount: 3, escalated: true });
-    expect(mockEscalate).toHaveBeenCalledWith('PAN-1801', 'test', 3, expect.any(String), 'ci-failure-feedback');
+    expect(mockEscalate).toHaveBeenCalledWith('PAN-1801', 'test', 3, 'ci-failure-feedback');
   });
 
   it('counts and delivers a head once however many webhooks report its red test job', async () => {

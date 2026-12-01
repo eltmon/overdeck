@@ -35,7 +35,7 @@ vi.mock('../project-resource-refresh-queue.js', () => ({
   enqueueProjectResourceRefresh: mocks.enqueueProjectResourceRefresh,
 }));
 
-import { invalidatePullRequestListingOnApproval, refreshDerivedStateOnJournalEntry, refreshIssuePullRequestStateNow } from '../issue-pr-refresh.js';
+import { invalidatePullRequestListingOnApproval, refreshDerivedStateOnJournalEntry, refreshIssuePullRequestStateNow, refreshOnPipelineJournalEntry } from '../issue-pr-refresh.js';
 
 const PROJECT_CONFIG = { name: 'overdeck', path: '/repos/overdeck', github_repo: 'o/r' };
 
@@ -185,5 +185,28 @@ describe('refreshDerivedStateOnJournalEntry (PAN-5762)', () => {
     mocks.scheduleDerivedStateRefreshForIssues.mockImplementation(() => { throw new Error('boom'); });
     vi.spyOn(console, 'warn').mockImplementation(() => {});
     expect(() => refreshDerivedStateOnJournalEntry({ type: 'verification.passed', issueId: 'MIN-1163' })).not.toThrow();
+  });
+});
+
+describe('refreshOnPipelineJournalEntry: the dashboard pipeline.entry handler (PAN-5766)', () => {
+  it('refreshes derived state for a verification entry, so deferral attention opens at once', () => {
+    refreshOnPipelineJournalEntry({ type: 'verification.deferral-escalated', issueId: 'min-1163' });
+
+    expect(mocks.scheduleDerivedStateRefreshForIssues).toHaveBeenCalledWith([{ identifier: 'MIN-1163' }]);
+  });
+
+  it('drops the repo listing for an APPROVED verdict', () => {
+    mocks.resolveProjectFromIssueSync.mockReturnValue({ projectKey: 'overdeck', projectPath: '/repos/overdeck' });
+
+    refreshOnPipelineJournalEntry({ type: 'review.verdict', issueId: 'PAN-7', data: { verdict: 'APPROVED' } });
+
+    expect(mocks.invalidateRepoPullRequests).toHaveBeenCalledWith('/repos/overdeck');
+  });
+
+  it('never throws', () => {
+    mocks.scheduleDerivedStateRefreshForIssues.mockImplementation(() => { throw new Error('boom'); });
+    mocks.resolveProjectFromIssueSync.mockImplementation(() => { throw new Error('boom'); });
+
+    expect(() => refreshOnPipelineJournalEntry({ type: 'verification.failed', issueId: 'PAN-7' })).not.toThrow();
   });
 });

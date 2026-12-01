@@ -542,6 +542,25 @@ async function runSupervisedVerificationOnce(
   return waitForResult(state);
 }
 
+/**
+ * PAN-5766: an `error` outcome is announced here, in the supervising process,
+ * once per run however many doors share it. It has no journal entry, and the
+ * worker that may have produced it has no activity store.
+ */
+function announceSupervisedError(issueId: string) {
+  return async (outcome: VerificationRunnerOutcome): Promise<VerificationRunnerOutcome> => {
+    if (outcome.outcome === 'error') {
+      try {
+        const { announceVerificationFailure } = await import('./verification-escalation.js');
+        announceVerificationFailure(issueId, 'infrastructure', `Verification infrastructure error: ${outcome.message}`);
+      } catch (err) {
+        console.warn(`[verification-supervisor] Could not announce the ${issueId} verification error: ${err instanceof Error ? err.message : String(err)}`);
+      }
+    }
+    return outcome;
+  };
+}
+
 export function runSupervisedVerification(
   issueId: string,
   workspacePath: string,
@@ -554,6 +573,7 @@ export function runSupervisedVerification(
   if (active) return active;
 
   const run = runSupervisedVerificationInternal(issueId, workspacePath, workspaceInfo, logPrefix, options)
+    .then(announceSupervisedError(issueId))
     .finally(() => activeSupervisorRuns.delete(key));
   activeSupervisorRuns.set(key, run);
   return run;

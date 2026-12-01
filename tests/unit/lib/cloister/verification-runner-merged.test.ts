@@ -276,11 +276,14 @@ describe('runVerificationForIssueInProcess merged issue guard', () => {
       expect.arrayContaining([expect.objectContaining({ name: 'test', passed: false })]),
       expect.objectContaining({ ranAt: expect.any(String) }),
     );
-    // PAN-3917: the failure announcement carries the artifact path; no status row.
-    expect(mockEmitActivity).toHaveBeenCalledWith(expect.objectContaining({
-      issueId: 'PAN-2901',
-      details: expect.stringContaining(fullOutputPath),
-    }));
+    // PAN-3917: the failure carries the artifact path; no status row.
+    // PAN-5766: on the journal entry deacon-lite announces, never from this
+    // worker, which has no activity store.
+    expect(readPipelineJournal(workspacePath).at(-1)).toMatchObject({
+      type: 'verification.failed',
+      data: { failedCheck: 'test', summary: expect.stringContaining(fullOutputPath) },
+    });
+    expect(mockEmitActivity).not.toHaveBeenCalled();
     expect(mockWriteFeedbackFile).toHaveBeenCalledWith(expect.objectContaining({
       markdownBody: expect.stringContaining(`Read the complete gate output at \`${fullOutputPath}\``),
     }));

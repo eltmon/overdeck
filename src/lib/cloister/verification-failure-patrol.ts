@@ -1,0 +1,96 @@
+/**
+ * PAN-5766: deacon-lite tells the operator about failed verifications.
+ *
+ * The verification runner fails a run inside the detached verification worker
+ * (`OVERDECK_VERIFICATION_WORKER=1`), which has no activity store, so an
+ * activity entry it emits is dropped. It journals `verification.failed`
+ * instead, carrying what the announcement needs: `summary`, `stuck` (the pause
+ * reason when the failure escalated) and `undelivered` (why the work agent
+ * could not be told). This deacon-lite routine reads every workspace's journal
+ * each tick and, for each recent runner failure:
+ *
+ * - announces it once ("Verification failed for X at <check>"), with the
+ *   stuck reason ahead of the summary when it escalated;
+ * - when feedback was not delivered, announces one needs-you entry.
+ *
+ * Every door that runs the gate (the review route, the request-review
+ * pipeline, merge-verify) journals through the runner, so this is the one
+ * announcer for all of them. A red CI test job (`via: 'ci'`) is skipped:
+ * ci-failure-feedback runs in the dashboard and announces it itself.
+ *
+ * Entries are keyed by the journal entry (`issueId` + `at`) and sent with
+ * `emitActivityEntryOnce`, so a repeated tick or a deacon restart never posts
+ * one twice. Only entries newer than `FAILURE_ANNOUNCE_MAX_AGE_MS` are read,
+ * so a restart does not replay old failures. Never throws.
+ */
+import { existsSync } from 'node:fs';
+
+import { listWorkspaces } from '../workspaces/resolver.js';
+import { emitOnce } from './deferred-verification-patrol.js';
+import { readPipelineJournal, type PipelineJournalEntry } from './pipeline-journal.js';
+
+/** A failure older than this is not announced: it predates this deacon, or was announced already. */
+export const FAILURE_ANNOUNCE_MAX_AGE_MS = 60 * 60_000;
+
+function dataString(entry: PipelineJournalEntry, key: string): string | undefined {
+  const value = entry.data?.[key];
+  return typeof value === 'string' && value ? value : undefined;
+}
+
+/** A runner failure this patrol announces (not a CI test job's, which announces itself). */
+export function isAnnouncedRunnerFailure(entry: PipelineJournalEntry): boolean {
+  return entry.type === 'verification.failed' && entry.data?.['via'] !== 'ci';
+}
+
+async function announceFailure(issueId: string, entry: PipelineJournalEntry): Promise<string[]> {
+  const actions: string[] = [];
+  const check = dataString(entry, 'failedCheck') ?? 'a gate';
+  const summary = dataString(entry, 'summary');
+  const stuck = dataString(entry, 'stuck');
+  const details = [stuck, summary].filter(Boolean).join('\n\n');
+  const posted = await emitOnce(`verification-failed:${issueId}:${entry.at}`, {
+    level: 'warn',
+    message: `Verification failed for ${issueId} at ${check}`,
+    issueId,
+    ...(details ? { details } : {}),
+  });
+  if (posted) actions.push(`surfaceVerificationFailures: announced ${issueId}'s failure at ${check}${stuck ? ' (stuck)' : ''}`);
+
+  const undelivered = dataString(entry, 'undelivered');
+  if (undelivered) {
+    const told = await emitOnce(`verification-feedback-undelivered:${issueId}:${entry.at}`, {
+      level: 'warn',
+      message: `${issueId} needs you: ${undelivered}`,
+      issueId,
+      details: JSON.stringify({ specialist: 'verification-gate', failedCheck: check }),
+    });
+    if (told) actions.push(`surfaceVerificationFailures: told the operator that ${issueId}'s verification feedback was not delivered`);
+  }
+  return actions;
+}
+
+export async function surfaceVerificationFailures(now = Date.now()): Promise<string[]> {
+  let workspaces: ReturnType<typeof listWorkspaces>;
+  try {
+    workspaces = listWorkspaces();
+  } catch (err) {
+    console.error('[deacon-lite] Could not list workspaces for verification-failure surfacing:', err);
+    return [];
+  }
+  const actions: string[] = [];
+  for (const workspace of workspaces) {
+    const issueId = workspace.issueId?.toUpperCase();
+    if (!issueId || !workspace.path || !existsSync(workspace.path)) continue;
+    try {
+      for (const entry of readPipelineJournal(workspace.path)) {
+        if (!isAnnouncedRunnerFailure(entry)) continue;
+        const at = Date.parse(entry.at);
+        if (!Number.isFinite(at) || now - at > FAILURE_ANNOUNCE_MAX_AGE_MS) continue;
+        actions.push(...await announceFailure(issueId, entry));
+      }
+    } catch (err) {
+      console.warn(`[deacon-lite] Could not surface the verification failures for ${issueId}: ${err instanceof Error ? err.message : String(err)}`);
+    }
+  }
+  return actions;
+}
