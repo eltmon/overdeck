@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-5796",
   "created": "2026-12-01T16:35:31.580Z",
-  "updated": "2026-12-01T16:38:28.746Z",
+  "updated": "2026-12-01T16:38:42.873Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -34,6 +34,11 @@
     "layout-install.ac5": {
       "status": "completed",
       "doneAt": "2026-12-01T16:38:28.746Z"
+    },
+    "docs-changelog": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-5796",
+      "claimedAt": "2026-12-01T16:38:42.873Z"
     }
   }
 }
