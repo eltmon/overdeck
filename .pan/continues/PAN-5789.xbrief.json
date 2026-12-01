@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-5789",
   "created": "2026-12-01T14:45:18.516Z",
-  "updated": "2026-12-01T15:01:00.124Z",
+  "updated": "2026-12-01T15:13:24.184Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -40,9 +40,26 @@
       "doneAt": "2026-12-01T15:00:46.934Z"
     },
     "wi2-refresher-listing-members": {
-      "status": "in_progress",
+      "status": "completed",
       "claimedBy": "agent-pan-5789",
-      "claimedAt": "2026-12-01T15:01:00.124Z"
+      "claimedAt": "2026-12-01T15:01:00.124Z",
+      "doneAt": "2026-12-01T15:13:24.184Z"
+    },
+    "wi2-refresher-listing-members.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-01T15:13:24.184Z"
+    },
+    "wi2-refresher-listing-members.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-01T15:13:24.184Z"
+    },
+    "wi2-refresher-listing-members.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-01T15:13:24.184Z"
+    },
+    "wi2-refresher-listing-members.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-01T15:13:24.184Z"
     }
   }
 }
