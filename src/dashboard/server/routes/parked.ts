@@ -29,13 +29,12 @@
  */
 import { Effect, Layer } from 'effect';
 import { HttpRouter } from 'effect/unstable/http';
-import type { DerivedIssueState } from '@overdeck/contracts';
+import { isPaneStateLive, type DerivedIssueState } from '@overdeck/contracts';
 
 import { resolveProjectFromIssueSync } from '../../../lib/projects.js';
 import { summarizeParked, type ParkedRow } from '../../../lib/parked/resolver.js';
 import { jsonResponse } from '../http-helpers.js';
 import { httpHandler } from './http-handler.js';
-import { isPaneStateLive } from '../../../lib/agents/liveness.js';
 import { getBackendPanes } from '../services/backend-inventory.js';
 import { loadIssueStatesForProject } from '../services/derived-issue-state.js';
 

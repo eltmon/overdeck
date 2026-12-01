@@ -33,6 +33,7 @@ import {
   applyEvent as applyReducerEvent,
   INITIAL_READ_MODEL_STATE,
   indexPanesByAgentKey,
+  isPaneStateLive,
 } from '@overdeck/contracts';
 import type {
   Activity,
@@ -46,7 +47,6 @@ import type { StoredEvent } from '../event-store.js';
 import { setAgentRuntimeMirror, getRuntimeSnapshot as getMirrorSnapshot, markAgentStateServiceInProcess } from '../../../lib/agent-runtime-mirror.js';
 import { appendSessionIdToHistory } from '../../../lib/session-history.js';
 import { getBackendPanes } from './backend-inventory.js';
-import { isPaneStateLive } from '../../../lib/agents/liveness.js';
 
 // ─── Event filtering ──────────────────────────────────────────────────────────
 

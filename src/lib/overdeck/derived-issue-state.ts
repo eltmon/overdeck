@@ -72,10 +72,10 @@ import type {
   PrChecksState,
   PrReviewState,
 } from '@overdeck/contracts';
+import { isPaneStateLive } from '@overdeck/contracts';
 
 import { hasEpicLabel } from '../backlog/pickup.js';
 import { isUnsupported } from '../terminal-backends/types.js';
-import { isPaneStateLive } from '../agents/liveness.js';
 import type { BackendAgentSnapshot, TerminalBackend } from '../terminal-backends/types.js';
 import { getProjectPanPaths } from '../pan-dir/paths.js';
 import { findSpecByIssue } from '../xbrief/io.js';

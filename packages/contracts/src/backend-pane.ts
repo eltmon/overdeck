@@ -67,3 +67,16 @@ export function presenceForPaneState(state: BackendPane["state"]): "active" | "i
       return "idle"
   }
 }
+
+/**
+ * PAN-5013: the one rule for reading a pane state as a live agent. Only
+ * `exited` is dead. Herdr's `done` is a finished turn with the harness still
+ * at its prompt, so it is live and idle, never stopped; `unknown` is not
+ * evidence of death either. It reads the presence table above, so liveness and
+ * session presence cannot disagree. A caller that must CONFIRM the harness is
+ * still running, rather than read the backend's state, asks `isAlive` in
+ * `src/lib/agents/liveness.ts`.
+ */
+export function isPaneStateLive(state: BackendPane["state"]): boolean {
+  return presenceForPaneState(state) !== "ended"
+}
