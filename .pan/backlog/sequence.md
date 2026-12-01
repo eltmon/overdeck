@@ -1,6 +1,6 @@
 # Backlog Sequence
 
-_Last sequenced: 2026-12-01T15:53:38Z · model: claude-opus-5-5 · open: 980_
+_Last sequenced: 2026-12-01T16:42:36Z · model: claude-opus-5-5 · open: 980_
 
 
 | rank | issue | size | importance | condition | epic | depends-on | why |
@@ -13,7 +13,7 @@ _Last sequenced: 2026-12-01T15:53:38Z · model: claude-opus-5-5 · open: 980_
 | 1 | PAN-5711 | S | high | ok |  |  | In review: three CodeRabbit gaps in PAN-5680 batch-merge bounds (body-read timeout, ready-set deadline, failed MR listing) |
 | 1 | PAN-5722 | S | high | ok |  |  | Flaky composer skill-menu test turned main CI red; Enter fires before the menu handler is ready. Fix wait or component; 50x repeat. |
 | 1 | PAN-5767 | M | high | ok |  |  | Conversation view freezes after a silent WS reconnect: ping timeout orphans subscribe() streams; re-issue them on reconnect. |
-| 1 | PAN-5789 | M | critical | ok |  |  | Merge-train board, strike lookup and approval refresher run glab at the polyrepo wrapper root and silently get no MRs (MYN, Auricle). |
+| 1 | PAN-5796 | S | high | ok |  |  | Code explorer drops a Ctrl+S pressed before CodePane installs its save controller; no write, no error. Install it sync or queue. |
 | 3 | PAN-5013 | S | critical | ok |  |  | Liveness, parked route and read-model map a Herdr 'done' pane to stopped; finished-turn agents look dead and may be respawned. |
 | 4 | PAN-5430 | S | medium | ok |  |  | Markdown Preview prints raw HTML (README logo <div>/<picture>) as text; render it via rehype-raw + rehype-sanitize in doc previews. |
 | 5 | PAN-5567 | S | high | ok |  |  | Codex app-server threads hardcode on-request/workspace-write, so Read-only and Full access settings never apply. |
@@ -39,9 +39,9 @@ _Last sequenced: 2026-12-01T15:53:38Z · model: claude-opus-5-5 · open: 980_
 | 15 | PAN-4666 | S | critical | ok |  |  | Flywheel status drops live agents whose Herdr pane says 'done'; loop may respawn them. Route via liveness.ts. Needs handoff. |
 | 15 | PAN-5779 | S | high | ok |  |  | 3 unsettled CodeRabbit findings from merged PR #5778: gates can see uncommitted files, index unprotected, untracked files skip dirty check. |
 | 15 | PAN-5787 | XS | high | ok |  |  | CodeRabbit on PR #5785: a torn review-request line in reviewed-heads.ts lets an older approval authorize a merge. Fix or close. |
-| 15 | PAN-5791 | M | high | ok |  | PAN-5789 | GitHub twin of PAN-5789: auto-merge scheduler and 7 other PR listings run gh at the polyrepo wrapper root; botland never schedules. |
-| 15 | PAN-5792 | S | high | ok |  | PAN-5789 | Approval refresher never selects GitLab MRs: list endpoint lacks approval/pipeline, so held-for-UAT gate answers decay (PAN-4597 gap). |
-| 15 | PAN-5794 | XS | high | ok |  | PAN-5789 | CodeRabbit Major on merged PR #5793: approval refresher still cannot refresh polyrepo member PRs, the gap PAN-5789 meant to close. |
+| 15 | PAN-5791 | M | high | ok |  |  | GitHub twin of PAN-5789: auto-merge scheduler and 7 other PR listings run gh at the polyrepo wrapper root; botland never schedules. |
+| 15 | PAN-5792 | S | high | ok |  |  | Approval refresher never selects GitLab MRs: list endpoint lacks approval/pipeline, so held-for-UAT gate answers decay (PAN-4597 gap). |
+| 15 | PAN-5794 | XS | high | ok |  |  | CodeRabbit Major on merged PR #5793: approval refresher still cannot refresh polyrepo member PRs, the gap PAN-5789 meant to close. |
 | 16 | PAN-4511 | S | high | ok |  |  | pan spawn starts its worker pane with argv '--model <m>' and no harness binary, so foreman item workers never launch |
 | 16 | PAN-5790 | S | high | ok |  |  | Quarantined deacon-swarm-doneness "gcs a merged slot" test fails deterministically on main: a hidden regression. Needs supervised handoff. |
 | 18 | PAN-5381 | S | high | ok |  |  | Dashboard main thread: findProjectByPath runs realpathSync on every project root per call (10.8% of profile); cache roots once. |
@@ -1020,9 +1020,9 @@ New and in pipeline, so it is pinned at rank 1. A flaky test on main empties the
 
 New and in pipeline, so it is pinned at rank 1. The root cause is reproduced: with retryTransientErrors, an RPC ping timeout reconnects the socket without broadcasting an error, so every subscribe() stream, including conversation transcripts, hangs until a page reload. It is high importance because operators lose the live view of working agents.
 
-### PAN-5789 (rank 1)
+### PAN-5796 (rank 1)
 
-New and in pipeline (planning), so it is pinned at rank 1. Three polyrepo MR listings fail at the wrapper root and return empty, blinding the merge-train board, strike lookups and the approval refresher for MYN and Auricle; it also adds the shared project-pr-listing helper that PAN-5791 builds on.
+New and in pipeline, so it is pinned at rank 1. Labeled substrate-improvement, so it is high importance: a silently dropped save makes the user believe a file was written when it was not. Found by PAN-5790, whose PR #5795 fixed only the test.
 
 ### PAN-5013 (rank 3)
 
@@ -1126,15 +1126,15 @@ New CodeRabbit follow-up on the reviewed-heads code that PAN-5782 just merged. A
 
 ### PAN-5791 (rank 15)
 
-New substrate issue ranked just behind its prerequisite: it routes eight GitHub PR listings through the polyrepo-aware helper that PAN-5789 adds, and until then the auto-merge scheduler schedules nothing for botland.
+New substrate issue ranked just behind its prerequisite: it routes eight GitHub PR listings through the polyrepo-aware helper that PAN-5789 adds, and until then the auto-merge scheduler schedules nothing for botland. Prerequisite PAN-5789 merged (PR #5793) on 2026-12-01, so this is now unblocked; rank holds.
 
 ### PAN-5792 (rank 15)
 
-Now depends on PAN-5789: its planning comment says PAN-5789 filters the refresher listing to GitHub rows, and this fix must remove that filter once GitLab rows get a candidate rule; rank holds.
+Now depends on PAN-5789: its planning comment says PAN-5789 filters the refresher listing to GitHub rows, and this fix must remove that filter once GitLab rows get a candidate rule; rank holds. Prerequisite PAN-5789 merged (PR #5793) on 2026-12-01, so this is now unblocked; rank holds.
 
 ### PAN-5794 (rank 15)
 
-New CodeRabbit follow-up with one Major finding in project-pr-listing.ts: the approval refresher cannot refresh member PRs, so polyrepo approvals stay blind; ranked beside the comparable PAN-5787 follow-up.
+New CodeRabbit follow-up with one Major finding in project-pr-listing.ts: the approval refresher cannot refresh member PRs, so polyrepo approvals stay blind; ranked beside the comparable PAN-5787 follow-up. Prerequisite PAN-5789 merged (PR #5793) on 2026-12-01, so this is now unblocked; rank holds.
 
 ### PAN-4511 (rank 16)
 
@@ -1315,7 +1315,7 @@ New this pass. pan tell reported successful delivery three times to a live, hear
 {
   "version": 1,
   "project": "overdeck",
-  "generatedAt": "2026-12-01T15:53:38Z",
+  "generatedAt": "2026-12-01T16:42:36Z",
   "model": "claude-opus-5-5",
   "pass": "incremental",
   "openCount": 980,
@@ -1425,15 +1425,15 @@ New this pass. pan tell reported successful delivery three times to a live, hear
       "planning": "auto"
     },
     {
-      "issue": "PAN-5789",
+      "issue": "PAN-5796",
       "rank": 1,
-      "size": "M",
-      "importance": "critical",
-      "score": 82,
+      "size": "S",
+      "importance": "high",
+      "score": 72,
       "condition": "ok",
       "dependsOn": [],
-      "why": "Merge-train board, strike lookup and approval refresher run glab at the polyrepo wrapper root and silently get no MRs (MYN, Auricle).",
-      "rationale": "New and in pipeline (planning), so it is pinned at rank 1. Three polyrepo MR listings fail at the wrapper root and return empty, blinding the merge-train board, strike lookups and the approval refresher for MYN and Auricle; it also adds the shared project-pr-listing helper that PAN-5791 builds on.",
+      "why": "Code explorer drops a Ctrl+S pressed before CodePane installs its save controller; no write, no error. Install it sync or queue.",
+      "rationale": "New and in pipeline, so it is pinned at rank 1. Labeled substrate-improvement, so it is high importance: a silently dropped save makes the user believe a file was written when it was not. Found by PAN-5790, whose PR #5795 fixed only the test.",
       "gate": "auto",
       "planning": "auto"
     },
@@ -1771,11 +1771,9 @@ New this pass. pan tell reported successful delivery three times to a live, hear
       "importance": "high",
       "score": 74,
       "condition": "ok",
-      "dependsOn": [
-        "PAN-5789"
-      ],
+      "dependsOn": [],
       "why": "GitHub twin of PAN-5789: auto-merge scheduler and 7 other PR listings run gh at the polyrepo wrapper root; botland never schedules.",
-      "rationale": "New substrate issue ranked just behind its prerequisite: it routes eight GitHub PR listings through the polyrepo-aware helper that PAN-5789 adds, and until then the auto-merge scheduler schedules nothing for botland.",
+      "rationale": "New substrate issue ranked just behind its prerequisite: it routes eight GitHub PR listings through the polyrepo-aware helper that PAN-5789 adds, and until then the auto-merge scheduler schedules nothing for botland. Prerequisite PAN-5789 merged (PR #5793) on 2026-12-01, so this is now unblocked; rank holds.",
       "gate": "auto",
       "planning": "auto"
     },
@@ -1786,11 +1784,9 @@ New this pass. pan tell reported successful delivery three times to a live, hear
       "importance": "high",
       "score": 72,
       "condition": "ok",
-      "dependsOn": [
-        "PAN-5789"
-      ],
+      "dependsOn": [],
       "why": "Approval refresher never selects GitLab MRs: list endpoint lacks approval/pipeline, so held-for-UAT gate answers decay (PAN-4597 gap).",
-      "rationale": "Now depends on PAN-5789: its planning comment says PAN-5789 filters the refresher listing to GitHub rows, and this fix must remove that filter once GitLab rows get a candidate rule; rank holds.",
+      "rationale": "Now depends on PAN-5789: its planning comment says PAN-5789 filters the refresher listing to GitHub rows, and this fix must remove that filter once GitLab rows get a candidate rule; rank holds. Prerequisite PAN-5789 merged (PR #5793) on 2026-12-01, so this is now unblocked; rank holds.",
       "gate": "auto",
       "planning": "auto"
     },
@@ -1801,11 +1797,9 @@ New this pass. pan tell reported successful delivery three times to a live, hear
       "importance": "high",
       "score": 72,
       "condition": "ok",
-      "dependsOn": [
-        "PAN-5789"
-      ],
+      "dependsOn": [],
       "why": "CodeRabbit Major on merged PR #5793: approval refresher still cannot refresh polyrepo member PRs, the gap PAN-5789 meant to close.",
-      "rationale": "New CodeRabbit follow-up with one Major finding in project-pr-listing.ts: the approval refresher cannot refresh member PRs, so polyrepo approvals stay blind; ranked beside the comparable PAN-5787 follow-up.",
+      "rationale": "New CodeRabbit follow-up with one Major finding in project-pr-listing.ts: the approval refresher cannot refresh member PRs, so polyrepo approvals stay blind; ranked beside the comparable PAN-5787 follow-up. Prerequisite PAN-5789 merged (PR #5793) on 2026-12-01, so this is now unblocked; rank holds.",
       "gate": "auto",
       "planning": "auto"
     },
@@ -14864,13 +14858,6 @@ New this pass. pan tell reported successful delivery three times to a live, hear
       "confidence": 0.6
     },
     {
-      "from": "PAN-5641",
-      "to": "PAN-5789",
-      "type": "informs",
-      "source": "ai-inferred",
-      "confidence": 0.7
-    },
-    {
       "from": "PAN-5663",
       "to": "PAN-5625",
       "type": "informs",
@@ -14897,13 +14884,6 @@ New this pass. pan tell reported successful delivery three times to a live, hear
       "type": "informs",
       "source": "ai-inferred",
       "confidence": 0.9
-    },
-    {
-      "from": "PAN-5680",
-      "to": "PAN-5789",
-      "type": "informs",
-      "source": "github-ref",
-      "confidence": 1
     },
     {
       "from": "PAN-5681",
@@ -14997,23 +14977,9 @@ New this pass. pan tell reported successful delivery three times to a live, hear
       "confidence": 0.9
     },
     {
-      "from": "PAN-5789",
-      "to": "PAN-5791",
-      "type": "unblocks",
-      "source": "github-ref",
-      "confidence": 1
-    },
-    {
-      "from": "PAN-5789",
-      "to": "PAN-5792",
-      "type": "unblocks",
-      "source": "github-ref",
-      "confidence": 1
-    },
-    {
-      "from": "PAN-5789",
-      "to": "PAN-5794",
-      "type": "unblocks",
+      "from": "PAN-5790",
+      "to": "PAN-5796",
+      "type": "informs",
       "source": "github-ref",
       "confidence": 1
     },
