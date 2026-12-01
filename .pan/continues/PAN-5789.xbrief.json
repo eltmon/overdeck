@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-5789",
   "created": "2026-12-01T14:45:18.516Z",
-  "updated": "2026-12-01T15:31:03.692Z",
+  "updated": "2026-12-01T15:31:16.137Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -118,6 +118,11 @@
     "wi6-refresher-gate-limits.ac4": {
       "status": "completed",
       "doneAt": "2026-12-01T15:31:03.691Z"
+    },
+    "wi5-docs-changelog": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-5789",
+      "claimedAt": "2026-12-01T15:31:16.137Z"
     }
   }
 }
