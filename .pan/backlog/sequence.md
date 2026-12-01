@@ -1,6 +1,6 @@
 # Backlog Sequence
 
-_Last sequenced: 2026-12-01T05:26:52Z · model: claude-opus-5-5 · open: 975_
+_Last sequenced: 2026-12-01T05:56:49Z · model: claude-opus-5-5 · open: 975_
 
 
 | rank | issue | size | importance | condition | epic | depends-on | why |
@@ -34,7 +34,7 @@ _Last sequenced: 2026-12-01T05:26:52Z · model: claude-opus-5-5 · open: 975_
 | 14 | PAN-5527 | M | high | needs-refinement |  |  | Overlaps merged PAN-5526 (consent field, unread marker); unique part is resuming a promotion interrupted by a dashboard death. |
 | 14 | PAN-5529 | M | high | ok |  |  | Auto-start hand-off still strands: orphaned consent claims, queued container starts lost on restart, read errors read as revoked. |
 | 14 | PAN-5762 | S | high | ok |  |  | Deferral-cap needs-you and activity are raised in the verification worker, which has no activity store, so the operator never sees them. |
-| 14 | PAN-5774 | S | high | ok |  | PAN-5773 | Merge train board shows stopped runs as merging (deferral, transient error); fix after PAN-5773 via handoff. |
+| 14 | PAN-5774 | S | high | ok |  |  | Merge train board shows stopped runs as merging (deferral, transient error); fix after PAN-5773 via handoff. |
 | 15 | PAN-4666 | S | critical | ok |  |  | Flywheel status drops live agents whose Herdr pane says 'done'; loop may respawn them. Route via liveness.ts. Needs handoff. |
 | 15 | PAN-5776 | M | critical | ok |  | PAN-5774 | Manual rebase merge pushes workspace HEAD, so unreviewed local commits can merge; also dirty-tree and polyrepo recheck gaps. |
 | 16 | PAN-4547 | M | high | ok |  |  | Restore automatic close-out for verifying-on-main issues whose DoD fully passes; close_out.auto inert since PAN-3917 |
@@ -1310,7 +1310,7 @@ New issue. The polling backstop for the CI failure relay was deleted in the Cut,
 {
   "version": 1,
   "project": "overdeck",
-  "generatedAt": "2026-12-01T05:26:52Z",
+  "generatedAt": "2026-12-01T05:56:49Z",
   "model": "claude-opus-5-5",
   "pass": "incremental",
   "openCount": 975,
@@ -1701,9 +1701,7 @@ New issue. The polling backstop for the CI failure relay was deleted in the Cut,
       "importance": "high",
       "score": 72,
       "condition": "ok",
-      "dependsOn": [
-        "PAN-5773"
-      ],
+      "dependsOn": [],
       "why": "Merge train board shows stopped runs as merging (deferral, transient error); fix after PAN-5773 via handoff.",
       "rationale": "Rank held at 14: prerequisite PAN-5771 merged via PR #5772 and was dropped from the backlog, but PAN-5773 (same merge-door stamp step) still blocks this board fix, which needs a supervised handoff (TENET-10).",
       "gate": "auto",
