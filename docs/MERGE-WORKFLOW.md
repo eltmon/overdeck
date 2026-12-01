@@ -470,8 +470,9 @@ bypasses it.
      merges must be its reviewed head rebased, by the rule for the agent's
      push above. It is read after the agent's last push, so a repo pushed
      twice, or pushed although it needed no rebase, is checked at the head
-     that lands. A refused head is reset on origin to the repo's reviewed
-     head, leased on the refused SHA (`resetRefusedPush`): left on the
+     that lands. Every repo is checked, and each refused head is reset on
+     origin to the repo's reviewed head, leased on the refused SHA
+     (`resetRefusedPush`); one refusal names them all. Left on the
      branch, it would be where the next merge starts, and a branch that
      already contains its target needs no agent, so nothing would check it
      again. The refused commits stay in the workspace, so the next merge

@@ -205,14 +205,14 @@ describe('agentPushRefusal (PAN-5780)', () => {
     // A repo still at its reviewed head passes; every repo's merge head is checked.
     await expect(polyrepoPushRefusal(repos, reviewed, new Map([['fe', clean], ['api', reviewedHead], ['docs', reviewedHead]]), () => run)).resolves.toBeNull();
     const refused = await polyrepoPushRefusal(repos, reviewed, new Map([['fe', clean], ['api', extra], ['docs', reviewedHead]]), () => run);
-    expect(refused).toEqual({ repoKey: 'api', refusal: expect.stringContaining("api: the work agent's push") });
+    expect(refused).toEqual({ repoKeys: ['api'], refusal: expect.stringContaining("api: the work agent's push") });
     // #5781 review: the refused push is taken off the branch, so a retry cannot start from it.
     expect(refused?.refusal).toContain(`Overdeck reset feature/pan-1 on origin to the reviewed head ${reviewedHead.slice(0, 12)}`);
     expect(git('ls-remote', 'origin', 'refs/heads/feature/pan-1').split(/\s+/)[0]).toBe(reviewedHead);
     // The retry's start check then refuses: the refused commits are still the workspace HEAD.
     await expect(manualMergeStart(run, 'feature/pan-1', null)).resolves.toEqual({ refusal: expect.stringContaining(`the workspace HEAD ${extra.slice(0, 12)} is not the PR head ${reviewedHead.slice(0, 12)}`) });
     await expect(polyrepoPushRefusal(repos, reviewed, new Map([['fe', clean], ['api', reviewedHead]]), () => run))
-      .resolves.toEqual({ repoKey: 'docs', refusal: 'Cannot merge: docs has no merge head to compare; merge again' });
+      .resolves.toEqual({ repoKeys: ['docs'], refusal: 'Cannot merge: docs has no merge head to compare; merge again' });
   });
 
   it('reports, and does not hide, a refused push it could not reset because the branch moved again', async () => {
@@ -249,5 +249,53 @@ describe('agentPushRefusal (PAN-5780)', () => {
     git('rebase', '-q', 'origin/main');
 
     await expect(check(agentPush())).resolves.toBeNull();
+  });
+
+  // Flywheel re-review of #5781: stopping at the first refused repo left a second one's unreviewed push on its branch.
+  it('checks and resets every refused repo, and names them all', async () => {
+    const first = work;
+    execFileSync('git', ['clone', '-q', '--bare', join(root, 'origin.git'), join(root, 'origin2.git')], { stdio: 'ignore' });
+    const second = join(root, 'work2');
+    execFileSync('git', ['clone', '-q', '-b', 'feature/pan-1', join(root, 'origin2.git'), second], { stdio: 'ignore' });
+    const refusedPush = (dir: string): string => {
+      work = dir;
+      git('config', 'user.email', 'test@overdeck.local');
+      git('config', 'user.name', 'Overdeck Test');
+      advanceMain({ 'other.ts': lines({ 1: 'main one' }) });
+      git('rebase', '-q', 'origin/main');
+      commit('fix: unreviewed', { 'feature.ts': 'export const z = 0;\n' });
+      return agentPush();
+    };
+    const pushed = new Map([['fe', refusedPush(first)], ['api', refusedPush(second)]]);
+    work = first;
+    const dirs: Record<string, string> = { fe: first, api: second };
+    const repos = ['fe', 'api'].map(repoKey => ({ repoKey, sourceBranch: 'feature/pan-1', targetBranch: 'main' }));
+
+    const refused = await polyrepoPushRefusal(repos, new Map([['fe', reviewedHead], ['api', reviewedHead]]), pushed,
+      repoKey => args => execAsync(`git ${args}`, { cwd: dirs[repoKey], encoding: 'utf-8' }));
+
+    expect(refused?.repoKeys).toEqual(['fe', 'api']);
+    expect(refused?.refusal).toContain('Cannot merge: 2 repos refused (fe, api).');
+    expect(refused?.refusal).toContain("fe: the work agent's push");
+    expect(refused?.refusal).toContain("api: the work agent's push");
+    for (const origin of ['origin.git', 'origin2.git']) {
+      expect(execFileSync('git', ['ls-remote', join(root, origin), 'refs/heads/feature/pan-1'], { encoding: 'utf8' }).split(/\s+/)[0]).toBe(reviewedHead);
+    }
+  });
+
+  // Flywheel re-review of #5781: a failed `git log -p` in the patch-id pipe leaves both sides without a
+  // patch-id. Two missing ids must not match, or the per-commit file check is skipped.
+  it('applies the per-commit file check when no patch-id could be read', async () => {
+    advanceMain({ 'other.ts': lines({ 1: 'main one' }) });
+    git('reset', '-q', '--hard', 'origin/main');
+    git('checkout', '-q', '-B', 'feature/pan-1');
+    // The second commit now also edits shared.ts, which its reviewed commit never touched; the final tree is unchanged.
+    commit('feat: edit shared and add feature', { 'shared.ts': lines({ 6: 'feature six', 9: 'moved' }), 'feature.ts': 'export const a = 1;\n' });
+    commit('feat: extend feature', { 'shared.ts': lines({ 6: 'feature six' }), 'feature.ts': 'export const a = 1;\nexport const b = 2;\n' });
+    const pushed = agentPush();
+    const noPatchIds: GitRun = args => (args.includes('git patch-id') ? Promise.resolve({ stdout: '' }) : run(args));
+
+    await expect(agentPushRefusal(noPatchIds, { reviewedHead, newHead: pushed, targetBranch: 'main' }))
+      .resolves.toContain('"feat: extend feature" changes shared.ts, which its reviewed commit did not');
   });
 });

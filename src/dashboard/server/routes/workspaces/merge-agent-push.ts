@@ -139,14 +139,14 @@ export async function agentPushRefusal(
 }
 
 /**
- * A polyrepo merge set: the first repo whose merge head is not its reviewed
- * head rebased ({@link agentPushRefusal}), or null. `merging` holds the head
+ * A polyrepo merge set: every repo whose merge head is not its reviewed head
+ * rebased ({@link agentPushRefusal}), in one refusal, or null. `merging` holds the head
  * each repo merges, pinned (`polyrepoMergeHeads`), read after the agent's
  * last push: a repo pushed twice during the wait, or one that needed no rebase
  * and was pushed anyway, is checked at the head that lands. A repo still at
  * its reviewed head passes. A repo with no head in either map refuses.
  *
- * A refused head is reset on origin to the reviewed head
+ * Each refused head is reset on origin to the reviewed head
  * ({@link resetRefusedPush}): it would otherwise be the pushed branch the next
  * merge starts from, and a branch that already contains the target needs no
  * agent, so nothing would check it again.
@@ -156,18 +156,26 @@ export async function polyrepoPushRefusal<Repo extends { repoKey: string; source
   reviewed: ReadonlyMap<string, string>,
   merging: ReadonlyMap<string, string>,
   gitFor: (repoKey: string) => GitRun,
-): Promise<{ repoKey: string; refusal: string } | null> {
+): Promise<{ repoKeys: string[]; refusal: string } | null> {
+  // Every repo is checked, and every refused one reset: one left on its branch would merge on the retry.
+  const refused: Array<{ repoKey: string; refusal: string }> = [];
   for (const repo of repos) {
     const newHead = merging.get(repo.repoKey);
     const reviewedHead = reviewed.get(repo.repoKey);
     if (!reviewedHead || !newHead) {
-      return { repoKey: repo.repoKey, refusal: `Cannot merge: ${repo.repoKey} has no ${reviewedHead ? 'merge head' : 'reviewed head'} to compare; merge again` };
+      refused.push({ repoKey: repo.repoKey, refusal: `Cannot merge: ${repo.repoKey} has no ${reviewedHead ? 'merge head' : 'reviewed head'} to compare; merge again` });
+      continue;
     }
     const git = gitFor(repo.repoKey);
     const refusal = await agentPushRefusal(git, { reviewedHead, newHead, targetBranch: repo.targetBranch, repo: repo.repoKey });
-    if (refusal) return { repoKey: repo.repoKey, refusal: `${refusal}. ${await resetRefusedPush(git, repo.sourceBranch, reviewedHead, newHead)}` };
+    if (refusal) refused.push({ repoKey: repo.repoKey, refusal: `${refusal}. ${await resetRefusedPush(git, repo.sourceBranch, reviewedHead, newHead)}` });
   }
-  return null;
+  if (refused.length === 0) return null;
+  const repoKeys = refused.map(entry => entry.repoKey);
+  return {
+    repoKeys,
+    refusal: refused.length === 1 ? refused[0].refusal : `Cannot merge: ${refused.length} repos refused (${repoKeys.join(', ')}). ${refused.map(entry => entry.refusal).join(' | ')}`,
+  };
 }
 
 /**

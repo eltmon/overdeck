@@ -449,7 +449,7 @@ describe('polyrepo rebase wait on a Herdr-backed work agent (PAN-5652)', () => {
 
   it('checks every merge head against its reviewed head and merges nothing when one is refused', async () => {
     const refusal = "Cannot merge: repo-b: the work agent's push new-b is not only the reviewed PR head old-b rebased onto main: it has 2 commit(s) where the review had 1";
-    mocks.polyrepoPushRefusal.mockResolvedValue({ repoKey: 'repo-b', refusal });
+    mocks.polyrepoPushRefusal.mockResolvedValue({ repoKeys: ['repo-b'], refusal });
     const entered = waitEntered();
     const result = triggerMerge('PAN-5652');
     await entered;
@@ -473,7 +473,7 @@ describe('polyrepo rebase wait on a Herdr-backed work agent (PAN-5652)', () => {
   // Review of #5781: the check must read the heads that merge, not the first push the wait saw.
   describe('a push the wait did not see', () => {
     const refuseHead = (head: string) => mocks.polyrepoPushRefusal.mockImplementation(async (_repos: unknown, _reviewed: unknown, merging: Map<string, string>) => (
-      merging.get('repo-a') === head ? { repoKey: 'repo-a', refusal: `Cannot merge: repo-a at ${head} is not its reviewed head rebased` } : null
+      merging.get('repo-a') === head ? { repoKeys: ['repo-a'], refusal: `Cannot merge: repo-a at ${head} is not its reviewed head rebased` } : null
     ));
 
     it('refuses a repo the agent pushed again after the wait recorded its first push', async () => {
