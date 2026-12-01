@@ -1,6 +1,6 @@
 # Backlog Sequence
 
-_Last sequenced: 2026-12-01T13:31:49Z · model: claude-opus-5-5 · open: 976_
+_Last sequenced: 2026-12-01T14:32:25Z · model: claude-opus-5-5 · open: 980_
 
 
 | rank | issue | size | importance | condition | epic | depends-on | why |
@@ -13,6 +13,7 @@ _Last sequenced: 2026-12-01T13:31:49Z · model: claude-opus-5-5 · open: 976_
 | 1 | PAN-5711 | S | high | ok |  |  | In review: three CodeRabbit gaps in PAN-5680 batch-merge bounds (body-read timeout, ready-set deadline, failed MR listing) |
 | 1 | PAN-5722 | S | high | ok |  |  | Flaky composer skill-menu test turned main CI red; Enter fires before the menu handler is ready. Fix wait or component; 50x repeat. |
 | 1 | PAN-5767 | M | high | ok |  |  | Conversation view freezes after a silent WS reconnect: ping timeout orphans subscribe() streams; re-issue them on reconnect. |
+| 1 | PAN-5789 | M | critical | ok |  |  | Merge-train board, strike lookup and approval refresher run glab at the polyrepo wrapper root and silently get no MRs (MYN, Auricle). |
 | 3 | PAN-5013 | S | critical | ok |  |  | Liveness, parked route and read-model map a Herdr 'done' pane to stopped; finished-turn agents look dead and may be respawned. |
 | 4 | PAN-5430 | S | medium | ok |  |  | Markdown Preview prints raw HTML (README logo <div>/<picture>) as text; render it via rehype-raw + rehype-sanitize in doc previews. |
 | 5 | PAN-5567 | S | high | ok |  |  | Codex app-server threads hardcode on-request/workspace-write, so Read-only and Full access settings never apply. |
@@ -39,7 +40,10 @@ _Last sequenced: 2026-12-01T13:31:49Z · model: claude-opus-5-5 · open: 976_
 | 15 | PAN-5786 | M | critical | ok |  |  | UAT batch promote merges pushed heads, not reviewed heads; MYN's live merge path skips review. Also server-write reviewedHeads. |
 | 15 | PAN-5787 | XS | high | ok |  |  | CodeRabbit on PR #5785: a torn review-request line in reviewed-heads.ts lets an older approval authorize a merge. Fix or close. |
 | 16 | PAN-4547 | M | high | ok |  |  | Restore automatic close-out for verifying-on-main issues whose DoD fully passes; close_out.auto inert since PAN-3917 |
+| 16 | PAN-5791 | M | high | ok |  | PAN-5789 | GitHub twin of PAN-5789: auto-merge scheduler and 7 other PR listings run gh at the polyrepo wrapper root; botland never schedules. |
+| 16 | PAN-5792 | S | high | ok |  |  | Approval refresher never selects GitLab MRs: list endpoint lacks approval/pipeline, so held-for-UAT gate answers decay (PAN-4597 gap). |
 | 17 | PAN-4511 | S | high | ok |  |  | pan spawn starts its worker pane with argv '--model <m>' and no harness binary, so foreman item workers never launch |
+| 17 | PAN-5790 | S | high | ok |  |  | Quarantined deacon-swarm-doneness "gcs a merged slot" test fails deterministically on main: a hidden regression. Needs supervised handoff. |
 | 19 | PAN-5381 | S | high | ok |  |  | Dashboard main thread: findProjectByPath runs realpathSync on every project root per call (10.8% of profile); cache roots once. |
 | 20 | PAN-4544 | S | high | ok |  |  | /api/costs/stream blocks the event loop ~1.6 s per poll with a sync scan of a 386 MB events.jsonl |
 | 21 | PAN-4551 | L | high | ok |  |  | Upgrade all Effect packages from 4.0.0-beta.73 to stable 4.0.0; run after the verification bundle merges. TENET-10: supervised |
@@ -1016,6 +1020,10 @@ New and in pipeline, so it is pinned at rank 1. A flaky test on main empties the
 
 New and in pipeline, so it is pinned at rank 1. The root cause is reproduced: with retryTransientErrors, an RPC ping timeout reconnects the socket without broadcasting an error, so every subscribe() stream, including conversation transcripts, hangs until a page reload. It is high importance because operators lose the live view of working agents.
 
+### PAN-5789 (rank 1)
+
+New and in pipeline (planning), so it is pinned at rank 1. Three polyrepo MR listings fail at the wrapper root and return empty, blinding the merge-train board, strike lookups and the approval refresher for MYN and Auricle; it also adds the shared project-pr-listing helper that PAN-5791 builds on.
+
 ### PAN-5013 (rank 3)
 
 Substrate bug in the same class as PAN-4666 (rank 10): three more readers treat Herdr's done state, which means the harness is alive and waiting, as no live agent. Derived issue state feeds pickup and respawn, so a wrong answer here can launch duplicate agents. Small, well-located fix, so it takes the rank-2 slot freed by the closure of PAN-4998.
@@ -1120,9 +1128,21 @@ New CodeRabbit follow-up on the reviewed-heads code that PAN-5782 just merged. A
 
 Operator decision 2026-10-04 after the Flywheel closed 19 deployed issues by hand. With false DoD refusals fixed by PAN-4543, auto close-out only needs a patrol on the existing verify-on-main path and live settings. High because unclosed issues distort every pipeline view.
 
+### PAN-5791 (rank 16)
+
+New substrate issue ranked just behind its prerequisite: it routes eight GitHub PR listings through the polyrepo-aware helper that PAN-5789 adds, and until then the auto-merge scheduler schedules nothing for botland.
+
+### PAN-5792 (rank 16)
+
+New substrate issue: GitLab MRs can never become approval-refresh candidates, so held-for-UAT MYN MRs lose their gate answer after the TTL; small, self-contained fix that reuses the ready set's per-MR facts. Independent of PAN-5789, which only fixes the listing.
+
 ### PAN-4511 (rank 17)
 
 pan spawn is the foreman's pane-only item worker, so parallel waves cannot run any item through it on either backend. The test suite never asserts argv, so it stayed green. Small fix with a clear expected behavior.
+
+### PAN-5790 (rank 17)
+
+New substrate issue: a test hidden by the flaky quarantine fails every run, so either swarm slot GC or the test is broken and main CI green is misleading; needs-handoff (TENET-10) limits autonomous pickup.
 
 ### PAN-5381 (rank 19)
 
@@ -1288,22 +1308,6 @@ New this pass, labelled blocks-main. A strike that correctly stops because its g
 
 New this pass. pan tell reported successful delivery three times to a live, heart-beating agent, moved all three messages into the read mailbox, and the agent's transcript shows it received none of them. The delivery door is the sanctioned way every part of the system talks to a running agent; a door that lies about delivery makes every downstream 'we told it' claim unreliable.
 
-### PAN-3805 (rank 54)
-
-Idle remediation is now deacon-lite nudge routines; triage asks to verify the Codex app-server delivery bypass against that implementation. The persistent-session invariant still forbids codex exec; rank held.
-
-### PAN-5139 (rank 55)
-
-New substrate bug placed in a freed critical-tier slot. Any launch from the non-live generation repoints the shim, after which every pan reload refuses, so merged fixes stop shipping.
-
-### PAN-3560 (rank 56)
-
-New this pass. Under concurrent review convoys the PTY supervisor returns 502 'input echo confirmation failed' fleet-wide, so no agent can be booted or re-booted and pipeline feedback delivery fails while load is high — confirmed across at least six unrelated agents in one hour. Delivery failing exactly when the pipeline is busiest is what turns a load spike into a stall.
-
-### PAN-3520 (rank 57)
-
-New this pass. The test gate records a real 'test failed' verdict for uniform 5000ms timeout signatures under host load, proven on multiple branches where the same files pass in isolation in about 19 seconds. Every false verdict costs a full rework cycle and another saturated re-test, so this is both a correctness and a cost fix. Retrying timeout-only failures in isolation before writing a verdict is the minimal change.
-
 
 <!-- machine-readable; do not hand-edit below this line -->
 
@@ -1311,10 +1315,10 @@ New this pass. The test gate records a real 'test failed' verdict for uniform 50
 {
   "version": 1,
   "project": "overdeck",
-  "generatedAt": "2026-12-01T13:31:49Z",
+  "generatedAt": "2026-12-01T14:32:25Z",
   "model": "claude-opus-5-5",
   "pass": "incremental",
-  "openCount": 976,
+  "openCount": 980,
   "nodes": [
     {
       "issue": "PAN-5679",
@@ -1417,6 +1421,19 @@ New this pass. The test gate records a real 'test failed' verdict for uniform 50
       "dependsOn": [],
       "why": "Conversation view freezes after a silent WS reconnect: ping timeout orphans subscribe() streams; re-issue them on reconnect.",
       "rationale": "New and in pipeline, so it is pinned at rank 1. The root cause is reproduced: with retryTransientErrors, an RPC ping timeout reconnects the socket without broadcasting an error, so every subscribe() stream, including conversation transcripts, hangs until a page reload. It is high importance because operators lose the live view of working agents.",
+      "gate": "auto",
+      "planning": "auto"
+    },
+    {
+      "issue": "PAN-5789",
+      "rank": 1,
+      "size": "M",
+      "importance": "critical",
+      "score": 82,
+      "condition": "ok",
+      "dependsOn": [],
+      "why": "Merge-train board, strike lookup and approval refresher run glab at the polyrepo wrapper root and silently get no MRs (MYN, Auricle).",
+      "rationale": "New and in pipeline (planning), so it is pinned at rank 1. Three polyrepo MR listings fail at the wrapper root and return empty, blinding the merge-train board, strike lookups and the approval refresher for MYN and Auricle; it also adds the shared project-pr-listing helper that PAN-5791 builds on.",
       "gate": "auto",
       "planning": "auto"
     },
@@ -1761,6 +1778,34 @@ New this pass. The test gate records a real 'test failed' verdict for uniform 50
       "planning": "auto"
     },
     {
+      "issue": "PAN-5791",
+      "rank": 16,
+      "size": "M",
+      "importance": "high",
+      "score": 74,
+      "condition": "ok",
+      "dependsOn": [
+        "PAN-5789"
+      ],
+      "why": "GitHub twin of PAN-5789: auto-merge scheduler and 7 other PR listings run gh at the polyrepo wrapper root; botland never schedules.",
+      "rationale": "New substrate issue ranked just behind its prerequisite: it routes eight GitHub PR listings through the polyrepo-aware helper that PAN-5789 adds, and until then the auto-merge scheduler schedules nothing for botland.",
+      "gate": "auto",
+      "planning": "auto"
+    },
+    {
+      "issue": "PAN-5792",
+      "rank": 16,
+      "size": "S",
+      "importance": "high",
+      "score": 72,
+      "condition": "ok",
+      "dependsOn": [],
+      "why": "Approval refresher never selects GitLab MRs: list endpoint lacks approval/pipeline, so held-for-UAT gate answers decay (PAN-4597 gap).",
+      "rationale": "New substrate issue: GitLab MRs can never become approval-refresh candidates, so held-for-UAT MYN MRs lose their gate answer after the TTL; small, self-contained fix that reuses the ready set's per-MR facts. Independent of PAN-5789, which only fixes the listing.",
+      "gate": "auto",
+      "planning": "auto"
+    },
+    {
       "issue": "PAN-4511",
       "rank": 17,
       "size": "S",
@@ -1770,6 +1815,19 @@ New this pass. The test gate records a real 'test failed' verdict for uniform 50
       "dependsOn": [],
       "why": "pan spawn starts its worker pane with argv '--model <m>' and no harness binary, so foreman item workers never launch",
       "rationale": "pan spawn is the foreman's pane-only item worker, so parallel waves cannot run any item through it on either backend. The test suite never asserts argv, so it stayed green. Small fix with a clear expected behavior.",
+      "gate": "auto",
+      "planning": "auto"
+    },
+    {
+      "issue": "PAN-5790",
+      "rank": 17,
+      "size": "S",
+      "importance": "high",
+      "score": 70,
+      "condition": "ok",
+      "dependsOn": [],
+      "why": "Quarantined deacon-swarm-doneness \"gcs a merged slot\" test fails deterministically on main: a hidden regression. Needs supervised handoff.",
+      "rationale": "New substrate issue: a test hidden by the flaky quarantine fails every run, so either swarm slot GC or the test is broken and main CI green is misleading; needs-handoff (TENET-10) limits autonomous pickup.",
       "gate": "auto",
       "planning": "auto"
     },
@@ -13724,6 +13782,13 @@ New this pass. The test gate records a real 'test failed' verdict for uniform 50
       "confidence": 1
     },
     {
+      "from": "PAN-2421",
+      "to": "PAN-5790",
+      "type": "informs",
+      "source": "github-ref",
+      "confidence": 1
+    },
+    {
       "from": "PAN-2566",
       "to": "PAN-2565",
       "type": "contains",
@@ -14802,6 +14867,13 @@ New this pass. The test gate records a real 'test failed' verdict for uniform 50
       "confidence": 0.6
     },
     {
+      "from": "PAN-5641",
+      "to": "PAN-5789",
+      "type": "informs",
+      "source": "ai-inferred",
+      "confidence": 0.7
+    },
+    {
       "from": "PAN-5663",
       "to": "PAN-5625",
       "type": "informs",
@@ -14828,6 +14900,13 @@ New this pass. The test gate records a real 'test failed' verdict for uniform 50
       "type": "informs",
       "source": "ai-inferred",
       "confidence": 0.9
+    },
+    {
+      "from": "PAN-5680",
+      "to": "PAN-5789",
+      "type": "informs",
+      "source": "github-ref",
+      "confidence": 1
     },
     {
       "from": "PAN-5681",
@@ -14926,6 +15005,20 @@ New this pass. The test gate records a real 'test failed' verdict for uniform 50
       "type": "informs",
       "source": "ai-inferred",
       "confidence": 0.6
+    },
+    {
+      "from": "PAN-5789",
+      "to": "PAN-5791",
+      "type": "unblocks",
+      "source": "github-ref",
+      "confidence": 1
+    },
+    {
+      "from": "PAN-5789",
+      "to": "PAN-5792",
+      "type": "informs",
+      "source": "github-ref",
+      "confidence": 1
     },
     {
       "from": "PAN-750",
