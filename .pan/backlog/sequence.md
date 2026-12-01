@@ -1,6 +1,6 @@
 # Backlog Sequence
 
-_Last sequenced: 2026-12-01T09:29:12Z · model: claude-opus-5-5 · open: 976_
+_Last sequenced: 2026-12-01T10:29:25Z · model: claude-opus-5-5 · open: 977_
 
 
 | rank | issue | size | importance | condition | epic | depends-on | why |
@@ -13,6 +13,7 @@ _Last sequenced: 2026-12-01T09:29:12Z · model: claude-opus-5-5 · open: 976_
 | 1 | PAN-5711 | S | high | ok |  |  | In review: three CodeRabbit gaps in PAN-5680 batch-merge bounds (body-read timeout, ready-set deadline, failed MR listing) |
 | 1 | PAN-5722 | S | high | ok |  |  | Flaky composer skill-menu test turned main CI red; Enter fires before the menu handler is ready. Fix wait or component; 50x repeat. |
 | 1 | PAN-5767 | M | high | ok |  |  | Conversation view freezes after a silent WS reconnect: ping timeout orphans subscribe() streams; re-issue them on reconnect. |
+| 1 | PAN-5783 | S | high | ok |  |  | Flaky vault two-machine rotation e2e times out at 5s on loaded CI, then cascades ENOTEMPTY/EEXIST; add timeout, unique temp dirs. |
 | 3 | PAN-5013 | S | critical | ok |  |  | Liveness, parked route and read-model map a Herdr 'done' pane to stopped; finished-turn agents look dead and may be respawned. |
 | 4 | PAN-5430 | S | medium | ok |  |  | Markdown Preview prints raw HTML (README logo <div>/<picture>) as text; render it via rehype-raw + rehype-sanitize in doc previews. |
 | 5 | PAN-5567 | S | high | ok |  |  | Codex app-server threads hardcode on-request/workspace-write, so Read-only and Full access settings never apply. |
@@ -1016,6 +1017,10 @@ New and in pipeline, so it is pinned at rank 1. A flaky test on main empties the
 
 New and in pipeline, so it is pinned at rank 1. The root cause is reproduced: with retryTransientErrors, an RPC ping timeout reconnects the socket without broadcasting an error, so every subscribe() stream, including conversation transcripts, hangs until a page reload. It is high importance because operators lose the live view of working agents.
 
+### PAN-5783 (rank 1)
+
+New and in pipeline, so it is pinned at rank 1. A flaky CI test fails unrelated PRs' test shards and can empty the merge gate, so this substrate fix is high importance.
+
 ### PAN-5013 (rank 3)
 
 Substrate bug in the same class as PAN-4666 (rank 10): three more readers treat Herdr's done state, which means the harness is alive and waiting, as no live agent. Derived issue state feeds pickup and respawn, so a wrong answer here can launch duplicate agents. Small, well-located fix, so it takes the rank-2 slot freed by the closure of PAN-4998.
@@ -1300,10 +1305,6 @@ New substrate bug placed in a freed critical-tier slot. Any launch from the non-
 
 New this pass. Under concurrent review convoys the PTY supervisor returns 502 'input echo confirmation failed' fleet-wide, so no agent can be booted or re-booted and pipeline feedback delivery fails while load is high — confirmed across at least six unrelated agents in one hour. Delivery failing exactly when the pipeline is busiest is what turns a load spike into a stall.
 
-### PAN-3520 (rank 57)
-
-New this pass. The test gate records a real 'test failed' verdict for uniform 5000ms timeout signatures under host load, proven on multiple branches where the same files pass in isolation in about 19 seconds. Every false verdict costs a full rework cycle and another saturated re-test, so this is both a correctness and a cost fix. Retrying timeout-only failures in isolation before writing a verdict is the minimal change.
-
 
 <!-- machine-readable; do not hand-edit below this line -->
 
@@ -1311,10 +1312,10 @@ New this pass. The test gate records a real 'test failed' verdict for uniform 50
 {
   "version": 1,
   "project": "overdeck",
-  "generatedAt": "2026-12-01T09:29:12Z",
+  "generatedAt": "2026-12-01T10:29:25Z",
   "model": "claude-opus-5-5",
   "pass": "incremental",
-  "openCount": 976,
+  "openCount": 977,
   "nodes": [
     {
       "issue": "PAN-5679",
@@ -1417,6 +1418,19 @@ New this pass. The test gate records a real 'test failed' verdict for uniform 50
       "dependsOn": [],
       "why": "Conversation view freezes after a silent WS reconnect: ping timeout orphans subscribe() streams; re-issue them on reconnect.",
       "rationale": "New and in pipeline, so it is pinned at rank 1. The root cause is reproduced: with retryTransientErrors, an RPC ping timeout reconnects the socket without broadcasting an error, so every subscribe() stream, including conversation transcripts, hangs until a page reload. It is high importance because operators lose the live view of working agents.",
+      "gate": "auto",
+      "planning": "auto"
+    },
+    {
+      "issue": "PAN-5783",
+      "rank": 1,
+      "size": "S",
+      "importance": "high",
+      "score": 72,
+      "condition": "ok",
+      "dependsOn": [],
+      "why": "Flaky vault two-machine rotation e2e times out at 5s on loaded CI, then cascades ENOTEMPTY/EEXIST; add timeout, unique temp dirs.",
+      "rationale": "New and in pipeline, so it is pinned at rank 1. A flaky CI test fails unrelated PRs' test shards and can empty the merge gate, so this substrate fix is high importance.",
       "gate": "auto",
       "planning": "auto"
     },
