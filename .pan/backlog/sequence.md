@@ -1,6 +1,6 @@
 # Backlog Sequence
 
-_Last sequenced: 2026-12-01T12:35:47Z · model: claude-opus-5-5 · open: 976_
+_Last sequenced: 2026-12-01T13:01:57Z · model: claude-opus-5-5 · open: 977_
 
 
 | rank | issue | size | importance | condition | epic | depends-on | why |
@@ -34,10 +34,11 @@ _Last sequenced: 2026-12-01T12:35:47Z · model: claude-opus-5-5 · open: 976_
 | 14 | PAN-5527 | M | high | needs-refinement |  |  | Overlaps merged PAN-5526 (consent field, unread marker); unique part is resuming a promotion interrupted by a dashboard death. |
 | 14 | PAN-5529 | M | high | ok |  |  | Auto-start hand-off still strands: orphaned consent claims, queued container starts lost on restart, read errors read as revoked. |
 | 14 | PAN-5762 | S | high | ok |  |  | Deferral-cap needs-you and activity are raised in the verification worker, which has no activity store, so the operator never sees them. |
-| 14 | PAN-5782 | M | high | ok |  |  | Record a reviewed head per repo at polyrepo approval so merge checks compare against it; removes the root cause of merge holes. |
+| 14 | PAN-5782 | M | high | ok |  |  | Merged via PR #5785 and verifying on main; per-repo reviewed heads now recorded. Left pinned until close-out verifies it. |
 | 15 | PAN-4666 | S | critical | ok |  |  | Flywheel status drops live agents whose Herdr pane says 'done'; loop may respawn them. Route via liveness.ts. Needs handoff. |
 | 15 | PAN-5779 | S | high | ok |  |  | 3 unsettled CodeRabbit findings from merged PR #5778: gates can see uncommitted files, index unprotected, untracked files skip dirty check. |
 | 15 | PAN-5786 | M | critical | ok |  | PAN-5782 | UAT batch promote merges pushed heads, not reviewed heads; MYN's live merge path skips review. Also server-write reviewedHeads. |
+| 15 | PAN-5787 | XS | high | ok |  |  | CodeRabbit on PR #5785: a torn review-request line in reviewed-heads.ts lets an older approval authorize a merge. Fix or close. |
 | 16 | PAN-4547 | M | high | ok |  |  | Restore automatic close-out for verifying-on-main issues whose DoD fully passes; close_out.auto inert since PAN-3917 |
 | 17 | PAN-4511 | S | high | ok |  |  | pan spawn starts its worker pane with argv '--model <m>' and no harness binary, so foreman item workers never launch |
 | 19 | PAN-5381 | S | high | ok |  |  | Dashboard main thread: findProjectByPath runs realpathSync on every project root per call (10.8% of profile); cache roots once. |
@@ -1102,7 +1103,7 @@ New substrate follow-up to PAN-5760 found in independent review: the cap's needs
 
 ### PAN-5782 (rank 14)
 
-Its blocker PAN-5780 closed via PR #5781, so it moves up into the rank-14 slot PAN-5780 held. It removes the root cause behind the merge-route guards #5778 and #5781 added, and three residual risks remain until it lands.
+PR #5785 merged the fix and the issue now carries merged and verifying-on-main, so it stays at rank 14 like the other verifying-on-main issues until close-out; its follow-ups PAN-5786 and PAN-5787 carry the remaining work.
 
 ### PAN-4666 (rank 15)
 
@@ -1114,7 +1115,11 @@ New CodeRabbit follow-up to the just-merged PAN-5776 fix. Two of the three findi
 
 ### PAN-5786 (rank 15)
 
-New issue from the independent review of PR #5785 (PAN-5782). The UAT batch promote is MYN's live merge path and merges each polyrepo member from its pushed head, so the reviewed-head fix in PAN-5782 does not cover it, and the journal record can be forged by a work agent. It ranks directly after PAN-5782, which it builds on, and needs a supervised handoff under TENET-10.
+New issue from the independent review of PR #5785 (PAN-5782). The UAT batch promote is MYN's live merge path and merges each polyrepo member from its pushed head, so the reviewed-head fix in PAN-5782 does not cover it, and the journal record can be forged by a work agent. Its dependency PAN-5782 has now merged, so it is unblocked; it needs a supervised handoff under TENET-10.
+
+### PAN-5787 (rank 15)
+
+New CodeRabbit follow-up on the reviewed-heads code that PAN-5782 just merged. A torn review-request journal line can let a stale approval authorize a polyrepo merge, which is a merge-safety gap, so it ranks with the other merge-route follow-ups at 15 next to PAN-5786, which touches the same module and could absorb it.
 
 ### PAN-4547 (rank 16)
 
@@ -1300,10 +1305,6 @@ New substrate bug placed in a freed critical-tier slot. Any launch from the non-
 
 New this pass. Under concurrent review convoys the PTY supervisor returns 502 'input echo confirmation failed' fleet-wide, so no agent can be booted or re-booted and pipeline feedback delivery fails while load is high — confirmed across at least six unrelated agents in one hour. Delivery failing exactly when the pipeline is busiest is what turns a load spike into a stall.
 
-### PAN-3520 (rank 57)
-
-New this pass. The test gate records a real 'test failed' verdict for uniform 5000ms timeout signatures under host load, proven on multiple branches where the same files pass in isolation in about 19 seconds. Every false verdict costs a full rework cycle and another saturated re-test, so this is both a correctness and a cost fix. Retrying timeout-only failures in isolation before writing a verdict is the minimal change.
-
 
 <!-- machine-readable; do not hand-edit below this line -->
 
@@ -1311,10 +1312,10 @@ New this pass. The test gate records a real 'test failed' verdict for uniform 50
 {
   "version": 1,
   "project": "overdeck",
-  "generatedAt": "2026-12-01T12:35:47Z",
+  "generatedAt": "2026-12-01T13:01:57Z",
   "model": "claude-opus-5-5",
   "pass": "incremental",
-  "openCount": 976,
+  "openCount": 977,
   "nodes": [
     {
       "issue": "PAN-5679",
@@ -1703,8 +1704,8 @@ New this pass. The test gate records a real 'test failed' verdict for uniform 50
       "score": 76,
       "condition": "ok",
       "dependsOn": [],
-      "why": "Record a reviewed head per repo at polyrepo approval so merge checks compare against it; removes the root cause of merge holes.",
-      "rationale": "Its blocker PAN-5780 closed via PR #5781, so it moves up into the rank-14 slot PAN-5780 held. It removes the root cause behind the merge-route guards #5778 and #5781 added, and three residual risks remain until it lands.",
+      "why": "Merged via PR #5785 and verifying on main; per-repo reviewed heads now recorded. Left pinned until close-out verifies it.",
+      "rationale": "PR #5785 merged the fix and the issue now carries merged and verifying-on-main, so it stays at rank 14 like the other verifying-on-main issues until close-out; its follow-ups PAN-5786 and PAN-5787 carry the remaining work.",
       "gate": "auto",
       "planning": "auto"
     },
@@ -1745,7 +1746,20 @@ New this pass. The test gate records a real 'test failed' verdict for uniform 50
         "PAN-5782"
       ],
       "why": "UAT batch promote merges pushed heads, not reviewed heads; MYN's live merge path skips review. Also server-write reviewedHeads.",
-      "rationale": "New issue from the independent review of PR #5785 (PAN-5782). The UAT batch promote is MYN's live merge path and merges each polyrepo member from its pushed head, so the reviewed-head fix in PAN-5782 does not cover it, and the journal record can be forged by a work agent. It ranks directly after PAN-5782, which it builds on, and needs a supervised handoff under TENET-10.",
+      "rationale": "New issue from the independent review of PR #5785 (PAN-5782). The UAT batch promote is MYN's live merge path and merges each polyrepo member from its pushed head, so the reviewed-head fix in PAN-5782 does not cover it, and the journal record can be forged by a work agent. Its dependency PAN-5782 has now merged, so it is unblocked; it needs a supervised handoff under TENET-10.",
+      "gate": "auto",
+      "planning": "auto"
+    },
+    {
+      "issue": "PAN-5787",
+      "rank": 15,
+      "size": "XS",
+      "importance": "high",
+      "score": 72,
+      "condition": "ok",
+      "dependsOn": [],
+      "why": "CodeRabbit on PR #5785: a torn review-request line in reviewed-heads.ts lets an older approval authorize a merge. Fix or close.",
+      "rationale": "New CodeRabbit follow-up on the reviewed-heads code that PAN-5782 just merged. A torn review-request journal line can let a stale approval authorize a polyrepo merge, which is a merge-safety gap, so it ranks with the other merge-route follow-ups at 15 next to PAN-5786, which touches the same module and could absorb it.",
       "gate": "auto",
       "planning": "auto"
     },
@@ -14928,6 +14942,20 @@ New this pass. The test gate records a real 'test failed' verdict for uniform 50
       "type": "unblocks",
       "source": "github-ref",
       "confidence": 0.9
+    },
+    {
+      "from": "PAN-5782",
+      "to": "PAN-5787",
+      "type": "informs",
+      "source": "github-ref",
+      "confidence": 0.9
+    },
+    {
+      "from": "PAN-5787",
+      "to": "PAN-5786",
+      "type": "informs",
+      "source": "ai-inferred",
+      "confidence": 0.6
     },
     {
       "from": "PAN-750",
