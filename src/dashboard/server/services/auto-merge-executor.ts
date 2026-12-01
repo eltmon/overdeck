@@ -98,6 +98,8 @@ export interface AutoMergeExecutorDeps {
   getMergeRetryCount?: (issueId: string, headSha?: string) => number;
   setMergeRetryCount?: (issueId: string, count: number, headSha?: string) => void;
   announceFailure?: (issueId: string, reason: string) => void;
+  /** PAN-5771: end the issue's `queued` merge run as failed at the retry limit. */
+  markRunFailed?: (issueId: string, reason: string) => Promise<void> | void;
   log?: (message: string) => void;
 }
 
@@ -177,6 +179,11 @@ async function defaultMergeIssue(issueId: string, headSha: string, kind: Pending
 function dueOrder(a: PendingAutoMerge, b: PendingAutoMerge): number {
   return Number(b.kind === 'strike') - Number(a.kind === 'strike')
     || a.scheduledMergeAt.localeCompare(b.scheduledMergeAt) || a.id - b.id;
+}
+
+async function defaultMarkRunFailed(issueId: string, reason: string): Promise<void> {
+  const { recordMergeRunFailure } = await import('../routes/workspaces/merge-ops.js');
+  recordMergeRunFailure(issueId, reason);
 }
 
 function defaultAnnounceFailure(issueId: string, reason: string): void {
@@ -327,6 +334,11 @@ export async function tickAutoMergeExecutor(deps: AutoMergeExecutorDeps = {}): P
           const blockedReason = `Auto-merge for ${entry.issueId} blocked: ${reason} (retried ${retryCount} times — fix the underlying cause and re-schedule)`;
           const blocked = (deps.markMergeRetriesExhausted ?? markMergeRetriesExhausted)(entry.id, blockedReason);
           if (blocked) {
+            try {
+              await (deps.markRunFailed ?? defaultMarkRunFailed)(entry.issueId, blockedReason);
+            } catch (error) {
+              log(`[auto-merge] could not mark the merge run failed for ${entry.issueId}: ${errorMessage(error)}`);
+            }
             (deps.announceFailure ?? defaultAnnounceFailure)(entry.issueId, blockedReason);
           } else {
             log(`[auto-merge] lost circuit-breaker block race for ${entry.issueId} (#${entry.id}), skipping announcement`);

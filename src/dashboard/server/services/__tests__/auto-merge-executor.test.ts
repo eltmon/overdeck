@@ -35,8 +35,9 @@ vi.mock('../../../../lib/cloister/merge-gate.js', () => ({
 const mergeDoors = vi.hoisted(() => ({
   triggerMerge: vi.fn(async () => ({ success: true, outcome: 'merged', statusCode: 200 })),
   buildStrikeMergeRequest: vi.fn(),
+  recordMergeRunFailure: vi.fn(),
 }));
-vi.mock('../../routes/workspaces/merge-ops.js', () => ({ triggerMerge: mergeDoors.triggerMerge }));
+vi.mock('../../routes/workspaces/merge-ops.js', () => ({ triggerMerge: mergeDoors.triggerMerge, recordMergeRunFailure: mergeDoors.recordMergeRunFailure }));
 vi.mock('../strike-merge.js', () => ({ buildStrikeMergeRequest: mergeDoors.buildStrikeMergeRequest }));
 
 import {
@@ -382,6 +383,7 @@ describe('auto-merge executor', () => {
     const announceFailure = vi.fn();
     const requeueToPending = vi.fn();
     const setMergeRetryCount = vi.fn();
+    mergeDoors.recordMergeRunFailure.mockClear();
 
     await tickAutoMergeExecutor({
       now: () => NOW,
@@ -402,6 +404,9 @@ describe('auto-merge executor', () => {
     const reason = 'Auto-merge for PAN-1486 blocked: agent stopped (retried 3 times — fix the underlying cause and re-schedule)';
     expect(markMergeRetriesExhausted).toHaveBeenCalledWith(1, reason);
     expect(announceFailure).toHaveBeenCalledWith('PAN-1486', reason);
+    // PAN-5771: the `queued` merge run ends as failed (journal + push) once, here.
+    expect(mergeDoors.recordMergeRunFailure).toHaveBeenCalledOnce();
+    expect(mergeDoors.recordMergeRunFailure).toHaveBeenCalledWith('PAN-1486', reason);
     expect(setMergeRetryCount).not.toHaveBeenCalled();
     expect(requeueToPending).not.toHaveBeenCalled();
     expect(markFailed).not.toHaveBeenCalled();
@@ -410,6 +415,7 @@ describe('auto-merge executor', () => {
   it('does not announce a circuit-breaker block when the durable transition loses its race', async () => {
     const announceFailure = vi.fn();
     const log = vi.fn();
+    mergeDoors.recordMergeRunFailure.mockClear();
 
     await tickAutoMergeExecutor({
       now: () => NOW,
@@ -426,6 +432,7 @@ describe('auto-merge executor', () => {
     });
 
     expect(announceFailure).not.toHaveBeenCalled();
+    expect(mergeDoors.recordMergeRunFailure).not.toHaveBeenCalled();
     expect(log).toHaveBeenCalledWith(
       '[auto-merge] lost circuit-breaker block race for PAN-1486 (#1), skipping announcement',
     );

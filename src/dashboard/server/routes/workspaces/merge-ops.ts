@@ -32,7 +32,6 @@ import { resolveGitHubIssue } from '../../../../lib/tracker-utils.js';
 import { isAlive, isConfirmedDead } from '../../../../lib/agents/liveness.js';
 import { resolveIssueWorkspaceSyncTarget } from '../../../../lib/workspaces/resolver.js';
 import { appendPipelineEntry } from '../../../../lib/cloister/pipeline-journal.js';
-import { MERGED_VERIFICATION_REASON } from '../../../../lib/cloister/verification-types.js';
 import { getIssueWorkspacePath } from '../../../../lib/overdeck/issue-projects.js';
 import { toFeatureIdent } from '../../../../lib/workspace-config.js';
 import { loadWorkspaceEnvForProject } from '../../../../lib/workspace-env.js';
@@ -1084,24 +1083,27 @@ export async function triggerMerge(issueId: string, request: TriggerMergeRequest
       await postMergeLifecycle(issueId, projectPath, branchName);
       return { success: true, statusCode: 200, message, outcome: 'merged', prUrl: prResult.prUrl };
     };
-    // PAN-5771: the PR merged while verification ran (`skipMergedVerification`).
-    // The merge happened, so finish it as one, with no stamps and no second merge.
-    if (verifyResult.outcome === 'skipped' && verifyResult.reason === MERGED_VERIFICATION_REASON) {
+    // PAN-5771: the PR merged while verification ran (`skipMergedVerification`
+    // sets `merged`). The merge happened, so finish it as one, with no stamps
+    // and no second merge.
+    if (verifyResult.outcome === 'skipped' && verifyResult.merged === true) {
       console.log(`[merge] PR for ${issueId} merged during post-rebase verification — running post-merge lifecycle`);
       return finishMerged(`PR for ${issueId} was already merged`);
     }
     // PAN-5771: only an explicit `passed` merges. `error` (the worker died, timed
     // out or never started), the circuit breaker's `skipped` and any outcome this
     // code does not know verified nothing, so the merge stops before it stamps a
-    // success status. `error` is retryable and leaves the run `queued`, like the
-    // other retryable stops: the auto-merge executor retries it
-    // FAILED_MERGE_MAX_RETRIES times, then blocks the row and announces it once.
-    // A breaker trip or an unknown outcome repeats on retry, so it fails outright.
+    // success status. For an automatic merge (`approvedHead`), `error` is
+    // retryable and leaves the run `queued`: the auto-merge executor retries it
+    // FAILED_MERGE_MAX_RETRIES times, then marks the run failed and announces it
+    // once (recordMergeRunFailure). Nothing retries a manual merge (the Merge
+    // button, merge-train merge-next, queue advance), so it fails now. A breaker
+    // trip or an unknown outcome repeats on retry, so it always fails outright.
     if (verifyResult.outcome !== 'passed') {
       const unverified = verifyResult as { outcome: unknown; message?: string; reason?: string };
       const reason = unverified.message ?? unverified.reason ?? `unknown verification outcome ${JSON.stringify(unverified.outcome)}`;
       const error = `Merge verification could not run: ${reason}`;
-      const retryable = unverified.outcome === 'error';
+      const retryable = unverified.outcome === 'error' && approvedHead !== null;
       console.log(`[merge] ${error} (${issueId})`);
       appendShipLog(issueId, `✗ ${error}`, 'verifying');
       setStatus(issueId, { phase: retryable ? 'queued' : 'failed', notes: error });
@@ -1222,6 +1224,14 @@ export async function triggerMerge(issueId: string, request: TriggerMergeRequest
 }
 
 setMergeQueueAdvanceHandler((projectKey) => dequeueNextMerge(projectKey));
+
+/**
+ * PAN-5771: the auto-merge executor gave up retrying a `queued` merge. End the
+ * run as failed, which also journals `merge.failed` (and its one push).
+ */
+export function recordMergeRunFailure(issueId: string, reason: string): void {
+  setStatus(issueId, { phase: 'failed', notes: reason });
+}
 
 // ─── Route: POST /api/issues/:issueId/merge ───────────────────────────────
 const postWorkspaceMergeRoute = HttpRouter.add(

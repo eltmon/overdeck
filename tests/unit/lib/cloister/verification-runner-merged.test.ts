@@ -151,6 +151,7 @@ describe('runVerificationForIssueInProcess merged issue guard', () => {
     expect(result).toEqual({
       outcome: 'skipped',
       reason: 'The pull request already merged; pre-merge verification no longer applies.',
+      merged: true,
     });
     expect(mockRunQualityGates).not.toHaveBeenCalled();
     // PAN-4543: an early merged skip runs before this run writes anything, so the
@@ -313,6 +314,7 @@ describe('runVerificationForIssueInProcess merged issue guard', () => {
     expect(result).toEqual({
       outcome: 'skipped',
       reason: 'The pull request already merged; pre-merge verification no longer applies.',
+      merged: true,
     });
     expect(mockWriteFeedbackFile).not.toHaveBeenCalled();
     // PAN-4543: the post-gate merged skip finalizes this run's own 'running' write.

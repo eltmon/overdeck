@@ -51,7 +51,7 @@ describe('skipMergedVerification finalizes a running artifact (PAN-4543)', () =>
 
     const result = await skipMergedVerification('PAN-4498', 'test', workspace);
 
-    expect(result).toEqual({ outcome: 'skipped', reason: MERGED_VERIFICATION_REASON });
+    expect(result).toEqual({ outcome: 'skipped', reason: MERGED_VERIFICATION_REASON, merged: true });
     const latest = readVerificationArtifact(workspace);
     expect(latest?.outcome).toBe('skipped');
     expect(latest?.skipReason).toBe(MERGED_VERIFICATION_REASON);
@@ -70,6 +70,7 @@ describe('skipMergedVerification finalizes a running artifact (PAN-4543)', () =>
     expect(await skipMergedVerification('PAN-4498', 'test')).toEqual({
       outcome: 'skipped',
       reason: MERGED_VERIFICATION_REASON,
+      merged: true,
     });
     expect(readVerificationArtifact(workspace)?.outcome).toBe('running');
   });
