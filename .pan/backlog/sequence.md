@@ -1,6 +1,6 @@
 # Backlog Sequence
 
-_Last sequenced: 2026-12-01T23:48:23Z · model: claude-opus-5-5 · open: 968_
+_Last sequenced: 2026-12-01T23:48:54Z · model: claude-opus-5-5 · open: 968_
 
 
 | rank | issue | size | importance | condition | epic | depends-on | why |
@@ -971,7 +971,7 @@ _Last sequenced: 2026-12-01T23:48:23Z · model: claude-opus-5-5 · open: 968_
 | 905 | PAN-4553 | S | low | needs-refinement |  |  | Duplicate of closed PAN-4929, whose fix PR #4963 has merged; confirm polyrepo workspace create works, then close. |
 | 906 | PAN-4390 | S | low | needs-refinement |  |  | Likely fixed by merged PR #4963 (PAN-4929), which reworked workspace-create dependency install; verify on MYN, then close. |
 | 906 | PAN-5640 | S | low | needs-refinement |  |  | PR #5692 (PAN-5680) merged 2026-11-30 and lists this as fixed, but it stayed open; verify the fix landed, then close. |
-| 907 | PAN-2059 | XL | low | needs-refinement | ✓ |  | Epic lists no open child issues (only closed #806); split the pickup-gate work into children or close. |
+| 907 | PAN-2059 | XL | high | needs-refinement | ✓ |  | Epic lists no open child issues (only closed #806); split the pickup-gate work into children or close. |
 | 907 | PAN-5467 | XL | low | needs-refinement | ✓ |  | Docs epic: all 23 referenced child issues are closed and no open child remains; confirm the overhaul is done and close. |
 
 ## Rationale detail
@@ -1303,7 +1303,7 @@ Triage: verify whether a never-kicked-off test session can still absorb dispatch
 {
   "version": 1,
   "project": "overdeck",
-  "generatedAt": "2026-12-01T23:48:23Z",
+  "generatedAt": "2026-12-01T23:48:54Z",
   "model": "claude-opus-5-5",
   "pass": "review",
   "openCount": 968,
@@ -13389,7 +13389,7 @@ Triage: verify whether a never-kicked-off test session can still absorb dispatch
       "issue": "PAN-2059",
       "rank": 907,
       "size": "XL",
-      "importance": "low",
+      "importance": "high",
       "score": 20,
       "condition": "needs-refinement",
       "dependsOn": [],
