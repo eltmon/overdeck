@@ -1,6 +1,6 @@
 # Backlog Sequence
 
-_Last sequenced: 2026-12-01T04:39:38Z · model: claude-opus-5-5 · open: 976_
+_Last sequenced: 2026-12-01T05:26:52Z · model: claude-opus-5-5 · open: 975_
 
 
 | rank | issue | size | importance | condition | epic | depends-on | why |
@@ -26,7 +26,6 @@ _Last sequenced: 2026-12-01T04:39:38Z · model: claude-opus-5-5 · open: 976_
 | 10 | PAN-5641 | M | critical | ok |  |  | Polyrepo UAT batch promote and train board read one PR from the non-git root, so no MYN batch can land; walk member repos. |
 | 10 | PAN-5663 | S | critical | ok |  |  | Close-out row 6 requires Overdeck's own CI job names from any project lacking main_verify_required_checks, so it never passes. |
 | 10 | PAN-5760 | M | critical | ok |  |  | Infra-deferred verification journals as verification.failed, so deacon-lite never re-runs it; issues sit in review forever. |
-| 10 | PAN-5773 | S | critical | ok |  |  | Manual merge verifies workspace HEAD but stamps/merges a re-read PR head; pin one SHA end to end. Supervised handoff (TENET-10). |
 | 11 | PAN-4553 | S | critical | ok |  |  | Duplicate of PAN-4929, now in review as PR #4963; close PAN-4553 when that PR merges. |
 | 11 | PAN-5640 | S | high | ok |  | PAN-5680 | Closed by PR #5692 (PAN-5680), which reads MRs per member repo; no separate work unless that PR drops it. Verify on merge. |
 | 12 | PAN-4733 | M | high | ok |  |  | Follow-up to closed PAN-4732: root-cause the title-bar spec, move 4 browser specs to a gating test-e2e lane, un-quarantine it. |
@@ -37,7 +36,7 @@ _Last sequenced: 2026-12-01T04:39:38Z · model: claude-opus-5-5 · open: 976_
 | 14 | PAN-5762 | S | high | ok |  |  | Deferral-cap needs-you and activity are raised in the verification worker, which has no activity store, so the operator never sees them. |
 | 14 | PAN-5774 | S | high | ok |  | PAN-5773 | Merge train board shows stopped runs as merging (deferral, transient error); fix after PAN-5773 via handoff. |
 | 15 | PAN-4666 | S | critical | ok |  |  | Flywheel status drops live agents whose Herdr pane says 'done'; loop may respawn them. Route via liveness.ts. Needs handoff. |
-| 15 | PAN-5776 | M | critical | ok |  | PAN-5773, PAN-5774 | Manual rebase merge pushes workspace HEAD, so unreviewed local commits can merge; also dirty-tree and polyrepo recheck gaps. |
+| 15 | PAN-5776 | M | critical | ok |  | PAN-5774 | Manual rebase merge pushes workspace HEAD, so unreviewed local commits can merge; also dirty-tree and polyrepo recheck gaps. |
 | 16 | PAN-4547 | M | high | ok |  |  | Restore automatic close-out for verifying-on-main issues whose DoD fully passes; close_out.auto inert since PAN-3917 |
 | 17 | PAN-4511 | S | high | ok |  |  | pan spawn starts its worker pane with argv '--model <m>' and no harness binary, so foreman item workers never launch |
 | 19 | PAN-5381 | S | high | ok |  |  | Dashboard main thread: findProjectByPath runs realpathSync on every project root per call (10.8% of profile); cache roots once. |
@@ -1068,10 +1067,6 @@ New bug with a verified cause: DEFAULT_MAIN_VERIFY_REQUIRED_CHECKS in src/lib/li
 
 New substrate issue with a verified root cause: an infraUnavailable gate journals a plain verification.failed, deacon-lite's stalledReviewReason refuses to re-dispatch after that entry, and the idle-stack reaper then reclaims the stack, so MIN-1161 and MIN-1163 stalled in review for ~18 hours. It blocks the pipeline itself, so it is critical and tied at rank 10 with PAN-4636, the other verification stall; the fix is a distinct verification.deferred entry, a bounded deacon-lite retry and a needs-you item. TENET-10 applies: implement through a supervised handoff, not pan start.
 
-### PAN-5773 (rank 10)
-
-New substrate-improvement issue found by review of #5772: the single-repo manual merge path in merge-ops.ts verifies the workspace HEAD but writes overdeck/review and overdeck/test success statuses on, and pins the squash merge to, a freshly read PR head, so a moved head merges with statuses for a commit nobody verified. That is a merge-safety hole on the pipeline's own door, so it joins the critical tier at rank 10 beside PAN-5771 (same file, same stamp step); it carries needs-handoff, so it is picked only through a supervised handoff.
-
 ### PAN-4553 (rank 11)
 
 Rank unchanged; its duplicate PAN-4929 entered the pipeline with an open PR, so this issue now waits on that PR instead of being picked up separately.
@@ -1114,7 +1109,7 @@ New substrate bug in the Flywheel's own status read model: a second liveness rul
 
 ### PAN-5776 (rank 15)
 
-New substrate-improvement issue from review of PR #5775: the manual rebase path in merge-rebase.ts pushes and merges the workspace HEAD, so a local commit that never reached the PR (a pan sync-main merge, a post-approval agent commit) merges unreviewed, and local verification ignores a dirty tree and never re-checks polyrepo HEADs after the gates. It is a merge-safety hole on the pipeline's own door, so it joins the critical tier, but the body sequences it after PAN-5773 (PR #5775) and PAN-5774, so it sits at rank 15 just behind them; it carries needs-handoff, so it is picked only through a supervised handoff (TENET-10).
+Rank held at 15: its first prerequisite PAN-5773 merged via PR #5775 and closed, so only PAN-5774 still precedes it; a mutation-checked patch for the polyrepo re-check and fetch-error items already exists from the PAN-5773 handoff, which shrinks the work. It stays critical because the manual rebase path can still merge unreviewed local commits, and it carries needs-handoff (TENET-10).
 
 ### PAN-4547 (rank 16)
 
@@ -1304,6 +1299,10 @@ New this pass. Under concurrent review convoys the PTY supervisor returns 502 'i
 
 New this pass. The test gate records a real 'test failed' verdict for uniform 5000ms timeout signatures under host load, proven on multiple branches where the same files pass in isolation in about 19 seconds. Every false verdict costs a full rework cycle and another saturated re-test, so this is both a correctness and a cost fix. Retrying timeout-only failures in isolation before writing a verdict is the minimal change.
 
+### PAN-4439 (rank 58)
+
+New issue. The polling backstop for the CI failure relay was deleted in the Cut, so a check that completes while the dashboard reloads is never relayed and the PR stalls. Reloads are frequent, and its stated dependency PAN-4432 has closed, so it ranks high in the pipeline block.
+
 
 <!-- machine-readable; do not hand-edit below this line -->
 
@@ -1311,10 +1310,10 @@ New this pass. The test gate records a real 'test failed' verdict for uniform 50
 {
   "version": 1,
   "project": "overdeck",
-  "generatedAt": "2026-12-01T04:39:38Z",
+  "generatedAt": "2026-12-01T05:26:52Z",
   "model": "claude-opus-5-5",
   "pass": "incremental",
-  "openCount": 976,
+  "openCount": 975,
   "nodes": [
     {
       "issue": "PAN-5679",
@@ -1590,19 +1589,6 @@ New this pass. The test gate records a real 'test failed' verdict for uniform 50
       "planning": "auto"
     },
     {
-      "issue": "PAN-5773",
-      "rank": 10,
-      "size": "S",
-      "importance": "critical",
-      "score": 82,
-      "condition": "ok",
-      "dependsOn": [],
-      "why": "Manual merge verifies workspace HEAD but stamps/merges a re-read PR head; pin one SHA end to end. Supervised handoff (TENET-10).",
-      "rationale": "New substrate-improvement issue found by review of #5772: the single-repo manual merge path in merge-ops.ts verifies the workspace HEAD but writes overdeck/review and overdeck/test success statuses on, and pins the squash merge to, a freshly read PR head, so a moved head merges with statuses for a commit nobody verified. That is a merge-safety hole on the pipeline's own door, so it joins the critical tier at rank 10 beside PAN-5771 (same file, same stamp step); it carries needs-handoff, so it is picked only through a supervised handoff.",
-      "gate": "auto",
-      "planning": "auto"
-    },
-    {
       "issue": "PAN-4553",
       "rank": 11,
       "size": "S",
@@ -1744,11 +1730,10 @@ New this pass. The test gate records a real 'test failed' verdict for uniform 50
       "score": 80,
       "condition": "ok",
       "dependsOn": [
-        "PAN-5773",
         "PAN-5774"
       ],
       "why": "Manual rebase merge pushes workspace HEAD, so unreviewed local commits can merge; also dirty-tree and polyrepo recheck gaps.",
-      "rationale": "New substrate-improvement issue from review of PR #5775: the manual rebase path in merge-rebase.ts pushes and merges the workspace HEAD, so a local commit that never reached the PR (a pan sync-main merge, a post-approval agent commit) merges unreviewed, and local verification ignores a dirty tree and never re-checks polyrepo HEADs after the gates. It is a merge-safety hole on the pipeline's own door, so it joins the critical tier, but the body sequences it after PAN-5773 (PR #5775) and PAN-5774, so it sits at rank 15 just behind them; it carries needs-handoff, so it is picked only through a supervised handoff (TENET-10).",
+      "rationale": "Rank held at 15: its first prerequisite PAN-5773 merged via PR #5775 and closed, so only PAN-5774 still precedes it; a mutation-checked patch for the polyrepo re-check and fetch-error items already exists from the PAN-5773 handoff, which shrinks the work. It stays critical because the manual rebase path can still merge unreviewed local commits, and it carries needs-handoff (TENET-10).",
       "gate": "auto",
       "planning": "auto"
     },
@@ -14924,20 +14909,6 @@ New this pass. The test gate records a real 'test failed' verdict for uniform 50
       "type": "informs",
       "source": "ai-inferred",
       "confidence": 0.6
-    },
-    {
-      "from": "PAN-5773",
-      "to": "PAN-5774",
-      "type": "unblocks",
-      "source": "github-ref",
-      "confidence": 0.9
-    },
-    {
-      "from": "PAN-5773",
-      "to": "PAN-5776",
-      "type": "unblocks",
-      "source": "github-ref",
-      "confidence": 0.9
     },
     {
       "from": "PAN-5774",
