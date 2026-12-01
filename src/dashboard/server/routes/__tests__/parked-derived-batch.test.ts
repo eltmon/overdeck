@@ -3,7 +3,7 @@
  * and one project's failure drops only that project's rows.
  */
 import { describe, expect, it, vi } from 'vitest';
-import type { DerivedIssueState } from '@overdeck/contracts';
+import type { BackendPane, DerivedIssueState } from '@overdeck/contracts';
 
 vi.mock('../../../../lib/projects.js', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../../../../lib/projects.js')>()),
@@ -51,5 +51,29 @@ describe('resolveDerivedParkedRows (PAN-3925)', () => {
     const rows = await resolveDerivedParkedRows({ now: () => 0, panes: [], issueIds: ['PAN-1', 'MIN-2'], loadStates });
 
     expect(rows.map((row) => row.issueId)).toEqual(['PAN-1']);
+  });
+});
+
+describe('resolveDerivedParkedRows — pane liveness (PAN-5013)', () => {
+  const pane = (state: BackendPane['state']): BackendPane => ({
+    id: `w1:${state}`,
+    issue: 'PAN-1',
+    role: 'work',
+    harness: 'claude-code',
+    model: 'unknown',
+    state,
+    stateSince: 0,
+  });
+  const loadStates = async (_path: string, ids: readonly string[]) =>
+    new Map(ids.map((id) => [id, state(id, 'merged')]));
+
+  it('a `done` pane on a merged issue is a live zombie session', async () => {
+    const rows = await resolveDerivedParkedRows({ now: () => 0, panes: [pane('done')], issueIds: ['PAN-1'], loadStates });
+    expect(rows.map((row) => [row.issueId, row.orbit])).toEqual([['PAN-1', 'zombie-session']]);
+  });
+
+  it('an `exited` pane on a merged issue is not live, so no zombie row', async () => {
+    const rows = await resolveDerivedParkedRows({ now: () => 0, panes: [pane('exited')], issueIds: ['PAN-1'], loadStates });
+    expect(rows).toEqual([]);
   });
 });

@@ -35,6 +35,7 @@ import { resolveProjectFromIssueSync } from '../../../lib/projects.js';
 import { summarizeParked, type ParkedRow } from '../../../lib/parked/resolver.js';
 import { jsonResponse } from '../http-helpers.js';
 import { httpHandler } from './http-handler.js';
+import { isPaneStateLive } from '../../../lib/agents/liveness.js';
 import { getBackendPanes } from '../services/backend-inventory.js';
 import { loadIssueStatesForProject } from '../services/derived-issue-state.js';
 
@@ -94,7 +95,7 @@ export async function resolveDerivedParkedRows(deps: ResolveParkedDeps = {}): Pr
   const rows: ParkedRow[] = [];
   for (const [issueId, state] of derived) {
     const issuePanes = panesByIssue.get(issueId) ?? [];
-    const livePanes = issuePanes.filter((pane) => pane.state !== 'exited' && pane.state !== 'done');
+    const livePanes = issuePanes.filter((pane) => isPaneStateLive(pane.state));
 
     if (state.state === 'closed' || state.state === 'merged') {
       for (const pane of livePanes) {

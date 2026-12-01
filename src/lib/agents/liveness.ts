@@ -33,7 +33,7 @@
  */
 
 import { Effect } from 'effect';
-import type { AgentRuntimeSnapshot } from '@overdeck/contracts';
+import { presenceForPaneState, type AgentRuntimeSnapshot } from '@overdeck/contracts';
 
 import { listPaneValues, listPaneValuesSync, sessionExists } from '../tmux.js';
 import type { RuntimeName } from '../runtimes/types.js';
@@ -128,6 +128,19 @@ export type LivenessVerdict =
  */
 export function isConfirmedDead(verdict: LivenessVerdict): boolean {
   return !verdict.alive && verdict.reason !== 'runtime-indeterminate';
+}
+
+/**
+ * PAN-5013: the one rule for reading a terminal-backend pane state as a live
+ * agent. Only `exited` is dead. Herdr's `done` means the agent finished its
+ * turn and waits at its prompt with the pane and harness alive, so it is live
+ * and idle, never stopped. `unknown` is not evidence of death either. It reads
+ * the session-presence table (`presenceForPaneState`, PAN-5011), so liveness
+ * and presence cannot disagree. Callers that must CONFIRM a harness is still
+ * running, rather than read the backend's state, ask `isAlive`.
+ */
+export function isPaneStateLive(state: BackendAgentState): boolean {
+  return presenceForPaneState(state) !== 'ended';
 }
 
 interface PaneRow {
