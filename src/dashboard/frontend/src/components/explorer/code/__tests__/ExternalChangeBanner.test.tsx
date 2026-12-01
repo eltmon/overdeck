@@ -182,12 +182,10 @@ describe('CodePane external-change actions', () => {
     )
     mocks.writeFile.mockRejectedValueOnce(new PanRpcError({ code: 'DISK_CONFLICT', message: 'changed' }))
     // The pending autosave of the unsaved edit is refused while the banner shows.
-    // The pane arms its save in an effect that can run after the banner renders,
-    // and Ctrl+S before then saves nothing; press until the write is attempted.
-    await waitFor(() => {
+    await act(async () => {
       fireEvent.keyDown(screen.getByTestId('code-pane'), { key: 's', ctrlKey: true })
-      expect(mocks.writeFile).toHaveBeenCalled()
     })
+    expect(mocks.writeFile).toHaveBeenCalledTimes(1)
     // The refused save's re-read is in flight before Reload from disk.
     await waitFor(() => expect(resolveRead).toBeTypeOf('function'))
     fireEvent.click(screen.getByRole('button', { name: 'Reload from disk' }))
