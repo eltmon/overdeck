@@ -1,6 +1,6 @@
 # Backlog Sequence
 
-_Last sequenced: 2026-12-01T18:00:13Z · model: claude-opus-5-5 · open: 971_
+_Last sequenced: 2026-12-01T18:30:17Z · model: claude-opus-5-5 · open: 969_
 
 
 | rank | issue | size | importance | condition | epic | depends-on | why |
@@ -27,7 +27,6 @@ _Last sequenced: 2026-12-01T18:00:13Z · model: claude-opus-5-5 · open: 971_
 | 14 | PAN-5529 | M | high | ok |  |  | Auto-start hand-off still strands: orphaned consent claims, queued container starts lost on restart, read errors read as revoked. |
 | 14 | PAN-5762 | S | high | ok |  |  | Deferral-cap needs-you and activity are raised in the verification worker, which has no activity store, so the operator never sees them. |
 | 15 | PAN-4547 | M | high | ok |  |  | Restore automatic close-out for verifying-on-main issues whose DoD fully passes; close_out.auto inert since PAN-3917 |
-| 15 | PAN-4666 | S | critical | ok |  |  | Flywheel status drops live agents whose Herdr pane says 'done'; loop may respawn them. Route via liveness.ts. Needs handoff. |
 | 15 | PAN-5779 | S | high | ok |  |  | 3 unsettled CodeRabbit findings from merged PR #5778: gates can see uncommitted files, index unprotected, untracked files skip dirty check. |
 | 15 | PAN-5787 | XS | high | ok |  |  | CodeRabbit on PR #5785: a torn review-request line in reviewed-heads.ts lets an older approval authorize a merge. Fix or close. |
 | 15 | PAN-5791 | M | high | ok |  |  | GitHub twin of PAN-5789: auto-merge scheduler and 7 other PR listings run gh at the polyrepo wrapper root; botland never schedules. |
@@ -975,7 +974,6 @@ _Last sequenced: 2026-12-01T18:00:13Z · model: claude-opus-5-5 · open: 971_
 | 902 | PAN-5444 | XS | low | ok |  |  | Two Minor CodeRabbit findings left on merged PR #5443: semgrep repo rules resolve from event cwd; hook tests not isolated from Docker. |
 | 903 | PAN-5405 | S | medium | ok |  |  | CodeRabbit follow-up on PR #5403: changes-query refetch after turns, Send menu keyboard/scheduling guard, tab-menu focus. |
 | 904 | PAN-2423 | XS | low | stale |  |  | Likely fixed: rebuild now uses the PAN-3049 resolver (docker.ts:181) and reap has no hardcoded prefix; confirm and close. |
-| 905 | PAN-5796 | S | low | ok |  |  | Fixed: save controller now installs in useLayoutEffect; PR #5797 merged 2026-12-01, issue closed. Nothing left to pick. |
 
 ## Rationale detail
 
@@ -1066,10 +1064,6 @@ New substrate follow-up to PAN-5760 found in independent review: the cap's needs
 ### PAN-4547 (rank 15)
 
 Operator decision 2026-10-04 after the Flywheel closed 19 deployed issues by hand. With false DoD refusals fixed by PAN-4543, auto close-out only needs a patrol on the existing verify-on-main path and live settings. High because unclosed issues distort every pipeline view.
-
-### PAN-4666 (rank 15)
-
-New substrate bug in the Flywheel's own status read model: a second liveness rule in derive-status.ts hides live agents, so the loop or operator may respawn running work; small fix with clear ACs, ranked beside PAN-4636 as critical but labeled needs-handoff (TENET-10), so it goes through a supervised pan handoff.
 
 ### PAN-5779 (rank 15)
 
@@ -1299,6 +1293,10 @@ New this pass. Review agents terminate before writing their report across five i
 
 New issue. Worker delegation is the supported path for sub-tasks, and it fails outright in every polyrepo workspace, so MYN issues cannot delegate without a manual --cwd workaround. Polyrepo correctness bugs sit in the high band in this sequence.
 
+### PAN-4390 (rank 63)
+
+New issue. Workspace creation for a polyrepo project reports failure and omits the workspace from pan workspace list although it is usable, which misleads every caller. It belongs with the other polyrepo substrate bugs.
+
 
 <!-- machine-readable; do not hand-edit below this line -->
 
@@ -1306,10 +1304,10 @@ New issue. Worker delegation is the supported path for sub-tasks, and it fails o
 {
   "version": 1,
   "project": "overdeck",
-  "generatedAt": "2026-12-01T18:00:13Z",
+  "generatedAt": "2026-12-01T18:30:17Z",
   "model": "claude-opus-5-5",
   "pass": "incremental",
-  "openCount": 971,
+  "openCount": 969,
   "nodes": [
     {
       "issue": "PAN-5767",
@@ -1594,19 +1592,6 @@ New issue. Worker delegation is the supported path for sub-tasks, and it fails o
       "dependsOn": [],
       "why": "Restore automatic close-out for verifying-on-main issues whose DoD fully passes; close_out.auto inert since PAN-3917",
       "rationale": "Operator decision 2026-10-04 after the Flywheel closed 19 deployed issues by hand. With false DoD refusals fixed by PAN-4543, auto close-out only needs a patrol on the existing verify-on-main path and live settings. High because unclosed issues distort every pipeline view.",
-      "gate": "auto",
-      "planning": "auto"
-    },
-    {
-      "issue": "PAN-4666",
-      "rank": 15,
-      "size": "S",
-      "importance": "critical",
-      "score": 85,
-      "condition": "ok",
-      "dependsOn": [],
-      "why": "Flywheel status drops live agents whose Herdr pane says 'done'; loop may respawn them. Route via liveness.ts. Needs handoff.",
-      "rationale": "New substrate bug in the Flywheel's own status read model: a second liveness rule in derive-status.ts hides live agents, so the loop or operator may respawn running work; small fix with clear ACs, ranked beside PAN-4636 as critical but labeled needs-handoff (TENET-10), so it goes through a supervised pan handoff.",
       "gate": "auto",
       "planning": "auto"
     },
@@ -13432,19 +13417,6 @@ New issue. Worker delegation is the supported path for sub-tasks, and it fails o
       "rationale": "Demoted: a 2026-11-23 comment and a code check show both the rebuild and reap hardcodes are gone, so only an operator close remains.",
       "gate": "auto",
       "planning": "auto"
-    },
-    {
-      "issue": "PAN-5796",
-      "rank": 905,
-      "size": "S",
-      "importance": "low",
-      "score": 5,
-      "condition": "ok",
-      "dependsOn": [],
-      "why": "Fixed: save controller now installs in useLayoutEffect; PR #5797 merged 2026-12-01, issue closed. Nothing left to pick.",
-      "rationale": "Left the pipeline: PR #5797 merged at 2026-12-01T17:32Z and the issue was closed out, so it no longer holds the rank-1 pin and drops to the bottom until it leaves the open list.",
-      "gate": "auto",
-      "planning": "auto"
     }
   ],
   "edges": [
@@ -14385,13 +14357,6 @@ New issue. Worker delegation is the supported path for sub-tasks, and it fails o
       "type": "unblocks",
       "source": "github-ref",
       "confidence": 0.8
-    },
-    {
-      "from": "PAN-4666",
-      "to": "PAN-5013",
-      "type": "informs",
-      "source": "ai-inferred",
-      "confidence": 0.7
     },
     {
       "from": "PAN-4675",
