@@ -404,6 +404,9 @@ export function EventRouter() {
           (client as PanRpcProtocolClient)[WS_METHODS.subscribeDomainEvents]({}) as unknown as Stream.Stream<DomainEvent, Error>,
         (event) => handleEvent(event as DomainEvent),
         {
+          // PAN-5767: never re-issued by the transport after a silent reconnect —
+          // the staleness watchdog below owns domain-stream recovery and bootstraps once.
+          restartOnSilentReconnect: false,
           // When the WebSocket reconnects after a dashboard restart, re-fetch
           // the snapshot from the new server instance. Without this, the
           // frontend operates on a stale snapshot and conversations/sessions

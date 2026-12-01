@@ -1,0 +1,123 @@
+{
+  "version": "1",
+  "issueId": "PAN-5767",
+  "created": "2026-11-30T23:08:50.761Z",
+  "updated": "2026-11-30T23:33:44.026Z",
+  "gitState": {},
+  "decisions": [],
+  "hazards": [],
+  "resumePoint": null,
+  "sessionHistory": [],
+  "items": {
+    "socket-generation-tracker": {
+      "status": "completed",
+      "claimedBy": "agent-pan-5767",
+      "claimedAt": "2026-11-30T23:08:50.761Z",
+      "doneAt": "2026-11-30T23:10:33.101Z"
+    },
+    "socket-generation-tracker.ac1": {
+      "status": "completed",
+      "doneAt": "2026-11-30T23:10:33.101Z"
+    },
+    "socket-generation-tracker.ac2": {
+      "status": "completed",
+      "doneAt": "2026-11-30T23:10:33.101Z"
+    },
+    "socket-generation-tracker.ac3": {
+      "status": "completed",
+      "doneAt": "2026-11-30T23:10:33.101Z"
+    },
+    "socket-generation-tracker.ac4": {
+      "status": "completed",
+      "doneAt": "2026-11-30T23:10:33.101Z"
+    },
+    "socket-generation-tracker.ac5": {
+      "status": "completed",
+      "doneAt": "2026-11-30T23:10:33.101Z"
+    },
+    "transport-silent-restart": {
+      "status": "completed",
+      "claimedBy": "agent-pan-5767",
+      "claimedAt": "2026-11-30T23:10:51.421Z",
+      "doneAt": "2026-11-30T23:20:26.842Z"
+    },
+    "transport-silent-restart.ac1": {
+      "status": "completed",
+      "doneAt": "2026-11-30T23:20:26.842Z"
+    },
+    "transport-silent-restart.ac2": {
+      "status": "completed",
+      "doneAt": "2026-11-30T23:20:26.842Z"
+    },
+    "transport-silent-restart.ac3": {
+      "status": "completed",
+      "doneAt": "2026-11-30T23:20:26.842Z"
+    },
+    "transport-silent-restart.ac4": {
+      "status": "completed",
+      "doneAt": "2026-11-30T23:20:26.842Z"
+    },
+    "transport-silent-restart.ac5": {
+      "status": "completed",
+      "doneAt": "2026-11-30T23:20:26.842Z"
+    },
+    "eventrouter-domain-opt-out": {
+      "status": "completed",
+      "claimedBy": "agent-pan-5767",
+      "claimedAt": "2026-11-30T23:20:32.882Z",
+      "doneAt": "2026-11-30T23:21:23.702Z"
+    },
+    "eventrouter-domain-opt-out.ac1": {
+      "status": "completed",
+      "doneAt": "2026-11-30T23:21:23.702Z"
+    },
+    "eventrouter-domain-opt-out.ac2": {
+      "status": "completed",
+      "doneAt": "2026-11-30T23:21:23.702Z"
+    },
+    "e2e-silent-reconnect-spec": {
+      "status": "completed",
+      "claimedBy": "agent-pan-5767",
+      "claimedAt": "2026-11-30T23:21:30.977Z",
+      "doneAt": "2026-11-30T23:32:48.642Z"
+    },
+    "e2e-silent-reconnect-spec.ac1": {
+      "status": "completed",
+      "doneAt": "2026-11-30T23:32:48.642Z"
+    },
+    "e2e-silent-reconnect-spec.ac2": {
+      "status": "completed",
+      "doneAt": "2026-11-30T23:32:48.642Z"
+    },
+    "e2e-silent-reconnect-spec.ac3": {
+      "status": "completed",
+      "doneAt": "2026-11-30T23:32:48.642Z"
+    },
+    "e2e-silent-reconnect-spec.ac4": {
+      "status": "completed",
+      "doneAt": "2026-11-30T23:32:48.642Z"
+    },
+    "e2e-silent-reconnect-spec.ac5": {
+      "status": "completed",
+      "doneAt": "2026-11-30T23:32:48.642Z"
+    },
+    "docs-and-changelog": {
+      "status": "completed",
+      "claimedBy": "agent-pan-5767",
+      "claimedAt": "2026-11-30T23:32:54.851Z",
+      "doneAt": "2026-11-30T23:33:44.025Z"
+    },
+    "docs-and-changelog.ac1": {
+      "status": "completed",
+      "doneAt": "2026-11-30T23:33:44.025Z"
+    },
+    "docs-and-changelog.ac2": {
+      "status": "completed",
+      "doneAt": "2026-11-30T23:33:44.025Z"
+    },
+    "docs-and-changelog.ac3": {
+      "status": "completed",
+      "doneAt": "2026-11-30T23:33:44.025Z"
+    }
+  }
+}

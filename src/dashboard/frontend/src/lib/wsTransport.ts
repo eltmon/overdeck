@@ -4,17 +4,20 @@
  * Connects to /ws/rpc using the PanRpcGroup contract.
  * Provides request (unary), requestStream (stream to completion), and
  * subscribe (persistent stream with auto-reconnect) operations.
+ * subscribe() also re-issues every in-flight stream after a silent socket
+ * reconnect, such as a ping timeout (PAN-5767, see ./socketGenerations).
  *
  * Modeled on T3Code's WsTransport pattern.
  */
 
-import { Duration, Effect, Exit, Layer, ManagedRuntime, Schedule, Scope, Stream } from 'effect'
+import { Deferred, Duration, Effect, Exit, Layer, ManagedRuntime, Schedule, Scope, Stream } from 'effect'
 import { RpcClient, RpcSerialization } from 'effect/unstable/rpc'
 import * as Socket from 'effect/unstable/socket/Socket'
 import { PanRpcGroup } from '@overdeck/contracts'
 import { useConnectionState } from './connectionState'
 import { DashboardSessionUnauthorizedError } from './dashboardSessionError'
 import { isNativeShell } from './nativeShell'
+import { SocketGenerationTracker, type TrackedAttempt } from './socketGenerations'
 
 // ─── Protocol setup ───────────────────────────────────────────────────────────
 
@@ -172,15 +175,22 @@ export async function dashboardMutationJsonHeaders(url?: string): Promise<Record
   }
 }
 
-function createPanRpcProtocolLayer(url?: string) {
+function createPanRpcProtocolLayer(tracker: SocketGenerationTracker, url?: string) {
   const resolvedUrl = resolveRpcUrl(url)
 
   const socketLayer = Socket.layerWebSocket(resolvedUrl).pipe(
     Layer.provide(Socket.layerWebSocketConstructorGlobal),
   )
 
+  // PAN-5767: retryTransientErrors reconnects silently after a ping timeout;
+  // the hooks let subscribe() re-issue the streams the old socket orphaned.
+  const hooksLayer = Layer.succeed(RpcClient.ConnectionHooks)({
+    onConnect: Effect.sync(() => tracker.onConnect()),
+    onDisconnect: Effect.sync(() => tracker.onDisconnect()),
+  })
+
   return RpcClient.layerProtocolSocket({ retryTransientErrors: true }).pipe(
-    Layer.provide(Layer.mergeAll(socketLayer, RpcSerialization.layerJson)),
+    Layer.provide(Layer.mergeAll(socketLayer, RpcSerialization.layerJson, hooksLayer)),
   )
 }
 
@@ -193,6 +203,9 @@ export interface SubscribeOptions {
   readonly onReconnect?: () => void
   /** Called each time a persistent subscription has to retry after a stream failure. */
   readonly onRetry?: (attempt: number) => void
+  /** Re-issue the stream after a silent socket reconnect (PAN-5767). Default true.
+   *  EventRouter's domain stream sets false: its staleness watchdog owns recovery. */
+  readonly restartOnSilentReconnect?: boolean
 }
 
 export const RECONNECT_BASE_DELAY_MS = 500
@@ -233,9 +246,11 @@ export class WsTransport {
   private readonly clientScope: Scope.Closeable
   private readonly clientPromise: Promise<PanRpcProtocolClient>
   private disposed = false
+  /** Which in-flight subscribe() attempts a silent reconnect orphaned (PAN-5767). */
+  readonly socketGenerations = new SocketGenerationTracker()
 
   constructor(url?: string, private readonly pool: TransportPool = defaultPool) {
-    this.runtime = ManagedRuntime.make(createPanRpcProtocolLayer(url))
+    this.runtime = ManagedRuntime.make(createPanRpcProtocolLayer(this.socketGenerations, url))
     this.clientScope = this.runtime.runSync(Scope.make())
     this.clientPromise = ensureDashboardSession(url).then(() =>
       this.runtime.runPromise(
@@ -286,8 +301,31 @@ export class WsTransport {
     const retryDelay = options?.retryDelay ?? DEFAULT_RETRY_DELAY
     const onReconnect = options?.onReconnect
     const onRetry = options?.onRetry
+    const restartOnSilentReconnect = options?.restartOnSilentReconnect ?? true
     let hasConnectedOnce = false
     let reconnectAttempts = 0
+
+    const runStream = (client: PanRpcProtocolClient) =>
+      Stream.runForEach(connect(client), (value) =>
+        Effect.sync(() => {
+          if (!active) return
+          // Fire onReconnect the first time we receive data after a
+          // reconnection. This lets EventRouter re-bootstrap its
+          // snapshot from the new server instance.
+          if (hasConnectedOnce) {
+            hasConnectedOnce = false // reset so it only fires once per reconnect
+            reconnectAttempts = 0
+            if (onReconnect) {
+              try { onReconnect() } catch { /* non-fatal */ }
+            }
+          }
+          try {
+            listener(value)
+          } catch {
+            // Swallow listener errors
+          }
+        }),
+      )
 
     const run = () => {
       if (!active) return
@@ -295,28 +333,28 @@ export class WsTransport {
 
       currentCancel = transport.runtime.runCallback(
         Effect.promise(() => transport.clientPromise).pipe(
-          Effect.flatMap((client) =>
-            Stream.runForEach(connect(client), (value) =>
-              Effect.sync(() => {
+          Effect.flatMap((client) => {
+            if (!restartOnSilentReconnect) return runStream(client)
+            // PAN-5767: a silent reconnect never fails this attempt, so race it
+            // against an orphan signal. When the signal wins, the attempt
+            // succeeds and Effect.forever re-issues it with a fresh connect().
+            // Never restart through currentCancel(): onExit would treat the
+            // interrupt as a failure and reset the whole transport (PAN-3778).
+            const orphaned = Deferred.makeUnsafe<void>()
+            const attempt: TrackedAttempt = {
+              orphan: () => {
                 if (!active) return
-                // Fire onReconnect the first time we receive data after a
-                // reconnection. This lets EventRouter re-bootstrap its
-                // snapshot from the new server instance.
-                if (hasConnectedOnce) {
-                  hasConnectedOnce = false // reset so it only fires once per reconnect
-                  reconnectAttempts = 0
-                  if (onReconnect) {
-                    try { onReconnect() } catch { /* non-fatal */ }
-                  }
-                }
-                try {
-                  listener(value)
-                } catch {
-                  // Swallow listener errors
-                }
-              }),
-            ),
-          ),
+                hasConnectedOnce = true // fire onReconnect on the first value after the restart
+                console.warn('[WsTransport] socket reconnected silently, re-issuing subscription')
+                Deferred.doneUnsafe(orphaned, Effect.void)
+              },
+            }
+            return Effect.acquireUseRelease(
+              Effect.sync(() => transport.socketGenerations.begin(attempt)),
+              () => runStream(client).pipe(Effect.raceFirst(Deferred.await(orphaned))),
+              () => Effect.sync(() => transport.socketGenerations.end(attempt)),
+            )
+          }),
           Effect.catchDefect((defect: unknown) =>
             Effect.fail(new Error(formatError(defect))),
           ),

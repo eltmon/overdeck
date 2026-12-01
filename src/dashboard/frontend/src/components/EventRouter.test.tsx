@@ -22,7 +22,11 @@ const wsTransport = vi.hoisted(() => {
     currentTransport: { request, subscribe },
     resetTransport: vi.fn(),
     subscribed: null as ((event: DomainEvent) => void) | null,
-    subscribeOptions: null as { onReconnect?: () => void; onRetry?: (attempt: number) => void } | null,
+    subscribeOptions: null as {
+      onReconnect?: () => void
+      onRetry?: (attempt: number) => void
+      restartOnSilentReconnect?: boolean
+    } | null,
     unsubscribe: vi.fn(),
   }
   subscribe.mockImplementation((_connect, listener, options) => {
@@ -396,6 +400,17 @@ describe('EventRouter memory updates', () => {
 
     random.mockRestore()
     warn.mockRestore()
+  })
+
+  it('opts the domain stream out of silent-reconnect restarts (PAN-5767)', async () => {
+    render(<EventRouter />)
+
+    await act(async () => {
+      await Promise.resolve()
+    })
+
+    expect(subscribe).toHaveBeenCalled()
+    expect(wsTransport.subscribeOptions?.restartOnSilentReconnect).toBe(false)
   })
 
   it('never shows the recovery overlay, however many stream retries fail', async () => {
