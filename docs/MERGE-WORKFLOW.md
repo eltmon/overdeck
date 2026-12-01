@@ -378,8 +378,34 @@ bypasses it.
      when the PR merged while verification ran, `skipMergedVerification`
      sets `merged: true` on the result, and the merge finishes as merged and
      runs the post-merge handoff.
-   - Calls `gh pr merge --squash` once the branch is clean and verified, then
-     runs the post-merge handoff (below).
+   - Checks CI on, verifies, stamps and merges one commit, the merge's target
+     SHA (PAN-5773, [`merge-target.ts`](../src/dashboard/server/routes/workspaces/merge-target.ts)).
+     For a manual merge the target is the workspace HEAD, because local
+     verification runs in the workspace. A workspace HEAD that is not the PR
+     head (on the clean-direct path), or not the commit the rebase or
+     `.planning/` strip left on the PR, refuses with 409 before anything is
+     verified. The workspace is then ahead of or behind the PR head (after
+     `pan sync-main`, which never pushes, it is ahead): push the workspace,
+     which needs a new review, or reset it to the PR head, then retry. For an
+     automatic merge the target is the approved head, or the server's rebase
+     of it. When local verification runs (CI is not already green on the
+     target), the workspace HEAD must be the target before it starts and
+     still be it when it passes, for both kinds of merge; a workspace that
+     is not at the target at the start refuses with the same remedy. Before it writes
+     the `overdeck/review` and `overdeck/test` success statuses, the merge
+     re-reads the live PR head. If the head is not the target, it refuses
+     with 409 `PR head moved since verification; retry the merge`. It writes
+     no status, runs no squash-merge, and ends the run `failed`. For an
+     automatic merge this is not retried; the executor re-arms at the new
+     head under its approval rules. When the live head cannot be read, the
+     merge writes no status and still merges, pinned to the target. A
+     polyrepo merge checks every repo's workspace HEAD against its freshly
+     fetched pushed branch before any gate runs, and pins each repo's merge
+     to that head; one mismatch merges no repo. `/forge-merge` pins its merge
+     to the head the repository merge guards checked when it lands that PR.
+   - Calls `gh pr merge --squash` once the branch is clean and verified,
+     pinned to the target SHA (`--match-head-commit`, or `--sha` on
+     GitLab), then runs the post-merge handoff (below).
 
 ## Merge-executor escalation
 

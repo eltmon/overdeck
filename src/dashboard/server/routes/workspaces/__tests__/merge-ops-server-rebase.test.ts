@@ -24,6 +24,7 @@ const mocks = vi.hoisted(() => ({
   setMergeRun: vi.fn(),
   getMergeRun: vi.fn((): { phase: string } | null => null),
   getPendingOperation: vi.fn((): { type: string; status: string } | null => null),
+  getCiCheckRunsState: vi.fn(async (..._args: unknown[]) => ({ green: true, total: 2, successCount: 2, verdict: 'success' })),
 }));
 
 // PAN-3917: config-yaml's defaults import lib/agents/tier-table, which still
@@ -84,7 +85,7 @@ vi.mock('../../../../../lib/github-app-installations.js', () => ({
   appCoversRepo: (...args: unknown[]) => mocks.appCoversRepo(...args),
 }));
 vi.mock('../../../../../lib/github-app.js', () => ({
-  getCiCheckRunsState: vi.fn(async () => ({ green: true, total: 2, successCount: 2, verdict: 'success' })),
+  getCiCheckRunsState: (...args: unknown[]) => mocks.getCiCheckRunsState(...args),
   getPullRequestState: (...args: unknown[]) => mocks.getPullRequestState(...args),
   isGitHubAppConfigured: vi.fn(() => true),
   isIntegrationPermissionError: vi.fn(() => false),
@@ -246,6 +247,30 @@ describe('triggerMerge server rebase escalation', () => {
     }
   });
 
+  // PAN-5773 review: green CI on the pre-rebase head says nothing about the
+  // rebase. The CI check that may skip local verification reads the rebase.
+  it('reads CI on the rebased commit, never the pre-rebase PR head, after a manual server rebase', async () => {
+    const REBASED = 'c'.repeat(40);
+    mocks.rebaseFeatureBranch.mockReturnValue(Effect.succeed({ success: true, newHead: REBASED }));
+    mocks.exec.mockImplementation(async (command) => ({
+      stdout: command.includes('git rev-parse HEAD') ? `${REBASED}\n` : command.includes('git rev-parse origin/') ? 'old-head\n' : '',
+      stderr: '',
+    }));
+    mocks.getPullRequestState.mockImplementation(async () => pullRequestState(mocks.rebaseFeatureBranch.mock.calls.length > 0 ? { headSha: REBASED } : {}));
+    const warnSpy = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    try {
+      const result = await triggerMerge('PAN-3110');
+
+      expect(result).toEqual(expect.objectContaining({ success: true, outcome: 'merged' }));
+      expect(mocks.getCiCheckRunsState).toHaveBeenCalledWith('eltmon', 'overdeck', REBASED);
+      expect(mocks.getCiCheckRunsState).not.toHaveBeenCalledWith(expect.anything(), expect.anything(), HEAD_SHA);
+      expect(mocks.reportCommitStatus).toHaveBeenCalledWith('eltmon', 'overdeck', REBASED, 'success', 'overdeck/review', 'Review passed');
+      expect(mocks.mergeReviewArtifact).toHaveBeenCalledWith(expect.objectContaining({ matchHeadCommit: REBASED }));
+    } finally {
+      warnSpy.mockRestore();
+    }
+  });
+
   // #4066 review: a manual merge of an up-to-date branch lands the branch as
   // it is, so it must still be the head the merge gate passed.
   it('refuses a manual merge when the up-to-date branch moved after the merge gate passed', async () => {
@@ -314,6 +339,8 @@ describe('triggerMerge server rebase escalation', () => {
     it('rebases the approved head on the server and pins the merge to the rebase', async () => {
       gitHeads(HEAD_SHA, HEAD_SHA);
       mocks.rebaseFeatureBranch.mockReturnValue(Effect.succeed({ success: true, newHead: REBASED }));
+      // PAN-5773: the server's rebase push moves the PR head to the rebase.
+      mocks.getPullRequestState.mockImplementation(async () => pullRequestState(mocks.rebaseFeatureBranch.mock.calls.length > 0 ? { headSha: REBASED } : {}));
 
       const result = await triggerMerge('PAN-3110', { kind: 'normal', expectedHeadSha: HEAD_SHA });
 
@@ -322,6 +349,9 @@ describe('triggerMerge server rebase escalation', () => {
         expect.any(String), 'feature/pan-3110', 'main', 'PAN-3110', { expectedHead: HEAD_SHA },
       );
       expect(mocks.mergeReviewArtifact).toHaveBeenCalledWith(expect.objectContaining({ matchHeadCommit: REBASED }));
+      // PAN-5773 review: CI is read on the rebase, never the approved pre-rebase head.
+      expect(mocks.getCiCheckRunsState).toHaveBeenCalledWith('eltmon', 'overdeck', REBASED);
+      expect(mocks.getCiCheckRunsState).not.toHaveBeenCalledWith(expect.anything(), expect.anything(), HEAD_SHA);
       // PAN-5153: a covered repository gets the review and test statuses as before.
       expect(mocks.appCoversRepo).toHaveBeenCalledWith('eltmon', 'overdeck');
       expect(mocks.reportCommitStatus).toHaveBeenCalledWith('eltmon', 'overdeck', REBASED, 'success', 'overdeck/review', 'Review passed');

@@ -49,6 +49,7 @@ import { ensurePRExists } from './ensure-pr.js';
 import { buildLocalMainRecoveryError } from './git-recovery-advice.js';
 import { freshMergeArtifact } from './merge-artifact.js';
 import { postInternalPipelineNotifyRoute } from './internal-pipeline-notify.js';
+import { guardedHeadPin, polyrepoMergeHeads, resolveMergeTarget, verifiedHeadMoved, verifiedTreeRefusal } from './merge-target.js';
 import { activeStrikeMerge, advanceMergeQueue, automaticMergeHead, automaticMergeStartRefusal, busyMergeRefusal, forgeMergeGate, manualMergeHeadMoved, mergeHeadPin, mergeTargetRefusal, mergeVerificationOptions, normalMergeEligibility, prepareWorkAgentForRebase, rebaseWithAgentFallback, validateStrikeMergeRequest, type TriggerMergeRequest, type TriggerMergeResult } from './merge-strike.js';
 const execAsync = promisify(exec);
 const execFileAsync = promisify(execFile);
@@ -647,6 +648,13 @@ export async function triggerMerge(issueId: string, request: TriggerMergeRequest
         return { success: false, statusCode: 500, error };
       }
 
+      // PAN-5773: each repo merges, pinned, the workspace HEAD its gates verify.
+      const polyHeads = await polyrepoMergeHeads(activeRepos, async (repo) => {
+        const git = async (args: string) => (await execAsync(`git ${args}`, { cwd: join(workspacePath, repo.repoKey), encoding: 'utf-8', timeout: 30000 }).catch(() => ({ stdout: '' }))).stdout.trim() || null;
+        await git(`fetch origin ${repo.sourceBranch}`);
+        return { workspace: await git('rev-parse HEAD'), remote: await git(`rev-parse origin/${repo.sourceBranch}`) };
+      });
+      if ('refusal' in polyHeads) return refuseMerge(polyHeads.refusal);
       setStatus(issueId, { phase: 'verifying', notes: null });
       // PAN-2461: gates must run with rendered placeholders and the workspace ROOT.
       // The previous call passed the repo subdir (doubling gate.path → <ws>/fe/fe)
@@ -717,6 +725,7 @@ export async function triggerMerge(issueId: string, request: TriggerMergeRequest
             id: repo.artifactId,
             cwd: repoWorkspacePath,
             method: 'squash',
+            matchHeadCommit: polyHeads.heads.get(repo.repoKey),
           });
           mergeSet = withRepoState(mergeSet, repo.repoKey, { repoMerge: 'merged' });
           upsertMergeSet(mergeSet);
@@ -953,8 +962,6 @@ export async function triggerMerge(issueId: string, request: TriggerMergeRequest
       return { success: false, statusCode: 500, error };
     }
 
-    if (approvedHead && !rebaseResult.newHead) return refuseMerge('Cannot merge automatically: the server could not name the commit it verified');
-
     setStatus(issueId, { step: 'stripping-planning' });
     // Strip .planning/ artifacts before merge — these are workspace-local
     // scratch files (STATE.md, feedback/) that must never land on main (#888).
@@ -985,6 +992,11 @@ export async function triggerMerge(issueId: string, request: TriggerMergeRequest
       // Non-fatal: proceed to verification. The no-planning-on-main guardrail
       // will catch any .planning/ files that slip through.
     }
+    // PAN-5773: one SHA is CI-checked, verified, stamped and pinned (merge-target.ts).
+    const readWorkspaceHead = async () => (await execAsync('git rev-parse HEAD', { cwd: workspacePath, encoding: 'utf-8', timeout: 10000 }).catch(() => ({ stdout: '' }))).stdout.trim() || null;
+    const target = resolveMergeTarget(approvedHead !== null, rebaseResult.newHead, approvedHead ? null : await readWorkspaceHead());
+    if ('refusal' in target) return refuseMerge(target.refusal);
+    const targetSha = target.sha;
 
     // Step 3: Post-rebase verification gate ensures the rebase remains valid before merging.
     setStatus(issueId, { phase: 'verifying', step: 'verifying', notes: null });
@@ -1004,9 +1016,7 @@ export async function triggerMerge(issueId: string, request: TriggerMergeRequest
         if (isGitHubAppConfigured()) {
           const ref = parsePullRequestRef({ url: artifactUrl });
           if (ref && await appCoversRepo(ref.owner, ref.repo)) {
-            const tipSha = approvedHead
-              ? rebaseResult.newHead!
-              : (await execAsync('git rev-parse HEAD', { cwd: workspacePath, encoding: 'utf-8', timeout: 10000 })).stdout.trim();
+            const tipSha = targetSha;
             const ci = await getCiCheckRunsState(ref.owner, ref.repo, tipSha);
             if (ci.green && ci.total > 0) {
               skipLocalVerification = true;
@@ -1022,6 +1032,8 @@ export async function triggerMerge(issueId: string, request: TriggerMergeRequest
       }
     }
     if (skipLocalVerification) appendShipLog(issueId, '✓ Local verification skipped — CI already green on this exact commit', 'verifying');
+    const treeRefusal = skipLocalVerification ? null : verifiedTreeRefusal(targetSha, await readWorkspaceHead(), 'start');
+    if (treeRefusal) return refuseMerge(treeRefusal);
     const verifyResult = skipLocalVerification
       ? { outcome: 'passed' as const }
       : await (async () => {
@@ -1110,18 +1122,22 @@ export async function triggerMerge(issueId: string, request: TriggerMergeRequest
       completePendingOperation(issueId, error);
       return { success: false, statusCode: 503, error, ...(retryable ? { retryable: true } : {}) };
     }
+    const movedDuringVerify = skipLocalVerification ? null : verifiedTreeRefusal(targetSha, await readWorkspaceHead(), 'end');
+    if (movedDuringVerify) return refuseMerge(movedDuringVerify);
     console.log(`[merge] Post-rebase verification passed for ${issueId}`);
 
-    // Step 4a: Report commit statuses on post-rebase HEAD (branch protection requires them).
-    // Must happen AFTER rebase because rebase changes the HEAD SHA.
+    // Step 4a: Report commit statuses on the verified target (branch protection requires them).
     setStatus(issueId, { step: 'reporting-statuses' });
+    let headMoved: string | null = null;
     try {
       const { getPullRequestState, reportCommitStatus } = await import('../../../../lib/github-app.js');
       const { appCoversRepo } = await import('../../../../lib/github-app-installations.js');
       if (githubPrRef && await appCoversRepo(githubPrRef.owner, githubPrRef.repo)) {
         const prState = await getPullRequestState(githubPrRef.owner, githubPrRef.repo, githubPrRef.number);
-        // An automatic merge stamps the commit it verified, never a later push.
-        const sha = approvedHead ? rebaseResult.newHead! : prState.headSha.trim();
+        // PAN-5773: stamp the verified target only while it is the PR head. An
+        // unknown live head stamps nothing; the merge is pinned to the target.
+        headMoved = verifiedHeadMoved(targetSha, prState.headSha);
+        const sha = headMoved || !prState.headSha.trim() ? '' : targetSha;
         if (sha) {
           await reportCommitStatus(githubPrRef.owner, githubPrRef.repo, sha, 'success', 'overdeck/review', 'Review passed');
           // PAN-3847: the description states what backed the stamp — the merge
@@ -1133,6 +1149,7 @@ export async function triggerMerge(issueId: string, request: TriggerMergeRequest
     } catch (statusErr: any) {
       console.warn(`[merge] Failed to report commit statuses: ${statusErr.message}`);
     }
+    if (headMoved) return refuseMerge(headMoved);
 
     // Step 4b: Merge the review artifact via the configured forge.
     setStatus(issueId, { step: 'squash-merging' });
@@ -1146,7 +1163,7 @@ export async function triggerMerge(issueId: string, request: TriggerMergeRequest
         id: artifactId,
         cwd: workspacePath,
         method: 'squash',
-        ...mergeHeadPin(request, rebaseResult.newHead),
+        ...mergeHeadPin(request, targetSha),
       });
       artifactMerged = true;
     } catch (prMergeErr: any) {
@@ -1465,6 +1482,7 @@ const postForgeMergeRoute = HttpRouter.add(
             id: artifactId,
             method: 'squash',
             cwd: existsSync(workspacePath) ? workspacePath : repo.repoPath,
+            ...guardedHeadPin(prFacts, artifactUrl), // PAN-5773: land the head the guards checked
           });
           mergeSet = withRepoState(mergeSet, repo.repoKey, { repoMerge: 'merged' });
           upsertMergeSet(mergeSet);

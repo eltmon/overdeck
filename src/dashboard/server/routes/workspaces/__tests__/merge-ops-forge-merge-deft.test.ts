@@ -274,6 +274,25 @@ describe('POST /api/issues/:issueId/forge-merge for a Deft issue', () => {
     expect(mocks.mergeReviewArtifact).toHaveBeenCalledTimes(1);
   });
 
+  // PAN-5773: the merge lands the head the guards checked, or fails.
+  it('pins the merge to the guarded head when the artifact is the PR the guards read', async () => {
+    mocks.deftGuard.mockResolvedValue({ ok: true, drifted: [] });
+    mocks.getPrFacts.mockResolvedValue({ headSha: HEAD, headBranch: 'feature/pan-1', url: 'https://github.com/eltmon/overdeck/pull/1/' });
+
+    await forgeMerge('PAN-1');
+
+    expect(mocks.mergeReviewArtifact).toHaveBeenCalledWith(expect.objectContaining({ matchHeadCommit: HEAD }));
+  });
+
+  it('does not pin another PR to the guarded head', async () => {
+    mocks.deftGuard.mockResolvedValue({ ok: true, drifted: [] });
+    mocks.getPrFacts.mockResolvedValue({ headSha: HEAD, headBranch: 'feature/pan-1', url: 'https://github.com/eltmon/overdeck/pull/2' });
+
+    await forgeMerge('PAN-1');
+
+    expect(mocks.mergeReviewArtifact).toHaveBeenCalledWith(expect.not.objectContaining({ matchHeadCommit: expect.anything() }));
+  });
+
   it('does not run the guard for an Overdeck issue', async () => {
     mocks.isDeft.mockResolvedValue(false);
 
