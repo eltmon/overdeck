@@ -836,6 +836,20 @@ describe('triggerMerge leaves no merge run in flight once it stops (PAN-5774)', 
     expect(mocks.appendPipelineEntry).not.toHaveBeenCalled();
   });
 
+  // A cancel during validation clears the queued run; the stale snapshot
+  // must not recreate it (CodeRabbit on #5777).
+  it('a refused strike request reads the run after validation, not before', async () => {
+    mocks.mergeRun = { phase: 'queued', step: 'queued' };
+    mocks.validateStrikeMergeRequest.mockImplementation(async () => {
+      mocks.mergeRun = null;
+      return 'strike/pan-3110 moved since the marker';
+    });
+
+    await triggerMerge('PAN-3110', strike);
+
+    expect(mocks.setMergeRun).not.toHaveBeenCalled();
+  });
+
   it('a refused strike request only notes a merge already in flight', async () => {
     mocks.mergeRun = { phase: 'merging', step: 'rebasing' };
     mocks.validateStrikeMergeRequest.mockResolvedValue('strike/pan-3110 moved since the marker');

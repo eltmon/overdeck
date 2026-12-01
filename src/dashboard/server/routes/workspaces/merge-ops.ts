@@ -279,7 +279,7 @@ export async function triggerMerge(issueId: string, request: TriggerMergeRequest
     const projectPath = getProjectPath(undefined, extractPrefix(issueId) ?? issueId.split('-')[0]);
     const strikeError = await validateStrikeMergeRequest(issueId, request, { projectPath, git: gitIn });
     if (strikeError) {
-      if (mergeRunInFlight(run)) setStatus(issueId, { notes: strikeError });
+      if (mergeRunInFlight(getMergeRun(issueId))) setStatus(issueId, { notes: strikeError });
       return { success: false, statusCode: 409, error: strikeError };
     }
   } else {
