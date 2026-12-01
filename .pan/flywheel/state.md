@@ -855,3 +855,11 @@ Also learned this run: `pan reload` restarts the supervisor itself since PAN-572
 - Open: PAN-5776, a manual rebase pushes unreviewed local commits; dirty-tree and polyrepo re-check gaps.
 - Learning: independent review (a throwaway worktree, mutation re-plants, file:line findings) caught a real defect in each of these PRs that the pipeline reviewer approved. For TENET-10 merge-route PRs, keep running it and hold auto-merge (`pan merge cancel <id>` every tick) until it approves. The pipeline re-arms auto-merge as soon as the PR goes green and approved.
 - Learning: `merge-ops.ts` sits at its line ceiling (about 1832 of 1835). The next merge-route change has to move code into a module.
+
+## 2026-12-01 (later): the merge-route chain is complete
+
+- PAN-5776 (#5778): a manual merge requires workspace HEAD == pushed branch == gate head (`manualMergeStart`). The manual server rebase is pinned. `dirtyTreeRefusal` blocks local verification on a dirty tree.
+- PAN-5780 (#5781): `agentPushRefusal` checks an agent's push after conflict resolution against the reviewed commits: same commits, reviewed files only, and drift only where main changed. In polyrepo, every repo is checked, and refused heads are reset with a lease. An inconclusive comparison also resets (fail-safe).
+- PAN-5782 (#5785): records the reviewed heads of each polyrepo repo. PAN-5786 (#5788) moved that record into the server's `overdeck.db` (`review_run_records`) and made UAT batch promote read it. The 6 approved MYN issues were imported at deploy.
+- Open: #5789 (three callers list GitLab MRs at the polyrepo wrapper root and silently get nothing), #5790 (a deterministic deacon-swarm test failure hidden by the flaky quarantine), and PAN-5696 (agents share one internal token, so the server-written record stops careless agents but not deliberate ones).
+- Learning: on this chain the independent reviewer found a real defect in every PR the pipeline reviewer approved, including the polyrepo reset, a retry that undid a refusal, and UAT reading nothing. Keep it on every TENET-10 merge/review PR. The `#5778` start check also caught an unpushed commit on a pipeline workspace at merge time, which is the guard working as intended.
