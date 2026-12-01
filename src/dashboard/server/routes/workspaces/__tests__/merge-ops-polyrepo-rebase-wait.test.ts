@@ -447,7 +447,7 @@ describe('polyrepo rebase wait on a Herdr-backed work agent (PAN-5652)', () => {
     expect(mocks.setMergeRun).toHaveBeenLastCalledWith('PAN-5652', { phase: 'failed', notes: error });
   });
 
-  it('checks every agent push against its reviewed head and merges nothing when one is refused', async () => {
+  it('checks every merge head against its reviewed head and merges nothing when one is refused', async () => {
     const refusal = "Cannot merge: repo-b: the work agent's push new-b is not only the reviewed PR head old-b rebased onto main: it has 2 commit(s) where the review had 1";
     mocks.polyrepoPushRefusal.mockResolvedValue({ repoKey: 'repo-b', refusal });
     const entered = waitEntered();
@@ -468,5 +468,47 @@ describe('polyrepo rebase wait on a Herdr-backed work agent (PAN-5652)', () => {
     expect(mocks.mergeReviewArtifact).not.toHaveBeenCalled();
     expect(mocks.setMergeRun).not.toHaveBeenCalledWith('PAN-5652', expect.objectContaining({ phase: 'verifying' }));
     expect(mocks.setMergeRun).toHaveBeenLastCalledWith('PAN-5652', { phase: 'failed', notes: refusal });
+  });
+
+  // Review of #5781: the check must read the heads that merge, not the first push the wait saw.
+  describe('a push the wait did not see', () => {
+    const refuseHead = (head: string) => mocks.polyrepoPushRefusal.mockImplementation(async (_repos: unknown, _reviewed: unknown, merging: Map<string, string>) => (
+      merging.get('repo-a') === head ? { repoKey: 'repo-a', refusal: `Cannot merge: repo-a at ${head} is not its reviewed head rebased` } : null
+    ));
+
+    it('refuses a repo the agent pushed again after the wait recorded its first push', async () => {
+      refuseHead('second-a');
+      const entered = waitEntered();
+      const result = triggerMerge('PAN-5652');
+      await entered;
+
+      mocks.heads.set('repo-a', 'new-a');
+      await vi.advanceTimersByTimeAsync(POLL_MS);
+      expect(mocks.mergeSet.repos).toEqual(expect.arrayContaining([expect.objectContaining({ repoKey: 'repo-a', rebaseStatus: 'passed' })]));
+      mocks.heads.set('repo-a', 'second-a');
+      mocks.heads.set('repo-b', 'new-b');
+      await vi.advanceTimersByTimeAsync(POLL_MS);
+
+      await expect(result).resolves.toEqual(expect.objectContaining({ success: false, statusCode: 409, error: 'Cannot merge: repo-a at second-a is not its reviewed head rebased' }));
+      expect(mocks.mergeReviewArtifact).not.toHaveBeenCalled();
+    });
+
+    it('refuses an already-rebased repo the agent pushed during the wait', async () => {
+      refuseHead('moved-a');
+      const base = mocks.exec.getMockImplementation()!;
+      mocks.exec.mockImplementation(async (command, options) => (
+        command.includes('merge-base --is-ancestor') && cwdRepo(options) === 'repo-a' ? { stdout: '', stderr: '' } : base(command, options)
+      ));
+      const entered = waitEntered();
+      const result = triggerMerge('PAN-5652');
+      await entered;
+
+      mocks.heads.set('repo-a', 'moved-a');
+      mocks.heads.set('repo-b', 'new-b');
+      await vi.advanceTimersByTimeAsync(POLL_MS);
+
+      await expect(result).resolves.toEqual(expect.objectContaining({ success: false, statusCode: 409, error: 'Cannot merge: repo-a at moved-a is not its reviewed head rebased' }));
+      expect(mocks.mergeReviewArtifact).not.toHaveBeenCalled();
+    });
   });
 });

@@ -125,17 +125,18 @@ export async function readRepoHeads(git: GitRun, sourceBranch: string, cleanTree
  * commits. A tracked change or an untracked file git does not ignore can make
  * the gates pass on code that never merges, so it refuses. Overdeck's own
  * files (`.pan/`, `.overdeck/` and the like, which server writers leave
- * uncommitted) do not count. A status git cannot read refuses too. Null when
- * the tree is clean.
+ * uncommitted) do not count, nor do paths under an `exempt` prefix. A status
+ * git cannot read refuses too. Null when the tree is clean.
  */
-export async function dirtyTreeRefusal(git: GitRun, tree = 'the workspace'): Promise<string | null> {
+export async function dirtyTreeRefusal(git: GitRun, tree = 'the workspace', exempt: ReadonlyArray<string> = []): Promise<string | null> {
   let status: string;
   try {
     status = (await git('status --porcelain')).stdout;
   } catch (error) {
     return `Cannot merge: could not read the status of ${tree} (${error instanceof Error ? error.message.slice(0, 200) : String(error)}), so local verification could check uncommitted changes; merge again`;
   }
-  const changes = status.split('\n').filter(line => line.trim() && !isOverdeckOwnedOnlyStatus(line));
+  const changes = status.split('\n')
+    .filter(line => line.trim() && !isOverdeckOwnedOnlyStatus(line) && !exempt.some(prefix => line.slice(3).trim().startsWith(prefix)));
   if (changes.length === 0) return null;
   const listed = changes.slice(0, 5).map(line => line.slice(3).trim()).join(', ') + (changes.length > 5 ? `, and ${changes.length - 5} more` : '');
   return `Cannot merge: ${tree} has uncommitted changes (${listed}), which local verification would check but the merge would not land; `

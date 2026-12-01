@@ -378,22 +378,33 @@ bypasses it.
      `agentPushRefusal` in
      [`merge-agent-push.ts`](../src/dashboard/server/routes/workspaces/merge-agent-push.ts)).
      Its non-merge commits that are not on the target branch must match the
-     reviewed head's one for one, in order and with the same subjects; a
+     reviewed head's one for one, in topological order (the order a rebase
+     replays them, so a foreman branch that merged its workers' branches
+     still matches) and with the same subjects; a
      commit whose `git patch-id --stable` changed may touch only the files
      its reviewed commit touched. Every file the push changes must be one the
      reviewed change touched, which also covers a merge commit (`pan
      sync-main` merges instead of rebasing). A file may differ from the
-     reviewed head only if the target branch changed it. An extra, missing,
-     squashed or reworded commit, a file the review never saw, or an edit to
-     a file the target branch left alone refuses: the run ends `failed`,
-     nothing is stamped or merged, and the push needs a new review. A
-     different edit inside a file both the review and the target branch
-     changed still passes, because that is where a conflict resolution lives.
+     reviewed head only if the target branch changed it. Paths are compared
+     exactly as git stores them. An extra, missing, squashed, reworded or
+     emptied commit, a file the review never saw, or an edit to a file the
+     target branch left alone refuses: the run ends `failed`, nothing is
+     stamped or merged, and the push needs a new review. A different edit
+     inside a file both the review and the target branch changed still
+     passes, because that is where a conflict resolution lives. Two
+     refusals are accepted although the push may be a faithful rebase: the
+     target branch renamed a file the review changed (the rebased commit
+     then changes the new path, which the review never saw), and a reviewed
+     commit that the rebase drops because the target branch already has it
+     (one commit fewer). Both need a new review of the rebased branch.
    - Reads the working tree before a manual merge's rebase pushes anything,
-     and before the `.planning/` strip commits (PAN-5780). The strip commit
-     takes the whole index, so a staged change would merge with it. A dirty
-     tree refuses with 409 by the rule below, before any head is pushed that
-     would need a new review.
+     and before the `.planning/` strip commits (PAN-5780). A dirty tree
+     refuses with 409 by the rule below, before any head is pushed that
+     would need a new review. The strip commit takes the whole index, so it
+     also refuses when anything is staged, Overdeck's own files included.
+     `git rm --cached` leaves the stripped files in the tree, untracked, so
+     the dirty-tree check at the start of local verification ignores
+     `.planning/`, which never merges.
    - Runs post-rebase verification (`merge-verify`) on the commit it will
      merge, unless CI is already green on that exact commit. The merge goes
      on only when the outcome is `passed` (PAN-5771). `failed` blocks the
@@ -455,8 +466,17 @@ bypasses it.
      (PAN-5780, `manualMergeStart` per repo): the agent pushes each
      workspace, so an unpushed local commit would go along. A mismatch
      refuses with the remedy below, ends the run `failed`, sends the agent
-     nothing and pushes nothing. Each repo the agent then pushes must be its
-     reviewed head rebased, by the rule for the agent's push above. The merge
+     nothing and pushes nothing. Once the wait ends, the head each repo
+     merges must be its reviewed head rebased, by the rule for the agent's
+     push above. It is read after the agent's last push, so a repo pushed
+     twice, or pushed although it needed no rebase, is checked at the head
+     that lands. A refused head is reset on origin to the repo's reviewed
+     head, leased on the refused SHA (`resetRefusedPush`): left on the
+     branch, it would be where the next merge starts, and a branch that
+     already contains its target needs no agent, so nothing would check it
+     again. The refused commits stay in the workspace, so the next merge
+     refuses at its start check until they are pushed for review or
+     dropped. When the reset fails the refusal says so. The merge
      checks every repo's workspace HEAD against its freshly
      fetched pushed branch before any gate runs (a failed fetch refuses with
      its own `could not read <repo>'s pushed branch` error), requires each

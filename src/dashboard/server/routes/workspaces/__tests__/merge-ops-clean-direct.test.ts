@@ -986,3 +986,66 @@ describe('reconcileGitHubMergeStatus on an uncovered repository (PAN-5153)', () 
     expect(mocks.getPullRequestState).not.toHaveBeenCalled();
   });
 });
+
+// PAN-5780: the .planning/ strip pushes a new head from the workspace, and that head is what merges.
+describe('triggerMerge .planning/ strip (PAN-5780)', () => {
+  const STRIPPED = 'a'.repeat(40);
+  let stripped = false;
+  let staged = '';
+  const commands = () => mocks.exec.mock.calls.map(([command]) => command as string);
+
+  beforeEach(() => {
+    vi.clearAllMocks();
+    stripped = false;
+    staged = '';
+    mocks.derivedState = 'ready';
+    mocks.mergeRun = null;
+    // CI is not green on the strip commit, so local verification runs and reads the tree.
+    mocks.ciGreen = false;
+    mocks.getCurrentMerge.mockReturnValue(null);
+    mocks.mergeGate.mockResolvedValue({ ready: true, facts: { headBranch: 'feature/pan-3110', headSha: HEAD_SHA, url: PR_URL } });
+    mocks.runVerificationForIssue.mockReturnValue(Effect.succeed({ outcome: 'passed' }));
+    mocks.getPullRequestState.mockImplementation(async () => pullRequestState(stripped ? { headSha: STRIPPED } : {}));
+    mocks.mergeReviewArtifact.mockResolvedValue(undefined);
+    mocks.ensureAgentReadyForMerge.mockRejectedValue(new Error('rebase flow reached'));
+    mocks.exec.mockImplementation(async (command: string) => {
+      if (command.startsWith('git commit')) stripped = true;
+      const head = stripped ? STRIPPED : HEAD_SHA;
+      return {
+        stdout: command.includes('git rev-parse HEAD') || command.includes('git rev-parse origin/') ? `${head}\n`
+          : command.includes('git ls-files -- .planning/') ? (stripped ? '' : '.planning/STATE.md\n')
+            : command === 'git diff --cached --name-only' ? staged
+              // `git rm --cached` leaves the stripped files in the tree, untracked.
+              : command === 'git status --porcelain' ? (stripped ? '?? .planning/\n' : '') : '',
+        stderr: '',
+      };
+    });
+    mocks.execFile.mockImplementation(async (file, args) => {
+      if (file === 'gh' && args[0] === 'pr' && args[1] === 'list') return { stdout: JSON.stringify([{ url: PR_URL, state: 'OPEN' }]), stderr: '' };
+      return { stdout: '', stderr: '' };
+    });
+  });
+
+  it('strips, verifies and merges the strip commit, though it leaves .planning/ untracked', async () => {
+    const result = await triggerMerge('PAN-3110');
+
+    expect(result).toEqual(expect.objectContaining({ success: true, outcome: 'merged' }));
+    expect(commands()).toEqual(expect.arrayContaining(['git rm -r --cached .planning/', `git push --force-with-lease origin HEAD:feature/pan-3110`]));
+    expect(mocks.runVerificationForIssue).toHaveBeenCalledOnce();
+    expect(mocks.mergeReviewArtifact).toHaveBeenCalledWith(expect.objectContaining({ matchHeadCommit: STRIPPED }));
+  });
+
+  it('refuses a staged Overdeck-owned file before the strip commit would take it', async () => {
+    staged = '.pan/specs/new.json\n';
+
+    const result = await triggerMerge('PAN-3110');
+
+    expect(result).toEqual(expect.objectContaining({
+      success: false,
+      statusCode: 409,
+      error: 'Cannot merge: the workspace has staged changes (.pan/specs/new.json), which the .planning/ strip commit would land unreviewed; unstage them, then merge again',
+    }));
+    expect(commands().filter(command => /git (rm|commit|push)\b/.test(command))).toEqual([]);
+    expect(mocks.mergeReviewArtifact).not.toHaveBeenCalled();
+  });
+});

@@ -12,7 +12,7 @@ import { join } from 'node:path';
 import { promisify } from 'node:util';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { agentPushRefusal, polyrepoPushRefusal } from '../merge-agent-push.js';
-import type { GitRun } from '../merge-target.js';
+import { manualMergeStart, type GitRun } from '../merge-target.js';
 
 const execAsync = promisify(exec);
 
@@ -21,6 +21,11 @@ let work: string;
 
 function git(...args: string[]): string {
   return execFileSync('git', args, { cwd: work, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] }).trim();
+}
+
+/** Like `git`, with a fixed commit date, so date order and topological order can differ. */
+function gitAt(date: string, ...args: string[]): string {
+  return execFileSync('git', args, { cwd: work, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], env: { ...process.env, GIT_AUTHOR_DATE: date, GIT_COMMITTER_DATE: date } }).trim();
 }
 
 /** A ten-line file whose line `n` (1-based) reads `text`. */
@@ -143,6 +148,29 @@ describe('agentPushRefusal (PAN-5780)', () => {
     await expect(check(agentPush())).resolves.toContain('it changes feature.ts differently from the reviewed head, although main did not change them');
   });
 
+  // CodeRabbit on #5781: a trimmed path would let ` shared.ts` pass as the reviewed `shared.ts`.
+  it('refuses a new file whose name differs from a reviewed one only by a space', async () => {
+    advanceMain({ 'shared.ts': lines({ 6: 'main six' }) });
+    expect(() => git('rebase', '-q', 'origin/main')).toThrow();
+    writeFileSync(join(work, 'shared.ts'), lines({ 6: 'main six and feature six' }));
+    writeFileSync(join(work, ' shared.ts'), 'export const open = true;\n');
+    git('add', 'shared.ts', ' shared.ts');
+    execFileSync('git', ['-c', 'core.editor=true', 'rebase', '--continue'], { cwd: work, stdio: 'ignore' });
+
+    await expect(check(agentPush())).resolves.toContain('changes  shared.ts, which its reviewed commit did not');
+  });
+
+  // CodeRabbit on #5781: a reviewed commit that the push keeps but empties must not pass the subset check.
+  it('refuses a push that keeps a reviewed commit but empties it', async () => {
+    // Main takes the first commit's change (with more), so rebasing it leaves an empty commit.
+    advanceMain({ 'shared.ts': lines({ 6: 'feature six' }), 'feature.ts': 'export const a = 1;\n', 'other.ts': lines({ 1: 'main one' }) });
+    git('rebase', '-q', '--empty=keep', 'origin/main');
+    const pushed = agentPush();
+    expect(git('diff-tree', '-r', '--no-commit-id', '--name-only', `${pushed}~1`)).toBe('');
+
+    await expect(check(pushed)).resolves.toContain('"feat: edit shared and add feature" is empty, so the reviewed change it held is missing');
+  });
+
   it('refuses a push that rewords a reviewed commit', async () => {
     advanceMain({ 'other.ts': lines({ 1: 'main one' }) });
     git('rebase', '-q', 'origin/main');
@@ -171,11 +199,55 @@ describe('agentPushRefusal (PAN-5780)', () => {
     const clean = agentPush();
     commit('fix: unreviewed', { 'feature.ts': 'export const z = 0;\n' });
     const extra = agentPush();
-    const repos = [{ repoKey: 'fe', targetBranch: 'main' }, { repoKey: 'api', targetBranch: 'main' }, { repoKey: 'docs', targetBranch: 'main' }];
+    const repos = ['fe', 'api', 'docs'].map(repoKey => ({ repoKey, sourceBranch: 'feature/pan-1', targetBranch: 'main' }));
     const reviewed = new Map([['fe', reviewedHead], ['api', reviewedHead], ['docs', reviewedHead]]);
 
-    await expect(polyrepoPushRefusal(repos, reviewed, new Map([['fe', clean]]), () => run)).resolves.toBeNull();
-    const refused = await polyrepoPushRefusal(repos, reviewed, new Map([['fe', clean], ['api', extra]]), () => run);
+    // A repo still at its reviewed head passes; every repo's merge head is checked.
+    await expect(polyrepoPushRefusal(repos, reviewed, new Map([['fe', clean], ['api', reviewedHead], ['docs', reviewedHead]]), () => run)).resolves.toBeNull();
+    const refused = await polyrepoPushRefusal(repos, reviewed, new Map([['fe', clean], ['api', extra], ['docs', reviewedHead]]), () => run);
     expect(refused).toEqual({ repoKey: 'api', refusal: expect.stringContaining("api: the work agent's push") });
+    // #5781 review: the refused push is taken off the branch, so a retry cannot start from it.
+    expect(refused?.refusal).toContain(`Overdeck reset feature/pan-1 on origin to the reviewed head ${reviewedHead.slice(0, 12)}`);
+    expect(git('ls-remote', 'origin', 'refs/heads/feature/pan-1').split(/\s+/)[0]).toBe(reviewedHead);
+    // The retry's start check then refuses: the refused commits are still the workspace HEAD.
+    await expect(manualMergeStart(run, 'feature/pan-1', null)).resolves.toEqual({ refusal: expect.stringContaining(`the workspace HEAD ${extra.slice(0, 12)} is not the PR head ${reviewedHead.slice(0, 12)}`) });
+    await expect(polyrepoPushRefusal(repos, reviewed, new Map([['fe', clean], ['api', reviewedHead]]), () => run))
+      .resolves.toEqual({ repoKey: 'docs', refusal: 'Cannot merge: docs has no merge head to compare; merge again' });
+  });
+
+  it('reports, and does not hide, a refused push it could not reset because the branch moved again', async () => {
+    advanceMain({ 'other.ts': lines({ 1: 'main one' }) });
+    git('rebase', '-q', 'origin/main');
+    const extra = (commit('fix: unreviewed', { 'feature.ts': 'export const z = 0;\n' }), agentPush());
+    commit('fix: and another', { 'feature.ts': 'export const z = 1;\n' });
+    agentPush();
+    const repos = [{ repoKey: 'fe', sourceBranch: 'feature/pan-1', targetBranch: 'main' }];
+
+    const refused = await polyrepoPushRefusal(repos, new Map([['fe', reviewedHead]]), new Map([['fe', extra]]), () => run);
+
+    expect(refused?.refusal).toContain(`Overdeck could not reset feature/pan-1 on origin to the reviewed head ${reviewedHead.slice(0, 12)}`);
+    expect(refused?.refusal).toContain('reset it by hand before merging again');
+  });
+
+  // Flywheel review of #5781: a foreman branch merges its workers' branches. Date order
+  // interleaves their commits differently from the order a rebase replays them.
+  it('passes a rebased foreman branch whose merged worker commits are out of date order', async () => {
+    git('checkout', '-q', '-b', 'worker-late', 'feature/pan-1');
+    writeFileSync(join(work, 'late.ts'), 'export const late = 1;\n');
+    git('add', 'late.ts');
+    gitAt('2026-01-01T00:00:30Z', 'commit', '-q', '-m', 'worker: late');
+    git('checkout', '-q', '-b', 'worker-early', 'feature/pan-1');
+    writeFileSync(join(work, 'early.ts'), 'export const early = 1;\n');
+    git('add', 'early.ts');
+    gitAt('2026-01-01T00:00:10Z', 'commit', '-q', '-m', 'worker: early');
+    git('checkout', '-q', 'feature/pan-1');
+    gitAt('2026-01-01T00:01:00Z', 'merge', '-q', '--no-ff', '--no-edit', 'worker-late');
+    gitAt('2026-01-01T00:02:00Z', 'merge', '-q', '--no-ff', '--no-edit', 'worker-early');
+    reviewedHead = git('rev-parse', 'HEAD');
+    git('push', '-q', 'origin', 'feature/pan-1');
+    advanceMain({ 'other.ts': lines({ 1: 'main one' }) });
+    git('rebase', '-q', 'origin/main');
+
+    await expect(check(agentPush())).resolves.toBeNull();
   });
 });

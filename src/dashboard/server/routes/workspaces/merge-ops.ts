@@ -475,7 +475,7 @@ export async function triggerMerge(issueId: string, request: TriggerMergeRequest
         testsStatus?: string;
       }> = [];
       const repoGit = (repoKey: string) => (args: string) => execAsync(`git ${args}`, { cwd: join(workspacePath, repoKey), encoding: 'utf-8', timeout: 30000 });
-      const repoHeadsBefore = new Map<string, string>(), agentPushed = new Map<string, string>();
+      const repoHeadsBefore = new Map<string, string>();
       // PAN-2461: repos whose source branch already contains the target branch need no
       // rebase round-trip — a retry after the work agent already rebased+pushed must not
       // wait 30 minutes for a push that will never come (mirrors the monorepo
@@ -560,7 +560,6 @@ export async function triggerMerge(issueId: string, request: TriggerMergeRequest
             );
             if (headNow.trim() !== repoHeadsBefore.get(repo.repoKey)) {
               pushedRepos.add(repo.repoKey);
-              agentPushed.set(repo.repoKey, headNow.trim());
               mergeSet = withRepoState(mergeSet, repo.repoKey, { rebaseStatus: 'passed' });
               upsertMergeSet(mergeSet);
             }
@@ -590,10 +589,11 @@ export async function triggerMerge(issueId: string, request: TriggerMergeRequest
       }
 
       // PAN-5773: each repo merges, pinned, the workspace HEAD its gates verify (re-checked after them).
-      const pushRefusal = await polyrepoPushRefusal(activeRepos, repoHeadsBefore, agentPushed, repoGit);
-      if (pushRefusal) return refuseMerge(pushRefusal.refusal);
       const polyHeads = await polyrepoMergeHeads(activeRepos, repo => readRepoHeads(repoGit(repo.repoKey), repo.sourceBranch, `${repo.repoKey}'s workspace`));
       if ('refusal' in polyHeads) return refuseMerge(polyHeads.refusal);
+      // PAN-5780: every head that merges, not the first push the wait saw, must be its reviewed head rebased.
+      const pushRefusal = await polyrepoPushRefusal(activeRepos, repoHeadsBefore, polyHeads.heads, repoGit);
+      if (pushRefusal) return refuseMerge(pushRefusal.refusal);
       setStatus(issueId, { phase: 'verifying', notes: null });
       // PAN-2461: gates must run with rendered placeholders and the workspace ROOT.
       // The previous call passed the repo subdir (doubling gate.path → <ws>/fe/fe)
@@ -920,7 +920,9 @@ export async function triggerMerge(issueId: string, request: TriggerMergeRequest
       // #4066 review: stripping pushes a new head, which an automatic merge's pin refuses.
       if (hasPlanning.trim() && approvedHead) return refuseMerge(`Cannot merge automatically: ${branchName} tracks .planning/ files, which only a manual merge strips`);
       if (hasPlanning.trim()) {
-        const dirty = await dirtyTreeRefusal(wsGit); // PAN-5780: the strip commit takes the whole index, staged changes included
+        // PAN-5780: the strip commit takes the whole index, so nothing else may be staged, Overdeck's own files included.
+        const staged = (await wsGit('diff --cached --name-only')).stdout.trim().split('\n').filter(Boolean);
+        const dirty = staged.length ? `Cannot merge: the workspace has staged changes (${staged.slice(0, 5).join(', ')}), which the .planning/ strip commit would land unreviewed; unstage them, then merge again` : await dirtyTreeRefusal(wsGit);
         if (dirty) return refuseMerge(dirty);
         console.log(`[merge] Stripping .planning/ artifacts from ${branchName} before merge...`);
         await execAsync('git rm -r --cached .planning/', { cwd: workspacePath, encoding: 'utf-8', timeout: 10000 });
@@ -981,7 +983,7 @@ export async function triggerMerge(issueId: string, request: TriggerMergeRequest
       }
     }
     if (skipLocalVerification) appendShipLog(issueId, '✓ Local verification skipped — CI already green on this exact commit', 'verifying');
-    const treeRefusal = skipLocalVerification ? null : verifiedTreeRefusal(targetSha, await workspaceHead(), 'start') ?? await dirtyTreeRefusal(wsGit);
+    const treeRefusal = skipLocalVerification ? null : verifiedTreeRefusal(targetSha, await workspaceHead(), 'start') ?? await dirtyTreeRefusal(wsGit, undefined, ['.planning/']); // PAN-5780: the strip leaves .planning/ untracked; it never merges
     if (treeRefusal) return refuseMerge(treeRefusal);
     const verifyResult = skipLocalVerification
       ? { outcome: 'passed' as const }

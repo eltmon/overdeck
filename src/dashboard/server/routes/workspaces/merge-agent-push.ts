@@ -13,8 +13,9 @@
  *    branch must match the reviewed head's, one for one and in order, with the
  *    same subjects. A commit whose `git patch-id --stable` changed (resolving
  *    a conflict, or new context lines from main, changes it) may touch only
- *    files its reviewed counterpart touched. An extra, missing, squashed or
- *    reworded commit refuses.
+ *    files its reviewed counterpart touched. An extra, missing, squashed,
+ *    reworded or emptied commit refuses. Paths are compared exactly, NUL
+ *    separated and untrimmed.
  * 2. Files. Every file the push changes against the target branch must be one
  *    the reviewed change touched. This covers merge commits, which step 1
  *    does not see (`pan sync-main` merges the target instead of rebasing).
@@ -35,23 +36,34 @@ function short(sha: string): string {
   return sha.trim().slice(0, 12);
 }
 
-/** The paths that differ between two commits; `--no-renames`, so a rename names its old and its new path. */
-async function changedFiles(git: GitRun, from: string, to: string): Promise<Set<string>> {
-  const { stdout } = await git(`diff --no-ext-diff --no-renames --name-only ${from} ${to}`);
-  return new Set(stdout.split('\n').map(line => line.trim()).filter(Boolean));
+/**
+ * Paths exactly as git stores them: NUL-separated (`-z`) and never trimmed,
+ * so ` a.ts` is not `a.ts` and a quoted name is not a different one.
+ */
+function paths(stdout: string): string[] {
+  return stdout.split('\0').filter(Boolean);
 }
 
-/** The non-merge commits in `range`, oldest first, with their subjects, files and stable patch-ids. */
+/** The paths that differ between two commits; `--no-renames`, so a rename names its old and its new path. */
+async function changedFiles(git: GitRun, from: string, to: string): Promise<Set<string>> {
+  return new Set(paths((await git(`diff -z --no-ext-diff --no-renames --name-only ${from} ${to}`)).stdout));
+}
+
+/**
+ * The non-merge commits in `range`, oldest first in topological order (the
+ * order a rebase replays them; date order would interleave the commits of
+ * branches a foreman merged), with their subjects, files and stable patch-ids.
+ */
 async function commitsIn(git: GitRun, range: string): Promise<PushedCommit[]> {
-  const { stdout: log } = await git(`log --no-merges --reverse --no-renames --format=%x00%H%x00%s --name-only ${range}`);
-  const fields = log.split('\0').slice(1);
+  const { stdout: log } = await git(`log --no-merges --topo-order --reverse --format=%H%x00%s ${range}`);
   const commits: PushedCommit[] = [];
-  for (let i = 0; i + 1 < fields.length; i += 2) {
-    const [subject, ...files] = fields[i + 1].split('\n');
-    commits.push({ sha: fields[i].trim(), subject: subject.trim(), files: files.map(file => file.trim()).filter(Boolean), patchId: null });
+  for (const line of log.split('\n').filter(Boolean)) {
+    const [sha, subject = ''] = line.split('\0');
+    const files = paths((await git(`diff-tree -r -z --root --no-commit-id --name-only --no-renames ${sha}`)).stdout);
+    commits.push({ sha, subject: subject.trim(), files, patchId: null });
   }
   // `patch-id` prints `<patch-id> <commit>` per commit with a non-empty diff.
-  const { stdout: ids } = await git(`log -p --no-merges --reverse --no-renames --no-color --no-ext-diff --format='commit %H' ${range} | git patch-id --stable`);
+  const { stdout: ids } = await git(`log -p --no-merges --topo-order --reverse --no-renames --no-color --no-ext-diff --format='commit %H' ${range} | git patch-id --stable`);
   const byCommit = new Map(ids.split('\n').map(line => line.trim().split(/\s+/)).filter(parts => parts.length === 2).map(([id, sha]) => [sha, id]));
   for (const commit of commits) commit.patchId = byCommit.get(commit.sha) ?? null;
   return commits;
@@ -81,7 +93,9 @@ function commitMismatch(reviewed: PushedCommit[], pushed: PushedCommit[]): strin
   for (let i = 0; i < pushed.length; i += 1) {
     const [was, now] = [reviewed[i], pushed[i]];
     if (now.subject !== was.subject) return `commit ${i + 1} is "${now.subject}" where the review had "${was.subject}"`;
-    if (now.patchId === was.patchId) continue;
+    // A missing patch-id (an empty diff, or a failed `git log -p` in the pipe) never counts as a match.
+    if (now.patchId !== null && now.patchId === was.patchId) continue;
+    if (was.files.length && !now.files.length) return `commit ${short(now.sha)} "${now.subject}" is empty, so the reviewed change it held is missing`;
     const allowed = new Set(was.files);
     const outside = now.files.filter(file => !allowed.has(file));
     if (outside.length) return `commit ${short(now.sha)} "${now.subject}" changes ${listed(outside)}, which its reviewed commit did not`;
@@ -125,24 +139,51 @@ export async function agentPushRefusal(
 }
 
 /**
- * A polyrepo merge set: the first repo whose agent push is not its reviewed
- * head rebased ({@link agentPushRefusal}), or null. `pushed` holds only the
- * repos the agent rebased and pushed.
+ * A polyrepo merge set: the first repo whose merge head is not its reviewed
+ * head rebased ({@link agentPushRefusal}), or null. `merging` holds the head
+ * each repo merges, pinned (`polyrepoMergeHeads`), read after the agent's
+ * last push: a repo pushed twice during the wait, or one that needed no rebase
+ * and was pushed anyway, is checked at the head that lands. A repo still at
+ * its reviewed head passes. A repo with no head in either map refuses.
+ *
+ * A refused head is reset on origin to the reviewed head
+ * ({@link resetRefusedPush}): it would otherwise be the pushed branch the next
+ * merge starts from, and a branch that already contains the target needs no
+ * agent, so nothing would check it again.
  */
-export async function polyrepoPushRefusal<Repo extends { repoKey: string; targetBranch: string }>(
+export async function polyrepoPushRefusal<Repo extends { repoKey: string; sourceBranch: string; targetBranch: string }>(
   repos: ReadonlyArray<Repo>,
   reviewed: ReadonlyMap<string, string>,
-  pushed: ReadonlyMap<string, string>,
+  merging: ReadonlyMap<string, string>,
   gitFor: (repoKey: string) => GitRun,
 ): Promise<{ repoKey: string; refusal: string } | null> {
   for (const repo of repos) {
-    const newHead = pushed.get(repo.repoKey);
-    if (!newHead) continue;
+    const newHead = merging.get(repo.repoKey);
     const reviewedHead = reviewed.get(repo.repoKey);
-    const refusal = reviewedHead
-      ? await agentPushRefusal(gitFor(repo.repoKey), { reviewedHead, newHead, targetBranch: repo.targetBranch, repo: repo.repoKey })
-      : `Cannot merge: ${repo.repoKey} has no reviewed head to compare the work agent's push ${short(newHead)} with; merge again`;
-    if (refusal) return { repoKey: repo.repoKey, refusal };
+    if (!reviewedHead || !newHead) {
+      return { repoKey: repo.repoKey, refusal: `Cannot merge: ${repo.repoKey} has no ${reviewedHead ? 'merge head' : 'reviewed head'} to compare; merge again` };
+    }
+    const git = gitFor(repo.repoKey);
+    const refusal = await agentPushRefusal(git, { reviewedHead, newHead, targetBranch: repo.targetBranch, repo: repo.repoKey });
+    if (refusal) return { repoKey: repo.repoKey, refusal: `${refusal}. ${await resetRefusedPush(git, repo.sourceBranch, reviewedHead, newHead)}` };
   }
   return null;
+}
+
+/**
+ * Puts `origin/<branch>` back at `reviewedHead`, leased on `refusedHead`, so a
+ * refused push cannot be merged by retrying. The refused commits stay in the
+ * workspace, whose HEAD then differs from the pushed branch, so the next merge
+ * refuses at its start check until they are pushed for review or dropped.
+ * Returns the sentence the refusal ends with.
+ */
+export async function resetRefusedPush(git: GitRun, branch: string, reviewedHead: string, refusedHead: string): Promise<string> {
+  try {
+    await git(`push --force-with-lease=refs/heads/${branch}:${refusedHead} origin ${reviewedHead}:refs/heads/${branch}`);
+    return `Overdeck reset ${branch} on origin to the reviewed head ${short(reviewedHead)}; the refused commits are still the workspace HEAD`;
+  } catch (error) {
+    return `Overdeck could not reset ${branch} on origin to the reviewed head ${short(reviewedHead)} `
+      + `(${error instanceof Error ? error.message.slice(0, 200) : String(error)}); reset it by hand before merging again, `
+      + 'or the next merge would start from the refused push';
+  }
 }
