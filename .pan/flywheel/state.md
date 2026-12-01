@@ -845,3 +845,13 @@ which needs a credential and does not exempt loopback (verified live: 401). Merg
 `pan merge <id>` (posts through `callDashboard` with the internal token; refuses extra args and non-issue ids).
 Also learned this run: `pan reload` restarts the supervisor itself since PAN-5729 (#5730 + #5736); no manual
 `systemctl --user restart overdeck-supervisor.service` after deploys.
+
+## 2026-12-01 — merge-route integrity chain (substrate fixes)
+
+- PAN-5766 (#5770): verification failures that the background worker used to drop now reach the activity feed exactly once. The deacon patrol dedupes on the journal entry and keeps keys for 7 days.
+- PAN-5771 (#5772): the merge route used to squash-merge **and stamp success statuses** on any post-rebase verification outcome except `failed` or `deferred` (so `error` and circuit-breaker `skipped` merged unverified code). It now merges only on an explicit `passed`. Automatic `error` retries show `queued` and are capped at 3. The `settleEndedRuns` sweep ends runs whose auto row stopped. Merged-elsewhere is detected by a typed `merged:true`, never by reason text.
+- PAN-5773 (#5775): a manual merge verified the workspace HEAD but stamped and merged the PR head. `merge-target.ts` now resolves one SHA, and that SHA is the one CI-checked, verified, stamped and pinned. A moved head returns 409 with `WORKSPACE_REMEDY` text.
+- PAN-5774 (#5777): every merge-route exit ends its run or hands it to a live owner (the manual queue at step `queued`, or a pending executor row), so the train board no longer shows stuck "merging" cars. A deferred automatic merge no longer keeps a queue entry, because the replay was an unpinned manual merge.
+- Open: PAN-5776, a manual rebase pushes unreviewed local commits; dirty-tree and polyrepo re-check gaps.
+- Learning: independent review (a throwaway worktree, mutation re-plants, file:line findings) caught a real defect in each of these PRs that the pipeline reviewer approved. For TENET-10 merge-route PRs, keep running it and hold auto-merge (`pan merge cancel <id>` every tick) until it approves. The pipeline re-arms auto-merge as soon as the PR goes green and approved.
+- Learning: `merge-ops.ts` sits at its line ceiling (about 1832 of 1835). The next merge-route change has to move code into a module.
