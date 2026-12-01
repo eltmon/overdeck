@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-5783",
   "created": "2026-12-01T10:43:09.020Z",
-  "updated": "2026-12-01T10:43:09.020Z",
+  "updated": "2026-12-01T10:53:20.272Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -10,9 +10,30 @@
   "sessionHistory": [],
   "items": {
     "e2e-attempt-fixture": {
-      "status": "in_progress",
+      "status": "completed",
       "claimedBy": "agent-pan-5783",
-      "claimedAt": "2026-12-01T10:43:09.020Z"
+      "claimedAt": "2026-12-01T10:43:09.020Z",
+      "doneAt": "2026-12-01T10:53:20.272Z"
+    },
+    "e2e-attempt-fixture.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-01T10:53:20.272Z"
+    },
+    "e2e-attempt-fixture.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-01T10:53:20.272Z"
+    },
+    "e2e-attempt-fixture.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-01T10:53:20.272Z"
+    },
+    "e2e-attempt-fixture.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-01T10:53:20.272Z"
+    },
+    "e2e-attempt-fixture.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-01T10:53:20.272Z"
     }
   }
 }
