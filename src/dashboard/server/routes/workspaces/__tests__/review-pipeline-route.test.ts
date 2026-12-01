@@ -30,6 +30,7 @@ const routeMocks = vi.hoisted(() => ({
   spawnRun: vi.fn(),
   pushLocalReviewBranches: vi.fn(),
   runVerificationForIssue: vi.fn(),
+  eventStoreAppend: vi.fn(),
   resolveProjectFromIssueSync: vi.fn(),
   spawnReviewRoleForIssue: vi.fn(),
   refreshIssuePullRequestStateNow: vi.fn(),
@@ -153,7 +154,7 @@ async function post(path: string, init: RequestInit = {}): Promise<{ status: num
     Effect.scoped(
       Effect.flatMap(HttpRouter.toHttpEffect(reviewPipelineRouteLayer), (app) => app.pipe(
         Effect.provideService(HttpServerRequest.HttpServerRequest, request),
-        Effect.provideService(EventStoreService, { append: () => Effect.succeed(1) } as never),
+        Effect.provideService(EventStoreService, { append: (event: unknown) => { routeMocks.eventStoreAppend(event); return Effect.succeed(1); } } as never),
       )),
     ),
   );
@@ -440,8 +441,32 @@ describe('POST /api/review/:issueId/trigger — verification (FR-8)', () => {
     // FR-14: the per-item tier escalation is deleted, so no reviewer is spawned
     // on a failed verification either.
     expect(routeMocks.spawnReviewRoleForIssue).not.toHaveBeenCalled();
+    // PAN-5766: deacon-lite announces the journaled failure; this door does not.
+    expect(appendedTypes()).not.toContain('pipeline.verification-failed');
+  });
+
+  it('leaves an infrastructure error to the supervisor\'s one announcement (PAN-5766)', async () => {
+    routeMocks.pushLocalReviewBranches.mockResolvedValue(undefined);
+    routeMocks.runVerificationForIssue.mockReturnValue(
+      Effect.succeed({ outcome: 'error', message: 'docker is not running' }),
+    );
+
+    await trigger({ method: 'POST', headers: authHeaders, body: '{}' });
+
+    await vi.waitFor(() => {
+      expect(routeMocks.completePendingOperation).toHaveBeenCalledWith(
+        'PAN-3340',
+        'Verification infrastructure error: docker is not running',
+      );
+    });
+    expect(appendedTypes()).toContain('pipeline.verification-started');
+    expect(appendedTypes()).not.toContain('pipeline.verification-failed');
   });
 });
+
+function appendedTypes(): string[] {
+  return routeMocks.eventStoreAppend.mock.calls.map(([event]) => (event as { type: string }).type);
+}
 
 describe('POST /api/review/:issueId/trigger — conflict gate', () => {
   it('defers with 409 when the cached mergeability says conflicts', async () => {

@@ -132,7 +132,9 @@ and returns the reason; it announces nothing itself. deacon-lite's routine 12
 (`surfaceVerificationFailures`) announces each entry once. This covers every
 door that runs the gate (the review route, the request-review pipeline,
 merge-verify), because they all reach the worker through
-`runVerificationForIssue`. Swarm slots verify through their own path
+`runVerificationForIssue`, and none of them announces a failure itself (the
+review route no longer appends `pipeline.verification-failed`, which the
+Detailed stream used to mirror as a second row). Swarm slots verify through their own path
 (`deacon-swarm.ts`), not this runner. An `error` outcome (an exception in the
 worker, a worker that died, a spawn failure) has no journal entry; the
 supervisor announces it once per run in the dashboard

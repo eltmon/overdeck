@@ -90,6 +90,17 @@ describe('EventStoreService', () => {
       expect(detailed).toBeNull();
     });
 
+    it('never announces a verification failure: deacon-lite and the supervisor own that (PAN-5766)', () => {
+      for (const payload of [{ issueId: 'PAN-5766', failedCheck: 'lint' }, { issueId: 'PAN-5766', message: 'docker is not running' }]) {
+        expect(mapDomainEventToDetailed({
+          sequence: 1,
+          type: 'pipeline.verification-failed',
+          timestamp: new Date().toISOString(),
+          payload,
+        })).toBeNull();
+      }
+    });
+
     it('emits activity entries for nonzero cost events', () => {
       const detailed = mapDomainEventToDetailed({
         sequence: 1,
