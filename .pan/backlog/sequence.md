@@ -1,6 +1,6 @@
 # Backlog Sequence
 
-_Last sequenced: 2026-12-01T15:23:24Z · model: claude-opus-5-5 · open: 979_
+_Last sequenced: 2026-12-01T15:53:38Z · model: claude-opus-5-5 · open: 980_
 
 
 | rank | issue | size | importance | condition | epic | depends-on | why |
@@ -41,6 +41,7 @@ _Last sequenced: 2026-12-01T15:23:24Z · model: claude-opus-5-5 · open: 979_
 | 15 | PAN-5787 | XS | high | ok |  |  | CodeRabbit on PR #5785: a torn review-request line in reviewed-heads.ts lets an older approval authorize a merge. Fix or close. |
 | 15 | PAN-5791 | M | high | ok |  | PAN-5789 | GitHub twin of PAN-5789: auto-merge scheduler and 7 other PR listings run gh at the polyrepo wrapper root; botland never schedules. |
 | 15 | PAN-5792 | S | high | ok |  | PAN-5789 | Approval refresher never selects GitLab MRs: list endpoint lacks approval/pipeline, so held-for-UAT gate answers decay (PAN-4597 gap). |
+| 15 | PAN-5794 | XS | high | ok |  | PAN-5789 | CodeRabbit Major on merged PR #5793: approval refresher still cannot refresh polyrepo member PRs, the gap PAN-5789 meant to close. |
 | 16 | PAN-4511 | S | high | ok |  |  | pan spawn starts its worker pane with argv '--model <m>' and no harness binary, so foreman item workers never launch |
 | 16 | PAN-5790 | S | high | ok |  |  | Quarantined deacon-swarm-doneness "gcs a merged slot" test fails deterministically on main: a hidden regression. Needs supervised handoff. |
 | 18 | PAN-5381 | S | high | ok |  |  | Dashboard main thread: findProjectByPath runs realpathSync on every project root per call (10.8% of profile); cache roots once. |
@@ -1131,6 +1132,10 @@ New substrate issue ranked just behind its prerequisite: it routes eight GitHub 
 
 Now depends on PAN-5789: its planning comment says PAN-5789 filters the refresher listing to GitHub rows, and this fix must remove that filter once GitLab rows get a candidate rule; rank holds.
 
+### PAN-5794 (rank 15)
+
+New CodeRabbit follow-up with one Major finding in project-pr-listing.ts: the approval refresher cannot refresh member PRs, so polyrepo approvals stay blind; ranked beside the comparable PAN-5787 follow-up.
+
 ### PAN-4511 (rank 16)
 
 pan spawn is the foreman's pane-only item worker, so parallel waves cannot run any item through it on either backend. The test suite never asserts argv, so it stayed green. Small fix with a clear expected behavior.
@@ -1303,10 +1308,6 @@ New this pass, labelled blocks-main. A strike that correctly stops because its g
 
 New this pass. pan tell reported successful delivery three times to a live, heart-beating agent, moved all three messages into the read mailbox, and the agent's transcript shows it received none of them. The delivery door is the sanctioned way every part of the system talks to a running agent; a door that lies about delivery makes every downstream 'we told it' claim unreliable.
 
-### PAN-3805 (rank 53)
-
-Idle remediation is now deacon-lite nudge routines; triage asks to verify the Codex app-server delivery bypass against that implementation. The persistent-session invariant still forbids codex exec; rank held.
-
 
 <!-- machine-readable; do not hand-edit below this line -->
 
@@ -1314,10 +1315,10 @@ Idle remediation is now deacon-lite nudge routines; triage asks to verify the Co
 {
   "version": 1,
   "project": "overdeck",
-  "generatedAt": "2026-12-01T15:23:24Z",
+  "generatedAt": "2026-12-01T15:53:38Z",
   "model": "claude-opus-5-5",
   "pass": "incremental",
-  "openCount": 979,
+  "openCount": 980,
   "nodes": [
     {
       "issue": "PAN-5679",
@@ -1790,6 +1791,21 @@ Idle remediation is now deacon-lite nudge routines; triage asks to verify the Co
       ],
       "why": "Approval refresher never selects GitLab MRs: list endpoint lacks approval/pipeline, so held-for-UAT gate answers decay (PAN-4597 gap).",
       "rationale": "Now depends on PAN-5789: its planning comment says PAN-5789 filters the refresher listing to GitHub rows, and this fix must remove that filter once GitLab rows get a candidate rule; rank holds.",
+      "gate": "auto",
+      "planning": "auto"
+    },
+    {
+      "issue": "PAN-5794",
+      "rank": 15,
+      "size": "XS",
+      "importance": "high",
+      "score": 72,
+      "condition": "ok",
+      "dependsOn": [
+        "PAN-5789"
+      ],
+      "why": "CodeRabbit Major on merged PR #5793: approval refresher still cannot refresh polyrepo member PRs, the gap PAN-5789 meant to close.",
+      "rationale": "New CodeRabbit follow-up with one Major finding in project-pr-listing.ts: the approval refresher cannot refresh member PRs, so polyrepo approvals stay blind; ranked beside the comparable PAN-5787 follow-up.",
       "gate": "auto",
       "planning": "auto"
     },
@@ -14990,6 +15006,13 @@ Idle remediation is now deacon-lite nudge routines; triage asks to verify the Co
     {
       "from": "PAN-5789",
       "to": "PAN-5792",
+      "type": "unblocks",
+      "source": "github-ref",
+      "confidence": 1
+    },
+    {
+      "from": "PAN-5789",
+      "to": "PAN-5794",
       "type": "unblocks",
       "source": "github-ref",
       "confidence": 1
