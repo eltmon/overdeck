@@ -12,6 +12,7 @@ const mocks = vi.hoisted(() => ({
   isAlive: vi.fn(),
   messageAgent: vi.fn(),
   tmuxSessionExists: vi.fn(),
+  agentPushRefusal: vi.fn(),
   head: 'old-head',
 }));
 
@@ -68,6 +69,9 @@ vi.mock('../../../../../lib/cloister/ship-log.js', () => ({
   appendShipLog: vi.fn(),
 }));
 
+// PAN-5780: the push check itself runs against real repositories in merge-agent-push.test.ts.
+vi.mock('../merge-agent-push.js', () => ({ agentPushRefusal: mocks.agentPushRefusal }));
+
 import { Effect } from 'effect';
 import { rebaseWithAgentFallback } from '../merge-strike.js';
 
@@ -83,6 +87,8 @@ const options = {
   agentId: 'agent-min-1144',
   rebaseMsg: 'MERGE REQUESTED: rebase and push.',
   allowFreshStart: false,
+  // PAN-5776: the manual merge's reviewed head, which the workspace is still at.
+  reviewedHead: 'old-head',
   setStatus: () => undefined,
 };
 
@@ -94,6 +100,7 @@ beforeEach(() => {
   mocks.tmuxSessionExists.mockReturnValue(Effect.succeed(false));
   mocks.isAlive.mockResolvedValue({ alive: true, paneAlive: true, backendState: 'working' });
   mocks.messageAgent.mockResolvedValue({ delivered: true, queuedToMail: false });
+  mocks.agentPushRefusal.mockResolvedValue(null);
   mocks.exec.mockImplementation(async (command) => (
     command.includes('rev-parse') ? { stdout: `${mocks.head}\n`, stderr: '' } : { stdout: '', stderr: '' }
   ));
@@ -104,9 +111,9 @@ afterEach(() => {
 });
 
 /** Resolves once the rebase request reached the agent and the wait began. */
-async function startWait() {
+async function startWait(overrides: Partial<typeof options> = {}) {
   let settled = false;
-  const result = rebaseWithAgentFallback(options).finally(() => { settled = true; });
+  const result = rebaseWithAgentFallback({ ...options, ...overrides }).finally(() => { settled = true; });
   await vi.waitUntil(() => mocks.messageAgent.mock.calls.length > 0, { timeout: 5_000, interval: 1 });
   return { result, settled: () => settled };
 }
@@ -150,5 +157,34 @@ describe('rebaseWithAgentFallback wait on a Herdr-backed work agent (PAN-5652)',
       success: false,
       reason: 'Work agent agent-min-1144 stopped before completing the rebase onto main',
     }));
+  });
+});
+
+// PAN-5780: the merge lands the agent's push, so the push must be the reviewed head rebased.
+describe('rebaseWithAgentFallback on the work agent\'s push (PAN-5780)', () => {
+  it('compares the push with the reviewed head and refuses it, with no conflict files, when it holds more', async () => {
+    const refusal = "Cannot merge: the work agent's push new-head is not only the reviewed PR head old-head rebased onto main: it has 3 commit(s)";
+    mocks.agentPushRefusal.mockResolvedValue(refusal);
+    const wait = await startWait();
+
+    mocks.head = 'new-head';
+    await vi.advanceTimersByTimeAsync(POLL_MS);
+
+    await expect(wait.result).resolves.toEqual({ success: false, reason: refusal, conflictFiles: [], retryable: false });
+    expect(mocks.agentPushRefusal).toHaveBeenCalledWith(expect.any(Function), { reviewedHead: 'old-head', newHead: 'new-head', targetBranch: 'main' });
+  });
+
+  it('refuses a push it has no reviewed head to compare with', async () => {
+    const wait = await startWait({ reviewedHead: undefined });
+
+    mocks.head = 'new-head';
+    await vi.advanceTimersByTimeAsync(POLL_MS);
+
+    await expect(wait.result).resolves.toEqual(expect.objectContaining({
+      success: false,
+      reason: "Cannot merge: there is no reviewed head to compare the work agent's push new-head with; merge again",
+      retryable: false,
+    }));
+    expect(mocks.agentPushRefusal).not.toHaveBeenCalled();
   });
 });

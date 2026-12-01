@@ -133,6 +133,15 @@ describe('merge-target (PAN-5776)', () => {
     expect(await dirtyTreeRefusal(git({ workspace: A, pushed: A, status: many }), "fe's workspace")).toContain("fe's workspace has uncommitted changes (f0.ts, f1.ts, f2.ts, f3.ts, f4.ts, and 2 more)");
   });
 
+  // PAN-5780: the .planning/ strip leaves its files untracked. CodeRabbit on #5781: git quotes some paths.
+  it('ignores paths under an exempt prefix, quoted ones included, and nothing else', async () => {
+    const stripped = ['?? .planning/', '?? ".planning/note draft.txt"', ' M ".planning/caf\\303\\251.md"', ''].join('\n');
+    expect(await dirtyTreeRefusal(git({ workspace: A, pushed: A, status: stripped }), undefined, ['.planning/'])).toBeNull();
+    expect(await dirtyTreeRefusal(git({ workspace: A, pushed: A, status: stripped }))).toContain('has uncommitted changes');
+    const renamedOut = 'R  .planning/a.md -> src/a.md\n';
+    expect(await dirtyTreeRefusal(git({ workspace: A, pushed: A, status: renamedOut }), undefined, ['.planning/'])).toContain('has uncommitted changes');
+  });
+
   it('refuses when the status cannot be read', async () => {
     expect(await dirtyTreeRefusal(git({ workspace: A, pushed: A, statusFails: true }))).toContain('could not read the status of the workspace (index locked)');
   });

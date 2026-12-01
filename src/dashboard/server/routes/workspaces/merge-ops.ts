@@ -19,7 +19,6 @@ import { promisify } from 'node:util';
 import { Effect, Layer } from 'effect';
 import { HttpRouter, HttpServerRequest } from 'effect/unstable/http';
 import { syncMainIntoWorkspace } from '../../../../lib/cloister/merge-agent.js';
-import { MainDivergedError, gitPush } from '../../../../lib/git/operations.js';
 import { listGitOperations } from '../../../../lib/git-activity.js';
 import { extractPrefix, parseIssueId } from '../../../../lib/issue-id.js';
 import { enqueueMerge, getCurrentMerge, markMergeProcessing, dequeueMerge, getAllActiveQueues } from '../../../../lib/overdeck/merge.js';
@@ -47,7 +46,9 @@ import { _serverManagedMerges } from '../specialists.js';
 import { completePendingOperation, getPendingOperation, getProjectPath, getWorkspaceInfoForIssue, readJsonBody, setPendingOperation } from '../workspaces.js';
 import { ensurePRExists } from './ensure-pr.js';
 import { buildLocalMainRecoveryError } from './git-recovery-advice.js';
+import { isBranchAlreadyRebased, pushApproveMain } from './merge-branch-git.js';
 import { freshMergeArtifact } from './merge-artifact.js';
+import { polyrepoPushRefusal } from './merge-agent-push.js';
 import { postInternalPipelineNotifyRoute } from './internal-pipeline-notify.js';
 import { dirtyTreeRefusal, guardedHeadPin, manualMergeStart, polyrepoHeadMoved, polyrepoMergeHeads, readRepoHeads, readWorkspaceHead, resolveMergeTarget, verifiedHeadMoved, verifiedTreeRefusal, type GitRun } from './merge-target.js';
 import { activeStrikeMerge, advanceMergeQueue, automaticMergeHead, automaticMergeStartRefusal, busyMergeRefusal, forgeMergeGate, manualMergeHeadMoved, mergeHeadPin, mergeTargetRefusal, mergeVerificationOptions, normalMergeEligibility, prepareWorkAgentForRebase, rebaseWithAgentFallback, validateStrikeMergeRequest, type TriggerMergeRequest, type TriggerMergeResult } from './merge-strike.js';
@@ -79,38 +80,6 @@ const gitIn = async (args: string[], cwd: string): Promise<string> =>
   (await execFileAsync('git', args, { cwd, encoding: 'utf-8' })).stdout.trim();
 export const shouldBlockApproveForDirtyStatus = (status: string): boolean =>
   status.trim() !== '' && !isOverdeckOwnedOnlyStatus(status);
-
-/**
- * Check whether origin/branchName already contains origin/targetBranch.
- * If true, no rebase is needed — the branch is already up to date with target.
- */
-export async function isBranchAlreadyRebased(
-  workspacePath: string,
-  branchName: string,
-  targetBranch: string,
-): Promise<{ alreadyRebased: boolean; currentHead?: string }> {
-  try {
-    await Promise.all([
-      execFileAsync('git', ['fetch', 'origin', targetBranch], { cwd: workspacePath, encoding: 'utf-8', timeout: 15000 }),
-      execFileAsync('git', ['fetch', 'origin', branchName], { cwd: workspacePath, encoding: 'utf-8', timeout: 15000 }),
-    ]);
-    await execFileAsync(
-      'git',
-      ['merge-base', '--is-ancestor', `origin/${targetBranch}`, `origin/${branchName}`],
-      { cwd: workspacePath, encoding: 'utf-8', timeout: 5000 }
-    );
-    const { stdout: currentHead } = await execFileAsync(
-      'git',
-      ['rev-parse', `origin/${branchName}`],
-      { cwd: workspacePath, encoding: 'utf-8', timeout: 5000 }
-    );
-    return { alreadyRebased: true, currentHead: currentHead.trim() };
-  } catch (error) {
-    console.warn(`[merge] Could not determine whether ${branchName} contains origin/${targetBranch}: ${error instanceof Error ? error.message : String(error)}`);
-    return { alreadyRebased: false };
-  }
-}
-
 
 function parseGitHubPullRequestUrl(url?: string | null): { owner: string; repo: string; number: number } | null {
   if (!url) return null;
@@ -150,36 +119,6 @@ export async function reconcileGitHubMergeStatus(issueId: string, prUrl: string 
 
 
 export { buildRichPRBody, ensurePRExists } from './ensure-pr.js';
-
-export interface ApprovePushResult {
-  pushed: boolean;
-  httpStatus?: number;
-  error?: string;
-}
-
-export async function pushApproveMain(
-  issueId: string,
-  projectPath: string,
-): Promise<ApprovePushResult> {
-  try {
-    await gitPush(projectPath, 'origin', 'main', { issueId });
-    return { pushed: true };
-  } catch (pushErr: unknown) {
-    if (pushErr instanceof MainDivergedError) {
-      // Do NOT hard-reset local main here: that is a destructive operation that
-      // must be explicit/user-confirmed, not a silent side-effect of a failed push.
-      // PAN-3917: the old `markWorkspaceStuck` record flag is gone. The 409 below
-      // IS the signal — a diverged main leaves the merge run failed with the
-      // recovery instructions, and the next attempt re-reads git, so nothing has
-      // to remember that this happened.
-      const error = `Push aborted: origin/main has advanced past your local ancestor (remote: ${pushErr.remoteSha?.slice(0, 7)}, local: ${pushErr.localSha?.slice(0, 7)}). A hotfix may have landed. To recover, preserve local commits: cd ${projectPath} && git fetch origin main && git merge origin/main, resolve any conflicts, then push main and retry.`;
-      return { pushed: false, httpStatus: 409, error };
-    }
-    const message = pushErr instanceof Error ? pushErr.message : String(pushErr);
-    const error = `Merge succeeded but push failed! Your work is safe locally.\nPlease push manually: cd ${projectPath} && git push origin main\nError: ${message}`;
-    return { pushed: false, httpStatus: 400, error };
-  }
-}
 
 // ─── Route: POST /api/issues/:issueId/sync-main ──────────────────────────
 
@@ -535,6 +474,7 @@ export async function triggerMerge(issueId: string, request: TriggerMergeRequest
         message: string;
         testsStatus?: string;
       }> = [];
+      const repoGit = (repoKey: string) => (args: string) => execAsync(`git ${args}`, { cwd: join(workspacePath, repoKey), encoding: 'utf-8', timeout: 30000 });
       const repoHeadsBefore = new Map<string, string>();
       // PAN-2461: repos whose source branch already contains the target branch need no
       // rebase round-trip — a retry after the work agent already rebased+pushed must not
@@ -550,11 +490,10 @@ export async function triggerMerge(issueId: string, request: TriggerMergeRequest
           continue;
         }
 
-        const { stdout: headBefore } = await execAsync(
-          `git rev-parse origin/${repo.sourceBranch} 2>/dev/null || echo NONE`,
-          { cwd: repoWorkspacePath, encoding: 'utf-8', timeout: 10000 }
-        );
-        repoHeadsBefore.set(repo.repoKey, headBefore.trim());
+        // PAN-5780: the agent pushes each repo's workspace, so every one must be at its reviewed (pushed) head first.
+        const start = await manualMergeStart(repoGit(repo.repoKey), repo.sourceBranch, null);
+        if ('refusal' in start) return refuseMerge(`${repo.repoKey}: ${start.refusal}`);
+        repoHeadsBefore.set(repo.repoKey, start.head);
         try {
           await execAsync(`git fetch origin ${repo.targetBranch} ${repo.sourceBranch}`, {
             cwd: repoWorkspacePath, encoding: 'utf-8', timeout: 30000,
@@ -650,9 +589,11 @@ export async function triggerMerge(issueId: string, request: TriggerMergeRequest
       }
 
       // PAN-5773: each repo merges, pinned, the workspace HEAD its gates verify (re-checked after them).
-      const repoGit = (repoKey: string) => (args: string) => execAsync(`git ${args}`, { cwd: join(workspacePath, repoKey), encoding: 'utf-8', timeout: 30000 });
       const polyHeads = await polyrepoMergeHeads(activeRepos, repo => readRepoHeads(repoGit(repo.repoKey), repo.sourceBranch, `${repo.repoKey}'s workspace`));
       if ('refusal' in polyHeads) return refuseMerge(polyHeads.refusal);
+      // PAN-5780: every head that merges, not the first push the wait saw, must be its reviewed head rebased.
+      const pushRefusal = await polyrepoPushRefusal(activeRepos, repoHeadsBefore, polyHeads.heads, repoGit);
+      if (pushRefusal) return refuseMerge(pushRefusal.refusal);
       setStatus(issueId, { phase: 'verifying', notes: null });
       // PAN-2461: gates must run with rendered placeholders and the workspace ROOT.
       // The previous call passed the repo subdir (doubling gate.path → <ws>/fe/fe)
@@ -920,6 +861,9 @@ export async function triggerMerge(issueId: string, request: TriggerMergeRequest
         console.log(`[merge] ${branchName} already contains origin/${targetBranch} — skipping rebase request for ${issueId}`);
         rebaseResult = { success: true, newHead: currentHead };
       } else {
+        // PAN-5780: local verification refuses a dirty tree; refuse it before the rebase pushes a head that needs a new review.
+        const dirty = manualStart ? await dirtyTreeRefusal(wsGit) : null;
+        if (dirty) return refuseMerge(dirty);
         rebaseResult = await rebaseWithAgentFallback({
           issueId,
           workspacePath,
@@ -976,6 +920,10 @@ export async function triggerMerge(issueId: string, request: TriggerMergeRequest
       // #4066 review: stripping pushes a new head, which an automatic merge's pin refuses.
       if (hasPlanning.trim() && approvedHead) return refuseMerge(`Cannot merge automatically: ${branchName} tracks .planning/ files, which only a manual merge strips`);
       if (hasPlanning.trim()) {
+        // PAN-5780: the strip commit takes the whole index, so nothing else may be staged, Overdeck's own files included.
+        const staged = (await wsGit('diff --cached --name-only')).stdout.trim().split('\n').filter(Boolean);
+        const dirty = staged.length ? `Cannot merge: the workspace has staged changes (${staged.slice(0, 5).join(', ')}), which the .planning/ strip commit would land unreviewed; unstage them, then merge again` : await dirtyTreeRefusal(wsGit);
+        if (dirty) return refuseMerge(dirty);
         console.log(`[merge] Stripping .planning/ artifacts from ${branchName} before merge...`);
         await execAsync('git rm -r --cached .planning/', { cwd: workspacePath, encoding: 'utf-8', timeout: 10000 });
         await execAsync(
@@ -1035,7 +983,7 @@ export async function triggerMerge(issueId: string, request: TriggerMergeRequest
       }
     }
     if (skipLocalVerification) appendShipLog(issueId, '✓ Local verification skipped — CI already green on this exact commit', 'verifying');
-    const treeRefusal = skipLocalVerification ? null : verifiedTreeRefusal(targetSha, await workspaceHead(), 'start') ?? await dirtyTreeRefusal(wsGit);
+    const treeRefusal = skipLocalVerification ? null : verifiedTreeRefusal(targetSha, await workspaceHead(), 'start') ?? await dirtyTreeRefusal(wsGit, undefined, ['.planning/']); // PAN-5780: the strip leaves .planning/ untracked; it never merges
     if (treeRefusal) return refuseMerge(treeRefusal);
     const verifyResult = skipLocalVerification
       ? { outcome: 'passed' as const }

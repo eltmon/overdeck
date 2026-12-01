@@ -370,10 +370,41 @@ bypasses it.
    - Escalates real conflicts to the work agent for resolution — the server
      never invents a conflict resolution. A manual merge still hands a failed
      server rebase to the work agent, and then merges what the agent pushes;
-     an automatic merge never does. Because the agent's push is merged as it
-     is, a manual merge hands it over only while the workspace is still at
+     an automatic merge never does. Because the merge lands the agent's push,
+     a manual merge hands it over only while the workspace is still at
      the reviewed PR head; a workspace that moved off it during the merge
-     refuses with the remedy below and engages no agent.
+     refuses with the remedy below and engages no agent. The agent's push
+     must then be the reviewed head rebased and nothing more (PAN-5780,
+     `agentPushRefusal` in
+     [`merge-agent-push.ts`](../src/dashboard/server/routes/workspaces/merge-agent-push.ts)).
+     Its non-merge commits that are not on the target branch must match the
+     reviewed head's one for one, in topological order (the order a rebase
+     replays them, so a foreman branch that merged its workers' branches
+     still matches) and with the same subjects; a
+     commit whose `git patch-id --stable` changed may touch only the files
+     its reviewed commit touched. Every file the push changes must be one the
+     reviewed change touched, which also covers a merge commit (`pan
+     sync-main` merges instead of rebasing). A file may differ from the
+     reviewed head only if the target branch changed it. Paths are compared
+     exactly as git stores them. An extra, missing, squashed, reworded or
+     emptied commit, a file the review never saw, or an edit to a file the
+     target branch left alone refuses: the run ends `failed`, nothing is
+     stamped or merged, and the push needs a new review. A different edit
+     inside a file both the review and the target branch changed still
+     passes, because that is where a conflict resolution lives. Two
+     refusals are accepted although the push may be a faithful rebase: the
+     target branch renamed a file the review changed (the rebased commit
+     then changes the new path, which the review never saw), and a reviewed
+     commit that the rebase drops because the target branch already has it
+     (one commit fewer). Both need a new review of the rebased branch.
+   - Reads the working tree before a manual merge's rebase pushes anything,
+     and before the `.planning/` strip commits (PAN-5780). A dirty tree
+     refuses with 409 by the rule below, before any head is pushed that
+     would need a new review. The strip commit takes the whole index, so it
+     also refuses when anything is staged, Overdeck's own files included.
+     `git rm --cached` leaves the stripped files in the tree, untracked, so
+     the dirty-tree check at the start of local verification ignores
+     `.planning/`, which never merges.
    - Runs post-rebase verification (`merge-verify`) on the commit it will
      merge, unless CI is already green on that exact commit. The merge goes
      on only when the outcome is `passed` (PAN-5771). `failed` blocks the
@@ -430,7 +461,27 @@ bypasses it.
      automatic merge this is not retried; the executor re-arms at the new
      head under its approval rules. When the live head cannot be read, the
      merge writes no status and still merges, pinned to the target. A
-     polyrepo merge checks every repo's workspace HEAD against its freshly
+     polyrepo merge first requires every repo's workspace HEAD to be its
+     freshly fetched pushed branch before it asks the work agent to rebase
+     (PAN-5780, `manualMergeStart` per repo): the agent pushes each
+     workspace, so an unpushed local commit would go along. A mismatch
+     refuses with the remedy below, ends the run `failed`, sends the agent
+     nothing and pushes nothing. Once the wait ends, the head each repo
+     merges must be its reviewed head rebased, by the rule for the agent's
+     push above. It is read after the agent's last push, so a repo pushed
+     twice, or pushed although it needed no rebase, is checked at the head
+     that lands. Every repo is checked, and each refused head is reset on
+     origin to the repo's reviewed head, leased on the refused SHA
+     (`resetRefusedPush`); one refusal names them all. Left on the
+     branch, it would be where the next merge starts, and a branch that
+     already contains its target needs no agent, so nothing would check it
+     again. The refused commits stay in the workspace, so the next merge
+     refuses at its start check until they are pushed for review or
+     dropped. When the reset fails the refusal says so. A comparison git
+     could not run (a failed fetch, say) is reset too, and the refusal
+     says the push could not be verified: a rolled-back push can be pushed
+     again, but a merged unreviewed one cannot be taken back. The merge
+     checks every repo's workspace HEAD against its freshly
      fetched pushed branch before any gate runs (a failed fetch refuses with
      its own `could not read <repo>'s pushed branch` error), requires each
      repo's working tree to be clean by the same rule, checks again after the
@@ -451,7 +502,8 @@ bypasses it.
    worktree, pushed by SHA with a lease on that head. A manual merge reaches
    this step only when the workspace is at the reviewed PR head (PAN-5776).
 3. **Agent conflict resolution:** deterministic rebase reports conflicts →
-   engage the work agent, wait for the resolved branch to be pushed. A
+   engage the work agent, wait for the resolved branch to be pushed, and
+   merge it only if it is the reviewed head rebased (PAN-5780). A
    non-conflict workspace failure uses the same path since the agent may be
    able to repair the workspace. The merge gate refuses a CONFLICTING PR
    before any rebase, so a conflict that appears after approval never reaches
