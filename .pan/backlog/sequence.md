@@ -1,6 +1,6 @@
 # Backlog Sequence
 
-_Last sequenced: 2026-12-01T02:40:02Z · model: claude-opus-5-5 · open: 975_
+_Last sequenced: 2026-12-01T03:40:26Z · model: claude-opus-5-5 · open: 976_
 
 
 | rank | issue | size | importance | condition | epic | depends-on | why |
@@ -36,6 +36,7 @@ _Last sequenced: 2026-12-01T02:40:02Z · model: claude-opus-5-5 · open: 975_
 | 14 | PAN-5527 | M | high | needs-refinement |  |  | Overlaps merged PAN-5526 (consent field, unread marker); unique part is resuming a promotion interrupted by a dashboard death. |
 | 14 | PAN-5529 | M | high | ok |  |  | Auto-start hand-off still strands: orphaned consent claims, queued container starts lost on restart, read errors read as revoked. |
 | 14 | PAN-5762 | S | high | ok |  |  | Deferral-cap needs-you and activity are raised in the verification worker, which has no activity store, so the operator never sees them. |
+| 14 | PAN-5774 | S | high | ok |  | PAN-5771, PAN-5773 | Merge train board shows stopped runs as merging (deferral, transient error); fix after PAN-5771/5773 via handoff. |
 | 15 | PAN-4666 | S | critical | ok |  |  | Flywheel status drops live agents whose Herdr pane says 'done'; loop may respawn them. Route via liveness.ts. Needs handoff. |
 | 16 | PAN-4547 | M | high | ok |  |  | Restore automatic close-out for verifying-on-main issues whose DoD fully passes; close_out.auto inert since PAN-3917 |
 | 17 | PAN-4511 | S | high | ok |  |  | pan spawn starts its worker pane with argv '--model <m>' and no harness binary, so foreman item workers never launch |
@@ -1107,6 +1108,10 @@ Rank unchanged; PAN-5498 closed, so that dependency is removed.
 
 New substrate follow-up to PAN-5760 found in independent review: the cap's needs-you entry and the 'Verification deferred' activity are emitted inside the verification worker process, which has no activity store, so both are dropped (overdeck.db has zero such entries although MIN-1163 hit that path). Without the signal, a stack that will not start stalls an issue silently, which is the failure PAN-5760 set out to end. It ranks high, tied at 14 with the other hand-off strand fixes; the fix moves emission into the dashboard process and fires on every deferral at or past the cap. TENET-10 applies: implement through a supervised handoff, not pan start.
 
+### PAN-5774 (rank 14)
+
+New substrate-improvement issue: the board's runActive() check reads non-terminal run phases left by the PAN-5760 deferral path and the transient-error path, so stopped merges still show as merging. It is a display defect, not a data-loss one, so it ranks high beside the related deferral work (PAN-5762) and after the merge-door fixes PAN-5771 (PR #5772) and PAN-5773, which the body names as prerequisites. Needs a supervised handoff (TENET-10).
+
 ### PAN-4666 (rank 15)
 
 New substrate bug in the Flywheel's own status read model: a second liveness rule in derive-status.ts hides live agents, so the loop or operator may respawn running work; small fix with clear ACs, ranked beside PAN-4636 as critical but labeled needs-handoff (TENET-10), so it goes through a supervised pan handoff.
@@ -1299,10 +1304,6 @@ New this pass. Under concurrent review convoys the PTY supervisor returns 502 'i
 
 New this pass. The test gate records a real 'test failed' verdict for uniform 5000ms timeout signatures under host load, proven on multiple branches where the same files pass in isolation in about 19 seconds. Every false verdict costs a full rework cycle and another saturated re-test, so this is both a correctness and a cost fix. Retrying timeout-only failures in isolation before writing a verdict is the minimal change.
 
-### PAN-4439 (rank 58)
-
-New issue. The polling backstop for the CI failure relay was deleted in the Cut, so a check that completes while the dashboard reloads is never relayed and the PR stalls. Reloads are frequent, and its stated dependency PAN-4432 has closed, so it ranks high in the pipeline block.
-
 
 <!-- machine-readable; do not hand-edit below this line -->
 
@@ -1310,10 +1311,10 @@ New issue. The polling backstop for the CI failure relay was deleted in the Cut,
 {
   "version": 1,
   "project": "overdeck",
-  "generatedAt": "2026-12-01T02:40:02Z",
+  "generatedAt": "2026-12-01T03:40:26Z",
   "model": "claude-opus-5-5",
   "pass": "incremental",
-  "openCount": 975,
+  "openCount": 976,
   "nodes": [
     {
       "issue": "PAN-5679",
@@ -1717,6 +1718,22 @@ New issue. The polling backstop for the CI failure relay was deleted in the Cut,
       "dependsOn": [],
       "why": "Deferral-cap needs-you and activity are raised in the verification worker, which has no activity store, so the operator never sees them.",
       "rationale": "New substrate follow-up to PAN-5760 found in independent review: the cap's needs-you entry and the 'Verification deferred' activity are emitted inside the verification worker process, which has no activity store, so both are dropped (overdeck.db has zero such entries although MIN-1163 hit that path). Without the signal, a stack that will not start stalls an issue silently, which is the failure PAN-5760 set out to end. It ranks high, tied at 14 with the other hand-off strand fixes; the fix moves emission into the dashboard process and fires on every deferral at or past the cap. TENET-10 applies: implement through a supervised handoff, not pan start.",
+      "gate": "auto",
+      "planning": "auto"
+    },
+    {
+      "issue": "PAN-5774",
+      "rank": 14,
+      "size": "S",
+      "importance": "high",
+      "score": 72,
+      "condition": "ok",
+      "dependsOn": [
+        "PAN-5771",
+        "PAN-5773"
+      ],
+      "why": "Merge train board shows stopped runs as merging (deferral, transient error); fix after PAN-5771/5773 via handoff.",
+      "rationale": "New substrate-improvement issue: the board's runActive() check reads non-terminal run phases left by the PAN-5760 deferral path and the transient-error path, so stopped merges still show as merging. It is a display defect, not a data-loss one, so it ranks high beside the related deferral work (PAN-5762) and after the merge-door fixes PAN-5771 (PR #5772) and PAN-5773, which the body names as prerequisites. Needs a supervised handoff (TENET-10).",
       "gate": "auto",
       "planning": "auto"
     },
@@ -14907,11 +14924,32 @@ New issue. The polling backstop for the CI failure relay was deleted in the Cut,
       "confidence": 0.4
     },
     {
+      "from": "PAN-5760",
+      "to": "PAN-5774",
+      "type": "informs",
+      "source": "ai-inferred",
+      "confidence": 0.6
+    },
+    {
       "from": "PAN-5771",
       "to": "PAN-5773",
       "type": "informs",
       "source": "ai-inferred",
       "confidence": 0.6
+    },
+    {
+      "from": "PAN-5771",
+      "to": "PAN-5774",
+      "type": "unblocks",
+      "source": "github-ref",
+      "confidence": 0.9
+    },
+    {
+      "from": "PAN-5773",
+      "to": "PAN-5774",
+      "type": "unblocks",
+      "source": "github-ref",
+      "confidence": 0.9
     },
     {
       "from": "PAN-750",
