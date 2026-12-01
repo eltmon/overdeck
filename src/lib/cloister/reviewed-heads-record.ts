@@ -69,7 +69,8 @@ const defaultVerdictDeps: RecordReviewVerdictDeps = {
  * The run must be the newest one the server dispatched; a verdict for any
  * other run records nothing. An approval records the snapshot the server
  * reads now, but only when it hashes to the run id (`reviewedHeadsToRecord`)
- * and is the snapshot recorded at dispatch; otherwise it records why the heads
+ * and is the snapshot recorded at dispatch (a dispatch with no recorded
+ * snapshot proves nothing); otherwise it records why the heads
  * are unproven, and the merge refuses until a new review. The same verdict
  * posted again for the run (a replayed `pan admin specialists done`) returns
  * the first record unchanged.
@@ -107,9 +108,9 @@ export async function recordReviewVerdict(
   const snapshot = (await deps.snapshot(issueId).catch(() => null))?.trim();
   const proven = reviewedHeadsToRecord({ issueId, anchor: snapshot, runId: input.runId });
   let unproven = 'heads' in proven ? undefined : proven.reason;
-  if (!unproven && dispatch.record.anchor !== null && dispatch.record.anchor !== snapshot) {
-    unproven = 'the workspace is not at the snapshot the review run was dispatched at';
-  }
+  // The 8-hex digest alone can collide; the full snapshot from dispatch cannot.
+  if (!unproven && dispatch.record.anchor === null) unproven = 'the workspace snapshot was not recorded when the review run was dispatched';
+  if (!unproven && dispatch.record.anchor !== snapshot) unproven = 'the workspace is not at the snapshot the review run was dispatched at';
   const record = appendReviewRunRecord({
     issueId,
     runId: input.runId,

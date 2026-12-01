@@ -50,15 +50,24 @@ const mocks = vi.hoisted(() => ({
   appendPipelineEntry: vi.fn(),
   memberReviewedHeadsRefusal: vi.fn(async (): Promise<string | null> => null),
   pinReadySetToReviewedHeads: vi.fn(async (features: unknown[]) => features),
+  reportDroppedMember: vi.fn(),
+  orderPolyrepoQueue: vi.fn(),
 }));
 
 // PAN-5786: the reviewed-heads checks have their own tests (uat-reviewed-heads.test.ts); here
 // they pass every member through unless a test says otherwise, and no import touches the database.
-vi.mock('../uat-reviewed-heads.js', () => ({
+vi.mock('../uat-reviewed-heads.js', async (importOriginal) => ({
+  keepPinnedFeatures: (await importOriginal<typeof import('../uat-reviewed-heads.js')>()).keepPinnedFeatures,
   memberReviewedHeadsRefusal: mocks.memberReviewedHeadsRefusal,
   pinReadySetToReviewedHeads: mocks.pinReadySetToReviewedHeads,
-  reportDroppedMember: vi.fn(),
+  reportDroppedMember: mocks.reportDroppedMember,
 }));
+// The real queue unless a test hands the reconciler its own.
+vi.mock('../polyrepo-queue.js', async (importOriginal) => {
+  const original = await importOriginal<typeof import('../polyrepo-queue.js')>();
+  mocks.orderPolyrepoQueue.mockImplementation(original.orderPolyrepoQueue);
+  return { ...original, orderPolyrepoQueue: mocks.orderPolyrepoQueue };
+});
 vi.mock('../../../../lib/cloister/review-records-legacy-import.js', () => ({ ensureLegacyReviewImport: vi.fn(async () => undefined) }));
 
 // PAN-4753 WI-9: the promote stack gate reads the global UAT setting, the cached
@@ -1146,7 +1155,7 @@ describe('runUatTrainReconcile — polyrepo routing', () => {
         branch: 'feature/min-901',
         repoContributions: [{
           repoKey: 'fe', repoPath: `${POLY_ROOT}/fe`, branch: 'feature/min-901',
-          targetBranch: 'main', mergeOrder: 0,
+          targetBranch: 'main', mergeOrder: 0, reviewedSha: 'f'.repeat(40),
         }],
       },
     ]);
@@ -1155,6 +1164,42 @@ describe('runUatTrainReconcile — polyrepo routing', () => {
     const [assembleInput] = mocks.assemblePolyrepoUatGeneration.mock.calls[0]!;
     expect(assembleInput.projectRoot).toBe(POLY_ROOT);
     expect(assembleInput.repos.map((r: { repoKey: string }) => r.repoKey)).toEqual(['fe']);
+  });
+
+  // PAN-5786: the polyrepo ready set is the reviewed-heads pin's answer.
+  it('hands the reconciler only the members the reviewed-heads pin keeps', async () => {
+    mocks.findProjectByPath.mockReturnValue({ name: 'myn', path: POLY_ROOT, workspace: { type: 'polyrepo' } });
+    const contribution = { repoKey: 'fe', repoPath: `${POLY_ROOT}/fe`, branch: 'feature/min-901', targetBranch: 'main', mergeOrder: 0 };
+    mocks.orderPolyrepoQueue.mockResolvedValueOnce([
+      { issueId: 'MIN-901', title: 'One', branchName: 'feature/min-901', conflictsWith: [], repoContributions: [contribution] },
+      { issueId: 'MIN-902', title: 'Two', branchName: 'feature/min-902', conflictsWith: [], repoContributions: [{ ...contribution, branch: 'feature/min-902' }] },
+    ]);
+    mocks.pinReadySetToReviewedHeads.mockImplementationOnce(async (features: Array<{ issueId: string }>) => features.filter((f) => f.issueId === 'MIN-901'));
+
+    await runUatTrainReconcile({ projectRoot: POLY_ROOT });
+    const ready = await capturedDeps().getReadySet();
+
+    expect(mocks.pinReadySetToReviewedHeads).toHaveBeenCalledWith(
+      [expect.objectContaining({ issueId: 'MIN-901' }), expect.objectContaining({ issueId: 'MIN-902' })],
+      mocks.reportDroppedMember,
+    );
+    expect(ready!.map((f) => f.issueId)).toEqual(['MIN-901']);
+  });
+
+  it('never assembles a polyrepo feature that is not pinned to its reviewed heads', async () => {
+    mocks.findProjectByPath.mockReturnValue({ name: 'myn', path: POLY_ROOT, workspace: { type: 'polyrepo' } });
+    mocks.assemblePolyrepoUatGeneration.mockResolvedValue({ name: 'uat/min-otter-1201' });
+    const contribution = { repoKey: 'fe', repoPath: `${POLY_ROOT}/fe`, branch: 'feature/min-901', targetBranch: 'main', mergeOrder: 0 };
+
+    await runUatTrainReconcile({ projectRoot: POLY_ROOT });
+    await capturedDeps().assemble([
+      { issueId: 'MIN-901', title: 'One', branch: 'feature/min-901', repoContributions: [{ ...contribution, reviewedSha: 'f'.repeat(40) }] },
+      { issueId: 'MIN-902', title: 'Two', branch: 'feature/min-902', repoContributions: [{ ...contribution, branch: 'feature/min-902' }] },
+    ]);
+
+    const [assembleInput] = mocks.assemblePolyrepoUatGeneration.mock.calls.at(-1)!;
+    expect(assembleInput.features.map((f: { issueId: string }) => f.issueId)).toEqual(['MIN-901']);
+    expect(mocks.reportDroppedMember).toHaveBeenCalledWith('MIN-902', expect.stringContaining('without a reviewed head'));
   });
 
   it('leaves the monorepo path on single-SHA staleness with no anchor deps', async () => {

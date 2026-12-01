@@ -119,6 +119,14 @@ describe('review run record (PAN-5786)', () => {
       await expect(reviewedHeadsForMerge(ISSUE)).resolves.toEqual({ refusal: expect.stringContaining('recorded no reviewed heads') });
     });
 
+    it('records an unproven approval when the dispatch recorded no snapshot', async () => {
+      mocks.snapshotWorkspaceHeads.mockResolvedValueOnce(MOVED);
+      await recordReviewDispatch({ issueId: ISSUE, workspace: '/w', runId: RUN, mode: 'quick' });
+      await expect(recordReviewVerdict({ issueId: ISSUE, runId: RUN, verdict: 'APPROVED' }, at(ANCHOR))).resolves.toEqual({
+        recorded: true, verdict: 'APPROVED', unproven: 'the workspace snapshot was not recorded when the review run was dispatched',
+      });
+    });
+
     it('records nothing for a run the server did not dispatch', async () => {
       await expect(recordReviewVerdict({ issueId: ISSUE, runId: RUN, verdict: 'APPROVED' }, at(ANCHOR))).resolves.toEqual({
         recorded: false, reason: expect.stringContaining('none is on record'),

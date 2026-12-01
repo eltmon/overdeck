@@ -26,8 +26,8 @@ import type { UatGenerationMember } from '../../../lib/overdeck/merge-sync.js';
 
 export interface UatReviewedHeadsDeps {
   reviewedHeads: (issueId: string) => Promise<ProvenReviewedHeads | { refusal: string }>;
-  /** The pushed head of one contribution's branch (`origin/<branch>`), or null when unreadable. */
-  pushedHead: (contribution: PolyrepoRepoContribution) => Promise<string | null>;
+  /** The pushed head of one contribution's branch (`origin/<branch>`); throws when it cannot be read. */
+  pushedHead: (contribution: PolyrepoRepoContribution) => Promise<string>;
 }
 
 const defaultDeps: UatReviewedHeadsDeps = {
@@ -38,7 +38,7 @@ const defaultDeps: UatReviewedHeadsDeps = {
       // The same configured namespace assembly uses.
       featureBranchPrefix: featureNamespaceOf(contribution.branch),
     });
-    return git.branchHeadSha(contribution.branch).catch(() => null);
+    return git.branchHeadSha(contribution.branch);
   },
 };
 
@@ -53,7 +53,10 @@ function needsReReview(refusal: string): string {
 /**
  * The polyrepo ready set with every contribution pinned to its reviewed head.
  * A feature whose record refuses, or one of whose repos' pushed branch is not
- * the reviewed head, is left out and reported through `onDropped`.
+ * the reviewed head, is left out and reported through `onDropped`. A pushed
+ * head that cannot be read throws, so the reconciler skips the tick: an outage
+ * must never look like members that moved, which would shrink the ready set
+ * and invalidate the live batch.
  */
 export async function pinReadySetToReviewedHeads(
   features: readonly ReadyFeature[],
@@ -75,7 +78,10 @@ export async function pinReadySetToReviewedHeads(
         dropped = needsReReview(recorded.refusal);
         break;
       }
-      const pushed = await deps.pushedHead(contribution);
+      const pushed = await deps.pushedHead(contribution).catch((error: unknown) => {
+        throw new Error(`[uat-train] ${feature.issueId}: the pushed head of ${contribution.repoKey} could not be read (${error instanceof Error ? error.message : String(error)})`);
+      });
+      if (!pushed?.trim()) throw new Error(`[uat-train] ${feature.issueId}: the pushed head of ${contribution.repoKey} could not be read`);
       if (!sameSha(pushed, recorded.head)) {
         dropped = `needs re-review: ${contribution.repoKey} moved after approval (pushed ${short(pushed)}, reviewed ${short(recorded.head)})`;
         break;
@@ -89,6 +95,20 @@ export async function pinReadySetToReviewedHeads(
     kept.push({ ...feature, repoContributions: pinned });
   }
   return kept;
+}
+
+/**
+ * Assembly takes only features whose every contribution is pinned to a
+ * reviewed head. The ready set pins them all, so this only fails closed if a
+ * feature reached assembly by another path: it is left out, never merged at
+ * its branch head.
+ */
+export function keepPinnedFeatures(features: readonly ReadyFeature[], onDropped: (issueId: string, reason: string) => void): ReadyFeature[] {
+  return features.filter((feature) => {
+    const pinned = (feature.repoContributions ?? []).length > 0 && (feature.repoContributions ?? []).every((c) => c.reviewedSha);
+    if (!pinned) onDropped(feature.issueId, 'needs re-review: it reached the batch without a reviewed head for every repo');
+    return pinned;
+  });
 }
 
 /**

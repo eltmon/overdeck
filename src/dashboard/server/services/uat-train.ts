@@ -42,7 +42,7 @@ import { buildConflictAgentHook } from '../../../lib/cloister/uat-conflict-agent
 import { reconcileUatGenerations, type ReconcileResult } from '../../../lib/cloister/uat-reconciler.js';
 import { mergePathOwner } from './merge-path-owner.js';
 import { ensureLegacyReviewImport } from '../../../lib/cloister/review-records-legacy-import.js';
-import { memberReviewedHeadsRefusal, pinReadySetToReviewedHeads, reportDroppedMember } from './uat-reviewed-heads.js';
+import { keepPinnedFeatures, memberReviewedHeadsRefusal, pinReadySetToReviewedHeads, reportDroppedMember } from './uat-reviewed-heads.js';
 import {
   batchWindowAppliesToProject,
   buildSelectBatch,
@@ -422,7 +422,7 @@ async function assemblePolyrepoFromReadySetForProject(
       projectRoot: projectPath,
       label: codenameLabel(features),
       dateIso: new Date().toISOString(),
-      features,
+      features: keepPinnedFeatures(features, reportDroppedMember),
       repos,
       takenBranchNames: await listRemoteUatBranchesMulti(repos),
     },
