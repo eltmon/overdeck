@@ -1,0 +1,18 @@
+{
+  "version": "1",
+  "issueId": "PAN-5783",
+  "created": "2026-12-01T10:43:09.020Z",
+  "updated": "2026-12-01T10:43:09.020Z",
+  "gitState": {},
+  "decisions": [],
+  "hazards": [],
+  "resumePoint": null,
+  "sessionHistory": [],
+  "items": {
+    "e2e-attempt-fixture": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-5783",
+      "claimedAt": "2026-12-01T10:43:09.020Z"
+    }
+  }
+}
