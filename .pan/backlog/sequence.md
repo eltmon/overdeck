@@ -1,12 +1,11 @@
 # Backlog Sequence
 
-_Last sequenced: 2026-12-01T17:26:16Z · model: claude-opus-5-5 · open: 971_
+_Last sequenced: 2026-12-01T18:00:13Z · model: claude-opus-5-5 · open: 971_
 
 
 | rank | issue | size | importance | condition | epic | depends-on | why |
 |------|-------|------|------------|-----------|------|------------|-----|
 | 1 | PAN-5767 | M | high | ok |  |  | Conversation view freezes after a silent WS reconnect: ping timeout orphans subscribe() streams; re-issue them on reconnect. |
-| 1 | PAN-5796 | S | high | ok |  |  | Code explorer drops a Ctrl+S pressed before CodePane installs its save controller; no write, no error. Install it sync or queue. |
 | 3 | PAN-5013 | S | critical | ok |  |  | Liveness, parked route and read-model map a Herdr 'done' pane to stopped; finished-turn agents look dead and may be respawned. |
 | 4 | PAN-5430 | S | medium | ok |  |  | Markdown Preview prints raw HTML (README logo <div>/<picture>) as text; render it via rehype-raw + rehype-sanitize in doc previews. |
 | 5 | PAN-5567 | S | high | ok |  |  | Codex app-server threads hardcode on-request/workspace-write, so Read-only and Full access settings never apply. |
@@ -976,16 +975,13 @@ _Last sequenced: 2026-12-01T17:26:16Z · model: claude-opus-5-5 · open: 971_
 | 902 | PAN-5444 | XS | low | ok |  |  | Two Minor CodeRabbit findings left on merged PR #5443: semgrep repo rules resolve from event cwd; hook tests not isolated from Docker. |
 | 903 | PAN-5405 | S | medium | ok |  |  | CodeRabbit follow-up on PR #5403: changes-query refetch after turns, Send menu keyboard/scheduling guard, tab-menu focus. |
 | 904 | PAN-2423 | XS | low | stale |  |  | Likely fixed: rebuild now uses the PAN-3049 resolver (docker.ts:181) and reap has no hardcoded prefix; confirm and close. |
+| 905 | PAN-5796 | S | low | ok |  |  | Fixed: save controller now installs in useLayoutEffect; PR #5797 merged 2026-12-01, issue closed. Nothing left to pick. |
 
 ## Rationale detail
 
 ### PAN-5767 (rank 1)
 
 New and in pipeline, so it is pinned at rank 1. The root cause is reproduced: with retryTransientErrors, an RPC ping timeout reconnects the socket without broadcasting an error, so every subscribe() stream, including conversation transcripts, hangs until a page reload. It is high importance because operators lose the live view of working agents.
-
-### PAN-5796 (rank 1)
-
-New and in pipeline, so it is pinned at rank 1. Labeled substrate-improvement, so it is high importance: a silently dropped save makes the user believe a file was written when it was not. Found by PAN-5790, whose PR #5795 fixed only the test.
 
 ### PAN-5013 (rank 3)
 
@@ -1299,6 +1295,10 @@ New this pass. A transient upstream stream error benches CLIProxy's only auth en
 
 New this pass. Review agents terminate before writing their report across five issues and two projects, twice recurring after a successful recovery, leaving a verdict-shaped status with no artifact behind it and a stuck flag that blocks progress until someone restarts the reviewer by hand. This is the upstream condition PAN-3283 then converts into a false passed verdict.
 
+### PAN-4391 (rank 62)
+
+New issue. Worker delegation is the supported path for sub-tasks, and it fails outright in every polyrepo workspace, so MYN issues cannot delegate without a manual --cwd workaround. Polyrepo correctness bugs sit in the high band in this sequence.
+
 
 <!-- machine-readable; do not hand-edit below this line -->
 
@@ -1306,7 +1306,7 @@ New this pass. Review agents terminate before writing their report across five i
 {
   "version": 1,
   "project": "overdeck",
-  "generatedAt": "2026-12-01T17:26:16Z",
+  "generatedAt": "2026-12-01T18:00:13Z",
   "model": "claude-opus-5-5",
   "pass": "incremental",
   "openCount": 971,
@@ -1321,19 +1321,6 @@ New this pass. Review agents terminate before writing their report across five i
       "dependsOn": [],
       "why": "Conversation view freezes after a silent WS reconnect: ping timeout orphans subscribe() streams; re-issue them on reconnect.",
       "rationale": "New and in pipeline, so it is pinned at rank 1. The root cause is reproduced: with retryTransientErrors, an RPC ping timeout reconnects the socket without broadcasting an error, so every subscribe() stream, including conversation transcripts, hangs until a page reload. It is high importance because operators lose the live view of working agents.",
-      "gate": "auto",
-      "planning": "auto"
-    },
-    {
-      "issue": "PAN-5796",
-      "rank": 1,
-      "size": "S",
-      "importance": "high",
-      "score": 72,
-      "condition": "ok",
-      "dependsOn": [],
-      "why": "Code explorer drops a Ctrl+S pressed before CodePane installs its save controller; no write, no error. Install it sync or queue.",
-      "rationale": "New and in pipeline, so it is pinned at rank 1. Labeled substrate-improvement, so it is high importance: a silently dropped save makes the user believe a file was written when it was not. Found by PAN-5790, whose PR #5795 fixed only the test.",
       "gate": "auto",
       "planning": "auto"
     },
@@ -13443,6 +13430,19 @@ New this pass. Review agents terminate before writing their report across five i
       "dependsOn": [],
       "why": "Likely fixed: rebuild now uses the PAN-3049 resolver (docker.ts:181) and reap has no hardcoded prefix; confirm and close.",
       "rationale": "Demoted: a 2026-11-23 comment and a code check show both the rebuild and reap hardcodes are gone, so only an operator close remains.",
+      "gate": "auto",
+      "planning": "auto"
+    },
+    {
+      "issue": "PAN-5796",
+      "rank": 905,
+      "size": "S",
+      "importance": "low",
+      "score": 5,
+      "condition": "ok",
+      "dependsOn": [],
+      "why": "Fixed: save controller now installs in useLayoutEffect; PR #5797 merged 2026-12-01, issue closed. Nothing left to pick.",
+      "rationale": "Left the pipeline: PR #5797 merged at 2026-12-01T17:32Z and the issue was closed out, so it no longer holds the rank-1 pin and drops to the bottom until it leaves the open list.",
       "gate": "auto",
       "planning": "auto"
     }
