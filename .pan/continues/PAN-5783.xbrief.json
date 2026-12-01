@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-5783",
   "created": "2026-12-01T10:43:09.020Z",
-  "updated": "2026-12-01T10:53:20.272Z",
+  "updated": "2026-12-01T10:53:28.852Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -34,6 +34,11 @@
     "e2e-attempt-fixture.ac5": {
       "status": "completed",
       "doneAt": "2026-12-01T10:53:20.272Z"
+    },
+    "e2e-timeout": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-5783",
+      "claimedAt": "2026-12-01T10:53:28.852Z"
     }
   }
 }
