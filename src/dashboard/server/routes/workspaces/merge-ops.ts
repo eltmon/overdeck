@@ -1047,21 +1047,18 @@ export async function triggerMerge(issueId: string, request: TriggerMergeRequest
       })();
     // Inlined from lib/cloister/merge-verification.ts: that helper's whole body
     // was a review-status record write (PAN-3917).
-    const verificationDeferral = verifyResult.outcome === 'deferred'
-      ? (() => {
-        const message = `Post-rebase verification deferred: ${verifyResult.reason} — merge retries after the deploy.`;
-        appendShipLog(issueId, message, 'verifying');
-        // PAN-5774: the queue replays a manual merge; the executor, never the queue, an automatic one.
-        setStatus(issueId, approvedHead ? { phase: 'queued', notes: message } : { phase: 'queued', step: 'queued', notes: message });
-        completePendingOperation(issueId, message);
-        return { success: false as const, statusCode: 409, error: message, deferred: true, outcome: 'queued' as const };
-      })()
-      : null;
-    if (verificationDeferral) {
-      if (!approvedHead) markMergeProcessing(projectKey, normalizedId, false);
+    if (verifyResult.outcome === 'deferred') {
+      // PAN-5774: the executor retries an automatic merge and the queue replays a manual
+      // feature merge; a manual strike ends failed (a replay would land it as a feature, PAN-4750).
+      const replayed = request.kind === 'normal' && !approvedHead;
+      const message = `Post-rebase verification deferred: ${verifyResult.reason} — ${approvedHead || replayed ? 'the merge is retried' : 'merge the strike again'}.`;
+      appendShipLog(issueId, message, 'verifying');
+      setStatus(issueId, approvedHead ? { phase: 'queued', notes: message } : replayed ? { phase: 'queued', step: 'queued', notes: message } : { phase: 'failed', notes: message });
+      completePendingOperation(issueId, message);
+      if (replayed) markMergeProcessing(projectKey, normalizedId, false);
       _serverManagedMerges.delete(normalizedMergeId);
-      preserveQueue = !approvedHead;
-      return verificationDeferral;
+      preserveQueue = replayed;
+      return { success: false, statusCode: 409, error: message, ...(approvedHead || replayed ? { deferred: true, outcome: 'queued' as const } : {}) };
     }
     if (verifyResult.outcome === 'failed') {
       const error = `Post-rebase verification failed at ${verifyResult.failedCheck}`;

@@ -815,8 +815,8 @@ describe('auto-merge executor ends merge runs it left queued (PAN-5771)', () => 
   });
 });
 
-// PAN-5774: a deferred merge (post-rebase verification deferred during a
-// deploy) consumes no retry budget but leaves the run `queued` all the same.
+// PAN-5774: a deferred merge (the head moved during post-rebase
+// verification) consumes no retry budget but leaves the run `queued` all the same.
 // The sweep must reach it, so a row that then ends never reads as merging.
 describe('auto-merge executor ends merge runs a deferral left queued (PAN-5774)', () => {
   const NEW_HEAD = 'cccccccccccccccc';
@@ -824,7 +824,7 @@ describe('auto-merge executor ends merge runs a deferral left queued (PAN-5774)'
   let endQueuedRun: ReturnType<typeof vi.fn>;
   let announceFailure: ReturnType<typeof vi.fn>;
   let latestEntry: ReturnType<typeof vi.fn>;
-  const deferral = { success: false, statusCode: 409, deferred: true, outcome: 'queued', error: 'Post-rebase verification deferred: a deploy is in progress' };
+  const deferral = { success: false, statusCode: 409, deferred: true, outcome: 'queued', error: 'Post-rebase verification deferred: HEAD moved during verification' };
 
   const tick = (overrides: Parameters<typeof tickAutoMergeExecutor>[0] = {}) => tickAutoMergeExecutor({
     now: () => NOW,

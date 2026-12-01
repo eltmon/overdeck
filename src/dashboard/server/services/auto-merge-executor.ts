@@ -202,7 +202,7 @@ async function defaultEndQueuedRun(issueId: string, end: { failed: string } | { 
  *
  * A retryable merge stop leaves the issue's merge run `queued` and its retry
  * count above zero while the row waits for the next attempt. A deferred one
- * (PAN-5774: post-rebase verification deferred during a deploy) leaves it
+ * (PAN-5774: the head moved during post-rebase verification) leaves it
  * `queued` too, recorded in `deferredMerges`. Every way the row
  * can end — blocked (eligibility, a Deft hold, the gate, a moved head, a closed
  * issue), refused, failed, retries exhausted, or cancelled by the operator

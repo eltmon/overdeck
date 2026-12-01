@@ -27,6 +27,7 @@ const mocks = vi.hoisted(() => ({
   getCurrentMerge: vi.fn((..._args: unknown[]): string | null => null),
   enqueueMerge: vi.fn(() => 1),
   markMergeProcessing: vi.fn(),
+  clearManualQueueRun: vi.fn(),
   advanceMergeQueue: vi.fn(async () => {}),
   validateStrikeMergeRequest: vi.fn(async (..._args: unknown[]): Promise<string | null> => null),
   ciGreen: true,
@@ -210,7 +211,7 @@ vi.mock('../../../services/merge-queue-service.js', () => ({
   getMergeRun: () => mocks.mergeRun,
   clearMergeRun: (...args: unknown[]) => mocks.clearMergeRun(...args),
   mergeRunInFlight: (run: { phase: string } | null) => run?.phase === 'queued' || run?.phase === 'merging' || run?.phase === 'verifying',
-  clearManualQueueRun: vi.fn(),
+  clearManualQueueRun: (...args: unknown[]) => mocks.clearManualQueueRun(...args),
 }));
 vi.mock('../../../../../lib/cloister/pipeline-journal.js', () => ({
   appendPipelineEntry: (...args: unknown[]) => mocks.appendPipelineEntry(...args),
@@ -775,8 +776,8 @@ describe('triggerMerge leaves no merge run in flight once it stops (PAN-5774)', 
     });
   });
 
-  const deferred = { outcome: 'deferred', reason: 'a deploy is in progress' };
-  const deferralNote = 'Post-rebase verification deferred: a deploy is in progress — merge retries after the deploy.';
+  const deferred = { outcome: 'deferred', reason: 'HEAD moved during verification' };
+  const deferralNote = 'Post-rebase verification deferred: HEAD moved during verification — the merge is retried.';
 
   it('an automatic merge deferred by verification keeps its step and leaves the merge queue to the executor', async () => {
     mocks.runVerificationForIssue.mockReturnValue(Effect.succeed(deferred));
@@ -800,6 +801,14 @@ describe('triggerMerge leaves no merge run in flight once it stops (PAN-5774)', 
     expect(lastRun()).toEqual(['PAN-3110', { phase: 'queued', step: 'queued', notes: deferralNote }]);
     expect(mocks.markMergeProcessing).toHaveBeenCalledWith('pan', 'PAN-3110', false);
     expect(mocks.advanceMergeQueue).not.toHaveBeenCalled();
+  });
+
+  it('the queue drop hook clears the run that waited on a dropped entry', async () => {
+    await triggerMerge('PAN-3110');
+
+    const advanceDeps = mocks.advanceMergeQueue.mock.calls[0]?.[0] as { dropped?: (issueId: string) => void };
+    advanceDeps.dropped?.('PAN-9');
+    expect(mocks.clearManualQueueRun).toHaveBeenCalledWith('PAN-9');
   });
 
   it('a transient merge error the forge confirms did not merge ends the run failed', async () => {
@@ -834,6 +843,21 @@ describe('triggerMerge leaves no merge run in flight once it stops (PAN-5774)', 
     expect(result).toEqual({ success: false, statusCode: 409, error: 'strike/pan-3110 moved since the marker' });
     expect(mocks.setMergeRun).not.toHaveBeenCalled();
     expect(mocks.appendPipelineEntry).not.toHaveBeenCalled();
+  });
+
+  // The queue would replay a deferred strike as a feature merge (PAN-4750),
+  // so a manual strike deferral ends failed and leaves the queue.
+  it('a manual strike deferred by verification ends failed and leaves the merge queue', async () => {
+    mocks.mergeGate.mockResolvedValue({ ready: true, facts: { headBranch: 'strike/pan-3110', headSha: HEAD_SHA, url: PR_URL } });
+    mocks.runVerificationForIssue.mockReturnValue(Effect.succeed(deferred));
+    const error = 'Post-rebase verification deferred: HEAD moved during verification — merge the strike again.';
+
+    const result = await triggerMerge('PAN-3110', strike);
+
+    expect(result).toEqual({ success: false, statusCode: 409, error });
+    expect(lastRun()).toEqual(['PAN-3110', { phase: 'failed', notes: error }]);
+    expect(mocks.markMergeProcessing).not.toHaveBeenCalledWith('pan', 'PAN-3110', false);
+    expect(mocks.advanceMergeQueue).toHaveBeenCalledWith(expect.anything(), 'pan', 'PAN-3110');
   });
 
   // A cancel during validation clears the queued run; the stale snapshot

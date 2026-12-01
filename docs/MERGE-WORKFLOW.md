@@ -472,8 +472,11 @@ the merge on:
 
 - **The project merge queue, for a manual merge.** The run is `queued` with
   step `queued`. This applies to a merge queued behind another merge, and to
-  a manual merge whose post-rebase verification is deferred during a deploy.
-  That merge keeps its queue entry, so the queue replays it after the deploy.
+  a manual feature merge whose post-rebase verification is deferred because
+  the head moved while it ran. That merge keeps its queue entry, so the queue
+  replays it. A manual strike merge deferred the same way ends `failed`
+  instead: the queue would replay it as a feature merge (PAN-4750), so the
+  operator merges the strike again.
   When the queue drops an entry as unstartable (`advanceMergeQueue`), or an
   auto-merge cancel removes it, the waiting run is cleared too.
 - **The auto-merge executor, for an automatic merge.** The run is `queued`
