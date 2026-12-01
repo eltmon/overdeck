@@ -1,5 +1,6 @@
 import { act, fireEvent, render, screen, within } from '@testing-library/react'
 import { PanRpcError, type ExplorerReadFileResult } from '@overdeck/contracts'
+import { useLayoutEffect } from 'react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { usePanesStore, type WorkspacePane } from '../../../../lib/panesStore'
 
@@ -44,6 +45,7 @@ const { PaneBar } = await import('../../../Stage/PaneBar')
 const { draftKey, useCodeDrafts } = await import('../code-drafts')
 const { clearSelfWrites, isRecentSelfWrite } = await import('../self-write-registry')
 const { useEditWorkspaceStore } = await import('../../edit/edit-workspace-store')
+const { useCodePaneSave } = await import('../useCodePaneSave')
 
 const WS = 'PAN-5187'
 const ROOT = 'issue:PAN-1'
@@ -308,5 +310,76 @@ describe('closing the last project-root pane with unsaved text (PAN-5191)', () =
     expect(mocks.ensureEditRoot).toHaveBeenCalledWith('project:p')
     expect(mocks.writeFile).toHaveBeenCalledTimes(1)
     expect(mocks.writeFile.mock.calls[0]![0]).toMatchObject({ rootId: 'workspace:w1', path, text: 'two\n', allowMissing: false })
+  })
+})
+
+describe('useCodePaneSave controller install (PAN-5796)', () => {
+  /** Triggers a save from a layout effect: after the commit, before any passive effect runs. */
+  function SaveProbe({ action }: { action: 'saveNow' | 'onBlur' | 'onChange' }) {
+    const { saveNow, onBlur, onChange } = useCodePaneSave({
+      rootId: ROOT,
+      path,
+      workspaceId: WS,
+      paneId: 'probe',
+      writable: true,
+      preview: false,
+    })
+    useLayoutEffect(() => {
+      if (action === 'saveNow') saveNow()
+      else if (action === 'onBlur') onBlur()
+      else onChange('two\n')
+    }, [action, saveNow, onBlur, onChange])
+    return null
+  }
+
+  it('a Ctrl+S in the commit that makes the pane writable writes the draft', async () => {
+    useCodeDrafts.getState().loaded(key(), 'one\n', 'sig-one')
+    useCodeDrafts.getState().edited(key(), 'two\n')
+    render(<SaveProbe action="saveNow" />)
+    await flush()
+    expect(mocks.writeFile).toHaveBeenCalledTimes(1)
+    expect(mocks.writeFile).toHaveBeenCalledWith({
+      rootId: ROOT,
+      path,
+      text: 'two\n',
+      expectedSignature: 'sig-one',
+      allowMissing: true,
+    })
+  })
+
+  it('a blur in the commit that makes the pane writable writes the draft', async () => {
+    useCodeDrafts.getState().loaded(key(), 'one\n', 'sig-one')
+    useCodeDrafts.getState().edited(key(), 'two\n')
+    render(<SaveProbe action="onBlur" />)
+    await flush()
+    expect(mocks.writeFile).toHaveBeenCalledTimes(1)
+    expect(mocks.writeFile).toHaveBeenCalledWith({
+      rootId: ROOT,
+      path,
+      text: 'two\n',
+      expectedSignature: 'sig-one',
+      allowMissing: false,
+    })
+  })
+
+  it('an edit in the commit that makes the pane writable arms autosave', async () => {
+    useCodeDrafts.getState().loaded(key(), 'one\n', 'sig-one')
+    render(<SaveProbe action="onChange" />)
+    await flush()
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(999)
+    })
+    expect(mocks.writeFile).not.toHaveBeenCalled()
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(1)
+    })
+    expect(mocks.writeFile).toHaveBeenCalledTimes(1)
+    expect(mocks.writeFile).toHaveBeenCalledWith({
+      rootId: ROOT,
+      path,
+      text: 'two\n',
+      expectedSignature: 'sig-one',
+      allowMissing: false,
+    })
   })
 })

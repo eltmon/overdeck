@@ -15,8 +15,11 @@
  * PAN-5191: on a project root a save never writes. It calls ensureEditRoot,
  * which moves the draft to an edit workspace and marks it for a pending
  * save; the pane on the edit root then saves it once.
+ *
+ * The controller is installed in a layout effect, in the same commit that
+ * makes the pane writable, so no save the user triggers is dropped (PAN-5796).
  */
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { toast } from 'sonner'
 import { usePanesStore } from '../../../lib/panesStore'
 import { useEditWorkspaceStore } from '../edit/edit-workspace-store'
@@ -98,9 +101,13 @@ export function useCodePaneSave(opts: {
   const previewRef = useRef(preview)
   previewRef.current = preview
 
-  // Declared before the mount bookkeeping below, so on unmount its cleanup
-  // (the D-C19 flush) runs before the draft is considered for dropping.
-  useEffect(() => {
+  // A layout effect, so the controller exists in the same commit that makes
+  // the pane writable: a Ctrl/Cmd+S, blur or edit that arrives right after the
+  // pane or the external-change banner renders is never dropped (PAN-5796).
+  // On unmount its cleanup (the D-C19 flush) runs before every passive cleanup,
+  // so the flush runs before the mount bookkeeping below considers dropping
+  // the draft.
+  useLayoutEffect(() => {
     if (!writable) return
     const save = (reason: AutosaveReason) => {
       const draft = useCodeDrafts.getState().drafts[key]
@@ -131,8 +138,9 @@ export function useCodePaneSave(opts: {
     }
   }, [key, writable, rootId])
 
-  // PAN-5191: a root switch moved a dirty draft here; save it once. After the
-  // effect above, so a DISK_CONFLICT answer reaches this pane's listener.
+  // PAN-5191: a root switch moved a dirty draft here; save it once. A passive
+  // effect runs after the layout effect above, so a DISK_CONFLICT answer
+  // reaches this pane's listener.
   const pending = useEditWorkspaceStore((s) => s.pending[key] === true)
   useEffect(() => {
     if (writable && pending) savePending(key)
