@@ -97,6 +97,35 @@ again at verdict time, reports it — `getPrFacts` cannot see a GitHub member of
 a Linear- or GitLab-tracked project at all, so this re-read, not that single-PR
 lookup, is what drives the agent for a GitHub-only polyrepo issue.
 
+**Polyrepo reviewed heads (PAN-5782).** A polyrepo approval also records the
+head of every repo the review read, as `reviewedHeads: { <repoKey>: <sha> }`
+on the journal's `review.verdict` entry, beside the single-repo `headSha`, and
+names them on the posted verdict (`Reviewed heads: …`). The forge cannot hold
+it: a GitLab MR reports only that it is approved, never at which commit. The
+heads are the workspace snapshot at verdict time, recorded only when it hashes
+to the digest in the run id, which proves the workspace is still where the
+review read it; otherwise nothing is recorded and the merge refuses until a new
+review records them; the approval then carries `reviewedHeadsUnproven` with
+the reason. Both carry `reviewedRunId`, the run the heads were checked
+against. A pass with no review run (an operator's, say) proves nothing and
+records the reason. There is no operator bypass by design: a pass, the
+operator's included, records heads only against a review run at the heads
+that merge. When an approval's heads are unproven (the workspace moved during
+the review, or there was no run), the operator re-requests review
+(`pan review request <id>`). Then they let that run pass, or record the pass
+themselves with `pan admin specialists done review <id> --status passed
+--run-id <that run>` while the workspace is still at the heads it read. Heads
+are always full SHAs. The per-issue merge route
+(`triggerMerge`) uses the newest review round only: a later request, a
+rejection or an unproven approval refuses, and an older approval never stands
+in. It also requires the entry to come from `pan admin specialists done`, its
+heads to hash to its run id, and the run to have been dispatched (a
+`review.dispatched` entry naming it, or the review agent's `reviewRunId`,
+because a quick review journals no dispatch). An approval recorded before
+PAN-5782 carries neither field; the merge backfills its heads from the
+workspace only when the current snapshot still hashes to the run id. UAT batch
+promote does not read the record yet ([MERGE-WORKFLOW.md](MERGE-WORKFLOW.md)).
+
 ---
 
 ## Review modes

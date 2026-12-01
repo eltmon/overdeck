@@ -2276,6 +2276,18 @@ One piece of stored pipeline state came back, and it is not a status.
   routine, and no API that exports one.
 - **Not authority.** Readers take the last entry plus the PR. If the two
   disagree, the PR wins and the journal is merely stale. Nothing reconciles it.
+  One entry restricts a merge without granting one (PAN-5782): the per-issue
+  merge route (`triggerMerge`: the Merge button, the merge queue) still requires
+  the forge's approval for a polyrepo issue, and also lands each repo only at
+  the `reviewedHeads` the newest `review.verdict` approval recorded. UAT batch
+  promote (`uat-train.ts`) builds each repo from its pushed branch and does not
+  read the record yet. The forge has no per-repo reviewed head to disagree with
+  (a GitLab MR reports only that it is approved), and a missing, unproven or
+  unreadable record refuses. The work agent can write the workspace journal,
+  so the merge re-checks the entry's `source`, that its heads hash to its run
+  id, and that the run was dispatched. That stops accidental pushes (a failed
+  reset, a re-push, a push after a refusal) and careless entries, not an agent
+  that forges entries on purpose.
 - **Event-based, never polled.** Appending fires `pipeline.entry` on the
   existing pipeline-notifier. The dashboard projects it as a `pipeline.journal`
   domain event; a CLI-process append forwards over

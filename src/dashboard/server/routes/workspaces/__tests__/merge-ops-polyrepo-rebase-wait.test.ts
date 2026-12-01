@@ -23,6 +23,13 @@ const mocks = vi.hoisted(() => ({
   heads: new Map<string, string>(),
   workspaceHeads: new Map<string, string>(),
   polyrepoPushRefusal: vi.fn(),
+  reviewedHeadsForMerge: vi.fn(),
+}));
+
+// PAN-5782: the reviewed head of each repo, as the newest review approval recorded it in the journal.
+vi.mock('../../../../../lib/cloister/reviewed-heads.js', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../../../../../lib/cloister/reviewed-heads.js')>()),
+  reviewedHeadsForMerge: mocks.reviewedHeadsForMerge,
 }));
 
 // PAN-5780: the push check itself runs against real repositories in merge-agent-push.test.ts.
@@ -189,6 +196,7 @@ vi.mock('../../../../../lib/forge.js', () => ({
 }));
 
 import { triggerMerge } from '../merge-ops.js';
+import { recordedReviewedHeads } from '../../../../../lib/cloister/reviewed-heads.js';
 
 const POLL_MS = 5_000;
 const REBASE_TIMEOUT_MS = 30 * 60 * 1000;
@@ -241,6 +249,7 @@ describe('polyrepo rebase wait on a Herdr-backed work agent (PAN-5652)', () => {
       repos: [repo('repo-a'), repo('repo-b')],
     };
     mocks.heads = new Map([['repo-a', 'old-a'], ['repo-b', 'old-b']]);
+    mocks.reviewedHeadsForMerge.mockReturnValue({ heads: { 'repo-a': 'old-a', 'repo-b': 'old-b' } });
     // Herdr host: tmux knows nothing about the agent.
     mocks.tmuxSessionExists.mockReturnValue(Effect.succeed(false));
     mocks.isAlive.mockResolvedValue({ alive: true, paneAlive: true, backendState: 'working' });
@@ -439,7 +448,7 @@ describe('polyrepo rebase wait on a Herdr-backed work agent (PAN-5652)', () => {
 
     const result = await triggerMerge('PAN-5652');
 
-    const error = expect.stringContaining('repo-b: Cannot merge: the workspace HEAD ahead-b is not the PR head old-b');
+    const error = expect.stringContaining("repo-b: Cannot merge: repo-b's workspace HEAD ahead-b is not its reviewed head old-b");
     expect(result).toEqual({ success: false, statusCode: 409, error });
     expect(mocks.prepareWorkAgentForRebase).not.toHaveBeenCalled();
     expect(mocks.exec.mock.calls.map(([command]) => command).filter(command => /git (push|commit|rebase)\b/.test(command))).toEqual([]);
@@ -509,6 +518,68 @@ describe('polyrepo rebase wait on a Herdr-backed work agent (PAN-5652)', () => {
 
       await expect(result).resolves.toEqual(expect.objectContaining({ success: false, statusCode: 409, error: 'Cannot merge: repo-a at moved-a is not its reviewed head rebased' }));
       expect(mocks.mergeReviewArtifact).not.toHaveBeenCalled();
+    });
+  });
+  // PAN-5782: every repo merges only the head its review approval recorded, never "the pushed branch".
+  describe('recorded reviewed heads', () => {
+    const pushesOrMerges = () => mocks.exec.mock.calls.map(([command]) => command).filter(command => /git (push|commit|rebase)\b/.test(command));
+
+    it('refuses an approval that recorded no reviewed heads, before any agent message or push', async () => {
+      const runId = 'agent-pan-5652-review-0123abcd';
+      mocks.reviewedHeadsForMerge.mockImplementation((_workspace: string, issueId: string) => recordedReviewedHeads(
+        [{ at: '2026-12-01T00:00:00Z', type: 'review.verdict', issueId, source: 'pan-specialists-done', data: { verdict: 'APPROVED', runId, reviewedRunId: runId, reviewedHeadsUnproven: 'the workspace moved since the review read it' } }],
+        issueId,
+        { snapshot: async () => undefined, reviewAgentRunId: () => runId },
+      ));
+
+      const result = await triggerMerge('PAN-5652');
+
+      expect(result).toEqual({
+        success: false,
+        statusCode: 409,
+        error: expect.stringContaining('the newest review approval recorded no reviewed heads: the workspace moved since the review read it. Re-request review (`pan review request PAN-5652`)'),
+      });
+      expect(mocks.reviewedHeadsForMerge).toHaveBeenCalledWith('/workspace', 'PAN-5652');
+      expect(mocks.prepareWorkAgentForRebase).not.toHaveBeenCalled();
+      expect(pushesOrMerges()).toEqual([]);
+      expect(mocks.mergeReviewArtifact).not.toHaveBeenCalled();
+    });
+
+    it('refuses a repo the gate does not judge whose pushed branch moved after the approval', async () => {
+      // repo-b's workspace and pushed branch agree, so the old pushed-branch check passed this.
+      mocks.heads.set('repo-b', 'moved-b');
+
+      const result = await triggerMerge('PAN-5652');
+
+      expect(result).toEqual({
+        success: false,
+        statusCode: 409,
+        error: expect.stringContaining("repo-b: Cannot merge: repo-b's pushed branch is at moved-b, not its reviewed head old-b"),
+      });
+      expect((result as { error: string }).error).toContain('need a new review: push them and re-request review (`pan review request PAN-5652`)');
+      expect(mocks.prepareWorkAgentForRebase).not.toHaveBeenCalled();
+      expect(pushesOrMerges()).toEqual([]);
+      expect(mocks.mergeReviewArtifact).not.toHaveBeenCalled();
+    });
+
+    it('merges every repo, pinned, when each is at its recorded reviewed head', async () => {
+      const base = mocks.exec.getMockImplementation()!;
+      // Both branches already contain main, so no agent rebase is needed.
+      mocks.exec.mockImplementation(async (command, options) => (
+        command.includes('merge-base --is-ancestor') ? { stdout: '', stderr: '' } : base(command, options)
+      ));
+
+      const result = await triggerMerge('PAN-5652');
+
+      expect(result).toEqual(expect.objectContaining({ success: true, outcome: 'merged' }));
+      expect(mocks.polyrepoPushRefusal).toHaveBeenCalledWith(
+        expect.any(Array),
+        new Map([['repo-a', 'old-a'], ['repo-b', 'old-b']]),
+        new Map([['repo-a', 'old-a'], ['repo-b', 'old-b']]),
+        expect.any(Function),
+      );
+      expect(mocks.mergeReviewArtifact).toHaveBeenCalledWith(expect.objectContaining({ matchHeadCommit: 'old-a' }));
+      expect(mocks.mergeReviewArtifact).toHaveBeenCalledWith(expect.objectContaining({ matchHeadCommit: 'old-b' }));
     });
   });
 });

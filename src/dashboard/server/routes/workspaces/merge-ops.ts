@@ -31,6 +31,7 @@ import { resolveGitHubIssue } from '../../../../lib/tracker-utils.js';
 import { isAlive, isConfirmedDead } from '../../../../lib/agents/liveness.js';
 import { resolveIssueWorkspaceSyncTarget } from '../../../../lib/workspaces/resolver.js';
 import { appendPipelineEntry } from '../../../../lib/cloister/pipeline-journal.js';
+import { reviewedHeadsForMerge } from '../../../../lib/cloister/reviewed-heads.js';
 import { getIssueWorkspacePath } from '../../../../lib/overdeck/issue-projects.js';
 import { toFeatureIdent } from '../../../../lib/workspace-config.js';
 import { loadWorkspaceEnvForProject } from '../../../../lib/workspace-env.js';
@@ -50,7 +51,7 @@ import { isBranchAlreadyRebased, pushApproveMain } from './merge-branch-git.js';
 import { freshMergeArtifact } from './merge-artifact.js';
 import { polyrepoPushRefusal } from './merge-agent-push.js';
 import { postInternalPipelineNotifyRoute } from './internal-pipeline-notify.js';
-import { dirtyTreeRefusal, guardedHeadPin, manualMergeStart, polyrepoHeadMoved, polyrepoMergeHeads, readRepoHeads, readWorkspaceHead, resolveMergeTarget, verifiedHeadMoved, verifiedTreeRefusal, type GitRun } from './merge-target.js';
+import { dirtyTreeRefusal, guardedHeadPin, manualMergeStart, polyrepoHeadMoved, polyrepoMergeHeads, polyrepoMergeStart, readRepoHeads, readWorkspaceHead, resolveMergeTarget, verifiedHeadMoved, verifiedTreeRefusal, type GitRun } from './merge-target.js';
 import { activeStrikeMerge, advanceMergeQueue, automaticMergeHead, automaticMergeStartRefusal, busyMergeRefusal, forgeMergeGate, manualMergeHeadMoved, mergeHeadPin, mergeTargetRefusal, mergeVerificationOptions, normalMergeEligibility, prepareWorkAgentForRebase, rebaseWithAgentFallback, validateStrikeMergeRequest, type TriggerMergeRequest, type TriggerMergeResult } from './merge-strike.js';
 const execAsync = promisify(exec);
 const execFileAsync = promisify(execFile);
@@ -459,6 +460,10 @@ export async function triggerMerge(issueId: string, request: TriggerMergeRequest
         };
       }
 
+      // PAN-5782: each repo merges only the head its review approval recorded (or its checked rebase).
+      const reviewed = await reviewedHeadsForMerge(workspacePath, issueId);
+      if ('refusal' in reviewed) return refuseMerge(reviewed.refusal);
+      if (reviewed.backfilled) console.log(`[merge] ${issueId}: reviewed heads backfilled from the workspace, which still hashes to the approved review run`);
       const agentId = `agent-${issueId.toLowerCase()}`;
 
       mergeSet = {
@@ -490,8 +495,8 @@ export async function triggerMerge(issueId: string, request: TriggerMergeRequest
           continue;
         }
 
-        // PAN-5780: the agent pushes each repo's workspace, so every one must be at its reviewed (pushed) head first.
-        const start = await manualMergeStart(repoGit(repo.repoKey), repo.sourceBranch, null);
+        // PAN-5780, PAN-5782: the agent pushes each repo's workspace, so every one must be at its recorded reviewed head first.
+        const start = await polyrepoMergeStart(repoGit(repo.repoKey), repo, issueId, reviewed.heads);
         if ('refusal' in start) return refuseMerge(`${repo.repoKey}: ${start.refusal}`);
         repoHeadsBefore.set(repo.repoKey, start.head);
         try {
