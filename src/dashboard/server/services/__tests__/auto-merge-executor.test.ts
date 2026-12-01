@@ -815,6 +815,87 @@ describe('auto-merge executor ends merge runs it left queued (PAN-5771)', () => 
   });
 });
 
+// PAN-5774: a deferred merge (post-rebase verification deferred during a
+// deploy) consumes no retry budget but leaves the run `queued` all the same.
+// The sweep must reach it, so a row that then ends never reads as merging.
+describe('auto-merge executor ends merge runs a deferral left queued (PAN-5774)', () => {
+  const NEW_HEAD = 'cccccccccccccccc';
+  let row: PendingAutoMerge;
+  let endQueuedRun: ReturnType<typeof vi.fn>;
+  let announceFailure: ReturnType<typeof vi.fn>;
+  let latestEntry: ReturnType<typeof vi.fn>;
+  const deferral = { success: false, statusCode: 409, deferred: true, outcome: 'queued', error: 'Post-rebase verification deferred: a deploy is in progress' };
+
+  const tick = (overrides: Parameters<typeof tickAutoMergeExecutor>[0] = {}) => tickAutoMergeExecutor({
+    now: () => NOW,
+    listEntries: () => (row.status === 'pending' ? [row] : []),
+    latestEntry,
+    hasPendingDeploy: async () => false,
+    isEligible: async () => ({ eligible: true as const }),
+    deftHold: async () => null,
+    readTrackerIssue: async () => ({ open: true }),
+    mergeGate: async () => gate(),
+    transition: () => true,
+    mergeIssue: async () => deferral,
+    requeueToPending: () => true,
+    markBlocked: (_id: number, reason: string) => { row = { ...row, status: 'blocked', failureReason: reason }; return true; },
+    announceFailure,
+    endQueuedRun,
+    log: () => {},
+    ...overrides,
+  });
+
+  beforeEach(() => {
+    _resetMergeRetryCountsForTests();
+    row = pendingEntry();
+    endQueuedRun = vi.fn(() => true);
+    announceFailure = vi.fn();
+    latestEntry = vi.fn(() => row);
+  });
+
+  it('leaves the run queued while the row waits for its retry', async () => {
+    await tick();
+    await tick({ listEntries: () => [] });
+
+    expect(endQueuedRun).not.toHaveBeenCalled();
+  });
+
+  it('ends the run as failed when the row is then blocked', async () => {
+    await tick();
+
+    await tick({ mergeGate: async () => gate(true, { headSha: NEW_HEAD }) });
+
+    expect(row.status).toBe('blocked');
+    expect(endQueuedRun).toHaveBeenCalledOnce();
+    expect(endQueuedRun).toHaveBeenCalledWith('PAN-1486', {
+      failed: `PAN-1486 PR head moved from aaaaaaaaaaaa to ${NEW_HEAD.slice(0, 12)} since the auto-merge was scheduled`,
+    });
+  });
+
+  it('clears the run and announces nothing when the operator cancels the row', async () => {
+    await tick();
+    row = { ...row, status: 'cancelled' };
+
+    await tick();
+
+    expect(endQueuedRun).toHaveBeenCalledOnce();
+    expect(endQueuedRun).toHaveBeenCalledWith('PAN-1486', { cleared: true });
+    expect(announceFailure).not.toHaveBeenCalled();
+  });
+
+  it('looks the row up by its own issue id and ends the run only once', async () => {
+    row = pendingEntry({ issueId: 'pan-1486' });
+    await tick();
+    row = { ...row, status: 'cancelled' };
+    await tick();
+    await tick();
+
+    expect(latestEntry).toHaveBeenCalledWith('pan-1486');
+    expect(endQueuedRun).toHaveBeenCalledOnce();
+    expect(endQueuedRun).toHaveBeenCalledWith('pan-1486', { cleared: true });
+  });
+});
+
 describe('auto-merge executor strike rows (PAN-4753 WI-6)', () => {
   const STRIKE_REQUEST = {
     kind: 'strike' as const, markerHead: 'bbbbbbbbbbbbbbbb', workspacePath: '/repos/overdeck/workspaces/feature-pan-2-strike',

@@ -51,9 +51,17 @@ function writeMergeRetryCount(issueId: string, count: number, headSha?: string):
   else mergeRetryCounts.set(issueId.toUpperCase(), { issueId, headSha, count });
 }
 
-/** Test seam: forget every retry budget. */
+/**
+ * PAN-5774: issues whose merge this executor saw deferred, keyed upper-cased,
+ * holding the row's own issue id. A deferral consumes no retry budget, so
+ * without this the end-of-tick sweep would never visit the run it left `queued`.
+ */
+const deferredMerges = new Map<string, string>();
+
+/** Test seam: forget every retry budget and deferral. */
 export function _resetMergeRetryCountsForTests(): void {
   mergeRetryCounts.clear();
+  deferredMerges.clear();
 }
 
 interface MergeResult {
@@ -193,7 +201,9 @@ async function defaultEndQueuedRun(issueId: string, end: { failed: string } | { 
  * PAN-5771: the one exit point for merge runs this executor left `queued`.
  *
  * A retryable merge stop leaves the issue's merge run `queued` and its retry
- * count above zero while the row waits for the next attempt. Every way the row
+ * count above zero while the row waits for the next attempt. A deferred one
+ * (PAN-5774: post-rebase verification deferred during a deploy) leaves it
+ * `queued` too, recorded in `deferredMerges`. Every way the row
  * can end — blocked (eligibility, a Deft hold, the gate, a moved head, a closed
  * issue), refused, failed, retries exhausted, or cancelled by the operator
  * between ticks — leaves that run behind. After every tick, each such issue
@@ -205,11 +215,14 @@ async function defaultEndQueuedRun(issueId: string, end: { failed: string } | { 
 async function settleEndedRuns(deps: AutoMergeExecutorDeps): Promise<void> {
   const log = deps.log ?? console.log;
   // The row's own issue id (as stored) is what the row lookup matches.
-  for (const [key, { issueId }] of [...mergeRetryCounts]) {
+  const waiting = new Map(deferredMerges);
+  for (const [key, { issueId }] of mergeRetryCounts) waiting.set(key, issueId);
+  for (const [key, issueId] of waiting) {
     try {
       const latest = (deps.latestEntry ?? getLatestAutoMerge)(issueId);
       if (latest && (latest.status === 'pending' || latest.status === 'merging')) continue;
       mergeRetryCounts.delete(key);
+      deferredMerges.delete(key);
       const end = latest && (latest.status === 'blocked' || latest.status === 'failed')
         ? { failed: latest.failureReason ?? `Auto-merge for ${issueId} ${latest.status}` }
         : { cleared: true as const };
@@ -365,6 +378,7 @@ async function processDueEntries(deps: AutoMergeExecutorDeps): Promise<void> {
         continue;
       }
       if (result.deferred) {
+        deferredMerges.set(entry.issueId.toUpperCase(), entry.issueId);
         const retryAt = new Date(nowDate.getTime() + REQUEUE_BACKOFF_MS).toISOString();
         const requeued = (deps.requeueToPending ?? requeueToPending)(entry.id, retryAt);
         log(requeued

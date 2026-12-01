@@ -176,6 +176,8 @@ export interface MergeQueueAdvanceDeps {
    */
   checkMergeGate?: (issueId: string) => Promise<MergeGateVerdict>;
   triggerMerge: (issueId: string) => Promise<unknown>;
+  /** PAN-5774: an entry was dropped from the queue; end any run waiting on it. */
+  dropped?: (issueId: string) => void;
   log: (message: string) => void;
   warn: (message: string) => void;
 }
@@ -229,6 +231,7 @@ export async function advanceMergeQueue(
       return;
     }
     deps.warn(`[merge] Dropped ${nextIssueId} from the ${projectKey} merge queue: ${unstartable.error}`);
+    deps.dropped?.(nextIssueId);
     dropped.add(nextIssueId);
     nextIssueId = deps.dequeue(projectKey, nextIssueId);
   }

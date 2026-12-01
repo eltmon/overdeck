@@ -241,7 +241,8 @@ protection); an issue the scheduler's last pass left unscheduled; an issue
 with an active or problem `pending_auto_merges` row from the last 7 days; or
 an issue with a merge run. Only candidates read PR facts,
 through the 60 s cache the merge gate and the approval refresher already fill.
-State, first match wins: `merging` (a live run or a `merging` row), `failed`
+State, first match wins: `merging` (a run in flight, meaning `queued`,
+`merging` or `verifying`, or a `merging` row), `failed`
 (a failed run, a failed row at the current head, or the journal's last merge
 outcome), `blocked` (any blocker, or a `blocked` row), `cooldown` (a `pending`
 row; carries `mergeAt` and the row id for Cancel), `held` (batch-routed, in
@@ -251,6 +252,15 @@ row. `readyAt` is the D4 ready-since clock (newest check completion on the
 head), shown only once the PR is approved. A ready car the scheduler skipped
 carries "Not scheduled: <reason>" in its notes (PAN-4772); a project the pass
 skipped whole (PAN-5036) carries it in the card's `notices`.
+
+The board trusts the run's phase, so the merge route keeps a run in flight
+only while something will carry the merge on (PAN-5774). A manual merge waits
+in flight only in the project merge queue (step `queued`), and an automatic
+merge only while its auto-merge row is `pending` or `merging`. Every other
+stop ends the run `failed`, or clears it. When an automatic merge's row ends
+first (blocked, failed or cancelled), the executor's end-of-tick sweep ends
+the run. When a queue entry is dropped or cancelled, its waiting run is
+cleared. "Ending a merge run" in `docs/MERGE-WORKFLOW.md` lists each exit.
 
 **Policy.** `policyWritable` is true when the project's tracker is GitHub,
 so the row's Auto/Hold toggle writes the issue policy through

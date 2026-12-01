@@ -158,6 +158,7 @@ vi.mock('../../../../../lib/cloister/merge-gate.js', () => ({
 vi.mock('../../specialists.js', () => ({ _serverManagedMerges: new Set<string>() }));
 
 import { triggerMerge } from '../merge-ops.js';
+import { findProjectByTeam } from '../../../../../lib/projects.js';
 
 function pullRequestState(overrides: Partial<GitHubPullRequestState> = {}): GitHubPullRequestState {
   return {
@@ -216,7 +217,9 @@ describe('triggerMerge server rebase escalation', () => {
     expect(mocks.mergeReviewArtifact).not.toHaveBeenCalled();
   });
 
-  it('queues a retry when the local workspace is missing', async () => {
+  // PAN-5774: only the auto-merge executor retries, so a manual merge's
+  // retryable stop ends `failed`, never `queued` with nothing to retry it.
+  it('fails a manual merge whose local workspace is missing', async () => {
     mocks.existsSync.mockReturnValue(false);
 
     const result = await triggerMerge('PAN-3110');
@@ -227,11 +230,34 @@ describe('triggerMerge server rebase escalation', () => {
       error: 'Workspace does not exist',
       retryable: true,
     });
-    expect(mocks.setMergeRun).toHaveBeenCalledWith('PAN-3110', {
-      phase: 'queued',
+    expect(mocks.setMergeRun).toHaveBeenLastCalledWith('PAN-3110', {
+      phase: 'failed',
       notes: 'Workspace does not exist',
     });
     expect(mocks.rebaseFeatureBranch).not.toHaveBeenCalled();
+  });
+
+  it('fails a polyrepo merge whose workspace is missing, which nothing retries', async () => {
+    vi.mocked(findProjectByTeam).mockReturnValueOnce({ workspace: { type: 'polyrepo' }, quality_gates: {} } as never);
+    mocks.existsSync.mockReturnValue(false);
+
+    const result = await triggerMerge('PAN-3110');
+
+    expect(result).toEqual({ success: false, statusCode: 400, error: 'Workspace does not exist' });
+    expect(mocks.setMergeRun).toHaveBeenLastCalledWith('PAN-3110', { phase: 'failed', notes: 'Workspace does not exist' });
+  });
+
+  it('queues a retry when an automatic merge finds the local workspace missing', async () => {
+    mocks.evaluateIssueMergeGate.mockResolvedValue({ ready: true, facts: { headBranch: 'feature/pan-3110', headSha: HEAD_SHA, url: PR_URL } });
+    mocks.existsSync.mockReturnValue(false);
+
+    const result = await triggerMerge('PAN-3110', { kind: 'normal', expectedHeadSha: HEAD_SHA });
+
+    expect(result).toEqual(expect.objectContaining({ success: false, error: 'Workspace does not exist', retryable: true }));
+    expect(mocks.setMergeRun).toHaveBeenLastCalledWith('PAN-3110', {
+      phase: 'queued',
+      notes: 'Workspace does not exist',
+    });
   });
 
   it('uses the server-side rebase for a behind branch without engaging the stopped agent', async () => {
@@ -411,6 +437,8 @@ describe('triggerMerge server rebase escalation', () => {
 
       expect(result).toEqual(expect.objectContaining({ success: false, retryable: true }));
       expect(result.error).toContain('Could not resolve host');
+      // PAN-5774: the executor retries it, so the run waits `queued`.
+      expect(mocks.setMergeRun).toHaveBeenLastCalledWith('PAN-3110', { phase: 'queued', notes: result.error });
       expect(mocks.rebaseFeatureBranch).not.toHaveBeenCalled();
       expect(mocks.mergeReviewArtifact).not.toHaveBeenCalled();
     });
@@ -438,7 +466,7 @@ describe('triggerMerge server rebase escalation', () => {
     });
   });
 
-  it('queues a retry when the agent stops after a non-conflict failure', async () => {
+  it('fails a manual merge when the agent stops after a non-conflict failure (PAN-5774)', async () => {
     mocks.rebaseFeatureBranch.mockReturnValue(Effect.fail(new Error('git fetch failed')));
 
     const resultPromise = triggerMerge('PAN-3110');
@@ -446,13 +474,13 @@ describe('triggerMerge server rebase escalation', () => {
     const result = await resultPromise;
 
     expect(result).toEqual(expect.objectContaining({ success: false, retryable: true }));
-    expect(mocks.setMergeRun).toHaveBeenCalledWith('PAN-3110', expect.objectContaining({
-      phase: 'queued',
+    expect(mocks.setMergeRun).toHaveBeenLastCalledWith('PAN-3110', expect.objectContaining({
+      phase: 'failed',
       notes: expect.stringContaining('stopped before completing the rebase'),
     }));
   });
 
-  it('queues a retry when a non-conflict rebase times out with the agent still running', async () => {
+  it('fails a manual merge when a non-conflict rebase times out with the agent still running (PAN-5774)', async () => {
     mocks.rebaseFeatureBranch.mockReturnValue(Effect.fail(new Error('git fetch failed')));
     mocks.isAlive.mockResolvedValue({ alive: true, paneAlive: true });
 
@@ -461,8 +489,8 @@ describe('triggerMerge server rebase escalation', () => {
     const result = await resultPromise;
 
     expect(result).toEqual(expect.objectContaining({ success: false, retryable: true }));
-    expect(mocks.setMergeRun).toHaveBeenCalledWith('PAN-3110', expect.objectContaining({
-      phase: 'queued',
+    expect(mocks.setMergeRun).toHaveBeenLastCalledWith('PAN-3110', expect.objectContaining({
+      phase: 'failed',
       notes: expect.stringContaining('did not push the rebased branch within 30 minutes'),
     }));
   });
