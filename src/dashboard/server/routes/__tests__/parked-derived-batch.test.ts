@@ -3,7 +3,7 @@
  * and one project's failure drops only that project's rows.
  */
 import { describe, expect, it, vi } from 'vitest';
-import type { DerivedIssueState } from '@overdeck/contracts';
+import type { BackendPane, DerivedIssueState } from '@overdeck/contracts';
 
 vi.mock('../../../../lib/projects.js', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../../../../lib/projects.js')>()),
@@ -51,5 +51,60 @@ describe('resolveDerivedParkedRows (PAN-3925)', () => {
     const rows = await resolveDerivedParkedRows({ now: () => 0, panes: [], issueIds: ['PAN-1', 'MIN-2'], loadStates });
 
     expect(rows.map((row) => row.issueId)).toEqual(['PAN-1']);
+  });
+});
+
+describe('resolveDerivedParkedRows — pane liveness (PAN-5013)', () => {
+  const pane = (state: BackendPane['state']): BackendPane => ({
+    id: `w1:${state}`,
+    issue: 'PAN-1',
+    role: 'work',
+    harness: 'claude-code',
+    model: 'unknown',
+    state,
+    stateSince: 0,
+  });
+  const loadStates = async (_path: string, ids: readonly string[]) =>
+    new Map(ids.map((id) => [id, state(id, 'merged')]));
+
+  it('a `done` pane on a merged issue is a live zombie session', async () => {
+    const rows = await resolveDerivedParkedRows({ now: () => 0, panes: [pane('done')], issueIds: ['PAN-1'], loadStates });
+    expect(rows.map((row) => [row.issueId, row.orbit])).toEqual([['PAN-1', 'zombie-session']]);
+  });
+
+  it('an `exited` pane on a merged issue is not live, so no zombie row', async () => {
+    const rows = await resolveDerivedParkedRows({ now: () => 0, panes: [pane('exited')], issueIds: ['PAN-1'], loadStates });
+    expect(rows).toEqual([]);
+  });
+
+  it('an `unknown` pane on a merged issue is live: unknown is not evidence of death', async () => {
+    const rows = await resolveDerivedParkedRows({ now: () => 0, panes: [pane('unknown')], issueIds: ['PAN-1'], loadStates });
+    expect(rows.map((row) => row.orbit)).toEqual(['zombie-session']);
+  });
+
+  it('the stuck row names the long-idle `done` pane, not a working one', async () => {
+    const now = 3 * 60 * 60_000;
+    const working = { ...pane('working'), stateSince: now };
+    const done = { ...pane('done'), stateSince: now - 90 * 60_000 };
+    const stuckStates = async (_path: string, ids: readonly string[]) =>
+      new Map(ids.map((id) => [id, { issueId: id, state: 'working', attention: 'stuck' } as DerivedIssueState]));
+
+    const rows = await resolveDerivedParkedRows({ now: () => now, panes: [working, done], issueIds: ['PAN-1'], loadStates: stuckStates });
+
+    expect(rows).toHaveLength(1);
+    expect(rows[0]?.orbit).toBe('idle-running');
+    expect(rows[0]?.details).toMatchObject({ agentId: 'w1:done', idleMinutes: 90 });
+  });
+
+  it('the stuck row names the longest-idle pane when several are idle', async () => {
+    const now = 3 * 60 * 60_000;
+    const recent = { ...pane('idle'), id: 'w1:recent', stateSince: now - 5 * 60_000 };
+    const oldest = { ...pane('done'), id: 'w1:oldest', stateSince: now - 120 * 60_000 };
+    const stuckStates = async (_path: string, ids: readonly string[]) =>
+      new Map(ids.map((id) => [id, { issueId: id, state: 'working', attention: 'stuck' } as DerivedIssueState]));
+
+    const rows = await resolveDerivedParkedRows({ now: () => now, panes: [recent, oldest], issueIds: ['PAN-1'], loadStates: stuckStates });
+
+    expect(rows[0]?.details).toMatchObject({ agentId: 'w1:oldest', idleMinutes: 120 });
   });
 });

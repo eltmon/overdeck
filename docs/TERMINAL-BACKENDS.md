@@ -41,6 +41,17 @@ place this mapping lives. Its consumers: `deriveSessionPresence`
 `IssuePipelineStrip` (`src/dashboard/frontend/src/components/issue-view/IssuePipelineStrip.tsx`),
 and `IssueDrawerDetails` (`src/dashboard/frontend/src/components/issue-detail/IssueDrawerDetails.tsx`).
 
+The pipeline reads the same table for liveness (PAN-5013): `isPaneStateLive`,
+beside `presenceForPaneState` in `packages/contracts/src/backend-pane.ts`, is
+true for every state except `exited`. The
+derived issue state (`src/lib/overdeck/derived-issue-state.ts`), the parked
+route's zombie-session rows (`src/dashboard/server/routes/parked.ts`) and the
+read model's runtime seed (`seedRuntimeFromPanes` in
+`src/dashboard/server/services/agent-state-service.ts`) all use it. A `done`
+pane therefore keeps its issue `working` (or `in-review` for a reviewer pane),
+counts as idle for the `stuck` attention, and seeds read-model activity `idle`,
+never `stopped`. Only `exited` seeds `stopped`.
+
 ## The contract
 
 `src/lib/terminal-backends/types.ts` (W2) defines it; `packages/contracts/src/terminal-backend.ts`

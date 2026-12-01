@@ -176,6 +176,55 @@ describe('deriveIssueState — precedence', () => {
   });
 });
 
+describe('deriveIssueState — a Herdr `done` pane is live and idle (PAN-5013)', () => {
+  it('a work pane in `done` keeps the issue working', () => {
+    const state = deriveIssueState(facts({ specExists: true, panes: [pane({ state: 'done' })] }));
+    expect(state.state).toBe('working');
+  });
+
+  it('a work pane in `unknown` keeps the issue working: unknown is not death', () => {
+    const state = deriveIssueState(facts({ specExists: true, panes: [pane({ state: 'unknown' })] }));
+    expect(state.state).toBe('working');
+  });
+
+  it('a reviewer pane in `done` keeps the issue in review', () => {
+    const state = deriveIssueState(facts({ specExists: true, panes: [pane({ role: 'review', state: 'done' })] }));
+    expect(state.state).toBe('in-review');
+  });
+
+  it('a `done` pane means the backend tells the story — no workStart carried', () => {
+    const workStart = { status: 'not-started' as const, at: '2026-09-29T10:00:00.000Z', error: 'gave up' };
+    const branch = { name: 'feature/pan-3917', aheadOfMain: 1, pushed: true };
+    const state = deriveIssueState(facts({ branch, panes: [pane({ state: 'done' })], workStart }));
+    expect(state.workStart).toBeUndefined();
+    expect(state.attention).toBeUndefined();
+  });
+
+  it('an exited pane still carries the workStart: it is no live agent', () => {
+    const workStart = { status: 'not-started' as const, at: '2026-09-29T10:00:00.000Z', error: 'gave up' };
+    const branch = { name: 'feature/pan-3917', aheadOfMain: 1, pushed: true };
+    const state = deriveIssueState(facts({ branch, panes: [pane({ state: 'exited' })], workStart }));
+    expect(state.workStart).toEqual(workStart);
+    expect(state.attention).toBe('work-not-started');
+  });
+
+  it('stuck: a `done` pane past the threshold with unpushed commits is idle', () => {
+    const state = deriveIssueState(facts({
+      panes: [pane({ state: 'done', stateSince: NOW - DEFAULT_STUCK_AFTER_MS - 1 })],
+      branch: { name: 'feature/pan-3917', aheadOfMain: 2, pushed: false },
+    }));
+    expect(state.attention).toBe('stuck');
+  });
+
+  it('an exited pane past the threshold is never stuck: nothing is waiting', () => {
+    const state = deriveIssueState(facts({
+      panes: [pane({ state: 'exited', stateSince: NOW - DEFAULT_STUCK_AFTER_MS - 1 })],
+      branch: { name: 'feature/pan-3917', aheadOfMain: 2, pushed: false },
+    }));
+    expect(state.attention).toBeUndefined();
+  });
+});
+
 describe('deriveIssueState — the three attention states', () => {
   it('needs-you: a blocked pane is an unanswered question or a permission prompt', () => {
     const state = deriveIssueState(facts({ panes: [pane({ state: 'blocked' })] }));

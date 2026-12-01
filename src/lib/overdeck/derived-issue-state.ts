@@ -72,6 +72,7 @@ import type {
   PrChecksState,
   PrReviewState,
 } from '@overdeck/contracts';
+import { isPaneStateLive } from '@overdeck/contracts';
 
 import { hasEpicLabel } from '../backlog/pickup.js';
 import { isUnsupported } from '../terminal-backends/types.js';
@@ -183,8 +184,9 @@ export interface IssueStateFacts {
 
 // ─── the pure function ───────────────────────────────────────────────────────
 
+// PAN-5013: a `done` pane (turn finished, harness at its prompt) is live.
 function isLive(pane: BackendPane): boolean {
-  return pane.state !== 'exited' && pane.state !== 'done';
+  return isPaneStateLive(pane.state);
 }
 
 /**
@@ -255,7 +257,7 @@ function deriveAttention(facts: IssueStateFacts): IssueAttention | undefined {
     && !facts.branch.pushed;
   if (!unpushedWork) return undefined;
   const idled = livePanes.some((pane) => (
-    pane.state === 'idle'
+    (pane.state === 'idle' || pane.state === 'done')
     && pane.stateSince !== undefined
     && facts.now - pane.stateSince > stuckAfterMs
   ));
