@@ -1,23 +1,15 @@
 # Backlog Sequence
 
-_Last sequenced: 2026-12-01T16:42:36Z · model: claude-opus-5-5 · open: 980_
+_Last sequenced: 2026-12-01T17:26:16Z · model: claude-opus-5-5 · open: 971_
 
 
 | rank | issue | size | importance | condition | epic | depends-on | why |
 |------|-------|------|------------|-----------|------|------------|-----|
-| 1 | PAN-5679 | XS | low | ok |  |  | Merge Train project-card heading is plain text; make it navigate to the project page with a hover underline and a test. |
-| 1 | PAN-5683 | M | medium | ok |  |  | MCP tools to list, preview, add and turn on skill packs; routes gain route-scopes rows so agent tokens reach them; trust step stays. |
-| 1 | PAN-5684 | M | high | ok |  |  | Needs-you rows drop their <url>, collapse two asks on one issue, and the issue page shows no pending ask; operator can't see the decision. |
-| 1 | PAN-5688 | S | medium | ok |  |  | Auto-merge default toggle waits seconds with no optimistic update; also adds the missing mutation guard on two project-setting POSTs. |
-| 1 | PAN-5690 | S | high | ok |  |  | Slash-command sends show a false 'Not found in transcript' because echo matching ignores Claude's <command-name>/<command-args> tags. |
-| 1 | PAN-5711 | S | high | ok |  |  | In review: three CodeRabbit gaps in PAN-5680 batch-merge bounds (body-read timeout, ready-set deadline, failed MR listing) |
-| 1 | PAN-5722 | S | high | ok |  |  | Flaky composer skill-menu test turned main CI red; Enter fires before the menu handler is ready. Fix wait or component; 50x repeat. |
 | 1 | PAN-5767 | M | high | ok |  |  | Conversation view freezes after a silent WS reconnect: ping timeout orphans subscribe() streams; re-issue them on reconnect. |
 | 1 | PAN-5796 | S | high | ok |  |  | Code explorer drops a Ctrl+S pressed before CodePane installs its save controller; no write, no error. Install it sync or queue. |
 | 3 | PAN-5013 | S | critical | ok |  |  | Liveness, parked route and read-model map a Herdr 'done' pane to stopped; finished-turn agents look dead and may be respawned. |
 | 4 | PAN-5430 | S | medium | ok |  |  | Markdown Preview prints raw HTML (README logo <div>/<picture>) as text; render it via rehype-raw + rehype-sanitize in doc previews. |
 | 5 | PAN-5567 | S | high | ok |  |  | Codex app-server threads hardcode on-request/workspace-write, so Read-only and Full access settings never apply. |
-| 6 | PAN-5680 | M | critical | ok |  |  | MYN batch merge sticks on Merging…: dashboard GitLab MR reads fail with the error swallowed; log it, fix it, bound promote with a 409. |
 | 7 | PAN-5566 | M | high | ok |  |  | UI/help text says Auto blocks destructive calls but the hook approves all; repo .pan.yaml can set bypass mode. |
 | 8 | PAN-5385 | S | critical | ok |  |  | Anywhere remote access is down for trickle clients: machine drops ICE candidates sent before session registers; small server fix |
 | 9 | PAN-5685 | S | critical | ok |  |  | agent-input-detection captures panes via tmux only; on Herdr (default) usage-limit, permission and resume menus never mark agents blocked. |
@@ -28,7 +20,7 @@ _Last sequenced: 2026-12-01T16:42:36Z · model: claude-opus-5-5 · open: 980_
 | 10 | PAN-5663 | S | critical | ok |  |  | Close-out row 6 requires Overdeck's own CI job names from any project lacking main_verify_required_checks, so it never passes. |
 | 10 | PAN-5760 | M | critical | ok |  |  | Infra-deferred verification journals as verification.failed, so deacon-lite never re-runs it; issues sit in review forever. |
 | 11 | PAN-4553 | S | critical | ok |  |  | Duplicate of PAN-4929, now in review as PR #4963; close PAN-4553 when that PR merges. |
-| 11 | PAN-5640 | S | high | ok |  | PAN-5680 | Closed by PR #5692 (PAN-5680), which reads MRs per member repo; no separate work unless that PR drops it. Verify on merge. |
+| 11 | PAN-5640 | S | low | needs-refinement |  |  | PR #5692 (PAN-5680) merged 2026-11-30 and lists this as fixed, but it stayed open; verify the fix landed, then close. |
 | 12 | PAN-4733 | M | high | ok |  |  | Follow-up to closed PAN-4732: root-cause the title-bar spec, move 4 browser specs to a gating test-e2e lane, un-quarantine it. |
 | 13 | PAN-4710 | S | high | ok |  |  | Deferred plan hand-off retries omit the guardrail ack, so they're refused at 'agent count high' and give up silently; needs handoff |
 | 14 | PAN-4554 | S | high | ok |  |  | pan start --plan auto finalizes planning but never spawns the work agent; re-test now that likely root cause PAN-5526 merged. |
@@ -43,7 +35,6 @@ _Last sequenced: 2026-12-01T16:42:36Z · model: claude-opus-5-5 · open: 980_
 | 15 | PAN-5792 | S | high | ok |  |  | Approval refresher never selects GitLab MRs: list endpoint lacks approval/pipeline, so held-for-UAT gate answers decay (PAN-4597 gap). |
 | 15 | PAN-5794 | XS | high | ok |  |  | CodeRabbit Major on merged PR #5793: approval refresher still cannot refresh polyrepo member PRs, the gap PAN-5789 meant to close. |
 | 16 | PAN-4511 | S | high | ok |  |  | pan spawn starts its worker pane with argv '--model <m>' and no harness binary, so foreman item workers never launch |
-| 16 | PAN-5790 | S | high | ok |  |  | Quarantined deacon-swarm-doneness "gcs a merged slot" test fails deterministically on main: a hidden regression. Needs supervised handoff. |
 | 18 | PAN-5381 | S | high | ok |  |  | Dashboard main thread: findProjectByPath runs realpathSync on every project root per call (10.8% of profile); cache roots once. |
 | 19 | PAN-4544 | S | high | ok |  |  | /api/costs/stream blocks the event loop ~1.6 s per poll with a sync scan of a 386 MB events.jsonl |
 | 20 | PAN-4551 | L | high | ok |  |  | Upgrade all Effect packages from 4.0.0-beta.73 to stable 4.0.0; run after the verification bundle merges. TENET-10: supervised |
@@ -988,34 +979,6 @@ _Last sequenced: 2026-12-01T16:42:36Z · model: claude-opus-5-5 · open: 980_
 
 ## Rationale detail
 
-### PAN-5679 (rank 1)
-
-New and in pipeline, so it is pinned at rank 1. Cosmetic navigation fix already being implemented.
-
-### PAN-5683 (rank 1)
-
-New and in pipeline, so it is pinned at rank 1. Operator asked for it on 2026-11-29; coordinate with PAN-5497 on pack-group handling.
-
-### PAN-5684 (rank 1)
-
-New and in pipeline, so it is pinned at rank 1. Operator decisions are the pipeline's only human gate, and today a Flywheel ask can open a page that hides the ask itself.
-
-### PAN-5688 (rank 1)
-
-New and in pipeline, so it is pinned at rank 1. Small UI fix that also closes an unguarded mutation route found by the PAN-5687 audit.
-
-### PAN-5690 (rank 1)
-
-New and in pipeline, so it is pinned at rank 1. Labeled substrate-improvement, so it is high importance: the false failure invites a resend that runs the command twice.
-
-### PAN-5711 (rank 1)
-
-New in-pipeline substrate follow-up to PAN-5680 (PR #5692 merged); pinned at rank 1 with other in-review work, high as substrate-improvement.
-
-### PAN-5722 (rank 1)
-
-New and in pipeline, so it is pinned at rank 1. A flaky test on main empties the merge gate for every PR, so this substrate fix is high importance.
-
 ### PAN-5767 (rank 1)
 
 New and in pipeline, so it is pinned at rank 1. The root cause is reproduced: with retryTransientErrors, an RPC ping timeout reconnects the socket without broadcasting an error, so every subscribe() stream, including conversation transcripts, hangs until a page reload. It is high importance because operators lose the live view of working agents.
@@ -1035,10 +998,6 @@ New issue, sibling of the just-merged front-matter fix PAN-5427, and already que
 ### PAN-5567 (rank 5)
 
 New bug: on the default Codex transport the permission setting is silently ignored, so a Read-only choice still lets agents write. A safety setting that does nothing ranks with the top substrate fixes; the fix is small and well specified.
-
-### PAN-5680 (rank 6)
-
-Blocks every MYN batch merge right now and hides its own cause behind a catch that returns null. It sits next to PAN-5641 and PAN-5640, which cover the same derived-state MR reads, so it takes a free top slot. TENET-10 says it goes through a supervised handoff.
 
 ### PAN-5566 (rank 7)
 
@@ -1082,7 +1041,7 @@ Rank unchanged; its duplicate PAN-4929 entered the pipeline with an open PR, so 
 
 ### PAN-5640 (rank 11)
 
-PR #5692 for PAN-5680 now says it closes this issue, so the duplicate risk is resolved and the condition moves to ok. It depends on PAN-5680 landing; the rank stays because nothing should pick it up separately.
+Its dependency PAN-5680 closed with PR #5692, which names this issue as fixed, so no separate work should be picked up; it drops to low importance and needs-refinement until someone confirms the fix and closes it.
 
 ### PAN-4733 (rank 12)
 
@@ -1139,10 +1098,6 @@ New CodeRabbit follow-up with one Major finding in project-pr-listing.ts: the ap
 ### PAN-4511 (rank 16)
 
 pan spawn is the foreman's pane-only item worker, so parallel waves cannot run any item through it on either backend. The test suite never asserts argv, so it stayed green. Small fix with a clear expected behavior.
-
-### PAN-5790 (rank 16)
-
-New substrate issue: a test hidden by the flaky quarantine fails every run, so either swarm slot GC or the test is broken and main CI green is misleading; needs-handoff (TENET-10) limits autonomous pickup.
 
 ### PAN-5381 (rank 18)
 
@@ -1308,6 +1263,42 @@ New this pass, labelled blocks-main. A strike that correctly stops because its g
 
 New this pass. pan tell reported successful delivery three times to a live, heart-beating agent, moved all three messages into the read mailbox, and the agent's transcript shows it received none of them. The delivery door is the sanctioned way every part of the system talks to a running agent; a door that lies about delivery makes every downstream 'we told it' claim unreliable.
 
+### PAN-3805 (rank 53)
+
+Idle remediation is now deacon-lite nudge routines; triage asks to verify the Codex app-server delivery bypass against that implementation. The persistent-session invariant still forbids codex exec; rank held.
+
+### PAN-5139 (rank 54)
+
+New substrate bug placed in a freed critical-tier slot. Any launch from the non-live generation repoints the shim, after which every pan reload refuses, so merged fixes stop shipping.
+
+### PAN-3560 (rank 55)
+
+New this pass. Under concurrent review convoys the PTY supervisor returns 502 'input echo confirmation failed' fleet-wide, so no agent can be booted or re-booted and pipeline feedback delivery fails while load is high — confirmed across at least six unrelated agents in one hour. Delivery failing exactly when the pipeline is busiest is what turns a load spike into a stall.
+
+### PAN-3520 (rank 56)
+
+New this pass. The test gate records a real 'test failed' verdict for uniform 5000ms timeout signatures under host load, proven on multiple branches where the same files pass in isolation in about 19 seconds. Every false verdict costs a full rework cycle and another saturated re-test, so this is both a correctness and a cost fix. Retrying timeout-only failures in isolation before writing a verdict is the minimal change.
+
+### PAN-4439 (rank 57)
+
+New issue. The polling backstop for the CI failure relay was deleted in the Cut, so a check that completes while the dashboard reloads is never relayed and the PR stalls. Reloads are frequent, and its stated dependency PAN-4432 has closed, so it ranks high in the pipeline block.
+
+### PAN-4392 (rank 58)
+
+New issue. hasTrailerCommit greps all reachable history, so generic item ids such as docs or tests are satisfied by any merged commit and the checklist gate certifies work that was never committed. It is a gate-integrity hole with an XS fix.
+
+### PAN-3500 (rank 59)
+
+New this pass. A review sub-role that had already written its report was resumed by a later message and edited seven tracked files, and pan start --fresh then auto-committed those reviewer-owned changes into the feature history during sync-main. Review isolation is currently prompt-level only; it has to be mechanical, because a contaminated branch is very hard to detect after the fact.
+
+### PAN-3313 (rank 60)
+
+New this pass. A transient upstream stream error benches CLIProxy's only auth entry, so every GPT-routed request returns 503 auth_unavailable until an internal cooldown lapses — 35 failures against 14 successes in one hour, with valid credentials throughout. The message reads as 'your credentials are gone' and sends the operator to re-authenticate, which fixes nothing. Every GPT-routed agent on the machine is affected at once.
+
+### PAN-3282 (rank 61)
+
+New this pass. Review agents terminate before writing their report across five issues and two projects, twice recurring after a successful recovery, leaving a verdict-shaped status with no artifact behind it and a stuck flag that blocks progress until someone restarts the reviewer by hand. This is the upstream condition PAN-3283 then converts into a false passed verdict.
+
 
 <!-- machine-readable; do not hand-edit below this line -->
 
@@ -1315,102 +1306,11 @@ New this pass. pan tell reported successful delivery three times to a live, hear
 {
   "version": 1,
   "project": "overdeck",
-  "generatedAt": "2026-12-01T16:42:36Z",
+  "generatedAt": "2026-12-01T17:26:16Z",
   "model": "claude-opus-5-5",
   "pass": "incremental",
-  "openCount": 980,
+  "openCount": 971,
   "nodes": [
-    {
-      "issue": "PAN-5679",
-      "rank": 1,
-      "size": "XS",
-      "importance": "low",
-      "score": 45,
-      "condition": "ok",
-      "dependsOn": [],
-      "why": "Merge Train project-card heading is plain text; make it navigate to the project page with a hover underline and a test.",
-      "rationale": "New and in pipeline, so it is pinned at rank 1. Cosmetic navigation fix already being implemented.",
-      "gate": "auto",
-      "planning": "auto"
-    },
-    {
-      "issue": "PAN-5683",
-      "rank": 1,
-      "size": "M",
-      "importance": "medium",
-      "score": 64,
-      "condition": "ok",
-      "dependsOn": [],
-      "why": "MCP tools to list, preview, add and turn on skill packs; routes gain route-scopes rows so agent tokens reach them; trust step stays.",
-      "rationale": "New and in pipeline, so it is pinned at rank 1. Operator asked for it on 2026-11-29; coordinate with PAN-5497 on pack-group handling.",
-      "gate": "auto",
-      "planning": "auto"
-    },
-    {
-      "issue": "PAN-5684",
-      "rank": 1,
-      "size": "M",
-      "importance": "high",
-      "score": 76,
-      "condition": "ok",
-      "dependsOn": [],
-      "why": "Needs-you rows drop their <url>, collapse two asks on one issue, and the issue page shows no pending ask; operator can't see the decision.",
-      "rationale": "New and in pipeline, so it is pinned at rank 1. Operator decisions are the pipeline's only human gate, and today a Flywheel ask can open a page that hides the ask itself.",
-      "gate": "auto",
-      "planning": "auto"
-    },
-    {
-      "issue": "PAN-5688",
-      "rank": 1,
-      "size": "S",
-      "importance": "medium",
-      "score": 62,
-      "condition": "ok",
-      "dependsOn": [],
-      "why": "Auto-merge default toggle waits seconds with no optimistic update; also adds the missing mutation guard on two project-setting POSTs.",
-      "rationale": "New and in pipeline, so it is pinned at rank 1. Small UI fix that also closes an unguarded mutation route found by the PAN-5687 audit.",
-      "gate": "auto",
-      "planning": "auto"
-    },
-    {
-      "issue": "PAN-5690",
-      "rank": 1,
-      "size": "S",
-      "importance": "high",
-      "score": 70,
-      "condition": "ok",
-      "dependsOn": [],
-      "why": "Slash-command sends show a false 'Not found in transcript' because echo matching ignores Claude's <command-name>/<command-args> tags.",
-      "rationale": "New and in pipeline, so it is pinned at rank 1. Labeled substrate-improvement, so it is high importance: the false failure invites a resend that runs the command twice.",
-      "gate": "auto",
-      "planning": "auto"
-    },
-    {
-      "issue": "PAN-5711",
-      "rank": 1,
-      "size": "S",
-      "importance": "high",
-      "score": 74,
-      "condition": "ok",
-      "dependsOn": [],
-      "why": "In review: three CodeRabbit gaps in PAN-5680 batch-merge bounds (body-read timeout, ready-set deadline, failed MR listing)",
-      "rationale": "New in-pipeline substrate follow-up to PAN-5680 (PR #5692 merged); pinned at rank 1 with other in-review work, high as substrate-improvement.",
-      "gate": "auto",
-      "planning": "auto"
-    },
-    {
-      "issue": "PAN-5722",
-      "rank": 1,
-      "size": "S",
-      "importance": "high",
-      "score": 72,
-      "condition": "ok",
-      "dependsOn": [],
-      "why": "Flaky composer skill-menu test turned main CI red; Enter fires before the menu handler is ready. Fix wait or component; 50x repeat.",
-      "rationale": "New and in pipeline, so it is pinned at rank 1. A flaky test on main empties the merge gate for every PR, so this substrate fix is high importance.",
-      "gate": "auto",
-      "planning": "auto"
-    },
     {
       "issue": "PAN-5767",
       "rank": 1,
@@ -1473,19 +1373,6 @@ New this pass. pan tell reported successful delivery three times to a live, hear
       "dependsOn": [],
       "why": "Codex app-server threads hardcode on-request/workspace-write, so Read-only and Full access settings never apply.",
       "rationale": "New bug: on the default Codex transport the permission setting is silently ignored, so a Read-only choice still lets agents write. A safety setting that does nothing ranks with the top substrate fixes; the fix is small and well specified.",
-      "gate": "auto",
-      "planning": "auto"
-    },
-    {
-      "issue": "PAN-5680",
-      "rank": 6,
-      "size": "M",
-      "importance": "critical",
-      "score": 82,
-      "condition": "ok",
-      "dependsOn": [],
-      "why": "MYN batch merge sticks on Merging…: dashboard GitLab MR reads fail with the error swallowed; log it, fix it, bound promote with a 409.",
-      "rationale": "Blocks every MYN batch merge right now and hides its own cause behind a catch that returns null. It sits next to PAN-5641 and PAN-5640, which cover the same derived-state MR reads, so it takes a free top slot. TENET-10 says it goes through a supervised handoff.",
       "gate": "auto",
       "planning": "auto"
     },
@@ -1623,14 +1510,12 @@ New this pass. pan tell reported successful delivery three times to a live, hear
       "issue": "PAN-5640",
       "rank": 11,
       "size": "S",
-      "importance": "high",
-      "score": 72,
-      "condition": "ok",
-      "dependsOn": [
-        "PAN-5680"
-      ],
-      "why": "Closed by PR #5692 (PAN-5680), which reads MRs per member repo; no separate work unless that PR drops it. Verify on merge.",
-      "rationale": "PR #5692 for PAN-5680 now says it closes this issue, so the duplicate risk is resolved and the condition moves to ok. It depends on PAN-5680 landing; the rank stays because nothing should pick it up separately.",
+      "importance": "low",
+      "score": 30,
+      "condition": "needs-refinement",
+      "dependsOn": [],
+      "why": "PR #5692 (PAN-5680) merged 2026-11-30 and lists this as fixed, but it stayed open; verify the fix landed, then close.",
+      "rationale": "Its dependency PAN-5680 closed with PR #5692, which names this issue as fixed, so no separate work should be picked up; it drops to low importance and needs-refinement until someone confirms the fix and closes it.",
       "gate": "auto",
       "planning": "auto"
     },
@@ -1813,19 +1698,6 @@ New this pass. pan tell reported successful delivery three times to a live, hear
       "dependsOn": [],
       "why": "pan spawn starts its worker pane with argv '--model <m>' and no harness binary, so foreman item workers never launch",
       "rationale": "pan spawn is the foreman's pane-only item worker, so parallel waves cannot run any item through it on either backend. The test suite never asserts argv, so it stayed green. Small fix with a clear expected behavior.",
-      "gate": "auto",
-      "planning": "auto"
-    },
-    {
-      "issue": "PAN-5790",
-      "rank": 16,
-      "size": "S",
-      "importance": "high",
-      "score": 70,
-      "condition": "ok",
-      "dependsOn": [],
-      "why": "Quarantined deacon-swarm-doneness \"gcs a merged slot\" test fails deterministically on main: a hidden regression. Needs supervised handoff.",
-      "rationale": "New substrate issue: a test hidden by the flaky quarantine fails every run, so either swarm slot GC or the test is broken and main CI green is misleading; needs-handoff (TENET-10) limits autonomous pickup.",
       "gate": "auto",
       "planning": "auto"
     },
@@ -13780,13 +13652,6 @@ New this pass. pan tell reported successful delivery three times to a live, hear
       "confidence": 1
     },
     {
-      "from": "PAN-2421",
-      "to": "PAN-5790",
-      "type": "informs",
-      "source": "github-ref",
-      "confidence": 1
-    },
-    {
       "from": "PAN-2566",
       "to": "PAN-2565",
       "type": "contains",
@@ -14788,13 +14653,6 @@ New this pass. pan tell reported successful delivery three times to a live, hear
       "confidence": 1
     },
     {
-      "from": "PAN-5497",
-      "to": "PAN-5683",
-      "type": "informs",
-      "source": "github-ref",
-      "confidence": 1
-    },
-    {
       "from": "PAN-5532",
       "to": "PAN-2344",
       "type": "informs",
@@ -14844,20 +14702,6 @@ New this pass. pan tell reported successful delivery three times to a live, hear
       "confidence": 0.8
     },
     {
-      "from": "PAN-5640",
-      "to": "PAN-5680",
-      "type": "informs",
-      "source": "ai-inferred",
-      "confidence": 0.6
-    },
-    {
-      "from": "PAN-5641",
-      "to": "PAN-5680",
-      "type": "informs",
-      "source": "ai-inferred",
-      "confidence": 0.6
-    },
-    {
       "from": "PAN-5663",
       "to": "PAN-5625",
       "type": "informs",
@@ -14865,36 +14709,8 @@ New this pass. pan tell reported successful delivery three times to a live, hear
       "confidence": 0.6
     },
     {
-      "from": "PAN-5680",
-      "to": "PAN-5640",
-      "type": "unblocks",
-      "source": "github-ref",
-      "confidence": 1
-    },
-    {
-      "from": "PAN-5680",
-      "to": "PAN-5710",
-      "type": "informs",
-      "source": "github-ref",
-      "confidence": 1
-    },
-    {
-      "from": "PAN-5680",
-      "to": "PAN-5711",
-      "type": "informs",
-      "source": "ai-inferred",
-      "confidence": 0.9
-    },
-    {
       "from": "PAN-5681",
       "to": "PAN-5685",
-      "type": "informs",
-      "source": "github-ref",
-      "confidence": 1
-    },
-    {
-      "from": "PAN-5687",
-      "to": "PAN-5688",
       "type": "informs",
       "source": "github-ref",
       "confidence": 1
@@ -14975,13 +14791,6 @@ New this pass. pan tell reported successful delivery three times to a live, hear
       "type": "informs",
       "source": "ai-inferred",
       "confidence": 0.9
-    },
-    {
-      "from": "PAN-5790",
-      "to": "PAN-5796",
-      "type": "informs",
-      "source": "github-ref",
-      "confidence": 1
     },
     {
       "from": "PAN-750",
