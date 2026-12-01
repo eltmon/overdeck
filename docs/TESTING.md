@@ -200,6 +200,28 @@ job).
 
 Example: `tests/scripts/pan-hook-lib-guards.slow.test.ts` (PAN-5117).
 
+### Real-I/O tests over the 5 s default
+
+A case that runs many real subprocesses (git, a bare remote, several clones) can pass locally
+in 2 s and still exceed the 5 s default on a loaded CI runner. Keep it in a normal `*.test.ts`
+file so the CI shards still run it, and give it an explicit per-test timeout
+(`it(name, { timeout: 30_000 }, fn)`). Use a slow file only when the result depends on
+wall-clock time.
+
+Vitest does not stop a test body at its timeout: it fails the test and the body keeps running.
+In CI and verification runs (`retry: 1`) the retry then re-runs `beforeEach`. So a timed-out
+body that reads describe-scoped `let` fixture paths, or sets `process.env`, writes into the
+retry's fixture. Capture the fixture in a local `const` on the body's first line, and mark it
+dead in `afterEach` so the stale body stops at its next guarded call (the helpers that check the
+flag). `context.signal` cannot do this, because it stays aborted for the whole test, retries
+included. The flag cannot stop a command that is already running: it finishes and can still read
+the retry's `process.env`. So the explicit timeout is the real fix, and the flag only limits the
+damage. Remove fixture directories with
+`rmSync(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 })` so most late
+writes do not fail cleanup with `ENOTEMPTY`.
+
+Example: `tests/unit/lib/vault/two-machine.e2e.test.ts` (PAN-5783).
+
 ### Signals and fixture PIDs
 
 Code under test that calls `process.kill` with a PID it read from a fixture
