@@ -461,23 +461,37 @@ bypasses it.
      automatic merge this is not retried; the executor re-arms at the new
      head under its approval rules. When the live head cannot be read, the
      merge writes no status and still merges, pinned to the target. A
-     polyrepo merge first requires every repo's workspace HEAD to be its
-     freshly fetched pushed branch before it asks the work agent to rebase
-     (PAN-5780, `manualMergeStart` per repo): the agent pushes each
-     workspace, so an unpushed local commit would go along. A mismatch
-     refuses with the remedy below, ends the run `failed`, sends the agent
-     nothing and pushes nothing. Once the wait ends, the head each repo
+     polyrepo merge first reads the head of each repo that the newest
+     review approval recorded (PAN-5782, `reviewedHeads` on the journal's
+     `review.verdict` entry, [`reviewed-heads.ts`](../src/lib/cloister/reviewed-heads.ts)).
+     The merge gate judges one PR head, so for every other repo this record
+     is the only tie between what was reviewed and what merges. A missing
+     record (an approval from before PAN-5782, or one whose heads could not
+     be proven), a rejection, or a review round started since the approval
+     refuses with 409 and asks for a new review (`pan review request <id>`);
+     nothing falls back to the pushed branch. Then every repo's freshly
+     fetched pushed branch and workspace HEAD must both be its recorded
+     reviewed head before the merge asks the work agent to rebase
+     (`polyrepoMergeStart` per repo): the agent pushes each workspace, so an
+     unpushed local commit would go along, and a commit pushed after the
+     approval was never reviewed. A mismatch refuses with the polyrepo
+     remedy (pushed or refused commits need a new review: push them and
+     re-request review, or reset the repo to its reviewed head), ends the
+     run `failed`, sends the agent nothing and pushes nothing. Once the wait ends, the head each repo
      merges must be its reviewed head rebased, by the rule for the agent's
      push above. It is read after the agent's last push, so a repo pushed
      twice, or pushed although it needed no rebase, is checked at the head
      that lands. Every repo is checked, and each refused head is reset on
      origin to the repo's reviewed head, leased on the refused SHA
-     (`resetRefusedPush`); one refusal names them all. Left on the
-     branch, it would be where the next merge starts, and a branch that
-     already contains its target needs no agent, so nothing would check it
-     again. The refused commits stay in the workspace, so the next merge
-     refuses at its start check until they are pushed for review or
-     dropped. When the reset fails the refusal says so. A comparison git
+     (`resetRefusedPush`); one refusal names them all. The refused commits
+     stay in the workspace. The next merge's start check compares the
+     pushed branch with the recorded reviewed head, not with itself, so it
+     refuses until a new review records them or they are dropped. That
+     holds when the reset fails its lease, when the agent pushes again
+     with `--force-with-lease` (the reset moved the workspace's shared
+     tracking ref, so the lease holds), and when someone pushes the
+     workspace after the remedy message. When the reset fails the refusal
+     says so. A comparison git
      could not run (a failed fetch, say) is reset too, and the refusal
      says the push could not be verified: a rolled-back push can be pushed
      again, but a merged unreviewed one cannot be taken back. The merge

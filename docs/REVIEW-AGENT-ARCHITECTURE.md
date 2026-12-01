@@ -97,6 +97,19 @@ again at verdict time, reports it — `getPrFacts` cannot see a GitHub member of
 a Linear- or GitLab-tracked project at all, so this re-read, not that single-PR
 lookup, is what drives the agent for a GitHub-only polyrepo issue.
 
+**Polyrepo reviewed heads (PAN-5782).** A polyrepo approval also records the
+head of every repo the review read, as `reviewedHeads: { <repoKey>: <sha> }`
+on the journal's `review.verdict` entry, beside the single-repo `headSha`, and
+names them on the posted verdict (`Reviewed heads: …`). The forge cannot hold
+it: a GitLab MR reports only that it is approved, never at which commit. The
+heads are the workspace snapshot at verdict time, recorded only when it hashes
+to the digest in the run id, which proves the workspace is still where the
+review read it; otherwise nothing is recorded and the merge refuses until a new
+review records them. An operator who records a pass with no review run
+approves the current snapshot. The merge uses the newest review round only: a
+later request, a rejection or an approval without the record refuses, and an
+older approval never stands in ([MERGE-WORKFLOW.md](MERGE-WORKFLOW.md)).
+
 ---
 
 ## Review modes

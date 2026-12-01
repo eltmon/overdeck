@@ -130,7 +130,7 @@ async function comparePush(
   const { reviewedHead, newHead, targetBranch } = push;
   const subject = `${push.repo ? `${push.repo}: ` : ''}the work agent's push ${short(newHead)}`;
   const refuse = (detail: string) => ({ mismatch: `Cannot merge: ${subject} is not only the reviewed PR head ${short(reviewedHead)} `
-    + `rebased onto ${targetBranch}: ${detail}. Its changes need a new review; push them for review, then merge again` });
+    + `rebased onto ${targetBranch}: ${detail}. Its changes need a new review: a push alone does not make them mergeable, so re-request review once they are pushed, then merge again` });
   if (sameKnownCommit(newHead, reviewedHead)) return null;
   const target = `origin/${targetBranch}`;
   try {
@@ -160,11 +160,15 @@ async function comparePush(
  * last push: a repo pushed twice during the wait, or one that needed no rebase
  * and was pushed anyway, is checked at the head that lands. A repo still at
  * its reviewed head passes. A repo with no head in either map refuses.
+ * PAN-5782: `reviewed` is the head each repo's review approval recorded
+ * (`reviewedHeads` in the journal), which the start check already required the
+ * pushed branch to be; it is never read from the pushed branch.
  *
  * Each refused head is reset on origin to the reviewed head
- * ({@link resetRefusedPush}): it would otherwise be the pushed branch the next
- * merge starts from, and a branch that already contains the target needs no
- * agent, so nothing would check it again. That includes a head git could not
+ * ({@link resetRefusedPush}), so the pushed branch goes back to what was
+ * reviewed. The next merge's start check would refuse the refused head anyway
+ * (it is not the recorded reviewed head); the reset only spares the operator
+ * a manual one. That includes a head git could not
  * compare (a failed fetch, say): a rolled-back push can be pushed again, a
  * merged unreviewed one cannot be taken back. The refusal says which it was.
  */
@@ -203,18 +207,21 @@ export async function polyrepoPushRefusal<Repo extends { repoKey: string; source
  * Puts `origin/<branch>` back at `reviewedHead`, leased on `refusedHead`, so a
  * refused push (or one that could not be verified, `unverified`) cannot be
  * merged by retrying. The refused commits stay in the
- * workspace, whose HEAD then differs from the pushed branch, so the next merge
- * refuses at its start check until they are pushed for review or dropped.
+ * workspace, whose HEAD then differs from the reviewed head, so the next merge
+ * refuses at its start check (`polyrepoMergeStart`) until a new review records
+ * them or they are dropped. PAN-5782: a reset that fails its lease, or a later
+ * push of the refused commits, refuses there too, because the start check
+ * compares the pushed branch with the recorded reviewed head, not with itself.
  * Returns the sentence the refusal ends with.
  */
 export async function resetRefusedPush(git: GitRun, branch: string, reviewedHead: string, refusedHead: string, unverified = false): Promise<string> {
   try {
     await git(`push --force-with-lease=refs/heads/${branch}:${refusedHead} origin ${reviewedHead}:refs/heads/${branch}`);
     return `Overdeck reset ${branch} on origin to the reviewed head ${short(reviewedHead)}${unverified ? ' because the push could not be verified' : ''}; `
-      + 'the refused commits are still the workspace HEAD';
+      + 'the refused commits are still the workspace HEAD and merge only after a new review';
   } catch (error) {
     return `Overdeck could not reset ${branch} on origin to the reviewed head ${short(reviewedHead)} `
-      + `(${error instanceof Error ? error.message.slice(0, 200) : String(error)}); reset it by hand before merging again, `
-      + 'or the next merge would start from the refused push';
+      + `(${error instanceof Error ? error.message.slice(0, 200) : String(error)}); reset it by hand. `
+      + 'Until it is reset or a new review approves it, every merge of this repo refuses: the pushed branch is not its reviewed head';
   }
 }

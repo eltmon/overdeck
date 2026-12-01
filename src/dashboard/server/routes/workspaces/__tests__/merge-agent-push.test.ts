@@ -12,7 +12,7 @@ import { join } from 'node:path';
 import { promisify } from 'node:util';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { agentPushRefusal, polyrepoPushRefusal } from '../merge-agent-push.js';
-import { manualMergeStart, type GitRun } from '../merge-target.js';
+import { manualMergeStart, polyrepoMergeStart, type GitRun } from '../merge-target.js';
 
 const execAsync = promisify(exec);
 
@@ -58,6 +58,10 @@ function agentPush(): string {
 
 let reviewedHead: string;
 const check = (newHead: string) => agentPushRefusal(run, { reviewedHead, newHead, targetBranch: 'main' });
+/** PAN-5782: the polyrepo start check for repo `fe`, against the head its review approval recorded. */
+const startCheck = (heads: Record<string, string> = { fe: reviewedHead }) =>
+  polyrepoMergeStart(run, { repoKey: 'fe', sourceBranch: 'feature/pan-1' }, 'PAN-1', heads);
+const originHead = () => git('ls-remote', 'origin', 'refs/heads/feature/pan-1').split(/\s+/)[0];
 
 beforeEach(() => {
   root = mkdtempSync(join(tmpdir(), 'pan-5780-agent-push-'));
@@ -210,7 +214,7 @@ describe('agentPushRefusal (PAN-5780)', () => {
     expect(refused?.refusal).toContain(`Overdeck reset feature/pan-1 on origin to the reviewed head ${reviewedHead.slice(0, 12)}`);
     expect(git('ls-remote', 'origin', 'refs/heads/feature/pan-1').split(/\s+/)[0]).toBe(reviewedHead);
     // The retry's start check then refuses: the refused commits are still the workspace HEAD.
-    await expect(manualMergeStart(run, 'feature/pan-1', null)).resolves.toEqual({ refusal: expect.stringContaining(`the workspace HEAD ${extra.slice(0, 12)} is not the PR head ${reviewedHead.slice(0, 12)}`) });
+    await expect(startCheck()).resolves.toEqual({ refusal: expect.stringContaining(`fe's workspace HEAD ${extra.slice(0, 12)} is not its reviewed head ${reviewedHead.slice(0, 12)}`) });
     await expect(polyrepoPushRefusal(repos, reviewed, new Map([['fe', clean], ['api', reviewedHead]]), () => run))
       .resolves.toEqual({ repoKeys: ['docs'], refusal: 'Cannot merge: docs has no merge head to compare; merge again' });
   });
@@ -226,7 +230,7 @@ describe('agentPushRefusal (PAN-5780)', () => {
     const refused = await polyrepoPushRefusal(repos, new Map([['fe', reviewedHead]]), new Map([['fe', extra]]), () => run);
 
     expect(refused?.refusal).toContain(`Overdeck could not reset feature/pan-1 on origin to the reviewed head ${reviewedHead.slice(0, 12)}`);
-    expect(refused?.refusal).toContain('reset it by hand before merging again');
+    expect(refused?.refusal).toContain('reset it by hand. Until it is reset or a new review approves it, every merge of this repo refuses');
   });
 
   // Flywheel review of #5781: a foreman branch merges its workers' branches. Date order
@@ -313,7 +317,7 @@ describe('agentPushRefusal (PAN-5780)', () => {
     expect(refused?.refusal).toContain("could not compare fe: the work agent's push");
     expect(refused?.refusal).toContain(`Overdeck reset feature/pan-1 on origin to the reviewed head ${reviewedHead.slice(0, 12)} because the push could not be verified`);
     expect(git('ls-remote', 'origin', 'refs/heads/feature/pan-1').split(/\s+/)[0]).toBe(reviewedHead);
-    await expect(manualMergeStart(run, 'feature/pan-1', null)).resolves.toEqual({ refusal: expect.stringContaining(`the workspace HEAD ${pushed.slice(0, 12)} is not the PR head ${reviewedHead.slice(0, 12)}`) });
+    await expect(startCheck()).resolves.toEqual({ refusal: expect.stringContaining(`fe's workspace HEAD ${pushed.slice(0, 12)} is not its reviewed head ${reviewedHead.slice(0, 12)}`) });
   });
 
   it('leaves an unverified push in place, and says so, when the lease fails', async () => {
@@ -332,3 +336,88 @@ describe('agentPushRefusal (PAN-5780)', () => {
   });
 });
 
+/**
+ * PAN-5782: a polyrepo repo merges only the head its review approval recorded.
+ * Each case below would pass a check against the pushed branch (shown with
+ * `manualMergeStart(run, branch, null)`, the call the polyrepo path made
+ * before), and refuses against the recorded reviewed head.
+ */
+describe('polyrepoMergeStart against the recorded reviewed head (PAN-5782)', () => {
+  const repos = [{ repoKey: 'fe', sourceBranch: 'feature/pan-1', targetBranch: 'main' }];
+
+  /** The merge refuses this push and resets origin to the reviewed head; returns the refused head. */
+  function refusedAndReset(): Promise<string> {
+    advanceMain({ 'other.ts': lines({ 1: 'main one' }) });
+    git('rebase', '-q', 'origin/main');
+    commit('fix: unreviewed', { 'feature.ts': 'export const z = 0;\n' });
+    const extra = agentPush();
+    return polyrepoPushRefusal(repos, new Map([['fe', reviewedHead]]), new Map([['fe', extra]]), () => run).then((refused) => {
+      expect(refused?.refusal).toContain('Overdeck reset feature/pan-1 on origin');
+      expect(originHead()).toBe(reviewedHead);
+      return extra;
+    });
+  }
+
+  it('passes a repo whose pushed branch and workspace are both at the reviewed head', async () => {
+    await expect(startCheck()).resolves.toEqual({ head: reviewedHead });
+  });
+
+  it('refuses a repo with no recorded reviewed head, without reading the pushed branch', async () => {
+    await expect(startCheck({ api: reviewedHead })).resolves.toEqual({
+      refusal: expect.stringContaining('the review recorded no reviewed head for fe. Re-request review (`pan review request PAN-1`)'),
+    });
+  });
+
+  it('refuses a repo whose head moved after the approval', async () => {
+    const moved = commit('fix: after the approval', { 'feature.ts': 'export const late = 1;\n' });
+    git('push', '-q', 'origin', 'feature/pan-1');
+    await expect(manualMergeStart(run, 'feature/pan-1', null)).resolves.toEqual({ head: moved });
+
+    await expect(startCheck()).resolves.toEqual({
+      refusal: expect.stringContaining(`fe's pushed branch is at ${moved.slice(0, 12)}, not its reviewed head ${reviewedHead.slice(0, 12)}`),
+    });
+  });
+
+  it('refuses the retry after a reset that lost its lease', async () => {
+    advanceMain({ 'other.ts': lines({ 1: 'main one' }) });
+    git('rebase', '-q', 'origin/main');
+    const extra = (commit('fix: unreviewed', { 'feature.ts': 'export const z = 0;\n' }), agentPush());
+    commit('fix: and another', { 'feature.ts': 'export const z = 1;\n' });
+    const later = agentPush();
+    const refused = await polyrepoPushRefusal(repos, new Map([['fe', reviewedHead]]), new Map([['fe', extra]]), () => run);
+    expect(refused?.refusal).toContain('Overdeck could not reset feature/pan-1 on origin');
+    expect(originHead()).toBe(later);
+    await expect(manualMergeStart(run, 'feature/pan-1', null)).resolves.toEqual({ head: later });
+
+    await expect(startCheck()).resolves.toEqual({
+      refusal: expect.stringContaining(`fe's pushed branch is at ${later.slice(0, 12)}, not its reviewed head ${reviewedHead.slice(0, 12)}`),
+    });
+  });
+
+  it("refuses the agent's re-push after the reset moved the shared tracking ref", async () => {
+    const extra = await refusedAndReset();
+    // The reset updated the workspace's own origin/feature/pan-1, so the lease holds and the re-push lands.
+    git('push', '-q', '--force-with-lease', 'origin', 'HEAD:feature/pan-1');
+    expect(originHead()).toBe(extra);
+    await expect(manualMergeStart(run, 'feature/pan-1', null)).resolves.toEqual({ head: extra });
+
+    await expect(startCheck()).resolves.toEqual({
+      refusal: expect.stringContaining(`fe's pushed branch is at ${extra.slice(0, 12)}, not its reviewed head ${reviewedHead.slice(0, 12)}`),
+    });
+  });
+
+  it('refuses an operator push after the remedy message until a new review records it', async () => {
+    const extra = await refusedAndReset();
+    const remedy = await startCheck();
+    expect(remedy).toEqual({ refusal: expect.stringContaining('need a new review: push them and re-request review (`pan review request PAN-1`)') });
+    // The operator pushes the workspace, as an older remedy text told them to.
+    git('push', '-q', '--force', 'origin', 'HEAD:feature/pan-1');
+    await expect(manualMergeStart(run, 'feature/pan-1', null)).resolves.toEqual({ head: extra });
+
+    await expect(startCheck()).resolves.toEqual({
+      refusal: expect.stringContaining(`fe's pushed branch is at ${extra.slice(0, 12)}, not its reviewed head ${reviewedHead.slice(0, 12)}`),
+    });
+    // A new review that approves the pushed commits records them, and the merge may start there.
+    await expect(startCheck({ fe: extra })).resolves.toEqual({ head: extra });
+  });
+});

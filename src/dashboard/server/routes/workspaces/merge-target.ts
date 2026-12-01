@@ -150,7 +150,8 @@ export async function dirtyTreeRefusal(git: GitRun, tree = 'the workspace', exem
 }
 
 /**
- * PAN-5776: where a manual merge of one PR may start. Every manual path pushes
+ * PAN-5776: where a manual merge of one PR may start (a polyrepo repo starts
+ * at {@link polyrepoMergeStart} instead). Every manual path pushes
  * from or verifies the workspace: the server rebase, the `.planning/` strip,
  * and local verification. A workspace ahead of the PR head (a `pan sync-main`
  * merge, which never pushes, or a commit made after the review) would carry
@@ -179,6 +180,45 @@ export async function manualMergeStart(
     };
   }
   return { head: prHead };
+}
+
+/**
+ * PAN-5782: what the operator does about a polyrepo repo that is not at its
+ * reviewed head. Pushing is not enough: the merge compares every repo with the
+ * head its review recorded, so a pushed commit merges only after a new review.
+ */
+export function polyrepoRemedy(issueId: string): string {
+  return `Commits pushed or left in the workspace after the review (including refused ones) need a new review: `
+    + `push them and re-request review (\`pan review request ${issueId}\`), or reset the repo to its reviewed head, then merge again`;
+}
+
+/**
+ * PAN-5782: where one repo of a polyrepo merge may start. The freshly fetched
+ * pushed branch and the workspace HEAD must both be `reviewed[repoKey]`, the
+ * head the newest review approval recorded for that repo. A repo with no
+ * recorded head refuses; nothing falls back to the pushed branch, which is
+ * what a push after a refusal would have moved. Returns the reviewed head,
+ * which the agent's rebase check then compares every push with.
+ */
+export async function polyrepoMergeStart(
+  git: GitRun,
+  repo: { repoKey: string; sourceBranch: string },
+  issueId: string,
+  reviewed: Readonly<Record<string, string>>,
+): Promise<{ head: string } | { refusal: string }> {
+  const reviewedHead = reviewed[repo.repoKey]?.trim();
+  if (!reviewedHead) {
+    return { refusal: `Cannot merge: the review recorded no reviewed head for ${repo.repoKey}. Re-request review (\`pan review request ${issueId}\`) to record each repo's reviewed head, then merge again` };
+  }
+  const { workspace, remote, unreadable } = await readRepoHeads(git, repo.sourceBranch);
+  if (unreadable) return { refusal: `Cannot merge: could not read ${repo.repoKey}'s pushed branch (${unreadable}); merge again` };
+  if (!sameKnownCommit(remote, reviewedHead)) {
+    return { refusal: `Cannot merge: ${repo.repoKey}'s pushed branch is at ${short(remote)}, not its reviewed head ${short(reviewedHead)}. ${polyrepoRemedy(issueId)}` };
+  }
+  if (!sameKnownCommit(workspace, reviewedHead)) {
+    return { refusal: `Cannot merge: ${repo.repoKey}'s workspace HEAD ${short(workspace)} is not its reviewed head ${short(reviewedHead)}, so the merge would push or verify commits nobody reviewed. ${polyrepoRemedy(issueId)}` };
+  }
+  return { head: remote!.trim() };
 }
 
 /**

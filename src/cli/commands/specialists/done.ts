@@ -35,6 +35,8 @@ import { readAncestorAgentIds, reviewedHeadFromRunId, reviewVerdictRefusal, verd
 import { getIssueWorkspacePath } from '../../../lib/overdeck/issue-projects.js';
 import { resolveReviewTarget } from '../../../lib/cloister/review-target.js';
 import { appendPipelineEntry } from '../../../lib/cloister/pipeline-journal.js';
+import { reviewedHeadsToRecord, type ReviewedHeads } from '../../../lib/cloister/reviewed-heads.js';
+import { snapshotWorkspaceHeads } from '../../../lib/git-utils.js';
 import { emitActivityEntry } from '../../../lib/activity-logger.js';
 import {
   readMemberMrFacts,
@@ -427,10 +429,27 @@ export async function doneCommand(
     }
     const verdict = options.status === 'passed' ? 'approve' : 'request-changes';
     let result: Awaited<ReturnType<typeof postReviewVerdict>>;
+    let reviewedHeads: ReviewedHeads | undefined;
     if (resolved.polyrepo && !strike) {
+      // PAN-5782: an approval records the head of every repo the review read;
+      // a polyrepo merge lands nothing else. Unproven heads record nothing, and
+      // the merge then refuses until a new review records them.
+      if (options.status === 'passed') {
+        const recorded = reviewedHeadsToRecord({
+          issueId: normalizedIssueId,
+          anchor: await snapshotWorkspaceHeads(normalizedIssueId, workspacePath),
+          runId,
+          withoutRun: caller.kind === 'operator' && !runId,
+        });
+        if ('heads' in recorded) reviewedHeads = recorded.heads;
+        else console.warn(chalk.yellow(`Recording no reviewed heads: ${recorded.reason}. The merge refuses until a new review records them.`));
+      }
       // PAN-5614: the polyrepo ready set wants every open MR approved, so the
       // verdict goes on each member's MR, read on its own.
-      const posted = await postPolyrepoReviewVerdict(normalizedIssueId, found, { verdict, body, reviewedHead });
+      const polyBody = reviewedHeads
+        ? `${body}\n\nReviewed heads: ${Object.entries(reviewedHeads).map(([repoKey, sha]) => `${repoKey}@${sha.slice(0, 12)}`).join(' ')}`
+        : body;
+      const posted = await postPolyrepoReviewVerdict(normalizedIssueId, found, { verdict, body: polyBody, reviewedHead });
       if (!posted.ok) {
         console.error(chalk.red(`Could not post the review verdict on ${posted.url}: ${posted.reason}`));
         deferIfTransient(posted.reason);
@@ -467,6 +486,7 @@ export async function doneCommand(
         ...(options.runId ? { runId: options.runId } : {}),
         // PAN-4753: the strike lane shows `summary` when flagged; a car shows `uatNotes`.
         ...(reviewedHead ? { headSha: reviewedHead } : {}),
+        ...(reviewedHeads ? { reviewedHeads } : {}),
         ...(options.notes ? { summary: options.notes.slice(0, 500) } : {}),
         ...(options.uatNotes ? { uatNotes: options.uatNotes.slice(0, 1000) } : {}),
       },

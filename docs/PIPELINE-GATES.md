@@ -2276,6 +2276,14 @@ One piece of stored pipeline state came back, and it is not a status.
   routine, and no API that exports one.
 - **Not authority.** Readers take the last entry plus the PR. If the two
   disagree, the PR wins and the journal is merely stale. Nothing reconciles it.
+  One entry restricts a merge without granting one (PAN-5782): a polyrepo
+  merge requires the forge's approval as before, and also lands each repo only
+  at the `reviewedHeads` the newest `review.verdict` approval recorded. The
+  forge has no per-repo reviewed head to disagree with (a GitLab MR reports
+  only that it is approved), and a missing or unreadable record refuses. The
+  work agent can write the workspace journal, so this guards against accidental
+  pushes (a failed reset, a re-push, a push after a refusal), not against an
+  agent that forges entries.
 - **Event-based, never polled.** Appending fires `pipeline.entry` on the
   existing pipeline-notifier. The dashboard projects it as a `pipeline.journal`
   domain event; a CLI-process append forwards over

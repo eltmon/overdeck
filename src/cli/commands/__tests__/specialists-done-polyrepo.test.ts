@@ -7,6 +7,7 @@
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { Effect } from 'effect';
+import { createHash } from 'node:crypto';
 
 const API_MR = 'https://gitlab.com/eltmon/mind-your-now-backend/-/merge_requests/108';
 const INFRA_MR = 'https://gitlab.com/eltmon/myn-infra/-/merge_requests/19';
@@ -21,6 +22,13 @@ const mocks = vi.hoisted(() => ({
   resolveReviewArtifactTargets: vi.fn(),
   readMemberMrFacts: vi.fn(),
   deliverReviewVerdictFeedback: vi.fn(),
+  snapshotWorkspaceHeads: vi.fn(),
+}));
+
+// PAN-5782: the workspace heads at verdict time, which an approval records when they are the ones the run read.
+vi.mock('../../../lib/git-utils.js', async (importOriginal) => ({
+  ...await importOriginal<typeof import('../../../lib/git-utils.js')>(),
+  snapshotWorkspaceHeads: mocks.snapshotWorkspaceHeads,
 }));
 
 vi.mock('../../../lib/forge.js', () => ({
@@ -75,10 +83,10 @@ function githubPrFacts(url: string, approved = false) {
   return { issueId: 'MIN-1142', forge: 'github', url, exists: true, open: true, approved, changesRequested: false };
 }
 
-async function recordReview(specialist = 'review', status: 'passed' | 'blocked' | 'failed' = 'passed') {
+async function recordReview(specialist = 'review', status: 'passed' | 'blocked' | 'failed' = 'passed', runId = 'agent-min-1144-review-abcdef12') {
   const exit = vi.spyOn(process, 'exit').mockImplementation((() => undefined) as never);
   const { doneCommand } = await import('../specialists/done.js');
-  await doneCommand(specialist, 'min-1144', { status, notes: 'looks right', runId: 'agent-min-1144-review-abcdef12' });
+  await doneCommand(specialist, 'min-1144', { status, notes: 'looks right', runId });
   const stderr = vi.mocked(console.error).mock.calls.map((c) => String(c[0])).join('\n');
   const warn = vi.mocked(console.warn).mock.calls.map((c) => String(c[0])).join('\n');
   return { exit, stderr, warn };
@@ -232,6 +240,45 @@ describe('specialists done review: GitLab polyrepo (PAN-5614)', () => {
         expect(mocks.deliverReviewVerdictFeedback).not.toHaveBeenCalled();
         expect(warn).toContain('does not report the rejection yet');
       });
+    });
+  });
+
+  describe('reviewed heads (PAN-5782)', () => {
+    const API_HEAD = '1'.repeat(40);
+    const INFRA_HEAD = '2'.repeat(40);
+    const ANCHOR = `api@${API_HEAD} infra@${INFRA_HEAD}`;
+    const runFor = (anchor: string) => `agent-min-1144-review-${createHash('sha1').update(anchor).digest('hex').slice(0, 8)}`;
+    const verdictEntry = () => mocks.appendPipelineEntry.mock.calls.map((c) => c[1]).find((e) => e.type === 'review.verdict');
+
+    it('records the head of every repo the review read with the approval, and names them in the verdict', async () => {
+      mocks.snapshotWorkspaceHeads.mockResolvedValue(ANCHOR);
+
+      const { exit } = await recordReview('review', 'passed', runFor(ANCHOR));
+
+      expect(exit).not.toHaveBeenCalledWith(1);
+      expect(verdictEntry()?.data).toEqual(expect.objectContaining({ verdict: 'APPROVED', reviewedHeads: { api: API_HEAD, infra: INFRA_HEAD } }));
+      expect(mocks.postReviewVerdict.mock.calls.every((c) => c[0].body.includes(`Reviewed heads: api@${API_HEAD.slice(0, 12)} infra@${INFRA_HEAD.slice(0, 12)}`))).toBe(true);
+    });
+
+    it('records no heads, and says the merge will refuse, when the workspace moved since the review read it', async () => {
+      mocks.snapshotWorkspaceHeads.mockResolvedValue(`api@${'3'.repeat(40)} infra@${INFRA_HEAD}`);
+
+      const { exit, warn } = await recordReview('review', 'passed', runFor(ANCHOR));
+
+      expect(exit).not.toHaveBeenCalledWith(1);
+      expect(verdictEntry()?.data).not.toHaveProperty('reviewedHeads');
+      expect(warn).toContain('Recording no reviewed heads: the workspace moved since the review read it');
+      expect(warn).toContain('The merge refuses until a new review records them');
+    });
+
+    it('records no heads with a rejection', async () => {
+      mocks.snapshotWorkspaceHeads.mockResolvedValue(ANCHOR);
+      mocks.readMemberMrFacts.mockImplementation(async (_issue: string, _branch: string, url: string) => ({ ...mrFacts(url), approved: false }));
+
+      await recordReview('review', 'blocked', runFor(ANCHOR));
+
+      expect(mocks.snapshotWorkspaceHeads).not.toHaveBeenCalled();
+      expect(verdictEntry()?.data).not.toHaveProperty('reviewedHeads');
     });
   });
 
