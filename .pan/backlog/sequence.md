@@ -1,12 +1,11 @@
 # Backlog Sequence
 
-_Last sequenced: 2026-12-01T18:30:17Z · model: claude-opus-5-5 · open: 969_
+_Last sequenced: 2026-12-01T19:02:09Z · model: claude-opus-5-5 · open: 969_
 
 
 | rank | issue | size | importance | condition | epic | depends-on | why |
 |------|-------|------|------------|-----------|------|------------|-----|
 | 1 | PAN-5767 | M | high | ok |  |  | Conversation view freezes after a silent WS reconnect: ping timeout orphans subscribe() streams; re-issue them on reconnect. |
-| 3 | PAN-5013 | S | critical | ok |  |  | Liveness, parked route and read-model map a Herdr 'done' pane to stopped; finished-turn agents look dead and may be respawned. |
 | 4 | PAN-5430 | S | medium | ok |  |  | Markdown Preview prints raw HTML (README logo <div>/<picture>) as text; render it via rehype-raw + rehype-sanitize in doc previews. |
 | 5 | PAN-5567 | S | high | ok |  |  | Codex app-server threads hardcode on-request/workspace-write, so Read-only and Full access settings never apply. |
 | 7 | PAN-5566 | M | high | ok |  |  | UI/help text says Auto blocks destructive calls but the hook approves all; repo .pan.yaml can set bypass mode. |
@@ -974,16 +973,13 @@ _Last sequenced: 2026-12-01T18:30:17Z · model: claude-opus-5-5 · open: 969_
 | 902 | PAN-5444 | XS | low | ok |  |  | Two Minor CodeRabbit findings left on merged PR #5443: semgrep repo rules resolve from event cwd; hook tests not isolated from Docker. |
 | 903 | PAN-5405 | S | medium | ok |  |  | CodeRabbit follow-up on PR #5403: changes-query refetch after turns, Send menu keyboard/scheduling guard, tab-menu focus. |
 | 904 | PAN-2423 | XS | low | stale |  |  | Likely fixed: rebuild now uses the PAN-3049 resolver (docker.ts:181) and reap has no hardcoded prefix; confirm and close. |
+| 905 | PAN-5013 | S | low | ok |  |  | Fixed by PR #5798 (0d76897c81b, merged to main) and closed-out on GitHub; nothing left to pick up. Drops off next pass. |
 
 ## Rationale detail
 
 ### PAN-5767 (rank 1)
 
 New and in pipeline, so it is pinned at rank 1. The root cause is reproduced: with retryTransientErrors, an RPC ping timeout reconnects the socket without broadcasting an error, so every subscribe() stream, including conversation transcripts, hangs until a page reload. It is high importance because operators lose the live view of working agents.
-
-### PAN-5013 (rank 3)
-
-Substrate bug in the same class as PAN-4666 (rank 10): three more readers treat Herdr's done state, which means the harness is alive and waiting, as no live agent. Derived issue state feeds pickup and respawn, so a wrong answer here can launch duplicate agents. Small, well-located fix, so it takes the rank-2 slot freed by the closure of PAN-4998.
 
 ### PAN-5430 (rank 4)
 
@@ -1297,6 +1293,10 @@ New issue. Worker delegation is the supported path for sub-tasks, and it fails o
 
 New issue. Workspace creation for a polyrepo project reports failure and omits the workspace from pan workspace list although it is usable, which misleads every caller. It belongs with the other polyrepo substrate bugs.
 
+### PAN-2695 (rank 64)
+
+Concurrent review dispatches race fresh-spawn vs resume, second dispatch resumes a still-booting parent and wedges.
+
 
 <!-- machine-readable; do not hand-edit below this line -->
 
@@ -1304,7 +1304,7 @@ New issue. Workspace creation for a polyrepo project reports failure and omits t
 {
   "version": 1,
   "project": "overdeck",
-  "generatedAt": "2026-12-01T18:30:17Z",
+  "generatedAt": "2026-12-01T19:02:09Z",
   "model": "claude-opus-5-5",
   "pass": "incremental",
   "openCount": 969,
@@ -1319,19 +1319,6 @@ New issue. Workspace creation for a polyrepo project reports failure and omits t
       "dependsOn": [],
       "why": "Conversation view freezes after a silent WS reconnect: ping timeout orphans subscribe() streams; re-issue them on reconnect.",
       "rationale": "New and in pipeline, so it is pinned at rank 1. The root cause is reproduced: with retryTransientErrors, an RPC ping timeout reconnects the socket without broadcasting an error, so every subscribe() stream, including conversation transcripts, hangs until a page reload. It is high importance because operators lose the live view of working agents.",
-      "gate": "auto",
-      "planning": "auto"
-    },
-    {
-      "issue": "PAN-5013",
-      "rank": 3,
-      "size": "S",
-      "importance": "critical",
-      "score": 86,
-      "condition": "ok",
-      "dependsOn": [],
-      "why": "Liveness, parked route and read-model map a Herdr 'done' pane to stopped; finished-turn agents look dead and may be respawned.",
-      "rationale": "Substrate bug in the same class as PAN-4666 (rank 10): three more readers treat Herdr's done state, which means the harness is alive and waiting, as no live agent. Derived issue state feeds pickup and respawn, so a wrong answer here can launch duplicate agents. Small, well-located fix, so it takes the rank-2 slot freed by the closure of PAN-4998.",
       "gate": "auto",
       "planning": "auto"
     },
@@ -13415,6 +13402,19 @@ New issue. Workspace creation for a polyrepo project reports failure and omits t
       "dependsOn": [],
       "why": "Likely fixed: rebuild now uses the PAN-3049 resolver (docker.ts:181) and reap has no hardcoded prefix; confirm and close.",
       "rationale": "Demoted: a 2026-11-23 comment and a code check show both the rebuild and reap hardcodes are gone, so only an operator close remains.",
+      "gate": "auto",
+      "planning": "auto"
+    },
+    {
+      "issue": "PAN-5013",
+      "rank": 905,
+      "size": "S",
+      "importance": "low",
+      "score": 5,
+      "condition": "ok",
+      "dependsOn": [],
+      "why": "Fixed by PR #5798 (0d76897c81b, merged to main) and closed-out on GitHub; nothing left to pick up. Drops off next pass.",
+      "rationale": "Demoted from rank 3: the fix landed on main as 0d76897c81b (PR #5798) and the issue is now closed-out, so it is no longer workable backlog.",
       "gate": "auto",
       "planning": "auto"
     }
