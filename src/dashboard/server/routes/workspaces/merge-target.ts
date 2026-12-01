@@ -18,6 +18,13 @@ export function sameKnownCommit(a: string | null | undefined, b: string | null |
   return x.startsWith(y) || y.startsWith(x);
 }
 
+/**
+ * What the operator does about a workspace that is not at the PR head. A
+ * workspace ahead of it (for example after `pan sync-main`, which never
+ * pushes) holds commits nobody reviewed, so pushing them needs a new review.
+ */
+export const WORKSPACE_REMEDY = 'The workspace is ahead of or behind the PR head; push the workspace (it needs a new review) or reset it to the PR head, then retry';
+
 function short(sha: string | null | undefined): string {
   return sha?.trim() ? sha.trim().slice(0, 12) : 'unknown';
 }
@@ -47,7 +54,7 @@ export function resolveMergeTarget(
   if (expectedHead?.trim() && !sameKnownCommit(workspaceHead, expectedHead)) {
     return {
       refusal: `Cannot merge: the workspace HEAD ${short(workspaceHead)} is not the PR head ${short(expectedHead)}, `
-        + 'so verification would not check the commit that merges; bring the workspace to the PR head, then merge again',
+        + `so verification would not check the commit that merges. ${WORKSPACE_REMEDY}`,
     };
   }
   return { sha: workspaceHead.trim() };
@@ -66,7 +73,7 @@ export function verifiedTreeRefusal(
 ): string | null {
   if (sameKnownCommit(workspaceHead, targetSha)) return null;
   return when === 'start'
-    ? `Cannot merge: the workspace HEAD ${short(workspaceHead)} is not ${short(targetSha)}, the commit this merge lands, so local verification would check other code`
+    ? `Cannot merge: the workspace HEAD ${short(workspaceHead)} is not ${short(targetSha)}, the commit this merge lands, so local verification would check other code. ${WORKSPACE_REMEDY}`
     : `Cannot merge: the workspace HEAD moved to ${short(workspaceHead)} while verification ran on ${short(targetSha)}; merge again`;
 }
 

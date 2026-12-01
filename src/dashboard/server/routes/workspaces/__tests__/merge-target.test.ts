@@ -28,6 +28,8 @@ describe('merge-target (PAN-5773)', () => {
   it('refuses a verification tree that is not the target', () => {
     expect(verifiedTreeRefusal(A, A, 'start')).toBeNull();
     expect(verifiedTreeRefusal(A, null, 'start')).toContain('workspace HEAD unknown');
+    expect(verifiedTreeRefusal(A, B, 'start')).toContain('push the workspace (it needs a new review) or reset it to the PR head, then retry');
+    expect(resolveMergeTarget(false, A, B)).toEqual({ refusal: expect.stringContaining('push the workspace (it needs a new review) or reset it to the PR head, then retry') });
     expect(verifiedTreeRefusal(A, B, 'end')).toContain(`moved to ${B.slice(0, 12)}`);
   });
 

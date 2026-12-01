@@ -384,11 +384,14 @@ bypasses it.
      verification runs in the workspace. A workspace HEAD that is not the PR
      head (on the clean-direct path), or not the commit the rebase or
      `.planning/` strip left on the PR, refuses with 409 before anything is
-     verified; bring the workspace to the PR head and merge again. For an
+     verified. The workspace is then ahead of or behind the PR head (after
+     `pan sync-main`, which never pushes, it is ahead): push the workspace,
+     which needs a new review, or reset it to the PR head, then retry. For an
      automatic merge the target is the approved head, or the server's rebase
      of it. When local verification runs (CI is not already green on the
      target), the workspace HEAD must be the target before it starts and
-     still be it when it passes, for both kinds of merge. Before it writes
+     still be it when it passes, for both kinds of merge; a workspace that
+     is not at the target at the start refuses with the same remedy. Before it writes
      the `overdeck/review` and `overdeck/test` success statuses, the merge
      re-reads the live PR head. If the head is not the target, it refuses
      with 409 `PR head moved since verification; retry the merge`. It writes

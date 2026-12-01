@@ -215,6 +215,7 @@ vi.mock('../../../../../lib/overdeck/issue-projects.js', () => ({
 }));
 
 import { endQueuedMergeRun, reconcileGitHubMergeStatus, triggerMerge } from '../merge-ops.js';
+import { WORKSPACE_REMEDY } from '../merge-target.js';
 
 function pullRequestState(overrides: Partial<GitHubPullRequestState> = {}): GitHubPullRequestState {
   return {
@@ -634,7 +635,7 @@ describe('triggerMerge verifies, stamps and merges one SHA (PAN-5773)', () => {
     const result = await triggerMerge('PAN-3110');
 
     const error = `Cannot merge: the workspace HEAD ${WORKSPACE.slice(0, 12)} is not the PR head ${HEAD_SHA.slice(0, 12)}, `
-      + 'so verification would not check the commit that merges; bring the workspace to the PR head, then merge again';
+      + `so verification would not check the commit that merges. ${WORKSPACE_REMEDY}`;
     expect(result).toEqual({ success: false, statusCode: 409, error });
     expect(mocks.getCiCheckRunsState).not.toHaveBeenCalled();
     expect(mocks.runVerificationForIssue).not.toHaveBeenCalled();
@@ -732,7 +733,7 @@ describe('triggerMerge verifies, stamps and merges one SHA (PAN-5773)', () => {
       expect(result).toEqual({
         success: false,
         statusCode: 409,
-        error: `Cannot merge: the workspace HEAD ${WORKSPACE.slice(0, 12)} is not ${HEAD_SHA.slice(0, 12)}, the commit this merge lands, so local verification would check other code`,
+        error: `Cannot merge: the workspace HEAD ${WORKSPACE.slice(0, 12)} is not ${HEAD_SHA.slice(0, 12)}, the commit this merge lands, so local verification would check other code. ${WORKSPACE_REMEDY}`,
       });
       expect(mocks.runVerificationForIssue).not.toHaveBeenCalled();
       expect(mocks.reportCommitStatus).not.toHaveBeenCalled();
