@@ -3275,9 +3275,12 @@ one with the newest text and the strongest intent (Overwrite, then an explicit
 save, then autosave). Each pane saves 1,000 ms after the last keystroke, at
 once when the editor loses focus, at once on `Ctrl/Cmd+S` (registered per
 editor with `addAction`, plus an `onKeyDown` on the pane root), and on close
-when the autosave timer is armed. Every write sends the base signature, which
-is read when the write starts. An explicit save may recreate a missing file;
-autosave may not.
+when the autosave timer is armed. The pane installs its autosave controller in
+a layout effect, in the same commit that makes the pane writable, so a
+`Ctrl/Cmd+S`, blur or edit that arrives right after the pane or the
+external-change banner appears is never dropped (PAN-5796). Every write sends
+the base signature, which is read when the write starts. An explicit save may
+recreate a missing file; autosave may not.
 
 `pan.explorerWriteFile` applies this precondition:
 
