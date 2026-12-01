@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-5789",
   "created": "2026-12-01T14:45:18.516Z",
-  "updated": "2026-12-01T15:00:46.934Z",
+  "updated": "2026-12-01T15:01:00.124Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -38,6 +38,11 @@
     "wi1-project-listing-module.ac6": {
       "status": "completed",
       "doneAt": "2026-12-01T15:00:46.934Z"
+    },
+    "wi2-refresher-listing-members": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-5789",
+      "claimedAt": "2026-12-01T15:01:00.124Z"
     }
   }
 }
