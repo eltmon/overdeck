@@ -1,6 +1,6 @@
 # Backlog Sequence
 
-_Last sequenced: 2026-11-30T22:50:54Z · model: claude-opus-5-5 · open: 974_
+_Last sequenced: 2026-12-01T00:09:24Z · model: claude-opus-5-5 · open: 974_
 
 
 | rank | issue | size | importance | condition | epic | depends-on | why |
@@ -35,7 +35,7 @@ _Last sequenced: 2026-11-30T22:50:54Z · model: claude-opus-5-5 · open: 974_
 | 14 | PAN-5529 | M | high | ok |  |  | Auto-start hand-off still strands: orphaned consent claims, queued container starts lost on restart, read errors read as revoked. |
 | 14 | PAN-5762 | S | high | ok |  |  | Deferral-cap needs-you and activity are raised in the verification worker, which has no activity store, so the operator never sees them. |
 | 15 | PAN-4666 | S | critical | ok |  |  | Flywheel status drops live agents whose Herdr pane says 'done'; loop may respawn them. Route via liveness.ts. Needs handoff. |
-| 15 | PAN-5766 | S | high | ok |  | PAN-5762 | announceVerificationFailure runs in the verification worker (no activity store), so failures are dropped; announce from dashboard. |
+| 15 | PAN-5766 | S | high | ok |  |  | Gate-failure announcements run in the verification worker (no activity store) and are dropped; announce from the dashboard side. |
 | 16 | PAN-4547 | M | high | ok |  |  | Restore automatic close-out for verifying-on-main issues whose DoD fully passes; close_out.auto inert since PAN-3917 |
 | 17 | PAN-4511 | S | high | ok |  |  | pan spawn starts its worker pane with argv '--model <m>' and no harness binary, so foreman item workers never launch |
 | 19 | PAN-5381 | S | high | ok |  |  | Dashboard main thread: findProjectByPath runs realpathSync on every project root per call (10.8% of profile); cache roots once. |
@@ -1104,7 +1104,7 @@ New substrate bug in the Flywheel's own status read model: a second liveness rul
 
 ### PAN-5766 (rank 15)
 
-New substrate follow-up found while fixing PAN-5762: verification-runner announces gate failures, empty changesets and stuck escalations from the detached worker, which has no activity store, so those feed entries are dropped. It ranks at 15, right behind PAN-5762, because the fix should reuse PAN-5762's dashboard-side surfacing path (PR #5765). It is pipeline machinery, so TENET-10 applies: implement through a supervised handoff.
+Dependency cleared: PAN-5762's fix (PR #5765) is on main, so the dashboard-side surfacing path this issue should reuse now exists and nothing blocks pickup. The #5765 review comment adds two leftovers to this scope: the untested derived-state refresh and deacon-lite race re-check, and 'already running' being miscounted as a refused retry. Rank and score stay at 15 and 72 because the merge removes a blocker without raising impact. It is pipeline machinery, so TENET-10 applies: implement through a supervised handoff.
 
 ### PAN-4547 (rank 16)
 
@@ -1309,7 +1309,7 @@ New issue. hasTrailerCommit greps all reachable history, so generic item ids suc
 {
   "version": 1,
   "project": "overdeck",
-  "generatedAt": "2026-11-30T22:50:54Z",
+  "generatedAt": "2026-12-01T00:09:24Z",
   "model": "claude-opus-5-5",
   "pass": "incremental",
   "openCount": 974,
@@ -1713,11 +1713,9 @@ New issue. hasTrailerCommit greps all reachable history, so generic item ids suc
       "importance": "high",
       "score": 72,
       "condition": "ok",
-      "dependsOn": [
-        "PAN-5762"
-      ],
-      "why": "announceVerificationFailure runs in the verification worker (no activity store), so failures are dropped; announce from dashboard.",
-      "rationale": "New substrate follow-up found while fixing PAN-5762: verification-runner announces gate failures, empty changesets and stuck escalations from the detached worker, which has no activity store, so those feed entries are dropped. It ranks at 15, right behind PAN-5762, because the fix should reuse PAN-5762's dashboard-side surfacing path (PR #5765). It is pipeline machinery, so TENET-10 applies: implement through a supervised handoff.",
+      "dependsOn": [],
+      "why": "Gate-failure announcements run in the verification worker (no activity store) and are dropped; announce from the dashboard side.",
+      "rationale": "Dependency cleared: PAN-5762's fix (PR #5765) is on main, so the dashboard-side surfacing path this issue should reuse now exists and nothing blocks pickup. The #5765 review comment adds two leftovers to this scope: the untested derived-state refresh and deacon-lite race re-check, and 'already running' being miscounted as a refused retry. Rank and score stay at 15 and 72 because the merge removes a blocker without raising impact. It is pipeline machinery, so TENET-10 applies: implement through a supervised handoff.",
       "gate": "auto",
       "planning": "auto"
     },
@@ -14893,13 +14891,6 @@ New issue. hasTrailerCommit greps all reachable history, so generic item ids suc
       "type": "informs",
       "source": "github-ref",
       "confidence": 0.9
-    },
-    {
-      "from": "PAN-5762",
-      "to": "PAN-5766",
-      "type": "unblocks",
-      "source": "ai-inferred",
-      "confidence": 0.7
     },
     {
       "from": "PAN-750",
