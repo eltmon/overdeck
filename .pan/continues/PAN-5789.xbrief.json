@@ -1,0 +1,18 @@
+{
+  "version": "1",
+  "issueId": "PAN-5789",
+  "created": "2026-12-01T14:45:18.516Z",
+  "updated": "2026-12-01T14:45:18.516Z",
+  "gitState": {},
+  "decisions": [],
+  "hazards": [],
+  "resumePoint": null,
+  "sessionHistory": [],
+  "items": {
+    "wi1-project-listing-module": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-5789",
+      "claimedAt": "2026-12-01T14:45:18.516Z"
+    }
+  }
+}
