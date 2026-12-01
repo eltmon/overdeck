@@ -4,17 +4,17 @@
     "created": "2026-12-01T10:30:33Z",
     "author": "overdeck/0.0.0",
     "description": "Plan for PAN-5783: Flaky: vault two-machine e2e rotation test times out at 5s on CI",
-    "updated": "2026-12-01T10:41:49.565Z"
+    "updated": "2026-12-01T10:42:55.630Z"
   },
   "plan": {
     "id": "pan-5783",
     "title": "Flaky: vault two-machine e2e rotation test times out at 5s on CI",
-    "status": "proposed",
+    "status": "running",
     "uid": "46b99708-6669-4db2-b47c-e78d04030ab7",
     "author": "agent:claude-opus-5-5",
-    "sequence": 2,
+    "sequence": 5,
     "created": "2026-12-01T10:30:33Z",
-    "updated": "2026-12-01T10:41:49.565Z",
+    "updated": "2026-12-01T10:42:55.630Z",
     "references": [
       {
         "uri": "https://github.com/eltmon/overdeck/issues/5783",
@@ -271,5 +271,5 @@
       }
     ]
   },
-  "status": "proposed"
+  "status": "active"
 }
