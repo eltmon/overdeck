@@ -1,4 +1,4 @@
-import { act, fireEvent, render, screen } from '@testing-library/react'
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import type { ExplorerReadFileResult } from '@overdeck/contracts'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { usePanesStore, type WorkspacePane } from '../../../../lib/panesStore'
@@ -182,9 +182,14 @@ describe('CodePane external-change actions', () => {
     )
     mocks.writeFile.mockRejectedValueOnce(new PanRpcError({ code: 'DISK_CONFLICT', message: 'changed' }))
     // The pending autosave of the unsaved edit is refused while the banner shows.
-    await act(async () => {
+    // The pane arms its save in an effect that can run after the banner renders,
+    // and Ctrl+S before then saves nothing; press until the write is attempted.
+    await waitFor(() => {
       fireEvent.keyDown(screen.getByTestId('code-pane'), { key: 's', ctrlKey: true })
+      expect(mocks.writeFile).toHaveBeenCalled()
     })
+    // The refused save's re-read is in flight before Reload from disk.
+    await waitFor(() => expect(resolveRead).toBeTypeOf('function'))
     fireEvent.click(screen.getByRole('button', { name: 'Reload from disk' }))
     expect(screen.queryByTestId('external-change-banner')).toBeNull()
     await act(async () => {
