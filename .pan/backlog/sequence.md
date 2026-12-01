@@ -1,6 +1,6 @@
 # Backlog Sequence
 
-_Last sequenced: 2026-12-01T07:59:07Z · model: claude-opus-5-5 · open: 975_
+_Last sequenced: 2026-12-01T09:29:12Z · model: claude-opus-5-5 · open: 976_
 
 
 | rank | issue | size | importance | condition | epic | depends-on | why |
@@ -37,6 +37,7 @@ _Last sequenced: 2026-12-01T07:59:07Z · model: claude-opus-5-5 · open: 975_
 | 14 | PAN-5780 | M | critical | ok |  |  | Polyrepo manual merge and agent conflict pushes can still merge unreviewed commits; check per-repo HEAD and patch-id. Via handoff. |
 | 15 | PAN-4666 | S | critical | ok |  |  | Flywheel status drops live agents whose Herdr pane says 'done'; loop may respawn them. Route via liveness.ts. Needs handoff. |
 | 15 | PAN-5779 | S | high | ok |  |  | 3 unsettled CodeRabbit findings from merged PR #5778: gates can see uncommitted files, index unprotected, untracked files skip dirty check. |
+| 15 | PAN-5782 | M | high | ok |  | PAN-5780 | Record a reviewed head per repo at polyrepo approval so merge checks compare against it; removes the root cause. After PAN-5780. |
 | 16 | PAN-4547 | M | high | ok |  |  | Restore automatic close-out for verifying-on-main issues whose DoD fully passes; close_out.auto inert since PAN-3917 |
 | 17 | PAN-4511 | S | high | ok |  |  | pan spawn starts its worker pane with argv '--model <m>' and no harness binary, so foreman item workers never launch |
 | 19 | PAN-5381 | S | high | ok |  |  | Dashboard main thread: findProjectByPath runs realpathSync on every project root per call (10.8% of profile); cache roots once. |
@@ -1111,6 +1112,10 @@ New substrate bug in the Flywheel's own status read model: a second liveness rul
 
 New CodeRabbit follow-up to the just-merged PAN-5776 fix. Two of the three findings are Major and concern the same reviewed-head integrity theme in merge-ops.ts, so it ranks right after PAN-5780 and should be done before or alongside it to avoid conflicting edits in that file.
 
+### PAN-5782 (rank 15)
+
+New substrate follow-up found by independent review of PR #5781 (PAN-5780). Polyrepo approvals record no per-repo reviewed head, so the guards PAN-5776 and PAN-5780 added only work around the gap; three unreviewed-push risks remain. It ranks right behind PAN-5780 because it builds on that PR, and TENET-10 requires a supervised handoff.
+
 ### PAN-4547 (rank 16)
 
 Operator decision 2026-10-04 after the Flywheel closed 19 deployed issues by hand. With false DoD refusals fixed by PAN-4543, auto close-out only needs a patrol on the existing verify-on-main path and live settings. High because unclosed issues distort every pipeline view.
@@ -1299,10 +1304,6 @@ New this pass. Under concurrent review convoys the PTY supervisor returns 502 'i
 
 New this pass. The test gate records a real 'test failed' verdict for uniform 5000ms timeout signatures under host load, proven on multiple branches where the same files pass in isolation in about 19 seconds. Every false verdict costs a full rework cycle and another saturated re-test, so this is both a correctness and a cost fix. Retrying timeout-only failures in isolation before writing a verdict is the minimal change.
 
-### PAN-4439 (rank 58)
-
-New issue. The polling backstop for the CI failure relay was deleted in the Cut, so a check that completes while the dashboard reloads is never relayed and the PR stalls. Reloads are frequent, and its stated dependency PAN-4432 has closed, so it ranks high in the pipeline block.
-
 
 <!-- machine-readable; do not hand-edit below this line -->
 
@@ -1310,10 +1311,10 @@ New issue. The polling backstop for the CI failure relay was deleted in the Cut,
 {
   "version": 1,
   "project": "overdeck",
-  "generatedAt": "2026-12-01T07:59:07Z",
+  "generatedAt": "2026-12-01T09:29:12Z",
   "model": "claude-opus-5-5",
   "pass": "incremental",
-  "openCount": 975,
+  "openCount": 976,
   "nodes": [
     {
       "issue": "PAN-5679",
@@ -1730,6 +1731,21 @@ New issue. The polling backstop for the CI failure relay was deleted in the Cut,
       "dependsOn": [],
       "why": "3 unsettled CodeRabbit findings from merged PR #5778: gates can see uncommitted files, index unprotected, untracked files skip dirty check.",
       "rationale": "New CodeRabbit follow-up to the just-merged PAN-5776 fix. Two of the three findings are Major and concern the same reviewed-head integrity theme in merge-ops.ts, so it ranks right after PAN-5780 and should be done before or alongside it to avoid conflicting edits in that file.",
+      "gate": "auto",
+      "planning": "auto"
+    },
+    {
+      "issue": "PAN-5782",
+      "rank": 15,
+      "size": "M",
+      "importance": "high",
+      "score": 76,
+      "condition": "ok",
+      "dependsOn": [
+        "PAN-5780"
+      ],
+      "why": "Record a reviewed head per repo at polyrepo approval so merge checks compare against it; removes the root cause. After PAN-5780.",
+      "rationale": "New substrate follow-up found by independent review of PR #5781 (PAN-5780). Polyrepo approvals record no per-repo reviewed head, so the guards PAN-5776 and PAN-5780 added only work around the gap; three unreviewed-push risks remain. It ranks right behind PAN-5780 because it builds on that PR, and TENET-10 requires a supervised handoff.",
       "gate": "auto",
       "planning": "auto"
     },
@@ -14905,6 +14921,13 @@ New issue. The polling backstop for the CI failure relay was deleted in the Cut,
       "type": "informs",
       "source": "ai-inferred",
       "confidence": 0.6
+    },
+    {
+      "from": "PAN-5780",
+      "to": "PAN-5782",
+      "type": "unblocks",
+      "source": "github-ref",
+      "confidence": 0.9
     },
     {
       "from": "PAN-750",
