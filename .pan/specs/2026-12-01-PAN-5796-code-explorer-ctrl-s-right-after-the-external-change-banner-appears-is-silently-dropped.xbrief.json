@@ -4,17 +4,17 @@
     "created": "2026-12-01T16:28:04Z",
     "author": "overdeck/0.0.0",
     "description": "Plan for PAN-5796: Code explorer: Ctrl+S right after the external-change banner appears is silently dropped",
-    "updated": "2026-12-01T16:34:05.670Z"
+    "updated": "2026-12-01T16:35:16.639Z"
   },
   "plan": {
     "id": "pan-5796",
     "title": "Code explorer: Ctrl+S right after the external-change banner appears is silently dropped",
-    "status": "proposed",
+    "status": "running",
     "uid": "1f8826b9-e955-43c5-82e1-072e7531a215",
     "author": "agent:claude-opus-5-5",
-    "sequence": 2,
+    "sequence": 5,
     "created": "2026-12-01T16:28:04Z",
-    "updated": "2026-12-01T16:34:05.670Z",
+    "updated": "2026-12-01T16:35:16.639Z",
     "references": [
       {
         "uri": "https://github.com/eltmon/overdeck/issues/5796",
@@ -269,5 +269,5 @@
       "promotionIntent": "automatic"
     }
   },
-  "status": "proposed"
+  "status": "active"
 }
