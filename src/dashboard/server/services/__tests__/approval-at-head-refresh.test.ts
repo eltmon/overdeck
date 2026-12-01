@@ -144,6 +144,48 @@ describe('approval-at-head refresher (PAN-4597)', () => {
     expect(refreshed).toEqual(['PAN-5']);
   });
 
+  it('asks the gate at most once per issue per tick, even with a non-candidate row first (ac1, PAN-5789 WI-6)', async () => {
+    const rows = [
+      row({ headRefName: 'feature/pan-9', reviewDecision: 'REVIEW_REQUIRED' }),
+      row({ headRefName: 'feature/pan-9' }),
+    ];
+    const evaluateGate = vi.fn(async () => undefined);
+    const refreshed = await runApprovalAtHeadRefreshTick({
+      listProjectPaths: () => [PROJECT], listOpenPullRequests: async () => openPrs(rows), evaluateGate,
+    });
+    expect(refreshed).toEqual(['PAN-9']);
+    expect(evaluateGate).toHaveBeenCalledTimes(1);
+  });
+
+  it('two candidate heads of one issue: ticks at +0, +1, +2 and +3 minutes call the gate 1, 1, 0, 1 times (ac2, PAN-5789 WI-6)', async () => {
+    const headA = 'aaaaaaaa'.padEnd(40, '0');
+    const headB = 'bbbbbbbb'.padEnd(40, '0');
+    const rows = [
+      row({ headRefName: 'feature/pan-9', headRefOid: headA }),
+      row({ headRefName: 'feature/pan-9', headRefOid: headB }),
+    ];
+    const evaluateGate = vi.fn(async () => undefined);
+    const deps = {
+      listProjectPaths: () => [PROJECT], listOpenPullRequests: async () => openPrs(rows), evaluateGate,
+      needsRefresh: () => true,
+    };
+
+    await runApprovalAtHeadRefreshTick(deps);
+    expect(evaluateGate).toHaveBeenCalledTimes(1);
+
+    vi.advanceTimersByTime(60_000);
+    await runApprovalAtHeadRefreshTick(deps);
+    expect(evaluateGate).toHaveBeenCalledTimes(2);
+
+    vi.advanceTimersByTime(60_000);
+    await runApprovalAtHeadRefreshTick(deps);
+    expect(evaluateGate).toHaveBeenCalledTimes(2);
+
+    vi.advanceTimersByTime(60_000);
+    await runApprovalAtHeadRefreshTick(deps);
+    expect(evaluateGate).toHaveBeenCalledTimes(3);
+  });
+
   it('a failed listing or gate is logged and the pass continues', async () => {
     const log = vi.fn();
     const evaluateGate = vi.fn(async (issueId: string) => {
