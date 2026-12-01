@@ -171,7 +171,8 @@ describe('Session Vault two-machine end-to-end', () => {
     rmSync(attempt.root, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
   });
 
-  it('setup on A, join on B, save, sync, list, resume, concurrent adoption, plaintext scan, evict and restore', async () => {
+  // Real git subprocesses: ~1.4 s locally, over 5 s on a loaded CI runner (PAN-5783).
+  it('setup on A, join on B, save, sync, list, resume, concurrent adoption, plaintext scan, evict and restore', { timeout: 30_000 }, async () => {
     const attempt = current;
     const { root, remote, cwdA } = attempt;
     // --- A: setup, save a transcript with distinctive strings, sync ---
@@ -282,7 +283,8 @@ describe('Session Vault two-machine end-to-end', () => {
     void promisify;
   });
 
-  it('rotation: A rotates, B is refused, B re-joins and resumes pre-rotation history', async () => {
+  // Real git subprocesses: ~2 s locally, over 5 s on a loaded CI runner (PAN-5783).
+  it('rotation: A rotates, B is refused, B re-joins and resumes pre-rotation history', { timeout: 30_000 }, async () => {
     const attempt = current;
     const { root, remote, cwdA } = attempt;
     const SESSION_B = 'e2eb0000-0000-4000-8000-000000000000';
