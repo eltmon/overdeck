@@ -30,9 +30,10 @@ vi.mock('../../../../src/lib/projects.js', () => ({
   findProjectByPath: () => null,
   getProjectSwarmHotspots: () => [],
   getProjectSync: () => null,
-  // PAN-3917: these coordination tests fixture the continue file and slot
-  // ledger under the temp project root, so every issue resolves as
-  // unregistered and the plan home is the project root itself.
+  // PAN-3917: every issue resolves as unregistered, so a plan home is the
+  // path handed to resolvePlanHome() itself. The continue file is fixtured
+  // under the temp project root (the reader falls back there); the slot ledger
+  // lives in the base workspace's plan home (PAN-4225).
   resolveProjectFromIssueSync: () => null,
 }));
 
@@ -300,6 +301,7 @@ describe('swarm endgame: merge/cleanup still runs when dispatch is no longer eli
   it('gcs a merged slot for an all-completed plan instead of skipping the pass', async () => {
     const { execFileSync } = await import('node:child_process');
     const { coordinateSwarmSlots } = await import('../../../../src/lib/cloister/deacon-swarm.js');
+    const { updateSwarmSlotState } = await import('../../../../src/lib/cloister/swarm-slot-store.js');
     const projectPath = join(tempRoot, 'project');
     const workspacePath = join(projectPath, 'workspaces', 'feature-pan-902');
     mkdirSync(workspacePath, { recursive: true });
@@ -314,15 +316,16 @@ describe('swarm endgame: merge/cleanup still runs when dispatch is no longer eli
     git('commit', '--allow-empty', '-m', 'base');
     git('branch', 'feature/pan-902-slot-1');
 
-    // PAN-3917: item progress is the issue's continue file and slot state is
-    // the slot ledger beside it — both under the plan home, both in the repo.
+    // PAN-3917: item progress is the issue's continue file. The slot ledger is
+    // owned by the BASE workspace's plan home (PAN-4225), so seed it through
+    // the store rather than a hardcoded path.
     writeRecordOverrides(projectPath, 'pan-902', { 'wi-1': 'completed', 'wi-2': 'completed' });
-    writeFileSync(join(projectPath, '.pan', 'continues', 'PAN-902.slots.json'), JSON.stringify({
-      issueId: 'PAN-902',
+    await updateSwarmSlotState(workspacePath, 'PAN-902', state => ({
+      ...state,
       slotAssignments: [
         { slotIndex: 1, itemId: 'wi-1', agentId: 'agent-pan-902-slot-1', branch: 'feature/pan-902-slot-1', assignedAt: '2026-07-02T00:00:00.000Z' },
       ],
-    }, null, 2));
+    }));
 
     const actions = await coordinateSwarmSlots({ manual: true });
 
