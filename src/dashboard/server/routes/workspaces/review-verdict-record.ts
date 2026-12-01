@@ -16,7 +16,6 @@ import { recordReviewVerdict } from '../../../../lib/cloister/reviewed-heads-rec
 import { jsonResponse } from '../../http-helpers.js';
 import { rejectUnsafeDashboardMutationRequest } from '../dashboard-auth.js';
 import { httpHandler } from '../http-handler.js';
-import { readJsonBody } from '../workspaces.js';
 
 export const postReviewVerdictRecordRoute = HttpRouter.add(
   'POST',
@@ -29,7 +28,13 @@ export const postReviewVerdictRecordRoute = HttpRouter.add(
     const params = yield* HttpRouter.params;
     const issueId = params['issueId'] ?? '';
     if (!parseIssueId(issueId)) return jsonResponse({ error: 'Invalid issue ID' }, { status: 400 });
-    const body = (yield* readJsonBody) as { runId?: unknown; verdict?: unknown };
+    const text = yield* request.text;
+    let body: { runId?: unknown; verdict?: unknown } = {};
+    try {
+      body = text ? JSON.parse(text) as typeof body : {};
+    } catch {
+      return jsonResponse({ error: 'Body is not JSON' }, { status: 400 });
+    }
     const runId = typeof body.runId === 'string' ? body.runId.trim() : '';
     const verdict = body.verdict === 'APPROVED' || body.verdict === 'CHANGES_REQUESTED' ? body.verdict : null;
     if (!runId || !verdict) {

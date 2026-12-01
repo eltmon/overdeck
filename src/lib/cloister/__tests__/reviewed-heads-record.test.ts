@@ -110,6 +110,15 @@ describe('review run record (PAN-5786)', () => {
       await expect(reviewedHeadsForMerge(ISSUE)).resolves.toEqual({ refusal: expect.stringContaining('recorded no reviewed heads') });
     });
 
+    it('records an unproven approval when the heads hash to the run id but are not the snapshot recorded at dispatch', async () => {
+      // An 8-hex digest can collide; the full snapshot from dispatch cannot.
+      appendReviewRunRecord({ issueId: ISSUE, runId: RUN, kind: 'dispatched', mode: 'full', anchor: MOVED, source: 'review-dispatch' });
+      await expect(recordReviewVerdict({ issueId: ISSUE, runId: RUN, verdict: 'APPROVED' }, at(ANCHOR))).resolves.toEqual({
+        recorded: true, verdict: 'APPROVED', unproven: 'the workspace is not at the snapshot the review run was dispatched at',
+      });
+      await expect(reviewedHeadsForMerge(ISSUE)).resolves.toEqual({ refusal: expect.stringContaining('recorded no reviewed heads') });
+    });
+
     it('records nothing for a run the server did not dispatch', async () => {
       await expect(recordReviewVerdict({ issueId: ISSUE, runId: RUN, verdict: 'APPROVED' }, at(ANCHOR))).resolves.toEqual({
         recorded: false, reason: expect.stringContaining('none is on record'),
