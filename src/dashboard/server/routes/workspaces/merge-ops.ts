@@ -19,7 +19,6 @@ import { promisify } from 'node:util';
 import { Effect, Layer } from 'effect';
 import { HttpRouter, HttpServerRequest } from 'effect/unstable/http';
 import { syncMainIntoWorkspace } from '../../../../lib/cloister/merge-agent.js';
-import { MainDivergedError, gitPush } from '../../../../lib/git/operations.js';
 import { listGitOperations } from '../../../../lib/git-activity.js';
 import { extractPrefix, parseIssueId } from '../../../../lib/issue-id.js';
 import { enqueueMerge, getCurrentMerge, markMergeProcessing, dequeueMerge, getAllActiveQueues } from '../../../../lib/overdeck/merge.js';
@@ -47,6 +46,7 @@ import { _serverManagedMerges } from '../specialists.js';
 import { completePendingOperation, getPendingOperation, getProjectPath, getWorkspaceInfoForIssue, readJsonBody, setPendingOperation } from '../workspaces.js';
 import { ensurePRExists } from './ensure-pr.js';
 import { buildLocalMainRecoveryError } from './git-recovery-advice.js';
+import { isBranchAlreadyRebased, pushApproveMain } from './merge-branch-git.js';
 import { freshMergeArtifact } from './merge-artifact.js';
 import { postInternalPipelineNotifyRoute } from './internal-pipeline-notify.js';
 import { dirtyTreeRefusal, guardedHeadPin, manualMergeStart, polyrepoHeadMoved, polyrepoMergeHeads, readRepoHeads, readWorkspaceHead, resolveMergeTarget, verifiedHeadMoved, verifiedTreeRefusal, type GitRun } from './merge-target.js';
@@ -79,38 +79,6 @@ const gitIn = async (args: string[], cwd: string): Promise<string> =>
   (await execFileAsync('git', args, { cwd, encoding: 'utf-8' })).stdout.trim();
 export const shouldBlockApproveForDirtyStatus = (status: string): boolean =>
   status.trim() !== '' && !isOverdeckOwnedOnlyStatus(status);
-
-/**
- * Check whether origin/branchName already contains origin/targetBranch.
- * If true, no rebase is needed — the branch is already up to date with target.
- */
-export async function isBranchAlreadyRebased(
-  workspacePath: string,
-  branchName: string,
-  targetBranch: string,
-): Promise<{ alreadyRebased: boolean; currentHead?: string }> {
-  try {
-    await Promise.all([
-      execFileAsync('git', ['fetch', 'origin', targetBranch], { cwd: workspacePath, encoding: 'utf-8', timeout: 15000 }),
-      execFileAsync('git', ['fetch', 'origin', branchName], { cwd: workspacePath, encoding: 'utf-8', timeout: 15000 }),
-    ]);
-    await execFileAsync(
-      'git',
-      ['merge-base', '--is-ancestor', `origin/${targetBranch}`, `origin/${branchName}`],
-      { cwd: workspacePath, encoding: 'utf-8', timeout: 5000 }
-    );
-    const { stdout: currentHead } = await execFileAsync(
-      'git',
-      ['rev-parse', `origin/${branchName}`],
-      { cwd: workspacePath, encoding: 'utf-8', timeout: 5000 }
-    );
-    return { alreadyRebased: true, currentHead: currentHead.trim() };
-  } catch (error) {
-    console.warn(`[merge] Could not determine whether ${branchName} contains origin/${targetBranch}: ${error instanceof Error ? error.message : String(error)}`);
-    return { alreadyRebased: false };
-  }
-}
-
 
 function parseGitHubPullRequestUrl(url?: string | null): { owner: string; repo: string; number: number } | null {
   if (!url) return null;
@@ -150,36 +118,6 @@ export async function reconcileGitHubMergeStatus(issueId: string, prUrl: string 
 
 
 export { buildRichPRBody, ensurePRExists } from './ensure-pr.js';
-
-export interface ApprovePushResult {
-  pushed: boolean;
-  httpStatus?: number;
-  error?: string;
-}
-
-export async function pushApproveMain(
-  issueId: string,
-  projectPath: string,
-): Promise<ApprovePushResult> {
-  try {
-    await gitPush(projectPath, 'origin', 'main', { issueId });
-    return { pushed: true };
-  } catch (pushErr: unknown) {
-    if (pushErr instanceof MainDivergedError) {
-      // Do NOT hard-reset local main here: that is a destructive operation that
-      // must be explicit/user-confirmed, not a silent side-effect of a failed push.
-      // PAN-3917: the old `markWorkspaceStuck` record flag is gone. The 409 below
-      // IS the signal — a diverged main leaves the merge run failed with the
-      // recovery instructions, and the next attempt re-reads git, so nothing has
-      // to remember that this happened.
-      const error = `Push aborted: origin/main has advanced past your local ancestor (remote: ${pushErr.remoteSha?.slice(0, 7)}, local: ${pushErr.localSha?.slice(0, 7)}). A hotfix may have landed. To recover, preserve local commits: cd ${projectPath} && git fetch origin main && git merge origin/main, resolve any conflicts, then push main and retry.`;
-      return { pushed: false, httpStatus: 409, error };
-    }
-    const message = pushErr instanceof Error ? pushErr.message : String(pushErr);
-    const error = `Merge succeeded but push failed! Your work is safe locally.\nPlease push manually: cd ${projectPath} && git push origin main\nError: ${message}`;
-    return { pushed: false, httpStatus: 400, error };
-  }
-}
 
 // ─── Route: POST /api/issues/:issueId/sync-main ──────────────────────────
 
