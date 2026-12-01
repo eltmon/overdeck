@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-5796",
   "created": "2026-12-01T16:35:31.580Z",
-  "updated": "2026-12-01T16:39:46.013Z",
+  "updated": "2026-12-01T16:40:34.720Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -48,6 +48,11 @@
     "docs-changelog.ac2": {
       "status": "completed",
       "doneAt": "2026-12-01T16:39:46.013Z"
+    },
+    "banner-single-press": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-5796",
+      "claimedAt": "2026-12-01T16:40:34.720Z"
     }
   }
 }
