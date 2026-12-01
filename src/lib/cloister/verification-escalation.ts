@@ -14,7 +14,7 @@ import { clearAgentPaused, getAgentState, messageAgent, setAgentPaused, stopAgen
 import { resolveIssueFeedbackTarget, surfaceIssueFeedbackNeedsYou } from './feedback-target.js';
 import { getPrFacts } from './pr-facts.js';
 import { markRunningVerificationArtifactSkipped } from './verification-artifact.js';
-import type { VerificationRunnerOutcome } from './verification-types.js';
+import { MERGED_VERIFICATION_REASON, type VerificationRunnerOutcome } from './verification-types.js';
 import { VERIFICATION_MAX_CYCLES } from './verification-cycles.js';
 
 // The attempt rules are pure and live with the counter they read.
@@ -25,8 +25,8 @@ export {
   VERIFICATION_MAX_CYCLES,
 } from './verification-cycles.js';
 
-export const MERGED_VERIFICATION_REASON =
-  'The pull request already merged; pre-merge verification no longer applies.';
+// PAN-5771: defined in the leaf types module so the merge door can read it.
+export { MERGED_VERIFICATION_REASON } from './verification-types.js';
 
 /**
  * PAN-3917: the forge says whether the PR merged. Nothing is stamped when it

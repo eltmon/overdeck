@@ -369,7 +369,7 @@ describe('auto-merge executor', () => {
       requeueToPending,
     });
 
-    expect(setMergeRetryCount).toHaveBeenCalledWith('PAN-1486', 2);
+    expect(setMergeRetryCount).toHaveBeenCalledWith('PAN-1486', 2, 'aaaaaaaaaaaaaaaa');
     expect(requeueToPending).toHaveBeenCalledWith(1, new Date(NOW.getTime() + 60_000).toISOString());
     expect(markMergeRetriesExhausted).not.toHaveBeenCalled();
     expect(markFailed).not.toHaveBeenCalled();
@@ -678,6 +678,54 @@ describe('auto-merge executor', () => {
     await tickAutoMergeExecutor(base);
     expect(markMergeRetriesExhausted).not.toHaveBeenCalled();
   });
+
+  // PAN-5771: the budget belongs to one head, and a merge clears it.
+  it('starts the retry budget over for a new head and after a merge', async () => {
+    const NEW_HEAD = 'cccccccccccccccc';
+    const markMergeRetriesExhausted = vi.fn(() => true);
+    const exhaust = async (headSha: string) => {
+      for (let i = 0; i < FAILED_MERGE_MAX_RETRIES; i += 1) {
+        await tickAutoMergeExecutor({
+          now: () => NOW,
+          listEntries: () => [pendingEntry({ headSha })],
+          hasPendingDeploy: async () => false,
+          isEligible: async () => ({ eligible: true as const }),
+          mergeGate: async () => gate(true, { headSha }),
+          transition: () => true,
+          mergeIssue: async () => ({ success: false, retryable: true, error: 'transient' }),
+          requeueToPending: () => true,
+          markMergeRetriesExhausted,
+        });
+      }
+    };
+    const tickOnce = (headSha: string, mergeIssue: () => Promise<{ success: boolean; retryable?: boolean; error?: string; outcome?: 'merged' }>) =>
+      tickAutoMergeExecutor({
+        now: () => NOW,
+        listEntries: () => [pendingEntry({ headSha })],
+        hasPendingDeploy: async () => false,
+        isEligible: async () => ({ eligible: true as const }),
+        mergeGate: async () => gate(true, { headSha }),
+        transition: () => true,
+        mergeIssue,
+        requeueToPending: () => true,
+        markMerged: () => true,
+        markMergeRetriesExhausted,
+      });
+
+    _resetMergeRetryCountsForTests();
+    await exhaust('aaaaaaaaaaaaaaaa');
+    // A new head gets its own budget: its first retryable failure requeues.
+    await tickOnce(NEW_HEAD, async () => ({ success: false, retryable: true, error: 'transient' }));
+    expect(markMergeRetriesExhausted).not.toHaveBeenCalled();
+
+    // Fill the new head's budget to the ceiling, then merge: the merge clears
+    // the count, so the same head's next failure requeues instead of blocking.
+    await tickOnce(NEW_HEAD, async () => ({ success: false, retryable: true, error: 'transient' }));
+    await tickOnce(NEW_HEAD, async () => ({ success: false, retryable: true, error: 'transient' }));
+    await tickOnce(NEW_HEAD, async () => ({ success: true, outcome: 'merged' }));
+    await tickOnce(NEW_HEAD, async () => ({ success: false, retryable: true, error: 'transient' }));
+    expect(markMergeRetriesExhausted).not.toHaveBeenCalled();
+  });
 });
 
 describe('auto-merge executor strike rows (PAN-4753 WI-6)', () => {
@@ -755,7 +803,7 @@ describe('auto-merge executor strike rows (PAN-4753 WI-6)', () => {
     }));
     expect(mergeDoors.triggerMerge).not.toHaveBeenCalled();
     expect(markFailed).not.toHaveBeenCalled();
-    expect(setMergeRetryCount).toHaveBeenCalledWith('PAN-2', 1);
+    expect(setMergeRetryCount).toHaveBeenCalledWith('PAN-2', 1, 'bbbbbbbbbbbbbbbb');
     expect(requeueToPending).toHaveBeenCalledWith(2, '2026-05-25T10:01:00.000Z');
   });
 

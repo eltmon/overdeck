@@ -1,4 +1,9 @@
 /** Shared verification contracts used by the runner and its process supervisor. */
+
+/** The `skipped` reason when the PR merged while verification ran (`skipMergedVerification`). */
+export const MERGED_VERIFICATION_REASON =
+  'The pull request already merged; pre-merge verification no longer applies.';
+
 export type VerificationRunnerOutcome =
   | { outcome: 'passed' }
   | { outcome: 'skipped'; reason: string }

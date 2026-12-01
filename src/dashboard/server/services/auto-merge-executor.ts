@@ -33,15 +33,21 @@ export const FAILED_MERGE_MAX_RETRIES = 3;
  * to live on the review-status record as `mergeRetryCount`; keeping it in
  * memory means a restart starts the budget over, which is the correct behavior
  * for a circuit breaker whose whole purpose is to stop a hot loop.
+ *
+ * PAN-5771: the budget belongs to one head. A count recorded against another
+ * head reads as zero, and a merge clears it, so an old head's failures never
+ * block a new head's first attempt.
  */
-const mergeRetryCounts = new Map<string, number>();
+const mergeRetryCounts = new Map<string, { headSha: string | undefined; count: number }>();
 
-function readMergeRetryCount(issueId: string): number {
-  return mergeRetryCounts.get(issueId.toUpperCase()) ?? 0;
+function readMergeRetryCount(issueId: string, headSha?: string): number {
+  const recorded = mergeRetryCounts.get(issueId.toUpperCase());
+  return recorded && recorded.headSha === headSha ? recorded.count : 0;
 }
 
-function writeMergeRetryCount(issueId: string, count: number): void {
-  mergeRetryCounts.set(issueId.toUpperCase(), count);
+function writeMergeRetryCount(issueId: string, count: number, headSha?: string): void {
+  if (count === 0) mergeRetryCounts.delete(issueId.toUpperCase());
+  else mergeRetryCounts.set(issueId.toUpperCase(), { headSha, count });
 }
 
 /** Test seam: forget every retry budget. */
@@ -89,8 +95,8 @@ export interface AutoMergeExecutorDeps {
   readTrackerIssue?: (issueId: string) => Promise<{ open: boolean } | null>;
   /** The cached tracker row, consulted when the live read gets no answer. */
   cachedTrackerIssue?: (issueId: string) => Promise<{ open: boolean } | null> | { open: boolean } | null;
-  getMergeRetryCount?: (issueId: string) => number;
-  setMergeRetryCount?: (issueId: string, count: number) => void;
+  getMergeRetryCount?: (issueId: string, headSha?: string) => number;
+  setMergeRetryCount?: (issueId: string, count: number, headSha?: string) => void;
   announceFailure?: (issueId: string, reason: string) => void;
   log?: (message: string) => void;
 }
@@ -278,6 +284,7 @@ export async function tickAutoMergeExecutor(deps: AutoMergeExecutorDeps = {}): P
       if (result.success) {
         if (result.outcome === 'merged') {
           (deps.markMerged ?? markMerged)(entry.id);
+          (deps.setMergeRetryCount ?? writeMergeRetryCount)(entry.issueId, 0, entry.headSha);
         } else {
           // Reviewer P1: triggerMerge() returns success=true with outcome='queued'
           // when another merge is already in progress. The row was just transitioned
@@ -315,7 +322,7 @@ export async function tickAutoMergeExecutor(deps: AutoMergeExecutorDeps = {}): P
         continue;
       }
       if (result.retryable) {
-        const retryCount = (deps.getMergeRetryCount ?? readMergeRetryCount)(entry.issueId);
+        const retryCount = (deps.getMergeRetryCount ?? readMergeRetryCount)(entry.issueId, entry.headSha);
         if (retryCount >= FAILED_MERGE_MAX_RETRIES) {
           const blockedReason = `Auto-merge for ${entry.issueId} blocked: ${reason} (retried ${retryCount} times — fix the underlying cause and re-schedule)`;
           const blocked = (deps.markMergeRetriesExhausted ?? markMergeRetriesExhausted)(entry.id, blockedReason);
@@ -326,7 +333,7 @@ export async function tickAutoMergeExecutor(deps: AutoMergeExecutorDeps = {}): P
           }
         } else {
           const nextRetryCount = retryCount + 1;
-          (deps.setMergeRetryCount ?? writeMergeRetryCount)(entry.issueId, nextRetryCount);
+          (deps.setMergeRetryCount ?? writeMergeRetryCount)(entry.issueId, nextRetryCount, entry.headSha);
           const retryAt = new Date(nowDate.getTime() + REQUEUE_BACKOFF_MS).toISOString();
           const requeued = (deps.requeueToPending ?? requeueToPending)(entry.id, retryAt);
           log(requeued

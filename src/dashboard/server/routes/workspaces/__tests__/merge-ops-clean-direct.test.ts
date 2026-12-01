@@ -205,6 +205,7 @@ vi.mock('../../../services/merge-queue-service.js', () => ({
 }));
 
 import { reconcileGitHubMergeStatus, triggerMerge } from '../merge-ops.js';
+import { MERGED_VERIFICATION_REASON } from '../../../../../lib/cloister/verification-types.js';
 
 function pullRequestState(overrides: Partial<GitHubPullRequestState> = {}): GitHubPullRequestState {
   return {
@@ -500,20 +501,23 @@ describe('triggerMerge post-rebase verification outcomes (PAN-5771)', () => {
       outcome: { outcome: 'error', message: 'verification worker exited without a result' },
       error: 'Merge verification could not run: verification worker exited without a result',
       retryable: true,
+      phase: 'queued',
     },
     {
       name: 'skipped',
       outcome: { outcome: 'skipped', reason: 'Circuit breaker: 3/3 cycles exceeded on this commit — skipping verification' },
       error: 'Merge verification could not run: Circuit breaker: 3/3 cycles exceeded on this commit — skipping verification',
       retryable: undefined,
+      phase: 'failed',
     },
     {
       name: 'an unknown value',
       outcome: { outcome: 'bogus' },
       error: 'Merge verification could not run: unknown verification outcome "bogus"',
       retryable: undefined,
+      phase: 'failed',
     },
-  ])('stops the merge and writes no success status when verification ends in $name', async ({ outcome, error, retryable }) => {
+  ])('stops the merge and writes no success status when verification ends in $name', async ({ outcome, error, retryable, phase }) => {
     mocks.runVerificationForIssue.mockReturnValue(Effect.succeed(outcome));
 
     const result = await triggerMerge('PAN-3110');
@@ -523,8 +527,26 @@ describe('triggerMerge post-rebase verification outcomes (PAN-5771)', () => {
     expect(mocks.mergeReviewArtifact).not.toHaveBeenCalled();
     expect(mocks.reportCommitStatus).not.toHaveBeenCalled();
     expect(mocks.postMergeLifecycle).not.toHaveBeenCalled();
-    expect(mocks.setMergeRun).toHaveBeenCalledWith('PAN-3110', { phase: 'failed', notes: error });
+    // A retryable stop stays `queued` while the executor retries (no `merge.failed`
+    // journal entry, so no failure push per attempt); a final stop is `failed`.
+    expect(mocks.setMergeRun).toHaveBeenCalledWith('PAN-3110', { phase, notes: error });
     expect(mocks.completePendingOperation).toHaveBeenCalledWith('PAN-3110', error);
+  });
+
+  // Review of #5772: `skipMergedVerification` returns `skipped` when the PR merged
+  // while verification ran. That merge happened, so the route finishes it.
+  it('finishes as merged, with no stamps and no second merge, when the PR merged during verification', async () => {
+    mocks.runVerificationForIssue.mockReturnValue(Effect.succeed({ outcome: 'skipped', reason: MERGED_VERIFICATION_REASON }));
+
+    const result = await triggerMerge('PAN-3110');
+
+    expect(mocks.runVerificationForIssue).toHaveBeenCalledOnce();
+    expect(result).toEqual(expect.objectContaining({ success: true, statusCode: 200, outcome: 'merged' }));
+    expect(mocks.reportCommitStatus).not.toHaveBeenCalled();
+    expect(mocks.mergeReviewArtifact).not.toHaveBeenCalled();
+    expect(mocks.postMergeLifecycle).toHaveBeenCalledWith('PAN-3110', '/project', 'feature/pan-3110');
+    expect(mocks.setMergeRun).toHaveBeenCalledWith('PAN-3110', expect.objectContaining({ phase: 'merged' }));
+    expect(mocks.completePendingOperation).toHaveBeenCalledWith('PAN-3110', null);
   });
 });
 

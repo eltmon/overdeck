@@ -359,10 +359,15 @@ bypasses it.
      (`skipped`), or a value the server does not know, verified nothing. In
      that case the merge stops with `Merge verification could not run:
      <reason>` (HTTP 503). It writes no `overdeck/review` or `overdeck/test`
-     success status and runs no squash-merge. An `error` is retryable, so
-     the auto-merge executor retries it `FAILED_MERGE_MAX_RETRIES` (3) times,
-     then blocks the row and announces it. A `skipped` or unknown outcome
-     would repeat on retry, so it fails at once.
+     success status and runs no squash-merge. An `error` is retryable: the
+     merge run shows `queued` with the reason, and the auto-merge executor
+     retries it `FAILED_MERGE_MAX_RETRIES` (3) times, then blocks the row and
+     announces it once. A `skipped` or unknown outcome would repeat on retry,
+     so it fails at once. The executor's retry count belongs to one PR head:
+     a new head starts from zero, and a merge clears it. One `skipped` is
+     not a stop: when the PR merged while verification ran
+     (`MERGED_VERIFICATION_REASON`), the merge finishes as merged and runs
+     the post-merge handoff.
    - Calls `gh pr merge --squash` once the branch is clean and verified, then
      runs the post-merge handoff (below).
 

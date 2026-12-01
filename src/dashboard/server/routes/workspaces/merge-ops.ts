@@ -32,6 +32,7 @@ import { resolveGitHubIssue } from '../../../../lib/tracker-utils.js';
 import { isAlive, isConfirmedDead } from '../../../../lib/agents/liveness.js';
 import { resolveIssueWorkspaceSyncTarget } from '../../../../lib/workspaces/resolver.js';
 import { appendPipelineEntry } from '../../../../lib/cloister/pipeline-journal.js';
+import { MERGED_VERIFICATION_REASON } from '../../../../lib/cloister/verification-types.js';
 import { getIssueWorkspacePath } from '../../../../lib/overdeck/issue-projects.js';
 import { toFeatureIdent } from '../../../../lib/workspace-config.js';
 import { loadWorkspaceEnvForProject } from '../../../../lib/workspace-env.js';
@@ -1070,21 +1071,42 @@ export async function triggerMerge(issueId: string, request: TriggerMergeRequest
 
       return { success: false, statusCode: 500, error };
     }
+    // Step 5 (below): mark merged and dequeue next BEFORE the post-merge lifecycle.
+    // postMergeLifecycle spawns a deploy script that may kill this server process,
+    // so queue processing must happen before that point.
+    const finishMerged = async (message: string): Promise<TriggerMergeResult> => {
+      appendShipLog(issueId, `✓ MERGED — running post-merge cleanup (labels, docker teardown, verify-on-main)`, 'post-merge-cleanup');
+      setStatus(issueId, { phase: 'merged', step: 'post-merge-cleanup', notes: null });
+      completePendingOperation(issueId, null);
+      // Dequeue next merge before lifecycle (which may kill the process)
+      advanceQueue();
+      // Post-merge lifecycle runs last — may spawn deploy script that kills this server
+      await postMergeLifecycle(issueId, projectPath, branchName);
+      return { success: true, statusCode: 200, message, outcome: 'merged', prUrl: prResult.prUrl };
+    };
+    // PAN-5771: the PR merged while verification ran (`skipMergedVerification`).
+    // The merge happened, so finish it as one, with no stamps and no second merge.
+    if (verifyResult.outcome === 'skipped' && verifyResult.reason === MERGED_VERIFICATION_REASON) {
+      console.log(`[merge] PR for ${issueId} merged during post-rebase verification — running post-merge lifecycle`);
+      return finishMerged(`PR for ${issueId} was already merged`);
+    }
     // PAN-5771: only an explicit `passed` merges. `error` (the worker died, timed
     // out or never started), the circuit breaker's `skipped` and any outcome this
     // code does not know verified nothing, so the merge stops before it stamps a
-    // success status. `error` is retryable: the auto-merge executor retries it
-    // FAILED_MERGE_MAX_RETRIES times, then blocks the row and announces it. A
-    // breaker trip or an unknown outcome repeats on retry, so it fails outright.
+    // success status. `error` is retryable and leaves the run `queued`, like the
+    // other retryable stops: the auto-merge executor retries it
+    // FAILED_MERGE_MAX_RETRIES times, then blocks the row and announces it once.
+    // A breaker trip or an unknown outcome repeats on retry, so it fails outright.
     if (verifyResult.outcome !== 'passed') {
       const unverified = verifyResult as { outcome: unknown; message?: string; reason?: string };
       const reason = unverified.message ?? unverified.reason ?? `unknown verification outcome ${JSON.stringify(unverified.outcome)}`;
       const error = `Merge verification could not run: ${reason}`;
+      const retryable = unverified.outcome === 'error';
       console.log(`[merge] ${error} (${issueId})`);
       appendShipLog(issueId, `✗ ${error}`, 'verifying');
-      setStatus(issueId, { phase: 'failed', notes: error });
+      setStatus(issueId, { phase: retryable ? 'queued' : 'failed', notes: error });
       completePendingOperation(issueId, error);
-      return { success: false, statusCode: 503, error, ...(unverified.outcome === 'error' ? { retryable: true } : {}) };
+      return { success: false, statusCode: 503, error, ...(retryable ? { retryable: true } : {}) };
     }
     console.log(`[merge] Post-rebase verification passed for ${issueId}`);
 
@@ -1186,26 +1208,8 @@ export async function triggerMerge(issueId: string, request: TriggerMergeRequest
       }
     }
 
-    // Step 5: Mark merged and dequeue next BEFORE post-merge lifecycle.
-    // postMergeLifecycle spawns a deploy script that may kill this server process,
-    // so queue processing must happen before that point.
-    appendShipLog(issueId, `✓ MERGED — running post-merge cleanup (labels, docker teardown, verify-on-main)`, 'post-merge-cleanup');
-    setStatus(issueId, { phase: 'merged', step: 'post-merge-cleanup', notes: null });
-    completePendingOperation(issueId, null);
-
-    // Dequeue next merge before lifecycle (which may kill the process)
-    advanceQueue();
-
-    // Post-merge lifecycle runs last — may spawn deploy script that kills this server
-    await postMergeLifecycle(issueId, projectPath, branchName);
-
-    return {
-      success: true,
-      statusCode: 200,
-      message: `Successfully merged ${primaryForge} review artifact for ${issueId}`,
-      outcome: 'merged',
-      prUrl: prResult.prUrl,
-    };
+    // Step 5: finish the merge (finishMerged, above).
+    return finishMerged(`Successfully merged ${primaryForge} review artifact for ${issueId}`);
   } catch (error: any) {
     const mergeErrorMessage = `Merge pipeline error: ${error.message}`;
     console.error(`[merge] Error for ${issueId}:`, error);
