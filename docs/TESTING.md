@@ -215,8 +215,10 @@ retry's fixture. Capture the fixture in a local `const` on the body's first line
 dead in `afterEach` so the stale body stops at its next guarded call (the helpers that check the
 flag). `context.signal` cannot do this, because it stays aborted for the whole test, retries
 included. The flag cannot stop a command that is already running: it finishes and can still read
-the retry's `process.env`. So the explicit timeout is the real fix, and the flag only limits the
-damage. Remove fixture directories with
+the retry's `process.env`. A generous explicit timeout is a mitigation, not a fix: it shrinks the
+window in which a body is still running when the retry starts, but a command can still be in
+flight when the timeout fires. Real isolation needs the in-flight work to finish before shared
+env state is reused, or a separate process per attempt. Remove fixture directories with
 `rmSync(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 })` so most late
 writes do not fail cleanup with `ENOTEMPTY`.
 

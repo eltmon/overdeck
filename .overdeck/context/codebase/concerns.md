@@ -984,4 +984,7 @@ Live landmines a change in this repo can step on. Verified 2026-09-26 (Fly, link
   writes into the retry's fixture: the cleanup `rmSync` fails `ENOTEMPTY` and the retry fails
   `EEXIST`. `context.signal` cannot guard this, because the context is built once per test and
   stays aborted across retries. Capture fixture paths per attempt and check a per-attempt flag.
+  The flag only stops the next guarded call: a command already running when the timeout fires can
+  still finish and read the retry's `process.env`. Real isolation needs the in-flight work to
+  finish before shared env state is reused, or a separate process per attempt.
 <!-- last-verified: 2026-11-04 -->
