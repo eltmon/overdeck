@@ -1,6 +1,6 @@
 # Backlog Sequence
 
-_Last sequenced: 2026-12-01T19:02:09Z · model: claude-opus-5-5 · open: 969_
+_Last sequenced: 2026-12-01T19:32:09Z · model: claude-opus-5-5 · open: 968_
 
 
 | rank | issue | size | importance | condition | epic | depends-on | why |
@@ -973,7 +973,6 @@ _Last sequenced: 2026-12-01T19:02:09Z · model: claude-opus-5-5 · open: 969_
 | 902 | PAN-5444 | XS | low | ok |  |  | Two Minor CodeRabbit findings left on merged PR #5443: semgrep repo rules resolve from event cwd; hook tests not isolated from Docker. |
 | 903 | PAN-5405 | S | medium | ok |  |  | CodeRabbit follow-up on PR #5403: changes-query refetch after turns, Send menu keyboard/scheduling guard, tab-menu focus. |
 | 904 | PAN-2423 | XS | low | stale |  |  | Likely fixed: rebuild now uses the PAN-3049 resolver (docker.ts:181) and reap has no hardcoded prefix; confirm and close. |
-| 905 | PAN-5013 | S | low | ok |  |  | Fixed by PR #5798 (0d76897c81b, merged to main) and closed-out on GitHub; nothing left to pick up. Drops off next pass. |
 
 ## Rationale detail
 
@@ -1304,10 +1303,10 @@ Concurrent review dispatches race fresh-spawn vs resume, second dispatch resumes
 {
   "version": 1,
   "project": "overdeck",
-  "generatedAt": "2026-12-01T19:02:09Z",
+  "generatedAt": "2026-12-01T19:32:09Z",
   "model": "claude-opus-5-5",
   "pass": "incremental",
-  "openCount": 969,
+  "openCount": 968,
   "nodes": [
     {
       "issue": "PAN-5767",
@@ -13404,19 +13403,6 @@ Concurrent review dispatches race fresh-spawn vs resume, second dispatch resumes
       "rationale": "Demoted: a 2026-11-23 comment and a code check show both the rebuild and reap hardcodes are gone, so only an operator close remains.",
       "gate": "auto",
       "planning": "auto"
-    },
-    {
-      "issue": "PAN-5013",
-      "rank": 905,
-      "size": "S",
-      "importance": "low",
-      "score": 5,
-      "condition": "ok",
-      "dependsOn": [],
-      "why": "Fixed by PR #5798 (0d76897c81b, merged to main) and closed-out on GitHub; nothing left to pick up. Drops off next pass.",
-      "rationale": "Demoted from rank 3: the fix landed on main as 0d76897c81b (PR #5798) and the issue is now closed-out, so it is no longer workable backlog.",
-      "gate": "auto",
-      "planning": "auto"
     }
   ],
   "edges": [
@@ -14427,13 +14413,6 @@ Concurrent review dispatches race fresh-spawn vs resume, second dispatch resumes
       "type": "informs",
       "source": "ai-inferred",
       "confidence": 0.6
-    },
-    {
-      "from": "PAN-5013",
-      "to": "PAN-5685",
-      "type": "informs",
-      "source": "ai-inferred",
-      "confidence": 0.4
     },
     {
       "from": "PAN-5048",
