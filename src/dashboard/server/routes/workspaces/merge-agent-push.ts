@@ -120,8 +120,8 @@ export async function agentPushRefusal(
 
 /**
  * {@link agentPushRefusal}, telling a proven mismatch (`mismatch`) from a
- * comparison git could not run (`error`). Both refuse; only a mismatch may be
- * reset, because an inconclusive comparison proves nothing about the push.
+ * comparison git could not run (`error`). Both refuse, and a polyrepo merge
+ * resets both; the refusal says which it was.
  */
 async function comparePush(
   git: GitRun,
@@ -161,11 +161,12 @@ async function comparePush(
  * and was pushed anyway, is checked at the head that lands. A repo still at
  * its reviewed head passes. A repo with no head in either map refuses.
  *
- * Each head proven not to be its reviewed head rebased (not one git could not
- * compare, which refuses but proves nothing) is reset on origin to the reviewed head
+ * Each refused head is reset on origin to the reviewed head
  * ({@link resetRefusedPush}): it would otherwise be the pushed branch the next
  * merge starts from, and a branch that already contains the target needs no
- * agent, so nothing would check it again.
+ * agent, so nothing would check it again. That includes a head git could not
+ * compare (a failed fetch, say): a rolled-back push can be pushed again, a
+ * merged unreviewed one cannot be taken back. The refusal says which it was.
  */
 export async function polyrepoPushRefusal<Repo extends { repoKey: string; sourceBranch: string; targetBranch: string }>(
   repos: ReadonlyArray<Repo>,
@@ -184,9 +185,11 @@ export async function polyrepoPushRefusal<Repo extends { repoKey: string; source
     }
     const git = gitFor(repo.repoKey);
     const compared = await comparePush(git, { reviewedHead, newHead, targetBranch: repo.targetBranch, repo: repo.repoKey });
-    // CodeRabbit on #5781: a comparison that could not run proves nothing, so it refuses without rewriting origin.
-    if (compared && 'error' in compared) refused.push({ repoKey: repo.repoKey, refusal: compared.error });
-    else if (compared) refused.push({ repoKey: repo.repoKey, refusal: `${compared.mismatch}. ${await resetRefusedPush(git, repo.sourceBranch, reviewedHead, newHead)}` });
+    if (!compared) continue;
+    // A comparison that could not run is reset too: the retry would start from the unchecked push.
+    const unverified = 'error' in compared;
+    const reset = await resetRefusedPush(git, repo.sourceBranch, reviewedHead, newHead, unverified);
+    refused.push({ repoKey: repo.repoKey, refusal: `${unverified ? compared.error : compared.mismatch}. ${reset}` });
   }
   if (refused.length === 0) return null;
   const repoKeys = refused.map(entry => entry.repoKey);
@@ -198,15 +201,17 @@ export async function polyrepoPushRefusal<Repo extends { repoKey: string; source
 
 /**
  * Puts `origin/<branch>` back at `reviewedHead`, leased on `refusedHead`, so a
- * refused push cannot be merged by retrying. The refused commits stay in the
+ * refused push (or one that could not be verified, `unverified`) cannot be
+ * merged by retrying. The refused commits stay in the
  * workspace, whose HEAD then differs from the pushed branch, so the next merge
  * refuses at its start check until they are pushed for review or dropped.
  * Returns the sentence the refusal ends with.
  */
-export async function resetRefusedPush(git: GitRun, branch: string, reviewedHead: string, refusedHead: string): Promise<string> {
+export async function resetRefusedPush(git: GitRun, branch: string, reviewedHead: string, refusedHead: string, unverified = false): Promise<string> {
   try {
     await git(`push --force-with-lease=refs/heads/${branch}:${refusedHead} origin ${reviewedHead}:refs/heads/${branch}`);
-    return `Overdeck reset ${branch} on origin to the reviewed head ${short(reviewedHead)}; the refused commits are still the workspace HEAD`;
+    return `Overdeck reset ${branch} on origin to the reviewed head ${short(reviewedHead)}${unverified ? ' because the push could not be verified' : ''}; `
+      + 'the refused commits are still the workspace HEAD';
   } catch (error) {
     return `Overdeck could not reset ${branch} on origin to the reviewed head ${short(reviewedHead)} `
       + `(${error instanceof Error ? error.message.slice(0, 200) : String(error)}); reset it by hand before merging again, `

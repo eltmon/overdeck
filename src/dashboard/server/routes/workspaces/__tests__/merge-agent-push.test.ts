@@ -299,8 +299,9 @@ describe('agentPushRefusal (PAN-5780)', () => {
       .resolves.toContain('"feat: extend feature" changes shared.ts, which its reviewed commit did not');
   });
 
-  // CodeRabbit on #5781: a comparison that could not run proves nothing about the push, so origin is left alone.
-  it('refuses without resetting origin when the comparison cannot run', async () => {
+  // Flywheel on #5781: a push that could not be verified is reset too. A rolled-back push can be
+  // pushed again; left on origin, it would be the retry's start head and merge with no comparison.
+  it('resets origin, with the lease, when the comparison cannot run, and the retry then refuses', async () => {
     advanceMain({ 'other.ts': lines({ 1: 'main one' }) });
     git('rebase', '-q', 'origin/main');
     const pushed = agentPush();
@@ -310,8 +311,24 @@ describe('agentPushRefusal (PAN-5780)', () => {
     const refused = await polyrepoPushRefusal(repos, new Map([['fe', reviewedHead]]), new Map([['fe', pushed]]), () => fetchFails);
 
     expect(refused?.refusal).toContain("could not compare fe: the work agent's push");
-    expect(refused?.refusal).not.toContain('Overdeck reset');
-    expect(git('ls-remote', 'origin', 'refs/heads/feature/pan-1').split(/\s+/)[0]).toBe(pushed);
+    expect(refused?.refusal).toContain(`Overdeck reset feature/pan-1 on origin to the reviewed head ${reviewedHead.slice(0, 12)} because the push could not be verified`);
+    expect(git('ls-remote', 'origin', 'refs/heads/feature/pan-1').split(/\s+/)[0]).toBe(reviewedHead);
+    await expect(manualMergeStart(run, 'feature/pan-1', null)).resolves.toEqual({ refusal: expect.stringContaining(`the workspace HEAD ${pushed.slice(0, 12)} is not the PR head ${reviewedHead.slice(0, 12)}`) });
+  });
+
+  it('leaves an unverified push in place, and says so, when the lease fails', async () => {
+    advanceMain({ 'other.ts': lines({ 1: 'main one' }) });
+    git('rebase', '-q', 'origin/main');
+    const pushed = agentPush();
+    commit('fix: later', { 'feature.ts': 'export const z = 1;\n' });
+    const later = agentPush();
+    const fetchFails: GitRun = args => (args === 'fetch origin main' ? Promise.reject(new Error('network down')) : run(args));
+    const repos = [{ repoKey: 'fe', sourceBranch: 'feature/pan-1', targetBranch: 'main' }];
+
+    const refused = await polyrepoPushRefusal(repos, new Map([['fe', reviewedHead]]), new Map([['fe', pushed]]), () => fetchFails);
+
+    expect(refused?.refusal).toContain('Overdeck could not reset feature/pan-1 on origin');
+    expect(git('ls-remote', 'origin', 'refs/heads/feature/pan-1').split(/\s+/)[0]).toBe(later);
   });
 });
 

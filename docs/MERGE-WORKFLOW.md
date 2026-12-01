@@ -478,8 +478,9 @@ bypasses it.
      again. The refused commits stay in the workspace, so the next merge
      refuses at its start check until they are pushed for review or
      dropped. When the reset fails the refusal says so. A comparison git
-     could not run (a failed fetch, say) refuses without a reset, because
-     it proves nothing about the push. The merge
+     could not run (a failed fetch, say) is reset too, and the refusal
+     says the push could not be verified: a rolled-back push can be pushed
+     again, but a merged unreviewed one cannot be taken back. The merge
      checks every repo's workspace HEAD against its freshly
      fetched pushed branch before any gate runs (a failed fetch refuses with
      its own `could not read <repo>'s pushed branch` error), requires each
