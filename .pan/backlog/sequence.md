@@ -1,6 +1,6 @@
 # Backlog Sequence
 
-_Last sequenced: 2026-12-01T03:40:26Z · model: claude-opus-5-5 · open: 976_
+_Last sequenced: 2026-12-01T04:09:41Z · model: claude-opus-5-5 · open: 975_
 
 
 | rank | issue | size | importance | condition | epic | depends-on | why |
@@ -26,8 +26,7 @@ _Last sequenced: 2026-12-01T03:40:26Z · model: claude-opus-5-5 · open: 976_
 | 10 | PAN-5641 | M | critical | ok |  |  | Polyrepo UAT batch promote and train board read one PR from the non-git root, so no MYN batch can land; walk member repos. |
 | 10 | PAN-5663 | S | critical | ok |  |  | Close-out row 6 requires Overdeck's own CI job names from any project lacking main_verify_required_checks, so it never passes. |
 | 10 | PAN-5760 | M | critical | ok |  |  | Infra-deferred verification journals as verification.failed, so deacon-lite never re-runs it; issues sit in review forever. |
-| 10 | PAN-5771 | S | critical | ok |  |  | Merge door merges and stamps success statuses when post-rebase verification ends in error/skipped; merge only on explicit passed. |
-| 10 | PAN-5773 | S | critical | ok |  |  | Manual merge verifies workspace HEAD but stamps and merges a re-read PR head; pin one SHA end to end. Supervised handoff (TENET-10). |
+| 10 | PAN-5773 | S | critical | ok |  |  | Manual merge verifies workspace HEAD but stamps/merges a re-read PR head; pin one SHA end to end. Supervised handoff (TENET-10). |
 | 11 | PAN-4553 | S | critical | ok |  |  | Duplicate of PAN-4929, now in review as PR #4963; close PAN-4553 when that PR merges. |
 | 11 | PAN-5640 | S | high | ok |  | PAN-5680 | Closed by PR #5692 (PAN-5680), which reads MRs per member repo; no separate work unless that PR drops it. Verify on merge. |
 | 12 | PAN-4733 | M | high | ok |  |  | Follow-up to closed PAN-4732: root-cause the title-bar spec, move 4 browser specs to a gating test-e2e lane, un-quarantine it. |
@@ -36,7 +35,7 @@ _Last sequenced: 2026-12-01T03:40:26Z · model: claude-opus-5-5 · open: 976_
 | 14 | PAN-5527 | M | high | needs-refinement |  |  | Overlaps merged PAN-5526 (consent field, unread marker); unique part is resuming a promotion interrupted by a dashboard death. |
 | 14 | PAN-5529 | M | high | ok |  |  | Auto-start hand-off still strands: orphaned consent claims, queued container starts lost on restart, read errors read as revoked. |
 | 14 | PAN-5762 | S | high | ok |  |  | Deferral-cap needs-you and activity are raised in the verification worker, which has no activity store, so the operator never sees them. |
-| 14 | PAN-5774 | S | high | ok |  | PAN-5771, PAN-5773 | Merge train board shows stopped runs as merging (deferral, transient error); fix after PAN-5771/5773 via handoff. |
+| 14 | PAN-5774 | S | high | ok |  | PAN-5773 | Merge train board shows stopped runs as merging (deferral, transient error); fix after PAN-5773 via handoff. |
 | 15 | PAN-4666 | S | critical | ok |  |  | Flywheel status drops live agents whose Herdr pane says 'done'; loop may respawn them. Route via liveness.ts. Needs handoff. |
 | 16 | PAN-4547 | M | high | ok |  |  | Restore automatic close-out for verifying-on-main issues whose DoD fully passes; close_out.auto inert since PAN-3917 |
 | 17 | PAN-4511 | S | high | ok |  |  | pan spawn starts its worker pane with argv '--model <m>' and no harness binary, so foreman item workers never launch |
@@ -1068,10 +1067,6 @@ New bug with a verified cause: DEFAULT_MAIN_VERIFY_REQUIRED_CHECKS in src/lib/li
 
 New substrate issue with a verified root cause: an infraUnavailable gate journals a plain verification.failed, deacon-lite's stalledReviewReason refuses to re-dispatch after that entry, and the idle-stack reaper then reclaims the stack, so MIN-1161 and MIN-1163 stalled in review for ~18 hours. It blocks the pipeline itself, so it is critical and tied at rank 10 with PAN-4636, the other verification stall; the fix is a distinct verification.deferred entry, a bounded deacon-lite retry and a needs-you item. TENET-10 applies: implement through a supervised handoff, not pan start.
 
-### PAN-5771 (rank 10)
-
-New substrate-improvement issue: the single-repo merge path treats any verification outcome other than failed or deferred as a pass, so an unverified rebased head merges with self-written success statuses. That is a merge-safety hole on the pipeline's own door, so it joins the critical tier at rank 10 next to the related verification-deferral fix PAN-5760.
-
 ### PAN-5773 (rank 10)
 
 New substrate-improvement issue found by review of #5772: the single-repo manual merge path in merge-ops.ts verifies the workspace HEAD but writes overdeck/review and overdeck/test success statuses on, and pins the squash merge to, a freshly read PR head, so a moved head merges with statuses for a commit nobody verified. That is a merge-safety hole on the pipeline's own door, so it joins the critical tier at rank 10 beside PAN-5771 (same file, same stamp step); it carries needs-handoff, so it is picked only through a supervised handoff.
@@ -1110,7 +1105,7 @@ New substrate follow-up to PAN-5760 found in independent review: the cap's needs
 
 ### PAN-5774 (rank 14)
 
-New substrate-improvement issue: the board's runActive() check reads non-terminal run phases left by the PAN-5760 deferral path and the transient-error path, so stopped merges still show as merging. It is a display defect, not a data-loss one, so it ranks high beside the related deferral work (PAN-5762) and after the merge-door fixes PAN-5771 (PR #5772) and PAN-5773, which the body names as prerequisites. Needs a supervised handoff (TENET-10).
+Rank held at 14: prerequisite PAN-5771 merged via PR #5772 and was dropped from the backlog, but PAN-5773 (same merge-door stamp step) still blocks this board fix, which needs a supervised handoff (TENET-10).
 
 ### PAN-4666 (rank 15)
 
@@ -1304,6 +1299,10 @@ New this pass. Under concurrent review convoys the PTY supervisor returns 502 'i
 
 New this pass. The test gate records a real 'test failed' verdict for uniform 5000ms timeout signatures under host load, proven on multiple branches where the same files pass in isolation in about 19 seconds. Every false verdict costs a full rework cycle and another saturated re-test, so this is both a correctness and a cost fix. Retrying timeout-only failures in isolation before writing a verdict is the minimal change.
 
+### PAN-4439 (rank 58)
+
+New issue. The polling backstop for the CI failure relay was deleted in the Cut, so a check that completes while the dashboard reloads is never relayed and the PR stalls. Reloads are frequent, and its stated dependency PAN-4432 has closed, so it ranks high in the pipeline block.
+
 
 <!-- machine-readable; do not hand-edit below this line -->
 
@@ -1311,10 +1310,10 @@ New this pass. The test gate records a real 'test failed' verdict for uniform 50
 {
   "version": 1,
   "project": "overdeck",
-  "generatedAt": "2026-12-01T03:40:26Z",
+  "generatedAt": "2026-12-01T04:09:41Z",
   "model": "claude-opus-5-5",
   "pass": "incremental",
-  "openCount": 976,
+  "openCount": 975,
   "nodes": [
     {
       "issue": "PAN-5679",
@@ -1590,19 +1589,6 @@ New this pass. The test gate records a real 'test failed' verdict for uniform 50
       "planning": "auto"
     },
     {
-      "issue": "PAN-5771",
-      "rank": 10,
-      "size": "S",
-      "importance": "critical",
-      "score": 84,
-      "condition": "ok",
-      "dependsOn": [],
-      "why": "Merge door merges and stamps success statuses when post-rebase verification ends in error/skipped; merge only on explicit passed.",
-      "rationale": "New substrate-improvement issue: the single-repo merge path treats any verification outcome other than failed or deferred as a pass, so an unverified rebased head merges with self-written success statuses. That is a merge-safety hole on the pipeline's own door, so it joins the critical tier at rank 10 next to the related verification-deferral fix PAN-5760.",
-      "gate": "auto",
-      "planning": "auto"
-    },
-    {
       "issue": "PAN-5773",
       "rank": 10,
       "size": "S",
@@ -1610,7 +1596,7 @@ New this pass. The test gate records a real 'test failed' verdict for uniform 50
       "score": 82,
       "condition": "ok",
       "dependsOn": [],
-      "why": "Manual merge verifies workspace HEAD but stamps and merges a re-read PR head; pin one SHA end to end. Supervised handoff (TENET-10).",
+      "why": "Manual merge verifies workspace HEAD but stamps/merges a re-read PR head; pin one SHA end to end. Supervised handoff (TENET-10).",
       "rationale": "New substrate-improvement issue found by review of #5772: the single-repo manual merge path in merge-ops.ts verifies the workspace HEAD but writes overdeck/review and overdeck/test success statuses on, and pins the squash merge to, a freshly read PR head, so a moved head merges with statuses for a commit nobody verified. That is a merge-safety hole on the pipeline's own door, so it joins the critical tier at rank 10 beside PAN-5771 (same file, same stamp step); it carries needs-handoff, so it is picked only through a supervised handoff.",
       "gate": "auto",
       "planning": "auto"
@@ -1729,11 +1715,10 @@ New this pass. The test gate records a real 'test failed' verdict for uniform 50
       "score": 72,
       "condition": "ok",
       "dependsOn": [
-        "PAN-5771",
         "PAN-5773"
       ],
-      "why": "Merge train board shows stopped runs as merging (deferral, transient error); fix after PAN-5771/5773 via handoff.",
-      "rationale": "New substrate-improvement issue: the board's runActive() check reads non-terminal run phases left by the PAN-5760 deferral path and the transient-error path, so stopped merges still show as merging. It is a display defect, not a data-loss one, so it ranks high beside the related deferral work (PAN-5762) and after the merge-door fixes PAN-5771 (PR #5772) and PAN-5773, which the body names as prerequisites. Needs a supervised handoff (TENET-10).",
+      "why": "Merge train board shows stopped runs as merging (deferral, transient error); fix after PAN-5773 via handoff.",
+      "rationale": "Rank held at 14: prerequisite PAN-5771 merged via PR #5772 and was dropped from the backlog, but PAN-5773 (same merge-door stamp step) still blocks this board fix, which needs a supervised handoff (TENET-10).",
       "gate": "auto",
       "planning": "auto"
     },
@@ -14918,31 +14903,10 @@ New this pass. The test gate records a real 'test failed' verdict for uniform 50
     },
     {
       "from": "PAN-5760",
-      "to": "PAN-5771",
-      "type": "informs",
-      "source": "ai-inferred",
-      "confidence": 0.4
-    },
-    {
-      "from": "PAN-5760",
       "to": "PAN-5774",
       "type": "informs",
       "source": "ai-inferred",
       "confidence": 0.6
-    },
-    {
-      "from": "PAN-5771",
-      "to": "PAN-5773",
-      "type": "informs",
-      "source": "ai-inferred",
-      "confidence": 0.6
-    },
-    {
-      "from": "PAN-5771",
-      "to": "PAN-5774",
-      "type": "unblocks",
-      "source": "github-ref",
-      "confidence": 0.9
     },
     {
       "from": "PAN-5773",
