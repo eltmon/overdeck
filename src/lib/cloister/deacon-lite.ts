@@ -40,7 +40,8 @@ import { checkApiErrorAgents } from './deacon-api-recovery.js';
 import { appendPipelineEntry, lastPipelineEntry, lastPipelineStep, readPipelineJournal } from './pipeline-journal.js';
 import { isRepeatedPipelineFailure, REVIEW_PIPELINE_FAILURE_SOURCE } from './review-dispatch-failure.js';
 import { deferralRetryRefusals, deferredVerificationRetryReason, openVerificationDeferral } from './deferred-verification.js';
-import { escalateVerificationDeferral, surfaceVerificationDeferrals } from './deferred-verification-patrol.js';
+import { classifyInFlightDeferredRun, escalateVerificationDeferral, surfaceVerificationDeferrals } from './deferred-verification-patrol.js';
+import { surfaceVerificationFailures } from './verification-failure-patrol.js';
 import { retryDeferredHandoffs } from './deferred-handoff.js';
 import { replayDeferredReviewVerdict } from './deferred-verdict-replay.js';
 import { recoverUndispatchedReviews } from './undispatched-review-recovery.js';
@@ -638,11 +639,16 @@ export async function recoverStalledReviews(now = Date.now()): Promise<string[]>
         }
         if (deferralTail && requested.alreadyRunning) {
           // PAN-5762: a run is in flight, yet the deferral is still the open
-          // entry, so it never started (queued or stuck). Counted, so a stuck
-          // run cannot keep this asking every hour.
-          console.warn(`[deacon-lite] ${issueId}: deferred verification not retried — ${requested.message ?? 'verification already running'}`);
-          const action = refusedDeferralRetry(issueId, workspace.path, { reason: 'verification is already running but never started' });
-          if (action) actions.push(action);
+          // entry. PAN-5766: when that run is the deferring one, still
+          // rebuilding the stack, it is waited for, not counted. A newer run
+          // that has not started, or a rebuild past its grace, is counted, so
+          // a stuck run cannot keep this asking every hour.
+          const inFlight = classifyInFlightDeferredRun(issueId, workspace.path, now);
+          console.warn(`[deacon-lite] ${issueId}: deferred verification not retried — ${inFlight.reason}`);
+          if (inFlight.kind !== 'rebuilding') {
+            const action = refusedDeferralRetry(issueId, workspace.path, { reason: inFlight.reason });
+            if (action) actions.push(action);
+          }
           continue;
         }
         via = 'request-review';
@@ -749,6 +755,8 @@ export async function runDeaconLite(): Promise<void> {
   logActions(await recoverStalledReviews());
   // PAN-5762: after the retry pass, so a refusal escalated there is announced this tick.
   logActions(await surfaceVerificationDeferrals());
+  // PAN-5766: the verification worker journals failures it cannot announce.
+  logActions(await surfaceVerificationFailures());
   logActions(await recoverUndispatchedReviews());
   // PAN-4433: re-dispatch a reviewer that was dispatched but never produced output.
   logActions(await recoverSilentReviewers());

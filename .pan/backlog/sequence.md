@@ -1,6 +1,6 @@
 # Backlog Sequence
 
-_Last sequenced: 2026-12-01T00:09:24Z · model: claude-opus-5-5 · open: 974_
+_Last sequenced: 2026-12-01T01:41:48Z · model: claude-opus-5-5 · open: 975_
 
 
 | rank | issue | size | importance | condition | epic | depends-on | why |
@@ -26,6 +26,7 @@ _Last sequenced: 2026-12-01T00:09:24Z · model: claude-opus-5-5 · open: 974_
 | 10 | PAN-5641 | M | critical | ok |  |  | Polyrepo UAT batch promote and train board read one PR from the non-git root, so no MYN batch can land; walk member repos. |
 | 10 | PAN-5663 | S | critical | ok |  |  | Close-out row 6 requires Overdeck's own CI job names from any project lacking main_verify_required_checks, so it never passes. |
 | 10 | PAN-5760 | M | critical | ok |  |  | Infra-deferred verification journals as verification.failed, so deacon-lite never re-runs it; issues sit in review forever. |
+| 10 | PAN-5771 | S | critical | ok |  |  | Merge door merges and stamps success statuses when post-rebase verification ends in error/skipped; merge only on explicit passed. |
 | 11 | PAN-4553 | S | critical | ok |  |  | Duplicate of PAN-4929, now in review as PR #4963; close PAN-4553 when that PR merges. |
 | 11 | PAN-5640 | S | high | ok |  | PAN-5680 | Closed by PR #5692 (PAN-5680), which reads MRs per member repo; no separate work unless that PR drops it. Verify on merge. |
 | 12 | PAN-4733 | M | high | ok |  |  | Follow-up to closed PAN-4732: root-cause the title-bar spec, move 4 browser specs to a gating test-e2e lane, un-quarantine it. |
@@ -1066,6 +1067,10 @@ New bug with a verified cause: DEFAULT_MAIN_VERIFY_REQUIRED_CHECKS in src/lib/li
 
 New substrate issue with a verified root cause: an infraUnavailable gate journals a plain verification.failed, deacon-lite's stalledReviewReason refuses to re-dispatch after that entry, and the idle-stack reaper then reclaims the stack, so MIN-1161 and MIN-1163 stalled in review for ~18 hours. It blocks the pipeline itself, so it is critical and tied at rank 10 with PAN-4636, the other verification stall; the fix is a distinct verification.deferred entry, a bounded deacon-lite retry and a needs-you item. TENET-10 applies: implement through a supervised handoff, not pan start.
 
+### PAN-5771 (rank 10)
+
+New substrate-improvement issue: the single-repo merge path treats any verification outcome other than failed or deferred as a pass, so an unverified rebased head merges with self-written success statuses. That is a merge-safety hole on the pipeline's own door, so it joins the critical tier at rank 10 next to the related verification-deferral fix PAN-5760.
+
 ### PAN-4553 (rank 11)
 
 Rank unchanged; its duplicate PAN-4929 entered the pipeline with an open PR, so this issue now waits on that PR instead of being picked up separately.
@@ -1298,10 +1303,6 @@ New this pass. The test gate records a real 'test failed' verdict for uniform 50
 
 New issue. The polling backstop for the CI failure relay was deleted in the Cut, so a check that completes while the dashboard reloads is never relayed and the PR stalls. Reloads are frequent, and its stated dependency PAN-4432 has closed, so it ranks high in the pipeline block.
 
-### PAN-4392 (rank 59)
-
-New issue. hasTrailerCommit greps all reachable history, so generic item ids such as docs or tests are satisfied by any merged commit and the checklist gate certifies work that was never committed. It is a gate-integrity hole with an XS fix.
-
 
 <!-- machine-readable; do not hand-edit below this line -->
 
@@ -1309,10 +1310,10 @@ New issue. hasTrailerCommit greps all reachable history, so generic item ids suc
 {
   "version": 1,
   "project": "overdeck",
-  "generatedAt": "2026-12-01T00:09:24Z",
+  "generatedAt": "2026-12-01T01:41:48Z",
   "model": "claude-opus-5-5",
   "pass": "incremental",
-  "openCount": 974,
+  "openCount": 975,
   "nodes": [
     {
       "issue": "PAN-5679",
@@ -1584,6 +1585,19 @@ New issue. hasTrailerCommit greps all reachable history, so generic item ids suc
       "dependsOn": [],
       "why": "Infra-deferred verification journals as verification.failed, so deacon-lite never re-runs it; issues sit in review forever.",
       "rationale": "New substrate issue with a verified root cause: an infraUnavailable gate journals a plain verification.failed, deacon-lite's stalledReviewReason refuses to re-dispatch after that entry, and the idle-stack reaper then reclaims the stack, so MIN-1161 and MIN-1163 stalled in review for ~18 hours. It blocks the pipeline itself, so it is critical and tied at rank 10 with PAN-4636, the other verification stall; the fix is a distinct verification.deferred entry, a bounded deacon-lite retry and a needs-you item. TENET-10 applies: implement through a supervised handoff, not pan start.",
+      "gate": "auto",
+      "planning": "auto"
+    },
+    {
+      "issue": "PAN-5771",
+      "rank": 10,
+      "size": "S",
+      "importance": "critical",
+      "score": 84,
+      "condition": "ok",
+      "dependsOn": [],
+      "why": "Merge door merges and stamps success statuses when post-rebase verification ends in error/skipped; merge only on explicit passed.",
+      "rationale": "New substrate-improvement issue: the single-repo merge path treats any verification outcome other than failed or deferred as a pass, so an unverified rebased head merges with self-written success statuses. That is a merge-safety hole on the pipeline's own door, so it joins the critical tier at rank 10 next to the related verification-deferral fix PAN-5760.",
       "gate": "auto",
       "planning": "auto"
     },
@@ -14884,6 +14898,13 @@ New issue. hasTrailerCommit greps all reachable history, so generic item ids suc
       "type": "informs",
       "source": "ai-inferred",
       "confidence": 0.9
+    },
+    {
+      "from": "PAN-5760",
+      "to": "PAN-5771",
+      "type": "informs",
+      "source": "ai-inferred",
+      "confidence": 0.4
     },
     {
       "from": "PAN-5762",

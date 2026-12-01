@@ -24,6 +24,8 @@ const mocks = vi.hoisted(() => ({
   emitActivityEntry: vi.fn(),
   requestReviewThroughRoute: vi.fn(),
   replayDeferredReviewVerdict: vi.fn(),
+  readVerificationWorkerState: vi.fn(),
+  isVerificationWorkerActive: vi.fn(),
 }));
 
 vi.mock('../../terminal-backends/inventory.js', () => ({ liveAgentInventory: mocks.liveAgentInventory }));
@@ -42,6 +44,11 @@ vi.mock('../../agents/liveness.js', async (importOriginal) => ({
 vi.mock('../review-synthesis-recovery.js', () => ({ redispatchReviewSynthesis: mocks.redispatchReviewSynthesis }));
 vi.mock('../../activity-logger.js', () => ({ emitActivityEntry: mocks.emitActivityEntry }));
 vi.mock('../deferred-verdict-replay.js', () => ({ replayDeferredReviewVerdict: mocks.replayDeferredReviewVerdict }));
+vi.mock('../verification-worker-supervisor.js', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../verification-worker-supervisor.js')>()),
+  readVerificationWorkerState: mocks.readVerificationWorkerState,
+  isVerificationWorkerActive: mocks.isVerificationWorkerActive,
+}));
 
 const { appendPipelineEntry, readPipelineJournal } = await import('../pipeline-journal.js');
 const { DEFERRAL_RETRY_REFUSAL_CAP, recoverStalledReviews, __resetStalledReviewCooldownForTests } = await import('../deacon-lite.js');
@@ -82,6 +89,8 @@ beforeEach(() => {
     success: true, message: 'Synthesis recovery for PAN-3705 (deacon-lite): resumed agent-pan-3705-review for run r1',
   });
   mocks.requestReviewThroughRoute.mockResolvedValue({ requested: true });
+  mocks.readVerificationWorkerState.mockReturnValue(null);
+  mocks.isVerificationWorkerActive.mockReturnValue(true);
   vi.spyOn(console, 'error').mockImplementation(() => {});
   vi.spyOn(console, 'warn').mockImplementation(() => {});
 });
@@ -386,18 +395,98 @@ describe('recoverStalledReviews', () => {
         expect(escalations()).toHaveLength(1);
       });
 
-      it('counts "already running" when the deferral is still the open entry: that run never started', async () => {
+      it('counts "already running" when no run has started since the deferral', async () => {
         mocks.requestReviewThroughRoute.mockResolvedValue({ requested: true, alreadyRunning: true, message: 'Verification already running for PAN-3705' });
         deferredRound(40);
 
-        expect(await tick(0)).toEqual([expect.stringContaining('never started); 1/2')]);
+        expect(await tick(0)).toEqual([expect.stringContaining('no run has started since the deferral); 1/2')]);
         await tick(1);
 
         expect(escalations()).toEqual([expect.objectContaining({
-          data: expect.objectContaining({ cause: 'retry-refused', refusal: 'verification is already running but never started' }),
+          data: expect.objectContaining({ cause: 'retry-refused', refusal: 'verification is reported running, but no run has started since the deferral' }),
         })]);
         await tick(2);
         expect(mocks.requestReviewThroughRoute).toHaveBeenCalledTimes(2);
+      });
+
+      describe('"already running" is the run that deferred, still rebuilding the stack (PAN-5766)', () => {
+        const deferredAt = () => Date.parse(readPipelineJournal(workspace).filter((e) => e.type === 'verification.deferred').at(-1)!.at);
+        const refusals = () => readPipelineJournal(workspace).filter((e) => e.type === 'verification.retry-refused');
+
+        beforeEach(() => {
+          mocks.requestReviewThroughRoute.mockResolvedValue({ requested: true, alreadyRunning: true, message: 'Verification already running for PAN-3705' });
+        });
+
+        it('waits for it without counting a refusal, and never says it did not start', async () => {
+          deferredRound(40);
+          mocks.readVerificationWorkerState.mockReturnValue({ startedAt: new Date(deferredAt() - 2 * MINUTE).toISOString(), phase: 'running' });
+
+          expect(await tick(0)).toEqual([]);
+
+          expect(refusals()).toEqual([]);
+          expect(escalations()).toEqual([]);
+          const warned = vi.mocked(console.warn).mock.calls.map((call) => String(call[0]));
+          expect(warned).toContainEqual(expect.stringContaining('the run that deferred is still rebuilding the stack (40 min since the deferral)'));
+          expect(warned.join('\n')).not.toMatch(/never started|has not started|no run has started/);
+        });
+
+        it('counts it once the rebuild is past its grace, so a hung rebuild still escalates', async () => {
+          deferredRound(40);
+          mocks.readVerificationWorkerState.mockReturnValue({ startedAt: new Date(deferredAt() - 2 * MINUTE).toISOString(), phase: 'running' });
+
+          await tick(0);
+          expect(await tick(1)).toEqual([expect.stringContaining('the run that deferred has been rebuilding the stack for 101 minutes); 1/2')]);
+          await tick(2);
+
+          expect(escalations()).toEqual([expect.objectContaining({
+            data: expect.objectContaining({ cause: 'retry-refused', refusal: 'the run that deferred has been rebuilding the stack for 162 minutes' }),
+          })]);
+        });
+
+        it('does not take a finished worker\'s leftover state for a rebuild in progress', async () => {
+          deferredRound(40);
+          mocks.readVerificationWorkerState.mockReturnValue({ startedAt: new Date(deferredAt() - 2 * MINUTE).toISOString(), phase: 'running' });
+          mocks.isVerificationWorkerActive.mockReturnValue(false);
+
+          expect(await tick(0)).toEqual([expect.stringContaining('no run has started since the deferral); 1/2')]);
+        });
+
+        it('counts a newer run that is still queued for CPU admission', async () => {
+          deferredRound(40);
+          mocks.readVerificationWorkerState.mockReturnValue({ startedAt: new Date(NOW - 5 * MINUTE).toISOString(), phase: 'queued' });
+
+          expect(await tick(0)).toEqual([expect.stringContaining('a newer verification run is queued for CPU admission and has not started); 1/2')]);
+        });
+      });
+
+      it('records nothing when the deferral was escalated while the route answered', async () => {
+        mocks.requestReviewThroughRoute.mockImplementation(async () => {
+          const deferral = readPipelineJournal(workspace).filter((e) => e.type === 'verification.deferred').at(-1)!;
+          appendPipelineEntry(workspace, {
+            type: 'verification.deferral-escalated', issueId: 'PAN-3705', source: 'deacon-lite',
+            data: { cause: 'cap', deferrals: 3, deferredAt: deferral.at, failedCheck: 'api-build' },
+          });
+          return { requested: false, reason: 'Circuit breaker triggered' };
+        });
+        deferredRound(40);
+
+        expect(await tick(0)).toEqual([]);
+
+        expect(readPipelineJournal(workspace).filter((e) => e.type === 'verification.retry-refused')).toEqual([]);
+        expect(escalations()).toHaveLength(1);
+      });
+
+      it('records nothing when a new run superseded the deferral while the route answered', async () => {
+        mocks.requestReviewThroughRoute.mockImplementation(async () => {
+          appendPipelineEntry(workspace, { type: 'verification.started', issueId: 'PAN-3705', source: 'request-review', data: { head: 'abcd1234' } });
+          return { requested: false, reason: 'Circuit breaker triggered' };
+        });
+        deferredRound(40);
+
+        expect(await tick(0)).toEqual([]);
+
+        expect(readPipelineJournal(workspace).filter((e) => e.type === 'verification.retry-refused')).toEqual([]);
+        expect(escalations()).toEqual([]);
       });
 
       it('does not count an unreachable dashboard as a refusal', async () => {
