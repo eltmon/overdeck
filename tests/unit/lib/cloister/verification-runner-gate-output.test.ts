@@ -165,7 +165,8 @@ vi.mock('../../../../src/lib/cloister/workspace-pr-head-sync.js', () => ({
   syncSingleRepo: mockSyncSingleRepo,
 }));
 
-import { runVerificationForIssueInProcess } from '../../../../src/lib/cloister/verification-runner.js';
+import { JOURNAL_SUMMARY_MAX_CHARS, runVerificationForIssueInProcess } from '../../../../src/lib/cloister/verification-runner.js';
+import { checkIncompletePlanItems } from '../../../../src/lib/work/done-preflight.js';
 import { writeFeedbackFile } from '../../../../src/lib/cloister/feedback-writer.js';
 
 const issueId = 'PAN-3847';
@@ -258,6 +259,29 @@ describe('verification runner gate output (PAN-3847, re-pointed PAN-3917)', () =
       }),
     })]]);
     expect(mockEmitActivity).not.toHaveBeenCalled();
+  });
+
+  it('caps the journaled summary at JOURNAL_SUMMARY_MAX_CHARS; the feedback keeps the full list (PAN-5766)', async () => {
+    const blockers = Array.from({ length: 200 }, (_, i) => `  - item-${i} ${'x'.repeat(40)}`);
+    vi.mocked(checkIncompletePlanItems).mockResolvedValueOnce(blockers);
+
+    const result = await runVerificationForIssueInProcess(issueId, workspacePath, { isRemote: false }, 'test', { syncTargetBranch: false });
+
+    expect(result).toMatchObject({ outcome: 'failed', failedCheck: 'incomplete-plan-items' });
+    const [[, entry]] = mockAppendPipelineEntry.mock.calls.filter(([, e]) => e.type === 'verification.failed');
+    const summary = entry.data.summary as string;
+    expect(summary).toHaveLength(JOURNAL_SUMMARY_MAX_CHARS);
+    expect(summary.endsWith('…')).toBe(true);
+    expect(summary.startsWith('Checklist completion check FAILED — 200 incomplete item(s) remain')).toBe(true);
+  });
+
+  it('journals a short summary whole', async () => {
+    vi.mocked(checkIncompletePlanItems).mockResolvedValueOnce(['  - item-1 one']);
+
+    await runVerificationForIssueInProcess(issueId, workspacePath, { isRemote: false }, 'test', { syncTargetBranch: false });
+
+    const [[, entry]] = mockAppendPipelineEntry.mock.calls.filter(([, e]) => e.type === 'verification.failed');
+    expect(entry.data.summary).toBe('Checklist completion check FAILED — 1 incomplete item(s) remain:\n\n  - item-1 one');
   });
 
   it('runs the test-skip gate once per repo root and aggregates violations (PR #3872 finding 6)', async () => {

@@ -459,6 +459,23 @@ describe('recoverStalledReviews', () => {
         });
       });
 
+      it('records nothing when the deferral was escalated while the route answered', async () => {
+        mocks.requestReviewThroughRoute.mockImplementation(async () => {
+          const deferral = readPipelineJournal(workspace).filter((e) => e.type === 'verification.deferred').at(-1)!;
+          appendPipelineEntry(workspace, {
+            type: 'verification.deferral-escalated', issueId: 'PAN-3705', source: 'deacon-lite',
+            data: { cause: 'cap', deferrals: 3, deferredAt: deferral.at, failedCheck: 'api-build' },
+          });
+          return { requested: false, reason: 'Circuit breaker triggered' };
+        });
+        deferredRound(40);
+
+        expect(await tick(0)).toEqual([]);
+
+        expect(readPipelineJournal(workspace).filter((e) => e.type === 'verification.retry-refused')).toEqual([]);
+        expect(escalations()).toHaveLength(1);
+      });
+
       it('records nothing when a new run superseded the deferral while the route answered', async () => {
         mocks.requestReviewThroughRoute.mockImplementation(async () => {
           appendPipelineEntry(workspace, { type: 'verification.started', issueId: 'PAN-3705', source: 'request-review', data: { head: 'abcd1234' } });
