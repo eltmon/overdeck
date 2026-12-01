@@ -644,11 +644,16 @@ async function deliverCiTestGateFeedback(
   const head8 = opts.headSha.slice(0, 8);
   const { cycleCount } = counted;
   const summary = `CI test job failed on PR head ${head8} (attempt ${cycleCount}/${VERIFICATION_MAX_CYCLES}).\n\nFeedback: ${feedbackPath}`;
-  // PAN-5766: one announcement per failure, with the stuck reason when it escalated.
+  // PAN-5766: one announcement per failure, with the stuck reason when it
+  // escalated. A stuck failure's notice is held for the operator, so a
+  // delivery that fails goes into that announcement, not a second needs-you.
   const stuck = counted.escalate
     ? await escalateVerificationStuck(issueId, TEST_GATE_NAME, cycleCount, 'ci-failure-feedback')
     : null;
-  announceVerificationFailure(issueId, TEST_GATE_NAME, stuck ? `${stuck}\n\n${summary}` : summary);
+  let undelivered: string | undefined;
+  const announce = (): void => {
+    announceVerificationFailure(issueId, TEST_GATE_NAME, [stuck, undelivered, summary].filter(Boolean).join('\n\n'));
+  };
   const message = counted.escalate
     ? `VERIFICATION STUCK for ${issueId}.\nFailed check: ${TEST_GATE_NAME} — the CI test job failed on ${cycleCount} attempts.\n\n` +
       `MUST READ: ${feedbackPath}\n\n${buildFinalFailureInstructions(issueId)}`
@@ -657,18 +662,25 @@ async function deliverCiTestGateFeedback(
       `MUST READ: ${feedbackPath}\n\n` +
       'Use your Read tool to open this file, read every line, reproduce each failure with the project\'s test runner ' +
       'scoped to the failing test files, fix it, commit, and invoke /rebase-and-submit. Do NOT stop at the prompt.';
+  const details = { failedCheck: TEST_GATE_NAME, feedbackPath, via: 'ci' };
   try {
     // Review of #3993: sent only when the door says the message was delivered,
     // not when it surfaced needs-you or skipped a merged PR.
-    return await deliverVerificationFeedback(issueId, message, { failedCheck: TEST_GATE_NAME, feedbackPath, via: 'ci' }, 'ci-failure-feedback');
+    const delivered = stuck
+      ? await deliverVerificationFeedback(issueId, message, details, 'ci-failure-feedback', async (_issueId, reason) => {
+        undelivered = reason;
+      })
+      : await deliverVerificationFeedback(issueId, message, details, 'ci-failure-feedback');
+    announce();
+    return delivered;
   } catch (err) {
-    console.warn(
-      `[ci-failure-feedback] Could not deliver the CI test failure for ${issueId}: ${err instanceof Error ? err.message : String(err)}`,
-    );
+    const error = err instanceof Error ? err.message : String(err);
+    console.warn(`[ci-failure-feedback] Could not deliver the CI test failure for ${issueId}: ${error}`);
     // The head is recorded, so no later report re-delivers it: say so now.
-    await surfaceNeedsYou(issueId, `CI test failure feedback for ${head8} was not delivered: ${err instanceof Error ? err.message : String(err)}`, {
-      specialist: 'verification-gate', failedCheck: TEST_GATE_NAME, feedbackPath, via: 'ci',
-    }, deps);
+    const reason = `CI test failure feedback for ${head8} was not delivered: ${error}`;
+    if (stuck) undelivered = reason;
+    else await surfaceNeedsYou(issueId, reason, { specialist: 'verification-gate', ...details }, deps);
+    announce();
     return false;
   }
 }

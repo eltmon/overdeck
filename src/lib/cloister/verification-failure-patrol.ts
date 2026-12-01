@@ -21,9 +21,14 @@
  * ci-failure-feedback runs in the dashboard and announces it itself.
  *
  * Entries are keyed by the journal entry (`issueId` + `at`) and sent with
- * `emitActivityEntryOnce`, so a repeated tick or a deacon restart never posts
- * one twice. Only entries newer than `FAILURE_ANNOUNCE_MAX_AGE_MS` are read,
- * so a restart does not replay old failures. Never throws.
+ * `emitActivityEntryOnce`. The store's idempotency key is the durable record
+ * of delivery: a repeated tick or a deacon restart never posts one twice, and
+ * an entry the store did not take (or a frozen deacon never sent) is sent on
+ * a later tick. Age is not taken as delivery: the window,
+ * `FAILURE_ANNOUNCE_MAX_AGE_MS`, ends inside the store's 7-day key
+ * retention, only so a key the store has pruned cannot post its failure
+ * twice. Only entries with `summary` are read: older runner entries predate
+ * this patrol, so a deploy does not flood the feed with them. Never throws.
  */
 import { existsSync } from 'node:fs';
 
@@ -31,17 +36,25 @@ import { listWorkspaces } from '../workspaces/resolver.js';
 import { emitOnce } from './deferred-verification-patrol.js';
 import { readPipelineJournal, type PipelineJournalEntry } from './pipeline-journal.js';
 
-/** A failure older than this is not announced: it predates this deacon, or was announced already. */
-export const FAILURE_ANNOUNCE_MAX_AGE_MS = 60 * 60_000;
+/**
+ * A failure older than this is not announced (CodeRabbit 4747876257). Six
+ * days: inside the event store's 7-day idempotency-key retention, so an
+ * announced failure is still recognised as a duplicate, while a frozen deacon
+ * or a store that refused the entry for hours still delivers it late.
+ */
+export const FAILURE_ANNOUNCE_MAX_AGE_MS = 6 * 24 * 60 * 60_000;
 
 function dataString(entry: PipelineJournalEntry, key: string): string | undefined {
   const value = entry.data?.[key];
   return typeof value === 'string' && value ? value : undefined;
 }
 
-/** A runner failure this patrol announces (not a CI test job's, which announces itself). */
+/**
+ * A runner failure this patrol announces: written since PAN-5766 (it has
+ * `summary`), and not a CI test job's, which announces itself.
+ */
 export function isAnnouncedRunnerFailure(entry: PipelineJournalEntry): boolean {
-  return entry.type === 'verification.failed' && entry.data?.['via'] !== 'ci';
+  return entry.type === 'verification.failed' && entry.data?.['via'] !== 'ci' && dataString(entry, 'summary') !== undefined;
 }
 
 async function announceFailure(issueId: string, entry: PipelineJournalEntry): Promise<string[]> {

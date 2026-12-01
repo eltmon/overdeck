@@ -166,6 +166,22 @@ describe('surfaceVerificationFailures', () => {
     expect(rows()).toEqual([]);
   });
 
+  it('still announces a failure a frozen deacon missed for hours (CodeRabbit 4747876257)', async () => {
+    failed(5 * 60, { failedCheck: 'lint', cycleCount: 1, summary: 's' });
+
+    await surfaceVerificationFailures(NOW);
+
+    expect(rows().map((row) => row.message)).toEqual(['Verification failed for PAN-5766 at lint']);
+  });
+
+  it('does not flood the feed with failures written before this patrol existed (no summary)', async () => {
+    failed(2, { failedCheck: 'lint', cycleCount: 1 });
+
+    await surfaceVerificationFailures(NOW);
+
+    expect(rows()).toEqual([]);
+  });
+
   it('does not replay an old failure into the feed', async () => {
     failed(FAILURE_ANNOUNCE_MAX_AGE_MS / MINUTE + 5, { failedCheck: 'lint', cycleCount: 1, summary: 'old' });
 

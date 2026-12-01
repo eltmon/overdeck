@@ -138,7 +138,9 @@ worker, a worker that died, a spawn failure) has no journal entry; the
 supervisor announces it once per run in the dashboard
 (`runSupervisedVerification`), however many doors share the run. A red CI
 test job is announced by `ci-failure-feedback.ts`, which runs in the dashboard:
-one entry per red head, with the stuck reason in it when it escalated.
+one entry per red head, with the stuck reason in it when it escalated, and,
+for a stuck failure, the reason its notice was not delivered (a non-stuck
+undelivered notice is still its own needs-you).
 
 After a pass, `createRequestReviewPipeline`
 (`src/lib/cloister/request-review-pipeline.ts`) pushes the branch
@@ -2713,9 +2715,9 @@ leaves a trace:
 12. `surfaceVerificationFailures` (`cloister/verification-failure-patrol.ts`,
     PAN-5766) — tells the operator about failed verifications, which the
     verification worker only journals (see "How a failure reaches the
-    operator" above). For every `verification.failed` entry under an hour old
-    (`FAILURE_ANNOUNCE_MAX_AGE_MS`), not just the tail, and not one with
-    `via: 'ci'` (the CI relay announces those itself):
+    operator" above). For every `verification.failed` entry with a `summary`
+    under six days old (`FAILURE_ANNOUNCE_MAX_AGE_MS`), not just the tail,
+    and not one with `via: 'ci'` (the CI relay announces those itself):
     - It posts one activity entry, "Verification failed for `<issue>` at
       `<check>`", with the stuck reason ahead of the summary when the
       failure escalated.
@@ -2724,8 +2726,13 @@ leaves a trace:
       agent), so for a stuck failure the reason goes into the one entry.
 
     Both go through `emitActivityEntryOnce`, keyed by the journal entry's
-    timestamp, so repeated ticks and deacon restarts never post one twice,
-    and an entry the store did not take is retried next tick.
+    timestamp. The event store's idempotency key is the durable delivery
+    record: repeated ticks and deacon restarts never post one twice, and an
+    entry the store did not take, or that a frozen deacon never sent, is sent
+    on a later tick. The six-day window ends inside the store's 7-day key
+    retention, so a pruned key cannot post a failure twice. Entries without
+    `summary` predate this routine and are skipped, so a deploy does not
+    replay them.
 
 While the Deacon is frozen (`deacon.globally_paused`), `runDeaconLite()`
 returns before any of the routines run — none of them fires at all

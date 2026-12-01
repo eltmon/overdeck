@@ -630,11 +630,13 @@ describe('PAN-3965: the CI test job is the verification test gate', () => {
     expect(third).toMatchObject({ cycleCount: 3, escalated: true });
     expect(mockEscalate).toHaveBeenCalledTimes(1);
     expect(mockEscalate).toHaveBeenCalledWith('PAN-1801', 'test', 3, 'ci-failure-feedback');
+    // PAN-5766: a stuck notice that is not delivered folds into the one announcement.
     expect(mockDeliverVerificationFeedback).toHaveBeenLastCalledWith(
       'PAN-1801',
       expect.stringContaining('VERIFICATION STUCK for PAN-1801'),
       expect.objectContaining({ failedCheck: 'test' }),
       'ci-failure-feedback',
+      expect.any(Function),
     );
     expect(failedEntries().map((entry) => entry.data?.cycleCount)).toEqual([1, 2, 3]);
     // PAN-5766: one announcement per red head; the stuck one carries the pause reason.
@@ -645,6 +647,49 @@ describe('PAN-3965: the CI test job is the verification test gate', () => {
       expect.stringMatching(/^needs-you: verification stuck after 3\/3 attempts \(test\)\n\nCI test job failed on PR head cccccccc/),
     );
     expect(failedEntries().every((entry) => entry.data?.via === 'ci')).toBe(true);
+  });
+
+  describe('a stuck failure whose notice is not delivered (PAN-5766, CodeRabbit 4747876236)', () => {
+    /** Two counted red heads, then the third (the stuck one) with `armDelivery` set for it. */
+    async function stuckRedHead(surfaceNeedsYou: () => Promise<void>, armDelivery: () => void) {
+      await redHead('aaaaaaaa1111');
+      await redHead('bbbbbbbb2222');
+      mockAnnounce.mockClear();
+      armDelivery();
+      tick();
+      makeGhMocksForHead('cccccccc3333');
+      const readPrFacts = vi.fn(async () => facts({ headSha: 'cccccccc3333', checks: 'red', testChecks: 'red' }));
+      return relayCiFailureFeedback({ ...relayOpts, headSha: 'cccccccc3333' }, { readPrFacts, surfaceNeedsYou });
+    }
+
+    it('folds a refused delivery into the one announcement', async () => {
+      const surfaceNeedsYou = vi.fn(async () => undefined);
+      const third = await stuckRedHead(surfaceNeedsYou, () => {
+        mockDeliverVerificationFeedback.mockImplementationOnce((async (...args: unknown[]) => {
+          const surface = args[4] as (issueId: string, reason: string, details: Record<string, unknown>) => Promise<void>;
+          await surface('PAN-1801', 'Verification stuck: agent-pan-1801 is paused; the stuck notice is queued to its mail', {});
+          return false;
+        }) as never);
+      });
+
+      expect(third).toMatchObject({ escalated: true, agentMessageSent: false });
+      expect(surfaceNeedsYou).not.toHaveBeenCalled();
+      expect(mockAnnounce).toHaveBeenCalledTimes(1);
+      expect(mockAnnounce).toHaveBeenCalledWith('PAN-1801', 'test', expect.stringMatching(
+        /^needs-you: verification stuck[^\n]*\n\nVerification stuck: agent-pan-1801 is paused; the stuck notice is queued to its mail\n\nCI test job failed/,
+      ));
+    });
+
+    it('folds a delivery that throws into the one announcement', async () => {
+      const surfaceNeedsYou = vi.fn(async () => undefined);
+      await stuckRedHead(surfaceNeedsYou, () => {
+        mockDeliverVerificationFeedback.mockRejectedValueOnce(new Error('forge unreachable'));
+      });
+
+      expect(surfaceNeedsYou).not.toHaveBeenCalled();
+      expect(mockAnnounce).toHaveBeenCalledTimes(1);
+      expect(mockAnnounce).toHaveBeenCalledWith('PAN-1801', 'test', expect.stringContaining('was not delivered: forge unreachable'));
+    });
   });
 
   it('a green CI test job on a head resets the count', async () => {
@@ -934,6 +979,8 @@ describe('PAN-3965: the CI test job is the verification test gate', () => {
 
     expect(result).toMatchObject({ testGateFailed: true, agentMessageSent: false });
     expect(surfaceNeedsYou).toHaveBeenCalledWith('PAN-1801', expect.stringContaining('was not delivered: forge unreachable'), expect.anything());
+    // Not stuck: the needs-you is its own entry, and the failure is still announced once.
+    expect(mockAnnounce).toHaveBeenCalledTimes(1);
   });
 
   it('counts a test failure the default branch does not share (review of #3993, M3)', async () => {
