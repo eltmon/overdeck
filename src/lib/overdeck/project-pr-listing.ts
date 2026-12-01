@@ -16,7 +16,7 @@ import { findProjectByPath, type ProjectConfig } from '../projects.js';
 import { forgeForProject, prFromGhRow } from './derived-issue-state.js';
 import { type GlabMrRow, type LoadedPr, mrFromGlabRow, readRepoMergeRequests } from './gitlab-mr-listing.js';
 import { type GhPrRow, readOpenRepoPullRequests, readRepoPullRequests } from './pr-listing.js';
-import { memberReposForProject, type ReadySetRepo } from './ready-set.js';
+import { issueIdForBranch, memberReposForProject, type ReadySetRepo } from './ready-set.js';
 
 /** One open or recently-merged PR/MR in a project's listing, tagged with its member repo. */
 export interface ProjectPrRow {
@@ -103,4 +103,26 @@ export async function listProjectPullRequests(
     }
   }
   return out;
+}
+
+/**
+ * PAN-4597 (PAN-5789 WI-2): the project's open, non-draft PRs/MRs by issue,
+ * read from the member repos' own listings (never the polyrepo root), so the
+ * approval refresher sees exactly the heads the board looks up. No per-issue
+ * dedup: an issue with an open PR/MR in more than one member repo reports
+ * once per repo, in repo order — the refresher's own gate call limits that.
+ */
+export async function listOpenPullRequestsForProject(
+  projectPath: string,
+  deps: ProjectPrListingDeps = {},
+  options: ProjectPrListingOptions = {},
+): Promise<Array<{ readonly issueId: string; readonly pr: LoadedPr }>> {
+  const rows = await listProjectPullRequests(projectPath, 'open', deps, options);
+  const open: Array<{ issueId: string; pr: LoadedPr }> = [];
+  for (const row of rows) {
+    if (row.draft) continue;
+    const issueId = issueIdForBranch(row.branch, row.repo.branchPrefix);
+    if (issueId) open.push({ issueId, pr: row.pr });
+  }
+  return open;
 }

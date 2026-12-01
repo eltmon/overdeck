@@ -41,7 +41,6 @@ export {
   deriveIssueState,
   forgeForProject,
   issueIdFromBranch,
-  listOpenPullRequestsForProject,
   listRepoPullRequests,
   listRepoPullRequestsStaleOk,
   loadIssueStateFacts,
@@ -67,6 +66,7 @@ export {
   ReadySetUnavailableError,
   type ReadyIssue,
 } from '../../../lib/overdeck/ready-set.js';
+export { listOpenPullRequestsForProject } from '../../../lib/overdeck/project-pr-listing.js';
 
 /** The cached tracker row for one issue, or null when no tracker has it. */
 function cachedTrackerIssue(issueId: string): TrackerIssueFacts | null {
