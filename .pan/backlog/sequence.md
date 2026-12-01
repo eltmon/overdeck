@@ -1,6 +1,6 @@
 # Backlog Sequence
 
-_Last sequenced: 2026-12-01T07:00:13Z · model: claude-opus-5-5 · open: 974_
+_Last sequenced: 2026-12-01T07:59:07Z · model: claude-opus-5-5 · open: 975_
 
 
 | rank | issue | size | importance | condition | epic | depends-on | why |
@@ -34,8 +34,9 @@ _Last sequenced: 2026-12-01T07:00:13Z · model: claude-opus-5-5 · open: 974_
 | 14 | PAN-5527 | M | high | needs-refinement |  |  | Overlaps merged PAN-5526 (consent field, unread marker); unique part is resuming a promotion interrupted by a dashboard death. |
 | 14 | PAN-5529 | M | high | ok |  |  | Auto-start hand-off still strands: orphaned consent claims, queued container starts lost on restart, read errors read as revoked. |
 | 14 | PAN-5762 | S | high | ok |  |  | Deferral-cap needs-you and activity are raised in the verification worker, which has no activity store, so the operator never sees them. |
-| 14 | PAN-5776 | M | critical | ok |  |  | Manual rebase merge pushes workspace HEAD, so unreviewed local commits can merge; prerequisites merged, ready via handoff. |
+| 14 | PAN-5780 | M | critical | ok |  |  | Polyrepo manual merge and agent conflict pushes can still merge unreviewed commits; check per-repo HEAD and patch-id. Via handoff. |
 | 15 | PAN-4666 | S | critical | ok |  |  | Flywheel status drops live agents whose Herdr pane says 'done'; loop may respawn them. Route via liveness.ts. Needs handoff. |
+| 15 | PAN-5779 | S | high | ok |  |  | 3 unsettled CodeRabbit findings from merged PR #5778: gates can see uncommitted files, index unprotected, untracked files skip dirty check. |
 | 16 | PAN-4547 | M | high | ok |  |  | Restore automatic close-out for verifying-on-main issues whose DoD fully passes; close_out.auto inert since PAN-3917 |
 | 17 | PAN-4511 | S | high | ok |  |  | pan spawn starts its worker pane with argv '--model <m>' and no harness binary, so foreman item workers never launch |
 | 19 | PAN-5381 | S | high | ok |  |  | Dashboard main thread: findProjectByPath runs realpathSync on every project root per call (10.8% of profile); cache roots once. |
@@ -1098,13 +1099,17 @@ Rank unchanged; PAN-5498 closed, so that dependency is removed.
 
 New substrate follow-up to PAN-5760 found in independent review: the cap's needs-you entry and the 'Verification deferred' activity are emitted inside the verification worker process, which has no activity store, so both are dropped (overdeck.db has zero such entries although MIN-1163 hit that path). Without the signal, a stack that will not start stalls an issue silently, which is the failure PAN-5760 set out to end. It ranks high, tied at 14 with the other hand-off strand fixes; the fix moves emission into the dashboard process and fires on every deferral at or past the cap. TENET-10 applies: implement through a supervised handoff, not pan start.
 
-### PAN-5776 (rank 14)
+### PAN-5780 (rank 14)
 
-Moved from 15 to 14: its last prerequisite PAN-5774 merged via PR #5777 and closed, so nothing precedes it now. It stays critical because the manual rebase path can still merge unreviewed local commits, and it carries needs-handoff (TENET-10).
+New substrate follow-up to PAN-5776, which closed via PR #5778 and frees rank 14. Independent review found two remaining merge paths that land commits nobody reviewed, the same integrity hole PAN-5776 closed for single-repo merges, so it inherits that critical slot. merge-ops.ts is at its size limit, so the work starts with a module extraction; TENET-10 requires a supervised handoff.
 
 ### PAN-4666 (rank 15)
 
 New substrate bug in the Flywheel's own status read model: a second liveness rule in derive-status.ts hides live agents, so the loop or operator may respawn running work; small fix with clear ACs, ranked beside PAN-4636 as critical but labeled needs-handoff (TENET-10), so it goes through a supervised pan handoff.
+
+### PAN-5779 (rank 15)
+
+New CodeRabbit follow-up to the just-merged PAN-5776 fix. Two of the three findings are Major and concern the same reviewed-head integrity theme in merge-ops.ts, so it ranks right after PAN-5780 and should be done before or alongside it to avoid conflicting edits in that file.
 
 ### PAN-4547 (rank 16)
 
@@ -1298,10 +1303,6 @@ New this pass. The test gate records a real 'test failed' verdict for uniform 50
 
 New issue. The polling backstop for the CI failure relay was deleted in the Cut, so a check that completes while the dashboard reloads is never relayed and the PR stalls. Reloads are frequent, and its stated dependency PAN-4432 has closed, so it ranks high in the pipeline block.
 
-### PAN-4392 (rank 59)
-
-New issue. hasTrailerCommit greps all reachable history, so generic item ids such as docs or tests are satisfied by any merged commit and the checklist gate certifies work that was never committed. It is a gate-integrity hole with an XS fix.
-
 
 <!-- machine-readable; do not hand-edit below this line -->
 
@@ -1309,10 +1310,10 @@ New issue. hasTrailerCommit greps all reachable history, so generic item ids suc
 {
   "version": 1,
   "project": "overdeck",
-  "generatedAt": "2026-12-01T07:00:13Z",
+  "generatedAt": "2026-12-01T07:59:07Z",
   "model": "claude-opus-5-5",
   "pass": "incremental",
-  "openCount": 974,
+  "openCount": 975,
   "nodes": [
     {
       "issue": "PAN-5679",
@@ -1694,15 +1695,15 @@ New issue. hasTrailerCommit greps all reachable history, so generic item ids suc
       "planning": "auto"
     },
     {
-      "issue": "PAN-5776",
+      "issue": "PAN-5780",
       "rank": 14,
       "size": "M",
       "importance": "critical",
       "score": 80,
       "condition": "ok",
       "dependsOn": [],
-      "why": "Manual rebase merge pushes workspace HEAD, so unreviewed local commits can merge; prerequisites merged, ready via handoff.",
-      "rationale": "Moved from 15 to 14: its last prerequisite PAN-5774 merged via PR #5777 and closed, so nothing precedes it now. It stays critical because the manual rebase path can still merge unreviewed local commits, and it carries needs-handoff (TENET-10).",
+      "why": "Polyrepo manual merge and agent conflict pushes can still merge unreviewed commits; check per-repo HEAD and patch-id. Via handoff.",
+      "rationale": "New substrate follow-up to PAN-5776, which closed via PR #5778 and frees rank 14. Independent review found two remaining merge paths that land commits nobody reviewed, the same integrity hole PAN-5776 closed for single-repo merges, so it inherits that critical slot. merge-ops.ts is at its size limit, so the work starts with a module extraction; TENET-10 requires a supervised handoff.",
       "gate": "auto",
       "planning": "auto"
     },
@@ -1716,6 +1717,19 @@ New issue. hasTrailerCommit greps all reachable history, so generic item ids suc
       "dependsOn": [],
       "why": "Flywheel status drops live agents whose Herdr pane says 'done'; loop may respawn them. Route via liveness.ts. Needs handoff.",
       "rationale": "New substrate bug in the Flywheel's own status read model: a second liveness rule in derive-status.ts hides live agents, so the loop or operator may respawn running work; small fix with clear ACs, ranked beside PAN-4636 as critical but labeled needs-handoff (TENET-10), so it goes through a supervised pan handoff.",
+      "gate": "auto",
+      "planning": "auto"
+    },
+    {
+      "issue": "PAN-5779",
+      "rank": 15,
+      "size": "S",
+      "importance": "high",
+      "score": 72,
+      "condition": "ok",
+      "dependsOn": [],
+      "why": "3 unsettled CodeRabbit findings from merged PR #5778: gates can see uncommitted files, index unprotected, untracked files skip dirty check.",
+      "rationale": "New CodeRabbit follow-up to the just-merged PAN-5776 fix. Two of the three findings are Major and concern the same reviewed-head integrity theme in merge-ops.ts, so it ranks right after PAN-5780 and should be done before or alongside it to avoid conflicting edits in that file.",
       "gate": "auto",
       "planning": "auto"
     },
@@ -14884,6 +14898,13 @@ New issue. hasTrailerCommit greps all reachable history, so generic item ids suc
       "type": "informs",
       "source": "ai-inferred",
       "confidence": 0.9
+    },
+    {
+      "from": "PAN-5779",
+      "to": "PAN-5780",
+      "type": "informs",
+      "source": "ai-inferred",
+      "confidence": 0.6
     },
     {
       "from": "PAN-750",
