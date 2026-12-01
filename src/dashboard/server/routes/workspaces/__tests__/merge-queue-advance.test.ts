@@ -108,6 +108,16 @@ describe('advanceMergeQueue', () => {
     expect(warnings.join('\n')).toContain('Dropped PAN-200 from the pan merge queue');
   });
 
+  // PAN-5774: a dropped entry's run waited in the queue; nothing replays it now.
+  it('reports each dropped entry, and never the one it starts, so their runs end', async () => {
+    const { deps } = harness(['PAN-100', 'PAN-200'], { 'PAN-100': 'planned', 'PAN-200': 'ready' });
+    const dropped: string[] = [];
+
+    await advanceMergeQueue({ ...deps, dropped: (issueId) => dropped.push(issueId) }, 'pan');
+
+    expect(dropped).toEqual(['PAN-100']);
+  });
+
   it('names the missing forge condition when it drops a head', async () => {
     const { deps, warnings } = harness(['PAN-100'], { 'PAN-100': 'in-review' });
     await advanceMergeQueue(deps, 'pan');

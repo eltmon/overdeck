@@ -72,6 +72,7 @@ import {
   type ScheduleAutoMergeResult,
 } from '../../../lib/overdeck/merge-sync.js';
 import { removeQueuedMerge } from '../../../lib/overdeck/merge.js';
+import { clearManualQueueRun } from '../services/merge-queue-service.js';
 import {
   issueIdFromBranch,
   listReadyIssuesForProject,
@@ -602,7 +603,7 @@ export interface AutoMergeCancelDeps {
   cancel?: (id: number, cancelledBy: string) => boolean;
   countRemaining?: (issueId: string) => number;
   announce?: (issueId: string) => void;
-  /** Drop the issue's waiting merge-queue entry; `removeQueuedMerge` by default. */
+  /** Drop the issue's waiting merge-queue entry; `removeQueuedMergeAndRun` by default. */
   removeQueued?: (issueId: string) => number;
 }
 
@@ -713,6 +714,13 @@ export function getAutoMergeProblemPayload(): PendingAutoMerge[] {
   return listProblemAutoMerges(AUTO_MERGE_POLL_LIMIT);
 }
 
+/** PAN-5774: drop the issue's waiting queue entry and the merge run that waited on it. */
+function removeQueuedMergeAndRun(issueId: string): number {
+  const removed = removeQueuedMerge(issueId);
+  if (removed > 0) clearManualQueueRun(issueId);
+  return removed;
+}
+
 export function deleteAutoMergePayload(issueIdParam: string, deps: AutoMergeCancelDeps = {}) {
   const issueId = issueIdParam.trim().toUpperCase();
   if (!issueId) return { status: 400, body: { error: 'issueId must be a non-empty string' } };
@@ -736,7 +744,7 @@ export function deleteAutoMergePayload(issueIdParam: string, deps: AutoMergeCanc
   // #4066 review: a cancel stops the merge wherever it waits, the project
   // merge queue included.
   try {
-    (deps.removeQueued ?? removeQueuedMerge)(issueId);
+    (deps.removeQueued ?? removeQueuedMergeAndRun)(issueId);
   } catch (error) {
     console.warn(`[auto-merge] could not drop ${issueId} from the merge queue: ${error instanceof Error ? error.message : String(error)}`);
   }

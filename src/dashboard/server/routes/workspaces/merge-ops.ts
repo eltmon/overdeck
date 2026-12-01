@@ -38,7 +38,7 @@ import { loadWorkspaceEnvForProject } from '../../../../lib/workspace-env.js';
 import { restoreReclaimedStack } from '../../../../lib/workspace/stack-restore.js';
 import { jsonResponse } from '../../http-helpers.js';
 import { EventStoreService } from '../../services/domain-services.js';
-import { clearMergeRun, getMergeRun, listMergeRuns, setMergeRun, setMergeQueueAdvanceHandler, type MergeRunPatch } from '../../services/merge-queue-service.js';
+import { clearManualQueueRun, clearMergeRun, getMergeRun, listMergeRuns, mergeRunInFlight, setMergeRun, setMergeQueueAdvanceHandler, type MergeRunPatch } from '../../services/merge-queue-service.js';
 import { getDerivedIssueState } from '../../services/derived-issue-state.js';
 import { httpHandler } from '../http-handler.js';
 import { rejectUnsafeDashboardMutationRequest } from '../dashboard-auth.js';
@@ -260,6 +260,7 @@ function dequeueNextMerge(projectKey: string, completedIssueId?: string): void {
     dequeue: dequeueMerge,
     getDerivedState: (issueId) => getDerivedIssueState(issueId),
     triggerMerge: (issueId) => triggerMerge(issueId),
+    dropped: (issueId) => { clearManualQueueRun(issueId); },
     log: (message) => console.log(message),
     warn: (message) => console.warn(message),
   }, projectKey, completedIssueId).catch((err: unknown) =>
@@ -278,7 +279,7 @@ export async function triggerMerge(issueId: string, request: TriggerMergeRequest
     const projectPath = getProjectPath(undefined, extractPrefix(issueId) ?? issueId.split('-')[0]);
     const strikeError = await validateStrikeMergeRequest(issueId, request, { projectPath, git: gitIn });
     if (strikeError) {
-      setStatus(issueId, { notes: strikeError });
+      if (mergeRunInFlight(getMergeRun(issueId))) setStatus(issueId, { notes: strikeError });
       return { success: false, statusCode: 409, error: strikeError };
     }
   } else {
@@ -436,7 +437,7 @@ export async function triggerMerge(issueId: string, request: TriggerMergeRequest
     if (!existsSync(workspacePath)) {
       const error = 'Workspace does not exist';
       const retryable = request.kind === 'normal' && !workspaceInfo.isRemote && !isPolyrepo;
-      if (retryable) setStatus(issueId, { phase: 'queued', notes: error });
+      setStatus(issueId, { phase: retryable && approvedHead ? 'queued' : 'failed', notes: error });
       completePendingOperation(issueId, error);
       return { success: false, statusCode: retryable ? 500 : 400, error, ...(retryable ? { retryable: true } : {}) };
     }
@@ -936,7 +937,7 @@ export async function triggerMerge(issueId: string, request: TriggerMergeRequest
     if (!rebaseResult.success) {
       const error = rebaseResult.reason || 'Rebase failed';
       if (rebaseResult.retryable) {
-        setStatus(issueId, { phase: 'queued', notes: error });
+        setStatus(issueId, { phase: approvedHead ? 'queued' : 'failed', notes: error });
         completePendingOperation(issueId, error);
         return { success: false, statusCode: 500, error, retryable: true };
       }
@@ -1046,20 +1047,18 @@ export async function triggerMerge(issueId: string, request: TriggerMergeRequest
       })();
     // Inlined from lib/cloister/merge-verification.ts: that helper's whole body
     // was a review-status record write (PAN-3917).
-    const verificationDeferral = verifyResult.outcome === 'deferred'
-      ? (() => {
-        const message = `Post-rebase verification deferred: ${verifyResult.reason} — merge retries after the deploy.`;
-        appendShipLog(issueId, message, 'verifying');
-        setStatus(issueId, { phase: 'queued', step: 'queued', notes: message });
-        completePendingOperation(issueId, message);
-        return { success: false as const, statusCode: 409, error: message, deferred: true, outcome: 'queued' as const };
-      })()
-      : null;
-    if (verificationDeferral) {
-      markMergeProcessing(projectKey, normalizedId, false);
+    if (verifyResult.outcome === 'deferred') {
+      // PAN-5774: the executor retries an automatic merge and the queue replays a manual
+      // feature merge; a manual strike ends failed (a replay would land it as a feature, PAN-4750).
+      const replayed = request.kind === 'normal' && !approvedHead;
+      const message = `Post-rebase verification deferred: ${verifyResult.reason} — ${approvedHead || replayed ? 'the merge is retried' : 'merge the strike again'}.`;
+      appendShipLog(issueId, message, 'verifying');
+      setStatus(issueId, approvedHead ? { phase: 'queued', notes: message } : replayed ? { phase: 'queued', step: 'queued', notes: message } : { phase: 'failed', notes: message });
+      completePendingOperation(issueId, message);
+      if (replayed) markMergeProcessing(projectKey, normalizedId, false);
       _serverManagedMerges.delete(normalizedMergeId);
-      preserveQueue = true;
-      return verificationDeferral;
+      preserveQueue = replayed;
+      return { success: false, statusCode: 409, error: message, ...(approvedHead || replayed ? { deferred: true, outcome: 'queued' as const } : {}) };
     }
     if (verifyResult.outcome === 'failed') {
       const error = `Post-rebase verification failed at ${verifyResult.failedCheck}`;
@@ -1213,7 +1212,7 @@ export async function triggerMerge(issueId: string, request: TriggerMergeRequest
             artifactMerged = true;
             console.log(`[merge] Reconciliation confirmed PR merged for ${issueId} after transient error; proceeding to success path`);
           } else {
-            setStatus(issueId, { phase: 'verifying', notes: error });
+            setStatus(issueId, { phase: 'failed', notes: error });
             completePendingOperation(issueId, error);
             return { success: false, statusCode: 500, error };
           }
@@ -1243,13 +1242,12 @@ export async function triggerMerge(issueId: string, request: TriggerMergeRequest
 setMergeQueueAdvanceHandler((projectKey) => dequeueNextMerge(projectKey));
 
 /**
- * PAN-5771: the auto-merge executor's row for this issue ended (blocked,
- * failed, cancelled or gone) while a retryable stop had left the merge run
- * `queued`. End the run so nothing shows a merge in progress: `failed` journals
- * `merge.failed` (and its one push); `cleared` (an operator cancel) drops it.
- * A run in any other phase, or `queued` behind another merge in the manual
- * merge queue (step `queued`), is not the executor's to end. Returns whether it
- * ended the run.
+ * PAN-5771/PAN-5774: the auto-merge executor's row ended (blocked, failed,
+ * cancelled or gone) while a retryable stop or a deferral left the run
+ * `queued`. `failed` journals `merge.failed` (and its one push); `cleared` (a
+ * cancel) drops it. Any other phase, or step `queued` (the manual merge queue),
+ * is not the executor's to end. Every other exit ends its own run (PAN-5774,
+ * docs/MERGE-WORKFLOW.md "Ending a merge run"). Returns whether it ended it.
  */
 export function endQueuedMergeRun(issueId: string, end: { failed: string } | { cleared: true }): boolean {
   const run = getMergeRun(issueId);

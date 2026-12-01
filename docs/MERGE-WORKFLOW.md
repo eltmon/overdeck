@@ -462,6 +462,41 @@ the same PR head (`latestAutoMergeAllowsSchedule`):
   `deferred`: the row goes back to `pending` and is retried, because this call
   ran nothing.
 
+### Ending a merge run (PAN-5774)
+
+The merge run is the in-memory progress record of a merge
+(`services/merge-queue-service.ts`). The train board shows a car as merging
+while its run is `queued`, `merging` or `verifying`. So when `triggerMerge`
+returns, the run stays in one of those phases only if something will carry
+the merge on:
+
+- **The project merge queue, for a manual merge.** The run is `queued` with
+  step `queued`. This applies to a merge queued behind another merge, and to
+  a manual feature merge whose post-rebase verification is deferred because
+  the head moved while it ran. That merge keeps its queue entry, so the queue
+  replays it. A manual strike merge deferred the same way ends `failed`
+  instead: the queue would replay it as a feature merge (PAN-4750), so the
+  operator merges the strike again.
+  When the queue drops an entry as unstartable (`advanceMergeQueue`), or an
+  auto-merge cancel removes it, the waiting run is cleared too.
+- **The auto-merge executor, for an automatic merge.** The run is `queued`
+  with the step it reached, never step `queued`. This applies to a retryable
+  stop (a missing workspace, an unreadable start check, a verification
+  `error`) and to a verification deferral. A deferred automatic merge also
+  leaves the project merge queue. The queue would replay it as a plain,
+  unpinned merge, and its row retries it with every check (#4066 review).
+  The executor records each deferral as well as each retry. Its end-of-tick
+  sweep (`settleEndedRuns`) ends the run once the row is no longer `pending`
+  or `merging`. A blocked or failed row ends it `failed`. A cancel clears it,
+  with no failure announced.
+
+Every other exit ends the run `failed`. This covers a manual merge's
+retryable stop, which nothing retries, and a missing workspace on a polyrepo
+or remote merge. It covers a transient forge error on the squash-merge, which
+the forge confirms did not merge and the executor marks failed. A refused
+strike request ran nothing, so, like a gate refusal, it writes no run when no
+merge is in flight. A new run would default to `merging`.
+
 The two gate reads can disagree seconds apart: GitHub recomputes `mergeable`
 after the base branch moves and answers UNKNOWN meanwhile, so the first read
 after another PR merges often lands in that window. The merge gate

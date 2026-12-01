@@ -227,6 +227,52 @@ describe('getMergeTrainBoard cars (PAN-4753 WI-7)', () => {
   });
 });
 
+// PAN-5774: the board reads a car as merging only while a merge is really in
+// progress. The route and the executor's sweep end every stopped run, so what
+// the board sees after each stop is a terminal run or none.
+describe('getMergeTrainBoard merging only while a merge is in progress (PAN-5774)', () => {
+  const base = { open: [open('PAN-1')], facts: { 'PAN-1': facts('PAN-1') } };
+
+  it('a deferred automatic merge whose row is then blocked: the sweep failed the run, so it is not merging', async () => {
+    const car = await onlyCar({
+      ...base,
+      rows: { 'PAN-1': row('PAN-1', 'blocked', { headSha: 'head-PAN-1', failureReason: 'PAN-1 PR head moved' }) },
+      runs: [{ issueId: 'PAN-1', phase: 'failed', step: 'verifying', notes: 'PAN-1 PR head moved', updatedAt: '' }],
+    });
+    expect(car).toMatchObject({ state: 'failed', notes: 'PAN-1 PR head moved' });
+  });
+
+  it('a deferred automatic merge whose row is then cancelled: the run is cleared, so it is not merging', async () => {
+    const car = await onlyCar({ ...base, rows: { 'PAN-1': row('PAN-1', 'cancelled') } });
+    // Back to waiting for the next batch, as before the merge was scheduled.
+    expect(car.state).toBe('held');
+  });
+
+  it('a transient merge error: the run ends failed with the row, so it is not merging', async () => {
+    const error = 'github merge failed: Timed out waiting for GitHub PR to merge';
+    const car = await onlyCar({
+      ...base,
+      rows: { 'PAN-1': row('PAN-1', 'failed', { headSha: 'head-PAN-1', failureReason: error }) },
+      runs: [{ issueId: 'PAN-1', phase: 'failed', step: 'squash-merging', notes: error, updatedAt: '' }],
+    });
+    expect(car).toMatchObject({ state: 'failed', notes: error });
+  });
+
+  it('a manual merge waiting in the merge queue still shows as queued', async () => {
+    const car = await onlyCar({ ...base, runs: [{ issueId: 'PAN-1', phase: 'queued', step: 'queued', updatedAt: '' }] });
+    expect(car).toMatchObject({ state: 'merging', step: 'queued' });
+  });
+
+  it('a merge in progress still shows as merging', async () => {
+    const car = await onlyCar({
+      ...base,
+      rows: { 'PAN-1': row('PAN-1', 'merging', { headSha: 'head-PAN-1' }) },
+      runs: [{ issueId: 'PAN-1', phase: 'verifying', step: 'verifying', updatedAt: '' }],
+    });
+    expect(car).toMatchObject({ state: 'merging', step: 'verifying' });
+  });
+});
+
 describe('getMergeTrainBoard strikes', () => {
   const strike = (id: string) => open(id, { kind: 'strike', branch: `strike/${id.toLowerCase()}` });
 

@@ -71,6 +71,24 @@ export function clearMergeRun(issueId: string): void {
   mergeRuns.delete(issueId.toUpperCase());
 }
 
+/** A run still in flight: waiting to merge, merging or verifying. */
+export function mergeRunInFlight(run: Pick<MergeRun, 'phase'> | null | undefined): boolean {
+  return run?.phase === 'queued' || run?.phase === 'merging' || run?.phase === 'verifying';
+}
+
+/**
+ * PAN-5774: drop a run that waits in the project merge queue (phase and step
+ * `queued`) once its queue entry is gone — dropped as unstartable or removed by
+ * a cancel. Nothing replays it, so it must not read as a merge in progress.
+ * Returns whether it dropped the run.
+ */
+export function clearManualQueueRun(issueId: string): boolean {
+  const run = getMergeRun(issueId);
+  if (run?.phase !== 'queued' || run.step !== 'queued') return false;
+  clearMergeRun(issueId);
+  return true;
+}
+
 /** Test seam: drop every recorded run. */
 export function _resetMergeRunsForTests(): void {
   mergeRuns.clear();
