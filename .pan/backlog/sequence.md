@@ -1,6 +1,6 @@
 # Backlog Sequence
 
-_Last sequenced: 2026-12-01T02:11:02Z · model: claude-opus-5-5 · open: 975_
+_Last sequenced: 2026-12-01T02:40:02Z · model: claude-opus-5-5 · open: 975_
 
 
 | rank | issue | size | importance | condition | epic | depends-on | why |
@@ -27,6 +27,7 @@ _Last sequenced: 2026-12-01T02:11:02Z · model: claude-opus-5-5 · open: 975_
 | 10 | PAN-5663 | S | critical | ok |  |  | Close-out row 6 requires Overdeck's own CI job names from any project lacking main_verify_required_checks, so it never passes. |
 | 10 | PAN-5760 | M | critical | ok |  |  | Infra-deferred verification journals as verification.failed, so deacon-lite never re-runs it; issues sit in review forever. |
 | 10 | PAN-5771 | S | critical | ok |  |  | Merge door merges and stamps success statuses when post-rebase verification ends in error/skipped; merge only on explicit passed. |
+| 10 | PAN-5773 | S | critical | ok |  |  | Manual merge verifies workspace HEAD but stamps and merges a re-read PR head; pin one SHA end to end. Supervised handoff (TENET-10). |
 | 11 | PAN-4553 | S | critical | ok |  |  | Duplicate of PAN-4929, now in review as PR #4963; close PAN-4553 when that PR merges. |
 | 11 | PAN-5640 | S | high | ok |  | PAN-5680 | Closed by PR #5692 (PAN-5680), which reads MRs per member repo; no separate work unless that PR drops it. Verify on merge. |
 | 12 | PAN-4733 | M | high | ok |  |  | Follow-up to closed PAN-4732: root-cause the title-bar spec, move 4 browser specs to a gating test-e2e lane, un-quarantine it. |
@@ -36,7 +37,6 @@ _Last sequenced: 2026-12-01T02:11:02Z · model: claude-opus-5-5 · open: 975_
 | 14 | PAN-5529 | M | high | ok |  |  | Auto-start hand-off still strands: orphaned consent claims, queued container starts lost on restart, read errors read as revoked. |
 | 14 | PAN-5762 | S | high | ok |  |  | Deferral-cap needs-you and activity are raised in the verification worker, which has no activity store, so the operator never sees them. |
 | 15 | PAN-4666 | S | critical | ok |  |  | Flywheel status drops live agents whose Herdr pane says 'done'; loop may respawn them. Route via liveness.ts. Needs handoff. |
-| 15 | PAN-5766 | S | high | ok |  |  | Merged via PR #5770 (worker failures journaled, announced by deacon-lite); closed out on verified main. No pickup needed. |
 | 16 | PAN-4547 | M | high | ok |  |  | Restore automatic close-out for verifying-on-main issues whose DoD fully passes; close_out.auto inert since PAN-3917 |
 | 17 | PAN-4511 | S | high | ok |  |  | pan spawn starts its worker pane with argv '--model <m>' and no harness binary, so foreman item workers never launch |
 | 19 | PAN-5381 | S | high | ok |  |  | Dashboard main thread: findProjectByPath runs realpathSync on every project root per call (10.8% of profile); cache roots once. |
@@ -1071,6 +1071,10 @@ New substrate issue with a verified root cause: an infraUnavailable gate journal
 
 New substrate-improvement issue: the single-repo merge path treats any verification outcome other than failed or deferred as a pass, so an unverified rebased head merges with self-written success statuses. That is a merge-safety hole on the pipeline's own door, so it joins the critical tier at rank 10 next to the related verification-deferral fix PAN-5760.
 
+### PAN-5773 (rank 10)
+
+New substrate-improvement issue found by review of #5772: the single-repo manual merge path in merge-ops.ts verifies the workspace HEAD but writes overdeck/review and overdeck/test success statuses on, and pins the squash merge to, a freshly read PR head, so a moved head merges with statuses for a commit nobody verified. That is a merge-safety hole on the pipeline's own door, so it joins the critical tier at rank 10 beside PAN-5771 (same file, same stamp step); it carries needs-handoff, so it is picked only through a supervised handoff.
+
 ### PAN-4553 (rank 11)
 
 Rank unchanged; its duplicate PAN-4929 entered the pipeline with an open PR, so this issue now waits on that PR instead of being picked up separately.
@@ -1106,10 +1110,6 @@ New substrate follow-up to PAN-5760 found in independent review: the cap's needs
 ### PAN-4666 (rank 15)
 
 New substrate bug in the Flywheel's own status read model: a second liveness rule in derive-status.ts hides live agents, so the loop or operator may respawn running work; small fix with clear ACs, ranked beside PAN-4636 as critical but labeled needs-handoff (TENET-10), so it goes through a supervised pan handoff.
-
-### PAN-5766 (rank 15)
-
-PR #5770 merged at 2026-12-01T01:46Z and the close-out ceremony closed the issue after main verified green, so nothing remains to pick up; rank 15 and score 72 stay as the record of its value. The PR also covered the #5765 review carry-overs (tested main.ts journal refresh, refusedDeferralRetry re-check test, 'already running' no longer miscounted). Its one stated gap is the info-level stack-restored/stack-woken entries, which stay journal-only unless someone files a follow-up.
 
 ### PAN-4547 (rank 16)
 
@@ -1310,7 +1310,7 @@ New issue. The polling backstop for the CI failure relay was deleted in the Cut,
 {
   "version": 1,
   "project": "overdeck",
-  "generatedAt": "2026-12-01T02:11:02Z",
+  "generatedAt": "2026-12-01T02:40:02Z",
   "model": "claude-opus-5-5",
   "pass": "incremental",
   "openCount": 975,
@@ -1602,6 +1602,19 @@ New issue. The polling backstop for the CI failure relay was deleted in the Cut,
       "planning": "auto"
     },
     {
+      "issue": "PAN-5773",
+      "rank": 10,
+      "size": "S",
+      "importance": "critical",
+      "score": 82,
+      "condition": "ok",
+      "dependsOn": [],
+      "why": "Manual merge verifies workspace HEAD but stamps and merges a re-read PR head; pin one SHA end to end. Supervised handoff (TENET-10).",
+      "rationale": "New substrate-improvement issue found by review of #5772: the single-repo manual merge path in merge-ops.ts verifies the workspace HEAD but writes overdeck/review and overdeck/test success statuses on, and pins the squash merge to, a freshly read PR head, so a moved head merges with statuses for a commit nobody verified. That is a merge-safety hole on the pipeline's own door, so it joins the critical tier at rank 10 beside PAN-5771 (same file, same stamp step); it carries needs-handoff, so it is picked only through a supervised handoff.",
+      "gate": "auto",
+      "planning": "auto"
+    },
+    {
       "issue": "PAN-4553",
       "rank": 11,
       "size": "S",
@@ -1717,19 +1730,6 @@ New issue. The polling backstop for the CI failure relay was deleted in the Cut,
       "dependsOn": [],
       "why": "Flywheel status drops live agents whose Herdr pane says 'done'; loop may respawn them. Route via liveness.ts. Needs handoff.",
       "rationale": "New substrate bug in the Flywheel's own status read model: a second liveness rule in derive-status.ts hides live agents, so the loop or operator may respawn running work; small fix with clear ACs, ranked beside PAN-4636 as critical but labeled needs-handoff (TENET-10), so it goes through a supervised pan handoff.",
-      "gate": "auto",
-      "planning": "auto"
-    },
-    {
-      "issue": "PAN-5766",
-      "rank": 15,
-      "size": "S",
-      "importance": "high",
-      "score": 72,
-      "condition": "ok",
-      "dependsOn": [],
-      "why": "Merged via PR #5770 (worker failures journaled, announced by deacon-lite); closed out on verified main. No pickup needed.",
-      "rationale": "PR #5770 merged at 2026-12-01T01:46Z and the close-out ceremony closed the issue after main verified green, so nothing remains to pick up; rank 15 and score 72 stay as the record of its value. The PR also covered the #5765 review carry-overs (tested main.ts journal refresh, refusedDeferralRetry re-check test, 'already running' no longer miscounted). Its one stated gap is the info-level stack-restored/stack-woken entries, which stay journal-only unless someone files a follow-up.",
       "gate": "auto",
       "planning": "auto"
     },
@@ -14907,11 +14907,11 @@ New issue. The polling backstop for the CI failure relay was deleted in the Cut,
       "confidence": 0.4
     },
     {
-      "from": "PAN-5762",
-      "to": "PAN-5766",
+      "from": "PAN-5771",
+      "to": "PAN-5773",
       "type": "informs",
-      "source": "github-ref",
-      "confidence": 0.9
+      "source": "ai-inferred",
+      "confidence": 0.6
     },
     {
       "from": "PAN-750",
