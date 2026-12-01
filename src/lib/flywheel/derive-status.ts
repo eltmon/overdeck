@@ -41,6 +41,7 @@ import type { LegacyConversation } from '../overdeck/conversations.js';
 import type { PendingAutoMerge, UatGeneration } from '../overdeck/merge-types.js';
 import type { QualityGateMemorySample, QualityGateQueueEntry, QualityGateQueueSnapshot } from '../cloister/quality-gate-admission.js';
 import type { LoadedPr, TrackerIssueFacts } from '../overdeck/derived-issue-state.js';
+import type { ProjectPrListingDeps } from '../overdeck/project-pr-listing.js';
 import { isHousekeepingEntry, type PipelineJournalEntry } from '../cloister/pipeline-journal.js';
 import {
   FLYWHEEL_CONVERSATION_SESSION,
@@ -361,13 +362,20 @@ export function selectOpenStrikePr(prs: readonly (LoadedPr | null)[]): DerivedPr
   return open ? { url: open.url, number: open.number, reviewState: open.reviewState, checks: open.checks, mergeable: open.mergeable } : null;
 }
 
-async function defaultReadStrikePr(projectPath: string, issueId: string): Promise<DerivedPrState | null> {
-  const m = await import('../overdeck/derived-issue-state.js');
+/**
+ * The issue's open strike PR/MR, read across the project's listing repos
+ * (PAN-5789 WI-3) — a polyrepo project's strike branch lives in a member
+ * repo, never at the (non-git) wrapper root.
+ */
+export async function readStrikePrFromListings(
+  projectPath: string,
+  issueId: string,
+  deps: ProjectPrListingDeps = {},
+): Promise<DerivedPrState | null> {
+  const { listProjectPullRequests } = await import('../overdeck/project-pr-listing.js');
   const branch = `strike/${issueId.toLowerCase()}`;
-  const prs = m.forgeForProject(projectPath) === 'gitlab'
-    ? (await m.listRepoMergeRequests(projectPath)).filter((row) => row.source_branch === branch).map(m.mrFromGlabRow)
-    : (await m.listRepoPullRequests(projectPath)).filter((row) => row.headRefName === branch).map(m.prFromGhRow);
-  return selectOpenStrikePr(prs);
+  const rows = await listProjectPullRequests(projectPath, 'all', deps);
+  return selectOpenStrikePr(rows.filter((row) => row.branch === branch).map((row) => row.pr));
 }
 
 async function defaultPolicies(): Promise<FlywheelPolicies> {
@@ -661,7 +669,7 @@ export async function deriveFlywheelStatus(options: DeriveFlywheelStatusOptions 
     // `row.pr`; tracker state wins, so a closed issue stays closed even with
     // an open strike PR (D7, PAN-4752).
     const strikePr = candidate.strike && !derived?.pr
-      ? await (deps.readStrikePr ?? defaultReadStrikePr)(projectRoot, id)
+      ? await (deps.readStrikePr ?? readStrikePrFromListings)(projectRoot, id)
       : null;
     const state = strikePr && derived?.state !== 'closed'
       ? strikePr.reviewState === 'changes-requested' ? 'changes-requested' : 'in-review'
