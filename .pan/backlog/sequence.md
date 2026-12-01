@@ -1,6 +1,6 @@
 # Backlog Sequence
 
-_Last sequenced: 2026-12-01T02:10:14Z · model: claude-opus-5-5 · open: 975_
+_Last sequenced: 2026-12-01T02:11:02Z · model: claude-opus-5-5 · open: 975_
 
 
 | rank | issue | size | importance | condition | epic | depends-on | why |
@@ -1109,7 +1109,7 @@ New substrate bug in the Flywheel's own status read model: a second liveness rul
 
 ### PAN-5766 (rank 15)
 
-PR #5770 merged at 2026-12-01T01:46Z and the close-out ceremony closed the issue after main verified green, so nothing remains to pick up; rank 15 and score 72 stay as the record of its value. Two leftovers from the #5765 review comment (untested derived-state refresh and deacon-lite race re-check, and 'already running' miscounted as a refused retry) plus the unchanged stack-restored/stack-woken info entries are not covered by #5770 and need their own follow-up issue if wanted.
+PR #5770 merged at 2026-12-01T01:46Z and the close-out ceremony closed the issue after main verified green, so nothing remains to pick up; rank 15 and score 72 stay as the record of its value. The PR also covered the #5765 review carry-overs (tested main.ts journal refresh, refusedDeferralRetry re-check test, 'already running' no longer miscounted). Its one stated gap is the info-level stack-restored/stack-woken entries, which stay journal-only unless someone files a follow-up.
 
 ### PAN-4547 (rank 16)
 
@@ -1310,7 +1310,7 @@ New issue. The polling backstop for the CI failure relay was deleted in the Cut,
 {
   "version": 1,
   "project": "overdeck",
-  "generatedAt": "2026-12-01T02:10:14Z",
+  "generatedAt": "2026-12-01T02:11:02Z",
   "model": "claude-opus-5-5",
   "pass": "incremental",
   "openCount": 975,
@@ -1729,7 +1729,7 @@ New issue. The polling backstop for the CI failure relay was deleted in the Cut,
       "condition": "ok",
       "dependsOn": [],
       "why": "Merged via PR #5770 (worker failures journaled, announced by deacon-lite); closed out on verified main. No pickup needed.",
-      "rationale": "PR #5770 merged at 2026-12-01T01:46Z and the close-out ceremony closed the issue after main verified green, so nothing remains to pick up; rank 15 and score 72 stay as the record of its value. Two leftovers from the #5765 review comment (untested derived-state refresh and deacon-lite race re-check, and 'already running' miscounted as a refused retry) plus the unchanged stack-restored/stack-woken info entries are not covered by #5770 and need their own follow-up issue if wanted.",
+      "rationale": "PR #5770 merged at 2026-12-01T01:46Z and the close-out ceremony closed the issue after main verified green, so nothing remains to pick up; rank 15 and score 72 stay as the record of its value. The PR also covered the #5765 review carry-overs (tested main.ts journal refresh, refusedDeferralRetry re-check test, 'already running' no longer miscounted). Its one stated gap is the info-level stack-restored/stack-woken entries, which stay journal-only unless someone files a follow-up.",
       "gate": "auto",
       "planning": "auto"
     },
