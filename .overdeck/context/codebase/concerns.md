@@ -978,4 +978,10 @@ Live landmines a change in this repo can step on. Verified 2026-09-26 (Fly, link
   `task_complete.error` with `codex_error_info` (`unauthorized`, `context_window_exceeded`); a successful
   `task_complete` has no `error` key. A running app-server re-reads the shared `~/.codex/auth.json` after
   `codex login` with no restart, so a sign-in fix needs only a new message per conversation.
+- **A timed-out Vitest test keeps running** (PAN-5783) — Vitest 4 rejects the test promise at its
+  timeout but never stops the body, and with `retry: 1` (CI, verification) the retry re-runs
+  `beforeEach`. A body that reads describe-scoped `let` fixture paths or sets `process.env` then
+  writes into the retry's fixture: the cleanup `rmSync` fails `ENOTEMPTY` and the retry fails
+  `EEXIST`. `context.signal` cannot guard this, because the context is built once per test and
+  stays aborted across retries. Capture fixture paths per attempt and check a per-attempt flag.
 <!-- last-verified: 2026-11-04 -->
