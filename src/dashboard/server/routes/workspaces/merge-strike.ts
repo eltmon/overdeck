@@ -21,6 +21,7 @@ import type { VerificationRunnerOptions } from '../../../../lib/cloister/verific
 import type { DerivedIssueState } from '@overdeck/contracts';
 import { rebaseFeatureBranch } from '../../../../lib/cloister/merge-rebase.js';
 import type { MergeRunPatch, MergeRunPhase } from '../../services/merge-queue-service.js';
+import { sameKnownCommit, WORKSPACE_REMEDY } from './merge-target.js';
 
 const execAsync = promisify(exec);
 const execFileAsync = promisify(execFile);
@@ -607,16 +608,27 @@ export async function rebaseWithAgentFallback(options: {
    * merged as `newHead` without a review.
    */
   expectedHead?: string;
+  /**
+   * PAN-5776: a manual merge's reviewed PR head, which the workspace was
+   * checked to be at (`manualMergeStart`). The server rebases exactly that
+   * commit in its own worktree and pushes only the result, so a commit the
+   * work agent makes in the shared workspace meanwhile is never pushed. Unlike
+   * `expectedHead`, a failed server rebase still goes to the work agent, but
+   * only while the workspace is still at this head: the merge lands what the
+   * agent pushes, so it must start from reviewed code.
+   */
+  reviewedHead?: string;
   setStatus: (update: MergeRunPatch) => void;
 }): Promise<RebaseEscalationResult> {
-  const { issueId, workspacePath, branchName, targetBranch, agentId, rebaseMsg, allowFreshStart, liveAgentOnly, expectedHead, setStatus } = options;
+  const { issueId, workspacePath, branchName, targetBranch, agentId, rebaseMsg, allowFreshStart, liveAgentOnly, expectedHead, reviewedHead, setStatus } = options;
+  const pinnedHead = expectedHead ?? reviewedHead;
   let serverRebaseReason: string | undefined;
   let conflictFiles: string[] = [];
 
   if (existsSync(workspacePath)) {
     try {
       const result = await Effect.runPromise(rebaseFeatureBranch(
-        workspacePath, branchName, targetBranch, issueId, expectedHead ? { expectedHead } : {},
+        workspacePath, branchName, targetBranch, issueId, pinnedHead ? { expectedHead: pinnedHead } : {},
       ));
       console.log(`[merge] Server-side rebase completed for ${issueId}`);
       return { success: true, newHead: result.newHead };
@@ -638,6 +650,19 @@ export async function rebaseWithAgentFallback(options: {
       + 'so merge it by hand once the branch is up to date';
     console.log(`[merge] ${reason} (${issueId})`);
     return { success: false, reason, conflictFiles, retryable: false };
+  }
+
+  // PAN-5776: a conflict, fetch or push failure leaves the workspace at the
+  // reviewed head. A workspace that moved off it (a commit made after the
+  // start check) would have the agent push commits nobody reviewed.
+  if (reviewedHead) {
+    const head = (await execAsync('git rev-parse HEAD', { cwd: workspacePath, encoding: 'utf-8', timeout: 10000 }).catch(() => ({ stdout: '' }))).stdout.trim();
+    if (!sameKnownCommit(head, reviewedHead)) {
+      const reason = `Cannot merge: the workspace HEAD moved to ${head ? head.slice(0, 12) : 'unknown'} from the reviewed PR head ${reviewedHead.slice(0, 12)} `
+        + `during the merge, so the work agent would push commits nobody reviewed. ${WORKSPACE_REMEDY}`;
+      console.log(`[merge] ${reason} (${issueId})`);
+      return { success: false, reason, conflictFiles, retryable: false };
+    }
   }
 
   // Positive evidence only: an indeterminate probe (a Herdr socket that does

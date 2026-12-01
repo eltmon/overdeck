@@ -223,6 +223,15 @@ vi.mock('../../../../../lib/overdeck/issue-projects.js', () => ({
 import { endQueuedMergeRun, reconcileGitHubMergeStatus, triggerMerge } from '../merge-ops.js';
 import { WORKSPACE_REMEDY } from '../merge-target.js';
 
+// PAN-5776: a manual merge starts from the workspace HEAD and the freshly
+// fetched pushed branch, which must both be the PR head the gate passed.
+function gitHeads(workspace: string, pushed = HEAD_SHA) {
+  return async (command: string) => ({
+    stdout: command.includes('git rev-parse HEAD') ? `${workspace}\n` : command.includes('git rev-parse origin/') ? `${pushed}\n` : '',
+    stderr: '',
+  });
+}
+
 function pullRequestState(overrides: Partial<GitHubPullRequestState> = {}): GitHubPullRequestState {
   return {
     owner: 'eltmon',
@@ -254,10 +263,7 @@ describe('triggerMerge clean PR direct merge', () => {
     mocks.getPullRequestState.mockResolvedValue(pullRequestState());
     mocks.mergeReviewArtifact.mockResolvedValue(undefined);
     mocks.ensureAgentReadyForMerge.mockRejectedValue(new Error('rebase flow reached'));
-    mocks.exec.mockImplementation(async (command) => ({
-      stdout: command.includes('git rev-parse HEAD') ? `${HEAD_SHA}\n` : '',
-      stderr: '',
-    }));
+    mocks.exec.mockImplementation(gitHeads(HEAD_SHA));
     mocks.execFile.mockImplementation(async (file, args) => {
       if (file === 'gh' && args[0] === 'pr' && args[1] === 'list') {
         return { stdout: JSON.stringify([{ url: PR_URL, state: 'OPEN' }]), stderr: '' };
@@ -485,10 +491,7 @@ describe('triggerMerge post-rebase verification outcomes (PAN-5771)', () => {
     mocks.getPullRequestState.mockResolvedValue(pullRequestState({ mergeableState: 'behind' }));
     mocks.mergeReviewArtifact.mockResolvedValue(undefined);
     mocks.ensureAgentReadyForMerge.mockResolvedValue(undefined);
-    mocks.exec.mockImplementation(async (command) => ({
-      stdout: command.includes('git rev-parse HEAD') ? `${HEAD_SHA}\n` : '',
-      stderr: '',
-    }));
+    mocks.exec.mockImplementation(gitHeads(HEAD_SHA));
     mocks.execFile.mockImplementation(async (file, args) => {
       if (file === 'gh' && args[0] === 'pr' && args[1] === 'list') {
         return { stdout: JSON.stringify([{ url: PR_URL, state: 'OPEN' }]), stderr: '' };
@@ -600,10 +603,7 @@ describe('triggerMerge post-rebase verification outcomes (PAN-5771)', () => {
 describe('triggerMerge verifies, stamps and merges one SHA (PAN-5773)', () => {
   const MOVED = 'c'.repeat(40);
   const WORKSPACE = 'd'.repeat(40);
-  const workspaceHead = (sha: string) => mocks.exec.mockImplementation(async (command) => ({
-    stdout: command.includes('git rev-parse HEAD') ? `${sha}\n` : '',
-    stderr: '',
-  }));
+  const workspaceHead = (sha: string) => mocks.exec.mockImplementation(gitHeads(sha));
   const stamps = () => mocks.reportCommitStatus.mock.calls.map(call => [call[2], call[4]]);
 
   beforeEach(() => {
@@ -640,8 +640,9 @@ describe('triggerMerge verifies, stamps and merges one SHA (PAN-5773)', () => {
 
     const result = await triggerMerge('PAN-3110');
 
+    // PAN-5776: the manual start check refuses it before anything is pushed or verified.
     const error = `Cannot merge: the workspace HEAD ${WORKSPACE.slice(0, 12)} is not the PR head ${HEAD_SHA.slice(0, 12)}, `
-      + `so verification would not check the commit that merges. ${WORKSPACE_REMEDY}`;
+      + `so the merge would push or verify commits nobody reviewed. ${WORKSPACE_REMEDY}`;
     expect(result).toEqual({ success: false, statusCode: 409, error });
     expect(mocks.getCiCheckRunsState).not.toHaveBeenCalled();
     expect(mocks.runVerificationForIssue).not.toHaveBeenCalled();
@@ -701,6 +702,52 @@ describe('triggerMerge verifies, stamps and merges one SHA (PAN-5773)', () => {
     expect(result).toEqual(expect.objectContaining({ success: true, outcome: 'merged' }));
     expect(mocks.reportCommitStatus).not.toHaveBeenCalled();
     expect(mocks.mergeReviewArtifact).toHaveBeenCalledWith(expect.objectContaining({ matchHeadCommit: HEAD_SHA }));
+  });
+
+  // PAN-5776: uncommitted changes can make local verification pass on code the
+  // merge never lands. Overdeck's own files do not count.
+  describe('a dirty working tree', () => {
+    const withStatus = (status: string) => {
+      const heads = gitHeads(HEAD_SHA);
+      mocks.exec.mockImplementation(async (command) => (command === 'git status --porcelain' ? { stdout: status, stderr: '' } : heads(command)));
+    };
+    const dirtyError = 'Cannot merge: the workspace has uncommitted changes (src/foo.ts, notes.txt), which local verification would check but the merge would not land; '
+      + 'commit and push them (they need a new review) or discard them, then merge again';
+
+    it.each([
+      { kind: 'a manual merge', request: undefined },
+      { kind: 'an automatic merge', request: { kind: 'normal' as const, expectedHeadSha: HEAD_SHA } },
+    ])('refuses $kind before local verification, with no stamp and no merge', async ({ request }) => {
+      mocks.ciGreen = false;
+      withStatus(' M src/foo.ts\n?? notes.txt\n M .pan/continues/PAN-3110.xbrief.json\n');
+
+      const result = await triggerMerge('PAN-3110', request);
+
+      expect(result).toEqual({ success: false, statusCode: 409, error: dirtyError });
+      expect(mocks.runVerificationForIssue).not.toHaveBeenCalled();
+      expect(mocks.reportCommitStatus).not.toHaveBeenCalled();
+      expect(mocks.mergeReviewArtifact).not.toHaveBeenCalled();
+      expect(mocks.setMergeRun).toHaveBeenLastCalledWith('PAN-3110', { phase: 'failed', notes: dirtyError });
+    });
+
+    it('verifies and merges when the only changes are Overdeck-owned files', async () => {
+      mocks.ciGreen = false;
+      withStatus(' M .pan/continues/PAN-3110.xbrief.json\n?? .pan/drafts/pan-3110.md\n');
+
+      const result = await triggerMerge('PAN-3110');
+
+      expect(mocks.runVerificationForIssue).toHaveBeenCalledOnce();
+      expect(result).toEqual(expect.objectContaining({ success: true, outcome: 'merged' }));
+    });
+
+    it('does not read the tree when CI is green on the target and no local verification runs', async () => {
+      withStatus(' M src/foo.ts\n');
+
+      const result = await triggerMerge('PAN-3110');
+
+      expect(mocks.runVerificationForIssue).not.toHaveBeenCalled();
+      expect(result).toEqual(expect.objectContaining({ success: true, outcome: 'merged' }));
+    });
   });
 
   describe('an automatic merge', () => {
@@ -764,10 +811,7 @@ describe('triggerMerge leaves no merge run in flight once it stops (PAN-5774)', 
     mocks.runVerificationForIssue.mockReturnValue(Effect.succeed({ outcome: 'passed' }));
     mocks.getPullRequestState.mockResolvedValue(pullRequestState());
     mocks.mergeReviewArtifact.mockResolvedValue(undefined);
-    mocks.exec.mockImplementation(async (command) => ({
-      stdout: command.includes('git rev-parse HEAD') ? `${HEAD_SHA}\n` : '',
-      stderr: '',
-    }));
+    mocks.exec.mockImplementation(gitHeads(HEAD_SHA));
     mocks.execFile.mockImplementation(async (file, args) => {
       if (file === 'gh' && args[0] === 'pr' && args[1] === 'list') {
         return { stdout: JSON.stringify([{ url: PR_URL, state: 'OPEN' }]), stderr: '' };

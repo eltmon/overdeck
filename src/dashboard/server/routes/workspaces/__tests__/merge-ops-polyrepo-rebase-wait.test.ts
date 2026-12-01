@@ -308,6 +308,78 @@ describe('polyrepo rebase wait on a Herdr-backed work agent (PAN-5652)', () => {
     expect(mocks.setMergeRun).not.toHaveBeenCalledWith('PAN-5652', expect.objectContaining({ phase: 'verifying' }));
   });
 
+  // CodeRabbit on #5775: a failed fetch must not let a cached tracking ref pass.
+  it('merges no repo when a pushed branch cannot be fetched', async () => {
+    const entered = waitEntered();
+    const result = triggerMerge('PAN-5652');
+    await entered;
+    const base = mocks.exec.getMockImplementation()!;
+    mocks.exec.mockImplementation(async (command, options) => {
+      if (command === 'git fetch origin feature/pan-5652' && cwdRepo(options) === 'repo-b') throw Object.assign(new Error('network down'), { stdout: '', stderr: '' });
+      return base(command, options);
+    });
+
+    mocks.heads.set('repo-a', 'new-a');
+    mocks.heads.set('repo-b', 'new-b');
+    await vi.advanceTimersByTimeAsync(POLL_MS);
+
+    await expect(result).resolves.toEqual(expect.objectContaining({
+      success: false,
+      statusCode: 409,
+      error: expect.stringContaining("could not read repo-b's pushed branch (git fetch origin feature/pan-5652 failed: network down)"),
+    }));
+    expect(mocks.mergeReviewArtifact).not.toHaveBeenCalled();
+  });
+
+  // CodeRabbit on #5775: a workspace HEAD that moves while the gates run is
+  // not what the pinned merge lands. Nothing merges.
+  it('merges no repo when a workspace HEAD moves while the gates run', async () => {
+    const entered = waitEntered();
+    const result = triggerMerge('PAN-5652');
+    await entered;
+    const base = mocks.exec.getMockImplementation()!;
+    let repoAHeadReads = 0;
+    mocks.exec.mockImplementation(async (command, options) => {
+      if (command.includes('rev-parse HEAD') && cwdRepo(options) === 'repo-a' && ++repoAHeadReads > 1) return { stdout: 'moved-a\n', stderr: '' };
+      return base(command, options);
+    });
+
+    mocks.heads.set('repo-a', 'new-a');
+    mocks.heads.set('repo-b', 'new-b');
+    await vi.advanceTimersByTimeAsync(POLL_MS);
+
+    await expect(result).resolves.toEqual(expect.objectContaining({
+      success: false,
+      statusCode: 409,
+      error: "Cannot merge: repo-a's workspace HEAD moved to moved-a while its gates ran on new-a; no repo was merged, merge again",
+    }));
+    expect(mocks.mergeReviewArtifact).not.toHaveBeenCalled();
+  });
+
+  // PAN-5776: uncommitted changes in any repo could pass its gates on code the merge never lands.
+  it('merges no repo, and runs no gate, when a repo has uncommitted changes', async () => {
+    const entered = waitEntered();
+    const result = triggerMerge('PAN-5652');
+    await entered;
+    const base = mocks.exec.getMockImplementation()!;
+    mocks.exec.mockImplementation(async (command, options) => {
+      if (command === 'git status --porcelain' && cwdRepo(options) === 'repo-b') return { stdout: ' M src/b.ts\n', stderr: '' };
+      return base(command, options);
+    });
+
+    mocks.heads.set('repo-a', 'new-a');
+    mocks.heads.set('repo-b', 'new-b');
+    await vi.advanceTimersByTimeAsync(POLL_MS);
+
+    await expect(result).resolves.toEqual(expect.objectContaining({
+      success: false,
+      statusCode: 409,
+      error: expect.stringContaining("Cannot merge: repo-b's workspace has uncommitted changes (src/b.ts)"),
+    }));
+    expect(mocks.mergeReviewArtifact).not.toHaveBeenCalled();
+    expect(mocks.setMergeRun).not.toHaveBeenCalledWith('PAN-5652', expect.objectContaining({ phase: 'verifying' }));
+  });
+
   it('waits the full 30 minutes for a live agent and reports the timeout, not a stop', async () => {
     const entered = waitEntered();
     let settled = false;

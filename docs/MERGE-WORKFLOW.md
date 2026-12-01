@@ -344,13 +344,36 @@ bypasses it.
    passed, refused if the PR moved off it before a merge that lands the PR as
    it is, or to the commit its own rebase or `.planning/` strip produced
    (see [PIPELINE-GATES](PIPELINE-GATES.md)). Otherwise it:
+   - Starts a manual merge only from the reviewed PR head (PAN-5776,
+     `manualMergeStart` in
+     [`merge-target.ts`](../src/dashboard/server/routes/workspaces/merge-target.ts)).
+     The server rebase, the `.planning/` strip and local verification all push
+     from or check the workspace, so before any of them the merge fetches the
+     PR branch and requires the workspace HEAD, the pushed branch and the head
+     the merge gate passed to be the same commit. A workspace ahead of the PR
+     head (after `pan sync-main`, which never pushes, or a commit made after
+     the review) refuses with 409 and the remedy below, ends the run `failed`,
+     pushes nothing and sends nothing to the work agent. A pushed branch that
+     moved after the gate passed, or that cannot be fetched, refuses too.
    - Merges a GitHub-clean PR directly when its head already contains the
      required base and checks are complete.
-   - Otherwise runs `rebaseFeatureBranch(workspacePath, featureBranch, baseBranch)`
+   - Otherwise runs `rebaseFeatureBranch(workspacePath, featureBranch, baseBranch,
+     issueId, { expectedHead })`
      ([`src/lib/cloister/merge-rebase.ts`](../src/lib/cloister/merge-rebase.ts))
-     and pushes with `--force-with-lease`.
+     with the reviewed PR head (a manual merge) or the approved head (an
+     automatic one). The server rebases exactly that commit in its own detached
+     worktree, moves the workspace to the result, and pushes only the result by
+     SHA with a lease on that head, so a commit the work agent makes meanwhile
+     is never pushed. Without `expectedHead` (the approve route's pre-review
+     rebase) the branch is rebased in place and the workspace HEAD is pushed
+     with `--force-with-lease`.
    - Escalates real conflicts to the work agent for resolution — the server
-     never invents a conflict resolution.
+     never invents a conflict resolution. A manual merge still hands a failed
+     server rebase to the work agent, and then merges what the agent pushes;
+     an automatic merge never does. Because the agent's push is merged as it
+     is, a manual merge hands it over only while the workspace is still at
+     the reviewed PR head; a workspace that moved off it during the merge
+     refuses with the remedy below and engages no agent.
    - Runs post-rebase verification (`merge-verify`) on the commit it will
      merge, unless CI is already green on that exact commit. The merge goes
      on only when the outcome is `passed` (PAN-5771). `failed` blocks the
@@ -391,7 +414,15 @@ bypasses it.
      of it. When local verification runs (CI is not already green on the
      target), the workspace HEAD must be the target before it starts and
      still be it when it passes, for both kinds of merge; a workspace that
-     is not at the target at the start refuses with the same remedy. Before it writes
+     is not at the target at the start refuses with the same remedy. The
+     working tree must also be clean when local verification starts
+     (PAN-5776, `dirtyTreeRefusal`): a tracked change or an untracked file git
+     does not ignore could make the gates pass on code the merge never lands,
+     so the merge refuses with 409, names the files, and ends the run
+     `failed`. Overdeck's own files (`.pan/`, `.overdeck/` and the other
+     paths `isOverdeckOwnedOnlyStatus` accepts), which server writers leave
+     uncommitted, do not count. When CI is already green on the target no
+     local verification runs and the tree is not read. Before it writes
      the `overdeck/review` and `overdeck/test` success statuses, the merge
      re-reads the live PR head. If the head is not the target, it refuses
      with 409 `PR head moved since verification; retry the merge`. It writes
@@ -400,8 +431,11 @@ bypasses it.
      head under its approval rules. When the live head cannot be read, the
      merge writes no status and still merges, pinned to the target. A
      polyrepo merge checks every repo's workspace HEAD against its freshly
-     fetched pushed branch before any gate runs, and pins each repo's merge
-     to that head; one mismatch merges no repo. `/forge-merge` pins its merge
+     fetched pushed branch before any gate runs (a failed fetch refuses with
+     its own `could not read <repo>'s pushed branch` error), requires each
+     repo's working tree to be clean by the same rule, checks again after the
+     gates that no workspace HEAD moved, and pins each repo's merge to that
+     head; one mismatch merges no repo. `/forge-merge` pins its merge
      to the head the repository merge guards checked when it lands that PR.
    - Calls `gh pr merge --squash` once the branch is clean and verified,
      pinned to the target SHA (`--match-head-commit`, or `--sha` on
@@ -413,7 +447,9 @@ bypasses it.
    pending/failed checks, non-draft open PR → squash-merge through the forge
    adapter directly. Work-agent liveness does not affect this path.
 2. **Server-side rebase:** branch needs its target branch → `rebaseFeatureBranch()`
-   + push with `--force-with-lease`.
+   of the reviewed (manual) or approved (automatic) head in a server-owned
+   worktree, pushed by SHA with a lease on that head. A manual merge reaches
+   this step only when the workspace is at the reviewed PR head (PAN-5776).
 3. **Agent conflict resolution:** deterministic rebase reports conflicts →
    engage the work agent, wait for the resolved branch to be pushed. A
    non-conflict workspace failure uses the same path since the agent may be
