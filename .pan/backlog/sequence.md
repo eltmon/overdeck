@@ -1,6 +1,6 @@
 # Backlog Sequence
 
-_Last sequenced: 2026-12-01T23:42:47Z · model: claude-opus-5-5 · open: 968_
+_Last sequenced: 2026-12-01T23:48:23Z · model: claude-opus-5-5 · open: 968_
 
 
 | rank | issue | size | importance | condition | epic | depends-on | why |
@@ -82,7 +82,6 @@ _Last sequenced: 2026-12-01T23:42:47Z · model: claude-opus-5-5 · open: 968_
 | 60 | PAN-3313 | S | critical | ok |  |  | A transient upstream stream error benches CLIProxy's only auth: ~70% of GPT-routed inference 503s with a message that blames credentials. |
 | 61 | PAN-3282 | M | critical | ok |  |  | Review agents die before writing a verdict across 5 issues and 2 projects, leaving a verdict-shaped status with no artifact behind it. |
 | 62 | PAN-4391 | S | high | ok |  |  | pan worker run fails in polyrepo workspaces because the root is not a git repo; delegation is broken for MYN |
-| 63 | PAN-4390 | S | high | ok |  |  | Polyrepo workspace create runs npm install in the project's parent dir, reports failure and hides the workspace from list |
 | 64 | PAN-2695 | S | high | ok |  |  | Concurrent review dispatches race fresh-spawn vs resume |
 | 65 | PAN-2742 | S | high | ok |  |  | synthesis fires 42s after spawn and reports reviewers with reports on disk as 'infrastructure failure' |
 | 66 | PAN-2706 | M | high | needs-refinement |  |  | Ghost test sessions absorb every test dispatch |
@@ -109,7 +108,6 @@ _Last sequenced: 2026-12-01T23:42:47Z · model: claude-opus-5-5 · open: 968_
 | 81 | PAN-3278 | S | critical | needs-refinement |  |  | A finished work agent with an open PR sat two hours because review was never dispatched and auto-requeue fired none of 25 attempts. |
 | 82 | PAN-5636 | S | medium | ok |  |  | UI follow-up to PAN-5633: row state word and composer notice (with Hand off) for failed Codex turns; needs 5633's providerError.kind. |
 | 83 | PAN-3234 | S | critical | needs-refinement |  |  | Agents freeze indefinitely on blocking choice menus and no health surface notices; the detector is wired only to delivery refusal. |
-| 83 | PAN-5467 | XL | high | ok | ✓ |  | Epic: docs overhaul, 16 page issues, 6 accuracy audits (PAN-5499..5504) and an intro rewrite (PAN-5505); order book drives pickup. |
 | 83 | PAN-5642 | M | medium | ok |  |  | Plan-action endpoints accept approval without matching toolUseId; a stale dialog can approve a plan the operator never reviewed. |
 | 84 | PAN-3205 | S | critical | ok |  |  | The deployment gate promises the queued deploy will fire at the next verification boundary; that trigger does not exist. |
 | 84 | PAN-5668 | S | medium | needs-refinement |  |  | Suspected: same-name recreated Codex/ACP/Kimi convs serve old transcript by tmux name; verify, then filter by createdAt |
@@ -158,6 +156,7 @@ _Last sequenced: 2026-12-01T23:42:47Z · model: claude-opus-5-5 · open: 968_
 | 122 | PAN-2639 | S | high | ok |  | PAN-2331 | codex-resume replays a rotated-out (revoked) refresh token → codex review convoys wedge with 401 |
 | 123 | PAN-2331 | S | high | ok |  |  | codex rate-limit 'Switch to gpt-5.4-mini?' modal stalls autonomous agents (no auto-dismiss) |
 | 124 | PAN-2333 | M | high | ok |  |  | feat: handle codex weekly-quota exhaustion gracefully |
+| 124 | PAN-2521 | S | high | ok |  |  | Launch pipeline agents with the harness rate-limit model-switch dialog suppressed, so it never wedges a pane (pairs with PAN-2331). |
 | 124 | PAN-5705 | S | high | ok |  |  | AI status review passes its prompt via exec input, which async exec ignores; every review waits 120 s and falls back to the template. |
 | 125 | PAN-4184 | S | high | needs-refinement |  |  | --no-deacon on the host port is refused as a peer after the old server stops, so the escape hatch may leave no dashboard; fix unpicked |
 | 126 | PAN-2511 | XS | high | ok |  |  | Work agents burn 20+ min on false test failures |
@@ -221,7 +220,6 @@ _Last sequenced: 2026-12-01T23:42:47Z · model: claude-opus-5-5 · open: 968_
 | 183 | PAN-1042 | S | high | ok |  |  | cost_events retention: 14 months of granular rows accumulating with ad-hoc partial deletions |
 | 184 | PAN-4844 | S | medium | ok |  |  | Claude Code parser prices glm-*/qwen3* as Sonnet 4, ohmypi prices DashScope at $0; route both to custom rows. |
 | 185 | PAN-570 | XS | high | ok |  | PAN-2642 | Show PLAN badge on costs when under a subscription/plan |
-| 186 | PAN-2059 | XL | high | ok | ✓ |  | Backlog pickup gate |
 | 187 | PAN-2376 | XL | high | stale | ✓ |  | Epic: CI/CD reliability — all 21 named children are closed; needs an operator disposition (close or restate) |
 | 188 | PAN-3775 | S | high | ok |  |  | makeDbLive opens overdeck.db unmigrated; zero-table db poisons a vitest worker home and breaks later read-only audits. |
 | 189 | PAN-3652 | XS | high | ok |  |  | No workflow_dispatch on ci.yml / state-plane-branches.yml, so an unverified main tip can never be verified and DoD row 6 blocks close-out. |
@@ -596,7 +594,6 @@ _Last sequenced: 2026-12-01T23:42:47Z · model: claude-opus-5-5 · open: 968_
 | 531 | PAN-2977 | M | medium | ok |  | PAN-2976 | Settings surface that detects installed ACP CLIs, renders the capability checklist, and guides login without a manual terminal. |
 | 532 | PAN-2557 | M | medium | ok |  |  | project-level 'Restart All' context action |
 | 533 | PAN-2553 | M | medium | ok |  |  | project-level CI visibility |
-| 534 | PAN-2521 | S | high | ok |  |  | launch pipeline agents with harness rate-limit model-switch reminder disabled |
 | 535 | PAN-2493 | M | medium | ok |  |  | align the cockpit Agents-lane and sidebar issue-tree feature sets (two-way gaps) |
 | 536 | PAN-3772 | XS | medium | ok |  |  | Conv view renders Claude Code's synthetic 'no visible output' nudge as an operator message; should read as plumbing. |
 | 537 | PAN-3853 | S | medium | needs-refinement |  |  | Review synthesizer self-declared an operator override; that override door was deleted by the cut — verify on the PR-review path |
@@ -850,9 +847,9 @@ _Last sequenced: 2026-12-01T23:42:47Z · model: claude-opus-5-5 · open: 968_
 | 783 | PAN-701 | XS | low | ok |  |  | Quick-Create conversation via keystroke using Conversations-page default model |
 | 784 | PAN-663 | XS | low | ok |  |  | Workspace frontend containers not auto-started for panopticon-cli self-hosted workspaces |
 | 785 | PAN-660 | M | low | ok |  |  | Slash menu command catalog drifts: hardcoded array in ComposerPromptEditor needs codegen |
-| 786 | PAN-624 | M | low | ok |  | PAN-622 | Loop nodes: iterative agent execution with conditional termination |
+| 786 | PAN-622 | M | low | ok |  |  | YAML workflow DAGs: custom per-project pipeline definitions |
 | 787 | PAN-623 | M | low | ok |  |  | Multi-channel workflow triggers: Slack, Discord, Telegram, GitHub webhooks |
-| 788 | PAN-622 | M | low | ok |  |  | YAML workflow DAGs: custom per-project pipeline definitions |
+| 788 | PAN-624 | M | low | ok |  | PAN-622 | Loop nodes: iterative agent execution with conditional termination |
 | 789 | PAN-604 | M | low | ok |  |  | Hide planning agent from workspace detail pane |
 | 790 | PAN-603 | M | low | ok |  |  | Plan review loop with configurable reviewer model |
 | 791 | PAN-591 | XS | low | ok |  |  | Integrate Karpathy LLM guidelines into all Panopticon CLAUDE.md templates |
@@ -948,9 +945,9 @@ _Last sequenced: 2026-12-01T23:42:47Z · model: claude-opus-5-5 · open: 968_
 | 881 | PAN-2029 | M | low | needs-refinement |  |  | Subsumed by PAN-4003 (OMP harness removal): ohmypi-parser thinking_tokens capture |
 | 882 | PAN-2028 | M | low | needs-refinement |  |  | Subsumed by PAN-4003 (OMP harness removal): per-provider cost grouping keyed on omp |
 | 883 | PAN-2024 | XS | low | needs-refinement |  |  | Subsumed by PAN-4003 (OMP harness removal): ohmypi conversation Tools-toggle |
-| 883 | PAN-2025 | M | low | needs-refinement |  |  | Oh My Pi harness support is being removed (PAN-4003, operator decision); close as won't-do rather than build it. |
-| 883 | PAN-2026 | M | low | needs-refinement |  |  | Oh My Pi harness support is being removed (PAN-4003, operator decision); close as won't-do rather than build it. |
-| 883 | PAN-2031 | M | low | needs-refinement |  |  | Oh My Pi harness support is being removed (PAN-4003, operator decision); close as won't-do rather than build it. |
+| 883 | PAN-2025 | M | low | needs-refinement |  |  | Operator decision drops Oh My Pi harness support (removal tracked in PAN-4003); close this ohmypi follow-up as won't-do. |
+| 883 | PAN-2026 | M | low | needs-refinement |  |  | Operator decision drops Oh My Pi harness support (removal tracked in PAN-4003); close this ohmypi follow-up as won't-do. |
+| 883 | PAN-2031 | M | low | needs-refinement |  |  | Operator decision drops Oh My Pi harness support (removal tracked in PAN-4003); close this ohmypi follow-up as won't-do. |
 | 884 | PAN-2883 | M | high | needs-refinement |  |  | Appears already fixed: resolveIssuePullRequestRef probes strike/<id> at pull-requests.ts:209, which is exactly the fix. Verify and close. |
 | 885 | PAN-2995 | XS | high | needs-refinement |  |  | Same defect as PAN-2828, closed as a duplicate of the fixed #2907; verifyStrikeBranchMergedIntoMain already checks PR-merge and content. |
 | 887 | PAN-5449 | M | low | ok |  |  | Unblocked: PAN-4590 sast gate merged. A skipped sast scan renders as a green pass; add skipped state + findings list. |
@@ -972,7 +969,10 @@ _Last sequenced: 2026-12-01T23:42:47Z · model: claude-opus-5-5 · open: 968_
 | 903 | PAN-5405 | S | medium | ok |  |  | CodeRabbit follow-up on PR #5403: changes-query refetch after turns, Send menu keyboard/scheduling guard, tab-menu focus. |
 | 904 | PAN-2423 | XS | low | stale |  |  | Likely fixed: rebuild now uses the PAN-3049 resolver (docker.ts:181) and reap has no hardcoded prefix; confirm and close. |
 | 905 | PAN-4553 | S | low | needs-refinement |  |  | Duplicate of closed PAN-4929, whose fix PR #4963 has merged; confirm polyrepo workspace create works, then close. |
+| 906 | PAN-4390 | S | low | needs-refinement |  |  | Likely fixed by merged PR #4963 (PAN-4929), which reworked workspace-create dependency install; verify on MYN, then close. |
 | 906 | PAN-5640 | S | low | needs-refinement |  |  | PR #5692 (PAN-5680) merged 2026-11-30 and lists this as fixed, but it stayed open; verify the fix landed, then close. |
+| 907 | PAN-2059 | XL | low | needs-refinement | ✓ |  | Epic lists no open child issues (only closed #806); split the pickup-gate work into children or close. |
+| 907 | PAN-5467 | XL | low | needs-refinement | ✓ |  | Docs epic: all 23 referenced child issues are closed and no open child remains; confirm the overhaul is done and close. |
 
 ## Rationale detail
 
@@ -1284,10 +1284,6 @@ New this pass. Review agents terminate before writing their report across five i
 
 New issue. Worker delegation is the supported path for sub-tasks, and it fails outright in every polyrepo workspace, so MYN issues cannot delegate without a manual --cwd workaround. Polyrepo correctness bugs sit in the high band in this sequence.
 
-### PAN-4390 (rank 63)
-
-New issue. Workspace creation for a polyrepo project reports failure and omits the workspace from pan workspace list although it is usable, which misleads every caller. It belongs with the other polyrepo substrate bugs.
-
 ### PAN-2695 (rank 64)
 
 Concurrent review dispatches race fresh-spawn vs resume, second dispatch resumes a still-booting parent and wedges.
@@ -1296,6 +1292,10 @@ Concurrent review dispatches race fresh-spawn vs resume, second dispatch resumes
 
 Synthesis fires 42s after spawn and mislabels reviewers-with-reports-on-disk as infra-failure, bypassing review.
 
+### PAN-2706 (rank 66)
+
+Triage: verify whether a never-kicked-off test session can still absorb dispatch under the current liveness model. Rank held.
+
 
 <!-- machine-readable; do not hand-edit below this line -->
 
@@ -1303,7 +1303,7 @@ Synthesis fires 42s after spawn and mislabels reviewers-with-reports-on-disk as 
 {
   "version": 1,
   "project": "overdeck",
-  "generatedAt": "2026-12-01T23:42:47Z",
+  "generatedAt": "2026-12-01T23:48:23Z",
   "model": "claude-opus-5-5",
   "pass": "review",
   "openCount": 968,
@@ -2314,19 +2314,6 @@ Synthesis fires 42s after spawn and mislabels reviewers-with-reports-on-disk as 
       "planning": "auto"
     },
     {
-      "issue": "PAN-4390",
-      "rank": 63,
-      "size": "S",
-      "importance": "high",
-      "score": 80,
-      "condition": "ok",
-      "dependsOn": [],
-      "why": "Polyrepo workspace create runs npm install in the project's parent dir, reports failure and hides the workspace from list",
-      "rationale": "New issue. Workspace creation for a polyrepo project reports failure and omits the workspace from pan workspace list although it is usable, which misleads every caller. It belongs with the other polyrepo substrate bugs.",
-      "gate": "auto",
-      "planning": "auto"
-    },
-    {
       "issue": "PAN-2695",
       "rank": 64,
       "size": "S",
@@ -2665,20 +2652,6 @@ Synthesis fires 42s after spawn and mislabels reviewers-with-reports-on-disk as 
       "rationale": "Triage: verify whether blocking-choice-menu detection is wired to the current liveness/health surface. Rank held.",
       "gate": "auto",
       "planning": "auto"
-    },
-    {
-      "issue": "PAN-5467",
-      "rank": 83,
-      "size": "XL",
-      "importance": "high",
-      "score": 62,
-      "condition": "ok",
-      "dependsOn": [],
-      "why": "Epic: docs overhaul, 16 page issues, 6 accuracy audits (PAN-5499..5504) and an intro rewrite (PAN-5505); order book drives pickup.",
-      "rationale": "Rank unchanged; the epic body gained seven children (six nav-group accuracy audits and the introduction rewrite), so its why now lists them. The order book still drives child pickup, so the epic itself is never picked.",
-      "gate": "auto",
-      "planning": "auto",
-      "isEpic": true
     },
     {
       "issue": "PAN-5642",
@@ -3302,6 +3275,19 @@ Synthesis fires 42s after spawn and mislabels reviewers-with-reports-on-disk as 
       "dependsOn": [],
       "why": "feat: handle codex weekly-quota exhaustion gracefully",
       "rationale": "Codex weekly-quota exhaustion has no graceful handling — needs resource alert + downshift/dismiss policy.",
+      "gate": "auto",
+      "planning": "auto"
+    },
+    {
+      "issue": "PAN-2521",
+      "rank": 124,
+      "size": "S",
+      "importance": "high",
+      "score": 78,
+      "condition": "ok",
+      "dependsOn": [],
+      "why": "Launch pipeline agents with the harness rate-limit model-switch dialog suppressed, so it never wedges a pane (pairs with PAN-2331).",
+      "rationale": "Raised to the substrate floor (high) and moved beside PAN-2331: both fix the same rate-limit model-switch dialog that wedges autonomous agent panes; this one suppresses it at launch for every pipeline agent.",
       "gate": "auto",
       "planning": "auto"
     },
@@ -4109,20 +4095,6 @@ Synthesis fires 42s after spawn and mislabels reviewers-with-reports-on-disk as 
       "rationale": "Show PLAN badge on costs under a subscription — folds into the billing-mode work that makes headline spend honest.",
       "gate": "auto",
       "planning": "auto"
-    },
-    {
-      "issue": "PAN-2059",
-      "rank": 186,
-      "size": "XL",
-      "importance": "high",
-      "score": 77,
-      "condition": "ok",
-      "dependsOn": [],
-      "why": "Backlog pickup gate",
-      "rationale": "Epic — backlog pickup gate: operator Plan->Release row + AI Objection (5th state) + flywheel relevance-vetting; prevents bad/superseded work from burning agent time.",
-      "gate": "blocked",
-      "planning": "skip",
-      "isEpic": true
     },
     {
       "issue": "PAN-2376",
@@ -8773,18 +8745,6 @@ Synthesis fires 42s after spawn and mislabels reviewers-with-reports-on-disk as 
       "planning": "auto"
     },
     {
-      "issue": "PAN-2521",
-      "rank": 534,
-      "size": "S",
-      "importance": "high",
-      "score": 65,
-      "condition": "ok",
-      "dependsOn": [],
-      "why": "launch pipeline agents with harness rate-limit model-switch reminder disabled",
-      "gate": "auto",
-      "planning": "auto"
-    },
-    {
       "issue": "PAN-2493",
       "rank": 535,
       "size": "M",
@@ -11890,16 +11850,14 @@ Synthesis fires 42s after spawn and mislabels reviewers-with-reports-on-disk as 
       "planning": "auto"
     },
     {
-      "issue": "PAN-624",
+      "issue": "PAN-622",
       "rank": 786,
       "size": "M",
       "importance": "low",
       "score": 15,
       "condition": "ok",
-      "dependsOn": [
-        "PAN-622"
-      ],
-      "why": "Loop nodes: iterative agent execution with conditional termination",
+      "dependsOn": [],
+      "why": "YAML workflow DAGs: custom per-project pipeline definitions",
       "gate": "auto",
       "planning": "auto"
     },
@@ -11916,14 +11874,16 @@ Synthesis fires 42s after spawn and mislabels reviewers-with-reports-on-disk as 
       "planning": "auto"
     },
     {
-      "issue": "PAN-622",
+      "issue": "PAN-624",
       "rank": 788,
       "size": "M",
       "importance": "low",
       "score": 15,
       "condition": "ok",
-      "dependsOn": [],
-      "why": "YAML workflow DAGs: custom per-project pipeline definitions",
+      "dependsOn": [
+        "PAN-622"
+      ],
+      "why": "Loop nodes: iterative agent execution with conditional termination",
       "gate": "auto",
       "planning": "auto"
     },
@@ -13101,7 +13061,7 @@ Synthesis fires 42s after spawn and mislabels reviewers-with-reports-on-disk as 
       "score": 15,
       "condition": "needs-refinement",
       "dependsOn": [],
-      "why": "Oh My Pi harness support is being removed (PAN-4003, operator decision); close as won't-do rather than build it.",
+      "why": "Operator decision drops Oh My Pi harness support (removal tracked in PAN-4003); close this ohmypi follow-up as won't-do.",
       "gate": "auto",
       "planning": "auto"
     },
@@ -13113,7 +13073,7 @@ Synthesis fires 42s after spawn and mislabels reviewers-with-reports-on-disk as 
       "score": 15,
       "condition": "needs-refinement",
       "dependsOn": [],
-      "why": "Oh My Pi harness support is being removed (PAN-4003, operator decision); close as won't-do rather than build it.",
+      "why": "Operator decision drops Oh My Pi harness support (removal tracked in PAN-4003); close this ohmypi follow-up as won't-do.",
       "gate": "auto",
       "planning": "auto"
     },
@@ -13125,7 +13085,7 @@ Synthesis fires 42s after spawn and mislabels reviewers-with-reports-on-disk as 
       "score": 15,
       "condition": "needs-refinement",
       "dependsOn": [],
-      "why": "Oh My Pi harness support is being removed (PAN-4003, operator decision); close as won't-do rather than build it.",
+      "why": "Operator decision drops Oh My Pi harness support (removal tracked in PAN-4003); close this ohmypi follow-up as won't-do.",
       "gate": "auto",
       "planning": "auto"
     },
@@ -13401,6 +13361,18 @@ Synthesis fires 42s after spawn and mislabels reviewers-with-reports-on-disk as 
       "planning": "auto"
     },
     {
+      "issue": "PAN-4390",
+      "rank": 906,
+      "size": "S",
+      "importance": "low",
+      "score": 25,
+      "condition": "needs-refinement",
+      "dependsOn": [],
+      "why": "Likely fixed by merged PR #4963 (PAN-4929), which reworked workspace-create dependency install; verify on MYN, then close.",
+      "gate": "auto",
+      "planning": "auto"
+    },
+    {
       "issue": "PAN-5640",
       "rank": 906,
       "size": "S",
@@ -13412,6 +13384,32 @@ Synthesis fires 42s after spawn and mislabels reviewers-with-reports-on-disk as 
       "rationale": "Its dependency PAN-5680 closed with PR #5692, which names this issue as fixed, so no separate work should be picked up; it drops to low importance and needs-refinement until someone confirms the fix and closes it.",
       "gate": "auto",
       "planning": "auto"
+    },
+    {
+      "issue": "PAN-2059",
+      "rank": 907,
+      "size": "XL",
+      "importance": "low",
+      "score": 20,
+      "condition": "needs-refinement",
+      "dependsOn": [],
+      "why": "Epic lists no open child issues (only closed #806); split the pickup-gate work into children or close.",
+      "gate": "blocked",
+      "planning": "skip",
+      "isEpic": true
+    },
+    {
+      "issue": "PAN-5467",
+      "rank": 907,
+      "size": "XL",
+      "importance": "low",
+      "score": 20,
+      "condition": "needs-refinement",
+      "dependsOn": [],
+      "why": "Docs epic: all 23 referenced child issues are closed and no open child remains; confirm the overhaul is done and close.",
+      "gate": "auto",
+      "planning": "auto",
+      "isEpic": true
     }
   ],
   "edges": [
@@ -13690,6 +13688,20 @@ Synthesis fires 42s after spawn and mislabels reviewers-with-reports-on-disk as 
     },
     {
       "from": "PAN-2642",
+      "to": "PAN-2392",
+      "type": "contains",
+      "source": "github-ref",
+      "confidence": 0.8
+    },
+    {
+      "from": "PAN-2642",
+      "to": "PAN-2443",
+      "type": "contains",
+      "source": "github-ref",
+      "confidence": 0.8
+    },
+    {
+      "from": "PAN-2642",
       "to": "PAN-570",
       "type": "contains",
       "source": "github-ref",
@@ -13701,6 +13713,20 @@ Synthesis fires 42s after spawn and mislabels reviewers-with-reports-on-disk as 
       "type": "unblocks",
       "source": "github-ref",
       "confidence": 0.95
+    },
+    {
+      "from": "PAN-2642",
+      "to": "PAN-77",
+      "type": "contains",
+      "source": "github-ref",
+      "confidence": 0.8
+    },
+    {
+      "from": "PAN-2642",
+      "to": "PAN-797",
+      "type": "contains",
+      "source": "github-ref",
+      "confidence": 0.8
     },
     {
       "from": "PAN-2706",
