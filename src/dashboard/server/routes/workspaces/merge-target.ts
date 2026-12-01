@@ -11,6 +11,7 @@
  */
 
 import { isOverdeckOwnedOnlyStatus, parsePorcelainStatusPaths } from '../../../../lib/state-plane.js';
+import { reviewedHeadFor } from '../../../../lib/cloister/reviewed-heads.js';
 
 /** True when two non-empty SHAs (full or abbreviated) name the same commit. An empty SHA matches nothing. */
 export function sameKnownCommit(a: string | null | undefined, b: string | null | undefined): boolean {
@@ -206,10 +207,9 @@ export async function polyrepoMergeStart(
   issueId: string,
   reviewed: Readonly<Record<string, string>>,
 ): Promise<{ head: string } | { refusal: string }> {
-  const reviewedHead = reviewed[repo.repoKey]?.trim();
-  if (!reviewedHead) {
-    return { refusal: `Cannot merge: the review recorded no reviewed head for ${repo.repoKey}. Re-request review (\`pan review request ${issueId}\`) to record each repo's reviewed head, then merge again` };
-  }
+  const recorded = reviewedHeadFor(reviewed, repo.repoKey, issueId);
+  if ('refusal' in recorded) return recorded;
+  const reviewedHead = recorded.head;
   const { workspace, remote, unreadable } = await readRepoHeads(git, repo.sourceBranch);
   if (unreadable) return { refusal: `Cannot merge: could not read ${repo.repoKey}'s pushed branch (${unreadable}); merge again` };
   if (!sameKnownCommit(remote, reviewedHead)) {

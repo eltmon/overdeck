@@ -539,6 +539,7 @@ async function runAssemblyPass(
         name,
         feature,
         featureBranch: contribution.branch,
+        ...(contribution.reviewedSha ? { pinnedSha: contribution.reviewedSha } : {}),
         repoKey: repo.repoKey,
         worktreePath: repoWorktree(repo.repoKey),
         mergedIssueIds: mergedInRepo.get(repo.repoKey) ?? [],
@@ -630,6 +631,8 @@ interface MergeOneFeatureArgs {
   name: string;
   feature: ReadyFeature;
   featureBranch: string;
+  /** PAN-5786: the reviewed head to merge instead of the branch's current head. */
+  pinnedSha?: string;
   repoKey: string;
   /** This repo's worktree — the mid-conflict state the hook edits. */
   worktreePath: string;
@@ -644,13 +647,13 @@ async function mergeOneFeature(
   deps: PolyrepoAssembleDeps,
   log: (msg: string) => void,
 ): Promise<RepoMergeOutcome | { reason: string; headSha: string }> {
-  const { name, feature, featureBranch, repoKey, worktreePath, mergedIssueIds, mergeOrderInRepo, git } = args;
-  const headSha = await git.branchHeadSha(featureBranch).catch(() => 'unknown');
+  const { name, feature, featureBranch, pinnedSha, repoKey, worktreePath, mergedIssueIds, mergeOrderInRepo, git } = args;
+  const headSha = pinnedSha ?? await git.branchHeadSha(featureBranch).catch(() => 'unknown');
   const conflictingIssueIds = conflictingWith(feature, mergedIssueIds);
 
   let result: Awaited<ReturnType<GenerationGitDeps['mergeBranch']>>;
   try {
-    result = await git.mergeBranch(featureBranch);
+    result = pinnedSha ? await git.mergeBranch(featureBranch, pinnedSha) : await git.mergeBranch(featureBranch);
   } catch (err) {
     await git.abortMerge().catch(() => {});
     return { headSha, reason: `merge failed: ${err instanceof Error ? (err.message.split('\n')[0] ?? 'merge failed') : String(err)}` };

@@ -67,6 +67,7 @@ import { withReviewLifecycleGuard } from '../review-lifecycle-guard.js';
 import { isKickoffRejection } from '../agents/kickoff-rejection.js';
 import { recordReviewDispatchFailure } from './review-dispatch-failure.js';
 import { deriveReviewRunHead8 } from './review-run-head.js';
+import { recordReviewDispatch } from './reviewed-heads-record.js';
 
 export { deriveReviewRunHead8 };
 
@@ -544,6 +545,8 @@ async function spawnReviewRoleForIssueBody(
             await Effect.runPromise(saveAgentState(resumed));
           }
         } catch { /* non-fatal */ }
+        // PAN-5786: the server's record of the run, which a polyrepo approval is proven against.
+        await recordReviewDispatch({ issueId: opts.issueId, workspace: opts.workspace, runId, mode: reviewMode });
         if (fullReview) {
           if (savedReview?.reviewRunId === runId) {
             // PAN-3368: this is recovery of the current run, not a new review cycle.
@@ -622,6 +625,7 @@ async function spawnReviewRoleForIssueBody(
     } catch (saveErr) {
       console.warn(`[review-agent] Could not persist reviewRunId on ${run.id}:`, saveErr);
     }
+    await recordReviewDispatch({ issueId: opts.issueId, workspace: opts.workspace, runId, mode: reviewMode });
     if (fullReview) {
       await spawnConvoyReviewers(run.id);
       console.log(`[review-agent] Review role (convoy synthesis) spawned for ${opts.issueId}: ${run.id}`);

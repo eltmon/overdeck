@@ -96,7 +96,7 @@ export interface GenerationGitDeps {
    * worktree is left MID-CONFLICT (the hook needs that state); the engine
    * decides whether to resolve or abort.
    */
-  mergeBranch(featureBranch: string): Promise<
+  mergeBranch(featureBranch: string, sha?: string): Promise<
     { ok: true } | { ok: false; conflict: boolean; reason: string }
   >;
   /** `git merge --abort` in the generation worktree. */

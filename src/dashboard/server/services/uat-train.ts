@@ -41,6 +41,8 @@ import type { BaseMove } from '../../../lib/cloister/bookkeeping-paths.js';
 import { buildConflictAgentHook } from '../../../lib/cloister/uat-conflict-agent.js';
 import { reconcileUatGenerations, type ReconcileResult } from '../../../lib/cloister/uat-reconciler.js';
 import { mergePathOwner } from './merge-path-owner.js';
+import { ensureLegacyReviewImport } from '../../../lib/cloister/review-records-legacy-import.js';
+import { memberReviewedHeadsRefusal, pinReadySetToReviewedHeads, reportDroppedMember } from './uat-reviewed-heads.js';
 import {
   batchWindowAppliesToProject,
   buildSelectBatch,
@@ -345,7 +347,8 @@ async function getPolyrepoReadySetForProject(projectPath: string): Promise<Ready
     return null;
   }
 
-  return queue.map((item) => ({
+  // PAN-5786: only members at their reviewed heads, each pinned to them.
+  return pinReadySetToReviewedHeads(queue.map((item) => ({
     issueId: item.issueId,
     title: item.title,
     branch: item.branchName,
@@ -353,7 +356,7 @@ async function getPolyrepoReadySetForProject(projectPath: string): Promise<Ready
     ...(item.prUrl !== undefined ? { prUrl: item.prUrl } : {}),
     conflictsWith: item.conflictsWith,
     repoContributions: item.repoContributions,
-  }));
+  })), reportDroppedMember);
 }
 
 /**
@@ -526,6 +529,7 @@ export function startUatTrainReconciler(options: UatTrainReconcilerOptions = {})
     runOnTick('interval');
   }, RECONCILE_INTERVAL_MS);
   reconcilerTimer.unref?.();
+  void ensureLegacyReviewImport(); // PAN-5786: once, at the primary dashboard's boot.
   void runUatTrainReconcileAllProjects().catch((err) => {
     console.warn('[uat-train] initial reconcile failed:', err instanceof Error ? err.message : err);
   });
@@ -918,9 +922,11 @@ export async function postUatGenerationPromotePayload(
         memberStates.set(issueId, { eligible: false, reason: `is not ready to merge: ${gate.reason ?? 'the merge gate gave no reason'}` });
         return;
       }
+      // PAN-5786: and only at the heads its review approved.
+      const moved = polyrepo ? await memberReviewedHeadsRefusal(member) : null;
       memberStates.set(issueId, readyIds && !(await readyIds).has(issueId)
         ? { eligible: false, reason: 'is not ready to merge: one of its member-repo PRs or MRs is not ready' }
-        : { eligible: true });
+        : moved ? { eligible: false, reason: moved } : { eligible: true });
     } catch (error) {
       memberStates.set(issueId, {
         eligible: false,
