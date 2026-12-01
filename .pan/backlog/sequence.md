@@ -1,6 +1,6 @@
 # Backlog Sequence
 
-_Last sequenced: 2026-12-01T10:29:25Z · model: claude-opus-5-5 · open: 977_
+_Last sequenced: 2026-12-01T11:07:34Z · model: claude-opus-5-5 · open: 976_
 
 
 | rank | issue | size | importance | condition | epic | depends-on | why |
@@ -35,10 +35,9 @@ _Last sequenced: 2026-12-01T10:29:25Z · model: claude-opus-5-5 · open: 977_
 | 14 | PAN-5527 | M | high | needs-refinement |  |  | Overlaps merged PAN-5526 (consent field, unread marker); unique part is resuming a promotion interrupted by a dashboard death. |
 | 14 | PAN-5529 | M | high | ok |  |  | Auto-start hand-off still strands: orphaned consent claims, queued container starts lost on restart, read errors read as revoked. |
 | 14 | PAN-5762 | S | high | ok |  |  | Deferral-cap needs-you and activity are raised in the verification worker, which has no activity store, so the operator never sees them. |
-| 14 | PAN-5780 | M | critical | ok |  |  | Polyrepo manual merge and agent conflict pushes can still merge unreviewed commits; check per-repo HEAD and patch-id. Via handoff. |
+| 14 | PAN-5782 | M | high | ok |  |  | Record a reviewed head per repo at polyrepo approval so merge checks compare against it; removes the root cause of merge holes. |
 | 15 | PAN-4666 | S | critical | ok |  |  | Flywheel status drops live agents whose Herdr pane says 'done'; loop may respawn them. Route via liveness.ts. Needs handoff. |
 | 15 | PAN-5779 | S | high | ok |  |  | 3 unsettled CodeRabbit findings from merged PR #5778: gates can see uncommitted files, index unprotected, untracked files skip dirty check. |
-| 15 | PAN-5782 | M | high | ok |  | PAN-5780 | Record a reviewed head per repo at polyrepo approval so merge checks compare against it; removes the root cause. After PAN-5780. |
 | 16 | PAN-4547 | M | high | ok |  |  | Restore automatic close-out for verifying-on-main issues whose DoD fully passes; close_out.auto inert since PAN-3917 |
 | 17 | PAN-4511 | S | high | ok |  |  | pan spawn starts its worker pane with argv '--model <m>' and no harness binary, so foreman item workers never launch |
 | 19 | PAN-5381 | S | high | ok |  |  | Dashboard main thread: findProjectByPath runs realpathSync on every project root per call (10.8% of profile); cache roots once. |
@@ -1105,9 +1104,9 @@ Rank unchanged; PAN-5498 closed, so that dependency is removed.
 
 New substrate follow-up to PAN-5760 found in independent review: the cap's needs-you entry and the 'Verification deferred' activity are emitted inside the verification worker process, which has no activity store, so both are dropped (overdeck.db has zero such entries although MIN-1163 hit that path). Without the signal, a stack that will not start stalls an issue silently, which is the failure PAN-5760 set out to end. It ranks high, tied at 14 with the other hand-off strand fixes; the fix moves emission into the dashboard process and fires on every deferral at or past the cap. TENET-10 applies: implement through a supervised handoff, not pan start.
 
-### PAN-5780 (rank 14)
+### PAN-5782 (rank 14)
 
-New substrate follow-up to PAN-5776, which closed via PR #5778 and frees rank 14. Independent review found two remaining merge paths that land commits nobody reviewed, the same integrity hole PAN-5776 closed for single-repo merges, so it inherits that critical slot. merge-ops.ts is at its size limit, so the work starts with a module extraction; TENET-10 requires a supervised handoff.
+Its blocker PAN-5780 closed via PR #5781, so it moves up into the rank-14 slot PAN-5780 held. It removes the root cause behind the merge-route guards #5778 and #5781 added, and three residual risks remain until it lands.
 
 ### PAN-4666 (rank 15)
 
@@ -1116,10 +1115,6 @@ New substrate bug in the Flywheel's own status read model: a second liveness rul
 ### PAN-5779 (rank 15)
 
 New CodeRabbit follow-up to the just-merged PAN-5776 fix. Two of the three findings are Major and concern the same reviewed-head integrity theme in merge-ops.ts, so it ranks right after PAN-5780 and should be done before or alongside it to avoid conflicting edits in that file.
-
-### PAN-5782 (rank 15)
-
-New substrate follow-up found by independent review of PR #5781 (PAN-5780). Polyrepo approvals record no per-repo reviewed head, so the guards PAN-5776 and PAN-5780 added only work around the gap; three unreviewed-push risks remain. It ranks right behind PAN-5780 because it builds on that PR, and TENET-10 requires a supervised handoff.
 
 ### PAN-4547 (rank 16)
 
@@ -1305,6 +1300,10 @@ New substrate bug placed in a freed critical-tier slot. Any launch from the non-
 
 New this pass. Under concurrent review convoys the PTY supervisor returns 502 'input echo confirmation failed' fleet-wide, so no agent can be booted or re-booted and pipeline feedback delivery fails while load is high — confirmed across at least six unrelated agents in one hour. Delivery failing exactly when the pipeline is busiest is what turns a load spike into a stall.
 
+### PAN-3520 (rank 57)
+
+New this pass. The test gate records a real 'test failed' verdict for uniform 5000ms timeout signatures under host load, proven on multiple branches where the same files pass in isolation in about 19 seconds. Every false verdict costs a full rework cycle and another saturated re-test, so this is both a correctness and a cost fix. Retrying timeout-only failures in isolation before writing a verdict is the minimal change.
+
 
 <!-- machine-readable; do not hand-edit below this line -->
 
@@ -1312,10 +1311,10 @@ New this pass. Under concurrent review convoys the PTY supervisor returns 502 'i
 {
   "version": 1,
   "project": "overdeck",
-  "generatedAt": "2026-12-01T10:29:25Z",
+  "generatedAt": "2026-12-01T11:07:34Z",
   "model": "claude-opus-5-5",
   "pass": "incremental",
-  "openCount": 977,
+  "openCount": 976,
   "nodes": [
     {
       "issue": "PAN-5679",
@@ -1710,15 +1709,15 @@ New this pass. Under concurrent review convoys the PTY supervisor returns 502 'i
       "planning": "auto"
     },
     {
-      "issue": "PAN-5780",
+      "issue": "PAN-5782",
       "rank": 14,
       "size": "M",
-      "importance": "critical",
-      "score": 80,
+      "importance": "high",
+      "score": 76,
       "condition": "ok",
       "dependsOn": [],
-      "why": "Polyrepo manual merge and agent conflict pushes can still merge unreviewed commits; check per-repo HEAD and patch-id. Via handoff.",
-      "rationale": "New substrate follow-up to PAN-5776, which closed via PR #5778 and frees rank 14. Independent review found two remaining merge paths that land commits nobody reviewed, the same integrity hole PAN-5776 closed for single-repo merges, so it inherits that critical slot. merge-ops.ts is at its size limit, so the work starts with a module extraction; TENET-10 requires a supervised handoff.",
+      "why": "Record a reviewed head per repo at polyrepo approval so merge checks compare against it; removes the root cause of merge holes.",
+      "rationale": "Its blocker PAN-5780 closed via PR #5781, so it moves up into the rank-14 slot PAN-5780 held. It removes the root cause behind the merge-route guards #5778 and #5781 added, and three residual risks remain until it lands.",
       "gate": "auto",
       "planning": "auto"
     },
@@ -1745,21 +1744,6 @@ New this pass. Under concurrent review convoys the PTY supervisor returns 502 'i
       "dependsOn": [],
       "why": "3 unsettled CodeRabbit findings from merged PR #5778: gates can see uncommitted files, index unprotected, untracked files skip dirty check.",
       "rationale": "New CodeRabbit follow-up to the just-merged PAN-5776 fix. Two of the three findings are Major and concern the same reviewed-head integrity theme in merge-ops.ts, so it ranks right after PAN-5780 and should be done before or alongside it to avoid conflicting edits in that file.",
-      "gate": "auto",
-      "planning": "auto"
-    },
-    {
-      "issue": "PAN-5782",
-      "rank": 15,
-      "size": "M",
-      "importance": "high",
-      "score": 76,
-      "condition": "ok",
-      "dependsOn": [
-        "PAN-5780"
-      ],
-      "why": "Record a reviewed head per repo at polyrepo approval so merge checks compare against it; removes the root cause. After PAN-5780.",
-      "rationale": "New substrate follow-up found by independent review of PR #5781 (PAN-5780). Polyrepo approvals record no per-repo reviewed head, so the guards PAN-5776 and PAN-5780 added only work around the gap; three unreviewed-push risks remain. It ranks right behind PAN-5780 because it builds on that PR, and TENET-10 requires a supervised handoff.",
       "gate": "auto",
       "planning": "auto"
     },
@@ -14927,20 +14911,6 @@ New this pass. Under concurrent review convoys the PTY supervisor returns 502 'i
       "to": "PAN-5762",
       "type": "informs",
       "source": "ai-inferred",
-      "confidence": 0.9
-    },
-    {
-      "from": "PAN-5779",
-      "to": "PAN-5780",
-      "type": "informs",
-      "source": "ai-inferred",
-      "confidence": 0.6
-    },
-    {
-      "from": "PAN-5780",
-      "to": "PAN-5782",
-      "type": "unblocks",
-      "source": "github-ref",
       "confidence": 0.9
     },
     {
