@@ -118,6 +118,29 @@ A polyrepo root is not a git repo, so its queue is ordered per member repo by
 reconciler share it. A member repo whose refs could not be refreshed throws
 `PolyrepoRefsUnavailableError`, never a shorter queue.
 
+### Polyrepo members are pinned to their reviewed heads
+
+A polyrepo batch lands each member only at the heads its review approved
+(PAN-5786). The record is the dashboard server's (`review_run_records` in
+`overdeck.db`, read through `reviewedHeadsForMerge`), the same one the
+per-issue merge route reads; see "Polyrepo reviewed heads" in
+[REVIEW-AGENT-ARCHITECTURE.md](REVIEW-AGENT-ARCHITECTURE.md).
+
+- **Build.** The reconciler's polyrepo ready set passes through
+  `pinReadySetToReviewedHeads` (`src/dashboard/server/services/uat-reviewed-heads.ts`).
+  A member whose record refuses (no approval, an unproven one, a newer review
+  round), or one of whose repos' pushed branch (`origin/<branch>`) is not its
+  reviewed head, is left out of the batch with the reason `needs re-review: …`,
+  for example `needs re-review: api moved after approval (pushed 9f1c…,
+  reviewed 2b7e…)`. The reason is logged and posted to the activity feed once
+  per member and reason. The other members proceed. Each
+  kept contribution carries `reviewedSha`, and assembly merges that commit by
+  SHA (`mergeBranch(branch, sha)`), so a push after the check cannot change
+  what lands. Nothing falls back to the pushed branch. A left-out member
+  returns to the ready set once a new review records its heads, which
+  rebuilds the batch.
+- **Promote.** See "Promote member check" below.
+
 The batch window and auto-promote still apply only to GitHub monorepo auto
 projects (`batchWindowAppliesToProject`). A GitLab or polyrepo project batches
 on today's terms: the batch assembles at once, and the operator tests and
@@ -374,6 +397,15 @@ member before anything merges (PAN-5680):
 - A polyrepo member must also still be in the ready set
   (`listReadyIssuesForProject`), because the gate judges one MR per issue and
   the ready set requires every member-repo PR and MR to be ready.
+- A polyrepo member must have been merged into the batch at its reviewed
+  heads (PAN-5786, `memberReviewedHeadsRefusal`). Each repo head the batch
+  merged (`uat_generation_member_repos.head_sha`) is compared with the head
+  the server recorded for the member's approval. A repo that moved, a member
+  with no record, or a member the batch recorded no repo head for is
+  ineligible with a `needs re-review: …` reason, for example `needs re-review:
+  api moved after approval (the batch merged 9f1c…, the review approved
+  2b7e…)`. The reconciler then rebuilds the batch without that member, and
+  the rest promote.
 - All of these reads share one deadline, `PROMOTE_MEMBER_READ_DEADLINE_MS`
   (60 seconds). A member whose read fails or runs past it is ineligible with
   the reason `state could not be read (<error>)`.
@@ -431,6 +463,7 @@ merge.
 | Ready set and merged issues | `src/lib/overdeck/ready-set.ts`, `src/dashboard/server/services/polyrepo-queue.ts` |
 | Reconciler and engines | `src/lib/cloister/uat-reconciler.ts`, `uat-generation-engine.ts`, `uat-polyrepo-engine.ts`, `src/dashboard/server/services/uat-train.ts` |
 | Promote and auto-promote | `src/lib/cloister/uat-promote.ts`, `src/dashboard/server/services/batch-auto-promote.ts`, `promote-stack-gate.ts` |
+| Polyrepo reviewed heads (build and promote) | `src/dashboard/server/services/uat-reviewed-heads.ts`, `src/lib/cloister/reviewed-heads-record.ts`, `reviewed-heads.ts`, `review-run-records.ts` |
 | Issue policy write | `src/dashboard/server/services/merge-policy-write.ts`, `src/dashboard/server/routes/merge-train-lanes.ts` |
 | Board | `src/dashboard/server/services/merge-train-board.ts`, `merge-train-board-types.ts`, `recent-merges.ts`; `src/lib/cloister/merge-blocker-types.ts`, `unresolved-threads.ts` |
 | Strike merge | `src/dashboard/server/services/strike-merge.ts`, `src/dashboard/server/routes/merge-train-lanes.ts` |

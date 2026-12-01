@@ -298,6 +298,30 @@ describe('assemblePolyrepoUatGeneration — happy path', () => {
   });
 });
 
+// PAN-5786: a contribution pinned to its reviewed head merges that commit, and the
+// member records it, never the head the branch has moved to since.
+describe('assemblePolyrepoUatGeneration — reviewed-head pins', () => {
+  it('merges the pinned SHA and records it as the member repo head', async () => {
+    const api = makeRepoGit('api');
+    const pinnedCalls: Array<[string, string | undefined]> = [];
+    const pinnedApi: FakeRepoGit = {
+      ...api,
+      mergeBranch: async (branch: string, sha?: string) => { pinnedCalls.push([branch, sha]); return api.mergeBranch(branch); },
+    };
+    const reviewed = 'f'.repeat(40);
+    const pinned = feature('MIN-902', ['api']);
+    pinned.repoContributions = pinned.repoContributions!.map((c) => ({ ...c, reviewedSha: reviewed }));
+
+    const gen = await assemblePolyrepoUatGeneration(
+      input({ features: [pinned] }),
+      deps(new Map([['api', pinnedApi]]), makeStore()),
+    );
+
+    expect(pinnedCalls).toEqual([['feature/min-902', reviewed]]);
+    expect(gen.members[0]!.repos!.map((r) => r.headSha)).toEqual([reviewed]);
+  });
+});
+
 describe('assemblePolyrepoUatGeneration — repos with no contribution', () => {
   it('creates no worktree and no branch for a repo no feature touches', async () => {
     const fe = makeRepoGit('fe');

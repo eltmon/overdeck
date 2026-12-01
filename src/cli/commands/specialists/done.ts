@@ -35,8 +35,7 @@ import { readAncestorAgentIds, reviewedHeadFromRunId, reviewVerdictRefusal, verd
 import { getIssueWorkspacePath } from '../../../lib/overdeck/issue-projects.js';
 import { resolveReviewTarget } from '../../../lib/cloister/review-target.js';
 import { appendPipelineEntry } from '../../../lib/cloister/pipeline-journal.js';
-import { reviewedHeadsToRecord, type ReviewedHeads } from '../../../lib/cloister/reviewed-heads.js';
-import { snapshotWorkspaceHeads } from '../../../lib/git-utils.js';
+import { formatReviewedHeads, recordVerdictThroughRoute } from '../../../lib/cloister/review-verdict-record-client.js';
 import { emitActivityEntry } from '../../../lib/activity-logger.js';
 import {
   readMemberMrFacts,
@@ -429,30 +428,29 @@ export async function doneCommand(
     }
     const verdict = options.status === 'passed' ? 'approve' : 'request-changes';
     let result: Awaited<ReturnType<typeof postReviewVerdict>>;
-    let reviewedHeads: ReviewedHeads | undefined;
+    let reviewedHeads: string | undefined;
     let reviewedHeadsUnproven: string | undefined;
     if (resolved.polyrepo && !strike) {
-      // PAN-5782: an approval records the head of every repo the review read,
-      // proven against the run id; the per-issue merge route lands nothing
-      // else. Unproven heads record the reason instead, and that merge refuses
-      // until a new review records them.
+      // PAN-5782, PAN-5786: the dashboard records the verdict and, for an
+      // approval, the head of every repo, which it reads itself and proves
+      // against the run it dispatched. The merge reads only that record, so
+      // an unproven or unrecorded approval refuses there until a new review.
+      const recorded = await recordVerdictThroughRoute(normalizedIssueId, runId, options.status === 'passed' ? 'APPROVED' : 'CHANGES_REQUESTED');
       if (options.status === 'passed') {
-        const recorded = reviewedHeadsToRecord({
-          issueId: normalizedIssueId,
-          anchor: await snapshotWorkspaceHeads(normalizedIssueId, workspacePath),
-          runId,
-        });
-        if ('heads' in recorded) {
-          reviewedHeads = recorded.heads;
+        if ('anchor' in recorded) {
+          reviewedHeads = recorded.anchor;
         } else {
-          reviewedHeadsUnproven = recorded.reason;
-          console.warn(chalk.yellow(`Recording no reviewed heads: ${recorded.reason}. The merge refuses until a new review records them.`));
+          reviewedHeadsUnproven = 'unproven' in recorded ? recorded.unproven : 'the dashboard recorded no heads';
+          console.warn(chalk.yellow(`Recording no reviewed heads: ${reviewedHeadsUnproven}. The merge refuses until a new review records them.`));
         }
+      } else if ('unproven' in recorded) {
+        // An earlier approval of this run may still be the dashboard's newest verdict.
+        console.warn(chalk.yellow(`The dashboard did not record this rejection: ${recorded.unproven}. Re-run this command, or re-request review (\`pan review request ${normalizedIssueId}\`), so an earlier approval does not stand.`));
       }
       // PAN-5614: the polyrepo ready set wants every open MR approved, so the
       // verdict goes on each member's MR, read on its own.
       const polyBody = reviewedHeads
-        ? `${body}\n\nReviewed heads: ${Object.entries(reviewedHeads).map(([repoKey, sha]) => `${repoKey}@${sha.slice(0, 12)}`).join(' ')}`
+        ? `${body}\n\nReviewed heads: ${formatReviewedHeads(reviewedHeads)}`
         : body;
       const posted = await postPolyrepoReviewVerdict(normalizedIssueId, found, { verdict, body: polyBody, reviewedHead });
       if (!posted.ok) {
@@ -491,7 +489,7 @@ export async function doneCommand(
         ...(options.runId ? { runId: options.runId } : {}),
         // PAN-4753: the strike lane shows `summary` when flagged; a car shows `uatNotes`.
         ...(reviewedHead ? { headSha: reviewedHead } : {}),
-        ...(reviewedHeads ? { reviewedHeads } : {}),
+        // PAN-5786: the heads themselves are the dashboard's record, not the journal's.
         ...(reviewedHeadsUnproven ? { reviewedHeadsUnproven } : {}),
         ...(reviewedHeads || reviewedHeadsUnproven ? { reviewedRunId: runId ?? null } : {}),
         ...(options.notes ? { summary: options.notes.slice(0, 500) } : {}),

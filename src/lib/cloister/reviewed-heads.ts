@@ -1,43 +1,38 @@
 /**
- * PAN-5782: the head of each repo that a polyrepo review approved.
+ * PAN-5782, PAN-5786: the head of each repo that a polyrepo review approved.
  *
  * The merge gate judges one pull request head. A polyrepo issue merges one
  * pull request per repo, and nothing tied the other repos' commits to what the
- * review read, so the per-issue merge route (`triggerMerge`) compared each repo
- * with its pushed branch. A commit pushed after a refusal (a reset that lost
- * its lease, an agent's re-push, an operator who followed "push the
- * workspace") then became the next attempt's starting point, and merged
- * unreviewed. The UAT batch promote builds from the pushed branches and does
- * not read this record yet.
+ * review read, so a commit pushed after a refusal (a reset that lost its
+ * lease, an agent's re-push, an operator who followed "push the workspace")
+ * became the next attempt's starting point and merged unreviewed.
  *
  * The record is made at the moment of approval. The approval itself is on the
  * forge, but a GitLab member MR can only report that it is approved, never at
  * which commit, so the forge cannot carry a per-repo head on both forges. The
- * record goes beside the single reviewed head the journal's `review.verdict`
- * entry already carries (`headSha`): `reviewedHeads`, keyed by repo key, with
- * the run id it was proven against (`reviewedRunId`). The merge reads it as a
- * restriction only: the forge's approval is still required, and a missing,
- * superseded, unproven or unreadable record refuses.
+ * merge reads the record as a restriction only: the forge's approval is still
+ * required, and a missing, superseded, unproven or unreadable record refuses.
  *
- * The heads come from the workspace snapshot at verdict time, and only when
- * that snapshot hashes to the digest in the review's run id
- * (`agent-<issue>-review-<sha1(anchor)[:8]>`, `review-run-head.ts`). That
- * proves the workspace is still at the heads the review read. When it does
- * not, the approval records `reviewedHeadsUnproven` with the reason.
+ * PAN-5786: the record is the server's (`review-run-records.ts`), never the
+ * workspace journal, which the work agent can write. A run's `dispatched` row
+ * holds the workspace snapshot its run id hashes
+ * (`agent-<issue>-review-<sha1(anchor)[:8]>`, `review-run-head.ts`); the
+ * approval's `verdict` row holds the snapshot the server read at verdict time,
+ * recorded only when it hashes to that digest. That proves the workspace was
+ * still at the heads the review read. {@link serverReviewedHeads} is what both
+ * merge paths read: the per-issue merge route (`triggerMerge`) and the UAT
+ * batch promote (`uat-reviewed-heads.ts`).
  *
- * The work agent can write the workspace journal, so the merge re-checks what
- * it can without a server-side record: the entry must come from
- * `pan admin specialists done`, its heads must hash to its run id's digest, and
- * the run must have been dispatched (a `review.dispatched` entry naming it, or,
- * for a quick review, which journals no dispatch, the review agent's
- * `reviewRunId`). This stops an accidental or careless entry, not a determined
- * forgery.
+ * {@link recordedReviewedHeads} reads the PAN-5782 journal record. Only the
+ * one-time boot import of approvals made before PAN-5786
+ * (`review-records-legacy-import.ts`) calls it.
  */
 import { createHash } from 'node:crypto';
 
 import { getAgentState } from '../agents/agent-state-read.js';
 import { parseCompositeSnapshot, snapshotWorkspaceHeads } from '../git-utils.js';
 import { tryReadPipelineJournal, type PipelineJournalEntry } from './pipeline-journal.js';
+import { newestDispatch, newestVerdictFor, type ReviewRunRecord } from './review-run-records.js';
 
 /** The reviewed head of each repo, by repo key (full SHAs). */
 export type ReviewedHeads = Record<string, string>;
@@ -98,11 +93,17 @@ export function reviewedHeadsToRecord(input: {
   return { heads };
 }
 
+/** True when `anchor` is the snapshot review run `runId`'s id was derived from. */
+export function anchorMatchesRun(anchor: string | null | undefined, runId: string, issueId: string): boolean {
+  const digest = runDigest(runId, issueId);
+  return Boolean(anchor?.trim() && digest && anchorDigest(anchor.trim()) === digest);
+}
+
 function reReview(issueId: string, why: string): string {
   return `Cannot merge: ${why}. Re-request review (\`pan review request ${issueId}\`) to record each repo's reviewed head, then merge again`;
 }
 
-/** What the reader needs besides the journal; injectable for tests. */
+/** What the journal reader needs besides the journal; injectable for tests. */
 export interface ReviewedHeadsDeps {
   /** The workspace snapshot now (`snapshotWorkspaceHeads`), for an approval recorded before PAN-5782. */
   snapshot: () => Promise<string | null | undefined>;
@@ -110,8 +111,19 @@ export interface ReviewedHeadsDeps {
   reviewAgentRunId: () => string | null | undefined;
 }
 
+/** Reviewed heads proven against a review run: the heads, the run, and the snapshot they hash as. */
+export interface ProvenReviewedHeads {
+  heads: ReviewedHeads;
+  runId: string;
+  /** The snapshot string whose digest is the run id's, in the order it was hashed. */
+  anchor: string;
+  backfilled?: true;
+}
+
 /**
- * The reviewed heads the newest review round recorded, or the refusal.
+ * The reviewed heads the newest review round recorded in the workspace
+ * journal (PAN-5782), or the refusal. Since PAN-5786 only the one-time boot
+ * import of earlier approvals reads this; the merge never does.
  *
  * The newest review step decides: a rejection or a later review request
  * refuses, and an older approval is never used in place of a newer step. The
@@ -130,7 +142,7 @@ export async function recordedReviewedHeads(
   entries: readonly PipelineJournalEntry[] | null,
   issueId: string,
   deps: ReviewedHeadsDeps,
-): Promise<{ heads: ReviewedHeads; backfilled?: true } | { refusal: string }> {
+): Promise<ProvenReviewedHeads | { refusal: string }> {
   if (entries === null) return { refusal: reReview(issueId, 'the pipeline journal, which holds the reviewed head of each repo, could not be read') };
   for (let index = entries.length - 1; index >= 0; index -= 1) {
     const entry = entries[index];
@@ -149,7 +161,7 @@ async function approvalHeads(
   earlier: readonly PipelineJournalEntry[],
   issueId: string,
   deps: ReviewedHeadsDeps,
-): Promise<{ heads: ReviewedHeads; backfilled?: true } | { refusal: string }> {
+): Promise<ProvenReviewedHeads | { refusal: string }> {
   const data = entry.data ?? {};
   if (entry.source !== VERDICT_SOURCE) {
     return { refusal: reReview(issueId, `the newest review approval was not recorded by \`pan admin specialists done\` (source ${entry.source ?? 'none'})`) };
@@ -164,9 +176,18 @@ async function approvalHeads(
   if (data['reviewedHeads'] !== undefined) {
     const heads = validHeads(data['reviewedHeads']);
     if (!heads) return { refusal: reReview(issueId, 'the newest review approval recorded reviewed heads that are not a full commit SHA per repo') };
-    const recorded = anchorDigest(Object.entries(heads).map(([repoKey, sha]) => `${repoKey}@${sha}`).join(' '));
+    // A JSON object puts integer-like keys first, so the order the snapshot
+    // was hashed in may be lost: try the stored order, then the workspace's.
+    let anchor = anchorOf(Object.entries(heads));
+    if (anchorDigest(anchor) !== digest) {
+      const order = [...parseCompositeSnapshot((await deps.snapshot())?.trim()).keys()];
+      if (order.length === Object.keys(heads).length && order.every(repoKey => repoKey in heads)) {
+        anchor = anchorOf(order.map(repoKey => [repoKey, heads[repoKey]] as const));
+      }
+    }
+    const recorded = anchorDigest(anchor);
     if (recorded !== digest) return { refusal: reReview(issueId, `the recorded reviewed heads (${recorded}) are not the ones review run ${runId} read`) };
-    return { heads };
+    return { heads, runId, anchor };
   }
   if (data['reviewedHeadsUnproven'] !== undefined) {
     return { refusal: reReview(issueId, `the newest review approval recorded no reviewed heads: ${String(data['reviewedHeadsUnproven'])}`) };
@@ -178,7 +199,11 @@ async function approvalHeads(
   if (anchorDigest(snapshot) !== digest) {
     return { refusal: reReview(issueId, `the newest review approval recorded no reviewed head per repo, and the workspace moved since review run ${runId} read it`) };
   }
-  return { heads, backfilled: true };
+  return { heads, runId, anchor: snapshot, backfilled: true };
+}
+
+function anchorOf(pairs: ReadonlyArray<readonly [string, string]>): string {
+  return pairs.map(([repoKey, sha]) => `${repoKey}@${sha}`).join(' ');
 }
 
 function validHeads(value: unknown): ReviewedHeads | null {
@@ -192,7 +217,7 @@ function validHeads(value: unknown): ReviewedHeads | null {
 }
 
 /** {@link recordedReviewedHeads} for a workspace's journal, with the live snapshot and review agent state. */
-export function reviewedHeadsForMerge(
+export function journalReviewedHeads(
   workspacePath: string,
   issueId: string,
   deps: ReviewedHeadsDeps = {
@@ -205,6 +230,47 @@ export function reviewedHeadsForMerge(
       }
     },
   },
-): Promise<{ heads: ReviewedHeads; backfilled?: true } | { refusal: string }> {
+): Promise<ProvenReviewedHeads | { refusal: string }> {
   return recordedReviewedHeads(tryReadPipelineJournal(workspacePath), issueId, deps);
+}
+
+/**
+ * PAN-5786: the reviewed heads the server recorded for the newest review run,
+ * or the refusal. `records` are the issue's `review_run_records` rows, oldest
+ * first.
+ *
+ * The newest dispatched run decides: its newest verdict, recorded after it was
+ * dispatched, must be an approval whose heads were proven. An approval of an
+ * earlier run never stands in for a newer run, and a run dispatched again
+ * after its verdict (a new round) needs a new verdict. The recorded snapshot
+ * is re-hashed verbatim, so the repo order it was hashed in is kept.
+ */
+export function serverReviewedHeads(records: readonly ReviewRunRecord[], issueId: string): ProvenReviewedHeads | { refusal: string } {
+  const dispatch = newestDispatch(records);
+  if (!dispatch) return { refusal: reReview(issueId, 'no review run of this issue is on the dashboard server\'s record') };
+  const { runId } = dispatch.record;
+  const verdict = newestVerdictFor(records, runId, dispatch.index);
+  if (!verdict) {
+    return { refusal: reReview(issueId, `review run ${runId}, dispatched at ${new Date(dispatch.record.recordedAt).toISOString()}, has recorded no verdict`) };
+  }
+  if (verdict.verdict !== 'APPROVED') return { refusal: reReview(issueId, 'the newest review verdict is not an approval') };
+  if (verdict.unproven) return { refusal: reReview(issueId, `the newest review approval recorded no reviewed heads: ${verdict.unproven}`) };
+  const anchor = verdict.anchor?.trim();
+  const heads = anchor ? headsOf(anchor) : null;
+  const digest = runDigest(runId, issueId);
+  if (!anchor || !heads || !digest || anchorDigest(anchor) !== digest) {
+    return { refusal: reReview(issueId, `the recorded reviewed heads are not the ones review run ${runId} read`) };
+  }
+  return { heads, runId, anchor };
+}
+
+/**
+ * The reviewed head of one repo, or why there is none. Every merge path
+ * compares a repo's commit with this and never falls back to the pushed
+ * branch.
+ */
+export function reviewedHeadFor(reviewed: Readonly<ReviewedHeads>, repoKey: string, issueId: string): { head: string } | { refusal: string } {
+  const head = reviewed[repoKey]?.trim();
+  if (head) return { head };
+  return { refusal: `Cannot merge: the review recorded no reviewed head for ${repoKey}. Re-request review (\`pan review request ${issueId}\`) to record each repo's reviewed head, then merge again` };
 }

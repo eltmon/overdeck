@@ -258,6 +258,11 @@ export interface PolyrepoRepoContribution {
   targetBranch: string;
   /** Configured merge order for this repo within the project. */
   mergeOrder: number;
+  /**
+   * PAN-5786: the head the review approved for this repo. UAT assembly merges
+   * this commit, never whatever the branch points at by then.
+   */
+  reviewedSha?: string;
 }
 
 export interface PolyrepoMergeQueueItem extends MergeQueueItem {

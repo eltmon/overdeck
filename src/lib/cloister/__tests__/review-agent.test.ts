@@ -26,7 +26,11 @@ const mocks = vi.hoisted(() => ({
   convergeRowFromVerdictOfRecord: vi.fn(),
   notifyPipeline: vi.fn(),
   recordReviewDispatchFailure: vi.fn(async () => undefined),
+  recordReviewDispatch: vi.fn(async () => undefined),
 }));
+
+// PAN-5786: the server's dispatch row, which every polyrepo approval is proven against.
+vi.mock('../reviewed-heads-record.js', () => ({ recordReviewDispatch: mocks.recordReviewDispatch }));
 
 vi.mock('child_process', () => ({
   exec: mocks.exec,
@@ -198,6 +202,37 @@ describe('spawnReviewRoleForIssue', () => {
     expect(prompt).not.toContain('STANDBY');
     expect(prompt).not.toContain('REVIEWER_READY');
     expect(prompt).not.toContain('synthesis.md');
+  });
+
+  describe('dispatch row (PAN-5786)', () => {
+    const RUN = 'agent-pan-1194-review-abc12345';
+    const expectRowBefore = (dispatchCall: { mock: { invocationCallOrder: number[] } }, mode: 'quick' | 'full') => {
+      expect(mocks.recordReviewDispatch).toHaveBeenCalledWith({ issueId: 'PAN-1194', workspace: '/tmp/pan-5786-dispatch', runId: RUN, mode });
+      // Written before the reviewer exists, so its verdict never arrives first.
+      expect(mocks.recordReviewDispatch.mock.invocationCallOrder[0]).toBeLessThan(dispatchCall.mock.invocationCallOrder[0]!);
+    };
+
+    it('records a quick review run before spawning it', async () => {
+      const result = await Effect.runPromise(spawnReviewRoleForIssue({ issueId: 'PAN-1194', workspace: '/tmp/pan-5786-dispatch', branch: 'feature/pan-1194', reviewMode: 'quick' }));
+      expect(result.success).toBe(true);
+      expectRowBefore(mocks.spawnRun, 'quick');
+    });
+
+    it('records a full review run before spawning it', async () => {
+      await Effect.runPromise(spawnReviewRoleForIssue({ issueId: 'PAN-1194', workspace: '/tmp/pan-5786-dispatch', branch: 'feature/pan-1194', reviewMode: 'full' }));
+      expectRowBefore(mocks.spawnRun, 'full');
+    });
+
+    it.each(['quick', 'full'] as const)('records a resumed %s review run before resuming it', async (mode) => {
+      mocks.getAgentState.mockImplementation((id: string) => (id === 'agent-pan-1194-review' ? { id, model: 'sonnet', harness: 'claude-code' } : undefined));
+      mocks.getLatestSessionId.mockReturnValue('session-1');
+      mocks.resumeAgent.mockResolvedValue({ success: true, messageDelivered: true });
+
+      await Effect.runPromise(spawnReviewRoleForIssue({ issueId: 'PAN-1194', workspace: '/tmp/pan-5786-dispatch', branch: 'feature/pan-1194', reviewMode: mode }));
+
+      expect(mocks.resumeAgent).toHaveBeenCalled();
+      expectRowBefore(mocks.resumeAgent, mode);
+    });
   });
 
   it('tells a strike reviewer there is no xBRIEF (PAN-4753 WI-5)', async () => {

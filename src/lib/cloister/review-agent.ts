@@ -67,6 +67,7 @@ import { withReviewLifecycleGuard } from '../review-lifecycle-guard.js';
 import { isKickoffRejection } from '../agents/kickoff-rejection.js';
 import { recordReviewDispatchFailure } from './review-dispatch-failure.js';
 import { deriveReviewRunHead8 } from './review-run-head.js';
+import { recordReviewDispatch } from './reviewed-heads-record.js';
 
 export { deriveReviewRunHead8 };
 
@@ -527,6 +528,9 @@ async function spawnReviewRoleForIssueBody(
     if (canResumeReview) {
       console.log(`[review-agent] Resuming saved review session for ${opts.issueId} — model/harness unchanged, preserving context (PAN-1862)`);
       const resumeDispatchedAt = new Date().toISOString();
+      // PAN-5786: the server's record of the run, which a polyrepo approval is
+      // proven against. Written before the reviewer can post a verdict.
+      await recordReviewDispatch({ issueId: opts.issueId, workspace: opts.workspace, runId, mode: reviewMode });
       const resumeResult = await resumeAgent(reviewAgentId, prompt);
       if (resumeResult.success && resumeResult.messageDelivered !== false) {
         try {
@@ -596,6 +600,7 @@ async function spawnReviewRoleForIssueBody(
       console.warn(`[review-agent] ${reviewEffort.warning}`);
     }
     const dispatchedAt = new Date().toISOString();
+    await recordReviewDispatch({ issueId: opts.issueId, workspace: opts.workspace, runId, mode: reviewMode });
     const run = await spawnRun(opts.issueId, 'review', {
       workspace: opts.workspace,
       prompt,

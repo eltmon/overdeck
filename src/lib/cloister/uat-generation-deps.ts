@@ -165,19 +165,22 @@ export function buildUatGenerationGitDeps(
       return isBookkeepingOnlyMove(parseGitPathList(touched), batchFiles);
     },
 
-    mergeBranch: async (featureBranch) => {
+    mergeBranch: async (featureBranch, sha) => {
       // Prefer the origin ref — feature branches are pushed by work agents and
       // the local ref may lag.
       const safeFeatureBranch = safeBranchName(featureBranch, 'feature', featurePrefix);
       const originRef = `origin/${safeFeatureBranch}`;
-      const ref = await runGit(['rev-parse', '--verify', originRef], worktreePath)
+      // PAN-5786: a pinned commit (the reviewed head) is merged by its SHA, so a
+      // push after the reviewed-head check cannot change what lands.
+      if (sha !== undefined && !GIT_SHA.test(sha)) return { ok: false as const, conflict: false, reason: `not a commit SHA: ${sha.slice(0, 80)}` };
+      const ref = sha ?? await runGit(['rev-parse', '--verify', originRef], worktreePath)
         .then(() => originRef)
         .catch(() => safeFeatureBranch);
       try {
         // --no-ff (PAN-5269): a feature that already contains the base would
         // otherwise fast-forward, so the uat branch would point at an existing
         // feature commit and GitHub would run no `uat/**` push CI for it.
-        await runGit(['merge', '--no-ff', '--no-edit', ref], worktreePath);
+        await runGit(['merge', '--no-ff', '--no-edit', ...(sha ? ['-m', `Merge branch '${safeFeatureBranch}' at ${sha.slice(0, 12)}`] : []), ref], worktreePath);
         return { ok: true as const };
       } catch (err) {
         const { stdout } = await runGit(['ls-files', '-u'], worktreePath).catch(() => ({ stdout: '' }));

@@ -964,6 +964,7 @@ export const NO_LOSS_MATRIX: MatrixEntry[] = [
   { surface: 'POST /api/review/:issueId/status',                     kind: 'http', disposition: 'WRITE',       door: 'IssueWriter.advance (verdict edge)' },
   { surface: 'POST /api/review/:issueId/trigger',                    kind: 'http', disposition: 'WRITE',       door: 'IssueWriter.advance("in_review")' },
   { surface: 'POST /api/review/:issueId/request',                    kind: 'http', disposition: 'WRITE',       door: 'IssueWriter.advance("in_review")' },
+  { surface: 'POST /api/review/:issueId/verdict-record',             kind: 'http', disposition: 'WRITE',       door: 'review_run_records verdict row (PAN-5786)' },
   { surface: 'POST /api/review/:issueId/reset',                      kind: 'http', disposition: 'WRITE',       door: 'IssueWriter.advance("working")' },
   { surface: 'POST /api/review/:issueId/abort',                      kind: 'http', disposition: 'RELOCATE',    door: 'AgentWriter.stop (reviewers)' },
   { surface: 'POST /api/workspaces/:issueId/unstick',                kind: 'http', disposition: 'RELOCATE',    door: 'Settings (clear stuck, ephemeral review-run runtime)' },

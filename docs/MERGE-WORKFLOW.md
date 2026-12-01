@@ -462,20 +462,21 @@ bypasses it.
      head under its approval rules. When the live head cannot be read, the
      merge writes no status and still merges, pinned to the target. A
      polyrepo merge first reads the head of each repo that the newest
-     review approval recorded (PAN-5782, `reviewedHeads` on the journal's
-     `review.verdict` entry, [`reviewed-heads.ts`](../src/lib/cloister/reviewed-heads.ts)).
-     The merge gate judges one PR head, so for every other repo this record
-     is the only tie between what was reviewed and what merges. A missing
-     record (an approval whose heads could not be proven, or one that fails
-     the record's checks: it must come from `pan admin specialists done`, its
-     full-SHA heads must hash to its run id, and the run must have been
-     dispatched), a rejection, or a review round started since the approval
-     refuses with 409 and asks for a new review (`pan review request <id>`);
-     nothing falls back to the pushed branch. An approval recorded before
-     PAN-5782 has no record; its heads are backfilled from the workspace when
-     the current snapshot still hashes to the review's run id, and it refuses
-     otherwise. This is the per-issue merge route only: UAT batch promote
-     (`uat-train.ts`) still builds each repo from its pushed branch. Then every repo's freshly
+     review approval recorded. The record is the dashboard server's
+     (PAN-5786, `review_run_records` in `overdeck.db`, read through
+     `reviewedHeadsForMerge` in
+     [`reviewed-heads-record.ts`](../src/lib/cloister/reviewed-heads-record.ts)),
+     never the workspace journal, which the work agent can write. The merge
+     gate judges one PR head, so for every other repo this record is the only
+     tie between what was reviewed and what merges. The newest review run the
+     server dispatched decides: its newest verdict must be an approval whose
+     heads the server proved. No run on record, no verdict since the run was
+     dispatched, a rejection, or an unproven approval refuses with 409 and
+     asks for a new review (`pan review request <id>`); nothing falls back to
+     the pushed branch. An approval made before PAN-5786 counts only if the
+     one-time boot import carried it (see "Polyrepo reviewed heads" in
+     [REVIEW-AGENT-ARCHITECTURE.md](REVIEW-AGENT-ARCHITECTURE.md)). UAT batch
+     promote reads the same record ([MERGE-TRAIN.md](MERGE-TRAIN.md)). Then every repo's freshly
      fetched pushed branch and workspace HEAD must both be its recorded
      reviewed head before the merge asks the work agent to rebase
      (`polyrepoMergeStart` per repo): the agent pushes each workspace, so an

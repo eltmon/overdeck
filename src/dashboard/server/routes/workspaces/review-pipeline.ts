@@ -62,6 +62,7 @@ import { refreshIssuePullRequestStateNow } from '../../services/issue-pr-refresh
 import { jsonResponse } from '../../http-helpers.js';
 import { rejectUnsafeDashboardMutationRequest } from '../dashboard-auth.js';
 import { httpHandler } from '../http-handler.js';
+import { postReviewVerdictRecordRoute } from './review-verdict-record.js';
 import {
   getProjectPath,
   readJsonBody,
@@ -981,6 +982,7 @@ const getReleaseSetRoute = HttpRouter.add(
 export const reviewPipelineRouteLayer = Layer.mergeAll(
   postWorkspaceReviewRoute,
   postWorkspaceRequestReviewRoute,
+  postReviewVerdictRecordRoute,
   getReleaseSetRoute,
 );
 

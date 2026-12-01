@@ -169,8 +169,8 @@ vi.mock('../../../../../lib/workspace/stack-restore.js', () => ({
   restoreReclaimedStack: mocks.restoreReclaimedStack,
 }));
 
-// PAN-5782: each repo is at the reviewed head its approval recorded.
-vi.mock('../../../../../lib/cloister/reviewed-heads.js', () => ({
+// PAN-5782, PAN-5786: each repo is at the reviewed head the server recorded for its approval.
+vi.mock('../../../../../lib/cloister/reviewed-heads-record.js', () => ({
   reviewedHeadsForMerge: vi.fn(() => ({ heads: { 'repo-a': 'current-head-sha', 'repo-b': 'current-head-sha' } })),
 }));
 

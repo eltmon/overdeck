@@ -31,7 +31,7 @@ import { resolveGitHubIssue } from '../../../../lib/tracker-utils.js';
 import { isAlive, isConfirmedDead } from '../../../../lib/agents/liveness.js';
 import { resolveIssueWorkspaceSyncTarget } from '../../../../lib/workspaces/resolver.js';
 import { appendPipelineEntry } from '../../../../lib/cloister/pipeline-journal.js';
-import { reviewedHeadsForMerge } from '../../../../lib/cloister/reviewed-heads.js';
+import { reviewedHeadsForMerge } from '../../../../lib/cloister/reviewed-heads-record.js';
 import { getIssueWorkspacePath } from '../../../../lib/overdeck/issue-projects.js';
 import { toFeatureIdent } from '../../../../lib/workspace-config.js';
 import { loadWorkspaceEnvForProject } from '../../../../lib/workspace-env.js';
@@ -460,10 +460,9 @@ export async function triggerMerge(issueId: string, request: TriggerMergeRequest
         };
       }
 
-      // PAN-5782: each repo merges only the head its review approval recorded (or its checked rebase).
-      const reviewed = await reviewedHeadsForMerge(workspacePath, issueId);
+      // PAN-5782, PAN-5786: each repo merges only the head the server recorded for its approval (or its checked rebase).
+      const reviewed = await reviewedHeadsForMerge(issueId);
       if ('refusal' in reviewed) return refuseMerge(reviewed.refusal);
-      if (reviewed.backfilled) console.log(`[merge] ${issueId}: reviewed heads backfilled from the workspace, which still hashes to the approved review run`);
       const agentId = `agent-${issueId.toLowerCase()}`;
 
       mergeSet = {
