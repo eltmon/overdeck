@@ -28,6 +28,12 @@ const mocks = vi.hoisted(() => ({
   enqueueMerge: vi.fn(() => 1),
   ciGreen: true,
   reportCommitStatus: vi.fn(async (..._args: unknown[]) => undefined),
+  getCiCheckRunsState: vi.fn(async (..._args: unknown[]) => ({
+    green: mocks.ciGreen,
+    total: 2,
+    successCount: mocks.ciGreen ? 2 : 1,
+    verdict: mocks.ciGreen ? 'success' : 'pending',
+  })),
 }));
 
 vi.mock('../../../../../lib/git-activity.js', () => ({ listGitOperations: vi.fn(() => []) }));
@@ -81,12 +87,7 @@ vi.mock('../../../../../lib/github-app-installations.js', () => ({
   appCoversRepo: (...args: unknown[]) => mocks.appCoversRepo(...args),
 }));
 vi.mock('../../../../../lib/github-app.js', () => ({
-  getCiCheckRunsState: vi.fn(async () => ({
-    green: mocks.ciGreen,
-    total: 2,
-    successCount: mocks.ciGreen ? 2 : 1,
-    verdict: mocks.ciGreen ? 'success' : 'pending',
-  })),
+  getCiCheckRunsState: (...args: unknown[]) => mocks.getCiCheckRunsState(...args),
   getPullRequestState: (...args: unknown[]) => mocks.getPullRequestState(...args),
   isGitHubAppConfigured: vi.fn(() => true),
   isIntegrationPermissionError: vi.fn(() => false),
@@ -583,6 +584,160 @@ describe('triggerMerge post-rebase verification outcomes (PAN-5771)', () => {
     expect(result).toEqual({ success: false, statusCode: 503, error: `Merge verification could not run: ${reason}` });
     expect(mocks.postMergeLifecycle).not.toHaveBeenCalled();
     expect(mocks.mergeReviewArtifact).not.toHaveBeenCalled();
+  });
+});
+
+// PAN-5773: a merge CI-checks, verifies, stamps and pins one SHA. A manual
+// merge's SHA is the workspace HEAD (local verification runs there); a PR
+// head elsewhere refuses with no stamp and no merge.
+describe('triggerMerge verifies, stamps and merges one SHA (PAN-5773)', () => {
+  const MOVED = 'c'.repeat(40);
+  const WORKSPACE = 'd'.repeat(40);
+  const workspaceHead = (sha: string) => mocks.exec.mockImplementation(async (command) => ({
+    stdout: command.includes('git rev-parse HEAD') ? `${sha}\n` : '',
+    stderr: '',
+  }));
+  const stamps = () => mocks.reportCommitStatus.mock.calls.map(call => [call[2], call[4]]);
+
+  beforeEach(() => {
+    vi.clearAllMocks();
+    mocks.derivedState = 'ready';
+    mocks.mergeRun = null;
+    mocks.ciGreen = true;
+    mocks.getCurrentMerge.mockReturnValue(null);
+    mocks.mergeGate.mockResolvedValue({ ready: true, facts: { headBranch: 'feature/pan-3110', headSha: HEAD_SHA, url: PR_URL } });
+    mocks.runVerificationForIssue.mockReturnValue(Effect.succeed({ outcome: 'passed' }));
+    mocks.getPullRequestState.mockResolvedValue(pullRequestState());
+    mocks.mergeReviewArtifact.mockResolvedValue(undefined);
+    mocks.ensureAgentReadyForMerge.mockRejectedValue(new Error('rebase flow reached'));
+    workspaceHead(HEAD_SHA);
+    mocks.execFile.mockImplementation(async (file, args) => {
+      if (file === 'gh' && args[0] === 'pr' && args[1] === 'list') {
+        return { stdout: JSON.stringify([{ url: PR_URL, state: 'OPEN' }]), stderr: '' };
+      }
+      return { stdout: '', stderr: '' };
+    });
+  });
+
+  it('stamps and pins the verified SHA when the workspace HEAD is the PR head', async () => {
+    const result = await triggerMerge('PAN-3110');
+
+    expect(result).toEqual(expect.objectContaining({ success: true, outcome: 'merged' }));
+    expect(mocks.getCiCheckRunsState).toHaveBeenCalledWith('eltmon', 'overdeck', HEAD_SHA);
+    expect(stamps()).toEqual([[HEAD_SHA, 'overdeck/review'], [HEAD_SHA, 'overdeck/test']]);
+    expect(mocks.mergeReviewArtifact).toHaveBeenCalledWith(expect.objectContaining({ matchHeadCommit: HEAD_SHA }));
+  });
+
+  it('refuses a clean-direct merge whose workspace HEAD is not the PR head, before verifying anything', async () => {
+    workspaceHead(WORKSPACE);
+
+    const result = await triggerMerge('PAN-3110');
+
+    const error = `Cannot merge: the workspace HEAD ${WORKSPACE.slice(0, 12)} is not the PR head ${HEAD_SHA.slice(0, 12)}, `
+      + 'so verification would not check the commit that merges; bring the workspace to the PR head, then merge again';
+    expect(result).toEqual({ success: false, statusCode: 409, error });
+    expect(mocks.getCiCheckRunsState).not.toHaveBeenCalled();
+    expect(mocks.runVerificationForIssue).not.toHaveBeenCalled();
+    expect(mocks.reportCommitStatus).not.toHaveBeenCalled();
+    expect(mocks.mergeReviewArtifact).not.toHaveBeenCalled();
+    expect(mocks.setMergeRun).toHaveBeenCalledWith('PAN-3110', { phase: 'failed', notes: error });
+    expect(mocks.completePendingOperation).toHaveBeenCalledWith('PAN-3110', error);
+  });
+
+  it('refuses with no stamp and no merge when the PR head moves between verification and stamping', async () => {
+    mocks.ciGreen = false;
+    mocks.runVerificationForIssue.mockImplementation(() => {
+      // A push lands while local verification runs.
+      mocks.getPullRequestState.mockResolvedValue(pullRequestState({ headSha: MOVED }));
+      return Effect.succeed({ outcome: 'passed' });
+    });
+
+    const result = await triggerMerge('PAN-3110');
+
+    const error = `PR head moved since verification; retry the merge (verified ${HEAD_SHA.slice(0, 12)}, the PR head is now ${MOVED.slice(0, 12)})`;
+    expect(mocks.runVerificationForIssue).toHaveBeenCalledOnce();
+    expect(result).toEqual({ success: false, statusCode: 409, error });
+    expect(mocks.reportCommitStatus).not.toHaveBeenCalled();
+    expect(mocks.mergeReviewArtifact).not.toHaveBeenCalled();
+    expect(mocks.postMergeLifecycle).not.toHaveBeenCalled();
+    expect(mocks.setMergeRun).toHaveBeenCalledWith('PAN-3110', { phase: 'failed', notes: error });
+    expect(mocks.completePendingOperation).toHaveBeenCalledWith('PAN-3110', error);
+  });
+
+  it('refuses with no stamp and no merge when the workspace HEAD moves during verification', async () => {
+    mocks.ciGreen = false;
+    mocks.runVerificationForIssue.mockImplementation(() => {
+      workspaceHead(WORKSPACE);
+      return Effect.succeed({ outcome: 'passed' });
+    });
+
+    const result = await triggerMerge('PAN-3110');
+
+    expect(result).toEqual(expect.objectContaining({
+      success: false,
+      statusCode: 409,
+      error: `Cannot merge: the workspace HEAD moved to ${WORKSPACE.slice(0, 12)} while verification ran on ${HEAD_SHA.slice(0, 12)}; merge again`,
+    }));
+    expect(mocks.reportCommitStatus).not.toHaveBeenCalled();
+    expect(mocks.mergeReviewArtifact).not.toHaveBeenCalled();
+  });
+
+  it('writes no stamp but still merges pinned to the verified SHA when the live PR head cannot be read', async () => {
+    mocks.ciGreen = false;
+    mocks.runVerificationForIssue.mockImplementation(() => {
+      mocks.getPullRequestState.mockRejectedValue(new Error('GitHub unavailable'));
+      return Effect.succeed({ outcome: 'passed' });
+    });
+
+    const result = await triggerMerge('PAN-3110');
+
+    expect(result).toEqual(expect.objectContaining({ success: true, outcome: 'merged' }));
+    expect(mocks.reportCommitStatus).not.toHaveBeenCalled();
+    expect(mocks.mergeReviewArtifact).toHaveBeenCalledWith(expect.objectContaining({ matchHeadCommit: HEAD_SHA }));
+  });
+
+  describe('an automatic merge', () => {
+    it('stamps and pins the approved head, as before, when every head agrees', async () => {
+      const result = await triggerMerge('PAN-3110', { kind: 'normal', expectedHeadSha: HEAD_SHA });
+
+      expect(result).toEqual(expect.objectContaining({ success: true, outcome: 'merged' }));
+      expect(stamps()).toEqual([[HEAD_SHA, 'overdeck/review'], [HEAD_SHA, 'overdeck/test']]);
+      expect(mocks.mergeReviewArtifact).toHaveBeenCalledWith(expect.objectContaining({ matchHeadCommit: HEAD_SHA }));
+    });
+
+    it('refuses, non-retryable, with no stamp when the PR head moves between verification and stamping', async () => {
+      mocks.ciGreen = false;
+      mocks.runVerificationForIssue.mockImplementation(() => {
+        mocks.getPullRequestState.mockResolvedValue(pullRequestState({ headSha: MOVED }));
+        return Effect.succeed({ outcome: 'passed' });
+      });
+
+      const result = await triggerMerge('PAN-3110', { kind: 'normal', expectedHeadSha: HEAD_SHA });
+
+      const error = `PR head moved since verification; retry the merge (verified ${HEAD_SHA.slice(0, 12)}, the PR head is now ${MOVED.slice(0, 12)})`;
+      expect(result).toEqual({ success: false, statusCode: 409, error });
+      expect(mocks.reportCommitStatus).not.toHaveBeenCalled();
+      expect(mocks.mergeReviewArtifact).not.toHaveBeenCalled();
+      expect(mocks.setMergeRun).toHaveBeenCalledWith('PAN-3110', { phase: 'failed', notes: error });
+    });
+
+    // The direct path checked only the PR head, so local verification could
+    // run on a worktree the agent had moved and stamp the approved head.
+    it('refuses before local verification when the worktree is not the approved head', async () => {
+      mocks.ciGreen = false;
+      workspaceHead(WORKSPACE);
+
+      const result = await triggerMerge('PAN-3110', { kind: 'normal', expectedHeadSha: HEAD_SHA });
+
+      expect(result).toEqual({
+        success: false,
+        statusCode: 409,
+        error: `Cannot merge: the workspace HEAD ${WORKSPACE.slice(0, 12)} is not ${HEAD_SHA.slice(0, 12)}, the commit this merge lands, so local verification would check other code`,
+      });
+      expect(mocks.runVerificationForIssue).not.toHaveBeenCalled();
+      expect(mocks.reportCommitStatus).not.toHaveBeenCalled();
+      expect(mocks.mergeReviewArtifact).not.toHaveBeenCalled();
+    });
   });
 });
 

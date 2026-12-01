@@ -21,6 +21,7 @@ const mocks = vi.hoisted(() => ({
   prepareWorkAgentForRebase: vi.fn(),
   tmuxSessionExists: vi.fn(),
   heads: new Map<string, string>(),
+  workspaceHeads: new Map<string, string>(),
 }));
 
 // PAN-3917: config-yaml's defaults import lib/agents/tier-table, which still
@@ -246,8 +247,11 @@ describe('polyrepo rebase wait on a Herdr-backed work agent (PAN-5652)', () => {
       // Neither branch contains origin/main yet, so both need the agent's rebase.
       if (command.includes('merge-base --is-ancestor')) throw Object.assign(new Error('not ancestor'), { stdout: '', stderr: '' });
       if (command.includes('rev-parse origin/')) return { stdout: `${mocks.heads.get(cwdRepo(options))}\n`, stderr: '' };
+      // PAN-5773: the agent rebases in each repo's workspace and pushes it.
+      if (command.includes('rev-parse HEAD')) return { stdout: `${mocks.workspaceHeads.get(cwdRepo(options)) ?? mocks.heads.get(cwdRepo(options))}\n`, stderr: '' };
       return { stdout: '', stderr: '' };
     });
+    mocks.workspaceHeads = new Map();
   });
 
   afterEach(() => {
@@ -278,6 +282,30 @@ describe('polyrepo rebase wait on a Herdr-backed work agent (PAN-5652)', () => {
     }));
     await vi.runAllTimersAsync();
     await result;
+    // PAN-5773: each repo merges pinned to the workspace HEAD its gates verified.
+    expect(mocks.mergeReviewArtifact).toHaveBeenCalledWith(expect.objectContaining({ matchHeadCommit: 'new-a' }));
+    expect(mocks.mergeReviewArtifact).toHaveBeenCalledWith(expect.objectContaining({ matchHeadCommit: 'new-b' }));
+  });
+
+  // PAN-5773: a repo whose workspace is not at its pushed branch would verify
+  // code that does not merge. Every repo is checked before any merges.
+  it('merges no repo when one workspace HEAD is not its pushed branch', async () => {
+    const entered = waitEntered();
+    const result = triggerMerge('PAN-5652');
+    await entered;
+
+    mocks.heads.set('repo-a', 'new-a');
+    mocks.heads.set('repo-b', 'new-b');
+    mocks.workspaceHeads.set('repo-b', 'stale-b');
+    await vi.advanceTimersByTimeAsync(POLL_MS);
+
+    await expect(result).resolves.toEqual(expect.objectContaining({
+      success: false,
+      statusCode: 409,
+      error: expect.stringContaining("repo-b's workspace HEAD stale-b is not its pushed branch new-b"),
+    }));
+    expect(mocks.mergeReviewArtifact).not.toHaveBeenCalled();
+    expect(mocks.setMergeRun).not.toHaveBeenCalledWith('PAN-5652', expect.objectContaining({ phase: 'verifying' }));
   });
 
   it('waits the full 30 minutes for a live agent and reports the timeout, not a stop', async () => {

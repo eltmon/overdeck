@@ -314,6 +314,8 @@ describe('triggerMerge server rebase escalation', () => {
     it('rebases the approved head on the server and pins the merge to the rebase', async () => {
       gitHeads(HEAD_SHA, HEAD_SHA);
       mocks.rebaseFeatureBranch.mockReturnValue(Effect.succeed({ success: true, newHead: REBASED }));
+      // PAN-5773: the server's rebase push moves the PR head to the rebase.
+      mocks.getPullRequestState.mockImplementation(async () => pullRequestState(mocks.rebaseFeatureBranch.mock.calls.length > 0 ? { headSha: REBASED } : {}));
 
       const result = await triggerMerge('PAN-3110', { kind: 'normal', expectedHeadSha: HEAD_SHA });
 
