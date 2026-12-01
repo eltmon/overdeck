@@ -126,7 +126,7 @@ export function _resetReadySetCacheForTests(): void {
 }
 
 /** `<prefix><issue>` → the upper-cased issue id; anything else has none. */
-function issueIdForBranch(branch: string | undefined, prefix: string): string | null {
+export function issueIdForBranch(branch: string | undefined, prefix: string): string | null {
   if (!branch || !branch.toLowerCase().startsWith(prefix.toLowerCase())) return null;
   const rest = branch.slice(prefix.length);
   return /^[a-z]+-\d+$/i.test(rest) ? rest.toUpperCase() : null;

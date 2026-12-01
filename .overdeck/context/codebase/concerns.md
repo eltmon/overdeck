@@ -32,6 +32,14 @@ Live landmines a change in this repo can step on. Verified 2026-09-26 (Fly, link
 - **`postMergeLifecycle` idempotency** — guarded by
   `src/lib/cloister/in-flight-guard.ts` + its test. Weakening it reopens the
   PAN-328 infinite-loop (24k tracker calls). Keep the test green.
+- **A polyrepo project's root is a wrapper directory, not a git repo** (PAN-5789) —
+  any code that reads PRs/MRs "for the project" (`glab`, `gh`, or a cached listing
+  keyed by the project path) must read each writable member repo instead, never
+  `config.path` itself: `src/lib/overdeck/project-pr-listing.ts`
+  (`projectListingRepos`, `listProjectPullRequests`) is the shared reader. A
+  listing call with the project root as `cwd` always failed silently (empty
+  listing), which is how the merge-train board, approval refresher and Flywheel
+  strike lookup each independently lost polyrepo PRs/MRs before this.
 - **Polyrepo workspace roots have no `package.json`** (PAN-4929) — `createWorkspace`
   (`src/lib/workspace-manager/create.ts`) must never run a package manager in a directory
   without `package.json`: npm walks up to the nearest ancestor with `node_modules`, fails there,

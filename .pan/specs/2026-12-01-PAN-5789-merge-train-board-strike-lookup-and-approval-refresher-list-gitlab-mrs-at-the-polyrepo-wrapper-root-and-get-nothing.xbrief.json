@@ -1,0 +1,555 @@
+{
+  "xBRIEFInfo": {
+    "version": "0.8",
+    "created": "2026-12-01T14:26:56Z",
+    "author": "overdeck/0.0.0",
+    "description": "Plan for PAN-5789: Merge-train board, strike lookup and approval refresher list GitLab MRs at the polyrepo wrapper root and get nothing",
+    "updated": "2026-12-01T14:44:58.577Z"
+  },
+  "plan": {
+    "id": "pan-5789",
+    "title": "Merge-train board, strike lookup and approval refresher list GitLab MRs at the polyrepo wrapper root and get nothing",
+    "status": "running",
+    "uid": "f7f6a868-5b28-4772-89ce-eb7c24b1c8c6",
+    "author": "agent:claude-opus-5-5",
+    "sequence": 5,
+    "created": "2026-12-01T14:26:56Z",
+    "updated": "2026-12-01T14:44:58.577Z",
+    "references": [
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/5789",
+        "label": "PAN-5789",
+        "type": "issue"
+      },
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/5791",
+        "label": "PAN-5791 (follow-up: GitHub listings at wrapper root)",
+        "type": "issue"
+      },
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/5792",
+        "label": "PAN-5792 (follow-up: GitLab refresher candidates)",
+        "type": "issue"
+      }
+    ],
+    "tags": [
+      "polyrepo",
+      "gitlab",
+      "merge-train",
+      "approval-refresher",
+      "flywheel",
+      "substrate-improvement"
+    ],
+    "narratives": {
+      "Problem": "A polyrepo project's root (MYN, Auricle, botland) is a wrapper directory, not a git repo. listOpenPullRequestsForProject (src/lib/overdeck/derived-issue-state.ts, read by the approval refresher every reconciler tick for every project) and the Flywheel strike lookup defaultReadStrikePr (src/lib/flywheel/derive-status.ts) pick one forge from the project config and run glab/gh at that root. The read fails ('Unable to expand placeholder in path: fatal: not a git repository'), the listing reads as empty, and the dashboard log repeats [mr-listing] and [pr-cache] failures. The merge-train board named in the issue is already correct: boardProject routes polyrepo projects through polyrepoListing (PAN-5320, 2026-11-14).",
+      "Proposal": "Add src/lib/overdeck/project-pr-listing.ts with projectListingRepos (writable members via memberReposForProject for workspace.type polyrepo, else the root with forgeForProject) and listProjectPullRequests(projectPath, 'open'|'all', deps), which reads each repo with its own forge through the existing cached readers. Move listOpenPullRequestsForProject into it (member branch prefix, every row returned, optional forges filter) and re-export it from the server adapter. The approval refresher reads GitHub listing repos only (#5792) and asks the gate at most once per issue per tick and once per issue head per refresh window. Rebuild the strike lookup as exported readStrikePrFromListings on listProjectPullRequests('all'). Add a board regression test, docs and a changelog entry. Full detail: .pan/drafts/PAN-5789.md.",
+      "NonGoals": "- Making a GitLab MR an approval-refresher candidate (GitLab's MR list has no approved/head_pipeline): tracked in #5792\n- Moving the other GitHub listing callers off the wrapper root (auto-merge scheduler, merge-train batching, merge-path owner, strike review, pull-request sync, substrate stats, merge-train route, loadIssueStatesForProject/readPrWithGh): tracked in #5791\n- Polyrepo UAT promote eligibility and the board's per-issue facts read (#5641, #5640)\n- Making pan strike work for polyrepo projects (#3708)\n- Any production change to merge-train-board.ts, gitLabMrSources, readMrWithGlab, or the ready set's behavior (only issueIdForBranch becomes exported)\n- Including read-only members in a project-level listing\n- Adding forge reads beyond the existing cached per-repo readers"
+    },
+    "autoDecisions": [
+      {
+        "summary": "The merge-train board gets a regression test only, no production change.",
+        "rationale": "boardProject (merge-train-board.ts line 231) already routes polyrepo projects through polyrepoListing, which lists member paths only (PAN-5320, commit c1547bb9480, 2026-11-14); the issue's board claim is stale. The code is the authority, so this is not a halt-worthy contradiction."
+      },
+      {
+        "summary": "Dispatch on each member's own forge (GitLab and GitHub), not only GitLab members.",
+        "rationale": "MYN has a GitHub member (myn-skills) and botland is an all-GitHub polyrepo hitting the same two functions (log: '[pr-cache] /home/eltmon/Projects/botland: open PR listing failed: not a git repository'). The board and the ready set already dispatch per member forge. The issue's own fix direction asks never to run the forge CLI at a wrapper root."
+      },
+      {
+        "summary": "Read writable members only (memberReposForProject), in config order.",
+        "rationale": "listOpenPullRequestsForProject's contract is to see the heads the board looks up, and the board reads memberReposForProject. No issue branch is pushed to a read-only member."
+      },
+      {
+        "summary": "listOpenPullRequestsForProject returns every qualifying row from every listing repo (no per-issue dedup); the approval refresher limits gate calls to one per issue per tick and one per (issue, head) per GATE_ANSWER_REFRESH_AFTER_MS.",
+        "rationale": "Plan critique round 1: a first-repo dedup could hide an eligible GitHub PR behind a GitLab MR that can never be a candidate. Candidate eligibility is only known in the refresher, so the limit belongs there; the old issue-keyed lastAttempt would re-ask the gate every tick for two candidate heads."
+      },
+      {
+        "summary": "The strike lookup matches the literal strike/<id> branch in every member.",
+        "rationale": "pan strike names the branch strike/<id> with no member prefix (src/cli/commands/strike.ts planStrike). Polyrepo strikes do not exist yet (#3708); the lookup only has to stop reading the wrapper root."
+      },
+      {
+        "summary": "Filed follow-ups #5791 (GitHub wrapper-root callers) and #5792 (GitLab refresher candidates) instead of widening scope.",
+        "rationale": "Both were verified during planning (dashboard log; glab api probe in ~/Projects/myn/api shows approved/head_pipeline absent). They touch different files and gates, and folding them in would make this plan an epic."
+      },
+      {
+        "summary": "The approval refresher's default listing reads GitHub listing repos only ({ forges: ['github'] }) until #5792.",
+        "rationale": "A GitLab list row has no approved/head_pipeline (verified with glab api in ~/Projects/myn/api), so it can never pass isCandidate. MYN (5 GitLab members) and Auricle (3) have merge_train disabled, so reading them on the 60 s tick would cost about 16 glab requests a minute against GitLab.com's 100/min shared limit for no possible candidate."
+      }
+    ],
+    "items": [
+      {
+        "id": "wi1-project-listing-module",
+        "title": "Add project-pr-listing.ts: polyrepo-aware listing repos and rows by member forge",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-01T14:26:56Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "backend",
+          "issueLabel": "pan-5789",
+          "requiresInspection": true,
+          "inspectionDepth": "fast",
+          "foundationFor": [
+            "wi2-refresher-listing-members",
+            "wi3-strike-lookup-members",
+            "wi6-refresher-gate-limits"
+          ],
+          "files_scope": [
+            "src/lib/overdeck/project-pr-listing.ts",
+            "src/lib/overdeck/ready-set.ts",
+            "src/lib/overdeck/__tests__/project-pr-listing.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/lib/overdeck/__tests__/project-pr-listing.test.ts src/lib/overdeck/__tests__/ready-set.test.ts",
+            "npm run typecheck",
+            "npm run lint:circular"
+          ],
+          "expected_outputs": [
+            "project-pr-listing.test.ts and ready-set.test.ts pass",
+            "typecheck completes without errors",
+            "lint:circular reports no new cycle"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "FR-5",
+            "FR-7",
+            "NFR-1",
+            "NFR-2",
+            "NFR-3",
+            "NFR-4",
+            "NFR-5"
+          ],
+          "acJustification": "Six criteria: the module has two exported functions plus the forges option, and the no-wrapper-root proof needs its own default-reader criterion."
+        },
+        "narrative": {
+          "Action": "Create src/lib/overdeck/project-pr-listing.ts exactly as PRD WI-1 specifies: export interfaces ProjectPrRow { repo: ReadySetRepo; branch; draft; pr: LoadedPr } and ProjectPrListingDeps (projectConfig, forgeOf, memberRepos, readMergeRequests, readOpenPullRequests, readAllPullRequests); export projectListingRepos(projectPath, deps) (config.workspace?.type === 'polyrepo' -> memberReposForProject(projectPath, config) filtered to drop any entry whose repoPath equals projectPath (the empty-repos fallback); otherwise one entry { repoKey: config?.name ?? projectPath, repoPath: projectPath, forge: forgeForProject(projectPath), branchPrefix: 'feature/' }); export listProjectPullRequests(projectPath, scope: 'open'|'all', deps) reading GitLab repos with readRepoMergeRequests and GitHub repos with readOpenRepoPullRequests ('open') or readRepoPullRequests ('all'), mapping with mrFromGlabRow / prFromGhRow, dropping null rows and (for 'open') merged rows; a null read contributes nothing. The module imports from ready-set.ts, derived-issue-state.ts, gitlab-mr-listing.ts, pr-listing.ts; nothing in derived-issue-state.ts or ready-set.ts may import it. In src/lib/overdeck/ready-set.ts change 'function issueIdForBranch' (line 129) to 'export function issueIdForBranch' and nothing else. Write the six tests in PRD WI-1, including the default-reader test that mocks node:child_process execFile (promisify-custom pattern from open-pr-listing.test.ts) with a MYN-shaped polyrepo config and also mocks ../../github-quota/run-gh.js runGh for a GitHub member (myn-skills, remote: github), asserting glab ran only in GitLab member paths, runGh received cwd equal to the myn-skills member path, and no glab, git or runGh call had cwd equal to the project root. Also export interface ProjectPrListingOptions { forges?: readonly ForgeType[] } and give listProjectPullRequests a fourth parameter options: ProjectPrListingOptions = {} that skips listing repos whose forge is not in options.forges (PRD WI-1 test 5b)."
+        },
+        "items": [
+          {
+            "id": "wi1-project-listing-module.ac1",
+            "title": "Given a polyrepo config whose memberRepos are fe (gitlab) and skills (github), projectListingRepos returns exactly those two entries and none has repoPath equal to the project path; given memberRepos that return only the project root (empty workspace.repos), it returns an empty list",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "wi1-project-listing-module.ac2",
+            "title": "Given a non-polyrepo project, projectListingRepos returns one entry with repoPath equal to the project path, the forgeOf result as forge, and branchPrefix 'feature/'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "wi1-project-listing-module.ac3",
+            "title": "listProjectPullRequests(poly, 'open') calls readMergeRequests with the GitLab member path and readOpenPullRequests with the GitHub member path, returns rows from both tagged with their repo, and drops merged GitLab rows; 'all' keeps merged rows and uses readAllPullRequests",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "wi1-project-listing-module.ac4",
+            "title": "When one member's reader returns null, listProjectPullRequests still returns the other member's rows and resolves without throwing",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "wi1-project-listing-module.ac6",
+            "title": "Given options.forges ['github'] on a polyrepo with a GitLab and a GitHub member, listProjectPullRequests never calls readMergeRequests and returns only the GitHub member's rows",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "wi1-project-listing-module.ac5",
+            "title": "With the default readers and mocked execFile and runGh, listProjectPullRequests('/fake/myn','open') for a MYN-shaped polyrepo runs glab only with cwd /fake/myn/frontend or /fake/myn/api, calls runGh with cwd /fake/myn/myn-skills, never runs glab, git or runGh with cwd /fake/myn, and npm run lint:circular exits 0",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "wi2-refresher-listing-members",
+        "title": "Move listOpenPullRequestsForProject onto the project listing so it reads polyrepo member repos",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-01T14:26:56Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "backend",
+          "issueLabel": "pan-5789",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/overdeck/project-pr-listing.ts",
+            "src/lib/overdeck/derived-issue-state.ts",
+            "src/dashboard/server/services/derived-issue-state.ts",
+            "src/lib/overdeck/__tests__/open-pr-listing.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/lib/overdeck/__tests__/open-pr-listing.test.ts",
+            "npm run typecheck",
+            "npm run lint:circular"
+          ],
+          "expected_outputs": [
+            "open-pr-listing.test.ts passes with the new polyrepo cases and the existing monorepo cases",
+            "typecheck completes without errors and lint:circular reports no new cycle"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "FR-2",
+            "FR-3",
+            "FR-4",
+            "FR-7",
+            "NFR-2"
+          ]
+        },
+        "narrative": {
+          "Action": "Per PRD WI-2: add listOpenPullRequestsForProject(projectPath, deps = {}, options: ProjectPrListingOptions = {}) to src/lib/overdeck/project-pr-listing.ts, built on listProjectPullRequests(projectPath, 'open', deps, options): issueId = issueIdForBranch(row.branch, row.repo.branchPrefix) (imported from ./ready-set.js); skip null ids and drafts; return every other row in repo order with NO per-issue dedup (the refresher limits its gate calls in WI-6). Delete the old function from src/lib/overdeck/derived-issue-state.ts (doc comment starting 'PAN-4597: the project's open, non-draft PRs', around lines 780-797) and remove the import names that become unused on lines 90-91 (listRepoMergeRequests, mrFromGlabRow, readOpenRepoPullRequests: confirm each with grep -n first; keep the export-from re-export blocks unchanged). In src/dashboard/server/services/derived-issue-state.ts remove listOpenPullRequestsForProject from the export list sourced from '../../../lib/overdeck/derived-issue-state.js' and add an export of it from '../../../lib/overdeck/project-pr-listing.js'. In src/lib/overdeck/__tests__/open-pr-listing.test.ts import from '../project-pr-listing.js' and add the four polyrepo cases in PRD WI-2 (member forge dispatch asserting glab, git and runGh never run with cwd equal to the project root and runGh runs with the myn-skills member path; member branch prefix 'mr/'; an issue with a GitLab MR in fe and a GitHub PR in myn-skills on feature/min-5 returns both entries, MR first; failed first member tolerated). Follow the mock-boundary note: shouldListPullRequests needs a resolvable tracker on the mocked config and a 'git remote' answer; if the GitHub member cannot pass through the default reader, inject readOpenPullRequests for it and keep the glab cwd assertion on the default GitLab reader."
+        },
+        "items": [
+          {
+            "id": "wi2-refresher-listing-members.ac1",
+            "title": "Given a MYN-shaped polyrepo (fe and api on GitLab, myn-skills on GitHub), listOpenPullRequestsForProject returns MIN-1 from the fe MR and MIN-2 from the myn-skills PR, runGh receives cwd equal to the myn-skills member path, and no glab, git or runGh call runs with cwd equal to the project root",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "wi2-refresher-listing-members.ac2",
+            "title": "Given a GitLab member with branch_prefix 'mr/', a row on mr/min-3 returns issueId MIN-3 and a row on feature/min-4 in that member returns no entry",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "wi2-refresher-listing-members.ac3",
+            "title": "Given an open feature/min-5 MR in the GitLab member fe and an open feature/min-5 PR in the GitHub member myn-skills, listOpenPullRequestsForProject returns two MIN-5 entries, the MR first and then the PR",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "wi2-refresher-listing-members.ac4",
+            "title": "Given the existing GitHub and GitLab monorepo fixtures, listOpenPullRequestsForProject returns the same entries as before the move, and derived-issue-state.ts no longer exports listOpenPullRequestsForProject while the server adapter re-exports it from project-pr-listing.js",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "wi3-strike-lookup-members",
+        "title": "Rebuild the Flywheel strike lookup as readStrikePrFromListings over member repos",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-01T14:26:56Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "backend",
+          "issueLabel": "pan-5789",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/flywheel/derive-status.ts",
+            "tests/unit/lib/flywheel/strike-pr-lookup.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run tests/unit/lib/flywheel/strike-pr-lookup.test.ts tests/unit/lib/flywheel/derive-status.test.ts",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "strike-pr-lookup.test.ts and derive-status.test.ts pass",
+            "typecheck completes without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-5",
+            "FR-6",
+            "FR-7",
+            "NFR-4",
+            "NFR-5"
+          ]
+        },
+        "narrative": {
+          "Action": "Per PRD WI-3: in src/lib/flywheel/derive-status.ts replace the private defaultReadStrikePr (line ~364) with 'export async function readStrikePrFromListings(projectPath, issueId, deps: ProjectPrListingDeps = {})' that dynamically imports listProjectPullRequests from '../overdeck/project-pr-listing.js', reads scope 'all', keeps rows whose branch === `strike/${issueId.toLowerCase()}`, and returns selectOpenStrikePr(rows.map(r => r.pr)). Import ProjectPrListingDeps with 'import type' only. Update the call site (deps.readStrikePr ?? defaultReadStrikePr) to use readStrikePrFromListings. Write tests/unit/lib/flywheel/strike-pr-lookup.test.ts with the four injected-deps cases in PRD WI-3."
+        },
+        "items": [
+          {
+            "id": "wi3-strike-lookup-members.ac1",
+            "title": "Given a polyrepo with members /p/fe (gitlab) and /p/skills (github) and an opened MR on strike/min-9 in /p/fe, readStrikePrFromListings returns that MR's number and no reader is called with /p",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "wi3-strike-lookup-members.ac2",
+            "title": "Given only a merged MR on strike/min-9, readStrikePrFromListings returns null",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "wi3-strike-lookup-members.ac3",
+            "title": "Given a non-polyrepo GitHub project whose all-states listing holds open PRs on strike/pan-9 and feature/pan-9, readStrikePrFromListings returns the strike/pan-9 PR",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "wi3-strike-lookup-members.ac4",
+            "title": "Given a polyrepo whose GitLab member read returns null and whose GitHub member has an open strike/min-9 PR, readStrikePrFromListings returns the GitHub PR",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "wi4-board-regression-test",
+        "title": "Pin the merge-train board's member-only polyrepo listing with a regression test",
+        "status": "pending",
+        "priority": "low",
+        "created": "2026-12-01T14:26:56Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "test",
+          "issueLabel": "pan-5789",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/server/services/__tests__/merge-train-board.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/dashboard/server/services/__tests__/merge-train-board.test.ts"
+          ],
+          "expected_outputs": [
+            "merge-train-board.test.ts passes including the new polyrepo regression test"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-8"
+          ],
+          "acJustification": "Test-only item with no production change; two criteria cover the single assertion set."
+        },
+        "narrative": {
+          "Action": "Per PRD WI-4: next to the test 'a polyrepo project lists every member repo with its own forge, one PR link per repo (PAN-3657)' (around line 334), add a test with a polyrepo project { name: 'myn', path: '/repos/myn', workspace: { type: 'polyrepo', repos: [] } }, a forgeOf vi.fn() that throws 'forgeOf must not run for a polyrepo project', memberRepos returning [{ repoKey: 'fe', repoPath: '/repos/myn/frontend', forge: 'gitlab' }], and a listing that records repoPath and rejects for '/repos/myn'. No production code changes."
+        },
+        "items": [
+          {
+            "id": "wi4-board-regression-test.ac1",
+            "title": "Given a polyrepo project whose forgeOf throws when called, getMergeTrainBoard returns the project card with no error and forgeOf was never called",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "wi4-board-regression-test.ac2",
+            "title": "The board test records the listing paths for that project and asserts they equal exactly ['/repos/myn/frontend'], so a listing call with '/repos/myn' rejects and fails the test",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "wi6-refresher-gate-limits",
+        "title": "Approval refresher: read GitHub listings only and ask the gate once per issue per tick and once per head per window",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-01T14:26:56Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "backend",
+          "issueLabel": "pan-5789",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/server/services/approval-at-head-refresh.ts",
+            "src/dashboard/server/services/__tests__/approval-at-head-refresh.test.ts",
+            "src/dashboard/server/services/__tests__/approval-at-head-refresh-default-listing.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/dashboard/server/services/__tests__/approval-at-head-refresh.test.ts",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "approval-at-head-refresh tests pass, including the three new cases and the existing ones",
+            "typecheck completes without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-9",
+            "FR-10",
+            "NFR-1",
+            "NFR-5"
+          ]
+        },
+        "narrative": {
+          "Action": "Per PRD WI-6 in src/dashboard/server/services/approval-at-head-refresh.ts: (1) the default listOpen becomes (projectPath) => listOpenPullRequestsForProject(projectPath, {}, { forges: ['github'] }) from './derived-issue-state.js', with a comment citing #5792; (2) lastAttempt becomes Map<string, { at: number }> keyed `${ISSUE}|${head lower-case}`; at the start of each tick delete entries with now() - at >= GATE_ANSWER_REFRESH_AFTER_MS; (3) declare askedThisTick = new Set<string>() once per tick outside the project loop; per row: skip unless isCandidate and needsRefresh, then skip if askedThisTick has the issue, then skip if lastAttempt has the attemptKey, else add the issue to askedThisTick, record the attempt, and evaluate the gate; (4) update the module header. Tests with injected deps and injected now (no real timers): non-candidate row then candidate row of one issue -> one gate call; two candidate heads for one issue over ticks at +0, +1, +2, +3 min -> 1, 1, 0, 1 gate calls; default listing called with ('/p', {}, { forges: ['github'] }) via vi.mock of '../derived-issue-state.js' (new file approval-at-head-refresh-default-listing.test.ts if the mock disturbs the existing file); existing tests unchanged."
+        },
+        "items": [
+          {
+            "id": "wi6-refresher-gate-limits.ac1",
+            "title": "Given one issue whose first listed row is not a candidate and whose second row is, a refresher tick calls evaluateGate exactly once for that issue",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "wi6-refresher-gate-limits.ac2",
+            "title": "Given one issue with two candidate rows at different heads and needsRefresh always true, ticks at +0, +1, +2 and +3 minutes call evaluateGate 1, 1, 0 and 1 times",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "wi6-refresher-gate-limits.ac3",
+            "title": "Given no listOpenPullRequests dep, the refresher calls listOpenPullRequestsForProject with ('/p', {}, { forges: ['github'] }) for project path /p",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "wi6-refresher-gate-limits.ac4",
+            "title": "The existing refresher tests pass unchanged: one gate call per head inside the refresh window, an immediate call for a new head, and no re-ask every tick when the gate records nothing",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "wi5-docs-changelog",
+        "title": "Document member-repo listings in MERGE-TRAIN, PIPELINE-GATES and FLYWHEEL docs and add the changelog entry",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-01T14:26:56Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "docs",
+          "issueLabel": "pan-5789",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "docs/MERGE-TRAIN.md",
+            "docs/PIPELINE-GATES.md",
+            "docs/FLYWHEEL.md",
+            "changelog.d/pan-5789.md",
+            ".overdeck/context/codebase/concerns.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npm run lint:docs",
+            "grep -c 'PAN-5789' docs/MERGE-TRAIN.md docs/PIPELINE-GATES.md docs/FLYWHEEL.md"
+          ],
+          "expected_outputs": [
+            "lint:docs exits 0",
+            "each of the three docs reports at least one PAN-5789 match"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "FR-5",
+            "FR-9",
+            "FR-10"
+          ]
+        },
+        "narrative": {
+          "Action": "Per PRD WI-5: (1) docs/MERGE-TRAIN.md, after the paragraph ending '…its retry can resume.' (~line 103), add a paragraph saying listOpenPullRequestsForProject (approval refresher) and the Flywheel strike lookup readStrikePrFromListings read a polyrepo project's writable member repos through src/lib/overdeck/project-pr-listing.ts (projectListingRepos, listProjectPullRequests), each with its own forge and branch prefix, never the wrapper root (PAN-5789), and linking #5791 for the GitHub callers still reading the root. (2) docs/PIPELINE-GATES.md, in the paragraph containing 'Since PAN-4597 the approval refresher' (~line 1441), add that for a polyrepo project the refresher's listing reads each writable member with its own forge and returns every open PR, never the wrapper root (PAN-5789); that the refresher asks the gate at most once per issue per tick and once per issue head per GATE_ANSWER_REFRESH_AFTER_MS; and that it reads GitHub listings only, because a GitLab MR's list row has no approval or pipeline and is never a refresh candidate (#5792). (3) docs/FLYWHEEL.md Strike row (line 26): append 'In a polyrepo project the strike PR is read from the writable member repos, never the wrapper root (PAN-5789).' (4) Create changelog.d/pan-5789.md with the '#### Fixed' bullet given in the PRD. (5) .overdeck/context/codebase/concerns.md: add the polyrepo bullet from the PRD near line 35, leaving the last-verified line unchanged."
+        },
+        "items": [
+          {
+            "id": "wi5-docs-changelog.ac1",
+            "title": "docs/MERGE-TRAIN.md contains a paragraph that names project-pr-listing.ts, listOpenPullRequestsForProject and readStrikePrFromListings as reading writable member repos, never the wrapper root, and links #5791",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "wi5-docs-changelog.ac2",
+            "title": "docs/PIPELINE-GATES.md contains the refresher's polyrepo member listing, its once-per-issue-per-tick and once-per-head-per-window gate limits, and its GitHub-only read with a link to #5792; docs/FLYWHEEL.md's Strike row contains that the strike PR is read from member repos",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "wi5-docs-changelog.ac3",
+            "title": "changelog.d/pan-5789.md exists with a '#### Fixed' heading and one bullet linking #5789, and npm run lint:docs exits 0",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      }
+    ],
+    "edges": [
+      {
+        "from": "wi1-project-listing-module",
+        "to": "wi2-refresher-listing-members",
+        "type": "blocks"
+      },
+      {
+        "from": "wi1-project-listing-module",
+        "to": "wi3-strike-lookup-members",
+        "type": "blocks"
+      },
+      {
+        "from": "wi2-refresher-listing-members",
+        "to": "wi5-docs-changelog",
+        "type": "blocks"
+      },
+      {
+        "from": "wi3-strike-lookup-members",
+        "to": "wi5-docs-changelog",
+        "type": "blocks"
+      },
+      {
+        "from": "wi2-refresher-listing-members",
+        "to": "wi6-refresher-gate-limits",
+        "type": "blocks"
+      },
+      {
+        "from": "wi6-refresher-gate-limits",
+        "to": "wi5-docs-changelog",
+        "type": "blocks"
+      }
+    ],
+    "metadata": {
+      "sizeJustification": "14 files, but the subsystem count (8) is inflated by doc locations: the code change is one new 120-line module in src/lib/overdeck plus two one-function call-site moves (flywheel derive-status, the dashboard server adapter re-export), a small change to the 83-line approval refresher, and their tests; the rest are docs, a changelog file and the codebase map. Splitting the docs or the two callers into sibling issues would ship a helper with no caller or callers with no docs.",
+      "canonicalFilename": "2026-12-01-PAN-5789-merge-train-board-strike-lookup-and-approval-refresher-list-gitlab-mrs-at-the-polyrepo-wrapper-root-and-get-nothing.xbrief.json",
+      "promotionIntent": "automatic"
+    }
+  },
+  "status": "active"
+}

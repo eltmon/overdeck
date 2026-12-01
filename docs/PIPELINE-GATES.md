@@ -1442,7 +1442,16 @@ the scheduler. Since PAN-4597 the approval refresher
 (`services/approval-at-head-refresh.ts`) asks the gate on the same 60-second
 tick for every PR the forge reports approved, green and mergeable. It asks again
 before the answer expires, so the button appears within about a minute and stays
-until the PR merges, its head moves, or a check goes red. The Merge endpoint
+until the PR merges, its head moves, or a check goes red. For a polyrepo
+project the refresher's listing reads each writable member repo with its own
+forge and returns every open PR across them, never the (non-git) wrapper
+root (PAN-5789). It asks the gate at most once per issue per tick — a
+polyrepo issue can list more than one candidate row, one per member repo,
+and they all answer the same gate — and at most once per issue head per
+`GATE_ANSWER_REFRESH_AFTER_MS`. Its default listing reads GitHub repos only:
+a GitLab MR's list row carries no `approved` and no `head_pipeline`, so it is
+never a refresh candidate, and a GitLab member's approval comes from its own
+facts read instead (`ready-set.ts`, #5792). The Merge endpoint
 itself always asks the gate. Conditions 3 and
 4 still surface as the refusal when the button is clicked. The UAT train's
 candidate set (`listReadyIssuesForProject`) keeps the forge's own decision: it

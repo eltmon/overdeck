@@ -15,8 +15,13 @@
  * older than `GATE_ANSWER_REFRESH_AFTER_MS`. The gate records its answer and
  * the read model's `onApprovalAtHeadChanged` listener re-derives the issue.
  * The forge's review decision only picks the candidates; the gate's head-bound
- * rule (#3983) still decides `ready`. One attempt per issue head per refresh
- * window, so a PR whose read fails is not re-asked every tick.
+ * rule (#3983) still decides `ready`. Limits (PAN-5789 WI-6): at most one gate
+ * call per issue per tick — a polyrepo issue can list more than one candidate
+ * row, one per member repo, and they all answer the same gate — and at most
+ * one attempt per issue head per refresh window, so a PR whose read fails is
+ * not re-asked every tick. The default listing reads GitHub repos only (#5792):
+ * a GitLab member's approval comes from its own facts read (`ready-set.ts`),
+ * never this gate.
  */
 import { resolve } from 'node:path';
 import type { LoadedPr } from './derived-issue-state.js';
@@ -31,7 +36,8 @@ export interface ApprovalAtHeadRefreshDeps {
   log?: (message: string) => void;
 }
 
-const lastAttempt = new Map<string, { readonly head: string; readonly at: number }>();
+/** Keyed `${ISSUE}|${head lower-case}`: one attempt per issue head per refresh window. */
+const lastAttempt = new Map<string, { readonly at: number }>();
 
 /** Forget the per-head attempt record. Exported for tests. */
 export function resetApprovalAtHeadRefresh(): void {
@@ -48,12 +54,19 @@ export async function runApprovalAtHeadRefreshTick(deps: ApprovalAtHeadRefreshDe
   const projectPaths = deps.listProjectPaths
     ? deps.listProjectPaths()
     : (await import('../../../lib/projects.js')).listProjectsSync().map(({ config }) => resolve(config.path));
-  const listOpen = deps.listOpenPullRequests ?? (await import('./derived-issue-state.js')).listOpenPullRequestsForProject;
+  const listOpen = deps.listOpenPullRequests
+    ?? ((projectPath: string) => import('./derived-issue-state.js')
+      .then((m) => m.listOpenPullRequestsForProject(projectPath, {}, { forges: ['github'] })));
   const needsRefresh = deps.needsRefresh ?? approvalAtHeadNeedsRefresh;
   const evaluateGate = deps.evaluateGate
     ?? (async (issueId: string) => (await import('../../../lib/cloister/merge-gate.js')).evaluateIssueMergeGate(issueId));
   const now = deps.now ?? Date.now;
   const log = deps.log ?? ((message: string) => console.warn(message));
+
+  for (const [key, entry] of lastAttempt) {
+    if (now() - entry.at >= GATE_ANSWER_REFRESH_AFTER_MS) lastAttempt.delete(key);
+  }
+  const askedThisTick = new Set<string>();
 
   const refreshed: string[] = [];
   for (const projectPath of projectPaths) {
@@ -67,10 +80,11 @@ export async function runApprovalAtHeadRefreshTick(deps: ApprovalAtHeadRefreshDe
     for (const { issueId, pr } of open) {
       if (!isCandidate(pr) || !needsRefresh(issueId, pr.headSha)) continue;
       const key = issueId.toUpperCase();
-      const head = pr.headSha.toLowerCase();
-      const previous = lastAttempt.get(key);
-      if (previous && previous.head === head && now() - previous.at < GATE_ANSWER_REFRESH_AFTER_MS) continue;
-      lastAttempt.set(key, { head, at: now() });
+      if (askedThisTick.has(key)) continue;
+      const attemptKey = `${key}|${pr.headSha.toLowerCase()}`;
+      if (lastAttempt.has(attemptKey)) continue;
+      askedThisTick.add(key);
+      lastAttempt.set(attemptKey, { at: now() });
       try {
         await evaluateGate(key);
         refreshed.push(key);
