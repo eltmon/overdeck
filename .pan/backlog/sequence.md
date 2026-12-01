@@ -1,6 +1,6 @@
 # Backlog Sequence
 
-_Last sequenced: 2026-12-01T12:05:38Z · model: claude-opus-5-5 · open: 977_
+_Last sequenced: 2026-12-01T12:35:47Z · model: claude-opus-5-5 · open: 976_
 
 
 | rank | issue | size | importance | condition | epic | depends-on | why |
@@ -981,7 +981,6 @@ _Last sequenced: 2026-12-01T12:05:38Z · model: claude-opus-5-5 · open: 977_
 | 903 | PAN-5444 | XS | low | ok |  |  | Two Minor CodeRabbit findings left on merged PR #5443: semgrep repo rules resolve from event cwd; hook tests not isolated from Docker. |
 | 904 | PAN-5405 | S | medium | ok |  |  | CodeRabbit follow-up on PR #5403: changes-query refetch after turns, Send menu keyboard/scheduling guard, tab-menu focus. |
 | 905 | PAN-2423 | XS | low | stale |  |  | Likely fixed: rebuild now uses the PAN-3049 resolver (docker.ts:181) and reap has no hardcoded prefix; confirm and close. |
-| 906 | PAN-5783 | S | low | ok |  |  | Closed: fixed by merged PR #5784 (explicit timeouts, per-attempt temp dirs); no further work. |
 
 ## Rationale detail
 
@@ -1312,10 +1311,10 @@ New this pass. The test gate records a real 'test failed' verdict for uniform 50
 {
   "version": 1,
   "project": "overdeck",
-  "generatedAt": "2026-12-01T12:05:38Z",
+  "generatedAt": "2026-12-01T12:35:47Z",
   "model": "claude-opus-5-5",
   "pass": "incremental",
-  "openCount": 977,
+  "openCount": 976,
   "nodes": [
     {
       "issue": "PAN-5679",
@@ -13518,19 +13517,6 @@ New this pass. The test gate records a real 'test failed' verdict for uniform 50
       "dependsOn": [],
       "why": "Likely fixed: rebuild now uses the PAN-3049 resolver (docker.ts:181) and reap has no hardcoded prefix; confirm and close.",
       "rationale": "Demoted: a 2026-11-23 comment and a code check show both the rebuild and reap hardcodes are gone, so only an operator close remains.",
-      "gate": "auto",
-      "planning": "auto"
-    },
-    {
-      "issue": "PAN-5783",
-      "rank": 906,
-      "size": "S",
-      "importance": "low",
-      "score": 5,
-      "condition": "ok",
-      "dependsOn": [],
-      "why": "Closed: fixed by merged PR #5784 (explicit timeouts, per-attempt temp dirs); no further work.",
-      "rationale": "The issue closed via PR #5784 after the close-out ceremony, so it leaves the top tier and drops to the tail.",
       "gate": "auto",
       "planning": "auto"
     }
