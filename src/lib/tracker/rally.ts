@@ -469,6 +469,9 @@ export class RallyTracker implements IssueTracker {
               issueId,
               body: post.Text || '',
               author: post.User?._refObjectName || 'Unknown',
+              // Rally posts come from users of the Rally subscription, which
+              // an admin provisions; a post without a user is untrusted (PAN-5696).
+              authorAssociation: post.User ? 'MEMBER' : 'NONE',
               createdAt: post.CreationDate,
               updatedAt: post.CreationDate, // Rally doesn't track comment updates separately
             })),
