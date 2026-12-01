@@ -33,6 +33,8 @@ import { anchorMatchesRun, reviewedHeadsToRecord, serverReviewedHeads, type Prov
  */
 export async function recordReviewDispatch(input: { issueId: string; workspace: string; runId: string; mode: ReviewRunMode }): Promise<void> {
   try {
+    // An import still running could otherwise append a legacy approval after this run's dispatch.
+    await ensureLegacyReviewImport();
     const snapshot = (await snapshotWorkspaceHeads(input.issueId, input.workspace))?.trim();
     appendReviewRunRecord({
       issueId: input.issueId,
@@ -73,7 +75,8 @@ const defaultVerdictDeps: RecordReviewVerdictDeps = {
  * snapshot proves nothing); otherwise it records why the heads
  * are unproven, and the merge refuses until a new review. The same verdict
  * posted again for the run (a replayed `pan admin specialists done`) returns
- * the first record unchanged.
+ * the first record unchanged, except an unproven approval, which is proven
+ * again.
  */
 export async function recordReviewVerdict(
   input: { issueId: string; runId: string; verdict: ReviewRecordVerdict },
@@ -91,7 +94,10 @@ export async function recordReviewVerdict(
     };
   }
   const earlier = newestVerdictFor(records, input.runId, dispatch.index);
-  if (earlier?.verdict === input.verdict) {
+  // An unproven approval grants nothing, so a replay proves it again (a
+  // transient read failure must not cost a new review); the dispatch snapshot
+  // check below still applies.
+  if (earlier?.verdict === input.verdict && !earlier.unproven) {
     return {
       recorded: true,
       verdict: input.verdict,

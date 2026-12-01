@@ -132,8 +132,8 @@ per-issue merge route reads; see "Polyrepo reviewed heads" in
   round), or one of whose repos' pushed branch (`origin/<branch>`) is not its
   reviewed head, is left out of the batch with the reason `needs re-review: …`,
   for example `needs re-review: api moved after approval (pushed 9f1c…,
-  reviewed 2b7e…)`. The reason is logged on each tick and posted to the
-  activity feed once per member and reason. The other members proceed. Each
+  reviewed 2b7e…)`. The reason is logged and posted to the activity feed once
+  per member and reason. The other members proceed. Each
   kept contribution carries `reviewedSha`, and assembly merges that commit by
   SHA (`mergeBranch(branch, sha)`), so a push after the check cannot change
   what lands. Nothing falls back to the pushed branch. A left-out member

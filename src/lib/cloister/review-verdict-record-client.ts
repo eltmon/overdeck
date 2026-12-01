@@ -13,8 +13,11 @@ function internalDashboardOrigin(): string {
   return process.env['OVERDECK_INTERNAL_DASHBOARD_URL'] ?? `http://127.0.0.1:${port}`;
 }
 
-/** What the record holds for this verdict: the reviewed-heads snapshot of an approval, or why it has none. */
-export type VerdictRecordOutcome = { anchor: string } | { unproven: string };
+/**
+ * What the dashboard did with the verdict: an approval's reviewed-heads
+ * snapshot, a recorded rejection, or why nothing usable was recorded.
+ */
+export type VerdictRecordOutcome = { anchor: string } | { rejectionRecorded: true } | { unproven: string };
 
 /**
  * Ask the dashboard to record a polyrepo review verdict. Never throws: an
@@ -40,11 +43,12 @@ export async function recordVerdictThroughRoute(
       body: JSON.stringify({ runId, verdict }),
       signal: AbortSignal.timeout(60_000),
     });
-    const body = await response.json().catch(() => ({})) as { anchor?: unknown; unproven?: unknown; reason?: unknown; error?: unknown };
+    const body = await response.json().catch(() => ({})) as { anchor?: unknown; unproven?: unknown; reason?: unknown; error?: unknown; recorded?: unknown };
     if (typeof body.anchor === 'string' && body.anchor) return { anchor: body.anchor };
     if (typeof body.unproven === 'string') return { unproven: body.unproven };
+    if (response.ok && verdict !== 'APPROVED' && body.recorded === true) return { rejectionRecorded: true };
     const why = typeof body.reason === 'string' ? body.reason : typeof body.error === 'string' ? body.error : `HTTP ${response.status}`;
-    return { unproven: response.ok && verdict !== 'APPROVED' ? 'a rejection records no heads' : `the dashboard did not record the verdict: ${why}` };
+    return { unproven: `the dashboard did not record the verdict: ${why}` };
   } catch (error) {
     return { unproven: `the dashboard could not be reached to record the verdict (${error instanceof Error ? error.message : String(error)})` };
   }

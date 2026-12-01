@@ -106,8 +106,9 @@ the workspace journal or an agent's `state.json`, which the work agent can
 write as the same OS user:
 
 - **Dispatch.** `spawnReviewRoleForIssue` records a `dispatched` row for every
-  review run it starts or resumes, full or quick, with the workspace snapshot
-  the run id hashes (`agent-<issue>-review-<sha1(snapshot)[:8]>`). A quick
+  review run it starts or resumes, full or quick, before the reviewer is
+  spawned or resumed (so its verdict cannot arrive first), with the workspace
+  snapshot the run id hashes (`agent-<issue>-review-<sha1(snapshot)[:8]>`). A quick
   review still journals no `review.dispatched` entry, so deacon-lite's
   stalled-review recovery, `recoverUndispatchedReviews`, synthesis recovery
   and the Flywheel board, which read that entry as a signal, are unchanged.
@@ -120,7 +121,10 @@ write as the same OS user:
   otherwise it records the approval as unproven, with the reason. A
   rejection is recorded too, so it supersedes an earlier approval. Posting
   the same verdict again for a run (a replayed deferred verdict) returns the
-  first record. The route has no `route-scopes.ts` row, so it needs `admin`:
+  first record, except an unproven approval, which is proven again (a
+  transient read failure must not cost a new review). When the dashboard does
+  not record a rejection, the command warns that an earlier approval may
+  still stand. The route has no `route-scopes.ts` row, so it needs `admin`:
   root credentials only, never an agent's MCP token. The posted verdict names
   the recorded heads (`Reviewed heads: …`), and the journal's `review.verdict`
   entry keeps `reviewedRunId` and, when unproven, `reviewedHeadsUnproven`, for
@@ -150,9 +154,14 @@ come from `pan admin specialists done`, its run must have been dispatched (a
 `reviewedHeads` must hash to the run id, or, for an approval older than
 PAN-5782, the current workspace snapshot must still hash to it. A review run
 that was dispatched but had no verdict yet is imported as a dispatch when the
-workspace still hashes to its run id. An issue the server already holds a
-record for is skipped. After the import finishes, no journal is read as
-evidence again.
+workspace still hashes to its run id. An issue's rows are written in one
+transaction, and only while the server holds no record for it, so a dispatch
+recorded during the import is never superseded by a legacy approval; a
+dispatch also waits for the import before it is recorded. A workspace whose
+import fails is logged and needs a new review: the marker is still written,
+because retrying on a later boot would read a journal written after the
+change shipped. After the import finishes, no journal is read as evidence
+again.
 
 **Boundary.** The work agent runs as the same OS user as the dashboard, so it
 could still open `overdeck.db` or call the route with the internal token. What

@@ -133,12 +133,18 @@ export async function memberReviewedHeadsRefusal(
   return null;
 }
 
+/** The reason each member was last logged as left out, so the log says it once per change. */
+const loggedDrops = new Map<string, string>();
+
 /**
- * Report a member dropped from the ready set: the reconciler log on every
- * tick, and the activity feed once per member and reason.
+ * Report a member dropped from the ready set: the reconciler log when its
+ * reason changes, and the activity feed once per member and reason.
  */
 export function reportDroppedMember(issueId: string, reason: string): void {
-  console.log(`[uat-train] ${issueId} left out of the polyrepo batch: ${reason}`);
+  if (loggedDrops.get(issueId) !== reason) {
+    loggedDrops.set(issueId, reason);
+    console.log(`[uat-train] ${issueId} left out of the polyrepo batch: ${reason}`);
+  }
   void emitActivityEntryOnce({
     id: `uat-reviewed-heads:${issueId}:${createHash('sha1').update(reason).digest('hex').slice(0, 12)}`,
     source: 'cloister',

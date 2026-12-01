@@ -11,18 +11,23 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-const mocks = vi.hoisted(() => ({ snapshotWorkspaceHeads: vi.fn() }));
+const mocks = vi.hoisted(() => ({ snapshotWorkspaceHeads: vi.fn(), workspacePath: { current: null as string | null } }));
+// The issue's workspace resolves, so a reader that looked at its journal would find it.
+vi.mock('../../overdeck/issue-projects.js', async (importOriginal) => ({
+  ...await importOriginal<typeof import('../../overdeck/issue-projects.js')>(),
+  getIssueWorkspacePath: () => mocks.workspacePath.current,
+}));
 vi.mock('../../git-utils.js', async (importOriginal) => ({
   ...await importOriginal<typeof import('../../git-utils.js')>(),
   snapshotWorkspaceHeads: mocks.snapshotWorkspaceHeads,
 }));
 
 import { closeOverdeckDatabase } from '../../overdeck/infra.js';
-import type { PipelineJournalEntry } from '../pipeline-journal.js';
+import { appendPipelineEntry, type PipelineJournalEntry } from '../pipeline-journal.js';
 import { _resetLegacyReviewImportForTests, importLegacyReviewRecords, type LegacyReviewImportDeps } from '../review-records-legacy-import.js';
 import { appendReviewRunRecord, listReviewRunRecords, markLegacyReviewImportDone } from '../review-run-records.js';
 import { recordReviewDispatch, recordReviewVerdict, reviewedHeadsForMerge } from '../reviewed-heads-record.js';
-import { recordedReviewedHeads } from '../reviewed-heads.js';
+import { journalReviewedHeads, recordedReviewedHeads } from '../reviewed-heads.js';
 
 const ISSUE = 'MIN-1';
 const FE = 'a'.repeat(40);
@@ -145,6 +150,13 @@ describe('review run record (PAN-5786)', () => {
       expect(listReviewRunRecords(ISSUE).filter((record) => record.kind === 'verdict')).toHaveLength(1);
     });
 
+    it('proves an unproven approval again when the same verdict is posted again', async () => {
+      await recordReviewDispatch({ issueId: ISSUE, workspace: '/w', runId: RUN, mode: 'quick' });
+      await expect(recordReviewVerdict({ issueId: ISSUE, runId: RUN, verdict: 'APPROVED' }, at(undefined))).resolves.toEqual(expect.objectContaining({ unproven: expect.any(String) }));
+      await expect(recordReviewVerdict({ issueId: ISSUE, runId: RUN, verdict: 'APPROVED' }, at(ANCHOR))).resolves.toEqual({ recorded: true, verdict: 'APPROVED', anchor: ANCHOR });
+      await expect(reviewedHeadsForMerge(ISSUE)).resolves.toEqual({ heads: { fe: FE, api: API }, runId: RUN, anchor: ANCHOR });
+    });
+
     it('lets a later rejection of the run supersede its approval', async () => {
       await recordReviewDispatch({ issueId: ISSUE, workspace: '/w', runId: RUN, mode: 'full' });
       await recordReviewVerdict({ issueId: ISSUE, runId: RUN, verdict: 'APPROVED' }, at(ANCHOR));
@@ -163,6 +175,27 @@ describe('review run record (PAN-5786)', () => {
 
       expect(deps.journalHeads).not.toHaveBeenCalled();
       await expect(reviewedHeadsForMerge(ISSUE)).resolves.toEqual({ refusal: expect.stringContaining('not an approval') });
+    });
+
+    it('refuses a convincing forged journal in the issue\'s own workspace once the import has run', async () => {
+      const workspace = mkdtempSync(join(tmpdir(), 'pan-5786-forged-'));
+      mocks.workspacePath.current = workspace;
+      try {
+        for (const entry of forgedJournal) appendPipelineEntry(workspace, { type: entry.type, issueId: ISSUE, ...(entry.source ? { source: entry.source } : {}), data: entry.data });
+        mocks.snapshotWorkspaceHeads.mockResolvedValue(MOVED);
+        // The forgery passes every PAN-5782 journal check, so only the server record stands between it and a merge.
+        await expect(journalReviewedHeads(workspace, ISSUE)).resolves.toEqual(expect.objectContaining({ heads: { fe: 'c'.repeat(40), api: API } }));
+        markLegacyReviewImportDone();
+
+        await expect(reviewedHeadsForMerge(ISSUE)).resolves.toEqual({ refusal: expect.stringContaining('no review run of this issue is on the dashboard server\'s record') });
+
+        appendReviewRunRecord({ issueId: ISSUE, runId: RUN, kind: 'dispatched', mode: 'quick', anchor: ANCHOR, source: 'review-dispatch' });
+        appendReviewRunRecord({ issueId: ISSUE, runId: RUN, kind: 'verdict', verdict: 'CHANGES_REQUESTED', source: 'verdict-route' });
+        await expect(reviewedHeadsForMerge(ISSUE)).resolves.toEqual({ refusal: expect.stringContaining('not an approval') });
+      } finally {
+        mocks.workspacePath.current = null;
+        rmSync(workspace, { recursive: true, force: true });
+      }
     });
 
     it('refuses when only forged sources exist and the import already ran: the journal is never read again', async () => {
@@ -188,6 +221,28 @@ describe('review run record (PAN-5786)', () => {
       await expect(reviewedHeadsForMerge(ISSUE)).resolves.toEqual({ heads: { fe: FE, api: API }, runId: RUN, anchor: ANCHOR });
     });
 
+    it('imports nothing for an issue whose run was dispatched while its journal was being read', async () => {
+      const legacy = [journalEntry('review.verdict', { verdict: 'APPROVED', runId: RUN }, 'pan-specialists-done')];
+      const deps = importDeps(legacy, RUN);
+      const newer = runFor(MOVED);
+      const read = deps.journalHeads.getMockImplementation()!;
+      deps.journalHeads.mockImplementation(async (...args: unknown[]) => {
+        appendReviewRunRecord({ issueId: ISSUE, runId: newer, kind: 'dispatched', mode: 'quick', anchor: MOVED, source: 'review-dispatch' });
+        return read(...args);
+      });
+
+      await expect(importLegacyReviewRecords(deps)).resolves.toEqual([]);
+
+      expect(listReviewRunRecords(ISSUE)).toEqual([expect.objectContaining({ runId: newer, source: 'review-dispatch' })]);
+    });
+
+    it('waits for the import before recording a dispatch', async () => {
+      const legacy = [journalEntry('review.verdict', { verdict: 'APPROVED', runId: RUN }, 'pan-specialists-done')];
+      await recordReviewDispatch({ issueId: 'MIN-2', workspace: '/w', runId: 'agent-min-2-review-00000000', mode: 'quick' });
+      // The default import ran first (no workspaces in this home) and left its marker, so MIN-1's journal is never read.
+      await expect(importLegacyReviewRecords(importDeps(legacy, RUN))).resolves.toEqual([]);
+    });
+
     it('imports a PAN-5782 approval with its recorded heads', async () => {
       const recorded = [journalEntry('review.verdict', { verdict: 'APPROVED', runId: RUN, reviewedRunId: RUN, reviewedHeads: { fe: FE, api: API } }, 'pan-specialists-done')];
       await expect(importLegacyReviewRecords(importDeps(recorded, RUN))).resolves.toEqual([ISSUE]);
@@ -196,7 +251,11 @@ describe('review run record (PAN-5786)', () => {
 
     it('imports nothing for an approval whose workspace moved since the review read it', async () => {
       const legacy = [journalEntry('review.verdict', { verdict: 'APPROVED', runId: RUN }, 'pan-specialists-done')];
-      await expect(importLegacyReviewRecords(importDeps(legacy, null, MOVED))).resolves.toEqual([]);
+      // The run was dispatched (the review agent names it), so the move is the only reason to refuse.
+      const deps = importDeps(legacy, RUN, MOVED);
+      await expect(deps.journalHeads('/w', ISSUE)).resolves.toEqual({ refusal: expect.stringContaining(`the workspace moved since review run ${RUN} read it`) });
+
+      await expect(importLegacyReviewRecords(deps)).resolves.toEqual([]);
       await expect(reviewedHeadsForMerge(ISSUE)).resolves.toEqual({ refusal: expect.any(String) });
     });
 

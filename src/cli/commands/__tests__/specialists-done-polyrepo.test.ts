@@ -281,13 +281,24 @@ describe('specialists done review: GitLab polyrepo (PAN-5614)', () => {
     });
 
     it('records a rejection on the dashboard too, so it supersedes an earlier approval', async () => {
-      mocks.recordVerdictThroughRoute.mockResolvedValue({ unproven: 'a rejection records no heads' });
+      mocks.recordVerdictThroughRoute.mockResolvedValue({ rejectionRecorded: true });
       mocks.readMemberMrFacts.mockImplementation(async (_issue: string, _branch: string, url: string) => ({ ...mrFacts(url), approved: false }));
 
-      await recordReview('review', 'blocked', RUN);
+      const { warn } = await recordReview('review', 'blocked', RUN);
 
       expect(mocks.recordVerdictThroughRoute).toHaveBeenCalledWith('MIN-1144', RUN, 'CHANGES_REQUESTED');
       expect(verdictEntry()?.data).not.toHaveProperty('reviewedHeadsUnproven');
+      expect(warn).not.toContain('did not record this rejection');
+    });
+
+    it('warns when the dashboard did not record a rejection, since an earlier approval may still stand', async () => {
+      mocks.recordVerdictThroughRoute.mockResolvedValue({ unproven: 'the dashboard could not be reached to record the verdict (ECONNREFUSED)' });
+      mocks.readMemberMrFacts.mockImplementation(async (_issue: string, _branch: string, url: string) => ({ ...mrFacts(url), approved: false }));
+
+      const { warn } = await recordReview('review', 'blocked', RUN);
+
+      expect(warn).toContain('The dashboard did not record this rejection: the dashboard could not be reached');
+      expect(warn).toContain('pan review request MIN-1144');
     });
   });
 

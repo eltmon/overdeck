@@ -440,9 +440,12 @@ export async function doneCommand(
         if ('anchor' in recorded) {
           reviewedHeads = recorded.anchor;
         } else {
-          reviewedHeadsUnproven = recorded.unproven;
-          console.warn(chalk.yellow(`Recording no reviewed heads: ${recorded.unproven}. The merge refuses until a new review records them.`));
+          reviewedHeadsUnproven = 'unproven' in recorded ? recorded.unproven : 'the dashboard recorded no heads';
+          console.warn(chalk.yellow(`Recording no reviewed heads: ${reviewedHeadsUnproven}. The merge refuses until a new review records them.`));
         }
+      } else if ('unproven' in recorded) {
+        // An earlier approval of this run may still be the dashboard's newest verdict.
+        console.warn(chalk.yellow(`The dashboard did not record this rejection: ${recorded.unproven}. Re-run this command, or re-request review (\`pan review request ${normalizedIssueId}\`), so an earlier approval does not stand.`));
       }
       // PAN-5614: the polyrepo ready set wants every open MR approved, so the
       // verdict goes on each member's MR, read on its own.

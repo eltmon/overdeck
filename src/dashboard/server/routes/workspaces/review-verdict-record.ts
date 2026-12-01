@@ -29,12 +29,13 @@ export const postReviewVerdictRecordRoute = HttpRouter.add(
     const issueId = params['issueId'] ?? '';
     if (!parseIssueId(issueId)) return jsonResponse({ error: 'Invalid issue ID' }, { status: 400 });
     const text = yield* request.text;
-    let body: { runId?: unknown; verdict?: unknown } = {};
+    let parsed: unknown = {};
     try {
-      body = text ? JSON.parse(text) as typeof body : {};
+      parsed = text ? JSON.parse(text) as unknown : {};
     } catch {
       return jsonResponse({ error: 'Body is not JSON' }, { status: 400 });
     }
+    const body: { runId?: unknown; verdict?: unknown } = parsed !== null && typeof parsed === 'object' && !Array.isArray(parsed) ? parsed : {};
     const runId = typeof body.runId === 'string' ? body.runId.trim() : '';
     const verdict = body.verdict === 'APPROVED' || body.verdict === 'CHANGES_REQUESTED' ? body.verdict : null;
     if (!runId || !verdict) {

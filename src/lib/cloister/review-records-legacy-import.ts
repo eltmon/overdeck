@@ -23,7 +23,7 @@ import { snapshotWorkspaceHeads } from '../git-utils.js';
 import { resolveWorkspaceRepoRoots } from '../project-repos.js';
 import { listWorkspaces } from '../workspaces/resolver.js';
 import {
-  appendReviewRunRecord,
+  appendReviewRunRecordsIfNone,
   legacyReviewImportDone,
   listReviewRunRecords,
   markLegacyReviewImportDone,
@@ -57,16 +57,19 @@ export async function importLegacyReviewRecords(deps: LegacyReviewImportDeps = d
     try {
       if (!deps.isPolyrepo(issueId, path) || listReviewRunRecords(issueId).length > 0) continue;
       const proven = await deps.journalHeads(path, issueId);
+      // Both rows land together or not at all, and only if no dispatch was
+      // recorded for the issue while the journal was being read.
       if ('heads' in proven) {
-        appendReviewRunRecord({ issueId, runId: proven.runId, kind: 'dispatched', anchor: proven.anchor, source: 'legacy-import' });
-        appendReviewRunRecord({ issueId, runId: proven.runId, kind: 'verdict', verdict: 'APPROVED', anchor: proven.anchor, source: 'legacy-import' });
-        imported.push(issueId);
+        if (appendReviewRunRecordsIfNone(issueId, [
+          { issueId, runId: proven.runId, kind: 'dispatched', anchor: proven.anchor, source: 'legacy-import' },
+          { issueId, runId: proven.runId, kind: 'verdict', verdict: 'APPROVED', anchor: proven.anchor, source: 'legacy-import' },
+        ])) imported.push(issueId);
         continue;
       }
       const runId = deps.reviewAgentRunId(issueId);
       const snapshot = runId ? (await deps.snapshot(issueId, path))?.trim() : null;
-      if (runId && snapshot && anchorMatchesRun(snapshot, runId, issueId)) {
-        appendReviewRunRecord({ issueId, runId, kind: 'dispatched', anchor: snapshot, source: 'legacy-import' });
+      if (runId && snapshot && anchorMatchesRun(snapshot, runId, issueId)
+        && appendReviewRunRecordsIfNone(issueId, [{ issueId, runId, kind: 'dispatched', anchor: snapshot, source: 'legacy-import' }])) {
         imported.push(issueId);
       }
     } catch (error) {

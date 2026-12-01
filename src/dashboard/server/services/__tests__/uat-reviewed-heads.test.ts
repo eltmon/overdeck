@@ -11,7 +11,7 @@ vi.mock('../../../../lib/activity-logger.js', () => ({ emitActivityEntryOnce: vi
 import type { ProvenReviewedHeads } from '../../../../lib/cloister/reviewed-heads.js';
 import type { ReadyFeature } from '../../../../lib/cloister/uat-generation-engine.js';
 import type { PolyrepoRepoContribution } from '../../../../lib/flywheel-merge-order.js';
-import { keepPinnedFeatures, memberReviewedHeadsRefusal, pinReadySetToReviewedHeads, type UatReviewedHeadsDeps } from '../uat-reviewed-heads.js';
+import { keepPinnedFeatures, memberReviewedHeadsRefusal, pinReadySetToReviewedHeads, reportDroppedMember, type UatReviewedHeadsDeps } from '../uat-reviewed-heads.js';
 
 const FE_1 = '1'.repeat(40);
 const API_1 = '2'.repeat(40);
@@ -121,5 +121,16 @@ describe('keepPinnedFeatures (assembly)', () => {
 
     expect(keepPinnedFeatures([pinned, half, feature('MIN-3', [])], dropped).map((f) => f.issueId)).toEqual(['MIN-1']);
     expect(dropped.mock.calls.map(([issueId]) => issueId)).toEqual(['MIN-2', 'MIN-3']);
+  });
+});
+
+describe('reportDroppedMember', () => {
+  it('logs a member once per reason, not on every reconcile tick', () => {
+    const log = vi.spyOn(console, 'log').mockImplementation(() => {});
+    reportDroppedMember('MIN-7', 'needs re-review: api moved after approval (pushed a, reviewed b)');
+    reportDroppedMember('MIN-7', 'needs re-review: api moved after approval (pushed a, reviewed b)');
+    reportDroppedMember('MIN-7', 'needs re-review: api moved after approval (pushed c, reviewed b)');
+    expect(log).toHaveBeenCalledTimes(2);
+    log.mockRestore();
   });
 });
