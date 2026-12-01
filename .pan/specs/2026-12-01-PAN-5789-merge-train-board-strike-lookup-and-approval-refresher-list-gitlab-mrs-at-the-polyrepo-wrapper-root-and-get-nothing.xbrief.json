@@ -4,17 +4,17 @@
     "created": "2026-12-01T14:26:56Z",
     "author": "overdeck/0.0.0",
     "description": "Plan for PAN-5789: Merge-train board, strike lookup and approval refresher list GitLab MRs at the polyrepo wrapper root and get nothing",
-    "updated": "2026-12-01T14:43:48.182Z"
+    "updated": "2026-12-01T14:44:58.577Z"
   },
   "plan": {
     "id": "pan-5789",
     "title": "Merge-train board, strike lookup and approval refresher list GitLab MRs at the polyrepo wrapper root and get nothing",
-    "status": "proposed",
+    "status": "running",
     "uid": "f7f6a868-5b28-4772-89ce-eb7c24b1c8c6",
     "author": "agent:claude-opus-5-5",
-    "sequence": 2,
+    "sequence": 5,
     "created": "2026-12-01T14:26:56Z",
-    "updated": "2026-12-01T14:43:48.182Z",
+    "updated": "2026-12-01T14:44:58.577Z",
     "references": [
       {
         "uri": "https://github.com/eltmon/overdeck/issues/5789",
@@ -551,5 +551,5 @@
       "promotionIntent": "automatic"
     }
   },
-  "status": "proposed"
+  "status": "active"
 }
