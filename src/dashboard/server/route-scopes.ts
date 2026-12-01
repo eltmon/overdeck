@@ -233,8 +233,6 @@ export const ROUTE_SCOPES: ReadonlyArray<RouteScope> = [
   // PAN-5342: safe shutdown
   { method: 'GET', path: '/api/shutdown', scope: 'read:state' },
   { method: 'GET', path: '/api/shutdown/preview', scope: 'read:state' },
-  // PAN-5786: the server's record of a polyrepo review verdict; root credentials only, never an agent's MCP token.
-  { method: 'POST', path: '/api/review/:issueId/verdict-record', scope: 'admin' },
   { method: 'POST', path: '/api/shutdown', scope: 'admin' },
   { method: 'POST', path: '/api/shutdown/cancel', scope: 'admin' },
   { method: 'POST', path: '/api/shutdown/force-stop', scope: 'admin' },

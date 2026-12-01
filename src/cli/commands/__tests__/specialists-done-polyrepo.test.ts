@@ -7,7 +7,6 @@
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { Effect } from 'effect';
-import { createHash } from 'node:crypto';
 
 const API_MR = 'https://gitlab.com/eltmon/mind-your-now-backend/-/merge_requests/108';
 const INFRA_MR = 'https://gitlab.com/eltmon/myn-infra/-/merge_requests/19';
@@ -22,13 +21,13 @@ const mocks = vi.hoisted(() => ({
   resolveReviewArtifactTargets: vi.fn(),
   readMemberMrFacts: vi.fn(),
   deliverReviewVerdictFeedback: vi.fn(),
-  snapshotWorkspaceHeads: vi.fn(),
+  recordVerdictThroughRoute: vi.fn(),
 }));
 
-// PAN-5782: the workspace heads at verdict time, which an approval records when they are the ones the run read.
-vi.mock('../../../lib/git-utils.js', async (importOriginal) => ({
-  ...await importOriginal<typeof import('../../../lib/git-utils.js')>(),
-  snapshotWorkspaceHeads: mocks.snapshotWorkspaceHeads,
+// PAN-5786: the dashboard records the verdict and reads the reviewed heads itself; the CLI never snapshots them.
+vi.mock('../../../lib/cloister/review-verdict-record-client.js', async (importOriginal) => ({
+  ...await importOriginal<typeof import('../../../lib/cloister/review-verdict-record-client.js')>(),
+  recordVerdictThroughRoute: mocks.recordVerdictThroughRoute,
 }));
 
 vi.mock('../../../lib/forge.js', () => ({
@@ -103,6 +102,8 @@ describe('specialists done review: GitLab polyrepo (PAN-5614)', () => {
     vi.stubEnv('OVERDECK_AGENT_ID', 'agent-min-1144-review');
     vi.stubEnv('OVERDECK_ISSUE_ID', '');
     vi.stubEnv('OVERDECK_SESSION_TYPE', '');
+    // Never reach a real dashboard from a test.
+    mocks.recordVerdictThroughRoute.mockResolvedValue({ unproven: 'no dashboard in this test' });
     mocks.resolveReviewArtifactTargets.mockResolvedValue({
       polyrepo: true,
       targets: [target('fe', 'frontend'), target('api', 'api'), target('infra', 'infra')],
@@ -243,47 +244,49 @@ describe('specialists done review: GitLab polyrepo (PAN-5614)', () => {
     });
   });
 
-  describe('reviewed heads (PAN-5782)', () => {
+  describe('reviewed heads (PAN-5782, PAN-5786)', () => {
     const API_HEAD = '1'.repeat(40);
     const INFRA_HEAD = '2'.repeat(40);
     const ANCHOR = `api@${API_HEAD} infra@${INFRA_HEAD}`;
-    const runFor = (anchor: string) => `agent-min-1144-review-${createHash('sha1').update(anchor).digest('hex').slice(0, 8)}`;
+    const RUN = 'agent-min-1144-review-0123abcd';
     const verdictEntry = () => mocks.appendPipelineEntry.mock.calls.map((c) => c[1]).find((e) => e.type === 'review.verdict');
 
-    it('records the head of every repo the review read with the approval, and names them in the verdict', async () => {
-      mocks.snapshotWorkspaceHeads.mockResolvedValue(ANCHOR);
+    it('has the dashboard record the approval and names the heads it recorded in the verdict', async () => {
+      mocks.recordVerdictThroughRoute.mockResolvedValue({ anchor: ANCHOR });
 
-      const { exit } = await recordReview('review', 'passed', runFor(ANCHOR));
+      const { exit } = await recordReview('review', 'passed', RUN);
 
       expect(exit).not.toHaveBeenCalledWith(1);
-      expect(verdictEntry()?.data).toEqual(expect.objectContaining({ verdict: 'APPROVED', reviewedHeads: { api: API_HEAD, infra: INFRA_HEAD }, reviewedRunId: runFor(ANCHOR) }));
+      expect(mocks.recordVerdictThroughRoute).toHaveBeenCalledWith('MIN-1144', RUN, 'APPROVED');
+      // The heads are the dashboard's record, never a journal line the work agent could write.
+      expect(verdictEntry()?.data).not.toHaveProperty('reviewedHeads');
       expect(verdictEntry()?.data).not.toHaveProperty('reviewedHeadsUnproven');
+      expect(verdictEntry()?.data).toEqual(expect.objectContaining({ verdict: 'APPROVED', reviewedRunId: RUN }));
       expect(mocks.postReviewVerdict.mock.calls.every((c) => c[0].body.includes(`Reviewed heads: api@${API_HEAD.slice(0, 12)} infra@${INFRA_HEAD.slice(0, 12)}`))).toBe(true);
     });
 
-    it('records no heads, and says the merge will refuse, when the workspace moved since the review read it', async () => {
-      mocks.snapshotWorkspaceHeads.mockResolvedValue(`api@${'3'.repeat(40)} infra@${INFRA_HEAD}`);
+    it('notes why no heads were recorded, and says the merge will refuse, when the dashboard could not prove them', async () => {
+      mocks.recordVerdictThroughRoute.mockResolvedValue({ unproven: 'the workspace moved since the review read it (snapshot 0000aaaa, review run 0123abcd)' });
 
-      const { exit, warn } = await recordReview('review', 'passed', runFor(ANCHOR));
+      const { exit, warn } = await recordReview('review', 'passed', RUN);
 
       expect(exit).not.toHaveBeenCalledWith(1);
-      expect(verdictEntry()?.data).not.toHaveProperty('reviewedHeads');
       expect(verdictEntry()?.data).toEqual(expect.objectContaining({
         reviewedHeadsUnproven: expect.stringContaining('the workspace moved since the review read it'),
-        reviewedRunId: runFor(ANCHOR),
+        reviewedRunId: RUN,
       }));
+      expect(mocks.postReviewVerdict.mock.calls.every((c) => !c[0].body.includes('Reviewed heads:'))).toBe(true);
       expect(warn).toContain('Recording no reviewed heads: the workspace moved since the review read it');
       expect(warn).toContain('The merge refuses until a new review records them');
     });
 
-    it('records no heads with a rejection', async () => {
-      mocks.snapshotWorkspaceHeads.mockResolvedValue(ANCHOR);
+    it('records a rejection on the dashboard too, so it supersedes an earlier approval', async () => {
+      mocks.recordVerdictThroughRoute.mockResolvedValue({ unproven: 'a rejection records no heads' });
       mocks.readMemberMrFacts.mockImplementation(async (_issue: string, _branch: string, url: string) => ({ ...mrFacts(url), approved: false }));
 
-      await recordReview('review', 'blocked', runFor(ANCHOR));
+      await recordReview('review', 'blocked', RUN);
 
-      expect(mocks.snapshotWorkspaceHeads).not.toHaveBeenCalled();
-      expect(verdictEntry()?.data).not.toHaveProperty('reviewedHeads');
+      expect(mocks.recordVerdictThroughRoute).toHaveBeenCalledWith('MIN-1144', RUN, 'CHANGES_REQUESTED');
       expect(verdictEntry()?.data).not.toHaveProperty('reviewedHeadsUnproven');
     });
   });

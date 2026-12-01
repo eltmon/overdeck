@@ -26,9 +26,8 @@ const mocks = vi.hoisted(() => ({
   reviewedHeadsForMerge: vi.fn(),
 }));
 
-// PAN-5782: the reviewed head of each repo, as the newest review approval recorded it in the journal.
-vi.mock('../../../../../lib/cloister/reviewed-heads.js', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('../../../../../lib/cloister/reviewed-heads.js')>()),
+// PAN-5782, PAN-5786: the reviewed head of each repo, as the server recorded it for the newest approval.
+vi.mock('../../../../../lib/cloister/reviewed-heads-record.js', () => ({
   reviewedHeadsForMerge: mocks.reviewedHeadsForMerge,
 }));
 
@@ -196,7 +195,7 @@ vi.mock('../../../../../lib/forge.js', () => ({
 }));
 
 import { triggerMerge } from '../merge-ops.js';
-import { recordedReviewedHeads } from '../../../../../lib/cloister/reviewed-heads.js';
+import { serverReviewedHeads } from '../../../../../lib/cloister/reviewed-heads.js';
 
 const POLL_MS = 5_000;
 const REBASE_TIMEOUT_MS = 30 * 60 * 1000;
@@ -526,11 +525,10 @@ describe('polyrepo rebase wait on a Herdr-backed work agent (PAN-5652)', () => {
 
     it('refuses an approval that recorded no reviewed heads, before any agent message or push', async () => {
       const runId = 'agent-pan-5652-review-0123abcd';
-      mocks.reviewedHeadsForMerge.mockImplementation((_workspace: string, issueId: string) => recordedReviewedHeads(
-        [{ at: '2026-12-01T00:00:00Z', type: 'review.verdict', issueId, source: 'pan-specialists-done', data: { verdict: 'APPROVED', runId, reviewedRunId: runId, reviewedHeadsUnproven: 'the workspace moved since the review read it' } }],
-        issueId,
-        { snapshot: async () => undefined, reviewAgentRunId: () => runId },
-      ));
+      mocks.reviewedHeadsForMerge.mockImplementation(async (issueId: string) => serverReviewedHeads([
+        { id: 1, issueId, runId, kind: 'dispatched', mode: 'quick', anchor: null, verdict: null, unproven: null, source: 'review-dispatch', recordedAt: 1 },
+        { id: 2, issueId, runId, kind: 'verdict', mode: null, anchor: null, verdict: 'APPROVED', unproven: 'the workspace moved since the review read it', source: 'verdict-route', recordedAt: 2 },
+      ], issueId));
 
       const result = await triggerMerge('PAN-5652');
 
@@ -539,7 +537,7 @@ describe('polyrepo rebase wait on a Herdr-backed work agent (PAN-5652)', () => {
         statusCode: 409,
         error: expect.stringContaining('the newest review approval recorded no reviewed heads: the workspace moved since the review read it. Re-request review (`pan review request PAN-5652`)'),
       });
-      expect(mocks.reviewedHeadsForMerge).toHaveBeenCalledWith('/workspace', 'PAN-5652');
+      expect(mocks.reviewedHeadsForMerge).toHaveBeenCalledWith('PAN-5652');
       expect(mocks.prepareWorkAgentForRebase).not.toHaveBeenCalled();
       expect(pushesOrMerges()).toEqual([]);
       expect(mocks.mergeReviewArtifact).not.toHaveBeenCalled();

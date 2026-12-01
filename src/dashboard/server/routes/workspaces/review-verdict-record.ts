@@ -5,8 +5,8 @@
  * `pan admin specialists done review` calls it before it posts the verdict on
  * the forge. The body names the run and the verdict only; the server reads
  * the workspace heads itself and records them only against the newest review
- * run it dispatched. The route needs `admin` (`route-scopes.ts`), so no agent
- * MCP token can call it.
+ * run it dispatched. The route has no `route-scopes.ts` row, so it needs
+ * `admin` and no agent MCP token can call it.
  */
 import { Effect } from 'effect';
 import { HttpRouter, HttpServerRequest } from 'effect/unstable/http';

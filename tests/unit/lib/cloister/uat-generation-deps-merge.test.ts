@@ -82,3 +82,33 @@ describe('batch assembly merge (PAN-5269)', () => {
     expect((await git(worktree, 'rev-list', '--parents', '-n', '1', 'HEAD')).split(' ').slice(1)).toEqual([base, featureHead]);
   });
 });
+
+describe('batch assembly merge of a pinned reviewed head (PAN-5786)', () => {
+  it('merges the pinned commit, not the commit the branch moved to after it', async () => {
+    const reviewed = await git(project, 'rev-parse', 'feature/pan-1');
+    // The work agent pushes again after the approval.
+    await git(project, 'switch', 'feature/pan-1');
+    writeFileSync(join(project, 'c.txt'), 'unreviewed\n');
+    await git(project, 'add', 'c.txt');
+    await git(project, 'commit', '-m', 'pushed after approval');
+    await git(project, 'push', 'origin', 'feature/pan-1');
+    await git(project, 'switch', 'main');
+    const deps = buildUatGenerationGitDeps(project);
+    const base = await deps.fetchMain();
+    const worktree = join(project, 'workspaces', 'uat-pan-train-test-1201');
+    await deps.createWorktree('uat/pan-train-test-1201', worktree);
+
+    await expect(deps.mergeBranch('feature/pan-1', reviewed)).resolves.toEqual({ ok: true });
+
+    expect((await git(worktree, 'rev-list', '--parents', '-n', '1', 'HEAD')).split(' ').slice(1)).toEqual([base, reviewed]);
+    expect(await git(worktree, 'ls-files')).not.toContain('c.txt');
+  });
+
+  it('refuses a pin that is not a commit SHA', async () => {
+    const deps = buildUatGenerationGitDeps(project);
+    await deps.fetchMain();
+    await deps.createWorktree('uat/pan-train-test-1202', join(project, 'workspaces', 'uat-pan-train-test-1202'));
+
+    await expect(deps.mergeBranch('feature/pan-1', 'origin/feature/pan-1')).resolves.toEqual({ ok: false, conflict: false, reason: expect.stringContaining('not a commit SHA') });
+  });
+});

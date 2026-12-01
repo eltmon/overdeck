@@ -48,7 +48,18 @@ const mocks = vi.hoisted(() => ({
   requireUat: vi.fn(() => false),
   cachedIssueLabels: vi.fn((): readonly string[] => []),
   appendPipelineEntry: vi.fn(),
+  memberReviewedHeadsRefusal: vi.fn(async (): Promise<string | null> => null),
+  pinReadySetToReviewedHeads: vi.fn(async (features: unknown[]) => features),
 }));
+
+// PAN-5786: the reviewed-heads checks have their own tests (uat-reviewed-heads.test.ts); here
+// they pass every member through unless a test says otherwise, and no import touches the database.
+vi.mock('../uat-reviewed-heads.js', () => ({
+  memberReviewedHeadsRefusal: mocks.memberReviewedHeadsRefusal,
+  pinReadySetToReviewedHeads: mocks.pinReadySetToReviewedHeads,
+  reportDroppedMember: vi.fn(),
+}));
+vi.mock('../../../../lib/cloister/review-records-legacy-import.js', () => ({ ensureLegacyReviewImport: vi.fn(async () => undefined) }));
 
 // PAN-4753 WI-9: the promote stack gate reads the global UAT setting, the cached
 // issue labels, and journals an override; pin all three so no host state leaks in.
@@ -748,6 +759,7 @@ describe('postUatGenerationPromotePayload', () => {
     mocks.findProjectByPath.mockReturnValue(null);
     mocks.buildUatPromoteGitDeps.mockReturnValue({ git: 'deps' });
     mocks.buildUatGenerationStore.mockReturnValue({ listChain: vi.fn(), update: vi.fn() });
+    mocks.memberReviewedHeadsRefusal.mockResolvedValue(null);
   });
 
   // PAN-3917: promotion used to stamp a verification verdict onto every
@@ -834,6 +846,39 @@ describe('postUatGenerationPromotePayload', () => {
 
     expect(eligibility?.('MIN-1')).toEqual({ eligible: true });
     expect(eligibility?.('MIN-2')).toEqual({ eligible: false, reason: 'is not ready to merge: one of its member-repo PRs or MRs is not ready' });
+  });
+
+  // PAN-5786: a polyrepo member lands only at the heads its review approved.
+  it('a polyrepo member that moved after approval is refused with the re-review reason; the others stay eligible', async () => {
+    mocks.findProjectByPath.mockReturnValue({ name: 'myn', path: '/myn', workspace: { type: 'polyrepo' } });
+    const members = [{ issueId: 'MIN-1', repos: [] }, { issueId: 'MIN-2', repos: [] }];
+    mocks.getUatGeneration.mockReturnValue({ status: 'ready', members, repos: [] });
+    mocks.evaluateIssueMergeGate.mockResolvedValue({ ready: true });
+    mocks.listReadyIssuesForProject.mockResolvedValue([{ issueId: 'MIN-1' }, { issueId: 'MIN-2' }]);
+    mocks.memberReviewedHeadsRefusal.mockImplementation(async (member: { issueId: string }) => (
+      member.issueId === 'MIN-2' ? 'needs re-review: api moved after approval (the batch merged 333333333333, the review approved 111111111111)' : null
+    ));
+    let eligibility: ((issueId: string) => { eligible: boolean; reason?: string }) | undefined;
+    mocks.promoteUatGeneration.mockImplementation(async (_name: string, _root: string, deps: { memberEligibility: typeof eligibility }) => {
+      eligibility = deps.memberEligibility;
+      return { success: false, reason: 'member-not-ready', message: 'x' };
+    });
+
+    await postUatGenerationPromotePayload('uat/min-dune-1201', vi.fn());
+
+    expect(mocks.memberReviewedHeadsRefusal).toHaveBeenCalledWith(members[0]);
+    expect(eligibility?.('MIN-1')).toEqual({ eligible: true });
+    expect(eligibility?.('MIN-2')).toEqual({ eligible: false, reason: 'needs re-review: api moved after approval (the batch merged 333333333333, the review approved 111111111111)' });
+  });
+
+  it('never asks a monorepo member for polyrepo reviewed heads', async () => {
+    mocks.getUatGeneration.mockReturnValue({ status: 'ready', members: [{ issueId: 'PAN-1' }] });
+    mocks.evaluateIssueMergeGate.mockResolvedValue({ ready: true });
+    mocks.promoteUatGeneration.mockResolvedValue({ success: false, reason: 'member-not-ready', message: 'x' });
+
+    await postUatGenerationPromotePayload('uat/pan-cobalt-0703', vi.fn());
+
+    expect(mocks.memberReviewedHeadsRefusal).not.toHaveBeenCalled();
   });
 
   it('a polyrepo ready set that cannot be read refuses every member with the read error', async () => {
