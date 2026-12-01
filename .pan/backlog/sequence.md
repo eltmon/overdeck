@@ -1,6 +1,6 @@
 # Backlog Sequence
 
-_Last sequenced: 2026-12-01T04:09:41Z · model: claude-opus-5-5 · open: 975_
+_Last sequenced: 2026-12-01T04:39:38Z · model: claude-opus-5-5 · open: 976_
 
 
 | rank | issue | size | importance | condition | epic | depends-on | why |
@@ -37,6 +37,7 @@ _Last sequenced: 2026-12-01T04:09:41Z · model: claude-opus-5-5 · open: 975_
 | 14 | PAN-5762 | S | high | ok |  |  | Deferral-cap needs-you and activity are raised in the verification worker, which has no activity store, so the operator never sees them. |
 | 14 | PAN-5774 | S | high | ok |  | PAN-5773 | Merge train board shows stopped runs as merging (deferral, transient error); fix after PAN-5773 via handoff. |
 | 15 | PAN-4666 | S | critical | ok |  |  | Flywheel status drops live agents whose Herdr pane says 'done'; loop may respawn them. Route via liveness.ts. Needs handoff. |
+| 15 | PAN-5776 | M | critical | ok |  | PAN-5773, PAN-5774 | Manual rebase merge pushes workspace HEAD, so unreviewed local commits can merge; also dirty-tree and polyrepo recheck gaps. |
 | 16 | PAN-4547 | M | high | ok |  |  | Restore automatic close-out for verifying-on-main issues whose DoD fully passes; close_out.auto inert since PAN-3917 |
 | 17 | PAN-4511 | S | high | ok |  |  | pan spawn starts its worker pane with argv '--model <m>' and no harness binary, so foreman item workers never launch |
 | 19 | PAN-5381 | S | high | ok |  |  | Dashboard main thread: findProjectByPath runs realpathSync on every project root per call (10.8% of profile); cache roots once. |
@@ -1111,6 +1112,10 @@ Rank held at 14: prerequisite PAN-5771 merged via PR #5772 and was dropped from 
 
 New substrate bug in the Flywheel's own status read model: a second liveness rule in derive-status.ts hides live agents, so the loop or operator may respawn running work; small fix with clear ACs, ranked beside PAN-4636 as critical but labeled needs-handoff (TENET-10), so it goes through a supervised pan handoff.
 
+### PAN-5776 (rank 15)
+
+New substrate-improvement issue from review of PR #5775: the manual rebase path in merge-rebase.ts pushes and merges the workspace HEAD, so a local commit that never reached the PR (a pan sync-main merge, a post-approval agent commit) merges unreviewed, and local verification ignores a dirty tree and never re-checks polyrepo HEADs after the gates. It is a merge-safety hole on the pipeline's own door, so it joins the critical tier, but the body sequences it after PAN-5773 (PR #5775) and PAN-5774, so it sits at rank 15 just behind them; it carries needs-handoff, so it is picked only through a supervised handoff (TENET-10).
+
 ### PAN-4547 (rank 16)
 
 Operator decision 2026-10-04 after the Flywheel closed 19 deployed issues by hand. With false DoD refusals fixed by PAN-4543, auto close-out only needs a patrol on the existing verify-on-main path and live settings. High because unclosed issues distort every pipeline view.
@@ -1299,10 +1304,6 @@ New this pass. Under concurrent review convoys the PTY supervisor returns 502 'i
 
 New this pass. The test gate records a real 'test failed' verdict for uniform 5000ms timeout signatures under host load, proven on multiple branches where the same files pass in isolation in about 19 seconds. Every false verdict costs a full rework cycle and another saturated re-test, so this is both a correctness and a cost fix. Retrying timeout-only failures in isolation before writing a verdict is the minimal change.
 
-### PAN-4439 (rank 58)
-
-New issue. The polling backstop for the CI failure relay was deleted in the Cut, so a check that completes while the dashboard reloads is never relayed and the PR stalls. Reloads are frequent, and its stated dependency PAN-4432 has closed, so it ranks high in the pipeline block.
-
 
 <!-- machine-readable; do not hand-edit below this line -->
 
@@ -1310,10 +1311,10 @@ New issue. The polling backstop for the CI failure relay was deleted in the Cut,
 {
   "version": 1,
   "project": "overdeck",
-  "generatedAt": "2026-12-01T04:09:41Z",
+  "generatedAt": "2026-12-01T04:39:38Z",
   "model": "claude-opus-5-5",
   "pass": "incremental",
-  "openCount": 975,
+  "openCount": 976,
   "nodes": [
     {
       "issue": "PAN-5679",
@@ -1732,6 +1733,22 @@ New issue. The polling backstop for the CI failure relay was deleted in the Cut,
       "dependsOn": [],
       "why": "Flywheel status drops live agents whose Herdr pane says 'done'; loop may respawn them. Route via liveness.ts. Needs handoff.",
       "rationale": "New substrate bug in the Flywheel's own status read model: a second liveness rule in derive-status.ts hides live agents, so the loop or operator may respawn running work; small fix with clear ACs, ranked beside PAN-4636 as critical but labeled needs-handoff (TENET-10), so it goes through a supervised pan handoff.",
+      "gate": "auto",
+      "planning": "auto"
+    },
+    {
+      "issue": "PAN-5776",
+      "rank": 15,
+      "size": "M",
+      "importance": "critical",
+      "score": 80,
+      "condition": "ok",
+      "dependsOn": [
+        "PAN-5773",
+        "PAN-5774"
+      ],
+      "why": "Manual rebase merge pushes workspace HEAD, so unreviewed local commits can merge; also dirty-tree and polyrepo recheck gaps.",
+      "rationale": "New substrate-improvement issue from review of PR #5775: the manual rebase path in merge-rebase.ts pushes and merges the workspace HEAD, so a local commit that never reached the PR (a pan sync-main merge, a post-approval agent commit) merges unreviewed, and local verification ignores a dirty tree and never re-checks polyrepo HEADs after the gates. It is a merge-safety hole on the pipeline's own door, so it joins the critical tier, but the body sequences it after PAN-5773 (PR #5775) and PAN-5774, so it sits at rank 15 just behind them; it carries needs-handoff, so it is picked only through a supervised handoff (TENET-10).",
       "gate": "auto",
       "planning": "auto"
     },
@@ -14911,6 +14928,20 @@ New issue. The polling backstop for the CI failure relay was deleted in the Cut,
     {
       "from": "PAN-5773",
       "to": "PAN-5774",
+      "type": "unblocks",
+      "source": "github-ref",
+      "confidence": 0.9
+    },
+    {
+      "from": "PAN-5773",
+      "to": "PAN-5776",
+      "type": "unblocks",
+      "source": "github-ref",
+      "confidence": 0.9
+    },
+    {
+      "from": "PAN-5774",
+      "to": "PAN-5776",
       "type": "unblocks",
       "source": "github-ref",
       "confidence": 0.9
