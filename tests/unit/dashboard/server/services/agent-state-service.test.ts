@@ -20,7 +20,8 @@ describe('activityForPaneState', () => {
     expect(activityForPaneState('working')).toBe('working');
     expect(activityForPaneState('blocked')).toBe('waiting');
     expect(activityForPaneState('idle')).toBe('idle');
-    expect(activityForPaneState('done')).toBe('stopped');
+    // PAN-5013: `done` is a finished turn at the prompt, live and idle.
+    expect(activityForPaneState('done')).toBe('idle');
     expect(activityForPaneState('exited')).toBe('stopped');
     expect(activityForPaneState('unknown')).toBe('idle');
   });
