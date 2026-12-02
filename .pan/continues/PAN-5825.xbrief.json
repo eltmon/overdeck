@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-5825",
   "created": "2026-12-02T04:36:02.970Z",
-  "updated": "2026-12-02T05:40:00.798Z",
+  "updated": "2026-12-02T05:40:05.868Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -120,6 +120,11 @@
     "conflict-repair-regression.ac2": {
       "status": "completed",
       "doneAt": "2026-12-02T05:40:00.797Z"
+    },
+    "docs-changelog": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-5825",
+      "claimedAt": "2026-12-02T05:40:05.867Z"
     }
   }
 }
