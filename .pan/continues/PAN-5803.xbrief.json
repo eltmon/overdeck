@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-5803",
   "created": "2026-12-02T02:24:19.535Z",
-  "updated": "2026-12-02T03:12:59.789Z",
+  "updated": "2026-12-02T03:13:18.104Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -22,6 +22,11 @@
     "contracts.ac2": {
       "status": "completed",
       "doneAt": "2026-12-02T03:12:59.789Z"
+    },
+    "run-marker": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-5803",
+      "claimedAt": "2026-12-02T03:13:18.104Z"
     }
   }
 }
