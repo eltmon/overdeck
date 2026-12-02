@@ -284,10 +284,12 @@ Live landmines a change in this repo can step on. Verified 2026-09-26 (Fly, link
 - **Prime Agent RPC mode spawns a detached per-user daemon** (verified 0.8.0) that
   outlives its client and is restarted by resident workers; managed launches must use
   a private `--daemon-socket` and reap its process group (PAN-3668 D2/D3).
-- **The memory governor gates almost nothing** (PAN-4267) — the governor band
-  (`assessMemoryPressure`, `cloister/memory-governor.ts`) is read only by the
-  memory-pressure patrol (activity feed) and `preemption.ts resumeYieldedAgents`;
-  `shed()` has no callers. Conversations and `POST /api/agents` never read it —
+- **The memory governor gates only automatic resumes** (PAN-4267) — the governor band
+  (`assessMemoryPressure`, `cloister/memory-governor.ts`) is read by the
+  memory-pressure patrol (activity feed), `crashed-work-resume.ts`, restart
+  recovery's Resume all (`backend-restart-recovery.ts` `waitForPressure`) and
+  `preemption.ts resumeYieldedAgents` (no production caller); `shed()` has no
+  callers. Conversations and `POST /api/agents` never read it —
   agent starts are gated by `evaluateSpawnGuardrails` (`routes/agents/shared.ts`)
   against `memoryWarnGb`/`memoryBlockGb`, a separate threshold pair. On macOS the
   governor reader (`readProcMemoryDarwin`, `system-health-service.ts`) and the
