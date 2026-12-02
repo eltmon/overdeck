@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-5799",
   "created": "2026-12-02T07:01:28.366Z",
-  "updated": "2026-12-02T07:05:38.319Z",
+  "updated": "2026-12-02T07:05:44.827Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -88,6 +88,11 @@
     "signin-target.ac3": {
       "status": "completed",
       "doneAt": "2026-12-02T07:05:38.318Z"
+    },
+    "request-access": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-5799",
+      "claimedAt": "2026-12-02T07:05:44.827Z"
     }
   }
 }
