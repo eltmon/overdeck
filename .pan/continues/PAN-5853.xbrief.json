@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-5853",
   "created": "2026-12-02T22:18:25.594Z",
-  "updated": "2026-12-02T22:24:31.091Z",
+  "updated": "2026-12-02T22:28:35.788Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -16,9 +16,10 @@
       "doneAt": "2026-12-02T22:23:12.883Z"
     },
     "archive-route-scopes": {
-      "status": "in_progress",
+      "status": "completed",
       "claimedBy": "agent-pan-5853",
-      "claimedAt": "2026-12-02T22:21:34.681Z"
+      "claimedAt": "2026-12-02T22:21:34.681Z",
+      "doneAt": "2026-12-02T22:28:35.788Z"
     },
     "flywheel-name-helper.ac1": {
       "status": "completed",
@@ -36,6 +37,18 @@
       "status": "in_progress",
       "claimedBy": "agent-pan-5853",
       "claimedAt": "2026-12-02T22:24:31.090Z"
+    },
+    "archive-route-scopes.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-02T22:28:35.788Z"
+    },
+    "archive-route-scopes.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-02T22:28:35.788Z"
+    },
+    "archive-route-scopes.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-02T22:28:35.788Z"
     }
   }
 }
