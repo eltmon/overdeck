@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-5813",
   "created": "2026-12-02T02:20:34.451Z",
-  "updated": "2026-12-02T02:32:23.069Z",
+  "updated": "2026-12-02T02:34:29.361Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -46,9 +46,18 @@
       "doneAt": "2026-12-02T02:32:06.681Z"
     },
     "docs-stdin-listener-convention": {
-      "status": "in_progress",
+      "status": "completed",
       "claimedBy": "agent-pan-5813",
-      "claimedAt": "2026-12-02T02:32:23.068Z"
+      "claimedAt": "2026-12-02T02:32:23.068Z",
+      "doneAt": "2026-12-02T02:34:29.359Z"
+    },
+    "docs-stdin-listener-convention.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-02T02:34:29.359Z"
+    },
+    "docs-stdin-listener-convention.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-02T02:34:29.359Z"
     }
   }
 }
