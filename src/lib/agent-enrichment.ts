@@ -426,11 +426,17 @@ export interface PendingInputsScan {
  * next user message — whether typed in the terminal, sent from the conversation
  * composer, or delivered by the answer-question route — is the actual answer.
  * The presence of that user-text turn after the deny is what resolves the AUQ.
+ * Only a turn Claude Code marks `origin.kind: 'human'` counts; records without
+ * `origin` fall back to the content rule (PAN-5802).
  */
 function isUserTextEntry(entry: unknown): boolean {
   if (!entry || typeof entry !== 'object') return false
-  const e = entry as { type?: unknown; message?: { content?: unknown } }
+  const e = entry as { type?: unknown; origin?: unknown; message?: { content?: unknown } }
   if (e.type !== 'user') return false
+  // PAN-5802 — Claude Code stamps who produced a user turn in `origin.kind`.
+  // Only 'human' is the operator; task notifications, coordinator and peer
+  // messages are injected by the harness and never answer a question.
+  if (e.origin && typeof e.origin === 'object' && (e.origin as { kind?: unknown }).kind !== 'human') return false
   const content = e.message?.content
   if (typeof content === 'string') return content.trim().length > 0
   if (Array.isArray(content)) {
