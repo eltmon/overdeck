@@ -971,7 +971,7 @@ export function evaluateMergeReadiness(facts: PrFacts, policy: MergeReadinessPol
       ready: false,
       reason: facts.mergeable === false
         ? `PR is not mergeable${facts.mergeableState ? ` (state=${facts.mergeableState})` : ''}`
-        : `the forge has not computed mergeability yet${facts.mergeableState ? ` (state=${facts.mergeableState})` : ''}`,
+        : undecidedMergeabilityReason(facts.forge ?? '', facts.mergeableState),
     };
   }
   return { ready: true };
