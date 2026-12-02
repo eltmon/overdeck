@@ -1,13 +1,13 @@
 # Backlog Sequence
 
-_Last sequenced: 2026-12-02T06:46:18Z · model: claude-opus-5-5 · open: 981_
+_Last sequenced: 2026-12-02T07:14:19Z · model: claude-opus-5-5 · open: 979_
 
 
 | rank | issue | size | importance | condition | epic | depends-on | why |
 |------|-------|------|------------|-----------|------|------------|-----|
 | 1 | PAN-5767 | M | high | ok |  |  | Conversation view freezes after a silent WS reconnect: ping timeout orphans subscribe() streams; re-issue them on reconnect. |
-| 1 | PAN-5825 | S | high | ok |  |  | In pipeline. GitLab unchecked/checking merge status read as a conflict, so agents get false conflict-repair requests. |
 | 1 | PAN-5834 | S | high | ok |  |  | In pipeline. Idle-stop reclaims a workspace stack mid merge run; add a merge use reason to idle-stop and memory reclaim. |
+| 1 | PAN-5836 | S | critical | ok |  |  | In pipeline. Flaky main CI: pid-net idle budget 30 vs main's 10-29, and PAN-5803 e2e resume waits on runner pressure. |
 | 4 | PAN-5430 | S | medium | ok |  |  | Markdown Preview prints raw HTML (README logo <div>/<picture>) as text; render it via rehype-raw + rehype-sanitize in doc previews. |
 | 5 | PAN-5567 | S | high | ok |  |  | Codex app-server threads hardcode on-request/workspace-write, so Read-only and Full access settings never apply. |
 | 7 | PAN-5566 | M | high | ok |  |  | UI/help text says Auto blocks destructive calls but the hook approves all; repo .pan.yaml can set bypass mode. |
@@ -39,7 +39,6 @@ _Last sequenced: 2026-12-02T06:46:18Z · model: claude-opus-5-5 · open: 981_
 | 15 | PAN-5809 | M | high | ok |  |  | pan merge calls a slow merge "dashboard not reachable"; container gates fail unclearly when the workspace stack is stopped. |
 | 15 | PAN-5824 | L | high | ok |  |  | GitLab free-plan 100/min limit exhausted by MR polling; merge door fails on HTTP 429. Measure, share cache, back off on Retry-After. |
 | 16 | PAN-4511 | S | high | ok |  |  | pan spawn starts its worker pane with argv '--model <m>' and no harness binary, so foreman item workers never launch |
-| 16 | PAN-5803 | L | high | ok |  |  | Unclean reboot offers nothing to resume; restore a per-project boot resume dialog. Mockup approval required before frontend code |
 | 17 | PAN-5833 | M | high | ok |  |  | 18 unsettled CodeRabbit findings (6 major) on the merged boot resume dialog: stop-during-startup block, incident overwrite. |
 | 18 | PAN-5381 | S | high | ok |  |  | Dashboard main thread: findProjectByPath runs realpathSync on every project root per call (10.8% of profile); cache roots once. |
 | 18 | PAN-5812 | L | high | ok |  |  | Dashboard main thread ~96% busy: cut spawn volume, make context-usage incremental, cache sessions.json and findProjectByPath. |
@@ -382,7 +381,6 @@ _Last sequenced: 2026-12-02T06:46:18Z · model: claude-opus-5-5 · open: 981_
 | 329 | PAN-1553 | M | high | ok |  |  | Investigate Claude Code Fast mode support (and fast-tier pricing) |
 | 330 | PAN-1504 | M | high | ok |  |  | pan hygiene |
 | 331 | PAN-1480 | L | high | ok |  |  | TLDR: 93% bypass rate |
-| 332 | PAN-5801 | S | medium | ok |  |  | /settings?connect-bot=<id> opens Connect a bot with the bot preselected; interim link for Bots Together (part L of PAN-5686). |
 | 333 | PAN-1479 | M | high | ok |  |  | RTK: Add telemetry to measure token savings from bash output compression |
 | 333 | PAN-5490 | M | medium | ok |  |  | MCP relay S-A: hostname registry, relay tickets in account service, wire contract. First slice; waits on PAN-5058 PRD. |
 | 333 | PAN-5800 | M | medium | ok |  |  | overdeck.ai /activate gains pick_machine: list the account's machines after GitHub and approve in one click (part A of PAN-5686). |
@@ -993,13 +991,13 @@ _Last sequenced: 2026-12-02T06:46:18Z · model: claude-opus-5-5 · open: 981_
 
 New and in pipeline, so it is pinned at rank 1. The root cause is reproduced: with retryTransientErrors, an RPC ping timeout reconnects the socket without broadcasting an error, so every subscribe() stream, including conversation transcripts, hangs until a page reload. It is high importance because operators lose the live view of working agents.
 
-### PAN-5825 (rank 1)
-
-New and in pipeline, so it is pinned at rank 1. Transient GitLab merge statuses trigger false conflict repairs on MYN polyrepo issues, which wastes agent turns and stalls merges.
-
 ### PAN-5834 (rank 1)
 
 New and in pipeline, so it is pinned at rank 1. Idle-stop reclaimed MIN-1199's stack while its polyrepo merge run waited on a rebase, forcing post-rebase gates to restore the stack and race startup; the body names the root cause in workspaceInUse() and a concrete fix with tests.
+
+### PAN-5836 (rank 1)
+
+New and in pipeline, so it is pinned at rank 1. Two checks fail main intermittently on green changes (run 46826927369): the bare-host pid-net idle budget sits at main's own ceiling, and the restart-recovery e2e waits on the resource governor admitting on a loaded runner. A red main empties the merge gate, so this blocks the pipeline; the substrate-improvement label makes it at least high, and the pipeline impact makes it critical.
 
 ### PAN-5430 (rank 4)
 
@@ -1124,10 +1122,6 @@ New substrate issue: unshared glab polling exhausts the GitLab rate limit and th
 ### PAN-4511 (rank 16)
 
 pan spawn is the foreman's pane-only item worker, so parallel waves cannot run any item through it on either backend. The test suite never asserts argv, so it stayed green. Small fix with a clear expected behavior.
-
-### PAN-5803 (rank 16)
-
-New substrate-improvement issue: after an OOM reboot every agent and conversation is resumed by hand. Ranked just below the list-speed fix because it needs an operator-approved mockup first and reads liveness that PAN-5804 repairs.
 
 ### PAN-5833 (rank 17)
 
@@ -1309,6 +1303,10 @@ New this pass. pan tell reported successful delivery three times to a live, hear
 
 Idle remediation is now deacon-lite nudge routines; triage asks to verify the Codex app-server delivery bypass against that implementation. The persistent-session invariant still forbids codex exec; rank held.
 
+### PAN-5139 (rank 54)
+
+New substrate bug placed in a freed critical-tier slot. Any launch from the non-live generation repoints the shim, after which every pan reload refuses, so merged fixes stop shipping.
+
 
 <!-- machine-readable; do not hand-edit below this line -->
 
@@ -1316,10 +1314,10 @@ Idle remediation is now deacon-lite nudge routines; triage asks to verify the Co
 {
   "version": 1,
   "project": "overdeck",
-  "generatedAt": "2026-12-02T06:46:18Z",
+  "generatedAt": "2026-12-02T07:14:19Z",
   "model": "claude-opus-5-5",
   "pass": "incremental",
-  "openCount": 981,
+  "openCount": 979,
   "nodes": [
     {
       "issue": "PAN-5767",
@@ -1335,19 +1333,6 @@ Idle remediation is now deacon-lite nudge routines; triage asks to verify the Co
       "planning": "auto"
     },
     {
-      "issue": "PAN-5825",
-      "rank": 1,
-      "size": "S",
-      "importance": "high",
-      "score": 78,
-      "condition": "ok",
-      "dependsOn": [],
-      "why": "In pipeline. GitLab unchecked/checking merge status read as a conflict, so agents get false conflict-repair requests.",
-      "rationale": "New and in pipeline, so it is pinned at rank 1. Transient GitLab merge statuses trigger false conflict repairs on MYN polyrepo issues, which wastes agent turns and stalls merges.",
-      "gate": "auto",
-      "planning": "auto"
-    },
-    {
       "issue": "PAN-5834",
       "rank": 1,
       "size": "S",
@@ -1357,6 +1342,19 @@ Idle remediation is now deacon-lite nudge routines; triage asks to verify the Co
       "dependsOn": [],
       "why": "In pipeline. Idle-stop reclaims a workspace stack mid merge run; add a merge use reason to idle-stop and memory reclaim.",
       "rationale": "New and in pipeline, so it is pinned at rank 1. Idle-stop reclaimed MIN-1199's stack while its polyrepo merge run waited on a rebase, forcing post-rebase gates to restore the stack and race startup; the body names the root cause in workspaceInUse() and a concrete fix with tests.",
+      "gate": "auto",
+      "planning": "auto"
+    },
+    {
+      "issue": "PAN-5836",
+      "rank": 1,
+      "size": "S",
+      "importance": "critical",
+      "score": 80,
+      "condition": "ok",
+      "dependsOn": [],
+      "why": "In pipeline. Flaky main CI: pid-net idle budget 30 vs main's 10-29, and PAN-5803 e2e resume waits on runner pressure.",
+      "rationale": "New and in pipeline, so it is pinned at rank 1. Two checks fail main intermittently on green changes (run 46826927369): the bare-host pid-net idle budget sits at main's own ceiling, and the restart-recovery e2e waits on the resource governor admitting on a loaded runner. A red main empties the merge gate, so this blocks the pipeline; the substrate-improvement label makes it at least high, and the pipeline impact makes it critical.",
       "gate": "auto",
       "planning": "auto"
     },
@@ -1760,19 +1758,6 @@ Idle remediation is now deacon-lite nudge routines; triage asks to verify the Co
       "dependsOn": [],
       "why": "pan spawn starts its worker pane with argv '--model <m>' and no harness binary, so foreman item workers never launch",
       "rationale": "pan spawn is the foreman's pane-only item worker, so parallel waves cannot run any item through it on either backend. The test suite never asserts argv, so it stayed green. Small fix with a clear expected behavior.",
-      "gate": "auto",
-      "planning": "auto"
-    },
-    {
-      "issue": "PAN-5803",
-      "rank": 16,
-      "size": "L",
-      "importance": "high",
-      "score": 74,
-      "condition": "ok",
-      "dependsOn": [],
-      "why": "Unclean reboot offers nothing to resume; restore a per-project boot resume dialog. Mockup approval required before frontend code",
-      "rationale": "New substrate-improvement issue: after an OOM reboot every agent and conversation is resumed by hand. Ranked just below the list-speed fix because it needs an operator-approved mockup first and reads liveness that PAN-5804 repairs.",
       "gate": "auto",
       "planning": "auto"
     },
@@ -6127,19 +6112,6 @@ Idle remediation is now deacon-lite nudge routines; triage asks to verify the Co
       "why": "TLDR: 93% bypass rate",
       "gate": "auto",
       "planning": "interactive"
-    },
-    {
-      "issue": "PAN-5801",
-      "rank": 332,
-      "size": "S",
-      "importance": "medium",
-      "score": 60,
-      "condition": "ok",
-      "dependsOn": [],
-      "why": "/settings?connect-bot=<id> opens Connect a bot with the bot preselected; interim link for Bots Together (part L of PAN-5686).",
-      "rationale": "New child of in-pipeline PAN-5686. Small and independent, and it gives Bots Together a working link before the no-pairing flow ships, so it sits at the parent's rank.",
-      "gate": "auto",
-      "planning": "auto"
     },
     {
       "issue": "PAN-1479",
@@ -14921,13 +14893,6 @@ Idle remediation is now deacon-lite nudge routines; triage asks to verify the Co
       "confidence": 0.8
     },
     {
-      "from": "PAN-5803",
-      "to": "PAN-5833",
-      "type": "informs",
-      "source": "github-ref",
-      "confidence": 1
-    },
-    {
       "from": "PAN-5805",
       "to": "PAN-5812",
       "type": "informs",
@@ -14968,20 +14933,6 @@ Idle remediation is now deacon-lite nudge routines; triage asks to verify the Co
       "type": "informs",
       "source": "ai-inferred",
       "confidence": 0.6
-    },
-    {
-      "from": "PAN-5825",
-      "to": "PAN-5819",
-      "type": "informs",
-      "source": "ai-inferred",
-      "confidence": 0.5
-    },
-    {
-      "from": "PAN-5825",
-      "to": "PAN-5826",
-      "type": "informs",
-      "source": "github-ref",
-      "confidence": 0.8
     },
     {
       "from": "PAN-5826",
