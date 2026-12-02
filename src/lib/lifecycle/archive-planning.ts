@@ -158,9 +158,7 @@ async function movePrdImpl(
     // guard below that left the rename staged with the close-out wedged (PAN-3211).
     await execAsync(`git commit -m "chore: move ${ctx.issueId} PRD to completed"`, { cwd: ctx.projectPath });
     if (pushToRemote) {
-      // PAN-5698: pan's own bookkeeping push to the default branch; the agent
-      // git shim refuses default-branch pushes without this switch.
-      await execAsync('git push', { cwd: ctx.projectPath, env: { ...process.env, OVERDECK_PAN_GIT_OP: '1' } });
+      await execAsync('git push', { cwd: ctx.projectPath });
     }
     const sidecarNote = resolvedSidecarSource ? ' (with xBRIEF sidecar)' : '';
     return stepOk(step, [`Moved ${formatLabel} from active/ to completed/ via git mv${sidecarNote}`]);

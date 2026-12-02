@@ -155,6 +155,10 @@ describe('git push guard (PAN-5698)', () => {
     const bare = run(['push', 'origin'], primary);
     expect(bare.status).toBe(1);
     expect(bare.stderr).toContain('main is the default branch of origin');
+    // pan wipe/teardown and hygiene delete remote branches from the primary
+    // checkout; from an agent pane that stays refused (operators and
+    // conversations run without this shim).
+    expect(run(['push', 'origin', '--delete', 'victim'], primary).status).toBe(1);
     expect(remoteRefs(origin)).toBe(before);
   });
 
