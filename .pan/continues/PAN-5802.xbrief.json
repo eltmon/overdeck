@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-5802",
   "created": "2026-12-02T00:01:01.220Z",
-  "updated": "2026-12-02T00:43:01.444Z",
+  "updated": "2026-12-02T00:46:04.002Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -64,9 +64,22 @@
       "doneAt": "2026-12-02T00:42:43.329Z"
     },
     "docs-operator-turn-rule": {
-      "status": "in_progress",
+      "status": "completed",
       "claimedBy": "agent-pan-5802",
-      "claimedAt": "2026-12-02T00:43:01.443Z"
+      "claimedAt": "2026-12-02T00:43:01.443Z",
+      "doneAt": "2026-12-02T00:46:04.001Z"
+    },
+    "docs-operator-turn-rule.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-02T00:46:04.001Z"
+    },
+    "docs-operator-turn-rule.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-02T00:46:04.001Z"
+    },
+    "docs-operator-turn-rule.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-02T00:46:04.001Z"
     }
   },
   "agentModel": "claude-sonnet-5"
