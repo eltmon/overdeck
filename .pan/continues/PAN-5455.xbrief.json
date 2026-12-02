@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-5455",
   "created": "2026-12-02T04:57:46.967Z",
-  "updated": "2026-12-02T06:23:59.303Z",
+  "updated": "2026-12-02T06:24:47.817Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -94,9 +94,18 @@
       "doneAt": "2026-12-02T06:23:44.107Z"
     },
     "wi5-purge": {
-      "status": "in_progress",
+      "status": "completed",
       "claimedBy": "agent-pan-5455",
-      "claimedAt": "2026-12-02T06:23:59.302Z"
+      "claimedAt": "2026-12-02T06:23:59.302Z",
+      "doneAt": "2026-12-02T06:24:47.816Z"
+    },
+    "wi5-purge.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-02T06:24:47.816Z"
+    },
+    "wi5-purge.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-02T06:24:47.816Z"
     }
   }
 }
