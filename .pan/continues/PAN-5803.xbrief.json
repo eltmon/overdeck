@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-5803",
   "created": "2026-12-02T02:24:19.535Z",
-  "updated": "2026-12-02T03:45:34.141Z",
+  "updated": "2026-12-02T03:55:17.062Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -224,6 +224,26 @@
     "fe-client-store.ac3": {
       "status": "completed",
       "doneAt": "2026-12-02T03:45:34.140Z"
+    },
+    "fe-dialog": {
+      "status": "completed",
+      "doneAt": "2026-12-02T03:55:17.062Z"
+    },
+    "fe-dialog.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-02T03:55:17.062Z"
+    },
+    "fe-dialog.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-02T03:55:17.062Z"
+    },
+    "fe-dialog.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-02T03:55:17.062Z"
+    },
+    "fe-dialog.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-02T03:55:17.062Z"
     }
   }
 }
