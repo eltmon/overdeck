@@ -4,17 +4,17 @@
     "created": "2026-12-02T06:41:40Z",
     "author": "overdeck/0.0.0",
     "description": "Plan for PAN-5799: Connector: connect from the fixed prompt with no pairing string (sign in, request machine approval, finish)",
-    "updated": "2026-12-02T06:48:37.986Z"
+    "updated": "2026-12-02T07:01:13.887Z"
   },
   "plan": {
     "id": "pan-5799",
     "title": "Connector: connect from the fixed prompt with no pairing string (sign in, request machine approval, finish)",
-    "status": "proposed",
+    "status": "running",
     "uid": "d883f693-6fdc-4cdb-ad20-4932b526ca37",
     "author": "agent:claude-opus-5-5",
-    "sequence": 2,
+    "sequence": 4,
     "created": "2026-12-02T06:41:40Z",
-    "updated": "2026-12-02T06:48:37.986Z",
+    "updated": "2026-12-02T07:01:13.887Z",
     "references": [
       {
         "uri": "https://github.com/eltmon/overdeck/issues/5799",
@@ -920,5 +920,5 @@
       }
     ]
   },
-  "status": "proposed"
+  "status": "active"
 }
