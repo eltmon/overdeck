@@ -122,8 +122,8 @@ interface RequestCfPlace {
 /**
  * Where a device-code request came from (PAN-5701, F-11): Cloudflare's city, region and country for the
  * requesting IP, joined as "City, Region, CC", each part cleaned like a device name. Null when Cloudflare gives
- * none. The IP itself is never stored. The Authorize step shows this so a person can tell a sign-in they did not
- * start, for example one sent to them as a link.
+ * none. The IP itself is never stored. It is where the requesting device or bot runs (a server, for a hosted bot),
+ * and the Authorize step shows it with the request's age so a person can tell a sign-in they did not start.
  */
 export function requestPlace(req: Request): string | null {
   const cf = (req as Request & { cf?: RequestCfPlace }).cf;
@@ -144,9 +144,9 @@ export function requestAge(createdAt: number, now: number): string {
 }
 
 export const TOKEN_POWER_MESSAGE =
-  'Authorizing gives that device a token for your Overdeck account. It can reach your machines through overdeck.ai, manage your devices and delete your account.';
+  'Authorizing gives that device a token that acts as your Overdeck account on overdeck.ai. It can list your machines, manage your devices and delete your account.';
 export const ONLY_YOUR_SIGN_IN_MESSAGE =
-  'Authorize only a sign-in you started yourself, just now, from that place. If someone sent you this link, close this tab.';
+  'The place is where the device or bot that asked is running, which can differ from where you are. Authorize only if you just asked a device or bot to connect to your account. If you did not, close this tab.';
 
 function activateForm(prefill: string, error: string | null): string {
   const notice = error ? `<p class="warn">${escapeHtml(error)}</p>` : '';
