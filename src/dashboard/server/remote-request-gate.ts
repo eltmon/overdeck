@@ -171,11 +171,17 @@ export const PAIRING_CHANNEL_ALLOWLIST: ReadonlySet<string> = new Set([
 export const APPROVAL_CHANNEL_ALLOWLIST: ReadonlySet<string> = new Set(['GET /api/environment', 'POST /api/machines/approval-exchange']);
 /** `METHOD path` pairs a connector-request channel may reach without a credential (PAN-5686). */
 export const CONNECTOR_REQUEST_CHANNEL_ALLOWLIST: ReadonlySet<string> = new Set(['GET /api/environment', 'POST /api/connectors/access-request']);
-const MACHINES_EXCHANGE = 'POST /api/machines/exchange';
-const APPROVAL_EXCHANGE = 'POST /api/machines/approval-exchange';
-const PHONES_EXCHANGE = 'POST /api/phones/exchange';
-const CONNECTORS_EXCHANGE = 'POST /api/connectors/exchange';
-const CONNECTOR_ACCESS_REQUEST = 'POST /api/connectors/access-request';
+/**
+ * `METHOD path` pairs reachable only inside a pairing, approval or connector-request channel:
+ * every other socket gets 401, before the cross-site and Host checks can judge it.
+ */
+export const CHANNEL_ONLY_SURFACES: ReadonlySet<string> = new Set([
+  'POST /api/machines/exchange',
+  'POST /api/machines/approval-exchange',
+  'POST /api/phones/exchange',
+  'POST /api/connectors/exchange',
+  'POST /api/connectors/access-request',
+]);
 
 /** The gate decision for one request: `null` lets it through. */
 export function remoteGateRejection(
@@ -203,13 +209,7 @@ export function remoteGateRejection(
   if (channel === null && !CROSS_SITE_ALLOWLIST.has(surface) && isCrossSiteBrowserRequest(request.headers as HeaderMap)) {
     return { status: 403, code: 'cross-site' };
   }
-  if (
-    surface === MACHINES_EXCHANGE
-    || surface === APPROVAL_EXCHANGE
-    || surface === PHONES_EXCHANGE
-    || surface === CONNECTORS_EXCHANGE
-    || surface === CONNECTOR_ACCESS_REQUEST
-  ) return { status: 401 };
+  if (CHANNEL_ONLY_SURFACES.has(surface)) return { status: 401 };
   if (REMOTE_GATE_ALLOWLIST.has(surface)) return null;
   const headers = request.headers as HeaderMap;
   const credential = resolveDashboardCredential(headers, channel);
