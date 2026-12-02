@@ -4,17 +4,17 @@
     "created": "2026-12-02T04:03:10Z",
     "author": "overdeck/0.0.0",
     "description": "Plan for PAN-5825: GitLab 'unchecked'/'checking' merge status read as a conflict, so agents get false conflict-repair requests",
-    "updated": "2026-12-02T04:12:27.236Z"
+    "updated": "2026-12-02T04:35:30.039Z"
   },
   "plan": {
     "id": "pan-5825",
     "title": "GitLab 'unchecked'/'checking' merge status read as a conflict, so agents get false conflict-repair requests",
-    "status": "proposed",
+    "status": "running",
     "uid": "00de5c61-9c72-42c2-90ba-e5be1719025c",
     "author": "agent:claude-opus-5-5",
-    "sequence": 2,
+    "sequence": 5,
     "created": "2026-12-02T04:03:10Z",
-    "updated": "2026-12-02T04:12:27.236Z",
+    "updated": "2026-12-02T04:35:30.039Z",
     "references": [
       {
         "uri": "https://github.com/eltmon/overdeck/issues/5825",
@@ -552,5 +552,5 @@
       }
     ]
   },
-  "status": "proposed"
+  "status": "active"
 }
