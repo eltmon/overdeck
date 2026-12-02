@@ -1,5 +1,6 @@
 // PAN-5455: open sign-up — the SIGNUP_MODE switch, admission, refusal pages and open-mode copy.
 import { describe, expect, it } from 'vitest';
+import { BILLING_NOT_AVAILABLE_MESSAGE, PAID_PLANS_NOT_AVAILABLE_MESSAGE } from '../../../../services/account/src/account-page/page.ts';
 import { SIGN_IN_OPEN_TEXT } from '../../../../services/account/src/account-page/session.ts';
 import { lookupDevice } from '../../../../services/account/src/devices.ts';
 import { FREE_PLAN_MAX_MACHINES, FREE_STORAGE_CAP_BYTES } from '../../../../services/account/src/entitlement.ts';
@@ -9,6 +10,8 @@ import { addGrant, blockAccount, getPendingAttempt, recordPendingAttempt } from 
 import { BLOCKED_TEXT, INVITE_ONLY_TEXT, SIGNUP_PAUSED_TEXT } from '../../../../services/account/src/pages.ts';
 import { resolveSignIn } from '../../../../services/account/src/sign-in.ts';
 import { GLOBAL_SIGNUP_KEY, signupWindowUsage } from '../../../../services/account/src/signup.ts';
+import { makeAccountClient } from './helpers/account.ts';
+import { billingEnv, fakeCreem, postWebhook, TEST_PRODUCT_IDS } from './helpers/billing.ts';
 import { githubMock } from './helpers/github-mock.ts';
 import { call, dbOf, form, makeDeps, makeEnv, makeRc, TEST_BASE_URL, type TestDeps } from './helpers/harness.ts';
 
@@ -296,5 +299,59 @@ describe('refusal pages (PAN-5455)', () => {
       expect(body).not.toContain(SIGN_IN_OPEN_TEXT);
       expect(body).toContain('Sign in to see your plan, relay use and machines.');
     }
+  });
+});
+
+describe('account page copy in open mode (PAN-5455)', () => {
+  it('with billing off, a free user sees "not available yet" and no invite-only line', async () => {
+    const { env, deps, rc } = modeSetup('open');
+    await rc.env.DB.prepare("INSERT INTO grants (github_id, github_login, entitlement, granted_at, granted_via) VALUES (?, ?, 'free', ?, 'open-signup')")
+      .bind(STRANGER.githubId, STRANGER.login, NOW)
+      .run();
+    const client = await makeAccountClient(env, deps, 'u-free', STRANGER);
+    const res = await client.get();
+    expect(res.status).toBe(200);
+    const body = await res.text();
+    expect(body).toContain(PAID_PLANS_NOT_AVAILABLE_MESSAGE);
+    expect(body).toContain(BILLING_NOT_AVAILABLE_MESSAGE);
+    expect(body).not.toContain('invite-only');
+  });
+
+  it('an open-signup account can check out, and its subscription.active webhook is not refused (FR-15)', async () => {
+    const creem = fakeCreem({
+      'POST /v1/checkouts': () => ({ status: 200, body: { id: 'ch_1', status: 'pending', checkout_url: 'https://pay.creem.test/ch_1' } }),
+    });
+    const env = makeEnv(billingEnv({ SIGNUP_MODE: 'open' }));
+    const deps = makeDeps({ now: NOW, fetch: creem.fetch });
+    const rc = makeRc({ env, deps });
+    const admitted = await resolveSignIn(rc, STRANGER, 'pkce');
+    expect(admitted.allowed).toBe(true);
+    if (!admitted.allowed) return;
+    expect(await grantOf(dbOf(env), STRANGER.githubId)).toMatchObject({ entitlement: 'free', granted_via: 'open-signup' });
+
+    const client = await makeAccountClient(env, deps, admitted.userId, STRANGER);
+    const checkout = await client.post('/account/billing/checkout', { plan: 'annual' });
+    expect(checkout.status).toBe(200);
+    expect(await count(dbOf(env), 'SELECT COUNT(*) AS n FROM checkouts WHERE user_id = ?', admitted.userId)).toBe(1);
+
+    const hook = await postWebhook(env, deps, {
+      id: 'evt_open_1',
+      eventType: 'subscription.active',
+      created_at: NOW,
+      object: {
+        id: 'sub_open',
+        object: 'subscription',
+        status: 'active',
+        product: { id: TEST_PRODUCT_IDS.anywhere_annual },
+        customer: { id: 'cust_open' },
+        current_period_end_date: '2027-11-16T12:00:00.000Z',
+        metadata: { overdeck_user_id: admitted.userId },
+      },
+    });
+    expect(hook.status).toBe(200);
+    expect(await dbOf(env).prepare('SELECT user_id, revoked_at FROM subscriptions WHERE subscription_id = ?').bind('sub_open').first()).toEqual({
+      user_id: admitted.userId,
+      revoked_at: null,
+    });
   });
 });
