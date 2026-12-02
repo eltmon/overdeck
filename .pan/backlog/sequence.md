@@ -1,6 +1,6 @@
 # Backlog Sequence
 
-_Last sequenced: 2026-12-02T00:39:54Z · model: claude-opus-5-5 · open: 973_
+_Last sequenced: 2026-12-02T01:10:48Z · model: claude-opus-5-5 · open: 974_
 
 
 | rank | issue | size | importance | condition | epic | depends-on | why |
@@ -105,9 +105,10 @@ _Last sequenced: 2026-12-02T00:39:54Z · model: claude-opus-5-5 · open: 973_
 | 77 | PAN-3557 | S | critical | ok |  |  | Post-merge label writes have no retry; a 403 hides a merged issue from the verify-on-main sweep while lifecycle reports success. |
 | 78 | PAN-3543 | S | critical | ok |  |  | Completed-handoff agents are unstartable: start, --fresh and reset-session all refuse while the refusal itself recommends --fresh. |
 | 79 | PAN-3522 | S | critical | ok |  |  | Supervisor watchdog restart-churns under CPU storm because the probe timeout budget ignores the boot warm phase. |
-| 79 | PAN-5696 | M | high | needs-refinement |  |  | Operator decision: untrusted tracker comments reach auto-approved agents unframed; choose author filter, envelope, or narrower approval. |
+| 79 | PAN-5696 | M | high | ok |  |  | Operator decision: untrusted tracker comments reach auto-approved agents unframed; choose author filter, envelope, or narrower approval. |
 | 80 | PAN-3314 | M | critical | ok |  |  | One cgroup holds every agent pane, so a single hungry agent inflates the unit and oomd kills the whole fleet — twice now. |
 | 80 | PAN-5754 | L | high | needs-refinement |  | PAN-5696 | Design: agents use per-agent tokens, never the operator credential; waits on the #5696 operator decision. |
+| 80 | PAN-5808 | M | high | ok |  | PAN-5696 | Follow-ups to #5696 tracker-text trust: Linear/Jira author mapping, discussion sync, App identity, issue titles, docs. |
 | 81 | PAN-3278 | S | critical | needs-refinement |  |  | A finished work agent with an open PR sat two hours because review was never dispatched and auto-requeue fired none of 25 attempts. |
 | 82 | PAN-5636 | S | medium | ok |  |  | UI follow-up to PAN-5633: row state word and composer notice (with Hand off) for failed Codex turns; needs 5633's providerError.kind. |
 | 83 | PAN-3234 | S | critical | needs-refinement |  |  | Agents freeze indefinitely on blocking choice menus and no health surface notices; the detector is wired only to delivery refusal. |
@@ -1308,10 +1309,10 @@ New this pass. Review agents terminate before writing their report across five i
 {
   "version": 1,
   "project": "overdeck",
-  "generatedAt": "2026-12-02T00:39:54Z",
+  "generatedAt": "2026-12-02T01:10:48Z",
   "model": "claude-opus-5-5",
   "pass": "incremental",
-  "openCount": 973,
+  "openCount": 974,
   "nodes": [
     {
       "issue": "PAN-5767",
@@ -2627,7 +2628,7 @@ New this pass. Review agents terminate before writing their report across five i
       "size": "M",
       "importance": "high",
       "score": 70,
-      "condition": "needs-refinement",
+      "condition": "ok",
       "dependsOn": [],
       "why": "Operator decision: untrusted tracker comments reach auto-approved agents unframed; choose author filter, envelope, or narrower approval.",
       "rationale": "New from the PAN-5687 audit (F-4, high). High impact on public repos, but the issue asks the operator to choose among four options, so it needs refinement before pickup.",
@@ -2659,6 +2660,21 @@ New this pass. Review agents terminate before writing their report across five i
       ],
       "why": "Design: agents use per-agent tokens, never the operator credential; waits on the #5696 operator decision.",
       "rationale": "New PAN-5687 follow-up (design only). It inherits the scope of the now-closed PAN-5699 and its direction depends on the pending PAN-5696 decision, so it ranks just after that decision and needs refinement until it lands.",
+      "gate": "auto",
+      "planning": "auto"
+    },
+    {
+      "issue": "PAN-5808",
+      "rank": 80,
+      "size": "M",
+      "importance": "high",
+      "score": 66,
+      "condition": "ok",
+      "dependsOn": [
+        "PAN-5696"
+      ],
+      "why": "Follow-ups to #5696 tracker-text trust: Linear/Jira author mapping, discussion sync, App identity, issue titles, docs.",
+      "rationale": "New substrate security follow-up; ranked beside PAN-5754 right after PAN-5696, which it builds on (envelope and author filter land in PR #5806).",
       "gate": "auto",
       "planning": "auto"
     },
@@ -14844,6 +14860,13 @@ New this pass. Review agents terminate before writing their report across five i
     {
       "from": "PAN-5696",
       "to": "PAN-5754",
+      "type": "unblocks",
+      "source": "github-ref",
+      "confidence": 1
+    },
+    {
+      "from": "PAN-5696",
+      "to": "PAN-5808",
       "type": "unblocks",
       "source": "github-ref",
       "confidence": 1
