@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-5825",
   "created": "2026-12-02T04:36:02.970Z",
-  "updated": "2026-12-02T04:54:46.741Z",
+  "updated": "2026-12-02T04:54:55.339Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -70,6 +70,11 @@
     "merge-gate-blocked-wording.ac4": {
       "status": "completed",
       "doneAt": "2026-12-02T04:54:46.740Z"
+    },
+    "listing-mapping": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-5825",
+      "claimedAt": "2026-12-02T04:54:55.338Z"
     }
   }
 }
