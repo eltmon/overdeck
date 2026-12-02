@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-5803",
   "created": "2026-12-02T02:24:19.535Z",
-  "updated": "2026-12-02T03:32:43.273Z",
+  "updated": "2026-12-02T03:32:58.988Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -114,6 +114,11 @@
     "service-subset-stop.ac4": {
       "status": "completed",
       "doneAt": "2026-12-02T03:32:43.273Z"
+    },
+    "service-persist": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-5803",
+      "claimedAt": "2026-12-02T03:32:58.987Z"
     }
   }
 }
