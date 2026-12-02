@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-5813",
   "created": "2026-12-02T02:20:34.451Z",
-  "updated": "2026-12-02T02:23:32.906Z",
+  "updated": "2026-12-02T02:32:06.681Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -28,9 +28,22 @@
       "doneAt": "2026-12-02T02:23:15.228Z"
     },
     "epipe-regression-test": {
-      "status": "in_progress",
+      "status": "completed",
       "claimedBy": "agent-pan-5813",
-      "claimedAt": "2026-12-02T02:23:32.906Z"
+      "claimedAt": "2026-12-02T02:23:32.906Z",
+      "doneAt": "2026-12-02T02:32:06.681Z"
+    },
+    "epipe-regression-test.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-02T02:32:06.681Z"
+    },
+    "epipe-regression-test.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-02T02:32:06.681Z"
+    },
+    "epipe-regression-test.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-02T02:32:06.681Z"
     }
   }
 }
