@@ -491,35 +491,38 @@ export async function getConversationRead(
     const conv = resolveConversationKey(rawId);
     if (!conv) return result({ error: 'Conversation not found' }, 404);
 
-    const sessionAlive = conv.status === 'active' && !conv.forkStatus && await deps.tmuxSessionExists(conv.tmuxSession);
-    const convSf = await deps.resolveSessionFile(conv);
-    let contextUsage = null;
-    if (convSf && existsSync(convSf)) {
-      try {
-        contextUsage = await computeContextUsage(convSf, conv.model);
-      } catch {
-        contextUsage = null;
-      }
-    }
-    const gitInfo = await resolveConversationGitInfo(conv.cwd);
+    // PAN-5805: each awaited read costs at least one event-loop turn, and on a
+    // busy dashboard a turn took 40-80 ms. The reads below do not depend on
+    // each other, so run them together: the route costs the slowest read, not
+    // the sum (the Flywheel page waited 3-6 s on this route).
+    const [sessionAlive, convSf] = await Promise.all([
+      conv.status === 'active' && !conv.forkStatus ? deps.tmuxSessionExists(conv.tmuxSession) : Promise.resolve(false),
+      deps.resolveSessionFile(conv),
+    ]);
+    const transcript = convSf && existsSync(convSf) ? convSf : null;
+    const [contextUsage, gitInfo, scan, permission, inputTarget, needsTerminal] = await Promise.all([
+      transcript ? computeContextUsage(transcript, conv.model).catch(() => null) : Promise.resolve(null),
+      resolveConversationGitInfo(conv.cwd),
+      sessionAlive && transcript ? scanPendingInputs(transcript).catch(() => null) : Promise.resolve(null),
+      // PAN-4278 — a terminal permission prompt on the pane (or a hook entry
+      // for one) blocks the conversation whatever else is pending.
+      sessionAlive ? readConversationPermission(conv, { legacyTmuxFallback: false }) : Promise.resolve(null), // PAN-5169
+      readConversationInputTarget(conv, sessionAlive, convSf), // PAN-4268
+      conversationNeedsTerminal(conv, sessionAlive, convSf),
+    ]);
     let pendingInputCount = 0;
     let pendingInputKinds: PendingInputKind[] = [];
     let pendingAskUserQuestion: PendingAskUserQuestionSnapshot | undefined;
-    if (sessionAlive && convSf && existsSync(convSf)) {
-      try {
-        const scan = await scanPendingInputs(convSf);
-        const kinds: PendingInputKind[] = [];
-        if (scan.askUserQuestions.length > 0) {
-          kinds.push('askUserQuestion');
-          pendingAskUserQuestion = askUserQuestionSnapshotFromScan(scan);
-        }
-        if (scan.exitPlanModePending) kinds.push('exitPlanMode');
-        if (scan.enterPlanModeOpen && !scan.exitPlanModePending) kinds.push('enterPlanMode');
-        pendingInputKinds = kinds;
-        pendingInputCount = kinds.length;
-      } catch {
-        // non-fatal
+    if (scan) {
+      const kinds: PendingInputKind[] = [];
+      if (scan.askUserQuestions.length > 0) {
+        kinds.push('askUserQuestion');
+        pendingAskUserQuestion = askUserQuestionSnapshotFromScan(scan);
       }
+      if (scan.exitPlanModePending) kinds.push('exitPlanMode');
+      if (scan.enterPlanModeOpen && !scan.exitPlanModePending) kinds.push('enterPlanMode');
+      pendingInputKinds = kinds;
+      pendingInputCount = kinds.length;
     }
     if (pendingInputCount === 0) {
       const codex = await codexConversationPendingInput(conv, sessionAlive, new Date().toISOString());
@@ -529,18 +532,11 @@ export async function getConversationRead(
         if (codex.approval) pendingAskUserQuestion = codex.approval;
       }
     }
-    // PAN-4278 — a terminal permission prompt on the pane (or a hook entry
-    // for one) blocks the conversation whatever else is pending.
-    let pendingPermission: PendingPermission | null = null;
-    let paneText: string | null = null;
-    if (sessionAlive) {
-      const permission = await readConversationPermission(conv, { legacyTmuxFallback: false }); // PAN-5169
-      pendingPermission = permission.pendingPermission;
-      paneText = permission.paneText;
-      if (pendingPermission) {
-        pendingInputKinds = [...pendingInputKinds, 'permissionRequest'];
-        pendingInputCount = pendingInputKinds.length;
-      }
+    const pendingPermission: PendingPermission | null = permission?.pendingPermission ?? null;
+    const paneText: string | null = permission?.paneText ?? null;
+    if (pendingPermission) {
+      pendingInputKinds = [...pendingInputKinds, 'permissionRequest'];
+      pendingInputCount = pendingInputKinds.length;
     }
     // PAN-3113 — pane choice menus are pane-only; check them when nothing
     // else is pending so one decision surface shows at a time.
@@ -554,7 +550,6 @@ export async function getConversationRead(
       }
     }
     const pullRequests = listConversationPullRequests(conv.name); // PAN-3822
-    const inputTarget = await readConversationInputTarget(conv, sessionAlive, convSf); // PAN-4268
     return result({
       ...conv,
       sessionAlive,
@@ -570,7 +565,7 @@ export async function getConversationRead(
       ...(pendingPaneChoice ? { pendingPaneChoice } : {}),
       ...(pendingPermission ? { pendingPermission } : {}),
       transcriptMissing: conversationTranscriptMissing(conv, sessionAlive, convSf),
-      needsTerminal: await conversationNeedsTerminal(conv, sessionAlive, convSf),
+      needsTerminal,
     });
   } catch (error: unknown) {
     const msg = error instanceof Error ? error.message : String(error);

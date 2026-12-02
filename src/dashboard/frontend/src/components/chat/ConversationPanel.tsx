@@ -50,6 +50,7 @@ import { useHeldKickoff } from './heldKickoff';
 import { scheduledToChatMessages, useScheduledMessages } from './scheduledMessages';
 import { TranscriptLoadingSkeleton } from './TranscriptLoadingSkeleton';
 import { useComposerDeliveryState } from './useComposerDeliveryState';
+import { isWithinSpawnWindow, useSessionStartedConversation } from './sessionStartSignal';
 import styles from '../CommandDeck/styles/command-deck.module.css';
 
 // PAN-1635: a turn that has shown no transcript progress for this long is
@@ -57,21 +58,6 @@ import styles from '../CommandDeck/styles/command-deck.module.css';
 // /compact here ran ~128s before any follow-up); finite so a prompt that was
 // eaten by submit-time compaction can't strand the spinner forever.
 // Now lives in lib/workingPhase.ts alongside isConversationWorking (PAN-3770).
-/**
- * How long a conversation row may show "Starting…" without a live session.
- * Genuine spawns are seconds-to-a-couple-minutes; anything older with no
- * session and no endedAt is an interrupted row (reboot/crash), not a
- * spawn-in-flight. The lifecycle poller eventually stamps endedAt — on the
- * 2026-08-05 post-reboot boot it took 5.4 minutes, and for that whole window
- * day-old conversations rendered "Starting…" while their transcripts sat on
- * disk. The spawn window keeps the placeholder for real spawns only.
- */
-const SPAWN_PLACEHOLDER_MAX_AGE_MS = 10 * 60 * 1000;
-function isWithinSpawnWindow(createdAt: string | null | undefined, nowMs = Date.now()): boolean {
-  if (!createdAt) return false;
-  const createdMs = Date.parse(createdAt);
-  return Number.isFinite(createdMs) && nowMs - createdMs < SPAWN_PLACEHOLDER_MAX_AGE_MS;
-}
 
 // ─── Phase icon map ───────────────────────────────────────────────────────────
 
@@ -130,7 +116,7 @@ interface ConversationPanelProps {
 // ─── Component ────────────────────────────────────────────────────────────────
 
 export function ConversationPanel({
-  conversation,
+  conversation: listedConversation,
   viewMode = 'conversation',
   onViewModeChange,
   onArchived,
@@ -151,6 +137,8 @@ export function ConversationPanel({
   onSendFailed,
   subagentRailCollapsed,
 }: ConversationPanelProps) {
+  // PAN-5805: leave "Starting…" on the SessionStart hook, not the next list response.
+  const conversation = useSessionStartedConversation(listedConversation);
   // Resume-click latch: bridges the gap between a successful resume POST and
   // the conversations poll reporting the session alive (up to one poll tick).
   // Spent as soon as the server confirms the session — alive, or endedAt
