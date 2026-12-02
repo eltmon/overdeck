@@ -4,17 +4,17 @@
     "created": "2026-12-02T00:56:41Z",
     "author": "overdeck/0.0.0",
     "description": "Plan for PAN-5804: Conversation rows stay active forever: agent rows are never ended, and existing installs need a cleanup",
-    "updated": "2026-12-02T01:12:21.945Z"
+    "updated": "2026-12-02T02:27:48.509Z"
   },
   "plan": {
     "id": "pan-5804",
     "title": "Conversation rows stay active forever: agent rows are never ended, and existing installs need a cleanup",
-    "status": "proposed",
+    "status": "running",
     "uid": "f8c1f353-35ee-4b9a-b631-486c0aceeec7",
     "author": "agent:claude-opus-5-5",
-    "sequence": 2,
+    "sequence": 5,
     "created": "2026-12-02T00:56:41Z",
-    "updated": "2026-12-02T01:12:21.945Z",
+    "updated": "2026-12-02T02:27:48.509Z",
     "references": [
       {
         "uri": "https://github.com/eltmon/overdeck/issues/5804",
@@ -967,5 +967,5 @@
       }
     ]
   },
-  "status": "proposed"
+  "status": "active"
 }
