@@ -33,7 +33,8 @@ import { startIsolatedDashboard, type IsolatedDashboard } from './fixtures/isola
 test.setTimeout(120_000);
 
 const REPO_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..', '..', '..');
-const SCREENSHOT_PATH = path.join(REPO_ROOT, 'docs', 'screenshots', 'pan-5803', 'restart-recovery-dialog.png');
+// Under test-results/ (git-ignored), so a run never dirties the checkout.
+const SCREENSHOT_PATH = path.join(REPO_ROOT, 'src', 'dashboard', 'frontend', 'test-results', 'pan-5803', 'restart-recovery-dialog.png');
 
 const SNAPSHOT: BackendRestartRecoverySnapshot = {
   lostAt: '2026-12-01T19:04:00.000Z',

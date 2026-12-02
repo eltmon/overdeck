@@ -125,9 +125,15 @@ function withDefaults(overrides: Partial<CandidateDeps> | undefined): CandidateD
 
 /**
  * The activity time of the session whose directory is `sessionDir`, in ms, or
- * null when it has no index or only a legacy JSON-array index.
+ * null when it has no index or only a legacy JSON-array index. With
+ * `notAfterMs`, an index written after that time answers its own mtime without
+ * being read: the activity time is later still, so the caller drops it anyway.
  */
-export async function readActivityTime(sessionDir: string, overrides?: Partial<ActivityFsDeps>): Promise<number | null> {
+export async function readActivityTime(
+  sessionDir: string,
+  overrides?: Partial<ActivityFsDeps>,
+  opts: { notAfterMs?: number } = {},
+): Promise<number | null> {
   const fs: ActivityFsDeps = { ...defaultFs, ...overrides };
   const indexPath = join(sessionDir, 'sessions.json');
   let index: { mtimeMs: number; size: number };
@@ -136,6 +142,7 @@ export async function readActivityTime(sessionDir: string, overrides?: Partial<A
   } catch {
     return null;
   }
+  if (opts.notAfterMs !== undefined && index.mtimeMs > opts.notAfterMs) return index.mtimeMs;
   const start = Math.max(0, index.size - INDEX_TAIL_BYTES);
   let text: string;
   try {
@@ -281,7 +288,7 @@ export async function selectRestartCandidates(
       .filter((row) => isLocalConversation(row)
         && (row.status === 'active' || (row.endedAt !== null && Date.parse(row.endedAt) >= endedAtMs - windowFor(row.tmuxSession))))
       .map((row) => limit(async () => {
-        const activityMs = await readActivityTime(join(agentsDir, row.tmuxSession), deps);
+        const activityMs = await readActivityTime(join(agentsDir, row.tmuxSession), deps, { notAfterMs: windowEndMs });
         if (!inWindow(row.tmuxSession, activityMs)) return null;
         const reason = conversationSkipReason(row, endedAtMs, deps);
         if (reason) return { row, reason, details: null };
@@ -293,7 +300,7 @@ export async function selectRestartCandidates(
     ? deps.listAgentStates().then((states) => Promise.all(states
       .filter((state) => state.role === 'work' && state.id.startsWith('agent-'))
       .map((state) => limit(async () => {
-        const activityMs = await readActivityTime(join(agentsDir, state.id), deps);
+        const activityMs = await readActivityTime(join(agentsDir, state.id), deps, { notAfterMs: windowEndMs });
         if (!inWindow(state.id, activityMs)) return null;
         const reason = agentSkipReason(state, endedAtMs);
         if (reason) return { state, reason, details: null };

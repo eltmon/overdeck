@@ -157,6 +157,15 @@ describe('readActivityTime', () => {
   });
 });
 
+describe('readActivityTime short-circuit', () => {
+  it('answers an index written after notAfterMs without reading it', async () => {
+    const sessionDir = writeIndex('conv-late', ENDED + 10 * MIN);
+    const readRange = vi.fn(async () => '');
+    expect(await readActivityTime(sessionDir, { readRange }, { notAfterMs: ENDED })).toBe(ENDED + 10 * MIN);
+    expect(readRange).not.toHaveBeenCalled();
+  });
+});
+
 describe('selectRestartCandidates', () => {
   const run = (d: Partial<CandidateDeps>, kinds: Array<'conversation' | 'agent'> = ['conversation', 'agent']) =>
     selectRestartCandidates({ endedAtMs: ENDED, windowEndMs: WINDOW_END, kinds }, d);
