@@ -1,0 +1,130 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="broadsheet">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Resources · layout mockup (PAN-5857)</title>
+  <link rel="stylesheet" href="fonts.css">
+  <link rel="stylesheet" href="tokens.css">
+  <link rel="stylesheet" href="base.css">
+</head>
+<body>
+  <aside class="mock-controls" aria-label="Mockup controls">
+    <p class="eyebrow mock-controls-label">Mockup controls</p>
+    <div class="mock-controls-groups">
+      <div class="mock-control" role="group" aria-label="Fixture">
+        <span class="mock-control-name">Fixture</span>
+        <button type="button" class="mock-seg" data-control="fixture" data-value="many-panes">Many panes</button>
+        <button type="button" class="mock-seg" data-control="fixture" data-value="disk-full">Disk full</button>
+        <button type="button" class="mock-seg" data-control="fixture" data-value="empty">Empty</button>
+      </div>
+      <div class="mock-control" role="group" aria-label="Theme">
+        <span class="mock-control-name">Theme</span>
+        <button type="button" class="mock-seg" data-control="theme" data-value="light">Light</button>
+        <button type="button" class="mock-seg" data-control="theme" data-value="dark">Dark</button>
+      </div>
+      <div class="mock-control" role="group" aria-label="Provenance markers">
+        <span class="mock-control-name">Sample markers</span>
+        <button type="button" class="mock-seg" data-control="prov" data-value="1">On</button>
+        <button type="button" class="mock-seg" data-control="prov" data-value="0">Off</button>
+      </div>
+      <div class="mock-control" role="group" aria-label="Linked machines variant">
+        <span class="mock-control-name">Linked machines</span>
+        <button type="button" class="mock-seg" data-control="machines" data-value="strip">Strip</button>
+        <button type="button" class="mock-seg" data-control="machines" data-value="switcher">Switcher</button>
+      </div>
+    </div>
+    <p class="mock-controls-note">Nothing here is wired. Values with a dotted underline are sample data, not measured on this host.</p>
+  </aside>
+
+  <div class="page">
+    <header class="page-head">
+      <div class="page-head-tools" id="page-head-tools"></div>
+      <h1 class="display-xl page-title">Resources</h1>
+      <p class="page-meta dot-metadata" id="page-meta"></p>
+    </header>
+
+    <main>
+      <section class="page-section" id="attention" aria-labelledby="attention-title">
+        <div class="section-head">
+          <p class="eyebrow">Now</p>
+          <h2 class="section-title" id="attention-title">Needs attention</h2>
+        </div>
+        <div data-slot="attention"></div>
+      </section>
+
+      <section class="page-section" id="paying" aria-labelledby="paying-title">
+        <div class="section-head">
+          <p class="eyebrow">Money</p>
+          <h2 class="section-title" id="paying-title">What you're paying for</h2>
+          <p class="section-summary" id="paying-summary"></p>
+        </div>
+        <div data-slot="paying"></div>
+      </section>
+
+      <section class="page-section" id="capacity" aria-labelledby="capacity-title">
+        <div class="section-head">
+          <p class="eyebrow">This machine</p>
+          <h2 class="section-title" id="capacity-title">Capacity</h2>
+          <p class="section-summary" id="capacity-summary"></p>
+        </div>
+        <div data-slot="capacity-vitals"></div>
+        <div data-slot="capacity-history"></div>
+      </section>
+
+      <section class="page-section" id="held" aria-labelledby="held-title">
+        <div class="section-head">
+          <p class="eyebrow">Who holds what</p>
+          <h2 class="section-title" id="held-title">Held by issue</h2>
+          <p class="section-summary" id="held-summary"></p>
+        </div>
+        <div data-slot="held-issues"></div>
+        <div data-slot="held-groups"></div>
+      </section>
+
+      <section class="page-section" id="disk" aria-labelledby="disk-title">
+        <div class="section-head">
+          <p class="eyebrow">Storage</p>
+          <h2 class="section-title" id="disk-title">Disk breakdown and reclaim</h2>
+          <p class="section-summary" id="disk-summary"></p>
+        </div>
+        <div data-slot="disk"></div>
+      </section>
+
+      <section class="page-section" id="system" aria-labelledby="system-title">
+        <div class="section-head">
+          <p class="eyebrow">Overdeck and the host</p>
+          <h2 class="section-title" id="system-title">System</h2>
+          <p class="section-summary" id="system-summary"></p>
+        </div>
+        <div data-slot="system"></div>
+      </section>
+
+      <section class="page-section" id="machines" aria-labelledby="machines-title">
+        <div class="section-head">
+          <p class="eyebrow">Elsewhere</p>
+          <h2 class="section-title" id="machines-title">Other linked machines</h2>
+          <p class="section-summary" id="machines-summary"></p>
+        </div>
+        <div data-slot="machines"></div>
+      </section>
+    </main>
+  </div>
+
+  <div class="mock-toast-region" id="mock-toast-region" role="status" aria-live="polite"></div>
+
+  <script src="fixtures/many-panes.js"></script>
+  <script src="fixtures/empty.js"></script>
+  <script src="fixtures/disk-full.js"></script>
+  <script src="app.js"></script>
+  <script src="sections/attention.js"></script>
+  <script src="sections/paying.js"></script>
+  <script src="sections/capacity.js"></script>
+  <script src="sections/history.js"></script>
+  <script src="sections/held-by-issue.js"></script>
+  <script src="sections/agent-groups.js"></script>
+  <script src="sections/disk.js"></script>
+  <script src="sections/system.js"></script>
+  <script src="sections/machines.js"></script>
+</body>
+</html>
