@@ -16,7 +16,10 @@
  *    between (on a unit still on `OOMPolicy=stop`, the kernel OOM-kills one pane
  *    process and then systemd stops the whole unit). The poll ends nothing
  *    while the backend is unreadable, so the rows still say which conversations
- *    were live.
+ *    were live. It also scans for work agents (`agent-*`, `role: 'work'`)
+ *    whose transcript was written in the 10 minutes before the loss
+ *    (PAN-5803, `restart-recovery/candidates.ts`); the incident exists while
+ *    that scan runs, and the agents join the offer when it ends.
  * 2. **Restored.** When the stream is back on a fresh snapshot, keep only the
  *    recorded conversations whose harness the backend does not run now. A
  *    stream blip leaves every conversation live, so it offers nothing.
@@ -67,7 +70,8 @@
  * its unstarted items stay offered. Dismiss deletes the file. The state is read
  * by polling the GET route; nothing is emitted. It runs in the primary dashboard
  * (main.ts). tmux hosts never fire the edges, because the tmux adapter has no
- * event stream. Work agents are offered only after a shutdown.
+ * event stream. Agents resume with cause `operator` after a shutdown and
+ * `system` after a backend restart or an unclean restart.
  */
 import type {
   BackendRestartAgent,
@@ -100,6 +104,8 @@ import { startDashboardRunMarker, type PreviousRunVerdict } from './restart-reco
 
 /** A row that ended this long before the loss still counts as live at the loss. */
 export const RESTART_EXIT_WINDOW_MS = 60_000;
+/** The loss-time agent scan counts activity up to this long after the loss (D-4). */
+const LOSS_SCAN_SLACK_MS = 30_000;
 /** How long Resume all waits before it asks the resource governor again. */
 export const PRESSURE_WAIT_MS = 15_000;
 /** At an unclean boot, how long to wait for the backend to answer before asking again, and how often. */
@@ -233,6 +239,8 @@ interface Capture {
   details: Map<string, BackendRestartItemDetails>;
   /** Sessions the offer leaves out, with the reason, keyed by name or agent id. */
   notListed: Map<string, BackendRestartNotListed>;
+  /** A backend loss's work-agent scan has not ended yet: the capture stays even while empty. */
+  agentScanPending?: boolean;
 }
 
 interface MutableRun {
@@ -270,7 +278,8 @@ function toPersisted(current: Capture): PersistedOffer {
 
 /** Save the offer as it stands now, or delete it when there is none. Never throws. */
 function persist(): void {
-  void deps.saveOffer(capture ? toPersisted(capture) : null).catch((error: unknown) => {
+  const offer = capture && (capture.names.length > 0 || capture.agents.length > 0) ? toPersisted(capture) : null;
+  void deps.saveOffer(offer).catch((error: unknown) => {
     console.warn(`[backend-restart-recovery] could not save the offer: ${error instanceof Error ? error.message : String(error)}`);
   });
 }
@@ -319,10 +328,46 @@ export function noteBackendLost(): void {
   if (run?.state === 'running') run.cancelled = true;
   run = null;
   const merged = [...new Set([...carried, ...names])];
-  capture = merged.length > 0 || agents.length > 0
-    ? { cause, lostAtMs: now, names: merged, agents, restored: false, settled: false, endedAtSeen: new Map(), rebaseline: new Set(), details, notListed: new Map() }
-    : null;
-  if (capture) fillDetails(capture, merged, agents.map((agent) => agent.id));
+  const current: Capture = {
+    cause,
+    lostAtMs: now,
+    names: merged,
+    agents,
+    restored: false,
+    settled: false,
+    endedAtSeen: new Map(),
+    rebaseline: new Set(),
+    details,
+    notListed: new Map(),
+    agentScanPending: true,
+  };
+  capture = current;
+  fillDetails(current, merged, agents.map((agent) => agent.id));
+  persist();
+  void scanAgentsAtLoss(current, now).catch((error: unknown) => {
+    console.warn(`[backend-restart-recovery] work-agent scan failed: ${error instanceof Error ? error.message : String(error)}`);
+    if (capture === current) endAgentScan(current);
+  });
+}
+
+/** Work agents active in the 10 minutes before the loss join the incident (PAN-5803, D-6). */
+async function scanAgentsAtLoss(current: Capture, lostAtMs: number): Promise<void> {
+  const found = await deps.selectCandidates({ endedAtMs: lostAtMs, windowEndMs: lostAtMs + LOSS_SCAN_SLACK_MS, kinds: ['agent'] });
+  if (capture !== current) return;
+  const held = new Set(current.agents.map((agent) => agent.id));
+  for (const agent of found.agents) {
+    if (held.has(agent.id)) continue;
+    current.agents.push({ id: agent.id, issueId: agent.issueId, label: agent.label });
+    current.details.set(agent.id, itemDetails(agent));
+  }
+  for (const entry of found.notListed) current.notListed.set(entry.id, entry);
+  endAgentScan(current);
+}
+
+function endAgentScan(current: Capture): void {
+  current.agentScanPending = false;
+  if (current.names.length === 0 && current.agents.length === 0 && run?.state !== 'running') capture = null;
+  else if (current.agents.length > 0) console.log(`[backend-restart-recovery] ${current.agents.length} work agent(s) were active before the terminal backend went down`);
   persist();
 }
 
@@ -414,7 +459,7 @@ async function settle(): Promise<void> {
     return true;
   });
   current.settled = true;
-  if (current.names.length === 0 && current.agents.length === 0) {
+  if (current.names.length === 0 && current.agents.length === 0 && !current.agentScanPending) {
     capture = null;
     persist();
     return;
@@ -465,7 +510,7 @@ async function offered(): Promise<Offer> {
     return drop === null || drop === 'unknown';
   });
   current.agents = kept;
-  if (current.names.length === 0 && current.agents.length === 0 && run?.state !== 'running') capture = null;
+  if (current.names.length === 0 && current.agents.length === 0 && run?.state !== 'running' && !current.agentScanPending) capture = null;
   persist();
   return { conversations, agents: kept.map((agent) => ({ ...current.details.get(agent.id), ...agent })) };
 }
@@ -547,13 +592,13 @@ async function resumeOne(name: string, current: Capture): Promise<BackendRestart
   }
 }
 
-async function resumeOneAgent(agentId: string): Promise<BackendRestartResumeResult> {
+async function resumeOneAgent(agentId: string, current: Capture): Promise<BackendRestartResumeResult> {
   const drop = agentDropReason(agentId, await deps.liveAgentIds());
   if (drop === 'already running') return { name: agentId, outcome: 'already-running' };
   if (drop === 'not found') return { name: agentId, outcome: 'skipped', reason: 'not found' };
   if (drop === 'unknown') return { name: agentId, outcome: 'failed', reason: 'the terminal backend did not answer' };
   try {
-    const result = await deps.resumeAgent(agentId, undefined, { resumeCause: 'operator' });
+    const result = await deps.resumeAgent(agentId, undefined, { resumeCause: current.cause === 'shutdown' ? 'operator' : 'system' });
     return result.success
       ? { name: agentId, outcome: 'resumed' }
       : { name: agentId, outcome: 'failed', reason: result.error ?? 'resume failed' };
@@ -570,7 +615,7 @@ async function runResumeAll(
 ): Promise<void> {
   const steps: Array<{ id: string; resume: () => Promise<BackendRestartResumeResult> }> = [
     ...names.map((name) => ({ id: name, resume: () => resumeOne(name, current) })),
-    ...agentIds.map((id) => ({ id, resume: () => resumeOneAgent(id) })),
+    ...agentIds.map((id) => ({ id, resume: () => resumeOneAgent(id, current) })),
   ];
   try {
     for (const step of steps) {

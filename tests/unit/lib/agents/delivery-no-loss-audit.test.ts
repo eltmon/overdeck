@@ -54,8 +54,9 @@ const KNOWN_CALL_SITES = new Set([
   'dashboard/server/services/agent-spawner.ts|await messageAgent(agentId, msg);',
   // PAN-5342: Resume all on the shutdown offer resumes each agent the drain
   // stopped; a refused or failed resume stays listed as failed in the offer.
+  // PAN-5803: agents offered after a backend or unclean restart resume with cause system.
   'dashboard/server/services/backend-restart-recovery.ts|resumeAgent: async (agentId, message, opts) => (await import(\'../../../lib/agents/resume.js\')).resumeAgent(agentId, message, opts),',
-  'dashboard/server/services/backend-restart-recovery.ts|const result = await deps.resumeAgent(agentId, undefined, { resumeCause: \'operator\' });',
+  'dashboard/server/services/backend-restart-recovery.ts|const result = await deps.resumeAgent(agentId, undefined, { resumeCause: current.cause === \'shutdown\' ? \'operator\' : \'system\' });',
   // PAN-3965: the generic CI-failure message reads the delivery outcome; a CI
   // test-gate failure goes through the verification door (verification-escalation).
   'lib/cloister/ci-failure-feedback.ts|const outcome = await messageAgent(agentId, message, \'internal\', {});',
