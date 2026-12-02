@@ -4,17 +4,17 @@
     "created": "2026-12-02T22:40:00Z",
     "author": "overdeck/0.0.0",
     "description": "Plan for PAN-5836: Flaky main CI: bare-host idle pid-net budget at 30 and the PAN-5803 e2e resume waits on runner pressure",
-    "updated": "2026-12-02T22:36:32.761Z"
+    "updated": "2026-12-02T22:46:54.177Z"
   },
   "plan": {
     "id": "pan-5836",
     "title": "Flaky main CI: bare-host idle pid-net budget at 30 and the PAN-5803 e2e resume waits on runner pressure",
-    "status": "proposed",
+    "status": "running",
     "uid": "2d92e124-9d69-4511-af97-e0a74abcb675",
     "author": "agent:claude-opus-5-5",
-    "sequence": 2,
+    "sequence": 5,
     "created": "2026-12-02T22:40:00Z",
-    "updated": "2026-12-02T22:36:32.761Z",
+    "updated": "2026-12-02T22:46:54.177Z",
     "references": [
       {
         "uri": "https://github.com/eltmon/overdeck/issues/5836",
@@ -462,5 +462,5 @@
       "promotionIntent": "automatic"
     }
   },
-  "status": "proposed"
+  "status": "active"
 }
