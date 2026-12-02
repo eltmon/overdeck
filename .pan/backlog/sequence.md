@@ -1,6 +1,6 @@
 # Backlog Sequence
 
-_Last sequenced: 2026-12-02T04:41:54Z · model: claude-opus-5-5 · open: 980_
+_Last sequenced: 2026-12-02T05:11:41Z · model: claude-opus-5-5 · open: 980_
 
 
 | rank | issue | size | importance | condition | epic | depends-on | why |
@@ -381,7 +381,6 @@ _Last sequenced: 2026-12-02T04:41:54Z · model: claude-opus-5-5 · open: 980_
 | 329 | PAN-1553 | M | high | ok |  |  | Investigate Claude Code Fast mode support (and fast-tier pricing) |
 | 330 | PAN-1504 | M | high | ok |  |  | pan hygiene |
 | 331 | PAN-1480 | L | high | ok |  |  | TLDR: 93% bypass rate |
-| 332 | PAN-5686 | L | medium | ok |  |  | Merged via PR #5821 and closed 2026-12-02T04:38Z; drops off the next run. Children PAN-5799/5800/5801 now proceed. |
 | 332 | PAN-5801 | S | medium | ok |  |  | /settings?connect-bot=<id> opens Connect a bot with the bot preselected; interim link for Bots Together (part L of PAN-5686). |
 | 333 | PAN-1479 | M | high | ok |  |  | RTK: Add telemetry to measure token savings from bash output compression |
 | 333 | PAN-5490 | M | medium | ok |  |  | MCP relay S-A: hostname registry, relay tickets in account service, wire contract. First slice; waits on PAN-5058 PRD. |
@@ -402,6 +401,7 @@ _Last sequenced: 2026-12-02T04:41:54Z · model: claude-opus-5-5 · open: 980_
 | 340 | PAN-1984 | XS | high | ok |  |  | Migrate or delete the 18 dead panopticon.db modules referenced by ~30 test files (#1983 follow-up) |
 | 340 | PAN-5602 | M | medium | ok |  | PAN-5494 | Live Grok Bot and Muse checkpoints over the MCP relay, moved from PAN-5058. Blocked by relay S-E (PAN-5494); needs operator sign-ins. |
 | 341 | PAN-1913 | XS | high | ok |  |  | Project description: show on click, edit in dashboard, mirror into the project layer (and document what's in .pan and ~/.panopticon) |
+| 341 | PAN-5828 | S | medium | ok |  | PAN-5455 | Show account_blocked/signup_limited refusals in dashboard, share page and CLI; must land before SIGNUP_MODE=open (PAN-5455). |
 | 342 | PAN-1906 | M | high | ok |  |  | Enforce harness restrictions with subscription: gray out non-claude-code, validate everywhere |
 | 343 | PAN-1544 | M | high | ok |  |  | Type cleanup: strip 'ship' from the Role union and its ~10 downstream references |
 | 344 | PAN-955 | S | high | ok |  |  | Workspace devcontainer template versioning + re-render on demand |
@@ -1315,7 +1315,7 @@ New substrate bug placed in a freed critical-tier slot. Any launch from the non-
 {
   "version": 1,
   "project": "overdeck",
-  "generatedAt": "2026-12-02T04:41:54Z",
+  "generatedAt": "2026-12-02T05:11:41Z",
   "model": "claude-opus-5-5",
   "pass": "incremental",
   "openCount": 980,
@@ -6115,19 +6115,6 @@ New substrate bug placed in a freed critical-tier slot. Any launch from the non-
       "planning": "interactive"
     },
     {
-      "issue": "PAN-5686",
-      "rank": 332,
-      "size": "L",
-      "importance": "medium",
-      "score": 60,
-      "condition": "ok",
-      "dependsOn": [],
-      "why": "Merged via PR #5821 and closed 2026-12-02T04:38Z; drops off the next run. Children PAN-5799/5800/5801 now proceed.",
-      "rationale": "Closed after merge while the manifest was generated, so it stays listed at its rank but is no longer pickable work.",
-      "gate": "auto",
-      "planning": "auto"
-    },
-    {
       "issue": "PAN-5801",
       "rank": 332,
       "size": "S",
@@ -6395,6 +6382,21 @@ New substrate bug placed in a freed critical-tier slot. Any launch from the non-
       "condition": "ok",
       "dependsOn": [],
       "why": "Project description: show on click, edit in dashboard, mirror into the project layer (and document what's in .pan and ~/.panopticon)",
+      "gate": "auto",
+      "planning": "auto"
+    },
+    {
+      "issue": "PAN-5828",
+      "rank": 341,
+      "size": "S",
+      "importance": "medium",
+      "score": 45,
+      "condition": "ok",
+      "dependsOn": [
+        "PAN-5455"
+      ],
+      "why": "Show account_blocked/signup_limited refusals in dashboard, share page and CLI; must land before SIGNUP_MODE=open (PAN-5455).",
+      "rationale": "New issue split out of PAN-5455, which is in pipeline. It is small client-side work, but the account runbook requires it before the operator opens sign-up, so it sits in the medium tier rather than with its low-ranked parent.",
       "gate": "auto",
       "planning": "auto"
     },
@@ -14717,8 +14719,8 @@ New substrate bug placed in a freed critical-tier slot. Any launch from the non-
     },
     {
       "from": "PAN-5455",
-      "to": "PAN-5686",
-      "type": "informs",
+      "to": "PAN-5828",
+      "type": "unblocks",
       "source": "github-ref",
       "confidence": 1
     },
@@ -14733,13 +14735,6 @@ New substrate bug placed in a freed critical-tier slot. Any launch from the non-
       "from": "PAN-5490",
       "to": "PAN-5492",
       "type": "unblocks",
-      "source": "github-ref",
-      "confidence": 1
-    },
-    {
-      "from": "PAN-5490",
-      "to": "PAN-5686",
-      "type": "informs",
       "source": "github-ref",
       "confidence": 1
     },
@@ -14858,27 +14853,6 @@ New substrate bug placed in a freed critical-tier slot. Any launch from the non-
     {
       "from": "PAN-5681",
       "to": "PAN-5685",
-      "type": "informs",
-      "source": "github-ref",
-      "confidence": 1
-    },
-    {
-      "from": "PAN-5686",
-      "to": "PAN-5799",
-      "type": "unblocks",
-      "source": "github-ref",
-      "confidence": 1
-    },
-    {
-      "from": "PAN-5686",
-      "to": "PAN-5800",
-      "type": "informs",
-      "source": "github-ref",
-      "confidence": 1
-    },
-    {
-      "from": "PAN-5686",
-      "to": "PAN-5801",
       "type": "informs",
       "source": "github-ref",
       "confidence": 1
