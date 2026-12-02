@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-5853",
   "created": "2026-12-02T22:18:25.594Z",
-  "updated": "2026-12-02T22:23:12.884Z",
+  "updated": "2026-12-02T22:24:31.091Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -31,6 +31,11 @@
     "flywheel-name-helper.ac3": {
       "status": "completed",
       "doneAt": "2026-12-02T22:23:12.883Z"
+    },
+    "cli-archive-verbs": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-5853",
+      "claimedAt": "2026-12-02T22:24:31.090Z"
     }
   }
 }
