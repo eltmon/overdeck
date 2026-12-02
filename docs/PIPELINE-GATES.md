@@ -926,7 +926,12 @@ worker already ran:
   dispatch refuses a branch whose PR is merged (`shouldSkipDispatchAsMerged`
   in `cloister/merge-verification.ts`) unless the same branch carries an open
   follow-up PR whose head is not the merged PR's head; that follow-up is
-  reviewed, with no need to reopen the issue. When the refusal stands, the door
+  reviewed, with no need to reopen the issue. The guarded review request
+  (`requestReviewGuarded`, behind `pan review request`) applies the same rule:
+  when the derived state says `merged`, it asks the forge, because the cached
+  PR listing can predate the follow-up, and it refuses unless the forge reports
+  an open follow-up PR. A follow-up on a different branch (for example
+  `feature/pan-5698-followup`) is not detected. When the refusal stands, the door
   (`cloister/review-merged-skip.ts`) clears `dispatchOwed` and journals
   `review.skipped-merged`. Boot adoption then has nothing owed to re-adopt, and
   the tail is terminal, so neither deacon-lite routine re-requests it. Before

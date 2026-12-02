@@ -325,8 +325,11 @@ describe('a follow-up PR on a branch whose first PR merged (PAN-5851)', () => {
 
     // The lifecycle answer is unchanged: the first PR did merge.
     expect(verdict).toEqual({ merged: true, reason: 'GitHub PR #5817 is merged', followUpPr: 5827 });
-    expect(dispatch.skip).toBe(false);
-    expect(dispatch.reason).toBe('GitHub PR #5817 is merged, but follow-up PR #5827 on feature/pan-5805 is open');
+    expect(dispatch).toEqual({
+      skip: false,
+      reason: 'GitHub PR #5817 is merged, but follow-up PR #5827 on feature/pan-5805 is open',
+      followUpPr: 5827,
+    });
     expect(listPullRequestsForHeadMock).toHaveBeenCalledWith('eltmon', 'overdeck', 'feature/pan-5805', 'all');
   });
 

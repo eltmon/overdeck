@@ -361,6 +361,24 @@ describe('spawnReviewRoleForIssue', () => {
   });
 
 
+  it('PAN-5851: flags a dispatch the merged-PR guard refused, so the door records the skip once', async () => {
+    const { shouldSkipDispatchAsMerged } = await import('../merge-verification.js');
+    vi.mocked(shouldSkipDispatchAsMerged).mockResolvedValueOnce({ skip: true, reason: 'GitHub PR #1194 is merged' });
+
+    const result = await Effect.runPromise(spawnReviewRoleForIssue({
+      issueId: 'PAN-1194',
+      workspace: '/tmp/pan-review-merged',
+      branch: 'feature/pan-1194',
+    }));
+
+    expect(result).toEqual({
+      success: false,
+      skippedAsMerged: true,
+      message: '[review-agent] Skipping review dispatch for PAN-1194 — GitHub PR #1194 is merged',
+    });
+    expect(mocks.spawnRun).not.toHaveBeenCalled();
+  });
+
   it('does not clear pending feedback when the dispatch is skipped as already running (PR #3870 finding 4)', async () => {
     mocks.listSessionNames.mockReturnValue(Effect.succeed(['agent-pan-1194-review']));
     mocks.getAgentStateFileSync.mockReturnValue({ reviewRunId: 'agent-pan-1194-review-abc12345' });

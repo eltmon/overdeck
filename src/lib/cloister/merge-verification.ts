@@ -296,7 +296,7 @@ export interface SkipDispatchAsMergedDeps {
 export async function shouldSkipDispatchAsMerged(
   issueId: string,
   deps: SkipDispatchAsMergedDeps = {},
-): Promise<{ skip: boolean; reason: string }> {
+): Promise<{ skip: boolean; reason: string; followUpPr?: number }> {
   try {
     const resolveProject = deps.resolveProject ?? resolveProjectFromIssueSync;
     const project = resolveProject(issueId);
@@ -308,7 +308,11 @@ export async function shouldSkipDispatchAsMerged(
     const verifyMerged = deps.verifyMerged ?? verifyMergedBeforeLifecycle;
     const result = await verifyMerged(issueId, project.projectPath, branch);
     if (result.merged && result.followUpPr !== undefined) {
-      return { skip: false, reason: `${result.reason}, but follow-up PR #${result.followUpPr} on ${branch} is open` };
+      return {
+        skip: false,
+        reason: `${result.reason}, but follow-up PR #${result.followUpPr} on ${branch} is open`,
+        followUpPr: result.followUpPr,
+      };
     }
     return { skip: result.merged, reason: result.reason };
   } catch (err: unknown) {
