@@ -1,0 +1,18 @@
+{
+  "version": "1",
+  "issueId": "PAN-5802",
+  "created": "2026-12-02T00:01:01.220Z",
+  "updated": "2026-12-02T00:01:01.224Z",
+  "gitState": {},
+  "decisions": [],
+  "hazards": [],
+  "resumePoint": null,
+  "sessionHistory": [],
+  "items": {
+    "origin-aware-operator-turn": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-5802",
+      "claimedAt": "2026-12-02T00:01:01.220Z"
+    }
+  }
+}
