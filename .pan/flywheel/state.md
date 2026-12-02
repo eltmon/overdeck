@@ -880,3 +880,8 @@ Also learned this run: `pan reload` restarts the supervisor itself since PAN-572
 - Handoff successors are never archived on their own. After closing an issue, archive its handoff conversation (`POST /api/conversations/<name>/archive` with an Origin header, until PAN-5853 adds a CLI verb and does it at close-out). On 2026-12-02, 15 of the Flywheel's 21 successors were finished.
 - A follow-up PR on an issue whose first PR merged never gets a pipeline review: the dispatcher sees the merged PR and skips (PAN-5851). Until that is fixed, have the handoff run an independent reviewer subagent that posts "Flywheel review:", then merge with `gh pr merge --squash --match-head-commit <reviewed head>`.
 - Boot verification adoption re-enters the door on every restart for a stuck `dispatchOwed`. A repeating `review.requested source=verification-adoption` with no verdict means look at the dashboard log for the dispatch skip reason.
+
+## 2026-12-02: order books stalled
+- Books stalled because a dead book (hardening-20260729, 3 open July items) sat in the single "active" slot from August on, so Workflow redesign (PAN-5284) waited forever as "queued #2". This unbound loop also skipped Phase 1 step 3 (read the active book each tick) while it drained in-flight work. Every tick must run `pan orders list` and work the active book's next lane items.
+- The pickup gate needs the `ready` label and a plan even for book members, since membership only replaces `released`. Book items without them never auto-pick; start them with `pan start --plan auto`.
+- Disk: 48 `~/Projects/hoff-*` handoff worktrees held 25 GB. Remove a finished handoff's worktree at close-out (PAN-5853 automates this).
