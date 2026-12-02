@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { formatCap, GITHUB_RATE_LIMIT_MESSAGE, parseAddForm, USER_NOT_FOUND_MESSAGE } from '../../../../services/account/src/admin/screen.ts';
+import { formatCap, formatDateTime, GITHUB_RATE_LIMIT_MESSAGE, parseAddForm, USER_NOT_FOUND_MESSAGE } from '../../../../services/account/src/admin/screen.ts';
+import type { Env } from '../../../../services/account/src/env.ts';
 import { mintDevice, verifyDeviceToken } from '../../../../services/account/src/devices.ts';
 import { addGrant, getActiveGrant, getPendingAttempt, recordPendingAttempt } from '../../../../services/account/src/grants.ts';
 import { makeAdminClient } from './helpers/admin.ts';
@@ -10,8 +11,8 @@ import { dbOf, fakeCtx, makeDeps, makeEnv, makeRc } from './helpers/harness.ts';
 const NOW = Date.UTC(2026, 9, 1, 12);
 const DAY = 86_400_000;
 
-async function setup(users: GitHubMockOptions['users'] = {}) {
-  const env = makeEnv();
+async function setup(users: GitHubMockOptions['users'] = {}, envOverrides: Partial<Env> = {}) {
+  const env = makeEnv(envOverrides);
   const deps = makeDeps({ now: NOW, fetch: githubMock({ users }).fetch });
   const rc = makeRc({ env, deps });
   const admin = await makeAdminClient(env, deps);
@@ -236,5 +237,40 @@ describe('admin screen billing view (PAN-4294 admin-billing-view)', () => {
     for (const text of ['Founding places sold', '<th>Billing</th>', 'Subscription cancels failing', 'Webhook events not matched', 'Subscribers without an invite']) {
       expect(page).not.toContain(text);
     }
+  });
+});
+
+describe('sign-up mode line (PAN-5455)', () => {
+  const HOUR = 3_600_000;
+
+  it('the default env shows the invite-only line and header', async () => {
+    const { admin } = await setup();
+    const page = await (await admin.get()).text();
+    expect(page).toContain('<h1>Overdeck accounts (invite-only)</h1>');
+    expect(page).toContain('Sign-up: invite-only. Set SIGNUP_MODE to &quot;open&quot; to let any GitHub account create a free account.');
+    expect(page).not.toContain('class="warn">SIGNUP_MODE');
+  });
+
+  it('open mode with no window shows 0 of 200 and no reset sentence', async () => {
+    const { admin } = await setup({}, { SIGNUP_MODE: 'open' });
+    const page = await (await admin.get()).text();
+    expect(page).toContain('<h1>Overdeck accounts (open sign-up)</h1>');
+    expect(page).toContain('Sign-up: open. New accounts in the last 24 hours: 0 of 200.</p>');
+    expect(page).not.toContain('The window resets at');
+  });
+
+  it('open mode with a live window shows its count and reset time', async () => {
+    const { admin, db } = await setup({}, { SIGNUP_MODE: 'open' });
+    await db.prepare("INSERT INTO rate_limits (bucket, client_hash, window_start, count) VALUES ('signup-global', 'global', ?, 7)").bind(NOW - HOUR).run();
+    const page = await (await admin.get()).text();
+    expect(page).toContain(`New accounts in the last 24 hours: 7 of 200. The window resets at ${formatDateTime(NOW - HOUR + DAY)}.`);
+  });
+
+  it('an unknown SIGNUP_MODE warns, escaped, and stays invite-only', async () => {
+    const { admin } = await setup({}, { SIGNUP_MODE: 'opne<b>' });
+    const page = await (await admin.get()).text();
+    expect(page).toContain('Sign-up: invite-only.');
+    expect(page).toContain('<p class="warn">SIGNUP_MODE is &quot;opne&lt;b&gt;&quot;, which is not invite or open, so sign-up stays invite-only.</p>');
+    expect(page).not.toContain('opne<b>');
   });
 });

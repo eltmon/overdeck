@@ -1,5 +1,6 @@
 /**
  * Admin screen: header, owner line, allowlisted accounts table, add form, revoke (PRD PAN-4293 §7.12 parts 1–4; D-9, D-14, D-15, D-26).
+ * PAN-5455: the header and a sign-up line follow SIGNUP_MODE; open mode shows the 24-hour sign-up window.
  * Server-rendered, no JavaScript; every value passes through escapeHtml().
  */
 import { adminBillingSections, billingCellText, foundingSoldText, loadAdminBilling, type AdminBilling } from '../billing/admin-view.ts';
@@ -11,6 +12,7 @@ import { lookupUserByLogin } from '../github.ts';
 import { addGrant as addGrantRow, listGrantsWithDeviceStats, revokeGrant as revokeGrantRow, type GrantWithStats } from '../grants.ts';
 import { html, redirect } from '../http.ts';
 import { errorPage, escapeHtml, layout } from '../pages.ts';
+import { signupWindowUsage } from '../signup.ts';
 import { renderPendingSections } from './pending.ts';
 import { requireOwnerSession, type AdminSession } from './session.ts';
 
@@ -80,6 +82,23 @@ ${error}
 </form>`;
 }
 
+/** PAN-5455 FR-11: the sign-up mode line, the open-mode 24-hour usage and a warning for an unknown SIGNUP_MODE. */
+async function signupModeLines(rc: RequestContext): Promise<string> {
+  let line: string;
+  if (rc.config.signupMode === 'open') {
+    const usage = await signupWindowUsage(rc);
+    const reset = usage.resetsAt === null ? '' : ` The window resets at ${formatDateTime(usage.resetsAt)}.`;
+    line = `Sign-up: open. New accounts in the last 24 hours: ${usage.used} of ${usage.limit}.${reset}`;
+  } else {
+    line = 'Sign-up: invite-only. Set SIGNUP_MODE to "open" to let any GitHub account create a free account.';
+  }
+  const unknown =
+    rc.config.signupModeUnknown === null
+      ? ''
+      : `\n<p class="warn">${escapeHtml(`SIGNUP_MODE is "${rc.config.signupModeUnknown}", which is not invite or open, so sign-up stays invite-only.`)}</p>`;
+  return `<p>${escapeHtml(line)}</p>${unknown}`;
+}
+
 /** The whole admin page. `state` carries an add-form error to re-render above the form. */
 export async function renderAdminPage(rc: RequestContext, session: AdminSession, state: AddFormState = {}, status = 200): Promise<Response> {
   const now = rc.deps.now();
@@ -90,10 +109,12 @@ export async function renderAdminPage(rc: RequestContext, session: AdminSession,
   const columns = billing === null ? 10 : 11;
   const foundingLine = billing === null ? '' : `\n<p>${escapeHtml(foundingSoldText(billing.foundingSold))}</p>`;
   const billingSections = billing === null ? '' : `\n${adminBillingSections(billing, new Set(grants.map((g) => g.github_id)))}`;
-  const body = `<h1>Overdeck accounts (invite-only)</h1>
+  const header = rc.config.signupMode === 'open' ? 'Overdeck accounts (open sign-up)' : 'Overdeck accounts (invite-only)';
+  const body = `<h1>${escapeHtml(header)}</h1>
 <p class="muted">Signed in as GitHub id ${escapeHtml(session.githubId)}.
 <form class="inline" method="post" action="/admin/logout"><input type="hidden" name="csrf" value="${escapeHtml(session.csrfToken)}"><button type="submit">Sign out</button></form></p>
-<p>Owner (always allowed): GitHub id ${escapeHtml(rc.config.ownerGithubId)}</p>${foundingLine}
+<p>Owner (always allowed): GitHub id ${escapeHtml(rc.config.ownerGithubId)}</p>
+${await signupModeLines(rc)}${foundingLine}
 <h2>Allowlisted accounts</h2>
 <table>
 <thead><tr><th>Login</th><th>GitHub id</th><th>Granted</th><th>Entitlement</th><th>Storage cap</th><th>Note</th><th>Expires</th><th>Active devices</th><th>Last seen</th>${billing === null ? '' : '<th>Billing</th>'}<th></th></tr></thead>
