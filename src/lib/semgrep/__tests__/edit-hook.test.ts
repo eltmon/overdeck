@@ -293,6 +293,24 @@ describe('semgrep-edit-hook shell entry point (PAN-4591 WI-4 ac7)', () => {
     expect(code).toBe(0);
     expect(stdout).toBe('');
   });
+
+  it('absorbs EPIPE when the shim exits before reading an 8 MiB stdin payload (PAN-5813)', async () => {
+    const shimPath = join(dir, 'semgrep-edit-hook');
+    await copyFile(REAL_SHIM, shimPath);
+    await chmod(shimPath, 0o755);
+    const uncaught: unknown[] = [];
+    const onUncaught = (err: unknown) => { uncaught.push(err); };
+    process.on('uncaughtException', onUncaught);
+    try {
+      const { stdout, code, stdinError } = await runShim(shimPath, 'x'.repeat(8 * 1024 * 1024));
+      expect(code).toBe(0);
+      expect(stdout).toBe('');
+      expect(stdinError).toBe('EPIPE');
+      expect(uncaught).toEqual([]);
+    } finally {
+      process.off('uncaughtException', onUncaught);
+    }
+  });
 });
 
 describe('hook registration (PAN-4591 WI-4 ac5)', () => {
