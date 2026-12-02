@@ -20,6 +20,7 @@ import * as api from './api.ts';
 import * as deletion from './deletion.ts';
 import * as adminScreen from './admin/screen.ts';
 import * as adminSession from './admin/session.ts';
+import * as adminBlocks from './admin/blocks.ts';
 import * as adminPending from './admin/pending.ts';
 import * as accountActions from './account-page/actions.ts';
 import * as accountPage from './account-page/page.ts';
@@ -62,6 +63,8 @@ const ROUTES: Route[] = [
   { method: 'POST', pattern: '/admin/grants', handler: adminScreen.addGrant },
   { method: 'POST', pattern: '/admin/grants/:githubId/revoke', handler: adminScreen.revokeGrant },
   { method: 'POST', pattern: '/admin/pending/:githubId/allow', handler: adminPending.allow },
+  { method: 'POST', pattern: '/admin/blocks', handler: adminBlocks.block },
+  { method: 'POST', pattern: '/admin/blocks/:githubId/unblock', handler: adminBlocks.unblock },
   { method: 'GET', pattern: '/account', handler: accountPage.page },
   { method: 'POST', pattern: '/account/login', handler: accountSession.login, bucket: 'account-login' },
   { method: 'POST', pattern: '/account/logout', handler: accountSession.logout, bucket: 'account-action' },

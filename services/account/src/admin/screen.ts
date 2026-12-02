@@ -13,11 +13,12 @@ import { addGrant as addGrantRow, listGrantsWithDeviceStats, revokeGrant as revo
 import { html, redirect } from '../http.ts';
 import { errorPage, escapeHtml, layout } from '../pages.ts';
 import { signupWindowUsage } from '../signup.ts';
+import { renderBlockSections } from './blocks.ts';
 import { renderPendingSections } from './pending.ts';
 import { requireOwnerSession, type AdminSession } from './session.ts';
 
 const GIB = 1024 ** 3;
-const USERNAME_RE = /^[A-Za-z0-9](?:[A-Za-z0-9-]{0,38})$/;
+export const USERNAME_RE = /^[A-Za-z0-9](?:[A-Za-z0-9-]{0,38})$/;
 const NOTE_MAX = 200;
 export const CAP_GB_MIN = 1;
 export const CAP_GB_MAX = 1000;
@@ -123,7 +124,8 @@ ${rows || `<tr><td colspan="${columns}" class="muted">No accounts allowlisted ye
 </tbody>
 </table>${billingSections}
 ${addForm(session.csrfToken, state)}
-${await renderPendingSections(rc, session)}`;
+${await renderPendingSections(rc, session)}
+${await renderBlockSections(rc, session)}`;
   return html(layout('Overdeck accounts', body), status);
 }
 
