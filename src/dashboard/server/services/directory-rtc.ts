@@ -114,7 +114,7 @@ export interface DirectoryRtc {
 /** The transport and its dialer for one directory connection. */
 export function createDirectoryRtc(
   directory: DirectoryPort,
-  acceptLink: (raw: Duplex) => void = (raw) => void acceptRawChannel(raw),
+  acceptLink: (raw: Duplex) => void = (raw) => void acceptRawChannel(raw, { viaDirectory: true }),
   relay: RelayHooks | null = null,
 ): DirectoryRtc {
   // Link and approval channels both run the listener's handshake; the preamble picks the mode.
@@ -156,7 +156,7 @@ let running: DirectoryRtc | null = null;
 /** Boot: register the dialer for `rtc://` routes and accept incoming data channels. */
 export function startDirectoryRtc(directory: DirectoryPort, relay: RelayHooks | null = null): DirectoryRtc {
   stopDirectoryRtc();
-  running = createDirectoryRtc(directory, (raw) => void acceptRawChannel(raw), relay);
+  running = createDirectoryRtc(directory, (raw) => void acceptRawChannel(raw, { viaDirectory: true }), relay);
   setRtcDialer(running.dialer);
   return running;
 }

@@ -84,6 +84,8 @@ export interface AcceptChannelOptions {
    * request id, once. Absent or false ⇒ refusal `03`.
    */
   takeApproval?: (requestId: string) => boolean;
+  /** PAN-5686: accept a connector-request channel for this request id (a live request, or room for a new one). */
+  takeConnectorRequest?: (requestId: string) => boolean;
   /** Whole handshake must finish within this; default 10 s (NFR-6). */
   timeoutMs?: number;
   /** Link protocol this responder speaks; default 1. */
@@ -148,19 +150,17 @@ export async function acceptChannel(raw: Duplex, opts: AcceptChannelOptions): Pr
       return finish(raw, reader, handshake, false, message2, { mode: 'link', remoteKeyHex, pairingId: null });
     }
 
-    if (head.mode === 'approval') {
-      const requestId = Buffer.from(await reader.readBytes(PAIRING_ID_LENGTH)).toString('hex');
-      if (!opts.takeApproval?.(requestId)) {
-        throw refuse('approval-refused', { code: REFUSAL_CODES.pairingRefused }, `No live approval request ${requestId}`);
-      }
-      const handshake = xxResponder(opts.localKey, prologueFor('approval', requestId));
+    // Noise XX + commit-then-reveal SAS, shared by approval (PAN-2356) and connector-request (PAN-5686).
+    const acceptSasChannel = async (sasMode: 'approval' | 'connector-request', requestId: string): Promise<ChannelSocket> => {
+      const label = sasMode === 'approval' ? 'Approval' : 'Connector-request';
+      const handshake = xxResponder(opts.localKey, prologueFor(sasMode, requestId));
       handshake.recv(await readMessage(reader));
       raw.write(encodeFrame(handshake.send()));
       const message3 = await readMessage(reader);
       try {
         handshake.recv(message3);
       } catch {
-        throw new ChannelAcceptError('handshake-failed', 'Approval handshake message 3 did not verify');
+        throw new ChannelAcceptError('handshake-failed', `${label} handshake message 3 did not verify`);
       }
       const remoteKeyHex = Buffer.from(handshake.remoteKey()).toString('hex');
       // Commit-then-reveal (D-2356-10 amended): take the initiator's commitment, send our nonce,
@@ -175,10 +175,26 @@ export async function acceptChannel(raw: Duplex, opts: AcceptChannelOptions): Pr
         || initiatorNonce.length !== APPROVAL_NONCE_BYTES
         || !nodeCrypto.timingSafeEqual(approvalCommitment(nodeCrypto, hash, initiatorNonce), commitment)
       ) {
-        throw new ChannelAcceptError('handshake-failed', 'Approval nonce did not match its commitment');
+        throw new ChannelAcceptError('handshake-failed', `${label} nonce did not match its commitment`);
       }
       const sas = approvalSas(nodeCrypto, hash, initiatorNonce, nonce);
-      return finish(raw, reader, handshake, false, null, { mode: 'approval', remoteKeyHex, pairingId: null, requestId, approvalSas: sas });
+      return finish(raw, reader, handshake, false, null, { mode: sasMode, remoteKeyHex, pairingId: null, requestId, approvalSas: sas });
+    };
+
+    if (head.mode === 'approval') {
+      const requestId = Buffer.from(await reader.readBytes(PAIRING_ID_LENGTH)).toString('hex');
+      if (!opts.takeApproval?.(requestId)) {
+        throw refuse('approval-refused', { code: REFUSAL_CODES.pairingRefused }, `No live approval request ${requestId}`);
+      }
+      return await acceptSasChannel('approval', requestId);
+    }
+
+    if (head.mode === 'connector-request') {
+      const requestId = Buffer.from(await reader.readBytes(PAIRING_ID_LENGTH)).toString('hex');
+      if (!opts.takeConnectorRequest?.(requestId)) {
+        throw refuse('approval-refused', { code: REFUSAL_CODES.pairingRefused }, `No room for connector request ${requestId}`);
+      }
+      return await acceptSasChannel('connector-request', requestId);
     }
 
     const pairingId = Buffer.from(await reader.readBytes(PAIRING_ID_LENGTH)).toString('hex');

@@ -355,3 +355,55 @@ describe('channelRequest keeps the channel alive across requests', () => {
     await expect(channelRequest(channel, 'GET', '/api/environment')).rejects.toThrow(/closed|destroyed|hang up/);
   });
 });
+
+describe('connector-request mode only via the directory (PAN-5686 FR-4)', () => {
+  const REQUEST_ID = 'ef'.repeat(16);
+  const connectorKey = dh.generateKeyPair();
+  const openOver = (raw: Duplex): Promise<ChannelSocket> =>
+    openChannelOverTransport(raw, { mode: 'connector-request', localKey: connectorKey, requestId: REQUEST_ID, timeoutMs: 2_000 });
+
+  it('accepts a mode-04 channel from acceptRawChannel(raw, { viaDirectory: true })', async () => {
+    const taken: string[] = [];
+    await start(deps({ takeConnectorRequest: (id) => { taken.push(id); return true; } }));
+    const [initiatorSide, responderSide] = duplexPair();
+    cleanups.push(() => initiatorSide.destroy());
+    void acceptRawChannel(responderSide as Duplex, { viaDirectory: true });
+
+    const channel = await openOver(initiatorSide as Duplex);
+    cleanups.push(() => channel.destroy());
+    expect(channel.channel).toMatchObject({ mode: 'connector-request', remoteKeyHex: hex(serverKey), requestId: REQUEST_ID });
+    expect(await requestOverChannel(channel, '/api/environment')).toBe('ok /api/environment');
+    expect(seen[0]!.channel).toMatchObject({ mode: 'connector-request', remoteKeyHex: hex(connectorKey), requestId: REQUEST_ID });
+    expect(seen[0]!.channel?.approvalSas).toBe(channel.channel.approvalSas);
+    expect(taken).toEqual([REQUEST_ID]);
+  });
+
+  it('refuses the same initiator through acceptRawChannel(raw) without the directory flag', async () => {
+    const takeConnectorRequest = vi.fn(() => true);
+    await start(deps({ takeConnectorRequest }));
+    const [initiatorSide, responderSide] = duplexPair();
+    cleanups.push(() => initiatorSide.destroy());
+    void acceptRawChannel(responderSide as Duplex);
+
+    await expect(openOver(initiatorSide as Duplex)).rejects.toMatchObject({ code: 'pairing-refused' });
+    expect(takeConnectorRequest).not.toHaveBeenCalled();
+    expect(liveChannelCount()).toBe(0);
+  });
+
+  it('refuses the same initiator on a raw TCP socket and on /ws/link', async () => {
+    const takeConnectorRequest = vi.fn(() => true);
+    await start(deps({ takeConnectorRequest }));
+
+    await expect(
+      openChannel(`tcp://127.0.0.1:${port}`, { mode: 'connector-request', localKey: connectorKey, requestId: REQUEST_ID, timeoutMs: 2_000 }),
+    ).rejects.toMatchObject({ code: 'pairing-refused' });
+
+    const ws = new WsClient(`ws://127.0.0.1:${port}/ws/link`);
+    cleanups.push(() => ws.terminate());
+    await new Promise<void>((resolve, reject) => { ws.once('open', () => resolve()); ws.once('error', reject); });
+    await expect(openOver(createWebSocketStream(ws))).rejects.toMatchObject({ code: 'pairing-refused' });
+
+    expect(takeConnectorRequest).not.toHaveBeenCalled();
+    expect(liveChannelCount()).toBe(0);
+  });
+});
