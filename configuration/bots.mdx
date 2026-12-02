@@ -99,6 +99,14 @@ Each reach produces a different setup:
   `pan mcp oauth issue` command that mints its token. Public MCP must be on
   first; while it is off the dialog shows **Show Public MCP settings** instead.
 
+### Open Connect a bot directly
+
+Open `/settings?connect-bot=<platform>` on the dashboard to open the dialog with that bot
+already selected, for example
+`http://localhost:3011/settings?connect-bot=grok-bot`. The ids are `hermes`, `openclaw`,
+`grok-build`, `grok-bot` and `xai-api`; any other value opens the dialog with Hermes selected.
+The dashboard removes the parameter from the address bar once the dialog is open.
+
 ## Platforms
 
 ### Hermes
