@@ -13,6 +13,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 
 import type { Role } from '../agents/role.js';
 import { buildConversationShimLines, buildGitGuardLines } from '../launcher-git-guard.js';
+import { pushPlanArtifacts } from '../overdeck/plan-artifact-commit.js';
 
 let home: string;
 let previousHome: string | undefined;
@@ -199,6 +200,93 @@ describe('git push guard (PAN-5698)', () => {
   it('leaves an unrelated repository alone, so a test fixture can force-push its own main', () => {
     git(['commit', '--quiet', '--amend', '--allow-empty', '-m', 'f2'], fixture);
     expect(run(['push', '--quiet', '--force', 'origin', 'main'], fixture).status).toBe(0);
+  });
+});
+
+describe('legitimate pushes that must keep working (PAN-5698 review)', () => {
+  function head(cwd: string): string {
+    return git(['rev-parse', 'HEAD'], cwd);
+  }
+
+  it('lets a work agent force-with-lease its own branch with a bare push, as the merge door asks', () => {
+    // merge-ops.ts asks the work agent to run `git push --force-with-lease` with no refspec.
+    run(['push', '--quiet', '-u', 'origin', 'HEAD'], workspace);
+    git(['commit', '--quiet', '--amend', '--allow-empty', '-m', 'rebased'], workspace);
+    const result = run(['push', '--quiet', '--force-with-lease'], workspace);
+    expect(result.stderr).toBe('');
+    expect(result.status).toBe(0);
+    expect(remoteRefs(origin)).toContain(`refs/heads/feature/pan-1 ${head(workspace)}`);
+  });
+
+  it('lets the same bare lease push run in a polyrepo sub-repository of the workspace', () => {
+    const wrapper = join(home, 'poly', 'feature-pan-7');
+    mkdirSync(wrapper, { recursive: true });
+    const api = join(wrapper, 'api');
+    git(['clone', '--quiet', origin, api], home);
+    git(['checkout', '--quiet', '-b', 'feature/pan-7'], api);
+    git(['commit', '--quiet', '--allow-empty', '-m', 'api work'], api);
+    git(['push', '--quiet', '-u', 'origin', 'feature/pan-7'], api);
+    install('poly-work', wrapper, 'work');
+    const polyShim = join(home, 'agents', 'poly-work', 'git-guard', 'git');
+    git(['commit', '--quiet', '--amend', '--allow-empty', '-m', 'api rebased'], api);
+    const lease = spawnSync(polyShim, ['push', '--quiet', '--force-with-lease'], { cwd: api, encoding: 'utf8', env });
+    expect(lease.stderr).toBe('');
+    expect(lease.status).toBe(0);
+    expect(remoteRefs(origin)).toContain(`refs/heads/feature/pan-7 ${head(api)}`);
+    // The same shim still refuses that sub-repository's main.
+    expect(spawnSync(polyShim, ['push', 'origin', 'HEAD:main'], { cwd: api, encoding: 'utf8', env }).status).toBe(1);
+  });
+
+  it('lets pushPlanArtifacts push a .pan/ commit to main from an agent pane', async () => {
+    mkdirSync(join(primary, '.pan', 'backlog'), { recursive: true });
+    writeFileSync(join(primary, '.pan', 'backlog', 'sequence.md'), 'seq\n');
+    git(['add', '.pan/backlog/sequence.md'], primary);
+    git(['commit', '--quiet', '-m', 'chore(workspace): backlog sequence'], primary);
+    // A plain push of the same commit from the agent pane is refused...
+    expect(run(['push', 'origin', 'HEAD:main'], primary).status).toBe(1);
+    // ...but pan's own push, resolving `git` to the agent shim, goes through.
+    const saved = { PATH: process.env.PATH, OP: process.env.OVERDECK_PAN_GIT_OP };
+    process.env.PATH = `${join(home, 'agents', 'destructive-work', 'git-guard')}:${process.env.PATH ?? ''}`;
+    delete process.env.OVERDECK_PAN_GIT_OP;
+    try {
+      const result = await pushPlanArtifacts(primary);
+      expect(result).toMatchObject({ pushed: true });
+    } finally {
+      process.env.PATH = saved.PATH;
+      if (saved.OP === undefined) delete process.env.OVERDECK_PAN_GIT_OP;
+      else process.env.OVERDECK_PAN_GIT_OP = saved.OP;
+    }
+    expect(remoteRefs(origin)).toContain(`refs/heads/main ${head(primary)}`);
+  });
+
+  it('lets the Flywheel conversation push state and report commits to main from the primary checkout', () => {
+    // Conversations get a trailer-only git shim (launcher-generator.ts: spawnMode
+    // 'conversation' never calls buildGitGuardLines), so nothing is refused.
+    execFileSync('bash', ['-ec', buildConversationShimLines('conv-flywheel', true).join('\n')], { cwd: home, stdio: 'ignore' });
+    const convGit = join(home, 'conversations', 'conv-flywheel', 'git-guard', 'git');
+    mkdirSync(join(primary, '.pan', 'flywheel'), { recursive: true });
+    writeFileSync(join(primary, '.pan', 'flywheel', 'state.md'), 'tick\n');
+    git(['add', '.pan/flywheel/state.md'], primary);
+    git(['commit', '--quiet', '-m', 'chore(workspace): flywheel state'], primary);
+    const result = spawnSync(convGit, ['push', '--quiet'], { cwd: primary, encoding: 'utf8', env });
+    expect(result.stderr).toBe('');
+    expect(result.status).toBe(0);
+    expect(remoteRefs(origin)).toContain(`refs/heads/main ${head(primary)}`);
+  });
+
+  it('lets a release push main and its tag from a conversation, and the tag from any agent', () => {
+    const convGit = join(home, 'conversations', 'conv-flywheel', 'git-guard', 'git');
+    git(['commit', '--quiet', '--allow-empty', '-m', 'chore(release): v9.9.9'], primary);
+    git(['tag', 'v9.9.9'], primary);
+    const releaseEnv = { ...env, OVERDECK_OPERATOR_PUSH: '1' };
+    expect(spawnSync(convGit, ['push', '--quiet', 'origin', 'main'], { cwd: primary, encoding: 'utf8', env: releaseEnv }).status).toBe(0);
+    expect(spawnSync(convGit, ['push', '--quiet', 'origin', 'v9.9.9'], { cwd: primary, encoding: 'utf8', env: releaseEnv }).status).toBe(0);
+    expect(remoteRefs(origin)).toContain(`refs/heads/main ${head(primary)}`);
+    expect(remoteRefs(origin)).toContain('refs/tags/v9.9.9 ');
+    // An agent pane may push a tag, but OVERDECK_OPERATOR_PUSH (a husky escape hatch) does not unlock main.
+    git(['tag', 'v9.9.10'], workspace);
+    expect(spawnSync(shim, ['push', '--quiet', 'origin', 'v9.9.10'], { cwd: workspace, encoding: 'utf8', env }).status).toBe(0);
+    expect(spawnSync(shim, ['push', 'origin', 'HEAD:main'], { cwd: workspace, encoding: 'utf8', env: releaseEnv }).status).toBe(1);
   });
 });
 

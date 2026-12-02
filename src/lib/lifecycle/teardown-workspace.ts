@@ -31,6 +31,13 @@ import { listAgentStatesSync, saveAgentStateSync } from '../agents/agent-state.j
 import { revokeAgentMcpTokensForIssue } from '../mcp/agent-token.js';
 import { toFeatureIdent } from '../workspace-config.js';
 
+/**
+ * PAN-5698: the agent git shim refuses remote branch deletes from an agent
+ * pane. Teardown's deletes of the issue's own branches are pan's own, so they
+ * carry the switch pan's git operations use.
+ */
+const PAN_GIT_OP_ENV = (): NodeJS.ProcessEnv => ({ ...process.env, OVERDECK_PAN_GIT_OP: '1' });
+
 const execAsync = promisify(exec);
 // PAN-5702 (F-15): branch names (some read from `git ls-remote origin`) go to git as argv, never through a shell.
 const execFileAsync = promisify(execFile);
@@ -444,7 +451,7 @@ async function deleteBranchesImpl(
 
   // Delete remote branch
   try {
-    await execFileAsync('git', ['push', 'origin', '--delete', branchName], { cwd: projectPath, encoding: 'utf-8' });
+    await execFileAsync('git', ['push', 'origin', '--delete', branchName], { cwd: projectPath, encoding: 'utf-8', env: PAN_GIT_OP_ENV() });
     details.push(`Deleted remote branch ${branchName}`);
   } catch {
     details.push(`Remote branch ${branchName} not found (already deleted)`);
@@ -452,7 +459,7 @@ async function deleteBranchesImpl(
 
   for (const slotBranch of remoteSlots) {
     try {
-      await execFileAsync('git', ['push', 'origin', '--delete', slotBranch], { cwd: projectPath, encoding: 'utf-8' });
+      await execFileAsync('git', ['push', 'origin', '--delete', slotBranch], { cwd: projectPath, encoding: 'utf-8', env: PAN_GIT_OP_ENV() });
       details.push(`Deleted remote branch ${codeSpan(slotBranch)}`);
     } catch { details.push(`Failed to delete remote branch ${codeSpan(slotBranch)}`); }
   }
@@ -542,7 +549,7 @@ async function deleteStrikeBranchImpl(
         remoteMerged = false;
       }
       if (remoteMerged) {
-        await execAsync(`git push origin --delete "${branchName}"`, { cwd: projectPath, encoding: 'utf-8' });
+        await execAsync(`git push origin --delete "${branchName}"`, { cwd: projectPath, encoding: 'utf-8', env: PAN_GIT_OP_ENV() });
         details.push(`Deleted remote branch ${branchName}`);
       } else {
         details.push(`Preserved remote branch ${branchName} — not merged to main`);

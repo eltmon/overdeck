@@ -44,7 +44,10 @@ interface BranchRow { name: string; remote: boolean; committedAt: number }
 
 export const defaultHygieneRunner: HygieneRunner = {
   async run(command, args, cwd) {
-    const { stdout } = await execFileAsync(command, args, { cwd, encoding: 'utf-8', timeout: 30_000 });
+    // PAN-5698: `--fix-safe` deletes stale remote branches, which the agent git
+    // shim refuses from an agent pane; this is pan's own push, so it carries the switch.
+    const env = command === 'git' && args[0] === 'push' ? { ...process.env, OVERDECK_PAN_GIT_OP: '1' } : undefined;
+    const { stdout } = await execFileAsync(command, args, { cwd, encoding: 'utf-8', timeout: 30_000, ...(env ? { env } : {}) });
     return stdout;
   },
   agents: () => listAgentStates(),
