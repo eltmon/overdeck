@@ -4,17 +4,17 @@
     "created": "2026-12-02T01:05:00Z",
     "author": "overdeck/0.0.0",
     "description": "Plan for PAN-5803: Bring back the boot resume dialog: per-project groups of agents and conversations after any unclean restart",
-    "updated": "2026-12-02T01:19:41.261Z"
+    "updated": "2026-12-02T02:23:52.645Z"
   },
   "plan": {
     "id": "pan-5803",
     "title": "Bring back the boot resume dialog: per-project groups of agents and conversations after any unclean restart",
-    "status": "proposed",
+    "status": "running",
     "uid": "7bec246b-89c8-4d67-9d6d-3b9b4d19912a",
     "author": "agent:claude-opus-5-5",
-    "sequence": 2,
+    "sequence": 5,
     "created": "2026-12-02T01:05:00Z",
-    "updated": "2026-12-02T01:19:41.261Z",
+    "updated": "2026-12-02T02:23:52.645Z",
     "references": [
       {
         "uri": "https://github.com/eltmon/overdeck/issues/5803",
@@ -1198,5 +1198,5 @@
       }
     ]
   },
-  "status": "proposed"
+  "status": "active"
 }
