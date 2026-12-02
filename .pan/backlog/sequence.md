@@ -1,6 +1,6 @@
 # Backlog Sequence
 
-_Last sequenced: 2026-12-02T22:20:05Z · model: claude-opus-5-5 · open: 995_
+_Last sequenced: 2026-12-02T22:47:58Z · model: claude-opus-5-5 · open: 996_
 
 
 | rank | issue | size | importance | condition | epic | depends-on | why |
@@ -9,6 +9,7 @@ _Last sequenced: 2026-12-02T22:20:05Z · model: claude-opus-5-5 · open: 995_
 | 1 | PAN-5834 | S | high | ok |  |  | In pipeline. Idle-stop reclaims a workspace stack mid merge run; add a merge use reason to idle-stop and memory reclaim. |
 | 1 | PAN-5836 | S | critical | ok |  |  | In pipeline. Flaky main CI: pid-net idle budget 30 vs main's 10-29, and PAN-5803 e2e resume waits on runner pressure. |
 | 1 | PAN-5853 | M | high | ok |  |  | Close-out archives the issue's pan handoff successor conversations and clean worktrees; adds pan conversations archive. |
+| 1 | PAN-5856 | M | critical | ok |  |  | In pipeline. Usage-limit dialog stalls every agent; detect it, show one grouped Needs-you row, auto-resume at reset. |
 | 4 | PAN-5430 | S | medium | ok |  |  | Markdown Preview prints raw HTML (README logo <div>/<picture>) as text; render it via rehype-raw + rehype-sanitize in doc previews. |
 | 5 | PAN-5567 | S | high | ok |  |  | Codex app-server threads hardcode on-request/workspace-write, so Read-only and Full access settings never apply. |
 | 7 | PAN-5566 | M | high | ok |  |  | UI/help text says Auto blocks destructive calls but the hook approves all; repo .pan.yaml can set bypass mode. |
@@ -1019,6 +1020,10 @@ New and in pipeline, so it is pinned at rank 1. Two checks fail main intermitten
 
 New and in pipeline, so it is pinned at rank 1. The Flywheel had 21 unarchived handoff successors on 2026-12-02, 15 for closed issues, cluttering the sidebar; the fix adds CLI/MCP archive verbs and archives successors at close-out. It is substrate work on the Flywheel loop, so high importance.
 
+### PAN-5856 (rank 1)
+
+New and in pipeline, so it is pinned at rank 1. On 2026-12-02 the weekly usage-limit dialog stopped 17 sessions for about 5 hours after the operator reset usage, because nothing recognizes the dialog or resumes the panes; it stalled planning for PAN-5836 and the MYN hotfix pipeline. It is labeled substrate-improvement and blocks every agent at once, so it ranks critical; the body specifies detection, grouping, the resume rule, never choosing credits, and fake-timer tests.
+
 ### PAN-5430 (rank 4)
 
 New issue, sibling of the just-merged front-matter fix PAN-5427, and already queued in the active workflow-redesign order book, so it takes free rank 4 behind critical PAN-5013. It is a small, well-specified MarkdownTab change with named tests, a sanitising allow-list and a concrete acceptance check on the README preview; its parent epic PAN-5284 is closed, so it carries no contains edge.
@@ -1319,10 +1324,6 @@ New this pass, labelled blocks-main. A strike that correctly stops because its g
 
 New this pass. pan tell reported successful delivery three times to a live, heart-beating agent, moved all three messages into the read mailbox, and the agent's transcript shows it received none of them. The delivery door is the sanctioned way every part of the system talks to a running agent; a door that lies about delivery makes every downstream 'we told it' claim unreliable.
 
-### PAN-3805 (rank 53)
-
-Idle remediation is now deacon-lite nudge routines; triage asks to verify the Codex app-server delivery bypass against that implementation. The persistent-session invariant still forbids codex exec; rank held.
-
 
 <!-- machine-readable; do not hand-edit below this line -->
 
@@ -1330,10 +1331,10 @@ Idle remediation is now deacon-lite nudge routines; triage asks to verify the Co
 {
   "version": 1,
   "project": "overdeck",
-  "generatedAt": "2026-12-02T22:20:05Z",
+  "generatedAt": "2026-12-02T22:47:58Z",
   "model": "claude-opus-5-5",
   "pass": "incremental",
-  "openCount": 995,
+  "openCount": 996,
   "nodes": [
     {
       "issue": "PAN-5767",
@@ -1384,6 +1385,19 @@ Idle remediation is now deacon-lite nudge routines; triage asks to verify the Co
       "dependsOn": [],
       "why": "Close-out archives the issue's pan handoff successor conversations and clean worktrees; adds pan conversations archive.",
       "rationale": "New and in pipeline, so it is pinned at rank 1. The Flywheel had 21 unarchived handoff successors on 2026-12-02, 15 for closed issues, cluttering the sidebar; the fix adds CLI/MCP archive verbs and archives successors at close-out. It is substrate work on the Flywheel loop, so high importance.",
+      "gate": "auto",
+      "planning": "auto"
+    },
+    {
+      "issue": "PAN-5856",
+      "rank": 1,
+      "size": "M",
+      "importance": "critical",
+      "score": 82,
+      "condition": "ok",
+      "dependsOn": [],
+      "why": "In pipeline. Usage-limit dialog stalls every agent; detect it, show one grouped Needs-you row, auto-resume at reset.",
+      "rationale": "New and in pipeline, so it is pinned at rank 1. On 2026-12-02 the weekly usage-limit dialog stopped 17 sessions for about 5 hours after the operator reset usage, because nothing recognizes the dialog or resumes the panes; it stalled planning for PAN-5836 and the MYN hotfix pipeline. It is labeled substrate-improvement and blocks every agent at once, so it ranks critical; the body specifies detection, grouping, the resume rule, never choosing credits, and fake-timer tests.",
       "gate": "auto",
       "planning": "auto"
     },
