@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-5804",
   "created": "2026-12-02T02:28:15.625Z",
-  "updated": "2026-12-02T02:56:29.761Z",
+  "updated": "2026-12-02T03:22:18.769Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -218,9 +218,26 @@
       "doneAt": "2026-12-02T02:56:27.577Z"
     },
     "wire-poll-tick": {
-      "status": "in_progress",
+      "status": "completed",
       "claimedBy": "agent-pan-5804",
-      "claimedAt": "2026-12-02T02:56:29.761Z"
+      "claimedAt": "2026-12-02T02:56:29.761Z",
+      "doneAt": "2026-12-02T03:22:18.765Z"
+    },
+    "wire-poll-tick.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-02T03:22:18.765Z"
+    },
+    "wire-poll-tick.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-02T03:22:18.765Z"
+    },
+    "wire-poll-tick.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-02T03:22:18.765Z"
+    },
+    "wire-poll-tick.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-02T03:22:18.765Z"
     }
   }
 }
