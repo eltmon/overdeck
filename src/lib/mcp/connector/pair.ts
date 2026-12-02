@@ -16,7 +16,7 @@
  *
  * `logout` (FR-9, D-18) undoes it in order, each remote step best effort: `DELETE
  * /api/connectors/self` over a link channel, `forget-client` to the directory, revoke the
- * overdeck.ai device, then delete the five home files. A failed step prints one line and never
+ * overdeck.ai device, then delete the six home files. A failed step prints one line and never
  * stops the next; the exit code is 0 once the files are gone.
  */
 import { request as httpRequest } from 'node:http';
@@ -100,7 +100,7 @@ function errorText(error: unknown): string {
 }
 
 /** One JSON POST inside a channel, with a hard deadline. */
-function postOverChannel(channel: ChannelSocket, path: string, body: unknown): Promise<{ status: number; json: unknown }> {
+export function postOverChannel(channel: ChannelSocket, path: string, body: unknown): Promise<{ status: number; json: unknown }> {
   const payload = Buffer.from(JSON.stringify(body), 'utf8');
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(new Error(`${path} timed out after ${EXCHANGE_TIMEOUT_MS / 1000} s`)), EXCHANGE_TIMEOUT_MS);
@@ -144,7 +144,7 @@ interface ExchangeAnswer {
   descriptor: { label: string; machineKey?: string };
 }
 
-function parseExchangeAnswer(json: unknown): ExchangeAnswer | null {
+export function parseExchangeAnswer(json: unknown): ExchangeAnswer | null {
   if (typeof json !== 'object' || json === null) return null;
   const body = json as Record<string, unknown>;
   const descriptor = body.descriptor as Record<string, unknown> | null | undefined;
