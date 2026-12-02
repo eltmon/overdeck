@@ -121,6 +121,15 @@ describe('startDashboardRunMarker and the heartbeat', () => {
         writes += 1;
         files.set(path, content);
       },
+      readFileSync: (path) => {
+        const text = files.get(path);
+        if (text === undefined) throw Object.assign(new Error('ENOENT'), { code: 'ENOENT' });
+        return text;
+      },
+      writeFileAtomicSync: (path, content) => {
+        writes += 1;
+        files.set(path, content);
+      },
       setInterval: (fn, ms) => setInterval(fn, ms),
       clearInterval: (handle) => clearInterval(handle as ReturnType<typeof setInterval>),
       ...overrides,
@@ -184,7 +193,7 @@ describe('startDashboardRunMarker and the heartbeat', () => {
   it('stampDashboardRunCleanExit writes cleanExitAt and stops the heartbeat', async () => {
     await startDashboardRunMarker(deps());
     now += 30_000;
-    await stampDashboardRunCleanExit();
+    stampDashboardRunCleanExit();
     expect(onDisk().cleanExitAt).toBe(iso(now));
     const before = writes;
     await vi.advanceTimersByTimeAsync(3 * RUN_MARKER_HEARTBEAT_MS);
@@ -194,7 +203,7 @@ describe('startDashboardRunMarker and the heartbeat', () => {
 
   it('stampDashboardRunCleanExit does nothing when this process never started a marker', async () => {
     files.set(PATH, JSON.stringify(marker()));
-    await stampDashboardRunCleanExit();
+    stampDashboardRunCleanExit();
     expect(onDisk().cleanExitAt).toBeNull();
   });
 
@@ -202,7 +211,7 @@ describe('startDashboardRunMarker and the heartbeat', () => {
     await startDashboardRunMarker(deps());
     const other = marker({ pid: 9999, startedAt: iso(now + MIN) });
     files.set(PATH, JSON.stringify(other));
-    await stampDashboardRunCleanExit();
+    stampDashboardRunCleanExit();
     expect(onDisk()).toEqual(other);
   });
 
@@ -215,6 +224,36 @@ describe('startDashboardRunMarker and the heartbeat', () => {
       return original(key, value);
     });
     failing = true;
-    await expect(stampDashboardRunCleanExit()).resolves.toBeUndefined();
+    expect(() => stampDashboardRunCleanExit()).not.toThrow();
+  });
+});
+
+describe('the clean stamp lands before an exit on the next turn', () => {
+  afterEach(() => {
+    _resetRunMarkerForTests();
+  });
+
+  it('writes cleanExitAt synchronously, inside the signal emit', async () => {
+    const files = new Map<string, string>();
+    const path = '/fake-home/dashboard-run.json';
+    await startDashboardRunMarker({
+      now: () => BOOT + MIN,
+      hostBootMs: () => BOOT,
+      pid: 77,
+      path: () => path,
+      readFile: async (p) => files.get(p) ?? Promise.reject(new Error('ENOENT')),
+      writeFileAtomic: async (p, content) => { files.set(p, content); },
+      readFileSync: (p) => {
+        const text = files.get(p);
+        if (text === undefined) throw new Error('ENOENT');
+        return text;
+      },
+      writeFileAtomicSync: (p, content) => { files.set(p, content); },
+      setInterval: () => 1,
+      clearInterval: () => undefined,
+    });
+    stampDashboardRunCleanExit();
+    // No await: Effect's runMain teardown exits on a later turn.
+    expect(parseRunMarker(files.get(path) ?? '')?.cleanExitAt).toBe(iso(BOOT + MIN));
   });
 });

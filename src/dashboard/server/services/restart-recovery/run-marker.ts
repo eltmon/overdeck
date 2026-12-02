@@ -14,7 +14,14 @@
  * stops for good once the file names a newer dashboard (D-3).
  *
  * Writes are a per-process temp file, then a rename, like the shutdown record.
+ *
+ * The clean stamp is synchronous on purpose. Effect's `NodeRuntime.runMain`
+ * also listens for SIGTERM/SIGINT: it interrupts the main fiber and its
+ * teardown calls `process.exit` a few ticks later, before any awaited file
+ * write in the signal handler can land. A synchronous stamp, called first in
+ * the handler, finishes inside the same signal emit.
  */
+import { readFileSync, renameSync, writeFileSync } from 'node:fs';
 import { uptime } from 'node:os';
 import { readFile, rename, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
@@ -49,6 +56,9 @@ export interface RunMarkerDeps {
   path: () => string;
   readFile: (path: string) => Promise<string>;
   writeFileAtomic: (path: string, content: string) => Promise<void>;
+  /** The clean stamp's synchronous reads and writes (see the header). */
+  readFileSync: (path: string) => string;
+  writeFileAtomicSync: (path: string, content: string) => void;
   setInterval: (fn: () => void, ms: number) => unknown;
   clearInterval: (handle: unknown) => void;
 }
@@ -68,6 +78,12 @@ async function writeFileAtomic(path: string, content: string): Promise<void> {
   await rename(tmp, path);
 }
 
+function writeFileAtomicSync(path: string, content: string): void {
+  const tmp = `${path}.${process.pid}.stamp.tmp`;
+  writeFileSync(tmp, content, 'utf8');
+  renameSync(tmp, path);
+}
+
 const defaultDeps: RunMarkerDeps = {
   now: () => Date.now(),
   hostBootMs: currentHostBootMs,
@@ -75,6 +91,8 @@ const defaultDeps: RunMarkerDeps = {
   path: dashboardRunMarkerPath,
   readFile: (path) => readFile(path, 'utf8'),
   writeFileAtomic,
+  readFileSync: (path) => readFileSync(path, 'utf8'),
+  writeFileAtomicSync,
   setInterval: (fn, ms) => {
     const handle = setInterval(fn, ms);
     handle.unref();
@@ -198,6 +216,7 @@ async function beat(): Promise<void> {
   }
   const next: DashboardRunMarker = { ...owned, aliveAt: new Date(deps.now()).toISOString() };
   await deps.writeFileAtomic(deps.path(), serialize(next));
+  if (stopped) return;
   ownedMarker = next;
 }
 
@@ -241,21 +260,25 @@ export async function startDashboardRunMarker(overrides: Partial<RunMarkerDeps> 
 /**
  * Stamp `cleanExitAt` on this run's marker (D-2). A no-op unless this process
  * called `startDashboardRunMarker`. Stops the heartbeat, re-reads the file and
- * writes only when it still names this run. Never throws.
+ * writes only when it still names this run. Synchronous (see the header), so a
+ * heartbeat write cannot interleave with it in this thread. Never throws.
  */
-export async function stampDashboardRunCleanExit(): Promise<void> {
+export function stampDashboardRunCleanExit(): void {
   const owned = ownedMarker;
   if (!owned) return;
   const deps = activeDeps;
   stopHeartbeat();
   try {
-    await enqueue(async () => {
-      const onDisk = await readMarker(deps);
-      if (!onDisk || onDisk.pid !== owned.pid || onDisk.startedAt !== owned.startedAt) return;
-      const stamped: DashboardRunMarker = { ...onDisk, cleanExitAt: new Date(deps.now()).toISOString() };
-      await deps.writeFileAtomic(deps.path(), serialize(stamped));
-      ownedMarker = stamped;
-    });
+    let onDisk: DashboardRunMarker | null = null;
+    try {
+      onDisk = parseRunMarker(deps.readFileSync(deps.path()));
+    } catch {
+      onDisk = null;
+    }
+    if (!onDisk || onDisk.pid !== owned.pid || onDisk.startedAt !== owned.startedAt) return;
+    const stamped: DashboardRunMarker = { ...onDisk, cleanExitAt: new Date(deps.now()).toISOString() };
+    deps.writeFileAtomicSync(deps.path(), serialize(stamped));
+    ownedMarker = stamped;
   } catch (error) {
     console.warn(`[run-marker] could not stamp clean exit: ${error instanceof Error ? error.message : String(error)}`);
   }
