@@ -540,10 +540,14 @@ loopback peer) still works.
 
 A dashboard that itself runs inside a container (an Overdeck dev or UAT stack)
 keeps the older, wider rule: it trusts any peer inside one of its own
-attached-network subnets (`peerIsLocalContainerNetwork`) and does not read
-`X-Forwarded-For`. Two peers legitimately mint there — Traefik, and the stack's
-own Vite frontend, whose `/api` proxy carries the page-host session mint
-("Two-host mint" below). Any container that can reach that Vite server can use
+attached-network subnets (`peerIsLocalContainerNetwork`). That peer check does
+not read `X-Forwarded-For`, but `isTrustedLocalCaller` still applies
+`dashboard.require_token_mint`: with the toggle on, a container peer whose
+request carries `X-Forwarded-For`, `X-Forwarded-Host` or `Forwarded` is
+refused, and that includes every request Traefik forwards. With the toggle off
+(the default), two peers mint there — Traefik, and the stack's own Vite
+frontend, whose `/api` proxy carries the page-host session mint ("Two-host
+mint" below) and adds no forwarding header. Any container that can reach that Vite server can use
 the proxy, so narrowing to Traefik would not protect that dashboard. Other
 containers on the stack's networks are therefore still trusted by that stack's
 dashboard; this is a known gap tracked in PAN-5810, and it does not affect the
@@ -558,7 +562,9 @@ it. A local browser shows up there as the bridge gateway (for example
 `172.23.0.1`, the host's own address on that bridge), because it reaches
 Traefik through docker-proxy. A container that calls Traefik directly shows up
 as its own bridge IP, which is no gateway, so it is refused. A Traefik request
-without the header is refused. Literal-loopback and in-container peers do not read the header.
+without the header is refused. Literal-loopback and in-container peers are not
+judged by the forwarded client; with `require_token_mint` on, they are refused
+whenever they carry a forwarding header.
 With
 `dashboard.require_token_mint: true` (see "Remote request gate"), a
 literal-loopback peer that carries `X-Forwarded-For`, `X-Forwarded-Host` or
