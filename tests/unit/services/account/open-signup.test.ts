@@ -1,14 +1,16 @@
 // PAN-5455: open sign-up — the SIGNUP_MODE switch, admission, refusal pages and open-mode copy.
 import { describe, expect, it } from 'vitest';
+import { SIGN_IN_OPEN_TEXT } from '../../../../services/account/src/account-page/session.ts';
 import { lookupDevice } from '../../../../services/account/src/devices.ts';
 import { FREE_PLAN_MAX_MACHINES, FREE_STORAGE_CAP_BYTES } from '../../../../services/account/src/entitlement.ts';
 import { parseConfig, parseSignupMode, type Env } from '../../../../services/account/src/env.ts';
 import type { GitHubIdentity } from '../../../../services/account/src/github.ts';
 import { addGrant, blockAccount, getPendingAttempt, recordPendingAttempt } from '../../../../services/account/src/grants.ts';
+import { BLOCKED_TEXT, INVITE_ONLY_TEXT, SIGNUP_PAUSED_TEXT } from '../../../../services/account/src/pages.ts';
 import { resolveSignIn } from '../../../../services/account/src/sign-in.ts';
 import { GLOBAL_SIGNUP_KEY, signupWindowUsage } from '../../../../services/account/src/signup.ts';
 import { githubMock } from './helpers/github-mock.ts';
-import { call, dbOf, form, makeDeps, makeEnv, makeRc, type TestDeps } from './helpers/harness.ts';
+import { call, dbOf, form, makeDeps, makeEnv, makeRc, TEST_BASE_URL, type TestDeps } from './helpers/harness.ts';
 
 const HOUR = 3_600_000;
 const DAY = 24 * HOUR;
@@ -199,5 +201,100 @@ describe('open sign-up admission (PAN-5455)', () => {
     await recordPendingAttempt(rc, STRANGER.githubId, 'stranger', 'pkce');
     expect(await resolveSignIn(rc, STRANGER, 'pkce')).toMatchObject({ allowed: true });
     expect(await getPendingAttempt(rc, STRANGER.githubId)).toBeNull();
+  });
+});
+
+const BROWSER_IP = '198.51.100.50';
+const withOrigin = (f: { body: string; headers: Record<string, string> }) => ({ body: f.body, headers: { ...f.headers, Origin: TEST_BASE_URL } });
+
+/** POST /oauth/device/code, then the browser confirm and GitHub callback; returns the callback page and the grant hash. */
+async function deviceApprove(env: Env, deps: TestDeps): Promise<Response> {
+  const issued = await call('POST', '/oauth/device/code', { env, deps, ip: '192.0.2.50', ...form({ platform: 'linux-x64', environment_id: '11111111-2222-4333-8444-555555555555' }) });
+  const { user_code } = (await issued.json()) as { user_code: string };
+  const confirm = await call('POST', '/activate/confirm', { env, deps, ip: BROWSER_IP, ...withOrigin(form({ user_code })) });
+  expect(confirm.status).toBe(302);
+  const state = /__Host-od_state=([0-9a-f]{64});/.exec(confirm.headers.get('Set-Cookie') ?? '')?.[1] ?? '';
+  return call('GET', `/auth/github/callback?code=gh&state=${state}`, { env, deps, ip: BROWSER_IP, headers: { Cookie: `__Host-od_state=${state}` } });
+}
+
+/** POST /account/login, then the GitHub callback. */
+async function accountSignIn(env: Env, deps: TestDeps): Promise<Response> {
+  const login = await call('POST', '/account/login', { env, deps, ip: '203.0.113.7', headers: { Origin: TEST_BASE_URL } });
+  expect(login.status).toBe(302);
+  const state = /__Host-od_state=([0-9a-f]{64});/.exec(login.headers.get('Set-Cookie') ?? '')?.[1] ?? '';
+  return call('GET', `/auth/github/callback?code=gh&state=${state}`, { env, deps, ip: '203.0.113.7', headers: { Cookie: `__Host-od_state=${state}` } });
+}
+
+describe('refusal pages (PAN-5455)', () => {
+  it('device flow: a blocked id gets the 403 blocked page and a denied grant in open mode, the invite-only page in invite mode', async () => {
+    for (const mode of ['open', 'invite'] as const) {
+      const { env, deps, rc, db } = modeSetup(mode);
+      await blockAccount(rc, STRANGER.githubId, 'stranger');
+      const page = await deviceApprove(env, deps);
+      expect(page.status).toBe(403);
+      const body = await page.text();
+      if (mode === 'open') {
+        expect(body).toContain(BLOCKED_TEXT);
+        expect(body).not.toContain(INVITE_ONLY_TEXT);
+      } else {
+        expect(body).toContain(INVITE_ONLY_TEXT);
+        expect(body).not.toContain(BLOCKED_TEXT);
+      }
+      expect(await db.prepare('SELECT status FROM device_grants').first<string>('status')).toBe('denied');
+      expect(await getPendingAttempt(rc, STRANGER.githubId)).toBeNull();
+    }
+  });
+
+  it('device flow: a new account over the sign-up limit gets the 429 sign-up paused page in open mode', async () => {
+    const { env, deps, db } = modeSetup('open');
+    await db.prepare("INSERT INTO rate_limits (bucket, client_hash, window_start, count) VALUES ('signup-global', ?, ?, 200)").bind(GLOBAL_SIGNUP_KEY, NOW).run();
+    const page = await deviceApprove(env, deps);
+    expect(page.status).toBe(429);
+    expect(await page.text()).toContain(SIGNUP_PAUSED_TEXT);
+    expect(await db.prepare('SELECT status FROM device_grants').first<string>('status')).toBe('denied');
+    expect(await grantOf(db, STRANGER.githubId)).toBeNull();
+  });
+
+  it('account page: a new id in open mode gets a session and a free grant', async () => {
+    const { env, deps, db } = modeSetup('open');
+    const res = await accountSignIn(env, deps);
+    expect(res.status).toBe(302);
+    expect(res.headers.get('Location')).toBe('/account');
+    expect(res.headers.get('Set-Cookie') ?? '').toMatch(/__Host-od_account=[0-9a-f]{64};/);
+    expect(await grantOf(db, STRANGER.githubId)).toMatchObject({ entitlement: 'free', granted_via: 'open-signup' });
+  });
+
+  it('account page: blocked and limited ids get their pages in open mode', async () => {
+    const blocked = modeSetup('open');
+    await blockAccount(blocked.rc, STRANGER.githubId, 'stranger');
+    const blockedPage = await accountSignIn(blocked.env, blocked.deps);
+    expect(blockedPage.status).toBe(403);
+    expect(await blockedPage.text()).toContain(BLOCKED_TEXT);
+
+    const limited = modeSetup('open');
+    await limited.db.prepare("INSERT INTO rate_limits (bucket, client_hash, window_start, count) VALUES ('signup-global', ?, ?, 200)").bind(GLOBAL_SIGNUP_KEY, NOW).run();
+    const limitedPage = await accountSignIn(limited.env, limited.deps);
+    expect(limitedPage.status).toBe(429);
+    expect(await limitedPage.text()).toContain(SIGNUP_PAUSED_TEXT);
+  });
+
+  it('account page: in invite mode a new id gets the invite-only page and no pending row', async () => {
+    const { env, deps, db } = modeSetup('invite');
+    const res = await accountSignIn(env, deps);
+    expect(res.status).toBe(403);
+    expect(await res.text()).toContain(INVITE_ONLY_TEXT);
+    expect(await count(db, 'SELECT COUNT(*) AS n FROM pending_attempts')).toBe(0);
+    expect(await count(db, 'SELECT COUNT(*) AS n FROM users')).toBe(0);
+  });
+
+  it('GET /account without a cookie names free sign-up only in open mode', async () => {
+    const open = modeSetup('open');
+    expect(await (await call('GET', '/account', { env: open.env, deps: open.deps })).text()).toContain(SIGN_IN_OPEN_TEXT);
+    for (const mode of ['invite', undefined] as const) {
+      const other = modeSetup(mode);
+      const body = await (await call('GET', '/account', { env: other.env, deps: other.deps })).text();
+      expect(body).not.toContain(SIGN_IN_OPEN_TEXT);
+      expect(body).toContain('Sign in to see your plan, relay use and machines.');
+    }
   });
 });
