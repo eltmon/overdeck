@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-5804",
   "created": "2026-12-02T02:28:15.625Z",
-  "updated": "2026-12-02T02:45:28.374Z",
+  "updated": "2026-12-02T02:46:10.730Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -46,9 +46,30 @@
       "doneAt": "2026-12-02T02:45:10.893Z"
     },
     "lifecycle-rows-door": {
-      "status": "in_progress",
+      "status": "completed",
       "claimedBy": "agent-pan-5804",
-      "claimedAt": "2026-12-02T02:45:28.374Z"
+      "claimedAt": "2026-12-02T02:45:28.374Z",
+      "doneAt": "2026-12-02T02:46:10.729Z"
+    },
+    "lifecycle-rows-door.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-02T02:46:10.729Z"
+    },
+    "lifecycle-rows-door.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-02T02:46:10.729Z"
+    },
+    "lifecycle-rows-door.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-02T02:46:10.729Z"
+    },
+    "lifecycle-rows-door.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-02T02:46:10.729Z"
+    },
+    "lifecycle-rows-door.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-02T02:46:10.729Z"
     }
   }
 }
