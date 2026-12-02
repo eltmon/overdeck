@@ -67,6 +67,22 @@ describe('pollForToken (D-5)', () => {
     await expect(promise).resolves.toEqual({ ok: true, accessToken: 'odd_tok', deviceId: 'device-1', label: 'Linux device' });
   });
 
+  it('every poll carries current_token: the held token, or an empty value when there is none', async () => {
+    for (const [currentToken, expected] of [
+      ['odd_held', 'odd_held'],
+      [null, ''],
+      [undefined, ''],
+    ] as const) {
+      const fetchMock = vi.fn().mockResolvedValueOnce(tokenResponse());
+      const promise = pollForToken(BASE_URL, makeCode({ interval: 5 }), { fetch: fetchMock, currentToken });
+      await vi.advanceTimersByTimeAsync(5000);
+      await promise;
+      const body = new URLSearchParams((fetchMock.mock.calls[0] as [string, RequestInit])[1].body as string);
+      expect(body.get('current_token'), String(currentToken)).toBe(expected);
+      expect(body.get('device_code')).toBe('oddc_code');
+    }
+  });
+
   it('sends no poll before 10 seconds elapse after a slow_down with interval 10 (ac1)', async () => {
     const fetchMock = vi
       .fn()
@@ -249,7 +265,16 @@ describe('exchangeAuthorizationCode (PAN-4960 WI-2)', () => {
       code: 'odc_code',
       code_verifier: input.codeVerifier,
       redirect_uri: input.redirectUri,
+      current_token: '',
     });
+  });
+
+  it('sends the token this client holds as current_token, in the body only', async () => {
+    const fetchMock = vi.fn().mockResolvedValueOnce(tokenResponse());
+    await exchangeAuthorizationCode(BASE_URL, { ...input, currentToken: 'odd_held' }, { fetch: fetchMock });
+    const [url, init] = fetchMock.mock.calls[0] as [string, RequestInit];
+    expect(url).toBe(`${BASE_URL}/oauth/token`);
+    expect(new URLSearchParams(init.body as string).get('current_token')).toBe('odd_held');
   });
 
   it('maps 400 access_denied to access_denied', async () => {

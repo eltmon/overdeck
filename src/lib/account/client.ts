@@ -174,11 +174,24 @@ function parseRetryAfter(value: string | null): number | null {
   return Number.isFinite(seconds) && seconds > 0 ? seconds : null;
 }
 
-/** D-5: POST /oauth/token in a loop, waiting one `interval` before the first poll. */
+/**
+ * Adds `current_token` to a /oauth/token body: the token this client holds, or '' when it holds none. The
+ * field is always sent, so the service can tell this client from one that predates it.
+ */
+function withCurrentToken(body: URLSearchParams, currentToken: string | null | undefined): URLSearchParams {
+  body.set('current_token', currentToken ?? '');
+  return body;
+}
+
+/**
+ * D-5: POST /oauth/token in a loop, waiting one `interval` before the first poll. `currentToken` is the token
+ * this client already holds: sent as proof, it makes the service rotate this device's token in place instead
+ * of adding a separate device.
+ */
 export async function pollForToken(
   baseUrl: string,
   code: DeviceCode,
-  opts: ClientOptions & { onWait?: (seconds: number) => void } = {},
+  opts: ClientOptions & { onWait?: (seconds: number) => void; currentToken?: string | null } = {},
 ): Promise<PollOutcome> {
   const doFetch = opts.fetch ?? fetch;
   let interval = code.interval;
@@ -199,12 +212,12 @@ export async function pollForToken(
       res = await postForm(
         baseUrl,
         '/oauth/token',
-        new URLSearchParams({ grant_type: 'urn:ietf:params:oauth:grant-type:device_code', device_code: code.deviceCode }),
+        withCurrentToken(new URLSearchParams({ grant_type: 'urn:ietf:params:oauth:grant-type:device_code', device_code: code.deviceCode }), opts.currentToken),
         doFetch,
       );
     } catch (error) {
       consecutiveFailures += 1;
-      if (consecutiveFailures >= 3) return { ok: false, reason: 'unreachable', detail: describeError(error, [code.deviceCode]) };
+      if (consecutiveFailures >= 3) return { ok: false, reason: 'unreachable', detail: describeError(error, [code.deviceCode, opts.currentToken ?? '']) };
       waitSeconds = interval;
       continue;
     }
@@ -252,7 +265,7 @@ export async function pollForToken(
  */
 export async function exchangeAuthorizationCode(
   baseUrl: string,
-  input: { code: string; codeVerifier: string; redirectUri: string },
+  input: { code: string; codeVerifier: string; redirectUri: string; currentToken?: string | null },
   opts: ClientOptions = {},
 ): Promise<CodeExchangeOutcome> {
   const doFetch = opts.fetch ?? fetch;
@@ -261,16 +274,19 @@ export async function exchangeAuthorizationCode(
     res = await postForm(
       baseUrl,
       '/oauth/token',
-      new URLSearchParams({
-        grant_type: 'authorization_code',
-        code: input.code,
-        code_verifier: input.codeVerifier,
-        redirect_uri: input.redirectUri,
-      }),
+      withCurrentToken(
+        new URLSearchParams({
+          grant_type: 'authorization_code',
+          code: input.code,
+          code_verifier: input.codeVerifier,
+          redirect_uri: input.redirectUri,
+        }),
+        input.currentToken,
+      ),
       doFetch,
     );
   } catch (error) {
-    return { ok: false, reason: 'unreachable', detail: describeError(error, [input.code, input.codeVerifier]) };
+    return { ok: false, reason: 'unreachable', detail: describeError(error, [input.code, input.codeVerifier, input.currentToken ?? '']) };
   }
   if (res.status >= 500) {
     return { ok: false, reason: 'unreachable', detail: `HTTP ${res.status}` };
