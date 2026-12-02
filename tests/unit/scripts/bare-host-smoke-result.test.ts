@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { decideIdle, renderLines, summarizeSpawns } from '../../../scripts/bare-host-smoke/result.mjs';
+import { decideIdle, renderLines, summarizeSpawns, watchNotice } from '../../../scripts/bare-host-smoke/result.mjs';
 
 type Rec = { t: number; event: string; program: string; error?: string; shell?: boolean };
 
@@ -52,10 +52,11 @@ describe('decideIdle (Linux pid-net, min-of-N)', () => {
 
   it('5 windows absorb a burst even with 2 structurally elevated windows (real linux-08 shape, PAN-5361 review)', () => {
     // Real shape from calibration run 43741946470, rep linux-08: windows 1
-    // and 3 are the dashboard's own always-elevated post-boot probe/periodic
-    // check windows (never the minimum); 0, 2 and 4 are the 3 genuinely
-    // steady samples min-of-3 needs. A +65 burst on the lowest steady window
-    // (0) must still land within budget via the next-lowest steady window.
+    // and 3 are structurally elevated (the dashboard's own always-elevated
+    // post-boot probe/periodic check windows, never the minimum); windows 2
+    // and 4 carry the dashboard's steady idle cost (this calibration row
+    // predates the Herdr-era high readings, PAN-5836). A +65 burst on
+    // window 0 must still land within budget through the next-lowest window.
     const baselineWindows = [7, 37, 11, 9, 86];
     const idleWindows = [window(18, 0, 30000), window(125, 30000, 60000), window(29, 60000, 90000), window(322, 90000, 120000), window(26, 120000, 150000)];
     const clean = decideIdle(linuxArgs({ baselineWindows, idleWindows }));
@@ -240,6 +241,65 @@ describe('FR-6 attribution', () => {
     expect(r.attribution?.attributed).toBe(10);
     expect(r.attribution?.excess).toBe(40);
     expect(r.attribution?.source).toBe('unattributed');
+  });
+});
+
+describe('PAN-5836 calibration replay', () => {
+  it.each([
+    { run: '46826927369', baselineWindows: [9, 6, 6, 8, 8], idleWindows: [window(42, 0, 30000), window(129, 30000, 60000), window(39, 60000, 90000), window(360, 90000, 120000), window(37, 120000, 150000)], net: 31 },
+    { run: '46821977611', baselineWindows: [7, 8, 11, 7, 6], idleWindows: [window(49, 0, 30000), window(128, 30000, 60000), window(39, 60000, 90000), window(360, 90000, 120000), window(36, 120000, 150000)], net: 30 },
+    { run: '46817200492', baselineWindows: [9, 8, 5, 16, 30], idleWindows: [window(95, 0, 30000), window(128, 30000, 60000), window(44, 60000, 90000), window(361, 90000, 120000), window(34, 120000, 150000)], net: 29 },
+  ])('high-mode main run $run passes at budget 50 (net $net)', ({ baselineWindows, idleWindows, net }) => {
+    const r = decideIdle(linuxArgs({ budget: 50, baselineWindows, idleWindows }));
+    expect(r.value).toBe(net);
+    expect(r.pass).toBe(true);
+  });
+
+  it('a single burst on the lowest high-mode idle window still passes at budget 50 (run 46805842362)', () => {
+    const baselineWindows = [9, 7, 7, 7, 7];
+    const idleWindows = [window(49, 0, 30000), window(128, 30000, 60000), window(45, 60000, 90000), window(360, 90000, 120000), window(36 + 65, 120000, 150000)];
+    const r = decideIdle(linuxArgs({ budget: 50, baselineWindows, idleWindows }));
+    expect(r.value).toBe(38);
+    expect(r.pass).toBe(true);
+  });
+
+  it.each([
+    { run: '46535702260', baselineWindows: [9, 7, 7, 13, 13], idleWindows: [window(69, 0, 30000), window(181, 30000, 60000), window(96, 60000, 90000), window(412, 90000, 120000), window(88, 120000, 150000)], net: 62 },
+    { run: '46532772703', baselineWindows: [85, 7, 14, 6, 6], idleWindows: [window(100, 0, 30000), window(181, 30000, 60000), window(92, 60000, 90000), window(419, 90000, 120000), window(89, 120000, 150000)], net: 83 },
+    { run: 'linux-500-a', baselineWindows: [7, 8, 8, 83, 10], idleWindows: [window(73, 0, 30000), window(181, 30000, 60000), window(89, 60000, 90000), window(387, 90000, 120000), window(84, 120000, 150000)], net: 66 },
+  ])('canary run $run fails at budget 50 (net $net)', ({ baselineWindows, idleWindows, net }) => {
+    const r = decideIdle(linuxArgs({ budget: 50, baselineWindows, idleWindows }));
+    expect(r.value).toBe(net);
+    expect(r.pass).toBe(false);
+  });
+});
+
+describe('PAN-5836 watchNotice', () => {
+  it('a passing Linux pid-net above the watch line returns the GitHub warning annotation', () => {
+    const idle = { rule: 'pid-net' as const, pass: true, value: 41, budget: 50 };
+    const notice = watchNotice(idle, 40);
+    expect(notice).toMatch(/^::warning title=bare-host idle near budget::/);
+    expect(notice).toContain('41');
+  });
+
+  it('a passing Linux pid-net at the watch line returns null', () => {
+    const idle = { rule: 'pid-net' as const, pass: true, value: 40, budget: 50 };
+    expect(watchNotice(idle, 40)).toBeNull();
+  });
+
+  it('a failed Linux pid-net returns null even above the watch line', () => {
+    const idle = { rule: 'pid-net' as const, pass: false, value: 51, budget: 50 };
+    expect(watchNotice(idle, 40)).toBeNull();
+  });
+
+  it('the macOS traced-cost rule returns null', () => {
+    const idle = { rule: 'traced-cost' as const, pass: true, value: 41, budget: 50 };
+    expect(watchNotice(idle, 40)).toBeNull();
+  });
+
+  it('no watch line (null) returns null', () => {
+    const idle = { rule: 'pid-net' as const, pass: true, value: 41, budget: 50 };
+    expect(watchNotice(idle, null)).toBeNull();
   });
 });
 
