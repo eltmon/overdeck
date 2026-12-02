@@ -4,17 +4,17 @@
     "created": "2026-12-02T04:40:36Z",
     "author": "overdeck/0.0.0",
     "description": "Plan for PAN-5801: Dashboard link that opens Connect a bot with the bot preselected (/settings?connect-bot=<id>)",
-    "updated": "2026-12-02T04:41:38.608Z"
+    "updated": "2026-12-02T05:02:16.265Z"
   },
   "plan": {
     "id": "pan-5801",
     "title": "Dashboard link that opens Connect a bot with the bot preselected (/settings?connect-bot=<id>)",
-    "status": "proposed",
+    "status": "running",
     "uid": "856c967f-4ea1-451f-ad1c-9cf9da31c4ac",
     "author": "agent:claude-opus-5-5",
-    "sequence": 2,
+    "sequence": 5,
     "created": "2026-12-02T04:40:36Z",
-    "updated": "2026-12-02T04:41:38.608Z",
+    "updated": "2026-12-02T05:02:16.265Z",
     "references": [
       {
         "uri": "https://github.com/eltmon/overdeck/issues/5801",
@@ -345,5 +345,5 @@
       "promotionIntent": "automatic"
     }
   },
-  "status": "proposed"
+  "status": "active"
 }
