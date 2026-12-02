@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-5834",
   "created": "2026-12-02T06:55:22.734Z",
-  "updated": "2026-12-02T22:16:14.907Z",
+  "updated": "2026-12-02T22:16:22.957Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -70,6 +70,11 @@
     "reclaim-skips-merging.ac3": {
       "status": "completed",
       "doneAt": "2026-12-02T22:16:14.906Z"
+    },
+    "docs-changelog": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-5834",
+      "claimedAt": "2026-12-02T22:16:22.956Z"
     }
   }
 }
