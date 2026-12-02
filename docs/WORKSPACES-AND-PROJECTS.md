@@ -748,6 +748,65 @@ Because Claude Code reads a single JSON object from a SessionStart hook's
 stdout, the hook concatenates the briefing with the post-compaction note into
 one `additionalContext` rather than printing two objects.
 
+## Agent git and gh refusals (PAN-5698)
+
+The agent `git` shim refuses `rebase`, state-moving `stash` and `reset --hard`
+in the agent's worktree, and refuses `commit`, `push`, `merge` and
+`cherry-pick` from a worktree that is off its expected branch (PAN-4337). It
+also refuses destructive pushes, and the agent `gh` shim refuses merges,
+releases and deletes. The rules live in
+`src/lib/launcher-git-guard-destructive.ts`; `buildGitGuardLines` in
+`src/lib/launcher-git-guard.ts` splices them into the shims at launch.
+
+`git push` from an agent pane is refused when it:
+
+- forces: `--force`, `-f` (also in a cluster such as `-fu`) or a `+` refspec;
+- uses `--force-with-lease` with any destination other than the worktree's
+  current branch, or when that branch is the default branch. `pan done`
+  pushes a rebased feature branch this way from the agent's pane, so the lease
+  to the agent's own branch stays allowed (`pan sync-main` pushes from the
+  dashboard server, outside the shim);
+- updates the remote's default branch. The shim reads it from
+  `refs/remotes/<remote>/HEAD`, then `refs/remotes/origin/HEAD`; when neither
+  is set, both `main` and `master` count as the default branch;
+- deletes a remote branch (`--delete`, `-d`, `:<branch>`), or uses `--mirror`,
+  `--prune`, `--all`/`--branches`, a wildcard refspec or
+  `push.default=matching`;
+- names a branch without `:<dst>` (or names no refspec, which pushes the
+  current branch) that is the default branch, or that git maps to it through
+  `push.default=upstream` (the branch's upstream) or a `remote.<name>.push`
+  refspec;
+- passes an option the shim does not list exactly. Git accepts unique
+  prefixes of long options (`--forc`), so the shim trusts exact tokens only;
+- sets `remote.*`, `push.*` or `branch.*` with a global `-c`.
+
+These rules apply to a push from the agent's worktree and from any other
+checkout of the same repository (the same `git rev-parse --git-common-dir`),
+such as the primary checkout. Pushes in unrelated repositories, such as a test
+fixture's temp repository, pass through. `pushPlanArtifacts`
+(`src/lib/overdeck/plan-artifact-commit.ts`), which pushes `.pan/`-only commits
+to the plan home's default branch for `pan backlog write-sequence`, `pan
+orders` and `pan scope`, sets `OVERDECK_PAN_GIT_OP=1` on its pushes because it
+runs from agent panes too.
+
+In every role except `ship` (the merge-specialist identity; there is no
+release role), the `gh` shim refuses `gh pr merge` (also as
+`gh pr -R <repo> merge`), every `gh release` subcommand, `gh repo delete`, and
+`gh api` whose effective method is DELETE (`-X DELETE`, `-XDELETE`,
+`--method delete`, `--method=DELETE`). `OVERDECK_GH_METERED=1` does not skip
+the check. Conversations are operator sessions, so their `gh` shim refuses
+none of these.
+
+Overdeck's own merge and rebase pushes run in the dashboard server, outside
+any agent shim. Like the rest of the guard, these are PATH shims, not a
+sandbox: an absolute `/usr/bin/git` or `/usr/bin/gh`, `OVERDECK_PAN_GIT_OP=1`,
+and `--git-dir`/`GIT_DIR` bypass them. GitHub branch protection is the
+control that holds for every client, so `pan doctor` prints a
+`Branch protection` row. For each distinct `github_repo` it reads, with GET
+calls only, the default branch, that branch's `protected` flag and the
+rulesets that apply to it, and warns when neither protects the branch or when
+the repository cannot be read (`src/cli/commands/doctor-branch-protection.ts`).
+
 ## Commit attribution (PAN-5281)
 
 Every `git commit` an Overdeck session makes ends with one trailer naming the
