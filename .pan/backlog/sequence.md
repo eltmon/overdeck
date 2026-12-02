@@ -1,6 +1,6 @@
 # Backlog Sequence
 
-_Last sequenced: 2026-12-02T01:10:48Z · model: claude-opus-5-5 · open: 974_
+_Last sequenced: 2026-12-02T01:47:28Z · model: claude-opus-5-5 · open: 979_
 
 
 | rank | issue | size | importance | condition | epic | depends-on | why |
@@ -8,6 +8,7 @@ _Last sequenced: 2026-12-02T01:10:48Z · model: claude-opus-5-5 · open: 974_
 | 1 | PAN-5767 | M | high | ok |  |  | Conversation view freezes after a silent WS reconnect: ping timeout orphans subscribe() streams; re-issue them on reconnect. |
 | 1 | PAN-5802 | S | high | ok |  |  | AUQ popup closes mid-answer: task-notification user turns count as operator text and resolve the pending question. |
 | 1 | PAN-5804 | M | high | ok |  |  | In pipeline. 2,543 stale active conversation rows: agent rows never end; add a liveness writer plus a one-time boot repair |
+| 1 | PAN-5813 | XS | high | ok |  |  | In pipeline. edit-hook test runShim writes stdin with no error handler; EPIPE fails a main CI shard as an unhandled error. |
 | 4 | PAN-5430 | S | medium | ok |  |  | Markdown Preview prints raw HTML (README logo <div>/<picture>) as text; render it via rehype-raw + rehype-sanitize in doc previews. |
 | 5 | PAN-5567 | S | high | ok |  |  | Codex app-server threads hardcode on-request/workspace-write, so Read-only and Full access settings never apply. |
 | 7 | PAN-5566 | M | high | ok |  |  | UI/help text says Auto blocks destructive calls but the hook approves all; repo .pan.yaml can set bypass mode. |
@@ -19,6 +20,7 @@ _Last sequenced: 2026-12-02T01:10:48Z · model: claude-opus-5-5 · open: 974_
 | 10 | PAN-5641 | M | critical | ok |  |  | Polyrepo UAT batch promote and train board read one PR from the non-git root, so no MYN batch can land; walk member repos. |
 | 10 | PAN-5663 | S | critical | ok |  |  | Close-out row 6 requires Overdeck's own CI job names from any project lacking main_verify_required_checks, so it never passes. |
 | 10 | PAN-5760 | M | critical | ok |  |  | Infra-deferred verification journals as verification.failed, so deacon-lite never re-runs it; issues sit in review forever. |
+| 10 | PAN-5814 | M | critical | ok |  |  | Bookkeeping-only commits (.pan/**, pre-sync) on a reviewed head make the PAN-5786 pin refuse polyrepo merges; allow them. |
 | 12 | PAN-4733 | M | high | ok |  |  | Follow-up to closed PAN-4732: root-cause the title-bar spec, move 4 browser specs to a gating test-e2e lane, un-quarantine it. |
 | 13 | PAN-4710 | S | high | ok |  |  | Deferred plan hand-off retries omit the guardrail ack, so they're refused at 'agent count high' and give up silently; needs handoff |
 | 14 | PAN-4554 | S | high | ok |  |  | pan start --plan auto finalizes planning but never spawns the work agent; re-test now that likely root cause PAN-5526 merged. |
@@ -32,9 +34,11 @@ _Last sequenced: 2026-12-02T01:10:48Z · model: claude-opus-5-5 · open: 974_
 | 15 | PAN-5791 | M | high | ok |  |  | GitHub twin of PAN-5789: auto-merge scheduler and 7 other PR listings run gh at the polyrepo wrapper root; botland never schedules. |
 | 15 | PAN-5792 | S | high | ok |  |  | Approval refresher never selects GitLab MRs: list endpoint lacks approval/pipeline, so held-for-UAT gate answers decay (PAN-4597 gap). |
 | 15 | PAN-5794 | XS | high | ok |  |  | CodeRabbit Major on merged PR #5793: approval refresher still cannot refresh polyrepo member PRs, the gap PAN-5789 meant to close. |
+| 15 | PAN-5809 | M | high | ok |  |  | pan merge calls a slow merge "dashboard not reachable"; container gates fail unclearly when the workspace stack is stopped. |
 | 16 | PAN-4511 | S | high | ok |  |  | pan spawn starts its worker pane with argv '--model <m>' and no harness binary, so foreman item workers never launch |
 | 16 | PAN-5803 | L | high | ok |  | PAN-5804 | Unclean reboot offers nothing to resume; restore a per-project boot resume dialog. Mockup approval required before frontend code |
 | 18 | PAN-5381 | S | high | ok |  |  | Dashboard main thread: findProjectByPath runs realpathSync on every project root per call (10.8% of profile); cache roots once. |
+| 18 | PAN-5812 | L | high | ok |  |  | Dashboard main thread ~96% busy: cut spawn volume, make context-usage incremental, cache sessions.json and findProjectByPath. |
 | 19 | PAN-4544 | S | high | ok |  |  | /api/costs/stream blocks the event loop ~1.6 s per poll with a sync scan of a 386 MB events.jsonl |
 | 20 | PAN-4551 | L | high | ok |  |  | Upgrade all Effect packages from 4.0.0-beta.73 to stable 4.0.0; run after the verification bundle merges. TENET-10: supervised |
 | 21 | PAN-4671 | M | high | ok |  |  | CodeRabbit comments posted after the reviewer snapshot merge unseen; deliver late ones to the work agent at merge. Needs handoff. |
@@ -126,6 +130,7 @@ _Last sequenced: 2026-12-02T01:10:48Z · model: claude-opus-5-5 · open: 974_
 | 93 | PAN-1824 | S | high | ok |  |  | Fix flaky main CI: fake timers + @slow exclusion for real-timer test family |
 | 94 | PAN-2932 | S | high | ok |  | PAN-2337 | intermittent dashboard boot wedge between Cloister start and ReadModel bootstrap leaves :3011 unbound (Bad Gateway) after pan reload |
 | 94 | PAN-5697 | S | high | needs-refinement |  |  | Operator decision: any host Docker bridge peer is a trusted local dashboard caller; narrow trust to the managed Traefik container. |
+| 94 | PAN-5810 | M | high | needs-refinement |  |  | Containerized dashboards still trust every peer on attached networks; needs a decision among 3 options before work. |
 | 95 | PAN-2935 | S | critical | ok |  |  | Workspace devcontainer duplicate backend hijacks Traefik router |
 | 96 | PAN-2337 | XS | critical | ok |  |  | Reload/build atomicity: an in-place `npm run build` under a live dashboard breaks new PTY-supervisor spawns until restart |
 | 97 | PAN-2422 | XS | high | ok |  | PAN-2337 | rebuilding dist under a live server breaks lazy chunk imports |
@@ -994,6 +999,10 @@ New and already in the pipeline, so pinned at rank 1 beside the other live work.
 
 New in-pipeline substrate fix, pinned at rank 1. Ending stale rows makes conversation status trustworthy, which the boot resume dialog (PAN-5803) and the slow conversation list (PAN-5805) both lean on.
 
+### PAN-5813 (rank 1)
+
+New and in pipeline, so it is pinned at rank 1. A timing-dependent EPIPE in a test helper failed main CI with all tests passing; red main empties the merge gate, so the fix is high importance despite its XS size.
+
 ### PAN-5430 (rank 4)
 
 New issue, sibling of the just-merged front-matter fix PAN-5427, and already queued in the active workflow-redesign order book, so it takes free rank 4 behind critical PAN-5013. It is a small, well-specified MarkdownTab change with named tests, a sanitising allow-list and a concrete acceptance check on the README preview; its parent epic PAN-5284 is closed, so it carries no contains edge.
@@ -1037,6 +1046,10 @@ New bug with a verified cause: DEFAULT_MAIN_VERIFY_REQUIRED_CHECKS in src/lib/li
 ### PAN-5760 (rank 10)
 
 New substrate issue with a verified root cause: an infraUnavailable gate journals a plain verification.failed, deacon-lite's stalledReviewReason refuses to re-dispatch after that entry, and the idle-stack reaper then reclaims the stack, so MIN-1161 and MIN-1163 stalled in review for ~18 hours. It blocks the pipeline itself, so it is critical and tied at rank 10 with PAN-4636, the other verification stall; the fix is a distinct verification.deferred entry, a bounded deacon-lite retry and a needs-you item. TENET-10 applies: implement through a supervised handoff, not pan start.
+
+### PAN-5814 (rank 10)
+
+New substrate issue. Twice on 2026-12-01 Overdeck's own bookkeeping commits blocked approved MYN merges and needed a manual reset. The fix reuses the existing isBookkeepingOnlyMove helper, and it unblocks every polyrepo merge, so it sits with the other critical merge-path work at rank 10. TENET-10 means it needs a supervised handoff.
 
 ### PAN-4733 (rank 12)
 
@@ -1090,6 +1103,10 @@ Now depends on PAN-5789: its planning comment says PAN-5789 filters the refreshe
 
 New CodeRabbit follow-up with one Major finding in project-pr-listing.ts: the approval refresher cannot refresh member PRs, so polyrepo approvals stay blind; ranked beside the comparable PAN-5787 follow-up. Prerequisite PAN-5789 merged (PR #5793) on 2026-12-01, so this is now unblocked; rank holds.
 
+### PAN-5809 (rank 15)
+
+New substrate issue. Under load, the CLI tells operators and agents that a merge never happened while it is still running, which invites duplicate merges. A stopped stack also shows up as a misleading verification failure. It is high importance on the merge path and ranks with the other merge and reliability fixes at 15. TENET-10 applies.
+
 ### PAN-4511 (rank 16)
 
 pan spawn is the foreman's pane-only item worker, so parallel waves cannot run any item through it on either backend. The test suite never asserts argv, so it stayed green. Small fix with a clear expected behavior.
@@ -1101,6 +1118,10 @@ New substrate-improvement issue: after an OOM reboot every agent and conversatio
 ### PAN-5381 (rank 18)
 
 New follow-up to in-pipeline PAN-5369 from the same main-thread CPU profile: about 40 call sites, several on poll paths, each pay (projects+1) synchronous realpath calls, so it is the next-largest cause of a frozen dashboard after the orphan scan. Small, verified in code, with a mechanical acceptance test, so it ranks directly after PAN-5369.
+
+### PAN-5812 (rank 18)
+
+New substrate issue found while profiling PAN-5805. A saturated main thread makes every awaited I/O step cost 40-80 ms, which slows every route, spawn and stream. It ranks beside PAN-5381 (findProjectByPath realpathSync) because its fifth work item overlaps that issue; land PAN-5805 first.
 
 ### PAN-4544 (rank 19)
 
@@ -1286,22 +1307,6 @@ New this pass. The test gate records a real 'test failed' verdict for uniform 50
 
 New issue. The polling backstop for the CI failure relay was deleted in the Cut, so a check that completes while the dashboard reloads is never relayed and the PR stalls. Reloads are frequent, and its stated dependency PAN-4432 has closed, so it ranks high in the pipeline block.
 
-### PAN-4392 (rank 58)
-
-New issue. hasTrailerCommit greps all reachable history, so generic item ids such as docs or tests are satisfied by any merged commit and the checklist gate certifies work that was never committed. It is a gate-integrity hole with an XS fix.
-
-### PAN-3500 (rank 59)
-
-New this pass. A review sub-role that had already written its report was resumed by a later message and edited seven tracked files, and pan start --fresh then auto-committed those reviewer-owned changes into the feature history during sync-main. Review isolation is currently prompt-level only; it has to be mechanical, because a contaminated branch is very hard to detect after the fact.
-
-### PAN-3313 (rank 60)
-
-New this pass. A transient upstream stream error benches CLIProxy's only auth entry, so every GPT-routed request returns 503 auth_unavailable until an internal cooldown lapses — 35 failures against 14 successes in one hour, with valid credentials throughout. The message reads as 'your credentials are gone' and sends the operator to re-authenticate, which fixes nothing. Every GPT-routed agent on the machine is affected at once.
-
-### PAN-3282 (rank 61)
-
-New this pass. Review agents terminate before writing their report across five issues and two projects, twice recurring after a successful recovery, leaving a verdict-shaped status with no artifact behind it and a stuck flag that blocks progress until someone restarts the reviewer by hand. This is the upstream condition PAN-3283 then converts into a false passed verdict.
-
 
 <!-- machine-readable; do not hand-edit below this line -->
 
@@ -1309,10 +1314,10 @@ New this pass. Review agents terminate before writing their report across five i
 {
   "version": 1,
   "project": "overdeck",
-  "generatedAt": "2026-12-02T01:10:48Z",
+  "generatedAt": "2026-12-02T01:47:28Z",
   "model": "claude-opus-5-5",
   "pass": "incremental",
-  "openCount": 974,
+  "openCount": 979,
   "nodes": [
     {
       "issue": "PAN-5767",
@@ -1350,6 +1355,19 @@ New this pass. Review agents terminate before writing their report across five i
       "dependsOn": [],
       "why": "In pipeline. 2,543 stale active conversation rows: agent rows never end; add a liveness writer plus a one-time boot repair",
       "rationale": "New in-pipeline substrate fix, pinned at rank 1. Ending stale rows makes conversation status trustworthy, which the boot resume dialog (PAN-5803) and the slow conversation list (PAN-5805) both lean on.",
+      "gate": "auto",
+      "planning": "auto"
+    },
+    {
+      "issue": "PAN-5813",
+      "rank": 1,
+      "size": "XS",
+      "importance": "high",
+      "score": 74,
+      "condition": "ok",
+      "dependsOn": [],
+      "why": "In pipeline. edit-hook test runShim writes stdin with no error handler; EPIPE fails a main CI shard as an unhandled error.",
+      "rationale": "New and in pipeline, so it is pinned at rank 1. A timing-dependent EPIPE in a test helper failed main CI with all tests passing; red main empties the merge gate, so the fix is high importance despite its XS size.",
       "gate": "auto",
       "planning": "auto"
     },
@@ -1493,6 +1511,19 @@ New this pass. Review agents terminate before writing their report across five i
       "dependsOn": [],
       "why": "Infra-deferred verification journals as verification.failed, so deacon-lite never re-runs it; issues sit in review forever.",
       "rationale": "New substrate issue with a verified root cause: an infraUnavailable gate journals a plain verification.failed, deacon-lite's stalledReviewReason refuses to re-dispatch after that entry, and the idle-stack reaper then reclaims the stack, so MIN-1161 and MIN-1163 stalled in review for ~18 hours. It blocks the pipeline itself, so it is critical and tied at rank 10 with PAN-4636, the other verification stall; the fix is a distinct verification.deferred entry, a bounded deacon-lite retry and a needs-you item. TENET-10 applies: implement through a supervised handoff, not pan start.",
+      "gate": "auto",
+      "planning": "auto"
+    },
+    {
+      "issue": "PAN-5814",
+      "rank": 10,
+      "size": "M",
+      "importance": "critical",
+      "score": 82,
+      "condition": "ok",
+      "dependsOn": [],
+      "why": "Bookkeeping-only commits (.pan/**, pre-sync) on a reviewed head make the PAN-5786 pin refuse polyrepo merges; allow them.",
+      "rationale": "New substrate issue. Twice on 2026-12-01 Overdeck's own bookkeeping commits blocked approved MYN merges and needed a manual reset. The fix reuses the existing isBookkeepingOnlyMove helper, and it unblocks every polyrepo merge, so it sits with the other critical merge-path work at rank 10. TENET-10 means it needs a supervised handoff.",
       "gate": "auto",
       "planning": "auto"
     },
@@ -1668,6 +1699,19 @@ New this pass. Review agents terminate before writing their report across five i
       "planning": "auto"
     },
     {
+      "issue": "PAN-5809",
+      "rank": 15,
+      "size": "M",
+      "importance": "high",
+      "score": 74,
+      "condition": "ok",
+      "dependsOn": [],
+      "why": "pan merge calls a slow merge \"dashboard not reachable\"; container gates fail unclearly when the workspace stack is stopped.",
+      "rationale": "New substrate issue. Under load, the CLI tells operators and agents that a merge never happened while it is still running, which invites duplicate merges. A stopped stack also shows up as a misleading verification failure. It is high importance on the merge path and ranks with the other merge and reliability fixes at 15. TENET-10 applies.",
+      "gate": "auto",
+      "planning": "auto"
+    },
+    {
       "issue": "PAN-4511",
       "rank": 16,
       "size": "S",
@@ -1705,6 +1749,19 @@ New this pass. Review agents terminate before writing their report across five i
       "dependsOn": [],
       "why": "Dashboard main thread: findProjectByPath runs realpathSync on every project root per call (10.8% of profile); cache roots once.",
       "rationale": "New follow-up to in-pipeline PAN-5369 from the same main-thread CPU profile: about 40 call sites, several on poll paths, each pay (projects+1) synchronous realpath calls, so it is the next-largest cause of a frozen dashboard after the orphan scan. Small, verified in code, with a mechanical acceptance test, so it ranks directly after PAN-5369.",
+      "gate": "auto",
+      "planning": "auto"
+    },
+    {
+      "issue": "PAN-5812",
+      "rank": 18,
+      "size": "L",
+      "importance": "high",
+      "score": 72,
+      "condition": "ok",
+      "dependsOn": [],
+      "why": "Dashboard main thread ~96% busy: cut spawn volume, make context-usage incremental, cache sessions.json and findProjectByPath.",
+      "rationale": "New substrate issue found while profiling PAN-5805. A saturated main thread makes every awaited I/O step cost 40-80 ms, which slows every route, spawn and stream. It ranks beside PAN-5381 (findProjectByPath realpathSync) because its fifth work item overlaps that issue; land PAN-5805 first.",
       "gate": "auto",
       "planning": "auto"
     },
@@ -2898,6 +2955,19 @@ New this pass. Review agents terminate before writing their report across five i
       "dependsOn": [],
       "why": "Operator decision: any host Docker bridge peer is a trusted local dashboard caller; narrow trust to the managed Traefik container.",
       "rationale": "New from the PAN-5687 audit; substrate-labelled so high importance, placed below the concrete local findings.",
+      "gate": "auto",
+      "planning": "auto"
+    },
+    {
+      "issue": "PAN-5810",
+      "rank": 94,
+      "size": "M",
+      "importance": "high",
+      "score": 62,
+      "condition": "needs-refinement",
+      "dependsOn": [],
+      "why": "Containerized dashboards still trust every peer on attached networks; needs a decision among 3 options before work.",
+      "rationale": "New security follow-up to PAN-5697. A dev or UAT stack dashboard accepts uncredentialed calls from any container on its networks, and that stack holds a GITHUB_TOKEN. The body lists three options with no choice made, so it is needs-refinement and ranks next to PAN-5697.",
       "gate": "auto",
       "planning": "auto"
     },
@@ -14599,6 +14669,13 @@ New this pass. Review agents terminate before writing their report across five i
       "confidence": 0.4
     },
     {
+      "from": "PAN-5381",
+      "to": "PAN-5812",
+      "type": "informs",
+      "source": "ai-inferred",
+      "confidence": 0.6
+    },
+    {
       "from": "PAN-5435",
       "to": "PAN-5436",
       "type": "informs",
@@ -14872,6 +14949,13 @@ New this pass. Review agents terminate before writing their report across five i
       "confidence": 1
     },
     {
+      "from": "PAN-5697",
+      "to": "PAN-5810",
+      "type": "informs",
+      "source": "github-ref",
+      "confidence": 1
+    },
+    {
       "from": "PAN-5760",
       "to": "PAN-5762",
       "type": "informs",
@@ -14898,6 +14982,20 @@ New this pass. Review agents terminate before writing their report across five i
       "type": "informs",
       "source": "github-ref",
       "confidence": 0.9
+    },
+    {
+      "from": "PAN-5805",
+      "to": "PAN-5812",
+      "type": "informs",
+      "source": "github-ref",
+      "confidence": 1
+    },
+    {
+      "from": "PAN-5814",
+      "to": "PAN-5809",
+      "type": "informs",
+      "source": "ai-inferred",
+      "confidence": 0.3
     },
     {
       "from": "PAN-622",
