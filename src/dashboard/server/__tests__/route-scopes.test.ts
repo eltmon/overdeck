@@ -60,7 +60,11 @@ describe('route-scope table (PAN-2351)', () => {
     ]) {
       expect(requiredScopeFor('POST', path), path).toBe('approve');
     }
-    expect(requiredScopeFor('POST', '/api/conversations/conv-1/archive')).toBe('admin');
+  });
+
+  it('maps conversation archive and unarchive to operate (PAN-5853 FR-4)', () => {
+    expect(requiredScopeFor('POST', '/api/conversations/conv-1/archive')).toBe('operate');
+    expect(requiredScopeFor('POST', '/api/conversations/conv-1/unarchive')).toBe('operate');
   });
 
   it('maps the routes the MCP tools proxy to (PAN-4649 FR-3)', () => {
