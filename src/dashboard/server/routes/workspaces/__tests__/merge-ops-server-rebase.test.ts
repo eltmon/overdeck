@@ -158,7 +158,7 @@ vi.mock('../../../../../lib/cloister/merge-gate.js', () => ({
 
 vi.mock('../../specialists.js', () => ({ _serverManagedMerges: new Set<string>() }));
 // PAN-5780: the push check itself runs against real repositories in merge-agent-push.test.ts.
-vi.mock('../merge-agent-push.js', () => ({ agentPushRefusal: mocks.agentPushRefusal, polyrepoPushRefusal: vi.fn(async () => null) }));
+vi.mock('../merge-agent-push.js', () => ({ agentPushRefusal: mocks.agentPushRefusal }));
 
 import { triggerMerge } from '../merge-ops.js';
 import { WORKSPACE_REMEDY } from '../merge-target.js';

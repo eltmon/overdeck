@@ -482,7 +482,7 @@ export async function triggerMerge(issueId: string, request: TriggerMergeRequest
       const repoGit = (repoKey: string) => (args: string) => execAsync(`git ${args}`, { cwd: join(workspacePath, repoKey), encoding: 'utf-8', timeout: 30000 });
       // PAN-5815: the head each repo's review approval recorded; every check of what merges compares with it.
       const reviewedHeads = new Map<string, string>();
-      const members: MemberToUpdate[] = [];
+      const doorMembers: MemberToUpdate[] = [];
 
       for (const repo of activeRepos) {
         const repoWorkspacePath = join(workspacePath, repo.repoKey);
@@ -496,7 +496,7 @@ export async function triggerMerge(issueId: string, request: TriggerMergeRequest
         const start = await polyrepoMergeStart(repoGit(repo.repoKey), repo, issueId, reviewed.heads);
         if ('refusal' in start) return refuseMerge(`${repo.repoKey}: ${start.refusal}`);
         reviewedHeads.set(repo.repoKey, start.reviewedHead);
-        members.push({ repoKey: repo.repoKey, sourceBranch: repo.sourceBranch, targetBranch: repo.targetBranch, reviewedHead: start.reviewedHead, pushedHead: start.head, workspaceHead: start.workspace });
+        doorMembers.push({ repoKey: repo.repoKey, sourceBranch: repo.sourceBranch, targetBranch: repo.targetBranch, reviewedHead: start.reviewedHead, pushedHead: start.head, workspaceHead: start.workspace });
       }
 
       if (mergeResults.some(result => !result.success)) {
@@ -509,7 +509,7 @@ export async function triggerMerge(issueId: string, request: TriggerMergeRequest
 
       // PAN-5815: the door merges the target into every repo that is behind, itself; the work agent is never asked to rebase.
       setStatus(issueId, { step: 'rebasing', notes: 'Bringing every repo up to date with its target branch…' });
-      const update = await bringMembersUpToDate(members, repoGit, repoKey => dirtyTreeRefusal(repoGit(repoKey), `${repoKey}'s workspace`));
+      const update = await bringMembersUpToDate(doorMembers, repoGit, repoKey => dirtyTreeRefusal(repoGit(repoKey), `${repoKey}'s workspace`));
       if ('refusal' in update) return refuseMerge(update.refusal);
       if ('conflicts' in update) {
         for (const { repoKey } of update.conflicts) mergeSet = withRepoState(mergeSet, repoKey, { rebaseStatus: 'failed' });
