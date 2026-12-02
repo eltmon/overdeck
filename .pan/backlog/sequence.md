@@ -1,12 +1,11 @@
 # Backlog Sequence
 
-_Last sequenced: 2026-12-02T01:54:13Z · model: claude-opus-5-5 · open: 980_
+_Last sequenced: 2026-12-02T02:25:19Z · model: claude-opus-5-5 · open: 978_
 
 
 | rank | issue | size | importance | condition | epic | depends-on | why |
 |------|-------|------|------------|-----------|------|------------|-----|
 | 1 | PAN-5767 | M | high | ok |  |  | Conversation view freezes after a silent WS reconnect: ping timeout orphans subscribe() streams; re-issue them on reconnect. |
-| 1 | PAN-5802 | S | high | ok |  |  | AUQ popup closes mid-answer: task-notification user turns count as operator text and resolve the pending question. |
 | 1 | PAN-5804 | M | high | ok |  |  | In pipeline. 2,543 stale active conversation rows: agent rows never end; add a liveness writer plus a one-time boot repair |
 | 1 | PAN-5813 | XS | high | ok |  |  | In pipeline. edit-hook test runShim writes stdin with no error handler; EPIPE fails a main CI shard as an unhandled error. |
 | 4 | PAN-5430 | S | medium | ok |  |  | Markdown Preview prints raw HTML (README logo <div>/<picture>) as text; render it via rehype-raw + rehype-sanitize in doc previews. |
@@ -110,10 +109,9 @@ _Last sequenced: 2026-12-02T01:54:13Z · model: claude-opus-5-5 · open: 980_
 | 77 | PAN-3557 | S | critical | ok |  |  | Post-merge label writes have no retry; a 403 hides a merged issue from the verify-on-main sweep while lifecycle reports success. |
 | 78 | PAN-3543 | S | critical | ok |  |  | Completed-handoff agents are unstartable: start, --fresh and reset-session all refuse while the refusal itself recommends --fresh. |
 | 79 | PAN-3522 | S | critical | ok |  |  | Supervisor watchdog restart-churns under CPU storm because the probe timeout budget ignores the boot warm phase. |
-| 79 | PAN-5696 | M | high | ok |  |  | Operator decision: untrusted tracker comments reach auto-approved agents unframed; choose author filter, envelope, or narrower approval. |
+| 79 | PAN-5808 | M | high | ok |  |  | Follow-ups to the merged #5696 tracker-text trust fix: Linear/Jira author mapping, discussion sync, App identity, titles, docs. |
 | 80 | PAN-3314 | M | critical | ok |  |  | One cgroup holds every agent pane, so a single hungry agent inflates the unit and oomd kills the whole fleet — twice now. |
-| 80 | PAN-5754 | L | high | needs-refinement |  | PAN-5696 | Design: agents use per-agent tokens, never the operator credential; waits on the #5696 operator decision. |
-| 80 | PAN-5808 | M | high | ok |  | PAN-5696 | Follow-ups to #5696 tracker-text trust: Linear/Jira author mapping, discussion sync, App identity, issue titles, docs. |
+| 80 | PAN-5754 | L | high | needs-refinement |  |  | Design: agents use per-agent tokens, never the operator credential; #5696 decision landed, body needs a refresh. |
 | 81 | PAN-3278 | S | critical | needs-refinement |  |  | A finished work agent with an open PR sat two hours because review was never dispatched and auto-requeue fired none of 25 attempts. |
 | 82 | PAN-5636 | S | medium | ok |  |  | UI follow-up to PAN-5633: row state word and composer notice (with Hand off) for failed Codex turns; needs 5633's providerError.kind. |
 | 83 | PAN-3234 | S | critical | needs-refinement |  |  | Agents freeze indefinitely on blocking choice menus and no health surface notices; the detector is wired only to delivery refusal. |
@@ -992,10 +990,6 @@ _Last sequenced: 2026-12-02T01:54:13Z · model: claude-opus-5-5 · open: 980_
 
 New and in pipeline, so it is pinned at rank 1. The root cause is reproduced: with retryTransientErrors, an RPC ping timeout reconnects the socket without broadcasting an error, so every subscribe() stream, including conversation transcripts, hangs until a page reload. It is high importance because operators lose the live view of working agents.
 
-### PAN-5802 (rank 1)
-
-New and already in the pipeline, so pinned at rank 1 beside the other live work. The root cause is verified (isUserTextEntry ignores origin.kind) and the fix is small, and it breaks the operator's main way of answering agents.
-
 ### PAN-5804 (rank 1)
 
 New in-pipeline substrate fix, pinned at rank 1. Ending stale rows makes conversation status trustworthy, which the boot resume dialog (PAN-5803) and the slow conversation list (PAN-5805) both lean on.
@@ -1308,6 +1302,10 @@ New this pass. Under concurrent review convoys the PTY supervisor returns 502 'i
 
 New this pass. The test gate records a real 'test failed' verdict for uniform 5000ms timeout signatures under host load, proven on multiple branches where the same files pass in isolation in about 19 seconds. Every false verdict costs a full rework cycle and another saturated re-test, so this is both a correctness and a cost fix. Retrying timeout-only failures in isolation before writing a verdict is the minimal change.
 
+### PAN-4439 (rank 57)
+
+New issue. The polling backstop for the CI failure relay was deleted in the Cut, so a check that completes while the dashboard reloads is never relayed and the PR stalls. Reloads are frequent, and its stated dependency PAN-4432 has closed, so it ranks high in the pipeline block.
+
 
 <!-- machine-readable; do not hand-edit below this line -->
 
@@ -1315,10 +1313,10 @@ New this pass. The test gate records a real 'test failed' verdict for uniform 50
 {
   "version": 1,
   "project": "overdeck",
-  "generatedAt": "2026-12-02T01:54:13Z",
+  "generatedAt": "2026-12-02T02:25:19Z",
   "model": "claude-opus-5-5",
   "pass": "incremental",
-  "openCount": 980,
+  "openCount": 978,
   "nodes": [
     {
       "issue": "PAN-5767",
@@ -1330,19 +1328,6 @@ New this pass. The test gate records a real 'test failed' verdict for uniform 50
       "dependsOn": [],
       "why": "Conversation view freezes after a silent WS reconnect: ping timeout orphans subscribe() streams; re-issue them on reconnect.",
       "rationale": "New and in pipeline, so it is pinned at rank 1. The root cause is reproduced: with retryTransientErrors, an RPC ping timeout reconnects the socket without broadcasting an error, so every subscribe() stream, including conversation transcripts, hangs until a page reload. It is high importance because operators lose the live view of working agents.",
-      "gate": "auto",
-      "planning": "auto"
-    },
-    {
-      "issue": "PAN-5802",
-      "rank": 1,
-      "size": "S",
-      "importance": "high",
-      "score": 76,
-      "condition": "ok",
-      "dependsOn": [],
-      "why": "AUQ popup closes mid-answer: task-notification user turns count as operator text and resolve the pending question.",
-      "rationale": "New and already in the pipeline, so pinned at rank 1 beside the other live work. The root cause is verified (isUserTextEntry ignores origin.kind) and the fix is small, and it breaks the operator's main way of answering agents.",
       "gate": "auto",
       "planning": "auto"
     },
@@ -2694,15 +2679,15 @@ New this pass. The test gate records a real 'test failed' verdict for uniform 50
       "planning": "auto"
     },
     {
-      "issue": "PAN-5696",
+      "issue": "PAN-5808",
       "rank": 79,
       "size": "M",
       "importance": "high",
-      "score": 70,
+      "score": 68,
       "condition": "ok",
       "dependsOn": [],
-      "why": "Operator decision: untrusted tracker comments reach auto-approved agents unframed; choose author filter, envelope, or narrower approval.",
-      "rationale": "New from the PAN-5687 audit (F-4, high). High impact on public repos, but the issue asks the operator to choose among four options, so it needs refinement before pickup.",
+      "why": "Follow-ups to the merged #5696 tracker-text trust fix: Linear/Jira author mapping, discussion sync, App identity, titles, docs.",
+      "rationale": "PAN-5696 merged in PR #5806, so this follow-up is unblocked and moves up one rank into the slot PAN-5696 left.",
       "gate": "auto",
       "planning": "auto"
     },
@@ -2726,26 +2711,9 @@ New this pass. The test gate records a real 'test failed' verdict for uniform 50
       "importance": "high",
       "score": 62,
       "condition": "needs-refinement",
-      "dependsOn": [
-        "PAN-5696"
-      ],
-      "why": "Design: agents use per-agent tokens, never the operator credential; waits on the #5696 operator decision.",
-      "rationale": "New PAN-5687 follow-up (design only). It inherits the scope of the now-closed PAN-5699 and its direction depends on the pending PAN-5696 decision, so it ranks just after that decision and needs refinement until it lands.",
-      "gate": "auto",
-      "planning": "auto"
-    },
-    {
-      "issue": "PAN-5808",
-      "rank": 80,
-      "size": "M",
-      "importance": "high",
-      "score": 66,
-      "condition": "ok",
-      "dependsOn": [
-        "PAN-5696"
-      ],
-      "why": "Follow-ups to #5696 tracker-text trust: Linear/Jira author mapping, discussion sync, App identity, issue titles, docs.",
-      "rationale": "New substrate security follow-up; ranked beside PAN-5754 right after PAN-5696, which it builds on (envelope and author filter land in PR #5806).",
+      "dependsOn": [],
+      "why": "Design: agents use per-agent tokens, never the operator credential; #5696 decision landed, body needs a refresh.",
+      "rationale": "PAN-5696 merged (envelope and author filter), so the blocking decision is made; rank holds at 80 and condition stays needs-refinement until the body reflects it.",
       "gate": "auto",
       "planning": "auto"
     },
@@ -14901,13 +14869,6 @@ New this pass. The test gate records a real 'test failed' verdict for uniform 50
     },
     {
       "from": "PAN-5687",
-      "to": "PAN-5696",
-      "type": "informs",
-      "source": "github-ref",
-      "confidence": 1
-    },
-    {
-      "from": "PAN-5687",
       "to": "PAN-5697",
       "type": "informs",
       "source": "github-ref",
@@ -14945,20 +14906,6 @@ New this pass. The test gate records a real 'test failed' verdict for uniform 50
       "from": "PAN-5687",
       "to": "PAN-5759",
       "type": "informs",
-      "source": "github-ref",
-      "confidence": 1
-    },
-    {
-      "from": "PAN-5696",
-      "to": "PAN-5754",
-      "type": "unblocks",
-      "source": "github-ref",
-      "confidence": 1
-    },
-    {
-      "from": "PAN-5696",
-      "to": "PAN-5808",
-      "type": "unblocks",
       "source": "github-ref",
       "confidence": 1
     },
