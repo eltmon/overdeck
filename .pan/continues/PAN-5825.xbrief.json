@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-5825",
   "created": "2026-12-02T04:36:02.970Z",
-  "updated": "2026-12-02T04:38:37.025Z",
+  "updated": "2026-12-02T04:45:08.266Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -32,9 +32,22 @@
       "doneAt": "2026-12-02T04:38:09.427Z"
     },
     "pr-facts-gitlab-mapping": {
-      "status": "in_progress",
+      "status": "completed",
       "claimedBy": "agent-pan-5825",
-      "claimedAt": "2026-12-02T04:38:37.025Z"
+      "claimedAt": "2026-12-02T04:38:37.025Z",
+      "doneAt": "2026-12-02T04:45:08.265Z"
+    },
+    "pr-facts-gitlab-mapping.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-02T04:45:08.265Z"
+    },
+    "pr-facts-gitlab-mapping.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-02T04:45:08.265Z"
+    },
+    "pr-facts-gitlab-mapping.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-02T04:45:08.265Z"
     }
   }
 }
