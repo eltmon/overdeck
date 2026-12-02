@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-5802",
   "created": "2026-12-02T00:01:01.220Z",
-  "updated": "2026-12-02T00:31:32.602Z",
+  "updated": "2026-12-02T00:42:43.330Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -38,9 +38,30 @@
       "doneAt": "2026-12-02T00:31:15.210Z"
     },
     "legacy-injected-turn-fallback": {
-      "status": "in_progress",
+      "status": "completed",
       "claimedBy": "agent-pan-5802",
-      "claimedAt": "2026-12-02T00:31:32.601Z"
+      "claimedAt": "2026-12-02T00:31:32.601Z",
+      "doneAt": "2026-12-02T00:42:43.329Z"
+    },
+    "legacy-injected-turn-fallback.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-02T00:42:43.329Z"
+    },
+    "legacy-injected-turn-fallback.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-02T00:42:43.329Z"
+    },
+    "legacy-injected-turn-fallback.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-02T00:42:43.329Z"
+    },
+    "legacy-injected-turn-fallback.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-02T00:42:43.329Z"
+    },
+    "legacy-injected-turn-fallback.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-02T00:42:43.329Z"
     }
   },
   "agentModel": "claude-sonnet-5"
