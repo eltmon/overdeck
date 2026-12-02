@@ -4,17 +4,17 @@
     "created": "2026-12-02T01:37:27.111Z",
     "author": "overdeck/0.0.0",
     "description": "Plan for PAN-5813: edit-hook test: runShim writes stdin without an error handler, so EPIPE fails main CI as an unhandled error",
-    "updated": "2026-12-02T01:41:26.251Z"
+    "updated": "2026-12-02T02:19:39.459Z"
   },
   "plan": {
     "id": "pan-5813",
     "title": "edit-hook test: runShim writes stdin without an error handler, so EPIPE fails main CI as an unhandled error",
-    "status": "proposed",
+    "status": "running",
     "uid": "6e25c518-5271-4313-9064-a54452daa024",
     "author": "agent:claude-opus-5-5",
-    "sequence": 2,
+    "sequence": 5,
     "created": "2026-12-02T01:37:27.111Z",
-    "updated": "2026-12-02T01:41:26.251Z",
+    "updated": "2026-12-02T02:19:39.459Z",
     "references": [
       {
         "uri": "https://github.com/eltmon/overdeck/issues/5813",
@@ -243,5 +243,5 @@
       "promotionIntent": "automatic"
     }
   },
-  "status": "proposed"
+  "status": "active"
 }
