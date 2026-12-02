@@ -81,6 +81,7 @@ import {
 import { gatePathnameCased, requiredScopeFor } from './route-scopes.js';
 import {
   credentialScopes,
+  ensurePeerIdentityFresh,
   hasProxyForwardingHeader,
   isLoopbackPeer,
   isTailscaleFunnelRequest,
@@ -222,6 +223,9 @@ export const remoteRequestGateLayer = HttpRouter.middleware(
   (httpEffect) =>
     Effect.gen(function* () {
       const request = yield* HttpServerRequest.HttpServerRequest;
+      // PAN-5697: the peer-trust checks below and in every route behind this
+      // gate read a cached managed-Traefik identity; refresh it first.
+      yield* Effect.promise(() => ensurePeerIdentityFresh(request));
       const rejection = remoteGateRejection(request);
       if (rejection?.status === 403 && 'code' in rejection) {
         const error = rejection.code === 'cross-site' ? CROSS_SITE_MESSAGE

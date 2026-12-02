@@ -15,6 +15,7 @@ import { NotImplementedError } from '../tracker/interface.js';
 import type { IssueTracker, TrackerType } from '../tracker/interface.js';
 import type { TrackersConfig } from '../config.js';
 import { resolveTrackerType } from '../tracker-utils.js';
+import { buildTrackerTextEnvelope, droppedCommentsNotice, partitionTrustedComments } from '../tracker/untrusted-text.js';
 
 export interface WorkAgentPromptContext {
   issueId: string;
@@ -260,17 +261,22 @@ export async function getTrackerContext(
       }
 
       // PAN-5152: Jira issues carry their title and Markdown description here (FR-7).
+      // PAN-5696: both are tracker text, so they go inside the envelope.
       if (tracker.name === 'jira') {
-        lines.push(`**Title:** ${issue.title}`);
+        let issueText = `Title: ${issue.title}`;
         if (issue.description) {
           const description = issue.description.length > TOTAL_CONTEXT_LIMIT
             ? issue.description.slice(0, TOTAL_CONTEXT_LIMIT) + ' [truncated — read the full description on the tracker]'
             : issue.description;
-          lines.push('', '**Description:**', '', description);
+          issueText += `\n\nDescription:\n\n${description}`;
         }
+        lines.push('', buildTrackerTextEnvelope({ source: tracker.name, kind: 'issue', text: issueText }));
       }
 
-      if (newComments.length > 0) {
+      // PAN-5696: only comments from trusted authors reach the prompt.
+      const { trusted: trustedComments, droppedCount } = partitionTrustedComments(newComments);
+
+      if (trustedComments.length > 0) {
         const sinceLabel = stateMtime
           ? `since continue file was last updated (${stateMtime.toISOString().slice(0, 10)})`
           : 'all comments';
@@ -280,8 +286,10 @@ export async function getTrackerContext(
 
         let totalChars = lines.join('\n').length;
         let truncatedAny = false;
+        let commentsCut = false;
+        const commentBlocks: string[] = [];
 
-        for (const comment of newComments) {
+        for (const comment of trustedComments) {
           let body = comment.body;
           if (body.length > COMMENT_BODY_LIMIT) {
             body = body.slice(0, COMMENT_BODY_LIMIT) + ' [truncated — read full comment on tracker]';
@@ -289,28 +297,39 @@ export async function getTrackerContext(
           }
 
           const commentBlock = [
-            `**${comment.author}** (${comment.createdAt.slice(0, 10)}):`,
-            `> ${body.replace(/\n/g, '\n> ')}`,
+            `${comment.author} (${comment.createdAt.slice(0, 10)}):`,
+            body,
             '',
           ].join('\n');
 
           if (totalChars + commentBlock.length > TOTAL_CONTEXT_LIMIT) {
-            lines.push('_[Additional comments truncated — check tracker for full history]_');
+            commentsCut = true;
             truncatedAny = true;
             break;
           }
 
-          lines.push(commentBlock);
+          commentBlocks.push(commentBlock);
           totalChars += commentBlock.length;
         }
+
+        // Truncate first, then wrap, so no slice can cut the end marker.
+        if (commentBlocks.length > 0) {
+          lines.push(buildTrackerTextEnvelope({ source: tracker.name, kind: 'comments', text: commentBlocks.join('\n').trimEnd() }));
+        }
+        if (commentsCut) lines.push('_[Additional comments truncated — check tracker for full history]_');
 
         if (truncatedAny) {
           lines.push('');
           lines.push(`_Check the tracker directly for full comment content: ${issue.url}_`);
         }
-      } else if (stateMtime) {
+      } else if (stateMtime && droppedCount === 0) {
         lines.push('');
         lines.push('_No new comments since last continue file update._');
+      }
+
+      if (droppedCount > 0) {
+        lines.push('');
+        lines.push(droppedCommentsNotice(droppedCount));
       }
 
       const result = lines.join('\n').trim();

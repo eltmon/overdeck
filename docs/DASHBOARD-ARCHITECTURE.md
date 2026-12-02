@@ -1910,6 +1910,16 @@ machine's own VAPID key, so neither the push service nor overdeck.ai can read
 it. ntfy is an optional second provider that gets titles only. Operator docs:
 `configuration/push-notifications.mdx`.
 
+**Which turn answers a denied question (PAN-5802).** The AskUserQuestion hook
+denies the tool call, so `scanPendingInputs` (`src/lib/agent-enrichment.ts`)
+keeps the question pending until an operator turn arrives. An operator turn
+is a `user` record with `origin.kind: 'human'`; records with any other
+`origin.kind` (`task-notification`, `coordinator`, `peer`) never answer it.
+Records without an `origin` object still count unless they are `isMeta`,
+`isCompactSummary`, or their text starts with `<task-notification>`,
+`<system-reminder>` or `<local-command`. Text pasted into the terminal by
+`pan tell` is recorded as `human` and does answer it.
+
 **Detection.** `src/dashboard/server/services/needs-you-push-service.ts` feeds
 one dispatcher from four sources:
 

@@ -1,37 +1,29 @@
 /**
- * PAN-4299: a Docker-bridge peer (how Traefik reaches the host dashboard) is
- * trusted only when its rightmost X-Forwarded-For entry is local. Covers the
- * session mint gate and the remote request gate. `node:os` is mocked so the
- * host has a fixed br-* bridge; kept apart from dashboard-auth.test.ts so that
- * suite keeps the real os module.
+ * The managed Traefik (how a browser on overdeck.localhost reaches the
+ * dashboard) is the only Docker peer trusted without a credential (PAN-5697),
+ * and only when its rightmost X-Forwarded-For entry is local (PAN-4299).
+ * Covers the session mint gate and the remote request gate. The Traefik
+ * identity Docker would report is pinned per test.
  */
 import { mkdtemp, rm, writeFile } from 'node:fs/promises';
-import type { NetworkInterfaceInfo } from 'node:os';
+import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
 import { Effect, Layer, Option } from 'effect';
 import { HttpRouter, HttpServerRequest, HttpServerResponse } from 'effect/unstable/http';
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
-vi.mock('node:os', async (importOriginal) => {
-  const actual = await importOriginal<typeof import('node:os')>();
-  const ipv4 = (address: string, netmask: string): NetworkInterfaceInfo =>
-    ({ address, netmask, family: 'IPv4', mac: '00:00:00:00:00:00', internal: false, cidr: null });
-  const networkInterfaces = () => ({
-    lo: [ipv4('127.0.0.1', '255.0.0.0')],
-    eth0: [ipv4('192.168.1.10', '255.255.255.0')],
-    'br-849257118e6e': [ipv4('172.18.0.1', '255.255.0.0')],
-  });
-  return { ...actual, default: { ...actual, networkInterfaces }, networkInterfaces };
-});
-
-import { tmpdir } from 'node:os';
 import { _resetInternalTokenCacheForTests } from '../../../../lib/internal-token.js';
 import { invalidateRemoteAccessConfig } from '../../../../lib/remote-access/config.js';
+import { _setManagedTraefikIdentityForTests, type ManagedTraefikIdentity } from '../../managed-traefik-identity.js';
 import { _resetDashboardSessionTokenForTests, rejectUnauthorizedDashboardSessionMintRequest } from '../dashboard-auth.js';
 import { remoteRequestGateLayer } from '../../remote-request-gate.js';
 
+/** overdeck-traefik's address on the bridge it reaches the host from. */
 const BRIDGE_PEER = '172.18.0.2';
+/** Another container on that same bridge — a workspace dev stack. */
+const OTHER_CONTAINER = '172.18.0.9';
+const TRAEFIK: ManagedTraefikIdentity = { addresses: new Set([BRIDGE_PEER]), gateways: new Set(['172.18.0.1']) };
 const originalHome = process.env.OVERDECK_HOME;
 let home: string;
 
@@ -62,9 +54,11 @@ beforeEach(async () => {
   _resetInternalTokenCacheForTests();
   _resetDashboardSessionTokenForTests();
   invalidateRemoteAccessConfig();
+  _setManagedTraefikIdentityForTests(TRAEFIK);
 });
 
 afterEach(async () => {
+  _setManagedTraefikIdentityForTests(undefined);
   invalidateRemoteAccessConfig();
   delete process.env.OVERDECK_INTERNAL_TOKEN;
   _resetInternalTokenCacheForTests();
@@ -85,9 +79,12 @@ describe('session mint from a Docker-bridge peer — PAN-4299', () => {
     expect(mint(BRIDGE_PEER, { 'x-forwarded-for': '127.0.0.1, 192.168.1.50' })).not.toBeNull();
   });
 
-  it('mints when the forwarded client is the bridge gateway or the header is absent', () => {
+  it('mints when the forwarded client is the bridge gateway', () => {
     expect(mint(BRIDGE_PEER, { 'x-forwarded-for': '172.18.0.1' })).toBeNull();
-    expect(mint(BRIDGE_PEER)).toBeNull();
+  });
+
+  it('401s Traefik with no X-Forwarded-For, which Traefik always sets', () => {
+    expect((mint(BRIDGE_PEER) as unknown as { status: number }).status).toBe(401);
   });
 
   it('leaves a literal 127.0.0.1 peer unchanged whatever X-Forwarded-For says', async () => {
@@ -95,6 +92,40 @@ describe('session mint from a Docker-bridge peer — PAN-4299', () => {
     invalidateRemoteAccessConfig();
     expect(mint('127.0.0.1', { 'x-forwarded-for': '192.168.1.50' })).toBeNull();
     expect(mint('127.0.0.1')).toBeNull();
+  });
+});
+
+describe('a Docker container other than the managed Traefik — PAN-5697', () => {
+  it('401s an uncredentialed request with no forwarding header', async () => {
+    expect(await gateStatus('/api/issues', { peer: OTHER_CONTAINER })).toBe(401);
+    expect((mint(OTHER_CONTAINER) as unknown as { status: number }).status).toBe(401);
+  });
+
+  it('401s an uncredentialed request that forges a local X-Forwarded-For', async () => {
+    for (const client of ['172.18.0.1', '127.0.0.1']) {
+      expect(await gateStatus('/api/issues', { peer: OTHER_CONTAINER, headers: { 'x-forwarded-for': client } })).toBe(401);
+      expect((mint(OTHER_CONTAINER, { 'x-forwarded-for': client }) as unknown as { status: number }).status).toBe(401);
+    }
+  });
+
+  it('401s a container that goes through Traefik (forwarded client is its own bridge IP)', async () => {
+    expect(await gateStatus('/api/issues', { peer: BRIDGE_PEER, headers: { 'x-forwarded-for': OTHER_CONTAINER } })).toBe(401);
+    expect((mint(BRIDGE_PEER, { 'x-forwarded-for': OTHER_CONTAINER }) as unknown as { status: number }).status).toBe(401);
+  });
+
+  it('still passes it with a credential', async () => {
+    expect(await gateStatus('/api/issues', { peer: OTHER_CONTAINER, headers: { 'x-overdeck-internal-token': 'forwarded-internal-token' } })).toBe(200);
+  });
+
+  it('401s even the Traefik address when Docker cannot be read', async () => {
+    _setManagedTraefikIdentityForTests(null);
+    expect(await gateStatus('/api/issues', { peer: BRIDGE_PEER, headers: { 'x-forwarded-for': '172.18.0.1' } })).toBe(401);
+  });
+
+  it('the gate refreshes a cold identity before judging, so overdeck.localhost still bootstraps', async () => {
+    _setManagedTraefikIdentityForTests(undefined, { fetch: () => Promise.resolve(TRAEFIK) });
+    expect(await gateStatus('/api/issues', { peer: BRIDGE_PEER, headers: { 'x-forwarded-for': '172.18.0.1' } })).toBe(200);
+    expect(mint(BRIDGE_PEER, { 'x-forwarded-for': '172.18.0.1' })).toBeNull();
   });
 });
 

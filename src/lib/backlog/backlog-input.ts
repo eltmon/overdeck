@@ -4,6 +4,7 @@ import { getProjectPanPaths } from '../pan-dir/paths.js';
 import type { Issue, IssueState, TrackerType } from '../tracker/interface.js';
 import { parseSequenceMd } from './sequence-io.js';
 import type { SequenceDoc } from './types.js';
+import { buildTrackerTextEnvelope } from '../tracker/untrusted-text.js';
 
 export type BacklogManifestEntry = {
   id: string;
@@ -23,6 +24,7 @@ export type BacklogManifestEntry = {
 
 export type BatchedBodyAccessor = {
   count: number;
+  /** Each body is tracker text inside the untrusted-data envelope (PAN-5696). */
   getBatch(batchIndex: number, batchSize: number): Array<{ id: string; body: string }>;
 };
 
@@ -172,7 +174,10 @@ export async function collectOpenBacklog(
     getBatch(batchIndex: number, batchSize: number) {
       const start = batchIndex * batchSize;
       const batch = openIssues.slice(start, start + batchSize);
-      return batch.map((issue) => ({ id: issue.ref, body: issue.description }));
+      return batch.map((issue) => ({
+        id: issue.ref,
+        body: buildTrackerTextEnvelope({ source: issue.tracker, kind: 'issue-body', text: issue.description ?? '' }),
+      }));
     },
   };
 

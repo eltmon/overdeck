@@ -1,0 +1,86 @@
+{
+  "version": "1",
+  "issueId": "PAN-5802",
+  "created": "2026-12-02T00:01:01.220Z",
+  "updated": "2026-12-02T00:46:04.002Z",
+  "gitState": {},
+  "decisions": [],
+  "hazards": [],
+  "resumePoint": null,
+  "sessionHistory": [
+    {
+      "reason": "resume",
+      "agentModel": "claude-sonnet-5",
+      "timestamp": "2026-12-02T00:12:16.502Z"
+    }
+  ],
+  "items": {
+    "origin-aware-operator-turn": {
+      "status": "completed",
+      "claimedBy": "agent-pan-5802",
+      "claimedAt": "2026-12-02T00:01:01.220Z",
+      "doneAt": "2026-12-02T00:31:15.210Z"
+    },
+    "origin-aware-operator-turn.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-02T00:31:15.210Z"
+    },
+    "origin-aware-operator-turn.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-02T00:31:15.210Z"
+    },
+    "origin-aware-operator-turn.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-02T00:31:15.210Z"
+    },
+    "origin-aware-operator-turn.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-02T00:31:15.210Z"
+    },
+    "legacy-injected-turn-fallback": {
+      "status": "completed",
+      "claimedBy": "agent-pan-5802",
+      "claimedAt": "2026-12-02T00:31:32.601Z",
+      "doneAt": "2026-12-02T00:42:43.329Z"
+    },
+    "legacy-injected-turn-fallback.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-02T00:42:43.329Z"
+    },
+    "legacy-injected-turn-fallback.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-02T00:42:43.329Z"
+    },
+    "legacy-injected-turn-fallback.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-02T00:42:43.329Z"
+    },
+    "legacy-injected-turn-fallback.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-02T00:42:43.329Z"
+    },
+    "legacy-injected-turn-fallback.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-02T00:42:43.329Z"
+    },
+    "docs-operator-turn-rule": {
+      "status": "completed",
+      "claimedBy": "agent-pan-5802",
+      "claimedAt": "2026-12-02T00:43:01.443Z",
+      "doneAt": "2026-12-02T00:46:04.001Z"
+    },
+    "docs-operator-turn-rule.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-02T00:46:04.001Z"
+    },
+    "docs-operator-turn-rule.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-02T00:46:04.001Z"
+    },
+    "docs-operator-turn-rule.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-02T00:46:04.001Z"
+    }
+  },
+  "agentModel": "claude-sonnet-5"
+}
