@@ -1,0 +1,18 @@
+{
+  "version": "1",
+  "issueId": "PAN-5836",
+  "created": "2026-12-02T22:50:32.629Z",
+  "updated": "2026-12-02T22:50:32.629Z",
+  "gitState": {},
+  "decisions": [],
+  "hazards": [],
+  "resumePoint": null,
+  "sessionHistory": [],
+  "items": {
+    "bh-linux-budget": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-5836",
+      "claimedAt": "2026-12-02T22:50:32.629Z"
+    }
+  }
+}
