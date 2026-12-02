@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-5455",
   "created": "2026-12-02T04:57:46.967Z",
-  "updated": "2026-12-02T06:25:51.329Z",
+  "updated": "2026-12-02T06:25:55.646Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -128,6 +128,11 @@
     "wi6-refusal-pages.ac4": {
       "status": "completed",
       "doneAt": "2026-12-02T06:25:51.329Z"
+    },
+    "wi7-account-copy": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-5455",
+      "claimedAt": "2026-12-02T06:25:55.646Z"
     }
   }
 }
