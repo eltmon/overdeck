@@ -4,8 +4,9 @@
  *
  * When the server's pinned rebase of the reviewed PR head fails (a conflict,
  * usually), the work agent rebases in the workspace and pushes, and the merge
- * then verifies, stamps and lands that push. A polyrepo merge always hands
- * each repo's rebase to the agent. Anything the agent adds on the way (a new
+ * then verifies, stamps and lands that push. (A polyrepo merge no longer
+ * hands anything to the agent: the door merges the target itself and checks
+ * the result with `doorMergeChainRefusal`, PAN-5815.) Anything the agent adds on the way (a new
  * commit, a file the review never saw) would merge unreviewed, so the push is
  * checked against the reviewed head before anything is verified:
  *
@@ -120,8 +121,8 @@ export async function agentPushRefusal(
 
 /**
  * {@link agentPushRefusal}, telling a proven mismatch (`mismatch`) from a
- * comparison git could not run (`error`). Both refuse, and a polyrepo merge
- * resets both; the refusal says which it was.
+ * comparison git could not run (`error`). Both refuse; the refusal says
+ * which it was.
  */
 async function comparePush(
   git: GitRun,
@@ -150,78 +151,5 @@ async function comparePush(
       error: `Cannot merge: could not compare ${subject} with the reviewed PR head ${short(reviewedHead)} `
         + `(${error instanceof Error ? error.message.slice(0, 200) : String(error)}), so it may hold commits nobody reviewed; merge again`,
     };
-  }
-}
-
-/**
- * A polyrepo merge set: every repo whose merge head is not its reviewed head
- * rebased ({@link agentPushRefusal}), in one refusal, or null. `merging` holds the head
- * each repo merges, pinned (`polyrepoMergeHeads`), read after the agent's
- * last push: a repo pushed twice during the wait, or one that needed no rebase
- * and was pushed anyway, is checked at the head that lands. A repo still at
- * its reviewed head passes. A repo with no head in either map refuses.
- * PAN-5782: `reviewed` is the head each repo's review approval recorded
- * (`reviewedHeads` in the journal), which the start check already required the
- * pushed branch to be; it is never read from the pushed branch.
- *
- * Each refused head is reset on origin to the reviewed head
- * ({@link resetRefusedPush}), so the pushed branch goes back to what was
- * reviewed. The next merge's start check would refuse the refused head anyway
- * (it is not the recorded reviewed head); the reset only spares the operator
- * a manual one. That includes a head git could not
- * compare (a failed fetch, say): a rolled-back push can be pushed again, a
- * merged unreviewed one cannot be taken back. The refusal says which it was.
- */
-export async function polyrepoPushRefusal<Repo extends { repoKey: string; sourceBranch: string; targetBranch: string }>(
-  repos: ReadonlyArray<Repo>,
-  reviewed: ReadonlyMap<string, string>,
-  merging: ReadonlyMap<string, string>,
-  gitFor: (repoKey: string) => GitRun,
-): Promise<{ repoKeys: string[]; refusal: string } | null> {
-  // Every repo is checked, and every refused one reset: one left on its branch would merge on the retry.
-  const refused: Array<{ repoKey: string; refusal: string }> = [];
-  for (const repo of repos) {
-    const newHead = merging.get(repo.repoKey);
-    const reviewedHead = reviewed.get(repo.repoKey);
-    if (!reviewedHead || !newHead) {
-      refused.push({ repoKey: repo.repoKey, refusal: `Cannot merge: ${repo.repoKey} has no ${reviewedHead ? 'merge head' : 'reviewed head'} to compare; merge again` });
-      continue;
-    }
-    const git = gitFor(repo.repoKey);
-    const compared = await comparePush(git, { reviewedHead, newHead, targetBranch: repo.targetBranch, repo: repo.repoKey });
-    if (!compared) continue;
-    // A comparison that could not run is reset too: the retry would start from the unchecked push.
-    const unverified = 'error' in compared;
-    const reset = await resetRefusedPush(git, repo.sourceBranch, reviewedHead, newHead, unverified);
-    refused.push({ repoKey: repo.repoKey, refusal: `${unverified ? compared.error : compared.mismatch}. ${reset}` });
-  }
-  if (refused.length === 0) return null;
-  const repoKeys = refused.map(entry => entry.repoKey);
-  return {
-    repoKeys,
-    refusal: refused.length === 1 ? refused[0].refusal : `Cannot merge: ${refused.length} repos refused (${repoKeys.join(', ')}). ${refused.map(entry => entry.refusal).join(' | ')}`,
-  };
-}
-
-/**
- * Puts `origin/<branch>` back at `reviewedHead`, leased on `refusedHead`, so a
- * refused push (or one that could not be verified, `unverified`) cannot be
- * merged by retrying. The refused commits stay in the
- * workspace, whose HEAD then differs from the reviewed head, so the next merge
- * refuses at its start check (`polyrepoMergeStart`) until a new review records
- * them or they are dropped. PAN-5782: a reset that fails its lease, or a later
- * push of the refused commits, refuses there too, because the start check
- * compares the pushed branch with the recorded reviewed head, not with itself.
- * Returns the sentence the refusal ends with.
- */
-export async function resetRefusedPush(git: GitRun, branch: string, reviewedHead: string, refusedHead: string, unverified = false): Promise<string> {
-  try {
-    await git(`push --force-with-lease=refs/heads/${branch}:${refusedHead} origin ${reviewedHead}:refs/heads/${branch}`);
-    return `Overdeck reset ${branch} on origin to the reviewed head ${short(reviewedHead)}${unverified ? ' because the push could not be verified' : ''}; `
-      + 'the refused commits are still the workspace HEAD and merge only after a new review';
-  } catch (error) {
-    return `Overdeck could not reset ${branch} on origin to the reviewed head ${short(reviewedHead)} `
-      + `(${error instanceof Error ? error.message.slice(0, 200) : String(error)}); reset it by hand. `
-      + 'Until it is reset or a new review approves it, every merge of this repo refuses: the pushed branch is not its reviewed head';
   }
 }
