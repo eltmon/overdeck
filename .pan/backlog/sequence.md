@@ -1,12 +1,13 @@
 # Backlog Sequence
 
-_Last sequenced: 2026-12-02T06:29:52Z · model: claude-opus-5-5 · open: 980_
+_Last sequenced: 2026-12-02T06:46:18Z · model: claude-opus-5-5 · open: 981_
 
 
 | rank | issue | size | importance | condition | epic | depends-on | why |
 |------|-------|------|------------|-----------|------|------------|-----|
 | 1 | PAN-5767 | M | high | ok |  |  | Conversation view freezes after a silent WS reconnect: ping timeout orphans subscribe() streams; re-issue them on reconnect. |
 | 1 | PAN-5825 | S | high | ok |  |  | In pipeline. GitLab unchecked/checking merge status read as a conflict, so agents get false conflict-repair requests. |
+| 1 | PAN-5834 | S | high | ok |  |  | In pipeline. Idle-stop reclaims a workspace stack mid merge run; add a merge use reason to idle-stop and memory reclaim. |
 | 4 | PAN-5430 | S | medium | ok |  |  | Markdown Preview prints raw HTML (README logo <div>/<picture>) as text; render it via rehype-raw + rehype-sanitize in doc previews. |
 | 5 | PAN-5567 | S | high | ok |  |  | Codex app-server threads hardcode on-request/workspace-write, so Read-only and Full access settings never apply. |
 | 7 | PAN-5566 | M | high | ok |  |  | UI/help text says Auto blocks destructive calls but the hook approves all; repo .pan.yaml can set bypass mode. |
@@ -996,6 +997,10 @@ New and in pipeline, so it is pinned at rank 1. The root cause is reproduced: wi
 
 New and in pipeline, so it is pinned at rank 1. Transient GitLab merge statuses trigger false conflict repairs on MYN polyrepo issues, which wastes agent turns and stalls merges.
 
+### PAN-5834 (rank 1)
+
+New and in pipeline, so it is pinned at rank 1. Idle-stop reclaimed MIN-1199's stack while its polyrepo merge run waited on a rebase, forcing post-rebase gates to restore the stack and race startup; the body names the root cause in workspaceInUse() and a concrete fix with tests.
+
 ### PAN-5430 (rank 4)
 
 New issue, sibling of the just-merged front-matter fix PAN-5427, and already queued in the active workflow-redesign order book, so it takes free rank 4 behind critical PAN-5013. It is a small, well-specified MarkdownTab change with named tests, a sanitising allow-list and a concrete acceptance check on the README preview; its parent epic PAN-5284 is closed, so it carries no contains edge.
@@ -1304,10 +1309,6 @@ New this pass. pan tell reported successful delivery three times to a live, hear
 
 Idle remediation is now deacon-lite nudge routines; triage asks to verify the Codex app-server delivery bypass against that implementation. The persistent-session invariant still forbids codex exec; rank held.
 
-### PAN-5139 (rank 54)
-
-New substrate bug placed in a freed critical-tier slot. Any launch from the non-live generation repoints the shim, after which every pan reload refuses, so merged fixes stop shipping.
-
 
 <!-- machine-readable; do not hand-edit below this line -->
 
@@ -1315,10 +1316,10 @@ New substrate bug placed in a freed critical-tier slot. Any launch from the non-
 {
   "version": 1,
   "project": "overdeck",
-  "generatedAt": "2026-12-02T06:29:52Z",
+  "generatedAt": "2026-12-02T06:46:18Z",
   "model": "claude-opus-5-5",
   "pass": "incremental",
-  "openCount": 980,
+  "openCount": 981,
   "nodes": [
     {
       "issue": "PAN-5767",
@@ -1343,6 +1344,19 @@ New substrate bug placed in a freed critical-tier slot. Any launch from the non-
       "dependsOn": [],
       "why": "In pipeline. GitLab unchecked/checking merge status read as a conflict, so agents get false conflict-repair requests.",
       "rationale": "New and in pipeline, so it is pinned at rank 1. Transient GitLab merge statuses trigger false conflict repairs on MYN polyrepo issues, which wastes agent turns and stalls merges.",
+      "gate": "auto",
+      "planning": "auto"
+    },
+    {
+      "issue": "PAN-5834",
+      "rank": 1,
+      "size": "S",
+      "importance": "high",
+      "score": 76,
+      "condition": "ok",
+      "dependsOn": [],
+      "why": "In pipeline. Idle-stop reclaims a workspace stack mid merge run; add a merge use reason to idle-stop and memory reclaim.",
+      "rationale": "New and in pipeline, so it is pinned at rank 1. Idle-stop reclaimed MIN-1199's stack while its polyrepo merge run waited on a rebase, forcing post-rebase gates to restore the stack and race startup; the body names the root cause in workspaceInUse() and a concrete fix with tests.",
       "gate": "auto",
       "planning": "auto"
     },
@@ -14921,6 +14935,13 @@ New substrate bug placed in a freed critical-tier slot. Any launch from the non-
       "confidence": 1
     },
     {
+      "from": "PAN-5809",
+      "to": "PAN-5834",
+      "type": "informs",
+      "source": "ai-inferred",
+      "confidence": 0.5
+    },
+    {
       "from": "PAN-5814",
       "to": "PAN-5809",
       "type": "informs",
@@ -14933,6 +14954,13 @@ New substrate bug placed in a freed critical-tier slot. Any launch from the non-
       "type": "informs",
       "source": "ai-inferred",
       "confidence": 0.5
+    },
+    {
+      "from": "PAN-5815",
+      "to": "PAN-5834",
+      "type": "informs",
+      "source": "ai-inferred",
+      "confidence": 0.4
     },
     {
       "from": "PAN-5824",
