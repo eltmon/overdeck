@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-5804",
   "created": "2026-12-02T02:28:15.625Z",
-  "updated": "2026-12-02T02:56:27.578Z",
+  "updated": "2026-12-02T02:56:29.761Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -216,6 +216,11 @@
     "agent-row-pass.ac5": {
       "status": "completed",
       "doneAt": "2026-12-02T02:56:27.577Z"
+    },
+    "wire-poll-tick": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-5804",
+      "claimedAt": "2026-12-02T02:56:29.761Z"
     }
   }
 }
