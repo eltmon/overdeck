@@ -284,8 +284,8 @@ export async function selectRestartCandidates(
         const activityMs = await readActivityTime(join(agentsDir, row.tmuxSession), deps);
         if (!inWindow(row.tmuxSession, activityMs)) return null;
         const reason = conversationSkipReason(row, endedAtMs, deps);
-        if (reason) return { row, reason };
-        return { row, details: await conversationDetails(row, activityMs, deps) };
+        if (reason) return { row, reason, details: null };
+        return { row, reason: null, details: await conversationDetails(row, activityMs, deps) };
       })))
     : Promise.resolve([]);
 
@@ -296,17 +296,17 @@ export async function selectRestartCandidates(
         const activityMs = await readActivityTime(join(agentsDir, state.id), deps);
         if (!inWindow(state.id, activityMs)) return null;
         const reason = agentSkipReason(state, endedAtMs);
-        if (reason) return { state, reason };
-        return { state, details: agentDetails(state, activityMs, deps) };
+        if (reason) return { state, reason, details: null };
+        return { state, reason: null, details: agentDetails(state, activityMs, deps) };
       }))))
     : Promise.resolve([]);
 
   const [conversations, agents] = await Promise.all([conversationScan, agentScan]);
   for (const found of conversations) {
     if (!found) continue;
-    if ('reason' in found) {
+    if (found.reason !== null) {
       result.notListed.push({ id: found.row.name, kind: 'conversation', label: found.row.title ?? found.row.name, reason: found.reason });
-    } else {
+    } else if (found.details) {
       result.conversations.push({ name: found.row.name, title: found.row.title, ...found.details });
     }
   }
@@ -314,9 +314,9 @@ export async function selectRestartCandidates(
     if (!found) continue;
     const issueId = found.state.issueId || null;
     const label = `${issueId ?? found.state.id} work agent`;
-    if ('reason' in found) {
+    if (found.reason !== null) {
       result.notListed.push({ id: found.state.id, kind: 'agent', label, reason: found.reason });
-    } else {
+    } else if (found.details) {
       result.agents.push({ id: found.state.id, issueId, label, ...found.details });
     }
   }
