@@ -1,0 +1,18 @@
+{
+  "version": "1",
+  "issueId": "PAN-5856",
+  "created": "2026-12-02T23:13:34.868Z",
+  "updated": "2026-12-02T23:13:34.868Z",
+  "gitState": {},
+  "decisions": [],
+  "hazards": [],
+  "resumePoint": null,
+  "sessionHistory": [],
+  "items": {
+    "wi2-hold-contract": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-5856",
+      "claimedAt": "2026-12-02T23:13:34.868Z"
+    }
+  }
+}
