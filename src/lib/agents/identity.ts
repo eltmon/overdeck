@@ -101,7 +101,7 @@ export function resolveAgentTarget(input: string): string | null {
 /**
  * Get path to agent's ready signal file (written by SessionStart hook)
  */
-function getReadySignalPath(agentId: string): string {
+export function getReadySignalPath(agentId: string): string {
   return join(getOverdeckHome(), 'agents', agentId, 'ready.json');
 }
 

@@ -5,6 +5,7 @@ import { resolveEffectivePullRequest, type HarnessTranscriptKind } from '@overde
 
 import { scanPendingInputs, type PendingAskUserQuestionSnapshot, type PendingInputKind } from '../agent-enrichment.js';
 import { getAgentRuntimeStateSync } from '../agents.js';
+import { getReadySignalPath } from '../agents/identity.js';
 import { getNativeCodexAuthPath } from '../codex-auth.js';
 import { withConcurrencyLimit } from '../concurrency.js';
 import { laneFieldsByRun } from '../lanes/lane-list-fields.js';
@@ -157,7 +158,7 @@ export async function getConversationListWithVaultCopies(limit: number, offset: 
     getEnrichedConversationList(limit, offset, { allowStale: true }),
     loadVaultContinuityLookup(),
   ]);
-  const enriched = withCurrentRows(enrichedRows, limit, offset).map((row) => ({
+  const enriched = (await withCurrentRows(enrichedRows, limit, offset)).map((row) => ({
     ...row,
     vaultContinuity: vaultContinuityFor(row, lookup),
   }));
@@ -182,13 +183,14 @@ type EnrichedListRow = Record<string, unknown> & ConversationContinuityInput & {
  * PAN-5805: the page's rows as the DB has them now, each with its enrichment from
  * `enrichedRows` (which may be a stale-while-revalidate snapshot). A row created
  * since that build shows at once with empty enrichment; an archived row drops at
- * once; a row that has ended since never reads as live. One synchronous query, no
- * awaits.
+ * once; a row that has ended since never reads as live; a starting row whose
+ * SessionStart hook has written `ready.json` reads as live at once. One
+ * synchronous query, plus one parallel stat per starting row.
  */
-export function withCurrentRows(enrichedRows: readonly unknown[], limit: number, offset: number): EnrichedListRow[] {
+export async function withCurrentRows(enrichedRows: readonly unknown[], limit: number, offset: number): Promise<EnrichedListRow[]> {
   const enrichedByName = new Map((enrichedRows as readonly EnrichedListRow[]).map((row) => [row.name, row]));
   const favorites = getCachedFavoritedIds();
-  return listConversations({ limit, offset }).map((conv): EnrichedListRow => {
+  const rows = listConversations({ limit, offset }).map((conv): EnrichedListRow => {
     const enriched = enrichedByName.get(conv.name);
     if (!enriched) return unenrichedListRow(conv, favorites.has(conv.name));
     const ended = conv.status !== 'active' || conv.endedAt !== null;
@@ -201,6 +203,32 @@ export function withCurrentRows(enrichedRows: readonly unknown[], limit: number,
       ...(ended ? { sessionAlive: false, isWorking: false, currentTool: null } : {}),
     } as EnrichedListRow;
   });
+  const started = await startedSinceBuild(rows);
+  return started.size === 0 ? rows : rows.map((row) => (started.has(row.name) ? { ...row, sessionAlive: true } : row));
+}
+
+/** How long after creation a row without a live session is still starting (the panel's spawn window). */
+const SPAWN_WINDOW_MS = 10 * 60_000;
+
+/**
+ * PAN-5805: starting rows whose SessionStart hook wrote `ready.json` after the row
+ * was created. The hook writes the file directly, so this holds when its
+ * heartbeat POST times out on a busy dashboard and lands in pending-events.jsonl.
+ */
+async function startedSinceBuild(rows: readonly EnrichedListRow[], nowMs = Date.now()): Promise<Set<string>> {
+  const starting = rows.filter((row) => {
+    if (row.sessionAlive || row.status !== 'active' || row.endedAt !== null || row.forkStatus || row.spawnError) return false;
+    const createdMs = Date.parse(String(row.createdAt));
+    return Number.isFinite(createdMs) && nowMs - createdMs < SPAWN_WINDOW_MS;
+  });
+  if (starting.length === 0) return new Set();
+  const names = await Promise.all(starting.map(async (row) => {
+    // The hook stamps whole seconds; ready.json's mtime is exact, so compare from the row's second.
+    const createdSecondMs = Math.floor(Date.parse(String(row.createdAt)) / 1000) * 1000;
+    const ready = await stat(getReadySignalPath(row.tmuxSession)).catch(() => null);
+    return ready && ready.mtimeMs >= createdSecondMs ? row.name : null;
+  }));
+  return new Set(names.filter((name): name is string => name !== null));
 }
 
 function unenrichedListRow(conv: ReturnType<typeof listConversations>[number], isFavorited: boolean): EnrichedListRow {

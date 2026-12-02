@@ -13,10 +13,7 @@
  * events from an earlier run, so there the list stays the authority. A runtime
  * that `agent.stopped` or `agent.heartbeat_dead` marked stopped is no signal.
  */
-import { useMemo } from 'react';
-
 import { useDashboardStore } from '../../lib/store';
-import type { Conversation } from '../CommandDeck/ConversationList';
 
 /**
  * How long a conversation row may show "Starting…" without a live session.
@@ -35,7 +32,14 @@ export function isWithinSpawnWindow(createdAt: string | null | undefined, nowMs 
   return Number.isFinite(createdMs) && nowMs - createdMs < SPAWN_PLACEHOLDER_MAX_AGE_MS;
 }
 
-type SessionStartFields = Pick<Conversation, 'sessionAlive' | 'endedAt' | 'createdAt' | 'spawnError' | 'forkStatus'>;
+/** The conversation fields the spawn signals read (a structural slice of `Conversation`). */
+interface SessionStartFields {
+  sessionAlive: boolean;
+  endedAt: string | null;
+  createdAt: string;
+  spawnError?: string | null;
+  forkStatus?: string | null;
+}
 
 /** The runtime fields the signal reads (`agentRuntimeById[tmuxSession]`). */
 export interface SessionRuntimeSignal {
@@ -54,10 +58,21 @@ export function sessionStartedFromHook(conversation: SessionStartFields, runtime
 }
 
 /** The conversation with `sessionAlive` set once its SessionStart hook has been seen. */
-export function useSessionStartedConversation(conversation: Conversation): Conversation {
+export function useSessionStartedConversation<T extends SessionStartFields & { tmuxSession: string }>(conversation: T): T {
   const runtime = useDashboardStore((s) => s.agentRuntimeById[conversation.tmuxSession]);
-  return useMemo(
-    () => (sessionStartedFromHook(conversation, runtime) ? { ...conversation, sessionAlive: true } : conversation),
-    [conversation, runtime],
-  );
+  // The React Compiler memoizes this hook, so the derived object keeps its identity between renders.
+  return sessionStartedFromHook(conversation, runtime) ? { ...conversation, sessionAlive: true } : conversation;
+}
+
+/**
+ * The conversation list's poll interval. A row inside its spawn window polls at
+ * 1 s, so the row leaves "Starting…" soon after the server sees its session; a
+ * pending fork polls at 2 s; otherwise 10 s. Older rows with no session and no
+ * `endedAt` (interrupted rows) never speed the poll up (PAN-5805).
+ */
+export function conversationListPollMs(rows: readonly SessionStartFields[], nowMs = Date.now()): number {
+  const spawning = rows.some((c) => !c.sessionAlive && !c.endedAt && !c.spawnError && !c.forkStatus && isWithinSpawnWindow(c.createdAt, nowMs));
+  if (spawning) return 1000;
+  const forking = rows.some((c) => c.forkStatus && c.forkStatus !== 'failed');
+  return forking ? 2000 : 10000;
 }

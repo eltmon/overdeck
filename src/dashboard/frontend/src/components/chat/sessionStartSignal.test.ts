@@ -4,7 +4,7 @@
  */
 import { describe, expect, it } from 'vitest';
 
-import { isWithinSpawnWindow, sessionStartedFromHook, SPAWN_PLACEHOLDER_MAX_AGE_MS } from './sessionStartSignal';
+import { conversationListPollMs, isWithinSpawnWindow, sessionStartedFromHook, SPAWN_PLACEHOLDER_MAX_AGE_MS } from './sessionStartSignal';
 
 const CREATED_AT = '2026-12-02T00:24:12.538Z';
 const CREATED_MS = Date.parse(CREATED_AT);
@@ -57,5 +57,23 @@ describe('isWithinSpawnWindow', () => {
     expect(isWithinSpawnWindow(CREATED_AT, CREATED_MS + 1_000)).toBe(true);
     expect(isWithinSpawnWindow(CREATED_AT, CREATED_MS + SPAWN_PLACEHOLDER_MAX_AGE_MS)).toBe(false);
     expect(isWithinSpawnWindow(null, CREATED_MS)).toBe(false);
+  });
+});
+
+describe('conversationListPollMs', () => {
+  const interrupted = { ...starting, createdAt: '2026-11-30T00:00:00.000Z' };
+  const live = { ...starting, sessionAlive: true };
+
+  it('polls every second while a row is inside its spawn window', () => {
+    expect(conversationListPollMs([live, starting], NOW)).toBe(1000);
+  });
+
+  it('does not speed up for interrupted rows outside the spawn window', () => {
+    expect(conversationListPollMs([live, interrupted], NOW)).toBe(10000);
+  });
+
+  it('polls every 2 s while a fork is pending', () => {
+    expect(conversationListPollMs([live, { ...interrupted, forkStatus: 'pending' }], NOW)).toBe(2000);
+    expect(conversationListPollMs([{ ...interrupted, forkStatus: 'failed' }], NOW)).toBe(10000);
   });
 });
