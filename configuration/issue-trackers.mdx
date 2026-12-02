@@ -379,16 +379,16 @@ Still stuck? Ask on the [Overdeck Discord](https://discord.gg/ZpHE2ZTv5P) or fil
 
 ## Tracker text in agent prompts
 
-Anyone who can post on your tracker can write text that Overdeck puts into an agent prompt. On a public GitHub repository that is anyone with an account, and agents approve their own tool calls. So Overdeck applies two rules wherever it copies tracker text into a work, planning or sequencer prompt.
+Anyone who can post on your tracker can write text that Overdeck puts into an agent prompt. On a public GitHub repository that is anyone with an account, and agents approve their own tool calls. So Overdeck applies two rules wherever it copies tracker text into a work-agent, planning or backlog-sequencer prompt.
 
 **Only trusted authors' comments are included.** A comment reaches the prompt only when its author is a repository owner, member or collaborator. A comment whose author standing is missing or unknown is left out, and the prompt states how many comments were left out. Each tracker reports standing differently:
 
 | Tracker | Comment included when |
 |---------|-----------------------|
 | GitHub | `author_association` is `OWNER`, `MEMBER` or `COLLABORATOR` |
-| Linear | The author is a workspace user, not an app user, and the comment was not synced from outside Linear |
+| Linear | The author is a workspace user (guests included), not an app user, and the comment was not synced from outside Linear |
 | Jira Cloud | The author's account type is `atlassian` (a site user); apps and service-desk customers are left out |
-| Jira Data Center | The author has a username (a directory user) |
+| Jira Data Center | The author has a username (a directory user). Data Center does not mark service-desk customers, so they pass too |
 | Rally | The post has a Rally user |
 
 GitHub usually reports bot comments, such as those from review bots, with the association `NONE`, so they are left out too.
