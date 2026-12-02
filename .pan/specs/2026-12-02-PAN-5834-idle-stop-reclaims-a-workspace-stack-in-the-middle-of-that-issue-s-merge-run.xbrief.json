@@ -4,17 +4,17 @@
     "created": "2026-12-02T06:44:25Z",
     "author": "overdeck/0.0.0",
     "description": "Plan for PAN-5834: Idle-stop reclaims a workspace stack in the middle of that issue's merge run",
-    "updated": "2026-12-02T06:52:22.753Z"
+    "updated": "2026-12-02T06:54:14.369Z"
   },
   "plan": {
     "id": "pan-5834",
     "title": "Idle-stop reclaims a workspace stack in the middle of that issue's merge run",
-    "status": "proposed",
+    "status": "running",
     "uid": "15aaae86-afee-460c-98b4-ebd0b9a7fc0d",
     "author": "agent:claude-opus-5-5",
-    "sequence": 2,
+    "sequence": 5,
     "created": "2026-12-02T06:44:25Z",
-    "updated": "2026-12-02T06:52:22.753Z",
+    "updated": "2026-12-02T06:54:14.369Z",
     "references": [
       {
         "uri": "https://github.com/eltmon/overdeck/issues/5834",
@@ -366,5 +366,5 @@
       }
     ]
   },
-  "status": "proposed"
+  "status": "active"
 }
