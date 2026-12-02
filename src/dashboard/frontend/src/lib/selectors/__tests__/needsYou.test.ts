@@ -20,6 +20,7 @@ import type { NeedsYouRow } from '../../../components/flywheel/needsYouRows'
 import { buildNeedsYouItems, isSubjectUnresolved, type NeedsYouSources } from '../needsYou'
 import { useAskUserQuestionUiStore } from '../../askUserQuestionUiStore'
 import { buildProjectResolver } from '../projectOf'
+import { useRestartRecoveryDialogStore } from '../../restartRecoveryDialogStore'
 
 const projectOf = buildProjectResolver(
   [
@@ -306,5 +307,16 @@ describe('buildNeedsYouItems agent requests (PAN-5541)', () => {
       { projectKey: 'panopticon-cli' },
     )
     expect(items.map((i) => i.key)).toEqual(['decision:req-1'])
+  })
+})
+
+describe('buildNeedsYouItems restart recovery (PAN-5803)', () => {
+  it('opens the restart-recovery dialog instead of navigating', () => {
+    useRestartRecoveryDialogStore.getState().close()
+    const snapshot = { lostAt: '2026-12-01T19:04:00.000Z', cause: 'reboot' as const, conversations: [{ name: 'a', title: null }], agents: [], run: null }
+    const [item] = buildNeedsYouItems(sources({ decisions: [decision('backend-restart', { kinds: ['backendRestart'], backendRestart: snapshot })] }))
+    item!.open()
+    expect(useRestartRecoveryDialogStore.getState().open).toBe(true)
+    expect(navigateToDecisionSubject).not.toHaveBeenCalled()
   })
 })
