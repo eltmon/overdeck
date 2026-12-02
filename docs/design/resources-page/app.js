@@ -57,7 +57,8 @@
   function usd(n) {
     if (n == null || isNaN(n)) return 'unavailable';
     if (n === 0) return '$0';
-    if (Math.abs(n) < 1) return '$' + n.toFixed(3);
+    // Hourly rates under 10 cents need a third decimal ($0.018/h).
+    if (Math.abs(n) < 0.1) return '$' + n.toFixed(3);
     return '$' + n.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
   }
 
