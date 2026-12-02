@@ -1,0 +1,18 @@
+{
+  "version": "1",
+  "issueId": "PAN-5455",
+  "created": "2026-12-02T04:57:46.967Z",
+  "updated": "2026-12-02T04:57:46.967Z",
+  "gitState": {},
+  "decisions": [],
+  "hazards": [],
+  "resumePoint": null,
+  "sessionHistory": [],
+  "items": {
+    "wi1-schema": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-5455",
+      "claimedAt": "2026-12-02T04:57:46.967Z"
+    }
+  }
+}
