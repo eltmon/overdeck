@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-5834",
   "created": "2026-12-02T06:55:22.734Z",
-  "updated": "2026-12-02T07:01:28.632Z",
+  "updated": "2026-12-02T07:01:36.508Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -30,6 +30,11 @@
     "merge-run-helper.ac4": {
       "status": "completed",
       "doneAt": "2026-12-02T07:01:28.632Z"
+    },
+    "idle-stop-merge-reason": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-5834",
+      "claimedAt": "2026-12-02T07:01:36.507Z"
     }
   }
 }
