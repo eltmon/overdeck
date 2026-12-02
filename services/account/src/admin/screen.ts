@@ -6,10 +6,10 @@
 import { adminBillingSections, billingCellText, foundingSoldText, loadAdminBilling, type AdminBilling } from '../billing/admin-view.ts';
 import { runPendingCancels } from '../billing/cancel.ts';
 import { parseBillingConfig } from '../billing/catalog.ts';
-import { DEFAULT_STORAGE_CAP_BYTES } from '../entitlement.ts';
+import { DEFAULT_STORAGE_CAP_BYTES, FREE_STORAGE_CAP_BYTES } from '../entitlement.ts';
 import type { Handler, RequestContext } from '../env.ts';
 import { lookupUserByLogin } from '../github.ts';
-import { addGrant as addGrantRow, listGrantsWithDeviceStats, revokeGrant as revokeGrantRow, type GrantWithStats } from '../grants.ts';
+import { addGrant as addGrantRow, countGrants, listGrantIds, listGrantsWithDeviceStats, revokeGrant as revokeGrantRow, type GrantWithStats } from '../grants.ts';
 import { html, redirect } from '../http.ts';
 import { errorPage, escapeHtml, layout } from '../pages.ts';
 import { signupWindowUsage } from '../signup.ts';
@@ -26,6 +26,8 @@ export const USER_NOT_FOUND_MESSAGE = 'GitHub user not found.';
 export const GITHUB_RATE_LIMIT_MESSAGE = 'GitHub rate limit reached; try again in a few minutes.';
 export const GITHUB_LOOKUP_FAILED_MESSAGE = 'GitHub lookup failed; try again.';
 export const ALLOW_SEMANTICS_MESSAGE = 'Allowing an account lets it sign in. Ask the person to sign in again.';
+/** PAN-5455 D-11: the accounts table shows only the newest grants; Block works on any account by username. */
+export const ACCOUNTS_TABLE_LIMIT = 200;
 
 export function formatDate(ms: number): string {
   return new Date(ms).toISOString().slice(0, 10);
@@ -35,8 +37,9 @@ export function formatDateTime(ms: number): string {
   return new Date(ms).toISOString().slice(0, 16).replace('T', ' ') + ' UTC';
 }
 
-export function formatCap(bytes: number | null): string {
-  const value = bytes ?? DEFAULT_STORAGE_CAP_BYTES;
+/** D-14 (PAN-5455): a NULL cap means 1 GB for a free grant and 5 GB for any other. */
+export function formatCap(bytes: number | null, entitlement = 'tester'): string {
+  const value = bytes ?? (entitlement === 'free' ? FREE_STORAGE_CAP_BYTES : DEFAULT_STORAGE_CAP_BYTES);
   const gb = value / GIB;
   return Number.isInteger(gb) ? `${gb} GB` : `${gb.toFixed(2)} GB`;
 }
@@ -54,7 +57,7 @@ function grantRow(g: GrantWithStats, csrf: string, now: number, billing: AdminBi
 <td>${escapeHtml(g.github_id)}</td>
 <td>${escapeHtml(formatDate(g.granted_at))}</td>
 <td>${escapeHtml(g.entitlement)}</td>
-<td>${escapeHtml(formatCap(g.storage_cap_bytes))}</td>
+<td>${escapeHtml(formatCap(g.storage_cap_bytes, g.entitlement))}</td>
 <td>${escapeHtml(g.note ?? '')}</td>
 <td>${expiresCell(g.expires_at, now)}</td>
 <td>${escapeHtml(g.active_devices)}</td>
@@ -103,14 +106,19 @@ async function signupModeLines(rc: RequestContext): Promise<string> {
 /** The whole admin page. `state` carries an add-form error to re-render above the form. */
 export async function renderAdminPage(rc: RequestContext, session: AdminSession, state: AddFormState = {}, status = 200): Promise<Response> {
   const now = rc.deps.now();
-  const grants = await listGrantsWithDeviceStats(rc);
+  const grants = await listGrantsWithDeviceStats(rc, ACCOUNTS_TABLE_LIMIT);
+  const total = await countGrants(rc);
   // PAN-4294 WI-8: the billing view exists only when billing is configured.
   const billing = parseBillingConfig(rc.env) === null ? null : await loadAdminBilling(rc);
   const rows = grants.map((g) => grantRow(g, session.csrfToken, now, billing)).join('\n');
   const columns = billing === null ? 10 : 11;
   const foundingLine = billing === null ? '' : `\n<p>${escapeHtml(foundingSoldText(billing.foundingSold))}</p>`;
-  const billingSections = billing === null ? '' : `\n${adminBillingSections(billing, new Set(grants.map((g) => g.github_id)))}`;
+  const billingSections = billing === null ? '' : `\n${adminBillingSections(billing, new Set(await listGrantIds(rc)))}`;
   const header = rc.config.signupMode === 'open' ? 'Overdeck accounts (open sign-up)' : 'Overdeck accounts (invite-only)';
+  const capLine =
+    total > ACCOUNTS_TABLE_LIMIT
+      ? `\n<p class="muted">${escapeHtml(`Showing the newest ${ACCOUNTS_TABLE_LIMIT} of ${total} accounts. Block any account by username below.`)}</p>`
+      : '';
   const body = `<h1>${escapeHtml(header)}</h1>
 <p class="muted">Signed in as GitHub id ${escapeHtml(session.githubId)}.
 <form class="inline" method="post" action="/admin/logout"><input type="hidden" name="csrf" value="${escapeHtml(session.csrfToken)}"><button type="submit">Sign out</button></form></p>
@@ -122,7 +130,7 @@ ${await signupModeLines(rc)}${foundingLine}
 <tbody>
 ${rows || `<tr><td colspan="${columns}" class="muted">No accounts allowlisted yet.</td></tr>`}
 </tbody>
-</table>${billingSections}
+</table>${capLine}${billingSections}
 ${addForm(session.csrfToken, state)}
 ${await renderPendingSections(rc, session)}
 ${await renderBlockSections(rc, session)}`;

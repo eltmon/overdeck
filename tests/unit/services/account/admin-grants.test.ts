@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { formatCap, formatDateTime, GITHUB_RATE_LIMIT_MESSAGE, parseAddForm, USER_NOT_FOUND_MESSAGE } from '../../../../services/account/src/admin/screen.ts';
+import { ACCOUNTS_TABLE_LIMIT, formatCap, formatDateTime, GITHUB_RATE_LIMIT_MESSAGE, parseAddForm, USER_NOT_FOUND_MESSAGE } from '../../../../services/account/src/admin/screen.ts';
+import { NO_INVITE_HEADING } from '../../../../services/account/src/billing/admin-view.ts';
 import type { Env } from '../../../../services/account/src/env.ts';
 import { mintDevice, verifyDeviceToken } from '../../../../services/account/src/devices.ts';
 import { addGrant, getActiveGrant, getPendingAttempt, recordPendingAttempt } from '../../../../services/account/src/grants.ts';
@@ -272,5 +273,65 @@ describe('sign-up mode line (PAN-5455)', () => {
     expect(page).toContain('Sign-up: invite-only.');
     expect(page).toContain('<p class="warn">SIGNUP_MODE is &quot;opne&lt;b&gt;&quot;, which is not invite or open, so sign-up stays invite-only.</p>');
     expect(page).not.toContain('opne<b>');
+  });
+});
+
+describe('accounts table cap (PAN-5455)', () => {
+  /** n grants with ids 1001.. and granted_at increasing with the id, so id 1001 is the oldest. */
+  async function seedGrants(db: ReturnType<typeof dbOf>, n: number) {
+    for (let i = 1; i <= n; i++) {
+      await db
+        .prepare("INSERT INTO grants (github_id, github_login, granted_at, granted_via) VALUES (?, ?, ?, 'admin-add')")
+        .bind(1000 + i, `acct${i}`, NOW + i)
+        .run();
+    }
+  }
+  const rowsIn = (page: string) => (page.match(/action="\/admin\/grants\/\d+\/revoke"/g) ?? []).length;
+
+  it('with 201 grants the table renders the newest 200 and names the total', async () => {
+    const { admin, db } = await setup();
+    await seedGrants(db, 201);
+    const page = await (await admin.get()).text();
+    expect(ACCOUNTS_TABLE_LIMIT).toBe(200);
+    expect(rowsIn(page)).toBe(200);
+    expect(page).not.toContain('action="/admin/grants/1001/revoke"');
+    expect(page).toContain('action="/admin/grants/1201/revoke"');
+    expect(page).toContain('Showing the newest 200 of 201 accounts. Block any account by username below.');
+  });
+
+  it('with 200 grants there is no cap line', async () => {
+    const { admin, db } = await setup();
+    await seedGrants(db, 200);
+    const page = await (await admin.get()).text();
+    expect(rowsIn(page)).toBe(200);
+    expect(page).not.toContain('Showing the newest');
+  });
+
+  it('a subscriber whose grant is not displayed is not listed as without an invite', async () => {
+    const env = makeEnv(billingEnv());
+    const deps = makeDeps({ now: NOW });
+    const admin = await makeAdminClient(env, deps);
+    const db = dbOf(env);
+    await seedGrants(db, 201);
+    await db.prepare('INSERT INTO users (user_id, github_id, github_login, created_at) VALUES (?, ?, ?, ?), (?, ?, ?, ?)').bind('u-old', 1001, 'acct1', NOW, 'u-none', 9999, 'nogrant', NOW).run();
+    await seedSubscription(env, { subscriptionId: 'sub_old', userId: 'u-old', paidThrough: NOW + DAY });
+    await seedSubscription(env, { subscriptionId: 'sub_none', userId: 'u-none', paidThrough: NOW + DAY });
+    const page = await (await admin.get()).text();
+    expect(page).not.toContain('action="/admin/grants/1001/revoke"');
+    const start = page.indexOf(`<h2>${NO_INVITE_HEADING}</h2>`);
+    expect(start).toBeGreaterThan(-1);
+    const section = page.slice(start, page.indexOf('</table>', start));
+    expect(section).toContain('<td>9999</td>');
+    expect(section).not.toContain('<td>1001</td>');
+  });
+
+  it('a free grant with a NULL cap shows 1 GB', async () => {
+    const { admin, db } = await setup();
+    await db.prepare("INSERT INTO grants (github_id, github_login, entitlement, granted_at, granted_via) VALUES (?, ?, 'free', ?, 'open-signup')").bind(300, 'freebie', NOW).run();
+    const page = await (await admin.get()).text();
+    expect(page).toMatch(/<td>free<\/td>\n<td>1 GB<\/td>/);
+    expect(formatCap(null, 'free')).toBe('1 GB');
+    expect(formatCap(null, 'tester')).toBe('5 GB');
+    expect(formatCap(null)).toBe('5 GB');
   });
 });

@@ -190,8 +190,8 @@ export async function getPendingAttempt(rc: GrantsContext, githubId: number): Pr
   return rc.env.DB.prepare('SELECT * FROM pending_attempts WHERE github_id = ?').bind(githubId).first<PendingAttemptRow>();
 }
 
-/** Grants newest first, each with its account's active device count and last activity (§7.12 part 3). */
-export async function listGrantsWithDeviceStats(rc: GrantsContext): Promise<GrantWithStats[]> {
+/** Grants newest first, each with its account's active device count and last activity (§7.12 part 3); `limit` caps the rows (PAN-5455 D-11). */
+export async function listGrantsWithDeviceStats(rc: GrantsContext, limit?: number): Promise<GrantWithStats[]> {
   const { results } = await rc.env.DB.prepare(
     `SELECT g.*,
             (SELECT COUNT(*) FROM devices d JOIN users u ON u.user_id = d.user_id
@@ -199,9 +199,21 @@ export async function listGrantsWithDeviceStats(rc: GrantsContext): Promise<Gran
             (SELECT MAX(d.last_used_at) FROM devices d JOIN users u ON u.user_id = d.user_id
               WHERE u.github_id = g.github_id AND d.revoked_at IS NULL) AS last_seen_at
      FROM grants g
-     ORDER BY g.granted_at DESC, g.github_id ASC`,
-  ).all<GrantWithStats>();
+     ORDER BY g.granted_at DESC, g.github_id ASC${limit === undefined ? '' : '\n     LIMIT ?'}`,
+  )
+    .bind(...(limit === undefined ? [] : [limit]))
+    .all<GrantWithStats>();
   return results;
+}
+
+export async function countGrants(rc: GrantsContext): Promise<number> {
+  return (await rc.env.DB.prepare('SELECT COUNT(*) AS n FROM grants').first<number>('n')) ?? 0;
+}
+
+/** Every grant's GitHub id, for sets that must not depend on the capped table (PAN-5455 D-11). */
+export async function listGrantIds(rc: GrantsContext): Promise<number[]> {
+  const { results } = await rc.env.DB.prepare('SELECT github_id FROM grants').all<{ github_id: number }>();
+  return results.map((r) => r.github_id);
 }
 
 export async function listPendingAttempts(rc: GrantsContext): Promise<PendingAttemptRow[]> {
