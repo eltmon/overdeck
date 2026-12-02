@@ -504,7 +504,11 @@ bypasses it.
      Otherwise each merge commit is pushed by SHA as a plain push, which git
      refuses unless it fast-forwards the branch, and only then is the
      workspace moved to it with `git reset --keep`. There is no rebase and no
-     force push.
+     force push. The push runs the repo's own pre-push hook, so it may take up
+     to `DOOR_PUSH_TIMEOUT_MS` (6 minutes; MYN's beads hook allows itself
+     300 s). The gates run after the push, because they run in the workspace,
+     which must equal the pushed branch. A gate failure leaves the branch at
+     the door's merge, which the next merge's start check accepts.
 
      What the door may merge is one rule, `doorMergeChainRefusal`: the
      reviewed head, followed only by two-parent merges whose first parent is

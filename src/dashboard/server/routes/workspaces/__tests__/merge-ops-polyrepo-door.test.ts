@@ -198,6 +198,7 @@ vi.mock('../../../../../lib/forge.js', () => ({
 }));
 
 import { triggerMerge } from '../merge-ops.js';
+import { DOOR_PUSH_TIMEOUT_MS } from '../polyrepo-member-update.js';
 import { serverReviewedHeads } from '../../../../../lib/cloister/reviewed-heads.js';
 
 function repo(repoKey: string) {
@@ -305,6 +306,21 @@ describe('polyrepo merge door (PAN-5815)', () => {
     // PAN-5773: each repo merges pinned to the head its gates verified.
     expect(mocks.mergeReviewArtifact).toHaveBeenCalledWith(expect.objectContaining({ matchHeadCommit: 'merged-a' }));
     expect(mocks.mergeReviewArtifact).toHaveBeenCalledWith(expect.objectContaining({ matchHeadCommit: 'merged-b' }));
+  });
+
+  // A member's pre-push hook runs on the door's push; MYN's allows itself 300 s.
+  it("gives the door's push time for the repo's pre-push hook, and other git steps the usual 30 s", async () => {
+    mocks.bringMembersUpToDate.mockImplementation(async (members: Array<{ repoKey: string; pushedHead: string }>, gitFor: (repoKey: string) => (args: string) => Promise<unknown>) => {
+      await gitFor('repo-a')('push origin abc:refs/heads/feature/pan-5815');
+      await gitFor('repo-a')('rev-parse HEAD');
+      return { heads: new Map(members.map(member => [member.repoKey, member.pushedHead])), merged: [] };
+    });
+
+    await triggerMerge('PAN-5815');
+
+    const timeoutOf = (command: string) => mocks.exec.mock.calls.filter(([cmd]) => cmd === command).map(([, options]) => options?.timeout);
+    expect(timeoutOf('git push origin abc:refs/heads/feature/pan-5815')).toEqual([DOOR_PUSH_TIMEOUT_MS]);
+    expect(new Set(timeoutOf('git rev-parse HEAD'))).toEqual(new Set([30000]));
   });
 
   it('fails cleanly on a conflict, changes no branch, and tells the work agent to use pan sync-main', async () => {

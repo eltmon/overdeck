@@ -39,6 +39,13 @@ export type MemberGitRun = (args: string) => Promise<{ stdout: string }>;
  */
 export const MAX_DOOR_MERGES = 8;
 
+/**
+ * How long the door's push may take. A member's own pre-push hook runs on it
+ * (MYN's beads hook allows itself 300 s), so the door's 30 s git timeout
+ * would fail a push that is only slow.
+ */
+export const DOOR_PUSH_TIMEOUT_MS = 6 * 60 * 1000;
+
 function short(sha: string | null | undefined): string {
   return sha?.trim() ? sha.trim().slice(0, 12) : 'unknown';
 }
