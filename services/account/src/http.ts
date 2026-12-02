@@ -88,7 +88,11 @@ export async function guardBody(req: Request, maxBytes: number = MAX_BODY_BYTES)
     body.set(chunk, offset);
     offset += chunk.byteLength;
   }
-  return { ok: true, req: new Request(req.url, { method: req.method, headers: req.headers, body }) };
+  const next = new Request(req.url, { method: req.method, headers: req.headers, body });
+  // Keep Cloudflare's request.cf (the device-code request's location, PAN-5701): a rebuilt Request has none.
+  const cf = (req as Request & { cf?: unknown }).cf;
+  if (cf !== undefined) Object.defineProperty(next, 'cf', { value: cf });
+  return { ok: true, req: next };
 }
 
 /** Parses an `application/x-www-form-urlencoded` body; null when the content type is anything else. */
