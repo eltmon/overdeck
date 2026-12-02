@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-5857",
   "created": "2026-12-02T23:28:44.323Z",
-  "updated": "2026-12-02T23:47:25.263Z",
+  "updated": "2026-12-02T23:47:26.788Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -118,6 +118,11 @@
     "section-capacity.ac4": {
       "status": "completed",
       "doneAt": "2026-12-02T23:47:25.263Z"
+    },
+    "section-history": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-5857",
+      "claimedAt": "2026-12-02T23:47:26.787Z"
     }
   }
 }
