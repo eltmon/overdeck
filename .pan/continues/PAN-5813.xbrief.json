@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-5813",
   "created": "2026-12-02T02:20:34.451Z",
-  "updated": "2026-12-02T02:23:15.228Z",
+  "updated": "2026-12-02T02:23:32.906Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -26,6 +26,11 @@
     "harden-runshim.ac3": {
       "status": "completed",
       "doneAt": "2026-12-02T02:23:15.228Z"
+    },
+    "epipe-regression-test": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-5813",
+      "claimedAt": "2026-12-02T02:23:32.906Z"
     }
   }
 }
