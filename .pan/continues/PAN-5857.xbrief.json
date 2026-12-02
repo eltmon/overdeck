@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-5857",
   "created": "2026-12-02T23:28:44.323Z",
-  "updated": "2026-12-02T23:38:45.586Z",
+  "updated": "2026-12-02T23:39:31.606Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -52,6 +52,11 @@
     "mockup-shell.ac4": {
       "status": "completed",
       "doneAt": "2026-12-02T23:38:45.585Z"
+    },
+    "section-attention": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-5857",
+      "claimedAt": "2026-12-02T23:39:31.605Z"
     }
   }
 }
