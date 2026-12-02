@@ -381,7 +381,7 @@ Still stuck? Ask on the [Overdeck Discord](https://discord.gg/ZpHE2ZTv5P) or fil
 
 Anyone who can post on your tracker can write text that Overdeck puts into an agent prompt. On a public GitHub repository that is anyone with an account, and agents approve their own tool calls. So Overdeck applies two rules wherever it copies tracker text into a work-agent, planning or backlog-sequencer prompt.
 
-**Only trusted authors' comments are included.** A comment reaches the prompt only when its author is a repository owner, member or collaborator. A comment whose author standing is missing or unknown is left out, and the prompt states how many comments were left out. Each tracker reports standing differently:
+**Only trusted authors' comments are included.** A comment reaches the prompt only when its author passes the tracker's trusted-author rule in the table below. On GitHub that means a repository owner, member or collaborator; other trackers use their own membership signal. A comment whose author standing is missing or unknown is left out, and the prompt states how many comments were left out. Each tracker reports standing differently:
 
 | Tracker | Comment included when |
 |---------|-----------------------|

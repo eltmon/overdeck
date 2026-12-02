@@ -381,10 +381,9 @@ export async function writeFeatureContext(workspacePath: string, issue: Planning
   await Effect.runPromise(writeWorkspaceContext(
     workspacePath,
     `# Feature Context: ${issue.identifier}\n\n` +
-      `**Title:** ${issue.title}\n\n` +
       `**URL:** ${issue.url}\n\n` +
-      // PAN-5696: tracker text goes inside the untrusted-data envelope.
-      `## Description\n${issue.description ? buildTrackerTextEnvelope({ source: issue.source, kind: 'issue-description', text: issue.description }) : 'No description provided.'}\n\n` +
+      // PAN-5696: tracker text (title and description) goes inside the untrusted-data envelope.
+      `## Title and Description\n${buildTrackerTextEnvelope({ source: issue.source, kind: 'issue', text: `Title: ${issue.title}\n\nDescription:\n\n${issue.description || 'No description provided.'}` })}\n\n` +
       `## Child Stories\n${childStoriesSection ? buildTrackerTextEnvelope({ source: issue.source, kind: 'child-stories', text: childStoriesSection }) : '_No child stories found._'}\n\n` +
       `---\n` +
       `*This file is auto-generated for story-level workspaces to reference.*\n`,

@@ -40,7 +40,7 @@ export function partitionTrustedComments<T extends { authorAssociation?: string 
 /** The prompt line that reports comments left out by the filter. */
 export function droppedCommentsNotice(droppedCount: number): string {
   const noun = droppedCount === 1 ? 'comment' : 'comments';
-  return `_${droppedCount} ${noun} from authors who are not repository owners, members or collaborators ${droppedCount === 1 ? 'was' : 'were'} left out._`;
+  return `_${droppedCount} ${noun} from authors the tracker does not mark as trusted ${droppedCount === 1 ? 'was' : 'were'} left out._`;
 }
 
 export interface TrackerTextEnvelopeInput {
