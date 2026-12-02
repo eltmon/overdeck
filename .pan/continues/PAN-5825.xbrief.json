@@ -1,0 +1,18 @@
+{
+  "version": "1",
+  "issueId": "PAN-5825",
+  "created": "2026-12-02T04:36:02.970Z",
+  "updated": "2026-12-02T04:36:02.970Z",
+  "gitState": {},
+  "decisions": [],
+  "hazards": [],
+  "resumePoint": null,
+  "sessionHistory": [],
+  "items": {
+    "gitlab-merge-status-classifier": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-5825",
+      "claimedAt": "2026-12-02T04:36:02.970Z"
+    }
+  }
+}
