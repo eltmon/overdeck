@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-5802",
   "created": "2026-12-02T00:01:01.220Z",
-  "updated": "2026-12-02T00:31:15.211Z",
+  "updated": "2026-12-02T00:31:32.602Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -36,6 +36,11 @@
     "origin-aware-operator-turn.ac4": {
       "status": "completed",
       "doneAt": "2026-12-02T00:31:15.210Z"
+    },
+    "legacy-injected-turn-fallback": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-5802",
+      "claimedAt": "2026-12-02T00:31:32.601Z"
     }
   },
   "agentModel": "claude-sonnet-5"
