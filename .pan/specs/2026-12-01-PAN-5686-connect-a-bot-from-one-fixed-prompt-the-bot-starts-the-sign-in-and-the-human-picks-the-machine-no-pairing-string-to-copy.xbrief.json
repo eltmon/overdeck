@@ -4,17 +4,17 @@
     "created": "2026-12-01T23:46:14Z",
     "author": "overdeck/0.0.0",
     "description": "Plan for PAN-5686: Connect a bot from one fixed prompt: the bot starts the sign-in and the human picks the machine (no pairing string to copy)",
-    "updated": "2026-12-01T23:52:26.875Z"
+    "updated": "2026-12-01T23:53:40.408Z"
   },
   "plan": {
     "id": "pan-5686",
     "title": "Connect a bot from one fixed prompt: the bot starts the sign-in and the human picks the machine (no pairing string to copy)",
-    "status": "proposed",
+    "status": "running",
     "uid": "bfce7fc8-d8d9-4467-9241-76ae46fa9b78",
     "author": "agent:claude-opus-5-5",
-    "sequence": 2,
+    "sequence": 5,
     "created": "2026-12-01T23:46:14Z",
-    "updated": "2026-12-01T23:52:26.875Z",
+    "updated": "2026-12-01T23:53:40.408Z",
     "references": [
       {
         "uri": "https://github.com/eltmon/overdeck/issues/5686",
@@ -665,5 +665,5 @@
       "promotionIntent": "automatic"
     }
   },
-  "status": "proposed"
+  "status": "active"
 }
