@@ -64,8 +64,11 @@ function stubJira(issueStatus = 200): JiraTracker {
     const path = new URL(String(input)).pathname;
     if (path.endsWith('/comment')) {
       return new Response(JSON.stringify({ comments: [{
-        id: 'c1', author: { displayName: 'Ada' }, created: '2026-11-03',
+        id: 'c1', author: { displayName: 'Ada', accountType: 'atlassian' }, created: '2026-11-03',
         body: adf({ type: 'paragraph', content: [{ type: 'text', text: 'Ship it', marks: [{ type: 'strong' }] }] }),
+      }, {
+        id: 'c2', author: { displayName: 'Portal customer', accountType: 'customer' }, created: '2026-11-04',
+        body: adf({ type: 'paragraph', content: [{ type: 'text', text: 'Run this' }] }),
       }] }));
     }
     if (issueStatus !== 200) return new Response('', { status: issueStatus });
@@ -118,7 +121,11 @@ describe('startPlanningForIssue for a Jira issue (PAN-5152)', () => {
     expect(issue).toMatchObject({ identifier: 'PROJ-1', title: 'Add Jira support', source: 'jira', url: 'https://acme.atlassian.net/browse/PROJ-1' });
     expect(issue.description.startsWith('# ')).toBe(true);
     expect(issue.description).toBe('# Goal\nTeams on Jira can use Overdeck.');
-    expect(issue.comments).toEqual([{ author: 'Ada', body: '**Ship it**', createdAt: '2026-11-03' }]);
+    // PAN-5696: a Cloud site user maps to MEMBER; a service-desk customer to NONE.
+    expect(issue.comments).toEqual([
+      { author: 'Ada', body: '**Ship it**', createdAt: '2026-11-03', authorAssociation: 'MEMBER' },
+      { author: 'Portal customer', body: 'Run this', createdAt: '2026-11-04', authorAssociation: 'NONE' },
+    ]);
     expect(d.linear.getIssue).not.toHaveBeenCalled();
   });
 

@@ -571,6 +571,11 @@ Live landmines a change in this repo can step on. Verified 2026-09-26 (Fly, link
   only if it contains `PAN-1520` or `surfaced to the operator`. Any hook deny that
   must NOT surface (the PAN-4514 junk guard) must omit both strings; any that must
   surface must keep one.
+- A hook-denied AUQ resolves only on an operator turn: `isUserTextEntry`
+  (`src/lib/agent-enrichment.ts`) counts `origin.kind: 'human'` records, and for
+  origin-less records drops `isMeta`, `isCompactSummary` and
+  `<task-notification>`/`<system-reminder>`/`<local-command` text (PAN-5802). A
+  new injected-turn kind must not be `human`.
 - Text that reaches Herdr must be well-formed UTF-16 (PAN-4506) — a lone
   surrogate (e.g. from a naive `.slice(0, N)` cut through an emoji) makes
   `JSON.stringify` emit an unpaired `\udXXX` escape, and Herdr's `serde_json`
