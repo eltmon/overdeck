@@ -205,6 +205,69 @@ describe('requestDeviceCode name fields (PAN-5069 FR-9)', () => {
   });
 });
 
+describe('requestDeviceCode pick_machine (PAN-5799 WI-1)', () => {
+  function deviceCodeResponse(): Response {
+    return new Response(JSON.stringify({
+      device_code: 'oddc_code', user_code: 'ABCDEFGH', verification_uri: `${BASE_URL}/activate`,
+      verification_uri_complete: `${BASE_URL}/activate?user_code=ABCDEFGH`, expires_in: 900, interval: 5,
+    }), { status: 200 });
+  }
+
+  async function postedForm(input: Parameters<typeof requestDeviceCode>[1]): Promise<URLSearchParams> {
+    const fetchMock = vi.fn().mockResolvedValue(deviceCodeResponse());
+    await requestDeviceCode(BASE_URL, input, { fetch: fetchMock });
+    return new URLSearchParams((fetchMock.mock.calls[0]![1] as RequestInit).body as string);
+  }
+
+  it('sends pick_machine=1 when pickMachine is true', async () => {
+    const form = await postedForm({ platform: 'node', environmentId: 'env-1', pickMachine: true });
+    expect(form.get('pick_machine')).toBe('1');
+  });
+
+  it('sends no pick_machine field when pickMachine is omitted', async () => {
+    const form = await postedForm({ platform: 'node', environmentId: 'env-1' });
+    expect(form.has('pick_machine')).toBe(false);
+  });
+});
+
+describe('pollForToken target (PAN-5799 WI-1)', () => {
+  beforeEach(() => {
+    vi.useFakeTimers();
+  });
+
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  async function pollWith(extra: Record<string, unknown>) {
+    const fetchMock = vi.fn().mockResolvedValue(new Response(JSON.stringify({
+      access_token: 'odd_tok', token_type: 'Bearer', device_id: 'device-1', label: 'Linux device', ...extra,
+    }), { status: 200 }));
+    const promise = pollForToken(BASE_URL, makeCode({ interval: 5 }), { fetch: fetchMock });
+    await vi.advanceTimersByTimeAsync(5000);
+    return promise;
+  }
+
+  it('returns the target when the token response names one', async () => {
+    const outcome = await pollWith({ target_environment_id: 'env-1', target_label: 'studio' });
+    expect(outcome).toEqual({
+      ok: true, accessToken: 'odd_tok', deviceId: 'device-1', label: 'Linux device',
+      target: { environmentId: 'env-1', label: 'studio' },
+    });
+  });
+
+  it('labels the target with its environment id when target_label is absent', async () => {
+    const outcome = await pollWith({ target_environment_id: 'env-1' });
+    expect(outcome.ok && outcome.target).toEqual({ environmentId: 'env-1', label: 'env-1' });
+  });
+
+  it('has no target key when the token response names no target', async () => {
+    const outcome = await pollWith({});
+    expect(outcome.ok).toBe(true);
+    expect(outcome).not.toHaveProperty('target');
+  });
+});
+
 describe('resolveBaseUrl (D-2, ac3)', () => {
   it('prefers the flag, then OVERDECK_ACCOUNT_URL, then the default', () => {
     expect(resolveBaseUrl('https://flag.example', { OVERDECK_ACCOUNT_URL: 'https://env.example' } as NodeJS.ProcessEnv)).toBe('https://flag.example');
