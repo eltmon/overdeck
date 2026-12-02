@@ -14,14 +14,33 @@ import {
 import { semgrepInSessionEnv } from '../in-session.js';
 import { HOOK_SCRIPT_NAMES, OVERDECK_HOOK_REGISTRATIONS } from '../../claude-hooks-registration.js';
 
-/** Run `bash <scriptPath>` with `stdin` on its stdin, and collect stdout. */
-function runShim(scriptPath: string, stdin: string): Promise<{ stdout: string; code: number | null }> {
+/**
+ * Run `bash <scriptPath>` with `stdin` on its stdin, and collect stdout.
+ * The shim may exit before it reads stdin, so the write can fail with EPIPE. The stdin 'error'
+ * listener records that code instead of letting it become an unhandled error (PAN-5813), and the
+ * promise settles only after both the child and its stdin stream have closed, so `stdinError` is
+ * final when the caller reads it.
+ */
+function runShim(
+  scriptPath: string,
+  stdin: string,
+): Promise<{ stdout: string; code: number | null; stdinError: string | undefined }> {
   return new Promise((resolve, reject) => {
     const child = spawn('bash', [scriptPath]);
     let stdout = '';
+    let code: number | null = null;
+    let stdinError: string | undefined;
+    let open = 2;
+    const settle = () => {
+      open -= 1;
+      if (open === 0) resolve({ stdout, code, stdinError });
+    };
     child.stdout.on('data', (chunk) => { stdout += chunk; });
     child.on('error', reject);
-    child.on('close', (code) => resolve({ stdout, code }));
+    child.on('close', (exitCode) => { code = exitCode; settle(); });
+    // A shim that exits before reading stdin makes this write EPIPE; the exit code is the answer.
+    child.stdin.on('error', (err: NodeJS.ErrnoException) => { stdinError = err.code ?? err.message; });
+    child.stdin.on('close', settle);
     child.stdin.write(stdin);
     child.stdin.end();
   });
