@@ -1,6 +1,6 @@
 # Backlog Sequence
 
-_Last sequenced: 2026-12-02T06:00:03Z · model: claude-opus-5-5 · open: 980_
+_Last sequenced: 2026-12-02T06:29:52Z · model: claude-opus-5-5 · open: 980_
 
 
 | rank | issue | size | importance | condition | epic | depends-on | why |
@@ -39,6 +39,7 @@ _Last sequenced: 2026-12-02T06:00:03Z · model: claude-opus-5-5 · open: 980_
 | 15 | PAN-5824 | L | high | ok |  |  | GitLab free-plan 100/min limit exhausted by MR polling; merge door fails on HTTP 429. Measure, share cache, back off on Retry-After. |
 | 16 | PAN-4511 | S | high | ok |  |  | pan spawn starts its worker pane with argv '--model <m>' and no harness binary, so foreman item workers never launch |
 | 16 | PAN-5803 | L | high | ok |  |  | Unclean reboot offers nothing to resume; restore a per-project boot resume dialog. Mockup approval required before frontend code |
+| 17 | PAN-5833 | M | high | ok |  |  | 18 unsettled CodeRabbit findings (6 major) on the merged boot resume dialog: stop-during-startup block, incident overwrite. |
 | 18 | PAN-5381 | S | high | ok |  |  | Dashboard main thread: findProjectByPath runs realpathSync on every project root per call (10.8% of profile); cache roots once. |
 | 18 | PAN-5812 | L | high | ok |  |  | Dashboard main thread ~96% busy: cut spawn volume, make context-usage incremental, cache sessions.json and findProjectByPath. |
 | 19 | PAN-4544 | S | high | ok |  |  | /api/costs/stream blocks the event loop ~1.6 s per poll with a sync scan of a 386 MB events.jsonl |
@@ -984,7 +985,6 @@ _Last sequenced: 2026-12-02T06:00:03Z · model: claude-opus-5-5 · open: 980_
 | 906 | PAN-5640 | S | low | needs-refinement |  |  | PR #5692 (PAN-5680) merged 2026-11-30 and lists this as fixed, but it stayed open; verify the fix landed, then close. |
 | 907 | PAN-2059 | XL | high | needs-refinement | ✓ |  | Epic lists no open child issues (only closed #806); split the pickup-gate work into children or close. |
 | 907 | PAN-5467 | XL | low | needs-refinement | ✓ |  | Docs epic: all 23 referenced child issues are closed and no open child remains; confirm the overhaul is done and close. |
-| 908 | PAN-5813 | XS | low | ok |  |  | Merged via PR #5818 (EPIPE handler on runShim stdin); only verify-on-main close-out remains, no implementation work left. |
 
 ## Rationale detail
 
@@ -1123,6 +1123,10 @@ pan spawn is the foreman's pane-only item worker, so parallel waves cannot run a
 ### PAN-5803 (rank 16)
 
 New substrate-improvement issue: after an OOM reboot every agent and conversation is resumed by hand. Ranked just below the list-speed fix because it needs an operator-approved mockup first and reads liveness that PAN-5804 repairs.
+
+### PAN-5833 (rank 17)
+
+New follow-up to PAN-5803, which merged before its CodeRabbit review was settled. Six findings are major correctness bugs in substrate recovery code (a stop during startup can block later Resume all runs, boot recovery can replace a newer Herdr incident, a vanishing pause-state file aborts the boot scan), so it ranks directly after its parent.
 
 ### PAN-5381 (rank 18)
 
@@ -1304,10 +1308,6 @@ Idle remediation is now deacon-lite nudge routines; triage asks to verify the Co
 
 New substrate bug placed in a freed critical-tier slot. Any launch from the non-live generation repoints the shim, after which every pan reload refuses, so merged fixes stop shipping.
 
-### PAN-3560 (rank 55)
-
-New this pass. Under concurrent review convoys the PTY supervisor returns 502 'input echo confirmation failed' fleet-wide, so no agent can be booted or re-booted and pipeline feedback delivery fails while load is high — confirmed across at least six unrelated agents in one hour. Delivery failing exactly when the pipeline is busiest is what turns a load spike into a stall.
-
 
 <!-- machine-readable; do not hand-edit below this line -->
 
@@ -1315,7 +1315,7 @@ New this pass. Under concurrent review convoys the PTY supervisor returns 502 'i
 {
   "version": 1,
   "project": "overdeck",
-  "generatedAt": "2026-12-02T06:00:03Z",
+  "generatedAt": "2026-12-02T06:29:52Z",
   "model": "claude-opus-5-5",
   "pass": "incremental",
   "openCount": 980,
@@ -1759,6 +1759,19 @@ New this pass. Under concurrent review convoys the PTY supervisor returns 502 'i
       "dependsOn": [],
       "why": "Unclean reboot offers nothing to resume; restore a per-project boot resume dialog. Mockup approval required before frontend code",
       "rationale": "New substrate-improvement issue: after an OOM reboot every agent and conversation is resumed by hand. Ranked just below the list-speed fix because it needs an operator-approved mockup first and reads liveness that PAN-5804 repairs.",
+      "gate": "auto",
+      "planning": "auto"
+    },
+    {
+      "issue": "PAN-5833",
+      "rank": 17,
+      "size": "M",
+      "importance": "high",
+      "score": 68,
+      "condition": "ok",
+      "dependsOn": [],
+      "why": "18 unsettled CodeRabbit findings (6 major) on the merged boot resume dialog: stop-during-startup block, incident overwrite.",
+      "rationale": "New follow-up to PAN-5803, which merged before its CodeRabbit review was settled. Six findings are major correctness bugs in substrate recovery code (a stop during startup can block later Resume all runs, boot recovery can replace a newer Herdr incident, a vanishing pause-state file aborts the boot scan), so it ranks directly after its parent.",
       "gate": "auto",
       "planning": "auto"
     },
@@ -13567,19 +13580,6 @@ New this pass. Under concurrent review convoys the PTY supervisor returns 502 'i
       "gate": "auto",
       "planning": "auto",
       "isEpic": true
-    },
-    {
-      "issue": "PAN-5813",
-      "rank": 908,
-      "size": "XS",
-      "importance": "low",
-      "score": 12,
-      "condition": "ok",
-      "dependsOn": [],
-      "why": "Merged via PR #5818 (EPIPE handler on runShim stdin); only verify-on-main close-out remains, no implementation work left.",
-      "rationale": "Fix merged in PR #5818 and the issue left the pipeline, so it drops from the pinned top slot to the tail: only close-out remains.",
-      "gate": "auto",
-      "planning": "auto"
     }
   ],
   "edges": [
@@ -14905,6 +14905,13 @@ New this pass. Under concurrent review convoys the PTY supervisor returns 502 'i
       "type": "unblocks",
       "source": "ai-inferred",
       "confidence": 0.8
+    },
+    {
+      "from": "PAN-5803",
+      "to": "PAN-5833",
+      "type": "informs",
+      "source": "github-ref",
+      "confidence": 1
     },
     {
       "from": "PAN-5805",
