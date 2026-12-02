@@ -417,6 +417,12 @@ pan up                  # after a reboot: the dashboard consumes a leftover reco
 
 See [Safe shutdown](/features/safe-shutdown).
 
+### After a crash or reboot, nothing came back
+
+Overdeck never resumes sessions by itself after an unclean restart: a host reboot, an out-of-memory kill, a power loss, or the dashboard and Herdr killed together. It offers them instead. When the dashboard starts again, a dialog lists the conversations and work agents that were writing transcripts in the 10 minutes before it went down, grouped by project. Pick the ones to resume and press **Resume N selected**, or **Resume all**. **Later** closes the dialog and keeps the Needs-you row; its **Review…** button opens the dialog again. **Resume none** drops the offer.
+
+Sessions that were paused, held or stopped on purpose are not offered; the dialog lists them under "not listed" with the reason. A session you already resumed by hand drops out of the offer.
+
 ### Agent keeps failing
 
 Run `pan show MIN-123` to read the issue's derived state, the agent's work

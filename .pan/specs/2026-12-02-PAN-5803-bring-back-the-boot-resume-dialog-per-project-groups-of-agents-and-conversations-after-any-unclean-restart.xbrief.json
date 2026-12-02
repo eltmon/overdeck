@@ -1,0 +1,1202 @@
+{
+  "xBRIEFInfo": {
+    "version": "0.8",
+    "created": "2026-12-02T01:05:00Z",
+    "author": "overdeck/0.0.0",
+    "description": "Plan for PAN-5803: Bring back the boot resume dialog: per-project groups of agents and conversations after any unclean restart",
+    "updated": "2026-12-02T02:23:52.645Z"
+  },
+  "plan": {
+    "id": "pan-5803",
+    "title": "Bring back the boot resume dialog: per-project groups of agents and conversations after any unclean restart",
+    "status": "running",
+    "uid": "7bec246b-89c8-4d67-9d6d-3b9b4d19912a",
+    "author": "agent:claude-opus-5-5",
+    "sequence": 5,
+    "created": "2026-12-02T01:05:00Z",
+    "updated": "2026-12-02T02:23:52.645Z",
+    "references": [
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/5803",
+        "label": "PAN-5803",
+        "type": "issue"
+      },
+      {
+        "uri": ".pan/drafts/pan-5803.md",
+        "label": "PRD",
+        "type": "prd"
+      }
+    ],
+    "tags": [
+      "restart-recovery",
+      "resume",
+      "dashboard",
+      "needs-you",
+      "herdr",
+      "frontend"
+    ],
+    "narratives": {
+      "Problem": "After an unclean restart (host reboot, OOM, power loss, or the dashboard and Herdr killed together) Overdeck offers nothing to resume: the PAN-5091 offer is seeded only by backend lost/restored edges while the dashboard is up, the PAN-5342 offer only by pan shutdown, and the offer lives in memory. conversations.status never ends (PAN-5804), so rows cannot say what was live. The operator also wants the old boot prompt back as a dialog grouped by project, for all three causes.",
+      "Proposal": "A dashboard run marker (heartbeat plus a clean-exit stamp) tells the next boot whether the previous run ended uncleanly. On an unclean verdict with no shutdown record, an activity-time selector (sessions.json and transcript mtimes within 10 minutes of the end, 30 for conv-flywheel) seeds a 'reboot' offer of conversations and work agents that are not live now, minus the skip rules. The offer persists across dashboard restarts, offers work agents after Herdr restarts too, resumes a selected subset, and can stop after the current item. A new modal from the approved mockup groups the items by project with checkboxes, opens once per incident for every cause, and the Needs-you card gains a Review… button.",
+      "NonGoals": "- Automatic resume of anything; the dialog's buttons are the only resume trigger added\n- Offering sessions lost while no dashboard was running after a clean pan down\n- Offering review, test, planning, specialist or other non-work agent sessions\n- Fixing stale conversations.status rows (PAN-5804)\n- Adding event-stream edge detection to the tmux backend\n- Persisting a running Resume all across a dashboard restart\n- Changing the phone app or the fleet Needs-you feed\n- Calling assessMemoryPressure from the GET route"
+    },
+    "autoDecisions": [
+      {
+        "summary": "Unclean gate is a new run marker (<OVERDECK_HOME>/dashboard-run.json) with a 60 s heartbeat and a clean-exit stamp written first in the signal handler; host-reboot detection uses host boot time with a 5-minute tolerance",
+        "rationale": "The issue's acceptance case (dashboard and Herdr killed, no reboot) cannot be detected from host boot time alone, and a plain pan reload must not raise an offer; a stamped clean exit separates the two, and boot time catches every host reboot"
+      },
+      {
+        "summary": "Activity window is 10 minutes (30 for conv-flywheel); activity time is the newer of sessions.json mtime and the last indexed transcript's mtime",
+        "rationale": "The approved mockup copy says 10 minutes; the operator comment says use transcript write times, not row status; the Flywheel sleeps between ticks, the same reason PAN-5671 exempts it after shutdown"
+      },
+      {
+        "summary": "The offer persists in <OVERDECK_HOME>/restart-recovery-offer.json; a running Resume all does not",
+        "rationale": "The Flywheel runs pan reload after each merge, so an in-memory offer would break 'Later keeps the Needs-you row'"
+      },
+      {
+        "summary": "Only work agents (role 'work') are offered, for every cause including backend-restart",
+        "rationale": "The operator approved agents for Herdr restarts; review/test/planning sessions are dispatched by the pipeline and resuming them by hand could double-run them"
+      },
+      {
+        "summary": "Cause 'reboot' copy reads 'Unclean restart' instead of the mockup's 'Unclean reboot'",
+        "rationale": "The cause also covers dashboard-plus-Herdr kills without a host reboot; all other copy follows the mockup"
+      },
+      {
+        "summary": "The Needs-you card shows only a Review… button that opens the dialog",
+        "rationale": "That is the approved mockup's row; Resume all and Dismiss move into the dialog"
+      },
+      {
+        "summary": "Reboot and backend-restart items resume with resume cause 'system'; shutdown items keep 'operator'",
+        "rationale": "The process ended unexpectedly for the first two, which is what the existing PAN-5091 conversation path already sends"
+      },
+      {
+        "summary": "Planned as one issue with a size justification instead of sibling issues",
+        "rationale": "The operator bundled the reboot seeding and the dialog for all three causes into this issue and approved one mockup for it"
+      }
+    ],
+    "metadata": {
+      "sizeJustification": "The operator put the reboot-offer root-cause fix and the dialog for all three causes into this one issue and approved a single mockup for it (issue comment 2026-12-02). The server additions (subset, stop, details, not-listed, pressure) exist only to feed the dialog, so the halves are not independently useful. The file count is inflated by mandatory route bookkeeping (route-scopes, telemetry, no-loss matrix, two docs tables) and one test file per module; items remain vertical and independently reviewable.",
+      "canonicalFilename": "2026-12-02-PAN-5803-bring-back-the-boot-resume-dialog-per-project-groups-of-agents-and-conversations-after-any-unclean-restart.xbrief.json",
+      "promotionIntent": "automatic"
+    },
+    "items": [
+      {
+        "id": "contracts",
+        "title": "Extend the restart-recovery contract with the reboot cause and item details",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-02T01:05:00Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "api",
+          "issueLabel": "pan-5803",
+          "requiresInspection": true,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "packages/contracts/src/backend-restart-recovery.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "typecheck completes without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-9",
+            "FR-6"
+          ],
+          "foundationFor": [
+            "candidates",
+            "service-subset-stop",
+            "fe-dialog",
+            "fe-card"
+          ]
+        },
+        "narrative": {
+          "Action": "Add BackendRestartCause (adds \"reboot\"), BackendRestartItemDetails (session, projectKey, projectName, harness, model, lastActivityAt), role on agents, BackendRestartNotListed, BackendRestartPressure, run.conversations/run.agents, snapshot.notListed and snapshot.pressure. Every new field is optional; keep all existing fields. Full detail: .pan/drafts/pan-5803.md section 5, WI-1."
+        },
+        "items": [
+          {
+            "id": "contracts.ac1",
+            "title": "Given the updated contract, when `npm run typecheck` runs, then it exits 0 and `BackendRestartRecoverySnapshot['cause']` accepts the literal \"reboot\"",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "contracts.ac2",
+            "title": "Given a snapshot object built with only the pre-PAN-5803 fields (lostAt, cause, conversations, agents, run), when it is assigned to BackendRestartRecoverySnapshot, then `npm run typecheck` accepts it, because every added field is declared optional",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "run-marker",
+        "title": "Write the dashboard run marker and classify the previous run at boot",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-02T01:05:00Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "backend",
+          "issueLabel": "pan-5803",
+          "requiresInspection": true,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/server/services/restart-recovery/run-marker.ts",
+            "src/dashboard/server/services/restart-recovery/__tests__/run-marker.test.ts",
+            "src/dashboard/server/main.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/dashboard/server/services/restart-recovery/__tests__/run-marker.test.ts",
+            "npm run typecheck",
+            "wc -l src/dashboard/server/main.ts"
+          ],
+          "expected_outputs": [
+            "run-marker.test.ts passes",
+            "typecheck completes without errors",
+            "main.ts reports 1000 lines or fewer"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-4",
+            "FR-1",
+            "FR-2",
+            "NFR-2",
+            "NFR-3"
+          ],
+          "foundationFor": [
+            "service-reboot"
+          ]
+        },
+        "narrative": {
+          "Action": "New module run-marker.ts: classifyPreviousRun (pure; verdicts no-marker, clean-exit, host-rebooted, no-clean-exit; HOST_BOOT_TOLERANCE_MS 5 min), startDashboardRunMarker (read previous, write new marker, 60 s heartbeat that stops when a newer pid owns the file), stampDashboardRunCleanExit. Insert exactly one line in main.ts as the first statement after `shuttingDown = true;` in handleShutdownSignal that awaits stampDashboardRunCleanExit. Do not call startDashboardRunMarker from main.ts. Fake timers in tests. Full detail: .pan/drafts/pan-5803.md section 5, WI-2. stampDashboardRunCleanExit is a no-op unless this process called startDashboardRunMarker, and writes only while the file still matches the owned pid and startedAt. Export _resetRunMarkerForTests. Verdict rules (D-1, D-4): host reboot with no cleanExitAt or cleanExitAt within CLEAN_EXIT_REBOOT_GAP_MS (10 min) of the new boot is host-rebooted; an older clean stamp is clean-exit. Unclean verdicts return endedAtMs and windowEndMs (aliveAt + 90 s, or the new host boot time after a clean stamp)."
+        },
+        "items": [
+          {
+            "id": "run-marker.ac1",
+            "title": "Given a marker on a previous host boot with cleanExitAt null, or with cleanExitAt 2 minutes before the new host boot, classifyPreviousRun returns `host-rebooted` (the clean-stamp case with windowEndMs equal to the new host boot time); with cleanExitAt 3 hours before the new host boot it returns `clean-exit`",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "run-marker.ac2",
+            "title": "Given a marker on the same host boot with cleanExitAt null, classifyPreviousRun returns `no-clean-exit` with endedAtMs equal to aliveAt and windowEndMs equal to aliveAt + 90 000; with cleanExitAt set it returns `clean-exit`; with no file it returns `no-marker`",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "run-marker.ac3",
+            "title": "When fake timers advance 60 000 ms, then the heartbeat rewrites aliveAt; when the file names a different pid with a later startedAt, then the next tick writes nothing",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "run-marker.ac4",
+            "title": "stampDashboardRunCleanExit writes cleanExitAt and stops the heartbeat; `grep -n stampDashboardRunCleanExit src/dashboard/server/main.ts` shows it on the line right after `shuttingDown = true;` and `wc -l` reports at most 1000 lines",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "run-marker.ac5",
+            "title": "Given a process that never called startDashboardRunMarker (a peer dashboard), when stampDashboardRunCleanExit runs, then dashboard-run.json is unchanged",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "candidates",
+        "title": "Select restart candidates by transcript activity time",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-02T01:05:00Z",
+        "metadata": {
+          "difficulty": "complex",
+          "kind": "backend",
+          "issueLabel": "pan-5803",
+          "requiresInspection": true,
+          "inspectionDepth": "deep",
+          "files_scope": [
+            "src/dashboard/server/services/restart-recovery/candidates.ts",
+            "src/dashboard/server/services/restart-recovery/__tests__/candidates.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/dashboard/server/services/restart-recovery/__tests__/candidates.test.ts",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "candidates.test.ts passes",
+            "typecheck completes without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-3",
+            "FR-9",
+            "NFR-1"
+          ],
+          "foundationFor": [
+            "service-reboot",
+            "service-herdr-agents",
+            "service-subset-stop"
+          ],
+          "parallelSafeReason": "New file with no other writer; only reads shared modules.",
+          "acJustification": "Five criteria: the window has a lower bound, an upper bound and a Flywheel exception, each with its own observable case."
+        },
+        "narrative": {
+          "Action": "New module candidates.ts: readActivityTime (newer of sessions.json mtime and the mtime of the last indexed transcript path; reads only the last 64 KiB of the index), selectRestartCandidates (window 10 min, 30 min for conv-flywheel; conversations prefiltered from listConversations, agents from listAgentStatesAsync with role 'work'; concurrency 8; skip rules produce notListed with reasons), describeConversation and describeAgent (project key/name, harness, model, session, lastActivityAt). Never call resolveSessionFile per row. Import getAgentState from agent-state-read.js. Full detail: .pan/drafts/pan-5803.md section 5, WI-3. The window is [endedAtMs − 10 min (30 for conv-flywheel), windowEndMs]; activity after windowEndMs excludes the session. notListed from the scan uses only paused, held, stopped on purpose and ended before the restart."
+        },
+        "items": [
+          {
+            "id": "candidates.ac1",
+            "title": "Given a stopped conv- session whose sessions.json was written 5 minutes before endedAtMs, selectRestartCandidates returns it with projectKey, harness, model and lastActivityAt filled",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "candidates.ac2",
+            "title": "Given sessions written 15 minutes before endedAtMs, a normal conversation is excluded and absent from notListed, while conv-flywheel at 20 minutes is included",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "candidates.ac3",
+            "title": "Given in-window paused, held, stopped-on-purpose and ended-before-the-restart sessions, when selectRestartCandidates runs, then it returns them in notListed with reasons `paused`, `held`, `stopped on purpose` and `ended before the restart`",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "candidates.ac4",
+            "title": "Agents whose state role is not 'work' are never returned, and readActivityTime on an 8 MB index reads at most 65 536 bytes and returns null for a legacy JSON-array index",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "candidates.ac5",
+            "title": "Given a stopped session whose only activity is 2 minutes after windowEndMs, when selectRestartCandidates runs, then it returns neither a candidate nor a notListed entry for it",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "offer-store",
+        "title": "Persist the restart-recovery offer to disk",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-02T01:05:00Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "backend",
+          "issueLabel": "pan-5803",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/server/services/restart-recovery/offer-store.ts",
+            "src/dashboard/server/services/restart-recovery/__tests__/offer-store.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/dashboard/server/services/restart-recovery/__tests__/offer-store.test.ts",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "offer-store.test.ts passes",
+            "typecheck completes without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-5"
+          ]
+        },
+        "narrative": {
+          "Action": "New module offer-store.ts with PersistedOffer, loadOffer and saveOffer over <OVERDECK_HOME>/restart-recovery-offer.json: atomic temp + rename writes, serialized, skip a write whose JSON equals the last written, null deletes, an invalid file loads as null and is removed. Full detail: .pan/drafts/pan-5803.md section 5, WI-4."
+        },
+        "items": [
+          {
+            "id": "offer-store.ac1",
+            "title": "Given saveOffer(offer) then loadOffer(), the loaded value deep-equals the saved one",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "offer-store.ac2",
+            "title": "When saveOffer is called twice with identical content, then one file write happens; when saveOffer(null) is called, then the file no longer exists",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "offer-store.ac3",
+            "title": "Given an unparseable restart-recovery-offer.json, when loadOffer runs, then it returns null and the file no longer exists",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "service-subset-stop",
+        "title": "Resume a selected subset, stop a run, and serve details, not-listed and pressure",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-02T01:05:00Z",
+        "metadata": {
+          "difficulty": "complex",
+          "kind": "backend",
+          "issueLabel": "pan-5803",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/server/services/backend-restart-recovery.ts",
+            "src/dashboard/server/services/__tests__/backend-restart-recovery.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/dashboard/server/services/__tests__/backend-restart-recovery.test.ts",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "backend-restart-recovery.test.ts passes",
+            "typecheck completes without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-7",
+            "FR-8",
+            "FR-9",
+            "NFR-3"
+          ],
+          "parallelSafeReason": "Serialized with the other service items by blocks edges on the shared file; no other parallel item writes it."
+        },
+        "narrative": {
+          "Action": "In backend-restart-recovery.ts: Capture gains details and notListed maps; offered() records skip-rule drops in notListed and merges details; deps gain describeConversation, describeAgent and pressureNow (stateless: readProcMemory().memAvailable against readGovernorReserves() soft/hard bytes; never assessMemoryPressure); snapshot adds notListed, pressure and run.conversations/run.agents; startBackendRestartResumeAll(selection?) runs only the selected offered items; new stopBackendRestartResumeAll() cancels a running run and keeps the capture. Full detail: .pan/drafts/pan-5803.md section 5, WI-5."
+        },
+        "items": [
+          {
+            "id": "service-subset-stop.ac1",
+            "title": "Given an offer of two conversations, when startBackendRestartResumeAll({ conversations: ['a'] }) completes, then only 'a' was resumed and the next snapshot still lists 'b'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "service-subset-stop.ac2",
+            "title": "Given a running run of three items, when stopBackendRestartResumeAll() is called during the first resume, then the run ends `done` after that item and the unstarted items remain in the snapshot",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "service-subset-stop.ac3",
+            "title": "A conversation paused after the offer appears in snapshot.notListed with reason `paused`, and snapshot.pressure returns the band and availableBytes produced by the injected pressureNow reading (never assessMemoryPressure)",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "service-subset-stop.ac4",
+            "title": "When a run starts with a selection, then snapshot.run.conversations and snapshot.run.agents return exactly the items the run was started with",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "service-persist",
+        "title": "Load the offer at boot and save it on every change",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-02T01:05:00Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "backend",
+          "issueLabel": "pan-5803",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/server/services/backend-restart-recovery.ts",
+            "src/dashboard/server/services/__tests__/backend-restart-recovery.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/dashboard/server/services/__tests__/backend-restart-recovery.test.ts",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "backend-restart-recovery.test.ts passes",
+            "typecheck completes without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-5"
+          ]
+        },
+        "narrative": {
+          "Action": "Deps gain loadOffer/saveOffer (offer-store). persist() maps capture to PersistedOffer and saves after noteBackendLost, seedShutdownOffer, settle, offered() pruning and dismiss (null). startBackendRestartRecovery starts a background bootRestartRecovery() that loads a persisted offer (restored: true, stored settled) or merges it into an existing capture. Update the header comment that says the state is in memory only. Full detail: .pan/drafts/pan-5803.md section 5, WI-6. Test isolation: world() stubs every new dep (loadOffer, saveOffer, startRunMarker, selectCandidates, isShutdownRecordPresent, describeConversation, describeAgent, pressureNow); _resetBackendRestartRecoveryForTests bumps a boot generation so an earlier test's background boot never writes into a later test."
+        },
+        "items": [
+          {
+            "id": "service-persist.ac1",
+            "title": "Given a persisted offer, when the service is reset and started with that loadOffer, then GET snapshot lists its conversations and agents",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "service-persist.ac2",
+            "title": "When dismissBackendRestartRecovery() runs, then saveOffer is called with null",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "service-persist.ac3",
+            "title": "After an offered item becomes live, the next saved offer no longer contains it",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "service-persist.ac4",
+            "title": "Given a background boot still running when _resetBackendRestartRecoveryForTests() is called, the next test's snapshot contains none of that boot's items",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "service-reboot",
+        "title": "Seed the reboot offer at boot after an unclean previous run",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-02T01:05:00Z",
+        "metadata": {
+          "difficulty": "complex",
+          "kind": "backend",
+          "issueLabel": "pan-5803",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/server/services/backend-restart-recovery.ts",
+            "src/dashboard/server/services/__tests__/backend-restart-recovery.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/dashboard/server/services/__tests__/backend-restart-recovery.test.ts",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "backend-restart-recovery.test.ts passes",
+            "typecheck completes without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "FR-2",
+            "NFR-1",
+            "NFR-4"
+          ],
+          "parallelSafeReason": "Serialized with the other service items by blocks edges on the shared file; no other parallel item writes it.",
+          "acJustification": "Five criteria: seeding, live filtering, the two no-offer gates, shutdown precedence, and incident identity each need their own observable case."
+        },
+        "narrative": {
+          "Action": "Deps gain isShutdownRecordPresent (isShutdownDrainingSync), startRunMarker and selectCandidates. startBackendRestartRecovery reads isShutdownRecordPresent() synchronously before starting bootRestartRecovery; bootRestartRecovery then awaits startRunMarker() and, for an unclean verdict with no shutdown record, selects candidates with endedAtMs and calls new seedRebootOffer(lostAtMs, found) (cause 'reboot', restored true, settled false; merges into a shutdown capture keeping cause 'shutdown'). Conversations resume with cause 'system'. Add header paragraph 6. Full detail: .pan/drafts/pan-5803.md section 5, WI-7. startRunMarker() runs even when loadOffer() rejects. Before seeding, drop candidates live now (retry liveSessions/liveAgentIds every 5 s up to 12 times while the backend answers null, then seed nothing). seedRebootOffer changes nothing when no candidate is new to the current capture, so a persisted incident keeps its lostAt."
+        },
+        "items": [
+          {
+            "id": "service-reboot.ac1",
+            "title": "Given an unclean verdict and candidates, when boot completes, then the snapshot has cause 'reboot' and lostAt equal to the verdict's endedAtMs",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "service-reboot.ac2",
+            "title": "Given a candidate whose session is live after boot, when the snapshot is read, then it does not contain that candidate",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "service-reboot.ac3",
+            "title": "Given a clean-exit verdict, or a shutdown record present at start, the snapshot offers no reboot items",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "service-reboot.ac4",
+            "title": "Given a shutdown capture seeded before seedRebootOffer runs, the snapshot keeps cause 'shutdown' and contains both sets of items",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "service-reboot.ac5",
+            "title": "Given a persisted reboot offer with lostAt T1 and a second unclean boot whose candidates are all live or already offered, when boot completes, then the snapshot still returns lostAt T1; given loadOffer rejects, startRunMarker is still called once",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "service-herdr-agents",
+        "title": "Offer work agents after a Herdr restart and resume them with cause system",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-02T01:05:00Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "backend",
+          "issueLabel": "pan-5803",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/server/services/backend-restart-recovery.ts",
+            "src/dashboard/server/services/__tests__/backend-restart-recovery.test.ts",
+            "tests/unit/lib/agents/delivery-no-loss-audit.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/dashboard/server/services/__tests__/backend-restart-recovery.test.ts tests/unit/lib/agents/delivery-no-loss-audit.test.ts",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "both test files pass",
+            "typecheck completes without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-6"
+          ],
+          "acJustification": "Four criteria: agent-only capture, live-pane exclusion, resume cause, and the audit snapshot."
+        },
+        "narrative": {
+          "Action": "noteBackendLost also starts selectCandidates({ endedAtMs: now, kinds: ['agent'] }) and merges the agents into the same capture. resumeOneAgent takes the capture and passes resumeCause current.cause === 'shutdown' ? 'operator' : 'system'. Update the audited resumeAgent( line in delivery-no-loss-audit.test.ts to the new text. Drop 'Work agents are offered only after a shutdown.' from the header. Full detail: .pan/drafts/pan-5803.md section 5, WI-8. noteBackendLost always creates the capture with agentScanPending true; offered() and settle() never null a pending capture; an empty capture is cleared only after the scan resolves with nothing."
+        },
+        "items": [
+          {
+            "id": "service-herdr-agents.ac1",
+            "title": "Given an agent-only loss (no live conversations, one work agent with recent activity) and a scan that resolves after noteBackendRestored, when the snapshot is read, then it returns that agent under agents",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "service-herdr-agents.ac2",
+            "title": "Given a work agent whose pane is live after the restore, when the snapshot is read, then its agents list does not contain it",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "service-herdr-agents.ac3",
+            "title": "When Resume all runs, then agents offered for cause 'reboot' or 'backend-restart' resume with resumeCause 'system' and agents offered for 'shutdown' resume with 'operator'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "service-herdr-agents.ac4",
+            "title": "delivery-no-loss-audit.test.ts accepts the edited resumeAgent( call site because its snapshot line equals the new trimmed source line, and the suite exits 0",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "routes",
+        "title": "Accept a selection on resume-all and add the stop route",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-02T01:05:00Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "api",
+          "issueLabel": "pan-5803",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/server/routes/backend-restart-recovery.ts",
+            "src/dashboard/server/routes/__tests__/backend-restart-recovery-routes.test.ts",
+            "src/dashboard/server/route-scopes.ts",
+            "packages/contracts/src/telemetry.ts",
+            "tests/unit/lib/overdeck/no-loss-matrix.ts",
+            "docs/TELEMETRY.md",
+            "docs/DASHBOARD-AUTH.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/dashboard/server/routes/__tests__/backend-restart-recovery-routes.test.ts src/dashboard/server/__tests__/route-scopes.test.ts tests/unit/telemetry-docs.test.ts tests/unit/lib/overdeck/no-loss-matrix.test.ts",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "all four test files pass",
+            "typecheck completes without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-7",
+            "FR-8"
+          ]
+        },
+        "narrative": {
+          "Action": "resume-all parses an optional JSON body { conversations?: string[], agents?: string[] } (400 invalid-selection otherwise) and passes it to startBackendRestartResumeAll. New POST /api/backend-restart-recovery/stop (operate, origin check): 200 { stopping: true } or 409 not-running. Add the route-scopes row, the telemetry client_route entry, the no-loss-matrix row, and the path in docs/TELEMETRY.md and docs/DASHBOARD-AUTH.md. Full detail: .pan/drafts/pan-5803.md section 5, WI-9."
+        },
+        "items": [
+          {
+            "id": "routes.ac1",
+            "title": "POST /api/backend-restart-recovery/resume-all with body {\"conversations\":\"x\"} returns 400 with code `invalid-selection`",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "routes.ac2",
+            "title": "POST resume-all with a valid selection returns 202 and passes the selection to startBackendRestartResumeAll",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "routes.ac3",
+            "title": "POST /api/backend-restart-recovery/stop returns 200 { stopping: true } during a run and 409 code `not-running` otherwise",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "routes.ac4",
+            "title": "The route table returns the new stop route from route-scopes.ts with scope `operate`, and the route-scopes, telemetry-docs and no-loss-matrix suites exit 0 with the stop path listed in telemetry.ts, no-loss-matrix.ts, docs/TELEMETRY.md and docs/DASHBOARD-AUTH.md",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "fe-client-store",
+        "title": "Add the dialog store, incident helpers and selection-aware client calls",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-02T01:05:00Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "frontend",
+          "issueLabel": "pan-5803",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/lib/backendRestartRecovery.ts",
+            "src/dashboard/frontend/src/lib/restartRecoveryDialogStore.ts",
+            "src/dashboard/frontend/src/lib/__tests__/restartRecoveryDialogStore.test.ts",
+            "scripts/frontend-test-subset.txt"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "cd src/dashboard/frontend && npx vitest run src/lib/__tests__/restartRecoveryDialogStore.test.ts",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "restartRecoveryDialogStore.test.ts passes",
+            "typecheck completes without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-10"
+          ]
+        },
+        "narrative": {
+          "Action": "postBackendRestartRecovery accepts 'stop' and an optional selection sent as a JSON body for resume-all. New zustand restartRecoveryDialogStore (open, openDialog, close) plus incidentIdOf(snapshot), isIncidentSeen(id), markIncidentSeen(id) over localStorage['overdeck.restartRecovery.seenIncident'] with try/catch. Add the test to scripts/frontend-test-subset.txt in sorted position. Full detail: .pan/drafts/pan-5803.md section 5, WI-10."
+        },
+        "items": [
+          {
+            "id": "fe-client-store.ac1",
+            "title": "incidentIdOf returns `${cause}:${lostAt}` for a snapshot with lostAt and null when lostAt is null",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "fe-client-store.ac2",
+            "title": "After markIncidentSeen('reboot:T1'), isIncidentSeen('reboot:T1') returns true and isIncidentSeen('reboot:T2') returns false",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "fe-client-store.ac3",
+            "title": "postBackendRestartRecovery('resume-all', { conversations: ['a'], agents: [] }) sends a POST whose JSON body equals the selection",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "fe-dialog",
+        "title": "Build the restart-recovery dialog and mount its host",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-02T01:05:00Z",
+        "metadata": {
+          "difficulty": "complex",
+          "kind": "frontend",
+          "issueLabel": "pan-5803",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/components/RestartRecoveryDialog.tsx",
+            "src/dashboard/frontend/src/components/RestartRecoveryDialog.module.css",
+            "src/dashboard/frontend/src/components/__tests__/RestartRecoveryDialog.test.tsx",
+            "src/dashboard/frontend/src/main.tsx",
+            "scripts/frontend-test-subset.txt"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "cd src/dashboard/frontend && npx vitest run src/components/__tests__/RestartRecoveryDialog.test.tsx",
+            "npm run typecheck",
+            "npm run lint"
+          ],
+          "expected_outputs": [
+            "RestartRecoveryDialog.test.tsx passes",
+            "typecheck completes without errors",
+            "lint completes without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-10",
+            "FR-11",
+            "NFR-5"
+          ],
+          "parallelSafeReason": "New component files; main.tsx is written by no other item, and frontend-test-subset.txt is ordered after fe-client-store by an edge."
+        },
+        "narrative": {
+          "Action": "Implement the approved mockup (/home/eltmon/Projects/overdeck/.tmp/pan-5803-mockup/index.html) as RestartRecoveryDialog through shared/Modal (size wide, tone warning, headless) with header (cause badge, time, title, description), selection bar with pressure line, progress and run line, project groups with group and item checkboxes, not-listed disclosure, footer actions per phase and the hint. RestartRecoveryDialogHost shares BACKEND_RESTART_RECOVERY_QUERY_KEY (refetchInterval 5000) and auto-opens for an unseen incident; mount it in main.tsx after AgentRequestDialogHost. No new manual memo. Follow the pan-style-guide skill. Full detail: .pan/drafts/pan-5803.md section 5, WI-11."
+        },
+        "items": [
+          {
+            "id": "fe-dialog.ac1",
+            "title": "Given a snapshot with an unseen incident, the host renders the dialog; given the same incident already marked seen, it renders nothing until the store's openDialog() runs",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "fe-dialog.ac2",
+            "title": "Given items in three projects and none, when the dialog renders, then it shows one group per project sorted by name with 'No project' last; when one item is unchecked, then its group checkbox is indeterminate and the primary button reads 'Resume 4 selected'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "fe-dialog.ac3",
+            "title": "Clicking the primary button posts resume-all with the selected ids; Later closes the dialog, marks the incident seen and posts nothing; Resume none posts dismiss",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "fe-dialog.ac4",
+            "title": "A running snapshot renders 'Stop after current', which posts stop; a done snapshot with a failed item still offered renders 'Retry failed', which posts resume-all with that id",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "fe-card",
+        "title": "Rework the Needs-you card to open the dialog and label all three causes",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-02T01:05:00Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "frontend",
+          "issueLabel": "pan-5803",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/components/BackendRestartCard.tsx",
+            "src/dashboard/frontend/src/components/__tests__/BackendRestartCard.test.tsx",
+            "src/dashboard/frontend/src/lib/useDecisions.ts",
+            "src/dashboard/frontend/src/lib/__tests__/useDecisions.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "cd src/dashboard/frontend && npx vitest run src/components/__tests__/BackendRestartCard.test.tsx src/lib/__tests__/useDecisions.test.ts",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "both test files pass",
+            "typecheck completes without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-12"
+          ]
+        },
+        "narrative": {
+          "Action": "backendRestartDecisions labels: reboot 'N sessions stopped by an unclean restart', backend-restart counts agents and says sessions, shutdown unchanged. BackendRestartCard renders the mockup row (cause badge, time, 'N stopped: a, b, c, +k', meta line) with one Review… button that calls the dialog store's openDialog(); remove Resume all and Dismiss from the card. Full detail: .pan/drafts/pan-5803.md section 5, WI-12."
+        },
+        "items": [
+          {
+            "id": "fe-card.ac1",
+            "title": "backendRestartDecisions for a reboot snapshot with two conversations and one agent returns a decision labelled '3 sessions stopped by an unclean restart'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "fe-card.ac2",
+            "title": "The card renders a 'Review…' button and clicking it sets the dialog store's open to true",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "fe-card.ac3",
+            "title": "The card renders no 'Resume all' or 'Dismiss' button, and `grep -n \"postBackendRestartRecovery\" src/dashboard/frontend/src/components/BackendRestartCard.tsx` finds nothing",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "docs",
+        "title": "Document the unclean-restart offer, the dialog and the changelog entry",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-02T01:05:00Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "docs",
+          "issueLabel": "pan-5803",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "docs/TERMINAL-BACKENDS.md",
+            "reference/troubleshooting.mdx",
+            "docs/FLYWHEEL.md",
+            "changelog.d/pan-5803.md",
+            "configuration/memory-governor.mdx"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npm run lint:docs"
+          ],
+          "expected_outputs": [
+            "lint:docs completes without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "FR-5",
+            "FR-6",
+            "FR-10"
+          ]
+        },
+        "narrative": {
+          "Action": "TERMINAL-BACKENDS.md: add step '5. Unclean restart (PAN-5803)' (run marker, verdicts, activity windows, skip rules and not-listed, shutdown wins, cause system), replace the in-memory-only and work-agents-out-of-scope sentences, document the selection body, the stop route and the dialog. troubleshooting.mdx: an entry for 'After a crash or reboot, nothing came back'. FLYWHEEL.md line 85: one sentence on conv-flywheel in the unclean-restart offer. changelog.d/pan-5803.md under #### New. Full detail: .pan/drafts/pan-5803.md section 5, WI-13. configuration/memory-governor.mdx line 14: recovery resumes conversations and work agents after a Herdr restart, a shutdown or an unclean restart."
+        },
+        "items": [
+          {
+            "id": "docs.ac1",
+            "title": "docs/TERMINAL-BACKENDS.md contains a step titled 'Unclean restart (PAN-5803)' that names dashboard-run.json, restart-recovery-offer.json, the 10-minute window and the 30-minute conv-flywheel window",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs.ac2",
+            "title": "docs/TERMINAL-BACKENDS.md no longer contains the sentence 'a dashboard restart forgets the offer' and documents POST /api/backend-restart-recovery/stop",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs.ac3",
+            "title": "changelog.d/pan-5803.md exists with a '#### New' bullet linking issue 5803, and `npm run lint:docs` exits 0",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs.ac4",
+            "title": "When configuration/memory-governor.mdx is read, then it contains the statement that restart recovery resumes conversations and work agents after a Herdr restart, a shutdown or an unclean restart",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "acceptance",
+        "title": "Prove the dialog in a browser and run the issue's end-to-end acceptance",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-02T01:05:00Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "test",
+          "issueLabel": "pan-5803",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/tests/pan-5803-restart-recovery-dialog.spec.ts",
+            "src/dashboard/frontend/package.json"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "cd src/dashboard/frontend && npx playwright test tests/pan-5803-restart-recovery-dialog.spec.ts"
+          ],
+          "expected_outputs": [
+            "the pan-5803 Playwright spec reports all tests passed"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "FR-7",
+            "FR-10",
+            "FR-11",
+            "FR-12"
+          ]
+        },
+        "narrative": {
+          "Action": "New Playwright spec following pan-4523-river-bands.spec.ts: page.route stubs GET /api/backend-restart-recovery with a 'reboot' snapshot of two projects and stubs the POST routes, recording bodies; each it block makes at most 3 page loads; use getByRole with exact: true for short names. Append the spec to the test:playwright script in src/dashboard/frontend/package.json. The test role also runs AC-UAT end to end in an isolated Playwright profile against an isolated OVERDECK_HOME dashboard, never touching the operator's live Herdr or dashboard. Full detail: .pan/drafts/pan-5803.md WI-14 and AC-UAT."
+        },
+        "items": [
+          {
+            "id": "acceptance.ac1",
+            "title": "Given the stubbed reboot snapshot, when the dashboard loads, then the dialog renders with one group per project and every item checked",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "acceptance.ac2",
+            "title": "When Later is clicked and the page reloads, then the dialog stays closed, the Needs-you card still renders, and its Review… button reopens the dialog",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "acceptance.ac3",
+            "title": "When one item is unchecked and Enter is pressed, then the recorded resume-all POST body omits that item's id and includes the others",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "acceptance.ac4",
+            "title": "Given an isolated OVERDECK_HOME dashboard whose dashboard-run.json has no cleanExitAt (or a different hostBootAt) and a stopped conv- session whose sessions.json was written within 10 minutes of aliveAt, when the dashboard starts in an isolated browser profile, then the dialog lists that conversation under its project, Later keeps the Needs-you row across a reload, and Resume selected resumes it",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      }
+    ],
+    "edges": [
+      {
+        "from": "contracts",
+        "to": "candidates",
+        "type": "blocks"
+      },
+      {
+        "from": "contracts",
+        "to": "offer-store",
+        "type": "blocks"
+      },
+      {
+        "from": "contracts",
+        "to": "service-subset-stop",
+        "type": "blocks"
+      },
+      {
+        "from": "contracts",
+        "to": "fe-client-store",
+        "type": "blocks"
+      },
+      {
+        "from": "contracts",
+        "to": "fe-dialog",
+        "type": "blocks"
+      },
+      {
+        "from": "contracts",
+        "to": "fe-card",
+        "type": "blocks"
+      },
+      {
+        "from": "run-marker",
+        "to": "service-reboot",
+        "type": "blocks"
+      },
+      {
+        "from": "candidates",
+        "to": "service-subset-stop",
+        "type": "blocks"
+      },
+      {
+        "from": "offer-store",
+        "to": "service-persist",
+        "type": "blocks"
+      },
+      {
+        "from": "service-subset-stop",
+        "to": "service-persist",
+        "type": "blocks"
+      },
+      {
+        "from": "service-persist",
+        "to": "service-reboot",
+        "type": "blocks"
+      },
+      {
+        "from": "service-reboot",
+        "to": "service-herdr-agents",
+        "type": "blocks"
+      },
+      {
+        "from": "service-subset-stop",
+        "to": "routes",
+        "type": "blocks"
+      },
+      {
+        "from": "fe-client-store",
+        "to": "fe-dialog",
+        "type": "blocks"
+      },
+      {
+        "from": "fe-client-store",
+        "to": "fe-card",
+        "type": "blocks"
+      },
+      {
+        "from": "routes",
+        "to": "docs",
+        "type": "blocks"
+      },
+      {
+        "from": "service-herdr-agents",
+        "to": "docs",
+        "type": "blocks"
+      },
+      {
+        "from": "fe-dialog",
+        "to": "docs",
+        "type": "blocks"
+      },
+      {
+        "from": "run-marker",
+        "to": "docs",
+        "type": "blocks"
+      },
+      {
+        "from": "fe-dialog",
+        "to": "acceptance",
+        "type": "blocks"
+      },
+      {
+        "from": "fe-card",
+        "to": "acceptance",
+        "type": "blocks"
+      },
+      {
+        "from": "routes",
+        "to": "acceptance",
+        "type": "blocks"
+      },
+      {
+        "from": "service-herdr-agents",
+        "to": "acceptance",
+        "type": "blocks"
+      },
+      {
+        "from": "fe-card",
+        "to": "docs",
+        "type": "blocks"
+      }
+    ]
+  },
+  "status": "active"
+}

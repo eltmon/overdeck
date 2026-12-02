@@ -11,8 +11,9 @@ The deacon's memory governor (`assessMemoryPressure` in
 and reports what it sees to the activity feed through the memory-pressure
 patrol. Its verdict gates only automatic resumes: deacon-lite resumes a
 crashed work agent (`crashed-work-resume.ts`), and the dashboard's restart
-recovery resumes conversations (`backend-restart-recovery.ts`), only while the
-governor admits. The preemptive scheduler's automatic resume
+recovery resumes conversations and work agents after a Herdr restart, a shutdown
+or an unclean restart (`backend-restart-recovery.ts`), only while the governor
+admits. The preemptive scheduler's automatic resume
 (`preemption.ts:resumeYieldedAgents`) and the `shed()` reclaim function
 (stopping merged Docker stacks, pausing idle work agents) have no production
 caller. CPU pressure acts at the dispatch doors instead;

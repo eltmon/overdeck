@@ -432,21 +432,29 @@ export function harnessUpdateDecisions(snapshot: HarnessAutoUpdateSnapshot | nul
 /**
  * PAN-5091: the restart recovery offer as one Needs-you item, shown while there is something to resume or a run is in progress.
  * PAN-5342: after `pan shutdown` it also counts the agents the drain stopped.
+ * PAN-5803: an unclean restart of Overdeck (`reboot`) has its own label, and a
+ * terminal-backend restart now offers work agents too, so it counts sessions.
  */
 export function backendRestartDecisions(snapshot: BackendRestartRecoverySnapshot | null): Decision[] {
   if (!snapshot || !Array.isArray(snapshot.conversations)) return [];
   const running = snapshot.run?.state === 'running';
   // An older server sends no `agents` or `cause`.
   const count = snapshot.conversations.length + (Array.isArray(snapshot.agents) ? snapshot.agents.length : 0);
-  const shutdown = snapshot.cause === 'shutdown';
   if (count === 0 && !running) return [];
+  const sessions = `${count} ${count === 1 ? 'session' : 'sessions'}`;
   let label: string;
   if (running && count === 0) {
-    label = shutdown ? 'Resuming the sessions shutdown stopped' : 'Resuming conversations after a terminal-backend restart';
+    label = snapshot.cause === 'shutdown'
+      ? 'Resuming the sessions shutdown stopped'
+      : snapshot.cause === 'reboot'
+        ? 'Resuming the sessions an unclean restart stopped'
+        : 'Resuming sessions after a terminal-backend restart';
   } else {
-    label = shutdown
-      ? `Resume the ${count} ${count === 1 ? 'session' : 'sessions'} shutdown stopped`
-      : `${count} ${count === 1 ? 'conversation' : 'conversations'} stopped when the terminal backend restarted`;
+    label = snapshot.cause === 'shutdown'
+      ? `Resume the ${sessions} shutdown stopped`
+      : snapshot.cause === 'reboot'
+        ? `${sessions} stopped by an unclean restart`
+        : `${sessions} stopped when the terminal backend restarted`;
   }
   return [{
     id: 'backend-restart',

@@ -17,6 +17,7 @@ import { usePendingInputSubjects, useDecisions, type Decision } from '../useDeci
 import { useAskUserQuestionUiStore } from '../askUserQuestionUiStore'
 import { navigateToDecisionSubject } from '../navigateToDecision'
 import { openAgentRequestDialog } from '../agentRequestDialogStore'
+import { useRestartRecoveryDialogStore } from '../restartRecoveryDialogStore'
 import { describePendingInput } from '../pendingInput'
 import { formatIssueRef } from '../issueLabel'
 import { requestRevealNeedsYou } from '../flywheelReveal'
@@ -237,7 +238,12 @@ export function buildNeedsYouItems(sources: NeedsYouSources, opts?: { projectKey
       kind: 'decision',
       title: decision.label,
       ask: request ? agentRequestAsk(request) : decision.permissionSummary ?? decision.pendingQuestionPrompt ?? describePendingInput(decision.kinds),
-      open: request ? () => openAgentRequestDialog(request.id) : () => navigateToDecisionSubject(decision),
+      // PAN-5803: the restart-recovery offer has no page; Open shows its dialog.
+      open: request
+        ? () => openAgentRequestDialog(request.id)
+        : decision.backendRestart
+          ? () => useRestartRecoveryDialogStore.getState().openDialog()
+          : () => navigateToDecisionSubject(decision),
       decision,
       ...(decision.since ? { since: decision.since } : {}),
       ...(projectKey ? { projectKey } : {}),
