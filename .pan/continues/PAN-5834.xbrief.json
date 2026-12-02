@@ -1,0 +1,18 @@
+{
+  "version": "1",
+  "issueId": "PAN-5834",
+  "created": "2026-12-02T06:55:22.734Z",
+  "updated": "2026-12-02T06:55:22.734Z",
+  "gitState": {},
+  "decisions": [],
+  "hazards": [],
+  "resumePoint": null,
+  "sessionHistory": [],
+  "items": {
+    "merge-run-helper": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-5834",
+      "claimedAt": "2026-12-02T06:55:22.734Z"
+    }
+  }
+}
