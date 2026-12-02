@@ -642,7 +642,8 @@ stored status, and restart-all refuses rather than restarting nothing.
 The lifecycle poller (`pollConversations`) reads `listHerdrAgents` once per tick on a Herdr host,
 with a 90 s spawn grace (Herdr's 60 s detection window plus the 30 s tmux grace), and consults the
 tmux census only for a conversation Herdr does not hold. When Herdr does not answer it marks
-nothing. Readiness reads the pane through `readAgentPaneText` (Herdr `pane.read` with
+nothing. This loop sees conversation rows only; agent rows (`agent-`, `planning-`, `specialist-`)
+are ended and revived by the agent pass, described in the next section. Readiness reads the pane through `readAgentPaneText` (Herdr `pane.read` with
 `source: visible`, or tmux `capture-pane`): `recent` is empty while a full-screen TUI (omp, kimi,
 muse, the codex TUI) draws on the alternate screen, so the agent TUI waiters read `visible` too. Numbered choice menus (PAN-3113) are parsed from the screen the polled permission read already took, on either backend, and answered through `resolveAgentPaneIo` (Herdr `pane.send_keys`, or tmux `send-keys`) after the signature check (PAN-5681). Agent pane detection (`detectAwaitingInputForAgent`) still reads tmux only (PAN-5685).
 
@@ -687,6 +688,54 @@ harness on the same transcript.
 
 Messages cannot reach a Herdr-hosted Claude Code conversation from a tmux host (it has no PTY
 supervisor), which is why step 2 comes before the flip rather than after it.
+
+### Ending conversation and agent rows (PAN-5804)
+
+Every row in the `conversations` table ends when its session ends. Before PAN-5804, agent rows
+had no writer that ended them, and a Herdr host's conversation poll could not end anything, so
+thousands of rows read `active` for sessions that died weeks ago. Each poll tick now runs three
+steps on one liveness view (`src/dashboard/server/services/conversation-liveness-view.ts`).
+
+**A zero-session tmux server is an empty census.** On a running tmux server with no sessions,
+`tmux list-panes -a` exits 1 with `no current target`. `listHostTmuxPanes`
+(`src/lib/runtime-census.ts`) answers no panes for that error, so the census stays available. A
+timeout or a connect failure keeps it unavailable. The view also reports `legacyKnown`: whether
+it can vouch for legacy tmux sessions. It can when the census answered, or when tmux is provably
+absent: no server on the socket, a missing or refused socket, or no tmux binary on PATH
+(`spawn tmux ENOENT`). Any other census failure, such as `Permission denied`, makes a name Herdr
+does not list unknown, and an unknown name is never ended.
+
+**Revival needs positive evidence.** The view's `listedAlive(name)` names the backend whose
+inventory this tick lists the session alive. The conversation poll flips an `ended` row back to
+`active` only when `listedAlive` is not null and the conversation-liveness door agrees. A name the
+view cannot vouch for, plus a Herdr probe that timed out, no longer revives a dead row.
+
+**The boot repair runs once per dashboard process** (`conversation-row-repair.ts`), at the first
+tick whose backend reads succeed. It ends every unarchived active row, agent or conversation,
+whose session or harness is gone in a fresh view, all in one SQLite transaction. It dates
+`ended_at` from the transcript's last write (the newest mtime of the transcripts the row's
+`sessions.json` names), clamped to `[created_at, now]`. Without a transcript it uses
+`max(created_at, last_attached_at)`, never `now`, so the activity feed's 24 h window does not
+fill with old rows. It skips rows inside the 90 s spawn grace (agent rows also by their
+`state.json` `startedAt`/`lastResumeAt`), rows mid-respawn, rows with an in-flight fork, rows
+released to another machine, and Session Vault rows. It also skips `conv-flywheel`: the Flywheel
+watchdog reads an `ended_at` before boot as "stopped before the reboot" and refuses to resume, so
+the conversation poll ends that row in the same tick with `ended_at = now`. When the view is null
+or does not vouch for legacy tmux, the repair ends nothing and the tick ends and revives nothing;
+the next tick retries and the poller logs `skipped tick` at most once per 5 minutes with the
+census error. The repair is idempotent, so after the first run a boot finds only the rows the
+last shutdown killed.
+
+**The agent pass runs every tick after the repair** (`agent-row-lifecycle.ts`). It ends an active
+agent row that the view does not list alive, that is past the spawn grace, and that the liveness
+oracle confirms dead: `isConfirmedDead(await isAlive(id))`, so `runtime-indeterminate` never ends
+a row. It closes the row's companion terminal first. It revives an `ended` agent row the view
+lists alive once `isAlive(id, { backend })` on the listing backend confirms it, so an agent still
+running in a Herdr pane after a switch to tmux is confirmed on Herdr. Both halves share a budget
+of 50 `isAlive` probes per tick, oldest rows first. Steady-state endings use `ended_at = now`.
+
+**Relaunching revives the row at once.** `reactivateConversationForSpawn` sets `status = 'active'`
+and `ended_at = NULL`, and a successful `resumeAgent` calls `markConversationRunning`.
 
 ## CPU classes and priority (PAN-4311)
 

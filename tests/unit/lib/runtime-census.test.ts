@@ -4,11 +4,17 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 // without a UTF-8 locale (Fly's pan serve) prints -F tabs as '_'; this fake
 // answers like that unless the client passes -u.
 const LOCALE_LESS_LIST_PANES = 'conv-20261102-2889_565_0_\n';
+// PAN-5804: when set, `tmux list-panes` fails with this error instead of answering.
+const listPanesFailure = vi.hoisted(() => ({ error: null as unknown }));
 vi.mock('child_process', async (importOriginal) => {
   const actual = await importOriginal<typeof import('child_process')>();
   const execFile = vi.fn((cmd: string, args: string[], _opts: unknown, cb: (err: unknown, out: unknown) => void) => {
     let stdout = '';
     if (cmd === 'tmux' && args.includes('list-panes')) {
+      if (listPanesFailure.error) {
+        cb(listPanesFailure.error, undefined);
+        return;
+      }
       stdout = args.includes('-u') ? 'conv-20261102-2889\t565\t0\t\n' : LOCALE_LESS_LIST_PANES;
     }
     if (cmd === 'ps') stdout = ' 565 91 0.0 4096 bash bash\n 599 565 1.0 8192 node node\n 629 599 2.0 9000 claude claude\n';
@@ -51,7 +57,11 @@ const process = (pid: number, ppid: number, comm: string) => ({
   command: comm,
 });
 
+const execFileError = (message: string, fields: Record<string, unknown>): Error =>
+  Object.assign(new Error(`Command failed: tmux -L overdeck -u list-panes -a\n${message}`), fields);
+
 afterEach(() => {
+  listPanesFailure.error = null;
   resetHostToolsForTests();
   (mockedExecFile as unknown as ReturnType<typeof vi.fn>).mockClear();
 });
@@ -151,6 +161,35 @@ describe('runtime census', () => {
     const tmuxCalls = (mockedExecFile as unknown as ReturnType<typeof vi.fn>).mock.calls
       .filter(([cmd]) => cmd === 'tmux');
     expect(tmuxCalls).toHaveLength(0);
+  });
+
+  it('zero-session tmux server yields an available census with no panes', async () => {
+    listPanesFailure.error = execFileError('no current target', { code: 1, stderr: 'no current target\n' });
+
+    const census = await refreshRuntimeCensus();
+
+    expect(census.available).toBe(true);
+    expect(census.error).toBeNull();
+    expect(census.sessionNames.size).toBe(0);
+  });
+
+  it('a list-panes timeout keeps the census unavailable', async () => {
+    listPanesFailure.error = execFileError('', { killed: true, signal: 'SIGTERM', code: null, stderr: '' });
+
+    const census = await refreshRuntimeCensus();
+
+    expect(census.available).toBe(false);
+    expect(census.error).toEqual(expect.any(String));
+  });
+
+  it('a connect failure keeps the census unavailable', async () => {
+    const stderr = 'error connecting to /tmp/tmux-1000/overdeck (No such file or directory)\n';
+    listPanesFailure.error = execFileError(stderr, { code: 1, stderr });
+
+    const census = await refreshRuntimeCensus();
+
+    expect(census.available).toBe(false);
+    expect(census.error).toContain('error connecting to');
   });
 
   it('reports tmuxAvailable false when tmux is missing (PAN-5168)', async () => {

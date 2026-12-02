@@ -1,0 +1,971 @@
+{
+  "xBRIEFInfo": {
+    "version": "0.8",
+    "created": "2026-12-02T00:56:41Z",
+    "author": "overdeck/0.0.0",
+    "description": "Plan for PAN-5804: Conversation rows stay active forever: agent rows are never ended, and existing installs need a cleanup",
+    "updated": "2026-12-02T02:27:48.509Z"
+  },
+  "plan": {
+    "id": "pan-5804",
+    "title": "Conversation rows stay active forever: agent rows are never ended, and existing installs need a cleanup",
+    "status": "running",
+    "uid": "f8c1f353-35ee-4b9a-b631-486c0aceeec7",
+    "author": "agent:claude-opus-5-5",
+    "sequence": 5,
+    "created": "2026-12-02T00:56:41Z",
+    "updated": "2026-12-02T02:27:48.509Z",
+    "references": [
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/5804",
+        "label": "PAN-5804",
+        "type": "issue"
+      },
+      {
+        "uri": ".pan/drafts/PAN-5804.md",
+        "label": "PRD draft (.pan/drafts/PAN-5804.md)",
+        "type": "prd"
+      },
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/3553",
+        "label": "PAN-3553 (census defect A absorbed)",
+        "type": "issue"
+      }
+    ],
+    "tags": [
+      "conversations",
+      "liveness",
+      "herdr",
+      "runtime-census",
+      "dashboard-server",
+      "data-repair"
+    ],
+    "metadata": {
+      "sizeJustification": "12 small items over 19 files in 4 subsystems; the census fix, boot repair and agent pass are one behavior (rows tell the truth) and the repair is unsafe without the census fix.",
+      "canonicalFilename": "2026-12-02-PAN-5804-conversation-rows-stay-active-forever-agent-rows-are-never-ended-and-existing-installs-need-a-cleanup.xbrief.json",
+      "promotionIntent": "automatic"
+    },
+    "narratives": {
+      "Problem": "2,546 unarchived conversation rows read status='active' on the operator host (2,335 agent rows, 210 conv rows), almost all weeks old. Agent rows have no writer that ends them on any backend (listConversations filters them out of the poll; the supervisor exited event's agent branch writes only agent.stopped) and nothing revives them. The conv poll is blind on a host whose tmux server has zero sessions: list-panes -a exits 1 'no current target', the census reads unavailable, legacyCensusKnown rejects that error, and every name Herdr does not list is 'unknown' and never ended (PAN-3553 defect A). The resurrect path also revives dead rows on an indeterminate Herdr probe.",
+      "Proposal": "Fix the census so a zero-session server is an empty available census (runtime-census.ts). Extract the liveness view into its own module and require positive inventory evidence to revive a row. Add a lean row door and row timing helpers. Add a boot repair that, once per dashboard process at the first tick whose backend reads succeed, ends every stale active row (agent and conv) with ended_at dated from the transcript last write (fallback max(created_at, last_attached_at), never now), leaving conv-flywheel to the poll. Make the view report legacyKnown (a missing tmux binary counts as known-empty). Add an agent pass that screens with the tick's view (listedAlive) and decides with isAlive/isConfirmedDead, ending dead agent rows and reviving listed-alive ones. Wire repair -> conv pass -> agent pass into pollConversations. Revive agent rows at spawn (reactivateConversationForSpawn) and on resume. Document in docs/TERMINAL-BACKENDS.md and changelog.d.",
+      "NonGoals": "- PAN-3553 defect C (frontend 'Starting…' placeholder) and defect B beyond the rate-limited skipped-tick log\n- The PAN-5803 boot resume dialog/offer\n- Any change to src/lib/cloister/flywheel-watchdog.ts or its reboot-resume rule\n- Wiring the supervisor exited agent branch (agent-projection.ts) to the row\n- Backfilling rows for live work agents that have none\n- Attachment cleanup or MCP token revocation in the boot repair or agent pass\n- Archiving or deleting rows; the repair only sets status and ended_at\n- Any edit to src/lib/tmux.ts or src/lib/agents/spawn.ts (file-size caps)\n- Per-row liveness probes in the boot repair"
+    },
+    "autoDecisions": [
+      {
+        "summary": "Root cause 2 is the zero-session tmux census, not a null liveness view; fix it in runtime-census.ts listHostTmuxPanes (PAN-3553 defect A).",
+        "rationale": "Reproduced: tmux -L overdeck list-panes -a exits 1 with 'no current target' while Herdr answers; only 1 of 211 unarchived conv rows is ended. tmux.ts is at its file-size cap."
+      },
+      {
+        "summary": "Agent rows get a separate agent pass (listLiveAgentIds screen + isAlive/isConfirmedDead) instead of joining the conv loop.",
+        "rationale": "CLAUDE.md names liveness.ts the one agent liveness oracle; the conv loop also feeds /clear orphan detection and fork adoption, which must stay conv-only."
+      },
+      {
+        "summary": "The boot repair uses the batched liveness view with no per-row probes, and retries every tick until one run succeeds.",
+        "rationale": "2,500 per-row Herdr probes would hit session.snapshot each; the view's unknown rule refuses to end unvouched names, and revive paths self-heal a false ending."
+      },
+      {
+        "summary": "The boot repair leaves conv-flywheel to the conv poll, which ends it with ended_at = now.",
+        "rationale": "flywheel-watchdog resumeIfRebooted treats ended_at < boot as stopped before the reboot; a transcript-dated ended_at would block the Flywheel's reboot resume."
+      },
+      {
+        "summary": "Repair ended_at = transcript last write clamped to [created_at, now]; fallback max(created_at, last_attached_at), never now.",
+        "rationale": "The activity feed dates conversations by endedAt in a 24 h window; now-dating hundreds of old rows would flood it."
+      },
+      {
+        "summary": "Acceptance restated: after the first tick with successful backend reads, no unarchived active row's session is absent from that inventory except FR-4 exemptions.",
+        "rationale": "Live planning panes have no rows and grace/fork rows have no session, so 'count equals live sessions' is not mechanically checkable."
+      },
+      {
+        "summary": "Agent rows are revived at spawn (reactivateConversationForSpawn) and on resume, plus by the agent pass.",
+        "rationale": "Once rows can end, a relaunched agent's row must not read ended; the conversation message route returns 422 for ended rows."
+      },
+      {
+        "summary": "The agent pass screens with the tick's liveness view (listedAlive) instead of listLiveAgentIds, and the boot repair runs only when the view vouches for legacy tmux (legacyKnown); a missing tmux binary counts as known-empty.",
+        "rationale": "listLiveAgentIds on tmux runs isAliveOnTmux per session every tick; a Herdr host whose census timed out at boot would otherwise mark the repair done while vouching for nothing, and Herdr-only installs have no tmux binary."
+      },
+      {
+        "summary": "Critique round 1 accepted: known-empty narrowed to proof-of-no-server errors; batched end UPDATE guarded on archived_at/released_to/origin; revive confirmed through the backend that listed the agent.",
+        "rationale": "Each finding named a concrete path that would end a live or released row or strand a live row as ended; see PRD 'Critique response'."
+      }
+    ],
+    "items": [
+      {
+        "id": "census-zero-session",
+        "title": "Treat a zero-session tmux server as an empty, available runtime census",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-02T00:56:41Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "backend",
+          "issueLabel": "pan-5804",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope_confidence": "high",
+          "readiness": "ready",
+          "files_scope": [
+            "src/lib/runtime-census.ts",
+            "tests/unit/lib/runtime-census.test.ts"
+          ],
+          "verify_commands": [
+            "npx vitest run tests/unit/lib/runtime-census.test.ts",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "runtime-census.test.ts passes including the three new tests",
+            "typecheck completes without errors"
+          ],
+          "traces": [
+            "FR-1",
+            "NFR-4"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-1. In src/lib/runtime-census.ts add exported isZeroSessionTmuxServerError(error) (true when error.cause.code === 1 and error.cause.stderr matches /no current target/i) and make listHostTmuxPanes catch that error inside the Effect (Effect.catchIf, or Effect.catchAll that re-fails other errors) and return []. Do NOT edit src/lib/tmux.ts (at its file-size cap). Add three tests to tests/unit/lib/runtime-census.test.ts by extending its child_process mock so list-panes can answer with an error object."
+        },
+        "items": [
+          {
+            "id": "census-zero-session.ac1",
+            "title": "Given list-panes fails with code 1 and stderr 'no current target', when refreshRuntimeCensus() runs, then it returns available: true, error: null and an empty sessionNames set (test 'zero-session tmux server yields an available census with no panes').",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "census-zero-session.ac2",
+            "title": "Given list-panes fails with killed: true (a timeout), when refreshRuntimeCensus() runs, then the census returns available: false with error set.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "census-zero-session.ac3",
+            "title": "Given list-panes fails with code 1 and stderr 'error connecting to … (No such file or directory)', when refreshRuntimeCensus() runs, then the census returns available: false.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "census-zero-session.ac4",
+            "title": "Given the finished branch, when git diff origin/main -- src/lib/tmux.ts runs, then it prints nothing (tmux.ts preserves its file-size cap).",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "extract-liveness-view",
+        "title": "Extract the conversation liveness view into conversation-liveness-view.ts",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-02T00:56:41Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "refactor",
+          "issueLabel": "pan-5804",
+          "requiresInspection": true,
+          "inspectionDepth": "fast",
+          "files_scope_confidence": "high",
+          "readiness": "ready",
+          "files_scope": [
+            "src/dashboard/server/services/conversation-liveness-view.ts",
+            "src/dashboard/server/services/conversation-lifecycle.ts"
+          ],
+          "verify_commands": [
+            "npx vitest run src/dashboard/server/services/__tests__/conversation-lifecycle.test.ts",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "conversation-lifecycle.test.ts passes unchanged",
+            "typecheck completes without errors"
+          ],
+          "traces": [
+            "NFR-4"
+          ],
+          "foundationFor": [
+            "legacy-known-view",
+            "resurrect-positive-evidence",
+            "boot-repair",
+            "wire-poll-tick"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-2. Move verbatim from src/dashboard/server/services/conversation-lifecycle.ts into new src/dashboard/server/services/conversation-liveness-view.ts: ConversationLivenessView, HerdrConversationInventory, readHerdrConversationInventory, tmuxView, NO_TMUX_SERVER, legacyCensusKnown, herdrView, readLivenessView (renamed and exported as readConversationLivenessView), SPAWN_GRACE_PERIOD_MS and HERDR_SPAWN_GRACE_PERIOD_MS (exported). conversation-lifecycle.ts imports them. No behavior change; existing tests must pass without edits."
+        },
+        "items": [
+          {
+            "id": "extract-liveness-view.ac1",
+            "title": "Given the extraction, when npx vitest run src/dashboard/server/services/__tests__/conversation-lifecycle.test.ts runs, then every existing test passes with no edits to existing test cases.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "extract-liveness-view.ac2",
+            "title": "Given the extraction, when conversation-lifecycle.ts is read, then it imports readConversationLivenessView and HERDR_SPAWN_GRACE_PERIOD_MS from ./conversation-liveness-view.js and contains no herdrView or tmuxView definition.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "legacy-known-view",
+        "title": "Make the liveness view report whether it vouches for legacy tmux, counting a missing tmux binary as known-empty",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-02T00:56:41Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "backend",
+          "issueLabel": "pan-5804",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope_confidence": "high",
+          "readiness": "ready",
+          "files_scope": [
+            "src/dashboard/server/services/conversation-liveness-view.ts",
+            "src/dashboard/server/services/__tests__/conversation-lifecycle.test.ts"
+          ],
+          "verify_commands": [
+            "npx vitest run src/dashboard/server/services/__tests__/conversation-lifecycle.test.ts"
+          ],
+          "expected_outputs": [
+            "conversation-lifecycle.test.ts passes including the three legacy-known tests"
+          ],
+          "traces": [
+            "FR-9"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-3. In src/dashboard/server/services/conversation-liveness-view.ts (after the extraction) replace NO_TMUX_SERVER with /no server running on|error connecting to .*\\((No such file or directory|Connection refused)\\)|spawn tmux ENOENT/i so only errors proving no legacy tmux session (no server, missing socket, refused socket, missing tmux binary 'spawn tmux ENOENT (skipped: not on PATH)') count as known-empty; any other 'error connecting to … (<reason>)' such as Permission denied reads unknown. Add readonly legacyKnown: boolean to ConversationLivenessView (tmuxView true; herdrView legacyCensusKnown(census)). Add the three named tests to src/dashboard/server/services/__tests__/conversation-lifecycle.test.ts."
+        },
+        "items": [
+          {
+            "id": "legacy-known-view.ac1",
+            "title": "Given a Herdr host whose census reports available: false with error 'spawn tmux ENOENT (skipped: not on PATH)', Herdr listing nothing, and the door returning false for a row past grace, when pollConversations runs, then markConversationEnded is called for that row.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "legacy-known-view.ac2",
+            "title": "Given a Herdr host whose census error is a list-panes timeout, Herdr listing nothing, when pollConversations runs, then markConversationEnded is not called.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "legacy-known-view.ac3",
+            "title": "Given a Herdr host whose census error is 'error connecting to /tmp/tmux-1000/overdeck (Permission denied)', when the view is built, then legacyKnown returns false and pollConversations does not mark a row Herdr does not list as ended.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "legacy-known-view.ac4",
+            "title": "Given a tmuxView built from an available census, when legacyKnown is read, then it returns true.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "resurrect-positive-evidence",
+        "title": "Revive an ended conversation row only when the tick's inventory lists it alive",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-02T00:56:41Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "backend",
+          "issueLabel": "pan-5804",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope_confidence": "high",
+          "readiness": "ready",
+          "files_scope": [
+            "src/dashboard/server/services/conversation-liveness-view.ts",
+            "src/dashboard/server/services/conversation-lifecycle.ts",
+            "src/dashboard/server/services/__tests__/conversation-lifecycle.test.ts"
+          ],
+          "verify_commands": [
+            "npx vitest run src/dashboard/server/services/__tests__/conversation-lifecycle.test.ts"
+          ],
+          "expected_outputs": [
+            "conversation-lifecycle.test.ts passes including the two new resurrection tests"
+          ],
+          "traces": [
+            "FR-2"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-4. Add listedAlive(name): Promise<TerminalBackendName | null> to ConversationLivenessView in conversation-liveness-view.ts, returning the backend whose inventory lists the session alive (tmuxView: 'tmux' when census.sessionNames.has(name) && runtimeCensusHasHarnessProcess(census, name), else 'herdr' when onHerdr(name), else null; herdrView: 'herdr' when inventory.alive.has(name), else 'tmux' when legacySession(name) && runtimeCensusHasHarnessProcess(census, name), else null). In conversation-lifecycle.ts shouldResurrect, return false when (await view.listedAlive(conv.tmuxSession)) === null before calling view.harnessAlive. Add the two named tests to conversation-lifecycle.test.ts."
+        },
+        "items": [
+          {
+            "id": "resurrect-positive-evidence.ac1",
+            "title": "Given a Herdr host whose census is unavailable with a timeout error, an ended row Herdr does not list, and a conversation-liveness door that returns true, when pollConversations runs, then markConversationRunning is not called (test 'does not resurrect an ended row Herdr does not list while the census is unknown').",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "resurrect-positive-evidence.ac2",
+            "title": "Given Herdr lists the ended row's session with state idle, when pollConversations runs, then markConversationRunning is called once (test 'still resurrects an ended row Herdr lists alive').",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "lifecycle-rows-door",
+        "title": "Add a lean conversation lifecycle row door with a batched end",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-02T00:56:41Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "backend",
+          "issueLabel": "pan-5804",
+          "requiresInspection": true,
+          "inspectionDepth": "fast",
+          "files_scope_confidence": "high",
+          "readiness": "ready",
+          "files_scope": [
+            "src/lib/overdeck/conversation-lifecycle-rows.ts",
+            "src/lib/overdeck/__tests__/conversation-lifecycle-rows.test.ts"
+          ],
+          "verify_commands": [
+            "npx vitest run src/lib/overdeck/__tests__/conversation-lifecycle-rows.test.ts",
+            "PAN_OVERDECK_BOUNDARY_LINT=1 bash scripts/lint-overdeck-boundaries.sh"
+          ],
+          "expected_outputs": [
+            "conversation-lifecycle-rows.test.ts passes",
+            "boundary lint reports no new violation"
+          ],
+          "traces": [
+            "FR-3",
+            "NFR-3"
+          ],
+          "foundationFor": [
+            "boot-repair",
+            "agent-row-pass"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-5. New src/lib/overdeck/conversation-lifecycle-rows.ts using getOverdeckDatabase() from ./infra.js. Export ConversationLifecycleRow {name, tmuxSession (COALESCE(tmux_session,'conv-'||name)), status, createdAtMs, endedAtMs, lastAttachedAtMs, forkStatus, clearedToConvId, isAgentRow}, listConversationLifecycleRows({scope:'all'|'agent', status?:'active'}) over unarchived, origin<>'vault', released_to IS NULL rows (scope agent = name LIKE agent-%/planning-%/specialist-%), and markConversationRowsEnded(entries) that runs one transaction of UPDATE conversations SET status='ended', ended_at=? WHERE name=? AND status='active' AND archived_at IS NULL AND released_to IS NULL AND origin <> 'vault' and returns the changed-row count. No per-row sessions.json read. Tests in src/lib/overdeck/__tests__/conversation-lifecycle-rows.test.ts using the temp OVERDECK_HOME pattern of conversation-stop-marks.test.ts."
+        },
+        "items": [
+          {
+            "id": "lifecycle-rows-door.ac1",
+            "title": "Given archived, vault, released, agent and conv rows, when listConversationLifecycleRows({scope:'all'}) runs, then it returns the agent and conv rows and leaves out archived, vault and released rows.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "lifecycle-rows-door.ac2",
+            "title": "Given the same rows, when listConversationLifecycleRows({scope:'agent'}) runs, then it returns only agent-, planning- and specialist- rows with isAgentRow true.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "lifecycle-rows-door.ac3",
+            "title": "Given one active and one already-ended row, when markConversationRowsEnded runs for both, then it returns 1, marks the active row ended with the given ended_at, and preserves the ended row's ended_at.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "lifecycle-rows-door.ac4",
+            "title": "Given two active rows listed by listConversationLifecycleRows, one then released (released_to set) and one archived, when markConversationRowsEnded runs for both, then it returns 0 and both rows keep status 'active'.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "lifecycle-rows-door.ac5",
+            "title": "Given the new module, when PAN_OVERDECK_BOUNDARY_LINT=1 bash scripts/lint-overdeck-boundaries.sh runs, then it exits 0.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "row-timing-helpers",
+        "title": "Add row timing helpers: transcript last write, repair ended_at and agent launch time",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-02T00:56:41Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "backend",
+          "issueLabel": "pan-5804",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope_confidence": "high",
+          "readiness": "ready",
+          "files_scope": [
+            "src/lib/overdeck/conversation-row-timing.ts",
+            "src/lib/overdeck/__tests__/conversation-row-timing.test.ts"
+          ],
+          "verify_commands": [
+            "npx vitest run src/lib/overdeck/__tests__/conversation-row-timing.test.ts"
+          ],
+          "expected_outputs": [
+            "conversation-row-timing.test.ts passes with all five tests"
+          ],
+          "traces": [
+            "FR-5",
+            "NFR-1"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-6. New src/lib/overdeck/conversation-row-timing.ts (no DB access, fs/promises only). lastTranscriptWriteMs(tmuxSession, deps?): read the last 65,536 bytes of <home>/agents/<tmuxSession>/sessions.json (ENOENT -> null), drop a leading partial line when not at byte 0, parse with parseSessionIndex, take up to 8 distinct path values from the newest entries, stat each (ignore errors), return the max mtimeMs or null. repairEndedAtMs(row, lastWriteMs, nowMs): clamp(lastWriteMs, createdAtMs, nowMs); without a write, min(nowMs, max(createdAtMs, lastAttachedAtMs ?? 0)); never nowMs as the fallback. agentLaunchMs(agentId, deps?): max of Date.parse(startedAt) and Date.parse(lastResumeAt) from <home>/agents/<id>/state.json, null on error. Tests in src/lib/overdeck/__tests__/conversation-row-timing.test.ts with temp dirs and utimesSync."
+        },
+        "items": [
+          {
+            "id": "row-timing-helpers.ac1",
+            "title": "Given an index naming two existing transcripts with different mtimes, when lastTranscriptWriteMs runs, then it returns the newer mtime.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "row-timing-helpers.ac2",
+            "title": "Given a missing index or one naming no existing file, when lastTranscriptWriteMs runs, then it returns null.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "row-timing-helpers.ac3",
+            "title": "Given an index larger than 64 KiB whose newest line names the newest transcript, when lastTranscriptWriteMs runs, then it returns that transcript's mtime.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "row-timing-helpers.ac4",
+            "title": "Given lastWriteMs null, created_at 1000 and last_attached_at 5000 with now 9000, when repairEndedAtMs runs, then it returns 5000; and given a lastWriteMs below created_at or above now, then it clamps into [created_at, now].",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "row-timing-helpers.ac5",
+            "title": "Given a state.json with startedAt and a later lastResumeAt, when agentLaunchMs runs, then it returns the lastResumeAt epoch ms; and given no state.json, then it returns null.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "boot-repair",
+        "title": "End stale active rows once per dashboard process (boot repair)",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-02T00:56:41Z",
+        "metadata": {
+          "difficulty": "complex",
+          "kind": "backend",
+          "issueLabel": "pan-5804",
+          "requiresInspection": true,
+          "inspectionDepth": "deep",
+          "files_scope_confidence": "high",
+          "readiness": "ready",
+          "files_scope": [
+            "src/dashboard/server/services/conversation-row-repair.ts",
+            "src/dashboard/server/services/__tests__/conversation-row-repair.test.ts"
+          ],
+          "verify_commands": [
+            "npx vitest run src/dashboard/server/services/__tests__/conversation-row-repair.test.ts",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "conversation-row-repair.test.ts passes with all six tests",
+            "typecheck completes without errors"
+          ],
+          "traces": [
+            "FR-4",
+            "FR-5",
+            "FR-9",
+            "NFR-1",
+            "NFR-3"
+          ],
+          "foundationFor": [
+            "wire-poll-tick"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-7. New src/dashboard/server/services/conversation-row-repair.ts exporting repairStaleConversationRows(deps?) -> {ran, ended, skipped?}. Deps default to readConversationLivenessView(true), listConversationLifecycleRows({scope:'all', status:'active'}), markConversationRowsEnded, lastTranscriptWriteMs, agentLaunchMs, isRespawnPending, Date.now, console.log. Steps: view null -> {ran:false, ended:0, skipped:'backend-unanswered'}; !view.legacyKnown -> {ran:false, ended:0, skipped:'census-unknown'}. Skip rows where tmuxSession === FLYWHEEL_CONVERSATION_SESSION (src/lib/flywheel/constants.ts), forkStatus set and not 'failed', isRespawnPending, or now - max(createdAtMs, lastAttachedAtMs ?? 0, isAgentRow ? agentLaunchMs : 0) < HERDR_SPAWN_GRACE_PERIOD_MS. Candidates: view.sessionGone(ts) || await view.harnessGone(ts). For candidates (withConcurrencyLimit 16) compute repairEndedAtMs(row, await lastTranscriptWriteMs(ts), now); call markConversationRowsEnded once; log one '[conversation-row-repair] ended <n> stale active row(s) (<a> agent, <c> conversation); kept <k> live' line. Tests in src/dashboard/server/services/__tests__/conversation-row-repair.test.ts with injected deps and a fixed now."
+        },
+        "items": [
+          {
+            "id": "boot-repair.ac1",
+            "title": "Given a view where a row's session is gone and its transcript last write is T, when repairStaleConversationRows runs, then markConversationRowsEnded receives that row with endedAtMs T and the result returns {ran:true, ended:1}.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "boot-repair.ac2",
+            "title": "Given readView returns null, when repairStaleConversationRows runs, then it returns {ran:false, ended:0, skipped:'backend-unanswered'} and markConversationRowsEnded is not called.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "boot-repair.ac3",
+            "title": "Given a non-null view whose legacyKnown is false, when repairStaleConversationRows runs, then it returns {ran:false, ended:0, skipped:'census-unknown'} and markConversationRowsEnded is not called.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "boot-repair.ac4",
+            "title": "Given rows inside spawn grace, mid-respawn, with forkStatus 'handoff', or an agent row whose agentLaunchMs is inside the grace though created_at is weeks old, when the repair runs, then none of them is passed to markConversationRowsEnded.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "boot-repair.ac5",
+            "title": "Given the conv-flywheel row's session is gone, when the repair runs, then that row is not passed to markConversationRowsEnded.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "agent-row-pass",
+        "title": "End and revive agent rows each tick through the liveness oracle",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-02T00:56:41Z",
+        "metadata": {
+          "difficulty": "complex",
+          "kind": "backend",
+          "issueLabel": "pan-5804",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope_confidence": "high",
+          "readiness": "ready",
+          "files_scope": [
+            "src/dashboard/server/services/agent-row-lifecycle.ts",
+            "src/dashboard/server/services/__tests__/agent-row-lifecycle.test.ts"
+          ],
+          "verify_commands": [
+            "npx vitest run src/dashboard/server/services/__tests__/agent-row-lifecycle.test.ts",
+            "npm run typecheck",
+            "bash scripts/lint-liveness.sh"
+          ],
+          "expected_outputs": [
+            "agent-row-lifecycle.test.ts passes with all six tests",
+            "typecheck completes without errors",
+            "lint-liveness passes"
+          ],
+          "traces": [
+            "FR-6",
+            "NFR-2"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-8. New src/dashboard/server/services/agent-row-lifecycle.ts exporting pollAgentConversationRows(view: ConversationLivenessView, deps?) -> {ended, revived}. Deps default to listConversationLifecycleRows({scope:'agent'}), isAlive (src/lib/agents/liveness.ts), agentLaunchMs, isRespawnPending, closeCompanionTerminalForOwner, markConversationEnded, markConversationRunning, getConversationByName, Date.now. Do NOT call listLiveAgentIds. One budget of 50 isAlive probes per tick. End: active rows not respawn-pending and past the boot-repair grace rule, oldest createdAtMs first; skip when await view.listedAlive(ts) !== null; otherwise skip unless isConfirmedDead(await isAlive(ts)); re-read and require status active, archivedAt null and releasedTo null; closeCompanionTerminal best-effort; markConversationEnded(name). Revive: ended rows with clearedToConvId null and endedAtMs < view.sampledAt; listedOn = await view.listedAlive(ts); when listedOn !== null and (await isAlive(ts, { backend: listedOn })).alive, markConversationRunning(name) — the confirmation probes the backend that listed the agent. Tests in src/dashboard/server/services/__tests__/agent-row-lifecycle.test.ts with a stub view."
+        },
+        "items": [
+          {
+            "id": "agent-row-pass.ac1",
+            "title": "Given an active agent row past grace that the view does not list and whose isAlive verdict is {alive:false, reason:'no-session'}, when pollAgentConversationRows runs, then markConversationEnded is called with that row's name; and given the verdict reason is 'runtime-indeterminate', then markConversationEnded is not called.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "agent-row-pass.ac2",
+            "title": "Given an active agent row the view lists alive, when the pass runs, then isAlive is not called for it and the row is not marked ended.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "agent-row-pass.ac3",
+            "title": "Given an ended agent row the view lists on 'tmux' whose isAlive verdict is alive, when the pass runs, then markConversationRunning is called once.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "agent-row-pass.ac4",
+            "title": "Given a tmux-selected host and an ended agent row the view lists on 'herdr', when the pass runs, then isAlive is called with { backend: 'herdr' } and markConversationRunning is called when that verdict is alive.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "agent-row-pass.ac5",
+            "title": "Given 120 active agent rows the view does not list, when the pass runs once, then isAlive is called at most 50 times.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "wire-poll-tick",
+        "title": "Run the boot repair, conversation pass and agent pass in order each poll tick",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-02T00:56:41Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "backend",
+          "issueLabel": "pan-5804",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope_confidence": "high",
+          "readiness": "ready",
+          "files_scope": [
+            "src/dashboard/server/services/conversation-lifecycle.ts",
+            "src/dashboard/server/services/__tests__/conversation-lifecycle.test.ts"
+          ],
+          "verify_commands": [
+            "npx vitest run src/dashboard/server/services/__tests__/conversation-lifecycle.test.ts",
+            "npm run typecheck",
+            "bash scripts/lint-file-size.sh"
+          ],
+          "expected_outputs": [
+            "conversation-lifecycle.test.ts passes including the four wiring tests",
+            "typecheck completes without errors",
+            "file-size guard passed"
+          ],
+          "traces": [
+            "FR-4",
+            "FR-8",
+            "NFR-5"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-9. In src/dashboard/server/services/conversation-lifecycle.ts pollConversations: module flag bootRepairDone; when false, await repairStaleConversationRows(); set true when ran, else call noteSkippedTick(reason, census error) and return (nothing ends or revives). Then const view = await readConversationLivenessView(false); null -> noteSkippedTick and return. Move the existing conversation pass into a function taking view (an empty conversation list returns from that function, not from the tick), unchanged in behavior. Then await pollAgentConversationRows(view) in its own try/catch logging '[conversation-lifecycle] agent pass error:'. noteSkippedTick logs '[conversation-lifecycle] skipped tick: <reason> (census error=<getRuntimeCensusSnapshot()?.error ?? 'none'>)' at most once per 300,000 ms. Export resetConversationLifecycleForTests(). Add the four named tests to conversation-lifecycle.test.ts, mocking ../conversation-row-repair.js and ../agent-row-lifecycle.js."
+        },
+        "items": [
+          {
+            "id": "wire-poll-tick.ac1",
+            "title": "Given the first tick, when pollConversations runs, then repairStaleConversationRows is called before any markConversationEnded, and given a second tick, then it is not called again.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "wire-poll-tick.ac2",
+            "title": "Given the repair returns {ran:false, skipped:'backend-unanswered'}, when a tick runs, then neither markConversationEnded, markConversationRunning nor pollAgentConversationRows is called; and when the next tick's repair returns ran:true, then both passes run.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "wire-poll-tick.ac3",
+            "title": "Given listConversations returns [], when a tick runs after the repair, then pollAgentConversationRows is still called with the tick's view.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "wire-poll-tick.ac4",
+            "title": "Given repeated skipped ticks within five minutes (vi.useFakeTimers + vi.setSystemTime), when they run, then the skipped-tick line logs once; and when five minutes pass, then it logs again.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "reactivate-at-spawn",
+        "title": "Revive an agent row when spawnRun reactivates it",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-02T00:56:41Z",
+        "metadata": {
+          "difficulty": "trivial",
+          "kind": "backend",
+          "issueLabel": "pan-5804",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope_confidence": "high",
+          "readiness": "ready",
+          "files_scope": [
+            "src/lib/overdeck/conversations.ts",
+            "tests/unit/lib/overdeck/conversations.test.ts"
+          ],
+          "verify_commands": [
+            "npx vitest run tests/unit/lib/overdeck/conversations.test.ts"
+          ],
+          "expected_outputs": [
+            "conversations.test.ts passes including the new revive test"
+          ],
+          "traces": [
+            "FR-7"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-10. In src/lib/overdeck/conversations.ts reactivateConversationForSpawn, extend the UPDATE SET list with status = 'active', ended_at = NULL. Do not touch src/lib/agents/spawn.ts (1088 lines, cap 1089). Add test 'reactivateConversationForSpawn revives an ended row' to tests/unit/lib/overdeck/conversations.test.ts."
+        },
+        "items": [
+          {
+            "id": "reactivate-at-spawn.ac1",
+            "title": "Given a row ended with markConversationEnded, when reactivateConversationForSpawn runs for it, then getConversationByName returns status 'active' and endedAt null.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "reactivate-at-spawn.ac2",
+            "title": "Given the finished branch, when git diff origin/main -- src/lib/agents/spawn.ts runs, then it prints nothing.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "revive-on-resume",
+        "title": "Mark the agent's conversation row running after a successful resume",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-02T00:56:41Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "backend",
+          "issueLabel": "pan-5804",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope_confidence": "high",
+          "readiness": "ready",
+          "files_scope": [
+            "src/lib/agents/resume.ts",
+            "src/lib/agents/__tests__/resume.test.ts"
+          ],
+          "verify_commands": [
+            "npx vitest run src/lib/agents/__tests__/resume.test.ts",
+            "npm run lint:circular"
+          ],
+          "expected_outputs": [
+            "resume.test.ts passes including the two new tests",
+            "lint:circular passes"
+          ],
+          "traces": [
+            "FR-7"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-11. In src/lib/agents/resume.ts, after saveAgentStateSync(agentState) (search 'agentState.lastResumeAt = resumeStartedAt;') and before 'resumed = true;', add try { markConversationRunning(normalizedId); } catch { /* row may not exist */ }, importing markConversationRunning from ../overdeck/conversations.js. Implementation checkpoint: run npm run lint:circular; if it reports a new cycle, use a dynamic import inside the try instead. Add tests to src/lib/agents/__tests__/resume.test.ts."
+        },
+        "items": [
+          {
+            "id": "revive-on-resume.ac1",
+            "title": "Given a resume whose relaunch succeeds, when resumeAgent runs, then markConversationRunning is called with the normalized agent id.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "revive-on-resume.ac2",
+            "title": "Given a resume whose relaunch throws, when resumeAgent runs, then markConversationRunning is not called.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "revive-on-resume.ac3",
+            "title": "Given the change, when npm run lint:circular runs, then it exits 0.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "docs-changelog",
+        "title": "Document how conversation and agent rows end, and add the changelog entry",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-02T00:56:41Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "docs",
+          "issueLabel": "pan-5804",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope_confidence": "high",
+          "readiness": "ready",
+          "files_scope": [
+            "docs/TERMINAL-BACKENDS.md",
+            "changelog.d/pan-5804.md"
+          ],
+          "verify_commands": [
+            "npm run lint:docs",
+            "grep -n 'Ending conversation and agent rows (PAN-5804)' docs/TERMINAL-BACKENDS.md"
+          ],
+          "expected_outputs": [
+            "lint:docs passes",
+            "grep prints the new heading line"
+          ],
+          "traces": [
+            "FR-1",
+            "FR-2",
+            "FR-4",
+            "FR-5",
+            "FR-6",
+            "FR-7"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-12. In docs/TERMINAL-BACKENDS.md add '### Ending conversation and agent rows (PAN-5804)' after the 'Conversation liveness (PAN-3921)' section, covering: the zero-session census rule ('no current target'), positive-evidence revival, the boot repair (exemptions, transcript-dated ended_at, max(created_at, last_attached_at) fallback, skip when the backend does not answer, conv-flywheel left to the poll because flywheel-watchdog reads ended_at >= boot), the agent pass (listLiveAgentIds screen, isAlive + isConfirmedDead decision, 50-probe cap) and the revive at spawn and resume. In the paragraph starting 'The lifecycle poller (`pollConversations`) reads `listHerdrAgents`', add that agent rows are ended by the agent pass. Create changelog.d/pan-5804.md with one '#### Fixed' bullet per changelog.d/README.md."
+        },
+        "items": [
+          {
+            "id": "docs-changelog.ac1",
+            "title": "Given the docs change, when docs/TERMINAL-BACKENDS.md is read, then it contains the heading 'Ending conversation and agent rows (PAN-5804)' and that section names 'no current target', 'spawn tmux ENOENT', 'conv-flywheel' and 'isConfirmedDead'.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs-changelog.ac2",
+            "title": "Given the changelog change, when changelog.d/pan-5804.md is read, then it contains a '#### Fixed' heading and one bullet linking https://github.com/eltmon/overdeck/issues/5804.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs-changelog.ac3",
+            "title": "Given both files, when npm run lint:docs runs, then it exits 0.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      }
+    ],
+    "edges": [
+      {
+        "from": "extract-liveness-view",
+        "to": "legacy-known-view",
+        "type": "blocks"
+      },
+      {
+        "from": "legacy-known-view",
+        "to": "resurrect-positive-evidence",
+        "type": "blocks"
+      },
+      {
+        "from": "legacy-known-view",
+        "to": "boot-repair",
+        "type": "blocks"
+      },
+      {
+        "from": "lifecycle-rows-door",
+        "to": "boot-repair",
+        "type": "blocks"
+      },
+      {
+        "from": "row-timing-helpers",
+        "to": "boot-repair",
+        "type": "blocks"
+      },
+      {
+        "from": "resurrect-positive-evidence",
+        "to": "agent-row-pass",
+        "type": "blocks"
+      },
+      {
+        "from": "lifecycle-rows-door",
+        "to": "agent-row-pass",
+        "type": "blocks"
+      },
+      {
+        "from": "row-timing-helpers",
+        "to": "agent-row-pass",
+        "type": "blocks"
+      },
+      {
+        "from": "resurrect-positive-evidence",
+        "to": "wire-poll-tick",
+        "type": "blocks"
+      },
+      {
+        "from": "boot-repair",
+        "to": "wire-poll-tick",
+        "type": "blocks"
+      },
+      {
+        "from": "agent-row-pass",
+        "to": "wire-poll-tick",
+        "type": "blocks"
+      },
+      {
+        "from": "census-zero-session",
+        "to": "docs-changelog",
+        "type": "blocks"
+      },
+      {
+        "from": "wire-poll-tick",
+        "to": "docs-changelog",
+        "type": "blocks"
+      }
+    ]
+  },
+  "status": "active"
+}

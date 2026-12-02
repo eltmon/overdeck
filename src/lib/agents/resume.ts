@@ -16,6 +16,7 @@ import { hostDisplayName, hostTransportFor } from '../runtimes/host-transport.js
 import type { RuntimeName } from '../runtimes/types.js';
 import { appendContinueSessionEntryForIssue } from '../xbrief/lifecycle-io.js';
 import { closeAgentPane, launchAgentPane } from '../terminal-backends/launch.js';
+import { markConversationRunning } from '../overdeck/conversations.js';
 import { toPaneRole } from '../terminal-backends/prompt-guard.js';
 import {
   decideResumeGate,
@@ -678,6 +679,7 @@ async function resumeAgentWithinLifecycle(normalizedId: string, message?: string
       markAgentRunning(agentState, { preserveFailureTracking: true });
       saveAgentStateSync(agentState);
     }
+    try { markConversationRunning(normalizedId); } catch { /* the row may not exist; liveness passes repair it */ }
     resumed = true;
 
     // PAN-3917: the context_overflow `stuck` flag this used to clear lived on a
