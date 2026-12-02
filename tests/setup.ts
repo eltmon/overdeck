@@ -34,6 +34,11 @@ process.env.OVERDECK_TERMINAL_BACKEND ??= 'tmux';
 // `setHostToolFinderForTests(() => null)` instead.
 process.env.OVERDECK_TEST_ASSUME_HOST_TOOLS = '1';
 
+// PAN-5697: the dashboard's managed-Traefik identity reads the Docker daemon.
+// Test workers never do; suites that need an identity pin one with
+// `_setManagedTraefikIdentityForTests`.
+process.env.OVERDECK_TEST_NO_DOCKER_IDENTITY = '1';
+
 // Clean up temp directory before each test
 beforeEach(() => {
   try {

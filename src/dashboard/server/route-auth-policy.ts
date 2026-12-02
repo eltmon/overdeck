@@ -36,7 +36,7 @@ export const UNGATED_ROUTE_POLICIES: ReadonlyArray<UngatedRoutePolicy> = [
   {
     surface: 'GET /oauth/account/callback',
     guard: 'route',
-    reason: 'account sign-in redirect_uri: answers only an isLoopbackPeer caller (loopback, or a host-local Docker-bridge or container peer) with no forwarding headers and no Funnel marker, then consumes its PKCE sign-in slot',
+    reason: 'account sign-in redirect_uri: answers only an isLoopbackPeer caller (loopback, or the managed Traefik forwarding a local browser) with no forwarding headers and no Funnel marker, then consumes its PKCE sign-in slot',
   },
   { surface: 'GET /knowledge-viewer/*', guard: 'route', reason: 'rejectUnauthorizedDashboardRequest, then the per-project viewer access token' },
   {
