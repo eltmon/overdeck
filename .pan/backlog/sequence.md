@@ -1,6 +1,6 @@
 # Backlog Sequence
 
-_Last sequenced: 2026-12-02T02:25:19Z · model: claude-opus-5-5 · open: 978_
+_Last sequenced: 2026-12-02T02:50:21Z · model: claude-opus-5-5 · open: 978_
 
 
 | rank | issue | size | importance | condition | epic | depends-on | why |
@@ -128,7 +128,7 @@ _Last sequenced: 2026-12-02T02:25:19Z · model: claude-opus-5-5 · open: 978_
 | 92 | PAN-3043 | S | critical | needs-refinement |  |  | Provider health is probed only at spawn, so a mid-run 403 quota refusal leaves an agent 'running' for days holding a slot. |
 | 93 | PAN-1824 | S | high | ok |  |  | Fix flaky main CI: fake timers + @slow exclusion for real-timer test family |
 | 94 | PAN-2932 | S | high | ok |  | PAN-2337 | intermittent dashboard boot wedge between Cloister start and ReadModel bootstrap leaves :3011 unbound (Bad Gateway) after pan reload |
-| 94 | PAN-5697 | S | high | needs-refinement |  |  | Operator decision: any host Docker bridge peer is a trusted local dashboard caller; narrow trust to the managed Traefik container. |
+| 94 | PAN-5697 | S | high | ok |  |  | Merged, verifying on main: Docker bridge peers no longer trusted by default; only managed Traefik bootstraps a session. |
 | 94 | PAN-5810 | M | high | needs-refinement |  |  | Containerized dashboards still trust every peer on attached networks; needs a decision among 3 options before work. |
 | 95 | PAN-2935 | S | critical | ok |  |  | Workspace devcontainer duplicate backend hijacks Traefik router |
 | 96 | PAN-2337 | XS | critical | ok |  |  | Reload/build atomicity: an in-place `npm run build` under a live dashboard breaks new PTY-supervisor spawns until restart |
@@ -1313,7 +1313,7 @@ New issue. The polling backstop for the CI failure relay was deleted in the Cut,
 {
   "version": 1,
   "project": "overdeck",
-  "generatedAt": "2026-12-02T02:25:19Z",
+  "generatedAt": "2026-12-02T02:50:21Z",
   "model": "claude-opus-5-5",
   "pass": "incremental",
   "openCount": 978,
@@ -2932,11 +2932,11 @@ New issue. The polling backstop for the CI failure relay was deleted in the Cut,
       "rank": 94,
       "size": "S",
       "importance": "high",
-      "score": 62,
-      "condition": "needs-refinement",
+      "score": 40,
+      "condition": "ok",
       "dependsOn": [],
-      "why": "Operator decision: any host Docker bridge peer is a trusted local dashboard caller; narrow trust to the managed Traefik container.",
-      "rationale": "New from the PAN-5687 audit; substrate-labelled so high importance, placed below the concrete local findings.",
+      "why": "Merged, verifying on main: Docker bridge peers no longer trusted by default; only managed Traefik bootstraps a session.",
+      "rationale": "The operator decision was taken and the fix merged (labels merged, verifying-on-main), so the open question is gone; condition is ok and score drops since no pickup remains.",
       "gate": "auto",
       "planning": "auto"
     },
