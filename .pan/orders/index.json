@@ -2,8 +2,8 @@
   {
     "id": "2026-07-19-test-uat-book-pan-2377",
     "name": "Test UAT Book PAN-2377",
-    "status": "draft",
-    "updatedAt": "2026-07-28T18:11:25.752Z"
+    "status": "complete",
+    "updatedAt": "2026-12-02T22:36:08.062Z"
   },
   {
     "id": "2026-07-28-refactor-p3-remainder",
@@ -26,8 +26,8 @@
   {
     "id": "2026-11-13-file-explorer-pan-5183",
     "name": "File explorer (PAN-5183)",
-    "status": "ready",
-    "updatedAt": "2026-11-13T17:52:15.746Z"
+    "status": "complete",
+    "updatedAt": "2026-12-02T22:33:51.493Z"
   },
   {
     "id": "2026-11-14-workflow-redesign-pan-5284",
@@ -38,7 +38,7 @@
   {
     "id": "2026-11-17-docs-overhaul-pan-5467",
     "name": "Docs overhaul (PAN-5467)",
-    "status": "ready",
-    "updatedAt": "2026-11-17T12:47:59.268Z"
+    "status": "complete",
+    "updatedAt": "2026-12-02T22:33:46.359Z"
   }
 ]
