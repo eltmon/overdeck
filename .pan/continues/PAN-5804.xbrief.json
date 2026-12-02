@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-5804",
   "created": "2026-12-02T02:28:15.625Z",
-  "updated": "2026-12-02T02:50:15.944Z",
+  "updated": "2026-12-02T02:50:39.651Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -134,9 +134,22 @@
       "doneAt": "2026-12-02T02:50:14.369Z"
     },
     "revive-on-resume": {
-      "status": "in_progress",
+      "status": "completed",
       "claimedBy": "agent-pan-5804",
-      "claimedAt": "2026-12-02T02:50:15.944Z"
+      "claimedAt": "2026-12-02T02:50:15.944Z",
+      "doneAt": "2026-12-02T02:50:39.651Z"
+    },
+    "revive-on-resume.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-02T02:50:39.651Z"
+    },
+    "revive-on-resume.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-02T02:50:39.651Z"
+    },
+    "revive-on-resume.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-02T02:50:39.651Z"
     }
   }
 }
