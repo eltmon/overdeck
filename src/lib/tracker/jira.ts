@@ -56,6 +56,8 @@ interface JiraUser {
   displayName?: string;
   accountId?: string;
   name?: string;
+  /** Jira Cloud only: `atlassian` (a site user), `app`, `customer` (a service-desk customer) or `unknown`. */
+  accountType?: string;
 }
 
 interface JiraRawIssue {
@@ -83,6 +85,18 @@ interface JiraRawComment {
   author?: JiraUser;
   created?: string;
   updated?: string;
+}
+
+/**
+ * Map a Jira comment author onto GitHub's association vocabulary (PAN-5696).
+ * On Cloud, only a site user (`accountType: atlassian`) is a member; apps and
+ * service-desk customers are not. Data Center reports no account type, and its
+ * comment authors are directory users, so an author with a username is a member.
+ */
+function jiraCommentAssociation(author: JiraUser | undefined, deployment: JiraDeployment): string {
+  if (!author) return 'NONE';
+  if (deployment === 'cloud') return author.accountType === 'atlassian' ? 'MEMBER' : 'NONE';
+  return author.name ? 'MEMBER' : 'NONE';
 }
 
 const PRIORITY_FROM_NAME: Record<string, number> = { highest: 1, high: 2, medium: 3, low: 4, lowest: 4 };
@@ -180,6 +194,7 @@ export class JiraTracker implements IssueTracker {
       issueId: issueKey,
       body: this.toMarkdown(raw.body, deployment),
       author: raw.author?.displayName ?? 'Unknown',
+      authorAssociation: jiraCommentAssociation(raw.author, deployment),
       createdAt: raw.created ?? '',
       updatedAt: raw.updated ?? raw.created ?? '',
     };

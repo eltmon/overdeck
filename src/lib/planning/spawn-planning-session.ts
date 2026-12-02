@@ -55,6 +55,7 @@ import {
   writeAutoSpawnOnFinalizeFlag,
 } from './auto-spawn-consent.js';
 import { writeLauncherScriptAtomic } from '../agents/launcher-write.js';
+import { buildTrackerTextEnvelope, droppedCommentsNotice, partitionTrustedComments } from '../tracker/untrusted-text.js';
 export {
   autoSpawnOnFinalizeFlagPath,
   claimAutoSpawnConsentForWorkStart,
@@ -107,7 +108,8 @@ export interface PlanningIssue {
   description: string;
   url: string;
   source: 'linear' | 'github' | 'rally' | 'jira';
-  comments?: Array<{ author: string; body: string; createdAt: string }>;
+  /** `authorAssociation` uses GitHub's vocabulary; only trusted authors reach the prompt (PAN-5696). */
+  comments?: Array<{ author: string; body: string; createdAt: string; authorAssociation?: string }>;
   /** Rally artifact type (e.g. "PortfolioItem/Feature") */
   artifactType?: string;
   /** Child stories for Rally Features */
@@ -211,17 +213,27 @@ export async function buildPlanningPrompt(issue: PlanningIssue, workspacePath: s
     ? await readRoleInstructionsBody()
     : '';
 
-  // Build comments section
+  // Build comments section. PAN-5696: only trusted authors' comments, inside
+  // the untrusted-data envelope, with a count of the comments left out.
   let commentsSection = '';
-  if (issue.comments && issue.comments.length > 0) {
-    const commentLines = issue.comments
-      .sort((a, b) => new Date(a.createdAt).getTime() - new Date(b.createdAt).getTime())
-      .map(c => {
-        const date = c.createdAt.slice(0, 10);
-        const body = c.body.length > 2000 ? c.body.slice(0, 2000) + ' [truncated]' : c.body;
-        return `### ${c.author} (${date}):\n${body}`;
-      });
-    commentsSection = `\n## Issue Comments\n\n**IMPORTANT: Read these comments carefully — they contain context, decisions, and references to previous work.**\n\n${commentLines.join('\n\n---\n\n')}\n`;
+  const { trusted: trustedComments, droppedCount } = partitionTrustedComments(issue.comments ?? []);
+  if (trustedComments.length > 0 || droppedCount > 0) {
+    const parts = ['\n## Issue Comments\n'];
+    if (trustedComments.length > 0) {
+      const commentLines = [...trustedComments]
+        .sort((a, b) => new Date(a.createdAt).getTime() - new Date(b.createdAt).getTime())
+        .map(c => {
+          const date = c.createdAt.slice(0, 10);
+          const body = c.body.length > 2000 ? c.body.slice(0, 2000) + ' [truncated]' : c.body;
+          return `### ${c.author} (${date}):\n${body}`;
+        });
+      parts.push(
+        'Read these comments for context, decisions and references to previous work.\n',
+        buildTrackerTextEnvelope({ source: issue.source, kind: 'comments', text: commentLines.join('\n\n---\n\n') }),
+      );
+    }
+    if (droppedCount > 0) parts.push(droppedCommentsNotice(droppedCount));
+    commentsSection = `${parts.join('\n')}\n`;
   }
 
   // Check for polyrepo structure
@@ -252,9 +264,10 @@ ${repos.map((r: any) => `| \`${r.name}/\` | Git worktree for ${r.path} |`).join(
   let childStoriesSection = '';
   if (issue.childStories && issue.childStories.length > 0) {
     const storyLines = issue.childStories.map(
-      (s) => `- **${s.ref}**: ${s.title} (status: ${s.status})\n  ${s.description || ''}`.trim(),
+      (s) => `- ${s.ref}: ${s.title} (status: ${s.status})\n  ${s.description || ''}`.trim(),
     );
-    childStoriesSection = `\n## Child Stories\n\n**This Rally Feature has ${issue.childStories.length} child story(ies).** Reference these existing stories during planning — do NOT create new ones.\n\n${storyLines.join('\n\n')}\n\n**Cross-story dependencies:** If any child story must be completed before another, encode this as a \\\`blocks\\\` edge in the xBRIEF plan between the corresponding items. Use \\\`informs\\\` for softer ordering hints.\n`;
+    const storiesEnvelope = buildTrackerTextEnvelope({ source: issue.source, kind: 'child-stories', text: storyLines.join('\n\n') });
+    childStoriesSection = `\n## Child Stories\n\n**This Rally Feature has ${issue.childStories.length} child story(ies).** Reference these existing stories during planning — do NOT create new ones.\n\n${storiesEnvelope}\n\n**Cross-story dependencies:** If any child story must be completed before another, encode this as a \\\`blocks\\\` edge in the xBRIEF plan between the corresponding items. Use \\\`informs\\\` for softer ordering hints.\n`;
   }
 
   const deepEffort = effort !== undefined && compareEffort(effort, 'high') >= 0;
@@ -326,7 +339,10 @@ If the probe pass changes nothing at all, record one decision: "PROBE: no findin
       ISSUE_ID_LOWER: issueLower,
       ISSUE_TITLE: issue.title,
       ISSUE_URL: issue.url,
-      ISSUE_DESCRIPTION: issue.description || 'No description provided',
+      // PAN-5696: the description is tracker text, so it goes inside the envelope.
+      ISSUE_DESCRIPTION: issue.description
+        ? buildTrackerTextEnvelope({ source: issue.source, kind: 'issue-description', text: issue.description })
+        : 'No description provided',
       VERSION: version,
       MODEL_AUTHOR: modelAuthor,
       COMMENTS_SECTION: commentsSection,
@@ -359,16 +375,16 @@ export async function writeFeatureContext(workspacePath: string, issue: Planning
   if (!issue.artifactType?.includes('PortfolioItem')) return;
   const childStoriesSection = issue.childStories && issue.childStories.length > 0
     ? issue.childStories.map(s =>
-        `### ${s.ref}: ${s.title}\n- **Status:** ${s.status}\n- **Description:** ${s.description || '(none)'}`
+        `${s.ref}: ${s.title}\nStatus: ${s.status}\nDescription: ${s.description || '(none)'}`
       ).join('\n\n')
-    : '_No child stories found._';
+    : '';
   await Effect.runPromise(writeWorkspaceContext(
     workspacePath,
     `# Feature Context: ${issue.identifier}\n\n` +
-      `**Title:** ${issue.title}\n\n` +
       `**URL:** ${issue.url}\n\n` +
-      `## Description\n${issue.description || 'No description provided.'}\n\n` +
-      `## Child Stories\n${childStoriesSection}\n\n` +
+      // PAN-5696: tracker text (title and description) goes inside the untrusted-data envelope.
+      `## Title and Description\n${buildTrackerTextEnvelope({ source: issue.source, kind: 'issue', text: `Title: ${issue.title}\n\nDescription:\n\n${issue.description || 'No description provided.'}` })}\n\n` +
+      `## Child Stories\n${childStoriesSection ? buildTrackerTextEnvelope({ source: issue.source, kind: 'child-stories', text: childStoriesSection }) : '_No child stories found._'}\n\n` +
       `---\n` +
       `*This file is auto-generated for story-level workspaces to reference.*\n`,
   ));
@@ -612,7 +628,8 @@ export async function spawnPlanningSession(opts: SpawnPlanningOptions): Promise<
     // sessionHistory entry on a record. The agent is pointed straight at it.
     const planningPromptFile = join(agentStateDir, 'planning-prompt.md');
     await writeFile(planningPromptFile, planningPrompt);
-    const initMessage = `Please read ${planningPromptFile} and begin the planning session for ${issue.identifier}: ${issue.title}`;
+    // PAN-5696: no tracker text (such as the title) in the message typed into the pane.
+    const initMessage = `Please read ${planningPromptFile} and begin the planning session for ${issue.identifier}.`;
     const promptFile = join(agentStateDir, 'init-prompt.txt');
     const launcherScript = join(agentStateDir, 'launcher.sh');
     await writeFile(promptFile, initMessage);

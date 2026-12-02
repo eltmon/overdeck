@@ -221,6 +221,7 @@ export class GitHubTracker implements IssueTracker {
           issueId,
           body: c.body ?? '',
           author: c.user?.login ?? 'Unknown',
+          authorAssociation: c.author_association,
           createdAt: c.created_at,
           updatedAt: c.updated_at,
         })),
