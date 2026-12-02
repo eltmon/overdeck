@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-5455",
   "created": "2026-12-02T04:57:46.967Z",
-  "updated": "2026-12-02T05:39:12.382Z",
+  "updated": "2026-12-02T05:39:17.161Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -66,6 +66,11 @@
     "wi3-blocks.ac4": {
       "status": "completed",
       "doneAt": "2026-12-02T05:39:12.381Z"
+    },
+    "wi4-admission": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-5455",
+      "claimedAt": "2026-12-02T05:39:17.161Z"
     }
   }
 }
