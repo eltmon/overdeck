@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-5686",
   "created": "2026-12-01T23:53:46.589Z",
-  "updated": "2026-12-02T02:06:47.858Z",
+  "updated": "2026-12-02T02:21:12.369Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -143,9 +143,30 @@
       "doneAt": "2026-12-02T02:06:40.693Z"
     },
     "m6-needs-you-card": {
-      "status": "in_progress",
+      "status": "completed",
       "claimedBy": "agent-pan-5686",
-      "claimedAt": "2026-12-02T02:06:47.857Z"
+      "claimedAt": "2026-12-02T02:06:47.857Z",
+      "doneAt": "2026-12-02T02:21:12.368Z"
+    },
+    "m6-needs-you-card.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-02T02:21:12.368Z"
+    },
+    "m6-needs-you-card.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-02T02:21:12.368Z"
+    },
+    "m6-needs-you-card.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-02T02:21:12.368Z"
+    },
+    "m6-needs-you-card.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-02T02:21:12.368Z"
+    },
+    "m6-needs-you-card.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-02T02:21:12.368Z"
     }
   },
   "agentModel": "claude-opus-5-5"
