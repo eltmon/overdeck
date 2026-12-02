@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-5804",
   "created": "2026-12-02T02:28:15.625Z",
-  "updated": "2026-12-02T02:54:45.955Z",
+  "updated": "2026-12-02T02:54:48.176Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -190,6 +190,11 @@
     "boot-repair.ac5": {
       "status": "completed",
       "doneAt": "2026-12-02T02:54:45.955Z"
+    },
+    "agent-row-pass": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-5804",
+      "claimedAt": "2026-12-02T02:54:48.175Z"
     }
   }
 }
