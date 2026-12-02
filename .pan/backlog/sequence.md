@@ -1,6 +1,6 @@
 # Backlog Sequence
 
-_Last sequenced: 2026-12-02T02:25:19Z · model: claude-opus-5-5 · open: 978_
+_Last sequenced: 2026-12-02T03:20:46Z · model: claude-opus-5-5 · open: 978_
 
 
 | rank | issue | size | importance | condition | epic | depends-on | why |
@@ -21,6 +21,7 @@ _Last sequenced: 2026-12-02T02:25:19Z · model: claude-opus-5-5 · open: 978_
 | 10 | PAN-5760 | M | critical | ok |  |  | Infra-deferred verification journals as verification.failed, so deacon-lite never re-runs it; issues sit in review forever. |
 | 10 | PAN-5814 | M | critical | ok |  |  | Bookkeeping-only commits (.pan/**, pre-sync) on a reviewed head make the PAN-5786 pin refuse polyrepo merges; allow them. |
 | 10 | PAN-5815 | M | critical | ok |  |  | Polyrepo merge door asks the agent to git rebase, but the git guard refuses all rebases; every behind-main polyrepo merge stalls 30 min |
+| 10 | PAN-5819 | M | critical | ok |  |  | GitLab blocked review verdict never reaches the work agent when the MR keeps an earlier approval; unapprove or read review_run_records. |
 | 12 | PAN-4733 | M | high | ok |  |  | Follow-up to closed PAN-4732: root-cause the title-bar spec, move 4 browser specs to a gating test-e2e lane, un-quarantine it. |
 | 13 | PAN-4710 | S | high | ok |  |  | Deferred plan hand-off retries omit the guardrail ack, so they're refused at 'agent count high' and give up silently; needs handoff |
 | 14 | PAN-4554 | S | high | ok |  |  | pan start --plan auto finalizes planning but never spawns the work agent; re-test now that likely root cause PAN-5526 merged. |
@@ -128,7 +129,6 @@ _Last sequenced: 2026-12-02T02:25:19Z · model: claude-opus-5-5 · open: 978_
 | 92 | PAN-3043 | S | critical | needs-refinement |  |  | Provider health is probed only at spawn, so a mid-run 403 quota refusal leaves an agent 'running' for days holding a slot. |
 | 93 | PAN-1824 | S | high | ok |  |  | Fix flaky main CI: fake timers + @slow exclusion for real-timer test family |
 | 94 | PAN-2932 | S | high | ok |  | PAN-2337 | intermittent dashboard boot wedge between Cloister start and ReadModel bootstrap leaves :3011 unbound (Bad Gateway) after pan reload |
-| 94 | PAN-5697 | S | high | needs-refinement |  |  | Operator decision: any host Docker bridge peer is a trusted local dashboard caller; narrow trust to the managed Traefik container. |
 | 94 | PAN-5810 | M | high | needs-refinement |  |  | Containerized dashboards still trust every peer on attached networks; needs a decision among 3 options before work. |
 | 95 | PAN-2935 | S | critical | ok |  |  | Workspace devcontainer duplicate backend hijacks Traefik router |
 | 96 | PAN-2337 | XS | critical | ok |  |  | Reload/build atomicity: an in-place `npm run build` under a live dashboard breaks new PTY-supervisor spawns until restart |
@@ -1050,6 +1050,10 @@ New substrate issue. Twice on 2026-12-01 Overdeck's own bookkeeping commits bloc
 
 New substrate-improvement issue: the polyrepo merge door can never finish when repos are behind main, because it delegates the rebase to a work agent whose git guard refuses rebase (observed on MIN-1147). It blocks the merge pipeline for polyrepo projects, so it ranks critical in the rank-10 polyrepo merge cluster beside PAN-5641 and PAN-5814; the body names a preferred fix (door-side rebase) and tests, so condition is ok.
 
+### PAN-5819 (rank 10)
+
+New substrate-improvement issue observed live on MIN-1161: a blocked verdict on a GitLab MR approved in an earlier round never opens the feedback gate, so the work agent stalls until the Flywheel forwards it by hand. That wedges the review loop for every GitLab project, so it sits in the critical tier beside PAN-5815 (polyrepo merge door). PAN-5792 (approval refresher blind to GitLab MRs) is the closest related fix.
+
 ### PAN-4733 (rank 12)
 
 Rank held: parent PAN-4732 (move heavy e2e out of the default shards) closed as completed on 2026-11-01, so this follow-up is now unblocked and next in line.
@@ -1302,10 +1306,6 @@ New this pass. Under concurrent review convoys the PTY supervisor returns 502 'i
 
 New this pass. The test gate records a real 'test failed' verdict for uniform 5000ms timeout signatures under host load, proven on multiple branches where the same files pass in isolation in about 19 seconds. Every false verdict costs a full rework cycle and another saturated re-test, so this is both a correctness and a cost fix. Retrying timeout-only failures in isolation before writing a verdict is the minimal change.
 
-### PAN-4439 (rank 57)
-
-New issue. The polling backstop for the CI failure relay was deleted in the Cut, so a check that completes while the dashboard reloads is never relayed and the PR stalls. Reloads are frequent, and its stated dependency PAN-4432 has closed, so it ranks high in the pipeline block.
-
 
 <!-- machine-readable; do not hand-edit below this line -->
 
@@ -1313,7 +1313,7 @@ New issue. The polling backstop for the CI failure relay was deleted in the Cut,
 {
   "version": 1,
   "project": "overdeck",
-  "generatedAt": "2026-12-02T02:25:19Z",
+  "generatedAt": "2026-12-02T03:20:46Z",
   "model": "claude-opus-5-5",
   "pass": "incremental",
   "openCount": 978,
@@ -1523,6 +1523,19 @@ New issue. The polling backstop for the CI failure relay was deleted in the Cut,
       "dependsOn": [],
       "why": "Polyrepo merge door asks the agent to git rebase, but the git guard refuses all rebases; every behind-main polyrepo merge stalls 30 min",
       "rationale": "New substrate-improvement issue: the polyrepo merge door can never finish when repos are behind main, because it delegates the rebase to a work agent whose git guard refuses rebase (observed on MIN-1147). It blocks the merge pipeline for polyrepo projects, so it ranks critical in the rank-10 polyrepo merge cluster beside PAN-5641 and PAN-5814; the body names a preferred fix (door-side rebase) and tests, so condition is ok.",
+      "gate": "auto",
+      "planning": "auto"
+    },
+    {
+      "issue": "PAN-5819",
+      "rank": 10,
+      "size": "M",
+      "importance": "critical",
+      "score": 80,
+      "condition": "ok",
+      "dependsOn": [],
+      "why": "GitLab blocked review verdict never reaches the work agent when the MR keeps an earlier approval; unapprove or read review_run_records.",
+      "rationale": "New substrate-improvement issue observed live on MIN-1161: a blocked verdict on a GitLab MR approved in an earlier round never opens the feedback gate, so the work agent stalls until the Flywheel forwards it by hand. That wedges the review loop for every GitLab project, so it sits in the critical tier beside PAN-5815 (polyrepo merge door). PAN-5792 (approval refresher blind to GitLab MRs) is the closest related fix.",
       "gate": "auto",
       "planning": "auto"
     },
@@ -2924,19 +2937,6 @@ New issue. The polling backstop for the CI failure relay was deleted in the Cut,
       ],
       "why": "intermittent dashboard boot wedge between Cloister start and ReadModel bootstrap leaves :3011 unbound (Bad Gateway) after pan reload",
       "rationale": "Intermittent dashboard boot wedge between Cloister start and ReadModel bootstrap leaves :3011 unbound (502) after pan reload.",
-      "gate": "auto",
-      "planning": "auto"
-    },
-    {
-      "issue": "PAN-5697",
-      "rank": 94,
-      "size": "S",
-      "importance": "high",
-      "score": 62,
-      "condition": "needs-refinement",
-      "dependsOn": [],
-      "why": "Operator decision: any host Docker bridge peer is a trusted local dashboard caller; narrow trust to the managed Traefik container.",
-      "rationale": "New from the PAN-5687 audit; substrate-labelled so high importance, placed below the concrete local findings.",
       "gate": "auto",
       "planning": "auto"
     },
@@ -14869,13 +14869,6 @@ New issue. The polling backstop for the CI failure relay was deleted in the Cut,
     },
     {
       "from": "PAN-5687",
-      "to": "PAN-5697",
-      "type": "informs",
-      "source": "github-ref",
-      "confidence": 1
-    },
-    {
-      "from": "PAN-5687",
       "to": "PAN-5698",
       "type": "informs",
       "source": "github-ref",
@@ -14910,18 +14903,18 @@ New issue. The polling backstop for the CI failure relay was deleted in the Cut,
       "confidence": 1
     },
     {
-      "from": "PAN-5697",
-      "to": "PAN-5810",
-      "type": "informs",
-      "source": "github-ref",
-      "confidence": 1
-    },
-    {
       "from": "PAN-5760",
       "to": "PAN-5762",
       "type": "informs",
       "source": "ai-inferred",
       "confidence": 0.9
+    },
+    {
+      "from": "PAN-5792",
+      "to": "PAN-5819",
+      "type": "informs",
+      "source": "ai-inferred",
+      "confidence": 0.5
     },
     {
       "from": "PAN-5800",

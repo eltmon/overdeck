@@ -21,6 +21,7 @@ import {
   markConversationEnded,
   setClearedToConvId,
   markConversationRunning,
+  reactivateConversationForSpawn,
   updateForkStatus,
   updateSpawnError,
 } from '../../../../src/lib/overdeck/conversations.js';
@@ -85,6 +86,27 @@ describe('markConversationRunning failure-state repair', () => {
 
     const row = odb.raw().prepare('SELECT changes() AS count').get() as { count: number };
     expect(row.count).toBe(0);
+  });
+});
+
+describe('reactivateConversationForSpawn (PAN-5804)', () => {
+  let odb: OverdeckTestDb;
+
+  beforeEach(() => {
+    odb = setupOverdeckTestDb();
+  }, 15_000);
+
+  afterEach(() => {
+    teardownOverdeckTestDb(odb);
+  });
+
+  it('reactivateConversationForSpawn revives an ended row', () => {
+    createConversation({ name: 'agent-pan-5804', tmuxSession: 'agent-pan-5804', cwd: '/tmp' });
+    markConversationEnded('agent-pan-5804', 1_000);
+
+    reactivateConversationForSpawn({ name: 'agent-pan-5804', tmuxSession: 'agent-pan-5804', cwd: '/tmp' });
+
+    expect(getConversationByName('agent-pan-5804')).toMatchObject({ status: 'active', endedAt: null });
   });
 });
 
