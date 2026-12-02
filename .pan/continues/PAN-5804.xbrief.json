@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-5804",
   "created": "2026-12-02T02:28:15.625Z",
-  "updated": "2026-12-02T02:50:39.651Z",
+  "updated": "2026-12-02T02:50:55.572Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -150,6 +150,11 @@
     "revive-on-resume.ac3": {
       "status": "completed",
       "doneAt": "2026-12-02T02:50:39.651Z"
+    },
+    "resurrect-positive-evidence": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-5804",
+      "claimedAt": "2026-12-02T02:50:55.572Z"
     }
   }
 }
