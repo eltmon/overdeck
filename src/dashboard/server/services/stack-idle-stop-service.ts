@@ -5,16 +5,16 @@
  *
  * Every `STACK_IDLE_POLL_MS` it lists candidates (FR-2), probes them for use
  * (FR-3: browser connections, exec sessions, test/UAT agents, verification,
- * the gate queue, pins), and advances an in-memory idle clock per issue
- * (FR-4). A due workspace is stopped inside its stack lock after every fact
- * is re-read fresh; the `stack.reclaimed` entry (reason `idle`) is journaled
- * and read back before any `docker stop` (FR-5). One activity entry names the
- * restart path (FR-6).
+ * the gate queue, an open merge run (PAN-5834), pins), and advances an
+ * in-memory idle clock per issue (FR-4). A due workspace is stopped inside
+ * its stack lock after every fact is re-read fresh; the `stack.reclaimed`
+ * entry (reason `idle`) is journaled and read back before any `docker stop`
+ * (FR-5). One activity entry names the restart path (FR-6).
  *
- * Deny by default (NFR-3): an unreadable listing, pane inventory or gate queue
- * skips the whole poll; an unreadable usage probe or memory read skips that
- * workspace. Started and stopped by `startStackReclaimService` /
- * `stopStackReclaimService`, so it runs in the primary dashboard only
+ * Deny by default (NFR-3): an unreadable listing, pane inventory, gate queue
+ * or merge queue skips the whole poll; an unreadable usage probe or memory
+ * read skips that workspace. Started and stopped by `startStackReclaimService`
+ * / `stopStackReclaimService`, so it runs in the primary dashboard only
  * (NFR-4). This module must never import `stack-reclaim-service.ts`, which
  * imports it.
  */
@@ -25,7 +25,7 @@ import { emitActivityEntry } from '../../../lib/activity-logger.js';
 import {
   appendPipelineEntry,
   openStackReclaim,
-  readPipelineJournal,
+  tryReadPipelineJournal,
   type PipelineJournalEntry,
 } from '../../../lib/cloister/pipeline-journal.js';
 import type { QualityGateQueueSnapshot } from '../../../lib/cloister/quality-gate-admission.js';
@@ -38,6 +38,7 @@ import {
   type IdleStopConfig,
 } from '../../../lib/workspace/stack-idle-config.js';
 import { advanceIdleClock, idleStopTargets, workspaceInUse } from '../../../lib/workspace/stack-idle-stop.js';
+import { issueMerging, readMergeSlotHolders } from '../../../lib/workspace/stack-merge-run.js';
 import { issueInGateQueue, issuePanes } from '../../../lib/workspace/stack-reclaim.js';
 import {
   listComposeContainers,
@@ -66,7 +67,9 @@ export interface StackIdleStopDeps {
   isPinned: (workspacePath: string) => boolean;
   probeUsage: (names: readonly string[]) => Promise<Map<string, ContainerUsageResult> | null>;
   readMemoryBytes: (names: readonly string[]) => Promise<Map<string, number> | null>;
-  readJournal: (workspacePath: string) => PipelineJournalEntry[];
+  readJournal: (workspacePath: string) => PipelineJournalEntry[] | null;
+  /** PAN-5834 NFR-1: null when the merge queue cannot be read. */
+  mergeSlotHolders: () => ReadonlySet<string> | null;
   appendEntry: typeof appendPipelineEntry;
   stopContainer: (id: string) => Promise<{ ok: true } | { ok: false; error: string }>;
   emitActivity: typeof emitActivityEntry;
@@ -91,7 +94,8 @@ function resolveDeps(deps: StackIdleStopStartDeps): StackIdleStopDeps {
     isPinned: deps.isPinned ?? isStackPinned,
     probeUsage: deps.probeUsage ?? ((names) => probeContainerUsage(names)),
     readMemoryBytes: deps.readMemoryBytes ?? readContainerMemoryBytes,
-    readJournal: deps.readJournal ?? ((workspacePath) => readPipelineJournal(workspacePath)),
+    readJournal: deps.readJournal ?? ((workspacePath) => tryReadPipelineJournal(workspacePath)),
+    mergeSlotHolders: deps.mergeSlotHolders ?? readMergeSlotHolders,
     appendEntry: deps.appendEntry ?? appendPipelineEntry,
     stopContainer: deps.stopContainer ?? stopContainer,
     emitActivity: deps.emitActivity ?? emitActivityEntry,
@@ -175,6 +179,8 @@ async function stopUnderLock(
   if (!panes) return { kind: 'skipped', reason: 'inventory-unreadable' };
   const queue = await deps.readQueue();
   if (queue.readError) return { kind: 'skipped', reason: 'queue-unreadable' };
+  const slotHolders = deps.mergeSlotHolders();
+  if (!slotHolders) return { kind: 'skipped', reason: 'merge-slots-unreadable' };
   const usage = await deps.probeUsage(names);
   const inUse = workspaceInUse({
     targets,
@@ -182,6 +188,7 @@ async function stopUnderLock(
     panes: issuePanes(panes, issueId, workspacePath),
     verificationBusy: deps.verificationBusy(issueId),
     inGateQueue: issueInGateQueue(queue, issueId, workspacePath),
+    merging: issueMerging({ issueId, slotHolders, journal: deps.readJournal(workspacePath), nowMs: deps.now() }),
     pinned: deps.isPinned(workspacePath),
   });
   if (inUse !== null) {
@@ -208,7 +215,8 @@ async function stopUnderLock(
     },
   });
   // appendPipelineEntry swallows write errors, so stop nothing unless the entry landed (D4: newest entry only).
-  const open = openStackReclaim(deps.readJournal(workspacePath));
+  const readBack = deps.readJournal(workspacePath);
+  const open = readBack === null ? null : openStackReclaim(readBack);
   if (!open || open.latestAt !== written.at || open.latestContainers.join('\n') !== names.join('\n')) {
     return { kind: 'skipped', reason: 'journal-unwritable' };
   }
@@ -240,6 +248,8 @@ export async function runStackIdleStopPoll(deps: StackIdleStopDeps, clock: Map<s
   if (!panes) return { kind: 'idle', reason: 'inventory-unreadable' };
   const queue = await deps.readQueue();
   if (queue.readError) return { kind: 'idle', reason: 'queue-unreadable' };
+  const slotHolders = deps.mergeSlotHolders();
+  if (!slotHolders) return { kind: 'idle', reason: 'merge-slots-unreadable' };
 
   const candidates = buildCandidates(deps, running);
   const candidateIds = new Set(candidates.map((candidate) => candidate.issueId));
@@ -259,6 +269,7 @@ export async function runStackIdleStopPoll(deps: StackIdleStopDeps, clock: Map<s
       panes: issuePanes(panes, candidate.issueId, candidate.workspacePath),
       verificationBusy: deps.verificationBusy(candidate.issueId),
       inGateQueue: issueInGateQueue(queue, candidate.issueId, candidate.workspacePath),
+      merging: issueMerging({ issueId: candidate.issueId, slotHolders, journal: deps.readJournal(candidate.workspacePath), nowMs: now }),
       pinned: deps.isPinned(candidate.workspacePath),
     });
     const step = advanceIdleClock(clock, candidate.issueId, inUse, now, candidate.config.minutes * 60_000);
