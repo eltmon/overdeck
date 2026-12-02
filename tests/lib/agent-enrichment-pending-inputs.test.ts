@@ -315,6 +315,93 @@ describe('getPendingQuestions — operator-turn origin (PAN-5802)', () => {
     const result = await getPendingQuestions(path)
     expect(result).toHaveLength(0)
   })
+
+  it('RESOLVES a hook-denied AUQ when a legacy plain-text turn follows', async () => {
+    const path = writeJsonlSession('a.jsonl', [
+      ...deniedAuqPrefix(),
+      { timestamp: '2026-05-26T01:00:10Z', type: 'user', message: { role: 'user', content: 'Going with B' } },
+    ])
+    const result = await getPendingQuestions(path)
+    expect(result).toHaveLength(0)
+  })
+
+  it('KEEPS a hook-denied AUQ pending when a legacy task-notification string follows', async () => {
+    const path = writeJsonlSession('a.jsonl', [
+      ...deniedAuqPrefix(),
+      {
+        timestamp: '2026-05-26T01:00:10Z',
+        type: 'user',
+        message: { role: 'user', content: '<task-notification>\n<task-id>b1</task-id>\n</task-notification>' },
+      },
+      {
+        timestamp: '2026-05-26T01:00:11Z',
+        type: 'user',
+        message: { role: 'user', content: '\n  <task-notification>\n<task-id>b2</task-id>\n</task-notification>' },
+      },
+    ])
+    const result = await getPendingQuestions(path)
+    expect(result).toHaveLength(1)
+    expect(result[0].toolId).toBe('t1')
+  })
+
+  it('KEEPS a hook-denied AUQ pending when legacy system-reminder or local-command text follows', async () => {
+    const path = writeJsonlSession('a.jsonl', [
+      ...deniedAuqPrefix(),
+      {
+        timestamp: '2026-05-26T01:00:10Z',
+        type: 'user',
+        message: { role: 'user', content: '<system-reminder>\nnote\n</system-reminder>' },
+      },
+      {
+        timestamp: '2026-05-26T01:00:11Z',
+        type: 'user',
+        message: { role: 'user', content: [{ type: 'text', text: '<local-command-stdout>ok</local-command-stdout>' }] },
+      },
+    ])
+    const result = await getPendingQuestions(path)
+    expect(result).toHaveLength(1)
+    expect(result[0].toolId).toBe('t1')
+  })
+
+  it('KEEPS a hook-denied AUQ pending when a legacy meta or compaction-summary turn follows', async () => {
+    const path = writeJsonlSession('a.jsonl', [
+      ...deniedAuqPrefix(),
+      {
+        timestamp: '2026-05-26T01:00:10Z',
+        type: 'user',
+        isMeta: true,
+        message: { role: 'user', content: '[1 prior /loop wakeup found nothing actionable]' },
+      },
+      {
+        timestamp: '2026-05-26T01:00:11Z',
+        type: 'user',
+        isCompactSummary: true,
+        message: { role: 'user', content: 'This session is being continued from a previous conversation…' },
+      },
+    ])
+    const result = await getPendingQuestions(path)
+    expect(result).toHaveLength(1)
+    expect(result[0].toolId).toBe('t1')
+  })
+
+  it('RESOLVES a hook-denied AUQ when a legacy array turn mixes an injected text block with an image', async () => {
+    const path = writeJsonlSession('a.jsonl', [
+      ...deniedAuqPrefix(),
+      {
+        timestamp: '2026-05-26T01:00:10Z',
+        type: 'user',
+        message: {
+          role: 'user',
+          content: [
+            { type: 'text', text: '<system-reminder>x</system-reminder>' },
+            { type: 'image', source: { type: 'base64', media_type: 'image/png', data: 'AA==' } },
+          ],
+        },
+      },
+    ])
+    const result = await getPendingQuestions(path)
+    expect(result).toHaveLength(0)
+  })
 })
 
 describe('agent-enrichment scan — plan mode + missing files', () => {
