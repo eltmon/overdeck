@@ -190,7 +190,9 @@ A Herdr session server can still go down: a crash, an OOM stop on a unit without
 `resume_agents_on_restore = false`, no harness comes back, and every agent and conversation pane is
 gone. Overdeck never resumes them automatically: relaunching about 40 harnesses into a host that just
 ran out of memory can cause the same OOM again. It offers a supervised resume of the conversations
-instead (`src/dashboard/server/services/backend-restart-recovery.ts`, primary dashboard only):
+and work agents instead (`src/dashboard/server/services/backend-restart-recovery.ts`, primary
+dashboard only). The same offer serves a safe shutdown (`pan shutdown`, PAN-5342) and an unclean
+restart of Overdeck itself (step 5):
 
 1. **Lost.** `backend-inventory.ts` fires `lost` (`onBackendConnectionChange`) when an event stream
    that was open ends. The service records the operator conversations this machine owns (`conv-`
@@ -199,7 +201,11 @@ instead (`src/dashboard/server/services/backend-restart-recovery.ts`, primary da
    died moments before the server went down, whose row the conversation lifecycle poll ended in
    between: on a unit still on the default `OOMPolicy=stop`, the kernel OOM-kills one pane process and
    then systemd stops the whole unit. The poll ends no row while the backend is unreadable, so the
-   rows still say which conversations were live.
+   rows still say which conversations were live. The incident opens even when no conversation was
+   live: the service also scans, in the background, for work agents (`agent-*` sessions whose
+   `state.json` has `role: 'work'`) whose activity time falls in the 10 minutes before the loss
+   (step 5 defines activity time). Those agents join the offer when the scan ends; one whose pane is
+   live after the restore drops out.
 2. **Restored.** `restored` fires once per `lost`, on the first fresh, non-degraded snapshot taken
    while a stream is open again: at the re-open, or at a later refresh when the re-open's snapshot was
    degraded. The service keeps only the recorded conversations whose harness
@@ -224,14 +230,59 @@ instead (`src/dashboard/server/services/backend-restart-recovery.ts`, primary da
    contract, then `/pan-flywheel` re-sent. Before each one it waits while `assessMemoryPressure`
    (MemAvailable, PSI and CPU saturation) is not `ok` or cannot answer (`PRESSURE_WAIT_MS`, 15 s
    between checks) and re-checks the skip rules. The run is reserved before the offer is read, so a
-   second request answers 409. `POST
+   second request answers 409. Agents resume after the conversations, through `resumeAgent`, with
+   resume cause `system` (`operator` after a shutdown).
+   An optional JSON body `{ "conversations"?: string[], "agents"?: string[] }` resumes only the
+   offered items it names; the rest stay offered, and a malformed body answers 400
+   `invalid-selection`. `POST /api/backend-restart-recovery/stop` (`operate`, PAN-5803) stops a
+   running Resume all before its next item and keeps the offer (200, or 409 `not-running`). `POST
    /api/backend-restart-recovery/dismiss` drops the offer and stops a running Resume all before its
-   next conversation; the one in flight finishes.
+   next item; the one in flight finishes.
+5. **Unclean restart (PAN-5803).** The primary dashboard keeps a run marker,
+   `<OVERDECK_HOME>/dashboard-run.json` (`services/restart-recovery/run-marker.ts`): its pid, start
+   time, the host boot time, `aliveAt` (refreshed by a 60 s heartbeat) and `cleanExitAt`, stamped as
+   the first step of the SIGTERM/SIGINT/SIGHUP handler, before anything that could outlast the 5 s
+   grace `pan down` allows. At the next boot the marker the last run left gives one of four verdicts:
+   - `no-marker`: no file (also the first boot after upgrading). No offer.
+   - `clean-exit`: the same host boot and a clean stamp (`pan reload`, `pan restart`, `pan down`), or
+     a host reboot more than 10 minutes after a clean stamp. No offer.
+   - `host-rebooted`: the host booted again since the marker, with no clean stamp or a clean stamp at
+     most 10 minutes before the new boot (an OS shutdown stops the dashboard moments before it reboots).
+   - `no-clean-exit`: the same host boot and no clean stamp (the dashboard was SIGKILLed, OOM-killed or
+     crashed).
 
-The state is in memory only: a dashboard restart forgets the offer. tmux hosts never fire the edges,
-because the tmux adapter has no event stream. Work agents are out of scope; `pan resume <id>` resumes
-one. A single conversation resumes with `pan conversations resume <name>` or the MCP
-`resume_conversation` tool, over `POST /api/conversations/:name/resume`.
+   After `host-rebooted` or `no-clean-exit`, and with no `shutdown.json` (a shutdown seeds its own
+   offer, so a `pan shutdown --reboot` is never offered twice), the boot scans in the background,
+   never before the HTTP bind (`services/restart-recovery/candidates.ts`). A session's **activity
+   time** is the newer of the mtime of `~/.overdeck/agents/<session>/sessions.json` and the mtime of
+   the transcript that index names last; the scan reads only the index's last 64 KiB, at most 8 at a
+   time. A local conversation or work agent is a candidate when its activity time falls in the
+   10 minutes before the run ended (30 minutes for `conv-flywheel`, whose loop sleeps between ticks)
+   and not after the run's end: activity after it means the session was resumed since. Candidates
+   that are live once the backend answers drop out (the Flywheel watchdog may already have resumed
+   `conv-flywheel`). The rest form an offer with cause `reboot`, resumed with cause `system`. An
+   in-window session that is paused, held, stopped on purpose, or ended more than 60 s before the run
+   ended is **not listed**: the dialog shows it, with the reason, under "N not listed". An unclean
+   boot that finds nothing the offer does not already hold changes nothing, so the saved offer keeps
+   its loss time.
+
+The offer (never the run) is saved to `<OVERDECK_HOME>/restart-recovery-offer.json` on every change
+and loaded at primary boot, so a dashboard restart such as the Flywheel's `pan reload` keeps it. A
+restart ends a run in progress; its unstarted items stay offered. Dismiss deletes the file. tmux hosts
+never fire the edges, because the tmux adapter has no event stream, but the unclean-restart offer
+works on every backend.
+
+**The dialog.** The Needs-you row (`BackendRestartCard`) shows the cause (Unclean restart, Herdr
+restarted, pan shutdown), the time and the first stopped names, with one **Review…** button. It
+opens `RestartRecoveryDialog`, which also opens by itself once per incident (`cause:lostAt`,
+remembered in `localStorage['overdeck.restartRecovery.seenIncident']`). The dialog groups the items by
+project, every item checked to start. **Resume N selected** (Enter) posts the selection, **Resume
+all** posts no body, **Later** (or X, Escape, a scrim click) closes the dialog and keeps the Needs-you
+row, and **Resume none** dismisses the offer. During a run it offers **Stop after current** and
+**Hide, keep running**; after a run, **Retry failed** and **Close**. Nothing resumes by itself.
+
+A single agent resumes with `pan resume <id>`. A single conversation resumes with `pan conversations
+resume <name>` or the MCP `resume_conversation` tool, over `POST /api/conversations/:name/resume`.
 
 ## Detection policy per harness (PAN-3917 W12)
 
