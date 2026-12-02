@@ -2,9 +2,9 @@
  * The write tools of the Overdeck MCP server (PAN-4649 FR-5, FR-6):
  * `send_message`, `start_conversation`, `start_worker` and (PAN-4938 FR-6,
  * FR-7) `start_issue`, `stop_conversation`, `interrupt_conversation` and
- * (PAN-5091) `resume_conversation` and (PAN-5465) `add_skills`. Each
- * proxies one dashboard route; the route enforces the scope (`tell` or
- * `operate`).
+ * (PAN-5091) `resume_conversation`, (PAN-5465) `add_skills` and (PAN-5853)
+ * `archive_conversation` and `unarchive_conversation`. Each proxies one
+ * dashboard route; the route enforces the scope (`tell` or `operate`).
  * PAN-4651 D-4651-18: the start tools go through the fleet routes, which
  * resolve `machine` (a label, an environment id or `auto`, with `needs`) and
  * start the work on that machine; `send_message` takes `@<machine>/<name>`.
@@ -177,7 +177,7 @@ const CONVERSATION_PROPERTY = {
 } as const;
 
 /** A tool that posts `{}` to `/api/conversations/<conversation>/<action>`. */
-function conversationControlTool(name: string, action: 'stop' | 'abort' | 'resume', description: string): OverdeckTool {
+function conversationControlTool(name: string, action: 'stop' | 'abort' | 'resume' | 'archive' | 'unarchive', description: string): OverdeckTool {
   return {
     name,
     description,
@@ -208,6 +208,18 @@ const interruptConversation = conversationControlTool(
   'interrupt_conversation',
   'abort',
   'Interrupts the current turn of a Pi conversation. Other harnesses answer an error; use stop_conversation to end them.',
+);
+
+const archiveConversation = conversationControlTool(
+  'archive_conversation',
+  'archive',
+  'Archive a conversation: stop its agent session and hide it from the conversation list. Undo with unarchive_conversation.',
+);
+
+const unarchiveConversation = conversationControlTool(
+  'unarchive_conversation',
+  'unarchive',
+  'Restore an archived conversation to the conversation list. It is not restarted; use resume_conversation for that.',
 );
 
 /**
@@ -251,4 +263,4 @@ const addSkills: OverdeckTool = {
   },
 };
 
-export const WRITE_TOOLS: readonly OverdeckTool[] = [sendMessage, startConversation, startWorker, startIssue, stopConversation, resumeConversation, interruptConversation, addSkills];
+export const WRITE_TOOLS: readonly OverdeckTool[] = [sendMessage, startConversation, startWorker, startIssue, stopConversation, resumeConversation, interruptConversation, archiveConversation, unarchiveConversation, addSkills];
