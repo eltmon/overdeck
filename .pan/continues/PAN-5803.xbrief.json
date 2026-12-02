@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-5803",
   "created": "2026-12-02T02:24:19.535Z",
-  "updated": "2026-12-02T03:37:01.220Z",
+  "updated": "2026-12-02T03:37:23.220Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -162,6 +162,11 @@
     "service-reboot.ac5": {
       "status": "completed",
       "doneAt": "2026-12-02T03:37:01.219Z"
+    },
+    "service-herdr-agents": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-5803",
+      "claimedAt": "2026-12-02T03:37:23.220Z"
     }
   }
 }
