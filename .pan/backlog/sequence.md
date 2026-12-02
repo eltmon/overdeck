@@ -1,11 +1,12 @@
 # Backlog Sequence
 
-_Last sequenced: 2026-12-01T23:48:54Z · model: claude-opus-5-5 · open: 968_
+_Last sequenced: 2026-12-02T00:10:03Z · model: claude-opus-5-5 · open: 970_
 
 
 | rank | issue | size | importance | condition | epic | depends-on | why |
 |------|-------|------|------------|-----------|------|------------|-----|
 | 1 | PAN-5767 | M | high | ok |  |  | Conversation view freezes after a silent WS reconnect: ping timeout orphans subscribe() streams; re-issue them on reconnect. |
+| 1 | PAN-5802 | S | high | ok |  |  | AUQ popup closes mid-answer: task-notification user turns count as operator text and resolve the pending question. |
 | 4 | PAN-5430 | S | medium | ok |  |  | Markdown Preview prints raw HTML (README logo <div>/<picture>) as text; render it via rehype-raw + rehype-sanitize in doc previews. |
 | 5 | PAN-5567 | S | high | ok |  |  | Codex app-server threads hardcode on-request/workspace-write, so Read-only and Full access settings never apply. |
 | 7 | PAN-5566 | M | high | ok |  |  | UI/help text says Auto blocks destructive calls but the hook approves all; repo .pan.yaml can set bypass mode. |
@@ -97,7 +98,6 @@ _Last sequenced: 2026-12-01T23:48:54Z · model: claude-opus-5-5 · open: 968_
 | 73 | PAN-3708 | M | critical | ok |  |  | pan strike dies at git worktree list on a polyrepo wrapper — the urgent-strike escape hatch is unavailable for MYN-class projects. |
 | 74 | PAN-3605 | XS | high | ok |  |  | Supply chain: lint-effect-diagnostics npx fell back to the registry and ran a squatted unscoped package; pin the scoped local bin. |
 | 75 | PAN-5133 | M | high | ok |  |  | pan pause cannot hold a planned issue whose deferred work-agent start is retried; no operator door to stop it. |
-| 75 | PAN-5700 | S | high | ok |  |  | Connect directory hello/forget match rows by environmentId only, so any account device can replace a machine entry. |
 | 76 | PAN-4792 | S | high | ok |  |  | Paste guard only knows numbered menus; a failed paste presses Enter into unnumbered selects, silently setting defaultMode=auto. |
 | 77 | PAN-3557 | S | critical | ok |  |  | Post-merge label writes have no retry; a 403 hides a merged issue from the verify-on-main sweep while lifecycle reports success. |
 | 78 | PAN-3543 | S | critical | ok |  |  | Completed-handoff agents are unstartable: start, --fresh and reset-session all refuse while the refusal itself recommends --fresh. |
@@ -127,7 +127,6 @@ _Last sequenced: 2026-12-01T23:48:54Z · model: claude-opus-5-5 · open: 968_
 | 97 | PAN-2422 | XS | high | ok |  | PAN-2337 | rebuilding dist under a live server breaks lazy chunk imports |
 | 98 | PAN-2699 | XS | high | ok |  |  | npm run build regenerates the committed record-cost-event.js bundle |
 | 99 | PAN-2957 | XS | high | ok |  | PAN-2337 | npm run build intermittently produces stale frontend bundles |
-| 99 | PAN-5701 | M | high | ok |  |  | Grouped overdeck.ai service fixes: device-flow phishing, unlimited TURN credentials, inbox replay and secret logging (F-11 to F-14). |
 | 100 | PAN-2850 | M | high | ok |  |  | npm test fails in clean checkout after pretest removes dashboard bundle |
 | 100 | PAN-5759 | M | high | ok |  |  | Add a hashed script CSP to the desktop dashboard window, local main frame only, proven first by a Playwright violation check. |
 | 101 | PAN-2758 | S | critical | needs-refinement |  |  | Provider capacity error silently zombies a spawned agent: willRetry=false, turn reported completed, state stays status=running forever |
@@ -373,10 +372,13 @@ _Last sequenced: 2026-12-01T23:48:54Z · model: claude-opus-5-5 · open: 968_
 | 330 | PAN-1504 | M | high | ok |  |  | pan hygiene |
 | 331 | PAN-1480 | L | high | ok |  |  | TLDR: 93% bypass rate |
 | 332 | PAN-5686 | L | medium | ok |  |  | Connect a bot from one fixed prompt: device sign-in with no pairing string, machine picker on /activate, approval stays on the machine. |
+| 332 | PAN-5801 | S | medium | ok |  |  | /settings?connect-bot=<id> opens Connect a bot with the bot preselected; interim link for Bots Together (part L of PAN-5686). |
 | 333 | PAN-1479 | M | high | ok |  |  | RTK: Add telemetry to measure token savings from bash output compression |
 | 333 | PAN-5490 | M | medium | ok |  |  | MCP relay S-A: hostname registry, relay tickets in account service, wire contract. First slice; waits on PAN-5058 PRD. |
+| 333 | PAN-5800 | M | medium | ok |  |  | overdeck.ai /activate gains pick_machine: list the account's machines after GitHub and approve in one click (part A of PAN-5686). |
 | 334 | PAN-2950 | L | high | ok |  |  | Refactor god files back under file-size ceilings after the UX overhaul |
 | 334 | PAN-5491 | L | medium | ok |  | PAN-5490 | MCP relay S-B: SNI passthrough relay service on Fly (services/mcp-relay); never decrypts. Needs S-A (PAN-5490). |
+| 334 | PAN-5799 | M | medium | ok |  | PAN-5686, PAN-5800 | connector connect without a pairing string: sign in, pick machine, machine approves via mode-04 channel (part C of PAN-5686). |
 | 335 | PAN-2720 | M | high | ok |  |  | File-size ratchet counts lines, so it rewards line-packing on the god files it means to improve |
 | 335 | PAN-5492 | L | medium | ok |  | PAN-5490 | MCP relay S-C: machine tunnel client and TLS listener for public /mcp; one public-ingress predicate. Needs S-A (PAN-5490). |
 | 336 | PAN-2650 | S | high | ok |  |  | Shed-stack half is moot (slot merges verify on host); remaining: pan swarm recover path for a stuck ready-to-merge slot. |
@@ -980,6 +982,10 @@ _Last sequenced: 2026-12-01T23:48:54Z · model: claude-opus-5-5 · open: 968_
 
 New and in pipeline, so it is pinned at rank 1. The root cause is reproduced: with retryTransientErrors, an RPC ping timeout reconnects the socket without broadcasting an error, so every subscribe() stream, including conversation transcripts, hangs until a page reload. It is high importance because operators lose the live view of working agents.
 
+### PAN-5802 (rank 1)
+
+New and already in the pipeline, so pinned at rank 1 beside the other live work. The root cause is verified (isUserTextEntry ignores origin.kind) and the fix is small, and it breaks the operator's main way of answering agents.
+
 ### PAN-5430 (rank 4)
 
 New issue, sibling of the just-merged front-matter fix PAN-5427, and already queued in the active workflow-redesign order book, so it takes free rank 4 behind critical PAN-5013. It is a small, well-specified MarkdownTab change with named tests, a sanitising allow-list and a concrete acceptance check on the README preview; its parent epic PAN-5284 is closed, so it carries no contains edge.
@@ -1292,10 +1298,6 @@ Concurrent review dispatches race fresh-spawn vs resume, second dispatch resumes
 
 Synthesis fires 42s after spawn and mislabels reviewers-with-reports-on-disk as infra-failure, bypassing review.
 
-### PAN-2706 (rank 66)
-
-Triage: verify whether a never-kicked-off test session can still absorb dispatch under the current liveness model. Rank held.
-
 
 <!-- machine-readable; do not hand-edit below this line -->
 
@@ -1303,10 +1305,10 @@ Triage: verify whether a never-kicked-off test session can still absorb dispatch
 {
   "version": 1,
   "project": "overdeck",
-  "generatedAt": "2026-12-01T23:48:54Z",
+  "generatedAt": "2026-12-02T00:10:03Z",
   "model": "claude-opus-5-5",
-  "pass": "review",
-  "openCount": 968,
+  "pass": "incremental",
+  "openCount": 970,
   "nodes": [
     {
       "issue": "PAN-5767",
@@ -1318,6 +1320,19 @@ Triage: verify whether a never-kicked-off test session can still absorb dispatch
       "dependsOn": [],
       "why": "Conversation view freezes after a silent WS reconnect: ping timeout orphans subscribe() streams; re-issue them on reconnect.",
       "rationale": "New and in pipeline, so it is pinned at rank 1. The root cause is reproduced: with retryTransientErrors, an RPC ping timeout reconnects the socket without broadcasting an error, so every subscribe() stream, including conversation transcripts, hangs until a page reload. It is high importance because operators lose the live view of working agents.",
+      "gate": "auto",
+      "planning": "auto"
+    },
+    {
+      "issue": "PAN-5802",
+      "rank": 1,
+      "size": "S",
+      "importance": "high",
+      "score": 76,
+      "condition": "ok",
+      "dependsOn": [],
+      "why": "AUQ popup closes mid-answer: task-notification user turns count as operator text and resolve the pending question.",
+      "rationale": "New and already in the pipeline, so pinned at rank 1 beside the other live work. The root cause is verified (isUserTextEntry ignores origin.kind) and the fix is small, and it breaks the operator's main way of answering agents.",
       "gate": "auto",
       "planning": "auto"
     },
@@ -2509,19 +2524,6 @@ Triage: verify whether a never-kicked-off test session can still absorb dispatch
       "planning": "auto"
     },
     {
-      "issue": "PAN-5700",
-      "rank": 75,
-      "size": "S",
-      "importance": "high",
-      "score": 68,
-      "condition": "ok",
-      "dependsOn": [],
-      "why": "Connect directory hello/forget match rows by environmentId only, so any account device can replace a machine entry.",
-      "rationale": "New from the PAN-5687 audit (F-10). Small fix with a stated rule; impact is limited to same-account tokens and inbox events, so it sits below the local findings.",
-      "gate": "auto",
-      "planning": "auto"
-    },
-    {
       "issue": "PAN-4792",
       "rank": 76,
       "size": "S",
@@ -2903,19 +2905,6 @@ Triage: verify whether a never-kicked-off test session can still absorb dispatch
       ],
       "why": "npm run build intermittently produces stale frontend bundles",
       "rationale": "npm run build intermittently produces stale frontend bundles, deploying pre-edit code.",
-      "gate": "auto",
-      "planning": "auto"
-    },
-    {
-      "issue": "PAN-5701",
-      "rank": 99,
-      "size": "M",
-      "importance": "high",
-      "score": 60,
-      "condition": "ok",
-      "dependsOn": [],
-      "why": "Grouped overdeck.ai service fixes: device-flow phishing, unlimited TURN credentials, inbox replay and secret logging (F-11 to F-14).",
-      "rationale": "New from the PAN-5687 audit; substrate-labelled so high importance, placed below the concrete local findings.",
       "gate": "auto",
       "planning": "auto"
     },
@@ -6001,6 +5990,19 @@ Triage: verify whether a never-kicked-off test session can still absorb dispatch
       "planning": "auto"
     },
     {
+      "issue": "PAN-5801",
+      "rank": 332,
+      "size": "S",
+      "importance": "medium",
+      "score": 60,
+      "condition": "ok",
+      "dependsOn": [],
+      "why": "/settings?connect-bot=<id> opens Connect a bot with the bot preselected; interim link for Bots Together (part L of PAN-5686).",
+      "rationale": "New child of in-pipeline PAN-5686. Small and independent, and it gives Bots Together a working link before the no-pairing flow ships, so it sits at the parent's rank.",
+      "gate": "auto",
+      "planning": "auto"
+    },
+    {
       "issue": "PAN-1479",
       "rank": 333,
       "size": "M",
@@ -6022,6 +6024,19 @@ Triage: verify whether a never-kicked-off test session can still absorb dispatch
       "dependsOn": [],
       "why": "MCP relay S-A: hostname registry, relay tickets in account service, wire contract. First slice; waits on PAN-5058 PRD.",
       "rationale": "New sibling slice of PAN-5058 (relay add-on). Its body says it cannot be planned until the PAN-5058 PRD is on main, so it ranks directly behind PAN-5058 in the slice build order (S-A, then S-B/S-C, S-D, S-E/S-F/S-G). Dependencies PAN-5058 closed, so they are dropped from dependsOn; the rank stays because it already reflects the unblocked work.",
+      "gate": "auto",
+      "planning": "auto"
+    },
+    {
+      "issue": "PAN-5800",
+      "rank": 333,
+      "size": "M",
+      "importance": "medium",
+      "score": 58,
+      "condition": "ok",
+      "dependsOn": [],
+      "why": "overdeck.ai /activate gains pick_machine: list the account's machines after GitHub and approve in one click (part A of PAN-5686).",
+      "rationale": "New child of PAN-5686. The connector side (PAN-5799) reads the chosen machine from this token response, so it goes first. Deploy stays operator-only.",
       "gate": "auto",
       "planning": "auto"
     },
@@ -6049,6 +6064,22 @@ Triage: verify whether a never-kicked-off test session can still absorb dispatch
       ],
       "why": "MCP relay S-B: SNI passthrough relay service on Fly (services/mcp-relay); never decrypts. Needs S-A (PAN-5490).",
       "rationale": "New sibling slice of PAN-5058 (relay add-on). Its body says it cannot be planned until the PAN-5058 PRD is on main, so it ranks directly behind PAN-5058 in the slice build order (S-A, then S-B/S-C, S-D, S-E/S-F/S-G). Dependencies PAN-5058 closed, so they are dropped from dependsOn; the rank stays because it already reflects the unblocked work.",
+      "gate": "auto",
+      "planning": "auto"
+    },
+    {
+      "issue": "PAN-5799",
+      "rank": 334,
+      "size": "M",
+      "importance": "medium",
+      "score": 56,
+      "condition": "ok",
+      "dependsOn": [
+        "PAN-5686",
+        "PAN-5800"
+      ],
+      "why": "connector connect without a pairing string: sign in, pick machine, machine approves via mode-04 channel (part C of PAN-5686).",
+      "rationale": "New child of PAN-5686 and explicitly blocked by it (channel mode 04); it also needs PAN-5800's pick_machine token fields, so it ranks after both.",
       "gate": "auto",
       "planning": "auto"
     },
@@ -14695,6 +14726,27 @@ Triage: verify whether a never-kicked-off test session can still absorb dispatch
       "confidence": 1
     },
     {
+      "from": "PAN-5686",
+      "to": "PAN-5799",
+      "type": "unblocks",
+      "source": "github-ref",
+      "confidence": 1
+    },
+    {
+      "from": "PAN-5686",
+      "to": "PAN-5800",
+      "type": "informs",
+      "source": "github-ref",
+      "confidence": 1
+    },
+    {
+      "from": "PAN-5686",
+      "to": "PAN-5801",
+      "type": "informs",
+      "source": "github-ref",
+      "confidence": 1
+    },
+    {
       "from": "PAN-5687",
       "to": "PAN-5696",
       "type": "informs",
@@ -14711,20 +14763,6 @@ Triage: verify whether a never-kicked-off test session can still absorb dispatch
     {
       "from": "PAN-5687",
       "to": "PAN-5698",
-      "type": "informs",
-      "source": "github-ref",
-      "confidence": 1
-    },
-    {
-      "from": "PAN-5687",
-      "to": "PAN-5700",
-      "type": "informs",
-      "source": "github-ref",
-      "confidence": 1
-    },
-    {
-      "from": "PAN-5687",
-      "to": "PAN-5701",
       "type": "informs",
       "source": "github-ref",
       "confidence": 1
@@ -14770,6 +14808,13 @@ Triage: verify whether a never-kicked-off test session can still absorb dispatch
       "type": "informs",
       "source": "ai-inferred",
       "confidence": 0.9
+    },
+    {
+      "from": "PAN-5800",
+      "to": "PAN-5799",
+      "type": "unblocks",
+      "source": "ai-inferred",
+      "confidence": 0.8
     },
     {
       "from": "PAN-622",
