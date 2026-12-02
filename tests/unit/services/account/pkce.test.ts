@@ -71,6 +71,30 @@ describe('PKCE loopback flow (PAN-4293 account-pkce-flow)', () => {
     expect(await dbOf(env).prepare('SELECT platform, environment_id FROM devices').first()).toEqual({ platform: 'linux-x64', environment_id: ENV_ID });
   });
 
+  it('signing in again: current_token of this device rotates it in place; without it a separate device is added', async () => {
+    const { env, deps, rc } = setup();
+    // A current client sends current_token ('' when it holds none); an older client sends no field.
+    const tokenOf = async (fields: Record<string, string> = { current_token: '' }, status = 200) => {
+      const code = (await signIn(env, deps)).searchParams.get('code') ?? '';
+      const res = await exchange(env, deps, { code, ...fields });
+      expect(res.status).toBe(status);
+      return (await res.json()) as { access_token: string; device_id: string; error?: string };
+    };
+    const first = await tokenOf();
+    const rotated = await tokenOf({ current_token: first.access_token });
+    expect(rotated.device_id).toBe(first.device_id);
+    expect(await verifyDeviceToken(rc, first.access_token)).toEqual({ ok: false, error: 'invalid_token' });
+    expect(await verifyDeviceToken(rc, rotated.access_token)).toMatchObject({ ok: true, environmentId: ENV_ID });
+
+    const added = await tokenOf();
+    expect(added.device_id).not.toBe(first.device_id);
+    expect(await verifyDeviceToken(rc, rotated.access_token)).toMatchObject({ ok: true, deviceId: first.device_id, environmentId: ENV_ID });
+    expect(await verifyDeviceToken(rc, added.access_token)).toMatchObject({ ok: true, environmentId: '' });
+
+    expect((await tokenOf({}, 400)).error).toBe('update_overdeck_then_sign_in_again');
+    expect(await verifyDeviceToken(rc, rotated.access_token)).toMatchObject({ ok: true, deviceId: first.device_id, environmentId: ENV_ID });
+  });
+
   it('rejects non-loopback redirect_uri values with 400 and no Location; accepts localhost and [::1]', async () => {
     const { env, deps } = setup();
     const bad = ['https://127.0.0.1/cb', 'http://example.com/cb', 'http://127.0.0.2/cb', 'http://user@127.0.0.1/cb', 'http://127.0.0.1/cb#frag', 'http://127.0.0.1/cb#', 'not a url', 'http://[::2]/cb'];
