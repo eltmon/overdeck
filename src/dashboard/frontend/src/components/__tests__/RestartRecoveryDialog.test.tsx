@@ -96,6 +96,18 @@ describe('opening once per incident', () => {
   });
 });
 
+describe('an unexpected body', () => {
+  it('renders nothing and does not throw for {} or an older snapshot without agents', async () => {
+    renderHost({} as unknown as BackendRestartRecoverySnapshot);
+    await act(async () => {});
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+
+    const older = { ...offer(), agents: undefined } as unknown as BackendRestartRecoverySnapshot;
+    renderHost(older);
+    expect(await screen.findByRole('dialog')).toBeInTheDocument();
+  });
+});
+
 describe('grouping and selection', () => {
   it('groups by project name with No project last, conversations before agents', async () => {
     renderHost();

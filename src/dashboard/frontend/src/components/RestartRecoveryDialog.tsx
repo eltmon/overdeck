@@ -17,7 +17,7 @@
  * `RestartRecoveryDialogHost` is mounted once in main.tsx. Its query shares
  * `useDecisions`' key, so the dialog adds no polling.
  */
-import { useEffect, useId, useState, type KeyboardEvent } from 'react';
+import { Component, useEffect, useId, useState, type KeyboardEvent, type ReactNode } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Bot, ChevronDown, MessageCircle, X } from 'lucide-react';
 import { toast } from 'sonner';
@@ -200,7 +200,7 @@ function resultReason(result: BackendRestartResumeResult | undefined): string | 
 
 /** Show the last run's results on open when one of its failures is still offered. */
 function hasOfferedFailure(snapshot: BackendRestartRecoverySnapshot): boolean {
-  const offered = new Set([...snapshot.conversations.map((c) => c.name), ...snapshot.agents.map((a) => a.id)]);
+  const offered = new Set([...snapshot.conversations.map((c) => c.name), ...(snapshot.agents ?? []).map((a) => a.id)]);
   return snapshot.run?.results.some((result) => result.outcome === 'failed' && offered.has(result.name)) ?? false;
 }
 
@@ -224,7 +224,7 @@ export function RestartRecoveryDialog({ snapshot, onClose }: { snapshot: Backend
   const issueTitle = (issueId: string | null) => (issueId ? findListedIssue(issues, issueId)?.title ?? null : null);
   const offerItems = [
     ...snapshot.conversations.map(conversationItem),
-    ...snapshot.agents.map((agent) => agentItem(agent, issueTitle(agent.issueId))),
+    ...(snapshot.agents ?? []).map((agent) => agentItem(agent, issueTitle(agent.issueId))),
   ];
   const runItems = run ? [
     ...(run.conversations ?? []).map(conversationItem),
@@ -517,18 +517,58 @@ export function RestartRecoveryDialog({ snapshot, onClose }: { snapshot: Backend
   );
 }
 
+/**
+ * A snapshot this dialog can render, or null. The host sits outside App's
+ * error boundaries, so an unexpected body (an older server, or a test server
+ * answering `{}` for unknown routes) must render nothing, never throw.
+ */
+function usableSnapshot(data: unknown): BackendRestartRecoverySnapshot | null {
+  if (!data || typeof data !== 'object') return null;
+  const snapshot = data as BackendRestartRecoverySnapshot;
+  return Array.isArray(snapshot.conversations) ? snapshot : null;
+}
+
+/**
+ * The host mounts on every page, outside App's error boundaries: a bug in the
+ * offer renders nothing and logs, and never blanks the dashboard.
+ */
+class RestartRecoveryErrorBoundary extends Component<{ children: ReactNode }, { failed: boolean }> {
+  state = { failed: false };
+
+  static getDerivedStateFromError(): { failed: boolean } {
+    return { failed: true };
+  }
+
+  componentDidCatch(error: unknown): void {
+    console.error('[restart-recovery] the dialog failed to render', error);
+  }
+
+  render(): ReactNode {
+    return this.state.failed ? null : this.props.children;
+  }
+}
+
 /** Mounted once in main.tsx. Opens the dialog once per unseen incident (D-9). */
 export function RestartRecoveryDialogHost() {
+  return (
+    <RestartRecoveryErrorBoundary>
+      <RestartRecoveryDialogHostInner />
+    </RestartRecoveryErrorBoundary>
+  );
+}
+
+function RestartRecoveryDialogHostInner() {
   const open = useRestartRecoveryDialogStore((s) => s.open);
   const openDialog = useRestartRecoveryDialogStore((s) => s.openDialog);
   const closeDialog = useRestartRecoveryDialogStore((s) => s.close);
-  const { data } = useQuery({
+  const { data: raw } = useQuery({
     queryKey: BACKEND_RESTART_RECOVERY_QUERY_KEY,
     queryFn: ({ signal }) => fetchBackendRestartRecovery(signal),
     refetchInterval: 5000,
     retry: false,
   });
-  const itemCount = data ? data.conversations.length + (data.agents?.length ?? 0) : 0;
+  const data = usableSnapshot(raw);
+  const itemCount = data ? data.conversations.length + (Array.isArray(data.agents) ? data.agents.length : 0) : 0;
   const incident = incidentIdOf(data);
 
   useEffect(() => {
