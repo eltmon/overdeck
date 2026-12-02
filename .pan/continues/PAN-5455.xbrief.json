@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-5455",
   "created": "2026-12-02T04:57:46.967Z",
-  "updated": "2026-12-02T06:29:45.420Z",
+  "updated": "2026-12-02T06:29:50.250Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -186,6 +186,11 @@
     "wi9-admin-blocks.ac4": {
       "status": "completed",
       "doneAt": "2026-12-02T06:29:45.420Z"
+    },
+    "wi10-admin-cap": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-5455",
+      "claimedAt": "2026-12-02T06:29:50.250Z"
     }
   }
 }
