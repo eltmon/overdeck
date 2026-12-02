@@ -1326,6 +1326,68 @@ describe('ConversationLifecycleService — pollConversations on a Herdr host (PA
     expect(mockCloseCompanionTerminalForOwner).not.toHaveBeenCalled();
   });
 
+  describe('legacy tmux vouching (PAN-5804)', () => {
+    const censusFailing = (error: string) => {
+      const census = async () => ({
+        sampledAt: Date.now(),
+        available: false,
+        error,
+        sessionNames: new Set<string>(),
+        panesBySession: new Map(),
+      });
+      mockGetRuntimeCensus.mockImplementation(census);
+      mockRefreshRuntimeCensus.mockImplementation(census);
+    };
+    const oldRow = () => mockListConversations.mockReturnValue([
+      { name: 'gone', tmuxSession: 'conv-gone', status: 'active', cwd: '/tmp/work', claudeSessionId: null, createdAt: secondsAgo(300) },
+    ]);
+
+    it('a Herdr host with no tmux binary ends a conversation Herdr does not list', async () => {
+      oldRow();
+      mockListHerdrAgents.mockResolvedValue([]);
+      censusFailing('spawn tmux ENOENT (skipped: not on PATH)');
+
+      const { pollConversations } = await import('../conversation-lifecycle.js');
+      await pollConversations();
+
+      expect(mockMarkConversationEnded).toHaveBeenCalledWith('gone');
+    });
+
+    it('a Herdr host whose census timed out keeps a conversation Herdr does not list', async () => {
+      oldRow();
+      mockListHerdrAgents.mockResolvedValue([]);
+      censusFailing('Command failed: tmux -L overdeck -u list-panes -a timed out');
+
+      const { pollConversations } = await import('../conversation-lifecycle.js');
+      await pollConversations();
+
+      expect(mockMarkConversationEnded).not.toHaveBeenCalled();
+    });
+
+    it('a permission-denied socket error does not vouch for legacy tmux', async () => {
+      oldRow();
+      mockListHerdrAgents.mockResolvedValue([]);
+      censusFailing('Command failed: tmux list-panes -a\nerror connecting to /tmp/tmux-1000/overdeck (Permission denied)');
+
+      const { readConversationLivenessView } = await import('../conversation-liveness-view.js');
+      expect((await readConversationLivenessView(false))?.legacyKnown).toBe(false);
+
+      const { pollConversations } = await import('../conversation-lifecycle.js');
+      await pollConversations();
+
+      expect(mockMarkConversationEnded).not.toHaveBeenCalled();
+    });
+
+    it('a tmux view built from an available census vouches for legacy tmux', async () => {
+      mockHostBackend.mockResolvedValue('tmux');
+      mockListSessionNames.mockReturnValue(Effect.succeed([]));
+      mockGetRuntimeCensus.mockImplementation(buildRuntimeCensusMock);
+
+      const { readConversationLivenessView } = await import('../conversation-liveness-view.js');
+      expect((await readConversationLivenessView(false))?.legacyKnown).toBe(true);
+    });
+  });
+
   it('marks nothing when Herdr does not answer', async () => {
     mockListConversations.mockReturnValue([
       { name: 'gone', tmuxSession: 'conv-gone', status: 'active', cwd: '/tmp/work', claudeSessionId: null, createdAt: secondsAgo(300) },

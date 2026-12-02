@@ -40,6 +40,11 @@ export interface ConversationLivenessView {
   harnessGone(tmuxSession: string): Promise<boolean>;
   /** Fresh probe used before resurrecting an ended row. */
   harnessAlive(tmuxSession: string): Promise<boolean>;
+  /**
+   * PAN-5804 (FR-9): the view can vouch for legacy tmux sessions — the census
+   * answered, or tmux is provably absent (no server, no socket, no binary).
+   */
+  readonly legacyKnown: boolean;
 }
 
 interface HerdrConversationInventory {
@@ -70,16 +75,22 @@ function tmuxView(census: RuntimeCensus, herdr: HerdrConversationInventory | nul
     harnessGone: async (name) => !onHerdr(name) && census.sessionNames.has(name)
       && !(await runtimeCensusHasHarnessProcess(census, name)),
     harnessAlive: async (name) => (await isHarnessProcessAlive(name)) || onHerdr(name),
+    legacyKnown: true,
   };
 }
 
-/** tmux's own answer when no server runs on the socket (as opposed to a probe that failed). */
-const NO_TMUX_SERVER = /no server running|error connecting to/i;
+/**
+ * Census errors that prove no legacy tmux session can exist: no server on the
+ * socket, no socket file, a socket file with no listener, or no tmux binary on
+ * PATH (PAN-5168). Any other connect failure, such as `Permission denied`,
+ * proves nothing (PAN-5804).
+ */
+const NO_TMUX_SERVER = /no server running on|error connecting to .*\((No such file or directory|Connection refused)\)|spawn tmux ENOENT/i;
 
 /**
- * Whether the census can answer for legacy tmux sessions. No tmux server at
- * all is the normal state of a Herdr host and means "no legacy session"; any
- * other census failure (a `list-panes` timeout under load) means "unknown".
+ * Whether the census can answer for legacy tmux sessions. No tmux at all is
+ * the normal state of a Herdr host and means "no legacy session"; any other
+ * census failure (a `list-panes` timeout under load) means "unknown".
  */
 function legacyCensusKnown(census: RuntimeCensus): boolean {
   return census.available || NO_TMUX_SERVER.test(census.error ?? '');
@@ -102,6 +113,7 @@ function herdrView(inventory: HerdrConversationInventory, census: RuntimeCensus,
       return legacySession(name) && !(await runtimeCensusHasHarnessProcess(census, name));
     },
     harnessAlive: (name) => conversationHarnessAlive(name),
+    legacyKnown: legacyCensusKnown(census),
   };
 }
 
