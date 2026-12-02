@@ -15,6 +15,8 @@ import { type Duplex, duplexPair } from 'node:stream';
 import { encodePreamble, FrameReader } from '@overdeck/anywhere-channel';
 import { createWebSocketStream, WebSocket as WsClient, WebSocketServer } from 'ws';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { Option } from 'effect';
+import { HttpServerRequest, HttpServerResponse } from 'effect/unstable/http';
 
 import {
   _resetAccessTokensForTests,
@@ -37,6 +39,9 @@ import {
   liveChannelCount,
 } from '../channel-listener.js';
 import { channelOfIncoming } from '../channel-peer.js';
+import { _resetConnectorAccessRequestsForTests, canAdmitConnectorRequest } from '../connector-access-requests.js';
+import { remoteGateRejection } from '../remote-request-gate.js';
+import { handleConnectorAccessRequest } from '../routes/connector-access-requests.js';
 
 const _require = createRequire(import.meta.url);
 const dh = _require('noise-handshake/dh') as { generateKeyPair(): MachineKeyPair };
@@ -407,3 +412,74 @@ describe('connector-request mode only via the directory (PAN-5686 FR-4)', () => 
     expect(liveChannelCount()).toBe(0);
   });
 });
+
+describe('connector access request end to end (PAN-5686 M-4)', () => {
+  const originalHome = process.env.OVERDECK_HOME;
+  let home: string;
+  const connectorKey = dh.generateKeyPair();
+  const REQUEST_ID = '5a'.repeat(16);
+
+  beforeEach(async () => {
+    home = await mkdtemp(join(tmpdir(), 'pan-5686-channel-listener-'));
+    process.env.OVERDECK_HOME = home;
+    _resetAccessTokensForTests();
+    _resetConnectorAccessRequestsForTests();
+  });
+
+  afterEach(async () => {
+    await _settleAccessTokenWritesForTests();
+    _resetAccessTokensForTests();
+    _resetConnectorAccessRequestsForTests();
+    if (originalHome === undefined) delete process.env.OVERDECK_HOME;
+    else process.env.OVERDECK_HOME = originalHome;
+    await rm(home, { recursive: true, force: true });
+  });
+
+  it('a directory mode-04 channel gets 201 on the access request and 401 on GET /api/connectors', async () => {
+    const gated = http.createServer((req, res) => {
+      let text = '';
+      req.on('data', (chunk: Buffer) => { text += chunk.toString(); });
+      req.on('end', () => {
+        void (async () => {
+          const channel = channelOfIncoming(req);
+          const request = HttpServerRequest
+            .fromWeb(new Request(`http://dashboard.test${req.url ?? '/'}`, { method: req.method ?? 'GET' }))
+            .modify({ remoteAddress: Option.none() });
+          const rejection = remoteGateRejection(request, channel);
+          if (rejection) {
+            res.writeHead(rejection.status, { 'content-type': 'application/json' }).end(JSON.stringify({ error: 'rejected' }));
+            return;
+          }
+          const web = HttpServerResponse.toWeb(await handleConnectorAccessRequest(text, channel));
+          res.writeHead(web.status, { 'content-type': 'application/json' }).end(await web.text());
+        })();
+      });
+    });
+    installChannelListener(gated, deps({ takeConnectorRequest: canAdmitConnectorRequest }));
+    const [initiatorSide, responderSide] = duplexPair();
+    cleanups.push(() => initiatorSide.destroy());
+    void acceptRawChannel(responderSide as Duplex, { viaDirectory: true });
+
+    const channel = await openChannelOverTransport(initiatorSide as Duplex, {
+      mode: 'connector-request',
+      localKey: connectorKey,
+      requestId: REQUEST_ID,
+      timeoutMs: 2_000,
+    });
+    cleanups.push(() => channel.destroy());
+
+    const created = await channelRequest(channel, 'POST', '/api/connectors/access-request', {
+      v: 1,
+      clientId: '55555555-5555-4555-8555-555555555555',
+      name: 'Hermes',
+      platform: 'hermes',
+      scopes: ['read:conversations', 'tell'],
+    });
+    expect(created.status).toBe(201);
+    expect(created.json).toMatchObject({ v: 1, status: 'pending', requestId: REQUEST_ID, created: true });
+
+    const list = await channelRequest(channel, 'GET', '/api/connectors');
+    expect(list.status).toBe(401);
+  });
+});
+

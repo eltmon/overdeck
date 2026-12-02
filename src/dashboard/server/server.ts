@@ -88,6 +88,8 @@ import { machinesFleetRouteLayer } from './routes/machines-fleet.js'
 import { machinesPeerRouteLayer } from './routes/machines-peer.js'
 import { phonesRouteLayer } from './routes/phones.js'
 import { connectorsRouteLayer } from './routes/connectors.js'
+import { connectorAccessRequestsRouteLayer } from './routes/connector-access-requests.js'
+import { canAdmitConnectorRequest } from './connector-access-requests.js'
 import { machinesWorkRouteLayer } from './routes/machines-work.js'
 import { machinesWorkLanesRouteLayer } from './routes/machines-work-lanes.js'
 import { fleetWorkRouteLayer } from './routes/fleet-work.js'
@@ -222,6 +224,8 @@ export function installRawNodeHandlers(nodeServer: NodeServer): void {
     // PAN-2356: an approval channel only for this machine's own live join request.
     takeApproval: (requestId) => currentApprovalService()?.takeApproval(requestId) ?? false,
     onApprovalChannel: (channel) => currentApprovalService()?.onIncomingChannel(channel),
+    // PAN-5686: a connector-request channel for a live access request, or while fewer than 5 are pending.
+    takeConnectorRequest: canAdmitConnectorRequest,
   });
 }
 
@@ -522,6 +526,7 @@ export const makeRoutesLayer = Layer.mergeAll(
   machinesPeerRouteLayer,
   phonesRouteLayer,
   connectorsRouteLayer,
+  connectorAccessRequestsRouteLayer,
   machinesWorkRouteLayer,
   machinesWorkLanesRouteLayer,
   fleetWorkRouteLayer,
