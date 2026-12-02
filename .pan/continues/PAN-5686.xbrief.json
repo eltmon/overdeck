@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-5686",
   "created": "2026-12-01T23:53:46.589Z",
-  "updated": "2026-12-02T02:21:22.810Z",
+  "updated": "2026-12-02T02:21:48.473Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -169,9 +169,18 @@
       "doneAt": "2026-12-02T02:21:12.368Z"
     },
     "m7-docs": {
-      "status": "in_progress",
+      "status": "completed",
       "claimedBy": "agent-pan-5686",
-      "claimedAt": "2026-12-02T02:21:22.809Z"
+      "claimedAt": "2026-12-02T02:21:22.809Z",
+      "doneAt": "2026-12-02T02:21:48.473Z"
+    },
+    "m7-docs.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-02T02:21:48.473Z"
+    },
+    "m7-docs.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-02T02:21:48.473Z"
     }
   },
   "agentModel": "claude-opus-5-5"
