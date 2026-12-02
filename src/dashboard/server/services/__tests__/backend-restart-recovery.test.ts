@@ -24,6 +24,7 @@ import {
   type BackendRestartRecoveryDeps,
   type RecoveryConversationRow,
 } from '../backend-restart-recovery.js';
+import type { PersistedOffer } from '../restart-recovery/offer-store.js';
 import type { ResumeCause } from '../../../../lib/resume-contract.js';
 import type { ShutdownStoppedSession } from '../../../../lib/shutdown/drain-record.js';
 
@@ -59,6 +60,9 @@ interface World {
   /** Display facts the describe deps answer, by name or agent id. */
   details: Map<string, BackendRestartItemDetails>;
   pressure: BackendRestartPressure | null;
+  /** What loadOffer answers at boot, and every saveOffer call in order. */
+  persisted: PersistedOffer | null;
+  saved: Array<PersistedOffer | null>;
   deps: BackendRestartRecoveryDeps;
 }
 
@@ -77,6 +81,8 @@ function world(rows: RecoveryConversationRow[]): World {
     resumedAgents: [] as World['resumedAgents'],
     details: new Map<string, BackendRestartItemDetails>(),
     pressure: null,
+    persisted: null,
+    saved: [] as Array<PersistedOffer | null>,
   } as World;
   w.deps = {
     listConversations: () => [...w.rows.values()],
@@ -105,6 +111,10 @@ function world(rows: RecoveryConversationRow[]): World {
     describeConversation: async (name) => w.details.get(name) ?? {},
     describeAgent: async (id) => w.details.get(id) ?? {},
     pressureNow: async () => w.pressure,
+    loadOffer: async () => w.persisted,
+    saveOffer: async (offer) => {
+      w.saved.push(offer);
+    },
   };
   return w;
 }
@@ -770,5 +780,75 @@ describe('subset Resume all, stop, details, not listed and pressure (PAN-5803)',
     expect((await getBackendRestartRecoverySnapshot()).pressure).toEqual({ band: 'soft', availableBytes: 6 * 1024 ** 3 });
     failing = true;
     expect((await getBackendRestartRecoverySnapshot()).pressure).toBeNull();
+  });
+});
+
+describe('the saved offer (PAN-5803)', () => {
+  function persistedOffer(overrides: Partial<PersistedOffer> = {}): PersistedOffer {
+    return {
+      version: 1,
+      cause: 'reboot',
+      lostAtMs: NOW - 60_000,
+      names: ['a'],
+      agents: [{ id: 'agent-pan-1', issueId: 'PAN-1', label: 'PAN-1 work agent' }],
+      settled: true,
+      endedAtSeen: {},
+      details: { a: { session: 'conv-a', projectKey: 'overdeck', projectName: 'Overdeck' } },
+      notListed: [],
+      ...overrides,
+    };
+  }
+
+  it('serves a saved offer after a restart of the service', async () => {
+    const w = world([row('a', { status: 'ended', endedAt: new Date(NOW - 30_000).toISOString() })]);
+    w.agentStates = new Set(['agent-pan-1']);
+    w.persisted = persistedOffer();
+    _resetBackendRestartRecoveryForTests();
+    startBackendRestartRecovery(w.deps);
+    await vi.advanceTimersByTimeAsync(0);
+
+    const snapshot = await getBackendRestartRecoverySnapshot();
+    expect(snapshot.cause).toBe('reboot');
+    expect(snapshot.lostAt).toBe(new Date(NOW - 60_000).toISOString());
+    expect(snapshot.conversations).toEqual([{ name: 'a', title: 'Title a', session: 'conv-a', projectKey: 'overdeck', projectName: 'Overdeck' }]);
+    expect(snapshot.agents.map((agent) => agent.id)).toEqual(['agent-pan-1']);
+  });
+
+  it('saves each change and deletes the saved offer on dismiss', async () => {
+    const w = world([row('a')]);
+    startBackendRestartRecovery(w.deps);
+    await restart(w);
+    expect(w.saved.at(-1)?.names).toEqual(['a']);
+
+    dismissBackendRestartRecovery();
+    expect(w.saved.at(-1)).toBeNull();
+  });
+
+  it('prunes an offered item that became live from the saved offer', async () => {
+    const w = world([row('a'), row('b')]);
+    startBackendRestartRecovery(w.deps);
+    await restart(w);
+    expect(await offeredNames()).toEqual(['a', 'b']);
+
+    w.live?.add('conv-a');
+    expect(await offeredNames()).toEqual(['b']);
+    expect(w.saved.at(-1)?.names).toEqual(['b']);
+  });
+
+  it('a boot still loading when the service is reset never lands in the next run', async () => {
+    let release: (offer: PersistedOffer) => void = () => undefined;
+    const first = world([row('a', { status: 'ended', endedAt: new Date(NOW).toISOString() })]);
+    first.deps.loadOffer = () => new Promise<PersistedOffer>((resolve) => { release = resolve; });
+    startBackendRestartRecovery(first.deps);
+
+    _resetBackendRestartRecoveryForTests();
+    const second = world([row('a', { status: 'ended', endedAt: new Date(NOW).toISOString() })]);
+    startBackendRestartRecovery(second.deps);
+    release(persistedOffer({ agents: [] }));
+    await vi.advanceTimersByTimeAsync(0);
+
+    const snapshot = await getBackendRestartRecoverySnapshot();
+    expect(snapshot.conversations).toEqual([]);
+    expect(snapshot.lostAt).toBeNull();
   });
 });

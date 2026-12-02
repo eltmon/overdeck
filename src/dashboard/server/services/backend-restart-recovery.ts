@@ -48,9 +48,12 @@
  *    resume cause `operator`, and afterwards each agent through `resumeAgent`,
  *    with the same pressure wait before each one.
  *
- * State is in memory only, read by polling the GET route; nothing is emitted.
- * It runs in the primary dashboard (main.ts); a dashboard restart forgets the
- * offer. tmux hosts never fire the edges, because the tmux adapter has no
+ * The offer (never the run) is saved to `<OVERDECK_HOME>/restart-recovery-offer.json`
+ * on every change and loaded at primary boot (PAN-5803, D-8), so a dashboard
+ * restart such as `pan reload` keeps it; a restart ends a run in progress and
+ * its unstarted items stay offered. Dismiss deletes the file. The state is read
+ * by polling the GET route; nothing is emitted. It runs in the primary dashboard
+ * (main.ts). tmux hosts never fire the edges, because the tmux adapter has no
  * event stream. Work agents are offered only after a shutdown.
  */
 import type {
@@ -79,6 +82,7 @@ import { listLiveAgentIds } from '../../../lib/terminal-backends/inventory.js';
 import { onBackendConnectionChange } from './backend-inventory.js';
 import { readProcMemory } from './proc-memory.js';
 import { describeAgent, describeConversation } from './restart-recovery/candidates.js';
+import { loadOffer, saveOffer, type PersistedOffer } from './restart-recovery/offer-store.js';
 
 /** A row that ended this long before the loss still counts as live at the loss. */
 export const RESTART_EXIT_WINDOW_MS = 60_000;
@@ -122,6 +126,9 @@ export interface BackendRestartRecoveryDeps {
   describeAgent: (agentId: string) => Promise<BackendRestartItemDetails & { role?: string | null }>;
   /** A stateless memory reading for the snapshot; never steps the governor (D-11). */
   pressureNow: () => Promise<BackendRestartPressure | null>;
+  /** The offer store (PAN-5803, D-8). */
+  loadOffer: () => Promise<PersistedOffer | null>;
+  saveOffer: (offer: PersistedOffer | null) => Promise<void>;
 }
 
 /** Selection for a subset Resume all: an absent key selects none of that kind. */
@@ -179,6 +186,8 @@ const defaultDeps: BackendRestartRecoveryDeps = {
   describeConversation: (name) => describeConversation(name),
   describeAgent: (agentId) => describeAgent(agentId),
   pressureNow: readPressureNow,
+  loadOffer,
+  saveOffer,
 };
 
 interface Capture {
@@ -218,6 +227,29 @@ interface MutableRun {
 let deps: BackendRestartRecoveryDeps = defaultDeps;
 let capture: Capture | null = null;
 let run: MutableRun | null = null;
+/** Bumped by the test reset, so a boot from an earlier test never lands in a later one. */
+let bootGeneration = 0;
+
+function toPersisted(current: Capture): PersistedOffer {
+  return {
+    version: 1,
+    cause: current.cause,
+    lostAtMs: current.lostAtMs,
+    names: [...current.names],
+    agents: [...current.agents],
+    settled: current.settled,
+    endedAtSeen: Object.fromEntries(current.endedAtSeen),
+    details: Object.fromEntries([...current.details].filter(([id]) => current.names.includes(id) || current.agents.some((agent) => agent.id === id))),
+    notListed: [...current.notListed.values()],
+  };
+}
+
+/** Save the offer as it stands now, or delete it when there is none. Never throws. */
+function persist(): void {
+  void deps.saveOffer(capture ? toPersisted(capture) : null).catch((error: unknown) => {
+    console.warn(`[backend-restart-recovery] could not save the offer: ${error instanceof Error ? error.message : String(error)}`);
+  });
+}
 
 /** An operator conversation this machine owns and can resume. */
 function isResumableHere(row: RecoveryConversationRow): boolean {
@@ -267,6 +299,7 @@ export function noteBackendLost(): void {
     ? { cause, lostAtMs: now, names: merged, agents, restored: false, settled: false, endedAtSeen: new Map(), rebaseline: new Set(), details, notListed: new Map() }
     : null;
   if (capture) fillDetails(capture, merged, agents.map((agent) => agent.id));
+  persist();
 }
 
 /** Fill the display facts of items that entered `current`, in the background. A missing entry renders without details. */
@@ -276,11 +309,17 @@ function fillDetails(current: Capture, names: readonly string[], agentIds: reado
   };
   for (const name of names) {
     if (current.details.has(name)) continue;
-    void deps.describeConversation(name).then((found) => { current.details.set(name, found); }, warn);
+    void deps.describeConversation(name).then((found) => {
+      current.details.set(name, found);
+      if (capture === current) persist();
+    }, warn);
   }
   for (const agentId of agentIds) {
     if (current.details.has(agentId)) continue;
-    void deps.describeAgent(agentId).then((found) => { current.details.set(agentId, found); }, warn);
+    void deps.describeAgent(agentId).then((found) => {
+      current.details.set(agentId, found);
+      if (capture === current) persist();
+    }, warn);
   }
 }
 
@@ -304,6 +343,7 @@ export function seedShutdownOffer(sessions: readonly ShutdownStoppedSession[]): 
   run = null;
   if (merged.length === 0 && agents.size === 0) {
     capture = null;
+    persist();
     return;
   }
   const endedAtSeen = new Map<string, string>();
@@ -324,6 +364,7 @@ export function seedShutdownOffer(sessions: readonly ShutdownStoppedSession[]): 
     notListed: new Map(),
   };
   fillDetails(capture, merged, [...agents.keys()]);
+  persist();
   console.log(`[backend-restart-recovery] shutdown stopped ${merged.length} conversation(s) and ${agents.size} agent(s); offering Resume all`);
 }
 
@@ -351,8 +392,10 @@ async function settle(): Promise<void> {
   current.settled = true;
   if (current.names.length === 0 && current.agents.length === 0) {
     capture = null;
+    persist();
     return;
   }
+  persist();
   console.log(`[backend-restart-recovery] ${current.names.length} conversation(s) stopped when the terminal backend restarted; offering Resume all`);
 }
 
@@ -399,6 +442,7 @@ async function offered(): Promise<Offer> {
   });
   current.agents = kept;
   if (current.names.length === 0 && current.agents.length === 0 && run?.state !== 'running') capture = null;
+  persist();
   return { conversations, agents: kept.map((agent) => ({ ...current.details.get(agent.id), ...agent })) };
 }
 
@@ -588,16 +632,64 @@ export function dismissBackendRestartRecovery(): void {
   if (run?.state === 'running') run.cancelled = true;
   capture = null;
   run = null;
+  persist();
 }
 
-/** Subscribe to the backend's connection edges. Primary dashboard only. */
+/**
+ * Take a persisted offer into the service. With a capture already present (a
+ * loss seen before the load finished) merge names, agents and details into it,
+ * keeping its cause.
+ */
+function adoptPersisted(offer: PersistedOffer): void {
+  if (capture) {
+    const current = capture;
+    current.names = [...new Set([...current.names, ...offer.names])];
+    const agents = new Map(offer.agents.map((agent) => [agent.id, agent]));
+    for (const agent of current.agents) agents.set(agent.id, agent);
+    current.agents = [...agents.values()];
+    for (const [id, found] of Object.entries(offer.details)) if (!current.details.has(id)) current.details.set(id, found);
+    persist();
+    return;
+  }
+  capture = {
+    cause: offer.cause,
+    lostAtMs: offer.lostAtMs,
+    names: [...offer.names],
+    agents: [...offer.agents],
+    restored: true,
+    settled: offer.settled,
+    endedAtSeen: new Map(Object.entries(offer.endedAtSeen)),
+    rebaseline: new Set(),
+    details: new Map(Object.entries(offer.details)),
+    notListed: new Map(offer.notListed.map((entry) => [entry.id, entry])),
+  };
+  console.log(`[backend-restart-recovery] loaded a saved ${offer.cause} offer of ${offer.names.length} conversation(s) and ${offer.agents.length} agent(s)`);
+}
+
+async function bootRestartRecovery(): Promise<void> {
+  const generation = bootGeneration;
+  let persisted: PersistedOffer | null = null;
+  try {
+    persisted = await deps.loadOffer();
+  } catch (error) {
+    console.warn(`[backend-restart-recovery] could not load the saved offer: ${error instanceof Error ? error.message : String(error)}`);
+  }
+  if (generation !== bootGeneration) return;
+  if (persisted) adoptPersisted(persisted);
+}
+
+/** Subscribe to the backend's connection edges and load the saved offer. Primary dashboard only. */
 export function startBackendRestartRecovery(overrides: Partial<BackendRestartRecoveryDeps> = {}): void {
   deps = { ...defaultDeps, ...overrides };
   onBackendConnectionChange({ lost: noteBackendLost, restored: noteBackendRestored });
+  void bootRestartRecovery().catch((error: unknown) => {
+    console.warn(`[backend-restart-recovery] boot failed: ${error instanceof Error ? error.message : String(error)}`);
+  });
 }
 
 /** Test seam: forget all state and restore the default deps. */
 export function _resetBackendRestartRecoveryForTests(): void {
+  bootGeneration += 1;
   if (run?.state === 'running') run.cancelled = true;
   deps = defaultDeps;
   capture = null;
