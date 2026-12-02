@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-5825",
   "created": "2026-12-02T04:36:02.970Z",
-  "updated": "2026-12-02T04:36:02.970Z",
+  "updated": "2026-12-02T04:38:09.428Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -10,9 +10,26 @@
   "sessionHistory": [],
   "items": {
     "gitlab-merge-status-classifier": {
-      "status": "in_progress",
+      "status": "completed",
       "claimedBy": "agent-pan-5825",
-      "claimedAt": "2026-12-02T04:36:02.970Z"
+      "claimedAt": "2026-12-02T04:36:02.970Z",
+      "doneAt": "2026-12-02T04:38:09.427Z"
+    },
+    "gitlab-merge-status-classifier.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-02T04:38:09.427Z"
+    },
+    "gitlab-merge-status-classifier.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-02T04:38:09.427Z"
+    },
+    "gitlab-merge-status-classifier.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-02T04:38:09.427Z"
+    },
+    "gitlab-merge-status-classifier.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-02T04:38:09.427Z"
     }
   }
 }
