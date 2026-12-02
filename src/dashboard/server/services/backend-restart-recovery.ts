@@ -254,6 +254,8 @@ interface MutableRun {
   /** The items the run was started with. */
   conversations: BackendRestartConversation[];
   agents: BackendRestartAgent[];
+  /** The cause of the offer the run started from; the snapshot keeps it after the offer empties. */
+  cause: BackendRestartRecoverySnapshot['cause'];
 }
 
 let deps: BackendRestartRecoveryDeps = defaultDeps;
@@ -525,7 +527,7 @@ export async function getBackendRestartRecoverySnapshot(): Promise<BackendRestar
   }
   return {
     lostAt: (conversations.length > 0 || agents.length > 0) && capture ? new Date(capture.lostAtMs).toISOString() : null,
-    cause: capture?.cause ?? 'backend-restart',
+    cause: capture?.cause ?? run?.cause ?? 'backend-restart',
     conversations,
     agents,
     run: run
@@ -657,6 +659,7 @@ export async function startBackendRestartResumeAll(selection?: ResumeSelection):
     results: [],
     conversations: [],
     agents: [],
+    cause: capture?.cause ?? 'backend-restart',
   };
   run = active;
   const offer = selectFromOffer(await offered(), selection);
@@ -668,6 +671,7 @@ export async function startBackendRestartResumeAll(selection?: ResumeSelection):
   }
   active.conversations = offer.conversations;
   active.agents = offer.agents;
+  active.cause = current.cause;
   void runResumeAll(
     active,
     offer.conversations.map((row) => row.name),

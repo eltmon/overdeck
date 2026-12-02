@@ -1018,6 +1018,19 @@ describe('the unclean-restart offer (PAN-5803)', () => {
     expect((await getBackendRestartRecoverySnapshot()).conversations.map((c) => c.name)).toEqual(['a']);
   });
 
+  it('keeps the reboot cause after the run empties the offer', async () => {
+    const w = world([row('a')]);
+    w.verdict = unclean;
+    w.candidates = candidates(['a']);
+    await boot(w);
+    await startBackendRestartResumeAll();
+    await vi.advanceTimersByTimeAsync(0);
+    const snapshot = await getBackendRestartRecoverySnapshot();
+    expect(snapshot.conversations).toEqual([]);
+    expect(snapshot.run?.state).toBe('done');
+    expect(snapshot.cause).toBe('reboot');
+  });
+
   it('resumes reboot conversations with cause system', async () => {
     const w = world([row('a')]);
     w.verdict = unclean;

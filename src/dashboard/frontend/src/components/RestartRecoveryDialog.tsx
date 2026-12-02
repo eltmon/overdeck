@@ -127,23 +127,25 @@ export function groupRecoveryItems(items: readonly RecoveryItem[]): RecoveryGrou
   });
 }
 
+/** The loss time is null once a run has emptied the offer; the copy then names no time. */
 function causeCopy(cause: BackendRestartCause, lostAt: string | null, count: number): { title: string; description: string } {
-  const at = formatClock(lostAt);
+  const clock = formatClock(lostAt);
+  const at = clock ? ` at ${clock}` : '';
   if (cause === 'reboot') {
     return {
       title: 'Resume what was running before the restart?',
-      description: `Overdeck went down at ${at} without a clean shutdown (a host reboot, an out-of-memory kill or a crash). These ${count} were writing transcripts in the 10 minutes before it went down. Nothing resumes by itself.`,
+      description: `Overdeck went down${at} without a clean shutdown (a host reboot, an out-of-memory kill or a crash). These ${count} were writing transcripts in the 10 minutes before it went down. Nothing resumes by itself.`,
     };
   }
   if (cause === 'shutdown') {
     return {
       title: 'Resume what pan shutdown stopped?',
-      description: `pan shutdown at ${at} stopped these ${count}: the conversations that were mid-turn, the Flywheel, and every work agent. Nothing resumes by itself.`,
+      description: `pan shutdown${at} stopped these ${count}: the conversations that were mid-turn, the Flywheel, and every work agent. Nothing resumes by itself.`,
     };
   }
   return {
     title: 'Resume sessions Herdr did not bring back?',
-    description: `Herdr restarted at ${at} and these ${count} sessions did not come back with it. Nothing resumes by itself.`,
+    description: `Herdr restarted${at} and these ${count} sessions did not come back with it. Nothing resumes by itself.`,
   };
 }
 
@@ -236,7 +238,7 @@ export function RestartRecoveryDialog({ snapshot, onClose }: { snapshot: Backend
   const selectedCount = selected.length;
   const total = offerItems.length;
   const incident = incidentIdOf(snapshot);
-  const copy = causeCopy(snapshot.cause, snapshot.lostAt ?? run?.startedAt ?? null, phase === 'offer' ? total : listItems.length);
+  const copy = causeCopy(snapshot.cause, snapshot.lostAt, phase === 'offer' ? total : listItems.length);
 
   const results = new Map((run?.results ?? []).map((result) => [result.name, result]));
   const waitingKey = running && run?.waitingForPressure
@@ -326,7 +328,8 @@ export function RestartRecoveryDialog({ snapshot, onClose }: { snapshot: Backend
             <button type="button" className={styles.btn} disabled={sending || total === 0} onClick={() => void resume()}>
               Resume all <span className={styles.tnum}>{total}</span>
             </button>
-            <button type="button" className={`${styles.btn} ${styles.primary}`} disabled={sending || selectedCount === 0} onClick={() => void resume(selectionOf(selected))}>
+            {/* Focus starts here so Enter resumes the selection (FR-11), not the close button. */}
+            <button type="button" className={`${styles.btn} ${styles.primary}`} autoFocus disabled={sending || selectedCount === 0} onClick={() => void resume(selectionOf(selected))}>
               <span>Resume <span className={styles.tnum}>{selectedCount}</span> selected</span>
               <span className={styles.keycap} aria-hidden="true">↵</span>
             </button>
@@ -375,7 +378,7 @@ export function RestartRecoveryDialog({ snapshot, onClose }: { snapshot: Backend
         <div className={styles.titles}>
           <div className={styles.causeLine}>
             <span className={`${styles.badge} ${styles.needs}`}>{CAUSE_BADGE[snapshot.cause]}</span>
-            <span className={styles.when}>{formatStamp(snapshot.lostAt ?? run?.startedAt)}</span>
+            {snapshot.lostAt && <span className={styles.when}>{formatStamp(snapshot.lostAt)}</span>}
           </div>
           <h2 id={headingId} className={styles.title}>{copy.title}</h2>
           <p id={descriptionId} className={styles.description}>{copy.description}</p>
