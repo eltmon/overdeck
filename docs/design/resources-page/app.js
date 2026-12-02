@@ -72,6 +72,8 @@
     if (!iso) return 'never';
     var diff = now() - Date.parse(iso);
     if (isNaN(diff)) return 'unknown';
+    // Some measurements were taken minutes after the capture; read them as now.
+    if (diff < 0 && diff > -3600 * 1000) return 'just now';
     var past = diff >= 0;
     var s = Math.abs(diff) / 1000;
     var text;
