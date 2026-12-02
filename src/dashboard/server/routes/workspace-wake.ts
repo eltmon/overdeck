@@ -44,6 +44,7 @@ import {
   WORKSPACE_WAKE_DYNAMIC_FILE,
 } from '../../../lib/workspace/workspace-wake-host.js';
 import { jsonResponse } from '../http-helpers.js';
+import { ensureManagedTraefikIdentity } from '../managed-traefik-identity.js';
 import { isTrustedLocalNodeRequest, rejectUnsafeDashboardMutationRequest } from './dashboard-auth.js';
 import { httpHandler } from './http-handler.js';
 
@@ -68,7 +69,7 @@ export interface WorkspaceWakeDeps {
   readLabelHost: (issueId: string, composeProject: string) => Promise<string | null>;
   projectExists: (issueId: string) => boolean;
   wakeDomains: () => Set<string>;
-  isTrusted: (request: http.IncomingMessage) => boolean;
+  isTrusted: (request: http.IncomingMessage) => boolean | Promise<boolean>;
   now: () => number;
 }
 
@@ -88,7 +89,11 @@ function defaultDeps(): WorkspaceWakeDeps {
     readLabelHost: (issueId, composeProject) => readWorkspaceLabelHost(issueId, composeProject),
     projectExists: (issueId) => resolveProjectFromIssueSync(issueId) !== null,
     wakeDomains: () => currentWakeDomains(),
-    isTrusted: (request) => isTrustedLocalNodeRequest(request),
+    isTrusted: async (request) => {
+      // PAN-5697: this runs before the gate middleware, so refresh the Traefik identity here.
+      await ensureManagedTraefikIdentity(request.socket.remoteAddress);
+      return isTrustedLocalNodeRequest(request);
+    },
     now: () => Date.now(),
   };
 }
@@ -350,7 +355,7 @@ export async function handleWakeHostRequest(
   const d = resolveDeps(deps);
   try {
     // (a) FR-3: only a trusted local caller, never Funnel or LAN.
-    if (!d.isTrusted(request)) {
+    if (!(await d.isTrusted(request))) {
       sendText(response, 404, 'Not found');
       return;
     }

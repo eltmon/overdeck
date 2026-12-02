@@ -510,24 +510,61 @@ Otherwise the mint passes when any of these is true:
 
 - the internal token is present (header, Bearer, or the one-time
   `#overdeck_token` URL-hash bootstrap `pan up`/`pan dev` inject), or
-- the request's real TCP peer is a **loopback peer** — `127.0.0.1`/`::1`, an
-  IP inside a host-local Docker bridge subnet (`peerIsHostLocalDockerBridge`,
-  the case host-local Traefik fronting `overdeck.localhost` hits from), or, in
-  a container, inside one of the container's own attached-network subnets
+- the request's real TCP peer is a **loopback peer** — `127.0.0.1`/`::1`, or
+  the managed Traefik container (`overdeck-traefik`) forwarding a browser on
+  this machine (`peerIsManagedTraefikForLocalClient`, the case
+  `overdeck.localhost` hits), or, for a dashboard that runs in a container,
+  a peer inside one of its attached-network subnets
   (`peerIsLocalContainerNetwork`) — or
 - the request already carries a valid session cookie or internal token
   (`rejectUnauthorizedDashboardRequest`), so a mint from an already-trusted
   caller just refreshes the cookie's rolling `Max-Age`.
 
-Peer trust reads the real TCP peer (`request.remoteAddress`). A
-Docker-bridge peer is the one exception (PAN-4299): Traefik connects from a
-bridge IP for every client it forwards, LAN clients included, so a bridge peer
-is trusted only when its rightmost `X-Forwarded-For` entry is loopback or a
-host Docker-bridge IP, or the header is absent (`forwardedClientIsLocal`).
-Traefik appends that rightmost entry itself, so a caller can prepend fake
-entries but cannot replace it. A local browser shows up there as the bridge
-gateway (for example `172.23.0.1`), because it reaches Traefik through
-docker-proxy. Literal-loopback and in-container peers do not read the header.
+Peer trust reads the real TCP peer (`request.remoteAddress`). A Docker peer
+is trusted only when it **is** the managed Traefik (PAN-5697): its address must
+be one of the addresses Docker reports for the `overdeck-traefik` container.
+Any other container — a workspace dev stack running a project's own code — is
+treated like a LAN peer and needs a credential, whatever headers it sends.
+Traefik's address is not fixed: it joins every workspace network, and its
+default route (the source IP the dashboard sees) moves as networks attach. So
+`src/dashboard/server/managed-traefik-identity.ts` reads it from the Docker
+Engine API over the Docker unix socket (`DOCKER_HOST=unix://…`, else
+`/var/run/docker.sock`) and caches it for 15 seconds; an unknown Docker peer
+re-reads it at most every 2 seconds, and a cache older than 60 seconds is not
+trusted. The remote request gate middleware and the workspace wake handler
+refresh it before they judge a request. A forward DNS lookup of
+`overdeck-traefik` is not used: any compose service can claim that network
+alias. When the host dashboard cannot read Docker, no Docker peer is trusted, so
+a browser on `overdeck.localhost` cannot mint; `http://localhost:3011` (a
+loopback peer) still works.
+
+A dashboard that itself runs inside a container (an Overdeck dev or UAT stack)
+keeps the older, wider rule: it trusts any peer inside one of its own
+attached-network subnets (`peerIsLocalContainerNetwork`). That peer check does
+not read `X-Forwarded-For`, but `isTrustedLocalCaller` still applies
+`dashboard.require_token_mint`: with the toggle on, a container peer whose
+request carries `X-Forwarded-For`, `X-Forwarded-Host` or `Forwarded` is
+refused, and that includes every request Traefik forwards. With the toggle off
+(the default), two peers mint there — Traefik, and the stack's own Vite
+frontend, whose `/api` proxy carries the page-host session mint ("Two-host
+mint" below) and adds no forwarding header. Any container that can reach that Vite server can use
+the proxy, so narrowing to Traefik would not protect that dashboard. Other
+containers on the stack's networks are therefore still trusted by that stack's
+dashboard; this is a known gap tracked in PAN-5810, and it does not affect the
+host dashboard.
+
+The Traefik peer must also forward a local client (PAN-4299): Traefik connects
+from its own address for every client it forwards, LAN clients and other
+containers included, so the rightmost `X-Forwarded-For` entry must be loopback
+or exactly the gateway of one of Traefik's networks. Traefik appends that
+rightmost entry itself, so a caller can prepend fake entries but cannot replace
+it. A local browser shows up there as the bridge gateway (for example
+`172.23.0.1`, the host's own address on that bridge), because it reaches
+Traefik through docker-proxy. A container that calls Traefik directly shows up
+as its own bridge IP, which is no gateway, so it is refused. A Traefik request
+without the header is refused. Literal-loopback and in-container peers are not
+judged by the forwarded client; with `require_token_mint` on, they are refused
+whenever they carry a forwarding header.
 With
 `dashboard.require_token_mint: true` (see "Remote request gate"), a
 literal-loopback peer that carries `X-Forwarded-For`, `X-Forwarded-Host` or
@@ -535,7 +572,7 @@ literal-loopback peer that carries `X-Forwarded-For`, `X-Forwarded-Host` or
 Serve and cloudflared target `http://127.0.0.1:<port>`) forwarding a remote
 visitor. A local caller still mints whatever the toggle says (PAN-5344): a
 loopback peer with no forwarding header (a browser on `localhost:3011`) and a
-Docker-bridge peer whose forwarded client is local (a browser on
+managed-Traefik peer whose forwarded client is local (a browser on
 `overdeck.localhost`). `isTrustedLocalCaller` (`dashboard-auth.ts`) is the one
 rule; the mint, the remote request gate and the account routes all call it.
 
@@ -951,7 +988,7 @@ reach any route at all:
 4. The request is a trusted local caller (`isTrustedLocalCaller`, the same rule
    as the mint): pass. With `require_token_mint`, a literal-loopback peer that
    carries `X-Forwarded-For`, `X-Forwarded-Host` or `Forwarded` counts as
-   remote; a bridge peer whose forwarded client is local stays local.
+   remote; a managed-Traefik peer whose forwarded client is local stays local.
 5. Otherwise: **401** `{ "error": "unauthorized" }`.
 
 The gate normalizes the path before deciding (query, absolute-form target,
@@ -1043,12 +1080,19 @@ stay 404. The switch is read from the operator's global `config.yaml` only
 - A leaked access token: it reaches only the routes its scopes name, can never
   mint a session, a pairing credential or another token, and revoking it ends
   its access and open connections at once.
+- Other Docker containers on this machine reaching the host dashboard
+  (PAN-5697). A workspace dev stack container that calls the dashboard port
+  directly gets **401** without a credential, whatever `X-Forwarded-For` it
+  forges. With the default `traefik.bind`, one that calls Traefik's own address
+  shows up as its own bridge IP, which is no gateway, so it gets **401** too.
+  Before PAN-5697 any peer inside a host Docker bridge subnet was trusted.
+  A dashboard that runs inside a container is not covered (see "Peer trust").
 - LAN clients reaching the dashboard through Traefik with a forged `Host`
   header (PAN-4299). Traefik publishes 80/443/8080 on `127.0.0.1` by default
   (`traefik.bind` in `~/.overdeck/config.toml`), so other machines cannot
-  connect. Even with `bind = "all"`, a Docker-bridge peer whose rightmost
-  `X-Forwarded-For` entry is not loopback or a host Docker-bridge IP gets
-  **401** from the session mint and from the remote request gate. With
+  connect. Even with `bind = "all"`, a Traefik request whose rightmost
+  `X-Forwarded-For` entry is not loopback or a gateway of Traefik's networks
+  gets **401** from the session mint and from the remote request gate. With
   `bind = "all"`, Overdeck writes the 80, 443 and 8080 port lines with the
   explicit IPv4 host address `0.0.0.0`, which requests no IPv6 `[::]` listener
   for those ports. A port line you add without a host address
@@ -1098,8 +1142,12 @@ distinct causes produce different symptoms:
   from Settings → Anywhere (`~/.overdeck/trusted-origins.json`).
 - **Non-loopback peer with no credential** — the mint's origin check passes
   but neither the internal token nor an existing session is present and the
-  peer is not loopback/Docker-bridge/in-container, so the mint itself 401s →
-  `unauthorized`. Fix: open the dashboard through `pan up` (its `#overdeck_token`
+  peer is not loopback or the managed Traefik forwarding a local browser, so
+  the mint itself 401s → `unauthorized`. Through `overdeck.localhost` this
+  also happens when the dashboard cannot read the `overdeck-traefik` container
+  from Docker (the server logs `cannot read the overdeck-traefik container`
+  once). Open `http://localhost:3011` instead, or make the Docker socket
+  readable by the dashboard's user. Fix: open the dashboard through `pan up` (its `#overdeck_token`
   hash bootstrap mints once with the internal token) or from a browser
   actually running on this machine.
 

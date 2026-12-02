@@ -1,5 +1,4 @@
 import { createHash, createHmac, randomBytes, timingSafeEqual } from 'node:crypto';
-import { existsSync } from 'node:fs';
 import type { IncomingHttpHeaders } from 'node:http';
 import { networkInterfaces, type NetworkInterfaceInfo } from 'node:os';
 
@@ -12,6 +11,7 @@ import { dashboardCsrfTokenFor, getInternalToken, INTERNAL_TOKEN_HEADER } from '
 import { readRemoteAccessConfig } from '../../../lib/remote-access/config.js';
 import { type ChannelMarker, channelOfRequest } from '../channel-peer.js';
 import { jsonResponse } from '../http-helpers.js';
+import { dashboardRunsInContainer, ensureManagedTraefikIdentity, managedTraefikIdentity, type ManagedTraefikIdentity } from '../managed-traefik-identity.js';
 import { gatePathname, requiredScopeFor } from '../route-scopes.js';
 import { getHeaderFromMap, getTrustedOrigins, normalizeOrigin, type HeaderMap } from './origin-validation.js';
 
@@ -330,45 +330,13 @@ function isRfc1918(ip: number): boolean {
 }
 
 /**
- * True when `addr` is the IP of a container on one of THIS host's Docker bridge
- * interfaces (docker0 / br-*). Such a peer can only be a process running on this
- * machine — our own host-local Traefik fronting overdeck.localhost, or another
- * Overdeck container — never a LAN client (a direct LAN hit to the 0.0.0.0
- * API port arrives with a LAN peer that is not inside any Docker bridge subnet).
- *
- * Pure for testability: the interface map is injected. We only ever trust
- * RFC1918 bridge subnets, so a misconfigured public-range br-* cannot widen
- * trust beyond the local Docker fabric.
- */
-export function peerIsHostLocalDockerBridge(
-  addr: string,
-  interfaces: NodeJS.Dict<NetworkInterfaceInfo[]>,
-): boolean {
-  const peer = ipv4ToInt(addr);
-  if (peer === null) return false;
-  for (const [name, addrs] of Object.entries(interfaces)) {
-    if (name !== 'docker0' && !name.startsWith('br-')) continue;
-    for (const info of addrs ?? []) {
-      if (info.family !== 'IPv4') continue;
-      const ifaceIp = ipv4ToInt(info.address);
-      const mask = ipv4ToInt(info.netmask);
-      if (ifaceIp === null || mask === null) continue;
-      const network = (ifaceIp & mask) >>> 0;
-      if (!isRfc1918(network)) continue;
-      if (((peer & mask) >>> 0) === network) return true;
-    }
-  }
-  return false;
-}
-
-/**
  * True when `addr` shares an RFC1918 subnet with one of THIS process's own
- * network interfaces. This is the in-container counterpart of
- * peerIsHostLocalDockerBridge: inside a container the Docker bridge is
- * invisible — the container sees only its veth endpoints (eth0/eth1), so the
- * docker0/br-* name filter never matches and the host-local Traefik fronting
- * the stack 401'd every session mint (first hit live on the PAN-1737 UAT
- * stack). A peer inside one of the container's attached Docker-network
+ * network interfaces. Used only when the dashboard itself runs inside a
+ * container (an Overdeck dev or UAT stack): there the host Docker bridge is
+ * invisible, and two peers legitimately mint — the host-local Traefik fronting
+ * the stack (first hit live on the PAN-1737 UAT stack) and the stack's own Vite
+ * frontend, whose `/api` proxy carries the page-host session mint. PAN-5697
+ * narrowed only the host dashboard; this stays as wide as before. A peer inside one of the container's attached Docker-network
  * subnets can only be another container on those networks — the server
  * publishes no host port (Traefik labels only), so no LAN client can ever
  * present such an address. Only consulted when running inside a container.
@@ -393,45 +361,77 @@ export function peerIsLocalContainerNetwork(
   return false;
 }
 
-/**
- * PAN-4299: Traefik appends the IP it accepted the connection from to
- * X-Forwarded-For, so the LAST entry is the client Traefik saw — a caller can
- * prepend fake entries but never replace that one. A local browser reaches
- * Traefik via docker-proxy and shows up as the bridge gateway, so "local" is
- * loopback or a host Docker-bridge IP. No header = a host-local container
- * calling the API directly (unchanged trust).
- */
-export function forwardedClientIsLocal(
-  headers: HeaderMap,
-  interfaces: NodeJS.Dict<NetworkInterfaceInfo[]>,
-): boolean {
-  const forwardedFor = getHeaderFromMap(headers, 'x-forwarded-for');
-  if (forwardedFor === undefined) return true;
-  const last = forwardedFor.split(',').pop()?.trim() ?? '';
-  const client = last.startsWith('::ffff:') ? last.slice('::ffff:'.length) : last;
-  if (client === '127.0.0.1' || client === '::1') return true;
-  return peerIsHostLocalDockerBridge(client, interfaces);
+function stripMappedPrefix(value: string): string {
+  return value.startsWith('::ffff:') ? value.slice('::ffff:'.length) : value;
 }
 
-/** Docker creates /.dockerenv in every container — stable in-container signal. */
-const runningInContainer = existsSync('/.dockerenv');
+/**
+ * PAN-5697: true only when the TCP peer IS the managed Traefik container and
+ * the client Traefik accepted is on this machine. Pure for testability: the
+ * identity ({@link managedTraefikIdentity}) is injected; `null` (Docker
+ * unreadable) trusts nobody.
+ *
+ * Peer: one of Traefik's own addresses as Docker reports them. Any other
+ * container on a Docker network — a workspace dev stack running a project's
+ * code — is a stranger like a LAN peer and needs a credential, whatever
+ * headers it sends.
+ *
+ * Forwarded client (PAN-4299): Traefik appends the IP it accepted the
+ * connection from to X-Forwarded-For, so the LAST entry is the one a caller
+ * cannot spoof. A local browser reaches Traefik through docker-proxy and shows
+ * up as a gateway of one of Traefik's networks (the host's own address on that
+ * bridge); a process inside Traefik's container would show as loopback. That
+ * entry must EQUAL such an address — a container calling Traefik directly
+ * shows up as its own bridge IP, which sits inside a bridge subnet but is no
+ * gateway. Traefik always sets the header, so a peer without it is refused.
+ */
+export function peerIsManagedTraefikForLocalClient(
+  peer: string,
+  headers: HeaderMap,
+  identity: ManagedTraefikIdentity | null,
+): boolean {
+  if (identity === null || !identity.addresses.has(stripMappedPrefix(peer))) return false;
+  const forwardedFor = getHeaderFromMap(headers, 'x-forwarded-for');
+  if (forwardedFor === undefined) return false;
+  const client = stripMappedPrefix(forwardedFor.split(',').pop()?.trim() ?? '');
+  return client === '127.0.0.1' || client === '::1' || identity.gateways.has(client);
+}
+
+/** The request's TCP peer address, or '' when the transport did not report one. */
+function requestPeerAddress(request: HttpServerRequest.HttpServerRequest): string {
+  const remoteAddress = (request as { remoteAddress?: unknown }).remoteAddress;
+  return remoteAddress && typeof remoteAddress === 'object' && '_tag' in remoteAddress
+    ? Option.getOrElse(remoteAddress as Option.Option<string>, () => '')
+    : typeof remoteAddress === 'string'
+      ? remoteAddress
+      : '';
+}
+
+/**
+ * Refresh the managed Traefik identity this request's trust check will read.
+ * Await it before {@link isTrustedLocalCaller} or {@link isLoopbackPeer} on any
+ * path that runs ahead of the remote request gate middleware (which awaits it).
+ */
+export function ensurePeerIdentityFresh(request: HttpServerRequest.HttpServerRequest): Promise<void> {
+  return ensureManagedTraefikIdentity(requestPeerAddress(request));
+}
 
 /**
  * A request we trust to mint a session because it originated from this machine —
- * the local browser hitting the dashboard directly (127.0.0.1), or the
- * host-local Traefik that fronts overdeck.localhost. In Docker, that Traefik reaches
- * the host server from a Docker-bridge IP (e.g. 172.18.0.2), NOT 127.0.0.1, so
- * a literal-loopback check alone silently breaks the zero-step bootstrap for
- * every overdeck.localhost user — their session mint 401s and no cookie is ever set.
+ * the local browser hitting the dashboard directly (127.0.0.1), or a local
+ * browser on overdeck.localhost through the managed Traefik. In Docker, that
+ * Traefik reaches the host server from a Docker-bridge IP (e.g. 172.23.0.2), NOT
+ * 127.0.0.1, so a literal-loopback check alone silently breaks the zero-step
+ * bootstrap for every overdeck.localhost user — their session mint 401s and no
+ * cookie is ever set.
  *
  * This is the auto-bootstrap that removes the manual one-time #overdeck_token
  * step: any browser on overdeck.localhost gets a session with no user action. It is
- * NOT a security downgrade for the LAN — the raw API ports bind 0.0.0.0, but a
- * direct LAN hit has a non-loopback, non-Docker-bridge peer and is rejected. The
- * peer is read from the TCP socket (request.remoteAddress). For a Docker-bridge
- * peer only, the rightmost X-Forwarded-For entry must also be local
- * ({@link forwardedClientIsLocal}, PAN-4299): Traefik forwards LAN clients from
- * a bridge IP too, and the entry Traefik appends is the one a caller cannot spoof.
+ * NOT a security downgrade for the LAN or for other containers: the raw API
+ * ports bind 0.0.0.0, but a direct LAN hit has a non-loopback peer, and any
+ * container other than the managed Traefik is not that Traefik (PAN-5697). The
+ * peer is read from the TCP socket (request.remoteAddress); a Traefik peer must
+ * also carry a local forwarded client ({@link peerIsManagedTraefikForLocalClient}).
  */
 export function isLoopbackPeer(request: HttpServerRequest.HttpServerRequest): boolean {
   return localPeerKind(request) !== null;
@@ -439,26 +439,18 @@ export function isLoopbackPeer(request: HttpServerRequest.HttpServerRequest): bo
 
 /**
  * How a local peer reached the server, or `null` for a non-local peer:
- * `loopback` (a literal 127.0.0.1/::1 socket), `bridge` (the host-local
- * Traefik on a Docker bridge, whose forwarded client {@link forwardedClientIsLocal}
- * verified), or `container` (a peer on this container's own networks).
+ * `loopback` (a literal 127.0.0.1/::1 socket), `traefik` (the managed Traefik
+ * forwarding a client on this machine to the host dashboard), or `container`
+ * (a peer on the attached networks of a dashboard that runs in a container).
  */
-function localPeerKind(request: HttpServerRequest.HttpServerRequest): 'loopback' | 'bridge' | 'container' | null {
-  const remoteAddress = (request as { remoteAddress?: unknown }).remoteAddress;
-  const raw = remoteAddress && typeof remoteAddress === 'object' && '_tag' in remoteAddress
-    ? Option.getOrElse(remoteAddress as Option.Option<string>, () => '')
-    : typeof remoteAddress === 'string'
-      ? remoteAddress
-      : '';
+function localPeerKind(request: HttpServerRequest.HttpServerRequest): 'loopback' | 'traefik' | 'container' | null {
+  const raw = requestPeerAddress(request);
   if (!raw) return null;
   // Node reports dual-stack IPv4 peers as IPv4-mapped IPv6 (::ffff:a.b.c.d).
-  const addr = raw.startsWith('::ffff:') ? raw.slice('::ffff:'.length) : raw;
+  const addr = stripMappedPrefix(raw);
   if (addr === '127.0.0.1' || addr === '::1') return 'loopback';
-  const interfaces = networkInterfaces();
-  if (peerIsHostLocalDockerBridge(addr, interfaces)) {
-    return forwardedClientIsLocal(request.headers as HeaderMap, interfaces) ? 'bridge' : null;
-  }
-  return runningInContainer && peerIsLocalContainerNetwork(addr, interfaces) ? 'container' : null;
+  if (dashboardRunsInContainer()) return peerIsLocalContainerNetwork(addr, networkInterfaces()) ? 'container' : null;
+  return peerIsManagedTraefikForLocalClient(addr, request.headers as HeaderMap, managedTraefikIdentity()) ? 'traefik' : null;
 }
 
 /**
@@ -472,10 +464,11 @@ function localPeerKind(request: HttpServerRequest.HttpServerRequest): 'loopback'
  * `X-Forwarded-For`, so under the toggle that shape is refused. Everything
  * else that is verifiably local stays trusted whatever the toggle says:
  *   - a loopback peer with no forwarding header (a browser on localhost:3011);
- *   - a Docker-bridge peer whose rightmost `X-Forwarded-For` is local (a
- *     browser on overdeck.localhost via the managed Traefik, which strips
- *     client-sent forwarding headers and appends the peer it accepted).
- * A Tailscale Funnel request is a public visitor and is never local.
+ *   - the managed Traefik container whose rightmost `X-Forwarded-For` is local
+ *     (a browser on overdeck.localhost; Traefik strips client-sent forwarding
+ *     headers and appends the peer it accepted).
+ * A Tailscale Funnel request is a public visitor and is never local. No other
+ * Docker container is local (PAN-5697): it needs a credential.
  */
 export function isTrustedLocalCaller(request: HttpServerRequest.HttpServerRequest): boolean {
   const headers = request.headers as HeaderMap;
@@ -484,7 +477,7 @@ export function isTrustedLocalCaller(request: HttpServerRequest.HttpServerReques
   if (kind === null) return false;
   if (!hasProxyForwardingHeader(headers)) return true;
   if (!readRemoteAccessConfig().requireTokenMint) return true;
-  return kind === 'bridge';
+  return kind === 'traefik';
 }
 
 /** PAN-5649: isTrustedLocalCaller for a raw Node request (host-dispatched handlers that run before the Effect app). */
