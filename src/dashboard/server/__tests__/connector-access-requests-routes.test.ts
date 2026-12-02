@@ -18,9 +18,15 @@ const {
   listActiveRecordsOfKind,
   verifyAccessToken,
 } = await import('../../../lib/access-tokens.js');
-const { _resetConnectorAccessRequestsForTests, decideConnectorAccessRequest } = await import('../connector-access-requests.js');
+const { _resetConnectorAccessRequestsForTests, CONNECTOR_ACCESS_REQUEST_TTL_MS, decideConnectorAccessRequest } = await import(
+  '../connector-access-requests.js'
+);
 const { remoteGateRejection } = await import('../remote-request-gate.js');
-const { handleConnectorAccessRequest } = await import('../routes/connector-access-requests.js');
+const {
+  handleConnectorAccessRequest,
+  handleConnectorAccessRequestDecision,
+  handleConnectorAccessRequestList,
+} = await import('../routes/connector-access-requests.js');
 type ChannelMarker = import('../channel-peer.js').ChannelMarker;
 
 const CONNECTOR_KEY = 'c1'.repeat(32);
@@ -184,3 +190,59 @@ describe('request gate for connector-request channels (PAN-5686 FR-6)', () => {
       .toEqual({ status: 401 });
   });
 });
+
+describe('operator routes (PAN-5686 FR-10, FR-11)', () => {
+  it.each(['device', 'token', 'connector', 'phone', 'machine', null, undefined] as const)('refuses credential kind %s with 403 on all three', async (kind) => {
+    await post();
+    expect((await read(handleConnectorAccessRequestList(kind))).status).toBe(403);
+    expect((await read(handleConnectorAccessRequestDecision(kind, REQUEST_ID, 'approve'))).status).toBe(403);
+    expect((await read(handleConnectorAccessRequestDecision(kind, REQUEST_ID, 'deny'))).status).toBe(403);
+    // The request is untouched.
+    expect((await post()).status).toBe(202);
+  });
+
+  it('lets root list a pending request with its code, approve it once, and refuse a second decision', async () => {
+    await post();
+    const list = await read(handleConnectorAccessRequestList('root-session'));
+    expect(list).toMatchObject({ status: 200, cacheControl: 'no-store' });
+    expect(list.json.requests).toEqual([
+      {
+        id: REQUEST_ID,
+        name: 'Hermes',
+        platform: 'hermes',
+        scopes: ['read:state', 'read:conversations', 'tell'],
+        code: '123 456',
+        createdAt: expect.any(String),
+        expiresAt: expect.any(String),
+      },
+    ]);
+
+    expect(await read(handleConnectorAccessRequestDecision('internal-token', REQUEST_ID, 'approve'))).toMatchObject({ status: 200, json: { ok: true } });
+    expect((await read(handleConnectorAccessRequestDecision('root-session', REQUEST_ID, 'approve'))).status).toBe(409);
+    expect((await read(handleConnectorAccessRequestDecision('root-session', REQUEST_ID, 'deny'))).status).toBe(409);
+    expect((await read(handleConnectorAccessRequestList('root-session'))).json.requests).toEqual([]);
+  });
+
+  it('lets root deny a pending request', async () => {
+    await post();
+    expect((await read(handleConnectorAccessRequestDecision('root-session', REQUEST_ID, 'deny'))).status).toBe(200);
+    expect(await post()).toMatchObject({ status: 403, json: { code: 'request-denied' } });
+  });
+
+  it('answers 404 for an unknown, malformed or expired id', async () => {
+    expect((await read(handleConnectorAccessRequestDecision('root-session', 'ef'.repeat(16), 'approve'))).status).toBe(404);
+    expect((await read(handleConnectorAccessRequestDecision('root-session', 'not-hex', 'deny'))).status).toBe(404);
+    expect((await read(handleConnectorAccessRequestDecision('root-session', REQUEST_ID.toUpperCase(), 'deny'))).status).toBe(404);
+
+    vi.useFakeTimers({ toFake: ['Date'] });
+    try {
+      await post();
+      vi.setSystemTime(Date.now() + CONNECTOR_ACCESS_REQUEST_TTL_MS);
+      expect((await read(handleConnectorAccessRequestDecision('root-session', REQUEST_ID, 'approve'))).status).toBe(404);
+      expect((await read(handleConnectorAccessRequestDecision('root-session', REQUEST_ID, 'deny'))).status).toBe(404);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+});
+

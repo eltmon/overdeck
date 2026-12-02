@@ -10,6 +10,10 @@
  * next POST mints the `connector` token bound to the proved key, exactly as
  * the pairing exchange does, and forgets the request (200). No token is minted
  * for a request root has not approved (FR-8).
+ *
+ * `GET /api/connectors/access-requests` and `POST /api/connectors/access-requests/:id/approve`
+ * or `/deny` (FR-10, FR-11) are root only, like the other connector routes: the
+ * Needs-you card lists pending requests with their SAS and records root's decision.
  */
 import { Effect, Layer } from 'effect';
 import { HttpRouter, HttpServerRequest, type HttpServerResponse } from 'effect/unstable/http';
@@ -27,15 +31,19 @@ import { emitActivityEntry } from '../../../lib/activity-logger.js';
 import { type ChannelMarker, channelOfRequest } from '../channel-peer.js';
 import {
   type ConnectorAccessRequestBody,
+  decideConnectorAccessRequest,
   forgetConnectorAccessRequest,
+  listPendingConnectorAccessRequests,
   submitConnectorAccessRequest,
 } from '../connector-access-requests.js';
 import { CONNECT_PLATFORMS, type ConnectPlatform } from '../connector-pairing.js';
 import { jsonResponse } from '../http-helpers.js';
-import { noStore } from './connectors.js';
+import { type CredentialKind, noStore, rejectNonRoot } from './connectors.js';
+import { rejectUnauthorizedDashboardRequest, rejectUnsafeDashboardMutationRequest, resolveRequestCredential } from './dashboard-auth.js';
 import { buildEnvironmentDescriptor } from './environment.js';
 
 const MAX_NAME_LENGTH = 64;
+const REQUEST_ID = /^[0-9a-f]{32}$/;
 
 function answer(body: unknown, status = 200): HttpServerResponse.HttpServerResponse {
   return noStore(jsonResponse(body, { status }));
@@ -127,6 +135,34 @@ export async function handleConnectorAccessRequest(
   return answer({ v: 1, status: 'approved', token, tokenId: record.id, scopes: record.scopes, descriptor });
 }
 
+/** FR-10: root lists pending requests, oldest first, with their SAS. */
+export function handleConnectorAccessRequestList(credentialKind: CredentialKind): HttpServerResponse.HttpServerResponse {
+  const refused = rejectNonRoot(credentialKind);
+  if (refused) return refused;
+  return answer({ requests: listPendingConnectorAccessRequests() });
+}
+
+/** FR-11: root approves or denies one pending request. */
+export function handleConnectorAccessRequestDecision(
+  credentialKind: CredentialKind,
+  id: string,
+  decision: 'approve' | 'deny',
+): HttpServerResponse.HttpServerResponse {
+  const refused = rejectNonRoot(credentialKind);
+  if (refused) return refused;
+  if (!REQUEST_ID.test(id)) return answer({ error: 'no such pending request' }, 404);
+  const name = listPendingConnectorAccessRequests().find((request) => request.id === id)?.name;
+  const result = decideConnectorAccessRequest(id, decision);
+  if (result === 'unknown') return answer({ error: 'no such pending request' }, 404);
+  if (result === 'not-pending') return answer({ error: 'this request was already decided' }, 409);
+  emitActivityEntry({
+    source: 'dashboard',
+    level: 'info',
+    message: decision === 'approve' ? `Approved bot "${name ?? 'unknown'}" to connect` : `Denied bot "${name ?? 'unknown'}" access`,
+  });
+  return answer({ ok: true });
+}
+
 const accessRequestRoute = HttpRouter.add(
   'POST',
   '/api/connectors/access-request',
@@ -138,4 +174,27 @@ const accessRequestRoute = HttpRouter.add(
   }),
 );
 
-export const connectorAccessRequestsRouteLayer = Layer.mergeAll(accessRequestRoute);
+const listRoute = HttpRouter.add(
+  'GET',
+  '/api/connectors/access-requests',
+  Effect.gen(function* () {
+    const request = yield* HttpServerRequest.HttpServerRequest;
+    const authError = rejectUnauthorizedDashboardRequest(request);
+    if (authError) return noStore(authError);
+    return handleConnectorAccessRequestList(resolveRequestCredential(request)?.kind);
+  }),
+);
+
+const decide = (decision: 'approve' | 'deny') =>
+  Effect.gen(function* () {
+    const request = yield* HttpServerRequest.HttpServerRequest;
+    const authError = rejectUnsafeDashboardMutationRequest(request);
+    if (authError) return noStore(authError);
+    const id = (yield* HttpRouter.params)['id'] ?? '';
+    return handleConnectorAccessRequestDecision(resolveRequestCredential(request)?.kind, id, decision);
+  });
+
+const approveRoute = HttpRouter.add('POST', '/api/connectors/access-requests/:id/approve', decide('approve'));
+const denyRoute = HttpRouter.add('POST', '/api/connectors/access-requests/:id/deny', decide('deny'));
+
+export const connectorAccessRequestsRouteLayer = Layer.mergeAll(accessRequestRoute, listRoute, approveRoute, denyRoute);
