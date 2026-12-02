@@ -49,15 +49,17 @@ export function ConnectorRequestCard({ decision }: { decision: Decision }) {
   async function decide(choice: 'approve' | 'deny') {
     setSending(true);
     setError(null);
+    // No `finally`: the React Compiler skips a component that uses one.
+    let failure: string | null = null;
     try {
       const result = await decideConnectorAccessRequest(requestId, choice);
-      if (!isOk(result)) setError(`HTTP ${result.status}: ${apiError(result)}`);
+      if (!isOk(result)) failure = `HTTP ${result.status}: ${apiError(result)}`;
     } catch {
-      setError('Could not reach the dashboard');
-    } finally {
-      await queryClient.invalidateQueries({ queryKey: BOTS_ACCESS_REQUESTS_QUERY_KEY });
-      setSending(false);
+      failure = 'Could not reach the dashboard';
     }
+    if (failure) setError(failure);
+    await queryClient.invalidateQueries({ queryKey: BOTS_ACCESS_REQUESTS_QUERY_KEY });
+    setSending(false);
   }
 
   return (
