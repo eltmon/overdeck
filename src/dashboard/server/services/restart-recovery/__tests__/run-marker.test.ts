@@ -105,6 +105,7 @@ describe('startDashboardRunMarker and the heartbeat', () => {
   let files: Map<string, string>;
   let now: number;
   let writes: number;
+  let signals: Map<string, () => void>;
 
   function deps(overrides: Partial<RunMarkerDeps> = {}): Partial<RunMarkerDeps> {
     return {
@@ -132,6 +133,10 @@ describe('startDashboardRunMarker and the heartbeat', () => {
       },
       setInterval: (fn, ms) => setInterval(fn, ms),
       clearInterval: (handle) => clearInterval(handle as ReturnType<typeof setInterval>),
+      onStopSignal: (signal, listener) => {
+        signals.set(signal, listener);
+        return () => signals.delete(signal);
+      },
       ...overrides,
     };
   }
@@ -143,6 +148,7 @@ describe('startDashboardRunMarker and the heartbeat', () => {
     files = new Map();
     now = BOOT + 10 * MIN;
     writes = 0;
+    signals = new Map();
     vi.spyOn(console, 'warn').mockImplementation(() => undefined);
   });
 
@@ -201,6 +207,39 @@ describe('startDashboardRunMarker and the heartbeat', () => {
     expect(onDisk().cleanExitAt).toBe(iso(now));
   });
 
+  it('stamps from its own stop-signal listeners, once, before main.ts registers its handler', async () => {
+    await startDashboardRunMarker(deps());
+    expect([...signals.keys()].sort()).toEqual(['SIGHUP', 'SIGINT', 'SIGTERM']);
+    now += 5_000;
+    signals.get('SIGTERM')!();
+    expect(onDisk().cleanExitAt).toBe(iso(now));
+    const before = writes;
+    now += 5_000;
+    stampDashboardRunCleanExit();
+    expect(writes).toBe(before);
+    expect(onDisk().cleanExitAt).toBe(iso(now - 5_000));
+  });
+
+  it('re-stamps when a heartbeat write finishes after the stamp', async () => {
+    let release: () => void = () => undefined;
+    let hold = false;
+    await startDashboardRunMarker(deps({
+      writeFileAtomic: async (path, content) => {
+        if (hold) await new Promise<void>((resolve) => { release = resolve; });
+        writes += 1;
+        files.set(path, content);
+      },
+    }));
+    hold = true;
+    now += RUN_MARKER_HEARTBEAT_MS;
+    await vi.advanceTimersByTimeAsync(RUN_MARKER_HEARTBEAT_MS);
+    stampDashboardRunCleanExit();
+    expect(onDisk().cleanExitAt).toBe(iso(now));
+    release();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(onDisk().cleanExitAt).toBe(iso(now));
+  });
+
   it('stampDashboardRunCleanExit does nothing when this process never started a marker', async () => {
     files.set(PATH, JSON.stringify(marker()));
     stampDashboardRunCleanExit();
@@ -251,6 +290,7 @@ describe('the clean stamp lands before an exit on the next turn', () => {
       writeFileAtomicSync: (p, content) => { files.set(p, content); },
       setInterval: () => 1,
       clearInterval: () => undefined,
+      onStopSignal: () => () => undefined,
     });
     stampDashboardRunCleanExit();
     // No await: Effect's runMain teardown exits on a later turn.

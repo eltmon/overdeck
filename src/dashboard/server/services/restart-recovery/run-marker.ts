@@ -20,6 +20,13 @@
  * teardown calls `process.exit` a few ticks later, before any awaited file
  * write in the signal handler can land. A synchronous stamp, called first in
  * the handler, finishes inside the same signal emit.
+ *
+ * `startDashboardRunMarker` also registers its own SIGTERM/SIGINT/SIGHUP
+ * listeners that stamp, because main.ts registers its signal handler only after
+ * the rest of the boot: a stop during boot would otherwise leave no stamp. A
+ * listener disables Node's default exit for that signal, so when the stamp's
+ * listener finds no other listener left it re-raises the signal. The stamp is
+ * idempotent; main.ts still calls it first in its own handler.
  */
 import { readFileSync, renameSync, writeFileSync } from 'node:fs';
 import { uptime } from 'node:os';
@@ -61,6 +68,20 @@ export interface RunMarkerDeps {
   writeFileAtomicSync: (path: string, content: string) => void;
   setInterval: (fn: () => void, ms: number) => unknown;
   clearInterval: (handle: unknown) => void;
+  /** Register a one-shot stop-signal listener; returns its removal. Tests pass a no-op. */
+  onStopSignal: (signal: NodeJS.Signals, listener: () => void) => () => void;
+}
+
+const STOP_SIGNALS: readonly NodeJS.Signals[] = ['SIGTERM', 'SIGINT', 'SIGHUP'];
+
+function onStopSignal(signal: NodeJS.Signals, listener: () => void): () => void {
+  const handler = () => {
+    listener();
+    // `once` has removed this listener: with none left, Node's default exit applies again.
+    if (process.listenerCount(signal) === 0) process.kill(process.pid, signal);
+  };
+  process.once(signal, handler);
+  return () => process.off(signal, handler);
 }
 
 export function dashboardRunMarkerPath(): string {
@@ -99,6 +120,7 @@ const defaultDeps: RunMarkerDeps = {
     return handle;
   },
   clearInterval: (handle) => clearInterval(handle as ReturnType<typeof setInterval>),
+  onStopSignal,
 };
 
 function isIsoTime(value: unknown): value is string {
@@ -170,6 +192,7 @@ let activeDeps: RunMarkerDeps = defaultDeps;
 let heartbeat: unknown = null;
 let stopped = false;
 let chain: Promise<void> = Promise.resolve();
+let removeSignalListeners: Array<() => void> = [];
 
 function enqueue(step: () => Promise<void>): Promise<void> {
   const next = chain.then(step, step);
@@ -216,7 +239,19 @@ async function beat(): Promise<void> {
   }
   const next: DashboardRunMarker = { ...owned, aliveAt: new Date(deps.now()).toISOString() };
   await deps.writeFileAtomic(deps.path(), serialize(next));
-  if (stopped) return;
+  if (stopped) {
+    // The stamp ran while this write was in flight, and the write may have
+    // landed after it: write the stamped marker again.
+    const stamped = ownedMarker;
+    if (stamped?.cleanExitAt) {
+      try {
+        deps.writeFileAtomicSync(deps.path(), serialize(stamped));
+      } catch {
+        // The stamp itself was written; nothing better to do here.
+      }
+    }
+    return;
+  }
   ownedMarker = next;
 }
 
@@ -228,6 +263,8 @@ async function beat(): Promise<void> {
 export async function startDashboardRunMarker(overrides: Partial<RunMarkerDeps> = {}): Promise<PreviousRunVerdict> {
   const deps: RunMarkerDeps = { ...defaultDeps, ...overrides };
   stopHeartbeat();
+  for (const remove of removeSignalListeners) remove();
+  removeSignalListeners = [];
   activeDeps = deps;
   stopped = false;
   const hostBootMs = deps.hostBootMs();
@@ -247,6 +284,7 @@ export async function startDashboardRunMarker(overrides: Partial<RunMarkerDeps> 
   } catch (error) {
     console.warn(`[run-marker] could not write ${deps.path()}: ${error instanceof Error ? error.message : String(error)}`);
   }
+  for (const signal of STOP_SIGNALS) removeSignalListeners.push(deps.onStopSignal(signal, stampDashboardRunCleanExit));
   if (!stopped) {
     heartbeat = deps.setInterval(() => {
       void enqueue(beat).catch((error: unknown) => {
@@ -265,7 +303,7 @@ export async function startDashboardRunMarker(overrides: Partial<RunMarkerDeps> 
  */
 export function stampDashboardRunCleanExit(): void {
   const owned = ownedMarker;
-  if (!owned) return;
+  if (!owned || owned.cleanExitAt) return;
   const deps = activeDeps;
   stopHeartbeat();
   try {
@@ -286,6 +324,8 @@ export function stampDashboardRunCleanExit(): void {
 
 export function _resetRunMarkerForTests(): void {
   stopHeartbeat();
+  for (const remove of removeSignalListeners) remove();
+  removeSignalListeners = [];
   ownedMarker = null;
   activeDeps = defaultDeps;
   stopped = false;
