@@ -755,6 +755,7 @@ let shuttingDown = false;
 const handleShutdownSignal = async (signal: NodeJS.Signals) => {
   if (shuttingDown) return;
   shuttingDown = true;
+  await (await import('./services/restart-recovery/run-marker.js')).stampDashboardRunCleanExit().catch(() => undefined);
   console.log(`[overdeck] received ${signal} (pid=${process.pid} ppid=${process.ppid}) — shutting down`);
   try {
     const notifiedClients = broadcastServerRestarting();
