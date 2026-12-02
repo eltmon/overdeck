@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-5799",
   "created": "2026-12-02T07:01:28.366Z",
-  "updated": "2026-12-02T07:04:03.329Z",
+  "updated": "2026-12-02T07:04:07.091Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -52,6 +52,11 @@
     "home-pending-request.ac5": {
       "status": "completed",
       "doneAt": "2026-12-02T07:04:03.329Z"
+    },
+    "status-codes": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-5799",
+      "claimedAt": "2026-12-02T07:04:07.091Z"
     }
   }
 }
