@@ -489,6 +489,33 @@ door that does not exist; a real record read door would be a separate change.
     /api/conversations/:id` uses a memoized `computeContextUsage`, keyed by session file
     and model and validated against file size and mtime, so a repeat read with an
     unchanged transcript never reopens the file.
+  - On a busy dashboard every awaited I/O step costs a full event-loop turn (40-80 ms
+    measured in PAN-5805), so these routes avoid long chains of sequential awaits.
+    `GET /api/conversations` answers from the last finished list build (up to 60 s old)
+    and starts a refresh in the background once that build is 2 s old
+    (`getEnrichedConversationList(…, { allowStale: true })`). It lays the page's current
+    DB rows under the snapshot's enrichment (`withCurrentRows`), so a new row shows at
+    once, an archived row drops at once, and a row that has ended never reads as live.
+    A row inside the 10-minute spawn window reads as live once its SessionStart hook has
+    written `~/.overdeck/agents/<session>/ready.json` after the row's creation; the hook
+    writes that file directly, so this holds when its heartbeat POST (0.5 s curl timeout)
+    lands in `pending-events.jsonl` on a busy dashboard.
+    `invalidateConversationListEnrichmentCache()` (the PAN-1577 move) drops the snapshot,
+    so the next request waits for a fresh build. Other callers of
+    `getEnrichedConversationList` (lanes, shared conversations) still get fresh builds.
+    `GET /api/conversations/:id` starts its independent reads together.
+  - A new conversation's panel leaves "Starting…" on its SessionStart hook: the hook's
+    `agent.activity_changed` heartbeat for the conversation's session name reaches
+    `agentRuntimeById` over the domain-event socket, and inside the 10-minute spawn
+    window a non-stopped runtime event at or after the row's creation sets
+    `sessionAlive` (`useSessionStartedConversation`, `sessionStartSignal.ts`). Outside
+    the window the list stays the authority. The conversation list polls every second
+    while a row is inside its spawn window (`conversationListPollMs`), every 2 s while a
+    fork is pending, and otherwise every 10 s; older rows with no session and no
+    `endedAt` never speed it up.
+  - The discovered-sessions rescan (`conversation-rescan-scheduler.ts`, 45 s after start
+    and every 6 hours) runs on the dashboard db worker (`scanConversations`), like the
+    manual scan, never on the main thread.
   - `/diffs` polls only while the conversation's session is alive (an ended conversation
     cannot gain new edits), runs one `git diff` pair per repo across every edited turn
     instead of one pair per turn, and caches its result for 30 seconds keyed by the

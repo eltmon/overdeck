@@ -10,6 +10,7 @@ import { useConversationMutations, type ConversationMutations } from './useConve
 import { useDashboardStore } from '../../lib/store';
 import { useConversationPendingInputRows, usePendingAgentRequestDecisions, withPendingAgentRequests, withPendingPaneChoices } from '../../lib/useDecisions';
 import { useNow } from '../../hooks/useNow';
+import { conversationListPollMs } from '../chat/sessionStartSignal';
 import type { ContextUsage } from '../chat/chat-types';
 import styles from './styles/command-deck.module.css';
 import { fetchWithTimeout } from '../../lib/apiFetch';
@@ -501,12 +502,7 @@ export function ConversationList({ selectedConversation, onSelectConversation, e
   const { data: conversations = [], isLoading } = useQuery({
     queryKey: ['conversations'],
     queryFn: fetchConversations,
-    refetchInterval: (query) => {
-      const data = query.state.data ?? [];
-      const pendingFork = data.some((c: Conversation) => c.forkStatus && c.forkStatus !== 'failed');
-      const pendingSpawn = data.some((c: Conversation) => !c.sessionAlive && !c.endedAt && !c.spawnError);
-      return (pendingFork || pendingSpawn) ? 2000 : 10000;
-    },
+    refetchInterval: (query) => conversationListPollMs(query.state.data ?? []),
   });
 
   // Registered projects for each row's Move submenu (PAN-1577) — one shared

@@ -32,6 +32,7 @@ import {
   BOTS_CONNECTORS_QUERY_KEY,
   BOT_DEFAULT_SCOPES,
   BOT_SCOPE_CHOICES,
+  BOT_SCOPE_INFO as SCOPE_INFO,
   type BotScope,
   botScopes,
   createConnectorPairing,
@@ -42,13 +43,6 @@ import { requestSettingsSection } from '../../../lib/settingsSection';
 
 const TICKABLE_SCOPES = BOT_SCOPE_CHOICES.filter((scope) => scope !== 'read:state');
 
-const SCOPE_INFO: Record<BotScope, { label: string; hint?: string }> = {
-  'read:state': { label: 'Read state' },
-  'read:conversations': { label: 'Read conversations' },
-  tell: { label: 'Send messages' },
-  operate: { label: 'Operate', hint: 'can start and stop work' },
-  approve: { label: 'Approve', hint: 'can answer questions and permission prompts' },
-};
 
 interface ConnectBotDialogProps {
   open: boolean;
