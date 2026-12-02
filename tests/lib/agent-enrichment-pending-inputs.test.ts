@@ -44,6 +44,9 @@ afterEach(() => {
 interface JsonlLine {
   timestamp?: string
   type?: string
+  origin?: { kind: string; producer?: string }
+  isMeta?: boolean
+  isCompactSummary?: boolean
   message?: { role?: string; content?: unknown }
 }
 
@@ -213,6 +216,191 @@ describe('getPendingQuestions — AskUserQuestion lifecycle', () => {
     const result = await getPendingQuestions(path)
     expect(result).toHaveLength(1)
     expect(result[0].toolId).toBe('t1')
+  })
+})
+
+describe('getPendingQuestions — operator-turn origin (PAN-5802)', () => {
+  function deniedAuqPrefix(): JsonlLine[] {
+    const denyReason = extractHookDenyReason()
+    return [
+      { timestamp: '2026-05-26T01:00:00Z', type: 'assistant', message: { content: [askToolUse('t1', ['A', 'B'])] } },
+      { timestamp: '2026-05-26T01:00:01Z', type: 'user', message: { content: [toolResult('t1', { content: denyReason, is_error: true })] } },
+      { timestamp: '2026-05-26T01:00:05Z', type: 'assistant', message: { content: [{ type: 'text', text: 'Please choose A or B.' }] } },
+    ]
+  }
+
+  it('KEEPS a hook-denied AUQ pending when a task-notification turn follows', async () => {
+    const path = writeJsonlSession('a.jsonl', [
+      ...deniedAuqPrefix(),
+      {
+        timestamp: '2026-05-26T01:00:10Z',
+        type: 'user',
+        origin: { kind: 'task-notification', producer: 'session-task' },
+        message: { role: 'user', content: '<task-notification>\n<task-id>b1</task-id>\n<status>completed</status>\n</task-notification>' },
+      },
+    ])
+    const result = await getPendingQuestions(path)
+    expect(result).toHaveLength(1)
+    expect(result[0].toolId).toBe('t1')
+  })
+
+  it('KEEPS a hook-denied AUQ pending when a task-notification turn carries plain text', async () => {
+    const path = writeJsonlSession('a.jsonl', [
+      ...deniedAuqPrefix(),
+      {
+        timestamp: '2026-05-26T01:00:10Z',
+        type: 'user',
+        origin: { kind: 'task-notification', producer: 'session-task' },
+        message: { role: 'user', content: 'Background command finished' },
+      },
+    ])
+    const result = await getPendingQuestions(path)
+    expect(result).toHaveLength(1)
+    expect(result[0].toolId).toBe('t1')
+  })
+
+  it('KEEPS a hook-denied AUQ pending when a coordinator or peer meta turn follows', async () => {
+    const path = writeJsonlSession('a.jsonl', [
+      ...deniedAuqPrefix(),
+      {
+        timestamp: '2026-05-26T01:00:10Z',
+        type: 'user',
+        origin: { kind: 'coordinator' },
+        isMeta: true,
+        message: { role: 'user', content: 'The coordinator sent a message while you were working.' },
+      },
+      {
+        timestamp: '2026-05-26T01:00:11Z',
+        type: 'user',
+        origin: { kind: 'peer' },
+        isMeta: true,
+        message: { role: 'user', content: 'A peer agent sent a message.' },
+      },
+    ])
+    const result = await getPendingQuestions(path)
+    expect(result).toHaveLength(1)
+    expect(result[0].toolId).toBe('t1')
+  })
+
+  it('RESOLVES a hook-denied AUQ when a human-origin turn follows', async () => {
+    const path = writeJsonlSession('a.jsonl', [
+      ...deniedAuqPrefix(),
+      {
+        timestamp: '2026-05-26T01:00:10Z',
+        type: 'user',
+        origin: { kind: 'human' },
+        message: { role: 'user', content: 'A' },
+      },
+    ])
+    const result = await getPendingQuestions(path)
+    expect(result).toHaveLength(0)
+  })
+
+  it('RESOLVES a hook-denied AUQ when a task notice is followed by a human answer', async () => {
+    const path = writeJsonlSession('a.jsonl', [
+      ...deniedAuqPrefix(),
+      {
+        timestamp: '2026-05-26T01:00:10Z',
+        type: 'user',
+        origin: { kind: 'task-notification', producer: 'session-task' },
+        message: { role: 'user', content: 'Background command finished' },
+      },
+      {
+        timestamp: '2026-05-26T01:00:12Z',
+        type: 'user',
+        origin: { kind: 'human' },
+        message: { role: 'user', content: 'A' },
+      },
+    ])
+    const result = await getPendingQuestions(path)
+    expect(result).toHaveLength(0)
+  })
+
+  it('RESOLVES a hook-denied AUQ when a legacy plain-text turn follows', async () => {
+    const path = writeJsonlSession('a.jsonl', [
+      ...deniedAuqPrefix(),
+      { timestamp: '2026-05-26T01:00:10Z', type: 'user', message: { role: 'user', content: 'Going with B' } },
+    ])
+    const result = await getPendingQuestions(path)
+    expect(result).toHaveLength(0)
+  })
+
+  it('KEEPS a hook-denied AUQ pending when a legacy task-notification string follows', async () => {
+    const path = writeJsonlSession('a.jsonl', [
+      ...deniedAuqPrefix(),
+      {
+        timestamp: '2026-05-26T01:00:10Z',
+        type: 'user',
+        message: { role: 'user', content: '<task-notification>\n<task-id>b1</task-id>\n</task-notification>' },
+      },
+      {
+        timestamp: '2026-05-26T01:00:11Z',
+        type: 'user',
+        message: { role: 'user', content: '\n  <task-notification>\n<task-id>b2</task-id>\n</task-notification>' },
+      },
+    ])
+    const result = await getPendingQuestions(path)
+    expect(result).toHaveLength(1)
+    expect(result[0].toolId).toBe('t1')
+  })
+
+  it('KEEPS a hook-denied AUQ pending when legacy system-reminder or local-command text follows', async () => {
+    const path = writeJsonlSession('a.jsonl', [
+      ...deniedAuqPrefix(),
+      {
+        timestamp: '2026-05-26T01:00:10Z',
+        type: 'user',
+        message: { role: 'user', content: '<system-reminder>\nnote\n</system-reminder>' },
+      },
+      {
+        timestamp: '2026-05-26T01:00:11Z',
+        type: 'user',
+        message: { role: 'user', content: [{ type: 'text', text: '<local-command-stdout>ok</local-command-stdout>' }] },
+      },
+    ])
+    const result = await getPendingQuestions(path)
+    expect(result).toHaveLength(1)
+    expect(result[0].toolId).toBe('t1')
+  })
+
+  it('KEEPS a hook-denied AUQ pending when a legacy meta or compaction-summary turn follows', async () => {
+    const path = writeJsonlSession('a.jsonl', [
+      ...deniedAuqPrefix(),
+      {
+        timestamp: '2026-05-26T01:00:10Z',
+        type: 'user',
+        isMeta: true,
+        message: { role: 'user', content: '[1 prior /loop wakeup found nothing actionable]' },
+      },
+      {
+        timestamp: '2026-05-26T01:00:11Z',
+        type: 'user',
+        isCompactSummary: true,
+        message: { role: 'user', content: 'This session is being continued from a previous conversation…' },
+      },
+    ])
+    const result = await getPendingQuestions(path)
+    expect(result).toHaveLength(1)
+    expect(result[0].toolId).toBe('t1')
+  })
+
+  it('RESOLVES a hook-denied AUQ when a legacy array turn mixes an injected text block with an image', async () => {
+    const path = writeJsonlSession('a.jsonl', [
+      ...deniedAuqPrefix(),
+      {
+        timestamp: '2026-05-26T01:00:10Z',
+        type: 'user',
+        message: {
+          role: 'user',
+          content: [
+            { type: 'text', text: '<system-reminder>x</system-reminder>' },
+            { type: 'image', source: { type: 'base64', media_type: 'image/png', data: 'AA==' } },
+          ],
+        },
+      },
+    ])
+    const result = await getPendingQuestions(path)
+    expect(result).toHaveLength(0)
   })
 })
 

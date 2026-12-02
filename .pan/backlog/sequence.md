@@ -1,12 +1,13 @@
 # Backlog Sequence
 
-_Last sequenced: 2026-12-02T00:10:03Z · model: claude-opus-5-5 · open: 970_
+_Last sequenced: 2026-12-02T01:10:48Z · model: claude-opus-5-5 · open: 974_
 
 
 | rank | issue | size | importance | condition | epic | depends-on | why |
 |------|-------|------|------------|-----------|------|------------|-----|
 | 1 | PAN-5767 | M | high | ok |  |  | Conversation view freezes after a silent WS reconnect: ping timeout orphans subscribe() streams; re-issue them on reconnect. |
 | 1 | PAN-5802 | S | high | ok |  |  | AUQ popup closes mid-answer: task-notification user turns count as operator text and resolve the pending question. |
+| 1 | PAN-5804 | M | high | ok |  |  | In pipeline. 2,543 stale active conversation rows: agent rows never end; add a liveness writer plus a one-time boot repair |
 | 4 | PAN-5430 | S | medium | ok |  |  | Markdown Preview prints raw HTML (README logo <div>/<picture>) as text; render it via rehype-raw + rehype-sanitize in doc previews. |
 | 5 | PAN-5567 | S | high | ok |  |  | Codex app-server threads hardcode on-request/workspace-write, so Read-only and Full access settings never apply. |
 | 7 | PAN-5566 | M | high | ok |  |  | UI/help text says Auto blocks destructive calls but the hook approves all; repo .pan.yaml can set bypass mode. |
@@ -24,6 +25,7 @@ _Last sequenced: 2026-12-02T00:10:03Z · model: claude-opus-5-5 · open: 970_
 | 14 | PAN-5527 | M | high | needs-refinement |  |  | Overlaps merged PAN-5526 (consent field, unread marker); unique part is resuming a promotion interrupted by a dashboard death. |
 | 14 | PAN-5529 | M | high | ok |  |  | Auto-start hand-off still strands: orphaned consent claims, queued container starts lost on restart, read errors read as revoked. |
 | 14 | PAN-5762 | S | high | ok |  |  | Deferral-cap needs-you and activity are raised in the verification worker, which has no activity store, so the operator never sees them. |
+| 14 | PAN-5805 | M | high | ok |  | PAN-5804 | New conversations sit on Starting for seconds; /api/conversations takes 9-20 s. Measure, fast list route, direct ready signal |
 | 15 | PAN-4547 | M | high | ok |  |  | Restore automatic close-out for verifying-on-main issues whose DoD fully passes; close_out.auto inert since PAN-3917 |
 | 15 | PAN-5779 | S | high | ok |  |  | 3 unsettled CodeRabbit findings from merged PR #5778: gates can see uncommitted files, index unprotected, untracked files skip dirty check. |
 | 15 | PAN-5787 | XS | high | ok |  |  | CodeRabbit on PR #5785: a torn review-request line in reviewed-heads.ts lets an older approval authorize a merge. Fix or close. |
@@ -31,6 +33,7 @@ _Last sequenced: 2026-12-02T00:10:03Z · model: claude-opus-5-5 · open: 970_
 | 15 | PAN-5792 | S | high | ok |  |  | Approval refresher never selects GitLab MRs: list endpoint lacks approval/pipeline, so held-for-UAT gate answers decay (PAN-4597 gap). |
 | 15 | PAN-5794 | XS | high | ok |  |  | CodeRabbit Major on merged PR #5793: approval refresher still cannot refresh polyrepo member PRs, the gap PAN-5789 meant to close. |
 | 16 | PAN-4511 | S | high | ok |  |  | pan spawn starts its worker pane with argv '--model <m>' and no harness binary, so foreman item workers never launch |
+| 16 | PAN-5803 | L | high | ok |  | PAN-5804 | Unclean reboot offers nothing to resume; restore a per-project boot resume dialog. Mockup approval required before frontend code |
 | 18 | PAN-5381 | S | high | ok |  |  | Dashboard main thread: findProjectByPath runs realpathSync on every project root per call (10.8% of profile); cache roots once. |
 | 19 | PAN-4544 | S | high | ok |  |  | /api/costs/stream blocks the event loop ~1.6 s per poll with a sync scan of a 386 MB events.jsonl |
 | 20 | PAN-4551 | L | high | ok |  |  | Upgrade all Effect packages from 4.0.0-beta.73 to stable 4.0.0; run after the verification bundle merges. TENET-10: supervised |
@@ -102,9 +105,10 @@ _Last sequenced: 2026-12-02T00:10:03Z · model: claude-opus-5-5 · open: 970_
 | 77 | PAN-3557 | S | critical | ok |  |  | Post-merge label writes have no retry; a 403 hides a merged issue from the verify-on-main sweep while lifecycle reports success. |
 | 78 | PAN-3543 | S | critical | ok |  |  | Completed-handoff agents are unstartable: start, --fresh and reset-session all refuse while the refusal itself recommends --fresh. |
 | 79 | PAN-3522 | S | critical | ok |  |  | Supervisor watchdog restart-churns under CPU storm because the probe timeout budget ignores the boot warm phase. |
-| 79 | PAN-5696 | M | high | needs-refinement |  |  | Operator decision: untrusted tracker comments reach auto-approved agents unframed; choose author filter, envelope, or narrower approval. |
+| 79 | PAN-5696 | M | high | ok |  |  | Operator decision: untrusted tracker comments reach auto-approved agents unframed; choose author filter, envelope, or narrower approval. |
 | 80 | PAN-3314 | M | critical | ok |  |  | One cgroup holds every agent pane, so a single hungry agent inflates the unit and oomd kills the whole fleet — twice now. |
 | 80 | PAN-5754 | L | high | needs-refinement |  | PAN-5696 | Design: agents use per-agent tokens, never the operator credential; waits on the #5696 operator decision. |
+| 80 | PAN-5808 | M | high | ok |  | PAN-5696 | Follow-ups to #5696 tracker-text trust: Linear/Jira author mapping, discussion sync, App identity, issue titles, docs. |
 | 81 | PAN-3278 | S | critical | needs-refinement |  |  | A finished work agent with an open PR sat two hours because review was never dispatched and auto-requeue fired none of 25 attempts. |
 | 82 | PAN-5636 | S | medium | ok |  |  | UI follow-up to PAN-5633: row state word and composer notice (with Hand off) for failed Codex turns; needs 5633's providerError.kind. |
 | 83 | PAN-3234 | S | critical | needs-refinement |  |  | Agents freeze indefinitely on blocking choice menus and no health surface notices; the detector is wired only to delivery refusal. |
@@ -986,6 +990,10 @@ New and in pipeline, so it is pinned at rank 1. The root cause is reproduced: wi
 
 New and already in the pipeline, so pinned at rank 1 beside the other live work. The root cause is verified (isUserTextEntry ignores origin.kind) and the fix is small, and it breaks the operator's main way of answering agents.
 
+### PAN-5804 (rank 1)
+
+New in-pipeline substrate fix, pinned at rank 1. Ending stale rows makes conversation status trustworthy, which the boot resume dialog (PAN-5803) and the slow conversation list (PAN-5805) both lean on.
+
 ### PAN-5430 (rank 4)
 
 New issue, sibling of the just-merged front-matter fix PAN-5427, and already queued in the active workflow-redesign order book, so it takes free rank 4 behind critical PAN-5013. It is a small, well-specified MarkdownTab change with named tests, a sanitising allow-list and a concrete acceptance check on the README preview; its parent epic PAN-5284 is closed, so it carries no contains edge.
@@ -1054,6 +1062,10 @@ Rank unchanged; PAN-5498 closed, so that dependency is removed.
 
 New substrate follow-up to PAN-5760 found in independent review: the cap's needs-you entry and the 'Verification deferred' activity are emitted inside the verification worker process, which has no activity store, so both are dropped (overdeck.db has zero such entries although MIN-1163 hit that path). Without the signal, a stack that will not start stalls an issue silently, which is the failure PAN-5760 set out to end. It ranks high, tied at 14 with the other hand-off strand fixes; the fix moves emission into the dashboard process and fires on every deferral at or past the cap. TENET-10 applies: implement through a supervised handoff, not pan start.
 
+### PAN-5805 (rank 14)
+
+New substrate-improvement issue with daily operator impact: every new conversation waits on a 9-20 s list route. Ranked with the high tier; the stale-row cleanup in PAN-5804 shrinks the per-row work, so it informs this one.
+
 ### PAN-4547 (rank 15)
 
 Operator decision 2026-10-04 after the Flywheel closed 19 deployed issues by hand. With false DoD refusals fixed by PAN-4543, auto close-out only needs a patrol on the existing verify-on-main path and live settings. High because unclosed issues distort every pipeline view.
@@ -1081,6 +1093,10 @@ New CodeRabbit follow-up with one Major finding in project-pr-listing.ts: the ap
 ### PAN-4511 (rank 16)
 
 pan spawn is the foreman's pane-only item worker, so parallel waves cannot run any item through it on either backend. The test suite never asserts argv, so it stayed green. Small fix with a clear expected behavior.
+
+### PAN-5803 (rank 16)
+
+New substrate-improvement issue: after an OOM reboot every agent and conversation is resumed by hand. Ranked just below the list-speed fix because it needs an operator-approved mockup first and reads liveness that PAN-5804 repairs.
 
 ### PAN-5381 (rank 18)
 
@@ -1286,18 +1302,6 @@ New this pass. A transient upstream stream error benches CLIProxy's only auth en
 
 New this pass. Review agents terminate before writing their report across five issues and two projects, twice recurring after a successful recovery, leaving a verdict-shaped status with no artifact behind it and a stuck flag that blocks progress until someone restarts the reviewer by hand. This is the upstream condition PAN-3283 then converts into a false passed verdict.
 
-### PAN-4391 (rank 62)
-
-New issue. Worker delegation is the supported path for sub-tasks, and it fails outright in every polyrepo workspace, so MYN issues cannot delegate without a manual --cwd workaround. Polyrepo correctness bugs sit in the high band in this sequence.
-
-### PAN-2695 (rank 64)
-
-Concurrent review dispatches race fresh-spawn vs resume, second dispatch resumes a still-booting parent and wedges.
-
-### PAN-2742 (rank 65)
-
-Synthesis fires 42s after spawn and mislabels reviewers-with-reports-on-disk as infra-failure, bypassing review.
-
 
 <!-- machine-readable; do not hand-edit below this line -->
 
@@ -1305,10 +1309,10 @@ Synthesis fires 42s after spawn and mislabels reviewers-with-reports-on-disk as 
 {
   "version": 1,
   "project": "overdeck",
-  "generatedAt": "2026-12-02T00:10:03Z",
+  "generatedAt": "2026-12-02T01:10:48Z",
   "model": "claude-opus-5-5",
   "pass": "incremental",
-  "openCount": 970,
+  "openCount": 974,
   "nodes": [
     {
       "issue": "PAN-5767",
@@ -1333,6 +1337,19 @@ Synthesis fires 42s after spawn and mislabels reviewers-with-reports-on-disk as 
       "dependsOn": [],
       "why": "AUQ popup closes mid-answer: task-notification user turns count as operator text and resolve the pending question.",
       "rationale": "New and already in the pipeline, so pinned at rank 1 beside the other live work. The root cause is verified (isUserTextEntry ignores origin.kind) and the fix is small, and it breaks the operator's main way of answering agents.",
+      "gate": "auto",
+      "planning": "auto"
+    },
+    {
+      "issue": "PAN-5804",
+      "rank": 1,
+      "size": "M",
+      "importance": "high",
+      "score": 78,
+      "condition": "ok",
+      "dependsOn": [],
+      "why": "In pipeline. 2,543 stale active conversation rows: agent rows never end; add a liveness writer plus a one-time boot repair",
+      "rationale": "New in-pipeline substrate fix, pinned at rank 1. Ending stale rows makes conversation status trustworthy, which the boot resume dialog (PAN-5803) and the slow conversation list (PAN-5805) both lean on.",
       "gate": "auto",
       "planning": "auto"
     },
@@ -1558,6 +1575,21 @@ Synthesis fires 42s after spawn and mislabels reviewers-with-reports-on-disk as 
       "planning": "auto"
     },
     {
+      "issue": "PAN-5805",
+      "rank": 14,
+      "size": "M",
+      "importance": "high",
+      "score": 76,
+      "condition": "ok",
+      "dependsOn": [
+        "PAN-5804"
+      ],
+      "why": "New conversations sit on Starting for seconds; /api/conversations takes 9-20 s. Measure, fast list route, direct ready signal",
+      "rationale": "New substrate-improvement issue with daily operator impact: every new conversation waits on a 9-20 s list route. Ranked with the high tier; the stale-row cleanup in PAN-5804 shrinks the per-row work, so it informs this one.",
+      "gate": "auto",
+      "planning": "auto"
+    },
+    {
       "issue": "PAN-4547",
       "rank": 15,
       "size": "M",
@@ -1645,6 +1677,21 @@ Synthesis fires 42s after spawn and mislabels reviewers-with-reports-on-disk as 
       "dependsOn": [],
       "why": "pan spawn starts its worker pane with argv '--model <m>' and no harness binary, so foreman item workers never launch",
       "rationale": "pan spawn is the foreman's pane-only item worker, so parallel waves cannot run any item through it on either backend. The test suite never asserts argv, so it stayed green. Small fix with a clear expected behavior.",
+      "gate": "auto",
+      "planning": "auto"
+    },
+    {
+      "issue": "PAN-5803",
+      "rank": 16,
+      "size": "L",
+      "importance": "high",
+      "score": 74,
+      "condition": "ok",
+      "dependsOn": [
+        "PAN-5804"
+      ],
+      "why": "Unclean reboot offers nothing to resume; restore a per-project boot resume dialog. Mockup approval required before frontend code",
+      "rationale": "New substrate-improvement issue: after an OOM reboot every agent and conversation is resumed by hand. Ranked just below the list-speed fix because it needs an operator-approved mockup first and reads liveness that PAN-5804 repairs.",
       "gate": "auto",
       "planning": "auto"
     },
@@ -2581,7 +2628,7 @@ Synthesis fires 42s after spawn and mislabels reviewers-with-reports-on-disk as 
       "size": "M",
       "importance": "high",
       "score": 70,
-      "condition": "needs-refinement",
+      "condition": "ok",
       "dependsOn": [],
       "why": "Operator decision: untrusted tracker comments reach auto-approved agents unframed; choose author filter, envelope, or narrower approval.",
       "rationale": "New from the PAN-5687 audit (F-4, high). High impact on public repos, but the issue asks the operator to choose among four options, so it needs refinement before pickup.",
@@ -2613,6 +2660,21 @@ Synthesis fires 42s after spawn and mislabels reviewers-with-reports-on-disk as 
       ],
       "why": "Design: agents use per-agent tokens, never the operator credential; waits on the #5696 operator decision.",
       "rationale": "New PAN-5687 follow-up (design only). It inherits the scope of the now-closed PAN-5699 and its direction depends on the pending PAN-5696 decision, so it ranks just after that decision and needs refinement until it lands.",
+      "gate": "auto",
+      "planning": "auto"
+    },
+    {
+      "issue": "PAN-5808",
+      "rank": 80,
+      "size": "M",
+      "importance": "high",
+      "score": 66,
+      "condition": "ok",
+      "dependsOn": [
+        "PAN-5696"
+      ],
+      "why": "Follow-ups to #5696 tracker-text trust: Linear/Jira author mapping, discussion sync, App identity, issue titles, docs.",
+      "rationale": "New substrate security follow-up; ranked beside PAN-5754 right after PAN-5696, which it builds on (envelope and author filter land in PR #5806).",
       "gate": "auto",
       "planning": "auto"
     },
@@ -14803,6 +14865,13 @@ Synthesis fires 42s after spawn and mislabels reviewers-with-reports-on-disk as 
       "confidence": 1
     },
     {
+      "from": "PAN-5696",
+      "to": "PAN-5808",
+      "type": "unblocks",
+      "source": "github-ref",
+      "confidence": 1
+    },
+    {
       "from": "PAN-5760",
       "to": "PAN-5762",
       "type": "informs",
@@ -14815,6 +14884,20 @@ Synthesis fires 42s after spawn and mislabels reviewers-with-reports-on-disk as 
       "type": "unblocks",
       "source": "ai-inferred",
       "confidence": 0.8
+    },
+    {
+      "from": "PAN-5804",
+      "to": "PAN-5803",
+      "type": "informs",
+      "source": "github-ref",
+      "confidence": 0.9
+    },
+    {
+      "from": "PAN-5804",
+      "to": "PAN-5805",
+      "type": "informs",
+      "source": "github-ref",
+      "confidence": 0.9
     },
     {
       "from": "PAN-622",
