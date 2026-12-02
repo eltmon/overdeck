@@ -15,6 +15,7 @@ import { isHarnessProcessAlive } from '../../../lib/tmux.js';
 import { hostTerminalBackendName } from '../../../lib/terminal-backends/select.js';
 import { listHerdrAgents } from '../../../lib/terminal-backends/herdr.js';
 import { conversationHarnessAlive } from '../../../lib/overdeck/conversation-liveness.js';
+import type { TerminalBackendName } from '../../../lib/terminal-backends/types.js';
 
 // New conversations that have not yet had time to start their tmux session should
 // not be marked ended — the session is still spawning in the background.
@@ -45,6 +46,11 @@ export interface ConversationLivenessView {
    * answered, or tmux is provably absent (no server, no socket, no binary).
    */
   readonly legacyKnown: boolean;
+  /**
+   * PAN-5804 (FR-2): the backend whose inventory this tick positively lists the
+   * session alive on, or null when none does. "Not proven gone" is not alive.
+   */
+  listedAlive(tmuxSession: string): Promise<TerminalBackendName | null>;
 }
 
 interface HerdrConversationInventory {
@@ -76,6 +82,10 @@ function tmuxView(census: RuntimeCensus, herdr: HerdrConversationInventory | nul
       && !(await runtimeCensusHasHarnessProcess(census, name)),
     harnessAlive: async (name) => (await isHarnessProcessAlive(name)) || onHerdr(name),
     legacyKnown: true,
+    listedAlive: async (name) => {
+      if (census.sessionNames.has(name) && (await runtimeCensusHasHarnessProcess(census, name))) return 'tmux';
+      return onHerdr(name) ? 'herdr' : null;
+    },
   };
 }
 
@@ -114,6 +124,10 @@ function herdrView(inventory: HerdrConversationInventory, census: RuntimeCensus,
     },
     harnessAlive: (name) => conversationHarnessAlive(name),
     legacyKnown: legacyCensusKnown(census),
+    listedAlive: async (name) => {
+      if (inventory.alive.has(name)) return 'herdr';
+      return legacySession(name) && (await runtimeCensusHasHarnessProcess(census, name)) ? 'tmux' : null;
+    },
   };
 }
 

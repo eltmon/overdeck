@@ -297,8 +297,9 @@ describe('ConversationLifecycleService — pollConversations', () => {
       mockListConversations.mockReturnValue([row]);
       mockGetConversationByName.mockReturnValue(row);
       mockListSessionNames.mockReturnValue(Effect.succeed(['conv-just-exited']));
-      // The cached census still shows the harness; the fresh probe does not.
-      mockIsHarnessProcessAlive.mockResolvedValueOnce(true).mockResolvedValueOnce(false);
+      // The cached census still shows the harness (the gone check, then PAN-5804's
+      // listedAlive); the fresh probe does not.
+      mockIsHarnessProcessAlive.mockResolvedValueOnce(true).mockResolvedValueOnce(true).mockResolvedValueOnce(false);
 
       const { pollConversations } = await import('../conversation-lifecycle.js');
       await pollConversations();
@@ -1324,6 +1325,47 @@ describe('ConversationLifecycleService — pollConversations on a Herdr host (PA
 
     expect(mockMarkConversationEnded).not.toHaveBeenCalled();
     expect(mockCloseCompanionTerminalForOwner).not.toHaveBeenCalled();
+  });
+
+  describe('resurrection needs positive evidence (PAN-5804)', () => {
+    const latched = {
+      name: 'latched', tmuxSession: 'conv-latched', status: 'ended', endedAt: secondsAgo(200),
+      clearedToConvId: null, cwd: '/tmp/work', claudeSessionId: null, createdAt: secondsAgo(300),
+    };
+
+    it('does not resurrect an ended row Herdr does not list while the census is unknown', async () => {
+      mockListConversations.mockReturnValue([latched]);
+      mockGetConversationByName.mockReturnValue(latched);
+      mockListHerdrAgents.mockResolvedValue([]);
+      // An indeterminate Herdr probe reads alive through the door.
+      mockConversationHarnessAlive.mockResolvedValue(true);
+      const timedOut = async () => ({
+        sampledAt: Date.now(),
+        available: false,
+        error: 'Command failed: tmux list-panes -a: timed out',
+        sessionNames: new Set<string>(),
+        panesBySession: new Map(),
+      });
+      mockGetRuntimeCensus.mockImplementation(timedOut);
+      mockRefreshRuntimeCensus.mockImplementation(timedOut);
+
+      const { pollConversations } = await import('../conversation-lifecycle.js');
+      await pollConversations();
+
+      expect(mockMarkConversationRunning).not.toHaveBeenCalled();
+    });
+
+    it('still resurrects an ended row Herdr lists alive', async () => {
+      mockListConversations.mockReturnValue([latched]);
+      mockGetConversationByName.mockReturnValue(latched);
+      mockListHerdrAgents.mockResolvedValue([{ agentId: 'conv-latched', state: 'idle' }]);
+
+      const { pollConversations } = await import('../conversation-lifecycle.js');
+      await pollConversations();
+
+      expect(mockMarkConversationRunning).toHaveBeenCalledTimes(1);
+      expect(mockMarkConversationRunning).toHaveBeenCalledWith('latched');
+    });
   });
 
   describe('legacy tmux vouching (PAN-5804)', () => {

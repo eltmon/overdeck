@@ -145,7 +145,9 @@ let pollTimer: ReturnType<typeof setTimeout> | null = null;
  * - a /clear-ended parent — its session belongs to the post-/clear sibling;
  * - a row ended after the snapshot was taken;
  * - a row whose harness a fresh probe finds gone, or that another writer
- *   changed while the probe ran.
+ *   changed while the probe ran;
+ * - a row the tick's inventory does not list alive (PAN-5804): an `unknown`
+ *   name plus an indeterminate probe once revived dead rows.
  */
 async function shouldResurrect(conv: Conversation, view: ConversationLivenessView): Promise<boolean> {
   if (conv.clearedToConvId != null) return false;
@@ -153,6 +155,8 @@ async function shouldResurrect(conv: Conversation, view: ConversationLivenessVie
   if (fresh.status !== 'ended' || fresh.clearedToConvId != null) return false;
   const endedAtMs = fresh.endedAt ? Date.parse(fresh.endedAt) : Number.NaN;
   if (endedAtMs >= view.sampledAt) return false;
+  // PAN-5804: revive only on positive evidence — the tick's own inventory lists the session alive.
+  if ((await view.listedAlive(conv.tmuxSession)) === null) return false;
   if (!(await view.harnessAlive(conv.tmuxSession))) return false;
   const after = getConversationByName(conv.name) ?? fresh;
   return after.status === 'ended' && after.endedAt === fresh.endedAt;
