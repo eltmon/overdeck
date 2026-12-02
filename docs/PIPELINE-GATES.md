@@ -1401,7 +1401,14 @@ read when the question is asked. The PR is merge-ready when, in order:
    above, and cached per project until `projects.yaml` or a workflow file
    changes). GitHub only: a GitLab pipeline is judged by its one verdict;
 4. **no required UAT failed at the head**;
-5. the forge reports it `mergeable`.
+5. the forge reports it `mergeable`. For GitLab, `mergeable` is read from
+   `detailed_merge_status` by `cloister/gitlab-merge-status.ts` (PAN-5825):
+   only `mergeable` and legacy `can_be_merged` count as mergeable;
+   `not_approved` (GitLab's own approval rules unmet) refuses like any other
+   blocker. A blocked or unrecognised status refuses with `GitLab blocks the
+   merge (state=<status>)`, and a status GitLab has not computed yet
+   (`unchecked`, `checking`, `preparing`, `approvals_syncing`) refuses as not
+   yet computed.
 
 A refusal names the first failing condition, e.g. `Cannot merge: browser UAT
 failed on PR HEAD <sha>`. `triggerMerge` takes readiness from this gate alone;
@@ -1583,7 +1590,11 @@ A conflicting PR gets no `pull_request` CI, because GitHub builds no merge ref
 for it, so its head can never get a test result (PAN-4451). The predicate
 therefore accepts `pending` or `none` checks and a missing or skipped CI test
 job, and only red checks disqualify it; a red head stays on the CI-failure
-feedback path.
+feedback path. On GitLab only `has_conflicts`, `conflict` and `need_rebase`
+produce `mergeable: false` (`cloister/gitlab-merge-status.ts`). A status
+GitLab has not computed yet (`unchecked`, `checking`, …) or a non-conflict
+blocker (`ci_still_running`, `discussions_not_resolved`, …) produces `null`
+and never trips this predicate (PAN-5825).
 
 A red head whose failing checks all concluded `CANCELLED`, `TIMED_OUT` or
 `STALE` does not disqualify it either (PAN-4917): those checks stopped before

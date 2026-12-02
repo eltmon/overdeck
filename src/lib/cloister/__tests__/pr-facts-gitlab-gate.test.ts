@@ -170,3 +170,77 @@ describe('GitLab polyrepo MR lookup (PAN-5614)', () => {
     expect(facts.error).toBe('GitLab MR lookup failed: glab: 401');
   });
 });
+
+describe('PAN-5825: GitLab merge status mapping', () => {
+  it.each(['unchecked', 'checking', 'preparing', 'approvals_syncing', 'ci_still_running', 'discussions_not_resolved', 'not_approved'])(
+    '%s maps to mergeable: null with mergeableState equal to the status',
+    async (status) => {
+      resetPrFactsCache();
+      const facts = await getPrFacts('MIN-77', deps(async () => ({ ...MERGEABLE_VIEW, detailed_merge_status: status })));
+      expect(facts.mergeable).toBeNull();
+      expect(facts.mergeableState).toBe(status);
+    },
+  );
+
+  it('conflict maps to mergeable: false', async () => {
+    resetPrFactsCache();
+    const facts = await getPrFacts('MIN-77', deps(async () => ({ ...MERGEABLE_VIEW, detailed_merge_status: 'conflict' })));
+    expect(facts.mergeable).toBe(false);
+  });
+
+  it('need_rebase maps to mergeable: false', async () => {
+    resetPrFactsCache();
+    const facts = await getPrFacts('MIN-77', deps(async () => ({ ...MERGEABLE_VIEW, detailed_merge_status: 'need_rebase' })));
+    expect(facts.mergeable).toBe(false);
+  });
+
+  it('has_conflicts: true overrides a clean detailed status to mergeable: false', async () => {
+    resetPrFactsCache();
+    const facts = await getPrFacts('MIN-77', deps(async () => ({ ...MERGEABLE_VIEW, has_conflicts: true })));
+    expect(facts.mergeable).toBe(false);
+  });
+
+  it('mergeable maps to mergeable: true', async () => {
+    resetPrFactsCache();
+    const facts = await getPrFacts('MIN-77', deps(async () => MERGEABLE_VIEW));
+    expect(facts.mergeable).toBe(true);
+  });
+
+  it('names the GitLab blocker for a green, approved MR held by discussions_not_resolved', async () => {
+    resetPrFactsCache();
+    const facts = await getPrFacts('MIN-77', deps(async () => ({ ...MERGEABLE_VIEW, detailed_merge_status: 'discussions_not_resolved' })));
+    expect(evaluateMergeReadiness(facts)).toEqual({
+      ready: false,
+      reason: 'GitLab blocks the merge (state=discussions_not_resolved)',
+    });
+  });
+
+  it('keeps the generic not-computed wording for unchecked', async () => {
+    resetPrFactsCache();
+    const facts = await getPrFacts('MIN-77', deps(async () => ({ ...MERGEABLE_VIEW, detailed_merge_status: 'unchecked' })));
+    expect(evaluateMergeReadiness(facts)).toEqual({
+      ready: false,
+      reason: 'the forge has not computed mergeability yet (state=unchecked)',
+    });
+  });
+
+  it('keeps the real-conflict wording for conflict', async () => {
+    resetPrFactsCache();
+    const facts = await getPrFacts('MIN-77', deps(async () => ({ ...MERGEABLE_VIEW, detailed_merge_status: 'conflict' })));
+    expect(evaluateMergeReadiness(facts)).toEqual({
+      ready: false,
+      reason: 'PR is not mergeable (state=conflict)',
+    });
+  });
+
+  it('names the GitLab blocker for not_approved even when a named approver approved', async () => {
+    resetPrFactsCache();
+    const facts = await getPrFacts('MIN-77', deps(async () => ({ ...MERGEABLE_VIEW, detailed_merge_status: 'not_approved' })));
+    expect(facts.approved).toBe(true);
+    expect(facts.mergeable).toBeNull();
+    expect(evaluateMergeReadiness(facts)).toEqual({
+      ready: false,
+      reason: 'GitLab blocks the merge (state=not_approved)',
+    });
+  });
+});
