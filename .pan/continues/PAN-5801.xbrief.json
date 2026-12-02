@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-5801",
   "created": "2026-12-02T05:02:38.463Z",
-  "updated": "2026-12-02T05:12:30.642Z",
+  "updated": "2026-12-02T05:22:06.385Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -28,9 +28,22 @@
       "doneAt": "2026-12-02T05:12:24.230Z"
     },
     "w2-dialog-initial-platform": {
-      "status": "in_progress",
+      "status": "completed",
       "claimedBy": "agent-pan-5801",
-      "claimedAt": "2026-12-02T05:12:30.642Z"
+      "claimedAt": "2026-12-02T05:12:30.642Z",
+      "doneAt": "2026-12-02T05:22:06.385Z"
+    },
+    "w2-dialog-initial-platform.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-02T05:22:06.385Z"
+    },
+    "w2-dialog-initial-platform.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-02T05:22:06.385Z"
+    },
+    "w2-dialog-initial-platform.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-02T05:22:06.385Z"
     }
   }
 }
