@@ -1,12 +1,11 @@
 # Backlog Sequence
 
-_Last sequenced: 2026-12-02T05:11:41Z · model: claude-opus-5-5 · open: 980_
+_Last sequenced: 2026-12-02T06:00:03Z · model: claude-opus-5-5 · open: 980_
 
 
 | rank | issue | size | importance | condition | epic | depends-on | why |
 |------|-------|------|------------|-----------|------|------------|-----|
 | 1 | PAN-5767 | M | high | ok |  |  | Conversation view freezes after a silent WS reconnect: ping timeout orphans subscribe() streams; re-issue them on reconnect. |
-| 1 | PAN-5813 | XS | high | ok |  |  | In pipeline. edit-hook test runShim writes stdin with no error handler; EPIPE fails a main CI shard as an unhandled error. |
 | 1 | PAN-5825 | S | high | ok |  |  | In pipeline. GitLab unchecked/checking merge status read as a conflict, so agents get false conflict-repair requests. |
 | 4 | PAN-5430 | S | medium | ok |  |  | Markdown Preview prints raw HTML (README logo <div>/<picture>) as text; render it via rehype-raw + rehype-sanitize in doc previews. |
 | 5 | PAN-5567 | S | high | ok |  |  | Codex app-server threads hardcode on-request/workspace-write, so Read-only and Full access settings never apply. |
@@ -985,16 +984,13 @@ _Last sequenced: 2026-12-02T05:11:41Z · model: claude-opus-5-5 · open: 980_
 | 906 | PAN-5640 | S | low | needs-refinement |  |  | PR #5692 (PAN-5680) merged 2026-11-30 and lists this as fixed, but it stayed open; verify the fix landed, then close. |
 | 907 | PAN-2059 | XL | high | needs-refinement | ✓ |  | Epic lists no open child issues (only closed #806); split the pickup-gate work into children or close. |
 | 907 | PAN-5467 | XL | low | needs-refinement | ✓ |  | Docs epic: all 23 referenced child issues are closed and no open child remains; confirm the overhaul is done and close. |
+| 908 | PAN-5813 | XS | low | ok |  |  | Merged via PR #5818 (EPIPE handler on runShim stdin); only verify-on-main close-out remains, no implementation work left. |
 
 ## Rationale detail
 
 ### PAN-5767 (rank 1)
 
 New and in pipeline, so it is pinned at rank 1. The root cause is reproduced: with retryTransientErrors, an RPC ping timeout reconnects the socket without broadcasting an error, so every subscribe() stream, including conversation transcripts, hangs until a page reload. It is high importance because operators lose the live view of working agents.
-
-### PAN-5813 (rank 1)
-
-New and in pipeline, so it is pinned at rank 1. A timing-dependent EPIPE in a test helper failed main CI with all tests passing; red main empties the merge gate, so the fix is high importance despite its XS size.
 
 ### PAN-5825 (rank 1)
 
@@ -1308,6 +1304,10 @@ Idle remediation is now deacon-lite nudge routines; triage asks to verify the Co
 
 New substrate bug placed in a freed critical-tier slot. Any launch from the non-live generation repoints the shim, after which every pan reload refuses, so merged fixes stop shipping.
 
+### PAN-3560 (rank 55)
+
+New this pass. Under concurrent review convoys the PTY supervisor returns 502 'input echo confirmation failed' fleet-wide, so no agent can be booted or re-booted and pipeline feedback delivery fails while load is high — confirmed across at least six unrelated agents in one hour. Delivery failing exactly when the pipeline is busiest is what turns a load spike into a stall.
+
 
 <!-- machine-readable; do not hand-edit below this line -->
 
@@ -1315,7 +1315,7 @@ New substrate bug placed in a freed critical-tier slot. Any launch from the non-
 {
   "version": 1,
   "project": "overdeck",
-  "generatedAt": "2026-12-02T05:11:41Z",
+  "generatedAt": "2026-12-02T06:00:03Z",
   "model": "claude-opus-5-5",
   "pass": "incremental",
   "openCount": 980,
@@ -1330,19 +1330,6 @@ New substrate bug placed in a freed critical-tier slot. Any launch from the non-
       "dependsOn": [],
       "why": "Conversation view freezes after a silent WS reconnect: ping timeout orphans subscribe() streams; re-issue them on reconnect.",
       "rationale": "New and in pipeline, so it is pinned at rank 1. The root cause is reproduced: with retryTransientErrors, an RPC ping timeout reconnects the socket without broadcasting an error, so every subscribe() stream, including conversation transcripts, hangs until a page reload. It is high importance because operators lose the live view of working agents.",
-      "gate": "auto",
-      "planning": "auto"
-    },
-    {
-      "issue": "PAN-5813",
-      "rank": 1,
-      "size": "XS",
-      "importance": "high",
-      "score": 74,
-      "condition": "ok",
-      "dependsOn": [],
-      "why": "In pipeline. edit-hook test runShim writes stdin with no error handler; EPIPE fails a main CI shard as an unhandled error.",
-      "rationale": "New and in pipeline, so it is pinned at rank 1. A timing-dependent EPIPE in a test helper failed main CI with all tests passing; red main empties the merge gate, so the fix is high importance despite its XS size.",
       "gate": "auto",
       "planning": "auto"
     },
@@ -13580,6 +13567,19 @@ New substrate bug placed in a freed critical-tier slot. Any launch from the non-
       "gate": "auto",
       "planning": "auto",
       "isEpic": true
+    },
+    {
+      "issue": "PAN-5813",
+      "rank": 908,
+      "size": "XS",
+      "importance": "low",
+      "score": 12,
+      "condition": "ok",
+      "dependsOn": [],
+      "why": "Merged via PR #5818 (EPIPE handler on runShim stdin); only verify-on-main close-out remains, no implementation work left.",
+      "rationale": "Fix merged in PR #5818 and the issue left the pipeline, so it drops from the pinned top slot to the tail: only close-out remains.",
+      "gate": "auto",
+      "planning": "auto"
     }
   ],
   "edges": [
