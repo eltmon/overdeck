@@ -535,6 +535,9 @@ bypasses it.
      and is not read ahead. When a member still fails after an earlier one merged, the
      merge cancels any auto-merge armed on every member that did not merge
      and names the members that merged and those that did not.
+     `/forge-merge` does the same per repo: it stops at the first repo that
+     does not merge, leaves the rest unattempted, cancels any auto-merge on
+     every repo that did not merge, and answers 500 with that report.
 
 ## Merge-executor escalation
 
