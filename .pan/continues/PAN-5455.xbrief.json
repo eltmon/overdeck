@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-5455",
   "created": "2026-12-02T04:57:46.967Z",
-  "updated": "2026-12-02T06:23:44.107Z",
+  "updated": "2026-12-02T06:23:59.303Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -92,6 +92,11 @@
     "wi4-admission.ac5": {
       "status": "completed",
       "doneAt": "2026-12-02T06:23:44.107Z"
+    },
+    "wi5-purge": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-5455",
+      "claimedAt": "2026-12-02T06:23:59.302Z"
     }
   }
 }
