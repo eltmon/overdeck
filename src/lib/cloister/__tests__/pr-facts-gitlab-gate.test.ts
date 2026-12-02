@@ -170,3 +170,39 @@ describe('GitLab polyrepo MR lookup (PAN-5614)', () => {
     expect(facts.error).toBe('GitLab MR lookup failed: glab: 401');
   });
 });
+
+describe('PAN-5825: GitLab merge status mapping', () => {
+  it.each(['unchecked', 'checking', 'preparing', 'approvals_syncing', 'ci_still_running', 'discussions_not_resolved', 'not_approved'])(
+    '%s maps to mergeable: null with mergeableState equal to the status',
+    async (status) => {
+      resetPrFactsCache();
+      const facts = await getPrFacts('MIN-77', deps(async () => ({ ...MERGEABLE_VIEW, detailed_merge_status: status })));
+      expect(facts.mergeable).toBeNull();
+      expect(facts.mergeableState).toBe(status);
+    },
+  );
+
+  it('conflict maps to mergeable: false', async () => {
+    resetPrFactsCache();
+    const facts = await getPrFacts('MIN-77', deps(async () => ({ ...MERGEABLE_VIEW, detailed_merge_status: 'conflict' })));
+    expect(facts.mergeable).toBe(false);
+  });
+
+  it('need_rebase maps to mergeable: false', async () => {
+    resetPrFactsCache();
+    const facts = await getPrFacts('MIN-77', deps(async () => ({ ...MERGEABLE_VIEW, detailed_merge_status: 'need_rebase' })));
+    expect(facts.mergeable).toBe(false);
+  });
+
+  it('has_conflicts: true overrides a clean detailed status to mergeable: false', async () => {
+    resetPrFactsCache();
+    const facts = await getPrFacts('MIN-77', deps(async () => ({ ...MERGEABLE_VIEW, has_conflicts: true })));
+    expect(facts.mergeable).toBe(false);
+  });
+
+  it('mergeable maps to mergeable: true', async () => {
+    resetPrFactsCache();
+    const facts = await getPrFacts('MIN-77', deps(async () => MERGEABLE_VIEW));
+    expect(facts.mergeable).toBe(true);
+  });
+});

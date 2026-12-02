@@ -26,6 +26,7 @@ import { fetchIssuePullRequest, type IssuePullRequestData } from '../overdeck/pu
 import { gitLabReposInOrder, resolveProjectReposForIssue, type ResolvedProjectRepo } from '../project-repos.js';
 import { checksPass, withMemberCi } from './member-ci.js';
 import { approvalProvenAtHead, recordReadApprovalAtHead } from './approval-at-head.js';
+import { gitLabMergeable, undecidedMergeabilityReason } from './gitlab-merge-status.js';
 import {
   NO_TRUSTED_AUTHORS,
   defaultAppBotLogin,
@@ -498,13 +499,7 @@ function gitLabFacts(
   const state = (view?.state ?? row.state ?? '').toLowerCase();
   const merged = state === 'merged';
   const detailed = view?.detailed_merge_status;
-  const mergeable = view?.has_conflicts === true
-    ? false
-    : detailed
-      ? detailed === 'mergeable' || detailed === 'not_approved'
-      : view?.merge_status === 'can_be_merged'
-        ? true
-        : null;
+  const mergeable = gitLabMergeable(view ?? {});
   // GitLab has no "request changes" primitive; approval is the only verdict the
   // forge models. #4066 review: approval is positive evidence only, a named
   // approver in `approved_by` (what `glab mr approve` records). A `mergeable`
