@@ -230,6 +230,8 @@ export const ROUTE_SCOPES: ReadonlyArray<RouteScope> = [
   { method: 'GET', path: '/api/backend-restart-recovery', scope: 'read:conversations' },
   { method: 'POST', path: '/api/backend-restart-recovery/resume-all', scope: 'operate' },
   { method: 'POST', path: '/api/backend-restart-recovery/dismiss', scope: 'operate' },
+  // PAN-5803: stop a running Resume all, keeping the offer.
+  { method: 'POST', path: '/api/backend-restart-recovery/stop', scope: 'operate' },
   // PAN-5342: safe shutdown
   { method: 'GET', path: '/api/shutdown', scope: 'read:state' },
   { method: 'GET', path: '/api/shutdown/preview', scope: 'read:state' },

@@ -214,6 +214,7 @@ const TELEMETRY_CLIENT_ROUTES = [
   "/api/backend-restart-recovery",
   "/api/backend-restart-recovery/dismiss",
   "/api/backend-restart-recovery/resume-all",
+  "/api/backend-restart-recovery/stop",
   "/api/connectors/self",
   "/api/conversations",
   "/api/conversations/:id",
