@@ -35,7 +35,7 @@ import { listConversationLocators, isConversationLocatorOwned } from '../../../l
 import { closeCompanionTerminalForOwner } from '../../../lib/overdeck/companion-terminal/index.js';
 import { conversationLaunchContext } from '../../../lib/overdeck/conversation-launch-context.js';
 import { adoptForkedClaudeSessions, readFirstClearTimestamp } from '../../../lib/overdeck/conversation-fork-adoption.js';
-import { type RuntimeCensus } from '../../../lib/runtime-census.js';
+import { getRuntimeCensusSnapshot, type RuntimeCensus } from '../../../lib/runtime-census.js';
 import { isRespawnPending } from './pending-respawn.js';
 import { conversationHarnessAlive } from '../../../lib/overdeck/conversation-liveness.js';
 import {
@@ -43,6 +43,8 @@ import {
   readConversationLivenessView,
   type ConversationLivenessView,
 } from './conversation-liveness-view.js';
+import { repairStaleConversationRows } from './conversation-row-repair.js';
+import { pollAgentConversationRows } from './agent-row-lifecycle.js';
 import { getOverdeckHome } from '../../../lib/paths.js';
 import { isPeerDashboardProcess } from '../../../lib/boot-gates.js';
 import { claudeProjectDir, sessionFilePath } from '../../../lib/runtimes/storage/claude-code.js';
@@ -187,12 +189,65 @@ async function doorContradictsCensus(
   return true;
 }
 
+/** PAN-5804: the boot repair ran in this dashboard process. */
+let bootRepairDone = false;
+let lastSkippedTickLogAt: number | null = null;
+const SKIPPED_TICK_LOG_INTERVAL_MS = 300_000;
+
+/** Logs why a tick ended and revived nothing, at most once per 5 minutes (PAN-5804 FR-8). */
+function noteSkippedTick(reason: string): void {
+  const now = Date.now();
+  if (lastSkippedTickLogAt !== null && now - lastSkippedTickLogAt < SKIPPED_TICK_LOG_INTERVAL_MS) return;
+  lastSkippedTickLogAt = now;
+  const censusError = getRuntimeCensusSnapshot()?.error ?? 'none';
+  console.log(`[conversation-lifecycle] skipped tick: ${reason} (census error=${censusError})`);
+}
+
+export function resetConversationLifecycleForTests(): void {
+  bootRepairDone = false;
+  lastSkippedTickLogAt = null;
+}
+
+/**
+ * One poll tick (PAN-5804): the boot repair until it has run once in this
+ * process, then the conversation pass and the agent pass on the same view.
+ * While the repair has not run, or the backend does not answer, the tick ends
+ * and revives nothing.
+ */
+export async function pollConversations(): Promise<void> {
+  try {
+    if (!bootRepairDone) {
+      const repair = await repairStaleConversationRows();
+      if (!repair.ran) {
+        noteSkippedTick(`boot repair not run (${repair.skipped ?? 'unknown'})`);
+        return;
+      }
+      bootRepairDone = true;
+    }
+    const view = await readConversationLivenessView(false);
+    // A backend that did not answer must never end every conversation at once.
+    if (!view) {
+      noteSkippedTick('backend did not answer');
+      return;
+    }
+    await pollConversationRows(view);
+    try {
+      await pollAgentConversationRows(view);
+    } catch (err: unknown) {
+      console.error('[conversation-lifecycle] agent pass error:', err);
+    }
+  } catch (err: unknown) {
+    // Don't crash the server on poll errors
+    console.error('[conversation-lifecycle] Poll error:', err);
+  }
+}
+
 /**
  * Poll all active conversations and mark as ended any whose tmux session is gone.
  * Uses a single `tmux list-sessions` call instead of N individual `sessionExists`
  * subprocesses to avoid the N+1 spawn problem.
  */
-export async function pollConversations(): Promise<void> {
+async function pollConversationRows(view: ConversationLivenessView): Promise<void> {
   try {
     // Deliberately fetch ALL non-archived rows, not just active ones: the
     // resurrect check below (PAN-1972) must see 'ended' rows whose tmux session
@@ -202,9 +257,6 @@ export async function pollConversations(): Promise<void> {
     const conversations = listConversations();
     if (conversations.length === 0) return;
 
-    const view = await readConversationLivenessView(false);
-    // A backend that did not answer must never end every conversation at once.
-    if (!view) return;
     let revalidationView: ConversationLivenessView | null | undefined;
 
     const endedConversations: typeof conversations = [];

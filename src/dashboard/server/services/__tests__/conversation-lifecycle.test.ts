@@ -99,9 +99,11 @@ vi.mock('../../../../lib/tmux.js', () => ({
   listPaneValues: mockListPaneValues,
 }));
 
+const mockGetRuntimeCensusSnapshot = vi.fn((): { error: string | null } | null => null);
 vi.mock('../../../../lib/runtime-census.js', () => ({
   getRuntimeCensus: mockGetRuntimeCensus,
   refreshRuntimeCensus: mockRefreshRuntimeCensus,
+  getRuntimeCensusSnapshot: mockGetRuntimeCensusSnapshot,
   runtimeCensusHasHarnessProcess: (_census: unknown, sessionName: string) =>
     mockIsHarnessProcessAlive(sessionName),
 }));
@@ -129,6 +131,19 @@ vi.mock('../pending-respawn.js', () => ({
 const mockCloseCompanionTerminalForOwner = vi.fn(async (_ownerSession: string) => undefined);
 vi.mock('../../../../lib/overdeck/companion-terminal/index.js', () => ({
   closeCompanionTerminalForOwner: mockCloseCompanionTerminalForOwner,
+}));
+
+// PAN-5804: the boot repair and the agent pass have their own suites; here the
+// repair has already run unless a case says otherwise.
+const mockRepairStaleConversationRows = vi.fn(async () => ({ ran: true, ended: 0 } as {
+  ran: boolean; ended: number; skipped?: 'backend-unanswered' | 'census-unknown';
+}));
+vi.mock('../conversation-row-repair.js', () => ({
+  repairStaleConversationRows: mockRepairStaleConversationRows,
+}));
+const mockPollAgentConversationRows = vi.fn(async (_view: unknown) => ({ ended: 0, revived: 0 }));
+vi.mock('../agent-row-lifecycle.js', () => ({
+  pollAgentConversationRows: mockPollAgentConversationRows,
 }));
 
 // Mock node:child_process so no real tmux processes are spawned
@@ -355,7 +370,10 @@ describe('ConversationLifecycleService — pollConversations', () => {
     const { pollConversations } = await import('../conversation-lifecycle.js');
 
     await expect(pollConversations()).resolves.toBeUndefined();
-    expect(mockListSessionNames).not.toHaveBeenCalled();
+    // PAN-5804: the tick still reads the view for the agent pass, but touches no conversation row.
+    expect(mockMarkConversationEnded).not.toHaveBeenCalled();
+    expect(mockMarkConversationRunning).not.toHaveBeenCalled();
+    expect(mockPollAgentConversationRows).toHaveBeenCalledTimes(1);
   });
 
   it('marks only gone sessions when multiple active conversations', async () => {
@@ -1476,6 +1494,10 @@ describe('ConversationLifecycleService — peer dashboard', () => {
   it('starts the poller in the primary dashboard', async () => {
     vi.stubEnv('OVERDECK_DISABLE_DEACON', '');
     mockListConversations.mockReturnValue([]);
+    // PAN-5804: the tick reads the view before the conversation list, so give it a census that answers.
+    mockHostBackend.mockResolvedValue('tmux');
+    mockListSessionNames.mockReturnValue(Effect.succeed([]));
+    mockGetRuntimeCensus.mockImplementation(buildRuntimeCensusMock);
 
     const { startConversationLifecycleService } = await import('../conversation-lifecycle.js');
     expect(startConversationLifecycleService()).toBe(true);
@@ -1522,5 +1544,99 @@ describe('ConversationLifecycleService — rollback to tmux (PAN-3921)', () => {
     await pollConversations();
 
     expect(mockMarkConversationEnded).toHaveBeenCalledWith('gone');
+  });
+});
+
+describe('ConversationLifecycleService — poll tick order (PAN-5804)', () => {
+  beforeEach(async () => {
+    vi.clearAllMocks();
+    mockGetConversationByName.mockReset();
+    mockHostBackend.mockResolvedValue('tmux');
+    mockIsRespawnPending.mockReturnValue(false);
+    mockIsHarnessProcessAlive.mockResolvedValue(true);
+    mockListPaneValues.mockResolvedValue([]);
+    mockGetRuntimeCensus.mockImplementation(buildRuntimeCensusMock);
+    mockRefreshRuntimeCensus.mockImplementation(buildRuntimeCensusMock);
+    mockListHerdrAgents.mockRejectedValue(new Error('no herdr socket'));
+    mockConversationHarnessAlive.mockImplementation(doorAgreesWithCensus);
+    mockListSessionNames.mockReturnValue(Effect.succeed([]));
+    mockRepairStaleConversationRows.mockReset().mockResolvedValue({ ran: true, ended: 0 });
+    const { resetConversationLifecycleForTests } = await import('../conversation-lifecycle.js');
+    resetConversationLifecycleForTests();
+  });
+
+  afterEach(() => {
+    vi.useRealTimers();
+    vi.restoreAllMocks();
+  });
+
+  const goneRow = () => mockListConversations.mockReturnValue([
+    { name: 'gone', tmuxSession: 'conv-gone', status: 'active', cwd: '/tmp/work', claudeSessionId: null },
+  ]);
+
+  it('runs the boot repair before the conversation pass on the first tick, and not again after it ran', async () => {
+    goneRow();
+    const { pollConversations } = await import('../conversation-lifecycle.js');
+
+    await pollConversations();
+    expect(mockRepairStaleConversationRows).toHaveBeenCalledTimes(1);
+    expect(mockMarkConversationEnded).toHaveBeenCalledWith('gone');
+    expect(mockRepairStaleConversationRows.mock.invocationCallOrder[0])
+      .toBeLessThan(mockMarkConversationEnded.mock.invocationCallOrder[0]!);
+
+    await pollConversations();
+    expect(mockRepairStaleConversationRows).toHaveBeenCalledTimes(1);
+  });
+
+  it('ends and revives nothing while the boot repair reports backend-unanswered, then runs both passes once it succeeds', async () => {
+    goneRow();
+    mockRepairStaleConversationRows.mockResolvedValueOnce({ ran: false, ended: 0, skipped: 'backend-unanswered' });
+    const { pollConversations } = await import('../conversation-lifecycle.js');
+
+    await pollConversations();
+    expect(mockMarkConversationEnded).not.toHaveBeenCalled();
+    expect(mockMarkConversationRunning).not.toHaveBeenCalled();
+    expect(mockPollAgentConversationRows).not.toHaveBeenCalled();
+
+    await pollConversations();
+    expect(mockRepairStaleConversationRows).toHaveBeenCalledTimes(2);
+    expect(mockMarkConversationEnded).toHaveBeenCalledWith('gone');
+    expect(mockPollAgentConversationRows).toHaveBeenCalledTimes(1);
+  });
+
+  it('runs the agent pass even when there are no conversation rows', async () => {
+    mockListConversations.mockReturnValue([]);
+    const { pollConversations } = await import('../conversation-lifecycle.js');
+
+    await pollConversations();
+
+    expect(mockPollAgentConversationRows).toHaveBeenCalledWith(expect.objectContaining({ legacyKnown: true }));
+  });
+
+  it('logs a skipped tick at most once per five minutes', async () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date('2026-12-01T12:00:00.000Z'));
+    goneRow();
+    mockRepairStaleConversationRows.mockResolvedValue({ ran: false, ended: 0, skipped: 'census-unknown' });
+    mockGetRuntimeCensusSnapshot.mockReturnValue({ error: 'list-panes timed out' });
+    const log = vi.spyOn(console, 'log').mockImplementation(() => undefined);
+    const skipped = () => log.mock.calls.filter(([line]) => String(line).includes('skipped tick')).length;
+    const { pollConversations } = await import('../conversation-lifecycle.js');
+
+    await pollConversations();
+    await pollConversations();
+    expect(skipped()).toBe(1);
+    expect(log).toHaveBeenCalledWith(
+      '[conversation-lifecycle] skipped tick: boot repair not run (census-unknown) (census error=list-panes timed out)',
+    );
+
+    vi.setSystemTime(new Date('2026-12-01T12:04:59.000Z'));
+    await pollConversations();
+    expect(skipped()).toBe(1);
+
+    vi.setSystemTime(new Date('2026-12-01T12:05:00.000Z'));
+    await pollConversations();
+    expect(skipped()).toBe(2);
+    expect(mockMarkConversationEnded).not.toHaveBeenCalled();
   });
 });
