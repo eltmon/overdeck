@@ -419,6 +419,14 @@ export interface PendingInputsScan {
   readonly lastRecordAt?: string
 }
 
+/** PAN-5802 — content prefixes of origin-less user turns that Claude Code injected. */
+const INJECTED_USER_TEXT_PREFIXES = ['<task-notification>', '<system-reminder>', '<local-command'] as const
+
+function isInjectedUserText(text: string): boolean {
+  const trimmed = text.trimStart()
+  return INJECTED_USER_TEXT_PREFIXES.some((prefix) => trimmed.startsWith(prefix))
+}
+
 /**
  * PAN-1520 — does this user-message entry carry operator text (i.e. an answer)
  * rather than just being a wrapper for a tool_result? When the hook denies an
@@ -426,20 +434,43 @@ export interface PendingInputsScan {
  * next user message — whether typed in the terminal, sent from the conversation
  * composer, or delivered by the answer-question route — is the actual answer.
  * The presence of that user-text turn after the deny is what resolves the AUQ.
+ * Only a turn Claude Code marks `origin.kind: 'human'` counts; records without
+ * `origin` fall back to the content rule (PAN-5802).
  */
 function isUserTextEntry(entry: unknown): boolean {
   if (!entry || typeof entry !== 'object') return false
-  const e = entry as { type?: unknown; message?: { content?: unknown } }
+  const e = entry as {
+    type?: unknown
+    origin?: unknown
+    isMeta?: unknown
+    isCompactSummary?: unknown
+    message?: { content?: unknown }
+  }
   if (e.type !== 'user') return false
+  // PAN-5802 — Claude Code stamps who produced a user turn in `origin.kind`.
+  // Only 'human' is the operator; task notifications, coordinator and peer
+  // messages are injected by the harness and never answer a question.
+  const hasOrigin = !!e.origin && typeof e.origin === 'object'
+  if (hasOrigin && (e.origin as { kind?: unknown }).kind !== 'human') return false
+  // Older transcripts carry no origin: drop meta and compaction-summary turns,
+  // and text that starts with a known injected-turn prefix.
+  if (!hasOrigin && (e.isMeta === true || e.isCompactSummary === true)) return false
   const content = e.message?.content
-  if (typeof content === 'string') return content.trim().length > 0
+  if (typeof content === 'string') {
+    if (content.trim().length === 0) return false
+    return hasOrigin || !isInjectedUserText(content)
+  }
   if (Array.isArray(content)) {
     return content.some((item: unknown) => {
       if (!item || typeof item !== 'object') return false
-      const t = (item as { type?: unknown }).type
+      const block = item as { type?: unknown; text?: unknown }
       // Anything that's not a tool_result counts as operator text (text blocks,
       // image blocks pasted by the operator, etc.).
-      return t !== 'tool_result'
+      if (block.type === 'tool_result') return false
+      if (!hasOrigin && block.type === 'text' && typeof block.text === 'string') {
+        return !isInjectedUserText(block.text)
+      }
+      return true
     })
   }
   return false
