@@ -112,6 +112,8 @@ export function deviceName(value: string | null | undefined): string | null {
   return cleaned === '' ? null : cleaned;
 }
 
+const PLACEHOLDER_COUNTRIES: ReadonlySet<string> = new Set(['T1', 'XX']);
+
 /** The parts of Cloudflare's `request.cf` that place a request. */
 interface RequestCfPlace {
   city?: unknown;
@@ -129,7 +131,9 @@ export function requestPlace(req: Request): string | null {
   const cf = (req as Request & { cf?: RequestCfPlace }).cf;
   if (!cf) return null;
   const parts: string[] = [];
-  for (const value of [cf.city, cf.region, cf.country]) {
+  // T1 (Tor) and XX (no data) are Cloudflare's placeholder country codes, not places.
+  const country = typeof cf.country === 'string' && PLACEHOLDER_COUNTRIES.has(cf.country.toUpperCase()) ? null : cf.country;
+  for (const value of [cf.city, cf.region, country]) {
     const part = typeof value === 'string' ? deviceName(value) : null;
     if (part !== null && !parts.includes(part)) parts.push(part);
   }
@@ -144,7 +148,7 @@ export function requestAge(createdAt: number, now: number): string {
 }
 
 export const TOKEN_POWER_MESSAGE =
-  'Authorizing gives that device a token that acts as your Overdeck account on overdeck.ai. It can list your machines, manage your devices and delete your account.';
+  'Authorizing gives that device a token that acts as your Overdeck account on overdeck.ai. It can do things such as list your machines, ask them for access (each machine still has to approve), add a machine to your account, open shared sessions, manage your devices and delete your account.';
 export const ONLY_YOUR_SIGN_IN_MESSAGE =
   'The place is where the device or bot that asked is running, which can differ from where you are. Authorize only if you just asked a device or bot to connect to your account. If you did not, close this tab.';
 

@@ -464,6 +464,16 @@ describe('device flow (PAN-4293 account-device-flow, RFC 8628)', () => {
       expect(await (await linkPage(env, deps, numeric)).text()).toContain('Requested from <strong>DE</strong>');
     });
 
+    it('Cloudflare placeholder countries T1 and XX are not places', async () => {
+      const { env, deps } = setup();
+      const tor = await issueFrom(env, deps, { country: 'T1' });
+      const unknown = await issueFrom(env, deps, { country: 'XX', city: '' });
+      const cityOnly = await issueFrom(env, deps, { city: 'Berlin', country: 'xx' });
+      expect(await (await linkPage(env, deps, tor)).text()).toContain('Requested from an unknown location');
+      expect(await (await linkPage(env, deps, unknown)).text()).toContain('Requested from an unknown location');
+      expect(await (await linkPage(env, deps, cityOnly)).text()).toContain('Requested from <strong>Berlin</strong>');
+    });
+
     it('requestAge(): under a minute, one minute, several minutes; a clock behind the row reads as under a minute', () => {
       expect(requestAge(0, 59_999)).toBe('less than a minute ago');
       expect(requestAge(0, 60_000)).toBe('1 minute ago');
