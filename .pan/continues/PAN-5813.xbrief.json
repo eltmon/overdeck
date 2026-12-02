@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-5813",
   "created": "2026-12-02T02:20:34.451Z",
-  "updated": "2026-12-02T02:32:06.681Z",
+  "updated": "2026-12-02T02:32:23.069Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -44,6 +44,11 @@
     "epipe-regression-test.ac3": {
       "status": "completed",
       "doneAt": "2026-12-02T02:32:06.681Z"
+    },
+    "docs-stdin-listener-convention": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-5813",
+      "claimedAt": "2026-12-02T02:32:23.068Z"
     }
   }
 }
