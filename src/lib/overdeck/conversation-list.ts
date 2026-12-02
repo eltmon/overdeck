@@ -76,14 +76,44 @@ interface ListEnrichmentEntry {
 
 const listEnrichmentInFlight = new Map<string, ListEnrichmentEntry>();
 
+// PAN-5805 — the last finished enrichment per page, for stale-while-revalidate
+// readers. On a busy event loop each awaited step costs a full loop turn, and a
+// build needs a few hundred of them, so a build took 3-29 s. GET
+// /api/conversations answers from this snapshot and refreshes it in the
+// background, so its latency no longer depends on the build's.
+const LIST_STALE_MAX_AGE_MS = 60_000;
+const lastSettledList = new Map<string, { rows: readonly unknown[]; settledAt: number }>();
+
 // PAN-1577 — a move writes project_key and must not let the next
 // GET /api/conversations serve an enrichment settled before the write.
 export function invalidateConversationListEnrichmentCache(): void {
   listEnrichmentInFlight.clear();
+  lastSettledList.clear();
 }
 
-export function getEnrichedConversationList(limit: number, offset: number): Promise<readonly unknown[]> {
+export interface EnrichedConversationListOptions {
+  /** PAN-5805: answer from the last finished build (up to 60 s old) and refresh it in the background. */
+  allowStale?: boolean;
+}
+
+export function getEnrichedConversationList(
+  limit: number,
+  offset: number,
+  options: EnrichedConversationListOptions = {},
+): Promise<readonly unknown[]> {
   const key = `${limit}:${offset}`;
+  if (options.allowStale) {
+    const last = lastSettledList.get(key);
+    const age = last ? Date.now() - last.settledAt : Infinity;
+    if (last && age < LIST_STALE_MAX_AGE_MS) {
+      if (age >= LIST_ENRICHMENT_TTL_MS) void startOrJoinEnrichment(key, limit, offset).catch(() => {});
+      return Promise.resolve(last.rows);
+    }
+  }
+  return startOrJoinEnrichment(key, limit, offset);
+}
+
+function startOrJoinEnrichment(key: string, limit: number, offset: number): Promise<readonly unknown[]> {
   const now = Date.now();
   const hit = listEnrichmentInFlight.get(key);
   if (hit && (hit.settledAt === null || now - hit.settledAt < LIST_ENRICHMENT_TTL_MS)) {
@@ -95,7 +125,12 @@ export function getEnrichedConversationList(limit: number, offset: number): Prom
   };
   listEnrichmentInFlight.set(key, entry);
   entry.promise
-    .then(() => { entry.settledAt = Date.now(); })
+    .then((rows) => {
+      entry.settledAt = Date.now();
+      // A build that started before an invalidation is no longer in the map;
+      // its rows must not become the snapshot (PAN-1577).
+      if (listEnrichmentInFlight.get(key) === entry) lastSettledList.set(key, { rows, settledAt: entry.settledAt });
+    })
     .catch(() => {
       if (listEnrichmentInFlight.get(key) === entry) listEnrichmentInFlight.delete(key);
     });
@@ -119,10 +154,10 @@ export function getEnrichedConversationList(limit: number, offset: number): Prom
  */
 export async function getConversationListWithVaultCopies(limit: number, offset: number): Promise<readonly unknown[]> {
   const [enrichedRows, lookup] = await Promise.all([
-    getEnrichedConversationList(limit, offset),
+    getEnrichedConversationList(limit, offset, { allowStale: true }),
     loadVaultContinuityLookup(),
   ]);
-  const enriched = (enrichedRows as ReadonlyArray<Record<string, unknown> & ConversationContinuityInput>).map((row) => ({
+  const enriched = withCurrentRows(enrichedRows, limit, offset).map((row) => ({
     ...row,
     vaultContinuity: vaultContinuityFor(row, lookup),
   }));
@@ -139,6 +174,45 @@ export async function getConversationListWithVaultCopies(limit: number, offset: 
     ...EMPTY_SCHEDULE_SUMMARY,
   }));
   return [...enriched, ...copies];
+}
+
+type EnrichedListRow = Record<string, unknown> & ConversationContinuityInput & { name: string };
+
+/**
+ * PAN-5805: the page's rows as the DB has them now, each with its enrichment from
+ * `enrichedRows` (which may be a stale-while-revalidate snapshot). A row created
+ * since that build shows at once with empty enrichment; an archived row drops at
+ * once; a row that has ended since never reads as live. One synchronous query, no
+ * awaits.
+ */
+export function withCurrentRows(enrichedRows: readonly unknown[], limit: number, offset: number): EnrichedListRow[] {
+  const enrichedByName = new Map((enrichedRows as readonly EnrichedListRow[]).map((row) => [row.name, row]));
+  const favorites = getCachedFavoritedIds();
+  return listConversations({ limit, offset }).map((conv): EnrichedListRow => {
+    const enriched = enrichedByName.get(conv.name);
+    if (!enriched) return unenrichedListRow(conv, favorites.has(conv.name));
+    const ended = conv.status !== 'active' || conv.endedAt !== null;
+    return {
+      ...enriched,
+      ...conv,
+      totalCost: enriched.totalCost,
+      totalTokens: enriched.totalTokens,
+      isFavorited: favorites.has(conv.name),
+      ...(ended ? { sessionAlive: false, isWorking: false, currentTool: null } : {}),
+    } as EnrichedListRow;
+  });
+}
+
+function unenrichedListRow(conv: ReturnType<typeof listConversations>[number], isFavorited: boolean): EnrichedListRow {
+  return {
+    ...conv,
+    sessionAlive: false, isWorking: false, currentTool: null, isFavorited, compacting: false, contextUsage: null,
+    lastActivityAt: null, branch: null, isWorktree: false,
+    pullRequest: null, pullRequestCount: 0, pendingInputCount: 0, pendingInputKinds: [],
+    transcriptMissing: false, needsTerminal: false, providerError: null,
+    ...EMPTY_CONVERSATION_TRIAGE,
+    ...EMPTY_SCHEDULE_SUMMARY,
+  } as EnrichedListRow;
 }
 
 async function enrichConversationList(limit: number, offset: number): Promise<readonly unknown[]> {
