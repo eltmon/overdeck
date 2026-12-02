@@ -6,7 +6,8 @@
  * `awaitPolyrepoMergeReady` waits until every member's forge says it can merge
  * now (pipelines green for the pinned head, nothing blocking). So a run rarely
  * fails halfway: a member whose pipeline fails, or that conflicts, refuses the
- * whole run before anything lands.
+ * whole run before anything lands. A GitHub member the App does not cover
+ * reads as ready: `gh` merges or fails, it never arms a merge.
  *
  * A member can still fail after an earlier one landed (main moved, a forge
  * error). Then `disarmPolyrepoMembers` cancels any deferred (auto) merge armed

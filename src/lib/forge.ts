@@ -504,12 +504,28 @@ const githubForgeAdapter: ForgeAdapter = {
     throw new Error(`Timed out waiting for GitHub PR #${ref.number} to become mergeable`);
   },
 
-  // GitHub's merge call waits for mergeability itself (above) and Overdeck
-  // never arms GitHub auto-merge, so there is nothing to wait for or cancel.
-  async readMergeReadiness() {
+  // PAN-5826: the merge loop's own tests, read once. A PR the App does not
+  // cover goes through gh, which merges or fails and never arms auto-merge.
+  async readMergeReadiness(input) {
+    let ref: GitHubPullRequestRef | null = null;
+    try { ref = parsePullRequestRef(input); } catch { ref = null; }
+    if (!ref || !(await appCoversRepo(ref.owner, ref.repo))) return { state: 'ready' };
+    const state = await getPullRequestState(ref.owner, ref.repo, ref.number);
+    const pin = pinnedHeadSha(input);
+    if (state.merged) return { state: 'merged' };
+    if (state.state !== 'OPEN') return { state: 'blocked', reason: 'is closed, not open' };
+    if (state.draft) return { state: 'blocked', reason: 'is a draft' };
+    if (state.checksFailed) return { state: 'blocked', reason: 'has failing required checks' };
+    if (pin && state.headSha && !state.headSha.toLowerCase().startsWith(pin) && !pin.startsWith(state.headSha.toLowerCase())) {
+      return { state: 'blocked', reason: `head is ${state.headSha.slice(0, 12)}, not the pinned ${pin.slice(0, 12)}` };
+    }
+    if (isTransientGitHubMergeState(state)) {
+      return { state: 'pending', reason: `merge state is ${state.mergeableState || 'not computed yet'}${state.checksPending ? ', checks running' : ''}` };
+    }
     return { state: 'ready' };
   },
 
+  // Overdeck never arms GitHub auto-merge, so there is nothing to cancel.
   async cancelAutoMerge() {
     return 'not-armed';
   },

@@ -571,6 +571,35 @@ describe('forge adapters', () => {
     ]);
   });
 
+  describe('GitHub readMergeReadiness (PAN-5826)', () => {
+    const pr = {
+      owner: 'org', repo: 'repo', number: 42, state: 'OPEN', merged: false, mergeable: true,
+      mergeableState: 'clean', draft: false, headSha: 'abc1234def', baseBranch: 'main',
+      checksPending: false, checksFailed: false,
+    };
+    const read = () => getForgeAdapter('github').readMergeReadiness({
+      forge: 'github', url: 'https://github.com/org/repo/pull/42', matchHeadCommit: 'abc1234',
+    });
+
+    it.each([
+      ['ready', pr, { state: 'ready' }],
+      ['merged', { ...pr, merged: true }, { state: 'merged' }],
+      ['failing checks', { ...pr, checksFailed: true }, { state: 'blocked', reason: 'has failing required checks' }],
+      ['checks running', { ...pr, checksPending: true, mergeableState: 'unstable' }, { state: 'pending', reason: 'merge state is unstable, checks running' }],
+      ['head moved', { ...pr, headSha: 'fff999' }, { state: 'blocked', reason: 'head is fff999, not the pinned abc1234' }],
+    ])('reads %s through the GitHub App', async (_label, state, expected) => {
+      isGitHubAppConfiguredMock.mockReturnValue(true);
+      getPullRequestStateMock.mockResolvedValueOnce(state);
+
+      await expect(read()).resolves.toEqual(expected);
+    });
+
+    it('reads a PR the App does not cover as ready, since gh never arms a merge', async () => {
+      await expect(read()).resolves.toEqual({ state: 'ready' });
+      expect(getPullRequestStateMock).not.toHaveBeenCalled();
+    });
+  });
+
   it('has a GitHub merge timeout of at least 15 minutes', () => {
     expect(GITHUB_MERGE_TIMEOUT_MS).toBe(15 * 60 * 1000);
   });

@@ -529,7 +529,10 @@ bypasses it.
      merge now before it merges any member
      ([`polyrepo-merge-readiness.ts`](../src/dashboard/server/routes/workspaces/polyrepo-merge-readiness.ts)),
      so a pipeline that fails or still runs refuses the run with no repo
-     merged. When a member still fails after an earlier one merged, the
+     merged. A GitHub member is read through the GitHub App (merged,
+     closed, draft, failing checks, head moved, still computing); one the
+     App does not cover merges through `gh`, which fails rather than arms,
+     and is not read ahead. When a member still fails after an earlier one merged, the
      merge cancels any auto-merge armed on every member that did not merge
      and names the members that merged and those that did not.
 
