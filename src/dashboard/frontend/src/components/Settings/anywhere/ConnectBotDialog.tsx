@@ -47,26 +47,30 @@ const TICKABLE_SCOPES = BOT_SCOPE_CHOICES.filter((scope) => scope !== 'read:stat
 interface ConnectBotDialogProps {
   open: boolean;
   onClose: () => void;
+  /** PAN-5801: the bot to select when the dialog opens (default Hermes). */
+  initialPlatform?: BotPlatform;
 }
 
 function defaultTicked(): Set<BotScope> {
   return new Set(BOT_DEFAULT_SCOPES.filter((scope) => scope !== 'read:state'));
 }
 
-export function ConnectBotDialog({ open, onClose }: ConnectBotDialogProps) {
+export function ConnectBotDialog({ open, onClose, initialPlatform }: ConnectBotDialogProps) {
   if (!open) return null;
-  return <ConnectBotDialogBody onClose={onClose} />;
+  return <ConnectBotDialogBody onClose={onClose} initialPlatform={initialPlatform ?? 'hermes'} />;
 }
 
-function ConnectBotDialogBody({ onClose }: { onClose: () => void }) {
+function ConnectBotDialogBody({ onClose, initialPlatform }: { onClose: () => void; initialPlatform: BotPlatform }) {
   const queryClient = useQueryClient();
   const { data: status } = useQuery({ queryKey: ANYWHERE_STATUS_QUERY_KEY, queryFn: loadAnywhereStatus });
   const { data: environment } = useQuery({ queryKey: ANYWHERE_ENVIRONMENT_QUERY_KEY, queryFn: loadEnvironment });
 
-  const [platform, setPlatform] = useState<BotPlatform>('hermes');
-  const [reach, setReach] = useState<BotReach>(BOT_PLATFORMS[0]!.reaches[0]!);
+  const [platform, setPlatform] = useState<BotPlatform>(initialPlatform);
+  const [reach, setReach] = useState<BotReach>(
+    () => (BOT_PLATFORMS.find((entry) => entry.id === initialPlatform) ?? BOT_PLATFORMS[0]!).reaches[0]!,
+  );
   const [ticked, setTicked] = useState<Set<BotScope>>(defaultTicked());
-  const [name, setName] = useState(defaultBotName('hermes'));
+  const [name, setName] = useState(() => defaultBotName(initialPlatform));
   const [creating, setCreating] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [forbidden, setForbidden] = useState(false);

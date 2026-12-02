@@ -11,6 +11,7 @@ import {
   grokBotMcpJson,
   grokBuildMcpJson,
   hermesConfig,
+  isBotPlatform,
   openclawConfig,
   oauthIssueCommand,
   oauthLevelForScopes,
@@ -26,6 +27,16 @@ const TOKEN = 'odk_0123456789abcdef0123456789abcdef0123456789abcdef0123456789abc
 describe('BOT_PLATFORMS', () => {
   it('lists Public MCP first for Grok Bot (PAN-5486)', () => {
     expect(BOT_PLATFORMS.find((p) => p.id === 'grok-bot')?.reaches).toEqual(['public', 'connector']);
+  });
+});
+
+describe('isBotPlatform (PAN-5801)', () => {
+  it.each(['hermes', 'openclaw', 'grok-build', 'grok-bot', 'xai-api'])('accepts %s', (id) => {
+    expect(isBotPlatform(id)).toBe(true);
+  });
+
+  it.each(['', 'other', 'Grok-Bot', 'grok'])('rejects %j', (value) => {
+    expect(isBotPlatform(value)).toBe(false);
   });
 });
 

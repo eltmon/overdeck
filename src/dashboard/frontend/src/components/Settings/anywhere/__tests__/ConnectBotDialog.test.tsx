@@ -5,6 +5,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { buildConnectorPairLink, parseConnectorPairLink } from '@overdeck/contracts';
 
 import { ANYWHERE_PUBLIC_MCP_QUERY_KEY, ANYWHERE_STATUS_QUERY_KEY, type PublicMcpStatus } from '../anywhereApi';
+import type { BotPlatform } from '../botSnippets';
 import { ConnectBotDialog } from '../ConnectBotDialog';
 
 vi.mock('../../../../lib/wsTransport', () => ({
@@ -83,7 +84,9 @@ function postedTo(path: string): boolean {
   return fetchMock.mock.calls.some(([input, init]) => input.toString() === path && (init as RequestInit | undefined)?.method === 'POST');
 }
 
-async function renderDialog(opts: { serveUrl?: string | null; publicMcp?: PublicMcpStatus; clipboardRejects?: boolean } = {}) {
+async function renderDialog(
+  opts: { serveUrl?: string | null; publicMcp?: PublicMcpStatus; clipboardRejects?: boolean; initialPlatform?: BotPlatform } = {},
+) {
   const user = userEvent.setup();
   const writeText = opts.clipboardRejects
     ? vi.fn(async () => { throw new Error('clipboard refused'); })
@@ -101,7 +104,7 @@ async function renderDialog(opts: { serveUrl?: string | null; publicMcp?: Public
   }
   render(
     <QueryClientProvider client={queryClient}>
-      <ConnectBotDialog open onClose={() => undefined} />
+      <ConnectBotDialog open onClose={() => undefined} initialPlatform={opts.initialPlatform} />
     </QueryClientProvider>,
   );
   return { user, writeText };
@@ -265,6 +268,27 @@ describe('ConnectBotDialog (PAN-4951 WI-3, WI-4)', () => {
     const configField = await screen.findByLabelText('Hermes config');
     expect(String((configField as HTMLTextAreaElement).value)).toContain('url: "https://YOUR-MACHINE.YOUR-TAILNET.ts.net/mcp"');
     expect(screen.getByText(/Tailscale Serve is not set up on this machine yet/)).toBeInTheDocument();
+  });
+
+  it('opens on Hermes with no initial platform (PAN-5801)', async () => {
+    mockServer();
+    await renderDialog();
+
+    expect(screen.getByLabelText('Hermes')).toBeChecked();
+    expect(screen.getByLabelText('Overdeck connector')).toBeChecked();
+    expect(screen.getByLabelText('Name')).toHaveValue('Hermes bot');
+  });
+
+  it.each([
+    { initialPlatform: 'grok-bot' as const, label: 'Grok Bot', reach: 'Public MCP', name: 'Grok Bot' },
+    { initialPlatform: 'grok-build' as const, label: 'Grok Build', reach: 'This computer', name: 'Grok Build bot' },
+  ])('opens on $label with its first reach and default name when initialPlatform is $initialPlatform (PAN-5801)', async (row) => {
+    mockServer();
+    await renderDialog({ initialPlatform: row.initialPlatform, publicMcp: publicMcpBody(false, null) });
+
+    expect(screen.getByLabelText(row.label)).toBeChecked();
+    expect(screen.getByLabelText(row.reach)).toBeChecked();
+    expect(screen.getByLabelText('Name')).toHaveValue(row.name);
   });
 
   it('offers Public MCP first for Grok Bot and says it is not verified live (PAN-5486)', async () => {

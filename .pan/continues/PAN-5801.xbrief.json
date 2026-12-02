@@ -1,0 +1,93 @@
+{
+  "version": "1",
+  "issueId": "PAN-5801",
+  "created": "2026-12-02T05:02:38.463Z",
+  "updated": "2026-12-02T05:38:46.010Z",
+  "gitState": {},
+  "decisions": [],
+  "hazards": [],
+  "resumePoint": null,
+  "sessionHistory": [],
+  "items": {
+    "w1-store-platform": {
+      "status": "completed",
+      "claimedBy": "agent-pan-5801",
+      "claimedAt": "2026-12-02T05:02:38.463Z",
+      "doneAt": "2026-12-02T05:12:24.230Z"
+    },
+    "w1-store-platform.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-02T05:12:24.230Z"
+    },
+    "w1-store-platform.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-02T05:12:24.230Z"
+    },
+    "w1-store-platform.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-02T05:12:24.230Z"
+    },
+    "w2-dialog-initial-platform": {
+      "status": "completed",
+      "claimedBy": "agent-pan-5801",
+      "claimedAt": "2026-12-02T05:12:30.642Z",
+      "doneAt": "2026-12-02T05:22:06.385Z"
+    },
+    "w2-dialog-initial-platform.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-02T05:22:06.385Z"
+    },
+    "w2-dialog-initial-platform.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-02T05:22:06.385Z"
+    },
+    "w2-dialog-initial-platform.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-02T05:22:06.385Z"
+    },
+    "w3-host-url-link": {
+      "status": "completed",
+      "claimedBy": "agent-pan-5801",
+      "claimedAt": "2026-12-02T05:22:12.552Z",
+      "doneAt": "2026-12-02T05:38:13.866Z"
+    },
+    "w3-host-url-link.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-02T05:38:13.866Z"
+    },
+    "w3-host-url-link.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-02T05:38:13.866Z"
+    },
+    "w3-host-url-link.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-02T05:38:13.866Z"
+    },
+    "w3-host-url-link.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-02T05:38:13.866Z"
+    },
+    "w3-host-url-link.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-02T05:38:13.866Z"
+    },
+    "w4-docs": {
+      "status": "completed",
+      "claimedBy": "agent-pan-5801",
+      "claimedAt": "2026-12-02T05:38:18.361Z",
+      "doneAt": "2026-12-02T05:38:46.009Z"
+    },
+    "w4-docs.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-02T05:38:46.009Z"
+    },
+    "w4-docs.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-02T05:38:46.009Z"
+    },
+    "w4-docs.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-02T05:38:46.009Z"
+    }
+  }
+}
