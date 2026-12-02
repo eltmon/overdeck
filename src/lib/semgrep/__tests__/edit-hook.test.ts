@@ -14,14 +14,33 @@ import {
 import { semgrepInSessionEnv } from '../in-session.js';
 import { HOOK_SCRIPT_NAMES, OVERDECK_HOOK_REGISTRATIONS } from '../../claude-hooks-registration.js';
 
-/** Run `bash <scriptPath>` with `stdin` on its stdin, and collect stdout. */
-function runShim(scriptPath: string, stdin: string): Promise<{ stdout: string; code: number | null }> {
+/**
+ * Run `bash <scriptPath>` with `stdin` on its stdin, and collect stdout.
+ * The shim may exit before it reads stdin, so the write can fail with EPIPE. The stdin 'error'
+ * listener records that code instead of letting it become an unhandled error (PAN-5813), and the
+ * promise settles only after both the child and its stdin stream have closed, so `stdinError` is
+ * final when the caller reads it.
+ */
+function runShim(
+  scriptPath: string,
+  stdin: string,
+): Promise<{ stdout: string; code: number | null; stdinError: string | undefined }> {
   return new Promise((resolve, reject) => {
     const child = spawn('bash', [scriptPath]);
     let stdout = '';
+    let code: number | null = null;
+    let stdinError: string | undefined;
+    let open = 2;
+    const settle = () => {
+      open -= 1;
+      if (open === 0) resolve({ stdout, code, stdinError });
+    };
     child.stdout.on('data', (chunk) => { stdout += chunk; });
     child.on('error', reject);
-    child.on('close', (code) => resolve({ stdout, code }));
+    child.on('close', (exitCode) => { code = exitCode; settle(); });
+    // A shim that exits before reading stdin makes this write EPIPE; the exit code is the answer.
+    child.stdin.on('error', (err: NodeJS.ErrnoException) => { stdinError = err.code ?? err.message; });
+    child.stdin.on('close', settle);
     child.stdin.write(stdin);
     child.stdin.end();
   });
@@ -273,6 +292,24 @@ describe('semgrep-edit-hook shell entry point (PAN-4591 WI-4 ac7)', () => {
     const { stdout, code } = await runShim(shimPath, writePayload('Write', '/repo/src/a.ts'));
     expect(code).toBe(0);
     expect(stdout).toBe('');
+  });
+
+  it('absorbs EPIPE when the shim exits before reading an 8 MiB stdin payload (PAN-5813)', async () => {
+    const shimPath = join(dir, 'semgrep-edit-hook');
+    await copyFile(REAL_SHIM, shimPath);
+    await chmod(shimPath, 0o755);
+    const uncaught: unknown[] = [];
+    const onUncaught = (err: unknown) => { uncaught.push(err); };
+    process.on('uncaughtException', onUncaught);
+    try {
+      const { stdout, code, stdinError } = await runShim(shimPath, 'x'.repeat(8 * 1024 * 1024));
+      expect(code).toBe(0);
+      expect(stdout).toBe('');
+      expect(stdinError).toBe('EPIPE');
+      expect(uncaught).toEqual([]);
+    } finally {
+      process.off('uncaughtException', onUncaught);
+    }
   });
 });
 

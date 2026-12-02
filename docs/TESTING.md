@@ -179,6 +179,14 @@ fake timers are installed, both `setTimeout` and the deadline's own
 `Date.now()` calls can freeze, so the ordering — real fixture first, fake
 clock after — is what keeps the poll live.
 
+A helper that writes to a spawned child's stdin must attach `child.stdin.on('error', …)` before the
+write whenever the child may exit without reading stdin (a hook or shim that bails out early). The
+closed pipe makes the write fail with `EPIPE`; with no listener, the stream throws an unhandled
+error that Vitest counts as a failed run even when every test passed (PAN-5813). If the test needs
+the error code, record it in the listener and settle only after `child.stdin` emits `'close'`,
+because the child's own `'close'` event does not wait for stdin. See `runShim` in
+`src/lib/semgrep/__tests__/edit-hook.test.ts`.
+
 ### Wall-clock tests (*.slow.test.ts)
 
 A case whose result depends on real wall-clock time (a real child-process

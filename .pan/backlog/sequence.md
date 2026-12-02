@@ -1,12 +1,11 @@
 # Backlog Sequence
 
-_Last sequenced: 2026-12-02T04:13:59Z · model: claude-opus-5-5 · open: 980_
+_Last sequenced: 2026-12-02T05:11:41Z · model: claude-opus-5-5 · open: 980_
 
 
 | rank | issue | size | importance | condition | epic | depends-on | why |
 |------|-------|------|------------|-----------|------|------------|-----|
 | 1 | PAN-5767 | M | high | ok |  |  | Conversation view freezes after a silent WS reconnect: ping timeout orphans subscribe() streams; re-issue them on reconnect. |
-| 1 | PAN-5804 | M | high | ok |  |  | In pipeline. 2,543 stale active conversation rows: agent rows never end; add a liveness writer plus a one-time boot repair |
 | 1 | PAN-5813 | XS | high | ok |  |  | In pipeline. edit-hook test runShim writes stdin with no error handler; EPIPE fails a main CI shard as an unhandled error. |
 | 1 | PAN-5825 | S | high | ok |  |  | In pipeline. GitLab unchecked/checking merge status read as a conflict, so agents get false conflict-repair requests. |
 | 4 | PAN-5430 | S | medium | ok |  |  | Markdown Preview prints raw HTML (README logo <div>/<picture>) as text; render it via rehype-raw + rehype-sanitize in doc previews. |
@@ -23,13 +22,14 @@ _Last sequenced: 2026-12-02T04:13:59Z · model: claude-opus-5-5 · open: 980_
 | 10 | PAN-5814 | M | critical | ok |  |  | Bookkeeping-only commits (.pan/**, pre-sync) on a reviewed head make the PAN-5786 pin refuse polyrepo merges; allow them. |
 | 10 | PAN-5815 | M | critical | ok |  |  | Polyrepo merge door asks the agent to git rebase, but the git guard refuses all rebases; every behind-main polyrepo merge stalls 30 min |
 | 10 | PAN-5819 | M | critical | ok |  |  | GitLab blocked review verdict never reaches the work agent when the MR keeps an earlier approval; unapprove or read review_run_records. |
+| 10 | PAN-5826 | M | critical | ok |  |  | glab mr merge defaults to auto-merge, so a failed polyrepo run still merges armed MRs later: partial production deploys. |
 | 12 | PAN-4733 | M | high | ok |  |  | Follow-up to closed PAN-4732: root-cause the title-bar spec, move 4 browser specs to a gating test-e2e lane, un-quarantine it. |
 | 13 | PAN-4710 | S | high | ok |  |  | Deferred plan hand-off retries omit the guardrail ack, so they're refused at 'agent count high' and give up silently; needs handoff |
 | 14 | PAN-4554 | S | high | ok |  |  | pan start --plan auto finalizes planning but never spawns the work agent; re-test now that likely root cause PAN-5526 merged. |
 | 14 | PAN-5527 | M | high | needs-refinement |  |  | Overlaps merged PAN-5526 (consent field, unread marker); unique part is resuming a promotion interrupted by a dashboard death. |
 | 14 | PAN-5529 | M | high | ok |  |  | Auto-start hand-off still strands: orphaned consent claims, queued container starts lost on restart, read errors read as revoked. |
 | 14 | PAN-5762 | S | high | ok |  |  | Deferral-cap needs-you and activity are raised in the verification worker, which has no activity store, so the operator never sees them. |
-| 14 | PAN-5805 | M | high | ok |  | PAN-5804 | New conversations sit on Starting for seconds; /api/conversations takes 9-20 s. Measure, fast list route, direct ready signal |
+| 14 | PAN-5805 | M | high | ok |  |  | New conversations sit on Starting for seconds; /api/conversations takes 9-20 s. Measure, fast list route, direct ready signal |
 | 15 | PAN-4547 | M | high | ok |  |  | Restore automatic close-out for verifying-on-main issues whose DoD fully passes; close_out.auto inert since PAN-3917 |
 | 15 | PAN-5779 | S | high | ok |  |  | 3 unsettled CodeRabbit findings from merged PR #5778: gates can see uncommitted files, index unprotected, untracked files skip dirty check. |
 | 15 | PAN-5787 | XS | high | ok |  |  | CodeRabbit on PR #5785: a torn review-request line in reviewed-heads.ts lets an older approval authorize a merge. Fix or close. |
@@ -39,7 +39,7 @@ _Last sequenced: 2026-12-02T04:13:59Z · model: claude-opus-5-5 · open: 980_
 | 15 | PAN-5809 | M | high | ok |  |  | pan merge calls a slow merge "dashboard not reachable"; container gates fail unclearly when the workspace stack is stopped. |
 | 15 | PAN-5824 | L | high | ok |  |  | GitLab free-plan 100/min limit exhausted by MR polling; merge door fails on HTTP 429. Measure, share cache, back off on Retry-After. |
 | 16 | PAN-4511 | S | high | ok |  |  | pan spawn starts its worker pane with argv '--model <m>' and no harness binary, so foreman item workers never launch |
-| 16 | PAN-5803 | L | high | ok |  | PAN-5804 | Unclean reboot offers nothing to resume; restore a per-project boot resume dialog. Mockup approval required before frontend code |
+| 16 | PAN-5803 | L | high | ok |  |  | Unclean reboot offers nothing to resume; restore a per-project boot resume dialog. Mockup approval required before frontend code |
 | 18 | PAN-5381 | S | high | ok |  |  | Dashboard main thread: findProjectByPath runs realpathSync on every project root per call (10.8% of profile); cache roots once. |
 | 18 | PAN-5812 | L | high | ok |  |  | Dashboard main thread ~96% busy: cut spawn volume, make context-usage incremental, cache sessions.json and findProjectByPath. |
 | 19 | PAN-4544 | S | high | ok |  |  | /api/costs/stream blocks the event loop ~1.6 s per poll with a sync scan of a 386 MB events.jsonl |
@@ -381,14 +381,13 @@ _Last sequenced: 2026-12-02T04:13:59Z · model: claude-opus-5-5 · open: 980_
 | 329 | PAN-1553 | M | high | ok |  |  | Investigate Claude Code Fast mode support (and fast-tier pricing) |
 | 330 | PAN-1504 | M | high | ok |  |  | pan hygiene |
 | 331 | PAN-1480 | L | high | ok |  |  | TLDR: 93% bypass rate |
-| 332 | PAN-5686 | L | medium | ok |  |  | Connect a bot from one fixed prompt: device sign-in with no pairing string, machine picker on /activate, approval stays on the machine. |
 | 332 | PAN-5801 | S | medium | ok |  |  | /settings?connect-bot=<id> opens Connect a bot with the bot preselected; interim link for Bots Together (part L of PAN-5686). |
 | 333 | PAN-1479 | M | high | ok |  |  | RTK: Add telemetry to measure token savings from bash output compression |
 | 333 | PAN-5490 | M | medium | ok |  |  | MCP relay S-A: hostname registry, relay tickets in account service, wire contract. First slice; waits on PAN-5058 PRD. |
 | 333 | PAN-5800 | M | medium | ok |  |  | overdeck.ai /activate gains pick_machine: list the account's machines after GitHub and approve in one click (part A of PAN-5686). |
 | 334 | PAN-2950 | L | high | ok |  |  | Refactor god files back under file-size ceilings after the UX overhaul |
 | 334 | PAN-5491 | L | medium | ok |  | PAN-5490 | MCP relay S-B: SNI passthrough relay service on Fly (services/mcp-relay); never decrypts. Needs S-A (PAN-5490). |
-| 334 | PAN-5799 | M | medium | ok |  | PAN-5686, PAN-5800 | connector connect without a pairing string: sign in, pick machine, machine approves via mode-04 channel (part C of PAN-5686). |
+| 334 | PAN-5799 | M | medium | ok |  | PAN-5800 | connector connect without a pairing string: sign in, pick machine, machine approves via mode-04 channel (part C of PAN-5686). |
 | 335 | PAN-2720 | M | high | ok |  |  | File-size ratchet counts lines, so it rewards line-packing on the god files it means to improve |
 | 335 | PAN-5492 | L | medium | ok |  | PAN-5490 | MCP relay S-C: machine tunnel client and TLS listener for public /mcp; one public-ingress predicate. Needs S-A (PAN-5490). |
 | 336 | PAN-2650 | S | high | ok |  |  | Shed-stack half is moot (slot merges verify on host); remaining: pan swarm recover path for a stuck ready-to-merge slot. |
@@ -402,6 +401,7 @@ _Last sequenced: 2026-12-02T04:13:59Z · model: claude-opus-5-5 · open: 980_
 | 340 | PAN-1984 | XS | high | ok |  |  | Migrate or delete the 18 dead panopticon.db modules referenced by ~30 test files (#1983 follow-up) |
 | 340 | PAN-5602 | M | medium | ok |  | PAN-5494 | Live Grok Bot and Muse checkpoints over the MCP relay, moved from PAN-5058. Blocked by relay S-E (PAN-5494); needs operator sign-ins. |
 | 341 | PAN-1913 | XS | high | ok |  |  | Project description: show on click, edit in dashboard, mirror into the project layer (and document what's in .pan and ~/.panopticon) |
+| 341 | PAN-5828 | S | medium | ok |  | PAN-5455 | Show account_blocked/signup_limited refusals in dashboard, share page and CLI; must land before SIGNUP_MODE=open (PAN-5455). |
 | 342 | PAN-1906 | M | high | ok |  |  | Enforce harness restrictions with subscription: gray out non-claude-code, validate everywhere |
 | 343 | PAN-1544 | M | high | ok |  |  | Type cleanup: strip 'ship' from the Role union and its ~10 downstream references |
 | 344 | PAN-955 | S | high | ok |  |  | Workspace devcontainer template versioning + re-render on demand |
@@ -992,10 +992,6 @@ _Last sequenced: 2026-12-02T04:13:59Z · model: claude-opus-5-5 · open: 980_
 
 New and in pipeline, so it is pinned at rank 1. The root cause is reproduced: with retryTransientErrors, an RPC ping timeout reconnects the socket without broadcasting an error, so every subscribe() stream, including conversation transcripts, hangs until a page reload. It is high importance because operators lose the live view of working agents.
 
-### PAN-5804 (rank 1)
-
-New in-pipeline substrate fix, pinned at rank 1. Ending stale rows makes conversation status trustworthy, which the boot resume dialog (PAN-5803) and the slow conversation list (PAN-5805) both lean on.
-
 ### PAN-5813 (rank 1)
 
 New and in pipeline, so it is pinned at rank 1. A timing-dependent EPIPE in a test helper failed main CI with all tests passing; red main empties the merge gate, so the fix is high importance despite its XS size.
@@ -1059,6 +1055,10 @@ New substrate-improvement issue: the polyrepo merge door can never finish when r
 ### PAN-5819 (rank 10)
 
 New substrate-improvement issue observed live on MIN-1161: a blocked verdict on a GitLab MR approved in an earlier round never opens the feedback gate, so the work agent stalls until the Flywheel forwards it by hand. That wedges the review loop for every GitLab project, so it sits in the critical tier beside PAN-5815 (polyrepo merge door). PAN-5792 (approval refresher blind to GitLab MRs) is the closest related fix.
+
+### PAN-5826 (rank 10)
+
+New substrate-improvement issue observed on MIN-1163: the GitLab merge door counts an armed auto-merge as merged, so when a later member fails the armed MR lands by itself and production deploys part of a change. It sits in the critical rank-10 polyrepo merge-door cluster beside PAN-5815 and PAN-5819; the body gives the root cause line, a five-step fix and tests, so condition is ok. It shares the failed run with PAN-5825 (in pipeline).
 
 ### PAN-4733 (rank 12)
 
@@ -1315,7 +1315,7 @@ New substrate bug placed in a freed critical-tier slot. Any launch from the non-
 {
   "version": 1,
   "project": "overdeck",
-  "generatedAt": "2026-12-02T04:13:59Z",
+  "generatedAt": "2026-12-02T05:11:41Z",
   "model": "claude-opus-5-5",
   "pass": "incremental",
   "openCount": 980,
@@ -1330,19 +1330,6 @@ New substrate bug placed in a freed critical-tier slot. Any launch from the non-
       "dependsOn": [],
       "why": "Conversation view freezes after a silent WS reconnect: ping timeout orphans subscribe() streams; re-issue them on reconnect.",
       "rationale": "New and in pipeline, so it is pinned at rank 1. The root cause is reproduced: with retryTransientErrors, an RPC ping timeout reconnects the socket without broadcasting an error, so every subscribe() stream, including conversation transcripts, hangs until a page reload. It is high importance because operators lose the live view of working agents.",
-      "gate": "auto",
-      "planning": "auto"
-    },
-    {
-      "issue": "PAN-5804",
-      "rank": 1,
-      "size": "M",
-      "importance": "high",
-      "score": 78,
-      "condition": "ok",
-      "dependsOn": [],
-      "why": "In pipeline. 2,543 stale active conversation rows: agent rows never end; add a liveness writer plus a one-time boot repair",
-      "rationale": "New in-pipeline substrate fix, pinned at rank 1. Ending stale rows makes conversation status trustworthy, which the boot resume dialog (PAN-5803) and the slow conversation list (PAN-5805) both lean on.",
       "gate": "auto",
       "planning": "auto"
     },
@@ -1555,6 +1542,19 @@ New substrate bug placed in a freed critical-tier slot. Any launch from the non-
       "planning": "auto"
     },
     {
+      "issue": "PAN-5826",
+      "rank": 10,
+      "size": "M",
+      "importance": "critical",
+      "score": 84,
+      "condition": "ok",
+      "dependsOn": [],
+      "why": "glab mr merge defaults to auto-merge, so a failed polyrepo run still merges armed MRs later: partial production deploys.",
+      "rationale": "New substrate-improvement issue observed on MIN-1163: the GitLab merge door counts an armed auto-merge as merged, so when a later member fails the armed MR lands by itself and production deploys part of a change. It sits in the critical rank-10 polyrepo merge-door cluster beside PAN-5815 and PAN-5819; the body gives the root cause line, a five-step fix and tests, so condition is ok. It shares the failed run with PAN-5825 (in pipeline).",
+      "gate": "auto",
+      "planning": "auto"
+    },
+    {
       "issue": "PAN-4733",
       "rank": 12,
       "size": "M",
@@ -1639,9 +1639,7 @@ New substrate bug placed in a freed critical-tier slot. Any launch from the non-
       "importance": "high",
       "score": 76,
       "condition": "ok",
-      "dependsOn": [
-        "PAN-5804"
-      ],
+      "dependsOn": [],
       "why": "New conversations sit on Starting for seconds; /api/conversations takes 9-20 s. Measure, fast list route, direct ready signal",
       "rationale": "New substrate-improvement issue with daily operator impact: every new conversation waits on a 9-20 s list route. Ranked with the high tier; the stale-row cleanup in PAN-5804 shrinks the per-row work, so it informs this one.",
       "gate": "auto",
@@ -1771,9 +1769,7 @@ New substrate bug placed in a freed critical-tier slot. Any launch from the non-
       "importance": "high",
       "score": 74,
       "condition": "ok",
-      "dependsOn": [
-        "PAN-5804"
-      ],
+      "dependsOn": [],
       "why": "Unclean reboot offers nothing to resume; restore a per-project boot resume dialog. Mockup approval required before frontend code",
       "rationale": "New substrate-improvement issue: after an OOM reboot every agent and conversation is resumed by hand. Ranked just below the list-speed fix because it needs an operator-approved mockup first and reads liveness that PAN-5804 repairs.",
       "gate": "auto",
@@ -6119,19 +6115,6 @@ New substrate bug placed in a freed critical-tier slot. Any launch from the non-
       "planning": "interactive"
     },
     {
-      "issue": "PAN-5686",
-      "rank": 332,
-      "size": "L",
-      "importance": "medium",
-      "score": 60,
-      "condition": "ok",
-      "dependsOn": [],
-      "why": "Connect a bot from one fixed prompt: device sign-in with no pairing string, machine picker on /activate, approval stays on the machine.",
-      "rationale": "Feature work for Bots Together that follows the operator's fewest-actions rule. Placed beside the MCP relay work (PAN-5490); it needs overdeck.ai accounts, so invite-only sign-up (PAN-5455) limits its reach.",
-      "gate": "auto",
-      "planning": "auto"
-    },
-    {
       "issue": "PAN-5801",
       "rank": 332,
       "size": "S",
@@ -6217,11 +6200,10 @@ New substrate bug placed in a freed critical-tier slot. Any launch from the non-
       "score": 56,
       "condition": "ok",
       "dependsOn": [
-        "PAN-5686",
         "PAN-5800"
       ],
       "why": "connector connect without a pairing string: sign in, pick machine, machine approves via mode-04 channel (part C of PAN-5686).",
-      "rationale": "New child of PAN-5686 and explicitly blocked by it (channel mode 04); it also needs PAN-5800's pick_machine token fields, so it ranks after both.",
+      "rationale": "Parent PAN-5686 merged (channel mode 04 shipped), so only PAN-5800's pick_machine fields still block it; rank held.",
       "gate": "auto",
       "planning": "auto"
     },
@@ -6400,6 +6382,21 @@ New substrate bug placed in a freed critical-tier slot. Any launch from the non-
       "condition": "ok",
       "dependsOn": [],
       "why": "Project description: show on click, edit in dashboard, mirror into the project layer (and document what's in .pan and ~/.panopticon)",
+      "gate": "auto",
+      "planning": "auto"
+    },
+    {
+      "issue": "PAN-5828",
+      "rank": 341,
+      "size": "S",
+      "importance": "medium",
+      "score": 45,
+      "condition": "ok",
+      "dependsOn": [
+        "PAN-5455"
+      ],
+      "why": "Show account_blocked/signup_limited refusals in dashboard, share page and CLI; must land before SIGNUP_MODE=open (PAN-5455).",
+      "rationale": "New issue split out of PAN-5455, which is in pipeline. It is small client-side work, but the account runbook requires it before the operator opens sign-up, so it sits in the medium tier rather than with its low-ranked parent.",
       "gate": "auto",
       "planning": "auto"
     },
@@ -14722,8 +14719,8 @@ New substrate bug placed in a freed critical-tier slot. Any launch from the non-
     },
     {
       "from": "PAN-5455",
-      "to": "PAN-5686",
-      "type": "informs",
+      "to": "PAN-5828",
+      "type": "unblocks",
       "source": "github-ref",
       "confidence": 1
     },
@@ -14738,13 +14735,6 @@ New substrate bug placed in a freed critical-tier slot. Any launch from the non-
       "from": "PAN-5490",
       "to": "PAN-5492",
       "type": "unblocks",
-      "source": "github-ref",
-      "confidence": 1
-    },
-    {
-      "from": "PAN-5490",
-      "to": "PAN-5686",
-      "type": "informs",
       "source": "github-ref",
       "confidence": 1
     },
@@ -14868,27 +14858,6 @@ New substrate bug placed in a freed critical-tier slot. Any launch from the non-
       "confidence": 1
     },
     {
-      "from": "PAN-5686",
-      "to": "PAN-5799",
-      "type": "unblocks",
-      "source": "github-ref",
-      "confidence": 1
-    },
-    {
-      "from": "PAN-5686",
-      "to": "PAN-5800",
-      "type": "informs",
-      "source": "github-ref",
-      "confidence": 1
-    },
-    {
-      "from": "PAN-5686",
-      "to": "PAN-5801",
-      "type": "informs",
-      "source": "github-ref",
-      "confidence": 1
-    },
-    {
       "from": "PAN-5687",
       "to": "PAN-5705",
       "type": "informs",
@@ -14938,20 +14907,6 @@ New substrate bug placed in a freed critical-tier slot. Any launch from the non-
       "confidence": 0.8
     },
     {
-      "from": "PAN-5804",
-      "to": "PAN-5803",
-      "type": "informs",
-      "source": "github-ref",
-      "confidence": 0.9
-    },
-    {
-      "from": "PAN-5804",
-      "to": "PAN-5805",
-      "type": "informs",
-      "source": "github-ref",
-      "confidence": 0.9
-    },
-    {
       "from": "PAN-5805",
       "to": "PAN-5812",
       "type": "informs",
@@ -14982,6 +14937,20 @@ New substrate bug placed in a freed critical-tier slot. Any launch from the non-
     {
       "from": "PAN-5825",
       "to": "PAN-5819",
+      "type": "informs",
+      "source": "ai-inferred",
+      "confidence": 0.5
+    },
+    {
+      "from": "PAN-5825",
+      "to": "PAN-5826",
+      "type": "informs",
+      "source": "github-ref",
+      "confidence": 0.8
+    },
+    {
+      "from": "PAN-5826",
+      "to": "PAN-5815",
       "type": "informs",
       "source": "ai-inferred",
       "confidence": 0.5
