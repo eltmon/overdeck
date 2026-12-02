@@ -173,6 +173,8 @@ function ReadOnlyAction({ decision }: { decision: Decision }) {
   if (decision.connectorNotice) return <p className="px-4 pb-3 text-xs text-muted-foreground">Connected. Revoke it under Settings → Anywhere → Bots.</p>;
   // PAN-4946 — an MCP sign-in is approved or denied only on this machine's own desktop dashboard.
   if (decision.mcpSignIn) return <p className="px-4 pb-3 text-xs text-muted-foreground">Approve on the desktop</p>;
+  // PAN-5686 — a bot's access request is approved or denied on the desktop card, after comparing its code.
+  if (decision.connectorRequest) return <p className="px-4 pb-3 text-xs text-muted-foreground">Approve on the desktop</p>;
   // PAN-4941, PAN-5541 WI-8 — the shared answer body: a root-session viewer
   // (this machine's own desktop browser) gets the input; any other viewer
   // gets the D10 text naming where to answer.

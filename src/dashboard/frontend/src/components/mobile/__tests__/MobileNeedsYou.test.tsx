@@ -225,6 +225,29 @@ describe('MobileNeedsYou', () => {
     expect(screen.queryByRole('button', { name: 'Open' })).not.toBeInTheDocument();
   });
 
+  it('PAN-5686: shows "Approve on the desktop" and no Open for a bot access request', () => {
+    decisions = [{
+      id: `connector-request:${'ab'.repeat(16)}`,
+      source: 'agent',
+      label: 'desk-bot asks to connect',
+      kinds: ['connectorRequest'],
+      since: '2026-12-01T12:00:00.000Z',
+      blocking: true,
+      connectorRequest: {
+        id: 'ab'.repeat(16),
+        name: 'desk-bot',
+        platform: 'hermes',
+        scopes: ['read:state', 'tell'],
+        code: '123 456',
+        createdAt: '2026-12-01T12:00:00.000Z',
+        expiresAt: '2026-12-01T12:30:00.000Z',
+      },
+    }];
+    render(<MobileNeedsYou subjectId={null} />);
+    expect(screen.getByText('Approve on the desktop')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Open' })).not.toBeInTheDocument();
+  });
+
   it('PAN-5108: renders a failed harness update as a read-only line, no Open or Answer', () => {
     decisions = [{
       id: 'harness-update:claude',

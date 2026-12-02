@@ -66,14 +66,14 @@ import { buildEnvironmentDescriptor } from './environment.js';
 const MAX_NAME_LENGTH = 64;
 const MAX_LABEL_LENGTH = 64;
 
-type CredentialKind = DashboardCredential['kind'] | null | undefined;
+export type CredentialKind = DashboardCredential['kind'] | null | undefined;
 
-function noStore(response: HttpServerResponse.HttpServerResponse): HttpServerResponse.HttpServerResponse {
+export function noStore(response: HttpServerResponse.HttpServerResponse): HttpServerResponse.HttpServerResponse {
   return HttpServerResponse.setHeader(response, 'Cache-Control', 'no-store');
 }
 
 /** A 403 unless the credential is root (D-11). */
-function rejectNonRoot(kind: CredentialKind): HttpServerResponse.HttpServerResponse | null {
+export function rejectNonRoot(kind: CredentialKind): HttpServerResponse.HttpServerResponse | null {
   if (kind === 'internal-token' || kind === 'root-session') return null;
   return noStore(jsonResponse({ error: 'only the internal token or the root session can manage connectors' }, { status: 403 }));
 }

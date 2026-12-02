@@ -55,6 +55,11 @@ export interface ChannelListenerDeps {
   takeApproval?: (requestId: string) => boolean;
   /** Approval mode: the accepted channel, so the requester can show its SAS. */
   onApprovalChannel?: (channel: ChannelSocket) => void;
+  /**
+   * Connector-request mode (PAN-5686): accept a channel for a live access request, or when there
+   * is room for a new one. Offered only to channels from the directory's WebRTC transport.
+   */
+  takeConnectorRequest?: (requestId: string) => boolean;
   maxPending?: number;
   log?: (message: string) => void;
   /** `closed` and `timeout` refusals, which aborted probe channels cause routinely (PAN-5018 D-3). Default {@link anywhereDebug}. */
@@ -92,19 +97,24 @@ export function closeAllChannels(): number {
 }
 
 /** The installed listener's `accept`, kept so WebRTC data channels (PAN-2356 WI-11) reach it too. */
-let acceptRaw: ((raw: Duplex) => Promise<void>) | null = null;
+let acceptRaw: ((raw: Duplex, viaDirectory: boolean) => Promise<void>) | null = null;
+
+export interface AcceptRawChannelOptions {
+  /** The transport came from the directory's WebRTC data channel: only then is connector-request mode admitted (PAN-5686 FR-4). */
+  viaDirectory?: boolean;
+}
 
 /**
  * Run the responder handshake on a raw transport that arrived some other way (a `direct` or
  * `relay` WebRTC data channel) and hand the channel to HTTP. Without an installed listener (a peer
  * dashboard), the transport is destroyed.
  */
-export function acceptRawChannel(raw: Duplex): Promise<void> {
+export function acceptRawChannel(raw: Duplex, opts: AcceptRawChannelOptions = {}): Promise<void> {
   if (!acceptRaw) {
     raw.destroy();
     return Promise.resolve();
   }
-  return acceptRaw(raw);
+  return acceptRaw(raw, opts.viaDirectory === true);
 }
 
 export function _resetChannelListenerForTests(): void {
@@ -136,8 +146,11 @@ export function installChannelListener(nodeServer: HttpServer, deps: ChannelList
     for (const listener of httpListeners) listener.call(nodeServer, socket as Socket);
   };
 
-  /** Run the handshake on a raw duplex (TCP or `/ws/link`) and hand the channel to HTTP. */
-  const accept = async (raw: Duplex, resume: () => void): Promise<void> => {
+  /**
+   * Run the handshake on a raw duplex (TCP, `/ws/link` or a WebRTC data channel) and hand the
+   * channel to HTTP. Only `viaDirectory` channels may open connector-request mode.
+   */
+  const accept = async (raw: Duplex, resume: () => void, viaDirectory = false): Promise<void> => {
     if (pending >= maxPending) {
       refuseChannel(raw, { code: REFUSAL_CODES.busy });
       resume();
@@ -152,6 +165,7 @@ export function installChannelListener(nodeServer: HttpServer, deps: ChannelList
         takePairing: deps.takePairing,
         onPairingFailure: deps.onPairingFailure,
         takeApproval: deps.takeApproval,
+        takeConnectorRequest: viaDirectory ? deps.takeConnectorRequest : undefined,
         serverVersion,
       });
       resume();
@@ -171,9 +185,9 @@ export function installChannelListener(nodeServer: HttpServer, deps: ChannelList
     }
   };
 
-  acceptRaw = (raw) => {
+  acceptRaw = (raw, viaDirectory) => {
     raw.pause();
-    return accept(raw, () => raw.resume());
+    return accept(raw, () => raw.resume(), viaDirectory);
   };
 
   nodeServer.on('connection', (socket: Socket) => {

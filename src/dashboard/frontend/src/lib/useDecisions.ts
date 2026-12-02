@@ -39,8 +39,11 @@ import {
   type McpSignInApproval,
 } from '../components/Settings/anywhere/anywhereApi';
 import {
+  BOTS_ACCESS_REQUESTS_QUERY_KEY,
   BOTS_CONNECTOR_NOTICES_QUERY_KEY,
+  fetchConnectorAccessRequests,
   fetchConnectorNotices,
+  type ConnectorAccessRequestRow,
   type ConnectorNoticeRow,
 } from '../components/Settings/anywhere/botsApi';
 
@@ -159,6 +162,8 @@ export interface Decision {
   backendRestart?: BackendRestartRecoverySnapshot;
   /** PAN-5070 — set on a connector-paired notice; the card ignores `source`. */
   connectorNotice?: ConnectorNoticeRow;
+  /** PAN-5686 — set on a bot's access request waiting for root's decision. */
+  connectorRequest?: ConnectorAccessRequestRow;
 }
 
 /**
@@ -193,6 +198,8 @@ const BLOCKING_KINDS = new Set([
   'machineLink',
   // PAN-4946 — an MCP client cannot proceed until its sign-in is approved or denied.
   'mcpSignIn',
+  // PAN-5686 — a bot's connector waits on this machine until root approves or denies its request.
+  'connectorRequest',
   // PAN-5093 — free disk is critical; writes can fail mid-write soon.
   'diskCritical',
 ]);
@@ -363,6 +370,19 @@ export function mcpSignInDecisions(rows: ReadonlyArray<McpSignInApproval>): Deci
     since: row.createdAt,
     blocking: true,
     mcpSignIn: row,
+  }));
+}
+
+/** PAN-5686 — one blocking decision per bot access request waiting for root. */
+export function connectorRequestDecisions(rows: ReadonlyArray<ConnectorAccessRequestRow>): Decision[] {
+  return rows.map((row) => ({
+    id: `connector-request:${row.id}`,
+    source: 'agent',
+    label: `${row.name} asks to connect`,
+    kinds: ['connectorRequest'],
+    since: row.createdAt,
+    blocking: true,
+    connectorRequest: row,
   }));
 }
 
@@ -647,6 +667,13 @@ export function useDecisions(): Decision[] {
     refetchInterval: 5000,
     enabled: canSeeMcpSignIns,
   });
+  // PAN-5686 — bot access requests, root only like MCP sign-ins.
+  const { data: connectorAccessRequests = [] } = useQuery({
+    queryKey: BOTS_ACCESS_REQUESTS_QUERY_KEY,
+    queryFn: ({ signal }) => fetchConnectorAccessRequests(signal),
+    refetchInterval: 5000,
+    enabled: canSeeMcpSignIns,
+  });
   // PAN-5070 — same stale-cache reason as the MCP sign-in block above.
   const { data: connectorNotices = [] } = useQuery({
     queryKey: BOTS_CONNECTOR_NOTICES_QUERY_KEY,
@@ -711,6 +738,7 @@ export function useDecisions(): Decision[] {
     // from root to device could otherwise still see a stale approval's detail.
     if (canSeeMcpSignIns) {
       out.push(...mcpSignInDecisions(Array.isArray(mcpSignInApprovals) ? mcpSignInApprovals : []));
+      out.push(...connectorRequestDecisions(Array.isArray(connectorAccessRequests) ? connectorAccessRequests : []));
       out.push(...connectorNoticeDecisions(Array.isArray(connectorNotices) ? connectorNotices : []));
     }
 
@@ -722,5 +750,5 @@ export function useDecisions(): Decision[] {
       return a.since.localeCompare(b.since);
     });
     return out;
-  }, [agentSubjects, convRows, fleet, agentRequestRows, mcpSignInApprovals, connectorNotices, canSeeMcpSignIns, titleByIssueId, diskAlert, harnessAutoUpdate, backendRestart]);
+  }, [agentSubjects, convRows, fleet, agentRequestRows, mcpSignInApprovals, connectorAccessRequests, connectorNotices, canSeeMcpSignIns, titleByIssueId, diskAlert, harnessAutoUpdate, backendRestart]);
 }
