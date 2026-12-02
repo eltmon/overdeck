@@ -91,6 +91,8 @@ Overdeck finds the installation that covers each repository by itself (`GET /rep
 
 **Where to see the identity:** the project switcher in the left column groups projects by owner when they span more than one; the left column's **Issues** header shows `<owner> · <identity>`; **Settings → GitHub Identities** lists every project; and `pan doctor` prints one `GitHub identity: <owner>` row per owner, with a fix when the identity cannot push.
 
+**Protect each default branch on GitHub.** Agents cannot force-push, push to the default branch, delete a remote branch, merge a pull request, or publish a release: Overdeck's `git` and `gh` wrappers on the agent's PATH refuse them, and merging stays with the Merge button. Those wrappers do not stop every client, so add a branch protection rule or ruleset to each repository's default branch that requires a pull request and blocks force pushes and deletion. `pan doctor` prints a `Branch protection` row that warns about each repository whose default branch has neither. It only reads; it never changes a repository's settings.
+
 A separate work GitHub account and GitHub Enterprise Server hosts are not supported yet ([#5154](https://github.com/eltmon/overdeck/issues/5154)).
 
 ### Issue Prefix

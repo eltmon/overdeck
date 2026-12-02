@@ -2211,7 +2211,10 @@ are deleted on the hour rollover. The dashboard, the deacon child, CLI
 processes and the agent
 `gh` shim (beside the agent git guard; conversations get it beside a trailer-only `git` shim, PAN-5281), which
 counts every call and, for agent panes and the Flywheel conversation, refuses
-grant-label writes (PAN-4343), all write it.
+grant-label writes (PAN-4343), all write it. In agent panes of every role
+except `ship`, the shim also refuses `gh pr merge`, `gh release`,
+`gh repo delete` and `gh api` DELETE calls before counting them (PAN-5698; see
+"Agent git and gh refusals" in WORKSPACES-AND-PROJECTS.md).
 `src/lib/github-quota/` owns it: `runGh` (metered `gh` exec),
 `withGitHubCaller` (the caller context), the App/PAT metering in
 `rest-meter.ts`, and the pause gate.

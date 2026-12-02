@@ -41,6 +41,7 @@ import { checkPrimeAgent } from './doctor-prime-agent.js';
 import { checkClaudeCode } from './doctor-claude-code.js';
 import { checkCoreCommands, checkFirstRunLogins } from './doctor-first-run.js';
 import { checkGitHubIdentityRows } from './doctor-github-identity.js';
+import { checkBranchProtectionRows } from './doctor-branch-protection.js';
 import { checkClaudeLogin, checkGhLogin } from '../../lib/first-run-checks.js';
 import { hostTerminalBackendName } from '../../lib/terminal-backends/select.js';
 import { checkTierFitnessConfig } from './doctor-tier-fitness.js';
@@ -732,6 +733,7 @@ export async function collectDoctorChecks(options: DoctorOptions = {}): Promise<
   }));
   // PAN-5153: who acts on each GitHub owner; never crashes doctor.
   checks.push(...await checkGitHubIdentityRows());
+  checks.push(...await checkBranchProtectionRows()); // PAN-5698: read-only; warns on an unprotected default branch
 
   // pi (PAN-5212, the default for non-Anthropic, non-OpenAI providers) and
   // oh-my-pi / omp (PAN-1989). Both are optional: missing → warn (or error under

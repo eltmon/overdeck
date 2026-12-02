@@ -390,7 +390,7 @@ export function generateLauncherScript(config: LauncherConfig): string {
   }
 
   if (config.spawnMode === 'conversation') lines.push(...(config.ghShim ? buildConversationShimLines(config.ghShim.id, config.ghShim.denyGrantLabels) : []));
-  else if (config.overdeckEnv?.agentId) lines.push(...buildGitGuardLines(config.overdeckEnv.agentId, config.workingDir, config.gitGuardMode ?? 'default'));
+  else if (config.overdeckEnv?.agentId) lines.push(...buildGitGuardLines(config.overdeckEnv.agentId, config.workingDir, config.gitGuardMode ?? 'default', config.role));
 
   // Extra env exports
   lines.push(...(config.extraEnvExports ?? []));
