@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-5804",
   "created": "2026-12-02T02:28:15.625Z",
-  "updated": "2026-12-02T02:46:59.310Z",
+  "updated": "2026-12-02T02:47:08.761Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -96,6 +96,11 @@
     "row-timing-helpers.ac5": {
       "status": "completed",
       "doneAt": "2026-12-02T02:46:59.309Z"
+    },
+    "reactivate-at-spawn": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-5804",
+      "claimedAt": "2026-12-02T02:47:08.760Z"
     }
   }
 }
