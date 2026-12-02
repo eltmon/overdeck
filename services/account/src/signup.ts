@@ -5,33 +5,41 @@
  */
 import type { RequestContext } from './env.ts';
 import type { GitHubIdentity } from './github.ts';
+import { isBlocked } from './grants.ts';
 import { hit, LIMITS } from './rate-limit.ts';
 
 /** The one client key of the 'signup-global' bucket: every new account counts in one row (D-6). */
 export const GLOBAL_SIGNUP_KEY = 'global';
 
+export type AdmitResult = { ok: true } | { ok: false; reason: 'signup_limited' | 'account_blocked' };
+
 /**
  * D-4 (d)-(e): admits an identity that has no active grant and is not blocked. A new account (no users row)
  * passes the per-IP bucket, then the global one. The free grant and the pending-row delete are one batch.
- * The upsert overwrites only an expired grant (D-5).
+ * The upsert overwrites only an expired grant (D-5), and writes nothing for a blocked id, so a block that
+ * commits after resolveSignIn's isBlocked check still wins.
  */
-export async function admitOpenSignup(rc: RequestContext, identity: GitHubIdentity, isNew: boolean): Promise<{ ok: boolean }> {
+export async function admitOpenSignup(rc: RequestContext, identity: GitHubIdentity, isNew: boolean): Promise<AdmitResult> {
   if (isNew) {
-    if (!(await hit(rc, 'signup')).ok) return { ok: false };
-    if (!(await hit(rc, 'signup-global', GLOBAL_SIGNUP_KEY)).ok) return { ok: false };
+    if (!(await hit(rc, 'signup')).ok) return { ok: false, reason: 'signup_limited' };
+    if (!(await hit(rc, 'signup-global', GLOBAL_SIGNUP_KEY)).ok) return { ok: false, reason: 'signup_limited' };
   }
   const now = rc.deps.now();
-  await rc.env.DB.batch([
+  const results = await rc.env.DB.batch([
     rc.env.DB.prepare(
       `INSERT INTO grants (github_id, github_login, entitlement, storage_cap_bytes, note, granted_at, expires_at, granted_via)
-       VALUES (?1, ?2, 'free', NULL, NULL, ?3, NULL, 'open-signup')
+       SELECT ?1, ?2, 'free', NULL, NULL, ?3, NULL, 'open-signup'
+       WHERE NOT EXISTS (SELECT 1 FROM blocked_accounts WHERE github_id = ?1)
        ON CONFLICT (github_id) DO UPDATE SET
          github_login = excluded.github_login, entitlement = 'free', storage_cap_bytes = NULL,
          granted_at = excluded.granted_at, expires_at = NULL, granted_via = 'open-signup'
-       WHERE grants.expires_at IS NOT NULL AND grants.expires_at <= ?3`,
+       WHERE grants.expires_at IS NOT NULL AND grants.expires_at <= ?3
+       RETURNING github_id`,
     ).bind(identity.githubId, identity.login, now),
     rc.env.DB.prepare('DELETE FROM pending_attempts WHERE github_id = ?').bind(identity.githubId),
   ]);
+  // No row written: either a block landed first, or an active grant appeared concurrently (which admits anyway).
+  if ((results[0]?.results.length ?? 0) === 0 && (await isBlocked(rc, identity.githubId))) return { ok: false, reason: 'account_blocked' };
   return { ok: true };
 }
 

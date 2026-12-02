@@ -58,10 +58,10 @@ Fixed windows per (bucket, `sha256(CF-Connecting-IP)`) in the `rate_limits` tabl
 | `account-login` | `POST /account/login` | 10 per 10 min |
 | `account-action` | `POST /account/logout`, `POST /account/machines/:environmentId/remove`, `POST /account/delete`, `POST /account/delete/confirm` | 30 per 15 min |
 | `billing-action` | `POST /account/billing/checkout`, `POST /account/billing/relay`, `POST /account/billing/portal` | 20 per 15 min |
-| `signup` | new accounts in open mode, per IP | 5 per 24 h |
-| `signup-global` | new accounts in open mode, all clients, key `global` (not a hashed IP) | 200 per 24 h |
+| `signup` | new-account attempts in open mode, per IP | 5 per 24 h |
+| `signup-global` | new-account attempts in open mode, all clients, key `global` (not a hashed IP) | 200 per 24 h |
 
-The two sign-up buckets count account creation only: `resolveSignIn` hits them for a GitHub id that has no `users` row, never for a sign-in of an existing account, and never in invite mode. A sign-up refused by them gets the sign-up paused page or `signup_limited`, not a 429 from the route.
+The two sign-up buckets count new-account attempts: `resolveSignIn` hits them for a GitHub id that has no `users` row, never for a sign-in of an existing account, and never in invite mode. An attempt counts even when it is refused. `signup` is hit first, so an attempt the global bucket refuses has already used one of that IP's five, and five such attempts hold the IP until its own window ends, even if the global window resets earlier. A sign-up refused by them gets the sign-up paused page or `signup_limited`, not a 429 from the route.
 
 `/v1/*` and `GET /admin` are not rate limited (they need a valid token or session). `POST /webhooks/creem` is not rate limited either: Creem retries on its own schedule and the signature check is the gate.
 

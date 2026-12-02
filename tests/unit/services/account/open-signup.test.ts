@@ -9,7 +9,7 @@ import type { GitHubIdentity } from '../../../../services/account/src/github.ts'
 import { addGrant, blockAccount, getPendingAttempt, recordPendingAttempt } from '../../../../services/account/src/grants.ts';
 import { BLOCKED_TEXT, INVITE_ONLY_TEXT, SIGNUP_PAUSED_TEXT } from '../../../../services/account/src/pages.ts';
 import { resolveSignIn } from '../../../../services/account/src/sign-in.ts';
-import { GLOBAL_SIGNUP_KEY, signupWindowUsage } from '../../../../services/account/src/signup.ts';
+import { admitOpenSignup, GLOBAL_SIGNUP_KEY, signupWindowUsage } from '../../../../services/account/src/signup.ts';
 import { makeAccountClient } from './helpers/account.ts';
 import { billingEnv, fakeCreem, postWebhook, TEST_PRODUCT_IDS } from './helpers/billing.ts';
 import { githubMock } from './helpers/github-mock.ts';
@@ -199,6 +199,14 @@ describe('open sign-up admission (PAN-5455)', () => {
     }
   });
 
+  it('open mode: a block that lands after the isBlocked check still wins, and no grant is written', async () => {
+    const { rc, db } = modeSetup('open');
+    await blockAccount(rc, STRANGER.githubId, 'stranger'); // as if the operator blocked between check and insert
+    expect(await admitOpenSignup(rc, STRANGER, true)).toEqual({ ok: false, reason: 'account_blocked' });
+    expect(await grantOf(db, STRANGER.githubId)).toBeNull();
+    expect(await admitOpenSignup(rc, idOf(1), true)).toEqual({ ok: true });
+  });
+
   it('open mode: an existing pending row for the admitted id is deleted', async () => {
     const { rc } = modeSetup('open');
     await recordPendingAttempt(rc, STRANGER.githubId, 'stranger', 'pkce');
@@ -315,6 +323,26 @@ describe('account page copy in open mode (PAN-5455)', () => {
     expect(body).toContain(PAID_PLANS_NOT_AVAILABLE_MESSAGE);
     expect(body).toContain(BILLING_NOT_AVAILABLE_MESSAGE);
     expect(body).not.toContain('invite-only');
+  });
+
+  it('with billing on, the relay section drops the "not available" line in open mode and keeps the invite line in invite mode', async () => {
+    const view = { machines: [], relay: { month: '2026-10', bytesUsed: 0, capBytes: 50e9, stopped: false } };
+    const directory = {
+      idFromName: (name: string) => ({ name }) as unknown as DurableObjectId,
+      get: () => ({ fetch: async () => Response.json(view) }) as unknown as DurableObjectStub,
+    } as unknown as DurableObjectNamespace;
+    for (const mode of ['open', 'invite'] as const) {
+      const env = makeEnv(billingEnv({ SIGNUP_MODE: mode, DIRECTORY: directory }));
+      const deps = makeDeps({ now: NOW });
+      await env.DB.prepare("INSERT INTO grants (github_id, github_login, entitlement, granted_at, granted_via) VALUES (?, ?, 'free', ?, 'admin-add')")
+        .bind(STRANGER.githubId, STRANGER.login, NOW)
+        .run();
+      const body = await (await (await makeAccountClient(env, deps, 'u-free', STRANGER)).get()).text();
+      expect(body).toContain('<h2>Relay</h2>');
+      expect(body).not.toContain(PAID_PLANS_NOT_AVAILABLE_MESSAGE);
+      if (mode === 'open') expect(body).not.toContain('Extra traffic:');
+      else expect(body).toContain('Extra traffic: Paid plans are invite-only for now.');
+    }
   });
 
   it('an open-signup account can check out, and its subscription.active webhook is not refused (FR-15)', async () => {

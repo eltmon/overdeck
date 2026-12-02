@@ -69,19 +69,19 @@ function planSection(entitlement: Entitlement, grant: GrantRow | null, now: numb
 <p>${escapeHtml(accessText(grant, now))}</p>${inviteOnly}`;
 }
 
-function relaySection(entitlement: Entitlement, view: DirectoryView | null, now: number, paidText: string): string {
-  const extra = `<p class="muted">Extra traffic: ${escapeHtml(paidText)}</p>`;
+/** `paidText` null omits the "Extra traffic" line: in open mode with billing configured the Billing section sells the relay. */
+function relaySection(entitlement: Entitlement, view: DirectoryView | null, now: number, paidText: string | null): string {
+  const extra = paidText === null ? '' : `\n<p class="muted">Extra traffic: ${escapeHtml(paidText)}</p>`;
   if (view === null) return `<h2>Relay</h2>\n<p>${escapeHtml(DIRECTORY_UNAVAILABLE_MESSAGE)}</p>`;
   if (!entitlement.relay) {
     const message = entitlement.plan === 'anywhere' ? RELAY_NOT_IN_PLAN_MESSAGE : RELAY_NOT_INCLUDED_MESSAGE;
-    return `<h2>Relay</h2>\n<p>${escapeHtml(message)}</p>\n${extra}`;
+    return `<h2>Relay</h2>\n<p>${escapeHtml(message)}</p>${extra}`;
   }
   const reset = relayResetDate(now);
   const stopped = view.relay.stopped ? `\n<p class="warn">${escapeHtml(`Relay allowance used; it resets on ${reset}.`)}</p>` : '';
   return `<h2>Relay</h2>
 <p>${escapeHtml(relayTrafficText(view.relay.bytesUsed, view.relay.capBytes))}</p>
-<p>${escapeHtml(`Resets on ${reset} (UTC).`)}</p>${stopped}
-${extra}`;
+<p>${escapeHtml(`Resets on ${reset} (UTC).`)}</p>${stopped}${extra}`;
 }
 
 function machineCount(entitlement: Entitlement, n: number): string {
@@ -143,7 +143,7 @@ export async function renderAccountPage(rc: RequestContext, session: UserSession
   const body = [
     identitySection(session),
     error + planSection(entitlement, grant, now, billing, cfg !== null, paidText),
-    relaySection(entitlement, view, now, paidText),
+    relaySection(entitlement, view, now, cfg !== null && rc.config.signupMode === 'open' ? null : paidText),
     machinesSection(entitlement, view, session.csrfToken),
     billingHtml,
     deleteSection(session.csrfToken),

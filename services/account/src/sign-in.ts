@@ -62,7 +62,7 @@ export async function resolveSignIn(rc: RequestContext, identity: GitHubIdentity
       return { allowed: false, reason: 'invite_only' };
     }
     const admitted = await admitOpenSignup(rc, identity, existing === null);
-    if (!admitted.ok) return { allowed: false, reason: 'signup_limited' };
+    if (!admitted.ok) return { allowed: false, reason: admitted.reason };
   }
   const row = await rc.env.DB.prepare(
     `INSERT INTO users (user_id, github_id, github_login, created_at) VALUES (?, ?, ?, ?)
