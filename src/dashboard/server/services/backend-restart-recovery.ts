@@ -48,6 +48,19 @@
  *    resume cause `operator`, and afterwards each agent through `resumeAgent`,
  *    with the same pressure wait before each one.
  *
+ * 6. **Unclean restart (PAN-5803).** At primary boot the run marker
+ *    (`restart-recovery/run-marker.ts`, `<OVERDECK_HOME>/dashboard-run.json`)
+ *    says how the previous dashboard run ended. After a host reboot, an OOM
+ *    kill, a power loss or a SIGKILL (`host-rebooted`, `no-clean-exit`), and
+ *    with no shutdown record (a shutdown seeds its own offer), the boot scans
+ *    for conversations and work agents whose transcript was written in the
+ *    10 minutes before the run ended (30 for `conv-flywheel`;
+ *    `restart-recovery/candidates.ts`) and offers the ones not live now, with
+ *    cause `reboot`. It resumes them with cause `system`, like a backend
+ *    restart. Sessions a skip rule drops are listed as not listed. An unclean
+ *    boot that finds nothing new keeps the saved offer, its loss time and so
+ *    its incident.
+ *
  * The offer (never the run) is saved to `<OVERDECK_HOME>/restart-recovery-offer.json`
  * on every change and loaded at primary boot (PAN-5803, D-8), so a dashboard
  * restart such as `pan reload` keeps it; a restart ends a run in progress and
@@ -77,17 +90,21 @@ import { getConversationByName, listConversations } from '../../../lib/overdeck/
 import { decodeDoorResponse } from '../../../lib/overdeck/scheduled-message-delivery.js';
 import { FLYWHEEL_CONVERSATION_SESSION } from '../../../lib/flywheel/constants.js';
 import type { ResumeCause } from '../../../lib/resume-contract.js';
-import { isOfferedAfterShutdown, type ShutdownStoppedSession } from '../../../lib/shutdown/drain-record.js';
+import { isOfferedAfterShutdown, isShutdownDrainingSync, type ShutdownStoppedSession } from '../../../lib/shutdown/drain-record.js';
 import { listLiveAgentIds } from '../../../lib/terminal-backends/inventory.js';
 import { onBackendConnectionChange } from './backend-inventory.js';
 import { readProcMemory } from './proc-memory.js';
-import { describeAgent, describeConversation } from './restart-recovery/candidates.js';
+import { describeAgent, describeConversation, selectRestartCandidates, type RestartCandidates } from './restart-recovery/candidates.js';
 import { loadOffer, saveOffer, type PersistedOffer } from './restart-recovery/offer-store.js';
+import { startDashboardRunMarker, type PreviousRunVerdict } from './restart-recovery/run-marker.js';
 
 /** A row that ended this long before the loss still counts as live at the loss. */
 export const RESTART_EXIT_WINDOW_MS = 60_000;
 /** How long Resume all waits before it asks the resource governor again. */
 export const PRESSURE_WAIT_MS = 15_000;
+/** At an unclean boot, how long to wait for the backend to answer before asking again, and how often. */
+export const BOOT_LIVE_RETRY_MS = 5_000;
+export const BOOT_LIVE_ATTEMPTS = 12;
 
 /** The conversation fields this service reads. */
 export interface RecoveryConversationRow {
@@ -129,6 +146,10 @@ export interface BackendRestartRecoveryDeps {
   /** The offer store (PAN-5803, D-8). */
   loadOffer: () => Promise<PersistedOffer | null>;
   saveOffer: (offer: PersistedOffer | null) => Promise<void>;
+  /** Unclean-restart seeding (PAN-5803): the shutdown record, the run marker and the candidate scan. */
+  isShutdownRecordPresent: () => boolean;
+  startRunMarker: () => Promise<PreviousRunVerdict>;
+  selectCandidates: (input: { endedAtMs: number; windowEndMs: number; kinds: ReadonlyArray<'conversation' | 'agent'> }) => Promise<RestartCandidates>;
 }
 
 /** Selection for a subset Resume all: an absent key selects none of that kind. */
@@ -188,6 +209,9 @@ const defaultDeps: BackendRestartRecoveryDeps = {
   pressureNow: readPressureNow,
   loadOffer,
   saveOffer,
+  isShutdownRecordPresent: isShutdownDrainingSync,
+  startRunMarker: () => startDashboardRunMarker(),
+  selectCandidates: (input) => selectRestartCandidates(input),
 };
 
 interface Capture {
@@ -666,7 +690,81 @@ function adoptPersisted(offer: PersistedOffer): void {
   console.log(`[backend-restart-recovery] loaded a saved ${offer.cause} offer of ${offer.names.length} conversation(s) and ${offer.agents.length} agent(s)`);
 }
 
-async function bootRestartRecovery(): Promise<void> {
+function itemDetails(item: BackendRestartItemDetails & { role?: string | null }): BackendRestartItemDetails & { role?: string | null } {
+  return {
+    session: item.session,
+    projectKey: item.projectKey ?? null,
+    projectName: item.projectName ?? null,
+    harness: item.harness ?? null,
+    model: item.model ?? null,
+    lastActivityAt: item.lastActivityAt ?? null,
+    ...(item.role !== undefined ? { role: item.role } : {}),
+  };
+}
+
+/**
+ * Offer the sessions an unclean restart stopped (PAN-5803, WI-7). Only items
+ * the current offer does not hold count: with none, nothing changes, so a
+ * saved offer keeps its loss time (its incident). A shutdown offer keeps its
+ * cause and takes the new items in; any other becomes a `reboot` offer that
+ * carries the names it still holds.
+ */
+export function seedRebootOffer(lostAtMs: number, found: RestartCandidates, reason = 'unclean'): void {
+  const heldNames = new Set(capture?.names ?? []);
+  const heldAgents = new Set((capture?.agents ?? []).map((agent) => agent.id));
+  const freshConversations = found.conversations.filter((conversation) => !heldNames.has(conversation.name));
+  const freshAgents = found.agents.filter((agent) => !heldAgents.has(agent.id));
+  if (freshConversations.length === 0 && freshAgents.length === 0) return;
+  if (run?.state === 'running') run.cancelled = true;
+  run = null;
+  const details = capture?.details ?? new Map<string, BackendRestartItemDetails>();
+  for (const conversation of freshConversations) details.set(conversation.name, itemDetails(conversation));
+  for (const agent of freshAgents) details.set(agent.id, itemDetails(agent));
+  const names = [...heldNames, ...freshConversations.map((conversation) => conversation.name)];
+  const agents: BackendRestartAgent[] = [
+    ...(capture?.agents ?? []),
+    ...freshAgents.map((agent) => ({ id: agent.id, issueId: agent.issueId, label: agent.label })),
+  ];
+  const notListed = capture?.cause === 'shutdown' ? capture.notListed : new Map<string, BackendRestartNotListed>();
+  for (const entry of found.notListed) notListed.set(entry.id, entry);
+  const endedAtSeen = capture?.cause === 'shutdown' ? capture.endedAtSeen : new Map<string, string>();
+  for (const conversation of freshConversations) {
+    const row = deps.getConversation(conversation.name);
+    if (row?.status === 'ended' && row.endedAt && !endedAtSeen.has(conversation.name)) endedAtSeen.set(conversation.name, row.endedAt);
+  }
+  if (capture?.cause === 'shutdown') {
+    capture.names = names;
+    capture.agents = agents;
+  } else {
+    capture = {
+      cause: 'reboot',
+      lostAtMs,
+      names,
+      agents,
+      restored: true,
+      settled: false,
+      endedAtSeen,
+      rebaseline: new Set(),
+      details,
+      notListed,
+    };
+  }
+  console.log(`[backend-restart-recovery] unclean restart (${reason}): offering ${freshConversations.length} conversation(s) and ${freshAgents.length} agent(s)`);
+  persist();
+}
+
+/** Ask the backend which sessions and agents run now, retrying while it does not answer. Null when it never does. */
+async function liveAtBoot(generation: number): Promise<{ sessions: ReadonlySet<string>; agents: ReadonlySet<string> } | null> {
+  for (let attempt = 1; attempt <= BOOT_LIVE_ATTEMPTS; attempt += 1) {
+    const [sessions, agents] = await Promise.all([deps.liveSessions(), deps.liveAgentIds()]);
+    if (generation !== bootGeneration) return null;
+    if (sessions && agents) return { sessions, agents };
+    if (attempt < BOOT_LIVE_ATTEMPTS) await deps.sleep(BOOT_LIVE_RETRY_MS);
+  }
+  return null;
+}
+
+async function bootRestartRecovery(shutdownPending: boolean): Promise<void> {
   const generation = bootGeneration;
   let persisted: PersistedOffer | null = null;
   try {
@@ -676,13 +774,31 @@ async function bootRestartRecovery(): Promise<void> {
   }
   if (generation !== bootGeneration) return;
   if (persisted) adoptPersisted(persisted);
+  // A failed load must not leave the run without a marker.
+  const verdict = await deps.startRunMarker();
+  if (generation !== bootGeneration || !verdict.unclean || shutdownPending) return;
+  const found = await deps.selectCandidates({ endedAtMs: verdict.endedAtMs, windowEndMs: verdict.windowEndMs, kinds: ['conversation', 'agent'] });
+  if (generation !== bootGeneration) return;
+  const live = await liveAtBoot(generation);
+  if (generation !== bootGeneration) return;
+  if (!live) {
+    console.warn(`[backend-restart-recovery] unclean restart (${verdict.reason}): the terminal backend never answered; offering nothing`);
+    return;
+  }
+  seedRebootOffer(verdict.endedAtMs, {
+    conversations: found.conversations.filter((conversation) => !live.sessions.has(conversation.session ?? `conv-${conversation.name}`)),
+    agents: found.agents.filter((agent) => !live.agents.has(agent.id)),
+    notListed: found.notListed,
+  }, verdict.reason);
 }
 
-/** Subscribe to the backend's connection edges and load the saved offer. Primary dashboard only. */
+/** Subscribe to the backend's connection edges, load the saved offer and seed an unclean-restart offer. Primary dashboard only. */
 export function startBackendRestartRecovery(overrides: Partial<BackendRestartRecoveryDeps> = {}): void {
   deps = { ...defaultDeps, ...overrides };
+  // Read before startShutdownServices consumes the record (D-5): a shutdown seeds its own offer.
+  const shutdownPending = deps.isShutdownRecordPresent();
   onBackendConnectionChange({ lost: noteBackendLost, restored: noteBackendRestored });
-  void bootRestartRecovery().catch((error: unknown) => {
+  void bootRestartRecovery(shutdownPending).catch((error: unknown) => {
     console.warn(`[backend-restart-recovery] boot failed: ${error instanceof Error ? error.message : String(error)}`);
   });
 }
