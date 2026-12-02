@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-5853",
   "created": "2026-12-02T22:18:25.594Z",
-  "updated": "2026-12-02T22:28:35.788Z",
+  "updated": "2026-12-02T22:29:08.942Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -34,9 +34,10 @@
       "doneAt": "2026-12-02T22:23:12.883Z"
     },
     "cli-archive-verbs": {
-      "status": "in_progress",
+      "status": "completed",
       "claimedBy": "agent-pan-5853",
-      "claimedAt": "2026-12-02T22:24:31.090Z"
+      "claimedAt": "2026-12-02T22:24:31.090Z",
+      "doneAt": "2026-12-02T22:29:08.942Z"
     },
     "archive-route-scopes.ac1": {
       "status": "completed",
@@ -49,6 +50,26 @@
     "archive-route-scopes.ac3": {
       "status": "completed",
       "doneAt": "2026-12-02T22:28:35.788Z"
+    },
+    "cli-archive-verbs.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-02T22:29:08.942Z"
+    },
+    "cli-archive-verbs.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-02T22:29:08.942Z"
+    },
+    "cli-archive-verbs.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-02T22:29:08.942Z"
+    },
+    "cli-archive-verbs.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-02T22:29:08.942Z"
+    },
+    "cli-archive-verbs.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-02T22:29:08.942Z"
     }
   }
 }
