@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-5834",
   "created": "2026-12-02T06:55:22.734Z",
-  "updated": "2026-12-02T22:15:37.533Z",
+  "updated": "2026-12-02T22:16:14.907Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -54,9 +54,22 @@
       "doneAt": "2026-12-02T22:15:29.679Z"
     },
     "reclaim-skips-merging": {
-      "status": "in_progress",
+      "status": "completed",
       "claimedBy": "agent-pan-5834",
-      "claimedAt": "2026-12-02T22:15:37.533Z"
+      "claimedAt": "2026-12-02T22:15:37.533Z",
+      "doneAt": "2026-12-02T22:16:14.906Z"
+    },
+    "reclaim-skips-merging.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-02T22:16:14.906Z"
+    },
+    "reclaim-skips-merging.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-02T22:16:14.906Z"
+    },
+    "reclaim-skips-merging.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-02T22:16:14.906Z"
     }
   }
 }
