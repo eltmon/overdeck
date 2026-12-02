@@ -1,0 +1,9 @@
+plan-digest: a20e12e88f8457401dbe161e28c32e3733ecabd673b591084961136bb9b9bc18
+
+## blocks-the-design: Empty detailed status hides the legacy verdict
+
+The PRD says the mapper falls back to `merge_status` ([PRD](/home/eltmon/Projects/overdeck/workspaces/feature-pan-5825/.pan/drafts/PAN-5825.md), line 107), and the current PrFacts mapper does so for an empty detailed string ([pr-facts.ts](/home/eltmon/Projects/overdeck/workspaces/feature-pan-5825/src/lib/cloister/pr-facts.ts), lines 500–507). The proposed `fields.detailed_merge_status ?? fields.merge_status` ([PRD](/home/eltmon/Projects/overdeck/workspaces/feature-pan-5825/.pan/drafts/PAN-5825.md), line 176) instead selects `''` or whitespace. Thus `{ detailed_merge_status: '', merge_status: 'cannot_be_merged' }` becomes `null` and misses a real repair; with `can_be_merged`, it holds a mergeable MR. WI-2 also retains `mergeableState: detailed ?? view?.merge_status`, so the reason would hide the legacy state ([pr-facts.ts](/home/eltmon/Projects/overdeck/workspaces/feature-pan-5825/src/lib/cloister/pr-facts.ts), line 530). Select the first nonempty trimmed status in both places, and test both legacy verdicts when `detailed_merge_status` is empty. If empty detailed status is intentionally authoritative, state that rule instead and change D7 and FR-1/FR-4 accordingly.
+
+## sharpens-framing: Conflict documentation omits the legacy status
+
+WI-7 tells the implementer to document that *only* `has_conflicts`, `conflict`, and `need_rebase` produce `mergeable: false` on GitLab ([PRD](/home/eltmon/Projects/overdeck/workspaces/feature-pan-5825/.pan/drafts/PAN-5825.md), line 305). The classifier expressly maps legacy `cannot_be_merged` to `false` (lines 151 and 176), consistent with the PRD's FR-1 (line 114). Add legacy `cannot_be_merged` to that documentation sentence, or qualify the sentence as applying only to `detailed_merge_status`.
