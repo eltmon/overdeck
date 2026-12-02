@@ -1,7 +1,7 @@
 {
   "id": "2026-11-17-docs-overhaul-pan-5467",
   "name": "Docs overhaul (PAN-5467)",
-  "status": "ready",
+  "status": "complete",
   "settings": {
     "laneAConcurrency": 1,
     "posture": "open"
@@ -216,5 +216,5 @@
     }
   ],
   "createdAt": "2026-11-17T12:08:16.980Z",
-  "updatedAt": "2026-11-17T12:47:59.268Z"
+  "updatedAt": "2026-12-02T22:33:46.359Z"
 }

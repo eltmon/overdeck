@@ -503,6 +503,12 @@ door that does not exist; a real record read door would be a separate change.
     `invalidateConversationListEnrichmentCache()` (the PAN-1577 move) drops the snapshot,
     so the next request waits for a fresh build. Other callers of
     `getEnrichedConversationList` (lanes, shared conversations) still get fresh builds.
+    On page 1 the linked-machines merge (`getMergedConversationList`) reads its context
+    (this machine's environment id plus the remote-lane stand-ins and their lane fields)
+    from the same kind of cache: up to 60 s old, refreshed in the background once it is
+    2 s old, so a request does no lane I/O. A stand-in archived here or by its owner
+    (`mirror.ownerArchived`) is left out of the merge (`isListedRemoteLane`), and lane
+    fields are computed only for the runs of listed stand-ins.
     `GET /api/conversations/:id` starts its independent reads together.
   - A new conversation's panel leaves "Starting…" on its SessionStart hook: the hook's
     `agent.activity_changed` heartbeat for the conversation's session name reaches
