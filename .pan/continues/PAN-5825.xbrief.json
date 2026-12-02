@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-5825",
   "created": "2026-12-02T04:36:02.970Z",
-  "updated": "2026-12-02T04:38:09.428Z",
+  "updated": "2026-12-02T04:38:37.025Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -30,6 +30,11 @@
     "gitlab-merge-status-classifier.ac4": {
       "status": "completed",
       "doneAt": "2026-12-02T04:38:09.427Z"
+    },
+    "pr-facts-gitlab-mapping": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-5825",
+      "claimedAt": "2026-12-02T04:38:37.025Z"
     }
   }
 }
