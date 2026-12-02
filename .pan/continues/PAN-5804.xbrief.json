@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-5804",
   "created": "2026-12-02T02:28:15.625Z",
-  "updated": "2026-12-02T02:36:56.361Z",
+  "updated": "2026-12-02T02:45:10.894Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -32,9 +32,18 @@
       "doneAt": "2026-12-02T02:36:48.299Z"
     },
     "extract-liveness-view": {
-      "status": "in_progress",
+      "status": "completed",
       "claimedBy": "agent-pan-5804",
-      "claimedAt": "2026-12-02T02:36:56.361Z"
+      "claimedAt": "2026-12-02T02:36:56.361Z",
+      "doneAt": "2026-12-02T02:45:10.893Z"
+    },
+    "extract-liveness-view.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-02T02:45:10.893Z"
+    },
+    "extract-liveness-view.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-02T02:45:10.893Z"
     }
   }
 }
