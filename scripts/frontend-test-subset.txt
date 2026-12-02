@@ -224,6 +224,7 @@ src/components/__tests__/AgentRequestCard.test.tsx
 src/components/__tests__/AgentRequestDialogHost.test.tsx
 src/components/__tests__/AskUserQuestionDialog.test.tsx
 src/components/__tests__/BackendRestartCard.test.tsx
+src/components/__tests__/ConnectorRequestCard.test.tsx
 src/components/__tests__/DecisionsPanel.test.tsx
 src/components/__tests__/DegradedModeBanner.test.tsx
 src/components/__tests__/DiffPanel.preview.test.tsx

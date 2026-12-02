@@ -29,6 +29,8 @@ export type PendingInputKind =
   | 'machineLink'
   /** PAN-4946 — an MCP client is waiting on an OAuth sign-in approval decision. */
   | 'mcpSignIn'
+  /** PAN-5686 — a bot asks this machine for access; root compares its code and approves or denies. */
+  | 'connectorRequest'
   /** PAN-5093 — free disk on the Overdeck home's filesystem is below the warning threshold. */
   | 'diskLow'
   /** PAN-5093 — free disk is below the critical threshold; writes may fail soon. */
@@ -58,6 +60,7 @@ export const PENDING_INPUT_KIND_LABEL: Record<string, string> = {
   secretRequest: 'Secret requested',
   machineLink: 'Machine link requested',
   mcpSignIn: 'MCP sign-in waiting',
+  connectorRequest: 'Bot asks to connect',
   diskLow: 'Disk space low',
   diskCritical: 'Disk space critical',
   machineUnreachable: "Can't reach machine",
