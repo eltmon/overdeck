@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-5836",
   "created": "2026-12-02T22:50:32.629Z",
-  "updated": "2026-12-02T23:24:53.363Z",
+  "updated": "2026-12-02T23:27:15.025Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -36,9 +36,26 @@
       "doneAt": "2026-12-02T23:24:44.937Z"
     },
     "bh-budget-docs": {
-      "status": "in_progress",
+      "status": "completed",
       "claimedBy": "agent-pan-5836",
-      "claimedAt": "2026-12-02T23:24:53.363Z"
+      "claimedAt": "2026-12-02T23:24:53.363Z",
+      "doneAt": "2026-12-02T23:27:15.025Z"
+    },
+    "bh-budget-docs.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-02T23:27:15.025Z"
+    },
+    "bh-budget-docs.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-02T23:27:15.025Z"
+    },
+    "bh-budget-docs.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-02T23:27:15.025Z"
+    },
+    "bh-budget-docs.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-02T23:27:15.025Z"
     }
   }
 }
