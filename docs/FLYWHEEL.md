@@ -84,6 +84,8 @@ The loop wakes itself: each tick ends by running a background `sleep`, and its c
 
 After a safe shutdown (`pan shutdown`) the watchdog never resumes the Flywheel: the drain ends the row before the boot, and turning things back on after a deliberate shutdown is the operator's call (D-9). Instead, the shutdown resume offer in Needs you lists `conv-flywheel` whenever the drain stopped it, idle between ticks or mid-turn (PAN-5671, `isOfferedAfterShutdown` in `src/lib/shutdown/drain-record.ts`); **Resume all** resumes it through `resumeFlywheel`, which re-sends `/pan-flywheel`. While the shutdown record exists the watchdog nudges and resumes nothing.
 
+After an unclean restart (a host reboot, an OOM kill or a crash of the dashboard, PAN-5803) the restart-recovery offer also lists `conv-flywheel` when its transcript was written in the 30 minutes before Overdeck went down. The watchdog may already have resumed it by then; the offer then drops it as already running.
+
 Each nudge and resume shows in the dashboard activity feed and in `~/.overdeck/logs/deacon.log`. Freezing the Deacon (`deacon.globally_paused`) stops the watchdog with the rest of the patrol. See "Deacon-lite: twelve routines" in [PIPELINE-GATES.md](PIPELINE-GATES.md).
 
 ## `.pan/flywheel/` files

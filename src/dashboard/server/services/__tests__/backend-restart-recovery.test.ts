@@ -6,8 +6,12 @@
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
+import type { BackendRestartItemDetails, BackendRestartPressure } from '@overdeck/contracts';
+
 import type { MemoryPressureBand } from '../../../../lib/cloister/memory-governor.js';
 import {
+  BOOT_LIVE_ATTEMPTS,
+  BOOT_LIVE_RETRY_MS,
   PRESSURE_WAIT_MS,
   RESTART_EXIT_WINDOW_MS,
   _resetBackendRestartRecoveryForTests,
@@ -17,10 +21,15 @@ import {
   noteBackendRestored,
   startBackendRestartRecovery,
   startBackendRestartResumeAll,
+  stopBackendRestartResumeAll,
+  seedRebootOffer,
   seedShutdownOffer,
   type BackendRestartRecoveryDeps,
   type RecoveryConversationRow,
 } from '../backend-restart-recovery.js';
+import type { RestartCandidates } from '../restart-recovery/candidates.js';
+import type { PersistedOffer } from '../restart-recovery/offer-store.js';
+import type { PreviousRunVerdict } from '../restart-recovery/run-marker.js';
 import type { ResumeCause } from '../../../../lib/resume-contract.js';
 import type { ShutdownStoppedSession } from '../../../../lib/shutdown/drain-record.js';
 
@@ -53,6 +62,17 @@ interface World {
   agentStates: Set<string>;
   liveAgents: Set<string> | null;
   resumedAgents: Array<{ id: string; message: string | undefined; resumeCause: ResumeCause }>;
+  /** Display facts the describe deps answer, by name or agent id. */
+  details: Map<string, BackendRestartItemDetails>;
+  pressure: BackendRestartPressure | null;
+  /** What loadOffer answers at boot, and every saveOffer call in order. */
+  persisted: PersistedOffer | null;
+  saved: Array<PersistedOffer | null>;
+  /** The boot's run-marker verdict, candidates and shutdown record. */
+  verdict: PreviousRunVerdict;
+  candidates: RestartCandidates;
+  shutdownRecord: boolean;
+  runMarkerCalls: number;
   deps: BackendRestartRecoveryDeps;
 }
 
@@ -69,6 +89,14 @@ function world(rows: RecoveryConversationRow[]): World {
     agentStates: new Set<string>(),
     liveAgents: new Set<string>(),
     resumedAgents: [] as World['resumedAgents'],
+    details: new Map<string, BackendRestartItemDetails>(),
+    pressure: null,
+    persisted: null,
+    saved: [] as Array<PersistedOffer | null>,
+    verdict: { unclean: false, reason: 'no-marker' },
+    candidates: { conversations: [], agents: [], notListed: [] },
+    shutdownRecord: false,
+    runMarkerCalls: 0,
   } as World;
   w.deps = {
     listConversations: () => [...w.rows.values()],
@@ -94,6 +122,19 @@ function world(rows: RecoveryConversationRow[]): World {
     },
     sleep: (ms) => new Promise((resolve) => setTimeout(resolve, ms)),
     now: () => Date.now(),
+    describeConversation: async (name) => w.details.get(name) ?? {},
+    describeAgent: async (id) => w.details.get(id) ?? {},
+    pressureNow: async () => w.pressure,
+    loadOffer: async () => w.persisted,
+    saveOffer: async (offer) => {
+      w.saved.push(offer);
+    },
+    isShutdownRecordPresent: () => w.shutdownRecord,
+    startRunMarker: async () => {
+      w.runMarkerCalls += 1;
+      return w.verdict;
+    },
+    selectCandidates: async () => w.candidates,
   };
   return w;
 }
@@ -274,7 +315,7 @@ describe('the offer leaves out what Resume all must not resume', () => {
     startBackendRestartRecovery(w.deps);
     await restart(w);
     dismissBackendRestartRecovery();
-    expect(await getBackendRestartRecoverySnapshot()).toEqual({ lostAt: null, cause: 'backend-restart', conversations: [], agents: [], run: null });
+    expect(await getBackendRestartRecoverySnapshot()).toEqual({ lostAt: null, cause: 'backend-restart', conversations: [], agents: [], run: null, notListed: [], pressure: null });
   });
 });
 
@@ -381,7 +422,7 @@ describe('Resume all', () => {
     await vi.advanceTimersByTimeAsync(10 * PRESSURE_WAIT_MS);
 
     expect(w.resumed).toEqual([]);
-    expect(await getBackendRestartRecoverySnapshot()).toEqual({ lostAt: null, cause: 'backend-restart', conversations: [], agents: [], run: null });
+    expect(await getBackendRestartRecoverySnapshot()).toEqual({ lostAt: null, cause: 'backend-restart', conversations: [], agents: [], run: null, notListed: [], pressure: null });
     expect(await startBackendRestartResumeAll()).toEqual({ started: false, reason: 'nothing-to-resume' });
   });
 
@@ -481,6 +522,8 @@ describe('the offer a safe shutdown seeds (PAN-5342)', () => {
         { id: 'agent-pan-2', issueId: null, label: 'Agent agent-pan-2' },
       ],
       run: null,
+      notListed: [],
+      pressure: null,
     });
   });
 
@@ -539,7 +582,7 @@ describe('the offer a safe shutdown seeds (PAN-5342)', () => {
     const w = world([row('idle', { status: 'ended', endedAt: new Date(NOW).toISOString() })]);
     startBackendRestartRecovery(w.deps);
     seedShutdownOffer([stopped('conversation', 'idle', { wasWorking: false })]);
-    expect(await getBackendRestartRecoverySnapshot()).toEqual({ lostAt: null, cause: 'backend-restart', conversations: [], agents: [], run: null });
+    expect(await getBackendRestartRecoverySnapshot()).toEqual({ lostAt: null, cause: 'backend-restart', conversations: [], agents: [], run: null, notListed: [], pressure: null });
   });
 
   it('drops an agent whose pane runs again or whose state is gone, and keeps it when the inventory does not answer', async () => {
@@ -660,5 +703,426 @@ describe('the offer a safe shutdown seeds (PAN-5342)', () => {
     seedShutdownOffer([stopped('agent', 'agent-pan-1')]);
     await vi.advanceTimersByTimeAsync(10 * PRESSURE_WAIT_MS);
     expect(w.resumedAgents).toEqual([]);
+  });
+});
+
+describe('subset Resume all, stop, details, not listed and pressure (PAN-5803)', () => {
+  it('resumes only the selected conversation and keeps the other offered', async () => {
+    const w = world([row('a'), row('b')]);
+    startBackendRestartRecovery(w.deps);
+    await restart(w);
+
+    expect(await startBackendRestartResumeAll({ conversations: ['b'] })).toEqual({ started: true, conversations: 1 });
+    await vi.advanceTimersByTimeAsync(0);
+
+    expect(w.resumed).toEqual(['b']);
+    const snapshot = await getBackendRestartRecoverySnapshot();
+    expect(snapshot.conversations.map((c) => c.name)).toEqual(['a']);
+    expect(snapshot.run?.conversations?.map((c) => c.name)).toEqual(['b']);
+    expect(snapshot.run?.agents).toEqual([]);
+  });
+
+  it('a selection that names nothing still offered starts nothing', async () => {
+    const w = world([row('a')]);
+    startBackendRestartRecovery(w.deps);
+    await restart(w);
+
+    expect(await startBackendRestartResumeAll({ conversations: ['zzz'] })).toEqual({ started: false, reason: 'nothing-to-resume' });
+    expect(await startBackendRestartResumeAll({ agents: [] })).toEqual({ started: false, reason: 'nothing-to-resume' });
+    expect((await getBackendRestartRecoverySnapshot()).run).toBeNull();
+  });
+
+  it('stop ends a run before its next item and keeps the unstarted items offered', async () => {
+    const w = world([row('a'), row('b'), row('c')]);
+    const resume = w.deps.resume;
+    w.deps.resume = async (name, cause) => {
+      await new Promise((resolve) => setTimeout(resolve, 1_000));
+      return resume(name, cause);
+    };
+    startBackendRestartRecovery(w.deps);
+    await restart(w);
+
+    expect(stopBackendRestartResumeAll()).toBe(false);
+    await startBackendRestartResumeAll();
+    await vi.advanceTimersByTimeAsync(0);
+    expect((await getBackendRestartRecoverySnapshot()).run?.current).toBe('a');
+    expect(stopBackendRestartResumeAll()).toBe(true);
+    await vi.advanceTimersByTimeAsync(5_000);
+
+    expect(w.resumed).toEqual(['a']);
+    const snapshot = await getBackendRestartRecoverySnapshot();
+    expect(snapshot.run?.state).toBe('done');
+    expect(snapshot.conversations.map((c) => c.name)).toEqual(['b', 'c']);
+    expect(snapshot.run?.conversations?.map((c) => c.name)).toEqual(['a', 'b', 'c']);
+    expect(stopBackendRestartResumeAll()).toBe(false);
+  });
+
+  it('lists a conversation paused after the offer under notListed', async () => {
+    const w = world([row('a'), row('b')]);
+    startBackendRestartRecovery(w.deps);
+    await restart(w);
+    expect(await offeredNames()).toEqual(['a', 'b']);
+
+    w.paused.add('conv-a');
+    const snapshot = await getBackendRestartRecoverySnapshot();
+    expect(snapshot.conversations.map((c) => c.name)).toEqual(['b']);
+    expect(snapshot.notListed).toEqual([{ id: 'a', kind: 'conversation', label: 'Title a', reason: 'paused' }]);
+  });
+
+  it('merges the described details into offered conversations and agents', async () => {
+    const w = world([row('a')]);
+    w.agentStates = new Set(['agent-pan-1']);
+    w.details.set('a', { session: 'conv-a', projectKey: 'overdeck', projectName: 'Overdeck', harness: 'claude-code', model: 'opus', lastActivityAt: null });
+    w.details.set('agent-pan-1', { session: 'agent-pan-1', projectKey: 'myn', projectName: 'MYN', role: 'work' } as BackendRestartItemDetails);
+    startBackendRestartRecovery(w.deps);
+    seedShutdownOffer([
+      { kind: 'conversation', id: 'conv-a', name: 'a', label: 'a', wasWorking: true },
+      { kind: 'agent', id: 'agent-pan-1', issueId: 'PAN-1', label: 'PAN-1 work agent', wasWorking: true },
+    ]);
+    w.rows.set('a', row('a', { status: 'ended', endedAt: new Date(NOW).toISOString() }));
+    await vi.advanceTimersByTimeAsync(0);
+
+    const snapshot = await getBackendRestartRecoverySnapshot();
+    expect(snapshot.conversations).toEqual([{ name: 'a', title: 'Title a', session: 'conv-a', projectKey: 'overdeck', projectName: 'Overdeck', harness: 'claude-code', model: 'opus', lastActivityAt: null }]);
+    expect(snapshot.agents).toEqual([{ id: 'agent-pan-1', issueId: 'PAN-1', label: 'PAN-1 work agent', session: 'agent-pan-1', projectKey: 'myn', projectName: 'MYN', role: 'work' }]);
+  });
+
+  it('reports the injected pressure reading', async () => {
+    const w = world([row('a')]);
+    w.pressure = { band: 'soft', availableBytes: 6 * 1024 ** 3 };
+    let failing = false;
+    w.deps.pressureNow = async () => {
+      if (failing) throw new Error('no /proc');
+      return w.pressure;
+    };
+    startBackendRestartRecovery(w.deps);
+    await restart(w);
+    expect((await getBackendRestartRecoverySnapshot()).pressure).toEqual({ band: 'soft', availableBytes: 6 * 1024 ** 3 });
+    failing = true;
+    expect((await getBackendRestartRecoverySnapshot()).pressure).toBeNull();
+  });
+});
+
+describe('the saved offer (PAN-5803)', () => {
+  function persistedOffer(overrides: Partial<PersistedOffer> = {}): PersistedOffer {
+    return {
+      version: 1,
+      cause: 'reboot',
+      lostAtMs: NOW - 60_000,
+      names: ['a'],
+      agents: [{ id: 'agent-pan-1', issueId: 'PAN-1', label: 'PAN-1 work agent' }],
+      settled: true,
+      endedAtSeen: {},
+      details: { a: { session: 'conv-a', projectKey: 'overdeck', projectName: 'Overdeck' } },
+      notListed: [],
+      ...overrides,
+    };
+  }
+
+  it('serves a saved offer after a restart of the service', async () => {
+    const w = world([row('a', { status: 'ended', endedAt: new Date(NOW - 30_000).toISOString() })]);
+    w.agentStates = new Set(['agent-pan-1']);
+    w.persisted = persistedOffer();
+    _resetBackendRestartRecoveryForTests();
+    startBackendRestartRecovery(w.deps);
+    await vi.advanceTimersByTimeAsync(0);
+
+    const snapshot = await getBackendRestartRecoverySnapshot();
+    expect(snapshot.cause).toBe('reboot');
+    expect(snapshot.lostAt).toBe(new Date(NOW - 60_000).toISOString());
+    expect(snapshot.conversations).toEqual([{ name: 'a', title: 'Title a', session: 'conv-a', projectKey: 'overdeck', projectName: 'Overdeck' }]);
+    expect(snapshot.agents.map((agent) => agent.id)).toEqual(['agent-pan-1']);
+  });
+
+  it('saves each change and deletes the saved offer on dismiss', async () => {
+    const w = world([row('a')]);
+    startBackendRestartRecovery(w.deps);
+    await restart(w);
+    expect(w.saved.at(-1)?.names).toEqual(['a']);
+
+    dismissBackendRestartRecovery();
+    expect(w.saved.at(-1)).toBeNull();
+  });
+
+  it('prunes an offered item that became live from the saved offer', async () => {
+    const w = world([row('a'), row('b')]);
+    startBackendRestartRecovery(w.deps);
+    await restart(w);
+    expect(await offeredNames()).toEqual(['a', 'b']);
+
+    w.live?.add('conv-a');
+    expect(await offeredNames()).toEqual(['b']);
+    expect(w.saved.at(-1)?.names).toEqual(['b']);
+  });
+
+  it('a boot still loading when the service is reset never lands in the next run', async () => {
+    let release: (offer: PersistedOffer) => void = () => undefined;
+    const first = world([row('a', { status: 'ended', endedAt: new Date(NOW).toISOString() })]);
+    first.deps.loadOffer = () => new Promise<PersistedOffer>((resolve) => { release = resolve; });
+    startBackendRestartRecovery(first.deps);
+
+    _resetBackendRestartRecoveryForTests();
+    const second = world([row('a', { status: 'ended', endedAt: new Date(NOW).toISOString() })]);
+    startBackendRestartRecovery(second.deps);
+    release(persistedOffer({ agents: [] }));
+    await vi.advanceTimersByTimeAsync(0);
+
+    const snapshot = await getBackendRestartRecoverySnapshot();
+    expect(snapshot.conversations).toEqual([]);
+    expect(snapshot.lostAt).toBeNull();
+  });
+});
+
+describe('the unclean-restart offer (PAN-5803)', () => {
+  const ENDED = NOW - 5 * 60_000;
+  const unclean: PreviousRunVerdict = { unclean: true, reason: 'host-rebooted', endedAtMs: ENDED, windowEndMs: ENDED + 90_000 };
+
+  function candidates(names: string[], agentIds: string[] = []): RestartCandidates {
+    return {
+      conversations: names.map((name) => ({ name, title: `Title ${name}`, session: `conv-${name}`, projectKey: 'overdeck', projectName: 'Overdeck', harness: 'claude-code', model: 'opus', lastActivityAt: new Date(ENDED - 60_000).toISOString() })),
+      agents: agentIds.map((id) => ({ id, issueId: id.replace('agent-', '').toUpperCase(), label: `${id} work agent`, role: 'work', session: id, projectKey: 'overdeck', projectName: 'Overdeck' })),
+      notListed: [{ id: 'paused-one', kind: 'conversation', label: 'Paused one', reason: 'paused' }],
+    };
+  }
+
+  async function boot(w: World): Promise<void> {
+    startBackendRestartRecovery(w.deps);
+    await vi.advanceTimersByTimeAsync(0);
+  }
+
+  it('offers the candidates with cause reboot and the run end as the loss time', async () => {
+    const w = world([row('a'), row('b')]);
+    w.agentStates = new Set(['agent-pan-1']);
+    w.verdict = unclean;
+    w.candidates = candidates(['a', 'b'], ['agent-pan-1']);
+    await boot(w);
+
+    const snapshot = await getBackendRestartRecoverySnapshot();
+    expect(snapshot.cause).toBe('reboot');
+    expect(snapshot.lostAt).toBe(new Date(ENDED).toISOString());
+    expect(snapshot.conversations.map((c) => c.name)).toEqual(['a', 'b']);
+    expect(snapshot.conversations[0]).toMatchObject({ projectKey: 'overdeck', harness: 'claude-code', session: 'conv-a' });
+    expect(snapshot.agents).toEqual([expect.objectContaining({ id: 'agent-pan-1', role: 'work', projectName: 'Overdeck' })]);
+    expect(snapshot.notListed).toEqual([{ id: 'paused-one', kind: 'conversation', label: 'Paused one', reason: 'paused' }]);
+    expect(w.saved.at(-1)?.cause).toBe('reboot');
+  });
+
+  it('leaves out a candidate whose session is live after the boot', async () => {
+    const w = world([row('a'), row('b')]);
+    w.agentStates = new Set(['agent-pan-1']);
+    w.live = new Set(['conv-a']);
+    w.liveAgents = new Set(['agent-pan-1']);
+    w.verdict = unclean;
+    w.candidates = candidates(['a', 'b'], ['agent-pan-1']);
+    await boot(w);
+    let snapshot = await getBackendRestartRecoverySnapshot();
+    expect(snapshot.conversations.map((c) => c.name)).toEqual(['b']);
+    expect(snapshot.agents).toEqual([]);
+
+    // The Flywheel watchdog (or the operator) resumes one later: it drops out.
+    w.live.add('conv-b');
+    snapshot = await getBackendRestartRecoverySnapshot();
+    expect(snapshot.conversations).toEqual([]);
+    expect(snapshot.lostAt).toBeNull();
+  });
+
+  it('offers nothing after a clean exit', async () => {
+    const w = world([row('a')]);
+    w.verdict = { unclean: false, reason: 'clean-exit' };
+    w.candidates = candidates(['a']);
+    await boot(w);
+    expect((await getBackendRestartRecoverySnapshot()).conversations).toEqual([]);
+    expect(w.runMarkerCalls).toBe(1);
+  });
+
+  it('offers nothing when a shutdown record is present at start, even after an unclean run', async () => {
+    const w = world([row('a')]);
+    w.shutdownRecord = true;
+    w.verdict = unclean;
+    w.candidates = candidates(['a']);
+    await boot(w);
+    expect((await getBackendRestartRecoverySnapshot()).conversations).toEqual([]);
+  });
+
+  it('a shutdown offer seeded first keeps its cause and takes the reboot items in', async () => {
+    const w = world([row('s', { status: 'ended', endedAt: new Date(NOW).toISOString() }), row('a')]);
+    startBackendRestartRecovery(w.deps);
+    seedShutdownOffer([{ kind: 'conversation', id: 'conv-s', name: 's', label: 's', wasWorking: true }]);
+    seedRebootOffer(ENDED, candidates(['a']));
+
+    const snapshot = await getBackendRestartRecoverySnapshot();
+    expect(snapshot.cause).toBe('shutdown');
+    expect(snapshot.conversations.map((c) => c.name)).toEqual(['s', 'a']);
+  });
+
+  it('a second unclean boot that finds nothing new keeps the saved incident', async () => {
+    const T1 = NOW - 3 * 60 * 60_000;
+    const w = world([row('a'), row('b')]);
+    w.live = new Set(['conv-b']);
+    w.persisted = {
+      version: 1,
+      cause: 'reboot',
+      lostAtMs: T1,
+      names: ['a'],
+      agents: [],
+      settled: true,
+      endedAtSeen: {},
+      details: {},
+      notListed: [],
+    };
+    w.verdict = unclean;
+    // 'a' is already offered and 'b' is live now.
+    w.candidates = candidates(['a', 'b']);
+    await boot(w);
+
+    const snapshot = await getBackendRestartRecoverySnapshot();
+    expect(snapshot.lostAt).toBe(new Date(T1).toISOString());
+    expect(snapshot.conversations.map((c) => c.name)).toEqual(['a']);
+  });
+
+  it('still writes the run marker when loading the saved offer fails', async () => {
+    const w = world([row('a')]);
+    w.deps.loadOffer = async () => { throw new Error('EACCES'); };
+    vi.spyOn(console, 'warn').mockImplementation(() => {});
+    w.verdict = unclean;
+    w.candidates = candidates(['a']);
+    await boot(w);
+    expect(w.runMarkerCalls).toBe(1);
+    expect((await getBackendRestartRecoverySnapshot()).cause).toBe('reboot');
+  });
+
+  it('seeds nothing when the backend never answers at boot', async () => {
+    const w = world([row('a')]);
+    w.live = null;
+    vi.spyOn(console, 'warn').mockImplementation(() => {});
+    w.verdict = unclean;
+    w.candidates = candidates(['a']);
+    await boot(w);
+    await vi.advanceTimersByTimeAsync(BOOT_LIVE_ATTEMPTS * BOOT_LIVE_RETRY_MS);
+
+    w.live = new Set();
+    expect((await getBackendRestartRecoverySnapshot()).conversations).toEqual([]);
+    expect(w.saved).toEqual([]);
+  });
+
+  it('seeds once the backend answers within the retries', async () => {
+    const w = world([row('a')]);
+    w.live = null;
+    w.verdict = unclean;
+    w.candidates = candidates(['a']);
+    await boot(w);
+    await vi.advanceTimersByTimeAsync(2 * BOOT_LIVE_RETRY_MS);
+    w.live = new Set();
+    await vi.advanceTimersByTimeAsync(BOOT_LIVE_RETRY_MS);
+
+    expect((await getBackendRestartRecoverySnapshot()).conversations.map((c) => c.name)).toEqual(['a']);
+  });
+
+  it('keeps the reboot cause after the run empties the offer', async () => {
+    const w = world([row('a')]);
+    w.verdict = unclean;
+    w.candidates = candidates(['a']);
+    await boot(w);
+    await startBackendRestartResumeAll();
+    await vi.advanceTimersByTimeAsync(0);
+    const snapshot = await getBackendRestartRecoverySnapshot();
+    expect(snapshot.conversations).toEqual([]);
+    expect(snapshot.run?.state).toBe('done');
+    expect(snapshot.cause).toBe('reboot');
+  });
+
+  it('resumes reboot conversations with cause system', async () => {
+    const w = world([row('a')]);
+    w.verdict = unclean;
+    w.candidates = candidates(['a']);
+    await boot(w);
+    await startBackendRestartResumeAll();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(w.causes).toEqual(['system']);
+  });
+});
+
+describe('work agents after a terminal-backend restart (PAN-5803)', () => {
+  function agentCandidates(ids: string[]): RestartCandidates {
+    return {
+      conversations: [],
+      agents: ids.map((id) => ({ id, issueId: id.replace('agent-', '').toUpperCase(), label: `${id} work agent`, role: 'work', session: id, projectKey: 'overdeck', projectName: 'Overdeck' })),
+      notListed: [],
+    };
+  }
+
+  it('offers a work agent from an agent-only loss whose scan ends after the restore', async () => {
+    const w = world([]);
+    w.agentStates = new Set(['agent-pan-7']);
+    let finishScan: (found: RestartCandidates) => void = () => undefined;
+    const kinds: Array<ReadonlyArray<string>> = [];
+    w.deps.selectCandidates = (input) => {
+      kinds.push(input.kinds);
+      return new Promise<RestartCandidates>((resolve) => { finishScan = resolve; });
+    };
+    startBackendRestartRecovery(w.deps);
+    await vi.advanceTimersByTimeAsync(0);
+    w.liveAgents = new Set();
+    await restart(w);
+    expect((await getBackendRestartRecoverySnapshot()).lostAt).toBeNull();
+
+    finishScan(agentCandidates(['agent-pan-7']));
+    await vi.advanceTimersByTimeAsync(0);
+
+    const snapshot = await getBackendRestartRecoverySnapshot();
+    expect(kinds).toEqual([['agent']]);
+    expect(snapshot.cause).toBe('backend-restart');
+    expect(snapshot.lostAt).toBe(new Date(NOW).toISOString());
+    expect(snapshot.agents).toEqual([expect.objectContaining({ id: 'agent-pan-7', role: 'work', projectKey: 'overdeck' })]);
+  });
+
+  it('offers an agent with recent activity and no live pane, but not a live one', async () => {
+    const w = world([row('a')]);
+    w.agentStates = new Set(['agent-pan-7', 'agent-pan-8']);
+    w.candidates = agentCandidates(['agent-pan-7', 'agent-pan-8']);
+    startBackendRestartRecovery(w.deps);
+    w.liveAgents = new Set(['agent-pan-8']);
+    await restart(w);
+
+    const snapshot = await getBackendRestartRecoverySnapshot();
+    expect(snapshot.conversations.map((c) => c.name)).toEqual(['a']);
+    expect(snapshot.agents.map((agent) => agent.id)).toEqual(['agent-pan-7']);
+  });
+
+  it('a loss with nothing to offer and no agents ends with no incident', async () => {
+    const w = world([]);
+    startBackendRestartRecovery(w.deps);
+    await restart(w);
+    expect(await getBackendRestartRecoverySnapshot()).toMatchObject({ lostAt: null, conversations: [], agents: [] });
+    expect(w.saved.at(-1)).toBeNull();
+  });
+
+  it('resumes backend-restart and reboot agents with cause system, shutdown agents with operator', async () => {
+    const w = world([]);
+    w.agentStates = new Set(['agent-pan-7', 'agent-pan-9']);
+    w.candidates = agentCandidates(['agent-pan-7']);
+    startBackendRestartRecovery(w.deps);
+    w.liveAgents = new Set();
+    await restart(w);
+    await startBackendRestartResumeAll();
+    await vi.advanceTimersByTimeAsync(0);
+
+    seedShutdownOffer([{ kind: 'agent', id: 'agent-pan-9', issueId: 'PAN-9', label: 'PAN-9', wasWorking: true }]);
+    await startBackendRestartResumeAll();
+    await vi.advanceTimersByTimeAsync(0);
+
+    // The resumed shutdown agent is live: reading the offer prunes it, so the reboot offer starts fresh.
+    expect((await getBackendRestartRecoverySnapshot()).agents).toEqual([]);
+    seedRebootOffer(NOW, { conversations: [], agents: agentCandidates(['agent-pan-7']).agents, notListed: [] });
+    w.liveAgents.delete('agent-pan-7');
+    expect((await getBackendRestartRecoverySnapshot()).cause).toBe('reboot');
+    await startBackendRestartResumeAll();
+    await vi.advanceTimersByTimeAsync(0);
+
+    expect(w.resumedAgents.map((r) => [r.id, r.resumeCause])).toEqual([
+      ['agent-pan-7', 'system'],
+      ['agent-pan-9', 'operator'],
+      ['agent-pan-7', 'system'],
+    ]);
   });
 });

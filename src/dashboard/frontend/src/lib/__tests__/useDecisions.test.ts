@@ -496,13 +496,13 @@ describe('backendRestartDecisions (PAN-5091)', () => {
     expect(rest).toEqual([]);
     expect(decision).toMatchObject({
       id: 'backend-restart',
-      label: '2 conversations stopped when the terminal backend restarted',
+      label: '2 sessions stopped when the terminal backend restarted',
       kinds: ['backendRestart'],
       blocking: false,
       since: '2026-11-06T09:13:00.000Z',
     });
     expect(backendRestartDecisions(offer({ conversations: [{ name: 'a', title: null }] }))[0]!.label)
-      .toBe('1 conversation stopped when the terminal backend restarted');
+      .toBe('1 session stopped when the terminal backend restarted');
     expect(describePendingInput(['backendRestart'])).toBe('Stopped by a restart or shutdown');
   });
 
@@ -518,7 +518,16 @@ describe('backendRestartDecisions (PAN-5091)', () => {
   it('stays while Resume all runs, even after the last conversation left the offer', () => {
     const run = { state: 'running' as const, startedAt: '2026-11-06T09:20:00.000Z', finishedAt: null, current: 'b', waitingForPressure: false, results: [] };
     const [decision] = backendRestartDecisions(offer({ lostAt: null, conversations: [], run }));
-    expect(decision).toMatchObject({ label: 'Resuming conversations after a terminal-backend restart', since: run.startedAt });
+    expect(decision).toMatchObject({ label: 'Resuming sessions after a terminal-backend restart', since: run.startedAt });
+  });
+
+  it('labels an unclean restart and counts its agents (PAN-5803)', () => {
+    const agents = [{ id: 'agent-pan-7', issueId: 'PAN-7', label: 'PAN-7 work agent' }];
+    expect(backendRestartDecisions(offer({ cause: 'reboot', agents }))[0]!.label).toBe('3 sessions stopped by an unclean restart');
+    expect(backendRestartDecisions(offer({ cause: 'backend-restart', agents }))[0]!.label).toBe('3 sessions stopped when the terminal backend restarted');
+    const run = { state: 'running' as const, startedAt: '2026-11-06T09:20:00.000Z', finishedAt: null, current: 'b', waitingForPressure: false, results: [] };
+    expect(backendRestartDecisions(offer({ cause: 'reboot', lostAt: null, conversations: [], run }))[0]!.label)
+      .toBe('Resuming the sessions an unclean restart stopped');
   });
 
   it('reaches useDecisions from the cached snapshot', () => {

@@ -7,8 +7,13 @@
  * agent request it answers. `agentRequestId` holds it until close, and every
  * open without one sets it to null, so a later open from the palette never
  * resolves an old request.
+ *
+ * PAN-5801: `platform` holds the bot a `/settings?connect-bot=<id>` link asked
+ * for, until close; every open without one sets it to null.
  */
 import { create } from 'zustand';
+
+import type { BotPlatform } from './botSnippets';
 
 export type AnywhereDialog =
   | 'link-machine'
@@ -22,11 +27,14 @@ export type AnywhereDialog =
 export interface AnywhereDialogOptions {
   /** PAN-4942: the agent request a Link a machine dialog resolves after it links. */
   agentRequestId?: string;
+  /** PAN-5801: the bot Connect a bot opens with (from `/settings?connect-bot=<id>`). */
+  platform?: BotPlatform;
 }
 
 interface AnywhereDialogState {
   dialog: AnywhereDialog | null;
   agentRequestId: string | null;
+  platform: BotPlatform | null;
   openDialog: (dialog: AnywhereDialog, opts?: AnywhereDialogOptions) => void;
   close: () => void;
 }
@@ -34,8 +42,10 @@ interface AnywhereDialogState {
 export const useAnywhereDialogStore = create<AnywhereDialogState>((set) => ({
   dialog: null,
   agentRequestId: null,
-  openDialog: (dialog, opts) => set({ dialog, agentRequestId: opts?.agentRequestId ?? null }),
-  close: () => set({ dialog: null, agentRequestId: null }),
+  platform: null,
+  openDialog: (dialog, opts) =>
+    set({ dialog, agentRequestId: opts?.agentRequestId ?? null, platform: opts?.platform ?? null }),
+  close: () => set({ dialog: null, agentRequestId: null, platform: null }),
 }));
 
 export function openAnywhereDialog(dialog: AnywhereDialog, opts?: AnywhereDialogOptions): void {

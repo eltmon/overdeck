@@ -15,10 +15,25 @@ export async function fetchBackendRestartRecovery(signal?: AbortSignal): Promise
   return res.json() as Promise<BackendRestartRecoverySnapshot>;
 }
 
-/** POST one of the offer's actions; resolves with the route's error text, or null on success. */
-export async function postBackendRestartRecovery(action: 'resume-all' | 'dismiss'): Promise<string | null> {
+/** The items a subset Resume all runs (PAN-5803); the rest stay offered. */
+export interface RestartRecoverySelection {
+  conversations: string[];
+  agents: string[];
+}
+
+/**
+ * POST one of the offer's actions; resolves with the route's error text, or
+ * null on success. Only `resume-all` with a selection sends a JSON body.
+ */
+export async function postBackendRestartRecovery(
+  action: 'resume-all' | 'dismiss' | 'stop',
+  selection?: RestartRecoverySelection,
+): Promise<string | null> {
   try {
-    const res = await fetch(`/api/backend-restart-recovery/${action}`, { method: 'POST' });
+    const init: RequestInit = action === 'resume-all' && selection
+      ? { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(selection) }
+      : { method: 'POST' };
+    const res = await fetch(`/api/backend-restart-recovery/${action}`, init);
     if (res.ok) return null;
     const body = await res.json().catch(() => null) as { error?: string } | null;
     return body?.error ?? `HTTP ${res.status}`;
