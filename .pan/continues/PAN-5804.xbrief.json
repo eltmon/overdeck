@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-5804",
   "created": "2026-12-02T02:28:15.625Z",
-  "updated": "2026-12-02T02:50:14.370Z",
+  "updated": "2026-12-02T02:50:15.944Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -132,6 +132,11 @@
     "legacy-known-view.ac4": {
       "status": "completed",
       "doneAt": "2026-12-02T02:50:14.369Z"
+    },
+    "revive-on-resume": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-5804",
+      "claimedAt": "2026-12-02T02:50:15.944Z"
     }
   }
 }
