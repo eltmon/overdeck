@@ -1,0 +1,18 @@
+{
+  "version": "1",
+  "issueId": "PAN-5430",
+  "created": "2026-12-02T23:08:55.346Z",
+  "updated": "2026-12-02T23:08:55.346Z",
+  "gitState": {},
+  "decisions": [],
+  "hazards": [],
+  "resumePoint": null,
+  "sessionHistory": [],
+  "items": {
+    "doc-sanitize-schema": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-5430",
+      "claimedAt": "2026-12-02T23:08:55.346Z"
+    }
+  }
+}
