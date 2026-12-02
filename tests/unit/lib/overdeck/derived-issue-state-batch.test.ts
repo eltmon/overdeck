@@ -417,6 +417,25 @@ describe('a branch with several PRs (an epic\'s slices)', () => {
     }
   });
 
+  // PAN-5851: `requestReviewGuarded` refuses only `state === 'merged'`, so a
+  // follow-up PR opened on the branch after its first PR merged stays reviewable.
+  it('a merged PR plus an open follow-up PR on the branch never derives merged', async () => {
+    for (const rows of [[open, merged], [merged, open]]) {
+      prListing.rows = rows;
+      const batch = await loadIssueStatesForProject(projectPath, [ISSUE], {
+        panes: [], issues: openIssues([ISSUE]), listPullRequests: async () => rows,
+        approvalAtHead: () => undefined, isDeftPipeline: async () => false,
+      });
+      const single = await getDerivedIssueState(ISSUE, {
+        panes: [], issue: { open: true, labels: [] }, readBranch: async () => null, readPaneText: async () => '',
+        readWorkStart: () => null, approvalAtHead: () => undefined, isDeftPipeline: async () => false,
+        readPrOutsidePipeline: async () => undefined,
+      });
+      expect(batch.get(ISSUE)?.state).not.toBe('merged');
+      expect(single.state).not.toBe('merged');
+    }
+  });
+
   it('open epic with a merged PR does not derive merged in the batch path', async () => {
     const states = await loadIssueStatesForProject(projectPath, [ISSUE], {
       panes: [], issues: { [ISSUE]: { open: true, labels: ['epic'] } }, listPullRequests: async () => [merged],

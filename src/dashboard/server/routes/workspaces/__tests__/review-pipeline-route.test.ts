@@ -770,4 +770,21 @@ describe('startRequestReviewPipeline — resumed by boot adoption (PAN-4622)', (
     await vi.waitFor(() => expect(requestReviewPipeline.isInFlight('PAN-3340')).toBe(false));
     expect(routeMocks.clearVerificationDispatchOwed).not.toHaveBeenCalled();
   });
+
+  it('PAN-5851: a spawn skipped as merged clears the owed dispatch and journals the skip', async () => {
+    routeMocks.confirmResumedDispatch.mockResolvedValue(true);
+    const { appendPipelineEntry } = await import('../../../../../lib/cloister/pipeline-journal.js');
+    vi.mocked(appendPipelineEntry).mockClear();
+    const message = '[review-agent] Skipping review dispatch for PAN-3340 — GitHub PR #3340 is merged';
+    routeMocks.spawnReviewRoleForIssue.mockReturnValue(Effect.succeed({ success: false, skippedAsMerged: true, message }));
+
+    await startRequestReviewPipeline('PAN-3340', { source: 'verification-adoption', resume: true });
+    await vi.waitFor(() => expect(routeMocks.spawnReviewRoleForIssue).toHaveBeenCalledOnce());
+    await vi.waitFor(() => expect(requestReviewPipeline.isInFlight('PAN-3340')).toBe(false));
+
+    expect(routeMocks.clearVerificationDispatchOwed).toHaveBeenCalledWith('PAN-3340');
+    expect(vi.mocked(appendPipelineEntry).mock.calls.filter(([, entry]) => entry.type === 'review.skipped-merged'))
+      .toEqual([[dirtyWorkspace, { type: 'review.skipped-merged', issueId: 'PAN-3340', source: 'request-review', data: { reason: message } }]]);
+    expect(routeMocks.completePendingOperation).toHaveBeenCalledWith('PAN-3340', message);
+  });
 });

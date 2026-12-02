@@ -53,6 +53,7 @@ import {
   type StartRequestReviewOutcome,
 } from '../../../../lib/cloister/request-review-pipeline.js';
 import { clearVerificationDispatchOwed } from '../../../../lib/cloister/verification-worker-supervisor.js';
+import { recordReviewSkippedAsMerged } from '../../../../lib/cloister/review-merged-skip.js';
 import { confirmResumedDispatch } from '../../../../lib/cloister/verification-resume-dispatch.js';
 import { parseRequestedReviewMode } from './review-mode-param.js';
 import { appendPipelineEntry } from '../../../../lib/cloister/pipeline-journal.js';
@@ -319,8 +320,9 @@ export async function startRequestReviewPipeline(
         return;
       }
 
-      if (result.gated) {
-        console.log(`[request-review] Review deferred for ${issueId}: ${result.message}`);
+      if (result.gated || result.skippedAsMerged) {
+        console.log(`[request-review] Review ${result.gated ? 'deferred' : 'skipped'} for ${issueId}: ${result.message}`);
+        if (result.skippedAsMerged) recordReviewSkippedAsMerged(issueId, workspacePath, result.message); // PAN-5851
         completePendingOperation(issueId, result.message);
         return;
       }

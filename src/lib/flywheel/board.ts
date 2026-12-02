@@ -53,6 +53,7 @@ export const JOURNAL_ACTIVITY_LABELS: Record<PipelineJournalEntryType, string> =
   'review.stall-escalated': 'review stall escalated',
   'review.dispatch-failed': 'review could not start',
   'review.resume-declined': 'review resume declined',
+  'review.skipped-merged': 'review skipped: PR already merged',
   'review.approval-carried': 'approval carried to new commits',
   'review.stale-approval-rerequested': 'stale approval re-requested',
   'uat.verdict': 'acceptance check verdict posted',
