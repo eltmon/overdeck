@@ -208,6 +208,16 @@ describe('blocks (PAN-5455)', () => {
     expect(await isAllowed(rc, 100)).toBe(false);
   });
 
+  it('revoking the owner deletes its grant but never blocks it (D-8)', async () => {
+    const { rc, db } = setup();
+    await addGrant(rc, TEST_OWNER_GITHUB_ID, 'owner', {}, 'admin-add');
+    expect(await revokeGrant(rc, TEST_OWNER_GITHUB_ID)).toBe(true);
+    expect(await blockAccount(rc, TEST_OWNER_GITHUB_ID, 'owner')).toBe(false);
+    expect(await isBlocked(rc, TEST_OWNER_GITHUB_ID)).toBe(false);
+    expect(await blockRows(db)).toEqual([]);
+    expect(await isAllowed(rc, TEST_OWNER_GITHUB_ID)).toBe(true);
+  });
+
   it('listBlockedAccounts is newest first', async () => {
     const { rc, deps } = setup();
     await blockAccount(rc, 100, 'alice');

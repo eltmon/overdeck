@@ -126,15 +126,21 @@ export async function revokeGrant(rc: GrantsContext, githubId: number): Promise<
 
 /**
  * PAN-5455 D-8: block a GitHub id. One batch upserts the block row (keeping the first blocked_at), deletes the
- * grant, revokes the account's devices and subscriptions and drops any pending attempt. Returns true when a grant existed.
+ * grant, revokes the account's devices and subscriptions and drops any pending attempt. The owner is never
+ * blocked: for the owner the batch has no block row and does the rest. Returns true when a grant existed.
  */
 export async function blockAccount(rc: GrantsContext, githubId: number, login: string): Promise<boolean> {
   const now = rc.deps.now();
+  const block = isOwner(rc, githubId)
+    ? []
+    : [
+        rc.env.DB.prepare(
+          `INSERT INTO blocked_accounts (github_id, github_login, blocked_at) VALUES (?, ?, ?)
+           ON CONFLICT (github_id) DO UPDATE SET github_login = excluded.github_login`,
+        ).bind(githubId, login, now),
+      ];
   const results = await rc.env.DB.batch([
-    rc.env.DB.prepare(
-      `INSERT INTO blocked_accounts (github_id, github_login, blocked_at) VALUES (?, ?, ?)
-       ON CONFLICT (github_id) DO UPDATE SET github_login = excluded.github_login`,
-    ).bind(githubId, login, now),
+    ...block,
     rc.env.DB.prepare('DELETE FROM grants WHERE github_id = ? RETURNING github_id').bind(githubId),
     rc.env.DB.prepare(
       `UPDATE devices SET revoked_at = ?, revoked_by = 'operator'
@@ -150,7 +156,7 @@ export async function blockAccount(rc: GrantsContext, githubId: number, login: s
   // PAN-5701: the account's open directory sockets close now, not at their next reconnect.
   const users = await rc.env.DB.prepare('SELECT user_id FROM users WHERE github_id = ?').bind(githubId).all<{ user_id: string }>();
   for (const { user_id: userId } of users.results ?? []) await pushDeviceRevocation(rc.env, userId, null);
-  return (results[1]?.results.length ?? 0) > 0;
+  return (results[block.length]?.results.length ?? 0) > 0;
 }
 
 /** PAN-5455 D-8: lift a block without granting anything. Returns true when a block row was deleted. */
