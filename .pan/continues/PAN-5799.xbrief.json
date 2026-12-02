@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-5799",
   "created": "2026-12-02T07:01:28.366Z",
-  "updated": "2026-12-02T22:31:39.529Z",
+  "updated": "2026-12-02T22:31:41.297Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -194,6 +194,11 @@
     "docs-cli-mcp.ac3": {
       "status": "completed",
       "doneAt": "2026-12-02T22:31:39.528Z"
+    },
+    "docs-bots": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-5799",
+      "claimedAt": "2026-12-02T22:31:41.297Z"
     }
   }
 }
