@@ -6,8 +6,12 @@
  * only a root session (a browser on this machine) may open it (D7). Link a
  * machine gets the agent request id a machine-link card opened it with
  * (PAN-4942 D-11).
+ *
+ * PAN-5801: loading `/settings?connect-bot=<platform>` opens Connect a bot with
+ * that bot selected (an unknown id selects Hermes) and removes the parameter
+ * from the address bar.
  */
-import { useEffect } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { toast } from 'sonner';
 import { useAnywhereDialogStore, openAnywhereDialog } from './anywhereDialogStore';
@@ -19,11 +23,37 @@ import { SetUpPhoneDialog } from './SetUpPhoneDialog';
 import { PairDeviceDialog } from './PairDeviceDialog';
 import { TailscaleSetupDialog } from './TailscaleSetupDialog';
 import { ConnectBotDialog } from './ConnectBotDialog';
+import { isBotPlatform, type BotPlatform } from './botSnippets';
+
+/** PAN-5801: the `connect-bot` request in this page load's URL, or null. A pure read. */
+function readConnectBotLink(): { platform: BotPlatform | undefined } | null {
+  if (window.location.pathname !== '/settings') return null;
+  const params = new URLSearchParams(window.location.search);
+  if (!params.has('connect-bot')) return null;
+  const requested = params.get('connect-bot') ?? '';
+  return { platform: isBotPlatform(requested) ? requested : undefined };
+}
+
+/** Removes `connect-bot` from the address bar, keeping other parameters, the hash and history state. */
+function stripConnectBotParam(): void {
+  const params = new URLSearchParams(window.location.search);
+  params.delete('connect-bot');
+  const query = params.toString();
+  window.history.replaceState(
+    window.history.state,
+    '',
+    `${window.location.pathname}${query ? `?${query}` : ''}${window.location.hash}`,
+  );
+}
 
 export function AnywhereDialogHost() {
   const dialog = useAnywhereDialogStore((s) => s.dialog);
   const close = useAnywhereDialogStore((s) => s.close);
   const agentRequestId = useAnywhereDialogStore((s) => s.agentRequestId);
+  const platform = useAnywhereDialogStore((s) => s.platform);
+  // Captured during the first render, before any mount effect (App's included) can touch the URL.
+  const [connectBotLink] = useState(readConnectBotLink);
+  const handledLink = useRef(false);
   const wantsTailscale = dialog === 'tailscale-setup';
   const { data: status, isError } = useQuery({
     queryKey: ANYWHERE_STATUS_QUERY_KEY,
@@ -40,6 +70,13 @@ export function AnywhereDialogHost() {
     }
   }, [wantsTailscale, isError, status, tailscaleAllowed, close]);
 
+  useEffect(() => {
+    if (!connectBotLink || handledLink.current) return;
+    handledLink.current = true;
+    openAnywhereDialog('connect-bot', connectBotLink.platform ? { platform: connectBotLink.platform } : undefined);
+    stripConnectBotParam();
+  }, [connectBotLink]);
+
   return (
     <>
       <LinkMachineDialog open={dialog === 'link-machine'} onClose={close} agentRequestId={agentRequestId} />
@@ -52,7 +89,7 @@ export function AnywhereDialogHost() {
         onClose={close}
         onPair={() => openAnywhereDialog('pair-device')}
       />
-      <ConnectBotDialog open={dialog === 'connect-bot'} onClose={close} />
+      <ConnectBotDialog open={dialog === 'connect-bot'} onClose={close} initialPlatform={platform ?? undefined} />
     </>
   );
 }
