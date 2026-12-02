@@ -15,6 +15,8 @@ import { type Duplex, duplexPair } from 'node:stream';
 import { encodePreamble, FrameReader } from '@overdeck/anywhere-channel';
 import { createWebSocketStream, WebSocket as WsClient, WebSocketServer } from 'ws';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { Option } from 'effect';
+import { HttpServerRequest, HttpServerResponse } from 'effect/unstable/http';
 
 import {
   _resetAccessTokensForTests,
@@ -37,6 +39,9 @@ import {
   liveChannelCount,
 } from '../channel-listener.js';
 import { channelOfIncoming } from '../channel-peer.js';
+import { _resetConnectorAccessRequestsForTests, canAdmitConnectorRequest } from '../connector-access-requests.js';
+import { remoteGateRejection } from '../remote-request-gate.js';
+import { handleConnectorAccessRequest } from '../routes/connector-access-requests.js';
 
 const _require = createRequire(import.meta.url);
 const dh = _require('noise-handshake/dh') as { generateKeyPair(): MachineKeyPair };
@@ -355,3 +360,126 @@ describe('channelRequest keeps the channel alive across requests', () => {
     await expect(channelRequest(channel, 'GET', '/api/environment')).rejects.toThrow(/closed|destroyed|hang up/);
   });
 });
+
+describe('connector-request mode only via the directory (PAN-5686 FR-4)', () => {
+  const REQUEST_ID = 'ef'.repeat(16);
+  const connectorKey = dh.generateKeyPair();
+  const openOver = (raw: Duplex): Promise<ChannelSocket> =>
+    openChannelOverTransport(raw, { mode: 'connector-request', localKey: connectorKey, requestId: REQUEST_ID, timeoutMs: 2_000 });
+
+  it('accepts a mode-04 channel from acceptRawChannel(raw, { viaDirectory: true })', async () => {
+    const taken: string[] = [];
+    await start(deps({ takeConnectorRequest: (id) => { taken.push(id); return true; } }));
+    const [initiatorSide, responderSide] = duplexPair();
+    cleanups.push(() => initiatorSide.destroy());
+    void acceptRawChannel(responderSide as Duplex, { viaDirectory: true });
+
+    const channel = await openOver(initiatorSide as Duplex);
+    cleanups.push(() => channel.destroy());
+    expect(channel.channel).toMatchObject({ mode: 'connector-request', remoteKeyHex: hex(serverKey), requestId: REQUEST_ID });
+    expect(await requestOverChannel(channel, '/api/environment')).toBe('ok /api/environment');
+    expect(seen[0]!.channel).toMatchObject({ mode: 'connector-request', remoteKeyHex: hex(connectorKey), requestId: REQUEST_ID });
+    expect(seen[0]!.channel?.approvalSas).toBe(channel.channel.approvalSas);
+    expect(taken).toEqual([REQUEST_ID]);
+  });
+
+  it('refuses the same initiator through acceptRawChannel(raw) without the directory flag', async () => {
+    const takeConnectorRequest = vi.fn(() => true);
+    await start(deps({ takeConnectorRequest }));
+    const [initiatorSide, responderSide] = duplexPair();
+    cleanups.push(() => initiatorSide.destroy());
+    void acceptRawChannel(responderSide as Duplex);
+
+    await expect(openOver(initiatorSide as Duplex)).rejects.toMatchObject({ code: 'pairing-refused' });
+    expect(takeConnectorRequest).not.toHaveBeenCalled();
+    expect(liveChannelCount()).toBe(0);
+  });
+
+  it('refuses the same initiator on a raw TCP socket and on /ws/link', async () => {
+    const takeConnectorRequest = vi.fn(() => true);
+    await start(deps({ takeConnectorRequest }));
+
+    await expect(
+      openChannel(`tcp://127.0.0.1:${port}`, { mode: 'connector-request', localKey: connectorKey, requestId: REQUEST_ID, timeoutMs: 2_000 }),
+    ).rejects.toMatchObject({ code: 'pairing-refused' });
+
+    const ws = new WsClient(`ws://127.0.0.1:${port}/ws/link`);
+    cleanups.push(() => ws.terminate());
+    await new Promise<void>((resolve, reject) => { ws.once('open', () => resolve()); ws.once('error', reject); });
+    await expect(openOver(createWebSocketStream(ws))).rejects.toMatchObject({ code: 'pairing-refused' });
+
+    expect(takeConnectorRequest).not.toHaveBeenCalled();
+    expect(liveChannelCount()).toBe(0);
+  });
+});
+
+describe('connector access request end to end (PAN-5686 M-4)', () => {
+  const originalHome = process.env.OVERDECK_HOME;
+  let home: string;
+  const connectorKey = dh.generateKeyPair();
+  const REQUEST_ID = '5a'.repeat(16);
+
+  beforeEach(async () => {
+    home = await mkdtemp(join(tmpdir(), 'pan-5686-channel-listener-'));
+    process.env.OVERDECK_HOME = home;
+    _resetAccessTokensForTests();
+    _resetConnectorAccessRequestsForTests();
+  });
+
+  afterEach(async () => {
+    await _settleAccessTokenWritesForTests();
+    _resetAccessTokensForTests();
+    _resetConnectorAccessRequestsForTests();
+    if (originalHome === undefined) delete process.env.OVERDECK_HOME;
+    else process.env.OVERDECK_HOME = originalHome;
+    await rm(home, { recursive: true, force: true });
+  });
+
+  it('a directory mode-04 channel gets 201 on the access request and 401 on GET /api/connectors', async () => {
+    const gated = http.createServer((req, res) => {
+      let text = '';
+      req.on('data', (chunk: Buffer) => { text += chunk.toString(); });
+      req.on('end', () => {
+        void (async () => {
+          const channel = channelOfIncoming(req);
+          const request = HttpServerRequest
+            .fromWeb(new Request(`http://dashboard.test${req.url ?? '/'}`, { method: req.method ?? 'GET' }))
+            .modify({ remoteAddress: Option.none() });
+          const rejection = remoteGateRejection(request, channel);
+          if (rejection) {
+            res.writeHead(rejection.status, { 'content-type': 'application/json' }).end(JSON.stringify({ error: 'rejected' }));
+            return;
+          }
+          const web = HttpServerResponse.toWeb(await handleConnectorAccessRequest(text, channel));
+          res.writeHead(web.status, { 'content-type': 'application/json' }).end(await web.text());
+        })();
+      });
+    });
+    installChannelListener(gated, deps({ takeConnectorRequest: canAdmitConnectorRequest }));
+    const [initiatorSide, responderSide] = duplexPair();
+    cleanups.push(() => initiatorSide.destroy());
+    void acceptRawChannel(responderSide as Duplex, { viaDirectory: true });
+
+    const channel = await openChannelOverTransport(initiatorSide as Duplex, {
+      mode: 'connector-request',
+      localKey: connectorKey,
+      requestId: REQUEST_ID,
+      timeoutMs: 2_000,
+    });
+    cleanups.push(() => channel.destroy());
+
+    const created = await channelRequest(channel, 'POST', '/api/connectors/access-request', {
+      v: 1,
+      clientId: '55555555-5555-4555-8555-555555555555',
+      name: 'Hermes',
+      platform: 'hermes',
+      scopes: ['read:conversations', 'tell'],
+    });
+    expect(created.status).toBe(201);
+    expect(created.json).toMatchObject({ v: 1, status: 'pending', requestId: REQUEST_ID, created: true });
+
+    const list = await channelRequest(channel, 'GET', '/api/connectors');
+    expect(list.status).toBe(401);
+  });
+});
+

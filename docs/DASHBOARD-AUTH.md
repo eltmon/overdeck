@@ -51,7 +51,8 @@ defend, and what they do not. User-facing guide:
 - **Connector credential** (PAN-4927) — an Overdeck connector's `odk_<64 hex>`
   token: a `kind: 'connector'` record bound to the connector's link key
   (`connectorKey`) and its directory client id (`clientId`), minted by
-  `POST /api/connectors/exchange`. It authenticates only from `Authorization:
+  `POST /api/connectors/exchange` or, after root approves an access request,
+  `POST /api/connectors/access-request` (PAN-5686). It authenticates only from `Authorization:
   Bearer odk_…` inside a link-mode channel whose handshake proved
   `connectorKey`; the resolved shape is
   `{ kind: 'connector', tokenId, clientId, connectorKey, scopes }`. Carries
@@ -946,6 +947,20 @@ secure channel.
   routes read `connector-pairing.ts`'s in-memory request store directly; a
   request (pending or paired) is pruned 24 hours after its code expired or it
   paired, whichever applies.
+- **Access requests (PAN-5686).** A connector without a pairing string asks
+  for access inside a connector-request channel (mode `04`, admitted only from
+  the directory's WebRTC transport). **`POST /api/connectors/access-request`**
+  is reachable only in such a channel (`CONNECTOR_REQUEST_CHANNEL_ALLOWLIST`;
+  401 everywhere else). It takes `{ v: 1, clientId, name, platform, scopes }`
+  and answers 201 or 202 while the request is pending. Once root approves, the
+  connector's next POST mints the `connector` record bound to the channel's
+  proved key, exactly as the exchange does, and answers 200 with
+  `{ v: 1, status: 'approved', token, tokenId, scopes, descriptor }`.
+  **`GET /api/connectors/access-requests`**,
+  **`POST /api/connectors/access-requests/:id/approve`** and **`…/deny`** are
+  root only. All answers carry `Cache-Control: no-store`. The full answer table
+  and the store's limits are in `docs/ANYWHERE-ARCHITECTURE.md` under
+  "Connector credentials".
 - **Cross-refusal.** A code issued for a connector must never pair anything
   else, because the browser exchange would make it an `admin` device.
   `POST /api/pairing/exchange` refuses it with 403 `connector-code` before

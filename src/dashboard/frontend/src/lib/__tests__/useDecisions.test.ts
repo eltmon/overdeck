@@ -23,7 +23,7 @@ import {
   withPendingPaneChoices,
 } from '../useDecisions';
 import type { McpSignInApproval } from '../../components/Settings/anywhere/anywhereApi';
-import type { ConnectorNoticeRow } from '../../components/Settings/anywhere/botsApi';
+import type { ConnectorAccessRequestRow, ConnectorNoticeRow } from '../../components/Settings/anywhere/botsApi';
 
 interface RenderDecisionsOptions {
   /** PAN-4946: who the dashboard sees itself answering to; defaults to this machine's own session. */
@@ -31,6 +31,8 @@ interface RenderDecisionsOptions {
   mcpApprovals?: McpSignInApproval[];
   /** PAN-5070: the cached `/api/connectors/notices` rows. */
   connectorNotices?: ConnectorNoticeRow[];
+  /** PAN-5686: the cached `/api/connectors/access-requests` rows. */
+  connectorAccessRequests?: ConnectorAccessRequestRow[];
   /** PAN-4946 review: the raw `['anywhere-status']` body, overriding `viewerKind` — for a malformed/partial status. */
   anywhereStatus?: unknown;
   /** PAN-5093: the cached `/api/disk-alert` snapshot. */
@@ -55,6 +57,7 @@ function renderDecisions(
   queryClient.setQueryData(['anywhere-status'], options.anywhereStatus ?? { viewer: { kind: options.viewerKind ?? 'root-session' } }); // PAN-4946
   queryClient.setQueryData(['mcp-oauth-approvals'], options.mcpApprovals ?? []); // PAN-4946
   queryClient.setQueryData(['anywhere-connector-notices'], options.connectorNotices ?? []); // PAN-5070
+  queryClient.setQueryData(['anywhere-connector-access-requests'], options.connectorAccessRequests ?? []); // PAN-5686
   queryClient.setQueryData(DISK_ALERT_QUERY_KEY, options.diskAlert ?? null); // PAN-5093
   queryClient.setQueryData(HARNESS_AUTO_UPDATE_QUERY_KEY, options.harnessAutoUpdate ?? null); // PAN-5108
   queryClient.setQueryData(BACKEND_RESTART_RECOVERY_QUERY_KEY, options.backendRestart ?? null); // PAN-5091
@@ -666,3 +669,39 @@ describe('withPendingPaneChoices (PAN-5681)', () => {
     expect(folded).toBe(row);
   });
 });
+
+describe('connector access requests (PAN-5686 FR-12)', () => {
+  const requestRow: ConnectorAccessRequestRow = {
+    id: 'ab'.repeat(16),
+    name: 'desk-bot',
+    platform: 'hermes',
+    scopes: ['read:state', 'tell'],
+    code: '123 456',
+    createdAt: '2026-12-01T12:00:00.000Z',
+    expiresAt: '2026-12-01T12:30:00.000Z',
+  };
+
+  it('maps one pending request to one blocking connectorRequest decision for a root viewer', () => {
+    const { result } = renderDecisions([], [], { viewerKind: 'root-session', connectorAccessRequests: [requestRow] });
+    const requests = result.current.filter((d) => d.kinds.includes('connectorRequest'));
+    expect(requests).toHaveLength(1);
+    expect(requests[0]).toMatchObject({
+      id: `connector-request:${requestRow.id}`,
+      kinds: ['connectorRequest'],
+      blocking: true,
+      since: requestRow.createdAt,
+      connectorRequest: requestRow,
+    });
+  });
+
+  it('emits none for a non-root viewer, even with cached rows', () => {
+    const { result } = renderDecisions([], [], { viewerKind: 'device', connectorAccessRequests: [requestRow] });
+    expect(result.current.some((d) => d.kinds.includes('connectorRequest'))).toBe(false);
+  });
+
+  it('labels the kind "Bot asks to connect" and treats it as blocking', () => {
+    expect(describePendingInput(['connectorRequest'])).toBe('Bot asks to connect');
+    expect(isBlockingDecision(['connectorRequest'])).toBe(true);
+  });
+});
+

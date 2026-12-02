@@ -22,6 +22,7 @@ import { ConnectorNoticeCard } from './ConnectorNoticeCard';
 import { HarnessUpdateCard } from './HarnessUpdateCard';
 import { BackendRestartCard } from './BackendRestartCard';
 import { McpSignInCard } from './McpSignInCard';
+import { ConnectorRequestCard } from './ConnectorRequestCard';
 import { AwaitingInputIndicator } from './AwaitingInputIndicator';
 import { formatRelativeTime } from '../lib/formatRelativeTime';
 import { formatIssueRef } from '../lib/issueLabel';
@@ -164,6 +165,9 @@ function Group({ title, hint, decisions, onOpenSubject }: { title: string; hint:
           // PAN-5070 — a connector-paired notice has its own card, checked before mcpSignIn.
           : d.connectorNotice
           ? <ConnectorNoticeCard key={`connector-notice:${d.id}`} decision={d} />
+          // PAN-5686 — a bot's access request has its own card, checked before mcpSignIn.
+          : d.connectorRequest
+          ? <ConnectorRequestCard key={`connector-request:${d.id}`} decision={d} />
           // PAN-4946 — an MCP sign-in has its own card, checked before agentRequest.
           : d.mcpSignIn
           ? <McpSignInCard key={`mcp-sign-in:${d.id}`} decision={d} />

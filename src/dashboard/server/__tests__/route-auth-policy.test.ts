@@ -33,7 +33,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { _resetInternalTokenCacheForTests } from '../../../lib/internal-token.js';
 import { invalidateRemoteAccessConfig } from '../../../lib/remote-access/config.js';
 import { _resetTrustedOriginsForTests } from '../routes/origin-validation.js';
-import { CROSS_SITE_ALLOWLIST, REMOTE_GATE_ALLOWLIST, isGatedPath, remoteGateRejection } from '../remote-request-gate.js';
+import { CHANNEL_ONLY_SURFACES, CROSS_SITE_ALLOWLIST, REMOTE_GATE_ALLOWLIST, isGatedPath, remoteGateRejection } from '../remote-request-gate.js';
 import { RAW_NODE_HANDLERS, UNGATED_ROUTE_POLICIES } from '../route-auth-policy.js';
 import { make as makeFindMyWay } from 'effect/unstable/http/FindMyWay';
 import { scopeSatisfies } from '../../../lib/access-tokens.js';
@@ -41,7 +41,6 @@ import { gatePathname, requiredScopeFor, ROUTE_SCOPES } from '../route-scopes.js
 import { concrete, variants } from './gate-target-variants.js';
 
 const ENV_KEYS = ['OVERDECK_HOME', 'OVERDECK_INTERNAL_TOKEN', 'API_PORT', 'PORT', 'DASHBOARD_URL', 'OVERDECK_TRUSTED_ORIGINS', 'OVERDECK_ALLOWED_HOSTS', 'OVERDECK_EVENTS_TOKEN', 'OVERDECK_PUBLIC_LINK_ONLY', 'OVERDECK_DISABLE_DEACON', 'OVERDECK_ANYWHERE_SUPERVISOR'] as const;
-const EXCHANGE_SURFACES = new Set(['POST /api/machines/exchange', 'POST /api/machines/approval-exchange', 'POST /api/phones/exchange', 'POST /api/connectors/exchange']);
 const saved: Partial<Record<(typeof ENV_KEYS)[number], string | undefined>> = {};
 let home: string;
 let routes: Array<{ method: string; path: string; surface: string }> = [];
@@ -156,8 +155,8 @@ describe('route auth policy (PAN-5687)', () => {
   it('refuses every gated route to a DNS-rebinding page with 403 host-not-allowed', () => {
     const wrong = gated().map(probe).filter((route) => !REMOTE_GATE_ALLOWLIST.has(route.surface)).filter((route) => {
       const rejection = remoteGateRejection(request(route.method, route.path, { host: 'rebind.evil.example:3011', 'sec-fetch-site': 'same-origin' }, '127.0.0.1'), null);
-      // The channel-only exchange routes refuse every plain socket with 401 before the Host check.
-      if (EXCHANGE_SURFACES.has(route.surface)) return rejection?.status !== 401;
+      // The channel-only routes refuse every plain socket with 401 before the Host check.
+      if (CHANNEL_ONLY_SURFACES.has(route.surface)) return rejection?.status !== 401;
       return !(rejection?.status === 403 && 'code' in rejection && rejection.code === 'host-not-allowed');
     });
     expect(wrong.map((route) => route.surface)).toEqual([]);

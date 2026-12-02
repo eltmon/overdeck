@@ -1,6 +1,6 @@
 # Backlog Sequence
 
-_Last sequenced: 2026-12-02T03:20:46Z · model: claude-opus-5-5 · open: 978_
+_Last sequenced: 2026-12-02T04:13:59Z · model: claude-opus-5-5 · open: 980_
 
 
 | rank | issue | size | importance | condition | epic | depends-on | why |
@@ -8,6 +8,7 @@ _Last sequenced: 2026-12-02T03:20:46Z · model: claude-opus-5-5 · open: 978_
 | 1 | PAN-5767 | M | high | ok |  |  | Conversation view freezes after a silent WS reconnect: ping timeout orphans subscribe() streams; re-issue them on reconnect. |
 | 1 | PAN-5804 | M | high | ok |  |  | In pipeline. 2,543 stale active conversation rows: agent rows never end; add a liveness writer plus a one-time boot repair |
 | 1 | PAN-5813 | XS | high | ok |  |  | In pipeline. edit-hook test runShim writes stdin with no error handler; EPIPE fails a main CI shard as an unhandled error. |
+| 1 | PAN-5825 | S | high | ok |  |  | In pipeline. GitLab unchecked/checking merge status read as a conflict, so agents get false conflict-repair requests. |
 | 4 | PAN-5430 | S | medium | ok |  |  | Markdown Preview prints raw HTML (README logo <div>/<picture>) as text; render it via rehype-raw + rehype-sanitize in doc previews. |
 | 5 | PAN-5567 | S | high | ok |  |  | Codex app-server threads hardcode on-request/workspace-write, so Read-only and Full access settings never apply. |
 | 7 | PAN-5566 | M | high | ok |  |  | UI/help text says Auto blocks destructive calls but the hook approves all; repo .pan.yaml can set bypass mode. |
@@ -36,6 +37,7 @@ _Last sequenced: 2026-12-02T03:20:46Z · model: claude-opus-5-5 · open: 978_
 | 15 | PAN-5792 | S | high | ok |  |  | Approval refresher never selects GitLab MRs: list endpoint lacks approval/pipeline, so held-for-UAT gate answers decay (PAN-4597 gap). |
 | 15 | PAN-5794 | XS | high | ok |  |  | CodeRabbit Major on merged PR #5793: approval refresher still cannot refresh polyrepo member PRs, the gap PAN-5789 meant to close. |
 | 15 | PAN-5809 | M | high | ok |  |  | pan merge calls a slow merge "dashboard not reachable"; container gates fail unclearly when the workspace stack is stopped. |
+| 15 | PAN-5824 | L | high | ok |  |  | GitLab free-plan 100/min limit exhausted by MR polling; merge door fails on HTTP 429. Measure, share cache, back off on Retry-After. |
 | 16 | PAN-4511 | S | high | ok |  |  | pan spawn starts its worker pane with argv '--model <m>' and no harness binary, so foreman item workers never launch |
 | 16 | PAN-5803 | L | high | ok |  | PAN-5804 | Unclean reboot offers nothing to resume; restore a per-project boot resume dialog. Mockup approval required before frontend code |
 | 18 | PAN-5381 | S | high | ok |  |  | Dashboard main thread: findProjectByPath runs realpathSync on every project root per call (10.8% of profile); cache roots once. |
@@ -97,7 +99,7 @@ _Last sequenced: 2026-12-02T03:20:46Z · model: claude-opus-5-5 · open: 978_
 | 67 | PAN-5228 | S | high | ok |  |  | Advisory CodeRabbit journal entries land last and hide stalled reviews from recoverStalledReviews and other last-entry readers. |
 | 68 | PAN-4344 | S | high | ok |  |  | Registered projects lack the agent main-push guard; ship a pre-push hook so agents cannot push to main outside overdeck |
 | 68 | PAN-5661 | S | high | ok |  |  | Issue panel says 'Nothing needs you yet' while the Flywheel holds the issue as needs-you; read needsYouIssueIds in StatusNarrative. |
-| 68 | PAN-5698 | M | high | ok |  |  | Agent git/gh shims allow force push, push to main, branch deletes, gh pr merge and releases; refuse them outside merge/release roles. |
+| 68 | PAN-5823 | S | high | ok |  |  | pan hygiene --fix-safe deletes remote branches by name match alone; check tip equals merged headRefOid before deleting. |
 | 69 | PAN-4550 | XS | medium | ok |  |  | Two unit tests read host state (DASHSCOPE_BASE_URL, git-ignored .map files), so pan release check reports false reds locally |
 | 70 | PAN-4566 | S | high | ok |  |  | A failed replayEvents leaves the coordinator un-bootstrapped; tab defers live events with no banner. PAN-4559 fallback has landed. |
 | 70 | PAN-5653 | S | high | ok |  |  | 3 CodeRabbit findings on merged PAN-5648; 2 Major: stack lock does not fence a stale holder, file-lock release can delete a new lock. |
@@ -998,6 +1000,10 @@ New in-pipeline substrate fix, pinned at rank 1. Ending stale rows makes convers
 
 New and in pipeline, so it is pinned at rank 1. A timing-dependent EPIPE in a test helper failed main CI with all tests passing; red main empties the merge gate, so the fix is high importance despite its XS size.
 
+### PAN-5825 (rank 1)
+
+New and in pipeline, so it is pinned at rank 1. Transient GitLab merge statuses trigger false conflict repairs on MYN polyrepo issues, which wastes agent turns and stalls merges.
+
 ### PAN-5430 (rank 4)
 
 New issue, sibling of the just-merged front-matter fix PAN-5427, and already queued in the active workflow-redesign order book, so it takes free rank 4 behind critical PAN-5013. It is a small, well-specified MarkdownTab change with named tests, a sanitising allow-list and a concrete acceptance check on the README preview; its parent epic PAN-5284 is closed, so it carries no contains edge.
@@ -1109,6 +1115,10 @@ New CodeRabbit follow-up with one Major finding in project-pr-listing.ts: the ap
 ### PAN-5809 (rank 15)
 
 New substrate issue. Under load, the CLI tells operators and agents that a merge never happened while it is still running, which invites duplicate merges. A stopped stack also shows up as a misleading verification failure. It is high importance on the merge path and ranks with the other merge and reliability fixes at 15. TENET-10 applies.
+
+### PAN-5824 (rank 15)
+
+New substrate issue: unshared glab polling exhausts the GitLab rate limit and the merge door refuses on 429. Each 429 clears within a minute, so it ranks with the high-tier merge fixes at 15 beside PAN-5792 and PAN-5809 rather than the critical never-clearing stalls.
 
 ### PAN-4511 (rank 16)
 
@@ -1298,14 +1308,6 @@ Idle remediation is now deacon-lite nudge routines; triage asks to verify the Co
 
 New substrate bug placed in a freed critical-tier slot. Any launch from the non-live generation repoints the shim, after which every pan reload refuses, so merged fixes stop shipping.
 
-### PAN-3560 (rank 55)
-
-New this pass. Under concurrent review convoys the PTY supervisor returns 502 'input echo confirmation failed' fleet-wide, so no agent can be booted or re-booted and pipeline feedback delivery fails while load is high — confirmed across at least six unrelated agents in one hour. Delivery failing exactly when the pipeline is busiest is what turns a load spike into a stall.
-
-### PAN-3520 (rank 56)
-
-New this pass. The test gate records a real 'test failed' verdict for uniform 5000ms timeout signatures under host load, proven on multiple branches where the same files pass in isolation in about 19 seconds. Every false verdict costs a full rework cycle and another saturated re-test, so this is both a correctness and a cost fix. Retrying timeout-only failures in isolation before writing a verdict is the minimal change.
-
 
 <!-- machine-readable; do not hand-edit below this line -->
 
@@ -1313,10 +1315,10 @@ New this pass. The test gate records a real 'test failed' verdict for uniform 50
 {
   "version": 1,
   "project": "overdeck",
-  "generatedAt": "2026-12-02T03:20:46Z",
+  "generatedAt": "2026-12-02T04:13:59Z",
   "model": "claude-opus-5-5",
   "pass": "incremental",
-  "openCount": 978,
+  "openCount": 980,
   "nodes": [
     {
       "issue": "PAN-5767",
@@ -1354,6 +1356,19 @@ New this pass. The test gate records a real 'test failed' verdict for uniform 50
       "dependsOn": [],
       "why": "In pipeline. edit-hook test runShim writes stdin with no error handler; EPIPE fails a main CI shard as an unhandled error.",
       "rationale": "New and in pipeline, so it is pinned at rank 1. A timing-dependent EPIPE in a test helper failed main CI with all tests passing; red main empties the merge gate, so the fix is high importance despite its XS size.",
+      "gate": "auto",
+      "planning": "auto"
+    },
+    {
+      "issue": "PAN-5825",
+      "rank": 1,
+      "size": "S",
+      "importance": "high",
+      "score": 78,
+      "condition": "ok",
+      "dependsOn": [],
+      "why": "In pipeline. GitLab unchecked/checking merge status read as a conflict, so agents get false conflict-repair requests.",
+      "rationale": "New and in pipeline, so it is pinned at rank 1. Transient GitLab merge statuses trigger false conflict repairs on MYN polyrepo issues, which wastes agent turns and stalls merges.",
       "gate": "auto",
       "planning": "auto"
     },
@@ -1720,6 +1735,19 @@ New this pass. The test gate records a real 'test failed' verdict for uniform 50
       "dependsOn": [],
       "why": "pan merge calls a slow merge \"dashboard not reachable\"; container gates fail unclearly when the workspace stack is stopped.",
       "rationale": "New substrate issue. Under load, the CLI tells operators and agents that a merge never happened while it is still running, which invites duplicate merges. A stopped stack also shows up as a misleading verification failure. It is high importance on the merge path and ranks with the other merge and reliability fixes at 15. TENET-10 applies.",
+      "gate": "auto",
+      "planning": "auto"
+    },
+    {
+      "issue": "PAN-5824",
+      "rank": 15,
+      "size": "L",
+      "importance": "high",
+      "score": 74,
+      "condition": "ok",
+      "dependsOn": [],
+      "why": "GitLab free-plan 100/min limit exhausted by MR polling; merge door fails on HTTP 429. Measure, share cache, back off on Retry-After.",
+      "rationale": "New substrate issue: unshared glab polling exhausts the GitLab rate limit and the merge door refuses on 429. Each 429 clears within a minute, so it ranks with the high-tier merge fixes at 15 beside PAN-5792 and PAN-5809 rather than the critical never-clearing stalls.",
       "gate": "auto",
       "planning": "auto"
     },
@@ -2523,15 +2551,15 @@ New this pass. The test gate records a real 'test failed' verdict for uniform 50
       "planning": "auto"
     },
     {
-      "issue": "PAN-5698",
+      "issue": "PAN-5823",
       "rank": 68,
-      "size": "M",
+      "size": "S",
       "importance": "high",
-      "score": 74,
+      "score": 70,
       "condition": "ok",
       "dependsOn": [],
-      "why": "Agent git/gh shims allow force push, push to main, branch deletes, gh pr merge and releases; refuse them outside merge/release roles.",
-      "rationale": "New from the PAN-5687 audit (F-8). Tied with PAN-4344 (main-push guard for registered projects), which covers part of the same gap.",
+      "why": "pan hygiene --fix-safe deletes remote branches by name match alone; check tip equals merged headRefOid before deleting.",
+      "rationale": "New bug found reviewing the PAN-5698 follow-up: the remote branch delete can drop unmerged commits. Destructive and small, so it takes the slot the closed PAN-5698 left at 68.",
       "gate": "auto",
       "planning": "auto"
     },
@@ -14413,13 +14441,6 @@ New this pass. The test gate records a real 'test failed' verdict for uniform 50
       "confidence": 0.5
     },
     {
-      "from": "PAN-4344",
-      "to": "PAN-5698",
-      "type": "informs",
-      "source": "ai-inferred",
-      "confidence": 0.6
-    },
-    {
       "from": "PAN-4345",
       "to": "PAN-4346",
       "type": "informs",
@@ -14869,13 +14890,6 @@ New this pass. The test gate records a real 'test failed' verdict for uniform 50
     },
     {
       "from": "PAN-5687",
-      "to": "PAN-5698",
-      "type": "informs",
-      "source": "github-ref",
-      "confidence": 1
-    },
-    {
-      "from": "PAN-5687",
       "to": "PAN-5705",
       "type": "informs",
       "source": "github-ref",
@@ -14954,6 +14968,20 @@ New this pass. The test gate records a real 'test failed' verdict for uniform 50
     {
       "from": "PAN-5814",
       "to": "PAN-5815",
+      "type": "informs",
+      "source": "ai-inferred",
+      "confidence": 0.5
+    },
+    {
+      "from": "PAN-5824",
+      "to": "PAN-5792",
+      "type": "informs",
+      "source": "ai-inferred",
+      "confidence": 0.6
+    },
+    {
+      "from": "PAN-5825",
+      "to": "PAN-5819",
       "type": "informs",
       "source": "ai-inferred",
       "confidence": 0.5
