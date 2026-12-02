@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-5455",
   "created": "2026-12-02T04:57:46.967Z",
-  "updated": "2026-12-02T06:31:00.366Z",
+  "updated": "2026-12-02T06:31:04.746Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -204,6 +204,11 @@
     "wi10-admin-cap.ac3": {
       "status": "completed",
       "doneAt": "2026-12-02T06:31:00.366Z"
+    },
+    "wi11-docs": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-5455",
+      "claimedAt": "2026-12-02T06:31:04.745Z"
     }
   }
 }
