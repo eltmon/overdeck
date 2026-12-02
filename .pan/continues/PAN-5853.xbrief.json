@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-5853",
   "created": "2026-12-02T22:18:25.594Z",
-  "updated": "2026-12-02T22:29:17.510Z",
+  "updated": "2026-12-02T22:30:04.711Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -72,9 +72,26 @@
       "doneAt": "2026-12-02T22:29:08.942Z"
     },
     "mcp-archive-tools": {
-      "status": "in_progress",
+      "status": "completed",
       "claimedBy": "agent-pan-5853",
-      "claimedAt": "2026-12-02T22:29:17.510Z"
+      "claimedAt": "2026-12-02T22:29:17.510Z",
+      "doneAt": "2026-12-02T22:30:04.710Z"
+    },
+    "mcp-archive-tools.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-02T22:30:04.710Z"
+    },
+    "mcp-archive-tools.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-02T22:30:04.710Z"
+    },
+    "mcp-archive-tools.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-02T22:30:04.710Z"
+    },
+    "mcp-archive-tools.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-02T22:30:04.710Z"
     }
   }
 }
