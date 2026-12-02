@@ -1,6 +1,6 @@
 # Backlog Sequence
 
-_Last sequenced: 2026-12-02T01:47:28Z · model: claude-opus-5-5 · open: 979_
+_Last sequenced: 2026-12-02T01:54:13Z · model: claude-opus-5-5 · open: 980_
 
 
 | rank | issue | size | importance | condition | epic | depends-on | why |
@@ -21,6 +21,7 @@ _Last sequenced: 2026-12-02T01:47:28Z · model: claude-opus-5-5 · open: 979_
 | 10 | PAN-5663 | S | critical | ok |  |  | Close-out row 6 requires Overdeck's own CI job names from any project lacking main_verify_required_checks, so it never passes. |
 | 10 | PAN-5760 | M | critical | ok |  |  | Infra-deferred verification journals as verification.failed, so deacon-lite never re-runs it; issues sit in review forever. |
 | 10 | PAN-5814 | M | critical | ok |  |  | Bookkeeping-only commits (.pan/**, pre-sync) on a reviewed head make the PAN-5786 pin refuse polyrepo merges; allow them. |
+| 10 | PAN-5815 | M | critical | ok |  |  | Polyrepo merge door asks the agent to git rebase, but the git guard refuses all rebases; every behind-main polyrepo merge stalls 30 min |
 | 12 | PAN-4733 | M | high | ok |  |  | Follow-up to closed PAN-4732: root-cause the title-bar spec, move 4 browser specs to a gating test-e2e lane, un-quarantine it. |
 | 13 | PAN-4710 | S | high | ok |  |  | Deferred plan hand-off retries omit the guardrail ack, so they're refused at 'agent count high' and give up silently; needs handoff |
 | 14 | PAN-4554 | S | high | ok |  |  | pan start --plan auto finalizes planning but never spawns the work agent; re-test now that likely root cause PAN-5526 merged. |
@@ -1051,6 +1052,10 @@ New substrate issue with a verified root cause: an infraUnavailable gate journal
 
 New substrate issue. Twice on 2026-12-01 Overdeck's own bookkeeping commits blocked approved MYN merges and needed a manual reset. The fix reuses the existing isBookkeepingOnlyMove helper, and it unblocks every polyrepo merge, so it sits with the other critical merge-path work at rank 10. TENET-10 means it needs a supervised handoff.
 
+### PAN-5815 (rank 10)
+
+New substrate-improvement issue: the polyrepo merge door can never finish when repos are behind main, because it delegates the rebase to a work agent whose git guard refuses rebase (observed on MIN-1147). It blocks the merge pipeline for polyrepo projects, so it ranks critical in the rank-10 polyrepo merge cluster beside PAN-5641 and PAN-5814; the body names a preferred fix (door-side rebase) and tests, so condition is ok.
+
 ### PAN-4733 (rank 12)
 
 Rank held: parent PAN-4732 (move heavy e2e out of the default shards) closed as completed on 2026-11-01, so this follow-up is now unblocked and next in line.
@@ -1303,10 +1308,6 @@ New this pass. Under concurrent review convoys the PTY supervisor returns 502 'i
 
 New this pass. The test gate records a real 'test failed' verdict for uniform 5000ms timeout signatures under host load, proven on multiple branches where the same files pass in isolation in about 19 seconds. Every false verdict costs a full rework cycle and another saturated re-test, so this is both a correctness and a cost fix. Retrying timeout-only failures in isolation before writing a verdict is the minimal change.
 
-### PAN-4439 (rank 57)
-
-New issue. The polling backstop for the CI failure relay was deleted in the Cut, so a check that completes while the dashboard reloads is never relayed and the PR stalls. Reloads are frequent, and its stated dependency PAN-4432 has closed, so it ranks high in the pipeline block.
-
 
 <!-- machine-readable; do not hand-edit below this line -->
 
@@ -1314,10 +1315,10 @@ New issue. The polling backstop for the CI failure relay was deleted in the Cut,
 {
   "version": 1,
   "project": "overdeck",
-  "generatedAt": "2026-12-02T01:47:28Z",
+  "generatedAt": "2026-12-02T01:54:13Z",
   "model": "claude-opus-5-5",
   "pass": "incremental",
-  "openCount": 979,
+  "openCount": 980,
   "nodes": [
     {
       "issue": "PAN-5767",
@@ -1524,6 +1525,19 @@ New issue. The polling backstop for the CI failure relay was deleted in the Cut,
       "dependsOn": [],
       "why": "Bookkeeping-only commits (.pan/**, pre-sync) on a reviewed head make the PAN-5786 pin refuse polyrepo merges; allow them.",
       "rationale": "New substrate issue. Twice on 2026-12-01 Overdeck's own bookkeeping commits blocked approved MYN merges and needed a manual reset. The fix reuses the existing isBookkeepingOnlyMove helper, and it unblocks every polyrepo merge, so it sits with the other critical merge-path work at rank 10. TENET-10 means it needs a supervised handoff.",
+      "gate": "auto",
+      "planning": "auto"
+    },
+    {
+      "issue": "PAN-5815",
+      "rank": 10,
+      "size": "M",
+      "importance": "critical",
+      "score": 82,
+      "condition": "ok",
+      "dependsOn": [],
+      "why": "Polyrepo merge door asks the agent to git rebase, but the git guard refuses all rebases; every behind-main polyrepo merge stalls 30 min",
+      "rationale": "New substrate-improvement issue: the polyrepo merge door can never finish when repos are behind main, because it delegates the rebase to a work agent whose git guard refuses rebase (observed on MIN-1147). It blocks the merge pipeline for polyrepo projects, so it ranks critical in the rank-10 polyrepo merge cluster beside PAN-5641 and PAN-5814; the body names a preferred fix (door-side rebase) and tests, so condition is ok.",
       "gate": "auto",
       "planning": "auto"
     },
@@ -14996,6 +15010,13 @@ New issue. The polling backstop for the CI failure relay was deleted in the Cut,
       "type": "informs",
       "source": "ai-inferred",
       "confidence": 0.3
+    },
+    {
+      "from": "PAN-5814",
+      "to": "PAN-5815",
+      "type": "informs",
+      "source": "ai-inferred",
+      "confidence": 0.5
     },
     {
       "from": "PAN-622",
