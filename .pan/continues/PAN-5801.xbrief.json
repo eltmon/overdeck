@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-5801",
   "created": "2026-12-02T05:02:38.463Z",
-  "updated": "2026-12-02T05:22:06.385Z",
+  "updated": "2026-12-02T05:22:12.552Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -44,6 +44,11 @@
     "w2-dialog-initial-platform.ac3": {
       "status": "completed",
       "doneAt": "2026-12-02T05:22:06.385Z"
+    },
+    "w3-host-url-link": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-5801",
+      "claimedAt": "2026-12-02T05:22:12.552Z"
     }
   }
 }
