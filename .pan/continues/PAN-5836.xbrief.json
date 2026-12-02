@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-5836",
   "created": "2026-12-02T22:50:32.629Z",
-  "updated": "2026-12-02T23:27:15.025Z",
+  "updated": "2026-12-02T23:27:23.431Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -56,6 +56,11 @@
     "bh-budget-docs.ac4": {
       "status": "completed",
       "doneAt": "2026-12-02T23:27:15.025Z"
+    },
+    "rr-admit-switch": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-5836",
+      "claimedAt": "2026-12-02T23:27:23.431Z"
     }
   }
 }
