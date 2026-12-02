@@ -1,0 +1,251 @@
+/**
+ * PAN-5698: the agent shims' refusals of destructive operations. The branch
+ * check (PAN-4337) guards *where* an agent pushes from; these guard *what* it
+ * does. They live beside `launcher-git-guard.ts`, which splices them into the
+ * agent `git` and `gh` shims.
+ *
+ * `git push` (agent shim, default mode). Refused:
+ *   - `--force`/`-f` (also inside a short cluster such as `-fu`) and a `+`
+ *     refspec;
+ *   - `--force-with-lease` unless every destination is the target worktree's
+ *     current branch and that branch is not the default branch: `pan done`
+ *     pushes a rebased feature branch that way (`rebase-helper.ts`) from the
+ *     agent's own pane (`pan sync-main` pushes from the dashboard server);
+ *   - a destination that is the remote's default branch, read locally from
+ *     `refs/remotes/<remote>/HEAD` (then `origin/HEAD`); when neither is set,
+ *     both `main` and `master` count as the default branch;
+ *   - remote deletes: `--delete`/`-d` and `:<dst>`; and `--mirror`, `--prune`,
+ *     `--all`/`--branches`, wildcard refspecs, and `push.default=matching`,
+ *     which can delete or update the default branch;
+ *   - a branch pushed without `:<dst>` (or no refspec, which pushes the
+ *     current branch) that is the default branch, or that git maps to it
+ *     through `push.default=upstream` (its upstream branch) or a
+ *     `remote.<name>.push` refspec;
+ *   - any option not on an exact list: git accepts unique prefixes of long
+ *     options (`--forc`, `--del`), so only exact tokens are trusted.
+ * `-c` overrides of `remote.*`, `push.*` and `branch.*` are refused on a push,
+ * since they change what an implicit push targets.
+ *
+ * `gh` (agent shim, every role except `ship`, the merge-specialist identity;
+ * there is no release role): `gh pr merge`, `gh release <anything>`,
+ * `gh repo delete` and `gh api` with an effective method of DELETE.
+ *
+ * Both are PATH shims, not a sandbox: an absolute `/usr/bin/git` or
+ * `/usr/bin/gh`, `OVERDECK_PAN_GIT_OP=1`, and `GIT_DIR`/`--git-dir` bypass them.
+ * Overdeck's own merge and rebase pushes run in the dashboard server, outside
+ * any agent shim. Plain POSIX sh; every `$` is a runtime expansion, escaped by
+ * the line builders for the launcher's unquoted heredoc.
+ */
+
+const PUSH_GUARD_SH = [
+  '_overdeck_push_refuse() {',
+  '  echo "Overdeck refused git push: $1 Agents may push only their own branch: never --force, never a remote delete, never the default branch. If this push is needed, stop and ask the operator." >&2',
+  '  exit 1',
+  '}',
+  // Resolve, once, the current branch, the remote and its default branch.
+  '_overdeck_push_resolve() {',
+  '  [ "$_op_resolved" = 1 ] && return 0',
+  '  _op_resolved=1',
+  '  _op_cur="$("$_OVERDECK_REAL_GIT" -C "$_overdeck_git_target" branch --show-current 2>/dev/null)"',
+  '  _op_remote="${_op_repo:-$_op_repo_opt}"',
+  '  if [ -z "$_op_remote" ] && [ -n "$_op_cur" ]; then',
+  '    for _op_key in "branch.$_op_cur.pushRemote" remote.pushDefault "branch.$_op_cur.remote"; do',
+  '      _op_remote="$("$_OVERDECK_REAL_GIT" -C "$_overdeck_git_target" config --get "$_op_key" 2>/dev/null)"',
+  '      [ -n "$_op_remote" ] && break',
+  '    done',
+  '  fi',
+  '  [ -n "$_op_remote" ] || _op_remote=origin',
+  '  _op_default=""',
+  '  for _op_r in "$_op_remote" origin; do',
+  '    _op_default="$("$_OVERDECK_REAL_GIT" -C "$_overdeck_git_target" symbolic-ref --quiet --short "refs/remotes/$_op_r/HEAD" 2>/dev/null)"',
+  '    _op_default="${_op_default#"$_op_r"/}"',
+  '    [ -n "$_op_default" ] && break',
+  '  done',
+  '  _op_protected="${_op_default:-main master}"',
+  '}',
+  // Check one destination: never the default branch; for a lease, only the current branch.
+  '_overdeck_push_dst() {',
+  // git resolves an unqualified heads/<name> to refs/heads/<name> too.
+  '  _op_d="${1#refs/}"',
+  '  _op_d="${_op_d#heads/}"',
+  '  case "$_op_d" in',
+  '    ""|HEAD|@) _overdeck_push_refuse "cannot tell which remote branch \'$1\' updates; name the branch explicitly." ;;',
+  '  esac',
+  '  for _op_p in $_op_protected; do',
+  '    [ "$_op_d" = "$_op_p" ] && _overdeck_push_refuse "$_op_d is the default branch of $_op_remote."',
+  '  done',
+  '  [ "$_op_d" = "$_op_cur" ] || _op_lease_ok=0',
+  '}',
+  '_overdeck_push_spec() {',
+  '  case "$1" in',
+  '    +*) _overdeck_push_refuse "the + in \'$1\' forces the update." ;;',
+  '    *"*"*) _overdeck_push_refuse "the wildcard refspec \'$1\' can update the default branch." ;;',
+  '    :*) _overdeck_push_refuse "\'$1\' deletes a remote branch." ;;',
+  '  esac',
+  '  _overdeck_push_resolve',
+  '  case "$1" in',
+  '    *:*) _op_src="${1%%:*}"; _op_dst="${1#*:}" ;;',
+  '    *) _op_src="$1"; _op_dst="" ;;',
+  '  esac',
+  '  if [ -n "$_op_dst" ]; then _overdeck_push_dst "$_op_dst"; return 0; fi',
+  '  case "$_op_src" in HEAD|@) _op_b="$_op_cur" ;; *) _op_b="${_op_src#refs/heads/}" ;; esac',
+  '  _overdeck_push_dst "$_op_b"',
+  // Without a colon git maps the branch through push.default=upstream (its
+  // upstream branch) and through remote.<name>.push, so check those targets too.
+  '  case "$("$_OVERDECK_REAL_GIT" -C "$_overdeck_git_target" config --get push.default 2>/dev/null)" in',
+  '    upstream|tracking)',
+  '      _op_up="$("$_OVERDECK_REAL_GIT" -C "$_overdeck_git_target" config --get "branch.$_op_b.merge" 2>/dev/null)"',
+  '      [ -n "$_op_up" ] && _overdeck_push_dst "$_op_up" ;;',
+  '  esac',
+  '  _op_map="$("$_OVERDECK_REAL_GIT" -C "$_overdeck_git_target" config --get-all "remote.$_op_remote.push" 2>/dev/null)"',
+  '  for _op_c in $_op_map; do',
+  '    case "$_op_c" in',
+  '      *:*) _overdeck_push_spec "$_op_c" ;;',
+  '      *) _overdeck_push_refuse "remote.$_op_remote.push maps \'$_op_c\' without a destination; name the destination branch." ;;',
+  '    esac',
+  '  done',
+  '}',
+  '_overdeck_push_check() {',
+  '  set -f',
+  '  _op_resolved=0; _op_force=0; _op_lease=0; _op_lease_ok=1',
+  '  _op_repo=""; _op_repo_opt=""; _op_pos=0; _op_value=""; _op_dashdash=0',
+  // Skip git's global options up to the push subcommand.
+  '  while [ "$#" -gt 0 ]; do',
+  '    case "$1" in',
+  '      -c|--config-env)',
+  '        shift',
+  '        [ "$#" -gt 0 ] || break',
+  '        _op_cfg="$1"; shift ;;',
+  '      -c?*) _op_cfg="${1#-c}"; shift ;;',
+  '      --config-env=*) _op_cfg="${1#--config-env=}"; shift ;;',
+  '      -C|--git-dir|--work-tree|--namespace|--super-prefix|--attr-source) shift; [ "$#" -gt 0 ] && shift; continue ;;',
+  '      --) shift; break ;;',
+  '      -*) shift; continue ;;',
+  '      *) break ;;',
+  '    esac',
+  '    case "$(printf \'%s\' "$_op_cfg" | tr \'[:upper:]\' \'[:lower:]\')" in',
+  '      remote.*|push.*|branch.*) _overdeck_push_refuse "-c $_op_cfg changes what the push updates." ;;',
+  '    esac',
+  '  done',
+  '  [ "$#" -gt 0 ] && shift',
+  '  for _op_arg in "$@"; do',
+  '    if [ -n "$_op_value" ]; then',
+  '      [ "$_op_value" = repo ] && _op_repo_opt="$_op_arg"',
+  '      _op_value=""',
+  '      continue',
+  '    fi',
+  '    if [ "$_op_dashdash" = 0 ]; then',
+  '      case "$_op_arg" in',
+  '        --) _op_dashdash=1; continue ;;',
+  '        --force) _op_force=1; continue ;;',
+  '        --force-with-lease|--force-with-lease=*) _op_lease=1; continue ;;',
+  '        --delete) _overdeck_push_refuse "--delete removes a remote branch." ;;',
+  '        --mirror) _overdeck_push_refuse "--mirror force-updates and deletes remote refs." ;;',
+  '        --prune) _overdeck_push_refuse "--prune deletes remote branches." ;;',
+  '        --all|--branches) _overdeck_push_refuse "$_op_arg pushes every local branch, the default branch included." ;;',
+  '        --repo) _op_value=repo; continue ;;',
+  '        --repo=*) _op_repo_opt="${_op_arg#--repo=}"; continue ;;',
+  '        --receive-pack|--exec|--push-option|--recurse-submodules) _op_value=skip; continue ;;',
+  '        --receive-pack=*|--exec=*|--push-option=*|--recurse-submodules=*|--signed=*) continue ;;',
+  '        --verbose|--quiet|--set-upstream|--dry-run|--porcelain|--progress|--no-progress|--atomic|--no-atomic|--thin|--no-thin|--verify|--no-verify|--follow-tags|--no-follow-tags|--tags|--signed|--no-signed|--no-recurse-submodules|--ipv4|--ipv6|--force-if-includes|--no-force-if-includes|--no-force-with-lease) continue ;;',
+  '        --*) _overdeck_push_refuse "it does not accept the option \'$_op_arg\' (spell push options out in full)." ;;',
+  '        -?*)',
+  '          _op_flags="${_op_arg#-}"',
+  '          while [ -n "$_op_flags" ]; do',
+  '            _op_rest="${_op_flags#?}"',
+  '            _op_flag="${_op_flags%"$_op_rest"}"',
+  '            case "$_op_flag" in',
+  '              f) _op_force=1 ;;',
+  '              d) _overdeck_push_refuse "-d removes a remote branch." ;;',
+  '              o) [ -n "$_op_rest" ] || _op_value=skip; break ;;',
+  '              v|q|u|n|4|6) ;;',
+  '              *) _overdeck_push_refuse "it does not accept the option \'-$_op_flag\'." ;;',
+  '            esac',
+  '            _op_flags="$_op_rest"',
+  '          done',
+  '          continue ;;',
+  '      esac',
+  '    fi',
+  '    _op_pos=$((_op_pos + 1))',
+  // The first plain word is the repository; every later one is a refspec.
+  '    if [ "$_op_pos" = 1 ]; then _op_repo="$_op_arg"; else _overdeck_push_spec "$_op_arg"; fi',
+  '  done',
+  '  [ "$_op_force" = 1 ] && _overdeck_push_refuse "--force can overwrite remote history."',
+  // No refspec: git pushes the current branch (per push.default) or the
+  // remote.<name>.push refspecs, which checking HEAD covers.
+  '  if [ "$_op_pos" -le 1 ]; then',
+  '    case "$("$_OVERDECK_REAL_GIT" -C "$_overdeck_git_target" config --get push.default 2>/dev/null)" in',
+  '      matching) _overdeck_push_refuse "push.default=matching pushes every matching branch, the default branch included; name the branch to push." ;;',
+  '    esac',
+  '    _overdeck_push_spec HEAD',
+  '  fi',
+  '  if [ "$_op_lease" = 1 ] && [ "$_op_lease_ok" != 1 ]; then',
+  '    _overdeck_push_refuse "--force-with-lease is allowed only to this worktree\'s own branch ($_op_cur)."',
+  '  fi',
+  '  set +f',
+  '}',
+];
+
+/** The push guard's functions, escaped for the launcher's unquoted heredoc. */
+export function pushGuardShimLines(): string[] {
+  return PUSH_GUARD_SH.map((line) => line.replace(/\$/g, '\\$'));
+}
+
+/**
+ * `gh api`'s effective method, upper-cased: the last `-X`/`--method` value
+ * (`-XDELETE`, `-X=DELETE` and `--method=DELETE` too), else POST when a field
+ * or `--input` is given, else GET. Shared by the grant-label deny and the
+ * destructive deny.
+ */
+const GH_API_METHOD_SH = [
+  '_overdeck_gh_api_method() {',
+  '  _ogm_method=""; _ogm_fields=0; _ogm_next=0',
+  '  for _ogm_arg in "$@"; do',
+  '    if [ "$_ogm_next" = 1 ]; then _ogm_next=0; _ogm_method="$_ogm_arg"; continue; fi',
+  '    case "$_ogm_arg" in',
+  '      -X|--method) _ogm_next=1 ;;',
+  '      --method=*) _ogm_method="${_ogm_arg#--method=}" ;;',
+  '      -X?*) _ogm_method="${_ogm_arg#-X}"; _ogm_method="${_ogm_method#=}" ;;',
+  '      -f|-F|--field|--raw-field|--input|-f?*|-F?*|--field=*|--raw-field=*|--input=*) _ogm_fields=1 ;;',
+  '    esac',
+  '  done',
+  '  if [ -z "$_ogm_method" ]; then',
+  '    if [ "$_ogm_fields" = 1 ]; then _ogm_method=POST; else _ogm_method=GET; fi',
+  '  fi',
+  '  printf \'%s\' "$_ogm_method" | tr \'[:lower:]\' \'[:upper:]\'',
+  '}',
+];
+
+/** `_overdeck_gh_api_method`, escaped for the launcher's unquoted heredoc. */
+export function ghApiMethodShimLines(): string[] {
+  return GH_API_METHOD_SH.map((line) => line.replace(/\$/g, '\\$'));
+}
+
+const GH_DESTRUCTIVE_DENY_SH = [
+  '_overdeck_gh_refuse_op() {',
+  '  echo "Overdeck refused gh $1: only the operator and the merge role may $2. Ask the operator instead." >&2',
+  '  exit 1',
+  '}',
+  // The subcommand after a command group, skipping its flags (`gh pr -R o/r merge`).
+  '_overdeck_gh_sub() {',
+  '  shift',
+  '  while [ "$#" -gt 0 ]; do',
+  '    case "$1" in',
+  '      -R|--repo) shift; [ "$#" -gt 0 ] && shift ;;',
+  '      -*) shift ;;',
+  '      *) printf \'%s\' "$1"; return 0 ;;',
+  '    esac',
+  '  done',
+  '}',
+  'case "$1" in',
+  '  release) _overdeck_gh_refuse_op release "publish, edit or delete releases" ;;',
+  '  pr) [ "$(_overdeck_gh_sub "$@")" = merge ] && _overdeck_gh_refuse_op "pr merge" "merge pull requests" ;;',
+  '  repo) [ "$(_overdeck_gh_sub "$@")" = delete ] && _overdeck_gh_refuse_op "repo delete" "delete repositories" ;;',
+  '  api) [ "$(_overdeck_gh_api_method "$@")" = DELETE ] && _overdeck_gh_refuse_op "api DELETE" "send DELETE requests to the GitHub API" ;;',
+  'esac',
+];
+
+/** The destructive `gh` deny, escaped for the launcher's unquoted heredoc. */
+export function ghDestructiveDenyShimLines(): string[] {
+  return GH_DESTRUCTIVE_DENY_SH.map((line) => line.replace(/\$/g, '\\$'));
+}

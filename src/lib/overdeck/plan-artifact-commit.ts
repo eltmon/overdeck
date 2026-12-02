@@ -131,6 +131,13 @@ export type PushPlanArtifactsResult =
     };
 
 const PUSH_TIMEOUT_MS = 120_000;
+/**
+ * PAN-5698: the agent git shim refuses pushes to the default branch. These
+ * pushes are pan's own (only `.pan/` commits, never forced), so they carry the
+ * switch `pan`'s own git operations use; `pan backlog write-sequence` runs
+ * from the sequencer agent's pane.
+ */
+const PAN_GIT_OP = { OVERDECK_PAN_GIT_OP: '1' };
 
 async function git(cwd: string, args: readonly string[], extraEnv: NodeJS.ProcessEnv = {}): Promise<string> {
   const { stdout } = await execFileAsync('git', [...args], {
@@ -333,7 +340,7 @@ export async function pushPlanArtifacts(cwdInput: string): Promise<PushPlanArtif
     }
 
     if ((await git(cwd, ['merge-base', onto, head])) === onto) {
-      await git(cwd, ['push', '--quiet', remote, `${head}:${target}`]);
+      await git(cwd, ['push', '--quiet', remote, `${head}:${target}`], PAN_GIT_OP);
       return { pushed: true, sha: head, rebased: false };
     }
   } catch (cause) {
@@ -368,7 +375,7 @@ export async function pushPlanArtifacts(cwdInput: string): Promise<PushPlanArtif
       replayed = true;
     }
     if (!replayed) return await selfHeal(onto);
-    await git(cwd, ['push', '--quiet', remote, `${tip}:${target}`]);
+    await git(cwd, ['push', '--quiet', remote, `${tip}:${target}`], PAN_GIT_OP);
   } catch (cause) {
     return { pushed: false, skipped: false, reason: `could not push to ${upstream}: ${firstLine(cause)}` };
   }
