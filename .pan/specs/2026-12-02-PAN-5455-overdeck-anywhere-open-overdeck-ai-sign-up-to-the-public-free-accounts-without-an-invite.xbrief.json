@@ -4,17 +4,17 @@
     "created": "2026-12-02T04:44:33Z",
     "author": "overdeck/0.0.0",
     "description": "Plan for PAN-5455: Overdeck Anywhere: open overdeck.ai sign-up to the public (free accounts without an invite)",
-    "updated": "2026-12-02T04:55:05.321Z"
+    "updated": "2026-12-02T04:57:32.634Z"
   },
   "plan": {
     "id": "pan-5455",
     "title": "Overdeck Anywhere: open overdeck.ai sign-up to the public (free accounts without an invite)",
-    "status": "proposed",
+    "status": "running",
     "uid": "f0321aaa-5048-4eeb-9290-59c8ca9af147",
     "author": "agent:claude-opus-5-5",
-    "sequence": 2,
+    "sequence": 5,
     "created": "2026-12-02T04:44:33Z",
-    "updated": "2026-12-02T04:55:05.321Z",
+    "updated": "2026-12-02T04:57:32.634Z",
     "references": [
       {
         "uri": "https://github.com/eltmon/overdeck/issues/5455",
@@ -891,5 +891,5 @@
       "promotionIntent": "automatic"
     }
   },
-  "status": "proposed"
+  "status": "active"
 }
