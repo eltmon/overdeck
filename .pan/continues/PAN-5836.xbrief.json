@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-5836",
   "created": "2026-12-02T22:50:32.629Z",
-  "updated": "2026-12-02T23:24:44.938Z",
+  "updated": "2026-12-02T23:24:53.363Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -34,6 +34,11 @@
     "bh-linux-budget.ac5": {
       "status": "completed",
       "doneAt": "2026-12-02T23:24:44.937Z"
+    },
+    "bh-budget-docs": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-5836",
+      "claimedAt": "2026-12-02T23:24:53.363Z"
     }
   }
 }
