@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-5686",
   "created": "2026-12-01T23:53:46.589Z",
-  "updated": "2026-12-02T02:06:40.693Z",
+  "updated": "2026-12-02T02:06:47.858Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -141,6 +141,11 @@
     "m5-operator-routes.ac4": {
       "status": "completed",
       "doneAt": "2026-12-02T02:06:40.693Z"
+    },
+    "m6-needs-you-card": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-5686",
+      "claimedAt": "2026-12-02T02:06:47.857Z"
     }
   },
   "agentModel": "claude-opus-5-5"
