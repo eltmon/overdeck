@@ -1,5 +1,7 @@
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { applyMigrations, createTestD1, dumpAllTables, listTables } from './helpers/d1.ts';
+import { applyMigrations, createTestD1, dumpAllTables, listTables, MIGRATIONS_DIR } from './helpers/d1.ts';
 
 const TABLES = [
   'admin_sessions',
@@ -7,6 +9,7 @@ const TABLES = [
   'auth_requests',
   'billing_events',
   'billing_unresolved',
+  'blocked_accounts',
   'checkouts',
   'deletion_jobs',
   'device_grants',
@@ -41,7 +44,27 @@ function deviceInsert(db: ReturnType<typeof createTestD1>, id: string, user: str
 describe('account service schema (PAN-4293 account-schema)', () => {
   it('applies the migrations on an empty database', () => {
     const { files } = migrated();
-    expect(files).toEqual(['0001_init.sql', '0002_account_page.sql', '0003_device_grant_names.sql', '0004_billing.sql']);
+    expect(files).toEqual(['0001_init.sql', '0002_account_page.sql', '0003_device_grant_names.sql', '0004_billing.sql', '0005_open_signup.sql']);
+  });
+
+  it('0005 keeps existing grants and accepts open-signup (PAN-5455)', async () => {
+    const db = createTestD1();
+    const exec = (file: string) => db.raw.exec(readFileSync(join(MIGRATIONS_DIR, file), 'utf8'));
+    for (const file of ['0001_init.sql', '0002_account_page.sql', '0003_device_grant_names.sql', '0004_billing.sql']) exec(file);
+    const before = { github_id: 7, github_login: 'kept', entitlement: 'free', storage_cap_bytes: 1024, note: 'a note', granted_at: 11, expires_at: 99, granted_via: 'admin-add' };
+    await db
+      .prepare('INSERT INTO grants (github_id, github_login, entitlement, storage_cap_bytes, note, granted_at, expires_at, granted_via) VALUES (?, ?, ?, ?, ?, ?, ?, ?)')
+      .bind(before.github_id, before.github_login, before.entitlement, before.storage_cap_bytes, before.note, before.granted_at, before.expires_at, before.granted_via)
+      .run();
+
+    exec('0005_open_signup.sql');
+
+    expect(await db.prepare('SELECT * FROM grants WHERE github_id = ?').bind(7).first()).toEqual(before);
+    const insert = (id: number, via: string) =>
+      db.prepare('INSERT INTO grants (github_id, github_login, entitlement, granted_at, granted_via) VALUES (?, ?, ?, ?, ?)').bind(id, `u${id}`, 'free', 1, via).run();
+    await insert(8, 'open-signup');
+    await expect(insert(9, 'bogus')).rejects.toThrow(/CHECK constraint failed/);
+    expect(await db.prepare('SELECT COUNT(*) AS n FROM grants').first<number>('n')).toBe(2);
   });
 
   it('device_grants rows inserted without client_name/target_name read both as null (PAN-5071)', async () => {
@@ -56,7 +79,7 @@ describe('account service schema (PAN-4293 account-schema)', () => {
     expect(row).toEqual({ client_name: null, target_name: null });
   });
 
-  it('creates the eleven account tables and the four billing tables (PAN-4294)', () => {
+  it('creates the eleven account tables, the four billing tables and blocked_accounts (PAN-4294, PAN-5455)', () => {
     const { db } = migrated();
     expect(listTables(db)).toEqual(TABLES);
   });
