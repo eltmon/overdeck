@@ -55,7 +55,7 @@ function allDialogTestIds(): string[] {
 }
 
 beforeEach(() => {
-  useAnywhereDialogStore.setState({ dialog: null, agentRequestId: null });
+  useAnywhereDialogStore.setState({ dialog: null, agentRequestId: null, platform: null });
   viewerKind = 'root-session';
   fetchMock = vi.fn((input: string | URL | Request) => {
     const url = input.toString();
@@ -78,7 +78,7 @@ beforeEach(() => {
 });
 
 afterEach(() => {
-  useAnywhereDialogStore.setState({ dialog: null, agentRequestId: null });
+  useAnywhereDialogStore.setState({ dialog: null, agentRequestId: null, platform: null });
   toastInfo.mockClear();
   cleanup();
   vi.unstubAllGlobals();
@@ -114,6 +114,15 @@ describe('AnywhereDialogHost', () => {
     expect(useAnywhereDialogStore.getState()).toMatchObject({ dialog: null, agentRequestId: null });
     openAnywhereDialog('link-machine');
     expect(useAnywhereDialogStore.getState()).toMatchObject({ dialog: 'link-machine', agentRequestId: null });
+  });
+
+  it('holds the requested bot platform from the open until close, and a later open without one leaves it null (PAN-5801)', () => {
+    openAnywhereDialog('connect-bot', { platform: 'grok-bot' });
+    expect(useAnywhereDialogStore.getState()).toMatchObject({ dialog: 'connect-bot', platform: 'grok-bot' });
+    useAnywhereDialogStore.getState().close();
+    expect(useAnywhereDialogStore.getState()).toMatchObject({ dialog: null, platform: null });
+    openAnywhereDialog('connect-bot');
+    expect(useAnywhereDialogStore.getState()).toMatchObject({ dialog: 'connect-bot', platform: null });
   });
 
   it('hands the agent request id to Link a machine (PAN-4942)', () => {

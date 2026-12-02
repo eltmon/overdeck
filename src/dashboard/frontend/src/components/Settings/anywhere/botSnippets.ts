@@ -22,6 +22,11 @@ export const BOT_PLATFORMS: ReadonlyArray<{ id: BotPlatform; label: string; reac
   { id: 'xai-api', label: 'xAI API', reaches: ['public'] },
 ];
 
+/** PAN-5801: true when `value` is exactly one of the `BOT_PLATFORMS` ids. */
+export function isBotPlatform(value: string): value is BotPlatform {
+  return BOT_PLATFORMS.some((entry) => entry.id === value);
+}
+
 export const REACH_LABELS: Record<BotReach, string> = {
   connector: 'Overdeck connector',
   tailscale: 'Tailscale',
