@@ -15,6 +15,16 @@ import {
 import { appCoversRepo } from './github-app-installations.js';
 import { retryTransientForgeOp } from './forge-transient.js';
 import { selectPullRequestForHead } from './github-pr-selection.js';
+import {
+  cancelGitLabAutoMerge,
+  gitLabMergeReadiness,
+  mergeGitLabMrNow,
+  viewGitLabMr,
+  type AutoMergeCancel,
+  type MergeReadiness,
+} from './forge-gitlab-merge.js';
+
+export type { AutoMergeCancel, MergeReadiness } from './forge-gitlab-merge.js';
 
 /** A forge (GitHub or GitLab) review-artifact operation failed. */
 class ForgeError extends Data.TaggedError('ForgeError')<{
@@ -122,7 +132,12 @@ export interface FindMergedArtifactInput extends DiscoverArtifactInput {
 export interface ForgeAdapter {
   readonly forge: ForgeType;
   createReviewArtifact(input: CreateReviewArtifactInput): Promise<CreateReviewArtifactResult>;
+  /** Merges now or throws; never leaves a deferred (auto) merge armed (PAN-5826). */
   mergeReviewArtifact(input: MergeReviewArtifactInput): Promise<void>;
+  /** PAN-5826: whether the artifact can merge right now, read without merging it. */
+  readMergeReadiness(input: MergeReviewArtifactInput): Promise<MergeReadiness>;
+  /** PAN-5826: cancel a deferred (auto) merge armed on the artifact, and say what was found. */
+  cancelAutoMerge(input: ApproveReviewArtifactInput): Promise<AutoMergeCancel>;
   commentOnArtifact(input: CommentOnArtifactInput): Promise<void>;
   approveReviewArtifact(input: ApproveReviewArtifactInput): Promise<void>;
   discoverArtifact(input: DiscoverArtifactInput): Promise<CreateReviewArtifactResult | null>;
@@ -151,6 +166,10 @@ function buildGitHubReviewTarget(input: Pick<MergeReviewArtifactInput | CommentO
 
 function buildGitLabReviewTarget(input: Pick<MergeReviewArtifactInput | CommentOnArtifactInput, 'url' | 'id'>): string {
   return input.id || input.url || '';
+}
+
+function gitLabMrTarget(input: ReviewArtifactRef & { cwd?: string; repository?: string }) {
+  return { target: buildGitLabReviewTarget(input), cwd: input.cwd, repository: input.repository };
 }
 
 function parseRepository(repository: string | undefined): { owner: string; repo: string } | null {
@@ -485,6 +504,32 @@ const githubForgeAdapter: ForgeAdapter = {
     throw new Error(`Timed out waiting for GitHub PR #${ref.number} to become mergeable`);
   },
 
+  // PAN-5826: the merge loop's own tests, read once. A PR the App does not
+  // cover goes through gh, which merges or fails and never arms auto-merge.
+  async readMergeReadiness(input) {
+    let ref: GitHubPullRequestRef | null = null;
+    try { ref = parsePullRequestRef(input); } catch { ref = null; }
+    if (!ref || !(await appCoversRepo(ref.owner, ref.repo))) return { state: 'ready' };
+    const state = await getPullRequestState(ref.owner, ref.repo, ref.number);
+    const pin = pinnedHeadSha(input);
+    if (state.merged) return { state: 'merged' };
+    if (state.state !== 'OPEN') return { state: 'blocked', reason: 'is closed, not open' };
+    if (state.draft) return { state: 'blocked', reason: 'is a draft' };
+    if (state.checksFailed) return { state: 'blocked', reason: 'has failing required checks' };
+    if (pin && state.headSha && !state.headSha.toLowerCase().startsWith(pin) && !pin.startsWith(state.headSha.toLowerCase())) {
+      return { state: 'blocked', reason: `head is ${state.headSha.slice(0, 12)}, not the pinned ${pin.slice(0, 12)}` };
+    }
+    if (isTransientGitHubMergeState(state)) {
+      return { state: 'pending', reason: `merge state is ${state.mergeableState || 'not computed yet'}${state.checksPending ? ', checks running' : ''}` };
+    }
+    return { state: 'ready' };
+  },
+
+  // Overdeck never arms GitHub auto-merge, so there is nothing to cancel.
+  async cancelAutoMerge() {
+    return 'not-armed';
+  },
+
   async commentOnArtifact(input) {
     const target = buildGitHubReviewTarget(input);
     await withBodyFile(input.body, 'pan-gh-pr-comment', async (bodyFile) => {
@@ -551,13 +596,19 @@ const gitlabForgeAdapter: ForgeAdapter = {
   },
 
   async mergeReviewArtifact(input) {
-    const target = buildGitLabReviewTarget(input);
-    const squashFlag = input.method === 'squash' || !input.method ? ' --squash' : '';
-    const pin = pinnedHeadSha(input);
-    await execAsync(
-      `glab mr merge ${target}${buildRepositoryFlag(input.repository)}${squashFlag}${pin ? ` --sha ${pin}` : ''}`,
-      { cwd: input.cwd, encoding: 'utf-8' }
-    );
+    // PAN-5826: glab's default --auto-merge=true arms a deferred merge and exits 0.
+    await mergeGitLabMrNow(gitLabMrTarget(input), {
+      squash: input.method === 'squash' || !input.method,
+      pin: pinnedHeadSha(input),
+    });
+  },
+
+  async readMergeReadiness(input) {
+    return gitLabMergeReadiness(await viewGitLabMr(gitLabMrTarget(input)), pinnedHeadSha(input));
+  },
+
+  async cancelAutoMerge(input) {
+    return cancelGitLabAutoMerge(gitLabMrTarget(input));
   },
 
   async commentOnArtifact(input) {

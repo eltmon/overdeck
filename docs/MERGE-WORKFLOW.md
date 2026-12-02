@@ -512,6 +512,32 @@ bypasses it.
    - Calls `gh pr merge --squash` once the branch is clean and verified,
      pinned to the target SHA (`--match-head-commit`, or `--sha` on
      GitLab), then runs the post-merge handoff (below).
+   - A GitLab merge lands now or fails now; it never arms a deferred merge
+     (PAN-5826). `glab mr merge` defaults to `--auto-merge=true`, which on
+     an MR with a running pipeline asks GitLab to merge when the pipeline
+     succeeds and exits 0 unmerged. So the GitLab adapter
+     ([`forge-gitlab-merge.ts`](../src/lib/forge-gitlab-merge.ts)) first
+     waits, up to 15 minutes, until the MR shows the pinned head, a green
+     pipeline for that head (or none, for a repo without CI) and a
+     `detailed_merge_status` of `mergeable` (read through
+     `cloister/gitlab-merge-status.ts`). A failed pipeline, a conflict or
+     another GitLab blocker fails at once. It then runs `glab mr merge
+     --auto-merge=false --yes` and reads the MR back: only `merged` counts.
+     An armed auto-merge found on the way is cancelled
+     (`cancel_merge_when_pipeline_succeeds`) before the error is reported.
+     A polyrepo merge waits, with the same bound, until every member can
+     merge now before it merges any member
+     ([`polyrepo-merge-readiness.ts`](../src/dashboard/server/routes/workspaces/polyrepo-merge-readiness.ts)),
+     so a pipeline that fails or still runs refuses the run with no repo
+     merged. A GitHub member is read through the GitHub App (merged,
+     closed, draft, failing checks, head moved, still computing); one the
+     App does not cover merges through `gh`, which fails rather than arms,
+     and is not read ahead. When a member still fails after an earlier one merged, the
+     merge cancels any auto-merge armed on every member that did not merge
+     and names the members that merged and those that did not.
+     `/forge-merge` does the same per repo: it stops at the first repo that
+     does not merge, leaves the rest unattempted, cancels any auto-merge on
+     every repo that did not merge, and answers 500 with that report.
 
 ## Merge-executor escalation
 

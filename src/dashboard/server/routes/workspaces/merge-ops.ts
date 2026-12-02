@@ -50,6 +50,7 @@ import { buildLocalMainRecoveryError } from './git-recovery-advice.js';
 import { isBranchAlreadyRebased, pushApproveMain } from './merge-branch-git.js';
 import { freshMergeArtifact } from './merge-artifact.js';
 import { polyrepoPushRefusal } from './merge-agent-push.js';
+import { awaitPolyrepoMergeReady, disarmPolyrepoMembers, type PolyrepoMember } from './polyrepo-merge-readiness.js';
 import { postInternalPipelineNotifyRoute } from './internal-pipeline-notify.js';
 import { dirtyTreeRefusal, guardedHeadPin, manualMergeStart, polyrepoHeadMoved, polyrepoMergeHeads, polyrepoMergeStart, readRepoHeads, readWorkspaceHead, resolveMergeTarget, verifiedHeadMoved, verifiedTreeRefusal, type GitRun } from './merge-target.js';
 import { activeStrikeMerge, advanceMergeQueue, automaticMergeHead, automaticMergeStartRefusal, busyMergeRefusal, forgeMergeGate, manualMergeHeadMoved, mergeHeadPin, mergeTargetRefusal, mergeVerificationOptions, normalMergeEligibility, prepareWorkAgentForRebase, rebaseWithAgentFallback, validateStrikeMergeRequest, type TriggerMergeRequest, type TriggerMergeResult } from './merge-strike.js';
@@ -659,6 +660,13 @@ export async function triggerMerge(issueId: string, request: TriggerMergeRequest
       const polyMoved = await polyrepoHeadMoved(polyHeads.heads, repoKey => readWorkspaceHead(repoGit(repoKey)));
       if (polyMoved) return refuseMerge(polyMoved);
       setStatus(issueId, { phase: 'merging' });
+      // PAN-5826: merge no member until every member can merge now; on a failure, disarm and report.
+      const members: PolyrepoMember[] = activeRepos.map(repo => ({
+        repoKey: repo.repoKey, forge: repo.forge, artifactUrl: repo.artifactUrl, artifactId: repo.artifactId,
+        cwd: join(workspacePath, repo.repoKey), head: polyHeads.heads.get(repo.repoKey),
+      }));
+      const notReady = await awaitPolyrepoMergeReady(members, getForgeAdapter);
+      if (notReady) return refuseMerge(`${notReady} (${await disarmPolyrepoMembers(members, new Set(), getForgeAdapter)})`);
       for (const repo of activeRepos) {
         const repoWorkspacePath = join(workspacePath, repo.repoKey);
         try {
@@ -691,9 +699,10 @@ export async function triggerMerge(issueId: string, request: TriggerMergeRequest
       const failedRepos = mergeResults.filter(r => !r.success);
 
       if (failedRepos.length > 0) {
+        const landed = new Set(mergeResults.filter(r => r.success).map(r => r.repo));
         const error = `Polyrepo merge failed for: ${failedRepos
           .map(r => `${r.repo} (${r.message})`)
-          .join(', ')}`;
+          .join(', ')}. ${await disarmPolyrepoMembers(members, landed, getForgeAdapter)}`;
         mergeSet = {
           ...mergeSet,
           status: 'failed',
@@ -1380,26 +1389,39 @@ const postForgeMergeRoute = HttpRouter.add(
       if (!guard.ok) return jsonResponse({ error: `Cannot merge: ${guard.reason}`, refused: true }, { status: 409 });
 
       const results: Array<{ repoKey: string; merged: boolean; error?: string }> = [];
+      const isPolyrepoSet = mergeSet.workspaceType === 'polyrepo', projectPathForSet = mergeSet.projectPath;
+      const repoCwd = (repo: { repoKey: string; repoPath: string }): string => {
+        const workspacePath = isPolyrepoSet
+          ? join(projectPathForSet, 'workspaces', `feature-${issueId.toLowerCase()}`, repo.repoKey)
+          : join(projectPathForSet, 'workspaces', `feature-${issueId.toLowerCase()}`);
+        return existsSync(workspacePath) ? workspacePath : repo.repoPath;
+      };
+      // PAN-5826: stop at the first repo that does not merge, so no later repo lands without it.
+      const members: PolyrepoMember[] = [];
+      let stoppedAt: { repoKey: string; error: string } | null = null;
       for (const repo of mergeSet.repos) {
         if (repo.repoMerge === 'merged' || repo.repoMerge === 'skipped') {
           results.push({ repoKey: repo.repoKey, merged: true });
+          if (repo.repoMerge === 'merged') members.push({ repoKey: repo.repoKey, forge: repo.forge, cwd: repo.repoPath });
+          continue;
+        }
+        if (stoppedAt) {
+          results.push({ repoKey: repo.repoKey, merged: false, error: `not attempted: ${stoppedAt.repoKey} did not merge` });
+          if (repo.artifactUrl || repo.artifactId) {
+            members.push({ repoKey: repo.repoKey, forge: repo.forge, artifactUrl: repo.artifactUrl, artifactId: repo.artifactId, cwd: repoCwd(repo) });
+          }
           continue;
         }
 
         const adapter = getForgeAdapter(repo.forge);
-        const workspacePath = mergeSet.workspaceType === 'polyrepo'
-          ? join(mergeSet.projectPath, 'workspaces', `feature-${issueId.toLowerCase()}`, repo.repoKey)
-          : join(mergeSet.projectPath, 'workspaces', `feature-${issueId.toLowerCase()}`);
+        const cwd = repoCwd(repo);
 
         let artifactUrl = repo.artifactUrl;
         let artifactId = repo.artifactId;
 
         if (!artifactUrl && !artifactId) {
           try {
-            const discovered = await adapter.discoverArtifact({
-              sourceBranch: repo.sourceBranch,
-              cwd: existsSync(workspacePath) ? workspacePath : repo.repoPath,
-            });
+            const discovered = await adapter.discoverArtifact({ sourceBranch: repo.sourceBranch, cwd });
             artifactUrl = discovered?.url;
             artifactId = discovered?.id;
           } catch {
@@ -1421,19 +1443,21 @@ const postForgeMergeRoute = HttpRouter.add(
             } else {
               mergeSet = withRepoState(mergeSet, repo.repoKey, { repoMerge: 'blocked' });
               results.push({ repoKey: repo.repoKey, merged: false, error: classification.reason });
+              stoppedAt = { repoKey: repo.repoKey, error: classification.reason };
             }
             upsertMergeSet(mergeSet);
             continue;
           }
         }
 
+        members.push({ repoKey: repo.repoKey, forge: repo.forge, artifactUrl, artifactId, cwd });
         try {
           await adapter.mergeReviewArtifact({
             forge: repo.forge,
             url: artifactUrl,
             id: artifactId,
             method: 'squash',
-            cwd: existsSync(workspacePath) ? workspacePath : repo.repoPath,
+            cwd,
             ...guardedHeadPin(prFacts, artifactUrl), // PAN-5773: land the head the guards checked
           });
           mergeSet = withRepoState(mergeSet, repo.repoKey, { repoMerge: 'merged' });
@@ -1441,11 +1465,12 @@ const postForgeMergeRoute = HttpRouter.add(
           results.push({ repoKey: repo.repoKey, merged: true });
         } catch (err: any) {
           results.push({ repoKey: repo.repoKey, merged: false, error: err.message });
+          stoppedAt = { repoKey: repo.repoKey, error: err.message };
         }
       }
 
       const mergedCount = results.filter(r => r.merged).length;
-      if (mergedCount > 0) {
+      if (mergedCount > 0 && !stoppedAt) {
         const { emitActivityEntry, emitActivityTts } = await import('../../../../lib/activity-logger.js');
         emitActivityEntry({
           source: 'dashboard',
@@ -1462,11 +1487,13 @@ const postForgeMergeRoute = HttpRouter.add(
         });
       }
 
-      const allMerged = results.every(r => r.merged);
-      return jsonResponse(
-        { success: allMerged, results },
-        { status: allMerged ? 200 : 207 }
-      );
+      if (stoppedAt) {
+        const landed = new Set(results.filter(r => r.merged).map(r => r.repoKey));
+        const report = await disarmPolyrepoMembers(members, landed, getForgeAdapter);
+        const error = `Forge merge stopped at ${stoppedAt.repoKey} (${stoppedAt.error}). ${report}`;
+        return jsonResponse({ success: false, error, results }, { status: 500 });
+      }
+      return jsonResponse({ success: true, results }, { status: 200 });
     });
   }))
 );

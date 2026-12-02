@@ -551,8 +551,12 @@ describe('forge adapters', () => {
     expect(mergePullRequestWithAppMock).not.toHaveBeenCalled();
   });
 
-  it('merges GitLab review artifacts via glab mr merge', async () => {
-    execMock.mockResolvedValueOnce({ stdout: '', stderr: '' });
+  it('merges GitLab review artifacts via glab mr merge, with auto-merge off, and confirms the merge (PAN-5826)', async () => {
+    const mr = { iid: 62, project_id: 7, state: 'opened', sha: 'abc1234', detailed_merge_status: 'mergeable', head_pipeline: null };
+    execMock
+      .mockResolvedValueOnce({ stdout: JSON.stringify(mr), stderr: '' })
+      .mockResolvedValueOnce({ stdout: '', stderr: '' })
+      .mockResolvedValueOnce({ stdout: JSON.stringify({ ...mr, state: 'merged' }), stderr: '' });
 
     await getForgeAdapter('gitlab').mergeReviewArtifact({
       forge: 'gitlab',
@@ -560,17 +564,40 @@ describe('forge adapters', () => {
       method: 'squash',
     });
 
-    expect(execMock).toHaveBeenCalledTimes(1);
-    expect(execMock).toHaveBeenCalledWith(
-      expect.stringContaining('glab mr merge 62'),
-      expect.anything(),
-    );
-    expect(execMock).toHaveBeenCalledWith(
-      expect.stringContaining('--squash'),
-      expect.anything(),
-    );
-    const calledCommand = execMock.mock.calls[0][0] as string;
-    expect(calledCommand.startsWith('gh ')).toBe(false);
+    expect(execMock.mock.calls.map(([command]) => command)).toEqual([
+      'glab mr view 62 --output json',
+      'glab mr merge 62 --squash --auto-merge=false --yes',
+      'glab mr view 62 --output json',
+    ]);
+  });
+
+  describe('GitHub readMergeReadiness (PAN-5826)', () => {
+    const pr = {
+      owner: 'org', repo: 'repo', number: 42, state: 'OPEN', merged: false, mergeable: true,
+      mergeableState: 'clean', draft: false, headSha: 'abc1234def', baseBranch: 'main',
+      checksPending: false, checksFailed: false,
+    };
+    const read = () => getForgeAdapter('github').readMergeReadiness({
+      forge: 'github', url: 'https://github.com/org/repo/pull/42', matchHeadCommit: 'abc1234',
+    });
+
+    it.each([
+      ['ready', pr, { state: 'ready' }],
+      ['merged', { ...pr, merged: true }, { state: 'merged' }],
+      ['failing checks', { ...pr, checksFailed: true }, { state: 'blocked', reason: 'has failing required checks' }],
+      ['checks running', { ...pr, checksPending: true, mergeableState: 'unstable' }, { state: 'pending', reason: 'merge state is unstable, checks running' }],
+      ['head moved', { ...pr, headSha: 'fff999' }, { state: 'blocked', reason: 'head is fff999, not the pinned abc1234' }],
+    ])('reads %s through the GitHub App', async (_label, state, expected) => {
+      isGitHubAppConfiguredMock.mockReturnValue(true);
+      getPullRequestStateMock.mockResolvedValueOnce(state);
+
+      await expect(read()).resolves.toEqual(expected);
+    });
+
+    it('reads a PR the App does not cover as ready, since gh never arms a merge', async () => {
+      await expect(read()).resolves.toEqual({ state: 'ready' });
+      expect(getPullRequestStateMock).not.toHaveBeenCalled();
+    });
   });
 
   it('has a GitHub merge timeout of at least 15 minutes', () => {
