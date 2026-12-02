@@ -12,6 +12,7 @@ import { promisify } from 'node:util';
 
 import type { DerivedPrState, PrChecksState } from '@overdeck/contracts';
 
+import { gitLabMergeable } from '../cloister/gitlab-merge-status.js';
 import { createSettledTtlPromiseCache } from '../concurrency.js';
 import { findProjectByPath } from '../projects.js';
 import { gitLabReposInOrder, resolveProjectReposForIssue, type ResolvedProjectRepo } from '../project-repos.js';
@@ -64,15 +65,12 @@ export function mrFromGlabRow(row: GlabMrRow): LoadedPr | null {
   const state = (row.state ?? '').toLowerCase();
   const merged = state === 'merged';
   if (!merged && state !== 'opened') return null;
-  const glabMergeability = (row.detailed_merge_status ?? row.merge_status ?? '').toLowerCase();
   return {
     url: row.web_url ?? '',
     number: row.iid,
     reviewState: row.approved ? 'approved' : (row.approvals_required ?? 0) > 0 ? 'review-requested' : 'none',
     checks: toChecksStateFromPipeline(row.head_pipeline?.status),
-    mergeable: row.has_conflicts === true ? false
-      : glabMergeability === 'mergeable' || glabMergeability === 'can_be_merged' ? true
-      : glabMergeability ? false : null,
+    mergeable: gitLabMergeable(row),
     merged,
     headSha: row.sha ?? null,
     ...(row.source_branch ? { headRef: row.source_branch } : {}),
