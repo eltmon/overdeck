@@ -162,6 +162,9 @@ vi.mock('../../../../../lib/forge.js', () => ({
     discoverArtifact: mocks.discoverArtifact,
     findMergedArtifact: mocks.findMergedArtifact,
     mergeReviewArtifact: mocks.mergeReviewArtifact,
+    // PAN-5826: every member can merge now; nothing is armed.
+    readMergeReadiness: async () => ({ state: 'ready' }),
+    cancelAutoMerge: async () => 'not-armed',
   })),
 }));
 

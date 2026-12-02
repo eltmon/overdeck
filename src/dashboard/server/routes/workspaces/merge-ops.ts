@@ -50,6 +50,7 @@ import { buildLocalMainRecoveryError } from './git-recovery-advice.js';
 import { isBranchAlreadyRebased, pushApproveMain } from './merge-branch-git.js';
 import { freshMergeArtifact } from './merge-artifact.js';
 import { polyrepoPushRefusal } from './merge-agent-push.js';
+import { awaitPolyrepoMergeReady, disarmPolyrepoMembers, type PolyrepoMember } from './polyrepo-merge-readiness.js';
 import { postInternalPipelineNotifyRoute } from './internal-pipeline-notify.js';
 import { dirtyTreeRefusal, guardedHeadPin, manualMergeStart, polyrepoHeadMoved, polyrepoMergeHeads, polyrepoMergeStart, readRepoHeads, readWorkspaceHead, resolveMergeTarget, verifiedHeadMoved, verifiedTreeRefusal, type GitRun } from './merge-target.js';
 import { activeStrikeMerge, advanceMergeQueue, automaticMergeHead, automaticMergeStartRefusal, busyMergeRefusal, forgeMergeGate, manualMergeHeadMoved, mergeHeadPin, mergeTargetRefusal, mergeVerificationOptions, normalMergeEligibility, prepareWorkAgentForRebase, rebaseWithAgentFallback, validateStrikeMergeRequest, type TriggerMergeRequest, type TriggerMergeResult } from './merge-strike.js';
@@ -659,6 +660,13 @@ export async function triggerMerge(issueId: string, request: TriggerMergeRequest
       const polyMoved = await polyrepoHeadMoved(polyHeads.heads, repoKey => readWorkspaceHead(repoGit(repoKey)));
       if (polyMoved) return refuseMerge(polyMoved);
       setStatus(issueId, { phase: 'merging' });
+      // PAN-5826: merge no member until every member can merge now; on a failure, disarm and report.
+      const members: PolyrepoMember[] = activeRepos.map(repo => ({
+        repoKey: repo.repoKey, forge: repo.forge, artifactUrl: repo.artifactUrl, artifactId: repo.artifactId,
+        cwd: join(workspacePath, repo.repoKey), head: polyHeads.heads.get(repo.repoKey),
+      }));
+      const notReady = await awaitPolyrepoMergeReady(members, getForgeAdapter);
+      if (notReady) return refuseMerge(`${notReady} (${await disarmPolyrepoMembers(members, new Set(), getForgeAdapter)})`);
       for (const repo of activeRepos) {
         const repoWorkspacePath = join(workspacePath, repo.repoKey);
         try {
@@ -691,9 +699,10 @@ export async function triggerMerge(issueId: string, request: TriggerMergeRequest
       const failedRepos = mergeResults.filter(r => !r.success);
 
       if (failedRepos.length > 0) {
+        const landed = new Set(mergeResults.filter(r => r.success).map(r => r.repo));
         const error = `Polyrepo merge failed for: ${failedRepos
           .map(r => `${r.repo} (${r.message})`)
-          .join(', ')}`;
+          .join(', ')}. ${await disarmPolyrepoMembers(members, landed, getForgeAdapter)}`;
         mergeSet = {
           ...mergeSet,
           status: 'failed',

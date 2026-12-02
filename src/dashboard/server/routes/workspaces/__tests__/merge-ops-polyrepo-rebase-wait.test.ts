@@ -13,6 +13,8 @@ const mocks = vi.hoisted(() => ({
   exec: vi.fn<[string, any?], Promise<{ stdout: string; stderr: string }>>(),
   findMergedArtifact: vi.fn(),
   mergeReviewArtifact: vi.fn(),
+  readMergeReadiness: vi.fn(),
+  cancelAutoMerge: vi.fn(),
   mergeSet: null as any,
   postMergeLifecycle: vi.fn(),
   setMergeRun: vi.fn(),
@@ -191,6 +193,8 @@ vi.mock('../../../../../lib/forge.js', () => ({
     discoverArtifact: mocks.discoverArtifact,
     findMergedArtifact: mocks.findMergedArtifact,
     mergeReviewArtifact: mocks.mergeReviewArtifact,
+    readMergeReadiness: mocks.readMergeReadiness,
+    cancelAutoMerge: mocks.cancelAutoMerge,
   })),
 }));
 
@@ -255,6 +259,8 @@ describe('polyrepo rebase wait on a Herdr-backed work agent (PAN-5652)', () => {
     mocks.discoverArtifact.mockResolvedValue(null);
     mocks.findMergedArtifact.mockResolvedValue(null);
     mocks.mergeReviewArtifact.mockResolvedValue(undefined);
+    mocks.readMergeReadiness.mockResolvedValue({ state: 'ready' });
+    mocks.cancelAutoMerge.mockResolvedValue('not-armed');
     mocks.polyrepoPushRefusal.mockResolvedValue(null);
     mocks.exec.mockImplementation(async (command, options) => {
       // Neither branch contains origin/main yet, so both need the agent's rebase.
@@ -578,6 +584,62 @@ describe('polyrepo rebase wait on a Herdr-backed work agent (PAN-5652)', () => {
       );
       expect(mocks.mergeReviewArtifact).toHaveBeenCalledWith(expect.objectContaining({ matchHeadCommit: 'old-a' }));
       expect(mocks.mergeReviewArtifact).toHaveBeenCalledWith(expect.objectContaining({ matchHeadCommit: 'old-b' }));
+    });
+  });
+
+  // PAN-5826: glab armed a GitLab auto-merge on a member whose pipeline still
+  // ran, the run then failed on a later member, and the armed one landed alone.
+  describe('GitLab auto-merge (PAN-5826)', () => {
+    function branchesContainMain(): void {
+      const base = mocks.exec.getMockImplementation()!;
+      mocks.exec.mockImplementation(async (command, options) => (
+        command.includes('merge-base --is-ancestor') ? { stdout: '', stderr: '' } : base(command, options)
+      ));
+    }
+    const repoOf = (input: { cwd?: string }) => (input.cwd?.endsWith('repo-b') ? 'repo-b' : 'repo-a');
+
+    it('merges no member while one member pipeline still runs, and leaves none armed', async () => {
+      branchesContainMain();
+      mocks.readMergeReadiness.mockImplementation(async (input: { cwd?: string }) => (
+        repoOf(input) === 'repo-b' ? { state: 'pending', reason: 'pipeline is running' } : { state: 'ready' }
+      ));
+
+      const result = triggerMerge('PAN-5652');
+      await vi.advanceTimersByTimeAsync(16 * 60 * 1000);
+
+      await expect(result).resolves.toEqual(expect.objectContaining({
+        success: false,
+        error: 'Cannot merge: after 15 minutes, repo-b pipeline is running; no repo was merged (merged: none; not merged: repo-a, repo-b)',
+      }));
+      expect(mocks.mergeReviewArtifact).not.toHaveBeenCalled();
+      expect(mocks.cancelAutoMerge.mock.calls.map(([input]) => repoOf(input))).toEqual(['repo-a', 'repo-b']);
+    });
+
+    it('cancels auto-merge on members that did not merge, never on one that landed, and reports both', async () => {
+      branchesContainMain();
+      mocks.mergeReviewArtifact.mockImplementation(async (input: { cwd?: string }) => {
+        if (repoOf(input) === 'repo-b') throw new Error('405 Method Not Allowed');
+      });
+      mocks.cancelAutoMerge.mockResolvedValue('cancelled');
+
+      const result = await triggerMerge('PAN-5652');
+
+      expect(result).toEqual(expect.objectContaining({
+        success: false,
+        error: 'Polyrepo merge failed for: repo-b (405 Method Not Allowed). merged: repo-a; not merged: repo-b; auto-merge cancelled on: repo-b',
+      }));
+      expect(mocks.cancelAutoMerge.mock.calls.map(([input]) => repoOf(input))).toEqual(['repo-b']);
+    });
+
+    it('cancels auto-merge on a member never attempted after the first member fails', async () => {
+      branchesContainMain();
+      mocks.mergeReviewArtifact.mockRejectedValue(new Error('405 Method Not Allowed'));
+
+      const result = await triggerMerge('PAN-5652');
+
+      expect(mocks.mergeReviewArtifact).toHaveBeenCalledTimes(1);
+      expect(mocks.cancelAutoMerge.mock.calls.map(([input]) => repoOf(input))).toEqual(['repo-a', 'repo-b']);
+      expect((result as { error: string }).error).toContain('merged: none; not merged: repo-a, repo-b');
     });
   });
 });

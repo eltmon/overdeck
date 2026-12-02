@@ -551,8 +551,12 @@ describe('forge adapters', () => {
     expect(mergePullRequestWithAppMock).not.toHaveBeenCalled();
   });
 
-  it('merges GitLab review artifacts via glab mr merge', async () => {
-    execMock.mockResolvedValueOnce({ stdout: '', stderr: '' });
+  it('merges GitLab review artifacts via glab mr merge, with auto-merge off, and confirms the merge (PAN-5826)', async () => {
+    const mr = { iid: 62, project_id: 7, state: 'opened', sha: 'abc1234', detailed_merge_status: 'mergeable', head_pipeline: null };
+    execMock
+      .mockResolvedValueOnce({ stdout: JSON.stringify(mr), stderr: '' })
+      .mockResolvedValueOnce({ stdout: '', stderr: '' })
+      .mockResolvedValueOnce({ stdout: JSON.stringify({ ...mr, state: 'merged' }), stderr: '' });
 
     await getForgeAdapter('gitlab').mergeReviewArtifact({
       forge: 'gitlab',
@@ -560,17 +564,11 @@ describe('forge adapters', () => {
       method: 'squash',
     });
 
-    expect(execMock).toHaveBeenCalledTimes(1);
-    expect(execMock).toHaveBeenCalledWith(
-      expect.stringContaining('glab mr merge 62'),
-      expect.anything(),
-    );
-    expect(execMock).toHaveBeenCalledWith(
-      expect.stringContaining('--squash'),
-      expect.anything(),
-    );
-    const calledCommand = execMock.mock.calls[0][0] as string;
-    expect(calledCommand.startsWith('gh ')).toBe(false);
+    expect(execMock.mock.calls.map(([command]) => command)).toEqual([
+      'glab mr view 62 --output json',
+      'glab mr merge 62 --squash --auto-merge=false --yes',
+      'glab mr view 62 --output json',
+    ]);
   });
 
   it('has a GitHub merge timeout of at least 15 minutes', () => {
