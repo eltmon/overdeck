@@ -13,6 +13,7 @@ import { pruneAgentStateDir } from '../agents/state-dir-removal.js';
 import { reapWorkerWorktrees } from '../workspaces/worker-worktrees.js';
 import { getWorkspaceForIssue } from '../workspaces/resolver.js';
 import { archiveWorkspace } from '../workspaces/writer.js';
+import { checkWorkspaceUncommittedWork } from '../workspaces/uncommitted-work.js';
 
 const execAsync = promisify(exec);
 
@@ -82,6 +83,21 @@ export async function reapIssueResidue(projectPath: string, issueId: string): Pr
     mergeProof = `merge check failed: ${err instanceof Error ? err.message : String(err)}`;
   }
 
+  // A merged branch proves nothing about the working trees: the folder (and
+  // every `.swarm/worker-<n>` worktree in it) is force-removed below, so any
+  // uncommitted work keeps the folder, the branches and the volumes (PAN-5979).
+  // Decided before the teardown, which wipes volumes exactly when reapDisk.
+  let dirtyReason: string | null = null;
+  if (reapDisk) {
+    try {
+      const work = await checkWorkspaceUncommittedWork(workspacePath, issueId.toUpperCase());
+      if (!work.clean) dirtyReason = work.reason;
+    } catch (err) {
+      dirtyReason = `uncommitted-work check failed: ${err instanceof Error ? err.message : String(err)}`;
+    }
+    if (dirtyReason) reapDisk = false;
+  }
+
   // Stop the Docker stack by name whatever the merged check says, and whether
   // or not the workspace dir still exists: leaked containers and `_devnet`
   // networks eventually exhaust Docker's address pools. Only a reapable issue
@@ -98,7 +114,9 @@ export async function reapIssueResidue(projectPath: string, issueId: string): Pr
   }
 
   if (!reapDisk) {
-    actions.push(`skipped disk reap for ${issueId} — merge not proven (${mergeProof})`);
+    actions.push(dirtyReason
+      ? `skipped disk reap for ${issueId} — uncommitted work kept (${dirtyReason})`
+      : `skipped disk reap for ${issueId} — merge not proven (${mergeProof})`);
     return actions;
   }
 
