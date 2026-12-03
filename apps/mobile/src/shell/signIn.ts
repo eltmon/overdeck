@@ -85,6 +85,21 @@ interface TokenResponse {
   label?: unknown;
 }
 
+/** PAN-5828: the account service's refusal reasons, in the words its own pages use. */
+export const REFUSAL_MESSAGES: Readonly<Record<string, string>> = {
+  invite_only: 'This GitHub account is not on the overdeck.ai invite list. Ask the operator to allow it.',
+  account_deleting: 'This overdeck.ai account is being deleted.',
+  account_blocked: 'This GitHub account cannot use overdeck.ai.',
+  signup_limited: 'Too many overdeck.ai accounts were created recently, so new sign-ups are paused. Try again tomorrow.',
+  github_denied: 'Sign-in was cancelled on GitHub.',
+};
+
+/** A refused callback's message: a known reason in words, any other description as sent. */
+export function refusalMessage(description: string | null): string {
+  if (description === null) return 'overdeck.ai did not complete the sign-in.';
+  return Object.hasOwn(REFUSAL_MESSAGES, description) ? (REFUSAL_MESSAGES[description] as string) : description;
+}
+
 /** Finish a sign-in from the callback URL: check the state, exchange the code, store the account. */
 export async function completeSignIn(callbackUrl: string, now = Date.now()): Promise<AccountRecord> {
   const url = new URL(callbackUrl);
@@ -98,7 +113,7 @@ export async function completeSignIn(callbackUrl: string, now = Date.now()): Pro
     // Android has no in-app browser to close.
   });
   if (url.searchParams.get('error') !== null) {
-    throw new Error(url.searchParams.get('error_description') ?? 'overdeck.ai did not complete the sign-in.');
+    throw new Error(refusalMessage(url.searchParams.get('error_description')));
   }
   const code = url.searchParams.get('code');
   if (code === null) throw new Error('overdeck.ai sent no sign-in code.');
