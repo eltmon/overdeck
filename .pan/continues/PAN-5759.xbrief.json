@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-5759",
   "created": "2026-12-03T21:39:58.446Z",
-  "updated": "2026-12-03T21:42:28.677Z",
+  "updated": "2026-12-03T21:44:22.950Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -40,9 +40,30 @@
       "doneAt": "2026-12-03T21:42:06.110Z"
     },
     "csp-listener": {
-      "status": "in_progress",
+      "status": "completed",
       "claimedBy": "agent-pan-5759",
-      "claimedAt": "2026-12-03T21:42:28.676Z"
+      "claimedAt": "2026-12-03T21:42:28.676Z",
+      "doneAt": "2026-12-03T21:44:22.950Z"
+    },
+    "csp-listener.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-03T21:44:22.950Z"
+    },
+    "csp-listener.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-03T21:44:22.950Z"
+    },
+    "csp-listener.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-03T21:44:22.950Z"
+    },
+    "csp-listener.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-03T21:44:22.950Z"
+    },
+    "csp-listener.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-03T21:44:22.950Z"
     }
   }
 }
