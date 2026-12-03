@@ -102,7 +102,7 @@ async function readMergeRun(issueId: string, call: typeof callDashboard): Promis
  * started, so an earlier attempt's outcome is never reported as this one's.
  */
 async function followMergeRun(issueId: string, requestStartedAt: number, call: typeof callDashboard): Promise<void> {
-  const deadline = requestStartedAt + MERGE_FOLLOW_LIMIT_MS;
+  const deadline = Date.now() + MERGE_FOLLOW_LIMIT_MS;
   let lastRunSeenAt = Date.now();
   let lastInFlight: FollowedMergeRun | null = null;
   while (Date.now() < deadline) {
