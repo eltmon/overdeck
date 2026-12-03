@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-5494",
   "created": "2026-12-03T15:32:35.144Z",
-  "updated": "2026-12-03T16:13:06.216Z",
+  "updated": "2026-12-03T16:13:07.689Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -158,6 +158,11 @@
     "relay-loopback-e2e.ac5": {
       "status": "completed",
       "doneAt": "2026-12-03T16:13:06.215Z"
+    },
+    "docs-mcp-relay-section": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-5494",
+      "claimedAt": "2026-12-03T16:13:07.689Z"
     }
   }
 }
