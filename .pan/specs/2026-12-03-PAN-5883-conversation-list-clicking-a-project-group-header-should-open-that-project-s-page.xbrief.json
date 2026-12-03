@@ -1,0 +1,373 @@
+{
+  "xBRIEFInfo": {
+    "version": "0.8",
+    "created": "2026-12-03T04:01:13Z",
+    "author": "overdeck/0.0.0",
+    "description": "Plan for PAN-5883: Conversation list: clicking a project group header should open that project's page",
+    "updated": "2026-12-03T04:04:20.163Z"
+  },
+  "plan": {
+    "id": "pan-5883",
+    "title": "Conversation list: clicking a project group header should open that project's page",
+    "status": "proposed",
+    "uid": "5e87805b-7918-4df0-94bc-6ddbcf89657a",
+    "author": "agent:claude-opus-5-5",
+    "sequence": 2,
+    "created": "2026-12-03T04:01:13Z",
+    "updated": "2026-12-03T04:04:20.163Z",
+    "references": [
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/5883",
+        "label": "PAN-5883",
+        "type": "issue"
+      },
+      {
+        "uri": ".pan/drafts/PAN-5883.md",
+        "label": "PRD",
+        "type": "prd"
+      }
+    ],
+    "tags": [
+      "dashboard",
+      "frontend",
+      "command-deck",
+      "conversations",
+      "all-projects",
+      "a11y"
+    ],
+    "narratives": {
+      "Problem": "In the All projects deck the grouped Inbox project headers (ProjectGroupHeader, conversationProjectGroups.tsx:53) look clickable (.convSectionHeader sets cursor:pointer and a hover color) but have no handler, so clicking a header such as 'OV overdeck' does nothing.",
+      "Proposal": "Nest a native <button aria-label='Open <label> project'> around the header's mark and label inside the existing role=heading div, driven by a new optional ConversationList prop onOpenProject(projectKey). ConversationsSection supplies it in the All projects deck and maps the registry key to the deck key with projectDeckKey(), then calls selectProject(deckKey) - the exact destination the project switcher uses (deck on its Home pane). 'No project' and lists without the prop render no button. Hover uses Broadsheet's .list-row tint plus a focus-visible ring. Component tests cover click, Enter, No project and the key-vs-name mapping; a Playwright spec screenshots the hover state and verifies real navigation; mission-control.mdx, DASHBOARD-ARCHITECTURE.md and a changelog.d entry document it.",
+      "NonGoals": "- Changing what clicking, Ctrl/Cmd+Clicking, Shift-clicking or dragging a conversation row does\n- Making the 'No project' group clickable or giving it a page\n- Making project headers collapsible\n- Changing the project switcher, the This project / All projects switch, or App.handleSelectProject\n- Hand-building a /command-deck/<project> path or href anywhere in the change\n- Passing the registry key (group.key) to selectProject\n- Adding useCallback, useMemo or memo( call sites\n- Changing the mobile conversation list\n- Adding the Playwright spec to the CI test:playwright script"
+    },
+    "autoDecisions": [
+      {
+        "summary": "'Reuse the switcher's route helper' is read as selectProject(projectDeckKey(project)).",
+        "rationale": "No path-building helper exists; the switcher calls selectProject(project.name) and projectDeckKey is the shared name-or-key function (also used by ProjectTrainCard). The registry key differs from the deck key for overdeck (panopticon-cli vs overdeck), so using group.key would open UnknownProjectState."
+      },
+      {
+        "summary": "The header becomes a <button> nested inside the existing role=heading div, not an <a href>.",
+        "rationale": "An href would be a hand-built path (forbidden by the issue) and would skip selectProject's Home-pane activation; a native button gives Enter/Space activation for free. Keeping the heading div preserves heading semantics and the data attributes existing tests query."
+      },
+      {
+        "summary": "The handler reaches the header through an optional onOpenProject prop on ConversationList, wired in ConversationsSection.",
+        "rationale": "useDeckNavigation() throws outside a provider and ConversationList.test.tsx renders without one; ProjectTrainCard uses the same prop pattern."
+      },
+      {
+        "summary": "The Playwright spec is not added to the test:playwright CI list.",
+        "rationale": "It needs a running dashboard, exactly like its precedent pan-5679-merge-train-open-project.spec.ts, which is also not in the list."
+      },
+      {
+        "summary": "The 'N working'/'idle' count stays outside the button.",
+        "rationale": "An aria-label on a button containing the count would hide the count from screen readers; the issue fixes the accessible name to 'Open <project> project'."
+      }
+    ],
+    "items": [
+      {
+        "id": "header-button",
+        "title": "Turn the grouped Inbox project header into an Open-project button",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-03T04:01:13Z",
+        "metadata": {
+          "issueLabel": "pan-5883",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "readiness": "ready",
+          "files_scope_confidence": "high",
+          "difficulty": "simple",
+          "kind": "frontend",
+          "traces": [
+            "FR-1",
+            "FR-3",
+            "FR-4",
+            "FR-5",
+            "FR-6",
+            "NFR-1",
+            "NFR-3"
+          ],
+          "files_scope": [
+            "src/dashboard/frontend/src/components/CommandDeck/conversationProjectGroups.tsx",
+            "src/dashboard/frontend/src/components/CommandDeck/ConversationList.tsx",
+            "src/dashboard/frontend/src/components/CommandDeck/styles/command-deck.module.css",
+            "src/dashboard/frontend/src/components/CommandDeck/__tests__/ConversationList.test.tsx"
+          ],
+          "verify_commands": [
+            "cd src/dashboard/frontend && npx vitest run --configLoader runner src/components/CommandDeck/__tests__/ConversationList.test.tsx src/components/CommandDeck/__tests__/conversationProjectGroups.test.ts",
+            "bash scripts/lint-manual-memo.sh",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "ConversationList.test.tsx passes including the five new grouped-header tests",
+            "lint-manual-memo.sh exits 0",
+            "typecheck completes without errors"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-1 (.pan/drafts/PAN-5883.md section 5). In conversationProjectGroups.tsx, ProjectGroupHeader keeps its div role=heading aria-level=3 with data-section, data-project-group and data-testid unchanged, and gains an optional prop onOpenProject?: (projectKey: string) => void. When onOpenProject is given AND isRealProjectKey(projectKey) (import from ./projectsData), the ProjectMark and label span are wrapped in <button type=button className={`${styles.convProjectGroupOpen} list-row`} aria-label={`Open ${label} project`} data-testid={`conversation-project-group-open-${projectKey}`} onClick={() => onOpenProject(projectKey)}>; otherwise they render bare. The working-count span stays a sibling outside the button. The heading div className becomes `${styles.convSectionHeader} ${styles.convProjectGroupHeader}`. Update the module header comment as the PRD says. In ConversationList.tsx add onOpenProject?: (projectKey: string) => void to ConversationListProps (after onOpenInProject, with a PAN-5883 doc comment), destructure it, and pass onOpenProject={onOpenProject} to ProjectGroupHeader at the render site (~line 891). Do not touch ConversationListItem, itemPropsEqual or handleRowClick. In command-deck.module.css add the .convProjectGroupHeader / .convProjectGroupHeader:hover / .convProjectGroupOpen / :hover / :focus-visible rules from the PRD verbatim, placed after .convSectionCount. Add the five tests listed in PRD WI-1 step 4 to the 'ConversationList grouped by project (PAN-5343 H-D3)' describe (import userEvent from @testing-library/user-event and within from @testing-library/react). Never add useCallback/useMemo/memo(."
+        },
+        "items": [
+          {
+            "id": "header-button.ac1",
+            "title": "Given the grouped list rendered with onOpenProject, when the 'Open alpha project' button is clicked, then onOpenProject is called exactly once with 'alpha' (test in ConversationList.test.tsx)",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "header-button.ac2",
+            "title": "Given focus on the 'Open beta project' button, when userEvent presses Enter, then onOpenProject is called with 'beta'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "header-button.ac3",
+            "title": "Given the grouped list, the header with data-testid conversation-project-group-__no-project__ renders no button and clicking it calls onOpenProject zero times; rendering without onOpenProject produces no button named /^Open .* project$/",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "header-button.ac4",
+            "title": "Given the grouped list, when the row titled 'alpha-1' is clicked, then onSelectConversation receives 'alpha-1' and onOpenProject is not called",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "header-button.ac5",
+            "title": "The existing test 'renders project headers alpha, beta, No project in that order' passes unmodified, and bash scripts/lint-manual-memo.sh exits 0",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "section-wiring",
+        "title": "Wire ConversationsSection to open the header's project by deck key",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-03T04:01:13Z",
+        "metadata": {
+          "issueLabel": "pan-5883",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "readiness": "ready",
+          "files_scope_confidence": "high",
+          "difficulty": "simple",
+          "kind": "frontend",
+          "traces": [
+            "FR-2",
+            "NFR-1",
+            "NFR-2"
+          ],
+          "files_scope": [
+            "src/dashboard/frontend/src/components/frame/ConversationsSection.tsx",
+            "src/dashboard/frontend/src/components/frame/__tests__/ConversationsSection.test.tsx"
+          ],
+          "verify_commands": [
+            "cd src/dashboard/frontend && npx vitest run --configLoader runner src/components/frame/__tests__/ConversationsSection.test.tsx",
+            "bash scripts/lint-manual-memo.sh",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "ConversationsSection.test.tsx passes including the gamma-key/gamma deck-key test",
+            "lint-manual-memo.sh exits 0 (ConversationsSection.tsx stays at 4)",
+            "typecheck completes without errors"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-2. In ConversationsSection.tsx import { projectDeckKey } from '@overdeck/contracts' and, after groupByProject, add a PLAIN function (no useCallback): const openProjectGroup = (projectKey: string) => { const project = registeredProjects.find((p) => p.key === projectKey); if (project) selectProject(projectDeckKey(project)); }; then pass onOpenProject={allProjects ? openProjectGroup : undefined} to <ConversationList>. Never pass the registry key (group key) to selectProject: overdeck's registry key is panopticon-cli but its deck key is overdeck. Add one PAN-5883 sentence to the file header comment. In ConversationsSection.test.tsx let renderSection accept extra registered projects and extra rows (defaults unchanged) and add the two tests from PRD WI-2 step 2."
+        },
+        "items": [
+          {
+            "id": "section-wiring.ac1",
+            "title": "Given registered project {key:'gamma-key', name:'gamma', path:'/p/gamma'} and a conversation with cwd /p/gamma in the All projects deck, when 'Open gamma project' is clicked, then the recorded deck-navigation calls equal [{ method: 'selectProject', projectName: 'gamma', opts: undefined }]",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "section-wiring.ac2",
+            "title": "Given the This project deck (selectedProject 'alpha'), the section renders no button whose name matches /^Open .* project$/",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "section-wiring.ac3",
+            "title": "ConversationsSection.tsx contains no new useCallback/useMemo/memo( and no hand-built '/command-deck/' string; bash scripts/lint-manual-memo.sh exits 0",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "playwright-hover",
+        "title": "Add a Playwright spec that screenshots the header hover and opens the project",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-03T04:01:13Z",
+        "metadata": {
+          "issueLabel": "pan-5883",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "readiness": "ready",
+          "files_scope_confidence": "high",
+          "difficulty": "medium",
+          "kind": "test",
+          "traces": [
+            "FR-1",
+            "FR-2",
+            "FR-6"
+          ],
+          "files_scope": [
+            "src/dashboard/frontend/tests/pan-5883-project-group-header.spec.ts"
+          ],
+          "verify_commands": [
+            "cd src/dashboard/frontend && npx playwright test tests/pan-5883-project-group-header.spec.ts"
+          ],
+          "expected_outputs": [
+            "2 Playwright tests pass",
+            "test-results/pan-5883/project-group-header-hover.png exists and shows the tinted overdeck header"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-3. Create src/dashboard/frontend/tests/pan-5883-project-group-header.spec.ts modeled on tests/pan-5679-merge-train-open-project.spec.ts: DASHBOARD_URL from env (default http://localhost:3010), SHOT_DIR 'test-results/pan-5883'; mock **/api/registered-projects with [{key:'panopticon-cli', name:'overdeck', path:'/workspaces/overdeck'}] and **/api/conversations with the one Inbox fixture conversation given in the PRD (projectKey 'panopticon-cli'). Go to /command-deck/__all-projects__, wait for the 'Open overdeck project' button, record computed backgroundColor, hover, wait 200 ms, record again and assert they differ, screenshot getByTestId('left-conversations') to SHOT_DIR/project-group-header-hover.png, click, assert URL /command-deck/overdeck and getByTestId('project-home') visible. Second test: focus the button and press Enter, same URL assertion. Export DASHBOARD_URL as this workspace's dashboard URL before running. Do NOT add the spec to package.json test:playwright. Playwright's runner gives each test its own isolated browser context; do not attach to any other agent's browser or rely on shared login state. Look at the PNG yourself and attach it to the PR description."
+        },
+        "items": [
+          {
+            "id": "playwright-hover.ac1",
+            "title": "Given the mocked registry and conversation, when the 'Open overdeck project' button is hovered, then its computed background-color differs from the resting value",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "playwright-hover.ac2",
+            "title": "When the hover test runs in its own isolated Playwright browser context, then it produces the file test-results/pan-5883/project-group-header-hover.png showing the hovered header in the left Conversations column",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "playwright-hover.ac3",
+            "title": "When the button is clicked, or focused and Enter is pressed, then the page URL becomes /command-deck/overdeck and data-testid project-home is visible within 20 s",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "playwright-hover.ac4",
+            "title": "Given the change, then the test:playwright script in src/dashboard/frontend/package.json preserves its existing file list and does not include pan-5883-project-group-header.spec.ts",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "docs-changelog",
+        "title": "Document the clickable project header and add the changelog entry",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-03T04:01:13Z",
+        "metadata": {
+          "issueLabel": "pan-5883",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "readiness": "ready",
+          "files_scope_confidence": "high",
+          "difficulty": "trivial",
+          "kind": "docs",
+          "traces": [
+            "FR-1",
+            "FR-2",
+            "FR-3"
+          ],
+          "files_scope": [
+            "features/mission-control.mdx",
+            "docs/DASHBOARD-ARCHITECTURE.md",
+            "changelog.d/pan-5883.md"
+          ],
+          "verify_commands": [
+            "npm run lint:docs",
+            "grep -n 'No project' features/mission-control.mdx",
+            "grep -n 'PAN-5883' docs/DASHBOARD-ARCHITECTURE.md"
+          ],
+          "expected_outputs": [
+            "lint:docs exits 0",
+            "mission-control.mdx line ~42 contains the new sentence about opening a project's page",
+            "DASHBOARD-ARCHITECTURE.md All projects deck section contains the PAN-5883 bullet naming onOpenProject and projectDeckKey"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-4. (1) features/mission-control.mdx, 'The list.' paragraph (line 42): after the sentence ending 'each group header shows the project's mark and \"N working\" or \"idle\".' insert: 'Click a project's header, or tab to it and press Enter, to open that project's page; the **No project** header does not open anything.' (2) docs/DASHBOARD-ARCHITECTURE.md, section '## All projects deck (PAN-5343)', after the bullet starting '- The doors are the project switcher's first item' (~line 2785), add the PAN-5883 bullet given verbatim in the PRD. (3) Create changelog.d/pan-5883.md with the '#### Improved' entry given verbatim in the PRD. Run npm run lint:docs."
+        },
+        "items": [
+          {
+            "id": "docs-changelog.ac1",
+            "title": "features/mission-control.mdx 'The list.' paragraph states that clicking a project's header (or Enter on it) opens that project's page and that the No project header does not open anything",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs-changelog.ac2",
+            "title": "docs/DASHBOARD-ARCHITECTURE.md 'All projects deck' section contains a PAN-5883 bullet that names ProjectGroupHeader, onOpenProject, selectProject(projectDeckKey(project)) and the panopticon-cli vs overdeck key difference",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs-changelog.ac3",
+            "title": "changelog.d/pan-5883.md exists with exactly one '#### Improved' heading and one bullet linking #5883, and npm run lint:docs exits 0",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      }
+    ],
+    "edges": [
+      {
+        "from": "header-button",
+        "to": "section-wiring",
+        "type": "blocks"
+      },
+      {
+        "from": "header-button",
+        "to": "playwright-hover",
+        "type": "blocks"
+      },
+      {
+        "from": "section-wiring",
+        "to": "playwright-hover",
+        "type": "blocks"
+      }
+    ],
+    "metadata": {
+      "canonicalFilename": "2026-12-03-PAN-5883-conversation-list-clicking-a-project-group-header-should-open-that-project-s-page.xbrief.json",
+      "promotionIntent": "automatic"
+    }
+  },
+  "status": "proposed"
+}
