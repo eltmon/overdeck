@@ -1,6 +1,6 @@
 # Backlog Sequence
 
-_Last sequenced: 2026-12-03T19:29:24Z · model: claude-opus-5-5 · open: 728_
+_Last sequenced: 2026-12-03T19:59:39Z · model: claude-opus-5-5 · open: 729_
 
 
 | rank | issue | size | importance | condition | epic | depends-on | why |
@@ -21,6 +21,7 @@ _Last sequenced: 2026-12-03T19:29:24Z · model: claude-opus-5-5 · open: 728_
 | 11 | PAN-5926 | M | critical | ok |  |  | UAT ready set drops a polyrepo feature whose pushed head is its reviewed head plus bookkeeping commits; it never joins a batch. |
 | 11 | PAN-5950 | M | critical | ok |  |  | Verification answers a stopped gate container with 'compose down -v', wiping workspace volumes (DB); start instead, keep volumes, lock. |
 | 11 | PAN-5956 | S | critical | ok |  |  | pan kill and dashboard Stop call stopWorkspaceDocker with 'compose down -v', wiping a kept workspace's volumes (MYN Postgres). Data loss. |
+| 11 | PAN-5959 | M | critical | ok |  |  | Reaper runs 'compose down -v' before its merged check, wiping DB volumes of closed-unmerged work; removals skip root-owned sweep. |
 | 12 | PAN-4733 | M | high | ok |  |  | Follow-up to closed PAN-4732: root-cause the title-bar spec, move 4 browser specs to a gating test-e2e lane, un-quarantine it. |
 | 13 | PAN-4710 | S | high | ok |  |  | Deferred plan hand-off retries omit the guardrail ack, so they're refused at 'agent count high' and give up silently; needs handoff |
 | 14 | PAN-4554 | S | high | ok |  |  | pan start --plan auto finalizes planning but never spawns the work agent; re-test now that likely root cause PAN-5526 merged. |
@@ -800,6 +801,10 @@ New substrate bug found in the PAN-5809 review. Since idle_stop now stops idle s
 
 New 2026-12-03, found reviewing PAN-5950's fix: the kill and Stop paths share the same 'down -v' wipe that PAN-5950 removes from verification. Ranked beside PAN-5950 as critical because every agent stop destroys workspace databases; the fix is small (stop without -v, keep -v on explicit teardown paths) with clear tests.
 
+### PAN-5959 (rank 11)
+
+New data-loss bug found reviewing PAN-5956's fix; ranked with the PAN-5950/5956 volume-wipe cluster at critical because it destroys unmerged work's databases.
+
 ### PAN-4733 (rank 12)
 
 Rank held: parent PAN-4732 (move heavy e2e out of the default shards) closed as completed on 2026-11-01, so this follow-up is now unblocked and next in line.
@@ -1052,10 +1057,6 @@ Found cutting v0.65.0: CI was green but the local release check failed on two ho
 
 Rank held at 63 but now unblocked: PAN-4559 closed, so the snapshot fallback this fix routes failures to is on main and work can start.
 
-### PAN-5653 (rank 70)
-
-New CodeRabbit follow-up on the just-merged PAN-5648 stack-lock fixes. Two Major findings are lock races in the shared file-lock and stack lock that guard container stop/restore, so it ranks beside its parent as high-importance substrate hardening.
-
 
 <!-- machine-readable; do not hand-edit below this line -->
 
@@ -1063,10 +1064,10 @@ New CodeRabbit follow-up on the just-merged PAN-5648 stack-lock fixes. Two Major
 {
   "version": 1,
   "project": "overdeck",
-  "generatedAt": "2026-12-03T19:29:24Z",
+  "generatedAt": "2026-12-03T19:59:39Z",
   "model": "claude-opus-5-5",
   "pass": "incremental",
-  "openCount": 728,
+  "openCount": 729,
   "nodes": [
     {
       "issue": "PAN-5953",
@@ -1273,6 +1274,19 @@ New CodeRabbit follow-up on the just-merged PAN-5648 stack-lock fixes. Two Major
       "dependsOn": [],
       "why": "pan kill and dashboard Stop call stopWorkspaceDocker with 'compose down -v', wiping a kept workspace's volumes (MYN Postgres). Data loss.",
       "rationale": "New 2026-12-03, found reviewing PAN-5950's fix: the kill and Stop paths share the same 'down -v' wipe that PAN-5950 removes from verification. Ranked beside PAN-5950 as critical because every agent stop destroys workspace databases; the fix is small (stop without -v, keep -v on explicit teardown paths) with clear tests.",
+      "gate": "auto",
+      "planning": "auto"
+    },
+    {
+      "issue": "PAN-5959",
+      "rank": 11,
+      "size": "M",
+      "importance": "critical",
+      "score": 80,
+      "condition": "ok",
+      "dependsOn": [],
+      "why": "Reaper runs 'compose down -v' before its merged check, wiping DB volumes of closed-unmerged work; removals skip root-owned sweep.",
+      "rationale": "New data-loss bug found reviewing PAN-5956's fix; ranked with the PAN-5950/5956 volume-wipe cluster at critical because it destroys unmerged work's databases.",
       "gate": "auto",
       "planning": "auto"
     },
@@ -11167,6 +11181,13 @@ New CodeRabbit follow-up on the just-merged PAN-5648 stack-lock fixes. Two Major
       "type": "informs",
       "source": "github-ref",
       "confidence": 0.9
+    },
+    {
+      "from": "PAN-5956",
+      "to": "PAN-5959",
+      "type": "informs",
+      "source": "ai-inferred",
+      "confidence": 0.8
     },
     {
       "from": "PAN-622",
