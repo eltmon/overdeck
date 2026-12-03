@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-5491",
   "created": "2026-12-03T07:23:31.405Z",
-  "updated": "2026-12-03T07:32:35.035Z",
+  "updated": "2026-12-03T07:33:18.328Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -144,6 +144,11 @@
     "splice.ac4": {
       "status": "completed",
       "doneAt": "2026-12-03T07:32:35.035Z"
+    },
+    "control-tls": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-5491",
+      "claimedAt": "2026-12-03T07:33:18.328Z"
     }
   }
 }
