@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-5856",
   "created": "2026-12-02T23:13:34.868Z",
-  "updated": "2026-12-03T00:40:26.667Z",
+  "updated": "2026-12-03T00:40:33.764Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -80,6 +80,11 @@
     "wi3-hold-scan.ac5": {
       "status": "completed",
       "doneAt": "2026-12-03T00:40:26.667Z"
+    },
+    "wi4c-scheduled-send-now": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-5856",
+      "claimedAt": "2026-12-03T00:40:33.764Z"
     }
   },
   "agentModel": "claude-opus-5-5"
