@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-5492",
   "created": "2026-12-03T10:29:59.556Z",
-  "updated": "2026-12-03T11:06:04.463Z",
+  "updated": "2026-12-03T11:09:29.048Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -162,6 +162,11 @@
     "raw-request-call-sites.ac2": {
       "status": "completed",
       "doneAt": "2026-12-03T11:06:04.463Z"
+    },
+    "deliver-http-socket": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-5492",
+      "claimedAt": "2026-12-03T11:09:29.048Z"
     }
   }
 }
