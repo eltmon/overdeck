@@ -290,7 +290,9 @@ best to worst `lan < tailnet < ssh < public < direct < relay`, and a source, ran
   (`src/lib/anywhere/endpoints.ts`): `lan` for non-internal RFC 1918 IPv4 on real interfaces
   (container bridges and `tailscale*` skipped), `tailnet` for `100.64.0.0/10`, and the
   Tailscale Serve name as `wss://<name>/ws/link` when `tailscale status --json` names this
-  machine and `https://<name>/api/environment` answers with our environment id. Discovery is
+  machine and `https://<name>/api/environment` answers with our environment id — only
+  addresses the bind host accepts (`bindHostAcceptsAddress`); a loopback-only bind, the
+  desktop default, advertises none (PAN-5758). Discovery is
   cached and refreshed every 10 min; `endpointsHash` (first 16 hex of SHA-256 over the sorted
   URLs) rides in every heartbeat so a peer refetches the descriptor only when something
   changed. Advertised routes the peer no longer lists are dropped; pairing and manual routes stay.

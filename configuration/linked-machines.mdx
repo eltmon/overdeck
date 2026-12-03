@@ -390,9 +390,11 @@ Tailscale address, an SSH forward, then public or relayed ones. Where they come 
 
 - The **pairing** address is the one in the pairing link.
 - **Advertised** addresses are learned from the other machine itself: its LAN and
-  Tailscale addresses, and its Tailscale Serve name when it has one. When a better one
-  answers, the link moves to it within a minute. Addresses the other machine stops
-  advertising are dropped.
+  Tailscale addresses, and its Tailscale Serve name when it has one. A machine
+  advertises only addresses its dashboard listens on, so the desktop app (loopback by
+  default) advertises no LAN or Tailscale IP; link to it with Tailscale Serve, an SSH
+  machine, or overdeck.ai instead. When a better one answers, the link moves to it
+  within a minute. Addresses the other machine stops advertising are dropped.
 - An **`ssh`** route is the forwarded loopback port (`tcp://127.0.0.1:<port>`) that this
   dashboard keeps open for an [SSH machine](#ssh-machines). When the host also advertises a
   LAN or Tailscale address that answers from here, the link moves to it, and the forward

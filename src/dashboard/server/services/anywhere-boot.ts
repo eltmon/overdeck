@@ -21,6 +21,7 @@ import { currentMachineProfile, startMachineCapabilities, stopMachineCapabilitie
 import { ensureMachineKey } from '../../../lib/anywhere/machine-key.js';
 import { machineProjectsHashForHeartbeat } from '../../../lib/anywhere/project-origin.js';
 import { sharedConversationsHashForHeartbeat } from '../../../lib/anywhere/shared-conversations.js';
+import { resolveDashboardBindHost } from '../../../lib/dashboard-bind-host.js';
 import { ensureEnvironmentIdentity } from '../../../lib/environment-identity.js';
 import { createDefaultRelayCertificates } from '../../../lib/mcp/relay/cert-manager.js';
 import { setDirectoryStatusSource, setRelayStatusSource } from '../../../lib/remote-access/anywhere-status.js';
@@ -82,7 +83,9 @@ export async function startAnywhere(options: { primary: boolean }): Promise<void
 
   // WI-19: advertise this machine's endpoints (descriptor + heartbeat hash); refreshed every 10 min.
   const { environmentId } = await ensureEnvironmentIdentity();
-  advertiser = new EndpointAdvertiser(defaultDiscoverDeps(dashboardPort(), environmentId));
+  advertiser = new EndpointAdvertiser(
+    defaultDiscoverDeps(dashboardPort(), environmentId, resolveDashboardBindHost(process.env)),
+  );
   setAdvertisedEndpointsSource(() => advertiser?.current() ?? []);
   setHeartbeatEndpointsHashSource(() => advertiser?.hash() ?? '');
   setHeartbeatConversationsHashSource(sharedConversationsHashForHeartbeat);

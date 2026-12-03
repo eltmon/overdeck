@@ -1,0 +1,348 @@
+{
+  "xBRIEFInfo": {
+    "version": "0.8",
+    "created": "2026-12-03T19:43:49Z",
+    "author": "overdeck/0.0.0",
+    "description": "Plan for PAN-5758: Desktop: bind the embedded dashboard server to loopback",
+    "updated": "2026-12-03T19:56:13.553Z"
+  },
+  "plan": {
+    "id": "pan-5758",
+    "title": "Desktop: bind the embedded dashboard server to loopback",
+    "status": "running",
+    "uid": "dcb943c8-7959-4551-8d2e-72d701d46ed7",
+    "author": "agent:claude-opus-5-5",
+    "sequence": 5,
+    "created": "2026-12-03T19:43:49Z",
+    "updated": "2026-12-03T19:56:13.553Z",
+    "references": [
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/5758",
+        "label": "PAN-5758",
+        "type": "issue"
+      },
+      {
+        "uri": ".pan/drafts/PAN-5758.md",
+        "label": "PRD",
+        "type": "prd"
+      }
+    ],
+    "tags": [
+      "desktop",
+      "security",
+      "dashboard-server",
+      "anywhere"
+    ],
+    "narratives": {
+      "Problem": "The desktop app's embedded dashboard server binds 0.0.0.0, because the server's default host is 0.0.0.0 and the desktop sets no HOST. Every device on the same LAN, Wi-Fi or tailnet can open a TCP connection to the desktop's dashboard port (7825-7834). The PAN-5687 audit found gate bypasses in that surface, so the listener should not be reachable by default on a laptop.",
+      "Proposal": "Add a leaf resolver src/lib/dashboard-bind-host.ts: HOST wins when set; otherwise 127.0.0.1 when OVERDECK_MODE=desktop; otherwise 0.0.0.0. ServerConfigLayer uses it after loadOverdeckEnv(), so HOST in ~/.overdeck.env is the opt-out. Anywhere endpoint discovery advertises a lan/tailnet tcp://<ip>:<port> endpoint only when the bind host accepts that address, so a loopback desktop advertises no dead IP routes (Tailscale Serve wss:// still advertised). Docker host-gateway callers were verified unaffected: Traefik and the wake router target dashboard.api_port (3011), never the embedded server's port. Docs and changelog describe the default, the HOST opt-out and the machine-link consequence.",
+      "NonGoals": "- No change to the pan up dashboard's default bind (0.0.0.0) or to Traefik routing\n- No desktop settings UI or new config key for the bind host; HOST is the only switch\n- No IPv6 loopback (::1) listener; the server stays IPv4-only\n- No migration or removal of existing pairing/manual routes that point at a desktop's LAN or tailnet IP\n- No change to the account sign-in bind check in src/dashboard/server/services/account-sign-in.ts\n- No change to the desktop's port selection (7825-7834) or to the remote request gate\n- No scrubbing of an inherited HOST from the desktop's spawn environment"
+    },
+    "autoDecisions": [
+      {
+        "summary": "Bind the embedded server to 127.0.0.1 by default (OVERDECK_MODE=desktop), keep 0.0.0.0 for every other dashboard.",
+        "rationale": "The issue's precondition was checked: the only Docker caller through the host gateway is overdeck-traefik, and both its dashboard route and the workspace wake router target config.dashboard.api_port (src/lib/traefik.ts lines 61/66/79; workspace-wake.ts line 490 via server.ts line 210 passing no routerFile), never the desktop's 7825-7834 port. No workspace container calls the dashboard."
+      },
+      {
+        "summary": "Decide the default inside the server (shared leaf resolver) and use HOST in ~/.overdeck.env as the opt-out; the desktop does not set HOST.",
+        "rationale": "loadOverdeckEnv() never overrides an existing variable, so a HOST set by the desktop spawn would shadow ~/.overdeck.env, the only place a GUI-launched app can be configured. Resolving after loadOverdeckEnv keeps the existing HOST semantics for every dashboard."
+      },
+      {
+        "summary": "Advertise a lan/tailnet IP endpoint only when the bind host accepts that address.",
+        "rationale": "The desktop hosts machine links (hostsMachineLinks() is true) and each peer dials in through advertised routes; advertising refused tcp:// routes would rank dead routes first. rtc://, relay, Tailscale Serve and ssh routes keep working against a loopback bind."
+      },
+      {
+        "summary": "Accept that direct LAN/tailnet links into a desktop stop working by default, and document the HOST=0.0.0.0 opt-out instead of halting.",
+        "rationale": "The issue asks to consider loopback for security; links into a desktop still work through overdeck.ai, Tailscale Serve or SSH, and the opt-out restores direct links. This is a documented tradeoff, not a contradiction between inputs."
+      }
+    ],
+    "metadata": {
+      "sizeJustification": "Four small items across 4 subsystems (dashboard server config, anywhere endpoints, desktop app, docs); well under the files and subsystem limits.",
+      "canonicalFilename": "2026-12-03-PAN-5758-desktop-bind-the-embedded-dashboard-server-to-loopback.xbrief.json",
+      "promotionIntent": "automatic"
+    },
+    "items": [
+      {
+        "id": "bind-host-resolver",
+        "title": "Add the dashboard bind-host resolver and use it in ServerConfig",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-03T19:43:49Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "backend",
+          "issueLabel": "pan-5758",
+          "requiresInspection": true,
+          "inspectionDepth": "fast",
+          "foundationFor": [
+            "endpoints-follow-bind-host"
+          ],
+          "files_scope": [
+            "src/lib/dashboard-bind-host.ts",
+            "src/lib/__tests__/dashboard-bind-host.test.ts",
+            "src/dashboard/server/config.ts",
+            "tests/unit/dashboard/config.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/lib/__tests__/dashboard-bind-host.test.ts tests/unit/dashboard/config.test.ts",
+            "npm run typecheck",
+            "npm run lint:circular"
+          ],
+          "expected_outputs": [
+            "both test files pass",
+            "typecheck completes without errors",
+            "lint:circular reports no new cycle"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "FR-2",
+            "FR-3",
+            "NFR-1",
+            "NFR-2"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-1. Create src/lib/dashboard-bind-host.ts with no imports, exporting DEFAULT_BIND_HOST='0.0.0.0', DESKTOP_BIND_HOST='127.0.0.1', resolveDashboardBindHost(env=process.env) (returns env.HOST trimmed when it is non-empty after trimming — an empty or blank HOST counts as unset, as in loadOverdeckEnv(); else '127.0.0.1' when env.OVERDECK_MODE==='desktop'; else '0.0.0.0') and bindHostAcceptsAddress(bindHost, address) (true when bindHost is '0.0.0.0' or '::', or equals address; '::' is dual-stack in Node). In src/dashboard/server/config.ts replace `const host = process.env['HOST'] ?? '0.0.0.0';` and its comment (lines 123-128) with `const host = resolveDashboardBindHost(process.env);` plus the comment from the PRD, keep it after loadOverdeckEnv(), and update the host field comment at line 27. Add src/lib/__tests__/dashboard-bind-host.test.ts with the cases listed in the PRD. In tests/unit/dashboard/config.test.ts add 'OVERDECK_MODE' to ENV_KEYS and two host tests (desktop default 127.0.0.1; desktop with HOST=0.0.0.0 gives 0.0.0.0); keep the two existing host tests unchanged."
+        },
+        "items": [
+          {
+            "id": "bind-host-resolver.ac1",
+            "title": "Given env {OVERDECK_MODE:'desktop'} with no HOST, resolveDashboardBindHost returns '127.0.0.1'; given {} it returns '0.0.0.0'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "bind-host-resolver.ac2",
+            "title": "Given a non-empty HOST (e.g. '0.0.0.0' with OVERDECK_MODE='desktop', or '127.0.0.1' alone), resolveDashboardBindHost returns it; given HOST='' with OVERDECK_MODE='desktop' it falls back to '127.0.0.1'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "bind-host-resolver.ac3",
+            "title": "bindHostAcceptsAddress returns true for ('0.0.0.0','192.168.1.5'), ('::','100.101.1.2') and ('192.168.1.5','192.168.1.5'), and false for ('127.0.0.1','192.168.1.5') and ('localhost','192.168.1.5')",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "bind-host-resolver.ac4",
+            "title": "When ServerConfigLayer runs with OVERDECK_MODE=desktop and no HOST, ServerConfig.host returns '127.0.0.1'; with neither variable it still returns '0.0.0.0' (tests/unit/dashboard/config.test.ts passes)",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "endpoints-follow-bind-host",
+        "title": "Advertise only Anywhere interface endpoints the bind host accepts",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-03T19:43:49Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "backend",
+          "issueLabel": "pan-5758",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/anywhere/endpoints.ts",
+            "src/dashboard/server/services/anywhere-boot.ts",
+            "src/lib/anywhere/__tests__/endpoints.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/lib/anywhere/__tests__/endpoints.test.ts",
+            "npm run typecheck",
+            "npm run lint:circular"
+          ],
+          "expected_outputs": [
+            "endpoints.test.ts passes, including the existing cases",
+            "typecheck completes without errors",
+            "lint:circular reports no new cycle"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-4",
+            "FR-5",
+            "NFR-2"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-2. In src/lib/anywhere/endpoints.ts add a required `bindHost: string` field to DiscoverEndpointsDeps; give interfaceEndpoints a third parameter `bindHost = DEFAULT_BIND_HOST` and skip any address where bindHostAcceptsAddress(bindHost, info.address) is false (after the internal check); make discoverEndpoints pass deps.bindHost; give defaultDiscoverDeps a third parameter bindHost and return it; add the header bullet from the PRD. Leave tailscaleServeEndpoint unchanged. In src/dashboard/server/services/anywhere-boot.ts line 85 pass resolveDashboardBindHost(process.env) as the third argument of defaultDiscoverDeps. In endpoints.test.ts add bindHost:'0.0.0.0' to the deps() helper and add the three new cases from the PRD."
+        },
+        "items": [
+          {
+            "id": "endpoints-follow-bind-host.ac1",
+            "title": "interfaceEndpoints(3011, INTERFACES, '127.0.0.1') returns [] and interfaceEndpoints(3011, INTERFACES, '192.168.1.5') returns only { kind: 'lan', url: 'tcp://192.168.1.5:3011' }",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "endpoints-follow-bind-host.ac2",
+            "title": "Given bindHost '127.0.0.1' and a tailscale status naming desk.tail1234.ts.net whose /api/environment returns our id, discoverEndpoints returns exactly [{ kind: 'tailnet', url: 'wss://desk.tail1234.ts.net/ws/link' }]",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "endpoints-follow-bind-host.ac3",
+            "title": "With bindHost '0.0.0.0' every pre-existing expectation in endpoints.test.ts still passes unchanged (same lan and tailnet tcp:// endpoints as before)",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "endpoints-follow-bind-host.ac4",
+            "title": "anywhere-boot.ts creates its EndpointAdvertiser with defaultDiscoverDeps(dashboardPort(), environmentId, resolveDashboardBindHost(process.env)) and npm run typecheck exits 0",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "desktop-spawn-env-pin",
+        "title": "Pin that the desktop spawn env sets OVERDECK_MODE=desktop and never HOST",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-03T19:43:49Z",
+        "metadata": {
+          "difficulty": "trivial",
+          "kind": "test",
+          "issueLabel": "pan-5758",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "apps/desktop/src/server.ts",
+            "apps/desktop/tests/server-env.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "cd apps/desktop && npx vitest run --configLoader runner tests/server-env.test.ts"
+          ],
+          "expected_outputs": [
+            "server-env.test.ts passes with the new test"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-6"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-3. In apps/desktop/src/server.ts add one line to the header's env list (lines 8-13): HOST is never set here; with OVERDECK_MODE=desktop the server binds 127.0.0.1 (PAN-5758), and HOST in ~/.overdeck.env or the launching environment overrides it. No code change in server.ts. In apps/desktop/tests/server-env.test.ts add a test that deletes process.env.HOST (restoring it afterwards), calls startServer, takes the newest spawned entry (spawned.at(-1)) and asserts env.OVERDECK_MODE === 'desktop' and that 'HOST' is not a key of env."
+        },
+        "items": [
+          {
+            "id": "desktop-spawn-env-pin.ac1",
+            "title": "Given process.env has no HOST, when startServer spawns the embedded server, the spawn env contains OVERDECK_MODE='desktop' and no HOST key",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "desktop-spawn-env-pin.ac2",
+            "title": "apps/desktop/src/server.ts header env list names HOST as never set by the desktop and points to ~/.overdeck.env as the override, and the spawn env object in spawnServer is unchanged",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "docs-loopback-default",
+        "title": "Document the desktop loopback default, the HOST opt-out and its link consequence",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-03T19:43:49Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "docs",
+          "issueLabel": "pan-5758",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "docs/DESKTOP-APP.md",
+            "features/desktop-app.mdx",
+            "configuration/linked-machines.mdx",
+            "docs/ANYWHERE-ARCHITECTURE.md",
+            "docs/SECURITY-AUDIT-2026-11-29.md",
+            ".overdeck/context/codebase/architecture.md",
+            "changelog.d/pan-5758.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npm run lint:docs"
+          ],
+          "expected_outputs": [
+            "lint:docs exits 0 with changelog.d/pan-5758.md present"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-7"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-4, steps 1-7. docs/DESKTOP-APP.md: after startup step 2 (line 35) say the embedded server binds 127.0.0.1 (OVERDECK_MODE=desktop default, src/lib/dashboard-bind-host.ts), HOST in ~/.overdeck.env overrides it, and only the pan up dashboard on dashboard.api_port is Traefik's target; in the Window security bullet (line 178) replace 'binds IPv4 only' with 'binds 127.0.0.1 only'. features/desktop-app.mdx port paragraph (line 72): the server listens only on 127.0.0.1; to allow direct LAN or Tailscale IP links add HOST=0.0.0.0 to ~/.overdeck.env and restart the app; Tailscale Serve and overdeck.ai links work without it. configuration/linked-machines.mdx Routes, Advertised bullet: a machine advertises only addresses its dashboard listens on, so the desktop app advertises no LAN or Tailscale IP. docs/ANYWHERE-ARCHITECTURE.md advertised bullet (lines 289-293): only addresses the bind host accepts (bindHostAcceptsAddress); a loopback-only bind advertises none (PAN-5758). docs/SECURITY-AUDIT-2026-11-29.md: mark #5758 fixed in the status paragraph (lines 22-26) and the F-13 row (line 95). .overdeck/context/codebase/architecture.md line 360: 'The server binds 0.0.0.0 (HOST overrides; the desktop app's embedded server binds 127.0.0.1, src/lib/dashboard-bind-host.ts).' without touching the last-verified line. Create changelog.d/pan-5758.md with the #### Improved bullet given in the PRD."
+        },
+        "items": [
+          {
+            "id": "docs-loopback-default.ac1",
+            "title": "When a reader opens features/desktop-app.mdx or docs/DESKTOP-APP.md, the page shows that the embedded server binds 127.0.0.1 and names HOST=0.0.0.0 in ~/.overdeck.env as the way to accept direct LAN or Tailscale IP connections",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs-loopback-default.ac2",
+            "title": "configuration/linked-machines.mdx Routes and docs/ANYWHERE-ARCHITECTURE.md state that a dashboard advertises only addresses it listens on, so a loopback-only desktop advertises no LAN or Tailscale IP route",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs-loopback-default.ac3",
+            "title": "When a reader opens docs/SECURITY-AUDIT-2026-11-29.md, it shows #5758 as fixed rather than open, and .overdeck/context/codebase/architecture.md line 360 shows the desktop embedded server binding 127.0.0.1",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs-loopback-default.ac4",
+            "title": "changelog.d/pan-5758.md exists with one #### Improved bullet linking #5758, and npm run lint:docs exits 0",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      }
+    ],
+    "edges": [
+      {
+        "from": "bind-host-resolver",
+        "to": "endpoints-follow-bind-host",
+        "type": "blocks"
+      }
+    ]
+  },
+  "status": "active"
+}
