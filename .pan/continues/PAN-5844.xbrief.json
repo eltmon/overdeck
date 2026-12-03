@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-5844",
   "created": "2026-12-03T06:12:51.421Z",
-  "updated": "2026-12-03T06:18:21.478Z",
+  "updated": "2026-12-03T06:18:42.289Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -44,6 +44,11 @@
     "w2-resources-title.ac3": {
       "status": "completed",
       "doneAt": "2026-12-03T06:18:21.477Z"
+    },
+    "w3-remove-dead-agent-pause": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-5844",
+      "claimedAt": "2026-12-03T06:18:42.288Z"
     }
   }
 }
