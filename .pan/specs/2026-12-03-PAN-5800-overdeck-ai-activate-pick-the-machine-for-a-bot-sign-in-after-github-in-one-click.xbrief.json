@@ -1,0 +1,616 @@
+{
+  "xBRIEFInfo": {
+    "version": "0.8",
+    "created": "2026-12-03T03:43:05Z",
+    "author": "overdeck/0.0.0",
+    "description": "Plan for PAN-5800: overdeck.ai /activate: pick the machine for a bot sign-in after GitHub, in one click",
+    "updated": "2026-12-03T03:49:11.871Z"
+  },
+  "plan": {
+    "id": "pan-5800",
+    "title": "overdeck.ai /activate: pick the machine for a bot sign-in after GitHub, in one click",
+    "status": "proposed",
+    "uid": "ad81aac5-9100-40c0-bec0-bb2088927121",
+    "author": "agent:claude-opus-5-5",
+    "sequence": 2,
+    "created": "2026-12-03T03:43:05Z",
+    "updated": "2026-12-03T03:49:11.871Z",
+    "references": [
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/5800",
+        "label": "PAN-5800",
+        "type": "issue"
+      },
+      {
+        "uri": ".pan/drafts/PAN-5800.md",
+        "label": "PRD PAN-5800",
+        "type": "prd"
+      },
+      {
+        "uri": ".pan/drafts/PAN-5686.md",
+        "label": "Parent design PAN-5686, Part A",
+        "type": "prd"
+      }
+    ],
+    "tags": [
+      "account-service",
+      "device-flow",
+      "bots",
+      "anywhere",
+      "cloudflare-worker"
+    ],
+    "narratives": {
+      "Problem": "A bot that signs in with the fixed Bots Together prompt names no machine. The merged connector (#5799) sends pick_machine=1 on POST /oauth/device/code and reads target_environment_id/target_label from the token response, but the account service ignores pick_machine, so an account with two or more machines ends in machine-choice-needed.",
+      "Proposal": "In services/account: migration 0008 adds pick_machine, target_environment_id, target_label and pick_token_hash to device_grants. POST /oauth/device/code stores pick_machine. For a pick grant, the activate link (and a typed code) goes straight to GitHub; the GitHub callback renders a server-side machine picker (new pure module machine-picker.ts) listing the account's machines from the directory view with the single machine preselected, the consent texts of the confirm step, a hidden one-time pick token and one Connect button. POST /activate/machine (same-origin, pick token, machine must be in a fresh directory view) approves the grant with one conditional UPDATE and records the machine; the token response then adds target_environment_id and target_label. docs/ACCOUNT-SERVICE.md and changelog.d/pan-5800.md describe it. Full design: .pan/drafts/PAN-5800.md.",
+      "NonGoals": "- Deploying the account Worker or applying migration 0008 to the remote D1 database (operator-only, and under the account-worker deploy hold)\n- Any change to the connector or src/lib/account/client.ts (#5799 shipped the client half)\n- Any change to services/connect or the directory view's response shape\n- overdeck.ai approving, minting or vouching for anything on the machine\n- Showing the target_name claim on the picker, or letting the form set the stored label\n- A JavaScript picker, a reloadable callback page, or a new rate-limit bucket\n- Changing the confirm step, its texts or its flow for grants without pick_machine\n- Opening sign-up or changing who may sign in"
+    },
+    "autoDecisions": [
+      {
+        "summary": "The migration is 0008_device_grant_machine.sql, not 0005 as the parent PRD says.",
+        "rationale": "0005, 0006 and 0007 already exist on main and no open branch adds an 0008 file; this is numbering drift, not a contradiction."
+      },
+      {
+        "summary": "The pick branch lives in onGitHubIdentity, so every entry path (link GET, typed POST /activate, POST /activate/confirm) ends at the picker.",
+        "rationale": "No entry path can then approve a pick grant without the picker's Connect click."
+      },
+      {
+        "summary": "For a pick grant, GET /activate?user_code= and POST /activate start the GitHub leg at once; the GET counts one hit against the existing activate bucket.",
+        "rationale": "Parent AD-4 makes the picker the only consent click; the GET now writes an auth_requests row on a route with no bucket, so it needs a limit. It still never writes device_grants."
+      },
+      {
+        "summary": "The picker shows everything the confirm step shows: client_name claim, claims notice, request place and age, token-power text, and a warning ending 'If you did not start this sign-in, close this tab.'",
+        "rationale": "A person already signed in to GitHub passes the GitHub leg with no click, so the picker is the only page they read."
+      },
+      {
+        "summary": "Each finished GitHub leg on a pick grant replaces user_id and the pick token; the old picker form then gets the expired page.",
+        "rationale": "The callback's state row is single use, so reopening the activate link is the only recovery path; one live pick token at a time keeps it simple."
+      },
+      {
+        "summary": "An empty or unreadable directory shows a message and a Check again form (POST /activate/machine without environment_id), and no Connect button.",
+        "rationale": "Parent FR-23 forbids a Connect button with no machines, and the implementation checkpoint in the parent PRD requires a retry path because the callback page cannot be reloaded."
+      },
+      {
+        "summary": "The stored target_label comes from the directory view (cleaned by deviceName), never from the form.",
+        "rationale": "The form is browser input; the directory is the account's own record of its machines."
+      },
+      {
+        "summary": "target_name on a pick grant is stored but not shown on the picker.",
+        "rationale": "The person picks the machine, so a claimed machine name would only confuse."
+      },
+      {
+        "summary": "Add changelog.d/pan-5800.md under 'Improved'.",
+        "rationale": "The repo rule asks for an entry for every user-visible change; the picker changes what a user sees when a bot signs in."
+      }
+    ],
+    "items": [
+      {
+        "id": "migration-0008",
+        "title": "Add migration 0008 with the machine-pick columns on device_grants",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-03T03:43:05Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "backend",
+          "issueLabel": "pan-5800",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "services/account/migrations/0008_device_grant_machine.sql",
+            "tests/unit/services/account/schema.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run tests/unit/services/account/schema.test.ts"
+          ],
+          "expected_outputs": [
+            "schema.test.ts passes, including the new 0008 test and the migration list ending with 0008_device_grant_machine.sql"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "NFR-3"
+          ]
+        },
+        "narrative": {
+          "Action": "Create services/account/migrations/0008_device_grant_machine.sql exactly as PRD W-1 shows: four ALTER TABLE device_grants ADD COLUMN statements (pick_machine INTEGER NOT NULL DEFAULT 0, target_environment_id TEXT, target_label TEXT, pick_token_hash TEXT) under a header comment with no semicolon at any line end. In tests/unit/services/account/schema.test.ts append '0008_device_grant_machine.sql' to the expected list at line 47 and add the test named in PRD W-1 (copy the insert at line 97)."
+        },
+        "items": [
+          {
+            "id": "migration-0008.ac1",
+            "title": "Given the migrations applied to an empty database, the schema test's file list ends with 0008_device_grant_machine.sql and the run passes",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "migration-0008.ac2",
+            "title": "Given a device_grants row inserted without the new columns, reading it returns pick_machine = 0 and null for target_environment_id, target_label and pick_token_hash",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "migration-0008.ac3",
+            "title": "The migration file contains exactly four ALTER TABLE device_grants statements and no comment line that ends in a semicolon",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "picker-markup",
+        "title": "Create the pure machine-picker page module",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-03T03:43:05Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "backend",
+          "issueLabel": "pan-5800",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "services/account/src/machine-picker.ts",
+            "tests/unit/services/account/machine-picker.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run tests/unit/services/account/machine-picker.test.ts",
+            "npm run typecheck:account"
+          ],
+          "expected_outputs": [
+            "machine-picker.test.ts passes",
+            "typecheck:account completes without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-5",
+            "FR-6",
+            "NFR-1",
+            "NFR-3",
+            "NFR-4"
+          ]
+        },
+        "narrative": {
+          "Action": "Create services/account/src/machine-picker.ts per PRD W-2: export PICK_MACHINE_PROMPT, NO_MACHINES_MESSAGE, MACHINES_UNAVAILABLE_MESSAGE, MACHINE_NOT_IN_ACCOUNT_MESSAGE (exact texts in the PRD), the MachinePickerInput interface and machinePickerPage(input): string. It imports only escapeHtml and layout from ./pages.ts and the DirectoryMachine type from ./directory-view.ts; no DB, no fetch. Markup rules 1-5 in the PRD are binding: one radio name=environment_id per machine in input order, each required, checked only when there is exactly one machine, '(online)'/'(offline)' after the label, a hidden pick_token, a Connect submit button; for zero machines or null, a message and a Check again form with the hidden pick_token and no radio and no Connect. Never write the phrase 'Continue with GitHub'. Write tests/unit/services/account/machine-picker.test.ts with the seven cases listed in PRD W-2."
+        },
+        "items": [
+          {
+            "id": "picker-markup.ac1",
+            "title": "Given one machine, machinePickerPage renders exactly one radio carrying checked and a Connect submit button",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "picker-markup.ac2",
+            "title": "Given two machines (one online, one offline), it renders two required radios in input order, neither checked, with the texts (online) and (offline)",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "picker-markup.ac3",
+            "title": "Given zero machines or machines: null, it renders NO_MACHINES_MESSAGE or MACHINES_UNAVAILABLE_MESSAGE, no radio, no Connect button, and a Check again form whose hidden pick_token equals the input token",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "picker-markup.ac4",
+            "title": "Given a label '<script>x</script>' and an environment id containing a double quote, the output contains &lt;script&gt; and &quot; and no raw <script> tag",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "device-code-pick-flag",
+        "title": "Store pick_machine from POST /oauth/device/code",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-03T03:43:05Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "api",
+          "issueLabel": "pan-5800",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "services/account/src/device-flow.ts",
+            "tests/unit/services/account/device-flow-pick.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run tests/unit/services/account/device-flow-pick.test.ts tests/unit/services/account/device-flow.test.ts",
+            "npm run typecheck:account"
+          ],
+          "expected_outputs": [
+            "device-flow-pick.test.ts and device-flow.test.ts pass",
+            "typecheck:account completes without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-2",
+            "FR-9"
+          ]
+        },
+        "narrative": {
+          "Action": "In services/account/src/device-flow.ts issueCode (line 66): compute pickMachine = form.get('pick_machine') === '1' ? 1 : 0, add pick_machine to the INSERT column list after request_place and bind it after place (PRD W-3 before/after). Add pick_machine: number; target_environment_id: string | null; target_label: string | null; pick_token_hash: string | null to DeviceGrantRow (line 40). Add one sentence on pick_machine to the module header comment. Create tests/unit/services/account/device-flow-pick.test.ts (the home of all PAN-5800 flow tests; build it on helpers/harness.ts and helpers/github-mock.ts as device-flow.test.ts does) with the W-3 tests."
+        },
+        "items": [
+          {
+            "id": "device-code-pick-flag.ac1",
+            "title": "Given pick_machine=1 on POST /oauth/device/code, the stored device_grants row has pick_machine = 1",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "device-code-pick-flag.ac2",
+            "title": "Given pick_machine=true, pick_machine=0 or no pick_machine field, the stored row has pick_machine = 0",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "device-code-pick-flag.ac3",
+            "title": "The device-code response returns exactly the six keys device_code, user_code, verification_uri, verification_uri_complete, expires_in and interval with or without pick_machine",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "token-response-target",
+        "title": "Add target_environment_id and target_label to the device-code token response",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-03T03:43:05Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "api",
+          "issueLabel": "pan-5800",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "services/account/src/device-flow.ts",
+            "tests/unit/services/account/device-flow-pick.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run tests/unit/services/account/device-flow-pick.test.ts tests/unit/services/account/device-flow.test.ts",
+            "npm run typecheck:account"
+          ],
+          "expected_outputs": [
+            "device-flow-pick.test.ts and device-flow.test.ts pass",
+            "typecheck:account completes without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-8",
+            "FR-9"
+          ]
+        },
+        "narrative": {
+          "Action": "In exchangeDeviceCode (device-flow.ts line 317) spread { target_environment_id, target_label: target_label ?? target_environment_id } into the success JSON only when the consumed grant's target_environment_id is not null (PRD W-4 before/after). Add the two W-4 tests to device-flow-pick.test.ts, approving grants by direct SQL through dbOf(env)."
+        },
+        "items": [
+          {
+            "id": "token-response-target.ac1",
+            "title": "Given an approved grant with target_environment_id 'env-1' and target_label 'desk', the next poll returns 200 with target_environment_id 'env-1' and target_label 'desk' beside access_token",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "token-response-target.ac2",
+            "title": "Given an approved grant with no target, the token response returns exactly the keys access_token, token_type, device_id and label",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "token-response-target.ac3",
+            "title": "Given a target with a null target_label, the response defaults target_label to the environment id",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "pick-grant-github-picker",
+        "title": "Route pick grants straight to GitHub and render the picker from the callback",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-03T03:43:05Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "backend",
+          "issueLabel": "pan-5800",
+          "requiresInspection": true,
+          "inspectionDepth": "fast",
+          "foundationFor": [
+            "activate-machine-route"
+          ],
+          "files_scope": [
+            "services/account/src/device-flow.ts",
+            "tests/unit/services/account/device-flow-pick.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run tests/unit/services/account/device-flow-pick.test.ts tests/unit/services/account/device-flow.test.ts",
+            "npm run typecheck:account"
+          ],
+          "expected_outputs": [
+            "device-flow-pick.test.ts passes and every device-flow.test.ts test passes unchanged",
+            "typecheck:account completes without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-3",
+            "FR-4",
+            "FR-5",
+            "FR-6",
+            "FR-9",
+            "NFR-2",
+            "NFR-3"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow PRD W-5 steps 1-4 in services/account/src/device-flow.ts. (1) Extract requestOrigin(grant, now) from confirmStep with byte-identical confirmStep output; add PICK_ONLY_YOUR_SIGN_IN_MESSAGE, pickSummary(grant, now) and pickerResponse(rc, grant, userId, pickToken, error, status = 200), which calls readDirectoryView and machinePickerPage. (2) activatePage: for a pending grant with pick_machine === 1, hit(rc, 'activate') (429 page when exhausted), then startGitHubLeg(rc, 'device', { deviceCodeHash }); other grants keep confirmStep. (3) activateSubmit: a pick grant starts the GitHub leg; others unchanged. activateConfirm unchanged. (4) onGitHubIdentity: after the refusal branch, a pick grant gets user_id and the SHA-256 of a fresh randomHex(32) pick token via UPDATE ... WHERE device_code_hash = ? AND status = 'pending', stays pending, and the response is the picker. Never show target_name on the picker. Add the W-5 tests to device-flow-pick.test.ts with a local fakeDirectory(view) modelled on directory-view.test.ts line 13."
+        },
+        "items": [
+          {
+            "id": "pick-grant-github-picker.ac1",
+            "title": "Given a pick grant, GET /activate?user_code= returns 302 to https://github.com/login/oauth/authorize, leaves the device_grants row byte-equal, and the 31st such GET from one IP within 15 minutes returns 429",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "pick-grant-github-picker.ac2",
+            "title": "After the GitHub callback for a pick grant, the 200 page renders one radio per directory machine; with one machine its radio is checked, with two neither is checked",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "pick-grant-github-picker.ac3",
+            "title": "The picker renders the client_name claim, NAMES_ARE_CLAIMS_MESSAGE, TOKEN_POWER_MESSAGE, PICK_ONLY_YOUR_SIGN_IN_MESSAGE and the 'Requested from' sentence; with no DIRECTORY it renders MACHINES_UNAVAILABLE_MESSAGE and no Connect button",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "pick-grant-github-picker.ac4",
+            "title": "Given a typed code via POST /activate for a pick grant, the response is 302 to GitHub, and after the callback the grant stays pending with user_id set and the poll returns authorization_pending",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "pick-grant-github-picker.ac5",
+            "title": "A non-pick grant's GET /activate?user_code= still renders >Authorize</button>, and every test in device-flow.test.ts passes unchanged",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "activate-machine-route",
+        "title": "Add POST /activate/machine to approve a pick grant with the chosen machine",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-03T03:43:05Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "api",
+          "issueLabel": "pan-5800",
+          "requiresInspection": true,
+          "inspectionDepth": "deep",
+          "foundationFor": [
+            "docs-and-changelog"
+          ],
+          "files_scope": [
+            "services/account/src/device-flow.ts",
+            "services/account/src/routes.ts",
+            "tests/unit/services/account/device-flow-pick.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run tests/unit/services/account/device-flow-pick.test.ts tests/unit/services/account/device-flow.test.ts tests/unit/services/account/routes.test.ts",
+            "npm run typecheck:account"
+          ],
+          "expected_outputs": [
+            "device-flow-pick.test.ts, device-flow.test.ts and routes.test.ts pass",
+            "typecheck:account completes without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-7",
+            "FR-8",
+            "NFR-1",
+            "NFR-2"
+          ]
+        },
+        "narrative": {
+          "Action": "Add the route row { method: 'POST', pattern: '/activate/machine', handler: deviceFlow.activateMachine, bucket: 'activate' } after line 54 of services/account/src/routes.ts. In device-flow.ts add PICK_EXPIRED_MESSAGE, machineChosenMessage(label) and activateMachine exactly as PRD W-6 shows: same-origin check (403), pick token must be 64 lowercase hex and its SHA-256 must match a pending, unexpired pick grant with user_id set (else 400 expired page), no environment_id re-renders the picker (200), an unreadable directory re-renders with MACHINES_UNAVAILABLE_MESSAGE (503), an id not in the fresh directory view re-renders with MACHINE_NOT_IN_ACCOUNT_MESSAGE (400), else one conditional UPDATE ... SET status = 'approved', target_environment_id, target_label (deviceName(machine.label) ?? environmentId; deviceName does not strip HTML, so the label is stored as given and escaped on output), pick_token_hash = NULL WHERE device_code_hash = ? AND pick_token_hash = ? AND status = 'pending' AND expires_at > ? RETURNING device_code_hash; no row → 400 expired page; success → messagePage(200, 'Machine chosen', machineChosenMessage(label)). The label never comes from the form. Add the W-6 tests to device-flow-pick.test.ts, including the end-to-end acceptance test (pick grant → GitHub → picker → Connect → poll carries the target)."
+        },
+        "items": [
+          {
+            "id": "activate-machine-route.ac1",
+            "title": "Given a pick grant through GitHub, POST /activate/machine with the pick token and a directory machine's id returns 200 'Machine chosen', and the next poll returns a valid token with target_environment_id and target_label equal to that machine's id and directory label",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "activate-machine-route.ac2",
+            "title": "A second POST with the same pick token returns 400 with PICK_EXPIRED_MESSAGE and leaves the grant row unchanged; a POST without a same-origin Origin returns 403",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "activate-machine-route.ac3",
+            "title": "An environment_id absent from the directory view returns 400 with MACHINE_NOT_IN_ACCOUNT_MESSAGE, no DIRECTORY returns 503 with MACHINES_UNAVAILABLE_MESSAGE, and no environment_id returns the picker with the same pick token; the grant stays pending in all three",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "activate-machine-route.ac4",
+            "title": "After two completed GitHub legs on one pick grant, a POST with the first picker's token returns 400 and the second's returns 200; after the grant TTL passes, a POST returns 400",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "docs-and-changelog",
+        "title": "Document the machine picker in ACCOUNT-SERVICE.md and add the changelog entry",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-03T03:43:05Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "docs",
+          "issueLabel": "pan-5800",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "docs/ACCOUNT-SERVICE.md",
+            "changelog.d/pan-5800.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npm run lint:docs",
+            "grep -c 'pick_machine\\|/activate/machine\\|target_environment_id\\|0008_device_grant_machine.sql' docs/ACCOUNT-SERVICE.md"
+          ],
+          "expected_outputs": [
+            "lint:docs passes",
+            "grep reports at least 4 matching lines"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-10"
+          ]
+        },
+        "narrative": {
+          "Action": "Apply the six docs/ACCOUNT-SERVICE.md edits listed in PRD W-7 (line 11 what it stores, the device-flow paragraph after line 25, the token response at line 39, the activate rate-limit row at line 55, the routes table rows at lines 78-81 plus a new POST /activate/machine row, and the 0008 apply-before-deploy sentence in the deploy section at line 314). State that the machine still approves the bot itself and overdeck.ai approves nothing on the machine. Create changelog.d/pan-5800.md with the exact '#### Improved' bullet in PRD W-7. Use the message texts exactly as implemented in device-flow.ts and machine-picker.ts."
+        },
+        "items": [
+          {
+            "id": "docs-and-changelog.ac1",
+            "title": "docs/ACCOUNT-SERVICE.md contains pick_machine=1 and states that the picker shows after GitHub with the single machine preselected, and that no machines shows a Check again button and no Connect",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs-and-changelog.ac2",
+            "title": "The routes table in docs/ACCOUNT-SERVICE.md contains a POST /activate/machine row with its same-origin check and its 400, 403 and 503 answers, and the activate rate-limit row contains /activate/machine",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs-and-changelog.ac3",
+            "title": "docs/ACCOUNT-SERVICE.md contains target_environment_id and target_label in the token response and states that 0008_device_grant_machine.sql applies before the Worker deploy",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs-and-changelog.ac4",
+            "title": "changelog.d/pan-5800.md exists with one '#### Improved' bullet linking #5800, and npm run lint:docs exits 0",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      }
+    ],
+    "edges": [
+      {
+        "from": "migration-0008",
+        "to": "device-code-pick-flag",
+        "type": "blocks"
+      },
+      {
+        "from": "migration-0008",
+        "to": "token-response-target",
+        "type": "blocks"
+      },
+      {
+        "from": "migration-0008",
+        "to": "pick-grant-github-picker",
+        "type": "blocks"
+      },
+      {
+        "from": "device-code-pick-flag",
+        "to": "token-response-target",
+        "type": "blocks"
+      },
+      {
+        "from": "token-response-target",
+        "to": "pick-grant-github-picker",
+        "type": "blocks"
+      },
+      {
+        "from": "picker-markup",
+        "to": "pick-grant-github-picker",
+        "type": "blocks"
+      },
+      {
+        "from": "pick-grant-github-picker",
+        "to": "activate-machine-route",
+        "type": "blocks"
+      },
+      {
+        "from": "activate-machine-route",
+        "to": "docs-and-changelog",
+        "type": "blocks"
+      }
+    ],
+    "metadata": {
+      "canonicalFilename": "2026-12-03-PAN-5800-overdeck-ai-activate-pick-the-machine-for-a-bot-sign-in-after-github-in-one-click.xbrief.json",
+      "promotionIntent": "automatic"
+    }
+  },
+  "status": "proposed"
+}
