@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-5494",
   "created": "2026-12-03T15:32:35.144Z",
-  "updated": "2026-12-03T15:32:35.144Z",
+  "updated": "2026-12-03T15:42:33.243Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -10,9 +10,22 @@
   "sessionHistory": [],
   "items": {
     "relay-apply-config": {
-      "status": "in_progress",
+      "status": "completed",
       "claimedBy": "agent-pan-5494",
-      "claimedAt": "2026-12-03T15:32:35.144Z"
+      "claimedAt": "2026-12-03T15:32:35.144Z",
+      "doneAt": "2026-12-03T15:42:33.243Z"
+    },
+    "relay-apply-config.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-03T15:42:33.243Z"
+    },
+    "relay-apply-config.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-03T15:42:33.243Z"
+    },
+    "relay-apply-config.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-03T15:42:33.243Z"
     }
   }
 }
