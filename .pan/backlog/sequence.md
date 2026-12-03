@@ -1,6 +1,6 @@
 # Backlog Sequence
 
-_Last sequenced: 2026-12-03T09:08:49Z · model: claude-opus-5-5 · open: 720_
+_Last sequenced: 2026-12-03T09:13:35Z · model: claude-opus-5-5 · open: 719_
 
 
 | rank | issue | size | importance | condition | epic | depends-on | why |
@@ -304,7 +304,6 @@ _Last sequenced: 2026-12-03T09:08:49Z · model: claude-opus-5-5 · open: 720_
 | 339 | PAN-5496 | S | medium | ok |  | PAN-5493 | MCP relay S-G: daily Certificate Transparency watch for the relay hostname; ships with S-E. Needs S-D (PAN-5493). |
 | 340 | PAN-1984 | XS | high | ok |  |  | Migrate or delete the 18 dead panopticon.db modules referenced by ~30 test files (#1983 follow-up) |
 | 340 | PAN-5602 | M | medium | ok |  | PAN-5494 | Live Grok Bot and Muse checkpoints over the MCP relay, moved from PAN-5058. Blocked by relay S-E (PAN-5494); needs operator sign-ins. |
-| 340 | PAN-5851 | M | high | ok |  |  | Fix merged as #5861 (follow-up PRs on the feature branch now reviewed); awaiting close-out. PAN-5868/PAN-5899 hold the rest. |
 | 341 | PAN-1913 | XS | high | ok |  |  | Project description: show on click, edit in dashboard, mirror into the project layer (and document what's in .pan and ~/.panopticon) |
 | 341 | PAN-5828 | S | medium | ok |  | PAN-5455 | Show account_blocked/signup_limited refusals in dashboard, share page and CLI; must land before SIGNUP_MODE=open (PAN-5455). |
 | 344 | PAN-955 | S | high | ok |  |  | Workspace devcontainer template versioning + re-render on demand |
@@ -1055,10 +1054,10 @@ New substrate bug placed in a freed high-tier slot. Under memory pressure the op
 {
   "version": 1,
   "project": "overdeck",
-  "generatedAt": "2026-12-03T09:08:49Z",
+  "generatedAt": "2026-12-03T09:13:35Z",
   "model": "claude-opus-5-5",
   "pass": "incremental",
-  "openCount": 720,
+  "openCount": 719,
   "nodes": [
     {
       "issue": "PAN-5857",
@@ -4887,19 +4886,6 @@ New substrate bug placed in a freed high-tier slot. Under memory pressure the op
       ],
       "why": "Live Grok Bot and Muse checkpoints over the MCP relay, moved from PAN-5058. Blocked by relay S-E (PAN-5494); needs operator sign-ins.",
       "rationale": "New issue carved out of PAN-5058; it is the last step of the relay chain, so it ranks right after the relay slices it depends on. Dependencies PAN-5058 closed, so they are dropped from dependsOn; the rank stays because it already reflects the unblocked work.",
-      "gate": "auto",
-      "planning": "auto"
-    },
-    {
-      "issue": "PAN-5851",
-      "rank": 340,
-      "size": "M",
-      "importance": "high",
-      "score": 40,
-      "condition": "ok",
-      "dependsOn": [],
-      "why": "Fix merged as #5861 (follow-up PRs on the feature branch now reviewed); awaiting close-out. PAN-5868/PAN-5899 hold the rest.",
-      "rationale": "Demoted from rank 10: PR #5861 merged on 2026-12-03 and the issue is verifying-on-main, so no implementation work is left to pick up.",
       "gate": "auto",
       "planning": "auto"
     },
@@ -11205,20 +11191,6 @@ New substrate bug placed in a freed high-tier slot. Under memory pressure the op
       "type": "contains",
       "source": "github-ref",
       "confidence": 1
-    },
-    {
-      "from": "PAN-5851",
-      "to": "PAN-5868",
-      "type": "unblocks",
-      "source": "github-ref",
-      "confidence": 0.9
-    },
-    {
-      "from": "PAN-5851",
-      "to": "PAN-5899",
-      "type": "informs",
-      "source": "github-ref",
-      "confidence": 0.9
     },
     {
       "from": "PAN-5857",
