@@ -24,6 +24,9 @@
     // Creem live API (PAN-4294 D-3). Test deployments use https://test-api.creem.io.
     "CREEM_API_BASE": "https://api.creem.io"
   }
+  // SIGNUP_MODE (PAN-5455): unset or "invite" keeps sign-up invite-only; "open" opens it. The operator adds "SIGNUP_MODE": "open"
+  // to vars at launch, after PAN-5828 ships (docs/ACCOUNT-SERVICE.md "Opening sign-up"). A var set only in the Cloudflare
+  // dashboard is lost at the next deploy.
   // GITHUB_CLIENT_ID, GITHUB_CLIENT_SECRET, OWNER_GITHUB_ID: Worker secrets set by the operator (docs/ACCOUNT-SERVICE.md "Deploy").
   // Billing (PAN-4294): CREEM_API_KEY and CREEM_WEBHOOK_SECRET are Worker secrets; the operator adds the CREEM_PRODUCTS var
   // (JSON, each of the six product keys -> its Creem product id) and optionally FOUNDING_ENDS_AT (ISO 8601) once the

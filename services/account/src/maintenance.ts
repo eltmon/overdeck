@@ -1,12 +1,14 @@
 /**
  * Hourly cron (`0 * * * *`): retry open deletion jobs and, when billing is configured, pending Creem cancels
- * (PAN-4294 D-11), then purge expired short-lived rows (PRD PAN-4293 §7.10, FR-13).
+ * (PAN-4294 D-11), then purge expired short-lived rows (PRD PAN-4293 §7.10, FR-13). A rate-limit row lives for its
+ * bucket's window and at least an hour, so the 24-hour sign-up windows survive the hourly run (PAN-5455 FR-8).
  * Retention boundaries are measured with deps.now(), so tests drive them with an injected clock.
  */
 import { runPendingCancels } from './billing/cancel.ts';
 import { parseBillingConfig } from './billing/catalog.ts';
 import { runDeletionJob } from './deletion.ts';
 import type { Deps, Env } from './env.ts';
+import { LIMITS } from './rate-limit.ts';
 
 const HOUR_MS = 3_600_000;
 const DAY_MS = 24 * HOUR_MS;
@@ -42,6 +44,25 @@ export interface MaintenanceReport {
   >;
 }
 
+/** PAN-5455: a bucket's rows live for its own window, never less than an hour, so a 24-hour window survives the hourly cron. */
+async function purgeRateLimits(db: D1Database, now: number): Promise<number> {
+  const byRetention = new Map<number, string[]>();
+  for (const [bucket, { windowMs }] of Object.entries(LIMITS)) {
+    const keep = Math.max(RETENTION.rateLimitWindowsMs, windowMs);
+    byRetention.set(keep, [...(byRetention.get(keep) ?? []), bucket]);
+  }
+  let changes = 0;
+  for (const [keep, buckets] of byRetention) {
+    const marks = buckets.map(() => '?').join(', ');
+    changes += (await db.prepare(`DELETE FROM rate_limits WHERE bucket IN (${marks}) AND window_start < ?`).bind(...buckets, now - keep).run()).meta.changes;
+  }
+  // A bucket name no longer in LIMITS still goes after the one-hour minimum.
+  const all = Object.keys(LIMITS);
+  const marks = all.map(() => '?').join(', ');
+  changes += (await db.prepare(`DELETE FROM rate_limits WHERE bucket NOT IN (${marks}) AND window_start < ?`).bind(...all, now - RETENTION.rateLimitWindowsMs).run()).meta.changes;
+  return changes;
+}
+
 export async function runMaintenance(env: Env, deps: Deps): Promise<MaintenanceReport> {
   const db = env.DB;
   const now = deps.now();
@@ -62,7 +83,7 @@ export async function runMaintenance(env: Env, deps: Deps): Promise<MaintenanceR
     device_grants: await purge('DELETE FROM device_grants WHERE expires_at < ?', now - RETENTION.deviceGrantsAfterExpiryMs),
     pending_attempts: await purge('DELETE FROM pending_attempts WHERE last_seen_at < ?', now - RETENTION.pendingAttemptsMs),
     devices: await purge('DELETE FROM devices WHERE revoked_at IS NOT NULL AND revoked_at < ?', now - RETENTION.revokedDevicesMs),
-    rate_limits: await purge('DELETE FROM rate_limits WHERE window_start < ?', now - RETENTION.rateLimitWindowsMs),
+    rate_limits: await purgeRateLimits(db, now),
     deletion_jobs: await purge('DELETE FROM deletion_jobs WHERE completed_at IS NOT NULL AND completed_at < ?', now - RETENTION.completedDeletionJobsMs),
     billing_events: await purge('DELETE FROM billing_events WHERE received_at < ?', now - RETENTION.billingEventsMs),
     billing_unresolved: await purge('DELETE FROM billing_unresolved WHERE last_seen_at < ?', now - RETENTION.billingUnresolvedMs),

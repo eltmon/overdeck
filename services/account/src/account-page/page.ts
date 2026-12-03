@@ -5,7 +5,8 @@
  * (entitlementFor of the grant row, expired or not, and the subscription rows), never from the Directory DO. Machines and relay use
  * come from the Directory DO; when it cannot answer, both sections say so and no Remove form is shown.
  * When billing is configured, the Billing section and the paid-plan lines come from billing/page-sections.ts
- * (PAN-4294 WI-6); otherwise the page keeps BILLING_MESSAGE.
+ * (PAN-4294 WI-6); otherwise the page keeps BILLING_MESSAGE. In open sign-up mode (PAN-5455) the paid-plan and
+ * billing lines say "not available yet" instead of "invite-only".
  */
 import { formatDate, formatDateTime } from '../admin/screen.ts';
 import { billingStateFor, loadSubscriptions, type BillingState } from '../billing/access.ts';
@@ -24,6 +25,8 @@ export const INVITE_ONLY_PAID_MESSAGE = 'Paid plans are invite-only for now.';
 export const DIRECTORY_UNAVAILABLE_MESSAGE = 'Machines and relay use are unavailable right now.';
 export const RELAY_NOT_INCLUDED_MESSAGE = 'The relay is not included in the free account.';
 export const BILLING_MESSAGE = 'Billing is not available yet. Paid plans are invite-only for now.';
+export const PAID_PLANS_NOT_AVAILABLE_MESSAGE = 'Paid plans are not available yet.';
+export const BILLING_NOT_AVAILABLE_MESSAGE = 'Billing is not available yet.';
 export const REMOVE_NOTE = 'Remove signs that machine out of overdeck.ai and frees its place. Sign in on it again to add it back.';
 export const DELETE_STATEMENT =
   'Deleting your account signs out every device, removes your machines from the directory and deletes all of your hosted data within 24 hours.';
@@ -54,26 +57,31 @@ function accessText(grant: GrantRow | null, now: number): string {
   return `Access: Expires on ${formatDate(grant.expires_at)}`;
 }
 
-function planSection(entitlement: Entitlement, grant: GrantRow | null, now: number, billing: BillingState, billingConfigured: boolean): string {
-  const inviteOnly = billingConfigured ? '' : `\n<p class="muted">${escapeHtml(INVITE_ONLY_PAID_MESSAGE)}</p>`;
+/** PAN-5455 FR-10: the paid-plan line for the sign-up mode. */
+function paidPlansText(rc: RequestContext): string {
+  return rc.config.signupMode === 'open' ? PAID_PLANS_NOT_AVAILABLE_MESSAGE : INVITE_ONLY_PAID_MESSAGE;
+}
+
+function planSection(entitlement: Entitlement, grant: GrantRow | null, now: number, billing: BillingState, billingConfigured: boolean, paidText: string): string {
+  const inviteOnly = billingConfigured ? '' : `\n<p class="muted">${escapeHtml(paidText)}</p>`;
   return `<h2>Plan</h2>
 <p>${escapeHtml(planLabel(entitlement))}</p>${paidPlanLines(billing)}
 <p>${escapeHtml(accessText(grant, now))}</p>${inviteOnly}`;
 }
 
-function relaySection(entitlement: Entitlement, view: DirectoryView | null, now: number): string {
-  const extra = `<p class="muted">Extra traffic: ${escapeHtml(INVITE_ONLY_PAID_MESSAGE)}</p>`;
+/** `paidText` null omits the "Extra traffic" line: in open mode with billing configured the Billing section sells the relay. */
+function relaySection(entitlement: Entitlement, view: DirectoryView | null, now: number, paidText: string | null): string {
+  const extra = paidText === null ? '' : `\n<p class="muted">Extra traffic: ${escapeHtml(paidText)}</p>`;
   if (view === null) return `<h2>Relay</h2>\n<p>${escapeHtml(DIRECTORY_UNAVAILABLE_MESSAGE)}</p>`;
   if (!entitlement.relay) {
     const message = entitlement.plan === 'anywhere' ? RELAY_NOT_IN_PLAN_MESSAGE : RELAY_NOT_INCLUDED_MESSAGE;
-    return `<h2>Relay</h2>\n<p>${escapeHtml(message)}</p>\n${extra}`;
+    return `<h2>Relay</h2>\n<p>${escapeHtml(message)}</p>${extra}`;
   }
   const reset = relayResetDate(now);
   const stopped = view.relay.stopped ? `\n<p class="warn">${escapeHtml(`Relay allowance used; it resets on ${reset}.`)}</p>` : '';
   return `<h2>Relay</h2>
 <p>${escapeHtml(relayTrafficText(view.relay.bytesUsed, view.relay.capBytes))}</p>
-<p>${escapeHtml(`Resets on ${reset} (UTC).`)}</p>${stopped}
-${extra}`;
+<p>${escapeHtml(`Resets on ${reset} (UTC).`)}</p>${stopped}${extra}`;
 }
 
 function machineCount(entitlement: Entitlement, n: number): string {
@@ -127,14 +135,15 @@ export async function renderAccountPage(rc: RequestContext, session: UserSession
   const founding = cfg !== null && billing.paid === null ? await foundingAvailability(rc, cfg) : null;
   const view = await readDirectoryView(rc.env, session.userId);
   const error = notice.error ? `<p class="warn">${escapeHtml(notice.error)}</p>\n` : '';
+  const paidText = paidPlansText(rc);
   const billingHtml =
     cfg === null
-      ? `<h2>Billing</h2>\n<p>${escapeHtml(BILLING_MESSAGE)}</p>`
+      ? `<h2>Billing</h2>\n<p>${escapeHtml(rc.config.signupMode === 'open' ? BILLING_NOT_AVAILABLE_MESSAGE : BILLING_MESSAGE)}</p>`
       : billingSection({ entitlement, billing, founding, csrf: session.csrfToken, checkoutDone: notice.checkoutDone === true, now });
   const body = [
     identitySection(session),
-    error + planSection(entitlement, grant, now, billing, cfg !== null),
-    relaySection(entitlement, view, now),
+    error + planSection(entitlement, grant, now, billing, cfg !== null, paidText),
+    relaySection(entitlement, view, now, cfg !== null && rc.config.signupMode === 'open' ? null : paidText),
     machinesSection(entitlement, view, session.csrfToken),
     billingHtml,
     deleteSection(session.csrfToken),
