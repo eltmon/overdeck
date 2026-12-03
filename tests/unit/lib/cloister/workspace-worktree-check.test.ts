@@ -5,7 +5,7 @@
  * ran its gates against main's code.
  */
 import { execFileSync } from 'node:child_process';
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
@@ -101,6 +101,8 @@ describe('checkWorkspaceIsWorktree (PAN-5932)', () => {
     const refusal = await checkWorkspaceIsWorktree('PAN-1', workspace);
 
     expect(refusal?.detail).toContain('is on feature/other, not feature/pan-1');
+    expect(refusal?.fix).toContain(`git -C ${workspace} switch feature/pan-1`);
+    expect(refusal?.fix).not.toContain('pan workspace create');
   });
 
   it('refuses a worktree on a detached HEAD', async () => {
@@ -124,10 +126,32 @@ describe('checkWorkspaceIsWorktree (PAN-5932)', () => {
     expect(await checkWorkspaceIsWorktree('PAN-1', strike)).toBeNull();
   });
 
+  it('skips a symlinked polyrepo member, which has no feature branch by design', async () => {
+    const wrapper = join(primary, 'workspaces', 'feature-pan-1');
+    mkdirSync(wrapper, { recursive: true });
+    const docs = join(wrapper, 'docs');
+    symlinkSync(primary, docs);
+    mockRoots.mockReturnValue([{ repoKey: 'docs', dir: docs, sourceBranch: 'feature/pan-1', targetBranch: 'main', isPolyrepo: true }]);
+
+    expect(await checkWorkspaceIsWorktree('PAN-1', wrapper)).toBeNull();
+  });
+
   it('refuses a degraded polyrepo resolution', async () => {
     mockRoots.mockReturnValue([{ ...root(workspace)[0], degradedPolyrepo: true }]);
 
     expect((await checkWorkspaceIsWorktree('PAN-1', workspace))?.detail).toContain('no member repo worktree');
+  });
+});
+
+describe('snapshotWorkspaceHeads never reads a head through an enclosing repo (PAN-5932)', () => {
+  it('returns no head for a metadata-only dir, and the real head for a worktree', async () => {
+    const { snapshotWorkspaceHeads } = await vi.importActual<typeof import('../../../../src/lib/git-utils.js')>('../../../../src/lib/git-utils.js');
+    makeMetadataOnlyWorkspace();
+    expect(await snapshotWorkspaceHeads('PAN-1', workspace)).toBeUndefined();
+
+    rmSync(workspace, { recursive: true, force: true });
+    git(primary, 'worktree', 'add', workspace, 'feature/pan-1');
+    expect(await snapshotWorkspaceHeads('PAN-1', workspace)).toBe(git(workspace, 'rev-parse', 'HEAD'));
   });
 });
 

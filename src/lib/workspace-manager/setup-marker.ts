@@ -1,7 +1,7 @@
-import { existsSync, mkdirSync, rmSync, writeFileSync } from 'fs';
+import { existsSync, mkdirSync, readdirSync, rmSync, writeFileSync } from 'fs';
 import { join } from 'path';
 import { WORKSPACE_RUNTIME_DIRNAME } from '../pan-dir/types.js';
-import { isPreWorktreeMetadataOnlyDir } from './worktree-ops.js';
+import { PRE_WORKTREE_METADATA_DIRS } from './types.js';
 
 /**
  * PAN-4171: marks a worktree whose `createWorkspace` setup has not finished.
@@ -47,9 +47,15 @@ export function workspaceNeedsSetup(workspacePath: string): boolean {
   return !existsSync(workspacePath) || isWorkspaceSetupIncomplete(workspacePath) || holdsOnlyPreWorktreeMetadata(workspacePath);
 }
 
-function holdsOnlyPreWorktreeMetadata(workspacePath: string): boolean {
+/**
+ * PAN-5932: true when `workspacePath` holds only pre-worktree metadata
+ * (`.overdeck/`, `.pan/`) or nothing, the shape `stagePreWorktreeMetadata`
+ * stages. False when it is missing or unreadable.
+ */
+export function holdsOnlyPreWorktreeMetadata(workspacePath: string): boolean {
   try {
-    return isPreWorktreeMetadataOnlyDir(workspacePath);
+    return readdirSync(workspacePath, { withFileTypes: true })
+      .every((entry) => entry.isDirectory() && PRE_WORKTREE_METADATA_DIRS.has(entry.name));
   } catch {
     return false;
   }

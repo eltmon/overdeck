@@ -2554,7 +2554,9 @@ exemption. Refusals before a project is known (`not-feature-branch`,
 durable record. Verification itself refuses any workspace whose repo roots are
 not their own worktrees on the expected branch (`verification.refused`), so a
 metadata-only directory can never be verified against the primary checkout's
-HEAD. The webhook calls `refreshIssuePullRequestStateNow` on
+HEAD, and `snapshotWorkspaceHeads` skips a repo root with no `.git` entry, so
+no head anchor is ever read through an enclosing repository. A worktree on the
+wrong branch or a detached HEAD gets a `git switch` fix instead. The webhook calls `refreshIssuePullRequestStateNow` on
 `opened`, `reopened`, `ready_for_review` and `closed`, so the cached PR
 listing does not hide a just-opened PR for five minutes.
 
