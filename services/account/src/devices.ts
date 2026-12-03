@@ -13,6 +13,7 @@ import { entitlementFor, type Entitlement } from './entitlement.ts';
 import type { RequestContext } from './env.ts';
 import { isOwner, type GrantsContext } from './grants.ts';
 import { json } from './http.ts';
+import { releaseHostnamesForDevice, releaseHostnamesForUser } from './mcp-hostnames.ts';
 
 export type DeviceContext = GrantsContext;
 
@@ -325,6 +326,8 @@ export async function revokeDevice(rc: DeviceContext, userId: string, deviceId: 
     .bind(rc.deps.now(), revokedBy, deviceId, userId)
     .run();
   const revoked = result.meta.changes > 0;
+  // PAN-5490 FR-10: a revoked device's MCP relay hostname is released.
+  if (revoked) await releaseHostnamesForDevice(rc, deviceId).run();
   // PAN-5701: a revoked device loses its open directory sockets now, not at its next reconnect.
   if (revoked) await pushDeviceRevocation(rc.env, userId, deviceId);
   return revoked;
@@ -348,6 +351,8 @@ export function revokeAllForUserStatement(rc: DeviceContext, userId: string, rev
 
 export async function revokeAllForUser(rc: DeviceContext, userId: string, revokedBy: RevokedBy): Promise<number> {
   const result = await revokeAllForUserStatement(rc, userId, revokedBy).run();
+  // PAN-5490 FR-10: every MCP relay hostname of the user is released; releasing nothing is harmless.
+  await releaseHostnamesForUser(rc, userId).run();
   if (result.meta.changes > 0) await pushDeviceRevocation(rc.env, userId, null);
   return result.meta.changes;
 }

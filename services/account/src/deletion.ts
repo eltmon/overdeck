@@ -14,6 +14,7 @@ import { authenticateRequest } from './devices.ts';
 import { deleteDirectoryAccount } from './directory-view.ts';
 import type { AccountDataHolder, Env, Handler, RequestContext } from './env.ts';
 import { json } from './http.ts';
+import { releaseHostnamesForUser } from './mcp-hostnames.ts';
 
 export type DeletionContext = Pick<RequestContext, 'env' | 'deps'>;
 
@@ -84,6 +85,7 @@ export async function requestDeletion(rc: DeletionContext, userId: string): Prom
   await db.batch([
     db.prepare('UPDATE users SET deleted_at = ? WHERE user_id = ? AND deleted_at IS NULL').bind(now, userId),
     db.prepare("UPDATE devices SET revoked_at = ?, revoked_by = 'account-deletion' WHERE user_id = ? AND revoked_at IS NULL").bind(now, userId),
+    releaseHostnamesForUser(rc, userId),
     db.prepare('DELETE FROM grants WHERE github_id = ?').bind(user.github_id),
     db.prepare('DELETE FROM pending_attempts WHERE github_id = ?').bind(user.github_id),
     db.prepare('DELETE FROM user_sessions WHERE user_id = ?').bind(userId),

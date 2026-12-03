@@ -25,6 +25,8 @@ export interface CoreServicesOptions {
   processInfo?: CoreServicesProcess;
   deaconStatus?: CoreServicesDeaconStatus;
   supportProcesses?: HostProcessRecord[];
+  /** PAN-5843: host census by pid, for the Deacon row's and (when processInfo is omitted) the dashboard row's own usage. */
+  processesByPid?: ReadonlyMap<number, { cpuPercent: number; rssBytes: number }>;
   nowMs?: number;
 }
 
@@ -55,10 +57,11 @@ export interface CoreServiceRow {
 
 export function buildCoreServices(options: CoreServicesOptions = {}): CoreServiceRow[] {
   const nowMs = options.nowMs ?? Date.now();
-  const processInfo = options.processInfo ?? getCurrentProcessInfo();
+  const processInfo = options.processInfo ?? getCurrentProcessInfo(options.processesByPid);
   const eventLoopSample = options.eventLoopSample ?? getEventLoopDelaySample();
   const deaconStatus = options.deaconStatus ?? readDurableDeaconStatus();
   const supportFleet = aggregateSupportFleet(options.supportProcesses ?? []);
+  const deaconUsage = usageForPid(deaconStatus.pid, options.processesByPid);
 
   return [
     {
@@ -81,8 +84,8 @@ export function buildCoreServices(options: CoreServicesOptions = {}): CoreServic
       id: 'deacon',
       label: 'Deacon',
       status: deaconStatus.isRunning ? 'running' : 'stopped',
-      cpuPercent: 0,
-      memoryBytes: 0,
+      cpuPercent: deaconUsage.cpuPercent,
+      memoryBytes: deaconUsage.memoryBytes,
       memberCount: deaconStatus.pid ? 1 : 0,
       pid: deaconStatus.pid,
       lastTickAgeSeconds: getLastTickAgeSeconds(deaconStatus, nowMs),
@@ -106,18 +109,33 @@ export function buildCoreServices(options: CoreServicesOptions = {}): CoreServic
   ];
 }
 
-export function getCoreServicesSnapshot(): CoreServiceRow[] {
-  return buildCoreServices();
+export function getCoreServicesSnapshot(
+  processesByPid?: ReadonlyMap<number, { cpuPercent: number; rssBytes: number }>,
+): CoreServiceRow[] {
+  return buildCoreServices({ processesByPid });
 }
 
-function getCurrentProcessInfo(): CoreServicesProcess {
+function getCurrentProcessInfo(
+  processesByPid?: ReadonlyMap<number, { cpuPercent: number; rssBytes: number }>,
+): CoreServicesProcess {
   return {
     uptimeSeconds: process.uptime(),
     nodeVersion: process.version,
     distPath: process.argv.find((arg) => arg.includes('/dist/')) ?? process.argv[1] ?? '',
-    cpuPercent: 0,
+    cpuPercent: usageForPid(process.pid, processesByPid).cpuPercent,
     memoryBytes: process.memoryUsage().rss,
   };
+}
+
+/** PAN-5843: a pid's rounded CPU and raw memory from the host census; 0/0 when absent or the pid is null. */
+function usageForPid(
+  pid: number | null | undefined,
+  processesByPid: ReadonlyMap<number, { cpuPercent: number; rssBytes: number }> | undefined,
+): { cpuPercent: number; memoryBytes: number } {
+  const record = pid != null ? processesByPid?.get(pid) : undefined;
+  return record
+    ? { cpuPercent: roundOneDecimal(record.cpuPercent), memoryBytes: record.rssBytes }
+    : { cpuPercent: 0, memoryBytes: 0 };
 }
 
 function aggregateSupportFleet(processes: HostProcessRecord[]): Pick<

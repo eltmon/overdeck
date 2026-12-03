@@ -3,6 +3,7 @@ import { isAgentPane } from '@overdeck/contracts';
 import { HttpRouter } from 'effect/unstable/http';
 
 import { getRunawaySnapshot } from '../../../../lib/cloister/runaway-process-patrol.js';
+import { getRuntimeCensusSnapshot } from '../../../../lib/runtime-census.js';
 import { readCpuPsi } from '../../../../lib/system-health/cpu-psi.js';
 import { getBackendPanes } from '../../services/backend-inventory.js';
 import { jsonResponse, jsonStringResponse } from '../../http-helpers.js';
@@ -58,13 +59,18 @@ export function buildResourcesPayloadEffect() {
     const baseHostVitals = buildHostVitalsSnapshot({
       hostMetrics: healthEvidence.accepted?.host.metrics,
       containers,
-      agents: agents.map((agent) => ({
-        id: agent.id,
-        lastActivity: agent.lastActivity,
-        hasLiveTmuxSession: true,
-      })),
+      agents: agents.map((agent) => ({ id: agent.id, state: agent.state })),
       agentFleet: agentStats.hostVitals.agents,
     });
+    // PAN-5843: the Deacon and dashboard core-service rows' CPU/memory come
+    // from this same host census, not a hardcoded zero — read as a PEEK of
+    // the last sample (never forcing a fresh one). getAgentStatsSnapshotEffect
+    // already forces a real sample on its own schedule whenever agents exist;
+    // forcing a second one here, every 3 s snapshot-refresh tick regardless
+    // of agent presence, doubled the census's `ps` sampling rate on an idle
+    // host and blew the bare-host-macos idle spawn budget. A null peek (no
+    // sample taken yet) just leaves these two rows at 0, same as before.
+    const census = getRuntimeCensusSnapshot();
     const stacks = buildResourceStacks(containers, yield* Effect.promise(() => loadStackIssueStates(containers)));
     // Only the venv candidates need a derived read: a stack already carries
     // its own state.
@@ -87,7 +93,7 @@ export function buildResourcesPayloadEffect() {
         ...agent,
         resourceStats: agentStatsById.get(agent.id) ?? null,
       })),
-      coreServices: getCoreServicesSnapshot(),
+      coreServices: getCoreServicesSnapshot(census?.processesByPid),
       containers,
       forecast: buildCapacityForecast(stacks, { hostVitals }),
       hostVitals,

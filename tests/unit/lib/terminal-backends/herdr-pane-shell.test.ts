@@ -5,7 +5,7 @@
  */
 import { describe, expect, it } from 'vitest';
 
-import { parseProcStat, readPaneShellOrigin } from '../../../../src/lib/terminal-backends/herdr-pane-shell.js';
+import { parseProcStat, readPaneShellOrigin, readPaneShellPid } from '../../../../src/lib/terminal-backends/herdr-pane-shell.js';
 
 const SERVER_PID = 2113;
 const SHELL_PID = 2244;
@@ -108,6 +108,42 @@ describe('readPaneShellOrigin', () => {
     delete files[`/proc/${SERVER_PID}/stat`];
     const origin = await readPaneShellOrigin('w8G:p1', fakeApi(shellInfo), { readText: fakeProc(files) });
     expect(origin).toEqual({ restored: null, hasChildren: false });
+  });
+});
+
+describe('readPaneShellPid', () => {
+  it('returns the shell pid and calls pane.process_info with the pane id and default timeout', async () => {
+    const api = fakeApi(shellInfo);
+    const pid = await readPaneShellPid('w1:p1', api);
+    expect(pid).toBe(SHELL_PID);
+    expect(api.calls).toEqual([
+      { method: 'pane.process_info', params: { pane_id: 'w1:p1' }, options: { timeoutMs: 2_000 } },
+    ]);
+  });
+
+  it('returns null for a missing shell_pid', async () => {
+    const pid = await readPaneShellPid('w1:p1', fakeApi({ process_info: {} }));
+    expect(pid).toBeNull();
+  });
+
+  it('returns null for a shell_pid of 0', async () => {
+    const pid = await readPaneShellPid('w1:p1', fakeApi({ process_info: { shell_pid: 0 } }));
+    expect(pid).toBeNull();
+  });
+
+  it('returns null for a negative shell_pid', async () => {
+    const pid = await readPaneShellPid('w1:p1', fakeApi({ process_info: { shell_pid: -1 } }));
+    expect(pid).toBeNull();
+  });
+
+  it('returns null for a non-integer shell_pid', async () => {
+    const pid = await readPaneShellPid('w1:p1', fakeApi({ process_info: { shell_pid: 1.5 } }));
+    expect(pid).toBeNull();
+  });
+
+  it('returns null when the api call rejects', async () => {
+    const pid = await readPaneShellPid('w1:p1', fakeApi(new Error('pane_not_found')));
+    expect(pid).toBeNull();
   });
 });
 

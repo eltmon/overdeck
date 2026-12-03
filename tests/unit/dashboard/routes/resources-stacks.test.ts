@@ -40,6 +40,19 @@ vi.mock('../../../../src/dashboard/server/services/backend-inventory.js', () => 
   hasLiveBackendPane: async () => false,
 }));
 
+// PAN-5843: building the whole payload resolves a backend and may probe a
+// Herdr root pid; keep this test on the tmux path and off the real census,
+// which would otherwise reach the node:child_process mock above.
+vi.mock('../../../../src/lib/terminal-backends/select.js', async (importOriginal) => ({
+  ...await importOriginal<typeof import('../../../../src/lib/terminal-backends/select.js')>(),
+  hostTerminalBackendName: async () => 'tmux',
+}));
+vi.mock('../../../../src/lib/runtime-census.js', () => ({
+  getRuntimeCensus: async () => ({ sessionNames: new Set(), processesByPid: new Map() }),
+  getRuntimeCensusSnapshot: () => null,
+  panePidsForSession: () => [],
+}));
+
 vi.mock('node:child_process', async (importOriginal) => ({
   ...(await importOriginal<typeof import('node:child_process')>()),
   spawn: mockSpawn,

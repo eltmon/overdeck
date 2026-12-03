@@ -8,10 +8,13 @@
  * PAN-5343 H-D2: a This project / All projects switch under the header is the
  * second door into the All projects deck. In that deck the list shows every
  * project's conversations.
+ *
+ * PAN-5883: in that deck a project's group header opens the project's deck.
  */
 
 import { useCallback, useMemo, useState, type ReactNode } from 'react';
 import { useQuery } from '@tanstack/react-query';
+import { projectDeckKey } from '@overdeck/contracts';
 import { ConversationList, type Conversation } from '../CommandDeck/ConversationList';
 import type { ConversationProjectRef } from '../CommandDeck/conversationProjectGroups';
 import {
@@ -111,6 +114,13 @@ export function ConversationsSection({ selectedProject }: { selectedProject: str
     const project = key ? registeredProjects.find((p) => p.key === key) : undefined;
     return project ? { key: project.key, label: project.name ?? project.key } : NO_PROJECT_REF;
   }, [registeredProjects]);
+  // PAN-5883: a project header opens that project's deck on its Home pane — the
+  // project switcher's destination. Headers carry the registry key; the deck key
+  // is the project's name (projectDeckKey), so they can differ (panopticon-cli → overdeck).
+  const openProjectGroup = (projectKey: string) => {
+    const project = registeredProjects.find((p) => p.key === projectKey);
+    if (project) selectProject(projectDeckKey(project));
+  };
   const showThisProject = () => {
     const last = readLastProjectKey();
     selectProject(isRealProjectKey(last) ? last : projects[0]?.name ?? NO_PROJECT_KEY);
@@ -142,6 +152,7 @@ export function ConversationsSection({ selectedProject }: { selectedProject: str
         onSelectConversation={openConversation}
         includeIds={allProjects ? undefined : projectConvIdSet}
         groupByProject={allProjects ? groupByProject : undefined}
+        onOpenProject={allProjects ? openProjectGroup : undefined}
         paneSlots={paneSlots}
         onOpenBeside={openConversationBesideInDeck}
         onOpenInProject={openConversationInProject}

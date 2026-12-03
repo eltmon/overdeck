@@ -386,6 +386,33 @@ export function idleAgeMs(agentId: string, now = Date.now()): number | null {
 }
 
 /**
+ * PAN-5843: idle age for the Resources agent row, built the same way as
+ * {@link idleAgeMs} but reading the event-sourced runtime mirror
+ * (`agent-runtime-mirror.js`) instead of `getAgentRuntimeStateSync`. A fresh
+ * boot seeds that mirror from the live pane's `stateSince` at
+ * `updatedAtSequence` 0 — a guess at when the pane entered its state, not a
+ * work-activity signal — so a seeded entry's `lastActivity` is excluded;
+ * only an event-derived entry (`updatedAtSequence > 0`) counts. `isIdle` and
+ * `idleAgeMs` are deliberately UNCHANGED: they drive idle-patrol and nudge
+ * decisions, where under-counting idle time from a stale seed is the safer
+ * failure than this display-only signal risks.
+ */
+export function displayIdleAgeMs(agentId: string, now = Date.now()): number | null {
+  const snapshot = Effect.runSync(getRuntimeSnapshot(agentId));
+  const candidates: number[] = [];
+
+  if (snapshot && snapshot.updatedAtSequence > 0) {
+    const lastActivityMs = new Date(snapshot.lastActivity).getTime();
+    if (Number.isFinite(lastActivityMs)) candidates.push(lastActivityMs);
+  }
+
+  const heartbeatMs = getTranscriptHeartbeatMs(agentId);
+  if (heartbeatMs !== null) candidates.push(heartbeatMs);
+
+  return candidates.length === 0 ? null : Math.max(0, now - Math.max(...candidates));
+}
+
+/**
  * FR-5: "idle" is work activity older than `thresholdMs`. The runtime mirror's
  * `idle` state alone never makes an agent idle — the Stop hook flips the
  * mirror to 'idle' between every two turns, and a stale 'active' mirror means

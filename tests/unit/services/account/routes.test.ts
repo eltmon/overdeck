@@ -14,13 +14,20 @@ describe('account service route table (PAN-4293 account-scaffold)', () => {
   it('GET /healthz returns 200 with configured=true when every required value is set', async () => {
     const res = await track(call('GET', '/healthz'));
     expect(res.status).toBe(200);
-    expect(await res.json()).toEqual({ ok: true, configured: true });
+    expect(await res.json()).toEqual({ ok: true, configured: true, mcpRelay: false });
+  });
+
+  it('GET /healthz reports mcpRelay=true only for a 32-byte MCP_RELAY_TICKET_KEY (PAN-5490)', async () => {
+    const full = await track(call('GET', '/healthz', { env: makeEnv({ MCP_RELAY_TICKET_KEY: Buffer.alloc(32, 3).toString('base64') }) }));
+    expect(await full.json()).toEqual({ ok: true, configured: true, mcpRelay: true });
+    const short = await track(call('GET', '/healthz', { env: makeEnv({ MCP_RELAY_TICKET_KEY: Buffer.alloc(16, 3).toString('base64') }) }));
+    expect(await short.json()).toEqual({ ok: true, configured: true, mcpRelay: false });
   });
 
   it('GET /healthz reports configured=false without revealing which value is missing', async () => {
     const res = await track(call('GET', '/healthz', { env: makeEnv({ GITHUB_CLIENT_SECRET: undefined }) }));
     expect(res.status).toBe(200);
-    expect(await res.json()).toEqual({ ok: true, configured: false });
+    expect(await res.json()).toEqual({ ok: true, configured: false, mcpRelay: false });
   });
 
   it('an unknown path returns 404 not_found', async () => {

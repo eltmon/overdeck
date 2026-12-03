@@ -173,11 +173,13 @@ export interface Agent {
 
 export interface AgentResourceStats {
   id: string;
+  /** PAN-5843: the agent key cost is tracked by; shown as the row's name instead of the pane id. */
+  agentId?: string;
   issueId: string;
   role: string;
   model: string;
   status: string;
-  statusChip: { state: 'working' | 'idle'; idleMinutes: number; fanOut: boolean };
+  statusChip: { state: 'working' | 'idle'; idleMinutes: number | null; fanOut: boolean };
   rootPid: number | null;
   processCount: number;
   cpuPercent: number;
@@ -306,8 +308,8 @@ export type ResourceGroupBy = 'issue' | 'type' | 'status';
 export interface HostVitalsSnapshot {
   stale: boolean;
   cpu: {
-    percent: number;
-    load: [number, number, number];
+    percent: number | null;
+    load: [number | null, number | null, number | null];
     spark: number[];
   };
   mem: {
@@ -330,9 +332,11 @@ export interface HostVitalsSnapshot {
     stale: boolean;
   };
   agents: {
-    sessions: number;
-    active: number;
-    idleOver15m: number;
+    live: number;
+    working: number;
+    blocked: number;
+    idle: number;
+    finished: number;
     burnUsdPerHour: number;
     hypotheticalUsdPerHour: number;
     totalUsd: number;

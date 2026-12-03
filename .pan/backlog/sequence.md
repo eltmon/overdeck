@@ -1,13 +1,12 @@
 # Backlog Sequence
 
-_Last sequenced: 2026-12-03T04:11:01Z · model: claude-opus-5-5 · open: 717_
+_Last sequenced: 2026-12-03T06:52:09Z · model: claude-opus-5-5 · open: 717_
 
 
 | rank | issue | size | importance | condition | epic | depends-on | why |
 |------|-------|------|------------|-----------|------|------------|-----|
 | 1 | PAN-5857 | S | medium | ok |  |  | In pipeline. Clickable .tmp/ mockup of the new Resources layout; operator approval gates #5840, #5845, #5846, #5847. |
 | 1 | PAN-5882 | S | medium | ok |  |  | In pipeline. Backlog page: sortable Ready column, full issue actions in the side panel, right-click issue actions on rows. |
-| 1 | PAN-5883 | S | medium | ok |  |  | In pipeline. Conversation list project group headers open that project's page; 'No project' stays inert. |
 | 5 | PAN-5567 | S | high | ok |  |  | Codex app-server threads hardcode on-request/workspace-write, so Read-only and Full access settings never apply. |
 | 7 | PAN-5566 | M | high | ok |  |  | UI/help text says Auto blocks destructive calls but the hook approves all; repo .pan.yaml can set bypass mode. |
 | 8 | PAN-5385 | S | critical | ok |  |  | Anywhere remote access is down for trickle clients: machine drops ICE candidates sent before session registers; small server fix |
@@ -113,6 +112,7 @@ _Last sequenced: 2026-12-03T04:11:01Z · model: claude-opus-5-5 · open: 717_
 | 101 | PAN-2758 | S | critical | needs-refinement |  |  | Provider capacity error silently zombies a spawned agent: willRetry=false, turn reported completed, state stays status=running forever |
 | 101 | PAN-5758 | S | medium | needs-refinement |  |  | Desktop dashboard server listens on 0.0.0.0; bind to loopback, but first check Docker workspaces that call back via host gateway. |
 | 102 | PAN-2817 | M | high | needs-refinement |  |  | Idle-at-prompt work/review agents are never redriven: gpt-5.6-sol sessions stop at the composer mid-task and sit for hours |
+| 103 | PAN-5888 | M | high | needs-refinement |  |  | Security follow-up to #5687: tighten device/machine management in account+directory Workers. Details private; deploy operator-only. |
 | 105 | PAN-2569 | XS | critical | ok |  |  | planning finalizes (issue→planned) but work agent does not auto-spawn |
 | 106 | PAN-4269 | M | high | ok |  |  | macOS conversations hang on 'Working…'/'waiting for transcript'; governor ruled out, root cause unknown (delivery or transcript find). |
 | 107 | PAN-3811 | M | high | ok |  |  | The PAN-3809 emergency strike prunes BuildKit unconditionally; inventory, bounded reclaim door and retention floor are still missing |
@@ -222,7 +222,6 @@ _Last sequenced: 2026-12-03T04:11:01Z · model: claude-opus-5-5 · open: 717_
 | 238 | PAN-4348 | S | medium | ok |  |  | Verification emits warn-first evidence of changed files outside every item's files_scope, so scope creep is visible |
 | 239 | PAN-3218 | S | high | ok |  |  | No release-drift signal: an install-breaking fix sat merged and unpublished for ~9 hours with nothing surfacing it. |
 | 240 | PAN-3210 | XS | high | ok |  |  | Close-out teardown scopes by compose project while the guard scopes by working_dir, so an unprefixed dead init container blocks it. |
-| 240 | PAN-5843 | M | medium | ok |  |  | Resources numbers wrong under Herdr: agent CPU/mem/cost 0 (tmux-only census), idle = dashboard uptime, Deacon 0, load missing. |
 | 240 | PAN-5848 | XL | medium | ok | ✓ |  | Epic: Resources page overhaul. Layout approved (PAN-5857); linked machines: local page plus strip, no switcher. Container only. |
 | 241 | PAN-3167 | S | high | ok |  |  | krux and lexerra are permanently unreadable through the membership door: an App-not-installed 404 is typed as retryable forge_unavailable. |
 | 243 | PAN-3108 | XS | high | ok |  |  | dashboard.log reached 867MB with no rotation — disk cost and un-greppable incident logs exactly when they're needed. |
@@ -383,7 +382,7 @@ _Last sequenced: 2026-12-03T04:11:01Z · model: claude-opus-5-5 · open: 717_
 | 448 | PAN-5340 | S | medium | ok |  |  | A Preview link to another Markdown file should open it in Preview, not Edit. Follows PAN-5337. |
 | 449 | PAN-5440 | L | medium | ok |  |  | React Compiler burn-down for all remaining components: 78 skips in 42 files, 288 memo sites. Largest group; do last. |
 | 450 | PAN-5557 | S | medium | ok |  |  | pan up on Linux treats the overdeck CLI in ~/.local/bin as the desktop app, prints a false launch and skips its own startup path. |
-| 450 | PAN-5845 | L | medium | ok |  | PAN-5843, PAN-5857 | Resources actions: stop/release agents, close leftover panes, kill process trees, per-issue release-all, bulk select. |
+| 450 | PAN-5845 | L | medium | ok |  | PAN-5857 | Resources actions: stop/release agents, close leftover panes, kill process trees, per-issue release-all, bulk select. |
 | 451 | PAN-3616 | S | medium | ok |  |  | Planned deploy restarts show the alarm-toned Reconnecting banner; use the lifecycle signal for calm 'updating' copy. |
 | 451 | PAN-5556 | M | medium | ok |  |  | Desktop app tray status, six notification switches, Open Workspace menu and Linux launch-at-login are dead controls; fix or hide. |
 | 452 | PAN-2982 | XS | medium | ok |  |  | Nothing runs a skill's own selftest when sync-sources/skills/** changes; a convoy passed a PR with its selftest red. |
@@ -483,6 +482,7 @@ _Last sequenced: 2026-12-03T04:11:01Z · model: claude-opus-5-5 · open: 717_
 | 560 | PAN-5838 | XL | medium | needs-refinement |  |  | Add Fly Sprites as a pay-while-running remote provider; open questions (public HTTPS port, checkpoint cost, regions) remain. |
 | 561 | PAN-5314 | S | medium | ok |  |  | CodeRabbit follow-up on PR #5313 (CLIProxy pool): body-read timeout, cache-miss coalescing, reset timestamps. |
 | 562 | PAN-5267 | S | medium | ok |  |  | CodeRabbit follow-up on PR #5266: escalation limit and caching transient GraphQL errors as missing issues. |
+| 562 | PAN-5892 | S | medium | ok |  | PAN-5888 | Phone Delete account should open the web account page instead of calling DELETE /v1/account, which now 403s. Follows PR #5889. |
 | 563 | PAN-2004 | M | medium | ok |  |  | Resumable Planning node: double-click a planned issue's Planning to resume the planning agent |
 | 569 | PAN-1967 | M | medium | needs-refinement |  |  | Flywheel must re-validate (re-plan) pre-cutover plans before implementing them |
 | 570 | PAN-1965 | M | medium | ok |  |  | Project pipeline view: true-state buckets + lens reconciliation (pipeline as exception queue) |
@@ -733,10 +733,6 @@ New and in pipeline, so it is pinned at rank 1. It ships no production code but 
 
 New and in pipeline, so it is pinned at rank 1. It reuses the existing issue-action registry so the Backlog page can plan and start issues directly.
 
-### PAN-5883 (rank 1)
-
-New and in pipeline, so it is pinned at rank 1. A small discoverability fix that reuses the project switcher's route helper.
-
 ### PAN-5567 (rank 5)
 
 New bug: on the default Codex transport the permission setting is silently ignored, so a Read-only choice still lets agents write. A safety setting that does nothing ranks with the top substrate fixes; the fix is small and well specified.
@@ -775,7 +771,7 @@ New substrate-improvement issue observed live on MIN-1161: a blocked verdict on 
 
 ### PAN-5851 (rank 10)
 
-New. Two issues (PAN-5805, PAN-5698) hit it on 2026-12-02, so it is a class: a follow-up PR on a merged issue passes verification but review dispatch is skipped forever and boot adoption loops. The Flywheel had to review and merge by hand. It blocks the pipeline for every follow-up PR, so it sits in the rank-10 critical pipeline cluster. A 2026-12-02 comment adds the same class at close-out: pan close reads the unreviewed follow-up PR and refuses, so rank holds at the critical tier.
+New. Two issues (PAN-5805, PAN-5698) hit it on 2026-12-02, so it is a class: a follow-up PR on a merged issue passes verification but review dispatch is skipped forever and boot adoption loops. The Flywheel had to review and merge by hand. It blocks the pipeline for every follow-up PR, so it sits in the rank-10 critical pipeline cluster. A 2026-12-02 comment adds the same class at close-out: pan close reads the unreviewed follow-up PR and refuses, so rank holds at the critical tier. A 2026-12-03 comment adds a related adoption gap (review adoption finds only feature/<id> branches, so a fix/ branch PR is missed); same fix area, rank unchanged.
 
 ### PAN-5864 (rank 10)
 
@@ -1045,6 +1041,10 @@ New this pass. pan strike dies at git worktree list --porcelain on a polyrepo wr
 
 New this pass and the only supply-chain finding in the batch. A stale node_modules made npx fall back to the registry, where the unscoped effect-language-service name is claimed by a third party, and npm installed and executed it non-interactively. The payload was benign this time; the name stays third-party-controlled, so a malicious patch release would run on any machine in the same state. The fix is small and the downside is unbounded.
 
+### PAN-5133 (rank 75)
+
+New substrate bug placed in a freed high-tier slot. Under memory pressure the operator has no supported way to stop a deferred start, and the Flywheel had to write the journal directly.
+
 
 <!-- machine-readable; do not hand-edit below this line -->
 
@@ -1052,7 +1052,7 @@ New this pass and the only supply-chain finding in the batch. A stale node_modul
 {
   "version": 1,
   "project": "overdeck",
-  "generatedAt": "2026-12-03T04:11:01Z",
+  "generatedAt": "2026-12-03T06:52:09Z",
   "model": "claude-opus-5-5",
   "pass": "incremental",
   "openCount": 717,
@@ -1080,19 +1080,6 @@ New this pass and the only supply-chain finding in the batch. A stale node_modul
       "dependsOn": [],
       "why": "In pipeline. Backlog page: sortable Ready column, full issue actions in the side panel, right-click issue actions on rows.",
       "rationale": "New and in pipeline, so it is pinned at rank 1. It reuses the existing issue-action registry so the Backlog page can plan and start issues directly.",
-      "gate": "auto",
-      "planning": "auto"
-    },
-    {
-      "issue": "PAN-5883",
-      "rank": 1,
-      "size": "S",
-      "importance": "medium",
-      "score": 45,
-      "condition": "ok",
-      "dependsOn": [],
-      "why": "In pipeline. Conversation list project group headers open that project's page; 'No project' stays inert.",
-      "rationale": "New and in pipeline, so it is pinned at rank 1. A small discoverability fix that reuses the project switcher's route helper.",
       "gate": "auto",
       "planning": "auto"
     },
@@ -1222,7 +1209,7 @@ New this pass and the only supply-chain finding in the batch. A stale node_modul
       "condition": "ok",
       "dependsOn": [],
       "why": "Follow-up PRs on a merged issue never get reviewed (dispatch skips on the merged PR); also breaks pan close DoD row 1.",
-      "rationale": "New. Two issues (PAN-5805, PAN-5698) hit it on 2026-12-02, so it is a class: a follow-up PR on a merged issue passes verification but review dispatch is skipped forever and boot adoption loops. The Flywheel had to review and merge by hand. It blocks the pipeline for every follow-up PR, so it sits in the rank-10 critical pipeline cluster. A 2026-12-02 comment adds the same class at close-out: pan close reads the unreviewed follow-up PR and refuses, so rank holds at the critical tier.",
+      "rationale": "New. Two issues (PAN-5805, PAN-5698) hit it on 2026-12-02, so it is a class: a follow-up PR on a merged issue passes verification but review dispatch is skipped forever and boot adoption loops. The Flywheel had to review and merge by hand. It blocks the pipeline for every follow-up PR, so it sits in the rank-10 critical pipeline cluster. A 2026-12-02 comment adds the same class at close-out: pan close reads the unreviewed follow-up PR and refuses, so rank holds at the critical tier. A 2026-12-03 comment adds a related adoption gap (review adoption finds only feature/<id> branches, so a fix/ branch PR is missed); same fix area, rank unchanged.",
       "gate": "auto",
       "planning": "auto"
     },
@@ -2466,6 +2453,19 @@ New this pass and the only supply-chain finding in the batch. A stale node_modul
       "dependsOn": [],
       "why": "Idle-at-prompt work/review agents are never redriven: gpt-5.6-sol sessions stop at the composer mid-task and sit for hours",
       "rationale": "Triage: idle-at-prompt redrive is now deacon-lite's stuck-work-nudge routine; verify the composer-freeze detection gap against it. Rank held.",
+      "gate": "auto",
+      "planning": "auto"
+    },
+    {
+      "issue": "PAN-5888",
+      "rank": 103,
+      "size": "M",
+      "importance": "high",
+      "score": 55,
+      "condition": "needs-refinement",
+      "dependsOn": [],
+      "why": "Security follow-up to #5687: tighten device/machine management in account+directory Workers. Details private; deploy operator-only.",
+      "rationale": "New. Substrate-labelled security hardening from the PAN-5687 audit, so it sits at the high floor next to that audit's other open children (PAN-5759, PAN-5758). The public body defers scope to a private record and has no acceptance criteria, so it needs refinement before an agent can plan it; deploying the account and connect Workers stays the operator's call.",
       "gate": "auto",
       "planning": "auto"
     },
@@ -3842,19 +3842,6 @@ New this pass and the only supply-chain finding in the batch. A stale node_modul
       "condition": "ok",
       "dependsOn": [],
       "why": "Close-out teardown scopes by compose project while the guard scopes by working_dir, so an unprefixed dead init container blocks it.",
-      "gate": "auto",
-      "planning": "auto"
-    },
-    {
-      "issue": "PAN-5843",
-      "rank": 240,
-      "size": "M",
-      "importance": "medium",
-      "score": 62,
-      "condition": "ok",
-      "dependsOn": [],
-      "why": "Resources numbers wrong under Herdr: agent CPU/mem/cost 0 (tmux-only census), idle = dashboard uptime, Deacon 0, load missing.",
-      "rationale": "New. Verified causes: the census reads tmux only, so Herdr agents get no root pid; idleness reads pane stateSince instead of liveness.ts. It is a prerequisite for the Resources actions work (PAN-5845).",
       "gate": "auto",
       "planning": "auto"
     },
@@ -5893,11 +5880,10 @@ New this pass and the only supply-chain finding in the batch. A stale node_modul
       "score": 50,
       "condition": "ok",
       "dependsOn": [
-        "PAN-5843",
         "PAN-5857"
       ],
       "why": "Resources actions: stop/release agents, close leftover panes, kill process trees, per-issue release-all, bulk select.",
-      "rationale": "Rank unchanged; new mockup gate PAN-5857 must be approved first, so it is added as a dependency.",
+      "rationale": "Rank unchanged: dependency PAN-5843 (Resources census fix) merged and is dropped; it still waits on the PAN-5857 layout mockup approval.",
       "gate": "auto",
       "planning": "auto"
     },
@@ -7119,6 +7105,21 @@ New this pass and the only supply-chain finding in the batch. A stale node_modul
       "condition": "ok",
       "dependsOn": [],
       "why": "CodeRabbit follow-up on PR #5266: escalation limit and caching transient GraphQL errors as missing issues.",
+      "gate": "auto",
+      "planning": "auto"
+    },
+    {
+      "issue": "PAN-5892",
+      "rank": 562,
+      "size": "S",
+      "importance": "medium",
+      "score": 42,
+      "condition": "ok",
+      "dependsOn": [
+        "PAN-5888"
+      ],
+      "why": "Phone Delete account should open the web account page instead of calling DELETE /v1/account, which now 403s. Follows PR #5889.",
+      "rationale": "New follow-up to PAN-5888: once PR #5889 makes the account service refuse device-token deletion, the phone's path signs out and redirects the long way round. Small, well-specified cleanup with docs and tests named, so it sits with other small medium-value follow-ups after PAN-5888 lands.",
       "gate": "auto",
       "planning": "auto"
     },
@@ -10971,6 +10972,13 @@ New this pass and the only supply-chain finding in the batch. A stale node_modul
       "confidence": 1
     },
     {
+      "from": "PAN-5687",
+      "to": "PAN-5888",
+      "type": "informs",
+      "source": "github-ref",
+      "confidence": 1
+    },
+    {
       "from": "PAN-5792",
       "to": "PAN-5819",
       "type": "informs",
@@ -11055,18 +11063,11 @@ New this pass and the only supply-chain finding in the batch. A stale node_modul
       "confidence": 0.7
     },
     {
-      "from": "PAN-5843",
-      "to": "PAN-5844",
+      "from": "PAN-5844",
+      "to": "PAN-5845",
       "type": "informs",
       "source": "github-ref",
-      "confidence": 0.6
-    },
-    {
-      "from": "PAN-5843",
-      "to": "PAN-5845",
-      "type": "unblocks",
-      "source": "github-ref",
-      "confidence": 0.95
+      "confidence": 0.5
     },
     {
       "from": "PAN-5848",
@@ -11092,13 +11093,6 @@ New this pass and the only supply-chain finding in the batch. A stale node_modul
     {
       "from": "PAN-5848",
       "to": "PAN-5841",
-      "type": "contains",
-      "source": "github-ref",
-      "confidence": 1
-    },
-    {
-      "from": "PAN-5848",
-      "to": "PAN-5843",
       "type": "contains",
       "source": "github-ref",
       "confidence": 1
@@ -11188,11 +11182,11 @@ New this pass and the only supply-chain finding in the batch. A stale node_modul
       "confidence": 0.5
     },
     {
-      "from": "PAN-5879",
-      "to": "PAN-5843",
+      "from": "PAN-5888",
+      "to": "PAN-5892",
       "type": "unblocks",
       "source": "github-ref",
-      "confidence": 0.8
+      "confidence": 0.9
     },
     {
       "from": "PAN-622",

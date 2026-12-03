@@ -63,12 +63,15 @@ export {
 export {
   buildAgentStatsSnapshot,
   getAgentStatsSnapshotEffect,
+  listAgentPanes,
   parseProcessTable,
+  resetAgentStatsCachesForTests,
   type AgentCostEvent,
   type AgentProcessRecord,
   type AgentResourceRow,
   type AgentSessionRoot,
   type AgentStatsSnapshot,
+  type AgentStatsSnapshotDeps,
   type MinimalAgentState,
 } from './resources/agents-stats.js';
 export {

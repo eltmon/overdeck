@@ -40,8 +40,15 @@ vi.mock('../../../../src/lib/tmux.js', () => ({
 }));
 vi.mock('../../../../src/lib/runtime-census.js', () => ({
   getRuntimeCensus: async () => ({ sessionNames: new Set(), processesByPid: new Map() }),
+  getRuntimeCensusSnapshot: () => null,
   panePidsForSession: () => [],
   descendantPidsForSession: () => new Set(),
+}));
+// PAN-5843: w1:p1 is a live agent pane, so building the full payload probes a
+// Herdr root pid. Force the tmux path so this test never opens a real socket.
+vi.mock('../../../../src/lib/terminal-backends/select.js', async (importOriginal) => ({
+  ...await importOriginal<typeof import('../../../../src/lib/terminal-backends/select.js')>(),
+  hostTerminalBackendName: async () => 'tmux',
 }));
 vi.mock('../../../../src/lib/system-health/cpu-psi.js', () => ({
   readCpuPsi: async () => ({ someAvg10: 0, someAvg60: 0 }),

@@ -40,6 +40,8 @@ export interface Env {
   FOUNDING_ENDS_AT?: string;
   /** Var, optional (PAN-5455): "open" lets any GitHub account sign up for a Free account; unset or "invite" keeps the allowlist. */
   SIGNUP_MODE?: string;
+  /** Secret, optional (PAN-5490): 32 random bytes, standard base64; signs MCP relay tickets. The relay holds the same value. */
+  MCP_RELAY_TICKET_KEY?: string;
 }
 
 /** Time and outbound HTTP are injected so tests control both without waiting (D-24). */
