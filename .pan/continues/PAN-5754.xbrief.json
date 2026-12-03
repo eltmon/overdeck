@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-5754",
   "created": "2026-12-03T21:28:28.525Z",
-  "updated": "2026-12-03T23:43:13.187Z",
+  "updated": "2026-12-03T23:43:15.154Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -494,6 +494,11 @@
     "forward-messaging.ac3": {
       "status": "completed",
       "doneAt": "2026-12-03T23:43:13.187Z"
+    },
+    "forward-planning-review": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-5754",
+      "claimedAt": "2026-12-03T23:43:15.154Z"
     }
   }
 }
