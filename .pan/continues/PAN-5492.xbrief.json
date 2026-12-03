@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-5492",
   "created": "2026-12-03T10:29:59.556Z",
-  "updated": "2026-12-03T11:27:26.715Z",
+  "updated": "2026-12-03T11:30:10.639Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -270,9 +270,18 @@
       "doneAt": "2026-12-03T11:27:21.815Z"
     },
     "remove-funnel-predicate": {
-      "status": "in_progress",
+      "status": "completed",
       "claimedBy": "agent-pan-5492",
-      "claimedAt": "2026-12-03T11:27:26.715Z"
+      "claimedAt": "2026-12-03T11:27:26.715Z",
+      "doneAt": "2026-12-03T11:30:10.639Z"
+    },
+    "remove-funnel-predicate.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-03T11:30:10.639Z"
+    },
+    "remove-funnel-predicate.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-03T11:30:10.639Z"
     }
   }
 }
