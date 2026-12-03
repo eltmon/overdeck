@@ -54,6 +54,13 @@ describe('buildIsolationPolicy (PAN-5754 D-8)', () => {
     ]));
   });
 
+  it('keeps a plain clone writable: its .git is the common dir, only hooks/ and config are denied', () => {
+    const policy = buildIsolationPolicy(input({ workspace: '/r', repoRoots: ['/r'], gitCommonDirs: ['/r/.git'] }));
+    expect(policy.allowWrite).toContain('/r/.git');
+    expect(policy.denyWrite).not.toContain('/r/.git');
+    expect(policy.denyWrite).toEqual(expect.arrayContaining(['/r/.git/hooks', '/r/.git/config']));
+  });
+
   it('masks the docker socket unless allowDocker', () => {
     expect(buildIsolationPolicy(input()).maskedSocketDirs).toEqual(expect.arrayContaining(['/var/run/docker.sock', '/run/docker.sock']));
     const allowed = buildIsolationPolicy(input({ allowDocker: true }));
@@ -110,7 +117,12 @@ describe('resolveIsolationPolicyInput', () => {
     await mkdir(join(dir, 'docs'));
     await writeFile(join(dir, 'docs', 'README.md'), 'x');
 
-    const resolved = await resolveIsolationPolicyInput({ kind: 'agent', id: 'agent-pan-1' }, dir);
+    const resolved = await resolveIsolationPolicyInput({ kind: 'agent', id: 'agent-pan-1' }, dir, { agents: { isolation: { allow_docker: true, allow_write: ['/srv/x'] } } });
+    expect(resolved.allowDocker).toBe(true);
+    expect(resolved.extraAllowWrite).toEqual(['/srv/x']);
+    const policy = buildIsolationPolicy(resolved);
+    expect(policy.denyWrite).not.toContain(join(dir, '.git'));
+    expect(policy.allowWrite).toContain(join(dir, '.git'));
     expect(resolved.repoRoots).toEqual([dir, child]);
     expect(resolved.gitCommonDirs).toEqual([join(dir, '.git'), join(child, '.git')]);
     expect(resolved.tmuxSocketDir).toMatch(/\/tmux-\d+$/);

@@ -8,6 +8,7 @@ import { homedir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { promisify } from 'node:util';
 
+import type { YamlConfig } from '../config-yaml/schema.js';
 import { getOverdeckHome } from '../paths.js';
 import { herdrSocketPath } from '../terminal-backends/select.js';
 import { readAgentIsolationConfig } from './config.js';
@@ -63,10 +64,12 @@ async function isDirectory(path: string): Promise<boolean> {
 export async function resolveIsolationPolicyInput(
   owner: { kind: 'agent' | 'conversation'; id: string },
   workspace: string,
+  /** The global config layer; defaults to ~/.overdeck/config.yaml. */
+  globalConfig?: YamlConfig | null,
 ): Promise<IsolationPolicyInput> {
   const homeDir = homedir();
   const uid = process.getuid?.() ?? 0;
-  const config = readAgentIsolationConfig();
+  const config = readAgentIsolationConfig(globalConfig);
   const repoRoots = await findRepoRoots(workspace);
   const gitCommonDirs = [...new Set((await Promise.all(repoRoots.map(gitCommonDir))).filter((dir): dir is string => dir !== null))];
   const cacheCandidates = PACKAGE_CACHE_DIRS.map((dir) => join(homeDir, dir));

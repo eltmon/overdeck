@@ -10,7 +10,7 @@
  *   `<OVERDECK_HOME>` (the databases, `logs/`, `tmp/`, the gate admission queue), the
  *   package caches present at launch, and `agents.isolation.allow_write`. Every other
  *   entry of `<OVERDECK_HOME>` stays read-only, including `agent-api/` and `isolation/`.
- * - `denyWrite`: everything in `denyRead`, the workspace's `.git` files, `.claude/` and
+ * - `denyWrite`: everything in `denyRead`, the workspace's `.git` pointer files, `.claude/` and
  *   `.mcp.json`, each git common dir's `hooks/` and `config`, and the cache directories
  *   whose contents run outside the sandbox (MCP servers, browsers).
  * - `maskedSocketDirs`: Herdr, tmux, Overdeck, the user runtime dir, X11 and (unless
@@ -24,7 +24,7 @@ export interface IsolationPolicyInput {
   overdeckHome: string;
   homeDir: string;
   workspace: string;
-  /** The workspace root and each child repo root (polyrepo); each `<root>/.git` is write-denied. */
+  /** The workspace root and each child repo root (polyrepo); each `<root>/.git` file (a worktree pointer) is write-denied. */
   repoRoots: string[];
   /** `git rev-parse --git-common-dir` of every repo root, absolute. */
   gitCommonDirs: string[];
@@ -118,9 +118,11 @@ export function buildIsolationPolicy(input: IsolationPolicyInput): IsolationPoli
   ]);
 
   const existingCaches = new Set(input.existingCacheDirs);
+  const commonDirs = new Set(input.gitCommonDirs);
   const denyWrite = unique([
     ...denyRead,
-    ...input.repoRoots.map((root) => join(root, '.git')),
+    // A plain clone's `.git` is its common dir, which must stay writable (its hooks/ and config are denied below).
+    ...input.repoRoots.map((root) => join(root, '.git')).filter((gitPath) => !commonDirs.has(gitPath)),
     join(input.workspace, '.claude'),
     join(input.workspace, '.mcp.json'),
     ...input.gitCommonDirs.flatMap((dir) => [join(dir, 'hooks'), join(dir, 'config')]),
