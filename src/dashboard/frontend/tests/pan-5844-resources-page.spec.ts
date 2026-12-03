@@ -3,6 +3,10 @@
  * "Resources" title, one row per agent, and the hidden empty forecast, all
  * observed end-to-end against a built, isolated dashboard.
  *
+ * PAN-5929 extends this file: the page's headings and vitals values follow
+ * the active theme's display font, and the body text follows its sans font,
+ * under both Broadsheet and Ledger.
+ *
  * Runs against an **isolated** dashboard (its own temp `OVERDECK_HOME`, never
  * the operator's live dashboard on :3011) and in its own browser context, on
  * the pattern of `pan-5131-god-view-honesty.spec.ts`.
@@ -23,6 +27,8 @@ test.setTimeout(120_000);
 // `src/dashboard/frontend`.
 const REPO_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..', '..', '..');
 const SCREENSHOT_PATH = path.join(REPO_ROOT, 'docs', 'screenshots', 'pan-5844', 'resources-page.png');
+const THEME_SCREENSHOT_PATH = (theme: 'broadsheet' | 'ledger') =>
+  path.join(REPO_ROOT, 'docs', 'screenshots', 'pan-5929', `resources-${theme}.png`);
 
 function buildSnapshot(): ResourcesSnapshot {
   const container = {
@@ -175,7 +181,10 @@ function buildSnapshot(): ResourcesSnapshot {
   };
 }
 
-async function installFixtures(page: Page): Promise<void> {
+async function installFixtures(page: Page, theme: 'broadsheet' | 'ledger' = 'broadsheet'): Promise<void> {
+  // reconcileFromServer (hooks/useDesignLanguage.ts) overwrites localStorage
+  // with the server's ui.theme, so both must agree on the theme under test.
+  await page.addInitScript((t) => localStorage.setItem('overdeck.ui.designLanguage', t), theme);
   // Resources is gated behind the experimental-features flag, and a fresh
   // temp home starts with it off. Pass the real response through with it on.
   await page.route('**/api/settings', async (route) => {
@@ -183,7 +192,7 @@ async function installFixtures(page: Page): Promise<void> {
     const json = await response.json();
     await route.fulfill({
       response,
-      json: { ...json, experimental: { ...json.experimental, experimentalFeatures: true } },
+      json: { ...json, experimental: { ...json.experimental, experimentalFeatures: true }, ui: { ...json.ui, theme } },
     });
   });
   await page.route(/\/api\/resources(\?.*)?$/, (route) => route.fulfill({ json: buildSnapshot() }));
@@ -238,7 +247,10 @@ test.describe('PAN-5844 Resources page defects', () => {
     const heldHeader = heldRegion.getByRole('columnheader', { name: 'Issue' });
     const fontFamily = await heldHeader.evaluate((el) => getComputedStyle(el).fontFamily);
     expect(fontFamily.toLowerCase()).not.toContain('dm mono');
-    expect(fontFamily.toLowerCase()).toContain('mono');
+
+    const issueButton = heldRegion.getByRole('button', { name: 'PAN-99401', exact: true });
+    const issueButtonFontFamily = await issueButton.evaluate((el) => getComputedStyle(el).fontFamily);
+    expect(issueButtonFontFamily.toLowerCase()).toContain('mono');
 
     expect(await heldRegion.getByRole('button', { name: 'Pause', exact: true }).count()).toBe(0);
 
@@ -247,4 +259,48 @@ test.describe('PAN-5844 Resources page defects', () => {
 
     await context.close();
   });
+});
+
+async function firstFontFamily(page: Page, locator: ReturnType<Page['getByRole']>): Promise<string> {
+  const raw = await locator.evaluate((el) => getComputedStyle(el).fontFamily);
+  return raw.split(',')[0]!.trim().replace(/^['"]|['"]$/g, '');
+}
+
+const THEME_EXPECTATIONS = {
+  broadsheet: { heading: 'Geist Variable', spawnGate: 'Geist Variable', heldHeader: 'Geist Variable', issueButton: 'SFMono-Regular' },
+  ledger: { heading: 'Space Grotesk', spawnGate: 'Space Grotesk', heldHeader: 'DM Sans', issueButton: 'SF Mono' },
+} as const;
+
+test.describe('PAN-5929 Resources fonts follow the theme', () => {
+  for (const theme of ['broadsheet', 'ledger'] as const) {
+    test(`uses the ${theme} theme's fonts for headings, vitals and labels`, async ({ browser }) => {
+      const context = await browser.newContext({ viewport: { width: 1440, height: 900 } });
+      const page = await context.newPage();
+      await installFixtures(page, theme);
+      await page.goto(`${dashboard.baseUrl}/resources`);
+
+      await waitForHeading(page);
+      await expect.poll(() => page.evaluate(() => document.documentElement.dataset.theme)).toBe(theme);
+
+      const expected = THEME_EXPECTATIONS[theme];
+      const heading = page.getByRole('heading', { level: 1, name: 'Resources' });
+      expect(await firstFontFamily(page, heading)).toBe(expected.heading);
+
+      const spawnGateValue = page.getByLabel('Spawn gate').getByText('OPEN', { exact: true });
+      expect(await firstFontFamily(page, spawnGateValue)).toBe(expected.spawnGate);
+
+      const heldRegion = page.getByRole('region', { name: 'Held by issue' });
+      const heldHeader = heldRegion.getByRole('columnheader', { name: 'Issue' });
+      expect(await firstFontFamily(page, heldHeader)).toBe(expected.heldHeader);
+
+      const issueButton = heldRegion.getByRole('button', { name: 'PAN-99401', exact: true });
+      expect(await firstFontFamily(page, issueButton)).toBe(expected.issueButton);
+
+      const screenshotPath = THEME_SCREENSHOT_PATH(theme);
+      mkdirSync(path.dirname(screenshotPath), { recursive: true });
+      await page.screenshot({ path: screenshotPath, fullPage: true });
+
+      await context.close();
+    });
+  }
 });

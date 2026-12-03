@@ -2592,6 +2592,14 @@ live, instead of only the manual reindex's own progress bar. PRD: `.pan/drafts/P
 - **The legacy route.** `GET /api/settings/conversation-search/reindex-progress`
   now maps the tracker's snapshot through `toLegacyReindexProgress` instead of
   reading a private module variable.
+- **The current directory (PAN-5930).** The snapshot carries `currentDirectory`
+  beside `currentFile`. `src/lib/conversation-search/transcript-directory.ts`
+  reads the transcript head (at most 256 KiB; the parent transcript for a
+  subagent) for the first `cwd` that re-encodes to the encoded folder name, and
+  memoizes it per folder; otherwise the value is the folder that holds the
+  transcript. The tracker runs at most one read at a time and shows `null`
+  until it lands; batches get the full path through
+  `ConversationIndexProgress.currentPath`.
 - **The frontend** (`components/conversation-search-indexing/`):
   `indicatorVisibility.ts` is a plain-TS state machine (no React) — a `startup`
   or `full-reindex` run shows the chip at once; an `incremental` or `catch-up`
@@ -2601,7 +2609,8 @@ live, instead of only the manual reindex's own progress bar. PRD: `.pan/drafts/P
   and a click popover, and its Settings link calls
   `requestSettingsSection('conversation-search')`, which the
   `ConversationSearchSection` card answers via its `id="conversation-search"`
-  anchor.
+  anchor. The popover's Current directory row (PAN-5930) is truncated from the
+  left (`dir="rtl"` with a `bdi` isolate) and shows the full path on hover.
 
 ## Left column (PAN-5293)
 

@@ -38,7 +38,7 @@ export function PaidResourcesSection({ paid, now: nowOverride }: PaidResourcesSe
       {paid.machines.length > 0 && (
         <table className="w-full border border-border text-sm">
           <thead>
-            <tr className="border-b border-border text-left font-mono-ui text-xs uppercase text-muted-foreground">
+            <tr className="border-b border-border text-left text-xs uppercase text-muted-foreground">
               <th className="px-3 py-2 font-medium">Provider</th>
               <th className="px-3 py-2 font-medium">Name</th>
               <th className="px-3 py-2 font-medium">State</th>

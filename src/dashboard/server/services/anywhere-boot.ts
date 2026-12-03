@@ -22,6 +22,7 @@ import { ensureMachineKey } from '../../../lib/anywhere/machine-key.js';
 import { machineProjectsHashForHeartbeat } from '../../../lib/anywhere/project-origin.js';
 import { sharedConversationsHashForHeartbeat } from '../../../lib/anywhere/shared-conversations.js';
 import { ensureEnvironmentIdentity } from '../../../lib/environment-identity.js';
+import { createDefaultRelayCertificates } from '../../../lib/mcp/relay/cert-manager.js';
 import { setDirectoryStatusSource, setRelayStatusSource } from '../../../lib/remote-access/anywhere-status.js';
 import { setLinkStatusSource, setPeerUnlinkNotifier } from '../routes/machines.js';
 import { getOverdeckVersion } from '../routes/misc/shared.js';
@@ -77,7 +78,7 @@ export async function startAnywhere(options: { primary: boolean }): Promise<void
   startLinkStoreRefresh();
   if (!options.primary || supervisor) return;
   // PAN-5492 D-14: the MCP relay tunnel, only while the operator has the relay switched on.
-  void startMcpRelayTunnel().catch((error: Error) => console.warn(`[mcp-relay] could not start: ${error.message}`));
+  void startMcpRelayTunnel({ certificates: createDefaultRelayCertificates }).catch((error: Error) => console.warn(`[mcp-relay] could not start: ${error.message}`));
 
   // WI-19: advertise this machine's endpoints (descriptor + heartbeat hash); refreshed every 10 min.
   const { environmentId } = await ensureEnvironmentIdentity();

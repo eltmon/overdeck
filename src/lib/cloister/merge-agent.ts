@@ -27,6 +27,8 @@ import {
 } from './sync-main-git.js';
 import { syncMainAcrossWorkspaceRepos, type SyncMainRepoResult, type SyncMainResult } from './sync-main-workspace.js';
 import { isProjectMemoryPath, PROJECT_MEMORY_PATH } from '../state-plane.js';
+import { reviewedRepoDirs } from './pre-sync-bookkeeping.js';
+import { changedGitlinks, parseGitlinks, parseRawDiffZ, pathsNeedingReview } from './bookkeeping-paths.js';
 export type { SyncMainRepoResult, SyncMainResult } from './sync-main-workspace.js';
 
 const execAsync = promisify(exec);
@@ -35,6 +37,7 @@ const SYNC_GIT_FETCH_TIMEOUT_MS = 60_000;
 const SYNC_GIT_MERGE_TIMEOUT_MS = 120_000;
 const SYNC_GIT_COMMIT_TIMEOUT_MS = 60_000;
 const SYNC_GIT_STATUS_TIMEOUT_MS = 30_000;
+const PRE_SYNC_LIST_MAX_BUFFER = 256 * 1024 * 1024;
 
 /**
  * Paths that must never enter a pipeline pre-sync commit, regardless of gitignore
@@ -102,14 +105,22 @@ function parseStatusPath(line: string): string {
  * Auto-commit non-excluded workspace changes before a sync-main merge.
  * Respects .gitignore (no -f), unstages excluded paths, and leaves excluded
  * paths dirty so the sync can proceed. Returns success=false on git errors.
+ * In a `reviewed` repo (PAN-5814) it commits only review-free bookkeeping:
+ * it judges what `git add -A` staged against HEAD, every submodule pointer
+ * compared directly, and when any of it needs a review it unstages
+ * everything and refuses.
  */
 export async function autoCommitWorkspaceChangesBeforeSync(
   projectPath: string,
   issueId?: string,
   signal?: AbortSignal,
+  reviewed = false,
 ): Promise<{ success: boolean; committed: boolean; reason?: string }> {
   const run = (command: string, timeout = SYNC_GIT_STATUS_TIMEOUT_MS) =>
     runSyncGitCommand(command, { cwd: projectPath, timeout, signal });
+  // PAN-5814: listings of every index and tree entry outgrow exec's 1 MiB default in a large repository.
+  const list = (command: string) => runSyncGitCommand(command, { cwd: projectPath, timeout: SYNC_GIT_STATUS_TIMEOUT_MS, signal, maxBuffer: PRE_SYNC_LIST_MAX_BUFFER });
+  let stagedForReview = false;
   try {
     const operationHeads = await probeGitOperationHeads(projectPath, SYNC_GIT_STATUS_TIMEOUT_MS, signal);
     if (!operationHeads.success) return { success: false, committed: false, reason: operationHeads.reason };
@@ -130,10 +141,25 @@ export async function autoCommitWorkspaceChangesBeforeSync(
     const { stdout: statusOut } = await run('git status --porcelain');
     if (!statusOut.trim()) return { success: true, committed: false, reason: 'no uncommitted changes' };
 
+    stagedForReview = reviewed;
     await run('git add -A');
     const resetPaths = AUTO_COMMIT_EXCLUDED_PATHS.map((p) => p.endsWith('/') ? p.slice(0, -1) : p).join(' ');
     // PAN-3957 D17: un-stage machine-local .overdeck/ files but keep curated facts staged.
     await run(`git reset HEAD -- ${resetPaths} ':(exclude)${PROJECT_MEMORY_PATH}'`);
+
+    if (reviewed) {
+      // Pointers are read from the index and HEAD directly: diff output hides some of them, depending on the git version.
+      // HEAD is read without replacement refs, so the index is judged against the commit the pre-sync commit will extend.
+      const pointers = changedGitlinks(parseGitlinks((await list('git --no-replace-objects ls-tree -r -z HEAD')).stdout), parseGitlinks((await list('git ls-files -s -z')).stdout));
+      const code = [...new Set([...pointers, ...pathsNeedingReview(parseRawDiffZ((await list('git --no-replace-objects diff-index --cached -z --raw --no-renames --ignore-submodules=none HEAD')).stdout))])];
+      if (code.length > 0) {
+        await run('git reset -q');
+        stagedForReview = false;
+        const listed = code.slice(0, 5).join(', ') + (code.length > 5 ? `, and ${code.length - 5} more` : '');
+        return { success: false, committed: false, reason: `Refusing to pre-sync commit in a reviewed workspace: ${listed} ${code.length === 1 ? 'needs' : 'need'} a new review. `
+          + 'Nothing was staged. Commit them yourself (they need a new review) or discard them, then sync again' };
+      }
+    }
 
     const { stdout: diffStat } = await run('git diff --cached --stat');
     if (!diffStat.trim()) return { success: true, committed: false, reason: 'only excluded/ignored changes remain' };
@@ -144,6 +170,10 @@ export async function autoCommitWorkspaceChangesBeforeSync(
   } catch (error: any) {
     if (error instanceof SyncGitCommandAbortError || error instanceof SyncGitCommandTimeoutError) {
       await ensureSyncGitQuiescent(projectPath, false);
+    }
+    // PAN-5814: a reviewed repo's refusal leaves nothing staged, and so does a failure after `git add -A`.
+    if (stagedForReview) {
+      await runSyncGitCommand('git reset -q', { cwd: projectPath, timeout: SYNC_GIT_STATUS_TIMEOUT_MS }).catch(() => undefined);
     }
     const reason = error instanceof SyncGitCommandTimeoutError && error.command.startsWith('git commit ')
       ? `Auto-commit git commit timed out after ${SYNC_GIT_COMMIT_TIMEOUT_MS / 1_000}s`
@@ -768,6 +798,7 @@ async function syncMainIntoRepo(
   issueId: string,
   targetBranch: string,
   signal?: AbortSignal,
+  reviewed = false,
 ): Promise<Omit<SyncMainRepoResult, 'repoKey' | 'skipped'>> {
   const run = (command: string, timeout = SYNC_GIT_STATUS_TIMEOUT_MS) =>
     runSyncGitCommand(command, { cwd: repoDir, timeout, signal });
@@ -776,7 +807,7 @@ async function syncMainIntoRepo(
   try {
     console.log(`[sync-main] Checking for uncommitted changes...`);
     logActivity('sync_main_auto_commit', `Auto-committing uncommitted changes before sync`);
-    const autoCommit = await autoCommitWorkspaceChangesBeforeSync(repoDir, issueId, signal);
+    const autoCommit = await autoCommitWorkspaceChangesBeforeSync(repoDir, issueId, signal, reviewed);
     if (!autoCommit.success) {
       const message = autoCommit.reason || 'Failed to pre-sync commit uncommitted changes';
       console.error(`[sync-main] ${message}`);
@@ -881,5 +912,8 @@ export async function syncMainIntoWorkspace(
   issueId: string,
   signal?: AbortSignal,
 ): Promise<SyncMainResult> {
-  return syncMainAcrossWorkspaceRepos(projectPath, issueId, signal, syncMainIntoRepo, logActivity);
+  // PAN-5814: a reviewed polyrepo repo takes only review-free bookkeeping into its pre-sync commit.
+  const reviewed = await reviewedRepoDirs(issueId, projectPath);
+  return syncMainAcrossWorkspaceRepos(projectPath, issueId, signal,
+    (dir, id, target, sig) => syncMainIntoRepo(dir, id, target, sig, reviewed.has(dir)), logActivity);
 }

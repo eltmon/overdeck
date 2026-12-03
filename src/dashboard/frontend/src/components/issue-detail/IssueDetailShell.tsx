@@ -11,7 +11,6 @@
 import { useMemo } from 'react';
 import type { Agent, WorkAgentLifecycle } from '../../types';
 import type { SessionNode } from '@overdeck/contracts';
-import type { DerivedIssueState } from '../../types';
 import IssuePhaseRail, { pickPhaseAgent } from './IssuePhaseRail';
 import { SpecialistStrip } from './SpecialistStrip';
 import { agentsToReviewerSessions, deriveSpecialistChips } from './deriveSpecialists';
@@ -20,7 +19,6 @@ import type { Phase } from '../../lib/simple/phases';
 export interface IssueDetailShellProps {
   issueId?: string | null;
   agents: Agent[];
-  derived?: DerivedIssueState | undefined;
   /** Reviewer sessions from the session tree (cockpit). When absent, chips
    *  derive from the agents list (drawer). */
   reviewerSessions?: SessionNode[];
@@ -38,7 +36,6 @@ export interface IssueDetailShellProps {
 export function IssueDetailShell({
   issueId,
   agents,
-  derived,
   reviewerSessions,
   activeAgentId,
   onOpenAgentConversation,
@@ -46,8 +43,8 @@ export function IssueDetailShell({
   className,
 }: IssueDetailShellProps) {
   const chips = useMemo(
-    () => deriveSpecialistChips(reviewerSessions ?? agentsToReviewerSessions(agents), derived),
-    [reviewerSessions, agents, derived],
+    () => deriveSpecialistChips(reviewerSessions ?? agentsToReviewerSessions(agents)),
+    [reviewerSessions, agents],
   );
   const activePhase = useMemo<Phase | null>(() => {
     const agent = agents.find((candidate) => candidate.id === activeAgentId);

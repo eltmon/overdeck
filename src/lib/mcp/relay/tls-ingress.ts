@@ -13,7 +13,8 @@
  * ClientHello, not from `SNICallback` or `ALPNCallback`, whose order depends on the TLS
  * version (Fact 5).
  *
- * The certificate slot holds the two contexts; S-D (PAN-5493) fills it. Nothing here
+ * The certificate slot holds the two contexts; the certificate manager (`cert-manager.ts`,
+ * PAN-5493) fills it. Nothing here
  * logs or throws with certificate or key material.
  */
 import type { Duplex } from 'node:stream';

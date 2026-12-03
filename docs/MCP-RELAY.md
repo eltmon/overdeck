@@ -61,6 +61,9 @@ The dashboard side of the relay lives in the MIT-licensed tree and shares no cod
 | `src/lib/mcp/relay/client-hello.ts` | `readClientHello`: SNI and ALPN from the first bytes (at most 16 KiB and 64 records). |
 | `src/lib/mcp/relay/tls-ingress.ts` | `acceptRelayStream` and the certificate slot. |
 | `src/lib/mcp/relay/tunnel-client.ts` | `RelayTunnelClient`, `resolveRelayControlUrl`, `defaultRelaySocketFactories`. |
+| `src/lib/mcp/relay/cert-store.ts` | The certificate files in `~/.overdeck/mcp-relay/`: secret writes, certificate inspection, `issued.json` and `acme-state.json` (PAN-5493). |
+| `src/lib/mcp/relay/acme.ts` | The `CertificateAuthority` port, its error codes, `OVERDECK_ACME_DIRECTORY` resolution and the `acme-client` TLS-ALPN-01 adapter (PAN-5493). |
+| `src/lib/mcp/relay/cert-manager.ts` | `RelayCertificateManager`: when to order, one order per process, the slot, back-off and status; `createDefaultRelayCertificates` (PAN-5493). |
 | `src/dashboard/server/services/mcp-relay-service.ts` | The process singleton: start, stop, restart and status on a primary dashboard. |
 
 **Tunnel client.** The client fetches a ticket from the account service (`getMcpRelayTicket`; the device token never reaches the relay), opens `/v1/tunnel` and sends `hello`. On `ready` it is `online`; a `ready` or a ticket for any other hostname stops it with `hostname_mismatch`. Every 300 s (`TICKET_REFRESH_MS`) it fetches a new ticket and sends `refresh`; a transient failure retries after 30 s while the tunnel stays open. For each `open` frame it dials `/v1/stream/<streamId>` with no `await` before the WebSocket stream exists, so the ClientHello the relay writes first is never lost. It keeps at most 32 streams, dials in flight included; a further `open` is ignored and the relay drops that connection after 10 s. It pings every 30 s and terminates a socket that missed a pong. A dropped socket reconnects after `min(60 s, 1 s × 2^(n−1))` with ±20 % jitter (1 s, 2 s, 4 s … 60 s); `ready` resets the count. It stops, with no reconnect, on close 4011 (`replaced`: another dashboard for this device took the hostname) and on a fatal ticket refusal: `relay_addon_required`, `unauthorized`, or a `refused` status below 500 other than 429 (`no_hostname`, `grant_expired`). A 429, a 5xx and `unreachable` are retried with back-off. Each socket event and each `await` checks a generation counter, so a replaced socket or a `stop()` during a ticket fetch changes nothing.
@@ -71,13 +74,69 @@ The dashboard side of the relay lives in the MIT-licensed tree and shares no cod
 - ALPN offers `acme-tls/1` (a TLS-ALPN-01 validator): the challenge context answers, the socket is ended and destroyed after the handshake, and HTTP never runs on it. Ending first matters under TLS 1.2, where the server's Finished is the last handshake flight.
 - Otherwise the serving context answers with ALPN `http/1.1`. When the handshake completes with the right server name, the socket is tagged with the client IP from the `open` frame and handed to the HTTP server through `deliverHttpSocket` (`channel-listener.ts`). Without a serving context the stream is closed.
 
-The handshake must finish within 10 s. The certificate slot (`relayCertificateSlot`) holds the serving and challenge contexts; S-D (#5493) fills it. Until then every non-ACME stream is closed.
+The handshake must finish within 10 s. The certificate slot (`relayCertificateSlot`) holds the serving and challenge contexts. The certificate manager (PAN-5493, below) fills it; while no certificate exists every non-ACME stream is closed.
 
 **Control URL.** `OVERDECK_MCP_RELAY_URL` overrides `wss://mcp-relay.overdeck.ai` for a staging or loopback relay. It must be `wss:` (or `ws:` for `127.0.0.1`, `localhost` or `[::1]`) with path `/` and no credentials, query or fragment; anything else puts the service in error `bad_relay_url` without connecting.
 
 **Service and status.** A primary dashboard starts the tunnel from `startAnywhere` when `isPublicIngressOpen('relay')` holds and an account is signed in; `stopAnywhere` stops it and destroys every relay socket it delivered. `getMcpRelayTunnelStatus()` returns `{ state: 'off' | 'connecting' | 'online' | 'error', error: { code, message } | null, hostname, hasCertificate }`. Error codes: `signed_out`, `account_unreadable`, `bad_relay_url`, `hostname_mismatch`, `replaced`, `relay_addon_required` (with the account service's message), `unauthorized`, and `refused:<error>`. No ticket, token or key appears in a status message or a log line; the service logs `[mcp-relay] state=<state> code=<code>` only.
 
 `tests/unit/lib/mcp/relay/relay-loopback.test.ts` runs this service's `startRelay` and the machine side together on loopback with a test CA, which proves wire compatibility without a deploy.
+
+## Machine certificates (PAN-5493)
+
+The machine gets and renews its own Let's Encrypt certificate for its relay hostname with ACME TLS-ALPN-01. The validator's `acme-tls/1` handshake reaches the machine through the passthrough relay and the TLS ingress above, which answers it from the slot's challenge context. The private key is generated on the machine and never leaves it.
+
+**Files.** Everything lives in `~/.overdeck/mcp-relay/` (`<OVERDECK_HOME>/mcp-relay/`), mode 0700. Every file is mode 0600 and is written through a temporary sibling and a rename.
+
+| File | Contents |
+| --- | --- |
+| `acme-account.pem` | The ACME account key (ECDSA P-256), created on the first order. |
+| `cert-key.pem` | The serving certificate's private key (ECDSA P-256, new for every order). |
+| `cert.pem` | The serving certificate chain. The key and certificate are replaced as a pair (key first); a mismatched pair loads as "no certificate". |
+| `issued.json` | Every certificate this machine obtained (schema below). |
+| `acme-state.json` | The back-off after a failed order: `{ "v": 1, "hostname", "failures", "retryAt" }` (ms). Deleted after a success. |
+
+**When it orders.** The manager checks when the tunnel goes `online` (the first `ready` frame, and every reconnect) and every 12 h. It orders only while the tunnel is online, because validation reaches the machine only through it. A stored certificate that parses, covers the hostname, matches its key and has not expired is served. It is renewed (and still served until the replacement arrives) when either holds:
+
+- its remaining lifetime is below `min(30 days, lifetime / 3)`: 30 days for a 90-day Let's Encrypt certificate, the last third for a shorter one;
+- `issued.json` has no entry for its serial from the configured CA. This replaces a certificate from Let's Encrypt staging once the directory is production again.
+
+Every order asks for exactly one identifier, the relay hostname (common name and the only SAN), so a renewal is exempt from Let's Encrypt's per-domain limit. At most one order runs per dashboard process, across managers: a restart during an order waits for it and then reads its certificate from disk. A new certificate replaces the serving context without a restart; streams already open keep the old one. The challenge context is in the slot only while an order runs.
+
+**Back-off.** A failed order waits 1 h, then 2 h, 4 h, 8 h, 16 h, and 24 h for every later failure. `acme-state.json` keeps the wait across dashboard restarts (every `pan reload` restarts the dashboard), because Let's Encrypt's limit of 5 failed authorizations per hostname per hour has no override. An order that has not settled after 15 minutes fails with `order_timeout`, and its late result is discarded. To retry at once after fixing the cause, delete `~/.overdeck/mcp-relay/acme-state.json`, then turn the relay off and on (or restart the dashboard).
+
+**Local challenge verification.** Unlike the relay's own control-host certificate, the machine leaves `acme-client`'s local challenge check on. Before it asks Let's Encrypt to validate, it dials `<hostname>:443` through public DNS and the relay back to its own TLS ingress. A missing DNS record, a relay that is down or a dropped tunnel then fails locally, the authorization is deactivated, and Let's Encrypt never counts a failed validation. The cost is one extra TLS round trip per order.
+
+**Directory.** `OVERDECK_ACME_DIRECTORY` overrides `https://acme-v02.api.letsencrypt.org/directory`, for example with `https://acme-staging-v02.api.letsencrypt.org/directory`. It must be `https:` (or `http:` for `127.0.0.1`, `localhost` or `[::1]`, such as a local Pebble) with no credentials; anything else fails the order with `bad_acme_directory`. The CA id recorded in `issued.json` is the directory URL's host. No contact email is sent. Tests never reach a real CA: `loadAcmeCertificateAuthority` refuses under Vitest unless a test injects the module.
+
+**`issued.json` (contract for S-F and S-G).** Entries are appended in obtain order and never removed. Each entry is written before the certificate files are replaced, so a crash never leaves a served certificate without a record. A missing or unparsable file reads as empty.
+
+```json
+{ "v": 1, "certificates": [
+  { "hostname": "abcdefghijk2.mcp.overdeck.ai", "serial": "03a1f2…", "notBefore": "2026-12-03T13:00:00.000Z",
+    "notAfter": "2027-03-03T13:00:00.000Z", "ca": "acme-v02.api.letsencrypt.org", "obtainedAt": "2026-12-03T13:05:00.000Z" } ] }
+```
+
+`serial` is the certificate's serial number in lowercase hex without colons.
+
+**Status (for S-E).** `getMcpRelayCertificateStatus()` in `mcp-relay-service.ts` returns:
+
+```ts
+{
+  state: 'none' | 'valid' | 'ordering' | 'waiting';
+  expiresAt: string | null;      // ISO notAfter of the serving certificate
+  nextAttemptAt: string | null;  // ISO retry time while a back-off is pending
+  error: { code: 'rate_limited' | 'order_failed' | 'bad_acme_directory' | 'order_timeout' | 'store_failed'; message: string } | null;
+}
+```
+
+An order running is `ordering`; otherwise a pending back-off is `waiting`; otherwise a serving certificate is `valid`; otherwise `none`. `error` keeps the last failure until the next success. With no manager running the status is `none`.
+
+**Logs.** One line per transition, never a key, certificate or key authorization: `[mcp-relay] cert=loaded expiresAt=<iso>`, `cert=ordering`, `cert=issued expiresAt=<iso>`, and `cert=failed code=<code> retryAt=<iso> message=<first 200 characters of the CA's error>`. A failed write of `acme-state.json` logs `cert=state-write-failed message=<first 200 characters>` and does not stop the manager.
+
+**Wiring.** `startAnywhere` passes `createDefaultRelayCertificates` to `startMcpRelayTunnel` as `deps.certificates`; without it the service orders nothing. `restartMcpRelayTunnel()` reuses the last deps, so S-E must call it, never a bare `startMcpRelayTunnel()`, after a config write.
+
+`tests/unit/lib/mcp/relay/cert-alpn-loopback.test.ts` runs a real manager and the real TLS ingress with a fake CA: during the order an `acme-tls/1` handshake gets the challenge certificate, and afterwards the issued certificate answers `http/1.1`.
 
 ## Routing
 
@@ -199,6 +258,7 @@ Point the step 4 `A` records at the VPS. For the `AAAA` records, either point th
 
 PAN-5058 D-16 CP-4, carried out under #5602 once the machine side (S-C), the certificates (S-D) and the dashboard switch (S-E) have shipped and the relay is deployed:
 
+0. **Staging certificate (operator, CP-D).** Start the dashboard with `OVERDECK_ACME_DIRECTORY=https://acme-staging-v02.api.letsencrypt.org/directory` and turn the relay on. Within a minute of `state=online` the dashboard log shows `[mcp-relay] cert=issued`, and `~/.overdeck/mcp-relay/issued.json` has an entry with `"ca": "acme-staging-v02.api.letsencrypt.org"`. `openssl s_client -connect <label>.mcp.overdeck.ai:443 -servername <label>.mcp.overdeck.ai </dev/null` shows a staging issuer. Then restart the dashboard without the override: the staging certificate has no production record, so the machine orders a production certificate.
 1. A machine whose account has the relay add-on turns the relay on in the dashboard.
 2. Its tunnel shows in `fly logs` as `tunnel_open` for its `<label>.mcp.overdeck.ai`.
 3. On a computer with no Tailscale installed, a hosted bot (Grok Bot) calls `https://<label>.mcp.overdeck.ai/mcp` with OAuth authorization, and the MCP call succeeds.
@@ -210,6 +270,7 @@ CP-4 cannot gate `pan done`, because deploys are operator-only.
 
 - **`bad_proxy` on every connection.** A client that does not send a PROXY header reached a relay in `v2` mode, or `MCP_RELAY_PROXY_PROTOCOL=v2` is set on a VPS with no proxy in front. On a VPS set `off`. On Fly, check that `services/mcp-relay/fly.toml` still has `handlers = ["proxy_proto"]` with `version = "v2"`.
 - **`cert_failed`.** Check DNS (step 4), the CAA records, and Let's Encrypt rate limits; the `outcome` field holds the first 200 characters of the ACME error. Orders back off 1 h, 2 h, 4 h and so on up to 24 h. After fixing DNS, `fly machine restart <machine id> --app overdeck-mcp-relay` retries the order at once instead of waiting for the back-off.
+- **Machine certificate `waiting`.** The dashboard log shows `[mcp-relay] cert=failed code=<code> retryAt=<iso> message=…`. Usual causes: no DNS record for `*.mcp.overdeck.ai` (the local challenge check fails before Let's Encrypt is asked), the relay is down, the tunnel went offline during the order, or `rate_limited` from Let's Encrypt. After fixing the cause, delete `~/.overdeck/mcp-relay/acme-state.json` and turn the relay off and on (or restart the dashboard) to retry at once.
 - **Tunnels refused `bad_ticket`.** The relay's `MCP_RELAY_TICKET_KEY` differs from the account Worker's. Set the same value on both (`docs/ACCOUNT-SERVICE.md` "Deploy", step 5 here).
 - **Tunnels refused `expired`.** The machine's clock or the account Worker's ticket clock is off, or the machine did not refresh in time.
 - **Bots get a closed connection.** `fly logs` shows `conn_refused` with `no_tunnel` (the machine's tunnel is down) or `busy` (32 streams already open for that hostname).

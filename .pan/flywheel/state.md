@@ -891,3 +891,10 @@ Also learned this run: `pan reload` restarts the supervisor itself since PAN-572
 - Memory caused most of the night's stalls, through three Overdeck causes: workspace frontends restored on planning turns (PAN-5864); finished agents never stopped; and handoff worktrees never removed (PAN-5853). Manual relief that worked: stop finished agents (`pan kill`), and `docker stop` idle Overdeck workspace frontend/dev containers (host-side gates don't need them).
 - Every MYN merge run needs the Overdeck deploy hold: a dashboard restart drops in-memory merge waits.
 - The Claude Code usage-limit dialog blocked every agent until dismissed (PAN-5856, now fixed and live).
+
+## 2026-12-03 learnings (day run)
+- `pan reload` builds origin/main HEAD, not the last CI-green commit. Check that the newest `CI` run on main HEAD is `completed success` immediately before every reload. If main moved since the green run, wait for the new run. (On 2026-12-03 34864db shipped while its CI was still running; it was covered later by green 26efa4e.)
+- Handoff PRs whose branch was checked out in the handoff worktree never get adopted by `pan review request`. A workspace made later with `pan workspace create` has no `workspace.adopted` entry, so it fails `incomplete-plan-items` (PAN-5932). For handoff PRs, the gate is an independent Agent review plus green CI, then `gh pr merge --squash --match-head-commit`. Never back-date a journal entry.
+- Merge-door / security-boundary PRs: run the independent reviewer adversarially until it can't find a bypass. PAN-5814 took four rounds: submodule ignore=all, git-version staging differences, grafts/replace refs, symlinks and case at the instruction paths. The Unicode allowlist follow-up is PAN-5936.
+- Give `pan handoff` the brief's ABSOLUTE path. A relative `.pan/handoff-brief.md` resolved to a stale July test brief in the primary checkout.
+- A PR that conflicts with main gets no `pull_request` CI run at all. A review approval on a conflicting head is code-only; merge main in, then wait for CI.

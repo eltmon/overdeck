@@ -23,17 +23,18 @@ describe('Machine Room sections', () => {
     expect(screen.getByText('caused spike: Load 45')).toBeTruthy();
   });
 
-  it('renders section labels in the mono-ui font, not an undeclared DM Mono (PAN-5844)', () => {
+  it('renders section labels in the body sans face, not a mono face (PAN-5929)', () => {
     render(<HeldByIssueSection held={heldFixture()} filter="" />);
     render(<CoreServicesSection services={coreServicesFixture()} filter="" onFocusRow={() => undefined} />);
 
     const heldHeaderRow = screen.getByRole('columnheader', { name: 'Issue' }).parentElement;
     const coreServicesHeading = screen.getByText('Core services · 3');
 
-    expect(heldHeaderRow).toHaveClass('font-mono-ui');
+    expect(heldHeaderRow).not.toHaveClass('font-mono-ui');
     expect(heldHeaderRow?.className).not.toContain('DM_Mono');
-    expect(coreServicesHeading).toHaveClass('font-mono-ui');
+    expect(coreServicesHeading).not.toHaveClass('font-mono-ui');
     expect(coreServicesHeading.className).not.toContain('DM_Mono');
+    expect(screen.getByRole('button', { name: 'PAN-2464' })).toHaveClass('font-mono-ui');
   });
 });
 

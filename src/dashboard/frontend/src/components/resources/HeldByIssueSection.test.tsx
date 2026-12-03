@@ -137,11 +137,12 @@ describe('HeldByIssueSection (PAN-5840)', () => {
     expect(navigateToIssue).toHaveBeenCalledWith('PAN-1');
   });
 
-  it('labels its column headers in the mono-ui font, not an undeclared DM Mono (PAN-5844)', () => {
+  it('labels its column headers in the body sans face and keeps issue IDs in mono-ui (PAN-5929)', () => {
     render(<HeldByIssueSection held={held([pan1])} filter="" />);
     const header = screen.getByRole('columnheader', { name: 'Issue' }).parentElement;
-    expect(header).toHaveClass('font-mono-ui');
+    expect(header).not.toHaveClass('font-mono-ui');
     expect(header?.className).not.toContain('DM_Mono');
+    expect(screen.getByRole('button', { name: 'PAN-1' })).toHaveClass('font-mono-ui');
   });
 
   it('shows a quiet line when no issue holds anything', () => {

@@ -139,6 +139,24 @@ describe('conversation search indexer', () => {
     expect(db.cursors.has(keptPath)).toBe(true);
   });
 
+  it('reports currentPath as the absolute file path on each per-file progress call, and neither field on completion (PAN-5930)', async () => {
+    const dir = makeTmpDir();
+    const filePath = join(dir, 'session-c.jsonl');
+    writeFileSync(filePath, line(message('user', 'hello')));
+    const db = fakeDb();
+    const provider = fakeProvider();
+    const onProgress = vi.fn();
+
+    await indexConversationSearch({ config: config(), roots: [dir], db, provider, onProgress });
+
+    expect(onProgress).toHaveBeenCalledWith(
+      expect.objectContaining({ currentFile: 'session-c.jsonl', currentPath: filePath }),
+    );
+    const completionCall = onProgress.mock.calls.at(-1)![0];
+    expect(completionCall.currentFile).toBeUndefined();
+    expect(completionCall.currentPath).toBeUndefined();
+  });
+
   it('records the parent session id on subagent chunks (PAN-3982)', async () => {
     const dir = makeTmpDir();
     const parent = '3f2b1a4c-5d6e-4f70-8a91-b2c3d4e5f607';

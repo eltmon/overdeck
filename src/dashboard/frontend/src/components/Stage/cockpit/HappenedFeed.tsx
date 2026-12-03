@@ -115,7 +115,7 @@ export function HappenedFeed({ issueId }: { issueId: string }) {
   return (
     <div className="rounded-[14px] border border-border bg-card p-4" data-testid="happened-feed" data-section="HappenedFeed">
       <div className="mb-2 flex items-baseline justify-between">
-        <div className="font-['Space_Grotesk'] text-[13.5px] font-semibold text-foreground">What just happened</div>
+        <div className="font-display text-[13.5px] font-semibold text-foreground">What just happened</div>
         {progressBadge && (
           <span className="rounded-md border border-border px-2 py-0.5 text-[10.5px] uppercase tracking-wide text-muted-foreground">
             {progressBadge} tasks done

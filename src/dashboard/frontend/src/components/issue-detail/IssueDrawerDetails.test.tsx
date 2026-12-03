@@ -343,9 +343,35 @@ describe('IssueDrawerDetails', () => {
     expect(screen.queryByTestId('drawer-details-open-done')).toBeNull();
   });
 
-  it('says review has not started while every reviewer is queued', () => {
+  it('says review has not started while no reviewer exists', () => {
     renderDetails();
     expect(screen.getByTestId('drawer-details-review')).toHaveTextContent('Review has not started.');
+  });
+
+  it('a quick-mode review lists its one reviewer, not four queued convoy lanes', () => {
+    const { onOpenAgentConversation } = renderDetails({
+      agents: [agent({ id: 'agent-pan-1-review', role: 'review', status: 'running' })],
+    });
+    const review = screen.getByTestId('drawer-details-review');
+    const rows = review.querySelectorAll('[data-reviewer]');
+    expect(Array.from(rows).map((row) => row.getAttribute('data-reviewer'))).toEqual(['review']);
+    expect(review).not.toHaveTextContent('Review has not started.');
+    expect(review).not.toHaveTextContent('starts when the convoy slot frees');
+    fireEvent.click(within(review).getByTestId('drawer-details-open-reviewer-review'));
+    expect(onOpenAgentConversation).toHaveBeenCalledWith('agent-pan-1-review');
+  });
+
+  it("with no reviewer agent left, shows the PR's own review verdict", () => {
+    useDashboardStore.setState({
+      derivedIssueStateByIssueId: {
+        'PAN-1': { issueId: 'PAN-1', state: 'ready', pr: { url: 'https://example.test/pr/1', number: 1, reviewState: 'approved', checks: 'green', mergeable: true } },
+      },
+    } as Parameters<typeof useDashboardStore.setState>[0]);
+    renderDetails();
+    const review = screen.getByTestId('drawer-details-review');
+    expect(review).toHaveTextContent('Review approved.');
+    expect(review).not.toHaveTextContent('Review has not started.');
+    expect(review.querySelectorAll('[data-reviewer]')).toHaveLength(0);
   });
 
   it('lists the four reviewers once review has started', () => {

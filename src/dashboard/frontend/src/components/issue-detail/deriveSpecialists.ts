@@ -1,11 +1,15 @@
 /**
- * PAN-2908 · C-DETAIL — assemble specialist chips from the two real sources:
- * the session tree (reviewer SessionNodes — verdicts, durations, conversation
- * targets) and, when the convoy finished before any per-role node was seen,
- * the PR's own review state (PAN-3917: no stored reviewSubStatuses).
+ * PAN-2908 · C-DETAIL — assemble specialist chips from the reviewer sessions
+ * of a convoy (full-mode) review run.
+ *
+ * A quick-mode review — the default `roles.review.mode` — runs one
+ * `agent-<issue>-review` agent and no per-role lanes, so it yields no chips.
+ * The strip never invents lanes that did not run: before this rule every
+ * quick review showed four "queued · starts when the convoy slot frees"
+ * cards that could never start (the server-side twin is PAN-3675/PAN-4123 in
+ * `reviewer-tree.ts`).
  */
 import type { SessionNode } from '@overdeck/contracts';
-import type { DerivedIssueState } from '../../types';
 import type { SpecialistChip, SpecialistStatus, SpecialistVerdict } from './SpecialistStrip';
 
 export const REVIEW_SPECIALIST_ROLES = ['security', 'correctness', 'performance', 'requirements'] as const;
@@ -60,43 +64,33 @@ function lastLineOf(session: SessionNode): string {
 }
 
 /**
- * One chip per known specialist role, ordered canonically. Session-tree
- * reviewer nodes win (they carry verdict + conversation); the PR's review
- * state fills in roles whose session node is already gone.
+ * One chip per known specialist role, ordered canonically — but only for a
+ * convoy run, proven by at least one per-role reviewer session. Roles of that
+ * run with no session yet are queued. No reviewer session means no convoy
+ * ran (quick mode), so there are no chips: the review agent's own
+ * conversation carries the verdict.
  */
-export function deriveSpecialistChips(
-  reviewerSessions: SessionNode[],
-  derived?: DerivedIssueState | null,
-): SpecialistChip[] {
+export function deriveSpecialistChips(reviewerSessions: SessionNode[]): SpecialistChip[] {
   const byRole = new Map<string, SessionNode>();
   for (const session of reviewerSessions) {
     if (session.type === 'reviewer' && session.role) byRole.set(session.role, session);
   }
-  const prReviewState = derived?.pr?.reviewState;
+  if (byRole.size === 0) return [];
   const roles = new Set<string>([...REVIEW_SPECIALIST_ROLES, ...byRole.keys()]);
-  return [...roles].map((role) => {
+  return [...roles].map((role): SpecialistChip => {
     const session = byRole.get(role);
-    let chip: SpecialistChip;
-    if (session) {
-      chip = {
-        id: role,
-        name: `review.${role}`,
-        status: statusOf(session),
-        verdict: verdictOf(session),
-        lastLine: lastLineOf(session),
-        model: session?.model,
-        hasConversation: true,
-      };
-    } else if (prReviewState === 'approved') {
-      // The convoy finished before we saw a per-role node — reflect the PR's
-      // own verdict, never a phantom "queued".
-      chip = { id: role, name: `review.${role}`, status: 'done', verdict: 'APPROVED', lastLine: 'approved · convoy complete', hasConversation: false };
-    } else if (prReviewState === 'changes-requested') {
-      chip = { id: role, name: `review.${role}`, status: 'failed', verdict: 'CHANGES_REQUESTED', lastLine: 'changes requested · convoy complete', hasConversation: false };
-    } else {
-      chip = { id: role, name: `review.${role}`, status: 'queued', verdict: null, lastLine: 'starts when the convoy slot frees', hasConversation: false };
+    if (!session) {
+      return { id: role, name: `review.${role}`, status: 'queued', verdict: null, lastLine: 'starts when the convoy slot frees', hasConversation: false };
     }
-    return chip;
+    return {
+      id: role,
+      name: `review.${role}`,
+      status: statusOf(session),
+      verdict: verdictOf(session),
+      lastLine: lastLineOf(session),
+      model: session.model,
+      hasConversation: true,
+    };
   }).sort((a, b) => {
     const ai = REVIEW_SPECIALIST_ROLES.indexOf(a.id as (typeof REVIEW_SPECIALIST_ROLES)[number]);
     const bi = REVIEW_SPECIALIST_ROLES.indexOf(b.id as (typeof REVIEW_SPECIALIST_ROLES)[number]);
