@@ -60,6 +60,7 @@ import { getProviderForModel, UnknownModelError } from '../providers.js';
 import { isValidConversationEffort, resolveConversationEffort } from './conversation-effort.js';
 import { getOhmypiCodexAuthStatus } from '../ohmypi-codex-auth.js';
 import type { RuntimeName } from '../runtimes/types.js';
+import type { ConversationStartOrigin } from './conversation-started-by.js';
 import { getHarnessBehavior } from '../runtimes/behavior.js';
 import { piFifoPaths } from '../runtimes/pi-fifo.js';
 import { generateLauncherScript } from '../launcher-generator.js';
@@ -1041,7 +1042,7 @@ export async function startConversationRuntime(
 }
 export async function handleConversationCreate(
   body: ConversationCreateRequestBody,
-  deps: { generateAiTitle: (name: string, message: string) => Promise<void> },
+  deps: { generateAiTitle: (name: string, message: string) => Promise<void>; startOrigin?: ConversationStartOrigin },
 ): Promise<ReturnType<typeof jsonResponse>> {
   try {
     const draining = shutdownDrainingRefusal(); if (draining) return draining; // PAN-5342
@@ -1067,7 +1068,7 @@ export async function handleConversationCreate(
     console.log(`[conversations] Creating conversation "${name}" with model=${model ?? 'default'} effort=${effort ?? 'default'} cwd=${cwd}`);
     const MAX_TITLE_LEN = 60;
     const title = message ? message.slice(0, MAX_TITLE_LEN) + (message.length > MAX_TITLE_LEN ? '…' : '') : 'New conversation';
-    const conv = createConversation({ name, tmuxSession, cwd, issueId, claudeSessionId, title, titleSource: message ? 'auto' : 'default', titleSeed: title, model, effort: launchEffort, harness, projectKey: canonicalProjectKey, ...launchContext });
+    const conv = createConversation({ name, tmuxSession, cwd, issueId, claudeSessionId, title, titleSource: message ? 'auto' : 'default', titleSeed: title, model, effort: launchEffort, harness, projectKey: canonicalProjectKey, ...launchContext, ...(deps.startOrigin ? { startOrigin: deps.startOrigin } : {}) });
     getEventStore().emitOnly({ type: 'conversation.created', timestamp: new Date().toISOString(), payload: { conversationName: name } });
     void startConversationRuntime({ conv, tmuxSession, cwd, claudeSessionId, model, effort: launchEffort, issueId, harness, launchContext, message });
     if (message) {
