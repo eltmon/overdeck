@@ -46,6 +46,7 @@ import { registerMachinesAddProjectCommand } from './machines-add-project.js';
 import { registerMachinesWhoCommand } from './machines-who.js';
 import { registerMachinesSshCommands } from './machines-ssh.js';
 import { registerMachinesFlyCommands } from './machines-fly.js';
+import { registerMachinesSpritesCommands } from './machines-sprites.js';
 
 export { NOT_RUNNING } from './machines-call.js';
 
@@ -515,4 +516,5 @@ export function registerMachinesCommands(program: Command): void {
   registerMachinesAddProjectCommand(machines);
   registerMachinesWhoCommand(machines);
   registerMachinesFlyCommands(machines);
+  registerMachinesSpritesCommands(machines);
 }
