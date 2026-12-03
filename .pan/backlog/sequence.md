@@ -1,6 +1,6 @@
 # Backlog Sequence
 
-_Last sequenced: 2026-12-03T02:43:08Z · model: claude-opus-5-5 · open: 719_
+_Last sequenced: 2026-12-03T03:24:05Z · model: claude-opus-5-5 · open: 717_
 
 
 | rank | issue | size | importance | condition | epic | depends-on | why |
@@ -289,7 +289,6 @@ _Last sequenced: 2026-12-03T02:43:08Z · model: claude-opus-5-5 · open: 719_
 | 327 | PAN-1451 | M | high | needs-refinement |  |  | PAN-1124 follow-up: complete planning-on-main pivot (dropped ACs from scope drift) |
 | 328 | PAN-1452 | M | high | ok |  |  | PAN-1381 follow-up: per-reviewer restart with model override (architectural mismatch with PAN-1048) |
 | 329 | PAN-1553 | M | high | ok |  |  | Investigate Claude Code Fast mode support (and fast-tier pricing) |
-| 330 | PAN-5852 | L | medium | ok |  |  | Edit from here / Fork from this response: rewind or branch a conversation at a message, optionally restoring files. PRD exists. |
 | 333 | PAN-1479 | M | high | ok |  |  | RTK: Add telemetry to measure token savings from bash output compression |
 | 333 | PAN-5490 | M | medium | ok |  |  | MCP relay S-A: hostname registry, relay tickets in account service, wire contract. First slice; waits on PAN-5058 PRD. |
 | 333 | PAN-5800 | M | medium | ok |  |  | overdeck.ai /activate gains pick_machine: list the account's machines after GitHub and approve in one click (part A of PAN-5686). |
@@ -320,9 +319,8 @@ _Last sequenced: 2026-12-03T02:43:08Z · model: claude-opus-5-5 · open: 719_
 | 364 | PAN-4552 | M | medium | ok |  |  | Fresh-host setup errors still say 'edit config'/'run X'; audit each to auto-fix or one click, and find other first-launch dialogs |
 | 368 | PAN-2649 | S | medium | ok |  |  | Ctrl+K conversation search indexes Claude transcripts only |
 | 370 | PAN-2572 | M | medium | ok |  |  | Noisy EBADENGINE + deprecation warnings on npx/npm install make a healthy install look broken |
-| 370 | PAN-5850 | M | medium | ok |  |  | Palette search buries the operator's own request under agent traffic: no operator-text boost, vector leg times out, null ts. |
 | 371 | PAN-2563 | S | medium | ok |  |  | npm-flavor desktop (npx @overdeck/desktop) lacks node_modules for the server's externalized deps |
-| 371 | PAN-5866 | M | medium | ok |  | PAN-5850 | Record the sender of each delivered message so conversation search ranks operator words above agent reports; after PAN-5850. |
+| 371 | PAN-5866 | M | medium | ok |  |  | Record the sender of each delivered message so conversation search ranks operator words above agent reports. |
 | 371 | PAN-5867 | S | medium | ok |  |  | Palette: return conversationsTotal and show a 'Show N more conversations' row when more than 15 match. |
 | 372 | PAN-2554 | S | medium | ok |  |  | clicking a project doesn't update the browser URL |
 | 373 | PAN-2550 | XS | medium | ok |  |  | npm test exits 0 despite root-suite failures |
@@ -1054,10 +1052,10 @@ New substrate bug placed in a freed high-tier slot. Under memory pressure the op
 {
   "version": 1,
   "project": "overdeck",
-  "generatedAt": "2026-12-03T02:43:08Z",
+  "generatedAt": "2026-12-03T03:24:05Z",
   "model": "claude-opus-5-5",
   "pass": "incremental",
-  "openCount": 719,
+  "openCount": 717,
   "nodes": [
     {
       "issue": "PAN-5853",
@@ -4687,18 +4685,6 @@ New substrate bug placed in a freed high-tier slot. Under memory pressure the op
       "planning": "interactive"
     },
     {
-      "issue": "PAN-5852",
-      "rank": 330,
-      "size": "L",
-      "importance": "medium",
-      "score": 60,
-      "condition": "ok",
-      "dependsOn": [],
-      "why": "Edit from here / Fork from this response: rewind or branch a conversation at a message, optionally restoring files. PRD exists.",
-      "gate": "auto",
-      "planning": "auto"
-    },
-    {
       "issue": "PAN-1479",
       "rank": 333,
       "size": "M",
@@ -5094,18 +5080,6 @@ New substrate bug placed in a freed high-tier slot. Under memory pressure the op
       "planning": "auto"
     },
     {
-      "issue": "PAN-5850",
-      "rank": 370,
-      "size": "M",
-      "importance": "medium",
-      "score": 54,
-      "condition": "ok",
-      "dependsOn": [],
-      "why": "Palette search buries the operator's own request under agent traffic: no operator-text boost, vector leg times out, null ts.",
-      "gate": "auto",
-      "planning": "auto"
-    },
-    {
       "issue": "PAN-2563",
       "rank": 371,
       "size": "S",
@@ -5124,11 +5098,9 @@ New substrate bug placed in a freed high-tier slot. Under memory pressure the op
       "importance": "medium",
       "score": 52,
       "condition": "ok",
-      "dependsOn": [
-        "PAN-5850"
-      ],
-      "why": "Record the sender of each delivered message so conversation search ranks operator words above agent reports; after PAN-5850.",
-      "rationale": "New split from PAN-5850: needs a durable delivery record and builds on the prompt tagging PAN-5850 adds, so it ranks directly after its parent.",
+      "dependsOn": [],
+      "why": "Record the sender of each delivered message so conversation search ranks operator words above agent reports.",
+      "rationale": "Its blocker PAN-5850 (prompt tagging in conversation search) closed as completed, so the dependency is dropped and the issue is now workable at its existing rank.",
       "gate": "auto",
       "planning": "auto"
     },
@@ -10524,13 +10496,6 @@ New substrate bug placed in a freed high-tier slot. Under memory pressure the op
       "confidence": 0.9
     },
     {
-      "from": "PAN-3771",
-      "to": "PAN-5850",
-      "type": "informs",
-      "source": "github-ref",
-      "confidence": 0.6
-    },
-    {
       "from": "PAN-3830",
       "to": "PAN-3831",
       "type": "informs",
@@ -11173,27 +11138,6 @@ New substrate bug placed in a freed high-tier slot. Under memory pressure the op
       "type": "unblocks",
       "source": "github-ref",
       "confidence": 1
-    },
-    {
-      "from": "PAN-5850",
-      "to": "PAN-5849",
-      "type": "informs",
-      "source": "github-ref",
-      "confidence": 0.6
-    },
-    {
-      "from": "PAN-5850",
-      "to": "PAN-5866",
-      "type": "unblocks",
-      "source": "github-ref",
-      "confidence": 0.9
-    },
-    {
-      "from": "PAN-5850",
-      "to": "PAN-5867",
-      "type": "informs",
-      "source": "github-ref",
-      "confidence": 0.8
     },
     {
       "from": "PAN-5851",
