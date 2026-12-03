@@ -230,11 +230,14 @@ export function deriveComputeCosts(events: ComputeEvent[], table: FlyPriceTable,
   });
 }
 
-/** Sum each bucket's priced cost; unpriced machines add nothing. */
+/**
+ * Sum each bucket's priced cost. Unpriced machines and machines that cost nothing (such as one seen only as
+ * destroyed) add nothing, so they never create an empty by-issue row.
+ */
 export function computeCostByBucket(machines: ComputeMachineCost[]): Record<string, number> {
   const byBucket: Record<string, number> = {};
   for (const machine of machines) {
-    if (machine.costUsd === null) continue;
+    if (machine.costUsd === null || machine.costUsd === 0) continue;
     byBucket[machine.bucket] = (byBucket[machine.bucket] ?? 0) + machine.costUsd;
   }
   return byBucket;

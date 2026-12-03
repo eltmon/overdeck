@@ -144,6 +144,13 @@ describe('computeCostByBucket and attachComputeCost', () => {
     expect(Object.keys(computeCostByBucket(machines))).toEqual(['PAN-1']);
   });
 
+  it('adds no bucket for a machine that cost nothing', () => {
+    const machines = deriveComputeCosts([ev('destroyed', T0, { machineId: 'gone' })], FLY_PRICE_TABLE, T0 + HOUR);
+
+    expect(machines[0]!.costUsd).toBe(0);
+    expect(computeCostByBucket(machines)).toEqual({});
+  });
+
   it('adds computeCost to issue rows and appends compute-only buckets last', () => {
     const rows = [{ issueId: 'PAN-1', totalCost: 2 }];
     const emptyRow = (issueId: string) => ({ issueId, totalCost: 0 });
