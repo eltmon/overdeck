@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-5856",
   "created": "2026-12-02T23:13:34.868Z",
-  "updated": "2026-12-03T00:15:22.716Z",
+  "updated": "2026-12-03T00:19:17.563Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -24,9 +24,30 @@
       "doneAt": "2026-12-03T00:15:14.327Z"
     },
     "wi1-hold-rules": {
-      "status": "in_progress",
+      "status": "completed",
       "claimedBy": "agent-pan-5856",
-      "claimedAt": "2026-12-03T00:15:22.716Z"
+      "claimedAt": "2026-12-03T00:15:22.716Z",
+      "doneAt": "2026-12-03T00:19:17.562Z"
+    },
+    "wi1-hold-rules.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-03T00:19:17.562Z"
+    },
+    "wi1-hold-rules.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-03T00:19:17.562Z"
+    },
+    "wi1-hold-rules.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-03T00:19:17.562Z"
+    },
+    "wi1-hold-rules.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-03T00:19:17.562Z"
+    },
+    "wi1-hold-rules.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-03T00:19:17.562Z"
     }
   }
 }
