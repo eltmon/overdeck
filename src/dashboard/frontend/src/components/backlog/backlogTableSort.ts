@@ -22,6 +22,9 @@ const GATE_VETO = 3;
 const GATE_PROMOTE_VALUES = new Set(['promote', 'ready']);
 const GATE_VETO_VALUES = new Set(['vetoed', 'blocked']);
 
+const ISSUE_COLLATOR = new Intl.Collator(undefined, { numeric: true });
+const WHY_COLLATOR = new Intl.Collator(undefined, { sensitivity: 'base' });
+
 function gateRank(gate: string): number {
   if (GATE_PROMOTE_VALUES.has(gate)) return GATE_PROMOTE;
   if (gate === 'auto') return GATE_AUTO;
@@ -56,9 +59,9 @@ function compareByKey(key: BacklogSortKey, a: SequenceNode, b: SequenceNode): nu
     case 'score':
       return a.score - b.score;
     case 'issue':
-      return a.issueId.localeCompare(b.issueId, undefined, { numeric: true });
+      return ISSUE_COLLATOR.compare(a.issueId, b.issueId);
     case 'why':
-      return a.why.localeCompare(b.why, undefined, { sensitivity: 'base' });
+      return WHY_COLLATOR.compare(a.why, b.why);
     case 'size':
       return (SIZE_ORDER[a.size] ?? SIZE_UNKNOWN) - (SIZE_ORDER[b.size] ?? SIZE_UNKNOWN);
     case 'condition':
