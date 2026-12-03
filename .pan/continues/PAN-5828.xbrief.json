@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-5828",
   "created": "2026-12-03T03:57:22.316Z",
-  "updated": "2026-12-03T04:00:17.344Z",
+  "updated": "2026-12-03T04:00:18.841Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -52,6 +52,11 @@
     "share-refusal-pages.ac5": {
       "status": "completed",
       "doneAt": "2026-12-03T04:00:17.343Z"
+    },
+    "cli-login-refusal-message": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-5828",
+      "claimedAt": "2026-12-03T04:00:18.841Z"
     }
   }
 }
