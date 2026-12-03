@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-5812",
   "created": "2026-12-03T21:38:04.119Z",
-  "updated": "2026-12-03T22:15:43.648Z",
+  "updated": "2026-12-03T22:18:29.745Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -236,9 +236,22 @@
       "doneAt": "2026-12-03T22:15:41.826Z"
     },
     "search-watcher-shared-db": {
-      "status": "in_progress",
+      "status": "completed",
       "claimedBy": "agent-pan-5812",
-      "claimedAt": "2026-12-03T22:15:43.647Z"
+      "claimedAt": "2026-12-03T22:15:43.647Z",
+      "doneAt": "2026-12-03T22:18:29.744Z"
+    },
+    "search-watcher-shared-db.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-03T22:18:29.744Z"
+    },
+    "search-watcher-shared-db.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-03T22:18:29.744Z"
+    },
+    "search-watcher-shared-db.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-03T22:18:29.744Z"
     }
   }
 }
