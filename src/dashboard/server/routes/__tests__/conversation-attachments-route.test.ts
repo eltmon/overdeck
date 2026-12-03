@@ -1,7 +1,7 @@
 /**
  * PAN-4493 — GET /api/conversations/:name/attachments/:file.
  *
- * No module mocks: a real temp OVERDECK_HOME backs resolveConversationImageAttachment
+ * No module mocks: a real temp OVERDECK_HOME backs resolveConversationAttachment
  * end to end (regex validation, hasConversationAttachment realpath containment, stat).
  */
 import { mkdtemp, mkdir, rm, symlink, writeFile } from 'node:fs/promises';
@@ -19,6 +19,8 @@ const PNG_BYTES = Buffer.from(
   'base64',
 );
 
+const PDF_BYTES = Buffer.from('%PDF-1.4\n%%EOF\n');
+
 let previousOverdeckHome: string | undefined;
 let tempHome: string;
 
@@ -34,6 +36,8 @@ beforeEach(async () => {
   await writeFile(join(convADir, 'a.png'), PNG_BYTES);
   await writeFile(join(convBDir, 'b.png'), PNG_BYTES);
   await writeFile(join(convADir, 'page.html'), '<html></html>');
+  await writeFile(join(convADir, 'report.pdf'), PDF_BYTES);
+  await writeFile(join(convADir, 'tool.exe'), 'MZ');
   await writeFile(join(tempHome, 'outside.png'), PNG_BYTES);
   await symlink(join(tempHome, 'outside.png'), join(convADir, 'escape.png'));
 });
@@ -83,9 +87,29 @@ describe('GET /api/conversations/:name/attachments/:file', () => {
     expect((await call('/api/conversations/conv-a/attachments/%2E%2E%2Fconv-b%2Fb.png')).status).toBe(404);
   });
 
-  it('returns 404 for a non-image file in the folder', async () => {
+  it('returns the image inline, with no attachment disposition', async () => {
+    const res = await call('/api/conversations/conv-a/attachments/a.png');
+    expect(res.headers['content-disposition']).toBeUndefined();
+  });
+
+  it('PAN-5852: serves a .pdf attachment as a download', async () => {
+    const res = await call('/api/conversations/conv-a/attachments/report.pdf');
+    expect(res.status).toBe(200);
+    expect(res.headers['content-type']).toBe('application/pdf');
+    expect(res.headers['content-disposition']).toBe('attachment; filename="report.pdf"');
+    expect(res.headers['x-content-type-options']).toBe('nosniff');
+    expect(Buffer.from(res.bytes ?? [])).toEqual(PDF_BYTES);
+  });
+
+  it('PAN-5852: serves other allowed text types as downloads, never inline', async () => {
     const res = await call('/api/conversations/conv-a/attachments/page.html');
-    expect(res.status).toBe(404);
+    expect(res.status).toBe(200);
+    expect(res.headers['content-type']).toBe('application/octet-stream');
+    expect(res.headers['content-disposition']).toBe('attachment; filename="page.html"');
+  });
+
+  it('returns 404 for a file type uploads never accept', async () => {
+    expect((await call('/api/conversations/conv-a/attachments/tool.exe')).status).toBe(404);
   });
 
   it('returns 404 for a missing file and a bad conversation name', async () => {

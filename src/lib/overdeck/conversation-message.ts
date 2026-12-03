@@ -53,6 +53,7 @@ import {
 import { derivePromptTitle } from '../conversations/transcript-summary.js';
 import { captureRewindSnapshot, pruneRewindSnapshots } from '../conversations/rewind-snapshots.js';
 import { isRewinding } from '../conversations/rewind-lock.js';
+import { ALLOWED_ATTACHMENT_EXTENSIONS, IMAGE_ATTACHMENT_EXTENSIONS } from './attachment-extensions.js';
 import {
   deliverConversationViaControlChannel,
   isPiControlChannelHarness,
@@ -97,38 +98,8 @@ const ALLOWED_UPLOAD_MIME_TYPES = new Map<string, string>([
   ['image/webp', '.webp'],
 ]);
 
-export const IMAGE_ATTACHMENT_EXTENSIONS = ['.png', '.jpg', '.jpeg', '.gif', '.webp'] as const;
-
-export const ALLOWED_ATTACHMENT_EXTENSIONS = [
-  '.txt',
-  '.md',
-  '.markdown',
-  '.json',
-  '.jsonl',
-  '.log',
-  '.csv',
-  '.tsv',
-  '.yaml',
-  '.yml',
-  '.toml',
-  '.xml',
-  '.html',
-  '.css',
-  '.js',
-  '.jsx',
-  '.ts',
-  '.tsx',
-  '.py',
-  '.sh',
-  '.bash',
-  '.sql',
-  '.diff',
-  '.patch',
-  '.ini',
-  '.conf',
-  '.cfg',
-  '.pdf',
-] as const;
+// PAN-5852: the lists live in a leaf so the attachment GET route's resolver can read them without a cycle.
+export { ALLOWED_ATTACHMENT_EXTENSIONS, IMAGE_ATTACHMENT_EXTENSIONS };
 
 export function isImageAttachmentPath(path: string): boolean {
   return IMAGE_ATTACHMENT_EXTENSIONS.includes(extname(path).toLowerCase() as typeof IMAGE_ATTACHMENT_EXTENSIONS[number]);

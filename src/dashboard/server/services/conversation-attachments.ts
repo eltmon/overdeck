@@ -5,6 +5,7 @@ import { basename, dirname, extname, join, resolve } from 'node:path';
 import { createInterface } from 'node:readline';
 
 import { getOverdeckHome } from '../../../lib/paths.js';
+import { ALLOWED_ATTACHMENT_EXTENSIONS } from '../../../lib/overdeck/attachment-extensions.js';
 
 const CONVERSATION_ATTACHMENTS_DIR = 'conversation-attachments';
 
@@ -363,19 +364,32 @@ const IMAGE_CONTENT_TYPES: Readonly<Record<string, string>> = {
   '.webp': 'image/webp',
 };
 
-/** PAN-4493: resolve a GET of one attachment to a servable image, or null (→ 404). */
-export async function resolveConversationImageAttachment(
+/** Non-image attachment types are served as downloads (Content-Disposition: attachment). */
+const DOWNLOAD_CONTENT_TYPES: Readonly<Record<string, string>> = { '.pdf': 'application/pdf' };
+const DOWNLOAD_EXTENSIONS: ReadonlySet<string> = new Set(ALLOWED_ATTACHMENT_EXTENSIONS);
+
+/**
+ * PAN-4493, PAN-5852: resolve a GET of one attachment to a servable file, or null (→ 404).
+ * Any regular file directly in the conversation's attachment folder with an allowed
+ * attachment or image extension is servable; path traversal and symlinks that leave
+ * the folder resolve to null. `isImage` tells the route whether to serve it inline.
+ */
+export async function resolveConversationAttachment(
   name: string,
   file: string,
-): Promise<{ path: string; contentType: string } | null> {
+): Promise<{ path: string; contentType: string; isImage: boolean } | null> {
   if (!/^[a-zA-Z0-9_-]{1,64}$/.test(name)) return null;
   if (!/^[A-Za-z0-9._-]+$/.test(file) || file.startsWith('.')) return null;
-  const contentType = IMAGE_CONTENT_TYPES[extname(file).toLowerCase()];
-  if (!contentType) return null;
+  const ext = extname(file).toLowerCase();
+  const imageType = IMAGE_CONTENT_TYPES[ext];
+  if (!imageType && !DOWNLOAD_EXTENSIONS.has(ext)) return null;
   const candidate = join(getConversationAttachmentDir(name), file);
   if (!(await hasConversationAttachment(name, candidate))) return null;
   const resolved = await realpath(candidate).catch(() => null);
   if (!resolved) return null;
   const info = await stat(resolved).catch(() => null);
-  return info?.isFile() ? { path: resolved, contentType } : null;
+  if (!info?.isFile()) return null;
+  return imageType
+    ? { path: resolved, contentType: imageType, isImage: true }
+    : { path: resolved, contentType: DOWNLOAD_CONTENT_TYPES[ext] ?? 'application/octet-stream', isImage: false };
 }
