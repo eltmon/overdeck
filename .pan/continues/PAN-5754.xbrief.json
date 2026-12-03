@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-5754",
   "created": "2026-12-03T21:28:28.525Z",
-  "updated": "2026-12-03T22:08:53.442Z",
+  "updated": "2026-12-03T22:12:55.289Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -142,9 +142,18 @@
       "doneAt": "2026-12-03T22:06:44.505Z"
     },
     "codex-clamp": {
-      "status": "in_progress",
+      "status": "completed",
       "claimedBy": "agent-pan-5754",
-      "claimedAt": "2026-12-03T22:08:53.441Z"
+      "claimedAt": "2026-12-03T22:08:53.441Z",
+      "doneAt": "2026-12-03T22:12:55.288Z"
+    },
+    "codex-clamp.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-03T22:12:55.288Z"
+    },
+    "codex-clamp.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-03T22:12:55.288Z"
     }
   }
 }
