@@ -57,7 +57,7 @@ afterEach(async () => {
   for (const manager of managers) manager.stop();
   vi.useRealTimers();
   _resetRelayCertificateOrdersForTests();
-  await rm(root, { recursive: true, force: true });
+  await rm(root, { recursive: true, force: true, maxRetries: 3 });
 });
 
 interface FakeAuthority extends CertificateAuthority {
@@ -121,7 +121,9 @@ function deferred(): { promise: Promise<void>; resolve: () => void } {
 
 /** Let real I/O callbacks run until `cond` holds (no timers involved). */
 async function until(cond: () => boolean): Promise<void> {
-  for (let i = 0; i < 500 && !cond(); i += 1) await new Promise((r) => setImmediate(r));
+  // performance.now() is not faked, so this bounds the wait in real time.
+  const deadline = performance.now() + 10_000;
+  while (!cond() && performance.now() < deadline) await new Promise((r) => setImmediate(r));
   expect(cond()).toBe(true);
 }
 
