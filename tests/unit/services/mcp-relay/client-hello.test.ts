@@ -1,7 +1,7 @@
 import net from 'node:net';
 import tls from 'node:tls';
 import { describe, expect, it } from 'vitest';
-import { parseClientHello } from '../../../../services/mcp-relay/src/client-hello.ts';
+import { MAX_CLIENT_HELLO_RECORDS, parseClientHello } from '../../../../services/mcp-relay/src/client-hello.ts';
 
 /** Connects a real TLS client to a plain TCP server and returns the first ClientHello it sends. */
 async function captureClientHello(opts: { servername?: string; ALPNProtocols?: string[] }): Promise<Buffer> {
@@ -45,6 +45,15 @@ function record(payload: Buffer, contentType = 22): Buffer {
 function resplit(hello: Buffer, at: number): Buffer {
   const payload = hello.subarray(5);
   return Buffer.concat([record(payload.subarray(0, at)), record(payload.subarray(at))]);
+}
+
+/** The same handshake bytes spread over `count` TLS records of near-equal size. */
+function resplitInto(hello: Buffer, count: number): Buffer {
+  const payload = hello.subarray(5);
+  const size = Math.ceil(payload.length / count);
+  const records: Buffer[] = [];
+  for (let start = 0; start < payload.length; start += size) records.push(record(payload.subarray(start, start + size)));
+  return Buffer.concat(records);
 }
 
 function u16(n: number): Buffer {
@@ -110,6 +119,33 @@ describe('parseClientHello (PAN-5491 W-4)', () => {
     }
     expect(parseClientHello(resplit(hello, 2))).toEqual(whole);
     expect(parseClientHello(resplit(hello, Math.floor((hello.length - 5) / 2)))).toEqual(whole);
+  });
+
+  it('reassembles a hello spread over the most records allowed and refuses one more', async () => {
+    const hello = firstRecord(
+      await captureClientHello({ servername: 'abcdefghijk2.mcp.overdeck.ai', ALPNProtocols: ['acme-tls/1', 'http/1.1'] }),
+    );
+    const whole = parseClientHello(hello);
+    expect(whole.status).toBe('ok');
+    expect(parseClientHello(resplitInto(hello, MAX_CLIENT_HELLO_RECORDS))).toEqual(whole);
+    // One byte per record for the first records reaches the limit before the hello is complete.
+    const payload = hello.subarray(5);
+    const tooMany = Buffer.concat([
+      ...Array.from({ length: MAX_CLIENT_HELLO_RECORDS }, (_, i) => record(payload.subarray(i, i + 1))),
+      record(payload.subarray(MAX_CLIENT_HELLO_RECORDS)),
+    ]);
+    expect(parseClientHello(tooMany)).toEqual({ status: 'invalid' });
+  });
+
+  it('refuses a 16 KiB hello sent as one-byte records instead of reassembling it', () => {
+    const header = Buffer.from([1, 0, 0x40, 0x00]); // ClientHello, msgLength 16_384
+    const body = Buffer.concat([header, Buffer.alloc(3_068, 0x41)]);
+    const oneByteRecords = Buffer.concat(Array.from(body, (byte) => record(Buffer.from([byte]))));
+    expect(oneByteRecords.length).toBe(18_432);
+    expect(parseClientHello(oneByteRecords)).toEqual({ status: 'invalid' });
+    for (let length = 0; length <= 5 * MAX_CLIENT_HELLO_RECORDS; length++) {
+      expect(parseClientHello(oneByteRecords.subarray(0, length))).toEqual({ status: 'incomplete' });
+    }
   });
 
   it('refuses an application-data record and a non-ClientHello handshake', async () => {

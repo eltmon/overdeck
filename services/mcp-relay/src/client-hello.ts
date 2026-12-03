@@ -4,6 +4,12 @@
 // reads and calls again while the answer is `incomplete`.
 
 export const MAX_CLIENT_HELLO_BYTES = 16_384;
+/**
+ * Most TLS records one ClientHello may span. Real clients use one or two; a
+ * hello split into many tiny records would make each re-parse cost grow with
+ * the record count, from an unauthenticated public port.
+ */
+export const MAX_CLIENT_HELLO_RECORDS = 64;
 
 const RECORD_HEADER_BYTES = 5;
 const MAX_RECORD_BYTES = 16_384;
@@ -125,6 +131,7 @@ function parseHelloBody(body: Reader): ClientHelloResult {
 export function parseClientHello(buf: Buffer): ClientHelloResult {
   const fragments: Buffer[] = [];
   let handshakeBytes = 0;
+  let msgLength = -1;
   let offset = 0;
 
   for (;;) {
@@ -137,6 +144,8 @@ export function parseClientHello(buf: Buffer): ClientHelloResult {
     const recordLength = buf.readUInt16BE(offset + 3);
     if (contentType !== CONTENT_TYPE_HANDSHAKE || versionMajor !== 3) return INVALID;
     if (recordLength < 1 || recordLength > MAX_RECORD_BYTES) return INVALID;
+    // The caller re-parses on every TCP read, so the record count must stay small (PAN-5491 review).
+    if (fragments.length >= MAX_CLIENT_HELLO_RECORDS) return INVALID;
     const payloadStart = offset + RECORD_HEADER_BYTES;
     if (buf.length - payloadStart < recordLength) return INCOMPLETE;
 
@@ -144,13 +153,18 @@ export function parseClientHello(buf: Buffer): ClientHelloResult {
     handshakeBytes += recordLength;
     offset = payloadStart + recordLength;
 
-    if (handshakeBytes < 4) continue;
-    const handshake = fragments.length === 1 ? fragments[0]! : Buffer.concat(fragments);
-    if (handshake[0] !== HANDSHAKE_CLIENT_HELLO) return INVALID;
-    const msgLength = handshake.readUIntBE(1, 3);
-    if (msgLength > MAX_CLIENT_HELLO_BYTES) return INVALID;
+    if (msgLength < 0) {
+      if (handshakeBytes < 4) continue;
+      // The 4-byte handshake header may span records; copy only those 4 bytes.
+      const header = fragments.length === 1 ? fragments[0]! : Buffer.concat(fragments, 4);
+      if (header[0] !== HANDSHAKE_CLIENT_HELLO) return INVALID;
+      msgLength = header.readUIntBE(1, 3);
+      if (msgLength > MAX_CLIENT_HELLO_BYTES) return INVALID;
+    }
     if (handshakeBytes < 4 + msgLength) continue;
 
+    // Reassemble once, only when the whole message is here.
+    const handshake = fragments.length === 1 ? fragments[0]! : Buffer.concat(fragments, handshakeBytes);
     try {
       return parseHelloBody(new Reader(handshake, 4, 4 + msgLength));
     } catch (error) {
