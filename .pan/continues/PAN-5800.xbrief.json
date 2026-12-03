@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-5800",
   "created": "2026-12-03T03:51:39.771Z",
-  "updated": "2026-12-03T03:55:01.391Z",
+  "updated": "2026-12-03T03:55:55.488Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -68,9 +68,22 @@
       "doneAt": "2026-12-03T03:54:59.470Z"
     },
     "token-response-target": {
-      "status": "in_progress",
+      "status": "completed",
       "claimedBy": "agent-pan-5800",
-      "claimedAt": "2026-12-03T03:55:01.391Z"
+      "claimedAt": "2026-12-03T03:55:01.391Z",
+      "doneAt": "2026-12-03T03:55:55.488Z"
+    },
+    "token-response-target.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-03T03:55:55.488Z"
+    },
+    "token-response-target.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-03T03:55:55.488Z"
+    },
+    "token-response-target.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-03T03:55:55.488Z"
     }
   }
 }
