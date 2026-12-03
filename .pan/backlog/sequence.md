@@ -1,6 +1,6 @@
 # Backlog Sequence
 
-_Last sequenced: 2026-12-03T06:52:09Z · model: claude-opus-5-5 · open: 717_
+_Last sequenced: 2026-12-03T07:37:47Z · model: claude-opus-5-5 · open: 715_
 
 
 | rank | issue | size | importance | condition | epic | depends-on | why |
@@ -112,7 +112,7 @@ _Last sequenced: 2026-12-03T06:52:09Z · model: claude-opus-5-5 · open: 717_
 | 101 | PAN-2758 | S | critical | needs-refinement |  |  | Provider capacity error silently zombies a spawned agent: willRetry=false, turn reported completed, state stays status=running forever |
 | 101 | PAN-5758 | S | medium | needs-refinement |  |  | Desktop dashboard server listens on 0.0.0.0; bind to loopback, but first check Docker workspaces that call back via host gateway. |
 | 102 | PAN-2817 | M | high | needs-refinement |  |  | Idle-at-prompt work/review agents are never redriven: gpt-5.6-sol sessions stop at the composer mid-task and sit for hours |
-| 103 | PAN-5888 | M | high | needs-refinement |  |  | Security follow-up to #5687: tighten device/machine management in account+directory Workers. Details private; deploy operator-only. |
+| 103 | PAN-5888 | S | high | needs-refinement |  |  | Security follow-up to #5687: device/machine changes merged (#5889); left: notice on sign-ins after a recent device removal. |
 | 105 | PAN-2569 | XS | critical | ok |  |  | planning finalizes (issue→planned) but work agent does not auto-spawn |
 | 106 | PAN-4269 | M | high | ok |  |  | macOS conversations hang on 'Working…'/'waiting for transcript'; governor ruled out, root cause unknown (delivery or transcript find). |
 | 107 | PAN-3811 | M | high | ok |  |  | The PAN-3809 emergency strike prunes BuildKit unconditionally; inventory, bounded reclaim door and retention floor are still missing |
@@ -268,7 +268,6 @@ _Last sequenced: 2026-12-03T06:52:09Z · model: claude-opus-5-5 · open: 717_
 | 298 | PAN-1766 | S | high | ok |  |  | work agents hang on Claude Code settings-file protection when editing .claude/** |
 | 299 | PAN-4853 | M | low | ok |  |  | SageOx dashboard views (session tab, context trace, project panel); blocked by PAN-4852; session-to-issue mapping is a checkpoint |
 | 300 | PAN-2266 | M | high | ok |  |  | feat: add zcode harness and make it the default for glm-5.2 |
-| 300 | PAN-5844 | S | medium | ok |  |  | Resources page UI defects: serif fallback font (DM Mono undeclared), Machine Room title, dead Pause/S/P/L, agents listed twice. |
 | 301 | PAN-1578 | M | high | ok |  |  | GitHub Copilot CLI as a first-class harness (pipeline peer to Claude Code, Pi, Codex) |
 | 304 | PAN-466 | M | high | ok |  |  | Add QwenCoder CLI as a supported runtime alongside Claude Code and Codex |
 | 308 | PAN-1424 | M | high | needs-refinement |  |  | Model pool dispatch + work.* subtype taxonomy (follow-up to PAN-1122) |
@@ -290,12 +289,11 @@ _Last sequenced: 2026-12-03T06:52:09Z · model: claude-opus-5-5 · open: 717_
 | 328 | PAN-1452 | M | high | ok |  |  | PAN-1381 follow-up: per-reviewer restart with model override (architectural mismatch with PAN-1048) |
 | 329 | PAN-1553 | M | high | ok |  |  | Investigate Claude Code Fast mode support (and fast-tier pricing) |
 | 333 | PAN-1479 | M | high | ok |  |  | RTK: Add telemetry to measure token savings from bash output compression |
-| 333 | PAN-5490 | M | medium | ok |  |  | MCP relay S-A: hostname registry, relay tickets in account service, wire contract. First slice; waits on PAN-5058 PRD. |
 | 333 | PAN-5800 | M | medium | ok |  |  | overdeck.ai /activate gains pick_machine: list the account's machines after GitHub and approve in one click (part A of PAN-5686). |
-| 334 | PAN-5491 | L | medium | ok |  | PAN-5490 | MCP relay S-B: SNI passthrough relay service on Fly (services/mcp-relay); never decrypts. Needs S-A (PAN-5490). |
+| 334 | PAN-5491 | L | medium | ok |  |  | MCP relay S-B: SNI passthrough relay service on Fly (services/mcp-relay); never decrypts. Needs S-A (PAN-5490). |
 | 334 | PAN-5799 | M | medium | ok |  | PAN-5800 | connector connect without a pairing string: sign in, pick machine, machine approves via mode-04 channel (part C of PAN-5686). |
 | 335 | PAN-2720 | M | high | ok |  |  | File-size ratchet counts lines, so it rewards line-packing on the god files it means to improve |
-| 335 | PAN-5492 | L | medium | ok |  | PAN-5490 | MCP relay S-C: machine tunnel client and TLS listener for public /mcp; one public-ingress predicate. Needs S-A (PAN-5490). |
+| 335 | PAN-5492 | L | medium | ok |  |  | MCP relay S-C: machine tunnel client and TLS listener for public /mcp; one public-ingress predicate. S-A (PAN-5490) closed. |
 | 336 | PAN-2650 | S | high | ok |  |  | Shed-stack half is moot (slot merges verify on host); remaining: pan swarm recover path for a stuck ready-to-merge slot. |
 | 336 | PAN-5493 | M | medium | ok |  | PAN-5492 | MCP relay S-D: ACME TLS-ALPN-01 certificates on the machine; key never leaves it. Needs S-C (PAN-5492). |
 | 337 | PAN-2358 | M | high | ok |  |  | PAN-2145 follow-up: restore PAN-1535 hardening in transformMessageForHarness (rewritten during conversations.ts decomposition) |
@@ -1052,10 +1050,10 @@ New substrate bug placed in a freed high-tier slot. Under memory pressure the op
 {
   "version": 1,
   "project": "overdeck",
-  "generatedAt": "2026-12-03T06:52:09Z",
+  "generatedAt": "2026-12-03T07:37:47Z",
   "model": "claude-opus-5-5",
   "pass": "incremental",
-  "openCount": 717,
+  "openCount": 715,
   "nodes": [
     {
       "issue": "PAN-5857",
@@ -2459,13 +2457,13 @@ New substrate bug placed in a freed high-tier slot. Under memory pressure the op
     {
       "issue": "PAN-5888",
       "rank": 103,
-      "size": "M",
+      "size": "S",
       "importance": "high",
       "score": 55,
       "condition": "needs-refinement",
       "dependsOn": [],
-      "why": "Security follow-up to #5687: tighten device/machine management in account+directory Workers. Details private; deploy operator-only.",
-      "rationale": "New. Substrate-labelled security hardening from the PAN-5687 audit, so it sits at the high floor next to that audit's other open children (PAN-5759, PAN-5758). The public body defers scope to a private record and has no acceptance criteria, so it needs refinement before an agent can plan it; deploying the account and connect Workers stays the operator's call.",
+      "why": "Security follow-up to #5687: device/machine changes merged (#5889); left: notice on sign-ins after a recent device removal.",
+      "rationale": "PR #5889 merged the device and machine management half, so the size drops to S; the remaining sign-in notice still lacks acceptance criteria, so the condition stays needs-refinement and the rank holds.",
       "gate": "auto",
       "planning": "auto"
     },
@@ -4421,18 +4419,6 @@ New substrate bug placed in a freed high-tier slot. Under memory pressure the op
       "planning": "auto"
     },
     {
-      "issue": "PAN-5844",
-      "rank": 300,
-      "size": "S",
-      "importance": "medium",
-      "score": 58,
-      "condition": "ok",
-      "dependsOn": [],
-      "why": "Resources page UI defects: serif fallback font (DM Mono undeclared), Machine Room title, dead Pause/S/P/L, agents listed twice.",
-      "gate": "auto",
-      "planning": "auto"
-    },
-    {
       "issue": "PAN-1578",
       "rank": 301,
       "size": "M",
@@ -4697,19 +4683,6 @@ New substrate bug placed in a freed high-tier slot. Under memory pressure the op
       "planning": "auto"
     },
     {
-      "issue": "PAN-5490",
-      "rank": 333,
-      "size": "M",
-      "importance": "medium",
-      "score": 56,
-      "condition": "ok",
-      "dependsOn": [],
-      "why": "MCP relay S-A: hostname registry, relay tickets in account service, wire contract. First slice; waits on PAN-5058 PRD.",
-      "rationale": "New sibling slice of PAN-5058 (relay add-on). Its body says it cannot be planned until the PAN-5058 PRD is on main, so it ranks directly behind PAN-5058 in the slice build order (S-A, then S-B/S-C, S-D, S-E/S-F/S-G). Dependencies PAN-5058 closed, so they are dropped from dependsOn; the rank stays because it already reflects the unblocked work.",
-      "gate": "auto",
-      "planning": "auto"
-    },
-    {
       "issue": "PAN-5800",
       "rank": 333,
       "size": "M",
@@ -4729,9 +4702,7 @@ New substrate bug placed in a freed high-tier slot. Under memory pressure the op
       "importance": "medium",
       "score": 54,
       "condition": "ok",
-      "dependsOn": [
-        "PAN-5490"
-      ],
+      "dependsOn": [],
       "why": "MCP relay S-B: SNI passthrough relay service on Fly (services/mcp-relay); never decrypts. Needs S-A (PAN-5490).",
       "rationale": "New sibling slice of PAN-5058 (relay add-on). Its body says it cannot be planned until the PAN-5058 PRD is on main, so it ranks directly behind PAN-5058 in the slice build order (S-A, then S-B/S-C, S-D, S-E/S-F/S-G). Dependencies PAN-5058 closed, so they are dropped from dependsOn; the rank stays because it already reflects the unblocked work.",
       "gate": "auto",
@@ -4771,11 +4742,9 @@ New substrate bug placed in a freed high-tier slot. Under memory pressure the op
       "importance": "medium",
       "score": 54,
       "condition": "ok",
-      "dependsOn": [
-        "PAN-5490"
-      ],
-      "why": "MCP relay S-C: machine tunnel client and TLS listener for public /mcp; one public-ingress predicate. Needs S-A (PAN-5490).",
-      "rationale": "New sibling slice of PAN-5058 (relay add-on). Its body says it cannot be planned until the PAN-5058 PRD is on main, so it ranks directly behind PAN-5058 in the slice build order (S-A, then S-B/S-C, S-D, S-E/S-F/S-G). Dependencies PAN-5058 closed, so they are dropped from dependsOn; the rank stays because it already reflects the unblocked work.",
+      "dependsOn": [],
+      "why": "MCP relay S-C: machine tunnel client and TLS listener for public /mcp; one public-ingress predicate. S-A (PAN-5490) closed.",
+      "rationale": "Its dependency S-A (PAN-5490) closed, so it is unblocked; rank stays directly behind S-B (PAN-5491) in the slice order.",
       "gate": "auto",
       "planning": "auto"
     },
@@ -10818,20 +10787,6 @@ New substrate bug placed in a freed high-tier slot. Under memory pressure the op
       "confidence": 1
     },
     {
-      "from": "PAN-5490",
-      "to": "PAN-5491",
-      "type": "unblocks",
-      "source": "github-ref",
-      "confidence": 1
-    },
-    {
-      "from": "PAN-5490",
-      "to": "PAN-5492",
-      "type": "unblocks",
-      "source": "github-ref",
-      "confidence": 1
-    },
-    {
       "from": "PAN-5491",
       "to": "PAN-5494",
       "type": "unblocks",
@@ -11063,13 +11018,6 @@ New substrate bug placed in a freed high-tier slot. Under memory pressure the op
       "confidence": 0.7
     },
     {
-      "from": "PAN-5844",
-      "to": "PAN-5845",
-      "type": "informs",
-      "source": "github-ref",
-      "confidence": 0.5
-    },
-    {
       "from": "PAN-5848",
       "to": "PAN-5838",
       "type": "contains",
@@ -11093,13 +11041,6 @@ New substrate bug placed in a freed high-tier slot. Under memory pressure the op
     {
       "from": "PAN-5848",
       "to": "PAN-5841",
-      "type": "contains",
-      "source": "github-ref",
-      "confidence": 1
-    },
-    {
-      "from": "PAN-5848",
-      "to": "PAN-5844",
       "type": "contains",
       "source": "github-ref",
       "confidence": 1
