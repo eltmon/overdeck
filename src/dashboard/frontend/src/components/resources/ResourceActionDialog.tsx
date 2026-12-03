@@ -91,6 +91,7 @@ export function ResourceActionDialog({ items, onClose, onDone }: ResourceActionD
     if (!preview?.confirmToken || posting) return;
     setPosting(true);
     setError(null);
+    // No `finally`: the React Compiler skips a component with try/finally.
     try {
       const result = await postJson<ResourceActionExecuteResult>(RESOURCE_ACTION_EXECUTE_ENDPOINT, { confirmToken: preview.confirmToken });
       await onDone?.();
@@ -99,9 +100,9 @@ export function ResourceActionDialog({ items, onClose, onDone }: ResourceActionD
         return;
       }
       setNotDone(result.items.filter((item) => item.outcome !== 'done'));
+      setPosting(false);
     } catch (err) {
       setError(err instanceof Error ? err.message : String(err));
-    } finally {
       setPosting(false);
     }
   }
