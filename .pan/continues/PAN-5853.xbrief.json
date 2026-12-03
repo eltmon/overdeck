@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-5853",
   "created": "2026-12-02T22:18:25.594Z",
-  "updated": "2026-12-03T02:03:40.323Z",
+  "updated": "2026-12-03T02:13:03.025Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -32,6 +32,11 @@
       "reason": "feedback",
       "note": "[2026-12-03T02:03Z] review-agent → CHANGES-REQUESTED — seq 3",
       "timestamp": "2026-12-03T02:03:40.322Z"
+    },
+    {
+      "reason": "resume",
+      "agentModel": "claude-opus-5-5",
+      "timestamp": "2026-12-03T02:13:03.025Z"
     }
   ],
   "items": {
