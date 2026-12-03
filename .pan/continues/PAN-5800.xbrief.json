@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-5800",
   "created": "2026-12-03T03:51:39.771Z",
-  "updated": "2026-12-03T03:57:31.472Z",
+  "updated": "2026-12-03T03:57:32.976Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -110,6 +110,11 @@
     "pick-grant-github-picker.ac5": {
       "status": "completed",
       "doneAt": "2026-12-03T03:57:31.471Z"
+    },
+    "activate-machine-route": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-5800",
+      "claimedAt": "2026-12-03T03:57:32.975Z"
     }
   }
 }
