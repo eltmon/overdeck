@@ -3,6 +3,7 @@ import { isAgentPane } from '@overdeck/contracts';
 import { HttpRouter } from 'effect/unstable/http';
 
 import { getRunawaySnapshot } from '../../../../lib/cloister/runaway-process-patrol.js';
+import { readComputeCostSnapshot } from '../../../../lib/costs/compute-cost.js';
 import { getSupervisedConversationByTmuxSession } from '../../../../lib/overdeck/conversations.js';
 import { getRuntimeCensusSnapshot } from '../../../../lib/runtime-census.js';
 import { readCpuPsi } from '../../../../lib/system-health/cpu-psi.js';
@@ -16,7 +17,7 @@ import { getLatestDiskBreakdown, startDiskBreakdownCollector, stopDiskBreakdownC
 import { buildCapacityForecast } from './forecast.js';
 import { buildHeldResources, markPaidOwnersLive, type HeldResources } from './held-by-issue.js';
 import { getHostProcessesSnapshot } from './host-processes.js';
-import { recordResourceHistorySample } from './history.js';
+import { recordResourceHistorySample, startResourceHistory } from './history.js';
 import { buildHostVitalsSnapshot, type HostVitalsSnapshot } from './host-vitals.js';
 import { enrichContainersWithLimits } from './limits.js';
 import {
@@ -26,7 +27,7 @@ import {
   stopPaidResourcesCollector,
 } from './paid-resources.js';
 import { buildReclaimPayload, listReclaimVenvIssueIds, loadClosedIssueIds } from './reclaim.js';
-import { getCurrentDockerStats } from './shared.js';
+import { getCurrentDockerStats, isDockerStatsCollectorStarted } from './shared.js';
 import {
   getResourcesHealthEvidenceEffect,
   getSpawnGatePayloadEffect,
@@ -187,22 +188,54 @@ export function refreshResourcesSnapshot(): Promise<void> {
   return resourcesSnapshotRefresh;
 }
 
+/** PAN-5847 NFR-3: `readComputeCostSnapshot` reads files synchronously, so read it at most once a minute. */
+const COMPUTE_COST_READ_INTERVAL_MS = 60_000;
+let computeCostCache: { atMs: number; value: number | null } | null = null;
+
+function readComputeUsdPerHourThrottled(now: number): number | null {
+  if (computeCostCache && now - computeCostCache.atMs < COMPUTE_COST_READ_INTERVAL_MS) return computeCostCache.value;
+  let value: number | null;
+  try {
+    value = readComputeCostSnapshot(now).totals.hourlyRunningUsd;
+  } catch {
+    value = null;
+  }
+  computeCostCache = { atMs: now, value };
+  return value;
+}
+
+export function resetComputeCostCacheForTests(): void {
+  computeCostCache = null;
+}
+
 /**
- * PAN-4311 FR-13: one history sample per snapshot refresh, with CPU PSI, so
- * `/api/resources/history/24h` has data. Skipped while CPU percent is unknown.
+ * PAN-4311 FR-13, PAN-5847 FR-3: one history sample per snapshot refresh, so
+ * `/api/resources/history/:range` has data. Skipped while CPU percent is
+ * unknown. Any other unreadable metric is recorded as null, never 0.
  */
 async function recordHistorySample(hostVitals: HostVitalsSnapshot): Promise<void> {
   const cpuPercent = hostVitals.cpu.percent;
   if (cpuPercent == null) return;
-  const { usedBytes, availableBytes } = hostVitals.mem;
+  const { usedBytes, availableBytes, swapUsedBytes, swapTotalBytes } = hostVitals.mem;
   // used = MemTotal - MemAvailable, so used + available is MemTotal.
   const totalBytes = (usedBytes ?? 0) + (availableBytes ?? 0);
   const psi = await readCpuPsi();
+  const disk = hostVitals.disk;
+  // df's Use%: used / (used + available).
+  const diskSeen = disk.usedBytes + disk.freeBytes;
+  const computeUsd = readComputeUsdPerHourThrottled(Date.now());
   recordResourceHistorySample({
     cpuPercent,
-    memoryPercent: usedBytes != null && totalBytes > 0 ? (usedBytes / totalBytes) * 100 : 0,
+    memoryPercent: usedBytes != null && totalBytes > 0 ? (usedBytes / totalBytes) * 100 : null,
+    swapPercent: swapUsedBytes != null && swapTotalBytes ? (swapUsedBytes / swapTotalBytes) * 100 : null,
+    diskPercent: diskSeen > 0 ? (disk.usedBytes / diskSeen) * 100 : null,
+    runningAgents: hostVitals.agents.live,
+    dockerContainers: isDockerStatsCollectorStarted() && !hostVitals.docker.stale ? hostVitals.docker.running : null,
     psiCpuSomeAvg10: psi.someAvg10,
     psiCpuSomeAvg60: psi.someAvg60,
+    costUsdPerHour: computeUsd === null
+      ? null
+      : Math.round((hostVitals.agents.burnUsdPerHour + computeUsd) * 100) / 100,
   });
 }
 
@@ -225,6 +258,9 @@ export function startResourcesSnapshotService(options: { measureDisk?: boolean }
   if (resourcesSnapshotTimer) return stopResourcesSnapshotService;
   startPaidResourcesCollector();
   if (options.measureDisk) startDiskBreakdownCollector();
+  void startResourceHistory().catch((error: unknown) => {
+    console.warn('[resources-history] start failed:', error instanceof Error ? error.message : error);
+  });
   void refreshResourcesSnapshot().catch((error) => {
     console.warn('[resources-snapshot] initial refresh failed:', error instanceof Error ? error.message : error);
   });
@@ -250,6 +286,7 @@ export function resetResourcesSnapshotForTests(): void {
   latestHeld = null;
   resourcesSnapshotRefresh = null;
   resetPaidResourcesForTests();
+  resetComputeCostCacheForTests();
 }
 
 export const getResourcesRoute = HttpRouter.add(

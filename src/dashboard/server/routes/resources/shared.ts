@@ -21,6 +21,11 @@ export function getCurrentDockerStats(): unknown[] {
   return dockerStatsCollector ? dockerStatsCollector.getStats() : [];
 }
 
+/** PAN-5847: false until the Docker stats collector (or a test reader) exists, so a container count of 0 means unknown. */
+export function isDockerStatsCollectorStarted(): boolean {
+  return dockerStatsCollector !== null || currentDockerStatsReader !== null;
+}
+
 export function setCurrentDockerStatsReaderForTests(reader: () => unknown[]): void {
   currentDockerStatsReader = reader;
 }
