@@ -24,7 +24,6 @@
 import { Effect } from 'effect';
 
 import {
-  getHarnessBehavior,
   indexPanesByAgentKey,
   type UsageLimitHoldEntry,
   type UsageLimitHoldResult,
@@ -47,6 +46,7 @@ import { resolveSessionFile } from '../../../lib/overdeck/conversation-reads.js'
 import { headScheduledMessage, type ScheduledMessageStatus } from '../../../lib/overdeck/conversation-scheduled-messages.js';
 import {
   conversationSupportsScheduledMessages,
+  harnessHasUsageLimitReader,
   readConversationUsageLimit,
 } from '../../../lib/overdeck/conversation-usage-limit.js';
 import { listConversations, type LegacyConversation } from '../../../lib/overdeck/conversations.js';
@@ -173,7 +173,7 @@ async function listLiveClaudeAgents(): Promise<LiveHoldAgent[]> {
   return agents
     .filter((agent) => livePaneIds.has(agent.id) && (agent.status === 'running' || agent.status === 'starting'))
     .filter((agent) => !agent.id.startsWith('conv-'))
-    .filter((agent) => getHarnessBehavior(agent.harness ?? 'claude-code').transcriptKind === 'claude-jsonl')
+    .filter((agent) => harnessHasUsageLimitReader(agent.harness))
     .map((agent) => ({
       id: agent.id,
       issueId: agent.issueId || null,
