@@ -472,7 +472,7 @@ export default function ShellApp({ navigate = (path) => location.assign(path) }:
           paired={paired}
           onPair={() => setView({ kind: 'pair', link: null })}
           onSettings={() => setView({ kind: 'settings' })}
-          onSignedOut={() => setAccount(null)}
+          onSignInAgain={runSignOut}
           navigate={navigate}
         />
       ) : view.kind === 'pair' ? (

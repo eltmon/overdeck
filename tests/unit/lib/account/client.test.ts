@@ -67,6 +67,39 @@ describe('pollForToken (D-5)', () => {
     await expect(promise).resolves.toEqual({ ok: true, accessToken: 'odd_tok', deviceId: 'device-1', label: 'Linux device' });
   });
 
+  it('every poll carries current_token: the held token, or an empty value when there is none', async () => {
+    for (const [currentToken, expected] of [
+      ['odd_held', 'odd_held'],
+      [null, ''],
+      [undefined, ''],
+    ] as const) {
+      const fetchMock = vi.fn().mockResolvedValueOnce(tokenResponse());
+      const promise = pollForToken(BASE_URL, makeCode({ interval: 5 }), { fetch: fetchMock, currentToken });
+      await vi.advanceTimersByTimeAsync(5000);
+      await promise;
+      const body = new URLSearchParams((fetchMock.mock.calls[0] as [string, RequestInit])[1].body as string);
+      expect(body.get('current_token'), String(currentToken)).toBe(expected);
+      expect(body.get('device_code')).toBe('oddc_code');
+    }
+  });
+
+  it('polls exactly <base>/oauth/token, refuses redirects, and redacts the held token from an unreachable detail', async () => {
+    const held = `odd_${'4'.repeat(64)}`;
+    const fetchMock = vi.fn().mockRejectedValue(new TypeError('fetch failed', { cause: { code: 'ECONNRESET', message: `sent ${held} and oddc_code` } }));
+    const promise = pollForToken(BASE_URL, makeCode({ interval: 5 }), { fetch: fetchMock, currentToken: held });
+    await vi.advanceTimersByTimeAsync(15_000);
+    const result = await promise;
+    expect(result).toMatchObject({ ok: false, reason: 'unreachable' });
+    const detail = (result as { detail: string }).detail;
+    expect(detail).toContain('ECONNRESET');
+    expect(detail).not.toContain(held);
+    expect(detail).not.toContain('oddc_code');
+    for (const [url, init] of fetchMock.mock.calls as Array<[string, RequestInit]>) {
+      expect(url).toBe(`${BASE_URL}/oauth/token`);
+      expect(init.redirect).toBe('error');
+    }
+  });
+
   it('sends no poll before 10 seconds elapse after a slow_down with interval 10 (ac1)', async () => {
     const fetchMock = vi
       .fn()
@@ -249,7 +282,16 @@ describe('exchangeAuthorizationCode (PAN-4960 WI-2)', () => {
       code: 'odc_code',
       code_verifier: input.codeVerifier,
       redirect_uri: input.redirectUri,
+      current_token: '',
     });
+  });
+
+  it('sends the token this client holds as current_token, in the body only', async () => {
+    const fetchMock = vi.fn().mockResolvedValueOnce(tokenResponse());
+    await exchangeAuthorizationCode(BASE_URL, { ...input, currentToken: 'odd_held' }, { fetch: fetchMock });
+    const [url, init] = fetchMock.mock.calls[0] as [string, RequestInit];
+    expect(url).toBe(`${BASE_URL}/oauth/token`);
+    expect(new URLSearchParams(init.body as string).get('current_token')).toBe('odd_held');
   });
 
   it('maps 400 access_denied to access_denied', async () => {
@@ -336,6 +378,13 @@ describe('describeError via revokeDevice (PAN-5068)', () => {
     expect((codeResult as { detail: string }).detail).toContain('[redacted]');
     expect((codeResult as { detail: string }).detail).not.toContain(input.code);
     expect((codeResult as { detail: string }).detail).not.toContain(input.codeVerifier);
+
+    const held = `odd_${'5'.repeat(64)}`;
+    const heldFetch = vi.fn().mockRejectedValueOnce(new TypeError('fetch failed', { cause: { message: `sent ${held}` } }));
+    const heldResult = await exchangeAuthorizationCode(BASE_URL, { ...input, currentToken: held }, { fetch: heldFetch });
+    expect((heldResult as { detail: string }).detail).toContain('[redacted]');
+    expect((heldResult as { detail: string }).detail).not.toContain(held);
+    expect((heldFetch.mock.calls[0] as [string, RequestInit])[1].redirect).toBe('error');
 
     const tokenFetch = vi.fn().mockRejectedValueOnce(new TypeError('fetch failed', { cause: { message: `rejected TOKEN ${TOKEN}` } }));
     const tokenResult = await revokeDevice(BASE_URL, TOKEN, 'device-1', { fetch: tokenFetch });
