@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-5857",
   "created": "2026-12-02T23:28:44.323Z",
-  "updated": "2026-12-03T00:01:07.920Z",
+  "updated": "2026-12-03T00:02:41.317Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -230,9 +230,26 @@
       "doneAt": "2026-12-03T00:01:06.530Z"
     },
     "section-machines": {
-      "status": "in_progress",
+      "status": "completed",
       "claimedBy": "agent-pan-5857",
-      "claimedAt": "2026-12-03T00:01:07.920Z"
+      "claimedAt": "2026-12-03T00:01:07.920Z",
+      "doneAt": "2026-12-03T00:02:41.316Z"
+    },
+    "section-machines.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-03T00:02:41.316Z"
+    },
+    "section-machines.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-03T00:02:41.316Z"
+    },
+    "section-machines.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-03T00:02:41.316Z"
+    },
+    "section-machines.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-03T00:02:41.316Z"
     }
   }
 }
