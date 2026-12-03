@@ -61,7 +61,8 @@ export type DashboardDbOperation =
   | 'costReconcileSweep'
   | 'searchConversationBm25'
   | 'searchConversationVector'
-  | 'filterLiveConversationSessions';
+  | 'filterLiveConversationSessions'
+  | 'upgradeConversationSearchIndex';
 
 type ProgressHandler = (progress: unknown) => void | Promise<void>;
 export type WorkerLane = 'read' | 'long' | 'semantic' | 'parse' | 'poll' | 'conversation-text' | 'conversation-vector';
@@ -252,6 +253,8 @@ export function workerLane(operation: DashboardDbOperation): WorkerLane {
   if (operation === 'searchSessionsSemantic') return 'semantic';
   if (operation === 'parseTranscriptSnapshot') return 'parse';
   if (operation === 'costReconcileSweep') return 'long';
+  // PAN-5850: index-upgrade batches are bulk scans; keep them off the search lanes.
+  if (operation === 'upgradeConversationSearchIndex') return 'long';
   // PAN-5447: palette chunk search. The vector scan cannot be stopped once
   // started, so it gets its own lane and never delays the next query's BM25.
   if (operation === 'searchConversationVector') return 'conversation-vector';
@@ -423,6 +426,10 @@ async function executeInline(
     case 'filterLiveConversationSessions': {
       const { filterLiveConversationSessionsJob } = await import('../../../lib/conversation-search/chunk-search-jobs.js');
       return filterLiveConversationSessionsJob(payload as Parameters<typeof filterLiveConversationSessionsJob>[0]);
+    }
+    case 'upgradeConversationSearchIndex': {
+      const { upgradeConversationSearchIndexJob } = await import('../../../lib/conversation-search/chunk-search-jobs.js');
+      return upgradeConversationSearchIndexJob(payload as Parameters<typeof upgradeConversationSearchIndexJob>[0]);
     }
   }
 }

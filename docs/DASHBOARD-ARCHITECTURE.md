@@ -316,9 +316,17 @@ door that does not exist; a real record read door would be a separate change.
   its live-transcript filter (`filterLiveConversationSessions`). The same lane also runs
   the newest-first recency scan (`searchConversationBm25` with `order: 'recent'`), which
   runs only for `sort=recent` (PAN-5677). The
-  `conversation-vector` lane runs the sqlite-vec brute-force scan
-  (`searchConversationVector`), which takes over a second on a large index. Two lanes
-  keep a vector scan that cannot be stopped from delaying the next query's BM25 scan.
+  `conversation-vector` lane runs the vector search (`searchConversationVector`) as a
+  two-stage search (PAN-5850): a hamming KNN over the 1-bit vectors in `chunks_vec_bit`
+  (300 coarse candidates), plus a prompt-only hamming KNN (`is_prompt = 1`, 50
+  candidates) in the same job, then an exact L2 rerank of their union from the int8
+  vectors in the plain `chunk_vec_i8` table. The whole job measured 415 to 476 ms on a
+  680k-chunk index, where the old exact float scan took 28 to 57 s. While the bit
+  table is still being backfilled the job answers `building` instead of scanning, and
+  an index whose dimensions are not a multiple of 8 keeps the float scan. Two lanes
+  keep a vector job that cannot be stopped from delaying the next query's BM25 scan.
+  The `long` lane runs `upgradeConversationSearchIndex`, one bounded index-upgrade batch
+  per job, driven by `services/conversation-search-upgrade.ts`.
   Each worker keeps one `embeddings.db` read handle
   (`src/lib/conversation-search/chunk-search-jobs.ts`).
 - Both conversation lanes are **serial lanes**: `runDashboardDbJob` posts one job at a

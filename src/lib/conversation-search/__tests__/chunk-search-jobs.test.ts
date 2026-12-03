@@ -17,6 +17,7 @@ import {
   filterLiveConversationSessionsJob,
   searchConversationBm25Job,
   searchConversationVectorJob,
+  upgradeConversationSearchIndexJob,
 } from '../chunk-search-jobs.js';
 import { indexConversationFile } from '../indexer.js';
 
@@ -89,7 +90,7 @@ describe('chunk-search jobs', () => {
     expect(bm25).toMatchObject({ available: true });
     expect(vector).toMatchObject({ available: true });
     expect(bm25.available && bm25.value.map((row) => row.sessionId)).toEqual(['session-a']);
-    expect(vector.available && vector.value.map((row) => row.sessionId)).toEqual(['session-a']);
+    expect(vector.available && vector.value.state === 'ready' && vector.value.rows.map((row) => row.sessionId)).toEqual(['session-a']);
     expect(openEmbeddingsDb).toHaveBeenCalledTimes(1);
   });
 
@@ -118,6 +119,93 @@ describe('chunk-search jobs', () => {
 
     const recent = searchConversationBm25Job({ dbPath, model: MODEL, matchQuery: 'needle', limit: 5, order: 'recent' });
     expect(recent.available && recent.value[0]?.sessionId).toBe('session-new');
+  });
+
+  it('uses the two-stage search when the bit table is ready and returns the prompt leg (PAN-5850)', () => {
+    const dbPath = join(tmpDir, 'embeddings.db');
+    const db = openEmbeddingsDb(dbPath, DIMENSIONS);
+    const prompt = db.upsertChunk({ sessionId: 's', projectId: 'p', role: 'user', origin: 'prompt', byteOffset: 0, charLength: 1, text: 'prompt text', tokenCount: 2, indexedAt: 'now' });
+    const reply = db.upsertChunk({ sessionId: 's', projectId: 'p', role: 'assistant', byteOffset: 10, charLength: 1, text: 'reply text', tokenCount: 2, indexedAt: 'now' });
+    db.upsertEmbedding(prompt, makeVector(), 'prompt');
+    db.upsertEmbedding(reply, makeVector(), null);
+    db.close();
+    vi.mocked(openEmbeddingsDb).mockClear();
+
+    const result = searchConversationVectorJob({ dbPath, model: MODEL, embedding: makeVector(), limit: 5, promptLimit: 5 });
+
+    expect(result.available && result.value.state).toBe('ready');
+    const value = result.available && result.value.state === 'ready' ? result.value : null;
+    expect(value?.rows.map((row) => row.rowid).sort()).toEqual([prompt, reply].sort());
+    expect(value?.promptRows.map((row) => row.rowid)).toEqual([prompt]);
+  });
+
+  it('falls back to the exact scan with an empty prompt leg when dimensions are not a multiple of 8 (PAN-5850)', async () => {
+    const actual = await vi.importActual<typeof import('../../overdeck/conversations-search.js')>('../../overdeck/conversations-search.js');
+    const dbPath = join(tmpDir, 'twelve.db');
+    const twelve = new Float32Array(12);
+    twelve[0] = 1;
+    const db = actual.openEmbeddingsDb(dbPath, 12);
+    const rowid = db.upsertChunk({ sessionId: 's', projectId: 'p', role: 'user', origin: 'prompt', byteOffset: 0, charLength: 1, text: 'twelve', tokenCount: 1, indexedAt: 'now' });
+    db.upsertEmbedding(rowid, twelve, 'prompt');
+    db.close();
+    vi.mocked(openEmbeddingsDb).mockImplementationOnce((path) => actual.openEmbeddingsDb(path, 12));
+
+    const result = searchConversationVectorJob({ dbPath, model: MODEL, embedding: twelve, limit: 5, promptLimit: 5 });
+
+    expect(result).toEqual({
+      available: true,
+      value: { state: 'ready', rows: [expect.objectContaining({ rowid, text: 'twelve' })], promptRows: [] },
+    });
+  });
+
+  it('runs each index-upgrade step against a temp DB until done (PAN-5850)', async () => {
+    const actual = await vi.importActual<typeof import('../../overdeck/conversations-search.js')>('../../overdeck/conversations-search.js');
+    const { openDatabase } = await import('../../database/driver.js');
+    const sqliteVec = (await import('node:module')).createRequire(import.meta.url)('sqlite-vec') as { getLoadablePath: () => string };
+    const dbPath = join(tmpDir, 'upgrade.db');
+    const seed = actual.openEmbeddingsDb(dbPath, DIMENSIONS);
+    const vector = makeVector();
+    for (let i = 0; i < 5; i += 1) {
+      const rowid = seed.upsertChunk({ sessionId: 's', projectId: 'p', role: 'user', byteOffset: i * 100, charLength: 1, text: i === 0 ? '<system-reminder>x' : `typed ${i}`, tokenCount: 2, indexedAt: 'now' });
+      seed.upsertEmbedding(rowid, vector, null);
+    }
+    seed.setCursor('/x/s.jsonl', 500);
+    seed.close();
+    // Turn the fresh v3 DB back into one awaiting its upgrade.
+    const raw = openDatabase(dbPath, { allowExtension: true });
+    raw.loadExtension(sqliteVec.getLoadablePath());
+    try {
+      raw.exec(`
+        UPDATE chunks SET origin = NULL;
+        DELETE FROM chunks_vec_bit;
+        DELETE FROM chunk_vec_i8;
+        UPDATE file_cursors SET upgrade_version = 0;
+        UPDATE db_config SET value = '5' WHERE key IN ('upgrade_v3_origin_until', 'upgrade_v3_bit_until');
+        UPDATE db_config SET value = '0' WHERE key IN ('upgrade_v3_origin_cursor', 'upgrade_v3_bit_cursor');
+      `);
+    } finally {
+      raw.close();
+    }
+    const ref = { dbPath, model: MODEL };
+
+    for (const step of ['origin', 'bit'] as const) {
+      let result = upgradeConversationSearchIndexJob({ ...ref, step });
+      for (let i = 0; i < 10 && result.available && !result.value.done; i += 1) result = upgradeConversationSearchIndexJob({ ...ref, step });
+      expect(result).toMatchObject({ available: true, value: { done: true } });
+    }
+    expect(upgradeConversationSearchIndexJob({ ...ref, step: 'list-files' })).toEqual({
+      available: true,
+      value: { done: true, processed: 0, files: ['/x/s.jsonl'] },
+    });
+
+    const purged = upgradeConversationSearchIndexJob({ ...ref, step: 'purge-file', filePath: '/x/s.jsonl', sessionId: 's', ranges: [[100, 300]] });
+
+    expect(purged).toEqual({ available: true, value: { done: true, processed: 2 } });
+    expect(upgradeConversationSearchIndexJob({ ...ref, step: 'list-files' })).toMatchObject({ value: { files: [] } });
+    const vectorResult = searchConversationVectorJob({ ...ref, embedding: vector, limit: 10, promptLimit: 10 });
+    const value = vectorResult.available && vectorResult.value.state === 'ready' ? vectorResult.value : null;
+    expect(value?.rows.map((row) => row.byteOffset).sort((a, b) => a - b)).toEqual([0, 300, 400]);
+    expect(value?.promptRows.map((row) => row.byteOffset).sort((a, b) => a - b)).toEqual([300, 400]);
   });
 
   it('returns available:false with the reason when the DB cannot open', () => {
