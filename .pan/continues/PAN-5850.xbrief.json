@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-5850",
   "created": "2026-12-02T23:53:42.282Z",
-  "updated": "2026-12-03T01:10:25.690Z",
+  "updated": "2026-12-03T01:19:43.287Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -120,9 +120,26 @@
       "doneAt": "2026-12-03T01:10:06.648Z"
     },
     "wi4-upgrade-steps": {
-      "status": "in_progress",
+      "status": "completed",
       "claimedBy": "agent-pan-5850",
-      "claimedAt": "2026-12-03T01:10:25.690Z"
+      "claimedAt": "2026-12-03T01:10:25.690Z",
+      "doneAt": "2026-12-03T01:19:43.287Z"
+    },
+    "wi4-upgrade-steps.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-03T01:19:43.287Z"
+    },
+    "wi4-upgrade-steps.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-03T01:19:43.287Z"
+    },
+    "wi4-upgrade-steps.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-03T01:19:43.287Z"
+    },
+    "wi4-upgrade-steps.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-03T01:19:43.287Z"
     }
   }
 }
