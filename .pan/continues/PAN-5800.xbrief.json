@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-5800",
   "created": "2026-12-03T03:51:39.771Z",
-  "updated": "2026-12-03T03:53:59.181Z",
+  "updated": "2026-12-03T03:54:59.470Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -50,9 +50,22 @@
       "doneAt": "2026-12-03T03:53:57.696Z"
     },
     "device-code-pick-flag": {
-      "status": "in_progress",
+      "status": "completed",
       "claimedBy": "agent-pan-5800",
-      "claimedAt": "2026-12-03T03:53:59.181Z"
+      "claimedAt": "2026-12-03T03:53:59.181Z",
+      "doneAt": "2026-12-03T03:54:59.470Z"
+    },
+    "device-code-pick-flag.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-03T03:54:59.470Z"
+    },
+    "device-code-pick-flag.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-03T03:54:59.470Z"
+    },
+    "device-code-pick-flag.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-03T03:54:59.470Z"
     }
   }
 }
