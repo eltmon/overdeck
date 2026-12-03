@@ -4,17 +4,17 @@
     "created": "2026-12-02T22:31:07Z",
     "author": "overdeck/0.0.0",
     "description": "Plan for PAN-5856: Usage-limit dialog blocks every agent and nothing resumes them after the limit resets",
-    "updated": "2026-12-02T23:06:48.071Z"
+    "updated": "2026-12-02T23:13:04.195Z"
   },
   "plan": {
     "id": "pan-5856",
     "title": "Usage-limit dialog blocks every agent and nothing resumes them after the limit resets",
-    "status": "proposed",
+    "status": "running",
     "uid": "05d639a3-f62e-426d-b214-b7392698adaf",
     "author": "agent:claude-opus-5-5",
-    "sequence": 2,
+    "sequence": 5,
     "created": "2026-12-02T22:31:07Z",
-    "updated": "2026-12-02T23:06:48.071Z",
+    "updated": "2026-12-02T23:13:04.195Z",
     "references": [
       {
         "uri": "https://github.com/eltmon/overdeck/issues/5856",
@@ -879,5 +879,5 @@
       }
     ]
   },
-  "status": "proposed"
+  "status": "active"
 }
