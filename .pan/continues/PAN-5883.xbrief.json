@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-5883",
   "created": "2026-12-03T04:08:56.589Z",
-  "updated": "2026-12-03T04:44:34.449Z",
+  "updated": "2026-12-03T04:44:48.166Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -70,6 +70,11 @@
     "docs-changelog.ac3": {
       "status": "completed",
       "doneAt": "2026-12-03T04:44:34.449Z"
+    },
+    "playwright-hover": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-5883",
+      "claimedAt": "2026-12-03T04:44:48.166Z"
     }
   }
 }
