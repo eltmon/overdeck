@@ -1,6 +1,6 @@
 # Backlog Sequence
 
-_Last sequenced: 2026-12-03T14:32:23Z · model: claude-opus-5-5 · open: 737_
+_Last sequenced: 2026-12-03T14:44:42Z · model: claude-opus-5-5 · open: 738_
 
 
 | rank | issue | size | importance | condition | epic | depends-on | why |
@@ -742,6 +742,7 @@ _Last sequenced: 2026-12-03T14:32:23Z · model: claude-opus-5-5 · open: 737_
 | 904 | PAN-2423 | XS | low | stale |  |  | Likely fixed: rebuild now uses the PAN-3049 resolver (docker.ts:181) and reap has no hardcoded prefix; confirm and close. |
 | 907 | PAN-5467 | XL | low | needs-refinement | ✓ |  | Docs epic: all 23 referenced child issues are closed and no open child remains; confirm the overhaul is done and close. |
 | 908 | PAN-5935 | XS | low | ok |  |  | God View replayed merge animations on page load; fix already landed on main (8bed3ce7962). Only close-out remains. |
+| 909 | PAN-5939 | XS | low | ok |  |  | Phantom QUEUED reviewer cards on quick reviews; fix already on main (1f68823c874, bd8ba3171b7). Only close-out remains. |
 
 ## Rationale detail
 
@@ -1072,10 +1073,10 @@ New substrate-improvement bug with a clear root cause and fix: StatusNarrative.t
 {
   "version": 1,
   "project": "overdeck",
-  "generatedAt": "2026-12-03T14:32:23Z",
+  "generatedAt": "2026-12-03T14:44:42Z",
   "model": "claude-opus-5-5",
   "pass": "incremental",
-  "openCount": 737,
+  "openCount": 738,
   "nodes": [
     {
       "issue": "PAN-5857",
@@ -10367,6 +10368,19 @@ New substrate-improvement bug with a clear root cause and fix: StatusNarrative.t
       "condition": "ok",
       "dependsOn": [],
       "why": "God View replayed merge animations on page load; fix already landed on main (8bed3ce7962). Only close-out remains.",
+      "rationale": "New issue whose fix is already on main, so it ranks at the bottom: nothing is left to build.",
+      "gate": "auto",
+      "planning": "auto"
+    },
+    {
+      "issue": "PAN-5939",
+      "rank": 909,
+      "size": "XS",
+      "importance": "low",
+      "score": 20,
+      "condition": "ok",
+      "dependsOn": [],
+      "why": "Phantom QUEUED reviewer cards on quick reviews; fix already on main (1f68823c874, bd8ba3171b7). Only close-out remains.",
       "rationale": "New issue whose fix is already on main, so it ranks at the bottom: nothing is left to build.",
       "gate": "auto",
       "planning": "auto"
