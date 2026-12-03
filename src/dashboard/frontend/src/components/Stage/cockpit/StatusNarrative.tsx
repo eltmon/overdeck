@@ -10,10 +10,22 @@ import {
   type IssueCheckRunsResponse,
 } from '../../CommandDeck/ZoneCOverviewTabs/queries'
 import { isClosedIssue } from '../../../lib/pipeline-state'
+import { taskStatusRollup } from '../../../lib/taskStatus'
 import { useDashboardStore, useDerivedIssueState } from '../../../lib/store'
 import type { DerivedIssueState, Issue } from '../../../types'
 
-interface PlanCounts { done: number; total: number }
+export interface PlanCounts { done: number; total: number }
+
+/**
+ * PAN-5928: done/total via taskStatusBucket (completed AND cancelled count as
+ * done), the same bucket the Tasks chip and drawer list use — not just the
+ * inline 'completed' filter this and HappenedFeed each had their own copy of.
+ */
+export function planCountsOf(items: ReadonlyArray<{ status?: string }>): PlanCounts | undefined {
+  if (items.length === 0) return undefined
+  const rollup = taskStatusRollup(items)
+  return { done: rollup.done, total: rollup.total }
+}
 
 export interface NarrativeModel {
   headline: string
@@ -106,9 +118,7 @@ export function StatusNarrative({ issueId, workRunning, hasPlan, showNext = fals
     staleTime: 60_000,
   })
   const items = plan.data?.plan?.items ?? []
-  const counts: PlanCounts | undefined = items.length > 0
-    ? { done: items.filter((item) => item.status === 'completed').length, total: items.length }
-    : undefined
+  const counts = planCountsOf(items)
 
   const model = deriveNarrative({ hasPlan, issue, ci: ci.data, plan: counts, workRunning, trackerClosed })
 

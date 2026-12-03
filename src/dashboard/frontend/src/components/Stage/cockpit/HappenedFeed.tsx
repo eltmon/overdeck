@@ -9,6 +9,7 @@
 import { useQuery } from '@tanstack/react-query'
 import { useActivityQuery } from '../../CommandDeck/ZoneCOverviewTabs/queries'
 import { useDerivedIssueState } from '../../../lib/store'
+import { planCountsOf } from './StatusNarrative'
 
 interface FeedLine {
   at: string
@@ -51,9 +52,8 @@ export function HappenedFeed({ issueId }: { issueId: string }) {
     },
   })
 
-  const items = plan.data?.plan?.items ?? []
-  const doneCount = items.filter((item) => item.status === 'completed').length
-  const progressBadge = items.length > 0 ? `${doneCount} of ${items.length}` : null
+  const counts = planCountsOf(plan.data?.plan?.items ?? [])
+  const progressBadge = counts ? `${counts.done} of ${counts.total}` : null
 
   const lines: FeedLine[] = []
   for (const section of activity.data?.sections ?? []) {
