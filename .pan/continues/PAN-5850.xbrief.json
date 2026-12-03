@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-5850",
   "created": "2026-12-02T23:53:42.282Z",
-  "updated": "2026-12-03T01:09:09.249Z",
+  "updated": "2026-12-03T01:10:06.650Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -102,9 +102,22 @@
       "doneAt": "2026-12-03T01:08:58.341Z"
     },
     "wi9-semantic-status": {
-      "status": "in_progress",
+      "status": "completed",
       "claimedBy": "agent-pan-5850",
-      "claimedAt": "2026-12-03T01:09:09.249Z"
+      "claimedAt": "2026-12-03T01:09:09.249Z",
+      "doneAt": "2026-12-03T01:10:06.648Z"
+    },
+    "wi9-semantic-status.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-03T01:10:06.648Z"
+    },
+    "wi9-semantic-status.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-03T01:10:06.648Z"
+    },
+    "wi9-semantic-status.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-03T01:10:06.648Z"
     }
   }
 }
