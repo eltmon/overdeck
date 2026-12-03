@@ -1,13 +1,14 @@
 ---
 title: "Connect a bot: give Hermes, OpenClaw or Grok scoped MCP access"
 sidebarTitle: "Connect a bot"
-description: Give a chat bot or a hosted assistant scoped, revocable access to Overdeck through the Overdeck connector, Tailscale or public MCP
+description: Give a chat bot or a hosted assistant (Grok, ChatGPT, Claude or any app that adds a remote MCP server) scoped, revocable access to Overdeck through the Overdeck connector, Tailscale or public MCP
 ---
 
 # Connect a bot
 
 A bot is an MCP client that Overdeck did not launch: Hermes, OpenClaw, Grok
-Build, Grok Bot, or a script that calls the xAI API. It uses the same
+Build, Grok Bot, a script that calls the xAI API, or a hosted AI app such as
+ChatGPT or Claude that adds a remote MCP server by URL. It uses the same
 [MCP server](/configuration/mcp) and tools as everything else, with a token
 you can scope and revoke. Overdeck has no native Slack, Discord or Telegram
 bot integration; this page covers MCP clients only.
@@ -19,7 +20,8 @@ hardware you control:
   Overdeck connector next to it. The connector pairs with one machine and
   reaches it over an end-to-end encrypted channel, directly or through the
   relay. You can use Tailscale instead.
-- **A hosted bot** (Grok Bot, the xAI API) runs on servers you do not
+- **A hosted bot** (Grok Bot, the xAI API, ChatGPT, Claude, or another app
+  that adds a remote MCP server and signs in with OAuth) runs on servers you do not
   control, so it signs in with OAuth through
   [Public MCP](/configuration/mcp#public-mcp-for-hosted-bots), which
   Tailscale Funnel or, with the relay add-on,
@@ -27,7 +29,7 @@ hardware you control:
   (`https://<label>.mcp.overdeck.ai/mcp`) publishes from this machine. Grok Bot's sandbox cannot
   run the connector: it has no WebRTC egress
   ([PAN-5242](https://github.com/eltmon/overdeck/issues/5242)). Public MCP
-  with Grok Bot has not been verified live yet.
+  with Grok Bot, ChatGPT and Claude has not been verified live yet.
 
 Nothing on overdeck.ai ever sees a tool call in plain text.
 
@@ -98,8 +100,8 @@ can end with.
 
 ## The Connect a bot dialog
 
-Give an outside MCP client (Hermes, OpenClaw, Grok Build, Grok Bot, or a script
-calling the xAI API) scoped, revocable access to this machine. Open **Connect a
+Give an outside MCP client (Hermes, OpenClaw, Grok Build, Grok Bot, a script
+calling the xAI API, ChatGPT, Claude, or another MCP app) scoped, revocable access to this machine. Open **Connect a
 bot** from **Settings → Anywhere → Bots**, or from the command palette. Only a
 browser on this machine can connect or manage bots; a paired device sees "Only
 a browser on this machine can manage bots."
@@ -112,6 +114,7 @@ The dialog picks a reach by platform:
 | Grok Build | This computer (default), Overdeck connector, Tailscale |
 | Grok Bot | Public MCP (default; through Tailscale Funnel or the overdeck.ai relay), Overdeck connector (fails from Grok Bot's sandbox) |
 | xAI API | Public MCP (through Tailscale Funnel or the overdeck.ai relay) |
+| ChatGPT, Claude, Other MCP app | Public MCP (through Tailscale Funnel or the overdeck.ai relay) |
 
 Access defaults to `read:state`, `read:conversations` and `tell`; `read:state`
 is always on. `operate` and `approve` are off by default. A bot never gets
@@ -130,7 +133,12 @@ Each reach produces a different setup:
   field, kept out of the config through `OVERDECK_MCP_TOKEN` or
   `OVERDECK_MCP_TOKEN_FILE`.
 - **Public MCP**: the public URL plus, for the xAI API, the
-  `pan mcp oauth issue` command that mints its token. Public MCP must be on
+  `pan mcp oauth issue` command that mints its token. For ChatGPT, Claude and
+  Other MCP app, the dialog shows the URL and the numbered steps to add it in
+  that app, ending with the approval step; while the public URL is unknown it
+  shows no URL and no steps. For these apps the Access section has no
+  checkboxes: you choose the access level when you approve the sign-in.
+  Public MCP must be on
   first; while it is off the dialog shows **Show Public MCP settings** instead.
   When the relay is online, the URL is the relay's
   `https://<label>.mcp.overdeck.ai/mcp`; otherwise the Funnel URL.
@@ -140,7 +148,7 @@ Each reach produces a different setup:
 Open `/settings?connect-bot=<platform>` on the dashboard to open the dialog with that bot
 already selected, for example
 `http://localhost:3011/settings?connect-bot=grok-bot`. The ids are `hermes`, `openclaw`,
-`grok-build`, `grok-bot` and `xai-api`; any other value opens the dialog with Hermes selected.
+`grok-build`, `grok-bot`, `xai-api`, `chatgpt`, `claude` and `other-mcp`; any other value opens the dialog with Hermes selected.
 The dashboard removes the parameter from the address bar once the dialog is open.
 
 ## Platforms
@@ -263,6 +271,101 @@ URL. Runnable TypeScript and Python examples are in
 [`integrations/grok-bot/examples/`](https://github.com/eltmon/overdeck/tree/main/integrations/grok-bot/examples).
 The access token lasts 30 days; see [`pan mcp oauth`](/cli/mcp#oauth) to list
 and revoke sign-ins.
+
+### ChatGPT
+
+ChatGPT adds Overdeck as a custom MCP server and signs in with OAuth through
+[Public MCP](/configuration/mcp#public-mcp-for-hosted-bots). Pick **ChatGPT** in
+Connect a bot and click **Show setup**: the dialog shows your public URL
+(`https://<label>.mcp.overdeck.ai/mcp` with the relay, or
+`https://<machine>.<tailnet>.ts.net:8443/mcp` through Funnel) and these steps
+with the URL and name filled in:
+
+1. Open ChatGPT on the web and go to Plugins (chatgpt.com/plugins).
+2. Select the plus button, then **Add custom MCP server**.
+3. Enter the name, `Overdeck` by default.
+4. Under **Connection**, enter your public URL as the **Server URL**.
+5. For authentication, choose **OAuth**. If ChatGPT shows client ID or secret
+   fields, leave them empty: ChatGPT registers itself with Overdeck.
+6. Select **I understand and want to continue**, then **Create as a plugin**,
+   then install the plugin.
+7. ChatGPT opens an Overdeck sign-in page that shows an approval code. Approve
+   the Needs-you card with the same code in your dashboard, or run
+   `pan mcp oauth approve <code> --level read`, and choose the access level
+   there (see [Sign in with OAuth](/configuration/mcp#sign-in-with-oauth)).
+
+Custom MCP servers need a ChatGPT Business, Enterprise or Edu workspace on the
+web; on Pro they get read and fetch permissions only. On Business only admins
+and owners can create them. On Enterprise or Edu, an admin may first need to
+give you the **Create plugins with MCPs** permission. The steps come from
+OpenAI's [Connecting custom MCP servers in ChatGPT](https://help.openai.com/en/articles/12584461),
+read on 2026-12-03.
+
+Sign-in returns to `https://chatgpt.com/connector/oauth/{callback_id}` (or
+`https://chatgpt.com/connector_platform_oauth_redirect` for servers that
+support RFC 9207 issuer identification, which Overdeck does not advertise).
+
+ChatGPT has not been verified live with Overdeck yet; the live check is
+tracked on [#5602](https://github.com/eltmon/overdeck/issues/5602).
+
+### Claude
+
+Claude adds Overdeck as a custom connector and signs in with OAuth through
+[Public MCP](/configuration/mcp#public-mcp-for-hosted-bots). Claude connects
+only on the standard HTTPS port 443, so use the
+[overdeck.ai relay](/configuration/mcp#public-mcp-through-overdeckai) URL,
+`https://<label>.mcp.overdeck.ai/mcp`: a Tailscale Funnel URL on port 8443
+does not connect. Pick **Claude** in Connect a bot and click **Show setup**;
+the dialog fills the URL and name into these steps:
+
+1. Open Claude and go to **Customize > Connectors**
+   (claude.ai/customize/connectors).
+2. Select **Add**, then **Add custom connector**.
+3. Enter your public URL as the remote MCP server URL and, if Claude asks for
+   a name, the name (`Overdeck` by default). Then select **Continue**.
+4. If Claude asks which OAuth client to use, choose **Register automatically**,
+   then select **Continue**.
+5. Select **Add**, then **Connect**.
+6. Claude opens an Overdeck sign-in page that shows an approval code. Approve
+   the Needs-you card with the same code in your dashboard, or run
+   `pan mcp oauth approve <code> --level read`, and choose the access level
+   there.
+
+On a Team or Enterprise plan, an Owner adds the connector under
+**Organization settings > Connectors** first; members then select **Connect**.
+The steps come from Anthropic's
+[Add a connector that isn't in the directory](https://claude.com/docs/connectors/custom),
+read on 2026-12-03.
+
+Sign-in returns to `https://claude.ai/api/mcp/auth_callback` (Anthropic says it
+may move to `https://claude.com/api/mcp/auth_callback`; Overdeck accepts both).
+
+Claude has not been verified live with Overdeck yet; the live check is tracked
+on [#5602](https://github.com/eltmon/overdeck/issues/5602).
+
+### Other MCP app
+
+Any other app that adds a remote MCP server by URL and signs in with OAuth
+can use [Public MCP](/configuration/mcp#public-mcp-for-hosted-bots). Pick
+**Other MCP app** in Connect a bot and click **Show setup**, then:
+
+1. In your app, add a remote MCP server. Some apps call it a custom connector
+   or an integration.
+2. Enter your public URL and the name, `Overdeck` by default. If the app asks
+   for a transport, choose Streamable HTTP.
+3. For sign-in, choose OAuth with no client ID or secret: the app registers
+   itself with Overdeck.
+4. The app opens an Overdeck sign-in page that shows an approval code. Approve
+   the Needs-you card with the same code in your dashboard, or run
+   `pan mcp oauth approve <code> --level read`, and choose the access level
+   there.
+
+Overdeck accepts sign-ins that return to an https address, or to http on
+127.0.0.1, [::1] or localhost. An app that returns to a custom scheme, such as
+`cursor://`, is refused.
+
+No other MCP app has been verified live with Overdeck yet; live checks are
+tracked on [#5602](https://github.com/eltmon/overdeck/issues/5602).
 
 ## Run the Overdeck connector
 

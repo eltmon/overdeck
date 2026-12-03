@@ -388,7 +388,7 @@ on (below).
 
 ## Public MCP for hosted bots
 
-A hosted bot, such as Grok Bot or the xAI API, runs on servers you do not
+A hosted bot, such as Grok Bot, the xAI API, ChatGPT or Claude, runs on servers you do not
 control. It cannot join your tailnet or run the Overdeck connector, so it needs
 a public HTTPS address for `/mcp`. Public MCP publishes exactly `/mcp` and the
 sign-in endpoints on the internet through Tailscale Funnel. TLS ends on this
@@ -444,6 +444,16 @@ cannot open a browser, so mint its token with
 `pan mcp oauth issue --name xai-api --level read` and
 pass the access token in the `authorization` field of an `mcp` tool, with
 `server_url` set to the public URL and `server_label` set to `overdeck`.
+
+**ChatGPT, Claude and other MCP apps.** These apps add the public URL as a
+remote MCP server and sign in with OAuth with no client ID or secret: they
+register themselves (dynamic client registration), and you approve the sign-in
+and pick its access level. Claude connects only on port 443, so it needs the
+overdeck.ai relay URL rather than the Funnel URL on port 8443. Only Streamable
+HTTP (`POST /mcp`) is served. The steps for each app are in
+[Connect a bot](/configuration/bots#chatgpt). None of these apps has been
+verified live with Overdeck yet
+([#5602](https://github.com/eltmon/overdeck/issues/5602)).
 
 **What is reachable.** While the switch is on, a Funnel request reaches only
 these nine surfaces, matched on the exact path, plus the trigger route
@@ -826,11 +836,12 @@ tokens; click it to reveal and revoke an individual agent's token.
 
 ## Bots
 
-Hermes, OpenClaw, Grok Build, Grok Bot and the xAI API reach this server
+Hermes, OpenClaw, Grok Build, Grok Bot, the xAI API, ChatGPT, Claude and other MCP apps reach this server
 through **Connect a bot** in Settings → Anywhere → Bots. A bot with a shell
 connects in one paste with **Copy for &lt;bot&gt;**; see
-[Connect in one paste](/configuration/bots#connect-in-one-paste); the xAI API
-and Grok Bot use Public MCP above, because Grok Bot's sandbox cannot run the
+[Connect in one paste](/configuration/bots#connect-in-one-paste). The xAI API,
+Grok Bot, ChatGPT, Claude and other MCP apps use Public MCP above; Grok Bot
+does because its sandbox cannot run the
 connector ([PAN-5242](https://github.com/eltmon/overdeck/issues/5242)). See
 [Connect a bot](/configuration/bots) for each platform's setup and
 [Run the Overdeck connector](/configuration/bots#run-the-overdeck-connector)
