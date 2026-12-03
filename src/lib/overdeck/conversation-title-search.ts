@@ -1,10 +1,18 @@
 import { queryTerms } from '../conversation-search/match-context.js';
 import type { TitleMatchedConversation } from '../conversation-search/group-hits.js';
 import { getOverdeckDatabase } from './infra.js';
+import { isConversationStartedBy, type ConversationStartedBy } from './conversation-started-by.js';
 
 const MAX_SQL_TERMS = 8;
 const SQL_CANDIDATE_LIMIT = 200;
 const DEFAULT_LIMIT = 50;
+
+/** A title match plus who started the conversation (PAN-5849 D8). */
+export interface TitleSearchMatch extends TitleMatchedConversation {
+  startedBy: ConversationStartedBy;
+  /** The starter's title (else name), for agent rows only. */
+  startedFrom: string | null;
+}
 
 /** D9: every query term must prefix at least one word of the title, words split by the same term regex. */
 export function titleMatchesQuery(title: string, query: string): boolean {
@@ -33,9 +41,11 @@ interface TitleSearchRow {
   created_at: number;
   last_attached_at: number | null;
   claude_session_id: string | null;
+  started_by: string | null;
+  started_from: string | null;
 }
 
-export function searchConversationTitles(query: string, limit = DEFAULT_LIMIT): TitleMatchedConversation[] {
+export function searchConversationTitles(query: string, limit = DEFAULT_LIMIT): TitleSearchMatch[] {
   const terms = queryTerms(query).slice(0, MAX_SQL_TERMS);
   if (terms.length === 0) return [];
 
@@ -45,10 +55,12 @@ export function searchConversationTitles(query: string, limit = DEFAULT_LIMIT): 
   const rows = getOverdeckDatabase()
     .prepare(
       `SELECT c.name, c.title, c.project_key, c.cwd, c.archived_at, c.created_at, c.last_attached_at,
+        c.started_by AS started_by, COALESCE(s.title, s.name) AS started_from,
         (SELECT cf.locator FROM conversation_files cf
           WHERE cf.conversation_id = c.id AND cf.harness = 'claude-code'
           ORDER BY cf.created_at ASC, cf.id ASC LIMIT 1) AS claude_session_id
        FROM conversations c
+       LEFT JOIN conversations s ON s.id = COALESCE(c.started_by_conversation_id, c.parent_conversation_id, c.critic_of_conversation_id)
        WHERE c.title IS NOT NULL AND c.title <> ''
          AND c.name NOT LIKE 'agent-%' AND c.name NOT LIKE 'planning-%' AND c.name NOT LIKE 'specialist-%'
          AND ${likeClauses}
@@ -57,9 +69,10 @@ export function searchConversationTitles(query: string, limit = DEFAULT_LIMIT): 
     )
     .all(...params) as TitleSearchRow[];
 
-  const matches: TitleMatchedConversation[] = [];
+  const matches: TitleSearchMatch[] = [];
   for (const row of rows) {
     if (!titleMatchesQuery(row.title, query)) continue;
+    const startedBy = isConversationStartedBy(row.started_by) ? row.started_by : 'unknown';
     matches.push({
       conversationId: row.name,
       projectKey: row.project_key,
@@ -68,6 +81,8 @@ export function searchConversationTitles(query: string, limit = DEFAULT_LIMIT): 
       sessionId: row.claude_session_id,
       cwd: row.cwd,
       lastActivityAt: toIso(row.last_attached_at ?? row.created_at),
+      startedBy,
+      startedFrom: startedBy === 'agent' ? row.started_from : null,
     });
     if (matches.length >= limit) break;
   }

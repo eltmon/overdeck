@@ -97,4 +97,18 @@ describe('searchConversationTitles', () => {
     const results = searchConversationTitles('portfolio');
     expect(results.map((row) => row.conversationId)).toEqual(['portfolio-convo']);
   });
+
+  it('returns who started a match and, for agent rows, the starter title (PAN-5849)', () => {
+    createConversation({ name: 'zebra-op', tmuxSession: 'conv-zebra-op', cwd: TEST_HOME, title: 'zebra operator notes', startOrigin: { startedBy: 'operator' } });
+    createConversation({
+      name: 'zebra-ag',
+      tmuxSession: 'conv-zebra-ag',
+      cwd: TEST_HOME,
+      title: 'zebra agent handoff',
+      startOrigin: { startedBy: 'agent', callerName: 'portfolio-convo' },
+    });
+    const byName = new Map(searchConversationTitles('zebra').map((match) => [match.conversationId, match]));
+    expect(byName.get('zebra-op')).toMatchObject({ startedBy: 'operator', startedFrom: null });
+    expect(byName.get('zebra-ag')).toMatchObject({ startedBy: 'agent', startedFrom: 'Personal portfolio deployment to GitHub' });
+  });
 });

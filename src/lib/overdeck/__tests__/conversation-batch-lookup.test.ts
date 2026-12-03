@@ -46,9 +46,22 @@ describe('resolveConversationsByClaudeSessionIds', () => {
 
   it('resolves multiple session ids in one call', () => {
     const results = resolveConversationsByClaudeSessionIds(['session-a', 'session-b', 'session-missing']);
-    expect(results.get('session-a')).toEqual({ name: 'conv-a', projectKey: 'proj-key', title: 'Title A', archived: false });
-    expect(results.get('session-b')).toEqual({ name: 'conv-b', projectKey: null, title: null, archived: true });
+    expect(results.get('session-a')).toEqual({ name: 'conv-a', projectKey: 'proj-key', title: 'Title A', archived: false, startedBy: 'unknown', startedFrom: null });
+    expect(results.get('session-b')).toEqual({ name: 'conv-b', projectKey: null, title: null, archived: true, startedBy: 'unknown', startedFrom: null });
     expect(results.has('session-missing')).toBe(false);
+  });
+
+  it('returns who started each row and, for agent rows, the starter title (PAN-5849)', () => {
+    createConversation({ name: 'op-1', tmuxSession: 'conv-op-1', cwd: TEST_HOME, claudeSessionId: 'session-op', parentName: 'conv-a', startOrigin: { startedBy: 'operator' } });
+    createConversation({ name: 'ag-1', tmuxSession: 'conv-ag-1', cwd: TEST_HOME, claudeSessionId: 'session-ag', startOrigin: { startedBy: 'agent', callerName: 'conv-a' } });
+    createConversation({ name: 'agent-pan-9', tmuxSession: 'agent-pan-9', cwd: TEST_HOME, claudeSessionId: 'session-pipe' });
+    createConversation({ name: 'null-1', tmuxSession: 'conv-null-1', cwd: TEST_HOME, claudeSessionId: 'session-null' });
+    getOverdeckDatabase().prepare('UPDATE conversations SET started_by = NULL WHERE name = ?').run('null-1');
+    const results = resolveConversationsByClaudeSessionIds(['session-op', 'session-ag', 'session-pipe', 'session-null']);
+    expect(results.get('session-op')).toMatchObject({ startedBy: 'operator', startedFrom: null });
+    expect(results.get('session-ag')).toMatchObject({ startedBy: 'agent', startedFrom: 'Title A' });
+    expect(results.get('session-pipe')).toMatchObject({ startedBy: 'pipeline', startedFrom: null });
+    expect(results.get('session-null')).toMatchObject({ startedBy: 'unknown', startedFrom: null });
   });
 
   it('dedupes repeated session ids', () => {

@@ -504,6 +504,100 @@ describe('palette conversation search', () => {
     expect(result.conversations[1]).toMatchObject({ matchTier: 'path' });
   });
 
+  describe('who started each conversation (PAN-5849)', () => {
+    const PARENT = '7a1b2c3d-4e5f-4a6b-8c7d-9e0f1a2b3c4d';
+
+    async function indexFixtures(): Promise<void> {
+      const root = tmpDir!;
+      const projectDir = join(root, 'projects', 'overdeck');
+      const subagentsDir = join(projectDir, PARENT, 'subagents');
+      mkdirSync(subagentsDir, { recursive: true });
+      const files: Array<[string, string]> = [
+        [join(projectDir, 'session-op.jsonl'), 'the operator asked about performance once'],
+        [join(projectDir, 'session-rev.jsonl'), 'review notes on performance'],
+        [join(projectDir, 'session-raw.jsonl'), 'an unregistered session mentions performance'],
+        [join(projectDir, `${PARENT}.jsonl`), 'a single performance mention'],
+        [join(subagentsDir, 'agent-cafe01.jsonl'), 'performance performance performance strongest match'],
+      ];
+      for (const [filePath, text] of files) writeFileSync(filePath, jsonlMessage('assistant', text));
+
+      const config: NormalizedConversationSearchConfig = {
+        enabled: true,
+        provider: 'openai',
+        model: 'text-embedding-3-small',
+        apiKeyRef: undefined,
+        dbPath: join(root, 'embeddings.db'),
+      };
+      const dimensions = dimensionsForModel(config.model);
+      vi.mocked(getConversationSearchConfig).mockReturnValue(config);
+      const db = openEmbeddingsDb(config.dbPath, dimensions);
+      for (const [filePath] of files) {
+        await indexConversationFile({ filePath, config, db, provider: fakeProvider(dimensions), now: () => '2026-06-02T01:01:00.000Z' });
+      }
+      db.close();
+      // BM25 only, so the subagent chunk (three mentions) outranks its parent's own chunk.
+      vi.mocked(createConversationEmbeddingProvider).mockReturnValue({
+        ...fakeProvider(dimensions),
+        embed: vi.fn(async () => { throw new Error('embedding disabled for this test'); }),
+      });
+      vi.mocked(resolveConversationsByClaudeSessionIds).mockReturnValue(new Map([
+        ['session-op', { name: 'op-conv', projectKey: null, title: 'Operator chat', archived: false, startedBy: 'operator' as const, startedFrom: null }],
+        ['session-rev', { name: 'agent-pan-3655-review-performance', projectKey: null, title: null, archived: false, startedBy: 'pipeline' as const, startedFrom: null }],
+        [PARENT, { name: 'parent-op', projectKey: null, title: 'Parent chat', archived: false, startedBy: 'operator' as const, startedFrom: null }],
+      ]));
+    }
+
+    it('labels operator, pipeline, unregistered and subagent rows', async () => {
+      await indexFixtures();
+      const result = await runPaletteSearch('performance', 15);
+      const byName = new Map(result.conversations.map((hit) => [hit.conversationId, hit]));
+      expect(result.conversations).toHaveLength(4);
+      expect(byName.get('op-conv')).toMatchObject({ startedBy: 'operator', startedFrom: null });
+      expect(byName.get('agent-pan-3655-review-performance')).toMatchObject({ startedBy: 'pipeline' });
+      expect(byName.get('session-raw')).toMatchObject({ startedBy: 'agent', startedFrom: null });
+      expect(byName.get('parent-op')).toMatchObject({ subagentId: 'cafe01', startedBy: 'agent', startedFrom: null });
+    });
+
+    it('origin mine keeps only operator and unknown rows, through their own chunks, ranked 1..n', async () => {
+      await indexFixtures();
+      const result = await runPaletteSearch('performance', 15, undefined, 'relevance', 'mine');
+      expect(result.conversations.map((hit) => hit.conversationId).sort()).toEqual(['op-conv', 'parent-op']);
+      expect(result.conversations.map((hit) => hit.rank)).toEqual([1, 2]);
+      expect(result.conversations.find((hit) => hit.conversationId === 'parent-op')).toMatchObject({
+        subagentId: null,
+        startedBy: 'operator',
+      });
+    });
+
+    it('origin agents keeps only agent and pipeline rows', async () => {
+      await indexFixtures();
+      const result = await runPaletteSearch('performance', 15, undefined, 'relevance', 'agents');
+      expect(result.conversations.map((hit) => hit.conversationId).sort()).toEqual(
+        ['agent-pan-3655-review-performance', 'parent-op', 'session-raw'],
+      );
+      for (const hit of result.conversations) expect(['agent', 'pipeline']).toContain(hit.startedBy);
+    });
+
+    it('filters title matches by their startedBy and carries startedFrom', async () => {
+      vi.mocked(getConversationSearchConfig).mockReturnValue({
+        enabled: false,
+        provider: 'openai',
+        model: 'text-embedding-3-small',
+        apiKeyRef: undefined,
+        dbPath: join(tmpDir!, 'embeddings.db'),
+      });
+      const base = { projectKey: null, archived: false, sessionId: null, cwd: '/tmp/x', lastActivityAt: '2026-06-02T00:00:00.000Z' };
+      vi.mocked(searchConversationTitles).mockReturnValue([
+        { ...base, conversationId: 'mine-title', title: 'portfolio plan', startedBy: 'operator', startedFrom: null },
+        { ...base, conversationId: 'agent-title', title: 'portfolio handoff', startedBy: 'agent', startedFrom: 'Flywheel' },
+      ]);
+      const all = await runPaletteSearch('portfolio', 5);
+      expect(all.conversations.find((hit) => hit.conversationId === 'agent-title')).toMatchObject({ startedBy: 'agent', startedFrom: 'Flywheel' });
+      const mine = await runPaletteSearch('portfolio', 5, undefined, 'relevance', 'mine');
+      expect(mine.conversations.map((hit) => hit.conversationId)).toEqual(['mine-title']);
+    });
+  });
+
   describe('newest-first sort (PAN-5677)', () => {
     it('sort=recent returns the newest, lowest-scored conversation; no sort returns the best-scoring one; every row carries lastMatchAt', async () => {
       const root = tmpDir!;
