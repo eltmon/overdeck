@@ -4,17 +4,17 @@
     "created": "2026-12-03T03:49:28Z",
     "author": "overdeck/0.0.0",
     "description": "Plan for PAN-5828: Overdeck Anywhere: show the open sign-up refusals (account_blocked, signup_limited) in the dashboard, share page and CLI",
-    "updated": "2026-12-03T03:54:38.706Z"
+    "updated": "2026-12-03T03:57:14.962Z"
   },
   "plan": {
     "id": "pan-5828",
     "title": "Overdeck Anywhere: show the open sign-up refusals (account_blocked, signup_limited) in the dashboard, share page and CLI",
-    "status": "proposed",
+    "status": "running",
     "uid": "f767e981-27ca-4e71-98ba-0b0743e4c5a2",
     "author": "agent:claude-opus-5-5",
-    "sequence": 2,
+    "sequence": 5,
     "created": "2026-12-03T03:49:28Z",
-    "updated": "2026-12-03T03:54:38.706Z",
+    "updated": "2026-12-03T03:57:14.962Z",
     "references": [
       {
         "uri": "https://github.com/eltmon/overdeck/issues/5828",
@@ -482,5 +482,5 @@
     ],
     "edges": []
   },
-  "status": "proposed"
+  "status": "active"
 }
