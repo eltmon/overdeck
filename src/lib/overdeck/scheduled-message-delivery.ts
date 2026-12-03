@@ -29,6 +29,7 @@ import {
   failScheduledMessage,
   headScheduledMessage,
   listConversationsWithDueWork,
+  listScheduledMessages,
   markScheduledDelivered,
   markScheduledSent,
   pruneDeliveredScheduledMessages,
@@ -142,7 +143,7 @@ async function checkSentOutcome(conv: Conversation, head: ScheduledMessage, ctx:
 }
 
 async function deliverPendingHead(conv: Conversation, head: ScheduledMessage, ctx: TickContext): Promise<void> {
-  const { now, deps, emit, actions } = ctx;
+  const { now, deps, actions } = ctx;
   const limit = await (deps.readUsageLimit ?? readConversationUsageLimit)(conv);
   if (limit?.limited && limit.resetsAt) {
     rearmScheduledMessage(head.id, now, computeNotBefore(limit, now), { countAttempt: false });
@@ -150,9 +151,16 @@ async function deliverPendingHead(conv: Conversation, head: ScheduledMessage, ct
     return;
   }
   if (!claimScheduledMessage(head.id, now)) return;
+  await runClaimedDelivery(conv, head, ctx);
+}
 
-  // Every exit from the claimed section must leave the row out of `sending`:
-  // a throw before the paste puts it back to `pending`, one after it to `unknown`.
+/**
+ * The claimed section shared by the tick and `deliverScheduledHeadNow`, so the
+ * two paths cannot drift. Every exit must leave the row out of `sending`:
+ * a throw before the paste puts it back to `pending`, one after it to `unknown`.
+ */
+async function runClaimedDelivery(conv: Conversation, head: ScheduledMessage, ctx: TickContext): Promise<void> {
+  const { now, emit, actions } = ctx;
   let pasteAttempted = false;
   try {
     await deliverClaimedHead(conv, head, ctx, () => { pasteAttempted = true; });
@@ -262,4 +270,27 @@ export async function tickScheduledMessages(deps: ScheduledDeliveryDeps = {}): P
     }
   }
   return ctx.actions;
+}
+
+export type ScheduledHeadNowResult = 'sent' | 'not-claimed' | 'failed' | 'unknown' | 'pending';
+
+/**
+ * PAN-5856: send a conversation's pending head now, without the tick's
+ * usage-limit re-check. Used after the operator resets usage early, when the
+ * transcript still names a future reset. The claim is the scheduler's own
+ * `pending → sending` transition, so the tick and this door never both send
+ * the row. Answers the row's status after the run, or `not-claimed` when there
+ * was no pending head or the claim failed (the tick owns it).
+ */
+export async function deliverScheduledHeadNow(name: string, deps: ScheduledDeliveryDeps = {}): Promise<ScheduledHeadNowResult> {
+  const conv = getConversationByName(name);
+  const head = headScheduledMessage(name);
+  if (!conv || !head || head.status !== 'pending') return 'not-claimed';
+  const now = (deps.now ?? Date.now)();
+  if (!claimScheduledMessage(head.id, now)) return 'not-claimed';
+  const ctx: TickContext = { now, deps, emit: deps.emit ?? emitActivityEntry, actions: [] };
+  await runClaimedDelivery(conv, head, ctx);
+  const status = listScheduledMessages(name, { includeDelivered: true }).find((row) => row.id === head.id)?.status;
+  if (status === 'sent' || status === 'pending' || status === 'failed' || status === 'unknown') return status;
+  return 'unknown';
 }
