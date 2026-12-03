@@ -6,6 +6,7 @@
  * grant_type=urn:ietf:params:oauth:grant-type:device_code and gets authorization_pending, slow_down,
  * access_denied, expired_token or the token. The device-code request may also carry client_name/target_name
  * (the bot and the machine, PAN-5071 FR-19); they are stored as display-only claims and shown on the confirm step.
+ * A bot that names no machine sends pick_machine=1 (PAN-5800): the person then picks the machine after GitHub.
  */
 import { randomHex, sha256Hex, userCode } from './crypto.ts';
 import { CLIENT_UPDATE_REQUIRED_DESCRIPTION, currentTokenOf, defaultLabel, isValidEnvironmentId, isValidPlatform, mintDevice } from './devices.ts';
@@ -45,6 +46,10 @@ interface DeviceGrantRow {
   client_name: string | null;
   target_name: string | null;
   request_place: string | null;
+  pick_machine: number;
+  target_environment_id: string | null;
+  target_label: string | null;
+  pick_token_hash: string | null;
   status: GrantStatus;
   user_id: string | null;
   interval_s: number;
@@ -76,15 +81,16 @@ export const issueCode: Handler = async (req, rc) => {
   const clientName = deviceName(form.get('client_name'));
   const targetName = deviceName(form.get('target_name'));
   const place = requestPlace(req);
+  const pickMachine = form.get('pick_machine') === '1' ? 1 : 0;
   let code = '';
   for (let attempt = 0; attempt < 3; attempt++) {
     code = userCode();
     try {
       await rc.env.DB.prepare(
-        `INSERT INTO device_grants (device_code_hash, user_code_hash, platform, environment_id, client_name, target_name, request_place, status, interval_s, created_at, expires_at)
-         VALUES (?, ?, ?, ?, ?, ?, ?, 'pending', ?, ?, ?)`,
+        `INSERT INTO device_grants (device_code_hash, user_code_hash, platform, environment_id, client_name, target_name, request_place, pick_machine, status, interval_s, created_at, expires_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'pending', ?, ?, ?)`,
       )
-        .bind(deviceCodeHash, await sha256Hex(code), platform, environmentId, clientName, targetName, place, DEVICE_POLL_INTERVAL_S, now, now + DEVICE_GRANT_TTL_MS)
+        .bind(deviceCodeHash, await sha256Hex(code), platform, environmentId, clientName, targetName, place, pickMachine, DEVICE_POLL_INTERVAL_S, now, now + DEVICE_GRANT_TTL_MS)
         .run();
       break;
     } catch (error) {
