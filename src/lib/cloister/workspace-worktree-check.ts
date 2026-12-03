@@ -39,42 +39,69 @@ async function realpathOrSelf(path: string): Promise<string> {
   }
 }
 
+/** Why a repo root fails the check: not a worktree, on another branch, or unreadable by git. */
+export type WorktreeMismatchKind = 'not-a-worktree' | 'wrong-branch' | 'git-failed';
+
 /** Why a repo root is not a worktree on its expected branch. */
 export interface WorktreeMismatch {
+  readonly kind: WorktreeMismatchKind;
   readonly detail: string;
-  /** True when `dir` is its own worktree but on another branch or a detached HEAD. */
-  readonly wrongBranch: boolean;
+}
+
+/** The first stderr line of a failed git call, or why it ended (timeout, spawn error). */
+function gitFailure(err: unknown): string {
+  const e = err as { stderr?: unknown; killed?: boolean; signal?: unknown; message?: unknown };
+  if (e?.killed) return `git timed out${e.signal ? ` (${String(e.signal)})` : ''}`;
+  const stderr = typeof e?.stderr === 'string' ? e.stderr.trim().split('\n')[0] : '';
+  return stderr || String(e?.message ?? err).split('\n')[0]!;
+}
+
+function couldNotRead(dir: string, err: unknown): WorktreeMismatch {
+  return { kind: 'git-failed', detail: `could not read the workspace ${dir} (git failed: ${gitFailure(err)})` };
 }
 
 /**
  * Why `dir` is not a worktree on `expectedBranch`, or null when it is. The
  * toplevel is compared by realpath, so a symlinked projects directory still
- * matches.
+ * matches. A git call that fails for any reason but "not a git repository"
+ * (a timeout, a corrupt index, a missing git) is `git-failed`: the workspace
+ * could not be read, which is not evidence that it is not a worktree.
  */
 export async function worktreeMismatch(
   dir: string,
   expectedBranch: string,
   git: WorktreeGit = defaultGit,
 ): Promise<WorktreeMismatch | null> {
+  if (!await lstat(dir).then(() => true, () => false)) {
+    return { kind: 'not-a-worktree', detail: `${dir} does not exist` };
+  }
   let toplevel: string;
   try {
     toplevel = await git(['rev-parse', '--show-toplevel'], dir);
   } catch (err) {
-    const why = err instanceof Error ? err.message.split('\n')[0] : String(err);
-    return { detail: `${dir} is not inside a git worktree (${why})`, wrongBranch: false };
+    const why = gitFailure(err);
+    return /not a git repository/i.test(why)
+      ? { kind: 'not-a-worktree', detail: `${dir} is not inside a git worktree (${why})` }
+      : couldNotRead(dir, err);
   }
   const [want, got] = await Promise.all([realpathOrSelf(dir), realpathOrSelf(toplevel)]);
   if (got !== want) {
-    return { detail: `${dir} is not its own worktree: git resolves it to the enclosing repository ${toplevel}`, wrongBranch: false };
+    return { kind: 'not-a-worktree', detail: `${dir} is not its own worktree: git resolves it to the enclosing repository ${toplevel}` };
   }
-  const branch = await git(['branch', '--show-current'], dir).catch(() => '');
+  let branch: string;
+  try {
+    branch = await git(['branch', '--show-current'], dir);
+  } catch (err) {
+    return couldNotRead(dir, err);
+  }
   if (branch !== expectedBranch) {
-    return { detail: `${dir} is on ${branch || 'a detached HEAD'}, not ${expectedBranch}`, wrongBranch: true };
+    return { kind: 'wrong-branch', detail: `${dir} is on ${branch || 'a detached HEAD'}, not ${expectedBranch}` };
   }
   return null;
 }
 
 export interface WorktreeRefusal {
+  readonly kind: WorktreeMismatchKind;
   readonly detail: string;
   readonly fix: string;
 }
@@ -93,7 +120,7 @@ export async function checkWorkspaceIsWorktree(
   const createFix = `the workspace is not set up as a worktree: run \`pan workspace create ${id}\`, then \`pan review request ${id}\``;
   const roots = resolveWorkspaceRepoRoots(issueId, workspacePath);
   if (roots.some((root) => root.degradedPolyrepo)) {
-    return { detail: `no member repo worktree was found in ${workspacePath}`, fix: createFix };
+    return { kind: 'not-a-worktree', detail: `no member repo worktree was found in ${workspacePath}`, fix: createFix };
   }
   const strike = basename(workspacePath).endsWith('-strike');
   for (const root of roots) {
@@ -103,12 +130,33 @@ export async function checkWorkspaceIsWorktree(
     const expected = strike ? `strike/${issueId.toLowerCase()}` : root.sourceBranch;
     const mismatch = await worktreeMismatch(root.dir, expected, git);
     if (!mismatch) continue;
-    const fix = mismatch.wrongBranch
+    const fix = mismatch.kind === 'wrong-branch'
       ? `commit or discard any changes in ${root.dir}, run \`git -C ${root.dir} switch ${expected}\`, then \`pan review request ${id}\``
-      : createFix;
-    return { detail: mismatch.detail, fix };
+      : mismatch.kind === 'git-failed'
+        ? `run \`git -C ${root.dir} status\` to see why git cannot read it, fix that, then \`pan review request ${id}\``
+        : createFix;
+    return { kind: mismatch.kind, detail: mismatch.detail, fix };
   }
   return null;
+}
+
+/**
+ * The review doors' answer for a workspace that fails the check, or null.
+ * `/trigger` and the forced re-review of an approved PR call it before any
+ * dirty check, push, tracker transition or review dispatch, because git in a
+ * metadata-only directory reads the primary checkout (PAN-5932).
+ */
+export async function worktreeDoorRefusal(
+  issueId: string,
+  workspacePath: string,
+): Promise<{ status: number; body: Record<string, unknown> } | null> {
+  const refusal = await checkWorkspaceIsWorktree(issueId, workspacePath);
+  if (!refusal) return null;
+  console.log(`[review] Refusing ${issueId}: ${refusal.detail}`);
+  return {
+    status: 409,
+    body: { success: false, error: `Review refused: ${refusal.detail}`, hint: refusal.fix, reason: refusal.kind },
+  };
 }
 
 /**
@@ -127,7 +175,7 @@ export function refuseVerificationOutsideWorktree(
     type: 'verification.refused',
     issueId: issueId.toUpperCase(),
     source: logPrefix,
-    data: { reason: 'not-a-worktree', detail: refusal.detail, fix: refusal.fix },
+    data: { reason: refusal.kind, detail: refusal.detail, fix: refusal.fix },
   });
   announceVerificationFailure(issueId, 'workspace-not-worktree', message);
   return { outcome: 'error', message };

@@ -304,6 +304,21 @@ describe('preflightPrAdoption (PAN-4785)', () => {
     ]);
   });
 
+  it('journals a failing git worktree list, then rejects', async () => {
+    const git = vi.fn<AdoptionDeps['git']>(async (args) => {
+      if (args[1] === 'list') throw new Error('fatal: not a git repository');
+      return '';
+    });
+
+    await expect(preflightPrAdoption(PR, { git, resolveProject: () => project })).rejects.toThrow('not a git repository');
+    expect(readPipelineJournal(join(repo, 'workspaces', 'feature-pan-1'))).toEqual([
+      expect.objectContaining({
+        type: 'workspace.adoption-failed',
+        data: expect.objectContaining({ reason: 'worktree-list-failed', detail: 'fatal: not a git repository', fix: expect.stringContaining(`git -C ${repo} worktree list`) }),
+      }),
+    ]);
+  });
+
   it('journals nothing for a passing preflight', async () => {
     await preflightPrAdoption(PR, { git: fakeGit(porcelain()), resolveProject: () => project });
     expect(existsSync(join(repo, 'workspaces'))).toBe(false);

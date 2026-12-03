@@ -2369,7 +2369,7 @@ One piece of stored pipeline state came back, and it is not a status.
 | Type | Written by |
 | --- | --- |
 | `verification.started` / `.passed` / `.failed` | `cloister/verification-runner.ts`, at the start and at every outcome return. `.failed` carries `failedCheck`, `cycleCount`, `summary`, and `stuck` / `undelivered` when set (PAN-5766); deacon-lite announces it |
-| `verification.refused` (`reason: 'not-a-worktree'`, `detail`, `fix`) | `cloister/workspace-worktree-check.ts` `refuseVerificationOutsideWorktree`, called by `runVerificationForIssue` before any sync, gate or head read when a repo root of the workspace is not its own worktree on the expected branch (PAN-5932). No gate ran and no head was recorded; the refusal is announced, and deacon-lite does not retry it |
+| `verification.refused` (`reason`: `not-a-worktree` \| `wrong-branch` \| `git-failed`, `detail`, `fix`) | `cloister/workspace-worktree-check.ts` `refuseVerificationOutsideWorktree`, called by `runVerificationForIssue` before any sync, gate or head read when a repo root of the workspace is not its own worktree on the expected branch, or git could not read it (PAN-5932). No gate ran and no head was recorded; the refusal is announced, and deacon-lite does not retry it |
 | `verification.deferred` (`failedCheck`, `reason`, `head`) | `cloister/deferred-verification.ts` `recordVerificationDeferral`, called by the runner when a required gate could not run because its container was down (`infraUnavailable`, PAN-5760); not a failure and not an attempt. `head` is the PR head identity, not the workspace head. The third review-door deferral in a row at one PR head stops the retries, and deacon-lite escalates it |
 | `verification.deferral-escalated` (`cause`, `deferrals`, `deferredAt`, `failedCheck`, `reason`, `head`, `refusal`); counts only for the deferral its `deferredAt` names | deacon-lite (PAN-5762): `surfaceVerificationDeferrals` at the cap (`cause: 'cap'`), and `recoverStalledReviews` when the review route refused the retry `DEFERRAL_RETRY_REFUSAL_CAP` times (`cause: 'retry-refused'`, with the route's `refusal`). While no newer verification run or abort follows it, the issue's derived attention is `needs-you`; it is a phone-push edge |
 | `verification.retry-refused` (`deferredAt`, `refusals` or `settled`, `refusal`) | deacon-lite's `recoverStalledReviews` (PAN-5762), when the review route refused its retry of the open deferral, or answered "already running" for a run that has not started (or for the deferring run still rebuilding past its grace, PAN-5766); `settled: true` when the route said no review is needed. Counts refusals across deacon restarts and is the durable retry cooldown |
@@ -2556,7 +2556,17 @@ not their own worktrees on the expected branch (`verification.refused`), so a
 metadata-only directory can never be verified against the primary checkout's
 HEAD, and `snapshotWorkspaceHeads` skips a repo root with no `.git` entry, so
 no head anchor is ever read through an enclosing repository. A worktree on the
-wrong branch or a detached HEAD gets a `git switch` fix instead. The webhook calls `refreshIssuePullRequestStateNow` on
+wrong branch or a detached HEAD gets a `git switch` fix instead, and a git call
+that fails for any other reason than "not a git repository" (a timeout, a
+corrupt index) is reported as "could not read the workspace (git failed: …)".
+The review doors refuse the same way before they touch the workspace or the
+tracker: `/trigger` (the dashboard's Request review and Review again) sends a
+missing or metadata-only workspace to `answerMissingWorkspace` like
+`/request` does, and both `/trigger` and the forced re-review of an approved
+PR, which dispatches with no verification of its own, answer 409 from
+`worktreeDoorRefusal` for a workspace that fails the check. A failing
+`git worktree prune` or `list` during adoption is journaled
+(`reason: 'worktree-list-failed'`) before the error reaches the caller. The webhook calls `refreshIssuePullRequestStateNow` on
 `opened`, `reopened`, `ready_for_review` and `closed`, so the cached PR
 listing does not hide a just-opened PR for five minutes.
 

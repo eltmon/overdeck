@@ -41,6 +41,13 @@ const routeMocks = vi.hoisted(() => ({
   clearVerificationDispatchOwed: vi.fn(),
   confirmResumedDispatch: vi.fn(),
   strikeReviewRequestAnswer: vi.fn(),
+  worktreeDoorRefusal: vi.fn(),
+}));
+
+// PAN-5932: the paths here are fixtures, not worktrees; the door check passes unless a test refuses it.
+vi.mock('../../../../../lib/cloister/workspace-worktree-check.js', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../../../../../lib/cloister/workspace-worktree-check.js')>()),
+  worktreeDoorRefusal: routeMocks.worktreeDoorRefusal,
 }));
 
 // PAN-4753 WI-5: answers null (not a strike) unless a test says otherwise.
@@ -216,6 +223,7 @@ beforeEach(() => {
   routeMocks.strikeReviewRequestAnswer.mockResolvedValue(null);
   routeMocks.answerAdoptionInFlight.mockReturnValue(null);
   routeMocks.isDeftPipelineIssue.mockResolvedValue(false);
+  routeMocks.worktreeDoorRefusal.mockResolvedValue(null);
 });
 
 afterEach(() => {
@@ -823,6 +831,28 @@ describe('review door — metadata-only workspace dir (PAN-5932)', () => {
     expect(vi.mocked(appendPipelineEntry).mock.calls.filter(([, entry]) => entry.type === 'review.requested')).toEqual([]);
   });
 
+  it('/trigger (Request review, Review again) treats it as missing and touches nothing before adoption', async () => {
+    routeMocks.answerMissingWorkspace.mockResolvedValue({ status: 202, body: { success: true, queued: true, adopting: true, message: 'adopting PR #7' } });
+
+    const result = await post('/api/review/PAN-3340/trigger', { method: 'POST', headers: authHeaders, body: '{}' });
+
+    expect(result.status).toBe(202);
+    expect(result.body).toMatchObject({ adopting: true });
+    expect(routeMocks.answerMissingWorkspace).toHaveBeenCalledWith('PAN-3340', 'api', { derivedState: 'working', workspaceExists: false });
+    expect(routeMocks.setPendingOperation).not.toHaveBeenCalled();
+    expect(routeMocks.transitionIssueToInReview).not.toHaveBeenCalled();
+    expect(routeMocks.pushLocalReviewBranches).not.toHaveBeenCalled();
+    expect(routeMocks.runVerificationForIssue).not.toHaveBeenCalled();
+  });
+
+  it('/trigger answers 400 when there is no PR to adopt either', async () => {
+    const result = await post('/api/review/PAN-3340/trigger', { method: 'POST', headers: authHeaders, body: '{}' });
+
+    expect(result.status).toBe(400);
+    expect(result.body).toMatchObject({ error: 'Workspace does not exist' });
+    expect(routeMocks.setPendingOperation).not.toHaveBeenCalled();
+  });
+
   it('the request route treats it as missing, so adoption can stage it', async () => {
     routeMocks.answerMissingWorkspace.mockResolvedValue({ status: 202, body: { success: true, queued: true, adopting: true, message: 'adopting PR #7' } });
 
@@ -830,5 +860,43 @@ describe('review door — metadata-only workspace dir (PAN-5932)', () => {
 
     expect(result.status).toBe(202);
     expect(routeMocks.answerMissingWorkspace).toHaveBeenCalledWith('PAN-3340', 'api', { derivedState: expect.any(String), workspaceExists: false });
+  });
+});
+
+// PAN-5932: a workspace that is not its own worktree on the issue branch is
+// refused at the review doors before any dirty check, push, tracker transition
+// or dispatch: /trigger, and the forced re-review of an approved PR, which
+// dispatches with no verification of its own.
+describe('review doors — worktree check (PAN-5932)', () => {
+  const refusal = {
+    status: 409,
+    body: { success: false, error: 'Review refused: /repo/workspaces/feature-3340 is on main, not feature/pan-3340', hint: 'git switch', reason: 'wrong-branch' },
+  };
+
+  it('/trigger refuses before touching the workspace or the tracker', async () => {
+    routeMocks.worktreeDoorRefusal.mockResolvedValue(refusal);
+
+    const result = await post('/api/review/PAN-3340/trigger', { method: 'POST', headers: authHeaders, body: '{}' });
+
+    expect(result).toEqual({ status: 409, body: refusal.body });
+    expect(routeMocks.worktreeDoorRefusal).toHaveBeenCalledWith('PAN-3340', '/repo/workspaces/feature-3340');
+    expect(routeMocks.setPendingOperation).not.toHaveBeenCalled();
+    expect(routeMocks.transitionIssueToInReview).not.toHaveBeenCalled();
+    expect(routeMocks.pushLocalReviewBranches).not.toHaveBeenCalled();
+  });
+
+  it('the forced re-review of an approved PR refuses before dispatching', async () => {
+    routeMocks.getDerivedIssueState.mockResolvedValue(derived({
+      state: 'ready',
+      pr: { url: 'https://gh/pr/7', number: 7, reviewState: 'approved', checks: 'green', mergeable: true },
+    }));
+    routeMocks.worktreeDoorRefusal.mockResolvedValue(refusal);
+
+    const result = await post('/api/review/PAN-3340/request?force=true', { method: 'POST', headers: authHeaders, body: '{}' });
+
+    expect(result).toEqual({ status: 409, body: refusal.body });
+    expect(routeMocks.setPendingOperation).not.toHaveBeenCalled();
+    expect(routeMocks.transitionIssueToInReview).not.toHaveBeenCalled();
+    expect(routeMocks.spawnReviewRoleForIssue).not.toHaveBeenCalled();
   });
 });

@@ -41,7 +41,7 @@ vi.mock('../../../../src/lib/git-utils.js', async (importOriginal) => {
 
 import { readPipelineJournal } from '../../../../src/lib/cloister/pipeline-journal.js';
 import { runVerificationForIssue } from '../../../../src/lib/cloister/verification-runner.js';
-import { checkWorkspaceIsWorktree, isMetadataOnlyWorkspaceDir } from '../../../../src/lib/cloister/workspace-worktree-check.js';
+import { checkWorkspaceIsWorktree, isMetadataOnlyWorkspaceDir, worktreeDoorRefusal, type WorktreeGit } from '../../../../src/lib/cloister/workspace-worktree-check.js';
 
 function git(cwd: string, ...args: string[]): string {
   return execFileSync('git', args, { cwd, encoding: 'utf-8', stdio: ['ignore', 'pipe', 'ignore'] }).trim();
@@ -134,6 +134,59 @@ describe('checkWorkspaceIsWorktree (PAN-5932)', () => {
     mockRoots.mockReturnValue([{ repoKey: 'docs', dir: docs, sourceBranch: 'feature/pan-1', targetBranch: 'main', isPolyrepo: true }]);
 
     expect(await checkWorkspaceIsWorktree('PAN-1', wrapper)).toBeNull();
+  });
+
+  it('reports a git failure as an unreadable workspace, not a missing worktree', async () => {
+    mkdirSync(workspace, { recursive: true });
+    const failing: WorktreeGit = async () => {
+      throw Object.assign(new Error('Command failed: git rev-parse --show-toplevel'), { stderr: 'fatal: index file corrupt\nmore detail\n' });
+    };
+
+    const refusal = await checkWorkspaceIsWorktree('PAN-1', workspace, failing);
+
+    expect(refusal).toMatchObject({ kind: 'git-failed' });
+    expect(refusal?.detail).toBe(`could not read the workspace ${workspace} (git failed: fatal: index file corrupt)`);
+    expect(refusal?.fix).toContain(`git -C ${workspace} status`);
+    expect(refusal?.fix).not.toContain('pan workspace create');
+  });
+
+  it('reports a git timeout, or a failing branch read, as an unreadable workspace', async () => {
+    git(primary, 'worktree', 'add', workspace, 'feature/pan-1');
+    const timedOut: WorktreeGit = async () => {
+      throw Object.assign(new Error('Command failed'), { killed: true, signal: 'SIGTERM', stderr: '' });
+    };
+    expect((await checkWorkspaceIsWorktree('PAN-1', workspace, timedOut))?.detail).toContain('(git failed: git timed out (SIGTERM))');
+
+    const branchFails: WorktreeGit = async (args, cwd) => {
+      if (args[0] === 'branch') throw Object.assign(new Error('Command failed'), { stderr: 'fatal: unable to read HEAD\n' });
+      return git(cwd, ...args);
+    };
+    expect(await checkWorkspaceIsWorktree('PAN-1', workspace, branchFails)).toMatchObject({
+      kind: 'git-failed', detail: expect.stringContaining('fatal: unable to read HEAD'),
+    });
+  });
+
+  it('treats "not a git repository" and a missing directory as no worktree', async () => {
+    const outside = mkdtempSync(join(tmpdir(), 'pan-5932-outside-'));
+    try {
+      mockRoots.mockReturnValue(root(outside));
+      expect(await checkWorkspaceIsWorktree('PAN-1', outside)).toMatchObject({ kind: 'not-a-worktree', fix: expect.stringContaining('pan workspace create PAN-1') });
+      mockRoots.mockReturnValue(root(join(outside, 'gone')));
+      expect(await checkWorkspaceIsWorktree('PAN-1', join(outside, 'gone'))).toMatchObject({ kind: 'not-a-worktree' });
+    } finally {
+      rmSync(outside, { recursive: true, force: true });
+    }
+  });
+
+  it('worktreeDoorRefusal answers 409 with the fix, or null for a good worktree', async () => {
+    makeMetadataOnlyWorkspace();
+    expect(await worktreeDoorRefusal('PAN-1', workspace)).toMatchObject({
+      status: 409, body: { success: false, reason: 'not-a-worktree', hint: expect.stringContaining('pan workspace create PAN-1') },
+    });
+
+    rmSync(workspace, { recursive: true, force: true });
+    git(primary, 'worktree', 'add', workspace, 'feature/pan-1');
+    expect(await worktreeDoorRefusal('PAN-1', workspace)).toBeNull();
   });
 
   it('refuses a degraded polyrepo resolution', async () => {

@@ -43,7 +43,7 @@ import { readApprovalStandsAtHead } from '../../../../lib/cloister/merge-gate.js
 import { shouldSkipDispatchAsMerged } from '../../../../lib/cloister/merge-verification.js';
 import { transitionIssueToInReview } from '../../../../lib/agents.js';
 import { runVerificationForIssue } from '../../../../lib/cloister/verification-runner.js';
-import { isMetadataOnlyWorkspaceDir } from '../../../../lib/cloister/workspace-worktree-check.js';
+import { isMetadataOnlyWorkspaceDir, worktreeDoorRefusal } from '../../../../lib/cloister/workspace-worktree-check.js';
 import { pushLocalReviewBranches } from '../../../../lib/cloister/review-branch-push.js';
 import {
   registerGuardedReviewRequester,
@@ -410,9 +410,14 @@ const postWorkspaceReviewRoute = HttpRouter.add(
       });
     }
 
-    if (!workspaceInfo.exists) {
-      return jsonResponse({ error: 'Workspace does not exist' }, { status: 400 });
+    // PAN-5932: a metadata-only dir is no workspace (git there reads the primary checkout); adopt as /request does.
+    if (!workspaceInfo.exists || isMetadataOnlyWorkspaceDir(workspaceInfo.localPath)) {
+      const { answerMissingWorkspace } = yield* Effect.promise(() => import('../../../../lib/cloister/pr-adoption-review.js'));
+      const missing = yield* Effect.promise(() => answerMissingWorkspace(issueId.toUpperCase(), 'api', { derivedState: derived.state, workspaceExists: false }));
+      return missing ? jsonResponse(missing.body, { status: missing.status }) : jsonResponse({ error: 'Workspace does not exist' }, { status: 400 });
     }
+    const notWorktree = yield* Effect.promise(() => worktreeDoorRefusal(issueId, workspacePath));
+    if (notWorktree) return jsonResponse(notWorktree.body, { status: notWorktree.status });
 
     // PAN-3847 (FR-16): refuse a re-review on a dirty tree or an unchanged,
     // already-approved HEAD — before any status reset or pending operation.
@@ -808,6 +813,9 @@ const postWorkspaceRequestReviewRoute = HttpRouter.add(
           }, { status: 409 });
         }
         const workspacePathRerun = wsInfoRerun.localPath || join(projectPathRerun, 'workspaces', `feature-${issueLowerRerun}`);
+        // PAN-5932: this path dispatches review with no verification, so it checks the worktree itself.
+        const rerunNotWorktree = yield* Effect.promise(() => worktreeDoorRefusal(canonicalIssueId, workspacePathRerun));
+        if (rerunNotWorktree) return jsonResponse(rerunNotWorktree.body, { status: rerunNotWorktree.status });
 
         const dirtyError = yield* Effect.promise(() => getDirtyWorkspaceErrorForReviewRequest(canonicalIssueId, workspacePathRerun, treeStatusReader(wsInfoRerun)));
         if (dirtyError) {

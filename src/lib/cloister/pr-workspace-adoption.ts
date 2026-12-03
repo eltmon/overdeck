@@ -174,7 +174,9 @@ function refusalFor(
  * PAN-5932: journal a refusal at the moment it happens, in `workspacePath`
  * (created, holding only the journal, when no workspace exists yet).
  */
-function journalRefusal(workspacePath: string, issueId: string, prNumber: number, refusal: AdoptionRefusalOutcome): AdoptionRefusalOutcome {
+function journalRefusal<T extends { reason: string; detail: string; fix: string }>(
+  workspacePath: string, issueId: string, prNumber: number, refusal: T,
+): T {
   try {
     mkdirSync(workspacePath, { recursive: true });
   } catch (err) {
@@ -203,8 +205,9 @@ export type AdoptionPreflight =
  * known head, an owning non-polyrepo project, and the branch not checked out
  * in another worktree. Cheap enough to run inside `POST /api/review/:id/request`
  * before it answers. `adoptPrWorkspace` runs it first, so the two never drift.
- * Only `git worktree prune` and `git worktree list` run; a refusal once the
- * project is known is journaled (PAN-5932).
+ * Only `git worktree prune` and `git worktree list` run. A refusal once the
+ * project is known is journaled, and so is a failing prune or list before it
+ * rejects (PAN-5932).
  */
 export async function preflightPrAdoption(
   pr: AdoptablePr,
@@ -229,8 +232,21 @@ export async function preflightPrAdoption(
     ({ ok: false as const, refusal: journalRefusal(canonical, issueId, pr.number, refusalFor(pr, projectPath, ...args)) });
   if (project.polyrepo) return refuseJournaled('polyrepo', `${project.projectName} is a polyrepo project`);
 
-  await git(['worktree', 'prune'], projectPath);
-  const worktreePath = findBranchWorktree(await git(['worktree', 'list', '--porcelain'], projectPath), branch, canonical);
+  let listing: string;
+  try {
+    await git(['worktree', 'prune'], projectPath);
+    listing = await git(['worktree', 'list', '--porcelain'], projectPath);
+  } catch (err) {
+    // An unreadable worktree list is not a refusal; callers still see the error, journaled first.
+    const detail = errorMessage(err);
+    journalRefusal(canonical, issueId, pr.number, {
+      reason: 'worktree-list-failed',
+      detail,
+      fix: `Overdeck could not list the git worktrees of ${projectPath} (${detail}). Check that repository with \`git -C ${projectPath} worktree list\`, then run \`pan review request ${issueId}\`.`,
+    });
+    throw err;
+  }
+  const worktreePath = findBranchWorktree(listing, branch, canonical);
   if (worktreePath) return refuseJournaled('checked-out-elsewhere', `${branch} is checked out in ${worktreePath}`, { worktreePath });
 
   return { ok: true, headSha, project, canonical };
