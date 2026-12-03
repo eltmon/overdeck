@@ -66,6 +66,10 @@ export interface MessagesTimelineProps {
   bookmarksEnabled?: boolean;
   /** PAN-4642 — main timeline only: selected message text can be cited into the composer. */
   citationsEnabled?: boolean;
+  /** PAN-5852 — main timeline only: user rows offer Edit from here. */
+  editFromHereEnabled?: boolean;
+  /** PAN-5852 — main timeline only: finished turns offer Fork from this response. */
+  forkFromHereEnabled?: boolean;
   /** PAN-4558 — older history state: more rows exist before the first loaded row. */
   history?: { hasOlder: boolean; loadingOlder: boolean; loadedOlder?: boolean; bounded?: boolean };
   /** PAN-4558 — load the next older page (scroll near the top). */

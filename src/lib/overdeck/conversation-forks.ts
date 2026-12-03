@@ -80,6 +80,9 @@ import { isAgentRole, type AgentRole } from '@overdeck/contracts';
 import { resolveForkSourceSessionFile, resolvePlainForkTargetSessionFile } from './fork-source-session.js';
 import { freshStartLaneRefusal, freshStartTitle } from './fork-fresh.js';
 import * as self from './conversation-forks.js';
+import { FORK_MESSAGE_GONE, forkThroughBody, forkThroughOwnsPipeline, locateForkCut, resolveForkCutAt, runForkThrough, type ForkCutAt } from './conversation-fork-through.js';
+import { copyClaudeSessionBefore } from '../conversations/rewind-transcript.js';
+import { isRewinding } from '../conversations/rewind-lock.js';
 
 // Canonical model-id shape (allows the `[1m]` suffix) — see model-validation.ts (PAN-2979).
 const SAFE_MODEL_PATTERN = MODEL_ID_PATTERN;
@@ -114,6 +117,7 @@ export function buildForkRequest(params: ForkRequest): ForkRequest {
     ...(params.title !== undefined ? { title: params.title } : {}),
     ...(params.hold ? { hold: true } : {}),
     ...(params.fresh ? { fresh: true } : {}),
+    ...(params.throughMessageId !== undefined ? { throughMessageId: params.throughMessageId } : {}),
   };
 }
 
@@ -380,6 +384,7 @@ export async function runForkPipeline(
   customTitle?: string,
   hold = false,
   fresh = false,
+  cutAt?: ForkCutAt,
 ): Promise<void> {
   const conv = getConversationByName(convName);
   if (!conv) throw new Error(`Fork conversation ${convName} not found`);
@@ -395,6 +400,10 @@ export async function runForkPipeline(
   }
   const parentSessionFile = await resolveForkSourceSessionFile(parentConv);
   if (!parentSessionFile) throw new Error(`Parent has no session file`);
+  // PAN-5852 D-22: a fork through a response from a non-Claude source runs that source's tier.
+  if (cutAt && forkThroughOwnsPipeline(parentConv)) {
+    return runForkThrough(conv, parentConv, sessionId, cutAt, parentSessionFile, { ensureForkSessionReady: self.ensureForkSessionReady, deliverForkSeed: self.deliverForkSeed });
+  }
   if (forkMode === 'plain') {
     if (getHarnessBehavior(conv.harness).transcriptKind !== 'claude-jsonl') {
       throw new Error(`Plain forks cannot launch under the ${conv.harness} harness — it cannot consume Claude session history.`);
@@ -404,7 +413,8 @@ export async function runForkPipeline(
     if (!reusableSession) {
       const forkSessionFile = resolvePlainForkTargetSessionFile(conv);
       if (!forkSessionFile) throw new Error(`Fork conversation ${convName} has no session file`);
-      await copySessionFromCompactBoundary(parentSessionFile, forkSessionFile);
+      if (cutAt?.cut) await copyClaudeSessionBefore(parentSessionFile, forkSessionFile, cutAt.cut.rowId);
+      else await copySessionFromCompactBoundary(parentSessionFile, forkSessionFile);
     }
     updateForkStatus(convName, 'spawning');
     await ensureForkSessionReady(conv, sessionId, true, true);
@@ -617,6 +627,13 @@ export async function recoverStuckForks(): Promise<number> {
         markConversationEnded(fork.name);
         continue;
       }
+      // PAN-5852 D-22: never fall back to copying the whole transcript.
+      const cutAt = request.throughMessageId ? await locateForkCut(parentConv, request.throughMessageId) : undefined;
+      if (request.throughMessageId && !cutAt) {
+        updateForkStatus(fork.name, 'failed', FORK_MESSAGE_GONE);
+        markConversationEnded(fork.name);
+        continue;
+      }
       await registerInFlightForkPipeline(runForkPipeline(
         fork.name,
         parentConv,
@@ -633,6 +650,7 @@ export async function recoverStuckForks(): Promise<number> {
         request.title,
         request.hold === true,
         request.fresh === true,
+        cutAt ?? undefined,
       ));
       recovered += 1;
     } catch (error) {
@@ -678,13 +696,24 @@ async function existingIssueWorkspace(issueId: string): Promise<string | undefin
 
 export async function handleConversationSummaryFork(
   name: string,
-  body: Record<string, unknown>,
+  requestBody: Record<string, unknown>,
   startOrigin?: ConversationStartOrigin,
 ): Promise<ReturnType<typeof jsonResponse>> {
   try {
     const conv = getConversationByName(name);
     if (!conv) {
       return jsonResponse({ error: 'Conversation not found' }, { status: 404 });
+    }
+    // PAN-5852 D-21: Fork from here resolves the cut, then pins the body to the source.
+    const throughMessageId = typeof requestBody['throughMessageId'] === 'string' && requestBody['throughMessageId'] ? requestBody['throughMessageId'] : undefined;
+    let body = requestBody;
+    let cutAt: ForkCutAt | undefined;
+    if (throughMessageId) {
+      if (isRewinding(conv.name)) return jsonResponse({ error: 'This conversation is being rewound.', code: 'rewinding' }, { status: 409 });
+      const resolved = await resolveForkCutAt(conv, throughMessageId, typeof requestBody['expectedLastRowId'] === 'string' ? requestBody['expectedLastRowId'] : null);
+      if (!resolved.ok) return jsonResponse(resolved.body, { status: resolved.status });
+      cutAt = resolved.cutAt;
+      body = forkThroughBody(requestBody, conv);
     }
     const sourceAdapter = getTranscriptAdapter(conv.harness ?? undefined);
     // PAN-4565 D1: a boolean flag, not a fourth forkMode — the source is only
@@ -917,13 +946,14 @@ export async function handleConversationSummaryFork(
       ...(customTitle !== undefined ? { title: customTitle } : {}),
       ...(hold ? { hold: true } : {}),
       ...(fresh ? { fresh: true } : {}),
+      ...(throughMessageId ? { throughMessageId } : {}),
     });
     // Every later spawn of this conversation reads its pane role from here.
     await writeConversationPaneRole(newTmux, paneRole);
     setForkRequest(newConv.name, JSON.stringify(forkRequest));
     markConversationActive(newConv.name);
     registerInFlightForkPipeline(
-      runForkPipeline(newConv.name, conv, sessionId, summaryModel, forkMode, localSummaryOnly, includeThinkingInSummary, summaryHarness, handoffFocus, handoffAuthor, handoffAuthorModel, handoffAuthorHarness, customTitle, hold, fresh),
+      runForkPipeline(newConv.name, conv, sessionId, summaryModel, forkMode, localSummaryOnly, includeThinkingInSummary, summaryHarness, handoffFocus, handoffAuthor, handoffAuthorModel, handoffAuthorHarness, customTitle, hold, fresh, cutAt),
     ).catch((err) => {
       handleForkPipelineFailure(newConv.name, err);
     });

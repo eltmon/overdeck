@@ -77,6 +77,7 @@ import { sessionFilePath } from '../runtimes/storage/claude-code.js';
 import { resolvePtySupervisorScriptPath } from '../channels/pty-supervisor-locate.js';
 import { buildResumeContract, type ResumeCause } from '../resume-contract.js';
 import { readLatestIndexedSessionId } from '../session-history.js';
+import { deleteRewindSnapshots } from '../conversations/rewind-snapshots.js';
 import { jsonResponse } from '../../dashboard/server/http-helpers.js';
 import { getEventStore } from '../../dashboard/server/event-store.js';
 import { markRespawnPending } from '../../dashboard/server/services/pending-respawn.js';
@@ -88,7 +89,7 @@ import { assertKimiResumeContractResult, deliverMandatoryKimiResumeContext } fro
 import { deliverResumeNoticeOrKickoff, type KickoffDeliverer } from './conversation-undelivered-kickoff.js';
 import { kimiHomeDefault, kimiSessionsRoot, kimiWirePath } from '../runtimes/storage/kimi-code.js';
 import { codexSessionsRoot, extractThreadIdFromRollout } from '../runtimes/storage/codex.js';
-import { piSessionsRoot } from '../runtimes/storage/pi.js';
+import { piResumeSessionId, piSessionsRoot } from '../runtimes/storage/pi.js';
 import { conversationContextEnvExports, conversationLaunchContext, type ConversationLaunchContext } from './conversation-launch-context.js';
 import { ConversationCreateInputError, parseConversationLaunchContext, resolveConversationCreateTarget } from './conversation-create-input.js';
 import { FLYWHEEL_CONVERSATION_SESSION } from '../flywheel/constants.js';
@@ -704,8 +705,9 @@ export async function spawnConversationSession(
       await mkdir(piSessionDir, { recursive: true, mode: 0o700 });
       // PAN-5223: readiness waits on this launch's ready.json; a previous launch's file would pass it early.
       await rm(paths.readyPath, { force: true });
+      // PAN-5852 P-1: resume a rewind's or fork's cut copy when the locator names it.
       const storedPiSessionId = resume
-        ? readLatestIndexedSessionId(tmuxSession) ?? undefined
+        ? await piResumeSessionId(paths.agentDir, claudeSessionId, readLatestIndexedSessionId(tmuxSession))
         : undefined;
       piFields = {
         harness: piProfile.harness,
@@ -1212,6 +1214,10 @@ export async function handleConversationDelete(
     removeFavorite('conversation', name);
     deps.invalidateFavoritesCache();
     await cleanupConversationAttachments(name);
+    // PAN-5852 FR-9: a superseded /clear row shares the chain head's session, so its refs are the head's.
+    if (!isSupersededConversation(conv)) {
+      await deleteRewindSnapshots(conv.cwd, conv.tmuxSession).catch((error: unknown) => console.warn(`[conversations] rewind snapshot cleanup failed for ${name}:`, error));
+    }
     return jsonResponse({ success: true });
   } catch (error: unknown) {
     const msg = error instanceof Error ? error.message : String(error);

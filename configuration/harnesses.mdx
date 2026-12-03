@@ -1456,6 +1456,7 @@ name. Every field is required, so a harness cannot leave a decision undeclared.
 | `reapsPrivateDaemonOnStop` | Stopping a conversation also reaps the harness's private daemon. |
 | `attachmentDelivery` | `native`: the harness reads attachments itself. `inline-paths`: Overdeck inlines the attachment paths into the message. |
 | `nativeManualCompact` | The harness has a native manual `/compact` that Overdeck can intercept. |
+| `conversationRewind` | How Edit from here and Fork from this response cut the harness's history (PAN-5852): `transcript-copy` (Claude Code, Pi: copy the transcript up to the cut and resume the copy), `native-revert` (the harness's own revert and fork calls; declared by no shipped harness), `fresh-replay` (ACP, OpenCode, Grok, Antigravity: a fresh session seeded with the kept history), or `none` (Codex, Kimi Code, Oh My Pi, Muse, Prime Agent: both buttons hidden). |
 | `paneInputGuard` | A message send first checks the pane for a permission prompt and the main input target. |
 | `transcriptDeliveryReceipt` | Delivery is confirmed by finding the sent turn in the transcript. |
 | `hostEffortFlag` | The ACP launch host gets an `--effort` flag for this harness (OpenCode, Grok Build). |

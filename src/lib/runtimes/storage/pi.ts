@@ -60,3 +60,21 @@ export async function findPiTranscriptPath(
   })))
   return withMtime.sort((a, b) => b.mtime - a.mtime || a.path.localeCompare(b.path))[0]?.path ?? null
 }
+
+/**
+ * PAN-5852 P-1: the session a resumed Pi conversation reopens with `--session`. A rewind
+ * or fork-from-here records its cut copy as the conversation's locator, and that copy is
+ * the newest session file; then the locator wins. Otherwise the latest indexed session
+ * (the existing behaviour).
+ */
+export async function piResumeSessionId(
+  agentDir: string,
+  locator: string | null | undefined,
+  latestIndexed: string | null | undefined,
+): Promise<string | undefined> {
+  if (locator) {
+    const locatorFile = await findPiTranscriptPath(agentDir, locator)
+    if (locatorFile && locatorFile === await findPiTranscriptPath(agentDir)) return locator
+  }
+  return latestIndexed || undefined
+}

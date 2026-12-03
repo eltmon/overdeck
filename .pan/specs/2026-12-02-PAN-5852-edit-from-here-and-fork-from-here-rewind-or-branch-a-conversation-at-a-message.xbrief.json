@@ -1,0 +1,2011 @@
+{
+  "xBRIEFInfo": {
+    "version": "0.8",
+    "created": "2026-12-02T23:00:55Z",
+    "author": "overdeck/0.0.0",
+    "description": "Plan for PAN-5852: Edit from here and Fork from here: rewind or branch a conversation at a message",
+    "updated": "2026-12-02T23:08:16.115Z"
+  },
+  "plan": {
+    "id": "pan-5852",
+    "title": "Edit from here and Fork from here: rewind or branch a conversation at a message",
+    "status": "running",
+    "uid": "06f1d600-e5a6-4730-8135-85448a9466f0",
+    "author": "agent:claude-opus-5-5",
+    "sequence": 5,
+    "created": "2026-12-02T23:00:55Z",
+    "updated": "2026-12-02T23:08:16.115Z",
+    "references": [
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/5852",
+        "label": "PAN-5852",
+        "type": "issue"
+      },
+      {
+        "uri": "/home/eltmon/Projects/overdeck/workspaces/feature-pan-5852/.pan/drafts/pan-5852.md",
+        "label": "PRD draft (.pan/drafts/pan-5852.md)",
+        "type": "prd"
+      }
+    ],
+    "tags": [
+      "conversations",
+      "dashboard",
+      "harnesses",
+      "git-snapshots",
+      "fork"
+    ],
+    "metadata": {
+      "sizeJustification": "One issue on purpose (PRD D-31): the operator added Fork from here to this PRD in commit bcc4fd20f13, and both actions share the conversationRewind capability, the eligibility module, the transcript-copy helpers and the kept-history seed. Splitting would ship a capability with half its consumers, and both halves touch the same timeline rows. The plan is decomposed into 25 small items with real-dependency edges instead.",
+      "canonicalFilename": "2026-12-02-PAN-5852-edit-from-here-and-fork-from-here-rewind-or-branch-a-conversation-at-a-message.xbrief.json",
+      "promotionIntent": "automatic"
+    },
+    "narratives": {
+      "Problem": "A sent conversation message cannot be changed. Retrying with different wording needs a new conversation, a fork or an instruction to ignore later turns, and none of them remove the discarded turns from the agent's history or undo their file edits.",
+      "Proposal": "Edit from here (pencil on user rows) rewinds the same conversation to before a message through a per-harness tier (transcript copy for Claude and Pi, Codex thread/revert, a fresh seeded session for ACP and Kimi) and returns the prompt and attachments to the composer; \"Revert files too\" also restores the cwd from a hidden git snapshot taken before that message was sent, after a safety snapshot. Fork from this response (on turn-anchor assistant rows) creates a new conversation whose history ends with that response through the same tiers, via the existing summary-fork route with throughMessageId. The server decides every eligibility rule; no transcript is ever truncated or deleted.",
+      "NonGoals": "- Rewinding or forking from before the last compaction, or from an earlier session file.\n- A CLI verb or MCP tool for rewind or fork-from-here.\n- Restoring multiple repositories at once.\n- A UI to undo a file restore (the docs give the manual git restore command from the safety ref).\n- Rewind or fork support for ohmypi, muse or prime-agent (tier none; buttons hidden).\n- Truncating, deleting or rewriting any existing Claude, Pi, Codex, ACP or Kimi transcript.\n- Moving HEAD, branches or commits during a file restore, running git stash, or cleaning ignored files or nested repositories.\n- Using the client fresh flag for fork-from-here, or changing the existing summary, plain, handoff and fresh fork behaviour when throughMessageId is absent.\n- Raising any scripts/file-size-allowlist.txt cap.\n- Starting, stopping or restarting the operator's dashboard during implementation or checkpoints.",
+      "UAT": "The test role runs these four flows in an isolated Playwright profile against a dashboard built from the branch, each on a Claude conversation in a git worktree, with screenshots on the PR: (1) Edit from here, Revert and keep changes: the timeline ends before the message and its text is in the composer; (2) Edit from here, Revert files too: the worktree returns to the snapshot and git status shows the reverse edits; (3) Edit from here on a message typed in the terminal: \"Revert files too\" is disabled with the no-snapshot reason; (4) Fork from this response: a new conversation opens whose timeline ends with that response while the source is unchanged."
+    },
+    "autoDecisions": [
+      {
+        "summary": "Keep Edit from here and Fork from here in one plan with plan.metadata.sizeJustification instead of sibling issues.",
+        "rationale": "The operator folded fork into this PRD deliberately (bcc4fd20f13), and both actions share the capability, eligibility, copy and seed modules."
+      },
+      {
+        "summary": "The server busy test is the client's pure isConversationWorking moved to contracts; checkpoint S-1 is retired.",
+        "rationale": "isSessionAtTurnBoundary reads a runtime mirror with no guaranteed snapshot for conv-* sessions and returns false without one, which would refuse every rewind; sharing the client function keeps the button state and the server verdict identical."
+      },
+      {
+        "summary": "Fork from this response keeps the parent link, inherited issue and a \"Fork: <title>\" title, and never uses the client fresh flag.",
+        "rationale": "The fresh flag is valid only with handoff mode and drops all three, which contradicts a fork of the same conversation."
+      },
+      {
+        "summary": "Rewind seeds use a new deliverRewindSeed instead of deliverForkSeed; seed budget is 40 000 characters.",
+        "rationale": "deliverForkSeed writes forkStatus, and a non-null forkStatus makes D-4 refuse later rewinds; 40 000 stays under the 50 000-character message cap."
+      },
+      {
+        "summary": "The Codex revert op takes userOrdinal and maps it to a turn id inside the host; the host's parseArgs moves to its own module first.",
+        "rationale": "The host has no read op, and app-server-host.ts is at 997 of its 1000-line ceiling."
+      },
+      {
+        "summary": "Checkpoints become three items run after their tiers, committed with --allow-empty plus an outcome table when no fallback applies; WI-13 live flows become the test role's UAT.",
+        "rationale": "pan task done needs an Item: trailer commit, and the work agent must not run or restart the operator's dashboard."
+      },
+      {
+        "summary": "The rewind lock lives in src/lib/conversations/rewind-lock.ts and the rewinding UI flag in FE/lib/conversationRewind.ts.",
+        "rationale": "conversation-message.ts in src/lib imports the lock, and composerStore.ts is at 983 of 1000 lines."
+      }
+    ],
+    "items": [
+      {
+        "id": "capability-rewind-tier",
+        "title": "Add the conversationRewind harness capability (WI-1, D-1)",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-02T23:00:55Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "api",
+          "issueLabel": "pan-5852",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "packages/contracts/src/harness-capabilities.ts",
+            "tests/unit/lib/harness-capability-contract.test.ts",
+            "packages/contracts/src/harness-behavior.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npm run build:contracts",
+            "npx vitest run tests/unit/lib/harness-capability-contract.test.ts packages/contracts/src/harness-behavior.test.ts",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "build:contracts completes without errors",
+            "both contract test files pass",
+            "typecheck completes without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "FR-10"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD .pan/drafts/pan-5852.md WI-1. Add `export type ConversationRewindTier = 'transcript-copy' | 'native-revert' | 'fresh-replay' | 'none'` above `interface HarnessCapabilities`, add `readonly conversationRewind: ConversationRewindTier` after `readonly nativeManualCompact: boolean` (line 39) with the PAN-5852 doc comment, add \"conversationRewind\" after \"nativeManualCompact\" in HARNESS_CAPABILITY_KEYS (line 89), and set every *_CAPABILITIES constant to its D-1 value: claude-code and pi transcript-copy; codex native-revert; acp, opencode, grok, antigravity, kimi-code fresh-replay; ohmypi, muse, prime-agent none. Update the fake harness in both contract tests and add one assertion per harness."
+        },
+        "items": [
+          {
+            "id": "capability-rewind-tier.ac1",
+            "title": "Given the contracts package, when HARNESS_CAPABILITY_KEYS is read, then it contains \"conversationRewind\" and harness-capabilities.ts exports ConversationRewindTier with exactly the four literals transcript-copy, native-revert, fresh-replay and none.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "capability-rewind-tier.ac2",
+            "title": "Given each harness constant, when the contract tests run with `npx vitest run tests/unit/lib/harness-capability-contract.test.ts packages/contracts/src/harness-behavior.test.ts`, then they assert transcript-copy for claude-code and pi, native-revert for codex, fresh-replay for acp, opencode, grok, antigravity and kimi-code, none for ohmypi, muse and prime-agent, and the command exits 0.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "rewind-snapshot-capture",
+        "title": "Capture a rewind snapshot before each dashboard-sent message (WI-2, D-12, D-13)",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-02T23:00:55Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "backend",
+          "issueLabel": "pan-5852",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/conversations/rewind-snapshots.ts",
+            "src/lib/overdeck/conversation-message.ts",
+            "src/lib/overdeck/conversation-runtime.ts",
+            "tests/unit/lib/conversations/rewind-snapshots.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run tests/unit/lib/conversations/rewind-snapshots.test.ts",
+            "npm run typecheck",
+            "bash scripts/lint-file-size.sh"
+          ],
+          "expected_outputs": [
+            "rewind-snapshots.test.ts passes",
+            "typecheck completes without errors",
+            "file-size guard passed"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-6",
+            "FR-9",
+            "NFR-1",
+            "NFR-2"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD .pan/drafts/pan-5852.md WI-2, D-12, D-13, FR-6, FR-9. Create src/lib/conversations/rewind-snapshots.ts with REWIND_CAPTURE_BUDGET_MS=5000, REWIND_SNAPSHOT_KEEP=200, formatRewindSnapshotId, parseRewindSnapshotId, checkpointForUserRow, captureRewindSnapshot (git rev-parse HEAD or \"nohead\"; Effect.runPromise(captureCheckpoint(cwd, tmuxSession, id).pipe(Effect.timeout(5000))); returns id or null, never throws; skips without spawning git when isCheckpointTargetDisabled(cwd), a primary checkout (findPrimaryCheckout) or a non-git cwd, cached per cwd), pruneRewindSnapshots and deleteRewindSnapshots (git for-each-ref + one `git update-ref --stdin` batch; prune never deletes rw-pre-* safety refs). In OVD/conversation-message.ts insert `await captureRewindSnapshot(conv);` immediately before `const transformForHarness` (line 612) and start the prune without awaiting it. In OVD/conversation-runtime.ts handleConversationDelete, after cleanupConversationAttachments(name), call deleteRewindSnapshots(conv.cwd, conv.tmuxSession) with a .catch that warns. conversation-runtime.ts must stay at or under its allowlist cap of 1252 lines. All git calls are async execFile; delay tests use vi.useFakeTimers() and vi.advanceTimersByTimeAsync()."
+        },
+        "items": [
+          {
+            "id": "rewind-snapshot-capture.ac1",
+            "title": "Given a dashboard-sent message in a git worktree cwd, when deliverConversationMessage runs, then exactly one ref refs/pan/turn/<tmuxSession>/rw-<ms>-<head12>-<rand4> exists before the message is delivered.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "rewind-snapshot-capture.ac2",
+            "title": "Given a primary checkout or a non-git cwd, when captureRewindSnapshot runs, then it spawns no git process and returns null.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "rewind-snapshot-capture.ac3",
+            "title": "Given a captureCheckpoint stub that never resolves, when fake timers advance 5000 ms, then captureRewindSnapshot returns null and the message is still delivered.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "rewind-snapshot-capture.ac4",
+            "title": "Given 205 rw-* refs and 3 rw-pre-* refs for one conversation in a real temp repo, when pruneRewindSnapshots runs, then the newest 200 rw-* refs and all 3 rw-pre-* refs remain; when deleteRewindSnapshots runs, then no refs/pan/turn/<tmuxSession>/rw-* ref remains.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "rewind-snapshot-capture.ac5",
+            "title": "Given snapshot ids around a user row, when checkpointForUserRow runs, then it returns the latest non-safety id with capturedAtMs inside (windowStart, rowCreatedAt], ignores ids outside the window and safety ids, and accepts a null window start for the first row.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "checkpoint-restore",
+        "title": "Restore a working tree from a rewind snapshot with a safety snapshot and rollback (WI-3, D-15)",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-02T23:00:55Z",
+        "metadata": {
+          "difficulty": "complex",
+          "kind": "backend",
+          "issueLabel": "pan-5852",
+          "requiresInspection": true,
+          "inspectionDepth": "deep",
+          "files_scope": [
+            "src/lib/checkpoint/checkpoint-restore.ts",
+            "src/lib/checkpoint/checkpoint-manager.ts",
+            "src/lib/checkpoint/__tests__/checkpoint-restore.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/lib/checkpoint/__tests__/checkpoint-restore.test.ts",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "checkpoint-restore.test.ts passes",
+            "typecheck completes without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-5",
+            "NFR-1"
+          ],
+          "foundationFor": [
+            "rewind-service-routes"
+          ],
+          "readinessReason": "Touches only the new checkpoint-restore.ts, its test and the CheckpointError type; no other item edits these files once rewind-snapshot-capture lands."
+        },
+        "narrative": {
+          "Action": "PRD .pan/drafts/pan-5852.md WI-3, D-15, FR-5. Create src/lib/checkpoint/checkpoint-restore.ts exporting `restoreCheckpointTree(conv: { cwd; tmuxSession }, snapshotId): Promise<{ safetyRef: string }>`. Steps, all async execFile: resolve the commit with `git rev-parse refs/pan/turn/<tmuxSession>/<snapshotId>`; take the safety snapshot with captureRewindSnapshot(conv, { safety: true }) and abort with no change if it fails; pathspec = `.` plus `:(exclude)<p>` for each checkpointStateExclusions() entry; `git restore --source=<commit> --worktree --staged -- <pathspec>`; loop `git clean -fd -- <pathspec>` until `git clean -nd -- <pathspec>` prints nothing, at most 4 times (never -x, never -ff); `git reset --quiet -- <pathspec>`. If any of those three steps fails, repeat them from the safety snapshot and rethrow the original error as CheckpointError with operation \"restore\" (widen the operation type in checkpoint-manager.ts if it is a closed union) carrying safetyRef. HEAD, branches and commits never move. Never run git stash."
+        },
+        "items": [
+          {
+            "id": "checkpoint-restore.ac1",
+            "title": "Given a real temp repo with a snapshot, when files are modified, deleted and added and restoreCheckpointTree runs, then every file equals its snapshot content and files untracked at capture are untracked again (git status shows them as ??).",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "checkpoint-restore.ac2",
+            "title": "Given commits made after the snapshot, when restoreCheckpointTree runs, then `git rev-parse HEAD` is unchanged and the .overdeck/ directory is byte-identical to before the restore.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "checkpoint-restore.ac3",
+            "title": "Given an ignored file and a nested git repository in the tree, when restoreCheckpointTree runs, then both still exist afterwards.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "checkpoint-restore.ac4",
+            "title": "Given an injected failure of the clean step, when restoreCheckpointTree runs, then the working tree equals the safety snapshot and the call rejects with the original error and a safetyRef.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "shared-row-predicates",
+        "title": "Move synthetic-row predicates, userTurns and isConversationWorking into contracts (WI-4, D-5)",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-02T23:00:55Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "refactor",
+          "issueLabel": "pan-5852",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "packages/contracts/src/conversation-synthetic-rows.ts",
+            "packages/contracts/src/conversation-turns.ts",
+            "packages/contracts/src/working-phase.ts",
+            "packages/contracts/src/index.ts",
+            "src/dashboard/frontend/src/components/chat/messagesTimeline/messageRows.tsx",
+            "src/dashboard/frontend/src/components/chat/messagesTimeline/turnChanges.ts",
+            "src/dashboard/frontend/src/lib/workingPhase.ts",
+            "packages/contracts/src/conversation-turns.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npm run build:contracts",
+            "npx vitest run packages/contracts/src/conversation-turns.test.ts",
+            "cd src/dashboard/frontend && npx vitest run src/components/chat/messagesTimeline/messageRows.test.tsx",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "build:contracts completes without errors",
+            "conversation-turns.test.ts passes",
+            "messageRows.test.tsx passes",
+            "typecheck completes without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "FR-7",
+            "FR-10"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD .pan/drafts/pan-5852.md WI-4 (predicate move) and D-5. Move isSummaryForkMessage (messageRows.tsx line 90), isReviewerContextMessage (line 95) and the slash-command row test out of messageRows.tsx into packages/contracts/src/conversation-synthetic-rows.ts; move userTurns (turnChanges.ts line 40) into packages/contracts/src/conversation-turns.ts and add lastServerRowId(rows) there (D-6: the id of the last row that is not optimistic, failed, a command result or held; one function for client and server); move isConversationWorking, TURN_STALL_MS and TURN_END_ERROR_LABELS (workingPhase.ts lines 174-229) into packages/contracts/src/working-phase.ts typed on the contracts ChatMessage and WorkLogEntry (rpc.ts lines 199, 216). Export all three from packages/contracts/src/index.ts like neighbouring modules. messageRows.tsx imports the predicates; turnChanges.ts and workingPhase.ts re-export the moved symbols so no other importer changes. Behaviour is unchanged."
+        },
+        "items": [
+          {
+            "id": "shared-row-predicates.ac1",
+            "title": "Given the contracts package, when it is built with `npm run build:contracts`, then @overdeck/contracts exports isSummaryForkMessage, isReviewerContextMessage, userTurns, isConversationWorking and TURN_STALL_MS.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "shared-row-predicates.ac2",
+            "title": "Given the frontend, when `cd src/dashboard/frontend && npx vitest run src/components/chat/messagesTimeline/messageRows.test.tsx` runs, then the existing synthetic-row cases (fork context, reviewer context, slash command) produce the same rendering as before and the command exits 0.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "shared-row-predicates.ac3",
+            "title": "Given FE/lib/workingPhase.ts and turnChanges.ts, when grepped, then they contain re-exports of the moved symbols and no second definition of isConversationWorking or userTurns.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "shared-row-predicates.ac4",
+            "title": "Given rows ending with optimistic, failed, command-result and held rows, when lastServerRowId runs, then it returns the id of the last remaining row, and null for an empty list.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "rewind-eligibility",
+        "title": "Server eligibility, staleness, busy and file-restore verdicts (WI-4, D-3 to D-6, D-14, D-27)",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-02T23:00:55Z",
+        "metadata": {
+          "difficulty": "complex",
+          "kind": "backend",
+          "issueLabel": "pan-5852",
+          "requiresInspection": true,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/conversations/rewind-eligibility.ts",
+            "src/lib/conversations/conversation-rows.ts",
+            "tests/unit/lib/conversations/rewind-eligibility.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run tests/unit/lib/conversations/rewind-eligibility.test.ts",
+            "npm run typecheck",
+            "npm run lint"
+          ],
+          "expected_outputs": [
+            "rewind-eligibility.test.ts passes",
+            "typecheck completes without errors",
+            "lint completes without errors (including lint:circular)"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-2",
+            "FR-7",
+            "FR-8",
+            "FR-10"
+          ],
+          "foundationFor": [
+            "rewind-service-routes",
+            "fork-through-server"
+          ],
+          "readinessReason": "Creates two new lib modules and one test file that no parallel item edits; its inputs land first through the incoming edges."
+        },
+        "narrative": {
+          "Action": "PRD .pan/drafts/pan-5852.md WI-4, D-3 to D-6, D-14, D-27. Create src/lib/conversations/conversation-rows.ts with readConversationRows(conv) = resolveSessionFile(conv) (OVD/conversation-reads.ts line 148) + getCachedMessages(sessionFile, false) (line 268), returning { sessionFile, messages, workLog, compacting }; never import routes/conversations.ts. Create src/lib/conversations/rewind-eligibility.ts with findCwdSharers (realpath with trailing \"/\", equal-or-nested either way; live local non-archived conversations via listConversations + isAlive, running agents with a workspace via listAgentStatesAsync from the leaf agent-state-read.js), fileRestoreVerdict (the five D-14 checks in order with the exact reason texts, plus headMoved when the snapshot head12 is not a prefix of `git rev-parse HEAD`), messageEligibility (D-4 for rewind and fork; busy per D-5 = rows.compacting OR isConversationWorking(conversationSessionAlive, messages, workLog) OR (a runtime-mirror snapshot exists for conv.tmuxSession AND isSessionAtTurnBoundary(conv.tmuxSession) is false)); staleness compares the contracts lastServerRowId(rows) with expectedLastRowId. Pure functions take parsed rows; git calls are async execFile."
+        },
+        "items": [
+          {
+            "id": "rewind-eligibility.ac1",
+            "title": "Given each D-4 rule (tier none, vault, released, ended, forkStatus set, non-user target, synthetic target, non-anchor fork target, in-progress turn), when messageEligibility runs for the matching action, then it returns ok:false with code \"ineligible\" and the rule's reason text.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "rewind-eligibility.ac2",
+            "title": "Given a conversation whose last row is a recent user prompt with a live session, when messageEligibility runs for rewind, then it returns code \"busy\" with \"Interrupt the current turn before rewinding.\".",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "rewind-eligibility.ac3",
+            "title": "Given a live conversation in the same, a parent or a child directory, when findCwdSharers runs, then it returns that conversation; given a dead session in the same directory, then it returns nothing.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "rewind-eligibility.ac4",
+            "title": "Given each failing D-14 condition (no snapshot, not a git repo, primary checkout, a sharer, MERGE_HEAD present), when fileRestoreVerdict runs, then it returns available:false with that condition's reason text; given a commit after the snapshot, then available:true with headMoved:true.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "rewind-eligibility.ac5",
+            "title": "Given a transcript silent for more than 4 minutes and a runtime-mirror snapshot whose activity is \"running\", when the busy check runs, then it reports busy; given no mirror snapshot and a completed last assistant row, then it reports not busy.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "transcript-copy-helpers",
+        "title": "Copy Claude and Pi transcripts up to a cut row without touching the source (WI-5, D-8, D-9)",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-02T23:00:55Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "backend",
+          "issueLabel": "pan-5852",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/conversations/rewind-transcript.ts",
+            "src/lib/conversations/session-fork.ts",
+            "tests/unit/lib/conversations/rewind-transcript.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run tests/unit/lib/conversations/rewind-transcript.test.ts",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "rewind-transcript.test.ts passes",
+            "typecheck completes without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-3",
+            "FR-10",
+            "NFR-1"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD .pan/drafts/pan-5852.md WI-5, D-8, D-9. Export sanitizeEntryForPlainFork from src/lib/conversations/session-fork.ts (line 71). Create src/lib/conversations/rewind-transcript.ts with copyClaudeSessionBefore(src, dest, cutUuid) (stream lines, stop at the line whose uuid === cutUuid, pass each kept line through sanitizeEntryForPlainFork, return keptConversational = count of kept user/assistant entries; cutUuid null-equivalent is not used here) and copyPiSessionBefore(src, destDir, cutEntryId | null) (header line with a new id and current timestamp, then every entry line before the cut, or all entries when cutEntryId is null; file name `<ISO timestamp with \":\" and \".\" replaced by \"-\">_<newId>.jsonl`). Both open the source read-only and never write it."
+        },
+        "items": [
+          {
+            "id": "transcript-copy-helpers.ac1",
+            "title": "Given a Claude JSONL and a cut uuid, when copyClaudeSessionBefore runs, then the destination holds exactly the sanitized lines before the cut line and the source file's sha256 is unchanged.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "transcript-copy-helpers.ac2",
+            "title": "Given a cut at the first user message, when copyClaudeSessionBefore runs, then it returns keptConversational 0.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "transcript-copy-helpers.ac3",
+            "title": "Given a Pi session and a cut entry id, when copyPiSessionBefore runs, then the new file's header has a new id, it holds every entry before the cut, its name matches `<timestamp>_<newId>.jsonl`, and the source sha256 is unchanged.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "kept-history-seed",
+        "title": "Render the kept-history seed for fresh-replay harnesses (D-7)",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-02T23:00:55Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "backend",
+          "issueLabel": "pan-5852",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/conversations/kept-history-seed.ts",
+            "tests/unit/lib/conversations/kept-history-seed.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run tests/unit/lib/conversations/kept-history-seed.test.ts",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "kept-history-seed.test.ts passes",
+            "typecheck completes without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-3",
+            "FR-10"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD .pan/drafts/pan-5852.md D-7 (budget 40 000). Create pure src/lib/conversations/kept-history-seed.ts exporting renderKeptHistorySeed(rows, budgetChars = 40_000). Line 1 is exactly \"**Do not take any action.** This is context from a prior conversation fork. Read it, then wait for the next message.\"; then a blank line; then each kept turn as \"### User\\n<text>\" and \"### Assistant\\n<text>\", tool calls as \"- <tool name>: <first 120 chars of input>\". Over budget: drop the oldest turns whole and insert \"(N earlier turns omitted)\" after line 1."
+        },
+        "items": [
+          {
+            "id": "kept-history-seed.ac1",
+            "title": "Given kept rows, when renderKeptHistorySeed runs, then the output starts with the exact D-7 marker line and the timeline predicate isSummaryForkMessage returns true for it.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "kept-history-seed.ac2",
+            "title": "Given rows whose rendering exceeds the budget, when renderKeptHistorySeed runs, then the output length is at most budgetChars, the oldest turns are dropped whole, and \"(N earlier turns omitted)\" follows line 1 with the right N.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "kept-history-seed.ac3",
+            "title": "Given a tool call with a 500-character input, when renderKeptHistorySeed runs, then it renders one line with the tool name and the first 120 characters of the input.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "codex-host-args-extract",
+        "title": "Extract the Codex host argument parser so the host has headroom (D-25)",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-02T23:00:55Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "refactor",
+          "issueLabel": "pan-5852",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/codex/app-server-host.ts",
+            "src/lib/codex/app-server-host-args.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/lib/codex/__tests__/app-server-host.test.ts",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "app-server-host.test.ts passes",
+            "typecheck completes without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "NFR-3"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD .pan/drafts/pan-5852.md D-25. Move `interface HostArgs` and `export function parseArgs` (app-server-host.ts lines 888-912) unchanged into the new src/lib/codex/app-server-host-args.ts. In app-server-host.ts import parseArgs for its own use at line ~947 and keep `export { parseArgs } from './app-server-host-args.js';` so src/lib/codex/__tests__/app-server-host.test.ts line 8 keeps importing it from the host. No behaviour change."
+        },
+        "items": [
+          {
+            "id": "codex-host-args-extract.ac1",
+            "title": "Given the extraction, when `wc -l src/lib/codex/app-server-host.ts` runs, then it prints 980 or fewer lines.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "codex-host-args-extract.ac2",
+            "title": "Given the existing host test, when `npx vitest run src/lib/codex/__tests__/app-server-host.test.ts` runs, then the parseArgs case still reads --effort through the import from app-server-host.js and the command exits 0.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "codex-revert-op",
+        "title": "Codex host revert op mapped by user ordinal, and its sender (D-10, D-25)",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-02T23:00:55Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "backend",
+          "issueLabel": "pan-5852",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/codex/app-server-manager.ts",
+            "src/lib/codex/app-server-host.ts",
+            "src/lib/codex/app-server-host-rewind.ts",
+            "src/lib/runtimes/codex.ts",
+            "src/lib/codex/__tests__/app-server-host-rewind.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/lib/codex/__tests__/app-server-host-rewind.test.ts src/lib/codex/__tests__/app-server-host.test.ts",
+            "npm run typecheck",
+            "bash scripts/lint-file-size.sh"
+          ],
+          "expected_outputs": [
+            "both Codex host test files pass",
+            "typecheck completes without errors",
+            "file-size guard passed"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-3",
+            "NFR-1"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD .pan/drafts/pan-5852.md D-10, D-25, WI-5 (Codex part). Add `revertThread(beforeTurnId)` to CodexAppServerManager (request(\"thread/revert\", { threadId, beforeTurnId })) and an optional `revertThread?` member to AppServerHostManager. Create src/lib/codex/app-server-host-rewind.ts with revertToUserOrdinal(manager, userOrdinal): manager.readThread(), take the K-th turn that has user input as beforeTurnId, call revertThread, return beforeTurnId; fewer than K turns throws a typed error the host maps to 409 { code: \"harness-refused\", error: \"Codex thread has no turn <K>\" }. In the host add `if (name === 'revert') return await this.handleRevertOp(body);` next to interrupt; handleRevertOp returns 400 unless userOrdinal is a positive integer, appends op/revert { userOrdinal, beforeTurnId }, returns { ok: true, beforeTurnId }. Also add a read-only host op turn-id { userOrdinal } returning { turnId } through the same mapping (turnIdForUserOrdinal in app-server-host-rewind.ts), used by Codex fork-from-here on the source host. Add postCodexHostOp(agentId, body) for both ops in src/lib/runtimes/codex.ts using fs/promises and returning the parsed body. app-server-host.ts must stay at or under 1000 lines."
+        },
+        "items": [
+          {
+            "id": "codex-revert-op.ac1",
+            "title": "Given a revert op with a missing or non-integer userOrdinal, when the host handles it, then it returns 400.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "codex-revert-op.ac2",
+            "title": "Given a fake readThread result with three user-input turns, when the host handles {op:\"revert\", userOrdinal:2}, then revertThread is called with the second user-input turn id and the response is {ok:true, beforeTurnId:<that id>}.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "codex-revert-op.ac3",
+            "title": "Given userOrdinal 4 for that thread, when the host handles the revert op, then it returns 409 with code \"harness-refused\"; given {op:\"turn-id\", userOrdinal:2}, then it returns the second user-input turn id and calls no revert.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "codex-revert-op.ac4",
+            "title": "Given the change, when `wc -l src/lib/codex/app-server-host.ts` runs, then it prints 1000 or fewer lines.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "codex-fork-from-handshake",
+        "title": "Codex host opens a forked thread from codex-fork-from.json (D-22, D-25)",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-02T23:00:55Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "backend",
+          "issueLabel": "pan-5852",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/codex/app-server-manager.ts",
+            "src/lib/codex/app-server-host.ts",
+            "src/lib/codex/app-server-host-rewind.ts",
+            "src/lib/codex/__tests__/app-server-host-rewind.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/lib/codex/__tests__/app-server-host-rewind.test.ts src/lib/codex/__tests__/app-server-host.test.ts",
+            "npm run typecheck",
+            "bash scripts/lint-file-size.sh"
+          ],
+          "expected_outputs": [
+            "both Codex host test files pass",
+            "typecheck completes without errors",
+            "file-size guard passed"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-10"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD .pan/drafts/pan-5852.md D-22 (Codex bullet), D-25. Add `forkThread(options, { path, lastTurnId })` to CodexAppServerManager (request(\"thread/fork\", { ...buildThreadParams(options), path, lastTurnId }) then applyThreadResult) and an optional `forkThread?` member to AppServerHostManager. In app-server-host-rewind.ts add readForkFromRequest(agentDir) returning { threadId, path, lastTurnId } | null from codex-fork-from.json, and consumeForkFromRequest(agentDir) renaming it to codex-fork-from.consumed.json (fs/promises.rename). In openOwnerThread (host line 349), when there is no resumeThreadId and a fork-from request exists: call forkThread with the request path and lastTurnId (the source host resolved it; the fresh app-server never maps turns itself), then consume the file; the existing recordOwnerThread path records the new thread id. Keep the host at or under 1000 lines."
+        },
+        "items": [
+          {
+            "id": "codex-fork-from-handshake.ac1",
+            "title": "Given an agent dir with codex-fork-from.json and no --resume thread, when the host opens its owner thread, then it calls forkThread with the request path and lastTurnId, and not startThread.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "codex-fork-from-handshake.ac2",
+            "title": "Given a successful fork, when openOwnerThread returns, then codex-fork-from.json is renamed to codex-fork-from.consumed.json and the new thread id is written to codex-thread-id.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "codex-fork-from-handshake.ac3",
+            "title": "Given no codex-fork-from.json, when the host opens its owner thread, then it calls startThread exactly as before.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "rewind-transcript-dispatch",
+        "title": "Rewind each harness tier without modifying any transcript (WI-5, D-8 to D-11, D-29)",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-02T23:00:55Z",
+        "metadata": {
+          "difficulty": "complex",
+          "kind": "backend",
+          "issueLabel": "pan-5852",
+          "requiresInspection": true,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/conversations/rewind-transcript.ts",
+            "tests/unit/lib/conversations/rewind-transcript-dispatch.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run tests/unit/lib/conversations/rewind-transcript-dispatch.test.ts tests/unit/lib/conversations/rewind-transcript.test.ts",
+            "npm run typecheck",
+            "npm run lint"
+          ],
+          "expected_outputs": [
+            "both rewind-transcript test files pass",
+            "typecheck completes without errors",
+            "lint completes without errors (including lint:circular)"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-3",
+            "NFR-1"
+          ],
+          "foundationFor": [
+            "rewind-service-routes",
+            "checkpoint-claude-pi",
+            "checkpoint-codex",
+            "checkpoint-fresh-replay"
+          ],
+          "readinessReason": "Edits only rewind-transcript.ts after transcript-copy-helpers and its own new test file; every other input is consumed through imports."
+        },
+        "narrative": {
+          "Action": "PRD .pan/drafts/pan-5852.md WI-5, D-8 to D-11, D-29. In src/lib/conversations/rewind-transcript.ts add rewindConversationTranscript(conv, cut: { rowId, userOrdinal }, kept, deps) dispatching on getHarnessBehavior(harness).capabilities.conversationRewind: transcript-copy Claude = copyClaudeSessionBefore into reserveForkSession(conv.cwd).sessionFile (or a fresh randomUUID locator and no file when keptConversational is 0), setConversationClaudeSessionId, stopConversationRuntime, handleConversationResume(name, { sendResumeContract: false }, { resolveSessionFile, resumeCause: \"system\" }); transcript-copy Pi = copyPiSessionBefore into piSessionsRoot(<agentsRoot>/<tmuxSession>), record the new id, stop, resume; native-revert = postCodexHostOp(tmuxSession, { op: \"revert\", userOrdinal }) mapping a 409 to code harness-refused; fresh-replay = rename acp-session.jsonl to acp-session.rewound-<ms>.jsonl for the ACP family (fs/promises.rename), record a fresh randomUUID locator, stop, resume, then deliverRewindSeed(conv, renderKeptHistorySeed(kept)). deliverRewindSeed waits waitForReadySignal(tmuxSession, 60) then deliverAgentMessage(..., \"rewind\", resolveConversationDeliveryMethod(conv)) and never writes forkStatus. Use injected deps for stop/resume/delivery so tests need no live harness."
+        },
+        "items": [
+          {
+            "id": "rewind-transcript-dispatch.ac1",
+            "title": "Given a Claude conversation and a middle cut, when rewindConversationTranscript runs, then the locator names a new file that ends before the cut row, the source JSONL sha256 is unchanged, and stop then resume are called in that order.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "rewind-transcript-dispatch.ac2",
+            "title": "Given an ACP-family conversation, when rewindConversationTranscript runs, then acp-session.jsonl is renamed to acp-session.rewound-<ms>.jsonl with identical bytes, a fresh locator is recorded, and the seed is delivered through deliverRewindSeed with forkStatus never written.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "rewind-transcript-dispatch.ac3",
+            "title": "Given a Codex conversation and cut userOrdinal 2, when rewindConversationTranscript runs, then it posts {op:\"revert\", userOrdinal:2} to the host and rejects with code harness-refused when the host returns 409.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "rewind-transcript-dispatch.ac4",
+            "title": "Given the pre-rewind Claude file recorded as a locator, when adoptForkedClaudeSessions runs with deps that list it, then it does not re-adopt that file.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "sent-message-decompose",
+        "title": "Decompose a sent message back into prompt and attachment paths (WI-6, D-19)",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-02T23:00:55Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "backend",
+          "issueLabel": "pan-5852",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/overdeck/sent-message-decompose.ts",
+            "tests/unit/lib/overdeck/sent-message-decompose.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run tests/unit/lib/overdeck/sent-message-decompose.test.ts",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "sent-message-decompose.test.ts passes",
+            "typecheck completes without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-4",
+            "FR-8"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD .pan/drafts/pan-5852.md WI-6, D-19. Create pure src/lib/overdeck/sent-message-decompose.ts exporting decomposeSentMessage(text, attachmentsDir): { prompt, attachmentPaths }, the exact inverse of the composer's \"@<serverPath>\" prefix (ComposerFooter.tsx lines 501-509) and of both forms of transformMessageForHarness (conversation-message.ts line 378), with and without text. Only paths inside attachmentsDir count as attachments; the citation block stays in prompt."
+        },
+        "items": [
+          {
+            "id": "sent-message-decompose.ac1",
+            "title": "Given 0, 1, 2 and 3 attachments with and without typed text composed through the composer prefix, when decomposeSentMessage runs, then it returns the original prompt and the original attachment paths in order.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "sent-message-decompose.ac2",
+            "title": "Given the same inputs after transformMessageForHarness for an inline-paths harness, when decomposeSentMessage runs, then it returns the same prompt and paths.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "sent-message-decompose.ac3",
+            "title": "Given text with an \"@/some/path\" line outside the attachments dir, when decomposeSentMessage runs, then that line stays in prompt and attachmentPaths is empty.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "attachment-route-any-type",
+        "title": "Serve every allowed attachment type from the attachment route (WI-6, D-19)",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-02T23:00:55Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "api",
+          "issueLabel": "pan-5852",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/server/services/conversation-attachments.ts",
+            "src/dashboard/server/routes/conversation-attachments.ts",
+            "src/dashboard/server/routes/__tests__/conversation-attachments-route.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/dashboard/server/routes/__tests__/conversation-attachments-route.test.ts",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "conversation-attachments-route.test.ts passes",
+            "typecheck completes without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-4",
+            "FR-8"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD .pan/drafts/pan-5852.md WI-6. Rename resolveConversationImageAttachment (services/conversation-attachments.ts line 367) to resolveConversationAttachment; accept any regular file directly in the conversation's attachment dir whose extension is in ALLOWED_ATTACHMENT_EXTENSIONS or the image set; keep path traversal rejected; add isImage to the result. In routes/conversation-attachments.ts non-image responses add `Content-Disposition: attachment; filename=\"<basename>\"`. Update the single caller."
+        },
+        "items": [
+          {
+            "id": "attachment-route-any-type.ac1",
+            "title": "Given a .pdf upload in a conversation's attachment dir, when GET /api/conversations/:name/attachments/<file>.pdf is requested, then the route returns 200 with Content-Disposition: attachment; filename=\"<file>.pdf\".",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "attachment-route-any-type.ac2",
+            "title": "Given a file name containing \"../\", when the route is requested, then it returns 404 and serves nothing outside the attachment dir.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "attachment-route-any-type.ac3",
+            "title": "Given a .png upload, when the route is requested, then it returns 200 with an image content type and no attachment disposition.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "rewind-lock",
+        "title": "Per-conversation rewind lock and the message-route guard (WI-7, D-17)",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-02T23:00:55Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "backend",
+          "issueLabel": "pan-5852",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/conversations/rewind-lock.ts",
+            "src/lib/overdeck/conversation-message.ts",
+            "tests/unit/lib/overdeck/conversation-message-rewind-guard.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run tests/unit/lib/overdeck/conversation-message-rewind-guard.test.ts",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "conversation-message-rewind-guard.test.ts passes",
+            "typecheck completes without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-7"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD .pan/drafts/pan-5852.md WI-7, D-17. Create src/lib/conversations/rewind-lock.ts with an in-memory Set and tryLockRewind(name): boolean, unlockRewind(name), isRewinding(name). In OVD/conversation-message.ts, right after the conversationWriteRefusal line (line 470), add `if (isRewinding(conv.name)) return jsonResponse({ error: 'Rewinding conversation', code: 'rewinding', retryable: true }, { status: 409 });`."
+        },
+        "items": [
+          {
+            "id": "rewind-lock.ac1",
+            "title": "Given tryLockRewind(\"c1\") returned true, when tryLockRewind(\"c1\") is called again, then it returns false until unlockRewind(\"c1\") runs.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "rewind-lock.ac2",
+            "title": "Given the lock is held for a conversation, when a message is sent to it through deliverConversationMessage, then the response is 409 with code \"rewinding\" and retryable true, and nothing is delivered.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "rewind-service-routes",
+        "title": "Rewind service and the options/rewind routes (WI-8)",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-02T23:00:55Z",
+        "metadata": {
+          "difficulty": "complex",
+          "kind": "api",
+          "issueLabel": "pan-5852",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/server/services/conversation-rewind.ts",
+            "src/dashboard/server/routes/conversation-rewind.ts",
+            "src/dashboard/server/server.ts",
+            "src/dashboard/server/route-scopes.ts",
+            "tests/unit/lib/overdeck/no-loss-matrix.ts",
+            "packages/contracts/src/telemetry.ts",
+            "docs/TELEMETRY.md",
+            "docs/DASHBOARD-AUTH.md",
+            "src/dashboard/server/routes/__tests__/conversation-rewind.test.ts",
+            "src/dashboard/server/__tests__/route-scopes.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npm run build:contracts",
+            "npx vitest run src/dashboard/server/routes/__tests__/conversation-rewind.test.ts tests/unit/lib/overdeck/no-loss-matrix.test.ts src/dashboard/server/__tests__/route-scopes.test.ts tests/unit/telemetry-docs.test.ts",
+            "npm run typecheck",
+            "npm run lint"
+          ],
+          "expected_outputs": [
+            "build:contracts completes without errors",
+            "all four test files pass",
+            "typecheck completes without errors",
+            "lint completes without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-2",
+            "FR-3",
+            "FR-4",
+            "FR-5",
+            "FR-7",
+            "FR-8",
+            "NFR-3"
+          ],
+          "readinessReason": "Owns the new service, route and the shared route registries (server.ts, route-scopes, no-loss matrix, telemetry) that no other item in this plan edits."
+        },
+        "narrative": {
+          "Action": "PRD .pan/drafts/pan-5852.md WI-8, FR-2 to FR-5, FR-7, FR-8. Create services/conversation-rewind.ts with getRewindOptions(name, messageId) returning { conversation: { ok, code?, reason? }, files: { available, reason?, headMoved? }, restore: { prompt, attachments: [{ fileName, url }] }, lastRowId } and performRewind(name, { messageId, expectedLastRowId, restoreFiles }): load + refusals; tryLockRewind or 409 rewinding; readConversationRows; stale (D-6) 409, busy 409, ineligible 422; when restoreFiles, fileRestoreVerdict (422 with reason) then restoreCheckpointTree (500, transcript untouched); rewindConversationTranscript (after a file restore, failure returns 500 { code: \"transcript-failed\", safetyRef, error }); unlockRewind in finally; 200 { filesRestored, safetyRef?, headMoved? }. Create routes/conversation-rewind.ts (template routes/conversation-message-cancel.ts): GET /api/conversations/:name/rewind/options?messageId= (scope read) and POST /api/conversations/:name/rewind (scope operate); register next to conversationAttachmentRoutes in server.ts. In the same commit add both no-loss rows (GET READ, POST WRITE, door \"getRewindOptions/performRewind (services/conversation-rewind, PAN-5852)\"), both ROUTE_SCOPES rows, both paths in TELEMETRY_CLIENT_ROUTES (regenerate with the command in its comment), and rows in docs/TELEMETRY.md and docs/DASHBOARD-AUTH.md. routes/conversations.ts is not changed."
+        },
+        "items": [
+          {
+            "id": "rewind-service-routes.ac1",
+            "title": "Given a stale expectedLastRowId, a busy conversation, or a held lock, when POST /api/conversations/:name/rewind is called, then it returns 409 with code stale, busy or rewinding and the D-5/D-6 message text.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "rewind-service-routes.ac2",
+            "title": "Given an ineligible message, or restoreFiles true with no snapshot, when POST /rewind is called, then it returns 422 with the documented reason and no file or transcript changes.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "rewind-service-routes.ac3",
+            "title": "Given an eligible Claude conversation, when POST /rewind is called with restoreFiles false, then it returns 200, the locator changes, the source JSONL sha256 is unchanged, and GET /rewind/options for that message earlier returned the decomposed prompt and attachment URLs.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "rewind-service-routes.ac4",
+            "title": "Given a transcript failure after a successful file restore, when POST /rewind is called, then it returns 500 with code \"transcript-failed\" and a safetyRef.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "rewind-service-routes.ac5",
+            "title": "Given the new routes, when `npx vitest run tests/unit/lib/overdeck/no-loss-matrix.test.ts src/dashboard/server/__tests__/route-scopes.test.ts tests/unit/telemetry-docs.test.ts` runs, then it exits 0 with both paths listed.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "rewind-client-lib",
+        "title": "Client rewind library, rewinding store and composer restore members (WI-9, D-18, D-28)",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-02T23:00:55Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "frontend",
+          "issueLabel": "pan-5852",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/lib/conversationRewind.ts",
+            "src/dashboard/frontend/src/lib/composerStore.ts",
+            "src/dashboard/frontend/src/components/chat/useComposerRestoreTarget.ts",
+            "src/dashboard/frontend/src/lib/__tests__/conversationRewind.test.ts",
+            "scripts/frontend-test-subset.txt"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "cd src/dashboard/frontend && npx vitest run src/lib/__tests__/conversationRewind.test.ts",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "conversationRewind.test.ts passes",
+            "typecheck completes without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-4",
+            "NFR-2"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD .pan/drafts/pan-5852.md WI-9, D-18, D-28. Create FE/lib/conversationRewind.ts exporting fetchRewindOptions(name, messageId), fetchAttachmentFiles(attachments) (fetch each url into a File; a failed fetch raises a toast and is skipped), postRewind(name, body) with a 120 s AbortController timeout (fake timers in tests), applyRewindToComposer(name, prompt, files) (appends to the existing draft through the restore target with one blank line between, calls enqueueAttachments, then focusEnd), and useConversationRewindStore (zustand, not persisted) with rewinding: Record<string, boolean>. Extend ComposerRestoreTarget (composerStore.ts line 123) with getText(): string and focusEnd(): void and implement both in useComposerRestoreTarget.ts. composerStore.ts must stay at or under 1000 lines. Append the new test file to scripts/frontend-test-subset.txt in sorted position."
+        },
+        "items": [
+          {
+            "id": "rewind-client-lib.ac1",
+            "title": "Given a composer draft \"draft\", when applyRewindToComposer(name, \"hello\", files) runs, then the composer text is \"draft\\n\\nhello\", enqueueAttachments receives the files, and focusEnd is called.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "rewind-client-lib.ac2",
+            "title": "Given one attachment URL that fails to fetch, when fetchAttachmentFiles runs, then it shows a toast naming that file and returns the remaining files.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "rewind-client-lib.ac3",
+            "title": "Given postRewind in flight, when fake timers advance 120 000 ms, then the request is aborted and the promise rejects with a timeout error.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "rewind-client-lib.ac4",
+            "title": "Given a POST in flight, when useConversationRewindStore is read, then rewinding[name] is true, it is false after the POST settles, and localStorage holds no rewinding key.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "edit-from-here-dialog",
+        "title": "EditFromHereDialog with three actions and server reasons (WI-9, D-18, D-20)",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-02T23:00:55Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "frontend",
+          "issueLabel": "pan-5852",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/components/chat/EditFromHereDialog.tsx",
+            "src/dashboard/frontend/src/components/chat/__tests__/EditFromHereDialog.test.tsx",
+            "scripts/frontend-test-subset.txt"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "cd src/dashboard/frontend && npx vitest run src/components/chat/__tests__/EditFromHereDialog.test.tsx",
+            "npm run typecheck",
+            "npm run lint:manual-memo"
+          ],
+          "expected_outputs": [
+            "EditFromHereDialog.test.tsx passes",
+            "typecheck completes without errors",
+            "manual-memo ratchet passes"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-2",
+            "FR-4"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD .pan/drafts/pan-5852.md WI-9, D-18, D-20, FR-2, FR-4. Create FE/components/chat/EditFromHereDialog.tsx on components/shared/Modal.tsx following the pan-style-guide skill. On open it calls fetchRewindOptions and fetchAttachmentFiles. Copy: title \"Edit from here?\"; body \"Rewind the conversation to before this message. Your prompt and attachments go back to the composer. “Revert files too” also undoes file changes made since this message, including your own edits.\"; headMoved line \"Commits made after this message stay in the branch history; reverting files shows their changes as uncommitted edits.\"; an ineligible conversation shows the reason and disables both actions. Buttons: Cancel; \"Revert files too\" (destructive outline, disabled with the server reason under it); \"Revert and keep changes\" (primary, default focus, Enter). While posting all buttons are disabled and the primary reads \"Rewinding conversation…\". The POST body sends back the lastRowId from the options response as expectedLastRowId, unchanged (D-6). On 200 apply to composer and close; on 4xx show the error in the dialog and apply nothing; on 5xx or timeout apply to composer and show the error. No new useMemo/useCallback/memo. Append the test to scripts/frontend-test-subset.txt."
+        },
+        "items": [
+          {
+            "id": "edit-from-here-dialog.ac1",
+            "title": "Given options with files.available false and a reason, when the dialog renders, then \"Revert files too\" is disabled and the reason text renders under it.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "edit-from-here-dialog.ac2",
+            "title": "Given options with headMoved true, when the dialog renders, then the commits-stay-in-history line renders.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "edit-from-here-dialog.ac3",
+            "title": "Given an options response with lastRowId \"r42\", when the operator confirms either action, then the POST body carries expectedLastRowId \"r42\" unchanged.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "edit-from-here-dialog.ac4",
+            "title": "Given the operator presses Enter, when the dialog is open, then it posts restoreFiles false and closes on 200 after applying the prompt to the composer.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "edit-from-here-dialog.ac5",
+            "title": "Given the POST returns 409, when the operator clicks \"Revert and keep changes\", then the dialog stays open with the error and the composer is unchanged; given the POST returns 500, then the prompt is applied to the composer and the error is shown.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "edit-from-here-row-wiring",
+        "title": "Edit from here button on user rows, threaded through the timeline (WI-9, FR-1)",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-02T23:00:55Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "frontend",
+          "issueLabel": "pan-5852",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/components/chat/messagesTimeline/messageRows.tsx",
+            "src/dashboard/frontend/src/components/chat/messagesTimeline/MessagesTimeline.tsx",
+            "src/dashboard/frontend/src/components/chat/messagesTimeline/TimelineRowRenderer.tsx",
+            "src/dashboard/frontend/src/components/chat/messagesTimeline/types.ts",
+            "src/dashboard/frontend/src/components/chat/ConversationPanel.tsx",
+            "src/dashboard/frontend/src/components/chat/ComposerFooter.tsx",
+            "src/dashboard/frontend/src/components/chat/messagesTimeline/messageRows.test.tsx"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "cd src/dashboard/frontend && npx vitest run src/components/chat/messagesTimeline/messageRows.test.tsx",
+            "npm run typecheck",
+            "npm run lint:manual-memo"
+          ],
+          "expected_outputs": [
+            "messageRows.test.tsx passes",
+            "typecheck completes without errors",
+            "manual-memo ratchet passes"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD .pan/drafts/pan-5852.md WI-9, FR-1. UserMessageRow gets onEditFromHere?: (messageId: string) => void; when set and the row is not synthetic (contracts predicates, not subagent/scheduled/held/slash), render a pencil IconButton (aria-label \"Edit from here\") after the timestamp line, disabled while streaming. MessagesTimeline gets editFromHereEnabled threaded like citationsEnabled (MessagesTimeline.tsx lines 98, 623, 669) through TimelineRowRenderer and types.ts. ConversationView (ConversationPanel.tsx) sets it to the line-853 citationsEnabled expression && getHarnessBehavior(conversation.harness ?? \"claude-code\").capabilities.conversationRewind !== \"none\", and mounts EditFromHereDialog for the clicked message with expectedLastRowId from the last rendered server row. ComposerFooter disables send with title \"Rewinding conversation\" while useConversationRewindStore.rewinding[name] is true."
+        },
+        "items": [
+          {
+            "id": "edit-from-here-row-wiring.ac1",
+            "title": "Given a real user row and editFromHereEnabled, when the timeline renders, then a button with aria-label \"Edit from here\" renders on that row.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "edit-from-here-row-wiring.ac2",
+            "title": "Given slash-command, fork-context, reviewer-context, scheduled or held rows, when the timeline renders, then none of them renders an \"Edit from here\" button.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "edit-from-here-row-wiring.ac3",
+            "title": "Given streaming is true, when a user row renders, then its \"Edit from here\" button is disabled.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "edit-from-here-row-wiring.ac4",
+            "title": "Given a conversation whose harness tier is none, when ConversationView renders, then no \"Edit from here\" button renders.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "fork-through-server",
+        "title": "Fork through a response on the server: resolver, Claude/Pi/fresh-replay tiers and recovery (WI-10, D-21, D-22)",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-02T23:00:55Z",
+        "metadata": {
+          "difficulty": "complex",
+          "kind": "backend",
+          "issueLabel": "pan-5852",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/overdeck/conversation-fork-through.ts",
+            "src/lib/overdeck/conversation-forks.ts",
+            "src/lib/overdeck/conversations.ts",
+            "tests/unit/lib/overdeck/conversation-forks-through.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run tests/unit/lib/overdeck/conversation-forks-through.test.ts",
+            "npm run typecheck",
+            "npm run lint",
+            "bash scripts/lint-file-size.sh"
+          ],
+          "expected_outputs": [
+            "conversation-forks-through.test.ts passes",
+            "typecheck completes without errors",
+            "lint completes without errors (including lint:circular)",
+            "file-size guard passed"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-10",
+            "NFR-3"
+          ],
+          "readinessReason": "The only item that edits conversation-forks.ts and the ForkRequest type; fork-through-codex waits on it for the shared fork-through module."
+        },
+        "narrative": {
+          "Action": "PRD .pan/drafts/pan-5852.md WI-10, D-21, D-22, D-27. Create OVD/conversation-fork-through.ts with resolveForkCutAt(conv, throughMessageId, expectedLastRowId) (readConversationRows, messageEligibility action fork, D-6 staleness, cut row, tier, seed for fresh-replay; returns { ok: true, cutAt } or { ok: false, status, body }) and runForkThrough(conv, parentConv, sessionId, cutAt, parentSessionFile, deps: { ensureForkSessionReady, deliverForkSeed }) for the Pi and fresh-replay tiers (Pi: copyPiSessionBefore into the fork's Pi session dir, setConversationClaudeSessionId, ensureForkSessionReady(conv, sessionId, false), mark active, clear forkStatus; fresh-replay: ensureForkSessionReady then deliverForkSeed(conv, cutAt.seed, \"fork-from-here\")). Never import conversation-forks.ts from it. In handleConversationSummaryFork: when throughMessageId is set, return 409 { code: \"rewinding\" } while isRewinding(conv.name) (rewind-lock.ts), ignore client forkMode/fresh/hold/focus/cwd/model/harness, pin launchModel = conv.model, launchHarness = await resolveAllowedHarness(conv.harness, conv.model) and the source cwd, forkMode \"plain\" for a Claude source else \"summary\", title \"Fork: <source title>\", keep parentName and the inherited issue, pass throughMessageId to buildForkRequest and cutAt to runForkPipeline as a new trailing optional parameter. In runForkPipeline: cutAt + non-Claude tier calls runForkThrough and returns; Claude plain branch uses copyClaudeSessionBefore when cutAt.cut is set (PRD before/after at line 406). ForkRequest (OVD/conversations.ts line 217) gains throughMessageId?: string; parsePersistedForkRequest accepts it; recoverStuckForks re-resolves cutAt and fails the fork with \"The forked message is no longer in the source conversation.\" when it cannot. conversation-forks.ts must stay at or under 1000 lines."
+        },
+        "items": [
+          {
+            "id": "fork-through-server.ac1",
+            "title": "Given a Claude source and a middle response, when POST /summary-fork is called with throughMessageId, then the new conversation's transcript holds every line up to the next user row, its parentName is the source, and the source transcript sha256 and locator are unchanged; given a response that ends the last turn, then the fork copies the whole current transcript.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "fork-through-server.ac2",
+            "title": "Given a Pi source and a body naming another model and harness, when POST /summary-fork is called with throughMessageId, then the new conversation has the source harness, model and cwd; given the source is mid-rewind, then it returns 409 with code \"rewinding\".",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "fork-through-server.ac3",
+            "title": "Given a fresh-replay source, when the fork runs, then deliverForkSeed receives a seed whose last \"### Assistant\" block is the target response.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "fork-through-server.ac4",
+            "title": "Given a stale expectedLastRowId, when POST /summary-fork is called with throughMessageId, then it returns 409 with code \"stale\" and creates no conversation.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "fork-through-server.ac5",
+            "title": "Given a persisted fork request with throughMessageId whose message is gone from the source, when recoverStuckForks runs, then the fork is marked failed with \"The forked message is no longer in the source conversation.\" and no transcript is copied.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "fork-through-codex",
+        "title": "Codex fork-from-here writes the fork-from handshake for the new host (D-22)",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-02T23:00:55Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "backend",
+          "issueLabel": "pan-5852",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/overdeck/conversation-fork-through.ts",
+            "tests/unit/lib/overdeck/conversation-forks-through.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run tests/unit/lib/overdeck/conversation-forks-through.test.ts",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "conversation-forks-through.test.ts passes",
+            "typecheck completes without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-10"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD .pan/drafts/pan-5852.md D-22 (Codex bullet). In runForkThrough, for the native-revert tier: read the source thread id from the source agent dir's codex-thread-id file, resolve the source rollout path with resolveCodexRolloutPath, compute userOrdinal K of the turn holding the response (D-10 mapping), resolve lastTurnId with postCodexHostOp(<source tmuxSession>, { op: \"turn-id\", userOrdinal: K }), write <agentsRoot>/<fork tmuxSession>/codex-fork-from.json = { threadId, path, lastTurnId } (mode 0o600), then deps.ensureForkSessionReady(conv, sessionId, false), mark active and clear forkStatus."
+        },
+        "items": [
+          {
+            "id": "fork-through-codex.ac1",
+            "title": "Given a Codex source and a response in its second turn, when runForkThrough runs, then it asks the source host for turn-id with userOrdinal 2 and the fork agent dir holds codex-fork-from.json with the source thread id, rollout path and that lastTurnId before ensureForkSessionReady is called.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "fork-through-codex.ac2",
+            "title": "Given a Codex source with no codex-thread-id file, when runForkThrough runs, then it rejects with \"Source Codex thread not found\" and writes no handshake file.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "fork-from-here-ui",
+        "title": "Fork from this response button on turn-anchor rows (WI-10, D-23)",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-02T23:00:55Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "frontend",
+          "issueLabel": "pan-5852",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/components/chat/messagesTimeline/messageRows.tsx",
+            "src/dashboard/frontend/src/components/chat/messagesTimeline/MessagesTimeline.tsx",
+            "src/dashboard/frontend/src/components/chat/messagesTimeline/TimelineRowRenderer.tsx",
+            "src/dashboard/frontend/src/components/chat/messagesTimeline/types.ts",
+            "src/dashboard/frontend/src/components/chat/ConversationPanel.tsx",
+            "src/dashboard/frontend/src/components/CommandDeck/useConversationMutations.ts",
+            "src/dashboard/frontend/src/components/chat/messagesTimeline/messageRows.test.tsx"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "cd src/dashboard/frontend && npx vitest run src/components/chat/messagesTimeline/messageRows.test.tsx",
+            "npm run typecheck",
+            "npm run lint:manual-memo"
+          ],
+          "expected_outputs": [
+            "messageRows.test.tsx passes",
+            "typecheck completes without errors",
+            "manual-memo ratchet passes"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-10"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD .pan/drafts/pan-5852.md WI-10 (UI), D-23. summaryForkConversation (useConversationMutations.ts line 161) gains throughMessageId? and expectedLastRowId? in its body. AssistantMessageRow gets onForkFromHere?: (messageId) => Promise<void> and isTurnAnchor; when set and (turnChanges !== undefined || isTurnAnchor) and the row is not in the in-progress turn, render a fork IconButton (aria-label \"Fork from this response\") that shows a busy state while the promise runs. MessagesTimeline computes isTurnAnchor from userTurns (contracts). expectedLastRowId is computed with the contracts lastServerRowId over the rendered messages (D-6). ConversationView posts and then navigates to the new conversation exactly as the header fork action does after summaryForkConversation; errors show as a toast. Same enablement as Edit from here (capability not none)."
+        },
+        "items": [
+          {
+            "id": "fork-from-here-ui.ac1",
+            "title": "Given a completed turn, when the timeline renders, then its last assistant row shows a button with aria-label \"Fork from this response\" and earlier assistant rows of that turn do not.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "fork-from-here-ui.ac2",
+            "title": "Given the turn in progress while streaming, when the timeline renders, then its assistant rows show no fork button.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "fork-from-here-ui.ac3",
+            "title": "Given the operator clicks the fork button, when summaryForkConversation resolves, then it was called with throughMessageId equal to that row id and expectedLastRowId equal to lastServerRowId of the rendered messages, and the panel navigates to the returned conversation.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "checkpoint-claude-pi",
+        "title": "Live checkpoints R-1, P-1, P-2: Claude and Pi resume a cut copy (WI-11a, D-30)",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-02T23:00:55Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "test",
+          "issueLabel": "pan-5852",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "packages/contracts/src/harness-capabilities.ts",
+            "tests/unit/lib/harness-capability-contract.test.ts"
+          ],
+          "files_scope_confidence": "low",
+          "verify_commands": [
+            "npx vitest run tests/unit/lib/harness-capability-contract.test.ts",
+            "git log -1 --format=%B"
+          ],
+          "expected_outputs": [
+            "contract test passes",
+            "commit body contains the R-1, P-1 and P-2 outcome table"
+          ],
+          "readiness": "sequential",
+          "traces": [
+            "FR-3",
+            "FR-10"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD .pan/drafts/pan-5852.md WI-11a, D-8, D-9, D-22. R-1: a Claude session copied by copyClaudeSessionBefore to just before a user line resumes, and the next turn answers in context. P-1: the Pi resume passes the current locator as --session and resolvePiSessionPath returns the new newest-mtime file. P-2: the same for a fork row. One-shot CLI probes (claude -p, codex exec, a throwaway codex app-server) are allowed here: they verify harness behaviour and are not agent spawns. A harness that is not installed, not signed in or out of quota counts as failed: apply its fallback and record \"unverified: <reason>\". Probe with the harness CLIs in throwaway directories under ~/.overdeck/tmp/pan-5852-probes/ (never /tmp); never start, stop or restart the operator's dashboard. Commit with an `Item:` trailer; when no fallback applies use `git commit --allow-empty` with the outcome table (checkpoint, exact command, observed result) in the body, and copy the table into the PR description. Fallback: set CLAUDE_CODE_CAPABILITIES or PI_CAPABILITIES conversationRewind to \"fresh-replay\" and update its contract assertion in the same commit."
+        },
+        "items": [
+          {
+            "id": "checkpoint-claude-pi.ac1",
+            "title": "Given the R-1, P-1 and P-2 probes, when they run, then the item commit body lists each checkpoint with its command and observed result.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "checkpoint-claude-pi.ac2",
+            "title": "Given a failed checkpoint, when the item is committed, then the same commit sets that harness constant to \"fresh-replay\" and the contract test asserts the new value; given no failure, then harness-capabilities.ts is unchanged.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "checkpoint-codex",
+        "title": "Live checkpoints C-1, C-2: Codex revert and cross-process fork (WI-11b, D-30)",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-02T23:00:55Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "test",
+          "issueLabel": "pan-5852",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "packages/contracts/src/harness-capabilities.ts",
+            "tests/unit/lib/harness-capability-contract.test.ts",
+            "src/dashboard/server/services/conversation/parser.ts"
+          ],
+          "files_scope_confidence": "low",
+          "verify_commands": [
+            "npx vitest run tests/unit/lib/harness-capability-contract.test.ts",
+            "git log -1 --format=%B"
+          ],
+          "expected_outputs": [
+            "contract test passes",
+            "commit body contains the C-1 and C-2 outcome table"
+          ],
+          "readiness": "sequential",
+          "traces": [
+            "FR-3",
+            "FR-10"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD .pan/drafts/pan-5852.md WI-11b, D-10, D-22. C-1: after thread/revert through the host op, a re-parse of the Codex rollout no longer renders the reverted turns; if Codex appends a revert record instead, extend the Codex parser to drop turns from that record's beforeTurnId on. C-2: a second app-server process forks the source thread by path through lastTurnId. One-shot CLI probes (claude -p, codex exec, a throwaway codex app-server) are allowed here: they verify harness behaviour and are not agent spawns. A harness that is not installed, not signed in or out of quota counts as failed: apply its fallback and record \"unverified: <reason>\". Probe with the harness CLIs in throwaway directories under ~/.overdeck/tmp/pan-5852-probes/ (never /tmp); never start, stop or restart the operator's dashboard. Commit with an `Item:` trailer; when no fallback applies use `git commit --allow-empty` with the outcome table (checkpoint, exact command, observed result) in the body, and copy the table into the PR description. Fallbacks: C-1 failing both ways sets CODEX_CAPABILITIES.conversationRewind to \"fresh-replay\"; C-2 failing routes a Codex fork source to the fresh-replay fork path."
+        },
+        "items": [
+          {
+            "id": "checkpoint-codex.ac1",
+            "title": "Given the C-1 and C-2 probes, when they run, then the item commit body lists each with its command and observed result.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "checkpoint-codex.ac2",
+            "title": "Given C-1 shows reverted turns still rendering and no revert record, when the item is committed, then CODEX_CAPABILITIES.conversationRewind is \"fresh-replay\" and the contract test asserts it; given C-1 holds, then the constant stays \"native-revert\".",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "checkpoint-fresh-replay",
+        "title": "Live checkpoint F-1: opencode and kimi-code resume fresh and show only the seed (WI-11c, D-30)",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-02T23:00:55Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "test",
+          "issueLabel": "pan-5852",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "packages/contracts/src/harness-capabilities.ts",
+            "tests/unit/lib/harness-capability-contract.test.ts"
+          ],
+          "files_scope_confidence": "low",
+          "verify_commands": [
+            "npx vitest run tests/unit/lib/harness-capability-contract.test.ts",
+            "git log -1 --format=%B"
+          ],
+          "expected_outputs": [
+            "contract test passes",
+            "commit body contains the F-1 outcome table"
+          ],
+          "readiness": "sequential",
+          "traces": [
+            "FR-3"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD .pan/drafts/pan-5852.md WI-11c, D-11. F-1: for opencode and kimi-code, a resume after a fresh locator starts a fresh session, and the timeline afterwards shows only the seed block. One-shot CLI probes (claude -p, codex exec, a throwaway codex app-server) are allowed here: they verify harness behaviour and are not agent spawns. A harness that is not installed, not signed in or out of quota counts as failed: apply its fallback and record \"unverified: <reason>\". Probe with the harness CLIs in throwaway directories under ~/.overdeck/tmp/pan-5852-probes/ (never /tmp); never start, stop or restart the operator's dashboard. Commit with an `Item:` trailer; when no fallback applies use `git commit --allow-empty` with the outcome table (checkpoint, exact command, observed result) in the body, and copy the table into the PR description. Fallback: set that harness constant to \"none\"."
+        },
+        "items": [
+          {
+            "id": "checkpoint-fresh-replay.ac1",
+            "title": "Given the F-1 probe for opencode and kimi-code, when it runs, then the item commit body lists each harness with its command and observed result.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "checkpoint-fresh-replay.ac2",
+            "title": "Given a harness whose resume keeps old history, when the item is committed, then its constant is \"none\" and the contract test asserts it.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "docs-and-changelog",
+        "title": "Document Edit from here and Fork from here (WI-12)",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-02T23:00:55Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "docs",
+          "issueLabel": "pan-5852",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "features/conversations.mdx",
+            "docs/FORKS.md",
+            "configuration/harnesses.mdx",
+            "docs/DASHBOARD-ARCHITECTURE.md",
+            "changelog.d/pan-5852.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npm run lint"
+          ],
+          "expected_outputs": [
+            "lint completes without errors (including lint:docs)"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "FR-10"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD .pan/drafts/pan-5852.md WI-12. features/conversations.mdx: add \"## Edit from here\" after the \"### Cancelling a message that is still sending\" subsection (line 195) covering both choices, the D-4 and D-14 rules in user words, the final harness table (after the checkpoint items), commits staying in history (D-16), snapshot timing for a message sent while a turn was running (D-16a), terminal-typed messages being conversation-only, and the undo command `git restore --source=refs/pan/turn/<conversation session>/<safetyRef> --worktree --staged -- . && git reset --quiet`; in \"## Branch to explore\" (line 818) add Fork from this response. docs/FORKS.md: throughMessageId, the per-tier fork behaviour and recovery. configuration/harnesses.mdx: a conversationRewind row in the capability table next to nativeManualCompact (line 1458). docs/DASHBOARD-ARCHITECTURE.md: a \"Conversation rewind and fork-from-here\" subsection (service, routes, lock, snapshot refs). changelog.d/pan-5852.md with \"#### New\" and the two PRD lines. Then update the OKF page frontend/conversation-ui.md in /home/eltmon/Projects/overdeck-knowledge with /okf author."
+        },
+        "items": [
+          {
+            "id": "docs-and-changelog.ac1",
+            "title": "Given features/conversations.mdx, when grepped, then it contains \"## Edit from here\", the harness table with one row per harness matching the final constants, and the undo command starting \"git restore --source=refs/pan/turn/\".",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs-and-changelog.ac2",
+            "title": "Given configuration/harnesses.mdx and docs/FORKS.md, when grepped, then the first has a `conversationRewind` table row and the second documents `throughMessageId`.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs-and-changelog.ac3",
+            "title": "Given changelog.d/pan-5852.md, when read, then it has a \"#### New\" heading followed by the Edit from here line and the Fork from this response line.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs-and-changelog.ac4",
+            "title": "Given docs/DASHBOARD-ARCHITECTURE.md, when grepped, then it has a \"Conversation rewind and fork-from-here\" subsection naming services/conversation-rewind.ts, the two routes, src/lib/conversations/rewind-lock.ts and the refs/pan/turn/<tmuxSession>/rw-* refs.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      }
+    ],
+    "edges": [
+      {
+        "from": "rewind-snapshot-capture",
+        "to": "checkpoint-restore",
+        "type": "blocks"
+      },
+      {
+        "from": "capability-rewind-tier",
+        "to": "rewind-eligibility",
+        "type": "blocks"
+      },
+      {
+        "from": "rewind-snapshot-capture",
+        "to": "rewind-eligibility",
+        "type": "blocks"
+      },
+      {
+        "from": "shared-row-predicates",
+        "to": "rewind-eligibility",
+        "type": "blocks"
+      },
+      {
+        "from": "capability-rewind-tier",
+        "to": "rewind-transcript-dispatch",
+        "type": "blocks"
+      },
+      {
+        "from": "transcript-copy-helpers",
+        "to": "rewind-transcript-dispatch",
+        "type": "blocks"
+      },
+      {
+        "from": "kept-history-seed",
+        "to": "rewind-transcript-dispatch",
+        "type": "blocks"
+      },
+      {
+        "from": "codex-revert-op",
+        "to": "rewind-transcript-dispatch",
+        "type": "blocks"
+      },
+      {
+        "from": "codex-host-args-extract",
+        "to": "codex-revert-op",
+        "type": "blocks"
+      },
+      {
+        "from": "codex-revert-op",
+        "to": "codex-fork-from-handshake",
+        "type": "blocks"
+      },
+      {
+        "from": "rewind-snapshot-capture",
+        "to": "rewind-lock",
+        "type": "blocks"
+      },
+      {
+        "from": "checkpoint-restore",
+        "to": "rewind-service-routes",
+        "type": "blocks"
+      },
+      {
+        "from": "rewind-eligibility",
+        "to": "rewind-service-routes",
+        "type": "blocks"
+      },
+      {
+        "from": "rewind-transcript-dispatch",
+        "to": "rewind-service-routes",
+        "type": "blocks"
+      },
+      {
+        "from": "sent-message-decompose",
+        "to": "rewind-service-routes",
+        "type": "blocks"
+      },
+      {
+        "from": "rewind-lock",
+        "to": "rewind-service-routes",
+        "type": "blocks"
+      },
+      {
+        "from": "rewind-client-lib",
+        "to": "edit-from-here-dialog",
+        "type": "blocks"
+      },
+      {
+        "from": "edit-from-here-dialog",
+        "to": "edit-from-here-row-wiring",
+        "type": "blocks"
+      },
+      {
+        "from": "shared-row-predicates",
+        "to": "edit-from-here-row-wiring",
+        "type": "blocks"
+      },
+      {
+        "from": "capability-rewind-tier",
+        "to": "edit-from-here-row-wiring",
+        "type": "blocks"
+      },
+      {
+        "from": "rewind-eligibility",
+        "to": "fork-through-server",
+        "type": "blocks"
+      },
+      {
+        "from": "transcript-copy-helpers",
+        "to": "fork-through-server",
+        "type": "blocks"
+      },
+      {
+        "from": "kept-history-seed",
+        "to": "fork-through-server",
+        "type": "blocks"
+      },
+      {
+        "from": "fork-through-server",
+        "to": "fork-through-codex",
+        "type": "blocks"
+      },
+      {
+        "from": "codex-fork-from-handshake",
+        "to": "fork-through-codex",
+        "type": "blocks"
+      },
+      {
+        "from": "edit-from-here-row-wiring",
+        "to": "fork-from-here-ui",
+        "type": "blocks"
+      },
+      {
+        "from": "rewind-transcript-dispatch",
+        "to": "checkpoint-claude-pi",
+        "type": "blocks"
+      },
+      {
+        "from": "fork-through-server",
+        "to": "checkpoint-claude-pi",
+        "type": "blocks"
+      },
+      {
+        "from": "rewind-transcript-dispatch",
+        "to": "checkpoint-codex",
+        "type": "blocks"
+      },
+      {
+        "from": "fork-through-codex",
+        "to": "checkpoint-codex",
+        "type": "blocks"
+      },
+      {
+        "from": "checkpoint-claude-pi",
+        "to": "checkpoint-codex",
+        "type": "blocks"
+      },
+      {
+        "from": "rewind-transcript-dispatch",
+        "to": "checkpoint-fresh-replay",
+        "type": "blocks"
+      },
+      {
+        "from": "checkpoint-codex",
+        "to": "checkpoint-fresh-replay",
+        "type": "blocks"
+      },
+      {
+        "from": "rewind-service-routes",
+        "to": "docs-and-changelog",
+        "type": "blocks"
+      },
+      {
+        "from": "fork-from-here-ui",
+        "to": "docs-and-changelog",
+        "type": "blocks"
+      },
+      {
+        "from": "checkpoint-fresh-replay",
+        "to": "docs-and-changelog",
+        "type": "blocks"
+      },
+      {
+        "from": "attachment-route-any-type",
+        "to": "docs-and-changelog",
+        "type": "blocks"
+      },
+      {
+        "from": "capability-rewind-tier",
+        "to": "checkpoint-claude-pi",
+        "type": "blocks"
+      },
+      {
+        "from": "capability-rewind-tier",
+        "to": "checkpoint-codex",
+        "type": "blocks"
+      },
+      {
+        "from": "capability-rewind-tier",
+        "to": "checkpoint-fresh-replay",
+        "type": "blocks"
+      },
+      {
+        "from": "checkpoint-claude-pi",
+        "to": "checkpoint-fresh-replay",
+        "type": "blocks"
+      },
+      {
+        "from": "shared-row-predicates",
+        "to": "fork-from-here-ui",
+        "type": "blocks"
+      },
+      {
+        "from": "codex-host-args-extract",
+        "to": "codex-fork-from-handshake",
+        "type": "blocks"
+      },
+      {
+        "from": "rewind-lock",
+        "to": "fork-through-server",
+        "type": "blocks"
+      },
+      {
+        "from": "codex-revert-op",
+        "to": "fork-through-codex",
+        "type": "blocks"
+      }
+    ]
+  },
+  "status": "active"
+}
