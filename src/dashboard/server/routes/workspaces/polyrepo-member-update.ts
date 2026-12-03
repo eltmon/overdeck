@@ -40,10 +40,10 @@ export type MemberGitRun = (args: string) => Promise<{ stdout: string }>;
 
 /**
  * PAN-5814: the environment the door's git runs in. The workspace is the
- * agent's, so `refs/replace/*` there must not change which commits, parents
- * or trees the door reads.
+ * agent's, so neither `refs/replace/*` nor `info/grafts` there may change
+ * which commits, parents or trees the door reads.
  */
-export const DOOR_GIT_ENV = { GIT_NO_REPLACE_OBJECTS: '1' } as const;
+export const DOOR_GIT_ENV = { GIT_NO_REPLACE_OBJECTS: '1', GIT_GRAFT_FILE: '/dev/null' } as const;
 
 /**
  * How many door merges may sit on top of a reviewed head. Each retry after
@@ -129,8 +129,8 @@ async function cleanMergeTree(git: MemberGitRun, ours: string, theirs: string): 
  *   parent is the commit below it, whose second parent is on
  *   `origin/<targetBranch>`, and whose tree is the clean merge of the two;
  * - (PAN-5814) one-parent commits whose own change touches only review-free
- *   bookkeeping paths (`pathsNeedingReview`: `.pan/**` except `.pan/skills/**`,
- *   and no submodule pointer), such as a continue-file commit or a pre-sync
+ *   bookkeeping paths (`pathsNeedingReview`: `.pan/**` except the
+ *   instruction-bearing prefixes, and no submodule pointer), such as a continue-file commit or a pre-sync
  *   commit of plan state.
  * Otherwise the refusal.
  *

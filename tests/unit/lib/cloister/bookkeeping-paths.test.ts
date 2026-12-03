@@ -79,6 +79,10 @@ describe('the merge door rule (PAN-5814)', () => {
       '',
     ].join('\0');
     expect(pathsNeedingReview(parseRawDiffZ(raw))).toEqual(['.pan/skills/x/SKILL.md', '.overdeck/memory/fact.md', '.pan/vendor', ' .pan/x.ts']);
+    for (const path of ['.pan/context/project.md', '.pan/skill-overrides/PAN-1.json']) {
+      expect(pathsNeedingReview([{ path, gitlink: false }])).toEqual([path]);
+    }
+    expect(pathsNeedingReview([{ path: '.pan/drafts/pan-1.md', gitlink: false }])).toEqual([]);
   });
 
   it('reads submodule pointers from ls-tree and ls-files output alike, and names every change', () => {

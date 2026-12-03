@@ -55,11 +55,14 @@ export function isBookkeepingOnlyMove(touchedPaths: readonly string[], batchFile
 
 /**
  * PAN-5814: bookkeeping prefixes the merge door does not let past a review.
- * Agents read these as instructions: `.pan/skills/**` is synced into harness
- * skill directories and `.overdeck/memory/**` is rendered into every managed
- * launch. A commit touching them above a reviewed head needs a new review.
+ * Agents read these as instructions or they choose what agents load:
+ * `.pan/skills/**` is synced into harness skill directories,
+ * `.pan/skill-overrides/**` selects per-issue skills, `.pan/context/**`
+ * holds the project context layer's fallback, and `.overdeck/memory/**` is
+ * rendered into every managed launch. A commit touching them above a
+ * reviewed head needs a new review.
  */
-export const REVIEW_REQUIRED_BOOKKEEPING_PREFIXES = ['.pan/skills/', '.overdeck/memory/'] as const;
+export const REVIEW_REQUIRED_BOOKKEEPING_PREFIXES = ['.pan/skills/', '.pan/skill-overrides/', '.pan/context/', '.overdeck/memory/'] as const;
 
 /** True when a path may land above a reviewed head without a new review: bookkeeping that agents do not read as instructions. */
 export function isReviewFreeBookkeepingPath(path: string): boolean {

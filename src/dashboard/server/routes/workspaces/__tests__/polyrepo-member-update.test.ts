@@ -330,15 +330,14 @@ describe('bookkeeping-only commits on top of a reviewed head (PAN-5814)', () => 
     await expect(bring([repo], [member(repo, bookkeeping, bookkeeping)])).resolves.toEqual({ heads: new Map([['api', bookkeeping]]), merged: [] });
   });
 
-  it('refuses .overdeck/memory/** and .pan/skills/**, which agents read as instructions', async () => {
-    const repo = makeRepo('api');
-    const fact = commitFiles(repo, repo.work, 'chore: record a fact', { '.overdeck/memory/fact.md': 'fact\n' });
-    await expect(chain(repo, fact)).resolves.toContain(`commit ${fact.slice(0, 12)} changes .overdeck/memory/fact.md, which is not bookkeeping`);
+  for (const path of ['.overdeck/memory/fact.md', '.pan/skills/x/SKILL.md', '.pan/skill-overrides/PAN-1.json', '.pan/context/project.md']) {
+    it(`refuses ${path}, which shapes what agents load or are told`, async () => {
+      const repo = makeRepo('api');
+      const commit = commitFiles(repo, repo.work, 'chore: update', { [path]: 'text\n' });
 
-    repo.git('reset', '-q', '--hard', repo.reviewedHead);
-    const skill = commitFiles(repo, repo.work, 'chore: add a skill', { '.pan/skills/x/SKILL.md': 'do things\n' });
-    await expect(chain(repo, skill)).resolves.toContain(`commit ${skill.slice(0, 12)} changes .pan/skills/x/SKILL.md, which is not bookkeeping`);
-  });
+      await expect(chain(repo, commit)).resolves.toContain(`commit ${commit.slice(0, 12)} changes ${path}, which is not bookkeeping`);
+    });
+  }
 
   it('refuses a commit that shows no change', async () => {
     const repo = makeRepo('api');
@@ -395,6 +394,24 @@ describe('bookkeeping-only commits on top of a reviewed head (PAN-5814)', () => 
     await expect(chain(repo, code)).resolves.toBeNull();
     await expect(doorMergeChainRefusal(doorGit, { repoKey: 'api', reviewedHead: repo.reviewedHead, head: code, targetBranch: 'main' }))
       .resolves.toContain(`commit ${code.slice(0, 12)} changes feature.ts, which is not bookkeeping`);
+  });
+
+  it('ignores info/grafts when run with the door git environment', async () => {
+    const repo = makeRepo('api');
+    repo.in(repo.other, 'checkout', '-q', '-b', 'side');
+    const side = repo.commit(repo.other, 'side: something', { 'side.ts': 'x\n' });
+    repo.in(repo.other, 'push', '-q', 'origin', 'side');
+    repo.git('fetch', '-q', 'origin', 'side', 'main');
+    repo.git('merge', '-q', '--no-edit', 'origin/side');
+    const merged = repo.git('rev-parse', 'HEAD');
+    const mainHead = repo.git('rev-parse', 'origin/main');
+    // A graft that makes the side commit the parent of main's tip, so side looks like it is on main.
+    writeFileSync(join(repo.work, '.git', 'info', 'grafts'), `${mainHead} ${side}\n`);
+    const doorGit = (args: string) => execAsync(`git ${args}`, { cwd: repo.work, encoding: 'utf-8', env: { ...process.env, ...DOOR_GIT_ENV } });
+
+    await expect(chain(repo, merged)).resolves.toBeNull();
+    await expect(doorMergeChainRefusal(doorGit, { repoKey: 'api', reviewedHead: repo.reviewedHead, head: merged, targetBranch: 'main' }))
+      .resolves.toContain(`brings in ${side.slice(0, 12)}, which is not on main`);
   });
 
   /**

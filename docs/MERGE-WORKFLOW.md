@@ -522,15 +522,16 @@ bypasses it.
      the two (`git merge-tree`), and (PAN-5814) one-parent commits whose own
      change touches only review-free bookkeeping paths
      (`pathsNeedingReview` in `bookkeeping-paths.ts`): `.pan/**` except
-     `.pan/skills/**`, such as a continue-file commit. `.pan/skills/**` and
-     `.overdeck/memory/**` need a review, because agents read them as
-     instructions. Each commit is judged on its own change, read with file
+     `.pan/skills/**`, `.pan/skill-overrides/**` and `.pan/context/**`, such as
+     a continue-file commit. Those three and `.overdeck/memory/**` need a
+     review, because they shape what agents load or are told. Each commit is judged on its own change, read with file
      modes, without rename detection and with every submodule shown
      (`--ignore-submodules=none`), never on the net diff. So a code edit and
      its revert, a commit that mixes bookkeeping and code, a code file moved
      under `.pan/`, any submodule pointer change, and a commit that shows no
-     change all refuse. The door's git runs with `GIT_NO_REPLACE_OBJECTS=1`,
-     so replace refs in the workspace cannot change what it reads. A rebase, a merge that
+     change all refuse. The door's git runs with `GIT_NO_REPLACE_OBJECTS=1`
+     and `GIT_GRAFT_FILE=/dev/null`, so replace refs and grafts in the
+     workspace cannot change what it reads. A rebase, a merge that
      changes anything beyond the clean merge (a hand conflict resolution
      included), or a merge of another branch refuses too. Each retry after
      the target moved again adds one merge, up to eight; bookkeeping commits
