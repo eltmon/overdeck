@@ -58,6 +58,7 @@ const ROUTES: Route[] = [
   { method: 'POST', pattern: '/activate', handler: deviceFlow.activateSubmit, bucket: 'activate' },
   { method: 'POST', pattern: '/activate/confirm', handler: deviceFlow.activateConfirm, bucket: 'activate' },
   { method: 'POST', pattern: '/activate/machine', handler: deviceFlow.activateMachine, bucket: 'activate' },
+  { method: 'POST', pattern: '/activate/continue', handler: deviceFlow.activateContinue, bucket: 'activate' },
   { method: 'GET', pattern: '/v1/me', handler: api.me },
   { method: 'GET', pattern: '/v1/devices', handler: api.listDevices },
   { method: 'PATCH', pattern: '/v1/devices/:id', handler: api.renameDevice },

@@ -1,0 +1,189 @@
+/** PAN-5888: a sign-in that names the environment of a recently removed device gets a notice step after GitHub. */
+import { describe, expect, it } from 'vitest';
+import {
+  CODE_EXPIRED_MESSAGE,
+  DEVICE_CONNECTED_MESSAGE,
+  RECENT_REMOVAL_WINDOW_MS,
+  recentRemovalMessage,
+} from '../../../../services/account/src/device-flow.ts';
+import type { Env } from '../../../../services/account/src/env.ts';
+import type { GitHubIdentity } from '../../../../services/account/src/github.ts';
+import { escapeHtml } from '../../../../services/account/src/pages.ts';
+import { githubMock } from './helpers/github-mock.ts';
+import { call, dbOf, form, makeDeps, makeEnv, TEST_BASE_URL, TEST_OWNER_GITHUB_ID, type TestDeps } from './helpers/harness.ts';
+
+const ENV_ID = '11111111-2222-4333-8444-555555555555';
+const OTHER_ENV_ID = '66666666-7777-4888-9999-aaaaaaaaaaaa';
+const OWNER: GitHubIdentity = { githubId: TEST_OWNER_GITHUB_ID, login: 'owner' };
+const CLI_IP = '192.0.2.50';
+const BROWSER_IP = '198.51.100.50';
+const ORIGIN = { Origin: TEST_BASE_URL };
+const DAY_MS = 24 * 60 * 60 * 1000;
+
+interface CodeResponse {
+  device_code: string;
+  user_code: string;
+}
+
+function setup() {
+  const env = makeEnv();
+  const deps = makeDeps({ now: Date.UTC(2026, 11, 3, 12), fetch: githubMock({ identity: OWNER }).fetch });
+  return { env, deps };
+}
+
+function withOrigin(f: { body: string; headers: Record<string, string> }) {
+  return { body: f.body, headers: { ...f.headers, ...ORIGIN } };
+}
+
+async function issue(env: Env, deps: TestDeps, extra: Record<string, string> = {}): Promise<CodeResponse> {
+  const res = await call('POST', '/oauth/device/code', { env, deps, ip: CLI_IP, ...form({ platform: 'linux-x64', environment_id: ENV_ID, ...extra }) });
+  expect(res.status).toBe(200);
+  return (await res.json()) as CodeResponse;
+}
+
+function stateOf(res: Response): string {
+  return /__Host-od_state=([0-9a-f]{64});/.exec(res.headers.get('Set-Cookie') ?? '')?.[1] ?? '';
+}
+
+/** Authorize on the confirm step and finish the GitHub leg: the callback's page. */
+async function authorize(env: Env, deps: TestDeps, userCode: string): Promise<{ status: number; page: string }> {
+  const confirm = await call('POST', '/activate/confirm', { env, deps, ip: BROWSER_IP, ...withOrigin(form({ user_code: userCode.replace('-', '') })) });
+  expect(confirm.status).toBe(302);
+  const state = stateOf(confirm);
+  const res = await call('GET', `/auth/github/callback?code=gh&state=${state}`, { env, deps, ip: BROWSER_IP, headers: { Cookie: `__Host-od_state=${state}` } });
+  return { status: res.status, page: await res.text() };
+}
+
+async function poll(env: Env, deps: TestDeps, deviceCode: string): Promise<{ status: number; body: Record<string, unknown> }> {
+  deps.clock.advance(6_000);
+  const res = await call('POST', '/oauth/token', {
+    env,
+    deps,
+    ip: CLI_IP,
+    ...form({ grant_type: 'urn:ietf:params:oauth:grant-type:device_code', device_code: deviceCode, current_token: '' }),
+  });
+  return { status: res.status, body: (await res.json()) as Record<string, unknown> };
+}
+
+function stepTokenOf(page: string): string {
+  return /name="step_token" value="([0-9a-f]{64})"/.exec(page)?.[1] ?? '';
+}
+
+function continueStep(env: Env, deps: TestDeps, stepToken: string, origin = true) {
+  const body = form({ step_token: stepToken });
+  return call('POST', '/activate/continue', { env, deps, ip: BROWSER_IP, ...(origin ? withOrigin(body) : body) });
+}
+
+/** A full sign-in with no recent removal: the token. */
+async function signIn(env: Env, deps: TestDeps, extra: Record<string, string> = {}): Promise<string> {
+  const code = await issue(env, deps, extra);
+  const done = await authorize(env, deps, code.user_code);
+  expect(done.status).toBe(200);
+  expect(done.page).not.toContain('step_token');
+  const token = await poll(env, deps, code.device_code);
+  expect(token.status).toBe(200);
+  return token.body['access_token'] as string;
+}
+
+/** Signs the device of `token` out (revoked_by 'user') and returns the revoke time. */
+async function signOut(env: Env, deps: TestDeps, token: string): Promise<number> {
+  const me = await call('GET', '/v1/me', { env, deps, headers: { Authorization: `Bearer ${token}` } });
+  const deviceId = ((await me.json()) as { deviceId: string }).deviceId;
+  const at = deps.clock.now;
+  const res = await call('DELETE', `/v1/devices/${deviceId}`, { env, deps, headers: { Authorization: `Bearer ${token}` } });
+  expect(res.status).toBe(204);
+  return at;
+}
+
+describe('the recent-removal step (PAN-5888)', () => {
+  it('holds a sign-in for a recently removed machine until Continue, then approves it once', async () => {
+    const { env, deps } = setup();
+    const removedAt = await signOut(env, deps, await signIn(env, deps));
+    deps.clock.advance(DAY_MS);
+
+    const code = await issue(env, deps);
+    const step = await authorize(env, deps, code.user_code);
+    expect(step.status).toBe(200);
+    expect(step.page).toContain(escapeHtml(recentRemovalMessage(removedAt)));
+    expect(step.page).toContain('2026-12-03 (UTC)');
+    expect(step.page).toContain('<form method="post" action="/activate/continue">');
+    const stepToken = stepTokenOf(step.page);
+    expect(stepToken).toMatch(/^[0-9a-f]{64}$/);
+    expect((await poll(env, deps, code.device_code)).body['error']).toBe('authorization_pending');
+
+    expect((await continueStep(env, deps, stepToken, false)).status).toBe(403);
+    expect((await poll(env, deps, code.device_code)).body['error']).toBe('authorization_pending');
+
+    const ok = await continueStep(env, deps, stepToken);
+    expect(ok.status).toBe(200);
+    expect(await ok.text()).toContain(escapeHtml(DEVICE_CONNECTED_MESSAGE));
+    const again = await continueStep(env, deps, stepToken);
+    expect(again.status).toBe(400);
+    expect(await again.text()).toContain(escapeHtml(CODE_EXPIRED_MESSAGE));
+
+    const token = await poll(env, deps, code.device_code);
+    expect(token.status).toBe(200);
+    expect(token.body['access_token']).toMatch(/^odd_/);
+  });
+
+  it('refuses a malformed or unknown step token', async () => {
+    const { env, deps } = setup();
+    expect((await continueStep(env, deps, 'nope')).status).toBe(400);
+    expect((await continueStep(env, deps, 'a'.repeat(64))).status).toBe(400);
+  });
+
+  it('a second GitHub leg replaces the step token', async () => {
+    const { env, deps } = setup();
+    await signOut(env, deps, await signIn(env, deps));
+    const code = await issue(env, deps);
+    const first = stepTokenOf((await authorize(env, deps, code.user_code)).page);
+    const second = stepTokenOf((await authorize(env, deps, code.user_code)).page);
+    expect(second).not.toBe(first);
+    expect((await continueStep(env, deps, first)).status).toBe(400);
+    expect((await continueStep(env, deps, second)).status).toBe(200);
+  });
+
+  it('shows no step once the removal is older than the window', async () => {
+    const { env, deps } = setup();
+    await signOut(env, deps, await signIn(env, deps));
+    deps.clock.advance(RECENT_REMOVAL_WINDOW_MS + DAY_MS);
+    await signIn(env, deps);
+  });
+
+  it('shows no step for another environment', async () => {
+    const { env, deps } = setup();
+    await signOut(env, deps, await signIn(env, deps));
+    await signIn(env, deps, { environment_id: OTHER_ENV_ID });
+  });
+
+  it('shows no step while an active device holds the environment', async () => {
+    const { env, deps } = setup();
+    await signOut(env, deps, await signIn(env, deps));
+    const code = await issue(env, deps);
+    expect((await continueStep(env, deps, stepTokenOf((await authorize(env, deps, code.user_code)).page))).status).toBe(200);
+    expect((await poll(env, deps, code.device_code)).status).toBe(200);
+    // The machine holds its environment again: a sign-in without proof gets an unbound device, so no notice.
+    await signIn(env, deps);
+  });
+
+  it('ignores devices revoked by account deletion', async () => {
+    const { env, deps } = setup();
+    await signOut(env, deps, await signIn(env, deps));
+    await dbOf(env).prepare("UPDATE devices SET revoked_by = 'account-deletion'").run();
+    await signIn(env, deps);
+  });
+
+  it('adds the notice to the machine picker of a pick grant', async () => {
+    const { env, deps } = setup();
+    const removedAt = await signOut(env, deps, await signIn(env, deps));
+    const code = await issue(env, deps, { pick_machine: '1', client_name: 'Grok Bot' });
+    const link = await call('GET', `/activate?user_code=${code.user_code.replace('-', '')}`, { env, deps, ip: BROWSER_IP });
+    expect(link.status).toBe(302);
+    const state = stateOf(link);
+    const res = await call('GET', `/auth/github/callback?code=gh&state=${state}`, { env, deps, ip: BROWSER_IP, headers: { Cookie: `__Host-od_state=${state}` } });
+    const page = await res.text();
+    expect(page).toContain(escapeHtml(recentRemovalMessage(removedAt)));
+    expect(page).toContain('name="pick_token"');
+    expect(page).not.toContain('step_token');
+  });
+});
