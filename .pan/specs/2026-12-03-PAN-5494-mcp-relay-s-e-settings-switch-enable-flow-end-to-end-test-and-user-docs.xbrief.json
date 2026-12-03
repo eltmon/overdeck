@@ -1,0 +1,829 @@
+{
+  "xBRIEFInfo": {
+    "version": "0.8",
+    "created": "2026-12-03T15:21:48Z",
+    "author": "overdeck/0.0.0",
+    "description": "Plan for PAN-5494: MCP relay (S-E): Settings switch, enable flow, end-to-end test and user docs",
+    "updated": "2026-12-03T15:29:05.751Z"
+  },
+  "plan": {
+    "id": "pan-5494",
+    "title": "MCP relay (S-E): Settings switch, enable flow, end-to-end test and user docs",
+    "status": "proposed",
+    "uid": "13d5ab4a-546f-4393-abfc-2780b8ff03cd",
+    "author": "agent:claude-opus-5-5",
+    "sequence": 2,
+    "created": "2026-12-03T15:21:48Z",
+    "updated": "2026-12-03T15:29:05.751Z",
+    "references": [
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/5494",
+        "label": "PAN-5494",
+        "type": "issue"
+      },
+      {
+        "uri": ".pan/drafts/PAN-5494.md",
+        "label": "PRD",
+        "type": "prd"
+      },
+      {
+        "uri": ".pan/drafts/PAN-5058.md",
+        "label": "Parent PRD (S-E section)",
+        "type": "prd"
+      }
+    ],
+    "tags": [
+      "mcp",
+      "mcp-relay",
+      "anywhere",
+      "settings",
+      "public-mcp",
+      "docs"
+    ],
+    "metadata": {
+      "prd": ".pan/drafts/PAN-5494.md",
+      "sizeJustification": "26 files, but only four real areas: the dashboard server (one new route plus two small edits), the Settings → Anywhere frontend, one integration test file, and docs. The subsystem lint counts each top-level doc file (configuration/mcp.mdx, configuration/bots.mdx, configuration/remote-access.mdx, docs/MCP-RELAY.md, docs/DASHBOARD-AUTH.md, changelog.d/pan-5494.md, scripts/frontend-test-subset.txt) as its own subsystem. This issue is already the S-E slice of PAN-5058's eight-issue decomposition (D-1); the switch, the panel, the end-to-end proof and the docs that describe them ship together, and the ten items are small and parallel.",
+      "operatorConstraint": "Code, tests and docs only (operator, 2026-12-03). The end-to-end test is the loopback integration test with the test CA. No role creates a Fly app, allocates an IP, changes DNS, requests a real public certificate (Let's Encrypt production or staging), turns the relay on for this machine, sends PUT /api/mcp/relay {enabled:true} to a dashboard on the operator's real ~/.overdeck, or deploys anything (PAN-5058 NFR-9, D-17). Live checks are the operator's CP-4 list in docs/MCP-RELAY.md.",
+      "canonicalFilename": "2026-12-03-PAN-5494-mcp-relay-s-e-settings-switch-enable-flow-end-to-end-test-and-user-docs.xbrief.json",
+      "promotionIntent": "automatic"
+    },
+    "narratives": {
+      "Problem": "S-A to S-D built the relay hostname registry, the passthrough relay, the machine tunnel with TLS ingress and the machine's certificates, but nothing lets an operator turn the relay on, see its state, or give its URL to a bot, and no test proves an OAuth-authorized MCP call works through the real relay while it sees only ciphertext. The user docs still say Public MCP needs Tailscale Funnel.",
+      "Proposal": "Add a root-only, primary-only GET/PUT /api/mcp/relay route (claim hostname, save config, apply through a new applyMcpRelayConfig() that never starts a tunnel without the certificate factory) with a fixed status shape and state mapping; make PUT /api/mcp/public apply the change too; add a 'Public MCP through overdeck.ai' Settings panel after the Funnel panel and the relay URL in Connect a bot when the relay is online; add a single loopback end-to-end test that runs the real relay, relay service, certificate manager (fake CA from the test CA), request gate, OAuth and /mcp and checks the forwarded bytes for plaintext; and document the route in the user pages and the operator's CP-4 live-check list in docs/MCP-RELAY.md.",
+      "NonGoals": "- Deploying the relay, creating the Fly app or IP, changing DNS, filing the Let's Encrypt override, or requesting any real certificate (production or staging).\n- Turning the relay on for this machine, or sending PUT /api/mcp/relay {enabled:true} to a dashboard on the operator's real ~/.overdeck, in any role (work, review, test, UAT); browser checks intercept /api/mcp/relay with fixtures on an isolated dashboard.\n- Running CP-4 or any live Grok Bot or Muse check (#5602), or editing any 'Public MCP with Grok Bot has not been verified live yet' sentence (#5602).\n- Adding a Muse platform entry anywhere (PAN-5058 CP-2 was not run).\n- The CT watch itself, or any doc claim that the machine watches CT logs (S-G, #5496); ctAlert stays null.\n- The Google Trust Services fallback CA (S-F, #5495).\n- A pan CLI verb for the relay switch.\n- Releasing the relay hostname when the relay is turned off (the hostname is sticky).\n- Metering relay MCP bytes against the relay allowance.\n- Serving /hooks/* over the relay.\n- Raising any file-size allowlist cap."
+    },
+    "autoDecisions": [
+      {
+        "summary": "Refuse PUT /api/mcp/relay (both values) with 409 not_primary on a dashboard where hostsMachineLinks() is false, writing nothing.",
+        "rationale": "Only the primary runs the tunnel (anywhere-boot.ts:79-81); a peer has empty lastDeps and no delivery door, and its config write would not reach the primary's cached config."
+      },
+      {
+        "summary": "Add applyMcpRelayConfig() that restarts only when a start with a certificate factory has run, and use it from both routes.",
+        "rationale": "The service header forbids a bare start after a config write because it drops the certificate factory; before startAnywhere runs, the saved config is picked up by startAnywhere itself."
+      },
+      {
+        "summary": "PUT /api/mcp/public also applies relay config, so turning Public MCP off stops the relay tunnel and certificate manager.",
+        "rationale": "PAN-5058 D-9 requires both switches for a relay request; without this the tunnel stays online while the gate refuses every relay request, and the status would lie."
+      },
+      {
+        "summary": "The route reports one state from a seven-row table where 'online' requires a serving certificate, plus a separate 'certificate' state.",
+        "rationale": "PAN-5058 S-E names the five states; tying 'online' to a certificate lets the Connect a bot dialog offer the URL only when a bot can actually connect."
+      },
+      {
+        "summary": "Enable always claims the hostname and saves the claimed one, even when one is saved.",
+        "rationale": "The claim is sticky and cheap, re-checks the add-on on every enable, and a re-registered device would otherwise keep a stale hostname and fail with hostname_mismatch."
+      },
+      {
+        "summary": "ctAlert is typed boolean | null and always null in this issue; docs make no CT-watch claim.",
+        "rationale": "S-G (#5496) is still open; reserving the field fixes the wire shape without inventing behavior, and S-G adds the docs paragraph."
+      },
+      {
+        "summary": "Connect a bot prefers the relay URL when the relay state is online, else the Funnel URL; no new reach option.",
+        "rationale": "PAN-5058 S-E says the dialog offers the relay URL when the relay is online; keeping one 'Public MCP' reach avoids changing the platform table and existing tests."
+      },
+      {
+        "summary": "No Muse entry is added.",
+        "rationale": "PAN-5058 S-E makes Muse conditional on a passed CP-2; the checkpoint results record CP-2 as not run (moved to #5602)."
+      },
+      {
+        "summary": "remote-access.mdx gets the relay in '## What the internet can reach' instead of a comparison-table row.",
+        "rationale": "The page has no route comparison table (verified); that section is where Funnel exposure is described."
+      },
+      {
+        "summary": "The end-to-end test asserts 'no key on the relay' behaviorally: peer certificate fingerprint equals the machine's cert.pem and the relay's control certificate SAN excludes the hostname; 'no plaintext' through a TCP tap with a unique marker.",
+        "rationale": "NFR-10 of PAN-5058 bans source-grep tests; these are observable from the test's own sockets."
+      },
+      {
+        "summary": "Write the operator's live checks as the CP-4 list in docs/MCP-RELAY.md, quoting the panel's exact state texts.",
+        "rationale": "Operator instruction of 2026-12-03; CP-4 is operator-only and cannot gate pan done."
+      }
+    ],
+    "items": [
+      {
+        "id": "relay-apply-config",
+        "title": "Add applyMcpRelayConfig() to the MCP relay service",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-03T15:21:48Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "backend",
+          "issueLabel": "pan-5494",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/server/services/mcp-relay-service.ts",
+            "src/dashboard/server/__tests__/mcp-relay-service.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/dashboard/server/__tests__/mcp-relay-service.test.ts",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "mcp-relay-service.test.ts passes, including the three new applyMcpRelayConfig cases",
+            "typecheck completes without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-2",
+            "FR-3",
+            "FR-4"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD .pan/drafts/PAN-5494.md WI-1 and D-2. Add `export async function applyMcpRelayConfig(): Promise<boolean>` after restartMcpRelayTunnel (mcp-relay-service.ts line 189): return false when lastDeps.certificates is undefined, else await restartMcpRelayTunnel() and return true. Extend the header comment (lines 13-15). Add the three tests listed in WI-1 to the existing test file, reusing its FakeSocket and ACCOUNT helpers."
+        },
+        "items": [
+          {
+            "id": "relay-apply-config.ac1",
+            "title": "Given no earlier start, when applyMcpRelayConfig() runs, then it resolves false and getMcpRelayTunnelStatus().state stays 'off' with no connect call",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "relay-apply-config.ac2",
+            "title": "Given startMcpRelayTunnel ran with a certificates factory while the relay was off, when savePublicMcpRelay enables the relay with a hostname and applyMcpRelayConfig() runs, then it resolves true and the fake connect is called once",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "relay-apply-config.ac3",
+            "title": "Given startMcpRelayTunnel ran without a certificates factory, when applyMcpRelayConfig() runs, then it resolves false and starts no tunnel",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "relay-route",
+        "title": "Add the root-only GET/PUT /api/mcp/relay route",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-03T15:21:48Z",
+        "metadata": {
+          "difficulty": "complex",
+          "kind": "api",
+          "issueLabel": "pan-5494",
+          "requiresInspection": true,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/server/routes/mcp-relay.ts",
+            "src/dashboard/server/server.ts",
+            "tests/unit/lib/overdeck/no-loss-matrix.ts",
+            "src/dashboard/server/__tests__/mcp-relay-route.test.ts",
+            "docs/DASHBOARD-AUTH.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/dashboard/server/__tests__/mcp-relay-route.test.ts tests/unit/lib/overdeck/",
+            "npm run typecheck",
+            "npm run lint:circular",
+            "grep -n \"mcpRelayRouteLayer\" src/dashboard/server/server.ts",
+            "grep -n \"/api/mcp/relay\" docs/DASHBOARD-AUTH.md"
+          ],
+          "expected_outputs": [
+            "mcp-relay-route.test.ts passes",
+            "the no-loss matrix tests pass with the two new rows",
+            "typecheck and lint:circular complete without errors",
+            "server.ts grep prints 2 lines (import and layer)",
+            "DASHBOARD-AUTH.md grep prints at least 1 line"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "FR-2",
+            "FR-3",
+            "FR-10",
+            "NFR-3",
+            "NFR-4"
+          ],
+          "foundationFor": [
+            "relay-settings-panel",
+            "connect-bot-relay-url",
+            "relay-loopback-e2e"
+          ],
+          "parallelSafeReason": "Its five files (new routes/mcp-relay.ts, its new test, one import and one layer line in server.ts, two no-loss rows, one DASHBOARD-AUTH.md bullet) are touched by no other item; it only imports applyMcpRelayConfig from relay-apply-config, which the blocks edge orders.",
+          "acJustification": "Six criteria: the five behavior groups of the route plus one mount check (server.ts and the auth doc), which no unit test can observe."
+        },
+        "narrative": {
+          "Action": "PRD WI-2 with D-1, D-3, D-4, D-5 and D-6 exactly. New routes/mcp-relay.ts (<=200 lines) exporting McpRelayRouteDeps, McpRelayRouteStatus, McpRelayRouteState, relayRouteStatus (the seven-row D-4 table), the D-5 message constants, makeMcpRelayRouteLayer(overrides) and mcpRelayRouteLayer. Copy rejectRequest/json from routes/mcp-public.ts:39-49. PUT runs the D-6 sequence inside a module-level single-flight chain; refusals write nothing and call no apply. Wire the layer into server.ts next to mcpPublicRouteLayer (lines 113 and 557), add the two no-loss rows after no-loss-matrix.ts line 105, and add the docs/DASHBOARD-AUTH.md bullet after line 1094. The mount check (grep in verify_commands) proves server.ts merges the layer."
+        },
+        "items": [
+          {
+            "id": "relay-route.ac1",
+            "title": "Given a plain read:state token, when it calls GET or PUT /api/mcp/relay, then the route answers 403 with the ROOT_ONLY error and calls no dep that writes",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "relay-route.ac2",
+            "title": "Given each of the seven D-4 input rows, when GET /api/mcp/relay runs with the internal token, then it returns the state and error that row names, and state 'online' occurs only with hasCertificate true",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "relay-route.ac3",
+            "title": "Given a signed-in account and a claim that returns abcdefghijk2.mcp.overdeck.ai, when PUT {enabled:true} runs, then save receives {enabled:true, hostname:'abcdefghijk2.mcp.overdeck.ai'}, apply runs after save, and the answer is 200 with url 'https://abcdefghijk2.mcp.overdeck.ai/mcp'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "relay-route.ac4",
+            "title": "Given each D-6 refusal (not_primary, signed_out, account_unreadable, relay_addon_required, unauthorized, refused <500, refused >=500, unreachable, config_write_failed), when PUT {enabled:true} runs, then it returns that row's status, error and message, and save and apply are not called (config_write_failed: apply not called); no body contains the account accessToken",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "relay-route.ac5",
+            "title": "Given PUT {enabled:false}, when it runs, then save receives {enabled:false}, apply runs, readAccount and claim are never called; and two concurrent PUTs run save strictly one after the other",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "relay-route.ac6",
+            "title": "Given the finished diff, when `grep -n \"mcpRelayRouteLayer\" src/dashboard/server/server.ts` runs, then it prints the import line and the Layer.mergeAll entry line, and `grep -n \"/api/mcp/relay\" docs/DASHBOARD-AUTH.md` prints the new route bullet",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "public-switch-applies-relay",
+        "title": "Make PUT /api/mcp/public apply the change to the relay service",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-03T15:21:48Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "backend",
+          "issueLabel": "pan-5494",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/server/routes/mcp-public.ts",
+            "src/dashboard/server/__tests__/mcp-public-route.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/dashboard/server/__tests__/mcp-public-route.test.ts",
+            "npm run typecheck",
+            "npm run lint:circular"
+          ],
+          "expected_outputs": [
+            "mcp-public-route.test.ts passes, including the two new cases",
+            "typecheck and lint:circular complete without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-4"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-3 and D-7. Add optional `applyRelay?: () => Promise<boolean>` to McpPublicRouteDeps; after `yield* Effect.promise(() => deps.save(enabled));` await `(deps.applyRelay ?? applyMcpRelayConfig)()` with a .catch that logs '[mcp-relay] apply failed' and returns false. Add one header sentence. Two tests."
+        },
+        "items": [
+          {
+            "id": "public-switch-applies-relay.ac1",
+            "title": "Given PUT /api/mcp/public {enabled:false} with an injected applyRelay spy, when it runs, then the spy is called once after save and the answer is 200",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "public-switch-applies-relay.ac2",
+            "title": "Given an injected applyRelay that rejects, when PUT /api/mcp/public {enabled:true} runs, then the route still answers 200 with enabled true",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "relay-settings-panel",
+        "title": "Add the 'Public MCP through overdeck.ai' panel to Settings → Anywhere",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-03T15:21:48Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "frontend",
+          "issueLabel": "pan-5494",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/components/Settings/anywhere/anywhereApi.ts",
+            "src/dashboard/frontend/src/components/Settings/anywhere/PublicMcpRelayPanel.tsx",
+            "src/dashboard/frontend/src/components/Settings/sections/AnywhereSection.tsx",
+            "src/dashboard/frontend/src/components/Settings/anywhere/__tests__/PublicMcpRelayPanel.test.tsx",
+            "scripts/frontend-test-subset.txt"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npm --prefix ./src/dashboard/frontend run test -- src/components/Settings/anywhere/__tests__/PublicMcpRelayPanel.test.tsx",
+            "npx tsx src/dashboard/frontend/scripts/reactCompilerCoverage.ts --check",
+            "npm run typecheck",
+            "grep -n \"<PublicMcpRelayPanel />\" src/dashboard/frontend/src/components/Settings/sections/AnywhereSection.tsx"
+          ],
+          "expected_outputs": [
+            "PublicMcpRelayPanel.test.tsx passes",
+            "reactCompilerCoverage --check reports no violations",
+            "typecheck completes without errors",
+            "AnywhereSection grep prints one line, right after the <PublicMcpPanel /> line"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-5",
+            "FR-6",
+            "NFR-4",
+            "NFR-7"
+          ],
+          "acJustification": "Six criteria: four rendered-behavior groups, one build-gate and mount check, and the operator's browser-isolation constraint, which the test and UAT roles only see through acceptance criteria."
+        },
+        "narrative": {
+          "Action": "PRD WI-4, D-8 and D-9 (exact copy). Add ANYWHERE_MCP_RELAY_QUERY_KEY, McpRelayStatus, loadMcpRelay and saveMcpRelay to anywhereApi.ts after line 401 exactly as WI-4 step 1. New PublicMcpRelayPanel.tsx (<=200 lines, data-component='public-mcp-relay-panel') with a local CopyLine; the save handler uses try/catch with no finally block (React Compiler). Refetch every 3 s only while enabled and state is connecting or certificate. After a save invalidate both the relay and the Public MCP query keys. Render it right after <PublicMcpPanel /> in AnywhereSection.tsx line 101. Append the new test path to scripts/frontend-test-subset.txt. The refusal text uses exactly: const body = result.body as { message?: unknown } | null; const text = typeof body?.message === 'string' ? body.message : apiError(result); (apiError returns the error code, not the message)."
+        },
+        "items": [
+          {
+            "id": "relay-settings-panel.ac1",
+            "title": "Given GET /api/mcp/relay answers enabled false, when the panel renders, then it shows 'Off. The relay sends nothing to this machine.' and no relay URL",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "relay-settings-panel.ac2",
+            "title": "Given PublicMcpRelayPanel.test.tsx with fetch mocked, when the switch is clicked, then the mock receives PUT /api/mcp/relay with body {\"enabled\":true}; and given the mock answers 403 with the relay add-on message, then that message (not the error code) renders in a role='alert' element and the switch stays off",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "relay-settings-panel.ac3",
+            "title": "Given state 'online' with a url and certificateExpiresAt, when the panel renders, then it shows 'Online.', the URL with a 'Copy relay MCP URL' button and a 'Certificate expires' line; given state 'certificate' with an error, then it shows 'Last attempt failed: <error>'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "relay-settings-panel.ac4",
+            "title": "Given ctAlert true, when the panel renders, then the Certificate Transparency warning renders in a role='alert' element; given ctAlert null, then it does not render",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "relay-settings-panel.ac5",
+            "title": "Given the finished diff, when the React Compiler coverage check runs, then it reports zero skips for PublicMcpRelayPanel.tsx; scripts/frontend-test-subset.txt lists the new test; and `grep -n \"<PublicMcpRelayPanel />\" src/dashboard/frontend/src/components/Settings/sections/AnywhereSection.tsx` prints one line directly after the <PublicMcpPanel /> line",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "relay-settings-panel.ac6",
+            "title": "Given any browser check of the panel by the test or UAT role, when it runs, then it uses an isolated dashboard with its own OVERDECK_HOME, answers GET/PUT /api/mcp/relay from a Playwright route fixture, and sends no enabling PUT /api/mcp/relay to a dashboard on the operator's real ~/.overdeck",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "public-panel-refreshes-relay",
+        "title": "Make the Public MCP panel refresh the relay panel after its switch changes",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-03T15:21:48Z",
+        "metadata": {
+          "difficulty": "trivial",
+          "kind": "frontend",
+          "issueLabel": "pan-5494",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/components/Settings/anywhere/PublicMcpPanel.tsx",
+            "src/dashboard/frontend/src/components/Settings/anywhere/__tests__/PublicMcpPanel.test.tsx"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npm --prefix ./src/dashboard/frontend run test -- src/components/Settings/anywhere/__tests__/PublicMcpPanel.test.tsx",
+            "npx tsx src/dashboard/frontend/scripts/reactCompilerCoverage.ts --check"
+          ],
+          "expected_outputs": [
+            "PublicMcpPanel.test.tsx passes with the new case",
+            "reactCompilerCoverage --check reports no violations"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-6"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-5. Import ANYWHERE_MCP_RELAY_QUERY_KEY and, after the existing invalidateQueries call for ANYWHERE_PUBLIC_MCP_QUERY_KEY (PublicMcpPanel.tsx line 51), also invalidate ANYWHERE_MCP_RELAY_QUERY_KEY. No other change. One test with a spied QueryClient.invalidateQueries."
+        },
+        "items": [
+          {
+            "id": "public-panel-refreshes-relay.ac1",
+            "title": "Given the Public MCP switch is clicked, when the save settles, then QueryClient.invalidateQueries is called with { queryKey: ['anywhere-mcp-relay'] }",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "public-panel-refreshes-relay.ac2",
+            "title": "Given the React Compiler coverage check runs, when it scans PublicMcpPanel.tsx, then its skip count stays at or below its baseline row of 1",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "connect-bot-relay-url",
+        "title": "Show the relay URL in Connect a bot when the relay is online",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-03T15:21:48Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "frontend",
+          "issueLabel": "pan-5494",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/components/Settings/anywhere/ConnectBotDialog.tsx",
+            "src/dashboard/frontend/src/components/Settings/anywhere/ConnectBotOutput.tsx",
+            "src/dashboard/frontend/src/components/Settings/anywhere/__tests__/ConnectBotDialog.test.tsx"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npm --prefix ./src/dashboard/frontend run test -- src/components/Settings/anywhere/__tests__/ConnectBotDialog.test.tsx",
+            "npx tsx src/dashboard/frontend/scripts/reactCompilerCoverage.ts --check",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "ConnectBotDialog.test.tsx passes, old and new cases",
+            "reactCompilerCoverage --check reports no violations",
+            "typecheck completes without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-7"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-6 and D-10. Add viaRelay to the public ConnectBotResult variant (ConnectBotOutput.tsx line 29) and render 'This URL goes through the overdeck.ai relay. No Tailscale needed.' under the URL when true. In ConnectBotDialog.tsx add the relay useQuery next to line 81 and rewrite handleShowSetup (lines 160-168) so url = relayUrl ?? publicMcp.mcpUrl ?? PUBLIC_MCP_PLACEHOLDER_URL, where relayUrl is relay.url only when relay.state === 'online'. Do not touch the 'not verified live yet' hint and add no Muse entry."
+        },
+        "items": [
+          {
+            "id": "connect-bot-relay-url.ac1",
+            "title": "Given ConnectBotDialog.test.tsx with fetch mocked so that /api/mcp/public is on with a Funnel URL and /api/mcp/relay answers state 'online' with url https://abcdefghijk2.mcp.overdeck.ai/mcp, when Grok Bot's Show setup is clicked, then the output renders the relay URL and the relay line and not the Funnel URL",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "connect-bot-relay-url.ac2",
+            "title": "Given the same mocked test with /api/mcp/relay answering state 'certificate', when Show setup is clicked, then the output renders the Funnel URL and no relay line",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "connect-bot-relay-url.ac3",
+            "title": "Given the mocked /api/mcp/relay answering 404, when Show setup is clicked, then the output renders the Funnel URL, and every pre-existing ConnectBotDialog test still passes",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "relay-loopback-e2e",
+        "title": "Add the loopback end-to-end test through the real relay with a test CA",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-03T15:21:48Z",
+        "metadata": {
+          "difficulty": "expert",
+          "kind": "test",
+          "issueLabel": "pan-5494",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "tests/integration/mcp-relay/loopback.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run tests/integration/mcp-relay/loopback.test.ts",
+            "npx vitest run tests/integration/mcp-relay/loopback.test.ts"
+          ],
+          "expected_outputs": [
+            "loopback.test.ts passes on the first run",
+            "loopback.test.ts passes again on a second run (no leaked singleton state)"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-8",
+            "NFR-1",
+            "NFR-5",
+            "NFR-6"
+          ],
+          "parallelSafeReason": "It creates one new test file that no other item touches and only imports production code; the blocks edge from relay-route orders it after the route it drives."
+        },
+        "narrative": {
+          "Action": "PRD WI-7 and D-12 steps 1-12, in one file of at most 380 lines, real timers. Real startRelay (proxyProtocol off, fixedControlCert for mcp-relay.overdeck.ai from makeTestCa), a real NodeHttpServer with setupRelayIngressGuard and installChannelListener(primary) serving the gate, the Public MCP middleware, /mcp, the OAuth routes and makeMcpRelayRouteLayer with a fake claim; seed startMcpRelayTunnel with test deps and a RelayCertificateManager whose loadAuthority returns a fake CertificateAuthority issuing from the test CA; a TCP tap in front of the relay port; enable through PUT /api/mcp/relay; sign in with OAuth through the relay (operator approval over plain loopback with the internal token); initialize and tools/list through the relay; then the D-12 step 10 assertions; disable and check tunnelCount 0. Nothing contacts a real CA, account service, DNS or Fly. Implementation checkpoint: if SDK discovery rejects the custom fetchFn, use plain fetchFn calls to the same OAuth URLs; assertions do not change."
+        },
+        "items": [
+          {
+            "id": "relay-loopback-e2e.ac1",
+            "title": "Given the test relay, machine server and tap on loopback, when PUT /api/mcp/relay {enabled:true} runs with the internal token, then it answers 200 with url https://<HOST>/mcp and GET /api/mcp/relay reaches state 'online' with a certificateExpiresAt",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "relay-loopback-e2e.ac2",
+            "title": "Given the relay is online, when an OAuth client registers, is approved by the operator over loopback and exchanges its code through the relay, then initialize returns result.serverInfo and tools/list returns a non-empty result.tools through the relay",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "relay-loopback-e2e.ac3",
+            "title": "Given every byte the tap recorded, when the test inspects it, then it contains the ASCII hostname (SNI) and contains none of 'pan-5494-e2e-marker-7f3a', 'tools/list', 'jsonrpc', 'Bearer' or the access token",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "relay-loopback-e2e.ac4",
+            "title": "Given every HTTPS response through the relay, when the test reads the peer certificate, then its fingerprint256 equals the machine's ~/.overdeck/mcp-relay/cert.pem fingerprint, and the relay's control certificate subjectAltName does not contain the hostname",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "relay-loopback-e2e.ac5",
+            "title": "Given PUT /api/mcp/relay {enabled:false}, when it runs, then the answer has state 'off' and relay.tunnelCount() falls to 0; the relay log recorded tunnel_open and stream_end for the hostname",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "docs-mcp-relay-section",
+        "title": "Document Public MCP through overdeck.ai in configuration/mcp.mdx and add the changelog entry",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-03T15:21:48Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "docs",
+          "issueLabel": "pan-5494",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "configuration/mcp.mdx",
+            "changelog.d/pan-5494.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "grep -n '^## Public MCP through overdeck.ai' configuration/mcp.mdx",
+            "npm run lint:docs"
+          ],
+          "expected_outputs": [
+            "grep prints exactly one heading line",
+            "lint:docs completes without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-9",
+            "NFR-1"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-8 and D-13. Add the one-sentence pointer in '## Public MCP for hosted bots' and insert a new '## Public MCP through overdeck.ai' section directly before '## Agents get these tools' with the paragraphs listed in WI-8 step 2 in that order, including the exact D-18 privacy text and the exact relay add-on message; do not claim the machine watches CT logs. Create changelog.d/pan-5494.md with the exact #### New bullet from WI-8 step 3."
+        },
+        "items": [
+          {
+            "id": "docs-mcp-relay-section.ac1",
+            "title": "Given configuration/mcp.mdx, when grep searches for '^## Public MCP through overdeck.ai', then it prints exactly one line located before '## Agents get these tools'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs-mcp-relay-section.ac2",
+            "title": "Given the new section, when it is read, then it states that TLS ends on this machine, that the relay sees the hostname, IP, timing and byte counts, that certificates appear in Certificate Transparency logs, and contains the exact RELAY_ADDON_REQUIRED_MESSAGE text, and contains no sentence saying this machine watches CT logs",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs-mcp-relay-section.ac3",
+            "title": "Given changelog.d/pan-5494.md, when npm run lint:docs runs, then it exits 0 and the file has one '#### New' heading with a bullet linking #5494",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "docs-hosted-bot-pages",
+        "title": "Name the relay route in bots.mdx, remote-access.mdx and the Grok Bot README",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-03T15:21:48Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "docs",
+          "issueLabel": "pan-5494",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "configuration/bots.mdx",
+            "configuration/remote-access.mdx",
+            "integrations/grok-bot/README.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "grep -c 'mcp.overdeck.ai' configuration/bots.mdx",
+            "grep -c 'mcp.overdeck.ai' integrations/grok-bot/README.md",
+            "grep -n 'Public MCP through overdeck.ai' configuration/remote-access.mdx",
+            "npm run lint:docs"
+          ],
+          "expected_outputs": [
+            "bots.mdx count is at least 3",
+            "README count is at least 2",
+            "remote-access.mdx prints one line",
+            "lint:docs completes without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-9"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-9 steps 1-6, editing by the quoted anchors (run pan sync-main first if the anchors moved). Add the relay to the bots.mdx hosted-bot bullet, the two reach-table rows, the Public MCP output bullet and the Grok Bot URL; add the relay paragraph to remote-access.mdx '## What the internet can reach'; add the relay to the Grok Bot README 'Before you start', step 1, Troubleshooting 404 and 'Turning it off'. Keep every 'not verified live yet' sentence and every botSnippets config snippet unchanged."
+        },
+        "items": [
+          {
+            "id": "docs-hosted-bot-pages.ac1",
+            "title": "Given configuration/bots.mdx, when grep counts 'mcp.overdeck.ai', then it prints at least 3, and the Grok Bot and xAI API reach-table rows name 'the overdeck.ai relay'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs-hosted-bot-pages.ac2",
+            "title": "Given configuration/remote-access.mdx, when grep searches 'Public MCP through overdeck.ai', then it prints one line inside '## What the internet can reach' stating that relay requests get 404 except the nine Public MCP surfaces",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs-hosted-bot-pages.ac3",
+            "title": "Given integrations/grok-bot/README.md, when grep counts 'mcp.overdeck.ai', then it prints at least 2, and the 'Public MCP with Grok Bot has not been verified live yet.' sentence is still present",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "docs-operator-relay",
+        "title": "Document the dashboard switch and the operator live-check list in docs/MCP-RELAY.md",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-03T15:21:48Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "docs",
+          "issueLabel": "pan-5494",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "docs/MCP-RELAY.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "grep -n '^## CP-4: operator live checks' docs/MCP-RELAY.md",
+            "grep -c 'for S-E' docs/MCP-RELAY.md",
+            "npm run lint:docs"
+          ],
+          "expected_outputs": [
+            "grep prints one heading line",
+            "grep prints 0",
+            "lint:docs completes without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-10",
+            "NFR-1"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-10 steps 1-4. Add the routes/mcp-relay.ts row and the 'Dashboard switch (PAN-5494)' paragraph to '## Machine side (PAN-5492)', replace the 'for S-E' forward references, add the loopback end-to-end test paragraph, and replace '## CP-4: live relay run' with '## CP-4: operator live checks (after S-B, S-C, S-D and S-E ship)' holding the operator-only opening line, the kept step 0 and the seven numbered checks with the panel's exact state texts."
+        },
+        "items": [
+          {
+            "id": "docs-operator-relay.ac1",
+            "title": "Given docs/MCP-RELAY.md, when grep searches '^## CP-4: operator live checks', then it prints one line, and the section opens with 'Operator only. Agents never run these steps'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs-operator-relay.ac2",
+            "title": "Given the CP-4 section, when it is read, then it lists seven numbered checks whose pass conditions quote the panel texts 'Connecting to the overdeck.ai relay…', 'Online.' and 'Off. The relay sends nothing to this machine.'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs-operator-relay.ac3",
+            "title": "Given docs/MCP-RELAY.md, when grep counts 'for S-E', then it prints 0, and the module table has a row for src/dashboard/server/routes/mcp-relay.ts",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      }
+    ],
+    "edges": [
+      {
+        "from": "relay-apply-config",
+        "to": "relay-route",
+        "type": "blocks"
+      },
+      {
+        "from": "relay-apply-config",
+        "to": "public-switch-applies-relay",
+        "type": "blocks"
+      },
+      {
+        "from": "relay-route",
+        "to": "relay-loopback-e2e",
+        "type": "blocks"
+      },
+      {
+        "from": "relay-settings-panel",
+        "to": "public-panel-refreshes-relay",
+        "type": "blocks"
+      },
+      {
+        "from": "relay-settings-panel",
+        "to": "connect-bot-relay-url",
+        "type": "blocks"
+      }
+    ]
+  },
+  "status": "proposed"
+}
