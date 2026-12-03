@@ -9,7 +9,7 @@ interface AgentsSectionProps {
 }
 
 export function AgentsSection({ agents, filter, highlightedTarget, onFocusRow, onOpenTerminal }: AgentsSectionProps) {
-  const rows = agents.filter((agent) => matches(agent, filter));
+  const rows = agents.filter((agent) => agentMatchesFilter(agent, filter));
   if (rows.length === 0) return null;
 
   return (
@@ -49,7 +49,7 @@ export function AgentsSection({ agents, filter, highlightedTarget, onFocusRow, o
   );
 }
 
-function matches(agent: Agent, filter: string) {
+export function agentMatchesFilter(agent: Agent, filter: string) {
   const query = filter.trim().toLowerCase();
   if (!query) return true;
   return [agent.id, agent.resourceStats?.agentId, agent.issueId, agent.role, agent.model, agent.status]

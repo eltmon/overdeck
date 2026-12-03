@@ -99,6 +99,25 @@ describe('MachineRoom shell', () => {
     expect(onStop).toHaveBeenCalledTimes(1);
   });
 
+  it('lists each agent once, in the Agents section only (PAN-5844)', () => {
+    render(<MachineRoom snapshot={fixtureSnapshot()} />);
+
+    expect(screen.getAllByText('agent-pan-2464')).toHaveLength(1);
+    expect(screen.queryByText('agent', { exact: true })).toBeNull();
+  });
+
+  it('shows the no-match message only for a filter that matches nothing (PAN-5844)', () => {
+    render(<MachineRoom snapshot={fixtureSnapshot({ containers: [] })} />);
+
+    expect(screen.queryByText('No resources match the filter.')).toBeNull();
+
+    fireEvent.change(screen.getByLabelText('Filter resources'), { target: { value: 'PAN-2464' } });
+    expect(screen.queryByText('No resources match the filter.')).toBeNull();
+
+    fireEvent.change(screen.getByLabelText('Filter resources'), { target: { value: 'zzz-nothing' } });
+    expect(screen.getByText('No resources match the filter.')).toBeTruthy();
+  });
+
   it("renders a stale badge when the snapshot is stale", () => {
     render(<MachineRoom snapshot={{ ...fixtureSnapshot(), stale: true }} />);
 

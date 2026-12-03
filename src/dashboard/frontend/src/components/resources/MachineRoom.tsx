@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import type { Agent, ContainerStats, ResourceStack, ResourcesSnapshot } from '../../types';
-import { AgentsSection } from './AgentsSection';
+import type { ContainerStats, ResourceStack, ResourcesSnapshot } from '../../types';
+import { agentMatchesFilter, AgentsSection } from './AgentsSection';
 import { CoreServicesSection } from './CoreServicesSection';
 import { HistorySection } from './HistorySection';
 import { HostProcessesSection } from './HostProcessesSection';
@@ -13,8 +13,7 @@ import { TeardownModal } from './TeardownModal';
 import { VitalsStrip } from './VitalsStrip';
 
 type MachineRoomRow =
-  | { id: string; kind: 'container'; label: string; issue: string; status: string; container: ContainerStats }
-  | { id: string; kind: 'agent'; label: string; issue: string; status: string; agent: Agent };
+  { id: string; kind: 'container'; label: string; issue: string; status: string; container: ContainerStats };
 
 interface MachineRoomProps {
   snapshot: ResourcesSnapshot;
@@ -185,7 +184,6 @@ export function MachineRoom({
                   type="button"
                   className="grid w-full grid-cols-[120px_1fr_140px_120px] items-center gap-3 bg-background px-4 py-3 text-left text-sm hover:bg-muted/40 focus:bg-muted focus:outline-none"
                   onFocus={() => setFocusedRowId(row.id)}
-                  onDoubleClick={() => row.kind === 'agent' && onNavigateToAgents?.(row.agent.id)}
                 >
                   <span className="font-mono-ui text-xs uppercase text-muted-foreground">{row.kind}</span>
                   <span className="truncate font-medium text-foreground">{row.label}</span>
@@ -196,7 +194,7 @@ export function MachineRoom({
             </div>
           </section>
         ))}
-        {filteredRows.length === 0 && (
+        {filter.trim() !== '' && filteredRows.length === 0 && !snapshot.agents.some((agent) => agentMatchesFilter(agent, filter)) && (
           <div className="border border-border p-8 text-sm text-muted-foreground">No resources match the filter.</div>
         )}
       </div>
@@ -212,24 +210,14 @@ export function MachineRoom({
 }
 
 function buildRows(snapshot: ResourcesSnapshot): MachineRoomRow[] {
-  return [
-    ...snapshot.containers.map((container): MachineRoomRow => ({
-      id: `container:${container.id}`,
-      kind: 'container',
-      label: container.name,
-      issue: issueFromContainer(container.name),
-      status: container.status,
-      container,
-    })),
-    ...snapshot.agents.map((agent): MachineRoomRow => ({
-      id: `agent:${agent.id}`,
-      kind: 'agent',
-      label: agent.id,
-      issue: agent.issueId ?? 'unassigned',
-      status: agent.status,
-      agent,
-    })),
-  ];
+  return snapshot.containers.map((container): MachineRoomRow => ({
+    id: `container:${container.id}`,
+    kind: 'container',
+    label: container.name,
+    issue: issueFromContainer(container.name),
+    status: container.status,
+    container,
+  }));
 }
 
 function groupRows(rows: MachineRoomRow[], groupBy: MachineRoomGroupBy) {
