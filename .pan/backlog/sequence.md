@@ -1,10 +1,11 @@
 # Backlog Sequence
 
-_Last sequenced: 2026-12-03T18:17:03Z · model: claude-opus-5-5 · open: 728_
+_Last sequenced: 2026-12-03T18:24:30Z · model: claude-opus-5-5 · open: 729_
 
 
 | rank | issue | size | importance | condition | epic | depends-on | why |
 |------|-------|------|------------|-----------|------|------------|-----|
+| 1 | PAN-5953 | S | high | ok |  |  | Three test files fail together in main CI shard 4/4: shared state leaks across files; red main cancels deploys. Fix leak, no retries. |
 | 5 | PAN-5567 | S | high | ok |  |  | Codex app-server threads hardcode on-request/workspace-write, so Read-only and Full access settings never apply. |
 | 7 | PAN-5566 | M | high | ok |  |  | UI/help text says Auto blocks destructive calls but the hook approves all; repo .pan.yaml can set bypass mode. |
 | 8 | PAN-5385 | S | critical | ok |  |  | Anywhere remote access is down for trickle clients: machine drops ICE candidates sent before session registers; small server fix |
@@ -736,6 +737,10 @@ _Last sequenced: 2026-12-03T18:17:03Z · model: claude-opus-5-5 · open: 728_
 
 ## Rationale detail
 
+### PAN-5953 (rank 1)
+
+New issue already in the pipeline, so it is pinned at rank 1 per the in-pipeline rule rather than ranked. Labeled substrate-improvement: a cross-file state leak that turns main CI red cancels post-merge deploys and costs reruns, so it is high importance with a small, well-scoped fix (bisect the shard order, remove the leak).
+
 ### PAN-5567 (rank 5)
 
 New bug: on the default Codex transport the permission setting is silently ignored, so a Read-only choice still lets agents write. A safety setting that does nothing ranks with the top substrate fixes; the fix is small and well specified.
@@ -1052,10 +1057,6 @@ New CodeRabbit follow-up on the just-merged PAN-5648 stack-lock fixes. Two Major
 
 New planning bug placed in a freed high-tier slot. It blocks pan plan finalize for every epic child with a stub draft on main; the fix is a candidate-order change plus one test.
 
-### PAN-2940 (rank 72)
-
-Three red-mains in one day from direct-push series bypassing PR CI — conversations need a pre-merge CI surface.
-
 
 <!-- machine-readable; do not hand-edit below this line -->
 
@@ -1063,11 +1064,24 @@ Three red-mains in one day from direct-push series bypassing PR CI — conversat
 {
   "version": 1,
   "project": "overdeck",
-  "generatedAt": "2026-12-03T18:17:03Z",
+  "generatedAt": "2026-12-03T18:24:30Z",
   "model": "claude-opus-5-5",
   "pass": "incremental",
-  "openCount": 728,
+  "openCount": 729,
   "nodes": [
+    {
+      "issue": "PAN-5953",
+      "rank": 1,
+      "size": "S",
+      "importance": "high",
+      "score": 72,
+      "condition": "ok",
+      "dependsOn": [],
+      "why": "Three test files fail together in main CI shard 4/4: shared state leaks across files; red main cancels deploys. Fix leak, no retries.",
+      "rationale": "New issue already in the pipeline, so it is pinned at rank 1 per the in-pipeline rule rather than ranked. Labeled substrate-improvement: a cross-file state leak that turns main CI red cancels post-merge deploys and costs reruns, so it is high importance with a small, well-scoped fix (bisect the shard order, remove the leak).",
+      "gate": "auto",
+      "planning": "auto"
+    },
     {
       "issue": "PAN-5567",
       "rank": 5,
