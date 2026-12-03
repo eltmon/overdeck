@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-5491",
   "created": "2026-12-03T07:23:31.405Z",
-  "updated": "2026-12-03T07:30:56.012Z",
+  "updated": "2026-12-03T07:31:33.853Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -122,6 +122,11 @@
     "tunnels.ac5": {
       "status": "completed",
       "doneAt": "2026-12-03T07:30:56.012Z"
+    },
+    "splice": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-5491",
+      "claimedAt": "2026-12-03T07:31:33.853Z"
     }
   }
 }
