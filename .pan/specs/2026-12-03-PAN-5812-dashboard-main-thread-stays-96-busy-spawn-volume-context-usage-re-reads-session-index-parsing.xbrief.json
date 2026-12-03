@@ -1,0 +1,1139 @@
+{
+  "xBRIEFInfo": {
+    "version": "0.8",
+    "created": "2026-12-03T20:36:35Z",
+    "author": "overdeck/0.0.0",
+    "description": "Plan for PAN-5812: Dashboard main thread stays ~96% busy: spawn volume, context-usage re-reads, session index parsing",
+    "updated": "2026-12-03T20:54:34.491Z"
+  },
+  "plan": {
+    "id": "pan-5812",
+    "title": "Dashboard main thread stays ~96% busy: spawn volume, context-usage re-reads, session index parsing",
+    "status": "proposed",
+    "uid": "7bff5bad-ca88-401b-a959-654dd6969f10",
+    "author": "agent:claude-opus-5-5",
+    "sequence": 2,
+    "created": "2026-12-03T20:36:35Z",
+    "updated": "2026-12-03T20:54:34.491Z",
+    "references": [
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/5812",
+        "label": "PAN-5812",
+        "type": "issue"
+      },
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/5805",
+        "label": "PAN-5805",
+        "type": "issue"
+      },
+      {
+        "uri": ".pan/drafts/PAN-5812.md",
+        "label": "PRD",
+        "type": "document"
+      }
+    ],
+    "tags": [
+      "performance",
+      "dashboard-server",
+      "event-loop",
+      "git",
+      "tmux",
+      "caching"
+    ],
+    "metadata": {
+      "prd": ".pan/drafts/PAN-5812.md",
+      "sizeJustification": "The issue lists five independent main-thread hot spots behind one shared acceptance metric (event-loop p99 under load). Each work item is a small cache or incremental read inside one module with its own test file, so the file count (35) comes mostly from per-item tests; the plan spans 3 source subsystems plus one doc and one changelog file. The heartbeat-drain and non-live-row items were moved to sibling issues to keep this bounded.",
+      "canonicalFilename": "2026-12-03-PAN-5812-dashboard-main-thread-stays-96-busy-spawn-volume-context-usage-re-reads-session-index-parsing.xbrief.json",
+      "promotionIntent": "automatic"
+    },
+    "narratives": {
+      "Problem": "The dashboard's single Node.js main thread stays near-saturated (event-loop p99 717 ms at load ~25 on 2026-12-03; ~96% busy in the 2026-12-01 profile). Steady state it spawns ~916 children a minute (git 479; `git diff-tree` alone 210 from per-commit file listing in conversation changes), re-reads a 20.7 MB transcript window on every Flywheel transcript change, re-parses sessions.json files of up to 9 MB on every resolve, opens and migrates embeddings.db per changed transcript, and realpaths all 22 project roots on every findProjectByPath call.",
+      "Proposal": "Add bounded, process-local caches and incremental reads, one module at a time: a 60 s repoRootForDir memo without a shell; immutable per-sha commit caches and a HEAD-keyed trailer-log memo; a shared 5 s per-repo state (HEAD, branch, status) used by conversation changes; memoized local-sha and tool-output lookups; a 2 s shared tmux session-name snapshot for the Herdr liveness fallback and cached pane detection; incremental computeContextUsage and sessions.json readers that parse only appended bytes and fall back to a full read on shrink, inode change or compaction; one embeddings.db handle per search watcher; and a 30 s canonical project-root memo. Each item proves its reduction with spawn-ledger counts or byte counts; the live p99 target is checked after deploy per PRD section 9.",
+      "NonGoals": "- No hook heartbeat buffering/drain change (pending-events.jsonl, PAN_CURL_TIMEOUT); tracked in PAN-5969.\n- No per-row caching of non-live conversation rows in the conversation list build; tracked in PAN-5970.\n- No change to what heartbeat-hook appends to sessions.json; no compacting, truncating or rewriting of any sessions.json (writer growth tracked in PAN-5971).\n- No work on boot checkpoint reconciliation (read-model.ts), readBranchWithGit, snapshotBranchRefs, the runtime census ps, du, docker stats, or gh/glab listings (tracked in PAN-5972).\n- No launch-backend field on conversation rows and no schema or migration change.\n- No conversion of findProjectByPath callers to async; src/lib/projects.ts and src/lib/tmux.ts must not grow.\n- No change to liveness answers on a tmux host, to message delivery's cache:false pane capture, or to any route, RPC or contract shape.\n- No claim to remove the 2026-12-01 profile's readline share (not computeContextUsage)."
+    },
+    "autoDecisions": [
+      {
+        "summary": "Use a shared 2 s tmux session-name snapshot instead of recording a launch backend on conversations.",
+        "rationale": "Conversations record no launch backend today; adding one needs a launch-time write and still leaves every existing row unknown, and unknown provenance must keep the fallback (a wrong 'dead' lets Resume start a second harness). The snapshot bounds the fallback to one list-sessions per 2 s with no schema change."
+      },
+      {
+        "summary": "Apply the snapshot only on Herdr hosts for liveness, and only to cached (cache !== false) pane detection.",
+        "rationale": "Tmux hosts poll liveness every 250 ms right after launch and message delivery must see a pane created a moment ago; both would be slowed or misled by a 2 s stale list. Herdr hosts never launch new tmux conversations."
+      },
+      {
+        "summary": "Move the comment's hook-heartbeat drain and non-live-row caching to sibling issues, plus follow-ups for sessions.json heartbeat growth and the remaining spawn sources.",
+        "rationale": "They are separate subsystems (hook transport, list service, hook writer, pipeline/resources) with their own acceptance; including them would push the plan past the projected-surface limits. Reducing main-thread load here also reduces the 0.5 s hook timeouts that fill the buffers."
+      },
+      {
+        "summary": "Treat the issue's live acceptance (p99 < 200 ms at load 30+, >=30% idle) as a post-deploy checkpoint with a stated decision rule, not a merge gate; each item gets a deterministic proxy test.",
+        "rationale": "The live number depends on host load and needs the merged build deployed; spawn and byte counts are reproducible in CI."
+      },
+      {
+        "summary": "Keep the issue's five work areas in one plan with sizeJustification rather than splitting into sibling issues.",
+        "rationale": "The operator filed them as one issue with one acceptance metric; each item is already small and independently mergeable, and the extra file count comes from per-item test files."
+      }
+    ],
+    "items": [
+      {
+        "id": "repo-root-memo",
+        "title": "Memoize repoRootForDir for 60 s and spawn git without a shell",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-03T20:36:35Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "backend",
+          "issueLabel": "pan-5812",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/overdeck/conversation-diffs.ts",
+            "tests/unit/lib/overdeck/conversation-repo-root.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run tests/unit/lib/overdeck/conversation-repo-root.test.ts",
+            "npx vitest run tests/unit/lib/overdeck/conversation-diffs.test.ts",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "tests/unit/lib/overdeck/conversation-repo-root.test.ts passes",
+            "tests/unit/lib/overdeck/conversation-diffs.test.ts passes",
+            "npm run typecheck exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "NFR-1",
+            "NFR-3",
+            "NFR-5"
+          ],
+          "prd": ".pan/drafts/PAN-5812.md"
+        },
+        "narrative": {
+          "Action": "PRD WI-1. In src/lib/overdeck/conversation-diffs.ts replace repoRootForDir (line 78, `promisify(exec)('git rev-parse --show-toplevel')`) with a memoized version: module Map dir -> {root, at}, 60_000 ms TTL, max 512 entries with oldest-first eviction, an in-flight Map so concurrent callers share one read, and `promisify(execFile)('git', ['rev-parse', '--show-toplevel'], { cwd: dir, encoding: 'utf-8' })` (no shell). A failure caches null. Export __resetRepoRootCacheForTests(). Remove the `exec` import if unused. repoRootForFile keeps its per-call map. Before/after code is in the PRD. New test tests/unit/lib/overdeck/conversation-repo-root.test.ts uses tests/helpers/spawn-budget.ts installed in vi.hoisted (no vi.mock of child_process; ledger.restore() in afterAll) and vi.useFakeTimers for the TTL; tests that run git drop git-guard PATH segments and unset OVERDECK_AGENT_ID/OVERDECK_CONVERSATION as tests/unit/lib/overdeck/conversation-changes.test.ts does."
+        },
+        "items": [
+          {
+            "id": "repo-root-memo.ac1",
+            "title": "Given a git repo dir, when repoRootForDir is called twice within 60 s, then the spawn ledger records exactly 1 `git` spawn and 0 `sh` spawns and both calls return the same top-level path",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "repo-root-memo.ac2",
+            "title": "Given a cached dir, when fake time advances 60_001 ms and repoRootForDir is called again, then the ledger records a second `git` spawn",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "repo-root-memo.ac3",
+            "title": "Given a directory outside any repository, when repoRootForDir is called twice, then it returns null both times and the ledger records 1 spawn",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "repo-root-memo.ac4",
+            "title": "Given two concurrent repoRootForDir calls for one dir, when both resolve, then the ledger records 1 spawn",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "commit-files-memo",
+        "title": "Cache commit file lists by sha and the trailer log by HEAD",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-03T20:36:35Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "backend",
+          "issueLabel": "pan-5812",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/git/attributed-commits.ts",
+            "src/lib/git/__tests__/attributed-commits-memo.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/lib/git/__tests__/attributed-commits-memo.test.ts",
+            "npx vitest run src/lib/git/__tests__/attributed-commits.test.ts",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "src/lib/git/__tests__/attributed-commits-memo.test.ts passes",
+            "src/lib/git/__tests__/attributed-commits.test.ts passes",
+            "npm run typecheck exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-2",
+            "NFR-1",
+            "NFR-3",
+            "NFR-5"
+          ],
+          "prd": ".pan/drafts/PAN-5812.md"
+        },
+        "narrative": {
+          "Action": "PRD WI-2. In src/lib/git/attributed-commits.ts: (1) add a commitFilesCache Map keyed `${repoPath}\\0${sha}` (max 4096, oldest evicted) used by listCommitFiles only for full 40-hex shas; listCommitFiles gains a repoPath parameter; hits return copies (`files.map((f) => ({ ...f }))`) and spawn nothing; listCommitFilesAt passes repoPath through. (2) In listAttributedCommits capture the stdout of `rev-parse --verify --quiet HEAD` (line 80) as head and memo the matched commit list in attributedCache keyed `${repoPath}\\0${head}\\0${key}\\0${value}\\0${since ?? ''}\\0${maxCount ?? 200}` (max 512), returning deep copies. Export __resetAttributedCommitCachesForTests(). Public signatures unchanged. New test src/lib/git/__tests__/attributed-commits-memo.test.ts with the spawn ledger (rules in PRD section 6) and a temp repo seeded before ledger.reset()."
+        },
+        "items": [
+          {
+            "id": "commit-files-memo.ac1",
+            "title": "Given a repo whose HEAD has not moved, when listAttributedCommits is called a second time with the same key/value/since, then the spawn ledger records exactly 1 `git` spawn (the rev-parse) and the result deep-equals the first",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "commit-files-memo.ac2",
+            "title": "Given a new commit carrying the trailer, when listAttributedCommits is called again, then the result includes the new sha",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "commit-files-memo.ac3",
+            "title": "Given listCommitFilesAt was called once for a full sha, when it is called again for that sha, then the ledger records 0 additional spawns and the files deep-equal the first result",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "commit-files-memo.ac4",
+            "title": "Given a caller mutates a returned file object, when the same sha is read again, then the returned additions/deletions/path are the original values",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "repo-state-snapshot",
+        "title": "Add a shared 5 s per-repo state (HEAD, branch, status) and use it in fullResult",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-03T20:36:35Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "backend",
+          "issueLabel": "pan-5812",
+          "requiresInspection": true,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/overdeck/conversation-change-repo-state.ts",
+            "src/lib/overdeck/conversation-changes.ts",
+            "src/lib/overdeck/conversation-change-uncommitted.ts",
+            "src/lib/overdeck/conversation-change-commits.ts",
+            "tests/unit/lib/overdeck/conversation-change-repo-state.test.ts",
+            "tests/unit/lib/overdeck/conversation-changes.test.ts"
+          ],
+          "files_scope_confidence": "medium",
+          "verify_commands": [
+            "npx vitest run tests/unit/lib/overdeck/conversation-change-repo-state.test.ts",
+            "npx vitest run tests/unit/lib/overdeck/conversation-changes.test.ts",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "tests/unit/lib/overdeck/conversation-change-repo-state.test.ts passes",
+            "tests/unit/lib/overdeck/conversation-changes.test.ts passes",
+            "npm run typecheck exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-3",
+            "NFR-1",
+            "NFR-5"
+          ],
+          "prd": ".pan/drafts/PAN-5812.md",
+          "foundationFor": [
+            "uncommitted-from-repo-state",
+            "commit-lookups-memo"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-3 (read it first). Create src/lib/overdeck/conversation-change-repo-state.ts exporting `interface RepoState { head: string; branch: string | null; status: string }`, `readRepoState(repoRoot, opts?: { notBefore?: number }): Promise<RepoState>` and `__resetRepoStateForTests()`. Each entry stores startedAt (Date.now() when its git calls began) and is reused only while Date.now() - startedAt < 5_000 AND startedAt >= (opts.notBefore ?? 0); a matching in-flight read is shared; max 128 entries. Three git calls via promisify(execFile) argument arrays under Promise.all: `rev-parse --verify --quiet HEAD` (failure -> head ''), `rev-parse --abbrev-ref HEAD` (failure or 'HEAD' -> branch null), `-c core.quotePath=false status --porcelain=v2 -z --untracked-files=all` (maxBuffer 64 MiB, failure -> ''). In src/lib/overdeck/conversation-changes.ts fullResult (line 184) replace the `rev-parse HEAD` (line 191) and `rev-parse --abbrev-ref HEAD` (line 210) gitOut calls with one `const state = await readRepoState(repoRoot, { notBefore: stamp.mtimeMs })` after fileStamp and before the cache check, and pass `repoState: state` into listConversationCommits and listUncommittedFiles (add the optional `repoState?: RepoState` input field to both input types; they may ignore it until WI-4/WI-5). mainResult keeps listLocalShas(repoRoot). No Effect wrapper. New test tests/unit/lib/overdeck/conversation-change-repo-state.test.ts (spawn ledger in vi.hoisted, fake timers). In tests/unit/lib/overdeck/conversation-changes.test.ts add __resetRepoStateForTests() to beforeEach (line 112) and after any in-test repo mutation; change nothing else there."
+        },
+        "items": [
+          {
+            "id": "repo-state-snapshot.ac1",
+            "title": "Given a repo, when readRepoState is called twice within 5 s, then the spawn ledger records exactly 3 `git` spawns in total and both results are equal",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "repo-state-snapshot.ac2",
+            "title": "Given five concurrent readRepoState calls for one repo, when they resolve, then the ledger records exactly 3 spawns",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "repo-state-snapshot.ac3",
+            "title": "Given a stored read, when readRepoState is called with notBefore later than that read's start, then the ledger records 3 more spawns",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "repo-state-snapshot.ac4",
+            "title": "Given a detached HEAD, readRepoState returns branch null; given a repo with no commits, it returns head ''",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "repo-state-snapshot.ac5",
+            "title": "Given tests/unit/lib/overdeck/conversation-changes.test.ts with only the reset helper added to beforeEach and after repo mutations, when it runs against the new fullResult, then every case passes",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "uncommitted-from-repo-state",
+        "title": "Read git status and hasHead for uncommitted files from the shared repo state",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-03T20:36:35Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "backend",
+          "issueLabel": "pan-5812",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/overdeck/conversation-change-uncommitted.ts",
+            "tests/unit/lib/overdeck/conversation-change-uncommitted-shared.test.ts",
+            "tests/unit/lib/overdeck/conversation-change-uncommitted.test.ts"
+          ],
+          "files_scope_confidence": "medium",
+          "verify_commands": [
+            "npx vitest run tests/unit/lib/overdeck/conversation-change-uncommitted-shared.test.ts",
+            "npx vitest run tests/unit/lib/overdeck/conversation-change-uncommitted.test.ts",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "tests/unit/lib/overdeck/conversation-change-uncommitted-shared.test.ts passes",
+            "tests/unit/lib/overdeck/conversation-change-uncommitted.test.ts passes",
+            "npm run typecheck exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-4",
+            "NFR-5"
+          ],
+          "prd": ".pan/drafts/PAN-5812.md"
+        },
+        "narrative": {
+          "Action": "PRD WI-4. In src/lib/overdeck/conversation-change-uncommitted.ts listUncommittedFiles (line 273): `const state = input.repoState ?? await readRepoState(repoRoot)`; replace the `git status --porcelain=v2 -z --untracked-files=all` call (line 287) with state.status and hasHead (line 291) with state.head !== ''. Keep parseStatus and the per-file `git diff HEAD --numstat` / `-U0` calls. If a case in tests/unit/lib/overdeck/conversation-change-uncommitted.test.ts mutates the repo between calls, add __resetRepoStateForTests() to its beforeEach. New test tests/unit/lib/overdeck/conversation-change-uncommitted-shared.test.ts: spawn ledger, temp repo with one committed file edited by two parsed conversations (edit records with text), no repoState passed."
+        },
+        "items": [
+          {
+            "id": "uncommitted-from-repo-state.ac1",
+            "title": "Given a fresh repo state cache, when listUncommittedFiles runs for the first conversation, then the spawn ledger records 5 git spawns (3 repo-state plus diff --numstat and diff -U0)",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "uncommitted-from-repo-state.ac2",
+            "title": "Given a second conversation in the same repo within 5 s, when listUncommittedFiles runs for it, then the ledger records exactly 2 git spawns",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "uncommitted-from-repo-state.ac3",
+            "title": "Given a repoState input is passed, when listUncommittedFiles runs, then it records no status or rev-parse spawn and uses the passed status",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "uncommitted-from-repo-state.ac4",
+            "title": "Given __resetRepoStateForTests() is called, when both results are recomputed, then they deep-equal the cached-path results",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "commit-lookups-memo",
+        "title": "Memoize local shas, tool-output commit resolution and git show by HEAD/sha",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-03T20:36:35Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "backend",
+          "issueLabel": "pan-5812",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/overdeck/conversation-change-commits.ts",
+            "tests/unit/lib/overdeck/conversation-change-commits-memo.test.ts",
+            "tests/unit/lib/overdeck/conversation-change-commits.test.ts"
+          ],
+          "files_scope_confidence": "medium",
+          "verify_commands": [
+            "npx vitest run tests/unit/lib/overdeck/conversation-change-commits-memo.test.ts",
+            "npx vitest run tests/unit/lib/overdeck/conversation-change-commits.test.ts",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "tests/unit/lib/overdeck/conversation-change-commits-memo.test.ts passes",
+            "tests/unit/lib/overdeck/conversation-change-commits.test.ts passes",
+            "npm run typecheck exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-5",
+            "NFR-1",
+            "NFR-5"
+          ],
+          "prd": ".pan/drafts/PAN-5812.md"
+        },
+        "narrative": {
+          "Action": "PRD WI-5. In src/lib/overdeck/conversation-change-commits.ts: listConversationCommits takes head from its optional input.repoState, else from readRepoState(repoRoot). reachableCommit(repoRoot, shortSha, head) (line 113): ancestry check becomes `merge-base --is-ancestor <full> <head>` with the explicit sha (never symbolic HEAD); memoize `${repoRoot}\\0${head}\\0${shortSha}` (max 2048, no TTL); empty head returns null without spawning. listLocalShas (line 96): head from readRepoState; `rev-list @{u}..<head>` with fallback `rev-list <head> --not --remotes`; memo `${repoRoot}\\0${head}` 5 s (max 128, in-flight dedup, return a fresh Set). The `git show -s --format=%H%x1f%s%x1f%aI` lookup (line 161) memoizes `${repoRoot}\\0${full}` (max 4096, no TTL). Export __resetCommitLookupCachesForTests(). If a case in tests/unit/lib/overdeck/conversation-change-commits.test.ts mutates the repo between calls, add the reset helpers to its beforeEach. New test tests/unit/lib/overdeck/conversation-change-commits-memo.test.ts with the spawn ledger; the work-log fixture names two tool-output commits."
+        },
+        "items": [
+          {
+            "id": "commit-lookups-memo.ac1",
+            "title": "Given HEAD unchanged and a work log naming two tool-output commits, when listConversationCommits runs a second time within 5 s, then the spawn ledger records at most 1 git spawn (the trailer-log rev-parse)",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "commit-lookups-memo.ac2",
+            "title": "Given a new commit made after the first call and the reset helpers called, when listConversationCommits runs again, then it returns the new commit and pushed flags equal a fresh computation",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "commit-lookups-memo.ac3",
+            "title": "Given a tool-output sha that is not an ancestor of the given head sha, reachableCommit returns null even if symbolic HEAD has since moved to include it",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "commit-lookups-memo.ac4",
+            "title": "Given listLocalShas returned a Set, when the caller adds to it, then the next listLocalShas call returns a Set without that entry",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "tmux-session-snapshot",
+        "title": "Add a 2 s shared tmux session-name snapshot and use it for the Herdr liveness fallback",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-03T20:36:35Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "backend",
+          "issueLabel": "pan-5812",
+          "requiresInspection": true,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/tmux-session-snapshot.ts",
+            "src/lib/__tests__/tmux-session-snapshot.test.ts",
+            "src/lib/overdeck/conversation-liveness.ts",
+            "src/lib/overdeck/__tests__/conversation-liveness.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/lib/__tests__/tmux-session-snapshot.test.ts",
+            "npx vitest run src/lib/overdeck/__tests__/conversation-liveness.test.ts",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "src/lib/__tests__/tmux-session-snapshot.test.ts passes",
+            "src/lib/overdeck/__tests__/conversation-liveness.test.ts passes",
+            "npm run typecheck exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-6",
+            "FR-7",
+            "NFR-3",
+            "NFR-4"
+          ],
+          "prd": ".pan/drafts/PAN-5812.md",
+          "foundationFor": [
+            "pane-capture-gate"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-6. Create src/lib/tmux-session-snapshot.ts exporting tmuxSessionNameSnapshot(): Promise<ReadonlySet<string>> and __resetTmuxSessionSnapshotForTests(). resolveHostTool('tmux') === null -> empty set. Otherwise tmuxExecAsync(['list-sessions', '-F', '#{session_name}'], { encoding: 'utf-8' }) from src/lib/tmux.ts (line 524; not listSessionNames, which hides errors): success -> names stored for 2_000 ms; stderr containing 'no server running' or 'error connecting to' -> empty set stored; any other failure -> noteHostToolSpawnFailed('tmux', error) and an empty set for this call only, never stored; in-flight dedup. src/lib/tmux.ts must not grow. In src/lib/overdeck/conversation-liveness.ts Herdr branch only: conversationSessionAlive line 102 absent -> deps.sessionExists ? deps.sessionExists(name) : snapshot.has(name); conversationHarnessAlive line 113 uses the same membership test before tmuxHarnessAlive; listLiveConversationSessions line 140 iterates deps.listSessionNames ? await deps.listSessionNames() : snapshot. Tmux-host branches (lines 98, 108, 125-130) unchanged. Update the module header. New test src/lib/__tests__/tmux-session-snapshot.test.ts (mock ../tmux.js tmuxExecAsync and ../host-tools.js; fake timers). In src/lib/overdeck/__tests__/conversation-liveness.test.ts add __resetTmuxSessionSnapshotForTests() to beforeEach, export tmuxExecAsync from its ../../tmux.js mock, and add the Herdr-absent cases."
+        },
+        "items": [
+          {
+            "id": "tmux-session-snapshot.ac1",
+            "title": "Given five concurrent tmuxSessionNameSnapshot calls, when they resolve, then tmuxExecAsync is called once; after fake time advances 2_001 ms a sixth call calls it again",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "tmux-session-snapshot.ac2",
+            "title": "Given tmuxExecAsync rejects with stderr 'no server running', the snapshot returns an empty set and a second call within 2 s does not call tmuxExecAsync; given any other rejection, a second call does call it",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "tmux-session-snapshot.ac3",
+            "title": "Given resolveHostTool('tmux') returns null, tmuxSessionNameSnapshot returns an empty set and never calls tmuxExecAsync",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "tmux-session-snapshot.ac4",
+            "title": "Given backend 'herdr', an 'absent' Herdr probe and no sessionExists seam, when conversationSessionAlive('conv-legacy') runs 10 times, then tmuxExecAsync is called once and the result is true when the list contains 'conv-legacy' and false when it does not",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "tmux-session-snapshot.ac5",
+            "title": "Given backend 'tmux', when conversationSessionAlive runs, then it still calls the sessionExists path and never the snapshot",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "pane-capture-gate",
+        "title": "Skip cached pane captures for agents with no tmux session",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-03T20:36:35Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "backend",
+          "issueLabel": "pan-5812",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/agent-input-detection.ts",
+            "src/lib/__tests__/agent-input-detection-capture-gate.test.ts",
+            "tests/unit/dashboard/server/routes/projects.test.ts",
+            "src/lib/agents/pending-decision-gate.ts",
+            "src/lib/agents/__tests__/pending-decision-gate.test.ts"
+          ],
+          "files_scope_confidence": "medium",
+          "verify_commands": [
+            "npx vitest run src/lib/__tests__/agent-input-detection-capture-gate.test.ts src/lib/__tests__/agent-input-detection.test.ts tests/unit/dashboard/server/routes/projects.test.ts tests/unit/dashboard/server/routes/command-deck.test.ts src/lib/__tests__/compute-agent-enrichment.test.ts src/lib/overdeck/__tests__/conversation-delivery.test.ts src/lib/agents/__tests__/pending-decision-gate.test.ts",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "all seven test files pass",
+            "npm run typecheck exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-8",
+            "NFR-3"
+          ],
+          "prd": ".pan/drafts/PAN-5812.md"
+        },
+        "narrative": {
+          "Action": "PRD WI-7. In src/lib/agent-input-detection.ts detectAwaitingInputForAgent (line 344), before withPaneDetectionSlot, add `if (cacheEnabled && !(await tmuxSessionNameSnapshot()).has(agentId)) return null` without writing paneDetectionCache. Calls with cache: false (message delivery, conversation-delivery.ts:223) keep the direct capture. New test src/lib/__tests__/agent-input-detection-capture-gate.test.ts mocking ../tmux.js capturePane and ../tmux-session-snapshot.js. Existing tests: command-deck.test.ts, compute-agent-enrichment.test.ts, conversation-delivery.test.ts and pending-decision-gate.test.ts mock or inject detectAwaitingInputForAgent; tests/unit/dashboard/server/routes/projects.test.ts mocks tmux.js and reaches the real detection. Rule: a test that mocks tmux.js and calls the real detectAwaitingInputForAgent with caching on also mocks src/lib/tmux-session-snapshot.js; edit projects.test.ts only if it fails. Also in src/lib/agents/pending-decision-gate.ts detectPendingOperatorDecision (line ~44) the default detector becomes detectAwaitingInputForAgentDefault(id, { cache: false }): this destructive-recovery guard has just confirmed the session live and must always read the pane fresh. Extend src/lib/agents/__tests__/pending-decision-gate.test.ts with a vi.mock('../../agent-input-detection.js') case asserting that call."
+        },
+        "items": [
+          {
+            "id": "pane-capture-gate.ac1",
+            "title": "Given the snapshot lacks 'agent-x', when detectAwaitingInputForAgent('agent-x') runs with default options, then it returns null and capturePane is called 0 times",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "pane-capture-gate.ac2",
+            "title": "Given the snapshot contains 'agent-x' and capturePane returns a question pane, when detection runs, then it returns a non-null detection and capturePane is called once",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "pane-capture-gate.ac3",
+            "title": "Given the snapshot lacks 'agent-x', when detectAwaitingInputForAgent('agent-x', { cache: false }) runs, then capturePane is called once",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "pane-capture-gate.ac4",
+            "title": "Given no injected detector and sessionExists returning true, when detectPendingOperatorDecision runs, then the default detectAwaitingInputForAgent is called with { cache: false }",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "context-usage-incremental",
+        "title": "Make computeContextUsage read only bytes appended since its last call",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-03T20:36:35Z",
+        "metadata": {
+          "difficulty": "complex",
+          "kind": "backend",
+          "issueLabel": "pan-5812",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/server/services/conversation/context-usage.ts",
+            "src/dashboard/server/services/conversation/compact-boundary.ts",
+            "src/dashboard/server/services/conversation/__tests__/context-usage-incremental.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/dashboard/server/services/conversation/__tests__/context-usage-incremental.test.ts",
+            "npx vitest run src/dashboard/server/services/__tests__/conversation-service.test.ts",
+            "npx vitest run src/dashboard/server/services/conversation/__tests__/observed-effort.test.ts",
+            "npx vitest run src/lib/overdeck/__tests__/conversation-messages-read-context-usage.test.ts",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "src/dashboard/server/services/conversation/__tests__/context-usage-incremental.test.ts passes",
+            "src/dashboard/server/services/__tests__/conversation-service.test.ts passes",
+            "src/dashboard/server/services/conversation/__tests__/observed-effort.test.ts passes",
+            "src/lib/overdeck/__tests__/conversation-messages-read-context-usage.test.ts passes",
+            "npm run typecheck exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-9",
+            "NFR-1",
+            "NFR-3",
+            "NFR-5"
+          ],
+          "prd": ".pan/drafts/PAN-5812.md",
+          "parallelSafeReason": "Touches only context-usage.ts, compact-boundary.ts and its own new test file; no other item edits these files, and it changes no exported signature."
+        },
+        "narrative": {
+          "Action": "PRD WI-8. In src/dashboard/server/services/conversation/context-usage.ts replace contextUsageCache (lines 118-123) with a per-path UsageReadState cache {ino, size, mtimeMs, boundaryOffset, scannedUpTo, fold} (max 64). computeContextUsage: capability null -> null; stat; same ino/size/mtimeMs -> build from stored fold; else boundary = await findLastCompactBoundary(sessionFile); if same ino, same boundary and size >= scannedUpTo start at scannedUpTo with a copy of the fold, else start at boundary with an empty fold. Read [start, size) in chunks of at most MAX_READ_BYTES (from ./types.js), carry partial lines across chunks, apply complete lines through a new applyUsageLine(fold, line) holding today's per-line logic; scannedUpTo = offset after the last newline; apply an unterminated trailing segment to a copy of the fold for the returned value only. activeBytes = size - boundary. __resetContextUsageCacheForTests clears the new cache. New test src/dashboard/server/services/conversation/__tests__/context-usage-incremental.test.ts with temp files. Also in src/dashboard/server/services/conversation/compact-boundary.ts: compactOffsetCache entries gain ino; findLastCompactBoundary (line 30) treats an inode different from the cached one like a shrink (full rescan from byte 0); export __resetCompactBoundaryCacheForTests(), called by __resetContextUsageCacheForTests."
+        },
+        "items": [
+          {
+            "id": "context-usage-incremental.ac1",
+            "title": "Given 20 random append sequences with assistant usage, effort records and a compact_boundary, when computeContextUsage runs after each append, then its result deep-equals a computation after __resetContextUsageCacheForTests()",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "context-usage-incremental.ac2",
+            "title": "Given a 1 MiB active window already read, when N bytes are appended and computeContextUsage runs again, then the counted read bytes on that call are at most N + 65536",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "context-usage-incremental.ac3",
+            "title": "Given the transcript path is replaced by a new file of the same byte size whose compact_boundary sits at a different offset, when computeContextUsage runs, then it returns the new file's usage and activeBytes",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "context-usage-incremental.ac4",
+            "title": "Given an unterminated last line that is later completed and followed by another line, when computeContextUsage runs before and after, then each result deep-equals a fresh computation",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "session-index-incremental",
+        "title": "Add an async incremental sessions.json reader and use it in the transcript resolver",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-03T20:36:35Z",
+        "metadata": {
+          "difficulty": "complex",
+          "kind": "backend",
+          "issueLabel": "pan-5812",
+          "requiresInspection": true,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/session-history.ts",
+            "src/lib/agents/transcript-resolver.ts",
+            "tests/unit/lib/session-index-incremental.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run tests/unit/lib/session-index-incremental.test.ts",
+            "npx vitest run tests/unit/lib/agents/session-index.test.ts",
+            "npx vitest run tests/unit/lib/agents/transcript-resolution-golden.test.ts",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "tests/unit/lib/session-index-incremental.test.ts passes",
+            "tests/unit/lib/agents/session-index.test.ts passes",
+            "tests/unit/lib/agents/transcript-resolution-golden.test.ts passes",
+            "npm run typecheck exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-10",
+            "NFR-1",
+            "NFR-2",
+            "NFR-3",
+            "NFR-5"
+          ],
+          "prd": ".pan/drafts/PAN-5812.md",
+          "foundationFor": [
+            "session-index-sync-reader"
+          ],
+          "parallelSafeReason": "Touches only session-history.ts, transcript-resolver.ts and its own new test file; the only other item on session-history.ts (session-index-sync-reader) is ordered after it by a blocks edge."
+        },
+        "narrative": {
+          "Action": "PRD WI-9. In src/lib/session-history.ts factor the per-record step of parseSessionIndex (line 145) and latestSessionResetTime (line 186) into applySessionIndexRecord(state, value) with state {byId: Map<string, SessionIndexEntry>, resetAt: number | null}: reset:true clears byId and, when at parses to a finite time, sets resetAt; other records go through normalizeSessionEntry then prev=byId.get(id); byId.delete(id); byId.set(id, !entry.path && prev?.path ? { ...entry, path: prev.path } : entry). Add export async function readSessionIndexFile(path): Promise<{ entries, exists, resetAt }> with a per-path cache {ino, size, mtimeMs, parsedUpTo, state} (max 1024): missing file -> {entries: [], exists: false, resetAt: null}; unchanged stat -> cached; same ino and size >= parsedUpTo -> parse only [parsedUpTo, size); otherwise full read; content whose first non-space byte is '[' -> full parseSessionIndex + latestSessionResetTime cached by (ino, size, mtimeMs); unterminated trailing segment applied to a cloned state for the returned value only; return [...state.byId.values()]. parseSessionIndex and latestSessionResetTime keep signatures and outputs. In src/lib/agents/transcript-resolver.ts readIndexedSessionEntries (line 76) returns readSessionIndexFile(join(agentDir, 'sessions.json')). Never write to sessions.json. New test tests/unit/lib/session-index-incremental.test.ts. Any stat/open/read failure (ENOENT, EACCES, EMFILE, read error) returns { entries: [], exists: false, resetAt: null } and drops the cache entry, matching today's readOptional so the resolver keeps its session.id fallback."
+        },
+        "items": [
+          {
+            "id": "session-index-incremental.ac1",
+            "title": "Given 30 random append sequences (entries with and without path, repeated ids, reset lines with and without at, malformed and blank lines), when readSessionIndexFile runs after each append, then {entries, resetAt} deep-equals {parseSessionIndex(whole file), latestSessionResetTime(whole file)}",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "session-index-incremental.ac2",
+            "title": "Given a file already read, when K bytes are appended and readSessionIndexFile runs, then the counted read bytes on that call equal K",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "session-index-incremental.ac3",
+            "title": "Given a legacy file starting with a JSON array, readSessionIndexFile returns entries equal to parseSessionIndex of the file",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "session-index-incremental.ac4",
+            "title": "Given the file is replaced by a new inode, when readSessionIndexFile runs, then it returns the new file's entries",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "session-index-incremental.ac5",
+            "title": "Given node:fs/promises open rejects with EMFILE once, when readSessionIndexFile runs, then it returns { entries: [], exists: false, resetAt: null }, and the next call returns the real entries",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "session-index-sync-reader",
+        "title": "Make the sync readSessionIndex reuse the incremental fold",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-03T20:36:35Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "backend",
+          "issueLabel": "pan-5812",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/session-history.ts",
+            "tests/unit/lib/session-index-incremental.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run tests/unit/lib/session-index-incremental.test.ts",
+            "npx vitest run tests/unit/lib/session-history-candidate-kind.test.ts",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "tests/unit/lib/session-index-incremental.test.ts passes",
+            "tests/unit/lib/session-history-candidate-kind.test.ts passes",
+            "npm run typecheck exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-11",
+            "NFR-2",
+            "NFR-3"
+          ],
+          "prd": ".pan/drafts/PAN-5812.md"
+        },
+        "narrative": {
+          "Action": "PRD WI-10. In src/lib/session-history.ts readSessionIndex (line 200) uses the same per-path cache and applySessionIndexRecord, reading only the appended range with statSync/openSync/readSync/closeSync; output unchanged. Add src/lib/runtimes/claude-code.ts getSessionPath (the sync caller, line 139) to the file header's documented sync-caller list. Extend tests/unit/lib/session-index-incremental.test.ts with a describe('readSessionIndex (sync)') block."
+        },
+        "items": [
+          {
+            "id": "session-index-sync-reader.ac1",
+            "title": "Given random appends to an agent's sessions.json, when readSessionIndex(agentId) runs after each append, then it returns entries deep-equal to parseSessionIndex of the whole file",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "session-index-sync-reader.ac2",
+            "title": "Given interleaved readSessionIndex and readSessionIndexFile calls on one file during appends, when each runs, then both return entries equal to a fresh parseSessionIndex",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "session-index-sync-reader.ac3",
+            "title": "Given the src/lib/session-history.ts header, when read, then its sync-caller list names src/lib/runtimes/claude-code.ts getSessionPath",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "search-watcher-shared-db",
+        "title": "Keep one embeddings.db handle and provider open per conversation-search watcher",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-03T20:36:35Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "backend",
+          "issueLabel": "pan-5812",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/server/services/conversation-search-watcher.ts",
+            "src/dashboard/server/services/__tests__/conversation-search-watcher.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/dashboard/server/services/__tests__/conversation-search-watcher.test.ts",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "src/dashboard/server/services/__tests__/conversation-search-watcher.test.ts passes",
+            "npm run typecheck exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-12",
+            "NFR-1"
+          ],
+          "prd": ".pan/drafts/PAN-5812.md"
+        },
+        "narrative": {
+          "Action": "PRD WI-11. In src/dashboard/server/services/conversation-search-watcher.ts: IndexFileFn (line 28) and RemoveFileFn (line 29) options gain optional db?: EmbeddingsDbHandle and provider?: ConversationEmbeddingProvider; add private db/provider fields and sharedResources() that lazily opens openEmbeddingsDb(this.config.dbPath, dimensionsForModel(this.config.model)) and createConversationEmbeddingProvider({ config: this.config }) once; an unavailable handle is closed, not kept, and returned for that call only; drainQueue (line 433) passes ...this.sharedResources() to indexFile; remove passes db to removeFile; defaultRemoveFile (line 84) uses options.db when given and closes only a handle it opened; stop() (line 346) closes this.db after Promise.allSettled and clears both fields. Extend src/dashboard/server/services/__tests__/conversation-search-watcher.test.ts."
+        },
+        "items": [
+          {
+            "id": "search-watcher-shared-db.ac1",
+            "title": "Given a running watcher and three transcript change events, when they are indexed, then openEmbeddingsDb is called once and each indexFile call receives the same db object",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "search-watcher-shared-db.ac2",
+            "title": "Given a running watcher with an open handle, when stop() resolves, then the handle's close is called exactly once",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "search-watcher-shared-db.ac3",
+            "title": "Given openEmbeddingsDb first returns an unavailable handle, when a second file event arrives, then openEmbeddingsDb is called again",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "project-root-memo",
+        "title": "Memoize canonical project roots in findContainingProject",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-03T20:36:35Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "backend",
+          "issueLabel": "pan-5812",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/projects/path-containment.ts",
+            "src/lib/projects/__tests__/path-containment.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/lib/projects/__tests__/path-containment.test.ts",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "src/lib/projects/__tests__/path-containment.test.ts passes",
+            "npm run typecheck exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-13",
+            "NFR-3",
+            "NFR-4"
+          ],
+          "prd": ".pan/drafts/PAN-5812.md"
+        },
+        "narrative": {
+          "Action": "PRD WI-12. In src/lib/projects/path-containment.ts findContainingProject (line 70) replace canonicalPath(project.path) (line 78) with canonicalRoot(project.path): module Map root path -> {canonical, at}, 30_000 ms TTL, max 256, oldest evicted; export __resetCanonicalRootCacheForTests(). The target path still calls canonicalPath per call; findContainingProjectAsync unchanged; src/lib/projects.ts is not edited (NFR-4). Extend src/lib/projects/__tests__/path-containment.test.ts with fake timers and a realpathSync call counter."
+        },
+        "items": [
+          {
+            "id": "project-root-memo.ac1",
+            "title": "Given three project roots, when findContainingProject runs 10 times within 30 s, then realpathSync is called with each root path exactly once",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "project-root-memo.ac2",
+            "title": "Given fake time advanced 30_001 ms, when findContainingProject runs again, then each root is resolved again",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "project-root-memo.ac3",
+            "title": "Given a project root reached through a symlink, findContainingProject returns that project for a path under the symlink target",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "docs-and-changelog",
+        "title": "Document the PAN-5812 caches and the live verification procedure",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-03T20:36:35Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "docs",
+          "issueLabel": "pan-5812",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "docs/DASHBOARD-ARCHITECTURE.md",
+            "changelog.d/pan-5812.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npm run lint:docs",
+            "grep -n '## Main-thread load (PAN-5812)' docs/DASHBOARD-ARCHITECTURE.md"
+          ],
+          "expected_outputs": [
+            "npm run lint:docs exits 0",
+            "grep prints the section heading line"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "FR-3",
+            "FR-6",
+            "FR-9",
+            "FR-10",
+            "FR-12",
+            "FR-13",
+            "NFR-6"
+          ],
+          "prd": ".pan/drafts/PAN-5812.md"
+        },
+        "narrative": {
+          "Action": "PRD WI-13. docs/DASHBOARD-ARCHITECTURE.md: in 'Conversation changes (PAN-5288)' -> '### Cache and list totals' (line ~2991) describe the 5 s per-repo state (conversation-change-repo-state.ts readRepoState), the per-sha commit caches, the listAttributedCommits memo keyed by HEAD and the 60 s repoRootForDir memo; in the conversation-read bullets (line ~495, 'Context usage comes from the parse result') state that computeContextUsage reads only appended bytes and re-reads the window after a compaction, shrink or inode change; next to 'Conversation-search indexing indicator (PAN-5609)' state that the watcher keeps one embeddings.db handle and closes it in stop(); add '## Main-thread load (PAN-5812)' covering tmuxSessionNameSnapshot (2 s, Herdr liveness fallback and cached pane detection), readSessionIndexFile, the canonical-root memo and the PRD section 9 live check (curl /api/metrics/summary eventLoop with uptime, main-thread idle from /proc/<pid>/task/<pid>/stat utime+stime, 60 s child census, and the decision rule that keeps PAN-5812 open until p99 < 200 ms and idle >= 30% or the operator revises the target). Add changelog.d/pan-5812.md in the changelog.d/README.md format under '#### Improved'. Put the PRD section 3 baseline (p99 717 ms at load ~25; 916-1,603 children per 60 s) and the section 9 procedure in the PR description."
+        },
+        "items": [
+          {
+            "id": "docs-and-changelog.ac1",
+            "title": "docs/DASHBOARD-ARCHITECTURE.md contains a '## Main-thread load (PAN-5812)' section that names tmuxSessionNameSnapshot, readSessionIndexFile, readRepoState, the GET /api/metrics/summary eventLoop check and the /proc main-thread idle measurement",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs-and-changelog.ac2",
+            "title": "The '### Cache and list totals' section of docs/DASHBOARD-ARCHITECTURE.md contains the 5 s per-repo state window and the 60 s repoRootForDir memo",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs-and-changelog.ac3",
+            "title": "changelog.d/pan-5812.md exists with an '#### Improved' heading and one bullet linking issue #5812, and npm run lint:docs exits 0",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      }
+    ],
+    "edges": [
+      {
+        "from": "repo-state-snapshot",
+        "to": "uncommitted-from-repo-state",
+        "type": "blocks"
+      },
+      {
+        "from": "repo-state-snapshot",
+        "to": "commit-lookups-memo",
+        "type": "blocks"
+      },
+      {
+        "from": "commit-files-memo",
+        "to": "commit-lookups-memo",
+        "type": "blocks"
+      },
+      {
+        "from": "tmux-session-snapshot",
+        "to": "pane-capture-gate",
+        "type": "blocks"
+      },
+      {
+        "from": "session-index-incremental",
+        "to": "session-index-sync-reader",
+        "type": "blocks"
+      },
+      {
+        "from": "repo-root-memo",
+        "to": "docs-and-changelog",
+        "type": "blocks"
+      },
+      {
+        "from": "commit-files-memo",
+        "to": "docs-and-changelog",
+        "type": "blocks"
+      },
+      {
+        "from": "repo-state-snapshot",
+        "to": "docs-and-changelog",
+        "type": "blocks"
+      },
+      {
+        "from": "uncommitted-from-repo-state",
+        "to": "docs-and-changelog",
+        "type": "blocks"
+      },
+      {
+        "from": "commit-lookups-memo",
+        "to": "docs-and-changelog",
+        "type": "blocks"
+      },
+      {
+        "from": "tmux-session-snapshot",
+        "to": "docs-and-changelog",
+        "type": "blocks"
+      },
+      {
+        "from": "pane-capture-gate",
+        "to": "docs-and-changelog",
+        "type": "blocks"
+      },
+      {
+        "from": "context-usage-incremental",
+        "to": "docs-and-changelog",
+        "type": "blocks"
+      },
+      {
+        "from": "session-index-incremental",
+        "to": "docs-and-changelog",
+        "type": "blocks"
+      },
+      {
+        "from": "session-index-sync-reader",
+        "to": "docs-and-changelog",
+        "type": "blocks"
+      },
+      {
+        "from": "search-watcher-shared-db",
+        "to": "docs-and-changelog",
+        "type": "blocks"
+      },
+      {
+        "from": "project-root-memo",
+        "to": "docs-and-changelog",
+        "type": "blocks"
+      }
+    ]
+  },
+  "status": "proposed"
+}
