@@ -1,6 +1,6 @@
 # Backlog Sequence
 
-_Last sequenced: 2026-12-03T13:30:45Z · model: claude-opus-5-5 · open: 733_
+_Last sequenced: 2026-12-03T14:01:47Z · model: claude-opus-5-5 · open: 735_
 
 
 | rank | issue | size | importance | condition | epic | depends-on | why |
@@ -9,6 +9,7 @@ _Last sequenced: 2026-12-03T13:30:45Z · model: claude-opus-5-5 · open: 733_
 | 1 | PAN-5928 | S | high | ok |  |  | In pipeline. isPlanned reads only main's .pan/specs, so every in-flight issue shows 'Planned: no spec'; also check task count source. |
 | 1 | PAN-5929 | XS | low | ok |  |  | In pipeline. Resources page hardcodes Space Grotesk instead of the theme display font; swap to font-display, add a lint guard. |
 | 1 | PAN-5930 | S | low | ok |  |  | In pipeline. Conversation search indexing popover shows only a transcript UUID; add the project directory it belongs to. |
+| 1 | PAN-5934 | S | medium | ok |  |  | In pipeline. Pipeline page shows REVIEW RUNNING for any open PR, even a draft outside the pipeline with no agent; label what is true. |
 | 5 | PAN-5567 | S | high | ok |  |  | Codex app-server threads hardcode on-request/workspace-write, so Read-only and Full access settings never apply. |
 | 7 | PAN-5566 | M | high | ok |  |  | UI/help text says Auto blocks destructive calls but the hook approves all; repo .pan.yaml can set bypass mode. |
 | 8 | PAN-5385 | S | critical | ok |  |  | Anywhere remote access is down for trickle clients: machine drops ICE candidates sent before session registers; small server fix |
@@ -22,6 +23,7 @@ _Last sequenced: 2026-12-03T13:30:45Z · model: claude-opus-5-5 · open: 733_
 | 10 | PAN-5918 | S | critical | ok |  |  | Real MIN-1201 blocker: polyrepo door refuses a clean sync merge on the reviewed head as 'not its reviewed head'. |
 | 11 | PAN-5925 | S | critical | ok |  |  | After a restart, review re-adoption declines a resumed dispatch when the only dirt is .pan/continues; the review never runs. |
 | 11 | PAN-5926 | M | critical | ok |  |  | UAT ready set drops a polyrepo feature whose pushed head is its reviewed head plus bookkeeping commits; it never joins a batch. |
+| 11 | PAN-5932 | M | critical | ok |  |  | Verification runs in a metadata-only dir, reads primary main HEAD, and sends phantom typecheck failures to the work agent. |
 | 12 | PAN-4733 | M | high | ok |  |  | Follow-up to closed PAN-4732: root-cause the title-bar spec, move 4 browser specs to a gating test-e2e lane, un-quarantine it. |
 | 13 | PAN-4710 | S | high | ok |  |  | Deferred plan hand-off retries omit the guardrail ack, so they're refused at 'agent count high' and give up silently; needs handoff |
 | 14 | PAN-4554 | S | high | ok |  |  | pan start --plan auto finalizes planning but never spawns the work agent; re-test now that likely root cause PAN-5526 merged. |
@@ -757,6 +759,10 @@ New and in pipeline, so it is pinned at rank 1. Cosmetic typography fix on the R
 
 New and in pipeline, so it is pinned at rank 1. Small operator-requested readability fix with a named server site and popover change.
 
+### PAN-5934 (rank 1)
+
+New and in pipeline, so it is pinned at rank 1. Verified cause in deriveState and verbBadgeForPhase: the review verb and KPI misreport live reviewers, which misleads the operator about pipeline state.
+
 ### PAN-5567 (rank 5)
 
 New bug: on the default Codex transport the permission setting is silently ignored, so a Read-only choice still lets agents write. A safety setting that does nothing ranks with the top substrate fixes; the fix is small and well specified.
@@ -808,6 +814,10 @@ New, split out of PAN-5814. Every dashboard restart can strand a PR in review be
 ### PAN-5926 (rank 11)
 
 New, split out of PAN-5814, which fixes only the per-issue merge door. pinReadySetToReviewedHeads still demands an exact reviewed head, so any continue-file commit keeps an approved MYN feature out of every UAT batch until a new review. The fix reuses doorMergeChainRefusal, already on main, and needs a git runner in the ready-set deps. It ranks critical next to PAN-5814 because MYN ships only through the train.
+
+### PAN-5932 (rank 11)
+
+New and substrate-labeled. The verification gate runs against a directory that is not a worktree, so it reads the primary checkout's HEAD and routes a false failure to the work agent; a second gap drops the no-plan exemption for handoff PRs. It corrupts gate verdicts for any PR that hits an adoption refusal, so it ranks with the other review re-adoption blockers (PAN-5925, PAN-5926).
 
 ### PAN-4733 (rank 12)
 
@@ -1053,14 +1063,6 @@ New issue from the Deft adoption PRD. Its dependency PAN-3308 has closed. The ma
 
 New substrate-improvement bug with a clear root cause and fix: StatusNarrative.tsx derives needsYou from pipeline state only, so Flywheel needs-you items (already in the frontend as needsYouIssueIds) never reach the issue panel, and an unplanned idle issue reads as 'Planning what to build'. The label sets a high floor and it directly serves the operator's UI-discoverability priority, but it unblocks no other work, so it sits with the other high, small substrate bugs at rank 69.
 
-### PAN-5823 (rank 68)
-
-New bug found reviewing the PAN-5698 follow-up: the remote branch delete can drop unmerged commits. Destructive and small, so it takes the slot the closed PAN-5698 left at 68.
-
-### PAN-4550 (rank 69)
-
-Found cutting v0.65.0: CI was green but the local release check failed on two host-dependent tests. XS fix that removes false reds from the release verb, so it sits above routine medium work.
-
 
 <!-- machine-readable; do not hand-edit below this line -->
 
@@ -1068,10 +1070,10 @@ Found cutting v0.65.0: CI was green but the local release check failed on two ho
 {
   "version": 1,
   "project": "overdeck",
-  "generatedAt": "2026-12-03T13:30:45Z",
+  "generatedAt": "2026-12-03T14:01:47Z",
   "model": "claude-opus-5-5",
   "pass": "incremental",
-  "openCount": 733,
+  "openCount": 735,
   "nodes": [
     {
       "issue": "PAN-5857",
@@ -1122,6 +1124,19 @@ Found cutting v0.65.0: CI was green but the local release check failed on two ho
       "dependsOn": [],
       "why": "In pipeline. Conversation search indexing popover shows only a transcript UUID; add the project directory it belongs to.",
       "rationale": "New and in pipeline, so it is pinned at rank 1. Small operator-requested readability fix with a named server site and popover change.",
+      "gate": "auto",
+      "planning": "auto"
+    },
+    {
+      "issue": "PAN-5934",
+      "rank": 1,
+      "size": "S",
+      "importance": "medium",
+      "score": 56,
+      "condition": "ok",
+      "dependsOn": [],
+      "why": "In pipeline. Pipeline page shows REVIEW RUNNING for any open PR, even a draft outside the pipeline with no agent; label what is true.",
+      "rationale": "New and in pipeline, so it is pinned at rank 1. Verified cause in deriveState and verbBadgeForPhase: the review verb and KPI misreport live reviewers, which misleads the operator about pipeline state.",
       "gate": "auto",
       "planning": "auto"
     },
@@ -1291,6 +1306,19 @@ Found cutting v0.65.0: CI was green but the local release check failed on two ho
       "dependsOn": [],
       "why": "UAT ready set drops a polyrepo feature whose pushed head is its reviewed head plus bookkeeping commits; it never joins a batch.",
       "rationale": "New, split out of PAN-5814, which fixes only the per-issue merge door. pinReadySetToReviewedHeads still demands an exact reviewed head, so any continue-file commit keeps an approved MYN feature out of every UAT batch until a new review. The fix reuses doorMergeChainRefusal, already on main, and needs a git runner in the ready-set deps. It ranks critical next to PAN-5814 because MYN ships only through the train.",
+      "gate": "auto",
+      "planning": "auto"
+    },
+    {
+      "issue": "PAN-5932",
+      "rank": 11,
+      "size": "M",
+      "importance": "critical",
+      "score": 78,
+      "condition": "ok",
+      "dependsOn": [],
+      "why": "Verification runs in a metadata-only dir, reads primary main HEAD, and sends phantom typecheck failures to the work agent.",
+      "rationale": "New and substrate-labeled. The verification gate runs against a directory that is not a worktree, so it reads the primary checkout's HEAD and routes a false failure to the work agent; a second gap drops the no-plan exemption for handoff PRs. It corrupts gate verdicts for any PR that hits an adoption refusal, so it ranks with the other review re-adoption blockers (PAN-5925, PAN-5926).",
       "gate": "auto",
       "planning": "auto"
     },
@@ -11499,6 +11527,13 @@ Found cutting v0.65.0: CI was green but the local release check failed on two ho
       "type": "informs",
       "source": "ai-inferred",
       "confidence": 0.9
+    },
+    {
+      "from": "PAN-5932",
+      "to": "PAN-5934",
+      "type": "informs",
+      "source": "ai-inferred",
+      "confidence": 0.4
     },
     {
       "from": "PAN-622",
