@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-5759",
   "created": "2026-12-03T21:39:58.446Z",
-  "updated": "2026-12-03T21:44:22.950Z",
+  "updated": "2026-12-03T21:44:24.869Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -64,6 +64,11 @@
     "csp-listener.ac5": {
       "status": "completed",
       "doneAt": "2026-12-03T21:44:22.950Z"
+    },
+    "browser-proof": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-5759",
+      "claimedAt": "2026-12-03T21:44:24.868Z"
     }
   }
 }
