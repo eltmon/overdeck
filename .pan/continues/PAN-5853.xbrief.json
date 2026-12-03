@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-5853",
   "created": "2026-12-02T22:18:25.594Z",
-  "updated": "2026-12-03T00:52:15.953Z",
+  "updated": "2026-12-03T00:52:39.364Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -148,9 +148,34 @@
       "doneAt": "2026-12-03T00:52:03.666Z"
     },
     "worktree-removal": {
-      "status": "in_progress",
+      "status": "completed",
       "claimedBy": "agent-pan-5853",
-      "claimedAt": "2026-12-03T00:52:15.953Z"
+      "claimedAt": "2026-12-03T00:52:15.953Z",
+      "doneAt": "2026-12-03T00:52:39.363Z"
+    },
+    "worktree-removal.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-03T00:52:39.363Z"
+    },
+    "worktree-removal.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-03T00:52:39.363Z"
+    },
+    "worktree-removal.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-03T00:52:39.363Z"
+    },
+    "worktree-removal.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-03T00:52:39.363Z"
+    },
+    "worktree-removal.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-03T00:52:39.363Z"
+    },
+    "worktree-removal.ac6": {
+      "status": "completed",
+      "doneAt": "2026-12-03T00:52:39.363Z"
     }
   },
   "agentModel": "claude-opus-5-5"
