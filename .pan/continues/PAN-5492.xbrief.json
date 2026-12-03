@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-5492",
   "created": "2026-12-03T10:29:59.556Z",
-  "updated": "2026-12-03T11:21:26.431Z",
+  "updated": "2026-12-03T11:26:14.132Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -226,9 +226,30 @@
       "doneAt": "2026-12-03T11:21:21.636Z"
     },
     "tunnel-client": {
-      "status": "in_progress",
+      "status": "completed",
       "claimedBy": "agent-pan-5492",
-      "claimedAt": "2026-12-03T11:21:26.431Z"
+      "claimedAt": "2026-12-03T11:21:26.431Z",
+      "doneAt": "2026-12-03T11:26:14.132Z"
+    },
+    "tunnel-client.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-03T11:26:14.132Z"
+    },
+    "tunnel-client.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-03T11:26:14.132Z"
+    },
+    "tunnel-client.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-03T11:26:14.132Z"
+    },
+    "tunnel-client.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-03T11:26:14.132Z"
+    },
+    "tunnel-client.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-03T11:26:14.132Z"
     }
   }
 }
