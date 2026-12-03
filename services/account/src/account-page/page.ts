@@ -172,8 +172,8 @@ export async function renderAccountPage(rc: RequestContext, session: UserSession
     error + planSection(entitlement, grant, now, billing, cfg !== null, paidText),
     relaySection(entitlement, view, now, cfg !== null && rc.config.signupMode === 'open' ? null : paidText),
     machinesSection(entitlement, view, session.csrfToken),
-    billingHtml,
     devicesSection(devices, session.csrfToken),
+    billingHtml,
     deleteSection(session.csrfToken),
   ].join('\n');
   return html(layout(ACCOUNT_TITLE, body), notice.status ?? 200);
