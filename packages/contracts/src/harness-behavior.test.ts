@@ -136,7 +136,7 @@ describe("HarnessCapabilities (PAN-4562)", () => {
   it.each([
     ["claude-code", "transcript-copy"],
     ["pi", "transcript-copy"],
-    ["codex", "native-revert"],
+    ["codex", "none"],
     ["acp", "fresh-replay"],
     ["opencode", "fresh-replay"],
     ["grok", "fresh-replay"],

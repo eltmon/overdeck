@@ -9,6 +9,21 @@ import { join } from 'node:path';
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
+// The Codex revert path is exercised through a declared tier: CODEX_CAPABILITIES ships
+// conversationRewind 'none' after checkpoint C-1, but the native-revert code stays tested.
+vi.mock('@overdeck/contracts', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('@overdeck/contracts')>();
+  return {
+    ...actual,
+    getHarnessBehavior: (harness: Parameters<typeof actual.getHarnessBehavior>[0]) => {
+      const behavior = actual.getHarnessBehavior(harness);
+      return harness === 'codex'
+        ? { ...behavior, capabilities: { ...behavior.capabilities, conversationRewind: 'native-revert' as const } }
+        : behavior;
+    },
+  };
+});
+
 import type { ChatMessage } from '@overdeck/contracts';
 
 import { KEPT_HISTORY_SEED_MARKER } from '../../../../src/lib/conversations/kept-history-seed.js';

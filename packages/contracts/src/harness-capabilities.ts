@@ -209,7 +209,10 @@ export const CODEX_CAPABILITIES: HarnessCapabilities = {
   reapsPrivateDaemonOnStop: false,
   attachmentDelivery: "inline-paths",
   nativeManualCompact: false,
-  conversationRewind: "native-revert",
+  // PAN-5852 C-1/C-2: thread/revert writes a new rollout segment and a forked thread renders no
+  // inherited rows, so the timeline would show the wrong history; a fresh locator does not move a
+  // Codex resume either (it follows codex-thread-id). Both actions stay off until that is solved.
+  conversationRewind: "none",
   paneInputGuard: false,
   transcriptDeliveryReceipt: false,
   hostEffortFlag: false,
