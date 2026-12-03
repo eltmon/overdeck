@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-5754",
   "created": "2026-12-03T21:28:28.525Z",
-  "updated": "2026-12-03T21:53:09.165Z",
+  "updated": "2026-12-03T21:54:15.430Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -80,9 +80,22 @@
       "doneAt": "2026-12-03T21:53:07.731Z"
     },
     "claude-settings": {
-      "status": "in_progress",
+      "status": "completed",
       "claimedBy": "agent-pan-5754",
-      "claimedAt": "2026-12-03T21:53:09.165Z"
+      "claimedAt": "2026-12-03T21:53:09.165Z",
+      "doneAt": "2026-12-03T21:54:15.430Z"
+    },
+    "claude-settings.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-03T21:54:15.430Z"
+    },
+    "claude-settings.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-03T21:54:15.430Z"
+    },
+    "claude-settings.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-03T21:54:15.430Z"
     }
   }
 }
