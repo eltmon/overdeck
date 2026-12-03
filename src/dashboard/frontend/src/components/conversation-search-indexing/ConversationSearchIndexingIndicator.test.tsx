@@ -102,6 +102,37 @@ describe('ConversationSearchIndexingIndicator (PAN-5609 WI-6)', () => {
     expect(screen.queryByRole('dialog')).toBeNull()
   })
 
+  it('shows the Current directory row truncated from the left, after Current file (PAN-5930)', () => {
+    seed(snapshot({ currentDirectory: '/home/u/Projects/overdeck/workspaces/feature-pan-5930' }))
+    render(<ConversationSearchIndexingIndicator />)
+    fireEvent.click(screen.getByTestId('conversation-search-indexing-indicator'))
+
+    const row = screen.getByTestId('conversation-search-indexing-current-directory')
+    expect(row.textContent).toBe('/home/u/Projects/overdeck/workspaces/feature-pan-5930')
+    expect(row.getAttribute('title')).toBe('/home/u/Projects/overdeck/workspaces/feature-pan-5930')
+    expect(row.getAttribute('dir')).toBe('rtl')
+    expect(row.className).toContain('truncate')
+    const bdi = row.querySelector('bdi')
+    expect(bdi?.getAttribute('dir')).toBe('ltr')
+
+    const dt = screen.getByText('Current directory')
+    const currentFileDt = screen.getByText('Current file')
+    expect(currentFileDt.compareDocumentPosition(dt) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+  })
+
+  it.each([
+    ['null', null],
+    ['omitted (an older server)', undefined],
+  ])('shows "—" with no title when currentDirectory is %s', (_label, currentDirectory) => {
+    seed(snapshot({ currentDirectory }))
+    render(<ConversationSearchIndexingIndicator />)
+    fireEvent.click(screen.getByTestId('conversation-search-indexing-indicator'))
+
+    const row = screen.getByTestId('conversation-search-indexing-current-directory')
+    expect(row.textContent).toBe('—')
+    expect(row.hasAttribute('title')).toBe(false)
+  })
+
   it('moves focus into the dialog on open and restores it to the chip on close (CodeRabbit)', () => {
     seed(snapshot())
     render(<ConversationSearchIndexingIndicator />)
