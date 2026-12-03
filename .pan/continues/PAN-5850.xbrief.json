@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-5850",
   "created": "2026-12-02T23:53:42.282Z",
-  "updated": "2026-12-03T00:56:56.108Z",
+  "updated": "2026-12-03T01:07:57.644Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -58,9 +58,26 @@
       "doneAt": "2026-12-03T00:56:47.937Z"
     },
     "wi3-two-stage-vector": {
-      "status": "in_progress",
+      "status": "completed",
       "claimedBy": "agent-pan-5850",
-      "claimedAt": "2026-12-03T00:56:56.108Z"
+      "claimedAt": "2026-12-03T00:56:56.108Z",
+      "doneAt": "2026-12-03T01:07:57.644Z"
+    },
+    "wi3-two-stage-vector.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-03T01:07:57.644Z"
+    },
+    "wi3-two-stage-vector.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-03T01:07:57.644Z"
+    },
+    "wi3-two-stage-vector.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-03T01:07:57.644Z"
+    },
+    "wi3-two-stage-vector.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-03T01:07:57.644Z"
     }
   }
 }
