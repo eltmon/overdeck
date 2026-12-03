@@ -9,7 +9,7 @@
  *   effort, 2.5 s, through the link supervisor once WI-18 provides it), tears
  *   down an SSH machine's side (PAN-4404: stops the host's server only when this
  *   machine started it and `keepServer` is not set, then the forward), destroys
- *   a Fly machine unless `keepServer` (PAN-4652) and deletes its record, revokes
+ *   a Fly machine or a Sprite unless `keepServer` (PAN-4652, PAN-5838) and deletes its record, revokes
  *   the reverse token we issued the peer (closing its channels here) and
  *   removes the link.
  * - `DELETE /api/machines/self` lets a linked machine revoke its own token.
@@ -39,6 +39,7 @@ import { currentMachineProfile } from '../../../lib/anywhere/machine-capabilitie
 import { ensureMachineKey, machineKeyFingerprint } from '../../../lib/anywhere/machine-key.js';
 import { classifyHost, parseRouteUrl } from '../../../lib/anywhere/routes.js';
 import { FLY_MACHINE_ERROR_STATUS, FlyMachineError } from '../../../lib/anywhere/fly/provision.js';
+import { SPRITE_MACHINE_ERROR_STATUS, SpriteMachineError } from '../../../lib/anywhere/sprites/provision.js';
 import { SshMachineError } from '../../../lib/anywhere/ssh/target.js';
 import { ensureEnvironmentIdentity } from '../../../lib/environment-identity.js';
 import { loadConfig } from '../../../lib/config.js';
@@ -50,6 +51,7 @@ import { closeDeviceConnections } from '../device-connections.js';
 import { jsonResponse } from '../http-helpers.js';
 import { createMachineLink, type LinkStatusSource, MachineLinkError, machineLinkView } from '../services/machine-link-service.js';
 import { type FlyRemoval, removeFlyMachineForLink } from '../services/fly-machine-service.js';
+import { removeSpriteMachineForLink, type SpriteRemoval } from '../services/sprite-machine-service.js';
 import { currentMachineLoad } from '../services/machine-load.js';
 import {
   reconnectSshMachine,
@@ -133,6 +135,9 @@ function sshFailure(error: unknown): HttpServerResponse.HttpServerResponse {
   if (error instanceof FlyMachineError) {
     return jsonResponse({ error: error.code, message: error.message, detail: error.detail }, { status: FLY_MACHINE_ERROR_STATUS[error.code] });
   }
+  if (error instanceof SpriteMachineError) {
+    return jsonResponse({ error: error.code, message: error.message, detail: error.detail }, { status: SPRITE_MACHINE_ERROR_STATUS[error.code] });
+  }
   throw error;
 }
 
@@ -148,7 +153,7 @@ async function notifyPeerWithin(link: MachineLink, notifier: PeerUnlinkNotifier)
   }
 }
 
-/** Unlink by link id, environment id or label. `keepServer` leaves an SSH machine's server or a Fly machine running. */
+/** Unlink by link id, environment id or label. `keepServer` leaves an SSH machine's server, a Fly machine or a Sprite running. */
 export async function handleMachinesUnlink(
   idOrEnvOrLabel: string,
   notifier: PeerUnlinkNotifier = peerUnlinkNotifier,
@@ -159,9 +164,11 @@ export async function handleMachinesUnlink(
   const peerNotified = await notifyPeerWithin(link, notifier);
   let ssh: SshRemoval | null;
   let fly: FlyRemoval | null;
+  let sprite: SpriteRemoval | null;
   try {
     ssh = await removeSshMachineForLink(link, { keepServer: options.keepServer === true });
     fly = await removeFlyMachineForLink(link, { keepServer: options.keepServer === true });
+    sprite = await removeSpriteMachineForLink(link, { keepServer: options.keepServer === true });
   } catch (error) {
     return sshFailure(error);
   }
@@ -176,9 +183,9 @@ export async function handleMachinesUnlink(
     source: 'dashboard',
     level: 'info',
     message: `Unlinked machine "${link.label}"`,
-    details: JSON.stringify({ linkId: link.id, environmentId: link.environmentId, peerNotified, ssh, fly }),
+    details: JSON.stringify({ linkId: link.id, environmentId: link.environmentId, peerNotified, ssh, fly, sprite }),
   });
-  return jsonResponse({ ok: true, peerNotified, ssh, fly });
+  return jsonResponse({ ok: true, peerNotified, ssh, fly, sprite });
 }
 
 /** A linked machine revokes its own token (the peer unlinked us). Exactly a machine credential may call this. */
