@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-5491",
   "created": "2026-12-03T07:23:31.405Z",
-  "updated": "2026-12-03T07:52:13.537Z",
+  "updated": "2026-12-03T07:52:39.185Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -278,9 +278,22 @@
       "doneAt": "2026-12-03T07:52:04.377Z"
     },
     "fly-toml": {
-      "status": "in_progress",
+      "status": "completed",
       "claimedBy": "agent-pan-5491",
-      "claimedAt": "2026-12-03T07:52:13.537Z"
+      "claimedAt": "2026-12-03T07:52:13.537Z",
+      "doneAt": "2026-12-03T07:52:39.185Z"
+    },
+    "fly-toml.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-03T07:52:39.185Z"
+    },
+    "fly-toml.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-03T07:52:39.185Z"
+    },
+    "fly-toml.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-03T07:52:39.185Z"
     }
   }
 }
