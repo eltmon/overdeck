@@ -7,8 +7,9 @@
 import { randomHex, sha256Hex } from './crypto.ts';
 import type { RequestContext } from './env.ts';
 import { authorizeUrl, type GitHubIdentity } from './github.ts';
-import { isAllowed, recordPendingAttempt, type SignInFlow } from './grants.ts';
+import { isAllowed, isBlocked, recordPendingAttempt, type SignInFlow } from './grants.ts';
 import { redirect, setCookie } from './http.ts';
+import { admitOpenSignup } from './signup.ts';
 
 export type Purpose = 'pkce' | 'device' | 'admin' | 'account';
 export const STATE_COOKIE = '__Host-od_state';
@@ -36,12 +37,15 @@ export async function startGitHubLeg(rc: RequestContext, purpose: Purpose, paylo
   });
 }
 
+export type SignInRefusal = 'invite_only' | 'account_deleting' | 'account_blocked' | 'signup_limited';
 export type SignInResolution =
   | { allowed: true; userId: string }
-  | { allowed: false; reason: 'invite_only' | 'account_deleting' };
+  | { allowed: false; reason: SignInRefusal };
 
 /**
- * D-11: the only path to minting. Not allowlisted → pending attempt, no users row.
+ * D-11: the only path to minting. A blocked id is refused with no pending row (PAN-5455 D-8).
+ * Invite mode: not allowlisted → pending attempt, no users row. Open mode (PAN-5455 D-4): not allowlisted →
+ * a free open-signup grant, within the sign-up limits for a new account, else `signup_limited`.
  * Allowed → upsert the user (login refreshed) unless the account is mid-deletion.
  * `flow` null (the account page, PAN-4959 D-7) refuses a non-allowlisted id without recording an attempt.
  */
@@ -50,8 +54,15 @@ export async function resolveSignIn(rc: RequestContext, identity: GitHubIdentity
   const existing = await rc.env.DB.prepare('SELECT deleted_at FROM users WHERE github_id = ?').bind(identity.githubId).first<{ deleted_at: number | null }>();
   if (existing?.deleted_at != null) return { allowed: false, reason: 'account_deleting' };
   if (!(await isAllowed(rc, identity.githubId))) {
-    if (flow !== null) await recordPendingAttempt(rc, identity.githubId, identity.login, flow);
-    return { allowed: false, reason: 'invite_only' };
+    const open = rc.config.signupMode === 'open';
+    // PAN-5455 D-4/D-8/D-10: a block refuses in both modes and records nothing; invite mode keeps the old wire value.
+    if (await isBlocked(rc, identity.githubId)) return { allowed: false, reason: open ? 'account_blocked' : 'invite_only' };
+    if (!open) {
+      if (flow !== null) await recordPendingAttempt(rc, identity.githubId, identity.login, flow);
+      return { allowed: false, reason: 'invite_only' };
+    }
+    const admitted = await admitOpenSignup(rc, identity, existing === null);
+    if (!admitted.ok) return { allowed: false, reason: admitted.reason };
   }
   const row = await rc.env.DB.prepare(
     `INSERT INTO users (user_id, github_id, github_login, created_at) VALUES (?, ?, ?, ?)

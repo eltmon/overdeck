@@ -13,7 +13,7 @@ import type { Handler, RequestContext } from './env.ts';
 import type { GitHubIdentity } from './github.ts';
 import { isAllowed } from './grants.ts';
 import { html, json, readForm } from './http.ts';
-import { errorPage, escapeHtml, inviteOnlyPage, layout, messagePage, rateLimitedPage } from './pages.ts';
+import { errorPage, escapeHtml, layout, messagePage, notAdmittedPage, rateLimitedPage } from './pages.ts';
 import { hit, peek } from './rate-limit.ts';
 import { resolveSignIn, startGitHubLeg, type Payload } from './sign-in.ts';
 
@@ -266,7 +266,8 @@ export async function onGitHubIdentity(rc: RequestContext, payload: Payload, ide
   const resolution = await resolveSignIn(rc, identity, 'device');
   if (!resolution.allowed) {
     await setStatus(rc, grant.device_code_hash, 'denied');
-    return resolution.reason === 'account_deleting' ? errorPage(403, ACCOUNT_DELETING_MESSAGE, 'Account deletion in progress') : inviteOnlyPage();
+    if (resolution.reason === 'account_deleting') return errorPage(403, ACCOUNT_DELETING_MESSAGE, 'Account deletion in progress');
+    return notAdmittedPage(resolution.reason);
   }
   await setStatus(rc, grant.device_code_hash, 'approved', resolution.userId);
   return messagePage(200, 'Device connected', DEVICE_CONNECTED_MESSAGE);
