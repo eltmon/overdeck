@@ -281,6 +281,28 @@ describe('createRunawayPatrol (PAN-4311 AC-4, AC-5)', () => {
     expect(new Set(isAgentIdle.mock.calls.map(([id]) => id))).toEqual(new Set(['agent-pan-9']));
     expect(patrol.snapshot()!.runaways).toEqual([expect.objectContaining({ pgid: 402, reason: 'outlived-tool-call' })]);
   });
+
+  it('derives a record\'s cpuPercent from the cpuTicks delta across two ticks, not a single reading (PAN-5843)', async () => {
+    const { procs, deps } = host(Date.now());
+    procs.set(999, {
+      pid: 999, ppid: 1917, pgid: 999, comm: 'steady', cmdline: 'steady-worker', startedAtMs: Date.now() - 5 * MIN, cores: 0,
+    });
+    const baseReadProcStat = deps.readProcStat!;
+    let calls = 0;
+    deps.readProcStat = async (pid: number): Promise<ProcStat | null> => {
+      const stat = await baseReadProcStat(pid);
+      if (pid !== 999 || !stat) return stat;
+      calls += 1;
+      return { ...stat, cpuTicks: calls === 1 ? 1000 : 2500 };
+    };
+    const patrol = createRunawayPatrol(deps);
+
+    await patrol.tick();
+    expect(patrol.snapshot()!.records.find((record) => record.pid === 999)).toMatchObject({ cpuPercent: 0 });
+
+    await step(patrol); // RUNAWAY_PATROL_INTERVAL_MS later: cpuTicks 1000 -> 2500 over 30s = 50%
+    expect(patrol.snapshot()!.records.find((record) => record.pid === 999)).toMatchObject({ cpuPercent: 50 });
+  });
 });
 
 describe('startRunawayPatrol / stopRunawayPatrol (PAN-4311 runaway-wiring)', () => {
