@@ -1,0 +1,70 @@
+#!/bin/bash
+# ~/.overdeck/bin/agent-isolation-guard  (PAN-5754 WI-5)
+#
+# PreToolUse hook on Edit, Write, MultiEdit and NotebookEdit for isolated agents.
+# Claude Code's sandbox covers Bash only; this hook keeps the file tools inside the
+# isolation policy's writable paths. The policy file (OVERDECK_ISOLATION_POLICY)
+# holds { "version": 1, "allowWrite": [...], "denyWrite": [...] }.
+#
+# Allow: the resolved target lies under an allowWrite root and under no denyWrite
+# root. The hook then prints nothing and exits 0.
+# Otherwise it prints a PreToolUse "deny" decision. It fails closed: a missing or
+# unreadable policy, a missing jq, or a payload without a target path all deny.
+
+set -u
+
+deny() {
+  local reason="$1"
+  if command -v jq >/dev/null 2>&1; then
+    jq -cn --arg reason "agent isolation: $reason" \
+      '{hookSpecificOutput: {hookEventName: "PreToolUse", permissionDecision: "deny", permissionDecisionReason: $reason}}'
+  else
+    printf '{"hookSpecificOutput":{"hookEventName":"PreToolUse","permissionDecision":"deny","permissionDecisionReason":"agent isolation: %s"}}\n' "jq is not installed"
+  fi
+  exit 0
+}
+
+INPUT=$(cat 2>/dev/null || true)
+
+command -v jq >/dev/null 2>&1 || deny "jq is not installed"
+
+POLICY="${OVERDECK_ISOLATION_POLICY:-}"
+[ -n "$POLICY" ] && [ -r "$POLICY" ] || deny "isolation policy file is missing or unreadable"
+jq -e '.version == 1 and (.allowWrite | type == "array") and (.denyWrite | type == "array")' "$POLICY" >/dev/null 2>&1 \
+  || deny "isolation policy file is invalid"
+
+TARGET=$(printf '%s' "$INPUT" | jq -r '.tool_input.file_path // .tool_input.notebook_path // empty' 2>/dev/null)
+[ -n "$TARGET" ] || deny "the tool call names no file path"
+
+case "$TARGET" in
+  /*) ;;
+  *)
+    CWD=$(printf '%s' "$INPUT" | jq -r '.cwd // empty' 2>/dev/null)
+    TARGET="${CWD:-$PWD}/$TARGET"
+    ;;
+esac
+
+# realpath -m resolves every existing symlink on the way, so a link is judged by
+# its destination, and tolerates components that do not exist yet.
+RESOLVED=$(realpath -m -- "$TARGET" 2>/dev/null) || deny "$TARGET cannot be resolved"
+
+under() {
+  local path="$1" root="$2"
+  [ "$path" = "$root" ] || case "$path" in "$root"/*) return 0 ;; *) return 1 ;; esac
+}
+
+in_roots() {
+  local key="$1" root canonical
+  while IFS= read -r root; do
+    [ -n "$root" ] || continue
+    canonical=$(realpath -m -- "$root" 2>/dev/null) || canonical="$root"
+    if under "$RESOLVED" "$canonical" || under "$RESOLVED" "$root"; then return 0; fi
+  done < <(jq -r --arg key "$key" '.[$key][]' "$POLICY" 2>/dev/null)
+  return 1
+}
+
+if in_roots denyWrite || ! in_roots allowWrite; then
+  deny "$RESOLVED is outside this agent's writable paths"
+fi
+
+exit 0
