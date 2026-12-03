@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-5849",
   "created": "2026-12-03T00:38:50.294Z",
-  "updated": "2026-12-03T01:45:21.255Z",
+  "updated": "2026-12-03T01:45:45.888Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -110,9 +110,18 @@
       "doneAt": "2026-12-03T01:45:01.136Z"
     },
     "fleet-mcp-door": {
-      "status": "in_progress",
+      "status": "completed",
       "claimedBy": "agent-pan-5849",
-      "claimedAt": "2026-12-03T01:45:21.254Z"
+      "claimedAt": "2026-12-03T01:45:21.254Z",
+      "doneAt": "2026-12-03T01:45:45.888Z"
+    },
+    "fleet-mcp-door.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-03T01:45:45.888Z"
+    },
+    "fleet-mcp-door.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-03T01:45:45.888Z"
     }
   }
 }
