@@ -27,7 +27,7 @@ function deps(running: Array<boolean | null>, overrides: Partial<GateContainerDe
   return { d, lockPaths };
 }
 
-describe('ensureGateContainerRunning (PAN-5809)', () => {
+describe('ensureGateContainerRunning (PAN-5809, PAN-5950 stackBroken)', () => {
   it('is ready, and starts nothing, when the container is already running', async () => {
     const { d } = deps([true]);
     await expect(ensureGateContainerRunning(NAME, WS, d)).resolves.toEqual({ ready: true });
@@ -37,7 +37,7 @@ describe('ensureGateContainerRunning (PAN-5809)', () => {
 
   it('starts only the gate\'s own service, inside the stack lock, and does not hand the fresh container to the gate', async () => {
     const { d, lockPaths } = deps([false, true]);
-    await expect(ensureGateContainerRunning(NAME, WS, d)).resolves.toEqual({ ready: false, reason: STARTED });
+    await expect(ensureGateContainerRunning(NAME, WS, d)).resolves.toEqual({ ready: false, reason: STARTED, stackBroken: false });
     expect(d.startService).toHaveBeenCalledExactlyOnceWith(PROJECT, 'api');
     expect(d.workspaceProject).toHaveBeenCalledWith(WS);
     expect(lockPaths).toEqual([WS]);
@@ -45,7 +45,7 @@ describe('ensureGateContainerRunning (PAN-5809)', () => {
 
   it('treats a failed start whose container came up anyway as started', async () => {
     const { d } = deps([false, true], { startService: vi.fn(async () => ({ ok: false as const, error: 'timed out' })) });
-    await expect(ensureGateContainerRunning(NAME, WS, d)).resolves.toEqual({ ready: false, reason: STARTED });
+    await expect(ensureGateContainerRunning(NAME, WS, d)).resolves.toEqual({ ready: false, reason: STARTED, stackBroken: false });
   });
 
   it('gives the start error when the start failed and the container is still down', async () => {
@@ -53,6 +53,7 @@ describe('ensureGateContainerRunning (PAN-5809)', () => {
     await expect(ensureGateContainerRunning(NAME, WS, d)).resolves.toEqual({
       ready: false,
       reason: `workspace container ${NAME} is not running: docker compose start api for ${PROJECT} failed: no space left on device`,
+      stackBroken: true,
     });
   });
 
@@ -61,6 +62,7 @@ describe('ensureGateContainerRunning (PAN-5809)', () => {
     await expect(ensureGateContainerRunning(NAME, WS, d)).resolves.toEqual({
       ready: false,
       reason: `workspace container ${NAME} is not running: still not running after docker compose start api for ${PROJECT}`,
+      stackBroken: true,
     });
   });
 
@@ -69,6 +71,7 @@ describe('ensureGateContainerRunning (PAN-5809)', () => {
     await expect(ensureGateContainerRunning(NAME, WS, d)).resolves.toEqual({
       ready: false,
       reason: `workspace container ${NAME} is not running: it belongs to compose project myn-feature-min-9999, not this workspace's ${PROJECT}, so Overdeck will not start it`,
+      stackBroken: false,
     });
     expect(d.startService).not.toHaveBeenCalled();
   });
@@ -76,7 +79,7 @@ describe('ensureGateContainerRunning (PAN-5809)', () => {
   it('refuses to start when the workspace\'s own project cannot be resolved', async () => {
     const { d } = deps([false], { workspaceProject: vi.fn(() => null) });
     const result = await ensureGateContainerRunning(NAME, WS, d);
-    expect(result.ready).toBe(false);
+    expect(result).toMatchObject({ ready: false, stackBroken: false });
     expect(d.startService).not.toHaveBeenCalled();
   });
 
@@ -85,6 +88,7 @@ describe('ensureGateContainerRunning (PAN-5809)', () => {
     await expect(ensureGateContainerRunning(NAME, WS, d)).resolves.toEqual({
       ready: false,
       reason: `workspace container ${NAME} is not running: no container with that name exists`,
+      stackBroken: true,
     });
     expect(d.startService).not.toHaveBeenCalled();
   });
@@ -92,13 +96,13 @@ describe('ensureGateContainerRunning (PAN-5809)', () => {
   it('refuses a compose project name it will not pass to docker', async () => {
     const { d } = deps([false], { listContainers: vi.fn(async () => [api('exited', 'Bad Project')]) });
     const result = await ensureGateContainerRunning(NAME, WS, d);
-    expect(result.ready).toBe(false);
+    expect(result).toMatchObject({ ready: false, stackBroken: false });
     expect(d.startService).not.toHaveBeenCalled();
   });
 
   it('reports docker unreachable without taking the lock', async () => {
     const { d } = deps([null]);
-    await expect(ensureGateContainerRunning(NAME, WS, d)).resolves.toEqual({ ready: false, reason: 'docker daemon unreachable' });
+    await expect(ensureGateContainerRunning(NAME, WS, d)).resolves.toEqual({ ready: false, reason: 'docker daemon unreachable', stackBroken: false });
     expect(d.withLock).not.toHaveBeenCalled();
   });
 
@@ -107,6 +111,7 @@ describe('ensureGateContainerRunning (PAN-5809)', () => {
     await expect(ensureGateContainerRunning(NAME, WS, d)).resolves.toEqual({
       ready: false,
       reason: `workspace container ${NAME} is not running: stack reclaim lock timed out`,
+      stackBroken: false,
     });
   });
 });

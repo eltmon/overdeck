@@ -22,6 +22,12 @@
  * The start runs inside the workspace's stack lock, so it never interleaves
  * with a memory reclaim's stop sequence (PAN-5623), and only for a container
  * whose compose project is the workspace's own. The door never throws.
+ *
+ * PAN-5950: a not-ready result says whether the stack is broken. It is broken
+ * only when the container does not exist, or a start was attempted and the
+ * container still is not running. A container the door just started, an
+ * unreachable daemon, or a container Overdeck will not start is not broken,
+ * so the verification runner does not rebuild the stack for it.
  */
 import { basename } from 'node:path';
 
@@ -41,7 +47,7 @@ const GATE_STACK_LOCK_TIMEOUT_MS = 300_000;
 
 export type GateContainerReadiness =
   | { ready: true }
-  | { ready: false; reason: string };
+  | { ready: false; reason: string; stackBroken: boolean };
 
 export interface GateContainerDeps {
   isRunning: (name: string) => Promise<boolean | null>;
@@ -78,24 +84,26 @@ export async function ensureGateContainerRunning(
   deps: Partial<GateContainerDeps> = {},
 ): Promise<GateContainerReadiness> {
   const d: GateContainerDeps = { ...defaultDeps, ...deps };
-  const notRunning = (detail: string): GateContainerReadiness => ({
+  const notRunning = (detail: string, stackBroken = false): GateContainerReadiness => ({
     ready: false,
     reason: `workspace container ${containerName} is not running: ${detail}`,
+    stackBroken,
   });
   const startedNow: GateContainerReadiness = {
     ready: false,
     reason: `workspace container ${containerName} was stopped; it has been started; re-run the merge`,
+    stackBroken: false,
   };
   try {
     const running = await d.isRunning(containerName);
-    if (running === null) return { ready: false, reason: 'docker daemon unreachable' };
+    if (running === null) return { ready: false, reason: 'docker daemon unreachable', stackBroken: false };
     if (running) return { ready: true };
 
     return await d.withLock(workspacePath, async (): Promise<GateContainerReadiness> => {
       const listed = await d.listContainers();
       if (listed === null) return notRunning('docker listing unavailable');
       const container = listed.find((candidate) => candidate.name === containerName);
-      if (!container) return notRunning('no container with that name exists');
+      if (!container) return notRunning('no container with that name exists', true);
       if (container.state === 'running') return { ready: true };
       const project = container.composeProject;
       const service = container.composeService;
@@ -112,8 +120,8 @@ export async function ensureGateContainerRunning(
       // A failed start can still have started the container (a timeout, or a dependency that failed after it).
       const runningNow = await d.isRunning(containerName);
       if (runningNow) return startedNow;
-      if (!started.ok) return notRunning(`docker compose start ${service} for ${project} failed: ${started.error}`);
-      return notRunning(`still not running after docker compose start ${service} for ${project}`);
+      if (!started.ok) return notRunning(`docker compose start ${service} for ${project} failed: ${started.error}`, true);
+      return notRunning(`still not running after docker compose start ${service} for ${project}`, true);
     });
   } catch (error) {
     return notRunning(error instanceof Error ? error.message : String(error));

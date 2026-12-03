@@ -61,7 +61,12 @@ runs these steps in order. Each step that fails returns early with the named
    a failed `test` result — `failedCheck: test`.
 9. A gate that could not run at all (a missing container, Docker down) defers
    the run without counting an attempt against it, rather than failing it.
-   The runner triggers a stack rebuild, writes `verification-latest.json` as
+   A container gate's readiness door (PAN-5809) has already started a
+   stopped container. The runner rebuilds the workspace stack only when the
+   gate reports it broken (`stackBroken`: the container does not exist, or a
+   start was attempted and it still is not running), and that automatic
+   rebuild keeps named volumes and holds the stack lock (PAN-5950). It then
+   writes `verification-latest.json` as
    `skipped` with a `skipReason` (no per-run file, so no cycle is counted),
    and journals `verification.deferred` (`failedCheck`, `reason`, `head`)
    instead of `verification.failed` (PAN-5760). The review doors get outcome

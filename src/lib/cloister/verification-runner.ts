@@ -46,6 +46,7 @@ import { postVerificationCheckRun } from './verification-check-run.js';
 import { writeFeedbackFile } from './feedback-writer.js';
 import { appendPipelineEntry } from './pipeline-journal.js';
 import { MERGE_VERIFY_SOURCE, recordVerificationDeferral, VERIFICATION_DEFERRAL_CAP } from './deferred-verification.js';
+import { rebuildStackAfterDeferral } from './deferred-stack-rebuild.js';
 import { restoreReclaimedStack } from '../workspace/stack-restore.js';
 import { resolveIssueFeedbackTarget } from './feedback-target.js';
 import { isAdoptedWorkspaceWithoutPlan, withAdoptedPlanChecklistSkip } from './adopted-plan-checklist.js';
@@ -581,7 +582,7 @@ export async function runVerificationForIssueInProcess(
       try {
         writeVerificationArtifact(workspacePath, issueId, gateResults, { skipReason: `Verification deferred: ${deferReason}` });
       } catch { /* best-effort */ }
-      console.warn(`[${logPrefix}] Gate "${failedGate.name}" could not run for ${issueId}: ${deferReason} — triggering workspace stack rebuild, attempt NOT counted (${currentCycles}/${VERIFICATION_MAX_CYCLES} used)`);
+      console.warn(`[${logPrefix}] Gate "${failedGate.name}" could not run for ${issueId}: ${deferReason} — attempt NOT counted (${currentCycles}/${VERIFICATION_MAX_CYCLES} used)`);
       const isMergeVerify = logPrefix === MERGE_VERIFY_SOURCE;
       // Key the deferral count on the PR head, which only the agent's pushes
       // move. The workspace head is useless here: this run's merge of the
@@ -594,17 +595,8 @@ export async function runVerificationForIssueInProcess(
         issueId, workspacePath, source: logPrefix, failedCheck: failedGate.name, reason: deferReason, head: deferHead,
       });
       console.warn(`[${logPrefix}] ${issueId}: deferral ${deferrals} at this PR head (deacon-lite retries up to ${VERIFICATION_DEFERRAL_CAP})`);
-      try {
-        const { rebuildWorkspaceStack } = await import('../workspace/rebuild-stack.js');
-        const rebuildResult = await Effect.runPromise(rebuildWorkspaceStack(issueId, {
-          onProgress: (m) => console.log(`[${logPrefix}] ${issueId} stack rebuild: ${m}`),
-        }));
-        if (!rebuildResult.success) {
-          console.warn(`[${logPrefix}] Stack rebuild for ${issueId} failed: ${rebuildResult.error}`);
-        }
-      } catch (err) {
-        console.warn(`[${logPrefix}] Could not settle stack rebuild for ${issueId}: ${err instanceof Error ? err.message : String(err)}`);
-      }
+      // PAN-5950: rebuild only a broken stack; a stopped container was already started by the gate.
+      await rebuildStackAfterDeferral(issueId, failedGate, logPrefix);
       // The merge door would requeue a `deferred` outcome every minute with no
       // budget, rebuilding the stack each time, so it keeps its failed result.
       if (isMergeVerify) return { outcome: 'failed', failedCheck: failedGate.name, cycleCount: currentCycles, maxCycles: VERIFICATION_MAX_CYCLES };
