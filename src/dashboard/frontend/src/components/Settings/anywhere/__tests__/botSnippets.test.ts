@@ -4,6 +4,8 @@ import { describe, expect, it } from 'vitest';
 import {
   BOT_PLATFORMS,
   CONNECTOR_LOCAL_URL,
+  HOSTED_APPS,
+  HOSTED_APP_APPROVAL_STEP,
   PUBLIC_MCP_PLACEHOLDER_URL,
   XAI_ALLOWED_TOOLS,
   connectorCommands,
@@ -11,7 +13,9 @@ import {
   grokBotMcpJson,
   grokBuildMcpJson,
   hermesConfig,
+  hostedAppSteps,
   isBotPlatform,
+  isHostedApp,
   openclawConfig,
   oauthIssueCommand,
   oauthLevelForScopes,
@@ -31,12 +35,55 @@ describe('BOT_PLATFORMS', () => {
 });
 
 describe('isBotPlatform (PAN-5801)', () => {
-  it.each(['hermes', 'openclaw', 'grok-build', 'grok-bot', 'xai-api'])('accepts %s', (id) => {
+  it.each(['hermes', 'openclaw', 'grok-build', 'grok-bot', 'xai-api', 'chatgpt', 'claude', 'other-mcp'])('accepts %s', (id) => {
     expect(isBotPlatform(id)).toBe(true);
   });
 
   it.each(['', 'other', 'Grok-Bot', 'grok'])('rejects %j', (value) => {
     expect(isBotPlatform(value)).toBe(false);
+  });
+});
+
+describe('hosted apps (PAN-5954)', () => {
+  const HOSTED = ['chatgpt', 'claude', 'other-mcp'] as const;
+  const OLD = ['hermes', 'openclaw', 'grok-build', 'grok-bot', 'xai-api'] as const;
+  const URL = 'https://abcdefghijk2.mcp.overdeck.ai/mcp';
+  const NAME = 'Desk MCP';
+
+  it.each(HOSTED)('lists %s with the Public MCP reach only', (id) => {
+    expect(BOT_PLATFORMS.find((p) => p.id === id)?.reaches).toEqual(['public']);
+  });
+
+  it.each(HOSTED)('defaults the %s bot name to Overdeck', (id) => {
+    expect(defaultBotName(id)).toBe('Overdeck');
+    expect(isHostedApp(id)).toBe(true);
+  });
+
+  it.each(OLD)('does not treat %s as a hosted app', (id) => {
+    expect(isHostedApp(id)).toBe(false);
+  });
+
+  it.each(HOSTED)('fills the URL and name into the %s steps and ends with the approval step', (app) => {
+    const steps = hostedAppSteps({ app, url: URL, name: NAME });
+    const text = steps.join('\n');
+    expect(text).toContain(URL);
+    expect(text).toContain(NAME);
+    expect(steps[steps.length - 1]).toBe(HOSTED_APP_APPROVAL_STEP);
+    expect(text).not.toMatch(/YOUR-|<url>|<name>|placeholder/i);
+    expect(HOSTED_APPS[app].note).not.toMatch(/YOUR-|<url>|<name>|placeholder/i);
+  });
+
+  it('links ChatGPT to an OpenAI page, Claude to an Anthropic page, and Other MCP app to none', () => {
+    expect(HOSTED_APPS.chatgpt.docsUrl).toMatch(/^https:\/\/(help|developers)\.openai\.com\//);
+    expect(HOSTED_APPS.claude.docsUrl).toMatch(/^https:\/\/(support\.)?claude\.com\//);
+    expect(HOSTED_APPS['other-mcp'].docsUrl).toBeNull();
+    expect(HOSTED_APPS['other-mcp'].docsLabel).toBeNull();
+  });
+
+  it('never claims a live result', () => {
+    expect(HOSTED_APPS.chatgpt.liveStatus).toContain('has not been verified live with Overdeck');
+    expect(HOSTED_APPS.claude.liveStatus).toContain('has not been verified live with Overdeck');
+    expect(HOSTED_APPS['other-mcp'].liveStatus.startsWith('No other MCP app has been verified live')).toBe(true);
   });
 });
 
@@ -217,11 +264,13 @@ describe('connectMessage', () => {
     expect(text).not.toContain('mcp_servers');
   });
 
-  it('is byte-identical across two calls with the same inputs; connectPlatformFor maps xai-api to other and every other platform to itself', () => {
+  it('is byte-identical across two calls with the same inputs; connectPlatformFor maps xai-api and the hosted apps to other and every other platform to itself', () => {
     const input = { platform: 'openclaw' as const, botName: 'bot', machineLabel: 'desk', version: '0.61.0', pairingString: PAIRING_STRING };
     expect(connectMessage(input)).toBe(connectMessage(input));
 
-    expect(connectPlatformFor('xai-api')).toBe('other');
+    for (const platform of ['xai-api', 'chatgpt', 'claude', 'other-mcp'] as const) {
+      expect(connectPlatformFor(platform)).toBe('other');
+    }
     for (const platform of ['hermes', 'openclaw', 'grok-build', 'grok-bot'] as const) {
       expect(connectPlatformFor(platform)).toBe(platform);
     }

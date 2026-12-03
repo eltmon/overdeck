@@ -10,7 +10,9 @@ export const XAI_ALLOWED_TOOLS = ['list_conversations', 'read_conversation', 'li
 export const XAI_DEFAULT_MODEL = 'grok-4.7';
 export const XAI_SERVER_LABEL = 'overdeck';
 
-export type BotPlatform = 'hermes' | 'openclaw' | 'grok-build' | 'grok-bot' | 'xai-api';
+/** PAN-5954: an AI app that runs on its vendor's servers and adds a remote MCP server by URL, signing in with OAuth. */
+export type HostedApp = 'chatgpt' | 'claude' | 'other-mcp';
+export type BotPlatform = 'hermes' | 'openclaw' | 'grok-build' | 'grok-bot' | 'xai-api' | HostedApp;
 export type BotReach = 'connector' | 'tailscale' | 'this-computer' | 'public';
 export type OauthLevel = 'read' | 'message' | 'operate' | 'approve';
 
@@ -20,7 +22,79 @@ export const BOT_PLATFORMS: ReadonlyArray<{ id: BotPlatform; label: string; reac
   { id: 'grok-build', label: 'Grok Build', reaches: ['this-computer', 'connector', 'tailscale'] },
   { id: 'grok-bot', label: 'Grok Bot', reaches: ['public', 'connector'] },
   { id: 'xai-api', label: 'xAI API', reaches: ['public'] },
+  { id: 'chatgpt', label: 'ChatGPT', reaches: ['public'] },
+  { id: 'claude', label: 'Claude', reaches: ['public'] },
+  { id: 'other-mcp', label: 'Other MCP app', reaches: ['public'] },
 ];
+
+/** D-1: the name the user gives the connector inside the hosted app. */
+export const HOSTED_APP_DEFAULT_NAME = 'Overdeck';
+
+export interface HostedAppInfo {
+  /** Vendor page the steps come from; null for Other MCP app. */
+  docsUrl: string | null;
+  docsLabel: string | null;
+  /** D-6: never claims a live result. */
+  liveStatus: string;
+  /** Plan / permission limits, or the redirect-scheme note for Other MCP app. */
+  note: string;
+}
+
+/** Step text and vendor pages re-read 2026-12-03 (PAN-5954 checkpoint C-1). */
+export const HOSTED_APPS: Record<HostedApp, HostedAppInfo> = {
+  chatgpt: {
+    docsUrl: 'https://help.openai.com/en/articles/12584461',
+    docsLabel: 'OpenAI: Connecting custom MCP servers in ChatGPT',
+    liveStatus: 'ChatGPT has not been verified live with Overdeck yet.',
+    note: 'Custom MCP servers need a ChatGPT Business, Enterprise or Edu workspace on the web; on Pro they get read and fetch permissions only. On Business only admins and owners can create them. On Enterprise or Edu, an admin may first need to give you the Create plugins with MCPs permission.',
+  },
+  claude: {
+    docsUrl: 'https://claude.com/docs/connectors/custom',
+    docsLabel: "Anthropic: Add a connector that isn't in the directory",
+    liveStatus: 'Claude has not been verified live with Overdeck yet.',
+    note: 'Claude connects only on the standard HTTPS port 443, so use the overdeck.ai relay URL: a Tailscale Funnel URL on port 8443 does not connect. On a Team or Enterprise plan, an Owner adds the connector under Organization settings > Connectors first; members then select Connect.',
+  },
+  'other-mcp': {
+    docsUrl: null,
+    docsLabel: null,
+    liveStatus: 'No other MCP app has been verified live with Overdeck yet.',
+    note: 'Overdeck accepts sign-ins that return to an https address, or to http on 127.0.0.1, [::1] or localhost. An app that returns to a custom scheme, such as cursor://, is refused.',
+  },
+};
+
+export function isHostedApp(platform: BotPlatform): platform is HostedApp {
+  return platform === 'chatgpt' || platform === 'claude' || platform === 'other-mcp';
+}
+
+/** The last step for every hosted app: the owner approves the OAuth sign-in in this dashboard. */
+export const HOSTED_APP_APPROVAL_STEP = 'The app opens an Overdeck sign-in page that shows an approval code. In this dashboard, approve the Needs-you card with the same code and choose the access level.';
+
+/** FR-3: the numbered steps with `url` and `name` filled in; the last entry is the approval step. */
+export function hostedAppSteps({ app, url, name }: { app: HostedApp; url: string; name: string }): string[] {
+  const steps: Record<HostedApp, string[]> = {
+    chatgpt: [
+      'Open ChatGPT on the web and go to Plugins (chatgpt.com/plugins).',
+      'Select the plus button, then Add custom MCP server.',
+      `Enter the name ${name}.`,
+      `Under Connection, enter the Server URL ${url}.`,
+      'For authentication, choose OAuth. If ChatGPT shows client ID or secret fields, leave them empty: ChatGPT registers itself with Overdeck.',
+      'Select I understand and want to continue, then Create as a plugin, then install the plugin.',
+    ],
+    claude: [
+      'Open Claude and go to Customize > Connectors (claude.ai/customize/connectors).',
+      'Select Add, then Add custom connector.',
+      `Enter the remote MCP server URL ${url} and, if Claude asks for a name, the name ${name}. Then select Continue.`,
+      'If Claude asks which OAuth client to use, choose Register automatically, then select Continue.',
+      'Select Add, then Connect.',
+    ],
+    'other-mcp': [
+      'In your app, add a remote MCP server. Some apps call it a custom connector or an integration.',
+      `Enter the URL ${url} and the name ${name}. If the app asks for a transport, choose Streamable HTTP.`,
+      'For sign-in, choose OAuth with no client ID or secret: the app registers itself with Overdeck.',
+    ],
+  };
+  return [...steps[app], HOSTED_APP_APPROVAL_STEP];
+}
 
 /** PAN-5801: true when `value` is exactly one of the `BOT_PLATFORMS` ids. */
 export function isBotPlatform(value: string): value is BotPlatform {
@@ -34,8 +108,9 @@ export const REACH_LABELS: Record<BotReach, string> = {
   public: 'Public MCP',
 };
 
-/** `"<label> bot"`, except a label already ending in "Bot" is returned as is. */
+/** `"<label> bot"`, except a label already ending in "Bot" is returned as is; hosted apps get `HOSTED_APP_DEFAULT_NAME`. */
 export function defaultBotName(platform: BotPlatform): string {
+  if (isHostedApp(platform)) return HOSTED_APP_DEFAULT_NAME;
   const label = BOT_PLATFORMS.find((entry) => entry.id === platform)?.label ?? platform;
   return label.endsWith('Bot') ? label : `${label} bot`;
 }
