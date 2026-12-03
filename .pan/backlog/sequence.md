@@ -1,11 +1,10 @@
 # Backlog Sequence
 
-_Last sequenced: 2026-12-03T22:26:59Z · model: claude-opus-5-5 · open: 689_
+_Last sequenced: 2026-12-03T22:54:30Z · model: claude-opus-5-5 · open: 690_
 
 
 | rank | issue | size | importance | condition | epic | depends-on | why |
 |------|-------|------|------------|-----------|------|------------|-----|
-| 1 | PAN-5953 | S | high | ok |  |  | Three test files fail together in main CI shard 4/4: shared state leaks across files; red main cancels deploys. Fix leak, no retries. |
 | 1 | PAN-5960 | XS | low | ok |  |  | Fly remote smoke test: add a short Remote workspaces (Fly.io) subsection to concepts.mdx, run with pan start --remote. |
 | 1 | PAN-5965 | S | high | ok |  |  | Merge Train copy claims each ready PR auto-merges, but GitLab and polyrepo projects are never scheduled; make the copy honest now. |
 | 5 | PAN-5567 | S | high | ok |  |  | Codex app-server threads hardcode on-request/workspace-write, so Read-only and Full access settings never apply. |
@@ -23,13 +22,13 @@ _Last sequenced: 2026-12-03T22:26:59Z · model: claude-opus-5-5 · open: 689_
 | 10 | PAN-5979 | M | critical | ok |  |  | Closed-issue reaper force-removes worktrees with uncommitted changes; also tighten the merged-into-target and .pan/ checks. |
 | 11 | PAN-5925 | S | critical | ok |  |  | After a restart, review re-adoption declines a resumed dispatch when the only dirt is .pan/continues; the review never runs. |
 | 11 | PAN-5926 | M | critical | ok |  |  | UAT ready set drops a polyrepo feature whose pushed head is its reviewed head plus bookkeeping commits; it never joins a batch. |
-| 11 | PAN-5959 | M | critical | ok |  |  | Reaper runs 'compose down -v' before its merged check, wiping DB volumes of closed-unmerged work; removals skip root-owned sweep. |
 | 12 | PAN-4733 | M | high | ok |  |  | Follow-up to closed PAN-4732: root-cause the title-bar spec, move 4 browser specs to a gating test-e2e lane, un-quarantine it. |
 | 12 | PAN-5967 | M | high | ok |  | PAN-5964 | Out-of-band merges of Linear/GitLab issues are never detected, so MIN issues sit In Review forever with agents still running. |
 | 13 | PAN-4710 | S | high | ok |  |  | Deferred plan hand-off retries omit the guardrail ack, so they're refused at 'agent count high' and give up silently; needs handoff |
 | 14 | PAN-4554 | S | high | ok |  |  | pan start --plan auto finalizes planning but never spawns the work agent; re-test now that likely root cause PAN-5526 merged. |
 | 14 | PAN-5527 | M | high | needs-refinement |  |  | Overlaps merged PAN-5526 (consent field, unread marker); unique part is resuming a promotion interrupted by a dashboard death. |
 | 14 | PAN-5529 | M | high | ok |  |  | Auto-start hand-off still strands: orphaned consent claims, queued container starts lost on restart, read errors read as revoked. |
+| 14 | PAN-5983 | M | high | ok |  |  | Auto-start retry after a failed remote start is refused as 'already running' with no agent alive, then abandoned for good. |
 | 15 | PAN-4547 | M | high | ok |  |  | Restore automatic close-out for verifying-on-main issues whose DoD fully passes; close_out.auto inert since PAN-3917 |
 | 15 | PAN-5791 | M | high | ok |  |  | GitHub twin of PAN-5789: auto-merge scheduler and 7 other PR listings run gh at the polyrepo wrapper root; botland never schedules. |
 | 15 | PAN-5794 | XS | high | ok |  |  | CodeRabbit Major on merged PR #5793: approval refresher still cannot refresh polyrepo member PRs, the gap PAN-5789 meant to close. |
@@ -113,6 +112,7 @@ _Last sequenced: 2026-12-03T22:26:59Z · model: claude-opus-5-5 · open: 689_
 | 88 | PAN-4213 | M | high | ok |  |  | Merge-train follow-ups from #4066 (merged): stamp-vs-pin mismatch, reset --keep can strand agent commits, fetch retry, tests |
 | 89 | PAN-5263 | M | high | ok |  |  | Pipeline membership sees zero open overdeck issues: the App token lacks issues permission and the gh fallback never runs. |
 | 90 | PAN-5909 | XS | high | ok |  |  | Re-review refusal hint omits the dirty polyrepo member; drop a test-only export. PAN-5881 merged, so unblocked. |
+| 90 | PAN-5953 | XS | medium | ok |  |  | Fix merged in #5978 (shared-state leak in test-shard 4/4); verifying on main. Close out once the shard stays green. |
 | 92 | PAN-3043 | S | critical | needs-refinement |  |  | Provider health is probed only at spawn, so a mid-run 403 quota refusal leaves an agent 'running' for days holding a slot. |
 | 93 | PAN-1824 | S | high | ok |  |  | Fix flaky main CI: fake timers + @slow exclusion for real-timer test family |
 | 94 | PAN-2932 | S | high | ok |  | PAN-2337 | intermittent dashboard boot wedge between Cloister start and ReadModel bootstrap leaves :3011 unbound (Bad Gateway) after pan reload |
@@ -121,7 +121,6 @@ _Last sequenced: 2026-12-03T22:26:59Z · model: claude-opus-5-5 · open: 689_
 | 99 | PAN-2957 | XS | high | ok |  | PAN-2337 | npm run build intermittently produces stale frontend bundles |
 | 100 | PAN-5759 | M | high | ok |  |  | Add a hashed script CSP to the desktop dashboard window, local main frame only, proven first by a Playwright violation check. |
 | 101 | PAN-2758 | S | critical | needs-refinement |  |  | Provider capacity error silently zombies a spawned agent: willRetry=false, turn reported completed, state stays status=running forever |
-| 101 | PAN-5758 | S | medium | needs-refinement |  |  | Desktop dashboard server listens on 0.0.0.0; bind to loopback, but first check Docker workspaces that call back via host gateway. |
 | 102 | PAN-2817 | M | high | needs-refinement |  |  | Idle-at-prompt work/review agents are never redriven: gpt-5.6-sol sessions stop at the composer mid-task and sit for hours |
 | 103 | PAN-5943 | S | high | ok |  |  | Sprites exec puts base64 credentials in the WebSocket URL, now on main; move secrets to exec stdin. Needs live stdin-frame check. |
 | 104 | PAN-5936 | S | high | ok |  |  | Hardening follow-up to PAN-5814: swap the review-free .pan/ blocklist for an allowlist in the merge door and pre-sync writer. |
@@ -363,6 +362,7 @@ _Last sequenced: 2026-12-03T22:26:59Z · model: claude-opus-5-5 · open: 689_
 | 438 | PAN-1571 | S | medium | ok |  |  | Large multi-line pastes (handoff docs) land unsubmitted |
 | 439 | PAN-1565 | S | medium | ok |  |  | Defensive mitigation: auto-recover conversations poisoned by Claude Code thinking-block resume 400 (upstream #63147) |
 | 440 | PAN-5312 | S | medium | ok |  |  | Quality-gate admission: a head that can never fit alone serializes every gate behind it. |
+| 440 | PAN-5982 | S | medium | ok |  |  | Fly remote start dies on a transient exec 408 during machine setup: no step label, no retry, no progress in the spawn log. |
 | 441 | PAN-5241 | L | medium | ok |  |  | Spill work agents to linked machines, then Fly, when this machine is full, up to operator caps. |
 | 444 | PAN-1449 | S | medium | ok |  |  | Memory extraction still failing; the live symptom PAN-4370 closed and PAN-4374 adds a working provider; layout half remains |
 | 446 | PAN-5180 | M | medium | ok |  |  | Tab-open REST burst (~45 requests) delays every client 1.0-1.4 s; uncached prerequisite and status probes. |
@@ -381,6 +381,7 @@ _Last sequenced: 2026-12-03T22:26:59Z · model: claude-opus-5-5 · open: 689_
 | 455 | PAN-5903 | M | medium | ok |  |  | Resources: close one agentless pane or all idle ones via the action door; bulk close skips unknown-children panes. |
 | 456 | PAN-2976 | L | medium | ok |  |  | Generalize the ACP harness to any capability-passing ACP CLI: named adapters plus a config-declared custom-agent escape hatch. |
 | 457 | PAN-1444 | S | medium | ok |  |  | Follow-up to PAN-1416: dashboard port lockfile + pan doctor multi-instance check |
+| 457 | PAN-5981 | S | medium | ok |  |  | Resources page prices every Fly Machine 'not measured': priceFlyMachine is still a stub after PAN-5841 added the price table. |
 | 458 | PAN-2469 | S | medium | ok |  |  | Assembly landed (mergeReadySlots + finalization); remaining: alarm when all slots merged but no review requested. Swarm dormant. |
 | 458 | PAN-5905 | S | medium | ok |  |  | Resources paid band: Stop and Destroy a Fly Machine through the existing Fly door; merge-run refusal applies. |
 | 459 | PAN-1433 | S | medium | ok |  |  | Conversation agents can leave host main repo in abandoned git rebase state for hours |
@@ -697,10 +698,6 @@ _Last sequenced: 2026-12-03T22:26:59Z · model: claude-opus-5-5 · open: 689_
 
 ## Rationale detail
 
-### PAN-5953 (rank 1)
-
-New issue already in the pipeline, so it is pinned at rank 1 per the in-pipeline rule rather than ranked. Labeled substrate-improvement: a cross-file state leak that turns main CI red cancels post-merge deploys and costs reruns, so it is high importance with a small, well-scoped fix (bisect the shard order, remove the leak).
-
 ### PAN-5960 (rank 1)
 
 New issue already in the pipeline, so it is pinned at rank 1 like the other in-flight work; its own value is a small docs change plus a live check of the Resources page paid band.
@@ -769,10 +766,6 @@ New, split out of PAN-5814. Every dashboard restart can strand a PR in review be
 
 New, split out of PAN-5814, which fixes only the per-issue merge door. pinReadySetToReviewedHeads still demands an exact reviewed head, so any continue-file commit keeps an approved MYN feature out of every UAT batch until a new review. The fix reuses doorMergeChainRefusal, already on main, and needs a git runner in the ready-set deps. It ranks critical next to PAN-5814 because MYN ships only through the train.
 
-### PAN-5959 (rank 11)
-
-New data-loss bug found reviewing PAN-5956's fix; ranked with the PAN-5950/5956 volume-wipe cluster at critical because it destroys unmerged work's databases.
-
 ### PAN-4733 (rank 12)
 
 Rank held: parent PAN-4732 (move heavy e2e out of the default shards) closed as completed on 2026-11-01, so this follow-up is now unblocked and next in line.
@@ -796,6 +789,10 @@ Rank unchanged; PAN-5526 merged, so that dependency is removed and the remaining
 ### PAN-5529 (rank 14)
 
 Rank unchanged; PAN-5498 closed, so that dependency is removed.
+
+### PAN-5983 (rank 14)
+
+New bug: a stale start claim makes the post-planning hand-off retry stand down permanently, so planned issues never start without a manual pan start. It belongs with the PAN-5529/PAN-4710 auto-start hand-off cluster at rank 14 because it strands pipeline pickup.
 
 ### PAN-4547 (rank 15)
 
@@ -1017,6 +1014,10 @@ New this pass. A transient upstream stream error benches CLIProxy's only auth en
 
 New issue. Worker delegation is the supported path for sub-tasks, and it fails outright in every polyrepo workspace, so MYN issues cannot delegate without a manual --cwd workaround. Polyrepo correctness bugs sit in the high band in this sequence.
 
+### PAN-2706 (rank 66)
+
+Triage: verify whether a never-kicked-off test session can still absorb dispatch under the current liveness model. Rank held.
+
 
 <!-- machine-readable; do not hand-edit below this line -->
 
@@ -1024,24 +1025,11 @@ New issue. Worker delegation is the supported path for sub-tasks, and it fails o
 {
   "version": 1,
   "project": "overdeck",
-  "generatedAt": "2026-12-03T22:26:59Z",
+  "generatedAt": "2026-12-03T22:54:30Z",
   "model": "claude-opus-5-5",
   "pass": "incremental",
-  "openCount": 689,
+  "openCount": 690,
   "nodes": [
-    {
-      "issue": "PAN-5953",
-      "rank": 1,
-      "size": "S",
-      "importance": "high",
-      "score": 72,
-      "condition": "ok",
-      "dependsOn": [],
-      "why": "Three test files fail together in main CI shard 4/4: shared state leaks across files; red main cancels deploys. Fix leak, no retries.",
-      "rationale": "New issue already in the pipeline, so it is pinned at rank 1 per the in-pipeline rule rather than ranked. Labeled substrate-improvement: a cross-file state leak that turns main CI red cancels post-merge deploys and costs reruns, so it is high importance with a small, well-scoped fix (bisect the shard order, remove the leak).",
-      "gate": "auto",
-      "planning": "auto"
-    },
     {
       "issue": "PAN-5960",
       "rank": 1,
@@ -1264,19 +1252,6 @@ New issue. Worker delegation is the supported path for sub-tasks, and it fails o
       "planning": "auto"
     },
     {
-      "issue": "PAN-5959",
-      "rank": 11,
-      "size": "M",
-      "importance": "critical",
-      "score": 80,
-      "condition": "ok",
-      "dependsOn": [],
-      "why": "Reaper runs 'compose down -v' before its merged check, wiping DB volumes of closed-unmerged work; removals skip root-owned sweep.",
-      "rationale": "New data-loss bug found reviewing PAN-5956's fix; ranked with the PAN-5950/5956 volume-wipe cluster at critical because it destroys unmerged work's databases.",
-      "gate": "auto",
-      "planning": "auto"
-    },
-    {
       "issue": "PAN-4733",
       "rank": 12,
       "size": "M",
@@ -1353,6 +1328,19 @@ New issue. Worker delegation is the supported path for sub-tasks, and it fails o
       "dependsOn": [],
       "why": "Auto-start hand-off still strands: orphaned consent claims, queued container starts lost on restart, read errors read as revoked.",
       "rationale": "Rank unchanged; PAN-5498 closed, so that dependency is removed.",
+      "gate": "auto",
+      "planning": "auto"
+    },
+    {
+      "issue": "PAN-5983",
+      "rank": 14,
+      "size": "M",
+      "importance": "high",
+      "score": 72,
+      "condition": "ok",
+      "dependsOn": [],
+      "why": "Auto-start retry after a failed remote start is refused as 'already running' with no agent alive, then abandoned for good.",
+      "rationale": "New bug: a stale start claim makes the post-planning hand-off retry stand down permanently, so planned issues never start without a manual pan start. It belongs with the PAN-5529/PAN-4710 auto-start hand-off cluster at rank 14 because it strands pipeline pickup.",
       "gate": "auto",
       "planning": "auto"
     },
@@ -2438,6 +2426,19 @@ New issue. Worker delegation is the supported path for sub-tasks, and it fails o
       "planning": "auto"
     },
     {
+      "issue": "PAN-5953",
+      "rank": 90,
+      "size": "XS",
+      "importance": "medium",
+      "score": 34,
+      "condition": "ok",
+      "dependsOn": [],
+      "why": "Fix merged in #5978 (shared-state leak in test-shard 4/4); verifying on main. Close out once the shard stays green.",
+      "rationale": "Dropped from pinned rank 1: the fix merged as #5978 and the issue is now only verifying on main, so little work remains beyond close-out.",
+      "gate": "auto",
+      "planning": "auto"
+    },
+    {
       "issue": "PAN-3043",
       "rank": 92,
       "size": "S",
@@ -2542,19 +2543,6 @@ New issue. Worker delegation is the supported path for sub-tasks, and it fails o
       "dependsOn": [],
       "why": "Provider capacity error silently zombies a spawned agent: willRetry=false, turn reported completed, state stays status=running forever",
       "rationale": "Triage: verify whether a provider-capacity zombie can still read as running under the current liveness definition. Rank held.",
-      "gate": "auto",
-      "planning": "auto"
-    },
-    {
-      "issue": "PAN-5758",
-      "rank": 101,
-      "size": "S",
-      "importance": "medium",
-      "score": 50,
-      "condition": "needs-refinement",
-      "dependsOn": [],
-      "why": "Desktop dashboard server listens on 0.0.0.0; bind to loopback, but first check Docker workspaces that call back via host gateway.",
-      "rationale": "New security follow-up to the PAN-5687 desktop audit; placed beside PAN-5756. Needs refinement because a loopback bind may break Docker host-gateway callbacks.",
       "gate": "auto",
       "planning": "auto"
     },
@@ -5584,6 +5572,19 @@ New issue. Worker delegation is the supported path for sub-tasks, and it fails o
       "planning": "auto"
     },
     {
+      "issue": "PAN-5982",
+      "rank": 440,
+      "size": "S",
+      "importance": "medium",
+      "score": 52,
+      "condition": "ok",
+      "dependsOn": [],
+      "why": "Fly remote start dies on a transient exec 408 during machine setup: no step label, no retry, no progress in the spawn log.",
+      "rationale": "New bug: one retry of a Fly exec 408 and step labels would have saved the PAN-5960 remote start; placed with the remote-execution work.",
+      "gate": "auto",
+      "planning": "auto"
+    },
+    {
       "issue": "PAN-5241",
       "rank": 441,
       "size": "L",
@@ -5804,6 +5805,19 @@ New issue. Worker delegation is the supported path for sub-tasks, and it fails o
       "condition": "ok",
       "dependsOn": [],
       "why": "Follow-up to PAN-1416: dashboard port lockfile + pan doctor multi-instance check",
+      "gate": "auto",
+      "planning": "auto"
+    },
+    {
+      "issue": "PAN-5981",
+      "rank": 457,
+      "size": "S",
+      "importance": "medium",
+      "score": 46,
+      "condition": "ok",
+      "dependsOn": [],
+      "why": "Resources page prices every Fly Machine 'not measured': priceFlyMachine is still a stub after PAN-5841 added the price table.",
+      "rationale": "New bug: a small wiring fix that makes the paid-resources band show real Fly prices; placed beside the other Resources page paid-band items.",
       "gate": "auto",
       "planning": "auto"
     },
@@ -10620,13 +10634,6 @@ New issue. Worker delegation is the supported path for sub-tasks, and it fails o
       "confidence": 0.5
     },
     {
-      "from": "PAN-5959",
-      "to": "PAN-5979",
-      "type": "informs",
-      "source": "ai-inferred",
-      "confidence": 0.7
-    },
-    {
       "from": "PAN-5963",
       "to": "PAN-5964",
       "type": "informs",
@@ -10639,6 +10646,27 @@ New issue. Worker delegation is the supported path for sub-tasks, and it fails o
       "type": "unblocks",
       "source": "ai-inferred",
       "confidence": 0.9
+    },
+    {
+      "from": "PAN-5981",
+      "to": "PAN-5905",
+      "type": "informs",
+      "source": "ai-inferred",
+      "confidence": 0.4
+    },
+    {
+      "from": "PAN-5982",
+      "to": "PAN-5983",
+      "type": "informs",
+      "source": "ai-inferred",
+      "confidence": 0.6
+    },
+    {
+      "from": "PAN-5983",
+      "to": "PAN-5529",
+      "type": "informs",
+      "source": "ai-inferred",
+      "confidence": 0.5
     },
     {
       "from": "PAN-750",
