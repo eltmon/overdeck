@@ -150,7 +150,7 @@ function isTicketId(value: unknown): value is string {
 function parseTicketPayload(payloadBytes: Uint8Array<ArrayBuffer>): RelayTicketPayload | null {
   let value: unknown
   try {
-    value = JSON.parse(new TextDecoder("utf-8", { fatal: true }).decode(payloadBytes))
+    value = JSON.parse(new TextDecoder("utf-8", { fatal: true, ignoreBOM: false }).decode(payloadBytes))
   } catch {
     return null
   }
