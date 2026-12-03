@@ -116,6 +116,8 @@ One JSON object per line on stdout: `{"ts":"<ISO time>","event":"…",…}`.
 
 ## Local development
 
+`main.ts` runs by Node's built-in TypeScript type stripping, which is on by default from Node 22.18.0. On Node 22.6 to 22.17, add `--experimental-strip-types` to the `node` command.
+
 ```bash
 npm run typecheck:mcp-relay
 npx vitest run tests/unit/services/mcp-relay/
@@ -135,7 +137,7 @@ Operator-only. **No agent deploys**, and no agent runs any `fly` command that cr
 2. **Volume.** `fly volumes create mcp_relay_data --app overdeck-mcp-relay --region iad --size 1`. Expected: `fly volumes list --app overdeck-mcp-relay` lists `mcp_relay_data` in `iad`.
 3. **Dedicated IPv4.** `fly ips allocate-v4 --app overdeck-mcp-relay` (a dedicated IPv4, billed monthly; CP-3 confirms raw TCP on 443 works with it), then `fly ips allocate-v6 --app overdeck-mcp-relay`. Expected: `fly ips list --app overdeck-mcp-relay` shows a dedicated (not shared) IPv4 address and an IPv6 address.
 4. **DNS records, before the first deploy.** The relay orders its certificate at start and a failed order waits 1 h, so DNS must resolve first. In the `overdeck.ai` zone, DNS only (no proxying): `A mcp-relay` and `A *.mcp` to the dedicated IPv4, `AAAA mcp-relay` and `AAAA *.mcp` to the IPv6, and `CAA overdeck.ai` allowing `letsencrypt.org` and `pki.goog` (`0 issue "letsencrypt.org"`, `0 issue "pki.goog"`). Expected: `dig +short mcp-relay.overdeck.ai` and `dig +short abcdefghijk2.mcp.overdeck.ai` print the IPv4; `dig +short CAA overdeck.ai` prints both CAA records.
-5. **Secret.** `fly secrets set MCP_RELAY_TICKET_KEY=<the account Worker's value> --app overdeck-mcp-relay --stage`, with the same value as the account Worker's `MCP_RELAY_TICKET_KEY` (`docs/ACCOUNT-SERVICE.md` "Deploy"). Expected: `fly secrets list --app overdeck-mcp-relay` lists `MCP_RELAY_TICKET_KEY`.
+5. **Secret.** Stage the same value as the account Worker's `MCP_RELAY_TICKET_KEY` (`docs/ACCOUNT-SERVICE.md` "Deploy") through standard input, so the key never appears in a command's arguments or in shell history: `read -rs KEY && printf 'MCP_RELAY_TICKET_KEY=%s\n' "$KEY" | fly secrets import --app overdeck-mcp-relay --stage; unset KEY`, then paste the key and press Enter. Expected: `fly secrets list --app overdeck-mcp-relay` lists `MCP_RELAY_TICKET_KEY`.
 6. **Staging deploy.** `fly deploy . --config services/mcp-relay/fly.toml --dockerfile services/mcp-relay/Dockerfile --ignorefile services/mcp-relay/Dockerfile.dockerignore --ha=false --env MCP_RELAY_ACME_DIRECTORY=https://acme-staging-v02.api.letsencrypt.org/directory`. Expected: the deploy finishes with one machine, and `fly logs --app overdeck-mcp-relay` shows `"event":"listening","port":8443` and, within a few minutes, `"event":"cert_issued"`. Every later deploy also passes `--ha=false`.
 7. **Scale to one.** `fly scale count 1 --app overdeck-mcp-relay`. Expected: `fly status` lists exactly one machine. Never scale above 1: tunnels live in one process's memory and the volume pins the machine.
 8. **Staging cleanup, after CP-3 passes.** `fly ssh console --app overdeck-mcp-relay -C "rm -rf /data/control"`, then redeploy with step 6's command without the `--env MCP_RELAY_ACME_DIRECTORY=…` override. Expected: `fly logs` shows a new `cert_issued` from Let's Encrypt production, and `curl -sv https://mcp-relay.overdeck.ai/healthz` verifies the certificate without `-k`.
@@ -155,11 +157,13 @@ Result: not run yet. Record the dated result here (date, IPv4, pass or fail per 
 **Fallback (VPS).** If CP-3 fails on Fly, use any small VPS with a public IPv4 and Docker. Build the same image (Local development), then run it under Docker's restart policy (or a systemd unit that runs the same command):
 
 ```bash
+# The key goes into a 0600 env file, not into the command line or shell history.
+read -rs KEY && (umask 077 && printf 'MCP_RELAY_TICKET_KEY=%s\nMCP_RELAY_PROXY_PROTOCOL=off\n' "$KEY" > /srv/mcp-relay.env); unset KEY
 docker run -d --restart unless-stopped --name mcp-relay -p 443:8443 -v /srv/mcp-relay:/data \
-  -e MCP_RELAY_PROXY_PROTOCOL=off -e MCP_RELAY_TICKET_KEY=<the account Worker's value> overdeck-mcp-relay
+  --env-file /srv/mcp-relay.env overdeck-mcp-relay
 ```
 
-Point the same DNS records (step 4) at the VPS and repeat checks (a) to (c), reading `docker logs mcp-relay` instead of `fly logs`. The relay code does not change.
+Point the step 4 `A` records at the VPS. For the `AAAA` records, either point them at the VPS's IPv6 address (and publish port 443 on IPv6) or delete them; an `AAAA` record left on Fly sends IPv6 clients to the old relay. Check with `dig +short A mcp-relay.overdeck.ai` and `dig +short AAAA mcp-relay.overdeck.ai` (and the same for `abcdefghijk2.mcp.overdeck.ai`), then repeat checks (a) to (c), reading `docker logs mcp-relay` instead of `fly logs`. The relay code does not change.
 
 ## CP-4: live relay run (operator, after S-C, S-D and S-E ship)
 
