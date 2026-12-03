@@ -1,20 +1,25 @@
 /**
- * MCP relay routes (PAN-5490; PRD PAN-5058 D-2, D-4, D-14): claim and release the calling device's relay hostname.
+ * MCP relay routes (PAN-5490; PRD PAN-5058 D-2, D-4, D-14): claim and release the calling device's relay
+ * hostname, and issue the 10-minute relay ticket the machine presents to the relay instead of its device token.
  *
  * Guard order (D-3): device token (401, or 403 grant_expired) → per-device rate limit (429, bucket
  * 'mcp-relay', keyed on the device, never the IP) → relay add-on (403 relay_addon_required) → route work.
  * The rate limit is counted here, after authentication, because a ROUTES bucket counts by IP before
- * the handler runs.
+ * the handler runs. The ticket route then needs MCP_RELAY_TICKET_KEY (503) and an active hostname (404).
  */
 import {
+  decodeRelayTicketKey,
   RELAY_ADDON_REQUIRED_MESSAGE,
   RELAY_HOSTNAME_LIMIT_MESSAGE,
+  signRelayTicket,
+  TICKET_TTL_MS,
+  type RelayTicketPayload,
 } from '../../../packages/contracts/src/mcp-relay.ts';
 import { sha256Hex } from './crypto.ts';
 import { authenticateRequest, type DeviceAuth } from './devices.ts';
 import type { Handler, RequestContext } from './env.ts';
 import { json, noContent } from './http.ts';
-import { claimHostname, releaseHostnamesForDevice } from './mcp-hostnames.ts';
+import { claimHostname, findActiveHostname, releaseHostnamesForDevice } from './mcp-hostnames.ts';
 import { hit } from './rate-limit.ts';
 
 type GuardResult = { ok: true; auth: DeviceAuth } | { ok: false; response: Response };
@@ -50,4 +55,24 @@ export const releaseHostnameHandler: Handler = async (req, rc) => {
   if (!guard.ok) return guard.response;
   await releaseHostnamesForDevice(rc, guard.auth.deviceId).run();
   return noContent();
+};
+
+/** POST /v1/mcp-relay/ticket: a relay ticket for the device's active hostname, valid TICKET_TTL_MS (FR-7). */
+export const issueTicketHandler: Handler = async (req, rc) => {
+  const guard = await relayGuard(req, rc);
+  if (!guard.ok) return guard.response;
+  const key = decodeRelayTicketKey(rc.env.MCP_RELAY_TICKET_KEY);
+  if (key === null) return json({ error: 'relay_not_configured' }, 503);
+  const active = await findActiveHostname(rc, guard.auth.deviceId);
+  if (active === null) return json({ error: 'no_hostname' }, 404);
+  const iat = rc.deps.now();
+  const payload: RelayTicketPayload = {
+    v: 1,
+    hostname: active.hostname,
+    userId: guard.auth.userId,
+    deviceId: guard.auth.deviceId,
+    iat,
+    exp: iat + TICKET_TTL_MS,
+  };
+  return json({ ticket: await signRelayTicket(key, payload), hostname: active.hostname, expiresAt: payload.exp });
 };
