@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-5852",
   "created": "2026-12-02T23:09:02.954Z",
-  "updated": "2026-12-03T01:42:59.507Z",
+  "updated": "2026-12-03T01:43:21.930Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -434,6 +434,11 @@
     "fork-through-codex.ac2": {
       "status": "completed",
       "doneAt": "2026-12-03T01:42:59.507Z"
+    },
+    "checkpoint-claude-pi": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-5852",
+      "claimedAt": "2026-12-03T01:43:21.930Z"
     }
   }
 }
