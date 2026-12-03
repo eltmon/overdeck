@@ -10,10 +10,12 @@
  */
 import { randomHex, sha256Hex, userCode } from './crypto.ts';
 import { CLIENT_UPDATE_REQUIRED_DESCRIPTION, currentTokenOf, defaultLabel, isValidEnvironmentId, isValidPlatform, mintDevice } from './devices.ts';
+import { readDirectoryView } from './directory-view.ts';
 import type { Handler, RequestContext } from './env.ts';
 import type { GitHubIdentity } from './github.ts';
 import { isAllowed } from './grants.ts';
 import { html, json, readForm } from './http.ts';
+import { machinePickerPage } from './machine-picker.ts';
 import { errorPage, escapeHtml, layout, messagePage, notAdmittedPage, rateLimitedPage } from './pages.ts';
 import { hit, peek } from './rate-limit.ts';
 import { resolveSignIn, startGitHubLeg, type Payload } from './sign-in.ts';
@@ -172,6 +174,35 @@ ${notice}
   );
 }
 
+/** "Requested from <place> <age>." for the confirm step and the machine picker (PAN-5701); every value escaped. */
+function requestOrigin(grant: DeviceGrantRow, now: number): string {
+  const place = grant.request_place === null ? 'an unknown location' : `<strong>${escapeHtml(grant.request_place)}</strong>`;
+  return `Requested from ${place} ${escapeHtml(requestAge(grant.created_at, now))}.`;
+}
+
+export const PICK_ONLY_YOUR_SIGN_IN_MESSAGE =
+  'The place is where the bot that asked is running, which can differ from where you are. Connect only if you just asked a bot to connect to your account. If you did not start this sign-in, close this tab.';
+
+/** The consent text of the machine picker (PAN-5800 D-4): who asks, claims, where from, what the token can do, the warning. target_name is never shown (D-5). */
+function pickSummary(grant: DeviceGrantRow, now: number): string {
+  const device = escapeHtml(defaultLabel(grant.platform));
+  const lead =
+    grant.client_name === null
+      ? `A <strong>${device}</strong> wants to connect to a machine on your Overdeck account.`
+      : `<strong>${escapeHtml(grant.client_name)}</strong> (${device}) wants to connect to a machine on your Overdeck account.`;
+  const claims = grant.client_name === null ? '' : `\n<p class="muted">${escapeHtml(NAMES_ARE_CLAIMS_MESSAGE)}</p>`;
+  return `<p>${lead}</p>${claims}
+<p>${requestOrigin(grant, now)}</p>
+<p>${escapeHtml(TOKEN_POWER_MESSAGE)}</p>
+<p class="warn">${escapeHtml(PICK_ONLY_YOUR_SIGN_IN_MESSAGE)}</p>`;
+}
+
+/** The machine picker for a pick grant, listing the directory's machines for `userId` (PAN-5800 FR-5, FR-6). */
+async function pickerResponse(rc: RequestContext, grant: DeviceGrantRow, userId: string, pickToken: string, error: string | null, status = 200): Promise<Response> {
+  const view = await readDirectoryView(rc.env, userId);
+  return html(machinePickerPage({ summaryHtml: pickSummary(grant, rc.deps.now()), machines: view?.machines ?? null, pickToken, error }), status);
+}
+
 /** The confirm step for a pending grant (PAN-5071 FR-26/FR-27); names are claims from the requesting device, always escaped. */
 function confirmStep(grant: DeviceGrantRow, normalized: string, now: number): string {
   const device = escapeHtml(defaultLabel(grant.platform));
@@ -185,13 +216,11 @@ function confirmStep(grant: DeviceGrantRow, normalized: string, now: number): st
         ? `This <strong>${device}</strong> wants to connect to your Overdeck account${reach}.`
         : `Connect a <strong>${device}</strong> to your Overdeck account?`;
   const claims = client !== null || target !== null ? `\n<p class="muted">${escapeHtml(NAMES_ARE_CLAIMS_MESSAGE)}</p>` : '';
-  const place = grant.request_place === null ? 'an unknown location' : `<strong>${escapeHtml(grant.request_place)}</strong>`;
-  const origin = `Requested from ${place} ${escapeHtml(requestAge(grant.created_at, now))}.`;
   return layout(
     'Connect a device',
     `<h1>Connect a device</h1>
 <p>${lead}</p>${claims}
-<p>${origin}</p>
+<p>${requestOrigin(grant, now)}</p>
 <p>${escapeHtml(TOKEN_POWER_MESSAGE)}</p>
 <p class="warn">${escapeHtml(ONLY_YOUR_SIGN_IN_MESSAGE)}</p>
 <p class="muted">Code ${escapeHtml(formatUserCode(normalized))}.</p>
@@ -221,7 +250,14 @@ export const activatePage: Handler = async (req, rc) => {
   const exhausted = await peek(rc, 'activate-fail');
   if (!exhausted.ok) return rateLimitedPage(exhausted.retryAfterS, TOO_MANY_WRONG_CODES_MESSAGE);
   const grant = await findPendingGrantByUserCode(rc, raw);
-  if (grant) return html(confirmStep(grant, normalizeUserCode(raw), rc.deps.now()));
+  if (grant) {
+    if (grant.pick_machine !== 1) return html(confirmStep(grant, normalizeUserCode(raw), rc.deps.now()));
+    // PAN-5800 D-3: a pick grant's consent click is on the picker, so the link goes straight to GitHub.
+    // This GET writes an auth_requests row (never device_grants), so it counts against `activate`.
+    const allowed = await hit(rc, 'activate');
+    if (!allowed.ok) return rateLimitedPage(allowed.retryAfterS);
+    return startGitHubLeg(rc, 'device', { deviceCodeHash: grant.device_code_hash });
+  }
   const verdict = await hit(rc, 'activate-fail');
   if (!verdict.ok) return rateLimitedPage(verdict.retryAfterS, TOO_MANY_WRONG_CODES_MESSAGE);
   const normalized = normalizeUserCode(raw);
@@ -241,6 +277,8 @@ export const activateSubmit: Handler = async (req, rc) => {
     if (!verdict.ok) return rateLimitedPage(verdict.retryAfterS, TOO_MANY_WRONG_CODES_MESSAGE);
     return html(activateForm(raw, INVALID_CODE_MESSAGE), 400);
   }
+  // PAN-5800 D-3: a pick grant's consent click is on the picker; the route already counted `activate`.
+  if (grant.pick_machine === 1) return startGitHubLeg(rc, 'device', { deviceCodeHash: grant.device_code_hash });
   return html(confirmStep(grant, normalizeUserCode(raw), rc.deps.now()));
 };
 
@@ -274,6 +312,14 @@ export async function onGitHubIdentity(rc: RequestContext, payload: Payload, ide
     await setStatus(rc, grant.device_code_hash, 'denied');
     if (resolution.reason === 'account_deleting') return errorPage(403, ACCOUNT_DELETING_MESSAGE, 'Account deletion in progress');
     return notAdmittedPage(resolution.reason);
+  }
+  if (grant.pick_machine === 1) {
+    // PAN-5800 D-6: each finished GitHub leg replaces the identity and the pick token; the grant stays pending.
+    const pickToken = randomHex(32);
+    await rc.env.DB.prepare("UPDATE device_grants SET user_id = ?, pick_token_hash = ? WHERE device_code_hash = ? AND status = 'pending'")
+      .bind(resolution.userId, await sha256Hex(pickToken), grant.device_code_hash)
+      .run();
+    return pickerResponse(rc, grant, resolution.userId, pickToken, null);
   }
   await setStatus(rc, grant.device_code_hash, 'approved', resolution.userId);
   return messagePage(200, 'Device connected', DEVICE_CONNECTED_MESSAGE);

@@ -1,8 +1,11 @@
 /** PAN-5800: a bot sign-in that names no machine (pick_machine=1) picks the machine after GitHub. */
 import { describe, expect, it } from 'vitest';
+import { NAMES_ARE_CLAIMS_MESSAGE, PICK_ONLY_YOUR_SIGN_IN_MESSAGE, TOKEN_POWER_MESSAGE } from '../../../../services/account/src/device-flow.ts';
 import type { DirectoryMachine, DirectoryView } from '../../../../services/account/src/directory-view.ts';
 import type { Env } from '../../../../services/account/src/env.ts';
 import type { GitHubIdentity } from '../../../../services/account/src/github.ts';
+import { MACHINES_UNAVAILABLE_MESSAGE, NO_MACHINES_MESSAGE } from '../../../../services/account/src/machine-picker.ts';
+import { escapeHtml } from '../../../../services/account/src/pages.ts';
 import { githubMock } from './helpers/github-mock.ts';
 import { call, dbOf, form, makeDeps, makeEnv, TEST_BASE_URL, TEST_OWNER_GITHUB_ID, type TestDeps } from './helpers/harness.ts';
 
@@ -82,6 +85,33 @@ async function approveWithoutPick(env: Env, deps: TestDeps, userCode: string) {
   expect(done.status).toBe(200);
 }
 
+async function issuePick(env: Env, deps: TestDeps): Promise<CodeResponse> {
+  return issue(env, deps, { pick_machine: '1', client_name: 'Grok Bot' });
+}
+
+function openLink(env: Env, deps: TestDeps, userCode: string) {
+  return call('GET', `/activate?user_code=${userCode.replace('-', '')}`, { env, deps, ip: BROWSER_IP });
+}
+
+/** Opens a pick grant's link, which goes straight to GitHub, and finishes the GitHub leg: the picker page. */
+async function pickViaLink(env: Env, deps: TestDeps, userCode: string): Promise<{ status: number; page: string; pickToken: string }> {
+  const link = await openLink(env, deps, userCode);
+  expect(link.status).toBe(302);
+  expect(link.headers.get('Location')).toContain('https://github.com/login/oauth/authorize');
+  const res = await callback(env, deps, stateOf(link));
+  const page = await res.text();
+  const pickToken = /name="pick_token" value="([0-9a-f]{64})"/.exec(page)?.[1] ?? '';
+  return { status: res.status, page, pickToken };
+}
+
+function radios(page: string): string[] {
+  return page.match(/<input type="radio"[^>]*>/g) ?? [];
+}
+
+async function grantRow(env: Env): Promise<Record<string, unknown> | null> {
+  return dbOf(env).prepare('SELECT * FROM device_grants').first<Record<string, unknown>>();
+}
+
 async function storedPick(env: Env): Promise<number | null> {
   return dbOf(env).prepare('SELECT pick_machine FROM device_grants').first<number>('pick_machine');
 }
@@ -135,5 +165,114 @@ describe('the device-code token response carries the picked machine (PAN-5800 FR
     await dbOf(env).prepare('UPDATE device_grants SET target_environment_id = ?, target_label = NULL').bind('env-1').run();
     const body = (await (await poll(env, deps, code.device_code)).json()) as Record<string, unknown>;
     expect(body).toMatchObject({ target_environment_id: 'env-1', target_label: 'env-1' });
+  });
+});
+
+describe('a pick grant goes straight to GitHub and comes back to the machine picker (PAN-5800 FR-3 to FR-6)', () => {
+  it('the link answers 302 to GitHub, and the callback lists the one machine preselected', async () => {
+    const { env, deps } = setup({ view: viewOf([machine('env-1', 'desk')]) });
+    const code = await issuePick(env, deps);
+    const picker = await pickViaLink(env, deps, code.user_code);
+    expect(picker.status).toBe(200);
+    const found = radios(picker.page);
+    expect(found).toHaveLength(1);
+    expect(found[0]).toContain('value="env-1"');
+    expect(found[0]).toContain(' checked');
+    expect(picker.page).toContain('desk');
+    expect(picker.page).toContain('>Connect</button>');
+    expect(picker.pickToken).toMatch(/^[0-9a-f]{64}$/);
+  });
+
+  it('with two machines both are listed and neither is preselected', async () => {
+    const { env, deps } = setup({ view: viewOf([machine('env-1', 'desk'), machine('env-2', 'laptop', false)]) });
+    const code = await issuePick(env, deps);
+    const picker = await pickViaLink(env, deps, code.user_code);
+    const found = radios(picker.page);
+    expect(found).toHaveLength(2);
+    for (const radio of found) expect(radio).not.toContain('checked');
+    expect(picker.page).toContain('(offline)');
+  });
+
+  it('the picker carries the bot name claim, the claims notice, the place and age, the token power and the warning', async () => {
+    const { env, deps } = setup({ view: viewOf([machine('env-1', 'desk')]) });
+    const code = await issuePick(env, deps);
+    const { page } = await pickViaLink(env, deps, code.user_code);
+    expect(page).toContain('<strong>Grok Bot</strong>');
+    expect(page).toContain(escapeHtml(NAMES_ARE_CLAIMS_MESSAGE));
+    expect(page).toContain(escapeHtml(TOKEN_POWER_MESSAGE));
+    expect(page).toContain(escapeHtml(PICK_ONLY_YOUR_SIGN_IN_MESSAGE));
+    expect(page).toContain('Requested from an unknown location less than a minute ago.');
+  });
+
+  it('the link GET leaves the device_grants row unchanged and the next poll is authorization_pending', async () => {
+    const { env, deps } = setup({ view: viewOf([machine('env-1', 'desk')]) });
+    const code = await issuePick(env, deps);
+    const before = await grantRow(env);
+    const link = await openLink(env, deps, code.user_code);
+    expect(link.status).toBe(302);
+    expect(await grantRow(env)).toEqual(before);
+    expect(await (await poll(env, deps, code.device_code)).json()).toEqual({ error: 'authorization_pending' });
+  });
+
+  it('the 31st link GET from one IP inside 15 minutes answers 429', async () => {
+    const { env, deps } = setup();
+    const code = await issuePick(env, deps);
+    for (let i = 0; i < 30; i++) expect((await openLink(env, deps, code.user_code)).status).toBe(302);
+    const limited = await openLink(env, deps, code.user_code);
+    expect(limited.status).toBe(429);
+    expect(limited.headers.get('Retry-After')).not.toBeNull();
+  });
+
+  it('a typed code goes to GitHub, and after the callback the grant stays pending with user_id set', async () => {
+    const { env, deps } = setup({ view: viewOf([machine('env-1', 'desk')]) });
+    const code = await issuePick(env, deps);
+    const submit = await call('POST', '/activate', { env, deps, ip: BROWSER_IP, ...withOrigin(form({ user_code: code.user_code })) });
+    expect(submit.status).toBe(302);
+    expect(submit.headers.get('Location')).toContain('https://github.com/login/oauth/authorize');
+    const res = await callback(env, deps, stateOf(submit));
+    expect(res.status).toBe(200);
+    const row = await grantRow(env);
+    expect(row).toMatchObject({ status: 'pending', pick_machine: 1, target_environment_id: null });
+    expect(row?.user_id).toEqual(expect.any(String));
+    expect(row?.pick_token_hash).toMatch(/^[0-9a-f]{64}$/);
+    expect(await (await poll(env, deps, code.device_code)).json()).toEqual({ error: 'authorization_pending' });
+  });
+
+  it('an unreadable directory shows the unavailable message and Check again, and no Connect', async () => {
+    const { env, deps } = setup();
+    const code = await issuePick(env, deps);
+    const { page, pickToken } = await pickViaLink(env, deps, code.user_code);
+    expect(page).toContain(escapeHtml(MACHINES_UNAVAILABLE_MESSAGE));
+    expect(page).toContain('>Check again</button>');
+    expect(page).not.toContain('>Connect</button>');
+    expect(radios(page)).toHaveLength(0);
+    expect(pickToken).toMatch(/^[0-9a-f]{64}$/);
+  });
+
+  it('an account with no machines shows the no-machines message and Check again, and no Connect', async () => {
+    const { env, deps } = setup({ view: viewOf([]) });
+    const code = await issuePick(env, deps);
+    const { page } = await pickViaLink(env, deps, code.user_code);
+    expect(page).toContain(escapeHtml(NO_MACHINES_MESSAGE));
+    expect(page).toContain('>Check again</button>');
+    expect(page).not.toContain('>Connect</button>');
+  });
+
+  it('a refused sign-in denies the pick grant as today', async () => {
+    const { env, deps } = setup({ view: viewOf([machine('env-1', 'desk')]), identity: { githubId: 9001, login: 'stranger' } });
+    const code = await issuePick(env, deps);
+    const link = await openLink(env, deps, code.user_code);
+    const res = await callback(env, deps, stateOf(link));
+    expect(res.status).toBe(403);
+    expect(radios(await res.text())).toHaveLength(0);
+    expect(await (await poll(env, deps, code.device_code)).json()).toEqual({ error: 'access_denied' });
+  });
+
+  it('a grant without pick_machine still shows the confirm step on its link', async () => {
+    const { env, deps } = setup({ view: viewOf([machine('env-1', 'desk')]) });
+    const code = await issue(env, deps, { client_name: 'Grok Bot' });
+    const page = await openLink(env, deps, code.user_code);
+    expect(page.status).toBe(200);
+    expect(await page.text()).toContain('>Authorize</button>');
   });
 });
