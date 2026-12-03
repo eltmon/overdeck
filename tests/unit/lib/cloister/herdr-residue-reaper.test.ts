@@ -8,6 +8,7 @@ import {
   _resetHerdrResidueSightingsForTests,
   reapHerdrResiduePanes,
   selectHerdrResiduePanes,
+  type HerdrResidueReapDeps,
   type ResiduePaneView,
 } from '../../../../src/lib/cloister/herdr-residue-reaper.js';
 import { emitActivityEntry } from '../../../../src/lib/activity-logger.js';
@@ -43,6 +44,9 @@ function view(partial: Partial<ResiduePaneView> & Pick<ResiduePaneView, 'paneId'
     hasAgentId: false,
     detected: false,
     process: 'exited',
+    bare: false,
+    restored: null,
+    hasChildren: null,
     ...partial,
   };
 }
@@ -93,6 +97,36 @@ describe('selectHerdrResiduePanes', () => {
 
     const second = selectHerdrResiduePanes({ ownedWorkspaceIds: new Set(['w1']), panes, previous: first.sighted });
     expect(second.close.map((p) => p.paneId)).toEqual(['second']);
+  });
+
+  it('keeps the non-restored pane when an owned workspace is all residue and mixes restored and later shells (PAN-5842)', () => {
+    const panes = [
+      view({ paneId: 'restored', workspaceId: 'w1', bare: true, restored: true, hasChildren: false }),
+      view({ paneId: 'later', workspaceId: 'w1', bare: true, restored: false, hasChildren: false }),
+    ];
+    const first = selectHerdrResiduePanes({ ownedWorkspaceIds: new Set(['w1']), panes, previous: new Set() });
+    expect([...first.sighted]).toEqual(['restored|restored-term']);
+
+    const second = selectHerdrResiduePanes({ ownedWorkspaceIds: new Set(['w1']), panes, previous: first.sighted });
+    expect(second.close.map((p) => p.paneId)).toEqual(['restored']);
+  });
+
+  it('closes every restored bare pane of a token-less workspace, its last pane included (PAN-5842)', () => {
+    const panes = [view({ paneId: 'only', workspaceId: 'w9', bare: true, restored: true, hasChildren: false })];
+    const previous = new Set(['only|only-term']);
+    const result = selectHerdrResiduePanes({ ownedWorkspaceIds: new Set(), panes, previous });
+    expect(result.close.map((p) => p.paneId)).toEqual(['only']);
+  });
+
+  it('skips a non-restored owned-workspace residue pane whose shell has a child process (PAN-5842)', () => {
+    const panes = [
+      view({ paneId: 'agent', workspaceId: 'w1', hasAgentId: true, process: 'running' }),
+      view({ paneId: 'busy', workspaceId: 'w1', hasChildren: true }),
+    ];
+    const previous = new Set(panes.map((p) => `${p.paneId}|${p.terminalId}`));
+    const result = selectHerdrResiduePanes({ ownedWorkspaceIds: new Set(['w1']), panes, previous });
+    expect(result.close).toEqual([]);
+    expect(result.sighted.size).toBe(0);
   });
 
   it('treats a pane_id reused with a different terminal_id as a first sighting', () => {
@@ -158,14 +192,15 @@ describe('reapHerdrResiduePanes', () => {
   it('never closes a pane in a workspace without an issue token (ac2)', async () => {
     const panes = [{ pane_id: 'w2:p1', workspace_id: 'w2' }];
     const processLiveness = vi.fn(async () => 'exited' as const);
+    // PAN-5842: a bare pane is probed in any workspace; one opened after the restore stays.
+    const readOrigin = vi.fn(async () => ({ restored: false, hasChildren: false }));
 
     for (let sweep = 0; sweep < 2; sweep++) {
       const { api, log } = fakeApi(snapshotFor(panes));
-      const actions = await reapHerdrResiduePanes({ isPaused: () => false, herdrApi: async () => api, processLiveness });
+      const actions = await reapHerdrResiduePanes({ isPaused: () => false, herdrApi: async () => api, processLiveness, readOrigin });
       expect(actions).toEqual([]);
       expect(log.some((call) => call.method === 'pane.close')).toBe(false);
     }
-    expect(processLiveness).not.toHaveBeenCalled();
   });
 
   it('keeps exactly one pane unclosed when a whole owned workspace is residue (ac3)', async () => {
@@ -217,5 +252,68 @@ describe('reapHerdrResiduePanes', () => {
     const thirdActions = await reapHerdrResiduePanes({ isPaused: () => false, herdrApi: async () => api3, processLiveness });
     expect(thirdActions).toEqual(['closed idle shell pane wE:p2 in workspace w1']);
     expect(log3.find((call) => call.method === 'pane.close')?.params).toEqual({ pane_id: 'wE:p2' });
+  });
+
+  async function sweepTwice(
+    panes: Parameters<typeof snapshotFor>[0],
+    deps: Pick<HerdrResidueReapDeps, 'processLiveness' | 'readOrigin'>,
+  ): Promise<{ closed: string[]; actions: string[] }> {
+    const closed: string[] = [];
+    const actions: string[] = [];
+    for (let sweep = 0; sweep < 2; sweep++) {
+      const { api } = fakeApi((call) => {
+        if (call.method === 'pane.close') closed.push(call.params.pane_id as string);
+        return snapshotFor(panes)(call);
+      });
+      actions.push(...await reapHerdrResiduePanes({ isPaused: () => false, herdrApi: async () => api, ...deps }));
+    }
+    return { closed, actions };
+  }
+
+  it('of two restored panes, the one with a child process survives and the bare shell is closed (PAN-5842)', async () => {
+    const panes = [
+      { pane_id: 'w2:busy', workspace_id: 'w2' },
+      { pane_id: 'w2:dead', workspace_id: 'w2' },
+    ];
+    const readOrigin = vi.fn(async (paneId: string) => ({ restored: true, hasChildren: paneId === 'w2:busy' }));
+
+    const { closed } = await sweepTwice(panes, { processLiveness: async () => 'exited', readOrigin });
+
+    expect(closed).toEqual(['w2:dead']);
+  });
+
+  it('closes the only pane of a restored workspace with no issue token on the second sighting (PAN-5842)', async () => {
+    const panes = [{ pane_id: 'w8G:p1', workspace_id: 'w2' }];
+    const readOrigin = vi.fn(async () => ({ restored: true, hasChildren: false }));
+
+    const { closed, actions } = await sweepTwice(panes, { processLiveness: async () => 'exited', readOrigin });
+
+    expect(closed).toEqual(['w8G:p1']);
+    expect(actions).toEqual(['closed restored shell pane w8G:p1 in workspace w2']);
+  });
+
+  it('never closes a restored pane whose origin probe answered null (PAN-5842)', async () => {
+    const panes = [{ pane_id: 'w2:p1', workspace_id: 'w2' }];
+    const readOrigin = vi.fn(async () => ({ restored: null, hasChildren: null }));
+
+    const { closed } = await sweepTwice(panes, { processLiveness: async () => 'exited', readOrigin });
+
+    expect(readOrigin).toHaveBeenCalledTimes(2);
+    expect(closed).toEqual([]);
+  });
+
+  it('never closes a pane carrying only companion tokens, or a Herdr-detected agent (PAN-5842)', async () => {
+    const panes = [
+      { pane_id: 'w2:companion', workspace_id: 'w2', tokens: { companion: 'PAN-1', companionGeneration: '3' } },
+      { pane_id: 'w2:detected', workspace_id: 'w2', agent: 'claude' },
+    ];
+    const processLiveness = vi.fn(async () => 'exited' as const);
+    const readOrigin = vi.fn(async () => ({ restored: true, hasChildren: false }));
+
+    const { closed } = await sweepTwice(panes, { processLiveness, readOrigin });
+
+    expect(closed).toEqual([]);
+    expect(processLiveness).not.toHaveBeenCalled();
+    expect(readOrigin).not.toHaveBeenCalled();
   });
 });
