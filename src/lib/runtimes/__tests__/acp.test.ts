@@ -89,6 +89,15 @@ afterEach(async () => {
   tempHomes.splice(0).forEach((home) => rmSync(home, { recursive: true, force: true }))
 })
 
+/** PAN-5754: an isolated launch runs `bash -c '<isolation lines>\nexec <command>'`; this is `<command>`. */
+function unwrapIsolation(command: unknown): string {
+  const text = String(command)
+  const match = /^bash -c '([\s\S]*)'$/.exec(text)
+  if (!match) return text
+  const script = match[1]!.replaceAll("'\\''", "'")
+  return script.slice(script.lastIndexOf('\nexec ') + '\nexec '.length)
+}
+
 describe('Grok Build ACP runtime (PAN-5078)', () => {
   it('refuses to spawn without an explicit model', async () => {
     const runtime = new AcpRuntimeSync({ name: 'grok', overdeckHome: makeHome() })
@@ -111,7 +120,7 @@ describe('Grok Build ACP runtime (PAN-5078)', () => {
 
     await runtime.spawnAgent({ agentId: 'agent-grok', workspace: '/tmp/w', runtime: 'grok', model: 'grok/grok-4.6', effort: 'max' } as never)
 
-    const command = tmuxMocks.tmuxCreateSession.mock.calls[0]?.[2]
+    const command = unwrapIsolation(tmuxMocks.tmuxCreateSession.mock.calls[0]?.[2])
     expect(command).toContain("--provider 'grok'")
     expect(command).toContain("--binary-path '/opt/grok/bin/grok'")
     expect(command).toContain("--model 'grok/grok-4.6'")
@@ -141,7 +150,7 @@ describe('Antigravity ACP runtime (PAN-5587)', () => {
 
     await runtime.spawnAgent({ agentId: 'agent-antigravity', workspace: '/tmp/w', runtime: 'antigravity', model: 'gemini-4-argon', effort: 'high' } as never)
 
-    const command = tmuxMocks.tmuxCreateSession.mock.calls[0]?.[2]
+    const command = unwrapIsolation(tmuxMocks.tmuxCreateSession.mock.calls[0]?.[2])
     expect(command).toContain("--provider 'antigravity'")
     expect(command).toContain("--binary-path '/opt/agy/bin/agy'")
     expect(command).toContain("--model 'gemini-4-argon'")
@@ -192,16 +201,17 @@ describe('AcpRuntimeSync', () => {
       env: { EXTRA: 'value' },
     })
 
+    expect(unwrapIsolation(tmuxMocks.tmuxCreateSession.mock.calls[0]?.[2])).toContain(`node '${join(packageRoot, 'dist', 'acp-host.js')}' --agent 'agent-spawn' --provider 'kimi'`)
     expect(tmuxMocks.tmuxCreateSession).toHaveBeenCalledWith(
       'agent-spawn',
       '/tmp/work space',
-      expect.stringContaining(`node '${join(packageRoot, 'dist', 'acp-host.js')}' --agent 'agent-spawn' --provider 'kimi'`),
+      expect.any(String),
       {
         EXTRA: 'value',
         OVERDECK_AGENT_ID: 'agent-spawn',
       },
     )
-    const command = tmuxMocks.tmuxCreateSession.mock.calls[0]?.[2]
+    const command = unwrapIsolation(tmuxMocks.tmuxCreateSession.mock.calls[0]?.[2])
     expect(command).toContain("--workspace '/tmp/work space'")
     expect(command).toContain("--binary-path '/opt/kimi code/bin/kimi'")
     expect(command).toContain(`--context-file '${join(home, 'agents', 'agent-spawn', 'acp-context.md')}'`)
@@ -269,6 +279,8 @@ describe('AcpRuntimeSync', () => {
     const rejection = expect(spawn).rejects.toThrow(
       'ACP agent agent-timeout did not write acp-session-id',
     )
+    // PAN-5754: isolation is prepared (real fs and git) before the host starts; advance only after it has.
+    while (tmuxMocks.tmuxCreateSession.mock.calls.length === 0) await new Promise((resolve) => setImmediate(resolve))
     await vi.advanceTimersByTimeAsync(30_000)
 
     await rejection

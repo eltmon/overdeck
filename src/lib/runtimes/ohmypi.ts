@@ -28,6 +28,7 @@
  */
 
 import { existsSync, readFileSync, readdirSync, statSync, mkdirSync, writeFileSync, unlinkSync } from 'node:fs'
+import { runtimeLaunchIsolation } from '../agent-isolation/runtime-launch.js'
 import { join } from 'node:path'
 import { tmpdir } from 'node:os'
 import { promisify } from 'node:util'
@@ -355,6 +356,7 @@ export class OhmypiRuntimeSync implements AgentRuntimeSync {
     }
 
     const launcherScript = generateLauncherScript({
+      ...(await runtimeLaunchIsolation(config, this.name)), // PAN-5754 WI-29
       role: 'work',
       workingDir: config.workspace,
       harness: this.name,
