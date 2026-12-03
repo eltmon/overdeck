@@ -63,6 +63,8 @@ export const DerivedPrState = Schema.Struct({
   mergeable: Schema.NullOr(Schema.Boolean),
   /** Present only when true; survives state: closed (PAN-4290). */
   merged: Schema.optional(Schema.Boolean),
+  /** PAN-5934: present only when true — the forge reports the PR as a draft. */
+  isDraft: Schema.optional(Schema.Boolean),
 })
 export type DerivedPrState = typeof DerivedPrState.Type
 
