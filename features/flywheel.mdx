@@ -145,7 +145,11 @@ These are two different things, and the page keeps them apart.
 
 The Backlog Sequencer page, at `/backlog` (open it from **More → Operations → Backlog**), ranks the open backlog in pickup order with dependency context and the gates that control pickup and planning.
 
-It has three views: **List**, **DAG** and **Forecast**. The List view's columns are rank, importance, the issue with status markers, a one-line why, size, condition, gate and a 0 to 100 score. The DAG view draws the dependency graph, collapsing to the top issues plus their neighbors once the backlog gets large. The Forecast view shows a stat bar of counts (in flight, ready, planned, pickable, and more) and two sub-tabs: **Waves**, which groups pickable work into the order it would run, and **Lanes**, which shows the same work spread across a modeled number of parallel agents.
+It has three views: **List**, **DAG** and **Forecast**. The List view's columns are rank, importance, the issue with status markers, a one-line why, size, condition, gate, a 0 to 100 score, and a **Ready** column showing the Definition-of-Ready `ready` label plus chips for planned, released or order-book membership, parked and vetoed. The DAG view draws the dependency graph, collapsing to the top issues plus their neighbors once the backlog gets large. The Forecast view shows a stat bar of counts (in flight, ready, planned, pickable, and more) and two sub-tabs: **Waves**, which groups pickable work into the order it would run, and **Lanes**, which shows the same work spread across a modeled number of parallel agents.
+
+Clicking a List column header sorts the table by that column; clicking it again reverses the order. Sorting by Ready puts ready-labeled issues first, then planned ones, then the rest, with ties breaking by rank. Sorting never changes the DAG or Forecast views.
+
+Clicking a List row opens a side panel with the issue's rationale, metrics and a full set of issue actions (Plan, Start work, and the rest of the registry) for that issue. Right-clicking a List row opens the same set of actions as a context menu, without leaving the page.
 
 Filters narrow by importance, condition, pipeline membership, release status, having a PRD, free text, and a stale toggle.
 

@@ -1,0 +1,759 @@
+{
+  "xBRIEFInfo": {
+    "version": "0.8",
+    "created": "2026-12-03T04:01:02Z",
+    "author": "overdeck/0.0.0",
+    "description": "Plan for PAN-5882: Backlog page: sortable Ready column, full issue actions in the side panel, and right-click issue actions on rows",
+    "updated": "2026-12-03T04:08:20.105Z"
+  },
+  "plan": {
+    "id": "pan-5882",
+    "title": "Backlog page: sortable Ready column, full issue actions in the side panel, and right-click issue actions on rows",
+    "status": "running",
+    "uid": "0460877c-196e-4e0c-8400-1235a2210825",
+    "author": "agent:claude-opus-5-5",
+    "sequence": 5,
+    "created": "2026-12-03T04:01:02Z",
+    "updated": "2026-12-03T04:08:20.105Z",
+    "references": [
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/5882",
+        "label": "PAN-5882",
+        "type": "issue"
+      },
+      {
+        "uri": ".pan/drafts/PAN-5882.md",
+        "label": "PRD",
+        "type": "prd"
+      }
+    ],
+    "tags": [
+      "dashboard",
+      "frontend",
+      "backlog",
+      "issue-actions"
+    ],
+    "narratives": {
+      "Problem": "The Backlog page (/backlog, src/dashboard/frontend/src/pages/BacklogSequencerPage.tsx) ranks the open backlog but the operator cannot act on an issue from it, cannot see which issues carry the ready label, and cannot re-order the table: no column sorts today.",
+      "Proposal": "Add a read-only Ready column (ready-label badge plus planned / released-or-book / parked / vetoed chips and a full gate tooltip) and make every list column sortable through one pure sort module (Ready sorts by tier: ready label, then planned, then the rest; ties by rank). Render the shared issue action registry in the side panel through a new inline presentation of IssueActionGroupedBody (IssueActionInlineBody) plus IssueActionDialogHost, and on right-click through IssueActionContextMenu, using one page-level ContextMenuRoot with a single useIssueActions instance for the right-clicked row. Extend the cross-surface parity gate to both new surfaces, document the behavior, and verify in a browser. Full detail, before/after snippets and decisions D1-D12 are in .pan/drafts/PAN-5882.md.",
+      "NonGoals": "- No new server field or HTTP route; no server-side pickable verdict.\n- No frontend reimplementation of isAutoPickable from src/lib/backlog/pickup.ts.\n- No change to ISSUE_ACTIONS entries, their gating, their placement, or the PAN-4198 rule that menus hide state-gated actions.\n- Pause is not added to issue menus: it stays placement 'contextual' (agent-scope fleet menu only).\n- DAG and Forecast views keep rank order; sorting applies to the List view only.\n- The sort choice is not persisted across reloads.\n- No change to the per-row '+ Order book' button, the stale-candidate 'Close' buttons, or the 'Draft PRD' banner.\n- No widening of the dashboard issue snapshot (issuesRaw) for backlog/canceled issues.\n- No per-row useIssueActions instances in the list.\n- The OKF knowledge bundle (separate repo) is not edited.\n- The browser check does not click Start work, Plan or destructive actions against the live dashboard."
+    },
+    "autoDecisions": [
+      {
+        "summary": "Every list column (#, Issue, Why, Size, Condition, Gate, Score, Ready) becomes sortable; default is # ascending.",
+        "rationale": "The issue says the existing columns 'keep their sorting', but no column sorts today. Making them sortable with one shared control honors the stated intent and keeps today's order as the default."
+      },
+      {
+        "summary": "Click cycle: same column flips direction; a new column starts ascending except Score, which starts descending. Ties always break by rank ascending.",
+        "rationale": "Conventional table behavior; highest-score-first is the useful first view of a score; a fixed rank tie-break keeps the order stable and explainable."
+      },
+      {
+        "summary": "The Ready column shows the ready label plus chips for planned, released (or order-book member), parked and vetoed, with a tooltip listing every gate; it computes no pickability verdict.",
+        "rationale": "The issue names exactly these gates. pickup.ts forbids reimplementing isAutoPickable in the dashboard, and the frontend lacks auto_pickup_backlog, so a client verdict could disagree with the Flywheel."
+      },
+      {
+        "summary": "Sorting applies to a List-only copy of filteredNodes; DAG and Forecast keep rank order.",
+        "rationale": "dagData's top-N slice assumes rank order; sorting it would change which nodes the DAG shows."
+      },
+      {
+        "summary": "The side panel uses a new inline presentation (IssueActionInlineBody with native-button primitives) of the one IssueActionGroupedBody.",
+        "rationale": "The issue requires IssueActionGroupedBody inline in the panel; the existing popover primitives render role='menuitem' buttons, which are invalid outside a menu. Same registry and body, so no second action list."
+      },
+      {
+        "summary": "Right-click uses one page-level ContextMenuRoot around the table with a single useIssueActions instance for the right-clicked row, kept mounted after the menu closes.",
+        "rationale": "The list holds ~720 rows; a hook per row means ~720 store subscriptions. Keeping the instance mounted keeps the Plan/Tell dialog alive after the menu closes."
+      },
+      {
+        "summary": "Pause is not shown on the backlog surfaces.",
+        "rationale": "pause has placement 'contextual' (PAN-4198) and appears on no issue menu; the issue requires the backlog surfaces to match every other issue surface."
+      },
+      {
+        "summary": "'Disabled actions show why' is met by the existing outage-blocked rendering (disabled with OFFLINE_ACTION_REASON); state-gated actions stay hidden.",
+        "rationale": "PAN-4198 removed disabled rows for state-gated actions on every menu surface; adding them only here would break parity."
+      },
+      {
+        "summary": "When the issue is missing from the dashboard store, both surfaces show one explanatory line instead of actions.",
+        "rationale": "IssueActionDialogHost opens PlanDialog only with an issue record; 1 of 717 rows lacked one on 2026-12-02. Widening the snapshot is forbidden (PAN-4717)."
+      },
+      {
+        "summary": "The browser check verifies rendering and menus only; routes are proven by unit tests.",
+        "rationale": "Clicking Start work or Plan in the live dashboard would launch real agents."
+      }
+    ],
+    "items": [
+      {
+        "id": "sort-module",
+        "title": "Pure sort module for the backlog list (backlogTableSort.ts)",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-03T04:01:02Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "frontend",
+          "issueLabel": "pan-5882",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/components/backlog/backlogTableSort.ts",
+            "src/dashboard/frontend/src/components/backlog/__tests__/backlogTableSort.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "cd src/dashboard/frontend && npx vitest run src/components/backlog/__tests__/backlogTableSort.test.ts"
+          ],
+          "expected_outputs": [
+            "backlogTableSort.test.ts passes with every test green"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-2",
+            "FR-3",
+            "NFR-2",
+            "NFR-4"
+          ]
+        },
+        "narrative": {
+          "Action": "Create backlogTableSort.ts exporting BacklogSortKey, SortDirection, BacklogSort, DEFAULT_BACKLOG_SORT ({key:'rank',direction:'asc'}), firstDirection, nextSort, readinessTier and sortBacklogNodes exactly as PRD WI-1 and decisions D2/D3 specify. readinessTier: 0 when node.state?.ready, 1 when !ready && node.state?.planned, else 2 (missing state => 2). Comparators: rank/score numeric; issue localeCompare numeric; why localeCompare sensitivity 'base'; size XS<S<M<L<XL then unknown; condition ok<needs-refinement<stale then unknown; gate promote/ready < auto < unknown < vetoed/blocked. Direction multiplies only the primary comparison; the rank tie-break is always ascending. sortBacklogNodes returns a new array. Write backlogTableSort.test.ts covering every comparator, tiers, tie-break, nextSort and non-mutation."
+        },
+        "items": [
+          {
+            "id": "sort-module.ac1",
+            "title": "Given nodes with ready+planned, planned-only, parked and missing state, readinessTier returns 0, 1, 2 and 2 respectively",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "sort-module.ac2",
+            "title": "sortBacklogNodes with {key:'ready',direction:'asc'} returns ready-label nodes first, then planned, then the rest, each tier in ascending rank; with 'desc' the tiers reverse while ties still sort by ascending rank",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "sort-module.ac3",
+            "title": "sortBacklogNodes on key 'issue' returns PAN-99 before PAN-100, and on key 'size' returns XS, S, M, L, XL followed by an unknown size",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "sort-module.ac4",
+            "title": "nextSort({key:'rank',direction:'asc'}, 'score') returns direction 'desc', and nextSort on the active key returns the flipped direction",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "sort-module.ac5",
+            "title": "sortBacklogNodes preserves the input array order (the input is not mutated) and returns a new array",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "ready-cell",
+        "title": "Ready column cell component and its column in the List view",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-03T04:01:02Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "frontend",
+          "issueLabel": "pan-5882",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/components/backlog/BacklogReadyCell.tsx",
+            "src/dashboard/frontend/src/components/backlog/__tests__/BacklogReadyCell.test.tsx",
+            "src/dashboard/frontend/src/pages/BacklogSequencerPage.tsx"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "cd src/dashboard/frontend && npx vitest run src/components/backlog/__tests__/BacklogReadyCell.test.tsx src/pages/__tests__/BacklogSequencerPage.test.tsx",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "BacklogReadyCell.test.tsx and BacklogSequencerPage.test.tsx pass",
+            "typecheck completes without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "NFR-5"
+          ]
+        },
+        "narrative": {
+          "Action": "Create BacklogReadyCell({ state?: PipelineState; bookMember: boolean }) per PRD WI-2 and D5: root <span data-testid='backlog-ready-cell' title={tooltip}>; badge 'ready' (data-testid backlog-ready-badge, success badge classes) when state?.ready, otherwise a muted '—'; chips only when true, in order planned, released (else book when bookMember), parked (warning), vetoed (destructive), each with data-testid backlog-ready-chip-<name>; tooltip 'Ready label: yes · Planned: no · Released: no · Order book: no · Parked: no · Vetoed: no · Objection: no · In pipeline: no'. Read node.state?.ready, never node.ready (that is the has-spec flag). In BacklogSequencerPage.tsx add a 'Ready' <th> after Score and before the order-book column, and the matching <td> rendering BacklogReadyCell with bookMember = bookByIssue.has(id.toUpperCase()) || promotedIssues.has(id.toUpperCase()). Write BacklogReadyCell.test.tsx."
+        },
+        "items": [
+          {
+            "id": "ready-cell.ac1",
+            "title": "Given state {ready:true, planned:true, released:true}, BacklogReadyCell renders the 'ready' badge and the planned and released chips and no book chip",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "ready-cell.ac2",
+            "title": "Given released false and bookMember true, the cell renders the book chip; given parked and vetoed true, it renders the parked and vetoed chips",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "ready-cell.ac3",
+            "title": "Given no state, the cell renders '—' and no chips, and its title lists all eight gates with 'no'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "ready-cell.ac4",
+            "title": "The List view renders a 'Ready' column header and one backlog-ready-cell per row",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "sortable-headers",
+        "title": "Sortable List-view column headers wired to the sort module",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-03T04:01:02Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "frontend",
+          "issueLabel": "pan-5882",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/components/backlog/SortableHeader.tsx",
+            "src/dashboard/frontend/src/pages/BacklogSequencerPage.tsx",
+            "src/dashboard/frontend/src/pages/__tests__/BacklogSequencerPage.test.tsx"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "cd src/dashboard/frontend && npx vitest run src/pages/__tests__/BacklogSequencerPage.test.tsx",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "BacklogSequencerPage.test.tsx passes including the new sort tests",
+            "typecheck completes without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-2",
+            "FR-3",
+            "NFR-2",
+            "NFR-4"
+          ]
+        },
+        "narrative": {
+          "Action": "Create SortableHeader per PRD WI-3 (a <th> with aria-sort and a <button data-testid='backlog-sort-<key>'> showing ArrowUp/ArrowDown from lucide-react when active). In BacklogSequencerPage.tsx add const [sort, setSort] = useState<BacklogSort>(DEFAULT_BACKLOG_SORT) and const sortedListNodes = useMemo(() => sortBacklogNodes(filteredNodes, sort), [filteredNodes, sort]); replace the #, Issue, Why, Size, Condition, Gate, Score and Ready headers with SortableHeader (keys rank, issue, why, size, condition, gate, score, ready), keeping each header's className and title text; onSort = key => setSort(current => nextSort(current, key)). Change only the List body's filteredNodes.map to sortedListNodes.map; leave filteredNodes for the DAG, the counts and everything else. Add page tests: three nodes (rank 1 no state flags, rank 2 ready label, rank 3 planned only) — default order 1,2,3; after clicking backlog-sort-ready order 2,3,1 with aria-sort ascending; after a second click 1,3,2 with aria-sort descending; clicking backlog-sort-score sorts by score descending."
+        },
+        "items": [
+          {
+            "id": "sortable-headers.ac1",
+            "title": "Given rows ranked 1 (no flags), 2 (ready label), 3 (planned only), the List view renders them in order 1,2,3 by default and 2,3,1 after one click on the Ready header",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "sortable-headers.ac2",
+            "title": "A second click on the Ready header renders order 1,3,2 and the Ready <th> aria-sort changes from 'ascending' to 'descending'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "sortable-headers.ac3",
+            "title": "Clicking the Score header renders the rows in descending score order",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "sortable-headers.ac4",
+            "title": "Given the List view sorted by Ready, the DAG view still renders its nodes from the unsorted filteredNodes (dagData reads filteredNodes, never sortedListNodes)",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "inline-body",
+        "title": "Inline (panel) presentation of IssueActionGroupedBody",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-03T04:01:02Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "frontend",
+          "issueLabel": "pan-5882",
+          "requiresInspection": true,
+          "inspectionDepth": "fast",
+          "foundationFor": [
+            "panel-actions",
+            "parity-gate"
+          ],
+          "files_scope": [
+            "src/dashboard/frontend/src/components/IssueActionMenu/IssueActionInlineBody.tsx",
+            "src/dashboard/frontend/src/components/IssueActionMenu/index.ts",
+            "src/dashboard/frontend/src/components/IssueActionMenu/__tests__/IssueActionInlineBody.test.tsx"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "cd src/dashboard/frontend && npx vitest run src/components/IssueActionMenu/__tests__/IssueActionInlineBody.test.tsx",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "IssueActionInlineBody.test.tsx passes",
+            "typecheck completes without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-4",
+            "FR-7"
+          ]
+        },
+        "narrative": {
+          "Action": "Create IssueActionInlineBody.tsx per PRD WI-4 and D6: a <div role='group' aria-label='Issue actions' data-testid='issue-action-inline-body'> wrapping <IssueActionGroupedBody {...props} primitives={inlinePrimitives} />, props = Omit<IssueActionGroupedBodyProps, 'primitives'>. inlinePrimitives: Item/DestructiveItem render a native <button type='button'>; role 'menuitem' or undefined is dropped, role 'menuitemcheckbox' becomes role='switch' keeping aria-checked; onActivate runs on click; preventClose is ignored; disabled/title/className/data-testid/aria-* pass through; row classes match the popover rows (flex w-full items-center rounded-md px-2.5 py-1.5 text-left text-xs; destructive uses text-destructive hover:bg-destructive/10). Label is a small uppercase muted <div>; Separator is <div role='separator' className='my-1 border-t border-border' />. Do not modify IssueActionGroupedBody or the registry. Export IssueActionInlineBody and IssueActionInlineBodyProps from IssueActionMenu/index.ts. Test with stub IssueActionView objects."
+        },
+        "items": [
+          {
+            "id": "inline-body.ac1",
+            "title": "Given stub actions with enabled menu-placed views, the inline body renders each as a native button with no element carrying role 'menuitem'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "inline-body.ac2",
+            "title": "When an enabled action button is clicked, the body calls that view's invoke exactly once",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "inline-body.ac3",
+            "title": "Given a view with enabled false, blockedOffline true and disabledReason OFFLINE_ACTION_REASON, the body renders a disabled button inside a wrapper whose title equals OFFLINE_ACTION_REASON",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "inline-body.ac4",
+            "title": "The 'Explain actions' toggle renders with role 'switch' and an aria-checked value that flips on click",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "panel-actions",
+        "title": "Issue actions in the backlog side panel (BacklogIssueActions in RationaleSidePanel)",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-03T04:01:02Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "frontend",
+          "issueLabel": "pan-5882",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/components/backlog/BacklogIssueActions.tsx",
+            "src/dashboard/frontend/src/components/backlog/BacklogDAG.tsx",
+            "src/dashboard/frontend/src/components/backlog/__tests__/BacklogIssueActions.test.tsx"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "cd src/dashboard/frontend && npx vitest run src/components/backlog/__tests__/BacklogIssueActions.test.tsx src/components/backlog/__tests__/BacklogDAG.test.tsx",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "BacklogIssueActions.test.tsx and BacklogDAG.test.tsx pass",
+            "typecheck completes without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-4",
+            "FR-6",
+            "FR-8"
+          ]
+        },
+        "narrative": {
+          "Action": "Create BacklogIssueActions({ issueId }) per PRD WI-5: const actions = useIssueActions(issueId); when actions.issue is undefined render <p data-testid='backlog-issue-actions-missing'>{issueId} is not in the dashboard's issue list, so its actions are unavailable here.</p>; otherwise <section data-testid='backlog-issue-actions'> with <IssueActionInlineBody actions={actions} /> and <IssueActionDialogHost issueId={issueId} actions={actions} />. In BacklogDAG.tsx RationaleSidePanel, insert directly after the open-in buttons block (comment anchor 'PAN-2005: three ways to open the issue') a bordered block with a small uppercase 'Actions' heading and <BacklogIssueActions key={node.issueId} issueId={node.issueId} />. Tests use the real hook inside QueryClientProvider + DialogProvider, seed useDashboardStore (issuesRaw etc.), mock lib/wsTransport dashboardMutationJsonHeaders, and stub fetch (GET /api/orders -> { books: [] }; record POSTs)."
+        },
+        "items": [
+          {
+            "id": "panel-actions.ac1",
+            "title": "Given an unplanned open issue with no agent in the store, the panel renders an enabled issue-action-plan button, and clicking it opens the Plan dialog",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "panel-actions.ac2",
+            "title": "Given a planned issue (hasPlan and hasTasks true) with no agent, clicking issue-action-startAgent sends POST /api/agents with body {issueId, projectId}",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "panel-actions.ac3",
+            "title": "Given an issue id absent from issuesRaw, the panel renders backlog-issue-actions-missing and no issue-action-inline-body",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "panel-actions.ac4",
+            "title": "RationaleSidePanel renders the BacklogIssueActions block between the open-in buttons and the Importance metrics, keyed by node.issueId",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "row-context-menu",
+        "title": "Right-click issue actions on backlog List rows (single page-level ContextMenuRoot)",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-03T04:01:02Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "frontend",
+          "issueLabel": "pan-5882",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/components/backlog/BacklogRowContextMenu.tsx",
+            "src/dashboard/frontend/src/pages/BacklogSequencerPage.tsx",
+            "src/dashboard/frontend/src/pages/__tests__/BacklogSequencerPage.context-menu.test.tsx"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "cd src/dashboard/frontend && npx vitest run src/pages/__tests__/BacklogSequencerPage.context-menu.test.tsx src/pages/__tests__/BacklogSequencerPage.test.tsx",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "BacklogSequencerPage.context-menu.test.tsx and BacklogSequencerPage.test.tsx pass",
+            "typecheck completes without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-5",
+            "FR-6",
+            "FR-7",
+            "FR-8",
+            "NFR-1"
+          ]
+        },
+        "narrative": {
+          "Action": "Create BacklogRowContextMenu({ issueId }) per PRD WI-6: useIssueActions(issueId); when actions.issue exists render <IssueActionContextMenu actions={actions} data-section='BacklogRowContextMenu (backlog row right-click)' />, else <ContextMenuContent> with a ContextMenuLabel saying '<ID> is not in the dashboard's issue list, so its actions are unavailable here.'; always render <IssueActionDialogHost issueId={issueId} actions={actions} />. In BacklogSequencerPage.tsx (decision D7): add contextIssueId state; wrap the List <table> in ContextMenuRoot; wrap <tbody> in <ContextMenuTrigger asChild> with onContextMenu that finds (event.target as HTMLElement).closest('tr[data-issue-id]'), sets contextIssueId, and calls event.preventDefault() only when no row is found; add data-issue-id={node.issueId} to each <tr>; render {contextIssueId ? <BacklogRowContextMenu key={contextIssueId} issueId={contextIssueId} /> : null} after </table> inside ContextMenuRoot. Never clear contextIssueId on close (the dialog host must stay mounted). Do not mount useIssueActions per row. Row left-click selection stays unchanged. Write the context-menu page test with the real hook, DialogProvider, store seed and fetch stub (serving /api/backlog/sequence and /api/backlog/sequencer-status like the existing page test)."
+        },
+        "items": [
+          {
+            "id": "row-context-menu.ac1",
+            "title": "Right-clicking a List row opens a menu whose content has data-section 'BacklogRowContextMenu (backlog row right-click)' and renders issue-action-plan for that row's unplanned issue",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "row-context-menu.ac2",
+            "title": "Given a planned issue, selecting issue-action-startAgent in the right-click menu sends POST /api/agents with body {issueId, projectId}",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "row-context-menu.ac3",
+            "title": "Right-clicking a second row (only that issue planned) re-targets the menu: issue-action-startAgent renders for the second issue",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "row-context-menu.ac4",
+            "title": "The page source renders exactly one BacklogRowContextMenu (one useIssueActions instance for right-click) and each <tr> carries data-issue-id",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "parity-gate",
+        "title": "Extend the cross-surface parity gate to backlog-panel and backlog-row; register tests in the CI subset",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-03T04:01:02Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "test",
+          "issueLabel": "pan-5882",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/lib/__tests__/issue-actions-surface-parity.test.tsx",
+            "scripts/frontend-test-subset.txt"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "cd src/dashboard/frontend && npx vitest run src/lib/__tests__/issue-actions-surface-parity.test.tsx",
+            "cd src/dashboard/frontend && npx vitest run src/components/IssueActionMenu/__tests__/IssueActionInlineBody.test.tsx src/components/backlog/__tests__/BacklogIssueActions.test.tsx src/components/backlog/__tests__/BacklogReadyCell.test.tsx src/components/backlog/__tests__/backlogTableSort.test.ts src/pages/__tests__/BacklogSequencerPage.context-menu.test.tsx src/pages/__tests__/BacklogSequencerPage.test.tsx"
+          ],
+          "expected_outputs": [
+            "issue-actions-surface-parity.test.tsx passes with the backlog-panel and backlog-row cases for every state fixture",
+            "all seven listed test files pass"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "NFR-3",
+            "FR-4",
+            "FR-5"
+          ]
+        },
+        "narrative": {
+          "Action": "Per PRD WI-7: in issue-actions-surface-parity.test.tsx add 'backlog-panel' and 'backlog-row' to type Surface and SURFACES (not to STRIP_SURFACES). In renderSurface: for both, set hookState.current = { ...actions, issue } so the missing-issue fallback does not trigger; backlog-panel renders renderWithProviders(<BacklogIssueActions issueId='PAN-1610' />); backlog-row renders renderWithProviders(<ContextMenuRoot><ContextMenuTrigger>Open backlog row actions</ContextMenuTrigger><BacklogRowContextMenu issueId='PAN-1610' /></ContextMenuRoot>) and fireEvent.contextMenu on the trigger text. Change the Danger disclosure lookup to screen.queryByRole('menuitem', { name: 'Danger' }) ?? screen.queryByRole('button', { name: 'Danger' }). Add the seven test files listed in the PRD to scripts/frontend-test-subset.txt in sorted position (paths relative to src/dashboard/frontend)."
+        },
+        "items": [
+          {
+            "id": "parity-gate.ac1",
+            "title": "The parity test renders the backlog-panel surface for every state fixture and its observed action set, gating and group order equal the registry oracle",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "parity-gate.ac2",
+            "title": "The parity test renders the backlog-row surface for every state fixture and its observed action set, gating and group order equal the registry oracle",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "parity-gate.ac3",
+            "title": "scripts/frontend-test-subset.txt contains the seven PAN-5882 test paths, each in sorted position",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "docs-and-changelog",
+        "title": "Document the Ready column, sorting, panel actions and right-click; add changelog entry",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-03T04:01:02Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "docs",
+          "issueLabel": "pan-5882",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "features/flywheel.mdx",
+            "docs/ISSUE-VIEW.md",
+            "changelog.d/pan-5882.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npm run lint:docs"
+          ],
+          "expected_outputs": [
+            "lint:docs completes without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "FR-2",
+            "FR-3",
+            "FR-4",
+            "FR-5"
+          ]
+        },
+        "narrative": {
+          "Action": "Per PRD WI-8: in features/flywheel.mdx 'The backlog sequencer' paragraph (anchor 'The List view's columns are rank, importance') add the Ready column and its chips, that clicking a column header sorts the list (Ready puts ready-labeled issues first, then planned ones), that clicking a row opens a side panel with the issue's actions, and that right-clicking a row opens the same actions as a menu. In docs/ISSUE-VIEW.md 'Issue action registry contract' (anchor 'Surfaces declare only their presentation') add the inline presentation (IssueActionInlineBody, used by the backlog side panel), the backlog row right-click menu (BacklogRowContextMenu, one hook instance for the right-clicked row), and that the parity gate covers backlog-panel and backlog-row. Create changelog.d/pan-5882.md with the '#### Improved' bullet from the PRD. Write plain prose and change no other paragraphs."
+        },
+        "items": [
+          {
+            "id": "docs-and-changelog.ac1",
+            "title": "features/flywheel.mdx's backlog sequencer section contains text naming the Ready column, header sorting, the side-panel issue actions and the right-click menu",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs-and-changelog.ac2",
+            "title": "docs/ISSUE-VIEW.md's issue action registry contract contains IssueActionInlineBody, BacklogRowContextMenu and the backlog-panel and backlog-row parity surfaces",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs-and-changelog.ac3",
+            "title": "changelog.d/pan-5882.md exists with a single '#### Improved' section linking issue 5882, and npm run lint:docs exits 0",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "browser-verify",
+        "title": "Verify the Backlog page in a browser with Playwright screenshots",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-03T04:01:02Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "test",
+          "issueLabel": "pan-5882",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            ".tmp/pan-5882/ready-sorted.png",
+            ".tmp/pan-5882/side-panel-actions.png",
+            ".tmp/pan-5882/row-context-menu.png"
+          ],
+          "files_scope_confidence": "medium",
+          "verify_commands": [
+            "npm run build",
+            "ls .tmp/pan-5882/ready-sorted.png .tmp/pan-5882/side-panel-actions.png .tmp/pan-5882/row-context-menu.png"
+          ],
+          "expected_outputs": [
+            "build completes without errors",
+            "the three screenshot files exist"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "FR-2",
+            "FR-4",
+            "FR-5"
+          ]
+        },
+        "narrative": {
+          "Action": "Per PRD WI-9 and D12: after all code items, run npm run build, serve the workspace build (or the workspace dev stack) and drive /backlog with Playwright in a fresh, isolated browser profile (never reuse another agent's session). Save to the gitignored .tmp/pan-5882/: ready-sorted.png (List view after clicking the Ready header), side-panel-actions.png (a row selected, the Actions section visible), row-context-menu.png (a row right-clicked, menu open). Inspect each PNG yourself and describe it in the PR description. Do not click Start work, Plan, or any destructive action in the browser."
+        },
+        "items": [
+          {
+            "id": "browser-verify.ac1",
+            "title": "ready-sorted.png shows the List view with the Ready header active and ready-labeled rows above the others",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "browser-verify.ac2",
+            "title": "side-panel-actions.png shows the side panel rendering an 'Actions' section with registry action buttons for the selected issue",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "browser-verify.ac3",
+            "title": "row-context-menu.png shows an open right-click menu with the 'Issue actions' header and the phase badge over a backlog row, and the PR description records what each screenshot shows",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      }
+    ],
+    "edges": [
+      {
+        "from": "sort-module",
+        "to": "sortable-headers",
+        "type": "blocks"
+      },
+      {
+        "from": "ready-cell",
+        "to": "sortable-headers",
+        "type": "blocks"
+      },
+      {
+        "from": "sortable-headers",
+        "to": "row-context-menu",
+        "type": "blocks"
+      },
+      {
+        "from": "inline-body",
+        "to": "panel-actions",
+        "type": "blocks"
+      },
+      {
+        "from": "panel-actions",
+        "to": "parity-gate",
+        "type": "blocks"
+      },
+      {
+        "from": "row-context-menu",
+        "to": "parity-gate",
+        "type": "blocks"
+      },
+      {
+        "from": "parity-gate",
+        "to": "browser-verify",
+        "type": "blocks"
+      },
+      {
+        "from": "ready-cell",
+        "to": "row-context-menu",
+        "type": "blocks"
+      }
+    ],
+    "metadata": {
+      "canonicalFilename": "2026-12-03-PAN-5882-backlog-page-sortable-ready-column-full-issue-actions-in-the-side-panel-and-right-click-issue-actions-on-rows.xbrief.json",
+      "promotionIntent": "automatic"
+    }
+  },
+  "status": "active"
+}

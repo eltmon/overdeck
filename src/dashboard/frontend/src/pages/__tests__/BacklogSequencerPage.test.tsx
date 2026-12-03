@@ -80,3 +80,73 @@ describe('BacklogSequencerPage order-book promotion', () => {
     expect(await screen.findByRole('link', { name: 'Open order book' })).toHaveAttribute('href', '/orders');
   });
 });
+
+describe('BacklogSequencerPage Ready column', () => {
+  it('renders a Ready header and one backlog-ready-cell per row', async () => {
+    const otherNode = { ...node, issueId: 'PAN-3002', ready: false, hasPrd: false };
+    const fetchMock = vi.fn(async (input: RequestInfo | URL) => {
+      const url = String(input);
+      if (url === '/api/backlog/sequence') return Response.json({ nodes: [node, otherNode], edges: [] });
+      if (url === '/api/backlog/sequencer-status') return Response.json({ running: false, total: 0, processed: 0, startedAt: null });
+      if (url === '/api/orders') return Response.json({ books: [] });
+      return Response.json({});
+    });
+    vi.stubGlobal('fetch', fetchMock);
+    renderPage();
+
+    fireEvent.click(await screen.findByRole('button', { name: 'List' }));
+
+    expect(await screen.findByRole('columnheader', { name: 'Ready' })).toBeInTheDocument();
+    expect(await screen.findAllByTestId('backlog-ready-cell')).toHaveLength(2);
+  });
+});
+
+describe('BacklogSequencerPage sortable headers', () => {
+  const rank1 = { ...node, issueId: 'PAN-1', rank: 1, score: 10, state: undefined };
+  const rank2 = { ...node, issueId: 'PAN-2', rank: 2, score: 30, state: { ready: true, planned: false, parked: false, vetoed: false, blocksMain: false, inPipeline: false, released: false, objection: false, gate: 'auto' } };
+  const rank3 = { ...node, issueId: 'PAN-3', rank: 3, score: 20, state: { ready: false, planned: true, parked: false, vetoed: false, blocksMain: false, inPipeline: false, released: false, objection: false, gate: 'auto' } };
+
+  function stubFetch() {
+    const fetchMock = vi.fn(async (input: RequestInfo | URL) => {
+      const url = String(input);
+      if (url === '/api/backlog/sequence') return Response.json({ nodes: [rank1, rank2, rank3], edges: [] });
+      if (url === '/api/backlog/sequencer-status') return Response.json({ running: false, total: 0, processed: 0, startedAt: null });
+      if (url === '/api/orders') return Response.json({ books: [] });
+      return Response.json({});
+    });
+    vi.stubGlobal('fetch', fetchMock);
+    return fetchMock;
+  }
+
+  function issueOrder() {
+    return screen.getAllByText(/^PAN-\d$/).map((el) => el.textContent?.match(/PAN-\d+/)?.[0]);
+  }
+
+  it('renders default rank order, then reorders on Ready clicks with aria-sort flipping', async () => {
+    stubFetch();
+    renderPage();
+    fireEvent.click(await screen.findByRole('button', { name: 'List' }));
+    await screen.findAllByTestId('backlog-ready-cell');
+
+    expect(issueOrder()).toEqual(['PAN-1', 'PAN-2', 'PAN-3']);
+
+    const readySort = screen.getByTestId('backlog-sort-ready');
+    fireEvent.click(readySort);
+    await waitFor(() => expect(issueOrder()).toEqual(['PAN-2', 'PAN-3', 'PAN-1']));
+    expect(screen.getByRole('columnheader', { name: 'Ready' })).toHaveAttribute('aria-sort', 'ascending');
+
+    fireEvent.click(readySort);
+    await waitFor(() => expect(issueOrder()).toEqual(['PAN-1', 'PAN-3', 'PAN-2']));
+    expect(screen.getByRole('columnheader', { name: 'Ready' })).toHaveAttribute('aria-sort', 'descending');
+  });
+
+  it('sorts by descending score when the Score header is clicked', async () => {
+    stubFetch();
+    renderPage();
+    fireEvent.click(await screen.findByRole('button', { name: 'List' }));
+    await screen.findAllByTestId('backlog-ready-cell');
+
+    fireEvent.click(screen.getByTestId('backlog-sort-score'));
+    await waitFor(() => expect(issueOrder()).toEqual(['PAN-2', 'PAN-3', 'PAN-1']));
+  });
+});

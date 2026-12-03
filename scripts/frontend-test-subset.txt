@@ -127,6 +127,7 @@ src/components/GodView/confluence/__tests__/rail-link.test.tsx
 src/components/GodView/confluence/__tests__/topbar-enrichment.test.tsx
 src/components/GodView/confluence/__tests__/useConfluenceData.test.ts
 src/components/HealthDashboard.test.tsx
+src/components/IssueActionMenu/__tests__/IssueActionInlineBody.test.tsx
 src/components/IssueActionMenu/__tests__/useIssueActions.render-count.test.tsx
 src/components/KanbanBoard/NeedsYouStrip.test.tsx
 src/components/KanbanBoard/cards/KanbanCards.jira.test.tsx
@@ -239,7 +240,11 @@ src/components/__tests__/PanOpenInPicker.remote.test.tsx
 src/components/__tests__/UsageLimitHoldCard.test.tsx
 src/components/__tests__/palette-anywhere-actions.test.ts
 src/components/__tests__/palette-fleet-hits.test.tsx
+src/components/backlog/__tests__/BacklogDAG.test.tsx
+src/components/backlog/__tests__/BacklogIssueActions.test.tsx
+src/components/backlog/__tests__/BacklogReadyCell.test.tsx
 src/components/backlog/__tests__/PickupGateControls.test.tsx
+src/components/backlog/__tests__/backlogTableSort.test.ts
 src/components/chat/SubagentRail.test.tsx
 src/components/chat/__tests__/ChatMarkdown.conversation-links.test.tsx
 src/components/chat/__tests__/ChatMarkdown.doc-html.test.tsx
@@ -560,6 +565,7 @@ src/lib/__tests__/explorer-drag-paths.test.ts
 src/lib/__tests__/flywheelNeedsYou.test.ts
 src/lib/__tests__/flywheelNeedsYouLinks.test.ts
 src/lib/__tests__/frontMatter.test.ts
+src/lib/__tests__/issue-actions-surface-parity.test.tsx
 src/lib/__tests__/issue-pipeline-state.test.ts
 src/lib/__tests__/issueActions.menu-by-state.test.ts
 src/lib/__tests__/issueActions.no-actions-lost.test.ts
@@ -612,6 +618,8 @@ src/lib/uiCommands/leaderTab.test.ts
 src/lib/uiCommands/openPathInDeck.test.ts
 src/lib/uiCommands/useUiCommands.test.tsx
 src/pages/HomePage.test.tsx
+src/pages/__tests__/BacklogSequencerPage.context-menu.test.tsx
+src/pages/__tests__/BacklogSequencerPage.test.tsx
 src/pages/__tests__/FlywheelPage.test.tsx
 src/pages/__tests__/NewProjectPage.no-loss.test.tsx
 src/pages/__tests__/NewWorkspacePage.test.tsx
