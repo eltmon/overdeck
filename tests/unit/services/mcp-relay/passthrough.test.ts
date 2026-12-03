@@ -1,4 +1,4 @@
-import { randomBytes } from 'node:crypto';
+import { randomBytes, X509Certificate } from 'node:crypto';
 import https from 'node:https';
 import net from 'node:net';
 import { duplexPair } from 'node:stream';
@@ -7,7 +7,7 @@ import { afterEach, beforeAll, describe, expect, it } from 'vitest';
 import { createWebSocketStream, WebSocket } from 'ws';
 import { signRelayTicket } from '../../../../packages/contracts/src/mcp-relay.ts';
 import { parseClientHello } from '../../../../services/mcp-relay/src/client-hello.ts';
-import { fixedControlCert } from '../../../../services/mcp-relay/src/control-tls.ts';
+import { type ControlCertSource, fixedControlCert } from '../../../../services/mcp-relay/src/control-tls.ts';
 import type { LogEvent, LogFields } from '../../../../services/mcp-relay/src/log.ts';
 import { type RunningRelay, startRelay } from '../../../../services/mcp-relay/src/relay.ts';
 import { makeTestCa, type TestCa } from '../../../../services/mcp-relay/test-support/test-ca.ts';
@@ -34,7 +34,10 @@ interface TestRelay {
   logs: Array<{ event: LogEvent } & LogFields>;
 }
 
-async function relayWith(proxyProtocol: 'v2' | 'off'): Promise<TestRelay> {
+async function relayWith(
+  proxyProtocol: 'v2' | 'off',
+  certs: ControlCertSource = fixedControlCert(controlCert.keyPem, controlCert.certPem),
+): Promise<TestRelay> {
   const ticketKey = new Uint8Array(randomBytes(32));
   const logs: TestRelay['logs'] = [];
   const relay = await startRelay({
@@ -42,7 +45,7 @@ async function relayWith(proxyProtocol: 'v2' | 'off'): Promise<TestRelay> {
     port: 0,
     proxyProtocol,
     ticketKey,
-    certs: fixedControlCert(controlCert.keyPem, controlCert.certPem),
+    certs,
     log: (event, fields) => logs.push({ event, ...fields }),
   });
   cleanups.push(() => relay.close());
@@ -283,6 +286,31 @@ describe('relay passthrough (PAN-5491 W-10)', () => {
     expect(await first.tunnelClosed).toBe(4011);
     await client.tcpClosed;
     expect(t.relay.tunnelCount()).toBe(1);
+  });
+
+  it('answers an acme-tls/1 handshake with the pending challenge certificate, and refuses one without', async () => {
+    const challengeCert = await ca.issue([CONTROL_HOST]);
+    let pending: tls.SecureContext | null = tls.createSecureContext({
+      key: challengeCert.keyPem,
+      cert: challengeCert.certPem,
+    });
+    const serving = fixedControlCert(controlCert.keyPem, controlCert.certPem);
+    const certs: ControlCertSource = { ...serving, challenge: () => pending };
+    const t = await relayWith('off', certs);
+
+    const validator = publicClient(t.relay.port, { servername: CONTROL_HOST, ALPNProtocols: ['acme-tls/1'] });
+    await new Promise<void>((resolve) => validator.socket.once('secureConnect', () => resolve()));
+    expect(validator.socket.alpnProtocol).toBe('acme-tls/1');
+    expect(validator.socket.getPeerX509Certificate()?.fingerprint256).toBe(
+      new X509Certificate(challengeCert.certPem).fingerprint256,
+    );
+    await validator.tcpClosed;
+
+    pending = null;
+    const late = publicClient(t.relay.port, { servername: CONTROL_HOST, ALPNProtocols: ['acme-tls/1'] });
+    await late.tcpClosed;
+    expect(late.receivedBytes()).toBe(0);
+    expect(t.logs.at(-1)).toMatchObject({ event: 'conn_refused', hostname: CONTROL_HOST, outcome: 'no_challenge' });
   });
 
   it('close() closes tunnels with 1001 and resolves', async () => {
