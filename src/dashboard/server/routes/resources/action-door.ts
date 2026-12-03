@@ -233,7 +233,8 @@ export function previewResourceActions(request: unknown, handlers: ResourceActio
       })),
       whatHappens,
       ramBytesFreed: runnable.reduce((sum, item) => sum + (item.ramBytes ?? 0), 0),
-      unmeasuredCount: runnable.filter((item) => item.ramBytes === null).length,
+      // A non-pane target holds no RAM, so it is never "not measured".
+      unmeasuredCount: runnable.filter((item) => item.paneId !== null && item.ramBytes === null).length,
       diskBytesFreed: runnable.reduce((sum, item) => sum + (item.diskBytes ?? 0), 0),
       confirmToken,
       expiresAt,

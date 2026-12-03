@@ -165,12 +165,15 @@ describe('listWorktrees (D8)', () => {
 
   it('takes the issue id from the branch before the directory name', async () => {
     const measurer = createDiskMeasurer(makeDeps(async () => ({
-      stdout: `worktree ${PROJECT}\nbranch refs/heads/main\n\nworktree /home/u/Projects/hoff-pan-1\nbranch refs/heads/feature/pan-5687\n\nworktree /home/u/Projects/scratch\nbranch refs/heads/fix/thing\n`,
+      stdout: `worktree ${PROJECT}\nbranch refs/heads/main\n\nworktree /home/u/Projects/hoff-pan-1\nbranch refs/heads/feature/pan-5687\n\nworktree /home/u/Projects/scratch\nbranch refs/heads/fix/thing\n\nworktree /home/u/.t3/worktrees/overdeck/t3-62a832cd-6a5cbe22\nbranch refs/heads/t3/compare-worktree-handling\n\nworktree /home/u/Projects/hoff-f11\nbranch refs/heads/fix/pan-5701-activate-origin\n`,
       stderr: '',
     })));
     expect(await measurer.listWorktrees({ path: PROJECT, workspacesDir: 'ws' }, OVERDECK_HOME)).toEqual([
       { path: '/home/u/Projects/hoff-pan-1', branch: 'feature/pan-5687', issueId: 'PAN-5687' },
       { path: '/home/u/Projects/scratch', branch: 'fix/thing', issueId: null },
+      // A hash-like directory name is not an issue id.
+      { path: '/home/u/.t3/worktrees/overdeck/t3-62a832cd-6a5cbe22', branch: 't3/compare-worktree-handling', issueId: null },
+      { path: '/home/u/Projects/hoff-f11', branch: 'fix/pan-5701-activate-origin', issueId: 'PAN-5701' },
     ]);
   });
 

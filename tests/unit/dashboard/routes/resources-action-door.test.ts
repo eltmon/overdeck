@@ -386,6 +386,7 @@ describe('non-pane targets (PAN-5846 WI-1A)', () => {
     expect(result.body.items.map((item) => item.refusal)).toEqual([null, 'Refused: an agent of PAN-8 is live']);
     expect(result.body.diskBytesFreed).toBe(500);
     expect(result.body.ramBytesFreed).toBe(0);
+    expect(result.body.unmeasuredCount).toBe(0);
   });
 
   it('pane items carry their pane id as target id and no disk bytes', () => {

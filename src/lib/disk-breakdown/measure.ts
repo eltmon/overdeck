@@ -28,7 +28,8 @@ const MAX_BUFFER = 64 * 1024 * 1024;
 
 /** `closed-issue-workspaces.ts`'s pattern (not imported: that module pulls the close-out graph). */
 const WORKSPACE_ISSUE_DIR_PATTERN = /^feature-([a-z][a-z0-9]*-\d+)(?:-strike|-slot-\d+)?$/i;
-const ISSUE_ID_PATTERN = /([a-z][a-z0-9]*-\d+)/i;
+/** An issue id standing alone in a name: `hoff-pan-34` yes, `t3-62a832cd` (a hash) no. */
+const ISSUE_ID_PATTERN = /(?:^|[^a-z0-9])([a-z][a-z0-9]*-\d+)(?![a-z0-9])/i;
 const TIME_OPTION_REJECTED = /unrecognized option|illegal option|invalid option/i;
 
 export interface ExecFileOptions {

@@ -39,7 +39,7 @@ test.describe('PAN-2464 Machine Room visual verification', () => {
     await expect(page.getByText('Spawn gate')).toBeVisible();
     await expect(page.getByRole('heading', { name: 'Disk breakdown and reclaim' })).toBeVisible();
     await expect(page.getByText(/Reclaimable now:/)).toBeVisible();
-    const protectedRow = page.locator('[data-row-id="disk:protected:claude-projects"]');
+    const protectedRow = page.locator('[data-row-id="disk:protected:pan:overdeck"]');
     await expect(protectedRow.getByText('Protected')).toBeVisible();
     await expect(protectedRow.locator('button')).toHaveCount(0);
     await expect(page.getByTestId('stack-card')).toBeVisible();
@@ -273,8 +273,8 @@ function diskBreakdownPayload() {
     filesystem: { path: '/home/u/.overdeck', mount: '/', totalBytes: 832e9, usedBytes: 770e9, freeBytes: 20e9, usedPercent: 97, measuredAt: '2026-07-07T12:00:00.000Z' },
     entries: [
       diskEntry({
-        id: 'protected:claude-projects', kind: 'protected', label: 'Claude Code conversations', path: '/home/u/.claude/projects', bytes: 210e9,
-        protected: true, protectedReason: 'Conversation history. Overdeck never deletes it.',
+        id: 'protected:pan:overdeck', kind: 'protected', label: 'overdeck .pan/', path: '/home/u/Projects/overdeck/.pan', bytes: 210e9,
+        protected: true, protectedReason: 'Plans, specs and backlog state in the project repo.',
       }),
       diskEntry({
         id: 'docker:volumes-anonymous', kind: 'docker', label: 'Docker anonymous volumes', bytes: 43e9,

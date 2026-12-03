@@ -71,7 +71,7 @@ export interface ResourceActionPreview {
   whatHappens: string[];
   /** Sum of measured RAM over non-refused items. */
   ramBytesFreed: number;
-  /** Non-refused items whose RAM is not measured. */
+  /** Non-refused pane items whose RAM is not measured (a non-pane target holds no RAM). */
   unmeasuredCount: number;
   /** Sum of diskBytes over non-refused items (PAN-5846). */
   diskBytesFreed: number;
