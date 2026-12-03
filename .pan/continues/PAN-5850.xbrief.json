@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-5850",
   "created": "2026-12-02T23:53:42.282Z",
-  "updated": "2026-12-03T01:27:00.406Z",
+  "updated": "2026-12-03T01:27:25.574Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -222,9 +222,30 @@
       "doneAt": "2026-12-03T01:26:26.947Z"
     },
     "wi7-upgrade-runner": {
-      "status": "in_progress",
+      "status": "completed",
       "claimedBy": "agent-pan-5850",
-      "claimedAt": "2026-12-03T01:27:00.405Z"
+      "claimedAt": "2026-12-03T01:27:00.405Z",
+      "doneAt": "2026-12-03T01:27:25.574Z"
+    },
+    "wi7-upgrade-runner.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-03T01:27:25.574Z"
+    },
+    "wi7-upgrade-runner.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-03T01:27:25.574Z"
+    },
+    "wi7-upgrade-runner.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-03T01:27:25.574Z"
+    },
+    "wi7-upgrade-runner.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-03T01:27:25.574Z"
+    },
+    "wi7-upgrade-runner.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-03T01:27:25.574Z"
     }
   }
 }
