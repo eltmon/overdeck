@@ -1,4 +1,4 @@
-import type { SessionNode } from '@overdeck/contracts';
+import { RESOURCE_ACTION_CATALOG, RESOURCE_ACTION_PREVIEW_ENDPOINT, type ResourceActionId, type SessionNode } from '@overdeck/contracts';
 import type { WorkspaceInfo } from './workspace-types';
 import type { Agent, BackendPane, DerivedIssueState, WorkAgentLifecycle } from '../types';
 import { derivePipelineState, normalizeCanonicalState } from './issuePipelineState';
@@ -496,6 +496,19 @@ export const ZONE_B_SESSION_ACTIONS: NonIssueActionEntry[] = [
       variant: 'destructive',
     },
   },
+];
+
+/** PAN-5845: Resources page actions. Every entry goes through the resource action door. */
+export interface ResourceActionEntry extends ActionEntryBase<ResourceActionId> {
+  scope: 'resource';
+  panVerb: string;
+  endpoint: typeof RESOURCE_ACTION_PREVIEW_ENDPOINT;
+}
+
+export const RESOURCE_ACTIONS: ResourceActionEntry[] = [
+  { key: 'agent-stop', label: 'Stop', description: 'Stop a live agent or conversation; its workspace, branch and transcript are kept.', kind: 'dialog', scope: 'resource', panVerb: RESOURCE_ACTION_CATALOG['agent-stop'].panVerb, endpoint: RESOURCE_ACTION_PREVIEW_ENDPOINT },
+  { key: 'agent-release', label: 'Release session', description: 'Close a finished session’s warm pane to free its memory; the transcript is kept.', kind: 'dialog', scope: 'resource', panVerb: RESOURCE_ACTION_CATALOG['agent-release'].panVerb, endpoint: RESOURCE_ACTION_PREVIEW_ENDPOINT },
+  { key: 'finished-release-all', label: 'Release all finished', description: 'Release every finished session on this machine, except those of issues that are merging.', kind: 'dialog', scope: 'resource', panVerb: RESOURCE_ACTION_CATALOG['finished-release-all'].panVerb, endpoint: RESOURCE_ACTION_PREVIEW_ENDPOINT },
 ];
 
 const hasAgent = (state: IssueActionState) => !!state.agent;

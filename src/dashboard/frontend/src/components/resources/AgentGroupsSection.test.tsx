@@ -105,6 +105,44 @@ describe('AgentGroupsSection (PAN-5840)', () => {
     expect(container.querySelectorAll('[data-row-id^="finished:"]')).toHaveLength(11);
   });
 
+  // PAN-5845 WI-7: the actions open the resource action dialog through onAction.
+  it('sends Stop on a conversation row as agent-stop for its pane', () => {
+    const onAction = vi.fn();
+    render(<AgentGroupsSection held={held({ conversations: [fixLogin] })} filter="" now={NOW} onAction={onAction} />);
+    fireEvent.click(screen.getByRole('button', { name: 'Stop' }));
+    expect(onAction).toHaveBeenCalledWith([{ action: 'agent-stop', target: 'w2:p1' }]);
+  });
+
+  it('sends Release session on a finished row as agent-release for its pane', () => {
+    const onAction = vi.fn();
+    render(
+      <AgentGroupsSection
+        held={held({ finished: [agent({ paneId: 'w1:p3', issueId: 'PAN-1', role: 'review', state: 'done' })] })}
+        filter=""
+        now={NOW}
+        onAction={onAction}
+      />,
+    );
+    fireEvent.click(groupToggle('Finished'));
+    fireEvent.click(screen.getByRole('button', { name: 'Release session' }));
+    expect(onAction).toHaveBeenCalledWith([{ action: 'agent-release', target: 'w1:p3' }]);
+  });
+
+  it('offers Release all finished on the collapsed Finished group', () => {
+    const onAction = vi.fn();
+    render(
+      <AgentGroupsSection
+        held={held({ finished: [agent({ paneId: 'w1:p3', issueId: 'PAN-1', role: 'work', state: 'done' })] })}
+        filter=""
+        now={NOW}
+        onAction={onAction}
+      />,
+    );
+    expect(groupToggle('Finished')).toHaveAttribute('aria-expanded', 'false');
+    fireEvent.click(screen.getByRole('button', { name: 'Release all finished' }));
+    expect(onAction).toHaveBeenCalledWith([{ action: 'finished-release-all' }]);
+  });
+
   it('filters rows by conversation title', () => {
     const other = agent({ paneId: 'w3:p1', conversation: { id: 8, name: 'other', title: 'Other work' } });
     render(<AgentGroupsSection held={held({ conversations: [fixLogin, other] })} filter="login" now={NOW} />);

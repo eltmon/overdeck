@@ -178,12 +178,28 @@ per hour. Rows are sorted by RAM, ten at a time ("Show all N"). Expand a row to 
 live agents of their issue.
 
 Below it are three groups. **Conversations** (open) lists live agents with no issue, by
-conversation title. **Finished** (collapsed) lists finished sessions; an issue row only counts its
-finished agents ("2 finished · 781 MB under Finished"). **Terminal panes with no agent** (collapsed)
-lists shells and terminals that run no Overdeck agent, by working directory; a pane inside an issue
-workspace also counts toward that issue's panes. Their memory reads "not measured". Each agent
-appears in exactly one place on the page. Stopping, releasing and closing from this page come with
-[#5845](https://github.com/eltmon/overdeck/issues/5845). The list at
+conversation title. **Finished** (collapsed) lists only sessions of merged or closed issues that
+wait at their prompt; an issue row only counts its finished agents ("2 finished · 781 MB under
+Finished"). An agent whose turn ended on an open issue is not finished: it stays with its issue row,
+and a conversation that just replied stays in Conversations. **Terminal panes with no agent**
+(collapsed) lists shells and terminals that run no Overdeck agent, by working directory; a pane
+inside an issue workspace also counts toward that issue's panes. Their memory reads "not measured".
+Each agent appears in exactly one place on the page.
+
+**Stop** sits on each live agent line of an expanded issue row and on each Conversations row.
+**Release session** sits on each Finished row, and **Release all finished** in the Finished group's
+header. Every action first shows a confirmation with its targets, what happens and the memory it
+frees; nothing changes until you confirm. Stop keeps the workspace and branch, like `pan kill`, and
+stops the issue's Docker stack only when no other agent of the issue still has a pane. Stopping a
+conversation keeps it, so you can resume it later. Release never touches a Docker stack. Transcripts
+are always kept. Stop and Release refuse an agent of an issue whose merge run is in progress, and
+also when the merge queue or the issue's pipeline journal cannot be read. The same actions run from
+the CLI as `pan resources stop <target>`, `pan resources release <target>` and
+`pan resources release-finished`; they only preview until you add `--yes`. Closing leftover panes
+comes with [#5903](https://github.com/eltmon/overdeck/issues/5903), host processes with
+[#5904](https://github.com/eltmon/overdeck/issues/5904), Fly machines with
+[#5905](https://github.com/eltmon/overdeck/issues/5905), and Release everything with
+[#5906](https://github.com/eltmon/overdeck/issues/5906). The list at
 the bottom groups containers by workspace, kind or flat. With a container row focused, `S` stops
 it, `P` pauses or unpauses it and `L` opens its logs; the keys do nothing while you type in a
 field. `/` focuses the filter. The capacity forecast under the 24-hour chart shows only when there

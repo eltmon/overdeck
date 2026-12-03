@@ -7,8 +7,10 @@
  * groups. The frontend only renders it.
  *
  * Every non-exited agent pane lands in exactly one list (D10): an issue row's
- * live agents, Conversations, or Finished. An issue row counts its finished
- * agents but lists them once, in Finished. A pane with no agent is listed in
+ * live agents, Conversations, or Finished. Finished holds only idle or done
+ * panes of merged or closed issues (PAN-5845 D20): Herdr `done` alone only
+ * means the turn ended, and a conversation is never finished. An issue row
+ * counts its finished agents but lists them once, in Finished. A pane with no agent is listed in
  * its group and, when its cwd is inside an issue workspace, adds 1 to that
  * issue row's pane count (D11).
  */
@@ -80,6 +82,8 @@ export interface HeldInput {
   remoteAgents: PaidResourcesSnapshot['remoteAgents'];
   issueTitle: (issueId: string) => string | null;
   conversationFor: (agentId: string) => { id: number; name: string; title: string | null } | null;
+  /** PAN-5845 D20: upper-case ids of issues whose derived state is merged or closed. */
+  closedIssueIds: ReadonlySet<string>;
 }
 
 export const ISSUE_WORKSPACE_PATTERN = /[\\/]workspaces[\\/]feature-([a-z0-9]+-\d+)(?:[\\/]|$)/i;
@@ -151,15 +155,15 @@ export function buildHeldResources(input: HeldInput): HeldResources {
       if (issueId) {
         const row = rowFor(issueId);
         row.agentWorkspace ??= agent.workspace;
-        if (pane.state === 'done') {
+        // PAN-5845 D20: Herdr `done` only means the turn ended. A session is
+        // finished when its issue's work is over and it sits at its prompt.
+        if (input.closedIssueIds.has(issueId) && (pane.state === 'idle' || pane.state === 'done')) {
           finished.push(agent);
           row.finishedCount += 1;
           row.finishedMemoryBytes += agent.memoryBytes ?? 0;
         } else {
           row.liveAgents.push(agent);
         }
-      } else if (pane.state === 'done') {
-        finished.push(agent);
       } else {
         conversations.push(agent);
       }

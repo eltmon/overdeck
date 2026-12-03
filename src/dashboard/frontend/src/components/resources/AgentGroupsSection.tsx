@@ -1,4 +1,5 @@
 import { useState, type ReactNode } from 'react';
+import type { ResourceActionRequestItem } from '@overdeck/contracts';
 import { useNow } from '../../hooks/useNow';
 import type { HeldAgent, HeldResources, UnmanagedPane } from '../../types';
 import { navigateToIssue, relativeTime } from '../AgentPillPopoverRow';
@@ -9,8 +10,9 @@ import { agentStateText, formatDecimalBytes, shortenHome } from './resourceForma
  * PAN-5840 WI-6: the groups under Held by issue — Conversations (open),
  * Finished and Terminal panes with no agent (collapsed). Conversation rows
  * lead with the conversation title or name, pane rows with the cwd; a pane
- * id is only ever secondary text (FR-10). An empty group is omitted. No
- * Stop, Release or Close control: actions belong to PAN-5845 (D2).
+ * id is only ever secondary text (FR-10). An empty group is omitted.
+ * Stop, Release session and Release all finished open the resource action
+ * dialog (PAN-5845); closing panes is #5903.
  */
 const TOP_ROWS = 10;
 
@@ -18,10 +20,16 @@ interface AgentGroupsSectionProps {
   held?: HeldResources;
   filter: string;
   onOpenTerminal?: (paneId: string) => void;
+  /** PAN-5845: opens ResourceActionDialog for these items. */
+  onAction?: (items: ResourceActionRequestItem[]) => void;
   now?: number;
 }
 
-export function AgentGroupsSection({ held, filter, onOpenTerminal, now: nowOverride }: AgentGroupsSectionProps) {
+type OnAction = AgentGroupsSectionProps['onAction'];
+
+const ACTION_BUTTON = 'text-xs text-muted-foreground hover:text-foreground hover:underline';
+
+export function AgentGroupsSection({ held, filter, onOpenTerminal, onAction, now: nowOverride }: AgentGroupsSectionProps) {
   const tick = useNow();
   if (!held) return null;
   const now = nowOverride ?? tick.getTime();
@@ -36,7 +44,7 @@ export function AgentGroupsSection({ held, filter, onOpenTerminal, now: nowOverr
     <section className="mb-6" aria-label="Agent groups">
       {conversations.length > 0 && (
         <Group name="Conversations" summary="Live agents with no issue." defaultOpen rows={conversations}>
-          {(agent) => <ConversationRow key={agent.paneId} agent={agent} now={now} onOpenTerminal={onOpenTerminal} />}
+          {(agent) => <ConversationRow key={agent.paneId} agent={agent} now={now} onOpenTerminal={onOpenTerminal} onAction={onAction} />}
         </Group>
       )}
       {finished.length > 0 && (
@@ -44,8 +52,13 @@ export function AgentGroupsSection({ held, filter, onOpenTerminal, now: nowOverr
           name="Finished"
           summary={`${finished.length} finished ${finished.length === 1 ? 'session holds' : 'sessions hold'} ${formatDecimalBytes(finishedBytes)}.`}
           rows={finished}
+          headerAction={(
+            <button type="button" data-action="finished-release-all" className={ACTION_BUTTON} onClick={() => onAction?.([{ action: 'finished-release-all' }])}>
+              Release all finished
+            </button>
+          )}
         >
-          {(agent) => <FinishedRow key={agent.paneId} agent={agent} now={now} />}
+          {(agent) => <FinishedRow key={agent.paneId} agent={agent} now={now} onAction={onAction} />}
         </Group>
       )}
       {panes.length > 0 && (
@@ -57,11 +70,13 @@ export function AgentGroupsSection({ held, filter, onOpenTerminal, now: nowOverr
   );
 }
 
-function Group<T>({ name, summary, defaultOpen = false, rows, children }: {
+function Group<T>({ name, summary, defaultOpen = false, rows, headerAction, children }: {
   name: string;
   summary: string;
   defaultOpen?: boolean;
   rows: T[];
+  /** Rendered at the right end of the group bar, open or collapsed. */
+  headerAction?: ReactNode;
   children: (row: T) => ReactNode;
 }) {
   const [open, setOpen] = useState(defaultOpen);
@@ -76,6 +91,7 @@ function Group<T>({ name, summary, defaultOpen = false, rows, children }: {
           <span className="font-mono-ui text-xs tabular-nums text-muted-foreground">{rows.length}</span>
         </button>
         <span className="truncate text-xs text-muted-foreground">{summary}</span>
+        {headerAction && <span className="ml-auto shrink-0">{headerAction}</span>}
       </div>
       {open && (
         <div className="divide-y divide-border">
@@ -106,7 +122,7 @@ function LastActivity({ iso, now }: { iso: string | null; now: number }) {
   return <span className="font-mono-ui text-xs text-muted-foreground">{iso ? relativeTime(iso, now) : ''}</span>;
 }
 
-function ConversationRow({ agent, now, onOpenTerminal }: { agent: HeldAgent; now: number; onOpenTerminal?: (paneId: string) => void }) {
+function ConversationRow({ agent, now, onOpenTerminal, onAction }: { agent: HeldAgent; now: number; onOpenTerminal?: (paneId: string) => void; onAction: OnAction }) {
   const conversation = agent.conversation;
   return (
     <div className="list-row grid grid-cols-[1fr_200px_90px_80px_auto] items-center gap-3 px-4 py-2 text-sm" data-row-id={`conversation:${agent.paneId}`}>
@@ -126,12 +142,15 @@ function ConversationRow({ agent, now, onOpenTerminal }: { agent: HeldAgent; now
         <button type="button" className="text-xs text-muted-foreground hover:text-foreground hover:underline" onClick={() => onOpenTerminal?.(agent.paneId)}>
           Terminal
         </button>
+        <button type="button" data-action="agent-stop" className={ACTION_BUTTON} onClick={() => onAction?.([{ action: 'agent-stop', target: agent.paneId }])}>
+          Stop
+        </button>
       </span>
     </div>
   );
 }
 
-function FinishedRow({ agent, now }: { agent: HeldAgent; now: number }) {
+function FinishedRow({ agent, now, onAction }: { agent: HeldAgent; now: number; onAction: OnAction }) {
   const conversation = agent.conversation;
   const issueId = agent.issueId;
   return (
@@ -155,6 +174,9 @@ function FinishedRow({ agent, now }: { agent: HeldAgent; now: number }) {
             Open conversation
           </button>
         )}
+        <button type="button" data-action="agent-release" className={ACTION_BUTTON} onClick={() => onAction?.([{ action: 'agent-release', target: agent.paneId }])}>
+          Release session
+        </button>
       </span>
     </div>
   );

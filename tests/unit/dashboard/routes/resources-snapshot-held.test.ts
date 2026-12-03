@@ -1,5 +1,5 @@
 import { Effect } from 'effect';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { BackendPane } from '@overdeck/contracts';
 
 /**
@@ -74,9 +74,16 @@ const {
   startResourcesSnapshotService,
   stopResourcesSnapshotService,
 } = await import('../../../../src/dashboard/server/routes/resources/snapshot.js');
+const { resetReclaimForTests, setReclaimIssueClosedReaderForTests } = await import('../../../../src/dashboard/server/routes/resources/reclaim.js');
 
 describe('Resources snapshot serves held and paid (PAN-5840)', () => {
+  // PAN-5845 D20: the snapshot reads which held issues are closed; never read a real issue state.
+  beforeEach(() => {
+    setReclaimIssueClosedReaderForTests(async () => false);
+  });
+
   afterEach(() => {
+    resetReclaimForTests();
     resetResourcesSnapshotForTests();
     paidSpies.start.mockClear();
     paidSpies.stop.mockClear();
@@ -89,6 +96,15 @@ describe('Resources snapshot serves held and paid (PAN-5840)', () => {
     expect(payload.held.unmanagedPanes.map((pane) => pane.paneId)).toEqual(['w8G:p1']);
     expect(payload.held.issues.map((row) => [row.issueId, row.title])).toEqual([['PAN-1', 'First issue']]);
     expect(payload.held.liveAgentCount).toBe(1);
+  });
+
+  it('asks which held issues are closed before grouping Finished (PAN-5845 D20)', async () => {
+    const reader = vi.fn(async () => false);
+    setReclaimIssueClosedReaderForTests(reader);
+    const payload = await Effect.runPromise(buildResourcesPayloadEffect());
+
+    expect(reader).toHaveBeenCalledWith('PAN-1');
+    expect(payload.held.finished).toEqual([]);
   });
 
   it('serves paid as null when the paid collector has no snapshot', async () => {

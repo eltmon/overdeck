@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
+import type { ResourceActionRequestItem } from '@overdeck/contracts';
 import type { ContainerStats, ResourceStack, ResourcesSnapshot } from '../../types';
 import { AgentGroupsSection, heldAgentMatchesFilter, unmanagedPaneMatchesFilter } from './AgentGroupsSection';
 import { CoreServicesSection } from './CoreServicesSection';
@@ -8,6 +9,7 @@ import { HostProcessesSection } from './HostProcessesSection';
 import { MachineRoomTopbar, type MachineRoomGroupBy } from './MachineRoomTopbar';
 import { PaidResourcesSection } from './PaidResourcesSection';
 import { ReclaimAdvisor } from './ReclaimAdvisor';
+import { ResourceActionDialog } from './ResourceActionDialog';
 import { StacksSection } from './StacksSection';
 import { serviceBusyKey, stackBusyKey } from './StackCard';
 import type { ServiceAction, StackAction } from './StackActions';
@@ -42,6 +44,8 @@ export function MachineRoom({
   const [busyKeys, setBusyKeys] = useState<Set<string>>(() => new Set());
   const [logsPanel, setLogsPanel] = useState<{ title: string; logs: string } | null>(null);
   const [teardownStack, setTeardownStack] = useState<ResourceStack | null>(null);
+  // PAN-5845: the request items of the open resource action dialog.
+  const [actionItems, setActionItems] = useState<ResourceActionRequestItem[] | null>(null);
   const filterRef = useRef<HTMLInputElement | null>(null);
   const rows = useMemo(() => buildRows(snapshot), [snapshot]);
   const filteredRows = rows.filter((row) => matchesFilter(row, filter));
@@ -140,8 +144,8 @@ export function MachineRoom({
         <PaidResourcesSection paid={snapshot.paid} />
         <VitalsStrip hostVitals={snapshot.hostVitals} spawnGate={snapshot.spawnGate} />
         <HistorySection forecast={snapshot.forecast} />
-        <HeldByIssueSection held={snapshot.held} filter={filter} onOpenTerminal={(paneId) => onNavigateToAgents?.(paneId)} />
-        <AgentGroupsSection held={snapshot.held} filter={filter} onOpenTerminal={(paneId) => onNavigateToAgents?.(paneId)} />
+        <HeldByIssueSection held={snapshot.held} filter={filter} onOpenTerminal={(paneId) => onNavigateToAgents?.(paneId)} onAction={setActionItems} />
+        <AgentGroupsSection held={snapshot.held} filter={filter} onOpenTerminal={(paneId) => onNavigateToAgents?.(paneId)} onAction={setActionItems} />
         <ReclaimAdvisor
           candidates={snapshot.reclaimCandidates}
           totals={snapshot.reclaimTotals}
@@ -201,6 +205,9 @@ export function MachineRoom({
           onClose={() => setTeardownStack(null)}
           onComplete={onRefresh}
         />
+      )}
+      {actionItems && (
+        <ResourceActionDialog items={actionItems} onClose={() => setActionItems(null)} onDone={onRefresh} />
       )}
     </div>
   );

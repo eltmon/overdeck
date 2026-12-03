@@ -145,7 +145,8 @@ describe('MachineRoom shell', () => {
     expandStack('PAN-2464');
     const serviceRow = within(screen.getByTestId('stack-card')).getByText('feature-pan-2464-api').closest('div')!;
     fireEvent.click(within(serviceRow).getByText('Stop'));
-    fireEvent.click(screen.getAllByText('Stop')[0]!);
+    // Scoped to the stack card: conversation rows have their own Stop (PAN-5845).
+    fireEvent.click(within(screen.getByTestId('stack-card')).getAllByText('Stop')[0]!);
 
     await waitFor(() => expect(destructiveCalls(fetchControl.fetchMock)).toHaveLength(2));
     expect(destructiveCalls(fetchControl.fetchMock)).toEqual([
