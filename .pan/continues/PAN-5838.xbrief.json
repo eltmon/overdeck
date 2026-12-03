@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-5838",
   "created": "2026-12-03T10:23:08.596Z",
-  "updated": "2026-12-03T13:55:56.724Z",
+  "updated": "2026-12-03T14:04:11.481Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -171,9 +171,22 @@
       "doneAt": "2026-12-03T13:55:46.863Z"
     },
     "route-machines-sprites": {
-      "status": "in_progress",
+      "status": "completed",
       "claimedBy": "agent-pan-5838",
-      "claimedAt": "2026-12-03T13:55:56.724Z"
+      "claimedAt": "2026-12-03T13:55:56.724Z",
+      "doneAt": "2026-12-03T14:04:11.481Z"
+    },
+    "route-machines-sprites.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-03T14:04:11.481Z"
+    },
+    "route-machines-sprites.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-03T14:04:11.481Z"
+    },
+    "route-machines-sprites.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-03T14:04:11.481Z"
     }
   }
 }
