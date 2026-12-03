@@ -2,12 +2,18 @@
   "version": "1",
   "issueId": "PAN-5492",
   "created": "2026-12-03T10:29:59.556Z",
-  "updated": "2026-12-03T11:36:08.280Z",
+  "updated": "2026-12-03T12:12:10.965Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
   "resumePoint": null,
-  "sessionHistory": [],
+  "sessionHistory": [
+    {
+      "reason": "feedback",
+      "note": "[2026-12-03T12:12Z] coderabbit → FINDINGS — seq 1",
+      "timestamp": "2026-12-03T12:12:10.965Z"
+    }
+  ],
   "items": {
     "relay-config": {
       "status": "completed",
@@ -323,5 +329,14 @@
       "status": "completed",
       "doneAt": "2026-12-03T11:36:08.279Z"
     }
-  }
+  },
+  "feedback": [
+    {
+      "seq": 1,
+      "specialist": "coderabbit",
+      "outcome": "findings",
+      "timestamp": "2026-12-03T12:12:10Z",
+      "markdownBody": "# CodeRabbit findings for PAN-5492 (PR #5923)\n\nCodeRabbit posted 2 inline finding(s). CodeRabbit is advisory: nothing waits for these,\nbut each one gets an answer, either a fix or a reply with your reason.\n\n- Thread 4784467990 · src/lib/mcp/relay/tls-ingress.ts:113 [Major]: Handle TLS-layer errors on the directly constructed socket.\n  https://github.com/eltmon/overdeck/pull/5923#discussion_r4784467990\n- Thread 4784468003 · src/lib/mcp/relay/tunnel-client.ts:133 [Major]: Bound the control WebSocket opening handshake.\n  https://github.com/eltmon/overdeck/pull/5923#discussion_r4784468003\n\n## What to do\n\n1. Read each thread (open its link, or the code at the path and line).\n2. If you agree with a finding, fix it.\n3. If you reject a finding, reply on its thread with your reason:\n   `gh api repos/eltmon/overdeck/pulls/5923/comments/<thread id>/replies -f body=\"<reason>\"`\n4. If you changed code: run the quality gates on what you touched, commit, push, then run `pan review request PAN-5492 -m \"CodeRabbit <thread ids>: <what you changed>\"`.\n   If you only replied, you are done.\n5. If PR #5923 has already merged when you read this, stop: after the merge Overdeck files a follow-up issue\n   for every thread with no reply, no later commit to its file, and no re-review request naming its thread id."
+    }
+  ]
 }
