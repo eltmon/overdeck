@@ -153,13 +153,22 @@ export async function buildSelfCliArgv(row: SelfCliVerb, argv: readonly string[]
     if (fixed[index] !== undefined) fixed[index] = await workspacePath(fixed[index]!, caller, deps);
   }
 
-  const pieces: SelfJobArg[] = [...fixed.map((ref) => ({ ref })), ...(row.variadicRefs ? extra.map((ref) => ({ ref })) : []), ...flagPieces];
+  // A resolved path is absolute, which a ref may not be (H-6), so a path positional (always the
+  // last one) goes after `--`, where pan reads it as a positional and never as a flag.
+  const pathIndexes = new Set(row.pathPositionals ?? []);
+  if ([...pathIndexes].some((index) => index !== row.positionals - 1) || (pathIndexes.size > 0 && (row.textTail || row.variadicRefs))) {
+    throw bad('bad-verb-row', `pan ${row.prefix.join(' ')}: a path positional must be the last one`);
+  }
+  const refs = fixed.filter((_, index) => !pathIndexes.has(index));
+  const pathTail = fixed.filter((_, index) => pathIndexes.has(index));
+  const pieces: SelfJobArg[] = [...refs.map((ref) => ({ ref })), ...(row.variadicRefs ? extra.map((ref) => ({ ref })) : []), ...flagPieces];
   if (row.issueFlag) {
     if (caller.issueId === null) throw bad('issue-mismatch', `--${row.issueFlag} needs an issue, and your token has none`);
     pieces.push({ flag: row.issueFlag, value: caller.issueId });
   }
   if (row.stdin) pieces.push({ switch: 'stdin' });
   if (row.textTail && extra.length > 0) pieces.push({ rest: [extra.join(' ')] });
+  else if (pathTail.length > 0) pieces.push({ rest: pathTail });
   try {
     return buildArgvFromPieces(row.prefix, pieces);
   } catch (error) {

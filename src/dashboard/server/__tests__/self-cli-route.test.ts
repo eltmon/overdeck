@@ -189,3 +189,43 @@ describe('forwarded planning and review verbs (PAN-5754 WI-18)', () => {
       .toMatchObject({ status: 400, body: { code: 'issue-mismatch' } });
   });
 });
+
+describe('forwarded swarm, worker, backlog and knowledge verbs (PAN-5754 WI-19)', () => {
+  it('starts a swarm dispatch for the foreman of its own issue', async () => {
+    const answer = await handleSelfCli(token('work'), { argv: ['swarm', 'dispatch', 'PAN-1', '--json'] }, undefined, deps());
+    expect(answer.status).toBe(200);
+    expect(panArgv(runs[0]!, 'swarm')).toEqual(['swarm', 'dispatch', 'PAN-1', '--json']);
+  });
+
+  it('refuses swarm merge for a test token with 403 role-not-allowed', async () => {
+    expect(await handleSelfCli(token('test'), { argv: ['swarm', 'merge', 'PAN-1', '0'] }, undefined, deps()))
+      .toMatchObject({ status: 403, body: { code: 'role-not-allowed' } });
+  });
+
+  it("starts the sequencer's backlog write-sequence with a file in its workspace", async () => {
+    writeFileSync(join(workspace, 'sequence.json'), '[]');
+    const sequencer = { ...token('sequencer'), role: 'sequencer' } as DashboardCredential;
+    expect((await handleSelfCli(sequencer, { argv: ['backlog', 'write-sequence', 'sequence.json'] }, undefined, deps())).status).toBe(200);
+    expect(panArgv(runs[0]!, 'backlog')).toEqual(['backlog', 'write-sequence', '--', join(workspace, 'sequence.json')]);
+  });
+
+  it('injects the caller issue into worker run and refuses another issue', async () => {
+    await handleSelfCli(token('work'), { argv: ['worker', 'run', '--issue', 'PAN-1', '--prompt', 'x y'] }, undefined, deps());
+    expect(panArgv(runs[0]!, 'worker')).toEqual(['worker', 'run', '--prompt=x y', '--issue=PAN-1']);
+    expect(runs[0]!.timeoutMs).toBe(SELF_CLI_LONG_JOB_TIMEOUT_MS);
+    expect(await handleSelfCli(token('work'), { argv: ['worker', 'run', '--issue', 'PAN-6', '--prompt', 'x'] }, undefined, deps()))
+      .toMatchObject({ status: 400, body: { code: 'issue-mismatch' } });
+    expect(await handleSelfCli(token('work'), { argv: ['worker', 'run', '--issue', 'PAN-1', '--parent', 'agent-pan-2'] }, undefined, deps()))
+      .toMatchObject({ status: 400, body: { code: 'disallowed-flag' } });
+  });
+});
+
+describe('path positionals', () => {
+  it('passes memory pin a workspace path after -- and refuses one outside', async () => {
+    writeFileSync(join(workspace, 'notes.md'), 'n');
+    await handleSelfCli(token('work'), { argv: ['memory', 'pin', 'notes.md', '--json'] }, undefined, deps());
+    expect(panArgv(runs[0]!, 'memory')).toEqual(['memory', 'pin', '--json', '--', join(workspace, 'notes.md')]);
+    expect(await handleSelfCli(token('work'), { argv: ['memory', 'pin', '../../etc/passwd'] }, undefined, deps()))
+      .toMatchObject({ status: 400, body: { code: 'path-outside-workspace' } });
+  });
+});
