@@ -2,17 +2,41 @@
   "version": "1",
   "issueId": "PAN-5430",
   "created": "2026-12-02T23:08:55.346Z",
-  "updated": "2026-12-02T23:08:55.346Z",
+  "updated": "2026-12-03T02:27:57.873Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
   "resumePoint": null,
-  "sessionHistory": [],
+  "sessionHistory": [
+    {
+      "reason": "resume",
+      "agentModel": "claude-sonnet-5",
+      "timestamp": "2026-12-03T02:23:09.673Z"
+    }
+  ],
   "items": {
     "doc-sanitize-schema": {
-      "status": "in_progress",
+      "status": "completed",
       "claimedBy": "agent-pan-5430",
-      "claimedAt": "2026-12-02T23:08:55.346Z"
+      "claimedAt": "2026-12-02T23:08:55.346Z",
+      "doneAt": "2026-12-03T02:27:57.873Z"
+    },
+    "doc-sanitize-schema.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-03T02:27:57.873Z"
+    },
+    "doc-sanitize-schema.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-03T02:27:57.873Z"
+    },
+    "doc-sanitize-schema.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-03T02:27:57.873Z"
+    },
+    "doc-sanitize-schema.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-03T02:27:57.873Z"
     }
-  }
+  },
+  "agentModel": "claude-sonnet-5"
 }
