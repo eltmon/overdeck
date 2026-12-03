@@ -1,0 +1,45 @@
+/**
+ * MCP relay routes (PAN-5490; PRD PAN-5058 D-2, D-4, D-14): claim a relay hostname for the calling device.
+ *
+ * Guard order (D-3): device token (401, or 403 grant_expired) → per-device rate limit (429, bucket
+ * 'mcp-relay', keyed on the device, never the IP) → relay add-on (403 relay_addon_required) → route work.
+ * The rate limit is counted here, after authentication, because a ROUTES bucket counts by IP before
+ * the handler runs.
+ */
+import {
+  RELAY_ADDON_REQUIRED_MESSAGE,
+  RELAY_HOSTNAME_LIMIT_MESSAGE,
+} from '../../../packages/contracts/src/mcp-relay.ts';
+import { sha256Hex } from './crypto.ts';
+import { authenticateRequest, type DeviceAuth } from './devices.ts';
+import type { Handler, RequestContext } from './env.ts';
+import { json } from './http.ts';
+import { claimHostname } from './mcp-hostnames.ts';
+import { hit } from './rate-limit.ts';
+
+type GuardResult = { ok: true; auth: DeviceAuth } | { ok: false; response: Response };
+
+async function relayGuard(req: Request, rc: RequestContext): Promise<GuardResult> {
+  const result = await authenticateRequest(req, rc);
+  if (!result.ok) return result;
+  const verdict = await hit(rc, 'mcp-relay', await sha256Hex(`device:${result.auth.deviceId}`));
+  if (!verdict.ok) {
+    return {
+      ok: false,
+      response: json({ error: 'rate_limited' }, 429, { 'Retry-After': String(Math.max(1, Math.ceil(verdict.retryAfterS))) }),
+    };
+  }
+  if (!result.auth.entitlement.relay) {
+    return { ok: false, response: json({ error: 'relay_addon_required', message: RELAY_ADDON_REQUIRED_MESSAGE }, 403) };
+  }
+  return result;
+}
+
+/** POST /v1/mcp-hostname: 201 with a new hostname, 200 with the device's active one, 409 at the account limit (D-5). */
+export const claimHostnameHandler: Handler = async (req, rc) => {
+  const guard = await relayGuard(req, rc);
+  if (!guard.ok) return guard.response;
+  const result = await claimHostname(rc, guard.auth.userId, guard.auth.deviceId);
+  if (!result.ok) return json({ error: 'hostname_limit', message: RELAY_HOSTNAME_LIMIT_MESSAGE }, 409);
+  return json({ hostname: result.hostname.hostname }, result.created ? 201 : 200);
+};

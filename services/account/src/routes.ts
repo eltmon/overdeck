@@ -18,6 +18,7 @@ import * as tokenEndpoint from './token-endpoint.ts';
 import * as deviceFlow from './device-flow.ts';
 import * as api from './api.ts';
 import * as deletion from './deletion.ts';
+import * as mcpRelayApi from './mcp-relay-api.ts';
 import * as adminScreen from './admin/screen.ts';
 import * as adminSession from './admin/session.ts';
 import * as adminBlocks from './admin/blocks.ts';
@@ -58,6 +59,8 @@ const ROUTES: Route[] = [
   { method: 'PATCH', pattern: '/v1/devices/:id', handler: api.renameDevice },
   { method: 'DELETE', pattern: '/v1/devices/:id', handler: api.revokeDevice },
   { method: 'DELETE', pattern: '/v1/account', handler: deletion.requestDeletionHandler },
+  // No bucket: the MCP relay routes count per device inside the handler, after authentication (PAN-5490 D-3).
+  { method: 'POST', pattern: '/v1/mcp-hostname', handler: mcpRelayApi.claimHostnameHandler },
   { method: 'GET', pattern: '/admin', handler: adminScreen.page },
   { method: 'POST', pattern: '/admin/login', handler: adminSession.login, bucket: 'admin-login' },
   { method: 'POST', pattern: '/admin/logout', handler: adminSession.logout },

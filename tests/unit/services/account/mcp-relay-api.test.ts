@@ -1,0 +1,114 @@
+import { describe, expect, it } from 'vitest';
+import {
+  RELAY_ADDON_REQUIRED_MESSAGE,
+  RELAY_HOSTNAME_LIMIT_MESSAGE,
+  RELAY_HOSTNAME_RE,
+} from '../../../../packages/contracts/src/mcp-relay.ts';
+import { mintDevice, type MintedDevice } from '../../../../services/account/src/devices.ts';
+import type { Env, RequestContext } from '../../../../services/account/src/env.ts';
+import { addGrant } from '../../../../services/account/src/grants.ts';
+import { call, dbOf, makeDeps, makeEnv, makeRc, type TestDeps } from './helpers/harness.ts';
+
+const HOUR = 3_600_000;
+
+/** A distinct environment id per device, so one user can hold several active devices. */
+function envId(n: number): string {
+  return `11111111-2222-4333-8444-${String(n).padStart(12, '0')}`;
+}
+
+let nextEnv = 1;
+
+async function device(rc: RequestContext, userId: string): Promise<MintedDevice> {
+  const minted = await mintDevice(rc, userId, 'linux-x64', envId(nextEnv++));
+  if (!minted.ok) throw new Error(`mintDevice failed: ${minted.error}`);
+  return minted;
+}
+
+async function setup(envOverrides: Partial<Env> = {}) {
+  const env = makeEnv(envOverrides);
+  const deps = makeDeps({ now: Date.UTC(2026, 11, 3, 12) });
+  const rc = makeRc({ env, deps });
+  const now = deps.now();
+  await rc.env.DB.prepare('INSERT INTO users (user_id, github_id, github_login, created_at) VALUES (?, ?, ?, ?), (?, ?, ?, ?), (?, ?, ?, ?)')
+    .bind('u-alice', 100, 'alice', now, 'u-bob', 200, 'bob', now, 'u-carol', 300, 'carol', now)
+    .run();
+  await addGrant(rc, 100, 'alice', { expiresAt: now + HOUR }, 'admin-add');
+  await addGrant(rc, 200, 'bob', {}, 'admin-add');
+  await rc.env.DB.prepare(
+    "INSERT INTO grants (github_id, github_login, entitlement, granted_at, granted_via) VALUES (300, 'carol', 'free', ?, 'open-signup')",
+  )
+    .bind(now)
+    .run();
+  const alice = await device(rc, 'u-alice');
+  const alice2 = await device(rc, 'u-alice');
+  const bob = await device(rc, 'u-bob');
+  const carol = await device(rc, 'u-carol');
+  return { env, deps, rc, db: dbOf(env), alice, alice2, bob, carol };
+}
+
+function relay(env: Env, deps: TestDeps, token: string | null, method: string, path: string) {
+  return call(method, path, { env, deps, headers: token === null ? {} : { Authorization: `Bearer ${token}` } });
+}
+
+describe('POST /v1/mcp-hostname (PAN-5490 W-4)', () => {
+  it('allocates a hostname with 201, then returns the same one with 200', async () => {
+    const { env, deps, alice } = await setup();
+    const first = await relay(env, deps, alice.token, 'POST', '/v1/mcp-hostname');
+    expect(first.status).toBe(201);
+    const { hostname } = (await first.json()) as { hostname: string };
+    expect(hostname).toMatch(RELAY_HOSTNAME_RE);
+
+    const second = await relay(env, deps, alice.token, 'POST', '/v1/mcp-hostname');
+    expect(second.status).toBe(200);
+    expect(await second.json()).toEqual({ hostname });
+  });
+
+  it('refuses an account without the relay add-on and stores nothing', async () => {
+    const { env, deps, db, carol } = await setup();
+    const res = await relay(env, deps, carol.token, 'POST', '/v1/mcp-hostname');
+    expect(res.status).toBe(403);
+    expect(await res.json()).toEqual({ error: 'relay_addon_required', message: RELAY_ADDON_REQUIRED_MESSAGE });
+    expect(await db.prepare('SELECT COUNT(*) AS n FROM mcp_hostnames').first<number>('n')).toBe(0);
+  });
+
+  it('answers 401 without a token and 403 grant_expired for an expired grant', async () => {
+    const { env, deps, alice } = await setup();
+    const anonymous = await relay(env, deps, null, 'POST', '/v1/mcp-hostname');
+    expect(anonymous.status).toBe(401);
+    expect(await anonymous.json()).toEqual({ error: 'invalid_token' });
+
+    deps.clock.advance(HOUR + 1);
+    const expired = await relay(env, deps, alice.token, 'POST', '/v1/mcp-hostname');
+    expect(expired.status).toBe(403);
+    expect(await expired.json()).toEqual({ error: 'grant_expired' });
+  });
+
+  it('rate-limits per device with a JSON 429', async () => {
+    const { env, deps, alice, alice2 } = await setup();
+    for (let i = 0; i < 30; i++) {
+      expect((await relay(env, deps, alice.token, 'POST', '/v1/mcp-hostname')).status).toBeLessThan(300);
+    }
+    const limited = await relay(env, deps, alice.token, 'POST', '/v1/mcp-hostname');
+    expect(limited.status).toBe(429);
+    expect(await limited.json()).toEqual({ error: 'rate_limited' });
+    expect(Number(limited.headers.get('Retry-After'))).toBeGreaterThan(0);
+
+    expect([200, 201]).toContain((await relay(env, deps, alice2.token, 'POST', '/v1/mcp-hostname')).status);
+
+    deps.clock.advance(60_000);
+    expect((await relay(env, deps, alice.token, 'POST', '/v1/mcp-hostname')).status).toBe(200);
+  });
+
+  it('refuses a sixth active hostname on the account with 409', async () => {
+    const { env, deps, db, alice } = await setup();
+    for (let i = 1; i <= 5; i++) {
+      await db
+        .prepare('INSERT INTO mcp_hostnames (label, user_id, device_id, created_at) VALUES (?, ?, ?, ?)')
+        .bind(`seed${'abcde'[i - 1]}aaaaaaa`, 'u-alice', `seed-device-${i}`, deps.now())
+        .run();
+    }
+    const res = await relay(env, deps, alice.token, 'POST', '/v1/mcp-hostname');
+    expect(res.status).toBe(409);
+    expect(await res.json()).toEqual({ error: 'hostname_limit', message: RELAY_HOSTNAME_LIMIT_MESSAGE });
+  });
+});
