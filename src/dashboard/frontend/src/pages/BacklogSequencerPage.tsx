@@ -5,6 +5,8 @@ import { ListOrdered, GitFork, RefreshCw, Filter, Play, Trash2 } from 'lucide-re
 import { BacklogDAG, RationaleSidePanel, type SequenceNode } from '../components/backlog/BacklogDAG';
 import { BacklogForecast } from '../components/backlog/BacklogForecast';
 import { BacklogReadyCell } from '../components/backlog/BacklogReadyCell';
+import { SortableHeader } from '../components/backlog/SortableHeader';
+import { DEFAULT_BACKLOG_SORT, nextSort, sortBacklogNodes, type BacklogSort } from '../components/backlog/backlogTableSort';
 import { dashboardMutationJsonHeaders } from '../lib/wsTransport';
 
 interface SequenceEdge {
@@ -172,6 +174,9 @@ export function BacklogSequencerPage({ onIssueAction }: BacklogSequencerPageProp
       return true;
     });
   }, [allNodes, importanceFilter, conditionFilter, inPipelineOnly, readyOnly, hasPrdOnly, searchQuery]);
+
+  const [sort, setSort] = useState<BacklogSort>(DEFAULT_BACKLOG_SORT);
+  const sortedListNodes = useMemo(() => sortBacklogNodes(filteredNodes, sort), [filteredNodes, sort]);
 
   // For DAG view: top 10% by rank + neighbors + in-pipeline when too large
   const dagData = useMemo((): SequenceResponse => {
@@ -611,20 +616,76 @@ export function BacklogSequencerPage({ onIssueAction }: BacklogSequencerPageProp
               <table className="w-full text-xs">
                 <thead className="sticky top-0 bg-card border-b border-border">
                   <tr className="text-muted-foreground">
-                    <th className="text-right px-3 py-2 font-medium w-8 cursor-help" title="Pickup rank — lower means the Flywheel works it sooner">#</th>
+                    <SortableHeader
+                      label="#"
+                      sortKey="rank"
+                      sort={sort}
+                      onSort={(key) => setSort((current) => nextSort(current, key))}
+                      className="text-right px-3 py-2 font-medium w-8 cursor-help"
+                      title="Pickup rank — lower means the Flywheel works it sooner"
+                    />
                     <th className="text-left px-2 py-2 font-medium w-6 cursor-help" title="Importance — red = critical, orange = high, gray = medium, dim = low">●</th>
-                    <th className="text-left px-2 py-2 font-medium w-28 cursor-help" title="Issue ID. Markers: ▶ in pipeline · ⚠ needs refinement · P has PRD · ✓ planned (spec + tasks)">Issue</th>
-                    <th className="text-left px-2 py-2 font-medium cursor-help" title="One-line rationale for this ranking (from the sequencer)">Why</th>
-                    <th className="text-center px-2 py-2 font-medium w-14 cursor-help" title="Estimated effort: XS / S / M / L / XL">Size</th>
-                    <th className="text-center px-2 py-2 font-medium w-24 cursor-help" title="AI condition: ok · needs-refinement (vague spec) · stale (likely close)">Condition</th>
-                    <th className="text-center px-2 py-2 font-medium w-20 cursor-help" title="Operator pickup gate: auto (normal) · promote (jump queue) · vetoed (never pick)">Gate</th>
-                    <th className="text-center px-2 py-2 font-medium w-14 cursor-help" title="Impact score (0–100) the sequencer assigned">Score</th>
-                    <th className="text-center px-2 py-2 font-medium w-40 cursor-help" title="Pickup readiness: the ready label, plus planned · released or order book · parked · vetoed">Ready</th>
+                    <SortableHeader
+                      label="Issue"
+                      sortKey="issue"
+                      sort={sort}
+                      onSort={(key) => setSort((current) => nextSort(current, key))}
+                      className="text-left px-2 py-2 font-medium w-28 cursor-help"
+                      title="Issue ID. Markers: ▶ in pipeline · ⚠ needs refinement · P has PRD · ✓ planned (spec + tasks)"
+                    />
+                    <SortableHeader
+                      label="Why"
+                      sortKey="why"
+                      sort={sort}
+                      onSort={(key) => setSort((current) => nextSort(current, key))}
+                      className="text-left px-2 py-2 font-medium cursor-help"
+                      title="One-line rationale for this ranking (from the sequencer)"
+                    />
+                    <SortableHeader
+                      label="Size"
+                      sortKey="size"
+                      sort={sort}
+                      onSort={(key) => setSort((current) => nextSort(current, key))}
+                      className="text-center px-2 py-2 font-medium w-14 cursor-help"
+                      title="Estimated effort: XS / S / M / L / XL"
+                    />
+                    <SortableHeader
+                      label="Condition"
+                      sortKey="condition"
+                      sort={sort}
+                      onSort={(key) => setSort((current) => nextSort(current, key))}
+                      className="text-center px-2 py-2 font-medium w-24 cursor-help"
+                      title="AI condition: ok · needs-refinement (vague spec) · stale (likely close)"
+                    />
+                    <SortableHeader
+                      label="Gate"
+                      sortKey="gate"
+                      sort={sort}
+                      onSort={(key) => setSort((current) => nextSort(current, key))}
+                      className="text-center px-2 py-2 font-medium w-20 cursor-help"
+                      title="Operator pickup gate: auto (normal) · promote (jump queue) · vetoed (never pick)"
+                    />
+                    <SortableHeader
+                      label="Score"
+                      sortKey="score"
+                      sort={sort}
+                      onSort={(key) => setSort((current) => nextSort(current, key))}
+                      className="text-center px-2 py-2 font-medium w-14 cursor-help"
+                      title="Impact score (0–100) the sequencer assigned"
+                    />
+                    <SortableHeader
+                      label="Ready"
+                      sortKey="ready"
+                      sort={sort}
+                      onSort={(key) => setSort((current) => nextSort(current, key))}
+                      className="text-center px-2 py-2 font-medium w-40 cursor-help"
+                      title="Pickup readiness: the ready label, plus planned · released or order book · parked · vetoed"
+                    />
                     <th className="px-2 py-2 font-medium w-28"><span className="sr-only">Order book</span></th>
                   </tr>
                 </thead>
                 <tbody>
-                  {filteredNodes.map((node) => {
+                  {sortedListNodes.map((node) => {
                     const isStale = node.condition === 'stale';
                     const isRefine = node.condition === 'needs-refinement';
                     const isSelected = selectedNode?.issueId === node.issueId;
