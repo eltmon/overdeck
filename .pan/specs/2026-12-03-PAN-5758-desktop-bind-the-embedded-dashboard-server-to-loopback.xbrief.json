@@ -4,17 +4,17 @@
     "created": "2026-12-03T19:43:49Z",
     "author": "overdeck/0.0.0",
     "description": "Plan for PAN-5758: Desktop: bind the embedded dashboard server to loopback",
-    "updated": "2026-12-03T19:53:35.747Z"
+    "updated": "2026-12-03T19:56:13.553Z"
   },
   "plan": {
     "id": "pan-5758",
     "title": "Desktop: bind the embedded dashboard server to loopback",
-    "status": "proposed",
+    "status": "running",
     "uid": "dcb943c8-7959-4551-8d2e-72d701d46ed7",
     "author": "agent:claude-opus-5-5",
-    "sequence": 2,
+    "sequence": 5,
     "created": "2026-12-03T19:43:49Z",
-    "updated": "2026-12-03T19:53:35.747Z",
+    "updated": "2026-12-03T19:56:13.553Z",
     "references": [
       {
         "uri": "https://github.com/eltmon/overdeck/issues/5758",
@@ -344,5 +344,5 @@
       }
     ]
   },
-  "status": "proposed"
+  "status": "active"
 }
