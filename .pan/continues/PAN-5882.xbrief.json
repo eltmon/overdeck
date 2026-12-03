@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-5882",
   "created": "2026-12-03T04:08:52.108Z",
-  "updated": "2026-12-03T04:30:38.813Z",
+  "updated": "2026-12-03T04:30:54.407Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -56,6 +56,11 @@
     "ready-cell.ac4": {
       "status": "completed",
       "doneAt": "2026-12-03T04:30:38.812Z"
+    },
+    "sortable-headers": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-5882",
+      "claimedAt": "2026-12-03T04:30:54.406Z"
     }
   }
 }
