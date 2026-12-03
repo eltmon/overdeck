@@ -12,6 +12,7 @@
 
 import { isOverdeckOwnedOnlyStatus, parsePorcelainStatusPaths } from '../../../../lib/state-plane.js';
 import { reviewedHeadFor } from '../../../../lib/cloister/reviewed-heads.js';
+import { doorMergeChainRefusal } from './polyrepo-member-update.js';
 
 /** True when two non-empty SHAs (full or abbreviated) name the same commit. An empty SHA matches nothing. */
 export function sameKnownCommit(a: string | null | undefined, b: string | null | undefined): boolean {
@@ -195,30 +196,41 @@ export function polyrepoRemedy(issueId: string): string {
 
 /**
  * PAN-5782: where one repo of a polyrepo merge may start. The freshly fetched
- * pushed branch and the workspace HEAD must both be `reviewed[repoKey]`, the
- * head the newest review approval recorded for that repo. A repo with no
- * recorded head refuses; nothing falls back to the pushed branch, which is
- * what a push after a refusal would have moved. Returns the reviewed head,
- * which the agent's rebase check then compares every push with.
+ * pushed branch must be `reviewed[repoKey]`, the head the newest review
+ * approval recorded for that repo, or (PAN-5815) that head brought up to date
+ * by the merge door's own clean merges of the target
+ * ({@link doorMergeChainRefusal}), which is what a retry after a dashboard
+ * restart finds. The workspace HEAD must be the pushed branch, the reviewed
+ * head, or a door merge between them (a run that pushed but did not move the
+ * workspace); the door moves it to the pushed branch. A repo with no recorded
+ * head refuses; nothing falls back to the pushed branch. Returns the pushed
+ * head the door starts from, the reviewed head every later check compares
+ * with, and the workspace HEAD.
  */
 export async function polyrepoMergeStart(
   git: GitRun,
-  repo: { repoKey: string; sourceBranch: string },
+  repo: { repoKey: string; sourceBranch: string; targetBranch: string },
   issueId: string,
   reviewed: Readonly<Record<string, string>>,
-): Promise<{ head: string } | { refusal: string }> {
+): Promise<{ head: string; reviewedHead: string; workspace: string } | { refusal: string }> {
   const recorded = reviewedHeadFor(reviewed, repo.repoKey, issueId);
   if ('refusal' in recorded) return recorded;
   const reviewedHead = recorded.head;
   const { workspace, remote, unreadable } = await readRepoHeads(git, repo.sourceBranch);
   if (unreadable) return { refusal: `Cannot merge: could not read ${repo.repoKey}'s pushed branch (${unreadable}); merge again` };
-  if (!sameKnownCommit(remote, reviewedHead)) {
+  const doorMerged = (head: string) => doorMergeChainRefusal(git, { repoKey: repo.repoKey, reviewedHead, head, targetBranch: repo.targetBranch });
+  const remoteRefusal = !remote ? 'no pushed head' : sameKnownCommit(remote, reviewedHead) ? null : await doorMerged(remote);
+  // A check git could not run is not proof of unreviewed commits: say so, so the operator retries instead of re-reviewing.
+  if (remoteRefusal?.startsWith('Cannot merge: could not check')) return { refusal: remoteRefusal };
+  if (!remote || remoteRefusal) {
     return { refusal: `Cannot merge: ${repo.repoKey}'s pushed branch is at ${short(remote)}, not its reviewed head ${short(reviewedHead)}. ${polyrepoRemedy(issueId)}` };
   }
-  if (!sameKnownCommit(workspace, reviewedHead)) {
+  const onTheLine = !!workspace && (sameKnownCommit(workspace, remote) || sameKnownCommit(workspace, reviewedHead)
+    || (!await doorMerged(workspace) && await git(`merge-base --is-ancestor ${workspace} ${remote}`).then(() => true, () => false)));
+  if (!onTheLine) {
     return { refusal: `Cannot merge: ${repo.repoKey}'s workspace HEAD ${short(workspace)} is not its reviewed head ${short(reviewedHead)}, so the merge would push or verify commits nobody reviewed. ${polyrepoRemedy(issueId)}` };
   }
-  return { head: remote!.trim() };
+  return { head: remote.trim(), reviewedHead, workspace: workspace!.trim() };
 }
 
 /**

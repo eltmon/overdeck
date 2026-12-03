@@ -477,31 +477,53 @@ bypasses it.
      one-time boot import carried it (see "Polyrepo reviewed heads" in
      [REVIEW-AGENT-ARCHITECTURE.md](REVIEW-AGENT-ARCHITECTURE.md)). UAT batch
      promote reads the same record ([MERGE-TRAIN.md](MERGE-TRAIN.md)). Then every repo's freshly
-     fetched pushed branch and workspace HEAD must both be its recorded
-     reviewed head before the merge asks the work agent to rebase
-     (`polyrepoMergeStart` per repo): the agent pushes each workspace, so an
-     unpushed local commit would go along, and a commit pushed after the
-     approval was never reviewed. A mismatch refuses with the polyrepo
-     remedy (pushed or refused commits need a new review: push them and
-     re-request review, or reset the repo to its reviewed head), ends the
-     run `failed`, sends the agent nothing and pushes nothing. Once the wait ends, the head each repo
-     merges must be its reviewed head rebased, by the rule for the agent's
-     push above. It is read after the agent's last push, so a repo pushed
-     twice, or pushed although it needed no rebase, is checked at the head
-     that lands. Every repo is checked, and each refused head is reset on
-     origin to the repo's reviewed head, leased on the refused SHA
-     (`resetRefusedPush`); one refusal names them all. The refused commits
-     stay in the workspace. The next merge's start check compares the
-     pushed branch with the recorded reviewed head, not with itself, so it
-     refuses until a new review records them or they are dropped. That
-     holds when the reset fails its lease, when the agent pushes again
-     with `--force-with-lease` (the reset moved the workspace's shared
-     tracking ref, so the lease holds), and when someone pushes the
-     workspace after the remedy message. When the reset fails the refusal
-     says so. A comparison git
-     could not run (a failed fetch, say) is reset too, and the refusal
-     says the push could not be verified: a rolled-back push can be pushed
-     again, but a merged unreviewed one cannot be taken back. The merge
+     fetched pushed branch must be its recorded reviewed head, or that head
+     followed only by the merge door's own merges of the target branch
+     (`polyrepoMergeStart` per repo, PAN-5815). The workspace HEAD must be
+     the pushed branch, the reviewed head, or a door merge between them. An
+     unpushed local commit, or a commit pushed after the approval, was never
+     reviewed. A mismatch refuses with the polyrepo remedy (pushed commits
+     need a new review: push them and re-request review, or reset the repo
+     to its reviewed head), ends the run `failed`, sends the agent nothing
+     and pushes nothing.
+
+     The door then brings every repo that is behind its target up to date
+     itself, and never asks the work agent to rebase
+     ([`polyrepo-member-update.ts`](../src/dashboard/server/routes/workspaces/polyrepo-member-update.ts)).
+     The agent's git guard, each repo's pre-rebase hook and the agent's role
+     rules all refuse a rebase, so the old request (rebase, force-push, a
+     30-minute wait) could only end in a timeout (MIN-1147, MIN-1163,
+     MIN-1145, MIN-1199). For each repo the door checks the working tree is
+     clean, then builds a merge of `origin/<target>` into the pushed head with
+     `git merge-tree --write-tree` and `git commit-tree`. That changes no ref
+     and no file, and runs no commit hook. Every repo is planned before any is
+     pushed. If merging the target conflicts in any repo, no repo is changed:
+     the run fails with 409 and the work agent is told to merge the target
+     with `pan sync-main`, resolve, push (sync-main does not push) and
+     re-request review, because a conflict resolution needs a review.
+     Otherwise each merge commit is pushed by SHA as a plain push, which git
+     refuses unless it fast-forwards the branch, and only then is the
+     workspace moved to it with `git reset --keep`. There is no rebase and no
+     force push. The push runs the repo's own pre-push hook, so it may take up
+     to `DOOR_PUSH_TIMEOUT_MS` (6 minutes; MYN's beads hook allows itself
+     300 s). The gates run after the push, because they run in the workspace,
+     which must equal the pushed branch. A gate failure leaves the branch at
+     the door's merge, which the next merge's start check accepts.
+
+     What the door may merge is one rule, `doorMergeChainRefusal`: the
+     reviewed head, followed only by two-parent merges whose first parent is
+     the commit below, whose second parent is on the freshly fetched
+     `origin/<target>`, and whose tree is exactly the clean merge of the two
+     (`git merge-tree`). An extra commit, a rebase, a merge that changes
+     anything beyond the clean merge (a hand conflict resolution included),
+     or a merge of another branch refuses. Each retry after the target moved
+     again adds one merge, up to eight. A check that git could not run says
+     so and asks for a retry, not a review. The start check runs this rule,
+     so a retry after a dashboard restart starts from the door's earlier push
+     instead of needing a new review. The door runs it again on the head each
+     repo merges, read after the last push. The UAT batch path still pins
+     members to their exact reviewed heads, so it leaves out a repo the door
+     updated until a new review records its new head. The merge
      checks every repo's workspace HEAD against its freshly
      fetched pushed branch before any gate runs (a failed fetch refuses with
      its own `could not read <repo>'s pushed branch` error), requires each
@@ -556,13 +578,14 @@ bypasses it.
    before any rebase, so a conflict that appears after approval never reaches
    this step; the conflict-repair patrol handles it (PAN-4384).
 
-   The wait for the agent's push (and a polyrepo merge's wait for every
-   repository's rebased branch) lasts up to 30 minutes, polling every
+   The wait for the agent's push lasts up to 30 minutes, polling every
    5 seconds. It ends early only when the liveness oracle
    (`src/lib/agents/liveness.ts`, `isConfirmedDead(await isAlive(agentId))`)
    confirms the work agent is gone; a probe that cannot answer keeps the wait
    going. tmux `has-session` is never the test, because it is false for every
-   Herdr agent (PAN-5652).
+   Herdr agent (PAN-5652). A polyrepo merge never waits for the agent: the
+   door merges the target into each repo itself, and a conflict fails the run
+   and routes the agent to `pan sync-main` (PAN-5815).
 
 Content failures — red CI, a closed or draft PR, unresolved conflicts — are
 visible directly on the PR; there is no separate failure status to set.
