@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-5843",
   "created": "2026-12-03T02:40:31.445Z",
-  "updated": "2026-12-03T03:19:26.300Z",
+  "updated": "2026-12-03T03:26:08.684Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -98,9 +98,26 @@
       "doneAt": "2026-12-03T03:19:14.044Z"
     },
     "agent-idle-chip": {
-      "status": "in_progress",
+      "status": "completed",
       "claimedBy": "agent-pan-5843",
-      "claimedAt": "2026-12-03T03:19:26.300Z"
+      "claimedAt": "2026-12-03T03:19:26.300Z",
+      "doneAt": "2026-12-03T03:26:08.684Z"
+    },
+    "agent-idle-chip.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-03T03:26:08.684Z"
+    },
+    "agent-idle-chip.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-03T03:26:08.684Z"
+    },
+    "agent-idle-chip.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-03T03:26:08.684Z"
+    },
+    "agent-idle-chip.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-03T03:26:08.684Z"
     }
   }
 }
