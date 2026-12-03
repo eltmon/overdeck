@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-5845",
   "created": "2026-12-03T09:47:33.624Z",
-  "updated": "2026-12-03T10:10:18.084Z",
+  "updated": "2026-12-03T10:10:19.120Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -122,6 +122,11 @@
     "agent-actions.ac5": {
       "status": "completed",
       "doneAt": "2026-12-03T10:10:18.083Z"
+    },
+    "route-surface": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-5845",
+      "claimedAt": "2026-12-03T10:10:19.120Z"
     }
   }
 }
