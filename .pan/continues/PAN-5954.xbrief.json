@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-5954",
   "created": "2026-12-03T18:43:14.702Z",
-  "updated": "2026-12-03T18:52:10.635Z",
+  "updated": "2026-12-03T18:52:12.132Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -52,6 +52,11 @@
     "dialog-form.ac3": {
       "status": "completed",
       "doneAt": "2026-12-03T18:52:10.634Z"
+    },
+    "dialog-output": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-5954",
+      "claimedAt": "2026-12-03T18:52:12.132Z"
     }
   }
 }
