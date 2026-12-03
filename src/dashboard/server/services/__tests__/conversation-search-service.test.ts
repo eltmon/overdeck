@@ -95,12 +95,12 @@ describe('searchConversationChunks (PAN-5447)', () => {
   it('sends BM25 and vector legs to runDashboardDbJob with the request signal combined', async () => {
     const signals = answerJobs({
       searchConversationBm25: async () => ({ available: true, value: [row(1, 'session-a')] }),
-      searchConversationVector: async () => ({ available: true, value: [row(2, 'session-b')] }),
+      searchConversationVector: async () => ({ available: true, value: { state: 'ready', rows: [row(2, 'session-b')], promptRows: [] } }),
       filterLiveConversationSessions: liveAll,
     });
     const request = new AbortController();
 
-    const hits = await searchConversationChunks({ rawQuery: 'needle', matchQuery: '"needle"', limit: 5, signal: request.signal });
+    const { hits } = await searchConversationChunks({ rawQuery: 'needle', matchQuery: '"needle"', limit: 5, signal: request.signal });
 
     expect(hits.map((hit) => hit.sessionId).sort()).toEqual(['session-a', 'session-b']);
     expect(runDashboardDbJob).toHaveBeenCalledWith(
@@ -111,7 +111,7 @@ describe('searchConversationChunks (PAN-5447)', () => {
     );
     expect(runDashboardDbJob).toHaveBeenCalledWith(
       'searchConversationVector',
-      { dbPath: config.dbPath, model: config.model, embedding: new Float32Array([1]), limit: 50 },
+      { dbPath: config.dbPath, model: config.model, embedding: new Float32Array([1]), limit: 50, promptLimit: 50 },
       undefined,
       { signal: expect.any(AbortSignal) },
     );
@@ -132,14 +132,38 @@ describe('searchConversationChunks (PAN-5447)', () => {
 
     const search = searchConversationChunks({ rawQuery: 'needle', matchQuery: 'needle', limit: 5 });
     await vi.advanceTimersByTimeAsync(CHUNK_SCAN_DEADLINE_MS);
-    const hits = await search;
+    const { hits, semantic } = await search;
 
     expect(hits.map((hit) => hit.sessionId)).toEqual(['session-a']);
+    expect(semantic).toEqual({ state: 'dropped', reason: 'timed-out' });
     expect(signals['searchConversationVector']?.aborted).toBe(true);
     expect(console.warn).toHaveBeenCalledWith(
       `[conversation-search] searchConversationVector exceeded ${CHUNK_SCAN_DEADLINE_MS} ms; continuing without it`,
     );
     expect(recordConversationSearchFailure).not.toHaveBeenCalled();
+  });
+
+  it('reports building while the bit index is being prepared, with BM25 hits (PAN-5850)', async () => {
+    answerJobs({
+      searchConversationBm25: async () => ({ available: true, value: [row(1, 'session-a')] }),
+      searchConversationVector: async () => ({ available: true, value: { state: 'building', progressPercent: 40 } }),
+      filterLiveConversationSessions: liveAll,
+    });
+
+    const { hits, semantic } = await searchConversationChunks({ rawQuery: 'needle', matchQuery: 'needle', limit: 5 });
+
+    expect(hits.map((hit) => hit.sessionId)).toEqual(['session-a']);
+    expect(semantic).toEqual({ state: 'building', progressPercent: 40 });
+  });
+
+  it('reports off when the embeddings DB is unavailable (PAN-5850)', async () => {
+    answerJobs({
+      searchConversationBm25: async () => ({ available: false, reason: 'no sqlite-vec' }),
+      searchConversationVector: async () => ({ available: false, reason: 'no sqlite-vec' }),
+    });
+
+    await expect(searchConversationChunks({ rawQuery: 'needle', matchQuery: 'needle', limit: 5 }))
+      .resolves.toEqual({ hits: [], semantic: { state: 'off' } });
   });
 
   it('an aborted request rejects with the abort reason and records no health outcome', async () => {
@@ -169,7 +193,7 @@ describe('searchConversationChunks (PAN-5447)', () => {
     const failure = new Error('insufficient_quota');
     vi.mocked(createConversationEmbeddingProvider).mockReturnValue(provider(async () => { throw failure; }));
 
-    const hits = await searchConversationChunks({ rawQuery: 'needle', matchQuery: 'needle', limit: 5 });
+    const { hits } = await searchConversationChunks({ rawQuery: 'needle', matchQuery: 'needle', limit: 5 });
 
     expect(hits.map((hit) => hit.sessionId)).toEqual(['session-a']);
     expect(recordConversationSearchFailure).toHaveBeenCalledTimes(1);
@@ -180,12 +204,12 @@ describe('searchConversationChunks (PAN-5447)', () => {
   it('a live-filter deadline returns the hits unfiltered', async () => {
     const signals = answerJobs({
       searchConversationBm25: async () => ({ available: true, value: [row(1, 'session-a'), row(2, 'session-b')] }),
-      searchConversationVector: async () => ({ available: true, value: [] }),
+      searchConversationVector: async () => ({ available: true, value: { state: 'ready', rows: [], promptRows: [] } }),
     });
 
     const search = searchConversationChunks({ rawQuery: 'needle', matchQuery: 'needle', limit: 5 });
     await vi.advanceTimersByTimeAsync(LIVE_FILTER_DEADLINE_MS);
-    const hits = await search;
+    const { hits } = await search;
 
     expect(hits.map((hit) => hit.sessionId)).toEqual(['session-a', 'session-b']);
     expect(signals['filterLiveConversationSessions']?.aborted).toBe(true);
@@ -195,11 +219,11 @@ describe('searchConversationChunks (PAN-5447)', () => {
     it('relevance mode (no sort) sends exactly one searchConversationBm25 call with no order key', async () => {
       answerJobs({
         searchConversationBm25: async () => ({ available: true, value: [row(1, 'session-a')] }),
-        searchConversationVector: async () => ({ available: true, value: [] }),
+        searchConversationVector: async () => ({ available: true, value: { state: 'ready', rows: [], promptRows: [] } }),
         filterLiveConversationSessions: liveAll,
       });
 
-      const hits = await searchConversationChunks({ rawQuery: 'needle', matchQuery: 'needle', limit: 5 });
+      const { hits } = await searchConversationChunks({ rawQuery: 'needle', matchQuery: 'needle', limit: 5 });
 
       expect(hits.map((hit) => hit.sessionId)).toEqual(['session-a']);
       const bm25Calls = vi.mocked(runDashboardDbJob).mock.calls.filter((call) => call[0] === 'searchConversationBm25');
@@ -212,11 +236,11 @@ describe('searchConversationChunks (PAN-5447)', () => {
         searchConversationBm25: async (payload) => payload['order'] === 'recent'
           ? { available: true, value: [row(2, 'session-recent')] }
           : { available: true, value: [row(1, 'session-a')] },
-        searchConversationVector: async () => ({ available: true, value: [] }),
+        searchConversationVector: async () => ({ available: true, value: { state: 'ready', rows: [], promptRows: [] } }),
         filterLiveConversationSessions: liveAll,
       });
 
-      const hits = await searchConversationChunks({
+      const { hits } = await searchConversationChunks({
         rawQuery: 'needle',
         matchQuery: 'needle',
         limit: 5,
@@ -241,13 +265,13 @@ describe('searchConversationChunks (PAN-5447)', () => {
           }
           return { available: true, value: [row(1, 'session-a')] };
         },
-        searchConversationVector: async () => ({ available: true, value: [] }),
+        searchConversationVector: async () => ({ available: true, value: { state: 'ready', rows: [], promptRows: [] } }),
         filterLiveConversationSessions: liveAll,
       });
 
       const search = searchConversationChunks({ rawQuery: 'needle', matchQuery: 'needle', limit: 5, sort: 'recent' });
       await vi.advanceTimersByTimeAsync(CHUNK_SCAN_DEADLINE_MS);
-      const hits = await search;
+      const { hits } = await search;
 
       expect(hits.map((hit) => hit.sessionId)).toEqual(['session-a']);
       expect(recordConversationSearchFailure).not.toHaveBeenCalled();
@@ -262,7 +286,7 @@ describe('searchConversationChunks (PAN-5447)', () => {
             ? { available: true, value: [row(2, 'session-recent')] }
             : { available: true, value: [row(1, 'session-a')] };
         },
-        searchConversationVector: async () => ({ available: true, value: [] }),
+        searchConversationVector: async () => ({ available: true, value: { state: 'ready', rows: [], promptRows: [] } }),
         filterLiveConversationSessions: liveAll,
       });
 
@@ -278,11 +302,11 @@ describe('searchConversationChunks (PAN-5447)', () => {
           if (payload['order'] === 'recent') throw failure;
           return { available: true, value: [row(1, 'session-a')] };
         },
-        searchConversationVector: async () => ({ available: true, value: [] }),
+        searchConversationVector: async () => ({ available: true, value: { state: 'ready', rows: [], promptRows: [] } }),
         filterLiveConversationSessions: liveAll,
       });
 
-      const hits = await searchConversationChunks({ rawQuery: 'needle', matchQuery: 'needle', limit: 5, sort: 'recent' });
+      const { hits } = await searchConversationChunks({ rawQuery: 'needle', matchQuery: 'needle', limit: 5, sort: 'recent' });
 
       expect(hits.map((hit) => hit.sessionId)).toEqual(['session-a']);
       expect(recordConversationSearchFailure).not.toHaveBeenCalled();

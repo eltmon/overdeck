@@ -14,13 +14,30 @@ import { closeChunkSearchHandles, type ChunkSearchJobResult } from '../../../lib
 import { createConversationEmbeddingProvider, type ConversationEmbeddingProvider } from '../../../lib/conversation-search/embedding-provider.js';
 import type { ConversationSearchSort } from '../../../lib/conversation-search/group-hits.js';
 import { recordConversationSearchFailure, recordConversationSearchSuccess } from '../../../lib/conversation-search/health.js';
-import { appendRecentRows, rankConversationSearch, type ConversationSearchHit, type RankedChunkRow } from '../../../lib/conversation-search/ranker.js';
+import {
+  appendRecentRows,
+  rankConversationSearch,
+  type ConversationSearchHit,
+  type ConversationSemanticStatus,
+  type RankedChunkRow,
+  type VectorLegResult,
+} from '../../../lib/conversation-search/ranker.js';
 import { runDashboardDbJob, type DashboardDbOperation } from './dashboard-db-task.js';
 
 /** Budget for each BM25 / vector leg, counted from submission so queue wait counts. */
 export const CHUNK_SCAN_DEADLINE_MS = 4_000;
 /** Budget for the live-transcript filter; on a miss the hits are returned unfiltered. */
 export const LIVE_FILTER_DEADLINE_MS = 2_000;
+/** Prompt vector leg size: prompt chunks only, from the same vector job (PAN-5850). */
+export const PROMPT_VECTOR_LIMIT = 50;
+
+/** Hits plus what happened to the semantic legs for this query (PAN-5850 FR-12). */
+export interface ConversationChunkSearchResult {
+  hits: ConversationSearchHit[];
+  semantic: ConversationSemanticStatus;
+}
+
+const SEMANTIC_OFF: ConversationSemanticStatus = { state: 'off' };
 
 interface ConversationSearchServiceHandle {
   signature: string;
@@ -105,12 +122,20 @@ async function runLeg<T>(
 }
 
 async function runScanLeg(
-  operation: 'searchConversationBm25' | 'searchConversationVector',
+  operation: 'searchConversationBm25',
   payload: unknown,
   signal: AbortSignal | undefined,
 ): Promise<RankedChunkRow[]> {
   const result = await runLeg<RankedChunkRow[]>(operation, payload, CHUNK_SCAN_DEADLINE_MS, signal);
   if ('deadline' in result) return [];
+  if (!result.available) throw new EmbeddingsDbUnavailable(result.reason);
+  return result.value;
+}
+
+/** The vector and prompt vector legs from one job; a missed deadline reports `timed-out`. */
+async function runVectorLeg(payload: unknown, signal: AbortSignal | undefined): Promise<VectorLegResult> {
+  const result = await runLeg<Exclude<VectorLegResult, { state: 'timed-out' }>>('searchConversationVector', payload, CHUNK_SCAN_DEADLINE_MS, signal);
+  if ('deadline' in result) return { state: 'timed-out' };
   if (!result.available) throw new EmbeddingsDbUnavailable(result.reason);
   return result.value;
 }
@@ -143,12 +168,12 @@ export async function searchConversationChunks(input: {
   config?: NormalizedConversationSearchConfig;
   signal?: AbortSignal;
   sort?: ConversationSearchSort;
-}): Promise<ConversationSearchHit[]> {
+}): Promise<ConversationChunkSearchResult> {
   const { signal } = input;
   signal?.throwIfAborted();
   const config = input.config ?? getConversationSearchConfig();
   const handle = getHandle(config);
-  if (!handle) return [];
+  if (!handle) return { hits: [], semantic: SEMANTIC_OFF };
   const dbRef = { dbPath: config.dbPath, model: config.model };
 
   try {
@@ -171,9 +196,8 @@ export async function searchConversationChunks(input: {
           { ...dbRef, matchQuery: input.matchQuery, limit: candidateLimit },
           signal,
         ),
-        searchVector: (embedding, candidateLimit) => runScanLeg(
-          'searchConversationVector',
-          { ...dbRef, embedding, limit: candidateLimit },
+        searchVector: (embedding, candidateLimit) => runVectorLeg(
+          { ...dbRef, embedding, limit: candidateLimit, promptLimit: PROMPT_VECTOR_LIMIT },
           signal,
         ),
       },
@@ -196,17 +220,17 @@ export async function searchConversationChunks(input: {
         })
       : Promise.resolve([]);
 
-    const hits = await searchPromise;
+    const { hits, semantic } = await searchPromise;
     const pool = input.sort === 'recent'
       ? appendRecentRows({ hits, recentRows: await recentLeg, query: input.rawQuery })
       : hits;
-    return await filterLiveHits(config, pool, signal);
+    return { hits: await filterLiveHits(config, pool, signal), semantic };
   } catch (error) {
     if (signal?.aborted) throw signal.reason;
-    if (error instanceof EmbeddingsDbUnavailable) return [];
+    if (error instanceof EmbeddingsDbUnavailable) return { hits: [], semantic: SEMANTIC_OFF };
     // PAN-3771: record any other failure so the dashboard banner can surface it.
     recordConversationSearchFailure(error);
     console.error('[conversation-search] service search failed:', error);
-    return [];
+    return { hits: [], semantic: SEMANTIC_OFF };
   }
 }
