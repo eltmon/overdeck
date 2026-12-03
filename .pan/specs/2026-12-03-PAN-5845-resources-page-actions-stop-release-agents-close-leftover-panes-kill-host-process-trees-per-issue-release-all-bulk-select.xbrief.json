@@ -4,17 +4,17 @@
     "created": "2026-12-03T09:37:08Z",
     "author": "overdeck/0.0.0",
     "description": "Plan for PAN-5845: Resources page actions: stop/release agents, close leftover panes, kill host process trees, per-issue release-all, bulk select",
-    "updated": "2026-12-03T09:46:20.656Z"
+    "updated": "2026-12-03T09:47:23.329Z"
   },
   "plan": {
     "id": "pan-5845",
     "title": "Resources page actions: stop/release agents, close leftover panes, kill host process trees, per-issue release-all, bulk select",
-    "status": "proposed",
+    "status": "running",
     "uid": "a5207a5c-1f98-418d-95b3-9d930f92ff77",
     "author": "agent:claude-opus-5-5",
-    "sequence": 2,
+    "sequence": 5,
     "created": "2026-12-03T09:37:08Z",
-    "updated": "2026-12-03T09:46:20.656Z",
+    "updated": "2026-12-03T09:47:23.329Z",
     "references": [
       {
         "uri": "https://github.com/eltmon/overdeck/issues/5845",
@@ -996,5 +996,5 @@
       }
     ]
   },
-  "status": "proposed"
+  "status": "active"
 }
