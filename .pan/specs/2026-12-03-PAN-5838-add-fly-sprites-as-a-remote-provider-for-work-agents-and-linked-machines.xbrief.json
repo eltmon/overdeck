@@ -4,17 +4,17 @@
     "created": "2026-12-03T09:57:32Z",
     "author": "overdeck/0.0.0",
     "description": "Plan for PAN-5838: Add Fly Sprites as a remote provider for work agents and linked machines",
-    "updated": "2026-12-03T10:05:09.097Z"
+    "updated": "2026-12-03T10:22:18.348Z"
   },
   "plan": {
     "id": "pan-5838",
     "title": "Add Fly Sprites as a remote provider for work agents and linked machines",
-    "status": "proposed",
+    "status": "running",
     "uid": "fc36738e-655a-4d78-abf8-61f8bb7000c6",
     "author": "agent:claude-opus-5-5",
-    "sequence": 2,
+    "sequence": 5,
     "created": "2026-12-03T09:57:32Z",
-    "updated": "2026-12-03T10:05:09.097Z",
+    "updated": "2026-12-03T10:22:18.348Z",
     "references": [
       {
         "uri": "https://github.com/eltmon/overdeck/issues/5838",
@@ -1132,5 +1132,5 @@
       }
     ]
   },
-  "status": "proposed"
+  "status": "active"
 }
