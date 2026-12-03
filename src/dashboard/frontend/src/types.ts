@@ -179,7 +179,7 @@ export interface AgentResourceStats {
   role: string;
   model: string;
   status: string;
-  statusChip: { state: 'working' | 'idle'; idleMinutes: number; fanOut: boolean };
+  statusChip: { state: 'working' | 'idle'; idleMinutes: number | null; fanOut: boolean };
   rootPid: number | null;
   processCount: number;
   cpuPercent: number;

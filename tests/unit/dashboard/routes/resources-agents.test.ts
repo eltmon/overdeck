@@ -158,6 +158,66 @@ describe('agent resource stats payload', () => {
   });
 });
 
+describe('agent idle chip (PAN-5843)', () => {
+  it('drives idleMinutes and the working/idle state from readIdleAgeMs, never pane metadata', async () => {
+    const readIdleAgeMs = vi.fn(() => 60_000);
+    const snapshot = await Effect.runPromise(getAgentStatsSnapshotEffect({
+      nowMs: NOW_MS,
+      listAgents: async () => [agent('agent-a')],
+      backendName: async () => 'tmux',
+      listSessionNames: () => Effect.succeed([]),
+      readCostStats: async () => [],
+      readIdleAgeMs,
+    }));
+
+    expect(readIdleAgeMs).toHaveBeenCalledWith('agent-a', NOW_MS);
+    expect(snapshot.agents[0].statusChip).toEqual({ state: 'working', idleMinutes: 1, fanOut: false });
+  });
+
+  it('falls back to the pane status when there is no idle-age signal', async () => {
+    const readIdleAgeMs = vi.fn(() => null);
+    const snapshot = await Effect.runPromise(getAgentStatsSnapshotEffect({
+      nowMs: NOW_MS,
+      listAgents: async () => [
+        { ...agent('agent-blocked'), status: 'blocked' },
+        { ...agent('agent-done'), status: 'done' },
+      ],
+      backendName: async () => 'tmux',
+      listSessionNames: () => Effect.succeed([]),
+      readCostStats: async () => [],
+      readIdleAgeMs,
+    }));
+
+    expect(snapshot.agents.find((row) => row.id === 'agent-blocked')?.statusChip)
+      .toMatchObject({ state: 'working', idleMinutes: null });
+    expect(snapshot.agents.find((row) => row.id === 'agent-done')?.statusChip)
+      .toMatchObject({ state: 'idle', idleMinutes: null });
+  });
+
+  it('memoizes idle age for 15s, extrapolating forward, and reprobes once the memo expires', async () => {
+    const readIdleAgeMs = vi.fn(() => 55_000);
+    const common = {
+      listAgents: async () => [agent('agent-memo')],
+      backendName: async () => 'tmux' as const,
+      listSessionNames: () => Effect.succeed([]),
+      readCostStats: async () => [],
+      readIdleAgeMs,
+    };
+    const base = NOW_MS;
+
+    const first = await Effect.runPromise(getAgentStatsSnapshotEffect({ ...common, nowMs: base }));
+    expect(first.agents[0].statusChip.idleMinutes).toBe(0);
+    expect(readIdleAgeMs).toHaveBeenCalledTimes(1);
+
+    const second = await Effect.runPromise(getAgentStatsSnapshotEffect({ ...common, nowMs: base + 5_000 }));
+    expect(second.agents[0].statusChip.idleMinutes).toBe(1);
+    expect(readIdleAgeMs).toHaveBeenCalledTimes(1);
+
+    await Effect.runPromise(getAgentStatsSnapshotEffect({ ...common, nowMs: base + 16_000 }));
+    expect(readIdleAgeMs).toHaveBeenCalledTimes(2);
+  });
+});
+
 describe('Herdr agent rows (PAN-5843)', () => {
   it('resolves a root pid from the probed shell pid and sums its process subtree, never touching tmux', async () => {
     const readShellPid = vi.fn(async () => 500);

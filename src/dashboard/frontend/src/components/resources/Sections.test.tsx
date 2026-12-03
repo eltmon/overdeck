@@ -21,6 +21,13 @@ describe('Machine Room sections', () => {
     expect(screen.queryByText('w1:p1')).toBeNull();
   });
 
+  it('renders an idle chip with no suffix when idleMinutes is null, and "-30m" when it is 30 (PAN-5843)', () => {
+    render(<AgentsSection agents={[idleAgentFixture('agent-idle-null', null), idleAgentFixture('agent-idle-30', 30)]} filter="" onFocusRow={() => undefined} />);
+
+    expect(screen.getByText('idle')).toBeTruthy();
+    expect(screen.getByText('idle-30m')).toBeTruthy();
+  });
+
   it('renders core services and expands support fleet members', () => {
     render(<CoreServicesSection services={coreServicesFixture()} filter="" onFocusRow={() => undefined} />);
 
@@ -91,6 +98,34 @@ function herdrAgentFixture(): Agent {
       processCount: 1,
       cpuPercent: 1,
       memoryBytes: 1024,
+      burnUsdPerHour: 0,
+      totalUsd: 0,
+    },
+  };
+}
+
+function idleAgentFixture(id: string, idleMinutes: number | null): Agent {
+  return {
+    id,
+    issueId: 'PAN-1',
+    runtime: 'claude-code',
+    model: 'claude-opus-5',
+    status: 'done',
+    startedAt: '2026-07-07T11:00:00.000Z',
+    consecutiveFailures: 0,
+    killCount: 0,
+    role: 'work',
+    resourceStats: {
+      id,
+      issueId: 'PAN-1',
+      role: 'work',
+      model: 'claude-opus-5',
+      status: 'done',
+      statusChip: { state: 'idle', idleMinutes, fanOut: false },
+      rootPid: null,
+      processCount: 0,
+      cpuPercent: 0,
+      memoryBytes: 0,
       burnUsdPerHour: 0,
       totalUsd: 0,
     },

@@ -6,6 +6,7 @@ import type { CostEvent } from '../../../../lib/costs/events.js';
 import type { AgentCostStats } from '../../../../lib/overdeck/cost-sync.js';
 import { getAgentCostStatsSnapshot } from '../../services/dashboard-poll-snapshots.js';
 import { getRuntimeCensus, panePidsForSession } from '../../../../lib/runtime-census.js';
+import { displayIdleAgeMs } from '../../../../lib/agents/liveness.js';
 import { getHerdrApiClient } from '../../../../lib/terminal-backends/herdr-api.js';
 import { readPaneShellPid } from '../../../../lib/terminal-backends/herdr-pane-shell.js';
 import { hostTerminalBackendName } from '../../../../lib/terminal-backends/select.js';
@@ -37,6 +38,8 @@ export interface AgentStatsOptions {
   processes: AgentProcessRecord[];
   costEventsByAgent?: Map<string, AgentCostEvent[]>;
   costStatsByAgent?: Map<string, AgentCostStats>;
+  /** PAN-5843: idle age in ms by agent key (MinimalAgentState.agentKey); null means no activity signal. */
+  idleAgeByAgentKey?: Map<string, number | null>;
   nowMs?: number;
 }
 
@@ -44,6 +47,8 @@ export interface AgentStatsSnapshotDeps {
   listAgents?: () => Promise<MinimalAgentState[]>;
   backendName?: () => Promise<TerminalBackendName>;
   readShellPid?: (paneId: string) => Promise<number | null>;
+  /** PAN-5843: idle age in ms for an agent key; defaults to displayIdleAgeMs. */
+  readIdleAgeMs?: (agentKey: string, nowMs: number) => number | null;
   listSessionNames?: () => Effect.Effect<readonly string[], unknown, never>;
   listPanePids?: (sessionName: string) => Effect.Effect<readonly number[], unknown, never>;
   readProcessTable?: () => Promise<AgentProcessRecord[]>;
@@ -66,27 +71,21 @@ export interface MinimalAgentState {
   model: string;
   /** Herdr terminal handle (PAN-5843): invalidates a cached root pid across a pane restart. */
   terminalId?: string;
-  startedAt?: string;
-  lastActivity?: string;
 }
 
 /** The live inventory's agent panes, in the shape the stats snapshot reads (PAN-5842: no bare shells). */
 export async function listAgentPanes(): Promise<MinimalAgentState[]> {
   return (await getBackendPanes())
     .filter((pane) => pane.state !== 'exited' && isAgentPane(pane))
-    .map((pane) => {
-      const since = pane.stateSince === undefined ? undefined : new Date(pane.stateSince).toISOString();
-      return {
-        id: pane.id,
-        agentKey: paneAgentKey(pane),
-        issueId: pane.issue ?? '',
-        status: pane.state,
-        role: pane.role ?? 'terminal',
-        model: pane.model,
-        ...(pane.terminalId !== undefined ? { terminalId: pane.terminalId } : {}),
-        ...(since ? { startedAt: since, lastActivity: since } : {}),
-      };
-    });
+    .map((pane) => ({
+      id: pane.id,
+      agentKey: paneAgentKey(pane),
+      issueId: pane.issue ?? '',
+      status: pane.state,
+      role: pane.role ?? 'terminal',
+      model: pane.model,
+      ...(pane.terminalId !== undefined ? { terminalId: pane.terminalId } : {}),
+    }));
 }
 
 export interface AgentResourceRow {
@@ -99,7 +98,7 @@ export interface AgentResourceRow {
   status: string;
   statusChip: {
     state: 'working' | 'idle';
-    idleMinutes: number;
+    idleMinutes: number | null;
     fanOut: boolean;
   };
   rootPid: number | null;
@@ -136,7 +135,8 @@ export function buildAgentStatsSnapshot(options: AgentStatsOptions): AgentStatsS
         options.costEventsByAgent?.get(agent.agentKey) ?? [],
         nowMs,
       );
-      const idleMinutes = getIdleMinutes(agent.lastActivity ?? agent.startedAt, nowMs);
+      const idleAgeMs = options.idleAgeByAgentKey?.get(agent.agentKey) ?? null;
+      const idleMinutes = idleAgeMs === null ? null : Math.floor(idleAgeMs / 60_000);
 
       return {
         id: agent.id,
@@ -146,7 +146,7 @@ export function buildAgentStatsSnapshot(options: AgentStatsOptions): AgentStatsS
         model: agent.model,
         status: agent.status,
         statusChip: {
-          state: idleMinutes > 5 ? 'idle' : 'working',
+          state: idleChipState(idleMinutes, agent.status),
           idleMinutes,
           fanOut: (processTotals?.processCount ?? 0) >= 8,
         },
@@ -199,22 +199,50 @@ export function getAgentStatsSnapshotEffect(
       ? new Map(agents.map(agent => [agent.agentKey, computeAgentCostStats(queryCostEvents({ agentId: agent.agentKey }), nowMs)]))
       : new Map(yield* Effect.promise(() => (deps.readCostStats ?? getAgentCostStatsSnapshot)(agents.map(agent => agent.agentKey))));
 
+    const readIdleAgeMs = deps.readIdleAgeMs ?? displayIdleAgeMs;
+    const idleAgeByAgentKey = new Map(agents.map(agent => [
+      agent.agentKey,
+      readMemoizedIdleAgeMs(agent.agentKey, nowMs, readIdleAgeMs),
+    ]));
+
     return buildAgentStatsSnapshot({
       agents,
       sessionRoots,
       processes,
       costStatsByAgent,
+      idleAgeByAgentKey,
       nowMs,
     });
   });
 }
 
+/** agentKey -> idle age last read, with the moment it was read. */
+const idleAgeMemo = new Map<string, { cachedAge: number | null; cachedAt: number }>();
+/** PAN-5843: `displayIdleAgeMs` reads the runtime mirror/heartbeat per call; a resources poll reuses a reading this fresh instead of repeating it. */
+const IDLE_MEMO_TTL_MS = 15_000;
+
+/** Within IDLE_MEMO_TTL_MS, extrapolate the cached age forward; a cached null always stays null. */
+function readMemoizedIdleAgeMs(
+  agentKey: string,
+  nowMs: number,
+  readIdleAgeMs: (agentKey: string, nowMs: number) => number | null,
+): number | null {
+  const cached = idleAgeMemo.get(agentKey);
+  if (cached && nowMs - cached.cachedAt < IDLE_MEMO_TTL_MS) {
+    return cached.cachedAge === null ? null : cached.cachedAge + (nowMs - cached.cachedAt);
+  }
+  const age = readIdleAgeMs(agentKey, nowMs);
+  idleAgeMemo.set(agentKey, { cachedAge: age, cachedAt: nowMs });
+  return age;
+}
+
 /** paneId -> last-resolved shell pid, invalidated when terminalId changes or the pid drops out of the process table. */
 const shellPidCache = new Map<string, { terminalId: string | undefined; shellPid: number }>();
 
-/** Tests only: drop the Herdr root-pid cache between runs. */
+/** Tests only: drop the Herdr root-pid cache and the idle-age memo between runs. */
 export function resetAgentStatsCachesForTests(): void {
   shellPidCache.clear();
+  idleAgeMemo.clear();
 }
 
 function defaultReadShellPid(paneId: string): Promise<number | null> {
@@ -422,11 +450,15 @@ function isSubscriptionCovered(event: AgentCostEvent): boolean {
   return event.subscriptionCovered === true || event.source === 'subscription-covered';
 }
 
-function getIdleMinutes(lastActivity: string | undefined, nowMs: number): number {
-  if (!lastActivity) return 0;
-  const lastActivityMs = Date.parse(lastActivity);
-  if (!Number.isFinite(lastActivityMs)) return 0;
-  return Math.max(0, Math.floor((nowMs - lastActivityMs) / 60_000));
+/**
+ * PAN-5843 chip rule: a numeric idle age decides the chip on its own (idle
+ * past 5 minutes). With no activity signal (null), fall back to the pane's
+ * own backend status — working/blocked read as working, everything else
+ * (done, unknown…) reads as idle — rather than guessing a fresh pane is idle.
+ */
+function idleChipState(idleMinutes: number | null, paneStatus: string): 'working' | 'idle' {
+  if (idleMinutes !== null) return idleMinutes > 5 ? 'idle' : 'working';
+  return paneStatus === 'working' || paneStatus === 'blocked' ? 'working' : 'idle';
 }
 
 function roundOneDecimal(value: number): number {

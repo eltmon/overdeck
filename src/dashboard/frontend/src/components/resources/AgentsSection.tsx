@@ -32,7 +32,7 @@ export function AgentsSection({ agents, filter, highlightedTarget, onFocusRow, o
                 <span className="block font-['DM_Mono'] text-xs text-muted-foreground">{agent.issueId ?? 'unassigned'} · {agent.role ?? 'agent'} · {agent.model}</span>
               </button>
               <span className="text-xs text-muted-foreground">
-                {chip ? `${chip.state}${chip.state === 'idle' ? `-${chip.idleMinutes}m` : ''}${chip.fanOut ? ' · fan-out' : ''}` : agent.status}
+                {chip ? `${chip.state}${chip.state === 'idle' && chip.idleMinutes !== null ? `-${chip.idleMinutes}m` : ''}${chip.fanOut ? ' · fan-out' : ''}` : agent.status}
               </span>
               <span className="font-['DM_Mono'] text-xs text-muted-foreground">{stats?.cpuPercent ?? 0}% CPU</span>
               <span className="font-['DM_Mono'] text-xs text-muted-foreground">{formatBytes(stats?.memoryBytes ?? 0)}</span>
