@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-5843",
   "created": "2026-12-03T02:40:31.445Z",
-  "updated": "2026-12-03T02:42:07.820Z",
+  "updated": "2026-12-03T02:42:41.592Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -26,6 +26,11 @@
     "herdr-shell-pid.ac3": {
       "status": "completed",
       "doneAt": "2026-12-03T02:42:07.820Z"
+    },
+    "agent-root-pid-herdr": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-5843",
+      "claimedAt": "2026-12-03T02:42:41.592Z"
     }
   }
 }
