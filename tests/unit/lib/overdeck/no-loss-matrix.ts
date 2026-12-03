@@ -103,6 +103,8 @@ export const NO_LOSS_MATRIX: MatrixEntry[] = [
   { surface: 'POST /api/mcp-oauth/issue',                                kind: 'http', disposition: 'WRITE',      door: 'MCP OAuth sign-ins (PAN-4945): headless sign-in, mcpOAuthService.issueHeadless' },
   { surface: 'GET /api/mcp/public',                                      kind: 'http', disposition: 'READ',       door: 'Public MCP over Tailscale Funnel (PAN-4947): switch, Funnel commands, public /mcp URL' },
   { surface: 'PUT /api/mcp/public',                                      kind: 'http', disposition: 'WRITE',      door: 'Public MCP over Tailscale Funnel (PAN-4947): savePublicMcpEnabled' },
+  { surface: 'GET /api/mcp/relay',                                       kind: 'http', disposition: 'READ',       door: 'Public MCP through the overdeck.ai relay (PAN-5494): switch, hostname, URL, tunnel and certificate state' },
+  { surface: 'PUT /api/mcp/relay',                                       kind: 'http', disposition: 'WRITE',      door: 'Public MCP through the overdeck.ai relay (PAN-5494): claimMcpHostname, savePublicMcpRelay, applyMcpRelayConfig' },
   { surface: 'POST /api/lanes',                                          kind: 'http', disposition: 'WRITE',      door: 'Lane door launchLane: write-once lane facts on a new conversation row, shared with pan lane start (PAN-4223)' },
   { surface: 'GET /api/lanes',                                           kind: 'http', disposition: 'AGGREGATE',  door: 'Lane views: lane rows + list liveness + worker reports + git facts, derived on read (PAN-4223)' },
   { surface: 'GET /api/lanes/:name',                                     kind: 'http', disposition: 'AGGREGATE',  door: 'Lane views: one lane, derived on read (PAN-4223)' },

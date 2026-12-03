@@ -1092,6 +1092,10 @@ stay 404. The switch is read from the operator's global `config.yaml` only
 - `GET`/`PUT /api/mcp/public` (`routes/mcp-public.ts`, internal token or root
   session only) report and set the switch, with the Funnel commands and the
   public `/mcp` URL.
+- `GET`/`PUT /api/mcp/relay` (`routes/mcp-relay.ts`, internal token or root
+  session only, primary dashboard only) report and set the overdeck.ai relay
+  switch; enabling claims the relay hostname from the account service. Over the
+  relay itself these routes are 404 like every non-public path.
 
 **Public MCP over the overdeck.ai relay (PAN-5492).** The relay forwards a whole
 TLS connection and this dashboard terminates it, so a relay visitor controls

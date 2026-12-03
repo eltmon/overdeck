@@ -111,6 +111,7 @@ import { mcpRouteLayer } from './routes/mcp.js'
 import { mcpOAuthRouteLayer } from './routes/mcp-oauth.js'
 import { mcpOAuthAdminRouteLayer } from './routes/mcp-oauth-admin.js'
 import { mcpPublicRouteLayer } from './routes/mcp-public.js';
+import { mcpRelayRouteLayer } from './routes/mcp-relay.js';
 import { remoteRequestGateLayer } from './remote-request-gate.js'
 import { linkedConversationProxyLayer } from './linked-conversation-proxy.js';
 import { publicMcpFunnelLayer } from './public-mcp-funnel.js';
@@ -555,6 +556,7 @@ export const makeRoutesLayer = Layer.mergeAll(
   mcpOAuthRouteLayer,
   mcpOAuthAdminRouteLayer,
   mcpPublicRouteLayer,
+  mcpRelayRouteLayer,
   staticRouteLayer,
 );
 
