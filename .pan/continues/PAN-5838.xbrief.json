@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-5838",
   "created": "2026-12-03T10:23:08.596Z",
-  "updated": "2026-12-03T14:04:21.694Z",
+  "updated": "2026-12-03T14:12:18.227Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -189,9 +189,22 @@
       "doneAt": "2026-12-03T14:04:11.481Z"
     },
     "cli-add-sprite": {
-      "status": "in_progress",
+      "status": "completed",
       "claimedBy": "agent-pan-5838",
-      "claimedAt": "2026-12-03T14:04:21.694Z"
+      "claimedAt": "2026-12-03T14:04:21.694Z",
+      "doneAt": "2026-12-03T14:12:18.226Z"
+    },
+    "cli-add-sprite.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-03T14:12:18.226Z"
+    },
+    "cli-add-sprite.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-03T14:12:18.226Z"
+    },
+    "cli-add-sprite.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-03T14:12:18.226Z"
     }
   }
 }
