@@ -1,0 +1,17 @@
+plan-digest: 08e433e586cbe52aad0fccc9e363c8387f9b8e439f7426d63645a7aefa3d1f8b
+
+## blocks-the-design: Pane snapshot can bypass the recovery guard
+
+WI-7 applies the two-second negative snapshot to every cached `detectAwaitingInputForAgent` call (PRD lines 216–224). The recovery guard first confirms a live tmux session, then calls that function with default caching and treats `null` as no blocking decision ([pending-decision-gate.ts](/home/eltmon/Projects/overdeck/workspaces/feature-pan-5812/src/lib/agents/pending-decision-gate.ts), lines 52–84). It gates recovery and lifecycle restart ([recovery.ts](/home/eltmon/Projects/overdeck/workspaces/feature-pan-5812/src/lib/agents/recovery.ts), line 513; [lifecycle-restart.ts](/home/eltmon/Projects/overdeck/workspaces/feature-pan-5812/src/dashboard/server/routes/agents/lifecycle-restart.ts), lines 196, 274, 506). If a session appears after a snapshot that omitted it, the guard skips its permission or question pane for up to two seconds. Have this guard call `detectAwaitingInputForAgent` with `{ cache: false }`, or otherwise require a fresh pane read after its positive `sessionExists` result. Add a test for a live session absent from the snapshot.
+
+## blocks-the-design: Inode reset leaves a stale compact boundary
+
+WI-8 promises a fresh usage computation when the transcript inode changes (PRD lines 229–239), but calls `findLastCompactBoundary` before checking its own inode. That helper caches only `{ boundaryOffset, scannedUpTo }` by path ([compact-boundary.ts](/home/eltmon/Projects/overdeck/workspaces/feature-pan-5812/src/dashboard/server/services/conversation/compact-boundary.ts), lines 12, 30–42). A replacement file at the same path and size returns the old boundary without reading it; a larger replacement scans only its tail. Clearing only `contextUsageCache` in the proposed test does not clear this cache. Make the boundary cache inode-aware (and reset it on replacement) in WI-8, then test a replacement whose boundary differs while its size stays the same.
+
+## blocks-the-design: Session-index read failures lose the legacy fallback
+
+Today `readIndexedSessionEntries` uses `readOptional`, which catches every read error and returns `{ exists: false, entries: [], resetAt: null }`; the resolver then tries `session.id` ([transcript-resolver.ts](/home/eltmon/Projects/overdeck/workspaces/feature-pan-5812/src/lib/agents/transcript-resolver.ts), lines 72–85 and 242–246). WI-9 replaces this with a direct `readSessionIndexFile(...)` return and specifies only the missing-file case (PRD lines 241–248). A transient `EACCES`, `EMFILE`, or read error would now reject transcript resolution instead of taking the existing fallback. Specify that the new reader preserves the current `{ exists: false, ... }` behavior for all stat/open/read failures, drop its cache entry on failure, and test one non-`ENOENT` error.
+
+## blocks-the-design: Completion rule discards the live acceptance target
+
+NFR-6 explicitly calls `eventLoop.p99 < 200 ms` at load 30+ and at least 30% main-thread idle the issue acceptance (PRD line 67). Section 9 says to mark the issue done whenever covered spawn rows fall, *whatever the p99* (PRD lines 320–330), and never requires the idle measurement. That permits a completed issue whose stated acceptance has failed. Keep the live check after deploy, but leave this issue open or explicitly revise NFR-6 through the operator if the target is unmet; include the CPU-idle measurement in the checkpoint.

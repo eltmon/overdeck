@@ -26,14 +26,13 @@ import {
 import { primeAgentSessionDir, readPrimeAgentSessionFile } from '../runtimes/storage/prime-agent.js';
 import { findPiTranscriptPath, piSessionsRoot } from '../runtimes/storage/pi.js';
 import {
-  latestSessionResetTime,
   orderedTranscriptCandidates,
-  parseSessionIndex,
+  readSessionIndexFile,
   SESSION_RESET_MARKER,
   transcriptCandidateKey,
   transcriptCandidateKind,
   transcriptCandidateKinds,
-  type SessionIndexEntry,
+  type SessionIndexFileResult,
   type TranscriptCandidate,
 } from '../session-history.js';
 import { getAgentState } from './agent-state-read.js';
@@ -73,15 +72,9 @@ async function readOptional(path: string): Promise<string | null> {
   return readFile(path, 'utf-8').catch(() => null);
 }
 
-async function readIndexedSessionEntries(agentDir: string): Promise<{
-  entries: SessionIndexEntry[];
-  exists: boolean;
-  resetAt: number | null;
-}> {
-  const raw = await readOptional(join(agentDir, 'sessions.json'));
-  return raw === null
-    ? { entries: [], exists: false, resetAt: null }
-    : { entries: parseSessionIndex(raw), exists: true, resetAt: latestSessionResetTime(raw) };
+/** The agent's session index, parsing only lines appended since the last read (PAN-5812). */
+async function readIndexedSessionEntries(agentDir: string): Promise<SessionIndexFileResult> {
+  return readSessionIndexFile(join(agentDir, 'sessions.json'));
 }
 
 const LAUNCHER_UUID =
