@@ -1,6 +1,6 @@
 # Backlog Sequence
 
-_Last sequenced: 2026-12-03T07:37:47Z · model: claude-opus-5-5 · open: 715_
+_Last sequenced: 2026-12-03T08:08:02Z · model: claude-opus-5-5 · open: 719_
 
 
 | rank | issue | size | importance | condition | epic | depends-on | why |
@@ -354,6 +354,7 @@ _Last sequenced: 2026-12-03T07:37:47Z · model: claude-opus-5-5 · open: 715_
 | 420 | PAN-3016 | M | medium | ok |  |  | Operator ask: every view should be URL-addressable; cockpit tabs, stage panes and several drawers are still local state. |
 | 420 | PAN-5862 | M | medium | ok |  |  | Stamp started_by on the remaining conversation creation doors and make startOrigin required. PAN-5849 merged; unblocked. |
 | 421 | PAN-3890 | S | medium | ok |  |  | opencode provider stream errors (rate limit) are invisible in the feed and never retried; first message dies silently |
+| 422 | PAN-5897 | M | medium | ok |  | PAN-5839 | Resources Capacity strip: five tiles, 'unavailable' not 0, spawn gate 'N more agents'; fixes gate never showing SOFT/BLOCKED. |
 | 423 | PAN-5028 | M | medium | ok |  |  | list_pending_input loses a conversation's AskUserQuestion after the PAN-1520 deny hook, contrary to the existing test's contract. |
 | 424 | PAN-5386 | XS | medium | ok |  |  | CodeRabbit follow-up for PAN-5361 (PR #5373): 1 Major finding, baseline burst can hide an idle regression in bare-host smoke |
 | 425 | PAN-1673 | S | medium | ok |  |  | Regression: pi + gpt-5.5 fails with 'No API key for provider: openai-codex' (worked previously) |
@@ -417,6 +418,8 @@ _Last sequenced: 2026-12-03T07:37:47Z · model: claude-opus-5-5 · open: 715_
 | 484 | PAN-5497 | S | medium | ok |  |  | Follow-up: accept pack groups in pan skills add, add_skills and the Add skills dialog; PAN-5464 and PAN-5465 merged. |
 | 484 | PAN-927 | M | medium | ok |  |  | Rewrite containerize route: dead code, orphan processes, no pending-op tracking |
 | 485 | PAN-900 | S | medium | ok |  |  | Trust devroot for conversations + atomic .claude.json writes |
+| 486 | PAN-5894 | M | medium | ok |  | PAN-5841 | Show Fly compute cost on the Costs page and per-issue cost views; mockup first; blocked by PAN-5841 (compute cost API). |
+| 487 | PAN-5895 | S | medium | ok |  | PAN-5841 | Find Fly machines Overdeck never started and report them as unattributed compute cost; blocked by PAN-5841. |
 | 488 | PAN-681 | S | medium | ok |  |  | Feedback routing: wrong issueId written to workspace when verification runs for co-active issues |
 | 489 | PAN-3732 | S | medium | ok |  |  | Codex handoff serializes a large rollout twice (~286MB peak RSS on 50MB); serialize once or stream. |
 | 490 | PAN-3700 | M | medium | ok |  |  | pan acp serve would let Zed and other ACP clients drive Overdeck conversations through canonical doors. PRD written. |
@@ -482,6 +485,7 @@ _Last sequenced: 2026-12-03T07:37:47Z · model: claude-opus-5-5 · open: 715_
 | 562 | PAN-5267 | S | medium | ok |  |  | CodeRabbit follow-up on PR #5266: escalation limit and caching transient GraphQL errors as missing issues. |
 | 562 | PAN-5892 | S | medium | ok |  | PAN-5888 | Phone Delete account should open the web account page instead of calling DELETE /v1/account, which now 403s. Follows PR #5889. |
 | 563 | PAN-2004 | M | medium | ok |  |  | Resumable Planning node: double-click a planned issue's Planning to resume the planning agent |
+| 564 | PAN-5896 | S | low | ok |  | PAN-5838, PAN-5841 | Record Fly Sprite runtime as compute cost events; blocked by PAN-5838 (Sprites provider, needs refinement) and PAN-5841. |
 | 569 | PAN-1967 | M | medium | needs-refinement |  |  | Flywheel must re-validate (re-plan) pre-cutover plans before implementing them |
 | 570 | PAN-1965 | M | medium | ok |  |  | Project pipeline view: true-state buckets + lens reconciliation (pipeline as exception queue) |
 | 571 | PAN-1937 | M | medium | ok |  |  | feat: data export |
@@ -1050,10 +1054,10 @@ New substrate bug placed in a freed high-tier slot. Under memory pressure the op
 {
   "version": 1,
   "project": "overdeck",
-  "generatedAt": "2026-12-03T07:37:47Z",
+  "generatedAt": "2026-12-03T08:08:02Z",
   "model": "claude-opus-5-5",
   "pass": "incremental",
-  "openCount": 715,
+  "openCount": 719,
   "nodes": [
     {
       "issue": "PAN-5857",
@@ -3852,7 +3856,7 @@ New substrate bug placed in a freed high-tier slot. Under memory pressure the op
       "condition": "ok",
       "dependsOn": [],
       "why": "Epic: Resources page overhaul. Layout approved (PAN-5857); linked machines: local page plus strip, no switcher. Container only.",
-      "rationale": "New epic container for the Resources page rebuild; ranked by its children. The four bug children (PAN-5839, PAN-5842, PAN-5843, PAN-5844) need no mockup and lead; the feature children wait on a clickable mockup and operator OK.",
+      "rationale": "Epic container ranked by its children; rank unchanged. New child PAN-5897 (Capacity section) was split out of PAN-5840; the bug children PAN-5842/5843/5844 have merged.",
       "gate": "auto",
       "planning": "auto",
       "isEpic": true
@@ -5514,6 +5518,21 @@ New substrate bug placed in a freed high-tier slot. Under memory pressure the op
       "planning": "auto"
     },
     {
+      "issue": "PAN-5897",
+      "rank": 422,
+      "size": "M",
+      "importance": "medium",
+      "score": 53,
+      "condition": "ok",
+      "dependsOn": [
+        "PAN-5839"
+      ],
+      "why": "Resources Capacity strip: five tiles, 'unavailable' not 0, spawn gate 'N more agents'; fixes gate never showing SOFT/BLOCKED.",
+      "rationale": "New child of PAN-5848, split from PAN-5840. It carries a real correctness bug (the spawn-gate tile compares upper-case states, so every gate renders open) and waits only on PAN-5839 for real disk and Docker numbers, so it ranks just ahead of PAN-5840.",
+      "gate": "auto",
+      "planning": "auto"
+    },
+    {
       "issue": "PAN-5028",
       "rank": 423,
       "size": "M",
@@ -6297,6 +6316,36 @@ New substrate bug placed in a freed high-tier slot. Under memory pressure the op
       "condition": "ok",
       "dependsOn": [],
       "why": "Trust devroot for conversations + atomic .claude.json writes",
+      "gate": "auto",
+      "planning": "auto"
+    },
+    {
+      "issue": "PAN-5894",
+      "rank": 486,
+      "size": "M",
+      "importance": "medium",
+      "score": 44,
+      "condition": "ok",
+      "dependsOn": [
+        "PAN-5841"
+      ],
+      "why": "Show Fly compute cost on the Costs page and per-issue cost views; mockup first; blocked by PAN-5841 (compute cost API).",
+      "rationale": "New, split from PAN-5841. It is the UI half of Fly compute cost tracking and cannot start until PAN-5841 lands the compute_events table and endpoint.",
+      "gate": "auto",
+      "planning": "auto"
+    },
+    {
+      "issue": "PAN-5895",
+      "rank": 487,
+      "size": "S",
+      "importance": "medium",
+      "score": 42,
+      "condition": "ok",
+      "dependsOn": [
+        "PAN-5841"
+      ],
+      "why": "Find Fly machines Overdeck never started and report them as unattributed compute cost; blocked by PAN-5841.",
+      "rationale": "New, split from PAN-5841. Small extension of the PAN-5841 compute observer that surfaces untracked paid machines; ranks right behind the UI half.",
       "gate": "auto",
       "planning": "auto"
     },
@@ -7101,6 +7150,22 @@ New substrate bug placed in a freed high-tier slot. Under memory pressure the op
       "condition": "ok",
       "dependsOn": [],
       "why": "Resumable Planning node: double-click a planned issue's Planning to resume the planning agent",
+      "gate": "auto",
+      "planning": "auto"
+    },
+    {
+      "issue": "PAN-5896",
+      "rank": 564,
+      "size": "S",
+      "importance": "low",
+      "score": 36,
+      "condition": "ok",
+      "dependsOn": [
+        "PAN-5838",
+        "PAN-5841"
+      ],
+      "why": "Record Fly Sprite runtime as compute cost events; blocked by PAN-5838 (Sprites provider, needs refinement) and PAN-5841.",
+      "rationale": "New, split from PAN-5841. Gated on the Sprites provider PAN-5838, which itself needs refinement, so it ranks just behind PAN-5838.",
       "gate": "auto",
       "planning": "auto"
     },
@@ -10983,6 +11048,13 @@ New substrate bug placed in a freed high-tier slot. Under memory pressure the op
       "confidence": 0.6
     },
     {
+      "from": "PAN-5838",
+      "to": "PAN-5896",
+      "type": "unblocks",
+      "source": "github-ref",
+      "confidence": 0.95
+    },
+    {
       "from": "PAN-5839",
       "to": "PAN-5840",
       "type": "unblocks",
@@ -11004,6 +11076,27 @@ New substrate bug placed in a freed high-tier slot. Under memory pressure the op
       "confidence": 0.8
     },
     {
+      "from": "PAN-5839",
+      "to": "PAN-5897",
+      "type": "unblocks",
+      "source": "github-ref",
+      "confidence": 0.95
+    },
+    {
+      "from": "PAN-5840",
+      "to": "PAN-5894",
+      "type": "informs",
+      "source": "github-ref",
+      "confidence": 0.6
+    },
+    {
+      "from": "PAN-5840",
+      "to": "PAN-5897",
+      "type": "informs",
+      "source": "ai-inferred",
+      "confidence": 0.5
+    },
+    {
       "from": "PAN-5841",
       "to": "PAN-5840",
       "type": "informs",
@@ -11016,6 +11109,27 @@ New substrate bug placed in a freed high-tier slot. Under memory pressure the op
       "type": "informs",
       "source": "github-ref",
       "confidence": 0.7
+    },
+    {
+      "from": "PAN-5841",
+      "to": "PAN-5894",
+      "type": "unblocks",
+      "source": "github-ref",
+      "confidence": 0.95
+    },
+    {
+      "from": "PAN-5841",
+      "to": "PAN-5895",
+      "type": "unblocks",
+      "source": "github-ref",
+      "confidence": 0.95
+    },
+    {
+      "from": "PAN-5841",
+      "to": "PAN-5896",
+      "type": "unblocks",
+      "source": "github-ref",
+      "confidence": 0.95
     },
     {
       "from": "PAN-5848",
@@ -11074,6 +11188,13 @@ New substrate bug placed in a freed high-tier slot. Under memory pressure the op
       "confidence": 1
     },
     {
+      "from": "PAN-5848",
+      "to": "PAN-5897",
+      "type": "contains",
+      "source": "github-ref",
+      "confidence": 1
+    },
+    {
       "from": "PAN-5851",
       "to": "PAN-5868",
       "type": "unblocks",
@@ -11107,6 +11228,13 @@ New substrate bug placed in a freed high-tier slot. Under memory pressure the op
       "type": "unblocks",
       "source": "github-ref",
       "confidence": 0.95
+    },
+    {
+      "from": "PAN-5857",
+      "to": "PAN-5897",
+      "type": "informs",
+      "source": "github-ref",
+      "confidence": 0.7
     },
     {
       "from": "PAN-5879",
