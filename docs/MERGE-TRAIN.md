@@ -400,9 +400,9 @@ After the stack-health gate, `postUatGenerationPromotePayload` checks every
 member before anything merges (PAN-5680):
 
 - Each member's eligibility is the merge gate's own verdict
-  (`evaluateIssueMergeGate`): its MR view, approvals and member CI. The
-  derived state is not used, because a GitLab listing row has no pipeline and
-  no approval, so it never derives `ready`.
+  (`evaluateIssueMergeGate`): its MR view, approvals and member CI, read
+  fresh on the click. The derived state is not used: its approval half is
+  the gate's cached answer, which can be up to five minutes old.
 - A polyrepo member must also still be in the ready set
   (`listReadyIssuesForProject`), because the gate judges one MR per issue and
   the ready set requires every member-repo PR and MR to be ready.

@@ -1487,7 +1487,14 @@ and they all answer the same gate — and at most once per issue head per
 `GATE_ANSWER_REFRESH_AFTER_MS`. Its default listing reads GitHub repos only:
 a GitLab MR's list row carries no `approved` and no `head_pipeline`, so it is
 never a refresh candidate, and a GitLab member's approval comes from its own
-facts read instead (`ready-set.ts`, #5792). The Merge endpoint
+facts read instead (`ready-set.ts`, #5792). The derived state reads an open
+GitLab MR's checks and mergeability from that same facts read
+(`readMrWithGlab`, sharing the per-head cache in `gitlab-mr-facts-cache.ts`),
+so the issue no longer shows "Checks running" for a finished pipeline. A
+polyrepo issue takes the worst checks across its open member MRs and is
+mergeable only when every one is. Its `reviewState` stays the listing's,
+because GitLab keeps an approval across a push unless the project resets it.
+The Merge endpoint
 itself always asks the gate. Conditions 3 and
 4 still surface as the refusal when the button is clicked. The UAT train's
 candidate set (`listReadyIssuesForProject`) keeps the forge's own decision: it

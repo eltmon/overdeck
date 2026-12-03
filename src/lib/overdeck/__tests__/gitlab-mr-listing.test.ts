@@ -41,6 +41,9 @@ vi.mock('node:child_process', async (importOriginal) => ({
 }));
 
 import { gitLabMrSources, loadIssueStatesForProject, readRepoMergeRequests } from '../derived-issue-state.js';
+import { readMrWithGlab } from '../gitlab-mr-listing.js';
+import { _resetGitLabMrFactsCacheForTests, type GitLabMrFactsReader } from '../gitlab-mr-facts-cache.js';
+import type { PrFacts } from '../../cloister/pr-facts.js';
 
 function repo(repoKey: string, required: boolean, overrides: Partial<ResolvedProjectRepo> = {}): ResolvedProjectRepo {
   return {
@@ -237,5 +240,112 @@ describe('derived state for a polyrepo GitLab issue (PAN-5680)', () => {
     });
 
     expect(states.get('MIN-7')).toMatchObject({ state: 'merged' });
+  });
+});
+
+/** One MR's facts as `readGitLabMrFacts` reports them; only the fields under test vary. */
+function mrFacts(overrides: Partial<PrFacts>): PrFacts {
+  return {
+    issueId: 'MIN-9', forge: 'gitlab', url: null, number: null, exists: true, open: true, merged: false, closed: false,
+    draft: false, headSha: null, headBranch: 'feature/min-9', reviewDecision: null, approved: false,
+    changesRequested: false, mergeable: true, mergeableState: 'mergeable', checks: 'green', testChecks: 'none',
+    ...overrides,
+  } as PrFacts;
+}
+
+/** An open MR listing row as GitLab's list endpoint returns it: no `head_pipeline`, no `approved`. */
+function openRow(cwd: string, iid: number, sha: string) {
+  return { iid, web_url: `https://gitlab.com/me${cwd}/-/merge_requests/${iid}`, state: 'opened', source_branch: 'feature/min-9', detailed_merge_status: 'mergeable', sha };
+}
+
+describe('derived MR checks from each MR\'s own facts (#5792)', () => {
+  beforeEach(() => {
+    mockGlab.mockReset();
+    mockFindProjectByPath.mockReset();
+    mockResolveProjectReposForIssue.mockReset();
+    _resetGitLabMrFactsCacheForTests();
+  });
+
+  /** A polyrepo whose members list one open MR each, by repo key. */
+  function polyrepo(root: string, members: Array<{ key: string; sha: string; ciNone?: boolean }>) {
+    mockFindProjectByPath.mockReturnValue({ name: 'myn', path: root, gitlab_repo: 'me/myn', workspace: { type: 'polyrepo' } });
+    mockResolveProjectReposForIssue.mockReturnValue(members.map((member, index) =>
+      repo(member.key, true, { repoPath: `${root}/${member.key}`, sourceBranch: 'feature/min-9', mergeOrder: index, ...(member.ciNone ? { ciNone: true } : {}) })));
+    mockGlab.mockImplementation((cwd, args) => {
+      const member = members.find((candidate) => cwd === `${root}/${candidate.key}`);
+      return member && args[1]?.includes('state=opened') ? [openRow(cwd, 10 + members.indexOf(member), member.sha)] : [];
+    });
+  }
+
+  /** Facts by MR head sha. */
+  function readerBySha(bySha: Record<string, Partial<PrFacts>>): GitLabMrFactsReader {
+    return vi.fn(async (_issueId, row) => mrFacts({ headSha: row.sha ?? null, ...bySha[row.sha ?? ''] }));
+  }
+
+  it('reads a passed pipeline as green, where the listing row alone read pending', async () => {
+    mockFindProjectByPath.mockReturnValue({ name: 'solo', path: '/solo-green', gitlab_repo: 'me/solo' });
+    mockGlab.mockImplementation((cwd, args) => (args[1]?.includes('state=opened') ? [openRow(cwd, 5, 'aaa')] : []));
+
+    const pr = await readMrWithGlab('MIN-9', '/solo-green', 'feature/min-9', readerBySha({ aaa: { checks: 'green', mergeable: true } }));
+
+    expect(pr).toMatchObject({ number: 5, checks: 'green', mergeable: true });
+  });
+
+  it('a polyrepo issue takes the worst checks across its open member MRs', async () => {
+    polyrepo('/poly-worst', [{ key: 'fe', sha: 'f1' }, { key: 'api', sha: 'a1' }, { key: 'docs', sha: 'd1' }]);
+    const pending = await readMrWithGlab('MIN-9', '/poly-worst', 'feature/min-9', readerBySha({
+      f1: { checks: 'green' }, a1: { checks: 'pending' }, d1: { checks: 'green' },
+    }));
+    expect(pending).toMatchObject({ number: 10, checks: 'pending' });
+
+    _resetGitLabMrFactsCacheForTests();
+    const red = await readMrWithGlab('MIN-9', '/poly-worst', 'feature/min-9', readerBySha({
+      f1: { checks: 'green' }, a1: { checks: 'pending' }, d1: { checks: 'red' },
+    }));
+    expect(red).toMatchObject({ checks: 'red' });
+  });
+
+  it('a polyrepo issue is mergeable only when every open member MR is', async () => {
+    polyrepo('/poly-merge', [{ key: 'fe', sha: 'f2' }, { key: 'api', sha: 'a2' }]);
+    const pr = await readMrWithGlab('MIN-9', '/poly-merge', 'feature/min-9', readerBySha({
+      f2: { mergeable: true }, a2: { mergeable: false },
+    }));
+    expect(pr).toMatchObject({ checks: 'green', mergeable: false });
+  });
+
+  it('a member that declares ci: none passes with no pipeline', async () => {
+    polyrepo('/poly-cinone', [{ key: 'fe', sha: 'f3' }, { key: 'infra', sha: 'i3', ciNone: true }]);
+    const pr = await readMrWithGlab('MIN-9', '/poly-cinone', 'feature/min-9', readerBySha({
+      f3: { checks: 'green' }, i3: { checks: 'none' },
+    }));
+    expect(pr).toMatchObject({ checks: 'green' });
+  });
+
+  it('keeps the listing values when the facts read failed or saw a newer head', async () => {
+    mockFindProjectByPath.mockReturnValue({ name: 'solo', path: '/solo-keep', gitlab_repo: 'me/solo' });
+    mockGlab.mockImplementation((cwd, args) => (args[1]?.includes('state=opened') ? [openRow(cwd, 6, 'bbb')] : []));
+
+    const failed = await readMrWithGlab('MIN-9', '/solo-keep', 'feature/min-9', readerBySha({
+      bbb: { checks: 'green', mergeable: false, error: 'GitLab MR view failed for !6: HTTP 429' },
+    }));
+    expect(failed).toMatchObject({ checks: 'pending', mergeable: true });
+
+    _resetGitLabMrFactsCacheForTests();
+    const moved = await readMrWithGlab('MIN-9', '/solo-keep', 'feature/min-9', readerBySha({
+      bbb: { checks: 'red', headSha: 'ccc' },
+    }));
+    expect(moved).toMatchObject({ checks: 'pending', mergeable: true });
+  });
+
+  it('never takes the approval from the facts: GitLab keeps an approval across a push', async () => {
+    mockFindProjectByPath.mockReturnValue({ name: 'solo', path: '/solo-approval', gitlab_repo: 'me/solo' });
+    mockGlab.mockImplementation((cwd, args) => (args[1]?.includes('state=opened') ? [openRow(cwd, 7, 'ddd')] : []));
+
+    const pr = await readMrWithGlab('MIN-9', '/solo-approval', 'feature/min-9', readerBySha({
+      ddd: { approved: true, reviewDecision: 'APPROVED' },
+    }));
+
+    expect(pr?.reviewState).toBe('none');
+    expect(pr?.checks).toBe('green');
   });
 });
