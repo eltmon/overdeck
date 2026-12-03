@@ -32,6 +32,7 @@ import {
   type ResourceActionHandlers,
 } from './action-door.js';
 import { AGENT_ACTION_HANDLERS } from './agent-actions.js';
+import { DISK_ACTION_HANDLERS } from './disk-actions.js';
 import type { HeldResources } from './held-by-issue.js';
 import { getLatestHeldResources } from './snapshot.js';
 
@@ -65,7 +66,7 @@ export function resetResourceActionDepsForTests(): void {
 }
 
 /** FR-11: one handler per catalog id. */
-export const RESOURCE_ACTION_HANDLERS: ResourceActionHandlers = { ...AGENT_ACTION_HANDLERS };
+export const RESOURCE_ACTION_HANDLERS: ResourceActionHandlers = { ...AGENT_ACTION_HANDLERS, ...DISK_ACTION_HANDLERS };
 
 const readJsonBody = Effect.gen(function* () {
   const request = yield* HttpServerRequest.HttpServerRequest;

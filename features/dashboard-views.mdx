@@ -138,7 +138,8 @@ and checks.
 
 Resources (`/resources`, Experimental) shows, top to bottom: what you're paying for, host vitals,
 the 24-hour chart, what each issue holds, the Conversations, Finished and Terminal panes with no
-agent groups, then Docker stacks, core services, host processes and containers.
+agent groups, the disk breakdown and reclaim, then Docker stacks, core services, host processes and
+containers.
 
 **What you're paying for** lists the Fly machines this host started: linked Fly Machines, the
 machines of remote work agents (`pan start --remote`) and legacy remote workspaces. Other machines
@@ -204,6 +205,27 @@ the bottom groups containers by workspace, kind or flat. With a container row fo
 it, `P` pauses or unpauses it and `L` opens its logs; the keys do nothing while you type in a
 field. `/` focuses the filter. The capacity forecast under the 24-hour chart shows only when there
 are stopped stacks to start.
+
+**Disk breakdown and reclaim** ranks what fills the filesystem that holds `~/.overdeck`, largest
+first: worktrees (with their `node_modules` and `.venv`), Docker images, volumes, build cache and
+container layers, the npm, npx, bun, pnpm, uv, pip and Playwright caches, and Overdeck's logs,
+deployments and scratch. Overdeck measures each entry in the background on its own schedule: the
+filesystem every minute, Docker every 5 minutes, each workspace every 15 minutes, caches and
+Overdeck data every 30 minutes and protected entries every hour, so a size can be up to that old.
+Harness transcripts, `~/.overdeck/agents`, the restic cache and each project's `.pan/` are
+protected: they show a lock and never get a button, even when they are the largest. The buttons are
+**Prune anonymous volumes**, **Prune unused images**, **Prune build cache**, **Delete .venv** (only
+for a merged or closed issue with no live agent), **Clean npm cache**, **Clean bun cache** and
+**Clean uv cache**. Each one first shows a confirmation with the command or path and the bytes it
+frees, and nothing changes until you confirm. The bytes count only what the action frees: a cache
+file that a workspace hard-links stays on disk, so it is left out. Workspaces of open issues fold
+into one row and have no button; removing a closed issue's workspace comes with
+[#5921](https://github.com/eltmon/overdeck/issues/5921). Closed-issue Docker stacks are listed below
+the ranked list with a **Tear down** button. An "Everything else on /" row shows the used space the
+list does not cover. A peer dashboard (one running inside a workspace) does not measure disk and
+shows "Measuring disk…". The same actions run from the CLI as `pan resources prune-volumes`,
+`prune-images`, `prune-build-cache`, `delete-venv <target>`, `clean-npm-cache`, `clean-bun-cache`
+and `clean-uv-cache`; they only preview until you add `--yes`.
 
 ## Issue drawer and full issue view
 

@@ -668,7 +668,7 @@ void (async () => {
     await new Promise<void>((resolve) => setTimeout(resolve, 0));
     const stopTriggers = startResourceRefreshTriggers();
     const stopConvergence = startProjectResourceConvergence();
-    const stopResourcesSnapshot = startResourcesSnapshotService();
+    const stopResourcesSnapshot = startResourcesSnapshotService({ measureDisk: !isPeerDashboard }); // PAN-5846 D14
     // PAN-4311 D1: the runaway patrol lives here, beside the snapshot it feeds.
     startRunawayPatrol();
     stopResourceRefreshServices = () => {

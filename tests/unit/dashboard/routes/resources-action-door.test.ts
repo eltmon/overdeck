@@ -12,6 +12,7 @@ import {
   type ResourceActionExecuteResponse,
   type ResourceActionHandler,
   type ResourceActionHandlers,
+  type ResourceActionRecheck,
 } from '../../../../src/dashboard/server/routes/resources/action-door.js';
 import type { HeldAgent, HeldIssue, HeldResources } from '../../../../src/dashboard/server/routes/resources/held-by-issue.js';
 
@@ -80,12 +81,14 @@ function fakeHandler(targetClass: 'live' | 'finished'): ResourceActionHandler {
       if (!found) throw new TargetNotShownError(`${item.target} is not shown on the Resources page`);
       return [{
         action: item.action,
+        targetId: found.paneId,
         paneId: found.paneId,
         agentId: found.agentId,
         issueId: found.issueId,
         conversationName: null,
         label: found.paneId,
         ramBytes: found.memoryBytes,
+        diskBytes: null,
         lastActivity: found.lastActivity,
         targetClass,
         refusal: null,
@@ -95,10 +98,54 @@ function fakeHandler(targetClass: 'live' | 'finished'): ResourceActionHandler {
     confirmLabel: () => 'Do it',
     whatHappens: () => ['Something happens'],
     execute: (item) => Effect.sync(() => {
-      executed.push(item.paneId);
-      return failOn.has(item.paneId) ? { outcome: 'failed', error: 'x' } as const : { outcome: 'done' } as const;
+      executed.push(item.targetId);
+      return failOn.has(item.targetId) ? { outcome: 'failed', error: 'x' } as const : { outcome: 'done' } as const;
     }),
   };
+}
+
+/** PAN-5846: a disk-like target with no pane. `alias` maps request targets onto one target id. */
+interface DiskTarget { targetId: string; issueId: string | null; diskBytes: number; refusal: string | null }
+const diskTargets: Record<string, DiskTarget> = {};
+const rechecks: Record<string, ResourceActionRecheck> = {};
+
+function nonPaneHandler(withRecheck: boolean): ResourceActionHandler {
+  const handler: ResourceActionHandler = {
+    resolve(item: ResourceActionRequestItem): ResolvedActionItem[] {
+      const found = diskTargets[item.target ?? ''];
+      if (!found) throw new TargetNotShownError(`${item.target} is not shown on the Resources page`);
+      return [{
+        action: item.action,
+        targetId: found.targetId,
+        paneId: null,
+        agentId: null,
+        issueId: found.issueId,
+        conversationName: null,
+        label: found.targetId,
+        ramBytes: null,
+        diskBytes: found.diskBytes,
+        lastActivity: null,
+        targetClass: null,
+        refusal: found.refusal,
+      }];
+    },
+    title: () => 'Disk title',
+    confirmLabel: () => 'Reclaim',
+    whatHappens: () => ['Frees disk'],
+    execute: (item) => Effect.sync(() => {
+      executed.push(item.targetId);
+      return { outcome: 'done' } as const;
+    }),
+  };
+  if (withRecheck) handler.recheckTarget = (item) => Effect.succeed(rechecks[item.targetId] ?? 'ok');
+  return handler;
+}
+
+const diskHandlers: ResourceActionHandlers = { 'agent-stop': nonPaneHandler(true) };
+const diskHandlersNoRecheck: ResourceActionHandlers = { 'agent-stop': nonPaneHandler(false) };
+
+function diskPreview(targets: string[], table: ResourceActionHandlers = diskHandlers) {
+  return previewResourceActions({ items: targets.map((target) => ({ action: 'agent-stop', target })) }, table, deps());
 }
 
 const handlers: ResourceActionHandlers = {
@@ -149,6 +196,13 @@ beforeEach(() => {
   journals = {};
   executed.length = 0;
   failOn.clear();
+  for (const key of Object.keys(diskTargets)) delete diskTargets[key];
+  for (const key of Object.keys(rechecks)) delete rechecks[key];
+  diskTargets['docker:volumes'] = { targetId: 'docker:volumes', issueId: null, diskBytes: 500, refusal: null };
+  diskTargets['venv:PAN-7'] = { targetId: 'venv:PAN-7', issueId: 'PAN-7', diskBytes: 700, refusal: null };
+  // A second request target for the same entry (issue id instead of entry id).
+  diskTargets['PAN-7'] = diskTargets['venv:PAN-7'];
+  diskTargets['venv:PAN-8'] = { targetId: 'venv:PAN-8', issueId: null, diskBytes: 1000, refusal: 'Refused: an agent of PAN-8 is live' };
 });
 
 afterEach(() => {
@@ -165,6 +219,10 @@ describe('previewResourceActions', () => {
     expect(preview([{ action: 'finished-release-all' }])).toMatchObject({ status: 400, body: { error: 'Unknown resource action: finished-release-all' } });
     expect(preview([])).toMatchObject({ status: 400, body: { error: 'items must be a non-empty array' } });
     expect(preview([{ action: 'agent-stop' }])).toMatchObject({ status: 400, body: { error: 'agent-stop needs a target' } });
+  });
+
+  it('rejects a catalog reclaim id whose handler is not in the table (PAN-5846)', () => {
+    expect(preview([{ action: 'reclaim-docker-volumes' }])).toEqual({ status: 400, body: { error: 'Unknown resource action: reclaim-docker-volumes' } });
   });
 
   it('returns 404 naming a target that is not on the page', () => {
@@ -309,5 +367,81 @@ describe('executeResourceActions', () => {
     const token = tokenOf(previewResourceActions({ items: [{ action: 'agent-stop', target: 'p1' }, { action: 'agent-stop', target: 'p2' }] }, throwing, deps()));
     const result = await runExecute({ confirmToken: token }, throwing);
     expect(result.body).toMatchObject({ ok: false, items: [{ outcome: 'failed', error: 'boom' }, { outcome: 'done' }] });
+  });
+});
+
+describe('non-pane targets (PAN-5846 WI-1A)', () => {
+  it('dedupes two request items that resolve to one target id', () => {
+    const result = diskPreview(['venv:PAN-7', 'PAN-7']);
+    expect(result.status).toBe(200);
+    if (result.status !== 200) return;
+    expect(result.body.items).toHaveLength(1);
+    expect(result.body.items[0]).toMatchObject({ targetId: 'venv:PAN-7', paneId: null, diskBytes: 700 });
+  });
+
+  it('sums diskBytesFreed over non-refused items only', () => {
+    const result = diskPreview(['docker:volumes', 'venv:PAN-8']);
+    expect(result.status).toBe(200);
+    if (result.status !== 200) return;
+    expect(result.body.items.map((item) => item.refusal)).toEqual([null, 'Refused: an agent of PAN-8 is live']);
+    expect(result.body.diskBytesFreed).toBe(500);
+    expect(result.body.ramBytesFreed).toBe(0);
+    expect(result.body.unmeasuredCount).toBe(0);
+  });
+
+  it('pane items carry their pane id as target id and no disk bytes', () => {
+    const result = preview([{ action: 'agent-stop', target: 'p1' }]);
+    expect(result.status === 200 && result.body.items[0]).toMatchObject({ targetId: 'p1', paneId: 'p1', diskBytes: null });
+    expect(result.status === 200 && result.body.diskBytesFreed).toBe(0);
+  });
+
+  it('executes a non-pane item through recheckTarget with no live pane', async () => {
+    const token = tokenOf(diskPreview(['docker:volumes']));
+    livePanes = [];
+    const result = await runExecute({ confirmToken: token }, diskHandlers);
+    expect(result).toMatchObject({
+      status: 200,
+      body: { ok: true, items: [{ targetId: 'docker:volumes', paneId: null, outcome: 'done' }] },
+    });
+    expect(executed).toEqual(['docker:volumes']);
+  });
+
+  it('reports gone when recheckTarget says the target vanished, without executing', async () => {
+    const token = tokenOf(diskPreview(['docker:volumes']));
+    rechecks['docker:volumes'] = 'gone';
+    const result = await runExecute({ confirmToken: token }, diskHandlers);
+    expect(result).toMatchObject({ body: { ok: false, items: [{ targetId: 'docker:volumes', outcome: 'gone' }] } });
+    expect(executed).toEqual([]);
+  });
+
+  it('refuses with the text recheckTarget returns', async () => {
+    const token = tokenOf(diskPreview(['docker:volumes']));
+    rechecks['docker:volumes'] = { refusal: 'Refused: /x is protected (transcripts)' };
+    const result = await runExecute({ confirmToken: token }, diskHandlers);
+    expect(result).toMatchObject({ body: { ok: false, items: [{ outcome: 'refused', error: 'Refused: /x is protected (transcripts)' }] } });
+    expect(executed).toEqual([]);
+  });
+
+  it('refuses a non-pane item whose handler has no recheckTarget', async () => {
+    const token = tokenOf(diskPreview(['docker:volumes'], diskHandlersNoRecheck));
+    const result = await runExecute({ confirmToken: token }, diskHandlersNoRecheck);
+    expect(result).toMatchObject({ body: { ok: false, items: [{ outcome: 'refused', error: 'Refused: this target cannot be checked again' }] } });
+    expect(executed).toEqual([]);
+  });
+
+  it('refuses a non-pane item whose issue holds a merge slot at execute', async () => {
+    const token = tokenOf(diskPreview(['venv:PAN-7']));
+    slotHolders = new Set(['PAN-7']);
+    const result = await runExecute({ confirmToken: token }, diskHandlers);
+    expect(result).toMatchObject({ body: { ok: false, items: [{ outcome: 'refused', error: 'Refused: a merge run is in progress for PAN-7 (#5834)' }] } });
+    expect(executed).toEqual([]);
+  });
+
+  it('refuses a non-pane item with an issue while the snapshot is warming at execute', async () => {
+    const token = tokenOf(diskPreview(['venv:PAN-7']));
+    held = null;
+    const result = await runExecute({ confirmToken: token }, diskHandlers);
+    expect(result).toMatchObject({ body: { ok: false, items: [{ outcome: 'refused', error: 'Refused: Resources snapshot is warming' }] } });
+    expect(executed).toEqual([]);
   });
 });
