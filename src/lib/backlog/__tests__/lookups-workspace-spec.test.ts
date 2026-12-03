@@ -85,6 +85,18 @@ describe('buildClassifyLookups isPlanned workspace fallback (PAN-5928)', () => {
     expect(lk.isPlanned('PAN-9')).toBe(false);
   });
 
+  it('rejects a stray .tmp or .txt file in the workspace specs dir (FR-3)', () => {
+    const root = tempRoot();
+    const specsDir = join(root, 'workspaces', 'feature-pan-10', '.pan', 'specs');
+    mkdirSync(specsDir, { recursive: true });
+    writeFileSync(join(specsDir, '2026-12-03-PAN-10-plan.xbrief.json.tmp'), '{}');
+    writeFileSync(join(specsDir, '2026-12-03-PAN-10-notes.txt'), 'notes');
+
+    const lk = buildClassifyLookups(root, { labels: () => [] });
+
+    expect(lk.isPlanned('PAN-10')).toBe(false);
+  });
+
   it('keeps a workspace-only-planned issue out of needs-planning and auto-pickup (still in-pipeline)', () => {
     const root = tempRoot();
     mkdirSync(join(root, 'workspaces', 'feature-pan-7', '.pan', 'specs'), { recursive: true });

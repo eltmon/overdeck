@@ -1,6 +1,7 @@
 import { existsSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { getProjectPanPaths } from '../pan-dir/paths.js';
+import { parseXBriefFilename } from '../xbrief/lifecycle.js';
 import type { ClassifyLookups } from './pickup.js';
 
 /** The issue ids (uppercased) whose spec filename lives directly in `specsDir`. */
@@ -15,19 +16,22 @@ function specIssuesIn(specsDir: string): Set<string> {
   return ids;
 }
 
+/** True when `specsDir` holds a real xBRIEF spec file for `issueUpper`. */
+function hasXBriefSpecFor(specsDir: string, issueUpper: string): boolean {
+  if (!existsSync(specsDir)) return false;
+  return readdirSync(specsDir).some(
+    (f) => parseXBriefFilename(f)?.issueId.toUpperCase() === issueUpper,
+  );
+}
+
 /**
  * Build the {@link ClassifyLookups} the shared pickup module needs from live project
- * state: labels (in-memory issue service), planned (readable xBRIEF spec), and
- * in-pipeline (a live issue workspace on disk). Shared by the dashboard forecast
+ * state: labels (in-memory issue service), planned (readable xBRIEF spec in the main
+ * plan home, or — for an in-flight issue — in its workspace's plan home, PAN-5928),
+ * and in-pipeline (a live issue workspace on disk). Shared by the dashboard forecast
  * route and the Flywheel run-cohort snapshot so both classify issues identically
  * (PAN-2006 single source of truth). The issue service is lazy-required to avoid a
  * static lib → dashboard layering edge.
- *
- * `isPlanned` falls back to an in-flight issue's own workspace (PAN-5928): finalize
- * commits the spec on the feature branch inside `workspaces/feature-<id>/`, so an
- * issue reads unplanned from the main checkout's specs until its branch merges. When
- * the main-checkout spec set misses an id, this checks that issue's workspace (its own
- * plan home, polyrepo included) for the spec before concluding it is unplanned.
  */
 export function buildClassifyLookups(
   projectRoot: string,
@@ -56,18 +60,23 @@ export function buildClassifyLookups(
 
   const specIssues = specIssuesIn(getProjectPanPaths(projectRoot).specsDir);
   const workspacesDir = join(projectRoot, 'workspaces');
-  const workspaceSpecIssues = new Map<string, boolean>();
+  const workspacePlanned = new Map<string, boolean>();
   return {
     labels: opts?.labels ?? ((id) => labelsByIssue.get(id.toUpperCase()) ?? []),
+    // PAN-5928: a spec is committed on the feature branch, inside the issue
+    // workspace, and reaches main only at merge. Fall back to the workspace's
+    // plan home (polyrepo-aware via getProjectPanPaths) when main misses. The
+    // fallback needs the workspace to exist, which is isInPipeline — so it
+    // never changes a pickup decision, only the Planned badge.
     isPlanned: (id) => {
       const u = id.toUpperCase();
       if (specIssues.has(u)) return true;
-      let planned = workspaceSpecIssues.get(u);
-      if (planned === undefined) {
-        const workspaceRoot = join(workspacesDir, `feature-${id.toLowerCase()}`);
-        planned = existsSync(workspaceRoot) && specIssuesIn(getProjectPanPaths(workspaceRoot).specsDir).has(u);
-        workspaceSpecIssues.set(u, planned);
-      }
+      const cached = workspacePlanned.get(u);
+      if (cached !== undefined) return cached;
+      const workspace = join(workspacesDir, `feature-${id.toLowerCase()}`);
+      const planned = existsSync(workspace)
+        && hasXBriefSpecFor(getProjectPanPaths(workspace).specsDir, u);
+      workspacePlanned.set(u, planned);
       return planned;
     },
     // PAN-3917: an issue is in the pipeline when its workspace exists on disk.
