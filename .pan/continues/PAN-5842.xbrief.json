@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-5842",
   "created": "2026-12-02T23:18:45.479Z",
-  "updated": "2026-12-03T00:54:38.099Z",
+  "updated": "2026-12-03T00:55:04.410Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -62,6 +62,26 @@
       "status": "in_progress",
       "claimedBy": "agent-pan-5842",
       "claimedAt": "2026-12-03T00:54:38.098Z"
+    },
+    "reaper-confirm-sweep": {
+      "status": "completed",
+      "doneAt": "2026-12-03T00:55:04.410Z"
+    },
+    "reaper-confirm-sweep.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-03T00:55:04.410Z"
+    },
+    "reaper-confirm-sweep.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-03T00:55:04.410Z"
+    },
+    "reaper-confirm-sweep.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-03T00:55:04.410Z"
+    },
+    "reaper-confirm-sweep.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-03T00:55:04.410Z"
     }
   }
 }
