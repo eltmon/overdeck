@@ -343,10 +343,16 @@ export const rebuildWorkspaceStack = (
 
     // PAN-5950: hold the stack lock idle stop and memory reclaim use, so this
     // rebuild never runs between their fresh re-read and their `docker stop`.
-    // `lockedRebuild` never fails, so a rejection here is the lock's own.
+    // A defect inside the rebuild (a rejected Effect.promise) is caught next
+    // to it, so the outer catch reports only the lock's own failure.
     progress('Waiting for the workspace stack lock...');
+    const failed = (error: unknown): RebuildWorkspaceStackResult => ({
+      success: false,
+      error: error instanceof Error && error.message ? error.message : String(error),
+      workspacePath,
+    });
     return yield* Effect.promise(() =>
-      withStackLock(stackLockPath(workspacePath), () => Effect.runPromise(lockedRebuild), REBUILD_STACK_LOCK_TIMEOUT_MS)
+      withStackLock(stackLockPath(workspacePath), () => Effect.runPromise(lockedRebuild).catch(failed), REBUILD_STACK_LOCK_TIMEOUT_MS)
         .catch((error: unknown): RebuildWorkspaceStackResult => ({
           success: false,
           error: `Could not take the workspace stack lock: ${error instanceof Error ? error.message : String(error)}`,

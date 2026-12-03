@@ -137,6 +137,15 @@ describe('rebuildWorkspaceStack volumes and stack lock (PAN-5950)', () => {
     expect(existsSync(mocks.lockPath)).toBe(false);
   });
 
+  it('reports a rejected step inside the lock with its own message, not as a lock failure', async () => {
+    const { reconcileTraefikNetworks } = await import('../traefik-connect.js');
+    vi.mocked(reconcileTraefikNetworks).mockRejectedValueOnce(new Error('traefik unreachable'));
+    const result = await Effect.runPromise(rebuildWorkspaceStack(ISSUE));
+
+    expect(result).toMatchObject({ success: false, error: 'traefik unreachable' });
+    expect(existsSync(mocks.lockPath)).toBe(false);
+  });
+
   it('runs no docker command while another holder has the stack lock', async () => {
     // The lock's 250 ms retry is a setTimeout; fake it so the test never sleeps.
     vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
@@ -148,8 +157,11 @@ describe('rebuildWorkspaceStack volumes and stack lock (PAN-5950)', () => {
     await holding;
 
     const rebuild = Effect.runPromise(rebuildWorkspaceStack(ISSUE));
-    // Give the rebuild's lock attempt a few event-loop turns; it must not reach docker.
-    for (let i = 0; i < 20; i++) await new Promise((resolve) => setImmediate(resolve));
+    // Wait until the rebuild is parked on the lock's retry timer; it must not have reached docker.
+    for (let turn = 0; vi.getTimerCount() === 0; turn++) {
+      if (turn > 10_000) throw new Error('the rebuild never waited on the stack lock');
+      await new Promise((resolve) => setImmediate(resolve));
+    }
     expect(mocks.calls).toEqual([]);
 
     release();
