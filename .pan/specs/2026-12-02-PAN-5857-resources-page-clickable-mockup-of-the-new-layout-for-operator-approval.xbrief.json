@@ -4,17 +4,17 @@
     "created": "2026-12-02T23:12:25Z",
     "author": "overdeck/0.0.0",
     "description": "Plan for PAN-5857: Resources page: clickable mockup of the new layout for operator approval",
-    "updated": "2026-12-02T23:13:06.486Z"
+    "updated": "2026-12-02T23:18:28.644Z"
   },
   "plan": {
     "id": "pan-5857",
     "title": "Resources page: clickable mockup of the new layout for operator approval",
-    "status": "proposed",
+    "status": "running",
     "uid": "2771a82c-e723-4455-9afb-69cd90fa25c3",
     "author": "agent:claude-opus-5-5",
-    "sequence": 2,
+    "sequence": 5,
     "created": "2026-12-02T23:12:25Z",
-    "updated": "2026-12-02T23:13:06.486Z",
+    "updated": "2026-12-02T23:18:28.644Z",
     "references": [
       {
         "uri": "https://github.com/eltmon/overdeck/issues/5857",
@@ -1346,5 +1346,5 @@
       "promotionIntent": "automatic"
     }
   },
-  "status": "proposed"
+  "status": "active"
 }
