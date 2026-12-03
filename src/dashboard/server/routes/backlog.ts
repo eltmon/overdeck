@@ -91,15 +91,6 @@ const getBacklogSequenceRoute = HttpRouter.add(
           ? new Set(readdirSync(draftsDir).map((f) => f.replace(/\.md$/, '').toUpperCase()))
           : new Set<string>();
 
-        const specsDir = paths.specsDir;
-        const specIssues = new Set<string>();
-        if (existsSync(specsDir)) {
-          for (const f of readdirSync(specsDir)) {
-            const match = /^[\d-]+-([A-Z]+-\d+)-/i.exec(f);
-            if (match) specIssues.add(match[1]!.toUpperCase());
-          }
-        }
-
         // issuesWithTasks precomputed above in generator scope.
 
         // Join issue titles from the in-memory read-model issue service so the
@@ -129,7 +120,6 @@ const getBacklogSequenceRoute = HttpRouter.add(
         const nodes = cachedNodes.map((r) => {
           const issueUpper = r.issueId.toUpperCase();
           const hasPrd = prdFiles.has(issueUpper);
-          const ready = specIssues.has(issueUpper);
           const state = classifyIssue({ issue: r.issueId, gate: r.gate } as unknown as Parameters<typeof classifyIssue>[0], lookups);
           return {
             issueId: r.issueId,
@@ -146,7 +136,8 @@ const getBacklogSequenceRoute = HttpRouter.add(
             planning: r.planning,
             inPipeline: state.inPipeline,
             hasPrd,
-            ready,
+            // PAN-5928: spec existence (state.planned), not the Ready label.
+            ready: state.planned,
             state,
           };
         });
