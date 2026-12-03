@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-5754",
   "created": "2026-12-03T21:28:28.525Z",
-  "updated": "2026-12-03T22:21:44.107Z",
+  "updated": "2026-12-03T22:21:45.732Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -208,6 +208,11 @@
     "agent-socket.ac3": {
       "status": "completed",
       "doneAt": "2026-12-03T22:21:44.107Z"
+    },
+    "cli-credential": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-5754",
+      "claimedAt": "2026-12-03T22:21:45.732Z"
     }
   }
 }
