@@ -334,3 +334,55 @@ describe('reclaim-venv (WI-8)', () => {
     expect(rm).not.toHaveBeenCalled();
   });
 });
+
+describe('package-manager cache cleans (WI-9)', () => {
+  const caches = [
+    entry({ id: 'cache:npm', kind: 'cache', label: 'npm cache', path: '/home/u/.npm/_cacache', bytes: 3e9, actionId: 'reclaim-cache-npm', reclaimBytes: 2.5e9 }),
+    entry({ id: 'cache:bun', kind: 'cache', label: 'bun cache', path: '/home/u/.bun/install/cache', bytes: 5e9, actionId: 'reclaim-cache-bun', reclaimBytes: 0.4e9 }),
+    entry({ id: 'cache:uv', kind: 'cache', label: 'uv cache', path: '/home/u/.cache/uv', bytes: 2e9, actionId: 'reclaim-cache-uv', reclaimBytes: 1e9 }),
+  ];
+
+  beforeEach(() => {
+    breakdown = snapshot(caches);
+  });
+
+  it.each([
+    ['reclaim-cache-npm', 'cache:npm', 'npm', ['cache', 'clean', '--force']],
+    ['reclaim-cache-bun', 'cache:bun', 'bun', ['pm', 'cache', 'rm']],
+    ['reclaim-cache-uv', 'cache:uv', 'uv', ['cache', 'clean']],
+  ] as const)('%s runs the tool\'s own clean and resamples %s', async (action, entryId, tool, args) => {
+    const result = await execute(tokenOf(preview([{ action }])));
+    expect(result).toMatchObject({ body: { ok: true, items: [{ targetId: entryId, outcome: 'done' }] } });
+    expect(execFile).toHaveBeenCalledWith(tool, args, { timeout: 600_000 });
+    expect(resample).toHaveBeenCalledWith([entryId]);
+  });
+
+  it('frees only the unshared bytes and says what happens', () => {
+    const result = preview([{ action: 'reclaim-cache-bun' }]);
+    expect(result).toMatchObject({ status: 200, body: { title: 'Clean the bun cache', confirmLabel: 'Clean bun cache', diskBytesFreed: 0.4e9 } });
+    expect(result.status === 200 && result.body.whatHappens).toEqual([
+      'Runs: bun pm cache rm',
+      'Frees about 400 MB (~/.bun/install/cache)',
+      'Packages download again the next time they are needed',
+      'An install running right now may fail and need a retry',
+    ]);
+  });
+
+  it('refuses a cache whose tool is not on PATH, with no token', () => {
+    breakdown = snapshot([{ ...caches[2]!, actionId: null, reclaimBytes: null }]);
+    const result = preview([{ action: 'reclaim-cache-uv' }]);
+    expect(result.status === 200 && result.body.items[0]?.refusal).toBe("Refused: uv is not on this dashboard's PATH");
+    expect(result.status === 200 && result.body.confirmToken).toBeNull();
+  });
+
+  it('reports gone when the cache entry vanished, and a failed clean with stderr', async () => {
+    const token = tokenOf(preview([{ action: 'reclaim-cache-npm' }]));
+    breakdown = snapshot([]);
+    expect(await execute(token)).toMatchObject({ body: { items: [{ outcome: 'gone' }] } });
+
+    breakdown = snapshot(caches);
+    execFile.mockRejectedValueOnce(Object.assign(new Error('Command failed'), { stderr: 'npm ERR! EBUSY\n' }));
+    expect(await execute(tokenOf(preview([{ action: 'reclaim-cache-npm' }])))).toMatchObject({ body: { items: [{ outcome: 'failed', error: 'npm ERR! EBUSY' }] } });
+  });
+});
+

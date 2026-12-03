@@ -121,13 +121,7 @@ describe('registerResourceCommands (FR-11)', () => {
     registerResourceCommands(program);
     const resources = program.commands.find((command) => command.name() === 'resources');
     const verbs = (resources?.commands ?? []).map((command) => `resources ${command.name()}`).sort();
-    // PAN-5846: ids whose verbs land in a later plan item; each item removes its ids.
-    const verbPending = new Set<string>([
-      'reclaim-cache-npm',
-      'reclaim-cache-bun',
-      'reclaim-cache-uv',
-    ]);
-    expect(verbs).toEqual(RESOURCE_ACTION_IDS.filter((id) => !verbPending.has(id)).map((id) => RESOURCE_ACTION_CATALOG[id].panVerb).sort());
+    expect(verbs).toEqual(RESOURCE_ACTION_IDS.map((id) => RESOURCE_ACTION_CATALOG[id].panVerb).sort());
   });
 });
 
@@ -183,5 +177,23 @@ describe('disk reclaim verbs (PAN-5846)', () => {
       body: { items: [{ action: 'reclaim-venv', target: 'PAN-1' }] },
     });
     expect(lines.some((line) => line.startsWith('Nothing was changed.'))).toBe(true);
+  });
+
+  it('clean-bun-cache posts one preview and never executes', async () => {
+    callDashboardMock.mockResolvedValueOnce(json(preview({
+      title: 'Clean the bun cache',
+      confirmLabel: 'Clean bun cache',
+      items: [{ action: 'reclaim-cache-bun', targetId: 'cache:bun', paneId: null, label: 'bun cache', refusal: null, ramBytes: null, diskBytes: 0.4e9, lastActivity: null }],
+      ramBytesFreed: 0,
+      diskBytesFreed: 0.4e9,
+    })));
+    const lines = await runVerb('clean-bun-cache');
+
+    expect(callDashboardMock).toHaveBeenCalledTimes(1);
+    expect(callDashboardMock).toHaveBeenCalledWith('/api/resources/actions/preview', {
+      method: 'POST',
+      body: { items: [{ action: 'reclaim-cache-bun' }] },
+    });
+    expect(lines).toContain('Frees 400 MB on disk');
   });
 });

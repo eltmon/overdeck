@@ -36,6 +36,7 @@ import { getLatestDiskBreakdown, requestDiskBreakdownResample } from './disk-bre
 import type { HeldResources } from './held-by-issue.js';
 
 const DOCKER_PRUNE_TIMEOUT_MS = 300_000;
+const CACHE_CLEAN_TIMEOUT_MS = 600_000;
 const EXEC_MAX_BUFFER = 16 * 1024 * 1024;
 
 export interface DiskActionDeps {
@@ -303,7 +304,76 @@ const venvHandler: ResourceActionHandler = {
   },
 };
 
+// ─── Package-manager caches (D11) ────────────────────────────────────────────
+
+interface CacheCleanSpec {
+  action: ResourceActionId;
+  entryId: string;
+  tool: string;
+  args: readonly string[];
+  title: string;
+  confirmLabel: string;
+}
+
+function cacheRefusal(spec: CacheCleanSpec, entry: DiskBreakdownEntry): string | null {
+  if (entry.actionId === spec.action) return null;
+  return `Refused: ${spec.tool} is not on this dashboard's PATH`;
+}
+
+function cacheClean(spec: CacheCleanSpec): ResourceActionHandler {
+  const command = [spec.tool, ...spec.args].join(' ');
+  return {
+    resolve() {
+      const entry = findEntry(spec.entryId);
+      if (!entry) throw notShown(spec.entryId);
+      return [nonPaneItem(spec.action, entry, entry.label, cacheRefusal(spec, entry))];
+    },
+    title: () => spec.title,
+    confirmLabel: () => spec.confirmLabel,
+    whatHappens: (items) => {
+      const path = findEntry(spec.entryId)?.path;
+      return [
+        `Runs: ${command}`,
+        ...freesLine(items, path ? `(${shortenHome(path)})` : ''),
+        'Packages download again the next time they are needed',
+        'An install running right now may fail and need a retry',
+      ].map((line) => line.trimEnd());
+    },
+    recheckTarget(item): Effect.Effect<ResourceActionRecheck> {
+      return Effect.sync(() => {
+        const entry = findEntry(item.targetId);
+        if (!entry) return 'gone';
+        const refusal = cacheRefusal(spec, entry);
+        return refusal === null ? 'ok' : { refusal };
+      });
+    },
+    execute(item): Effect.Effect<ResourceActionExecuteOutcome> {
+      return Effect.promise(async (): Promise<ResourceActionExecuteOutcome> => {
+        try {
+          await deps.execFile(spec.tool, spec.args, { timeout: CACHE_CLEAN_TIMEOUT_MS });
+        } catch (error) {
+          return { outcome: 'failed', error: commandError(error) };
+        }
+        deps.resample([item.targetId]);
+        return { outcome: 'done' };
+      });
+    },
+  };
+}
+
 export const DISK_ACTION_HANDLERS: ResourceActionHandlers = {
+  'reclaim-cache-npm': cacheClean({
+    action: 'reclaim-cache-npm', entryId: 'cache:npm', tool: 'npm', args: ['cache', 'clean', '--force'],
+    title: 'Clean the npm cache', confirmLabel: 'Clean npm cache',
+  }),
+  'reclaim-cache-bun': cacheClean({
+    action: 'reclaim-cache-bun', entryId: 'cache:bun', tool: 'bun', args: ['pm', 'cache', 'rm'],
+    title: 'Clean the bun cache', confirmLabel: 'Clean bun cache',
+  }),
+  'reclaim-cache-uv': cacheClean({
+    action: 'reclaim-cache-uv', entryId: 'cache:uv', tool: 'uv', args: ['cache', 'clean'],
+    title: 'Clean the uv cache', confirmLabel: 'Clean uv cache',
+  }),
   'reclaim-venv': venvHandler,
   'reclaim-docker-volumes': dockerPrune({
     action: 'reclaim-docker-volumes',

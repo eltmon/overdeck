@@ -150,6 +150,9 @@ export function registerResourceActionCommands(resources: Command): void {
     { action: 'reclaim-docker-volumes', description: 'Prune anonymous Docker volumes shown on the Resources page (preview; --yes to run)' },
     { action: 'reclaim-docker-images', description: 'Prune unused Docker images shown on the Resources page (preview; --yes to run)' },
     { action: 'reclaim-docker-build-cache', description: 'Prune Docker build cache shown on the Resources page (preview; --yes to run)' },
+    { action: 'reclaim-cache-npm', description: "Run npm's own cache clean for the npm cache shown on the Resources page (preview; --yes to run)" },
+    { action: 'reclaim-cache-bun', description: "Run bun's own cache clean for the bun cache shown on the Resources page (preview; --yes to run)" },
+    { action: 'reclaim-cache-uv', description: "Run uv's own cache clean for the uv cache shown on the Resources page (preview; --yes to run)" },
   ];
   resources
     .command(`${verbName(RESOURCE_ACTION_CATALOG['reclaim-venv'].panVerb)} <target>`)

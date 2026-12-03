@@ -246,18 +246,8 @@ describe('finished-release-all', () => {
   });
 });
 
-// PAN-5846: catalog ids whose handlers land in a later plan item; each item removes its ids.
-const HANDLER_PENDING = new Set<string>([
-  'reclaim-cache-npm',
-  'reclaim-cache-bun',
-  'reclaim-cache-uv',
-]);
-
 describe('the route handler table (FR-11)', () => {
   it('has a handler for every catalog id', () => {
-    for (const id of RESOURCE_ACTION_IDS) {
-      if (HANDLER_PENDING.has(id)) continue;
-      expect(RESOURCE_ACTION_HANDLERS[id], id).toBeDefined();
-    }
+    for (const id of RESOURCE_ACTION_IDS) expect(RESOURCE_ACTION_HANDLERS[id], id).toBeDefined();
   });
 });
