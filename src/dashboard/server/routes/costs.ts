@@ -18,7 +18,7 @@ import { jsonResponse } from "../http-helpers.js";
  *   POST /api/costs/reconcile
  */
 
-import { Effect, Layer, Option } from 'effect';
+import { Data, Effect, Layer, Option } from 'effect';
 import { HttpRouter, HttpServerRequest } from 'effect/unstable/http';
 
 import {
@@ -428,9 +428,14 @@ const getCostsBackgroundRoute = HttpRouter.add(
 // ─── Route: GET /api/costs/compute ───────────────────────────────────────────
 // PAN-5841: estimated Fly compute cost per machine, from the compute event log and the price table. No Fly API call.
 
+class ComputeCostReadError extends Data.TaggedError('ComputeCostReadError')<{
+  readonly message: string;
+  readonly cause: unknown;
+}> {}
+
 export const getCostsComputeHandler = Effect.try({
   try: () => jsonResponse(readComputeCostSnapshot(Date.now())),
-  catch: (err) => new Error(err instanceof Error ? err.message : String(err)),
+  catch: (cause) => new ComputeCostReadError({ message: cause instanceof Error ? cause.message : String(cause), cause }),
 });
 
 const getCostsComputeRoute = HttpRouter.add('GET', '/api/costs/compute', httpHandler(getCostsComputeHandler));
