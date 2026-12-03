@@ -2,12 +2,28 @@
   "version": "1",
   "issueId": "PAN-5758",
   "created": "2026-12-03T19:57:37.390Z",
-  "updated": "2026-12-03T20:37:50.385Z",
+  "updated": "2026-12-03T20:50:13.924Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
   "resumePoint": null,
-  "sessionHistory": [],
+  "sessionHistory": [
+    {
+      "reason": "feedback",
+      "note": "[2026-12-03T20:49Z] ci-monitor → FAILED — seq 1",
+      "timestamp": "2026-12-03T20:49:15.142Z"
+    },
+    {
+      "reason": "feedback",
+      "note": "[2026-12-03T20:49Z] ci-monitor → FAILED — seq 2",
+      "timestamp": "2026-12-03T20:49:49.260Z"
+    },
+    {
+      "reason": "feedback",
+      "note": "[2026-12-03T20:50Z] ci-monitor → FAILED — seq 3",
+      "timestamp": "2026-12-03T20:50:13.924Z"
+    }
+  ],
   "items": {
     "bind-host-resolver": {
       "status": "completed",
@@ -89,5 +105,28 @@
       "status": "completed",
       "doneAt": "2026-12-03T20:37:50.384Z"
     }
-  }
+  },
+  "feedback": [
+    {
+      "seq": 1,
+      "specialist": "ci-monitor",
+      "outcome": "failed",
+      "timestamp": "2026-12-03T20:49:15Z",
+      "markdownBody": "# CI Failure Feedback for PAN-5758\n\nPull request: https://github.com/eltmon/overdeck/pull/5968 (head `d9e3077b`)\n\nSource: check_run:desktop (mac)\n\n## Failing checks (1)\n\n### desktop (mac)\n\nJob log: `gh api repos/eltmon/overdeck/actions/jobs/144586405787/logs`  \nCheck: https://github.com/eltmon/overdeck/actions/runs/47199377909/job/144586405787  \n```\nonly refers to a type, but is being used as a value here.\nbuild:dashboard:frontend failed with exit code 2\nerror: script \"build\" exited with code 1\n##[error]Process completed with exit code 1.\nPost job cleanup.\n[command]/opt/homebrew/bin/git version\ngit version 2.56.1\nCopying '/Users/runner/.gitconfig' to '/Users/runner/work/_temp/3bf3f3c9-58ae-46af-93b0-62dbbadd0565/.gitconfig'\nTemporarily overriding HOME='/Users/runner/work/_temp/3bf3f3c9-58ae-46af-93b0-62dbbadd0565' before making global git config changes\nAdding repository directory to the temporary git global config as a safe directory\n[command]/opt/homebrew/bin/git config --global --add safe.directory /Users/runner/work/overdeck/overdeck\n[command]/opt/homebrew/bin/git config --local --name-only --get-regexp core\\.sshCommand\n[command]/opt/homebrew/bin/git submodule foreach --recursive sh -c \"git config --local --name-only --get-regexp 'core\\.sshCommand' && git config --local --unset-all 'core.sshCommand' || :\"\n[command]/opt/homebrew/bin/git config --local --name-only --get-regexp http\\.https\\:\\/\\/github\\.com\\/\\.extraheader\nhttp.https://github.com/.extraheader\n[command]/opt/homebrew/bin/git config --local --unset-all http.https://github.com/.extraheader\n[command]/opt/homebrew/bin/git submodule foreach --recursive sh -c \"git config --local --name-only --get-regexp 'http\\.https\\:\\/\\/github\\.com\\/\\.extraheader' && git config --local --unset-all 'http.https://github.com/.extraheader' || :\"\n[command]/opt/homebrew/bin/git config --local --name-only --get-regexp ^includeIf\\.gitdir:\n[command]/opt/homebrew/bin/git submodule foreach --recursive git config --local --show-origin --name-only --get-regexp remote.origin.url\nCleaning up orphan processes\n##[warning]Node.js 20 is deprecated. The following actions target Node.js 20 but are being forced to run on Node.js 24: actions/checkout@v4, actions/setup-node@v4. For more information see: https://github.blog/changelog/2025-09-19-deprecation-of-node-20-on-github-actions-runners/\n```\n\n## Required action\n\nFix the failing checks, commit the fixes, and push an update. If a failure is marked [INHERITED FROM MAIN], it is not caused by your PR and does not need to be fixed in this branch.\n"
+    },
+    {
+      "seq": 2,
+      "specialist": "ci-monitor",
+      "outcome": "failed",
+      "timestamp": "2026-12-03T20:49:49Z",
+      "markdownBody": "# CI Failure Feedback for PAN-5758\n\nPull request: https://github.com/eltmon/overdeck/pull/5968 (head `d9e3077b`)\n\nSource: check_run:desktop (win)\n\nThis file names only checks that failed after earlier feedback for this head. Still failing from that earlier feedback: desktop (mac).\n\n## Failing checks (1)\n\n### desktop (win)\n\nJob log: `gh api repos/eltmon/overdeck/actions/jobs/144586405739/logs`  \nCheck: https://github.com/eltmon/overdeck/actions/runs/47199377909/job/144586405739  \n```\n\" exited with code 1\n##[error]Process completed with exit code 1.\nPost job cleanup.\n[command]\"C:\\Program Files\\Git\\bin\\git.exe\" version\ngit version 2.56.1.windows.1\nTemporarily overriding HOME='D:\\a\\_temp\\d0225fca-b4c6-410d-bd43-2fc5e41d428b' before making global git config changes\nAdding repository directory to the temporary git global config as a safe directory\n[command]\"C:\\Program Files\\Git\\bin\\git.exe\" config --global --add safe.directory D:\\a\\overdeck\\overdeck\n[command]\"C:\\Program Files\\Git\\bin\\git.exe\" config --local --name-only --get-regexp core\\.sshCommand\n[command]\"C:\\Program Files\\Git\\bin\\git.exe\" submodule foreach --recursive \"sh -c \\\"git config --local --name-only --get-regexp 'core\\.sshCommand' && git config --local --unset-all 'core.sshCommand' || :\\\"\"\n[command]\"C:\\Program Files\\Git\\bin\\git.exe\" config --local --name-only --get-regexp http\\.https\\:\\/\\/github\\.com\\/\\.extraheader\nhttp.https://github.com/.extraheader\n[command]\"C:\\Program Files\\Git\\bin\\git.exe\" config --local --unset-all http.https://github.com/.extraheader\n[command]\"C:\\Program Files\\Git\\bin\\git.exe\" submodule foreach --recursive \"sh -c \\\"git config --local --name-only --get-regexp 'http\\.https\\:\\/\\/github\\.com\\/\\.extraheader' && git config --local --unset-all 'http.https://github.com/.extraheader' || :\\\"\"\n[command]\"C:\\Program Files\\Git\\bin\\git.exe\" config --local --name-only --get-regexp ^includeIf\\.gitdir:\n[command]\"C:\\Program Files\\Git\\bin\\git.exe\" submodule foreach --recursive \"git config --local --show-origin --name-only --get-regexp remote.origin.url\"\nCleaning up orphan processes\nTerminate orphan process: pid (5636) (node)\nTerminate orphan process: pid (8536) (cmd)\nTerminate orphan process: pid (9172) (node)\n##[warning]Node.js 20 is deprecated. The following actions target Node.js 20 but are being forced to run on Node.js 24: actions/checkout@v4, actions/setup-node@v4. For more information see: https://github.blog/changelog/2025-09-19-deprecation-of-node-20-on-github-actions-runners/\n```\n\n## Required action\n\nFix the failing checks, commit the fixes, and push an update. If a failure is marked [INHERITED FROM MAIN], it is not caused by your PR and does not need to be fixed in this branch.\n"
+    },
+    {
+      "seq": 3,
+      "specialist": "ci-monitor",
+      "outcome": "failed",
+      "timestamp": "2026-12-03T20:50:13Z",
+      "markdownBody": "# CI Failure Feedback for PAN-5758\n\nPull request: https://github.com/eltmon/overdeck/pull/5968 (head `d9e3077b`)\n\nSource: check_run:lint-group (core)\n\nThis file names only checks that failed after earlier feedback for this head. Still failing from that earlier feedback: desktop (mac), desktop (win).\n\n## Failing checks (1)\n\n### lint-group (core)\n\nJob log: `gh api repos/eltmon/overdeck/actions/jobs/144586669046/logs`  \nCheck: https://github.com/eltmon/overdeck/actions/runs/47199377941/job/144586669046  \n```\n$ npm run lint:manual-memo\n\n> @overdeck/core@0.93.0 lint:manual-memo\n> bash scripts/lint-manual-memo.sh\n\n✖ New useMemo/useCallback/memo in src/dashboard/frontend/src/components/issue-detail/useReviewSessions.ts (1 call sites, baseline none). The React Compiler memoizes compiled components; see docs/DASHBOARD-ARCHITECTURE.md, React Compiler.\n##[error]Process completed with exit code 1.\nPost job cleanup.\n[command]/usr/bin/git version\ngit version 2.56.1\nTemporarily overriding HOME='/home/runner/work/_temp/df88694a-57b7-4629-ba32-f0e11f153a7b' before making global git config changes\nAdding repository directory to the temporary git global config as a safe directory\n[command]/usr/bin/git config --global --add safe.directory /home/runner/work/overdeck/overdeck\n[command]/usr/bin/git config --local --name-only --get-regexp core\\.sshCommand\n[command]/usr/bin/git submodule foreach --recursive sh -c \"git config --local --name-only --get-regexp 'core\\.sshCommand' && git config --local --unset-all 'core.sshCommand' || :\"\n[command]/usr/bin/git config --local --name-only --get-regexp http\\.https\\:\\/\\/github\\.com\\/\\.extraheader\nhttp.https://github.com/.extraheader\n[command]/usr/bin/git config --local --unset-all http.https://github.com/.extraheader\n[command]/usr/bin/git submodule foreach --recursive sh -c \"git config --local --name-only --get-regexp 'http\\.https\\:\\/\\/github\\.com\\/\\.extraheader' && git config --local --unset-all 'http.https://github.com/.extraheader' || :\"\n[command]/usr/bin/git config --local --name-only --get-regexp ^includeIf\\.gitdir:\n[command]/usr/bin/git submodule foreach --recursive git config --local --show-origin --name-only --get-regexp remote.origin.url\nCleaning up orphan processes\n##[warning]Node.js 20 is deprecated. The following actions target Node.js 20 but are being forced to run on Node.js 24: actions/checkout@v4, actions/setup-node@v4. For more information see: https://github.blog/changelog/2025-09-19-deprecation-of-node-20-on-github-actions-runners/\n```\n\n## Required action\n\nFix the failing checks, commit the fixes, and push an update. If a failure is marked [INHERITED FROM MAIN], it is not caused by your PR and does not need to be fixed in this branch.\n"
+    }
+  ]
 }
