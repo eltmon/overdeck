@@ -1,0 +1,576 @@
+{
+  "xBRIEFInfo": {
+    "version": "0.8",
+    "created": "2026-12-03T13:24:20Z",
+    "author": "overdeck/0.0.0",
+    "description": "Plan for PAN-5928: Issue details shows 'Planned: ✗ no spec' for every issue in flight",
+    "updated": "2026-12-03T13:41:58.217Z"
+  },
+  "plan": {
+    "id": "pan-5928",
+    "title": "Issue details shows 'Planned: ✗ no spec' for every issue in flight",
+    "status": "proposed",
+    "uid": "c44883c0-b34b-46a2-87b4-d700881084b2",
+    "author": "agent:claude-opus-5-5",
+    "sequence": 2,
+    "created": "2026-12-03T13:24:20Z",
+    "updated": "2026-12-03T13:41:58.217Z",
+    "references": [
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/5928",
+        "label": "PAN-5928",
+        "type": "issue"
+      },
+      {
+        "uri": ".pan/drafts/PAN-5928.md",
+        "label": "PRD",
+        "type": "prd"
+      }
+    ],
+    "tags": [
+      "dashboard",
+      "backlog",
+      "pickup",
+      "tasks",
+      "bugfix"
+    ],
+    "narratives": {
+      "Problem": "Bug A: buildClassifyLookups (src/lib/backlog/lookups.ts) marks an issue planned only when its spec is in the main checkout's .pan/specs/. Finalize commits the spec on the feature branch inside workspaces/feature-<id>/, so every issue reads 'Planned: ✗ no spec' from finalize until merge (verified: PAN-5846 issue-state returns planned:false, inPipeline:true while its workspace holds the spec). /api/backlog/sequence duplicates the same main-only scan for its ready field, and /api/backlog/issue-state classifies every issue against process.cwd(), so another project's (polyrepo) plan home is unreachable. Bug B: the Tasks tab chip maps status with a beads-only helper (useDrawerData.ts taskStatus knows 'closed'/'in_progress'), so xBRIEF 'completed' never counts and the chip reads 0/N; the Status line is correct (it reads the continue-file overlay) but counts only 'completed', not 'cancelled', unlike the canonical taskStatusBucket.",
+      "Proposal": "isPlanned keeps the main set and falls back, only when the issue workspace exists, to getProjectPanPaths(<workspace>).specsDir (polyrepo-aware), memoized per lookups object and git-free. /api/backlog/sequence takes ready from state.planned and drops its duplicate scan. /api/backlog/issue-state classifies against the issue's own project root via the async resolveProjectFromIssue (existsSync-guarded, cwd fallback) while gate/planning/inSequence keep reading the dashboard's sequence.md. The backlog graph relabels its spec-existence chip ✓ PLANNED. The Tasks chip, drawer list, Status narrative and Happened feed all count done items through taskStatusBucket (completed and cancelled are done). docs/ISSUE-VIEW.md and changelog.d/pan-5928.md record both rules.",
+      "NonGoals": "- No git reads in isPlanned (no git ls-tree of feature branches); a spec only on a remote branch with no local workspace stays unplanned\n- PAN-5814-style issues worked outside workspaces/ with no spec anywhere keep showing 'no spec' (truthful)\n- /api/backlog/forecast and /api/backlog/sequence keep process.cwd() as the project root\n- /api/backlog/sequence hasPrd stays main-only (no frontend consumer)\n- isInPipeline keeps its 'workspace directory exists' rule, even for a stray directory\n- No change to where item status is stored (.pan/continues/), to spec files' pending statuses, or to Item: trailers\n- No change to pickup gating rules (isAutoPickable, selectNeedsPlanning, computeStats gating)\n- StatusNarrative keeps reading /api/workspaces/:id/plan; TasksPanel and TasksRail are not edited\n- No new frontend useMemo/useCallback/memo\n- collectOpenBacklog (src/lib/backlog/backlog-input.ts) keeps its main-only spec scan; it feeds the AI sequencer manifest, not a dashboard badge\n- Sequence editing stays single-project: gate/planning POST routes and issue-state's gate/planning/inSequence keep reading <process.cwd()>/.pan/backlog/sequence.md; another project's issue keeps inSequence:false\n- The /api/backlog/sequence wire field 'ready' is not renamed"
+    },
+    "autoDecisions": [
+      {
+        "summary": "Planned = spec in the main plan home OR in the issue workspace's plan home (getProjectPanPaths on the workspace path, which covers polyrepo pan_records.repo).",
+        "rationale": "The issue text prescribes this fix; getProjectPanPaths already resolves the polyrepo sub-repo relative to a workspace checkout (pinned by tests/unit/lib/pan-dir/paths.test.ts)."
+      },
+      {
+        "summary": "Do not call specExistsFor per node; use a local specIssuesIn(dir) helper with the existing filename regex, read workspace dirs only when main misses and the workspace exists, memoized per lookups object.",
+        "rationale": "The forecast route classifies ~850 nodes five times per request; specExistsFor re-reads and sorts the main specs dir per call and drags cloister/terminal-backend imports into lib/backlog."
+      },
+      {
+        "summary": "/api/backlog/issue-state classifies (state) against resolveProjectFromIssue(issueId)'s projectPath when it exists on disk, else process.cwd(); gate/planning/inSequence and the forecast/sequence routes keep process.cwd().",
+        "rationale": "The issue asks for the polyrepo plan-home equivalent, unreachable while classification always uses the Overdeck cwd (MIN-1072 reads planned:false). Sequence fields stay on the cwd because the gate/planning POST routes edit only that file (plan critique). The async resolver follows the projects.ts no-new-sync-callers rule; existsSync covers containerized dashboards with cwd /workspaces/overdeck."
+      },
+      {
+        "summary": "Replace /api/backlog/sequence's main-only ready scan with state.planned instead of leaving it.",
+        "rationale": "Same bug, two lines; leaving a second copy of the wrong rule invites drift."
+      },
+      {
+        "summary": "The Tasks chip, not the Status line, is the broken side of '11 of 11' vs '0/11'; one done rule (taskStatusBucket: completed and cancelled) is applied to chip, drawer list, Status narrative and Happened feed; data sources are unchanged.",
+        "rationale": "Live data: /api/issues/PAN-5846/tasks and /api/workspaces/PAN-5846/plan both return 11 completed (continue-file overlay). taskStatusBucket is the canonical PAN-2696 rule TasksPanel already uses."
+      },
+      {
+        "summary": "PAN-5814 is recorded as a non-goal rather than a second root cause.",
+        "rationale": "Verified: its workspace dir holds only .overdeck/feedback, work ran in ~/Projects/hoff-pan-5814, and origin/feature/pan-5814 has no spec, so 'no spec' is true."
+      },
+      {
+        "summary": "Top-level /api/backlog/sequence 'ready' keeps meaning 'a spec exists' (state.planned); BacklogDAG relabels its chip from ✓ READY to ✓ PLANNED.",
+        "rationale": "The field was always specIssues.has(...), label-independent; the DAG panel's own fallback text is 'not yet planned'. 'READY' collides with the Ready label (state.ready). Renaming the wire field would be a contract change for no gain."
+      }
+    ],
+    "items": [
+      {
+        "id": "planned-workspace-fallback",
+        "title": "isPlanned falls back to the in-flight issue workspace's plan home",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-03T13:24:20Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "backend",
+          "issueLabel": "pan-5928",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/backlog/lookups.ts",
+            "src/lib/backlog/__tests__/lookups-workspace-spec.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/lib/backlog/__tests__/lookups-workspace-spec.test.ts src/lib/backlog/__tests__/lookups-no-loss.test.ts src/lib/backlog/__tests__/pickup.test.ts",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "lookups-workspace-spec.test.ts, lookups-no-loss.test.ts and pickup.test.ts pass",
+            "typecheck completes without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "FR-2",
+            "FR-3",
+            "FR-8",
+            "NFR-1",
+            "NFR-2"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow PRD WI-1. In src/lib/backlog/lookups.ts add a module-local specIssuesIn(specsDir): Set<string> using the existing regex /^[\\d-]+-([A-Z]+-\\d+)-/i, replace the inline main scan with it, and change isPlanned to: return true if the main set has the id; otherwise (memoized in a Map per lookups object) return existsSync(<projectRoot>/workspaces/feature-<id-lowercase>) && specIssuesIn(getProjectPanPaths(<that workspace>).specsDir).has(<ID>). No child process, no execSync. Update the buildClassifyLookups JSDoc to name the workspace fallback (PAN-5928). Write src/lib/backlog/__tests__/lookups-workspace-spec.test.ts with a partial vi.mock of '../../projects.js' (findProjectByPath overridable, default null, as tests/unit/lib/pan-dir/paths.test.ts does) and pass opts.labels so the issue service is never required."
+        },
+        "items": [
+          {
+            "id": "planned-workspace-fallback.ac1",
+            "title": "Given a temp project root whose only spec is workspaces/feature-pan-7/.pan/specs/2026-12-03-PAN-7-x.xbrief.json, isPlanned('PAN-7') and isPlanned('pan-7') return true",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "planned-workspace-fallback.ac2",
+            "title": "Given findProjectByPath mocked to a polyrepo project with pan_records.repo 'infra' and a spec only at workspaces/feature-min-1/infra/.pan/specs/2026-12-03-MIN-1-x.xbrief.json, isPlanned('MIN-1') returns true",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "planned-workspace-fallback.ac3",
+            "title": "Given workspaces/feature-pan-8/ holding only .overdeck/, isPlanned('PAN-8') returns false, and isPlanned('PAN-9') with no workspace and no main spec returns false",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "planned-workspace-fallback.ac4",
+            "title": "Given PAN-7 with a workspace-only spec and the 'ready' label, classifyIssue returns planned:true and inPipeline:true, isAutoPickable(state, true) returns false, and selectNeedsPlanning([node], lk) returns an empty list",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "planned-workspace-fallback.ac5",
+            "title": "The PAN-2640 case in src/lib/backlog/__tests__/lookups-no-loss.test.ts returns isPlanned true for a main-only spec, and grep for execSync, execFile or spawn in lookups.ts prints nothing",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "sequence-ready-from-classifier",
+        "title": "/api/backlog/sequence emits ready from the classifier's planned state",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-03T13:24:20Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "api",
+          "issueLabel": "pan-5928",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/server/routes/backlog.ts",
+            "tests/unit/dashboard/routes/backlog-sequence.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run tests/unit/dashboard/routes/backlog-sequence.test.ts",
+            "grep -c specIssues src/dashboard/server/routes/backlog.ts || true",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "backlog-sequence.test.ts passes, including the new workspace-spec case",
+            "grep prints 0",
+            "typecheck completes without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-4"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow PRD WI-2. In the GET /api/backlog/sequence handler of src/dashboard/server/routes/backlog.ts delete the main-only specsDir/specIssues scan (lines 94-101, the block starting 'const specsDir = paths.specsDir;') and the line 'const ready = specIssues.has(issueUpper);', and emit 'ready: state.planned,' in the node object. Leave hasPrd and its draftsDir scan unchanged. Add a case to tests/unit/dashboard/routes/backlog-sequence.test.ts with sequence PAN-1, PAN-2 and a spec only at workspaces/feature-pan-1/.pan/specs/2026-12-03-PAN-1-x.xbrief.json. Add a one-line comment above 'ready:' stating it is spec existence (state.planned), not the Ready label."
+        },
+        "items": [
+          {
+            "id": "sequence-ready-from-classifier.ac1",
+            "title": "Given a sequence of PAN-1 and PAN-2 with no labels where only PAN-1's workspace holds a spec, GET /api/backlog/sequence returns PAN-1 with ready:true, state.planned:true and state.ready:false (spec exists, no Ready label)",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "sequence-ready-from-classifier.ac2",
+            "title": "In the same request PAN-2 returns ready:false and state.planned:false",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "sequence-ready-from-classifier.ac3",
+            "title": "grep -c specIssues src/dashboard/server/routes/backlog.ts prints 0, and the inPipeline and no-pipelineState cases in backlog-sequence.test.ts return the same results as before",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "issue-state-project-root",
+        "title": "/api/backlog/issue-state classifies against the issue's own project root",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-03T13:24:20Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "api",
+          "issueLabel": "pan-5928",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/server/routes/backlog.ts",
+            "tests/unit/dashboard/routes/backlog-issue-state.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run tests/unit/dashboard/routes/backlog-issue-state.test.ts tests/unit/dashboard/routes/backlog-sequence.test.ts",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "backlog-issue-state.test.ts and backlog-sequence.test.ts pass",
+            "typecheck completes without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-5",
+            "FR-2"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow PRD WI-3. In the GET /api/backlog/issue-state handler of src/dashboard/server/routes/backlog.ts, before 'return yield* Effect.try({', yield the async resolver: 'const project = yield* resolveProjectFromIssue(issueId).pipe(Effect.catch(() => Effect.succeed(null)));' (import resolveProjectFromIssue from '../../../lib/projects.js'; never the Sync variant — src/lib/projects.ts header forbids new server sync callers). Inside the try: 'const cwdRoot = process.cwd(); const resolved = project?.projectPath; const classifyRoot = resolved && existsSync(resolved) ? resolved : cwdRoot; const lookups = buildClassifyLookups(classifyRoot);' and keep 'const seqPath = join(cwdRoot, '.pan', 'backlog', 'sequence.md');' so gate/planning/inSequence still come from the dashboard's sequence (the gate/planning POST routes edit only that file). Update the route's header comment. Create tests/unit/dashboard/routes/backlog-issue-state.test.ts copying the mock setup of backlog-sequence.test.ts plus a partial vi.mock of src/lib/projects.js overriding resolveProjectFromIssue (returning Effect.succeed(<per-test value>)) and findProjectByPath (() => null). Live evidence before the fix: issue-state?issueId=MIN-1072 returns planned:false, inPipeline:false although /home/eltmon/Projects/myn/workspaces/feature-min-1072/infra/.pan/specs holds its spec."
+        },
+        "items": [
+          {
+            "id": "issue-state-project-root.ac1",
+            "title": "Given resolveProjectFromIssue yields projectPath rootA for MIN-1, process.cwd() is rootB, and the spec is at rootA/workspaces/feature-min-1/.pan/specs/2026-12-03-MIN-1-x.xbrief.json, GET /api/backlog/issue-state?issueId=MIN-1 returns state.planned:true and state.inPipeline:true",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "issue-state-project-root.ac2",
+            "title": "Given resolveProjectFromIssue yields null, or a projectPath that does not exist on disk, the route falls back to process.cwd() and returns state.planned:true for a workspace spec under the cwd root",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "issue-state-project-root.ac3",
+            "title": "Given resolveProjectFromIssue yields rootA, rootB/.pan/backlog/sequence.md ranks MIN-1 with gate 'promote' and rootA has no sequence.md, the response returns inSequence:true and gate:'promote' (sequence read from the cwd root)",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "issue-state-project-root.ac4",
+            "title": "grep -n 'resolveProjectFromIssueSync' src/dashboard/server/routes/backlog.ts prints nothing (the route uses the async resolver)",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "issue-state-project-root.ac5",
+            "title": "After deploy, in an isolated Playwright browser profile, the Details tab of an in-flight issue whose spec exists only in its workspace renders '✓ has spec + tasks' in the Pickup controls, and GET /api/backlog/issue-state for it returns \"planned\":true",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "tasks-badge-status-bucket",
+        "title": "Tasks chip and drawer task list map status through taskStatusBucket",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-03T13:24:20Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "frontend",
+          "issueLabel": "pan-5928",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/components/drawer/useDrawerData.ts",
+            "src/dashboard/frontend/src/components/drawer/useDrawerData.task-status.test.tsx",
+            "scripts/frontend-test-subset.txt"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "cd src/dashboard/frontend && npx vitest run src/components/drawer/useDrawerData.task-status.test.tsx src/components/drawer/useDrawerData.absent-issue.test.tsx",
+            "grep -n 'useDrawerData.task-status.test.tsx' scripts/frontend-test-subset.txt",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "useDrawerData.task-status.test.tsx and useDrawerData.absent-issue.test.tsx pass",
+            "grep prints the subset line",
+            "typecheck completes without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-6",
+            "NFR-3"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow PRD WI-4. In src/dashboard/frontend/src/components/drawer/useDrawerData.ts export taskStatus and reimplement it with taskStatusBucket from '../../lib/taskStatus' (done → 'done', working → 'current', upcoming → 'open'). Create src/dashboard/frontend/src/components/drawer/useDrawerData.task-status.test.tsx covering taskStatus for completed, cancelled, running, pending, closed, in_progress, and useIssueTasksBadge('PAN-1') rendered in a QueryClientProvider seeded with setQueryData(['tasks','PAN-1'], ...) and a stubbed fetch. Add 'src/components/drawer/useDrawerData.task-status.test.tsx' to scripts/frontend-test-subset.txt in sorted position after useDrawerData.absent-issue.test.tsx. No new useMemo/useCallback/memo."
+        },
+        "items": [
+          {
+            "id": "tasks-badge-status-bucket.ac1",
+            "title": "taskStatus returns 'done' for 'completed', 'cancelled' and 'closed', 'current' for 'running' and 'in_progress', and 'open' for 'pending'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "tasks-badge-status-bucket.ac2",
+            "title": "Given the ['tasks','PAN-1'] query holds tasks with statuses completed, cancelled, running, pending, useIssueTasksBadge('PAN-1') returns '2/4'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "tasks-badge-status-bucket.ac3",
+            "title": "Given scripts/frontend-test-subset.txt, grep -n 'useDrawerData.task-status.test.tsx' returns the entry on the line directly after src/components/drawer/useDrawerData.absent-issue.test.tsx, so npm run test:frontend-subset runs the new file on CI",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "tasks-badge-status-bucket.ac4",
+            "title": "After deploy, in an isolated Playwright browser profile, an issue whose continue file marks items completed renders a Tasks tab chip whose done count equals the 'N of M tasks done' count on its Details Status line",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "narrative-progress-bucket",
+        "title": "Status narrative and Happened feed count done tasks with taskStatusBucket",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-03T13:24:20Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "frontend",
+          "issueLabel": "pan-5928",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/components/Stage/cockpit/StatusNarrative.tsx",
+            "src/dashboard/frontend/src/components/Stage/cockpit/HappenedFeed.tsx",
+            "src/dashboard/frontend/src/components/Stage/cockpit/StatusNarrative.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "cd src/dashboard/frontend && npx vitest run src/components/Stage/cockpit/StatusNarrative.test.ts src/components/Stage/cockpit/HappenedFeed.test.tsx",
+            "grep -n \"=== 'completed'\" src/dashboard/frontend/src/components/Stage/cockpit/StatusNarrative.tsx src/dashboard/frontend/src/components/Stage/cockpit/HappenedFeed.tsx || true",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "StatusNarrative.test.ts and HappenedFeed.test.tsx pass",
+            "grep prints nothing",
+            "typecheck completes without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-7",
+            "NFR-3"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow PRD WI-5. In StatusNarrative.tsx add 'export function planCountsOf(items: ReadonlyArray<{ status?: string }>): PlanCounts | undefined' built on taskStatusRollup from '../../../lib/taskStatus' (undefined for an empty list, else { done: rollup.done, total: rollup.total }) and use it in place of the inline 'completed' filter. In HappenedFeed.tsx import planCountsOf from './StatusNarrative' and build progressBadge from it, removing the 'completed' filter. Add planCountsOf cases to StatusNarrative.test.ts. Do not import HappenedFeed into StatusNarrative (lint:circular). No new useMemo/useCallback/memo."
+        },
+        "items": [
+          {
+            "id": "narrative-progress-bucket.ac1",
+            "title": "planCountsOf([{status:'completed'},{status:'cancelled'},{status:'running'}]) returns { done: 2, total: 3 } and planCountsOf([{status:'pending'}]) returns { done: 0, total: 1 }",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "narrative-progress-bucket.ac2",
+            "title": "planCountsOf([]) returns undefined, so deriveNarrative receives no progress text for an empty plan",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "narrative-progress-bucket.ac3",
+            "title": "grep for \"=== 'completed'\" in StatusNarrative.tsx and HappenedFeed.tsx prints nothing, and HappenedFeed.test.tsx still passes",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "dag-planned-chip",
+        "title": "Backlog graph labels spec-backed nodes ✓ PLANNED instead of ✓ READY",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-03T13:24:20Z",
+        "metadata": {
+          "difficulty": "trivial",
+          "kind": "frontend",
+          "issueLabel": "pan-5928",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/components/backlog/BacklogDAG.tsx",
+            "src/dashboard/frontend/src/components/backlog/__tests__/BacklogDAG.test.tsx"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "cd src/dashboard/frontend && npx vitest run src/components/backlog/__tests__/BacklogDAG.test.tsx",
+            "grep -c '✓ READY' src/dashboard/frontend/src/components/backlog/BacklogDAG.tsx || true",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "BacklogDAG.test.tsx passes",
+            "grep prints 0",
+            "typecheck completes without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-9"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow PRD WI-7. In src/dashboard/frontend/src/components/backlog/BacklogDAG.tsx change the node chip text (line ~161) and the side-panel flag label (line ~231) from '✓ READY' to '✓ PLANNED'; keep the 'ready' CSS class and FlagKind. Add the comment '/** A spec exists for the issue (server: state.planned) — not the Ready label (state.ready). */' on SequenceNode.ready (line ~54). Add cases to src/dashboard/frontend/src/components/backlog/__tests__/BacklogDAG.test.tsx rendering the exported RationaleSidePanel."
+        },
+        "items": [
+          {
+            "id": "dag-planned-chip.ac1",
+            "title": "Given RationaleSidePanel renders a node with ready:true and state.ready:false, the panel shows the text '✓ PLANNED' and no '✓ READY'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "dag-planned-chip.ac2",
+            "title": "Given RationaleSidePanel renders a node with ready:false and no other flags, the panel shows 'not yet planned'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "dag-planned-chip.ac3",
+            "title": "grep -c '✓ READY' src/dashboard/frontend/src/components/backlog/BacklogDAG.tsx prints 0",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "docs-and-changelog",
+        "title": "Document the Planned rule and the single task-count rule",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-03T13:24:20Z",
+        "metadata": {
+          "difficulty": "trivial",
+          "kind": "docs",
+          "issueLabel": "pan-5928",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "docs/ISSUE-VIEW.md",
+            "changelog.d/pan-5928.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "grep -n 'feature-<id>/.pan/specs' docs/ISSUE-VIEW.md",
+            "grep -n 'taskStatusBucket' docs/ISSUE-VIEW.md",
+            "npm run lint:docs"
+          ],
+          "expected_outputs": [
+            "each grep prints at least one line",
+            "lint:docs completes without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-8"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow PRD WI-6. In docs/ISSUE-VIEW.md add to the Pickup strip (line ~94) or Details tab (line ~130) bullet a sentence saying Planned (state.planned from GET /api/backlog/issue-state) is true when the spec is in the main checkout's plan home or, while in flight, in workspaces/feature-<id>/.pan/specs/ (or the pan_records.repo sub-repo inside it), classified against the issue's own project. Extend the 'TasksPanel, TasksRail, and TasksTab retain the canonical PAN-2696 task-status semantics' bullet (line ~21) to say the Tasks chip, drawer list, Details Status line and Happened feed count done items with taskStatusBucket (completed and cancelled are done). Create changelog.d/pan-5928.md with the '#### Fixed' bullet given in the PRD."
+        },
+        "items": [
+          {
+            "id": "docs-and-changelog.ac1",
+            "title": "docs/ISSUE-VIEW.md states that Planned checks workspaces/feature-<id>/.pan/specs/ in addition to the main plan home (grep 'feature-<id>/.pan/specs' prints a line)",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs-and-changelog.ac2",
+            "title": "docs/ISSUE-VIEW.md states that the Tasks chip, drawer list, Status line and Happened feed count completed and cancelled as done via taskStatusBucket (grep 'taskStatusBucket' prints a line)",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs-and-changelog.ac3",
+            "title": "changelog.d/pan-5928.md exists with a single '#### Fixed' heading and one bullet linking #5928, and npm run lint:docs exits 0",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      }
+    ],
+    "edges": [
+      {
+        "from": "planned-workspace-fallback",
+        "to": "sequence-ready-from-classifier",
+        "type": "blocks"
+      },
+      {
+        "from": "planned-workspace-fallback",
+        "to": "issue-state-project-root",
+        "type": "blocks"
+      },
+      {
+        "from": "sequence-ready-from-classifier",
+        "to": "issue-state-project-root",
+        "type": "blocks"
+      }
+    ],
+    "metadata": {
+      "canonicalFilename": "2026-12-03-PAN-5928-issue-details-shows-planned-no-spec-for-every-issue-in-flight.xbrief.json",
+      "promotionIntent": "automatic"
+    }
+  },
+  "status": "proposed"
+}
