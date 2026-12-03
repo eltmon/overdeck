@@ -529,7 +529,11 @@ door that does not exist; a real record read door would be a separate change.
     `endedAt` never speed it up.
   - The discovered-sessions rescan (`conversation-rescan-scheduler.ts`, 45 s after start
     and every 6 hours) runs on the dashboard db worker (`scanConversations`), like the
-    manual scan, never on the main thread.
+    manual scan, never on the main thread. While host CPU is saturated the boot pass
+    re-checks every minute and waits up to 15 minutes (PAN-5974). `scan()` reports
+    progress at most once per 500 ms plus the final state: each report waits for a
+    main-thread acknowledgement, and one per skipped transcript held a 20,000-file
+    rescan to about 200 s on a busy dashboard.
   - `/diffs` polls only while the conversation's session is alive (an ended conversation
     cannot gain new edits), runs one `git diff` pair per repo across every edited turn
     instead of one pair per turn, and caches its result for 30 seconds keyed by the
@@ -1212,6 +1216,31 @@ beside a healthy dashboard only starts its health poll.
   `pan connect`) creates the link with `symlink()`, which never replaces an
   existing entry, so it cannot undo a promotion a concurrent reload made. Only
   a dangling link is replaced.
+
+### Supervisor watchdog restart policy (PAN-5974)
+
+The watchdog (`src/supervisor/watchdog.ts`) polls `/api/health` every 10 s
+and tells a dead dashboard from a starved one.
+
+- **Hard failures** (connection refused or reset, a non-OK status, a foreign
+  server on the port) restart after `failThreshold` (3) in a row. Before the
+  first healthy answer, the boot grace (`OVERDECK_SUPERVISOR_BOOT_GRACE_MS`,
+  5 min) defers them.
+- **Timeouts** restart only after `busyFailThreshold` (12) in a row, and two
+  more holds apply. First, no timeout restart happens within the boot grace
+  after the supervisor starts or after it spawned a successor. A first healthy
+  answer does not end this hold, because the successor's boot work starts
+  after it. Second, while host CPU is saturated (`assessCpuPressure`, the same
+  `resources.governor_cpu_psi_hold_avg60` threshold the lane door uses), the
+  watchdog logs the dashboard as starved and waits until the timeout streak
+  has lasted `OVERDECK_SUPERVISOR_STARVED_MAX_MS` (15 min). A pressure reading
+  that fails counts as not saturated.
+- **A spawned restart resets the failure streak**, also when `pan restart`
+  then fails its own health wait, because that path leaves the new server
+  running. A spawn that never started a child keeps the streak and the grace
+  as they were.
+- **A healthy answer** clears the streak, the restart attempts and a previous
+  give-up, so a later crash is recovered again.
 
 ## CPU weight and the runaway patrol (PAN-4311)
 
