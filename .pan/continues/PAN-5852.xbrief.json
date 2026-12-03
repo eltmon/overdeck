@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-5852",
   "created": "2026-12-02T23:09:02.954Z",
-  "updated": "2026-12-03T00:52:22.433Z",
+  "updated": "2026-12-03T00:52:44.013Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -226,6 +226,11 @@
     "rewind-lock.ac2": {
       "status": "completed",
       "doneAt": "2026-12-03T00:52:22.432Z"
+    },
+    "attachment-route-any-type": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-5852",
+      "claimedAt": "2026-12-03T00:52:44.013Z"
     }
   }
 }
