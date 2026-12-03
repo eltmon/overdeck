@@ -32,11 +32,13 @@ vi.mock('../../../../../lib/project-repos.js', () => ({
   ]),
 }));
 
+import { reReviewGuardError } from '../review-pipeline.js';
 import {
   getDirtyWorkspaceErrorForReviewRequest,
   getDirtyWorkspaceErrorForReviewRequestStatus,
-  reReviewGuardError,
-} from '../review-pipeline.js';
+  getResumeDispatchTreeReason,
+  readLocalTreeStatus,
+} from '../review-dirty-check.js';
 import { clearFeedbackFiles } from '../../../../../lib/cloister/feedback-writer.js';
 import { resolveWorkspaceRepoRoots } from '../../../../../lib/project-repos.js';
 
@@ -142,14 +144,18 @@ describe('getDirtyWorkspaceErrorForReviewRequest polyrepo member check (PAN-5881
       execFileSync('git', ['add', '.'], { cwd: feDir });
       execFileSync('git', ['commit', '-q', '-m', 'seed'], { cwd: feDir });
 
-      vi.mocked(resolveWorkspaceRepoRoots).mockReturnValueOnce([
+      const members = [
         { repoKey: 'api', dir: apiDir, sourceBranch: 'feature/min-poly', targetBranch: 'main', isPolyrepo: true },
         { repoKey: 'fe', dir: feDir, sourceBranch: 'feature/min-poly', targetBranch: 'main', isPolyrepo: true },
-      ]);
+      ];
+      vi.mocked(resolveWorkspaceRepoRoots).mockReturnValueOnce(members).mockReturnValueOnce(members);
 
+      // Fail-closed (resume) mode: a check of the wrapper itself would fail
+      // here, because the wrapper is not a git repository.
       await expect(
-        getDirtyWorkspaceErrorForReviewRequest('MIN-POLY-1', wrapper, { isRemote: false }),
+        getDirtyWorkspaceErrorForReviewRequest('MIN-POLY-1', wrapper, readLocalTreeStatus, true),
       ).resolves.toBeNull();
+      await expect(getResumeDispatchTreeReason('MIN-POLY-1', wrapper, readLocalTreeStatus)).resolves.toBeNull();
     } finally {
       rmSync(wrapper, { recursive: true, force: true });
     }
@@ -174,14 +180,18 @@ describe('getDirtyWorkspaceErrorForReviewRequest polyrepo member check (PAN-5881
       // (a new untracked file would be invisible to `-uno`).
       writeFileSync(join(feDir, 'src.ts'), 'export const x = 2;\n');
 
-      vi.mocked(resolveWorkspaceRepoRoots).mockReturnValueOnce([
+      const members = [
         { repoKey: 'api', dir: apiDir, sourceBranch: 'feature/min-poly', targetBranch: 'main', isPolyrepo: true },
         { repoKey: 'fe', dir: feDir, sourceBranch: 'feature/min-poly', targetBranch: 'main', isPolyrepo: true },
-      ]);
+      ];
+      vi.mocked(resolveWorkspaceRepoRoots).mockReturnValueOnce(members).mockReturnValueOnce(members);
 
-      const error = await getDirtyWorkspaceErrorForReviewRequest('MIN-POLY-2', wrapper, { isRemote: false });
+      const error = await getDirtyWorkspaceErrorForReviewRequest('MIN-POLY-2', wrapper, readLocalTreeStatus);
       expect(error).toContain('uncommitted changes');
       expect(error).toContain(feDir);
+      // The resumed dispatch journals one line: the member and its state.
+      await expect(getResumeDispatchTreeReason('MIN-POLY-2', wrapper, readLocalTreeStatus))
+        .resolves.toBe(`uncommitted changes in ${feDir}`);
     } finally {
       rmSync(wrapper, { recursive: true, force: true });
     }
@@ -205,21 +215,37 @@ describe('getDirtyWorkspaceErrorForReviewRequest polyrepo member check (PAN-5881
         { repoKey: 'api', dir: apiDir, sourceBranch: 'feature/min-poly', targetBranch: 'main', isPolyrepo: true },
         { repoKey: 'docs', dir: docsDir, sourceBranch: 'feature/min-poly', targetBranch: 'main', isPolyrepo: true },
       ];
-      // The function is called twice below — queue the member list for both calls.
-      vi.mocked(resolveWorkspaceRepoRoots).mockReturnValueOnce(members).mockReturnValueOnce(members);
+      // The roots are resolved three times below — queue the member list for each call.
+      vi.mocked(resolveWorkspaceRepoRoots)
+        .mockReturnValueOnce(members).mockReturnValueOnce(members).mockReturnValueOnce(members);
 
-      // Non-resume path (failClosed=false): never reported as clean-by-omission.
-      const nonResumeError = await getDirtyWorkspaceErrorForReviewRequest('MIN-POLY-3', wrapper, { isRemote: false });
+      // Non-resume path (failClosed=false): an unreadable member is skipped,
+      // so with every readable member clean the request is not refused.
+      const nonResumeError = await getDirtyWorkspaceErrorForReviewRequest('MIN-POLY-3', wrapper, readLocalTreeStatus);
       expect(nonResumeError).toBeNull();
 
       // Resume path (failClosed=true): the unreadable member is named, not
       // folded into a generic "uncommitted changes" message.
-      const resumeError = await getDirtyWorkspaceErrorForReviewRequest('MIN-POLY-3', wrapper, { isRemote: false }, true);
+      const resumeError = await getDirtyWorkspaceErrorForReviewRequest('MIN-POLY-3', wrapper, readLocalTreeStatus, true);
       expect(resumeError).toContain('Could not read the working tree');
       expect(resumeError).toContain(docsDir);
       expect(resumeError).not.toContain('uncommitted changes');
+
+      const reason = await getResumeDispatchTreeReason('MIN-POLY-3', wrapper, readLocalTreeStatus);
+      expect(reason).toMatch(new RegExp(`^could not read the working tree at ${docsDir}: .*not a git repository`));
+      expect(reason).not.toContain('\n');
     } finally {
       rmSync(wrapper, { recursive: true, force: true });
     }
+  });
+
+  it('fails closed with a reason, not a throw, when the repo roots cannot be resolved', async () => {
+    const boom = () => { throw new Error('projects.yaml unreadable'); };
+    vi.mocked(resolveWorkspaceRepoRoots).mockImplementationOnce(boom).mockImplementationOnce(boom);
+
+    await expect(getDirtyWorkspaceErrorForReviewRequest('MIN-POLY-4', '/no/such/wrapper', readLocalTreeStatus))
+      .resolves.toBeNull();
+    await expect(getResumeDispatchTreeReason('MIN-POLY-4', '/no/such/wrapper', readLocalTreeStatus))
+      .resolves.toBe('could not read the working tree at /no/such/wrapper: could not resolve its repo roots: projects.yaml unreadable');
   });
 });

@@ -111,6 +111,14 @@ vi.mock('../../../../../lib/projects.js', () => ({
   resolveProjectFromIssueSync: routeMocks.resolveProjectFromIssueSync,
 }));
 
+// PAN-5881: the dirty check resolves member repo roots; give it the
+// single-repo fallback (one root at the workspace path).
+vi.mock('../../../../../lib/project-repos.js', () => ({
+  resolveWorkspaceRepoRoots: (issueId: string, workspacePath: string) => [
+    { repoKey: issueId.toLowerCase(), dir: workspacePath, sourceBranch: `feature/${issueId.toLowerCase()}`, targetBranch: 'main', isPolyrepo: false },
+  ],
+}));
+
 vi.mock('../../../../../lib/cloister/review-branch-push.js', () => ({
   pushLocalReviewBranches: routeMocks.pushLocalReviewBranches,
 }));
@@ -752,7 +760,7 @@ describe('startRequestReviewPipeline — resumed by boot adoption (PAN-4622)', (
     });
 
     await startRequestReviewPipeline('PAN-3340', { source: 'verification-adoption', resume: true });
-    await vi.waitFor(() => expect(treeError).toEqual(expect.stringContaining('Could not read the working tree')));
+    await vi.waitFor(() => expect(treeError).toEqual(expect.stringContaining(`could not read the working tree at ${join(dirtyWorkspace, 'gone')}`)));
   });
 
   it('clears the owed dispatch when review spawns, and keeps it when the spawn is gated', async () => {

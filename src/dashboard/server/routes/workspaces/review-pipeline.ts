@@ -35,7 +35,6 @@ import type { DerivedIssueState } from '@overdeck/contracts';
 
 import { parseIssueId, extractPrefix, resolveIssueId } from '../../../../lib/issue-id.js';
 import { resolveProjectFromIssueSync } from '../../../../lib/projects.js';
-import { resolveWorkspaceRepoRoots } from '../../../../lib/project-repos.js';
 import { EventStoreService } from '../../services/domain-services.js';
 import { getDerivedIssueState } from '../../services/derived-issue-state.js';
 import { getReleaseSet } from '../../../../lib/release-set.js';
@@ -58,6 +57,13 @@ import { clearVerificationDispatchOwed } from '../../../../lib/cloister/verifica
 import { recordReviewSkippedAsMerged } from '../../../../lib/cloister/review-merged-skip.js';
 import { confirmResumedDispatch } from '../../../../lib/cloister/verification-resume-dispatch.js';
 import { parseRequestedReviewMode } from './review-mode-param.js';
+import {
+  getDirtyWorkspaceErrorForReviewRequest,
+  getResumeDispatchTreeReason,
+  readLocalTreeStatus,
+  TREE_STATUS_CMD,
+  type TreeStatusReader,
+} from './review-dirty-check.js';
 import { appendPipelineEntry } from '../../../../lib/cloister/pipeline-journal.js';
 import { recordReviewPipelineFailure } from '../../../../lib/cloister/review-dispatch-failure.js';
 import { isDeftPipelineIssue } from '../../../../lib/deft/issue-pipeline.js';
@@ -114,6 +120,16 @@ export function _resetAutoRequeueCountsForTests(): void {
 /** Safe `.message` read for caught values of unknown shape. */
 const errorMessage = (e: unknown): string | undefined => e instanceof Error ? e.message : undefined;
 
+/** PAN-5881: the dirty check's per-member `git status`, over fly ssh for a remote workspace. */
+function treeStatusReader(info: WorkspaceInfo): TreeStatusReader {
+  const vmName = info.isRemote ? info.vmName : undefined;
+  if (!vmName) return readLocalTreeStatus;
+  return async (dir) => (await execAsync(
+    flyExecCmd(vmName, `cd ${dir} && ${TREE_STATUS_CMD}`),
+    { encoding: 'utf-8', timeout: 30000 },
+  )).stdout;
+}
+
 /**
  * Push the feature branch of every repo in the workspace (PAN-2948).
  *
@@ -140,51 +156,6 @@ export function shouldTreatAsRerun(derived: DerivedIssueState): boolean {
     || derived.pr?.reviewState === 'approved';
 }
 
-export function getDirtyWorkspaceErrorForReviewRequestStatus(
-  status: string,
-  workspacePath: string,
-): string | null {
-  // PAN-3917: there is no state plane in the workspace any more — `.pan/` is
-  // tracked repo content the agent commits itself (FR-2). So any dirt is the
-  // agent's uncommitted work, and reviewers only ever see committed HEAD.
-  if (!status.trim()) {
-    return null;
-  }
-
-  return `Workspace has uncommitted changes. Commit the changes, explicitly discard them, or surface them to the operator before requesting review:\ncd ${workspacePath}\ngit status`;
-}
-
-/**
- * `failClosed` (PAN-4622): an unreadable tree is an error, not a clean tree.
- * PAN-5881: checks each member repo root, never a polyrepo's non-git wrapper.
- */
-export async function getDirtyWorkspaceErrorForReviewRequest(
-  issueId: string,
-  workspacePath: string,
-  workspaceInfo: WorkspaceInfo,
-  failClosed = false,
-): Promise<string | null> {
-  const statusCmd = 'git status --porcelain -uno';
-  for (const root of resolveWorkspaceRepoRoots(issueId, workspacePath)) {
-    try {
-      const status = workspaceInfo.isRemote && workspaceInfo.vmName
-        ? (await execAsync(
-            flyExecCmd(workspaceInfo.vmName, `cd ${root.dir} && ${statusCmd}`),
-            { encoding: 'utf-8', timeout: 30000 },
-          )).stdout
-        : (await execAsync(statusCmd, { cwd: root.dir, encoding: 'utf-8' })).stdout;
-
-      const error = getDirtyWorkspaceErrorForReviewRequestStatus(status, root.dir);
-      if (error) return error;
-    } catch (err) {
-      if (failClosed) {
-        return `Could not read the working tree at ${root.dir}: ${errorMessage(err) ?? String(err)}`;
-      }
-    }
-  }
-  return null;
-}
-
 /**
  * PAN-3847 (FR-16), re-pointed for PAN-3917: a re-review request is refused
  * when the working tree is dirty (reviewers only see committed HEAD), or when
@@ -198,7 +169,7 @@ export async function reReviewGuardError(
   workspaceInfo: WorkspaceInfo,
   derived: DerivedIssueState | null | undefined,
 ): Promise<{ error: string; hint: string } | null> {
-  const dirtyError = await getDirtyWorkspaceErrorForReviewRequest(issueId, workspacePath, workspaceInfo);
+  const dirtyError = await getDirtyWorkspaceErrorForReviewRequest(issueId, workspacePath, treeStatusReader(workspaceInfo));
   if (dirtyError) {
     return {
       error: 'working tree is dirty',
@@ -245,7 +216,7 @@ export async function startRequestReviewPipeline(
   if (!workspaceInfo.exists) return { started: false, reason: 'no-workspace' };
 
   // PAN-4622: a resumed request was accepted already; its tree is checked at dispatch.
-  const dirtyWorkspaceError = options.resume ? null : await getDirtyWorkspaceErrorForReviewRequest(issueId, workspacePath, workspaceInfo);
+  const dirtyWorkspaceError = options.resume ? null : await getDirtyWorkspaceErrorForReviewRequest(issueId, workspacePath, treeStatusReader(workspaceInfo));
   if (dirtyWorkspaceError) return { started: false, reason: 'dirty-workspace', error: dirtyWorkspaceError };
 
   if (requestReviewPipeline.isInFlight(canonicalIssueId)) {
@@ -301,7 +272,7 @@ export async function startRequestReviewPipeline(
       completePendingOperation(issueId, outcome.reason);
     },
     confirmDispatch: options.resume
-      ? () => confirmResumedDispatch(issueId, workspacePath, () => getDirtyWorkspaceErrorForReviewRequest(issueId, workspacePath, workspaceInfo, true))
+      ? () => confirmResumedDispatch(issueId, workspacePath, () => getResumeDispatchTreeReason(issueId, workspacePath, treeStatusReader(workspaceInfo)))
       : undefined,
     pushBranch: async () => {
       await pushReviewBranch(issueId, workspacePath, workspaceInfo, branchName);
@@ -835,7 +806,7 @@ const postWorkspaceRequestReviewRoute = HttpRouter.add(
         }
         const workspacePathRerun = wsInfoRerun.localPath || join(projectPathRerun, 'workspaces', `feature-${issueLowerRerun}`);
 
-        const dirtyError = yield* Effect.promise(() => getDirtyWorkspaceErrorForReviewRequest(canonicalIssueId, workspacePathRerun, wsInfoRerun));
+        const dirtyError = yield* Effect.promise(() => getDirtyWorkspaceErrorForReviewRequest(canonicalIssueId, workspacePathRerun, treeStatusReader(wsInfoRerun)));
         if (dirtyError) {
           console.log(`[request-review] Rejecting ${issueId}: dirty workspace on rerun path`);
           return jsonResponse({ success: false, error: dirtyError }, { status: 400 });
