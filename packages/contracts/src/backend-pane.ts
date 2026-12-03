@@ -30,6 +30,15 @@ export const BackendPane = Schema.Struct({
 export type BackendPane = typeof BackendPane.Type
 
 /**
+ * An Overdeck agent pane: one that answers for an agent id (PAN-4320). A
+ * Herdr shell Overdeck never stamped — a restored pane, a workspace's root
+ * shell — has none and is not an agent (PAN-5842).
+ */
+export function isAgentPane(pane: Pick<BackendPane, "agentId">): boolean {
+  return Boolean(pane.agentId)
+}
+
+/**
  * The agent id a pane answers for (PAN-4320). On Herdr `id` (`w1:p1`) and
  * `terminalId` (`term_…`) are backend handles, never agent ids, so the
  * `agentId` token decides; tmux panes carry `agentId` = session name.

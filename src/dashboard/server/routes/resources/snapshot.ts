@@ -1,4 +1,5 @@
 import { Effect } from 'effect';
+import { isAgentPane } from '@overdeck/contracts';
 import { HttpRouter } from 'effect/unstable/http';
 
 import { getRunawaySnapshot } from '../../../../lib/cloister/runaway-process-patrol.js';
@@ -39,8 +40,9 @@ export function buildResourcesPayloadEffect() {
     // PAN-3917 FR-12: the agent inventory is the terminal backend's, read
     // live. There is no agents table and no tmux cross-check — a pane in the
     // inventory is the agent, and its state is the backend's answer.
+    // PAN-5842: a shell Overdeck never stamped (a restored pane) is not an agent.
     const panes = (yield* Effect.promise(() => getBackendPanes()))
-      .filter((pane) => pane.state !== 'exited');
+      .filter((pane) => pane.state !== 'exited' && isAgentPane(pane));
     const agents = panes.map((pane) => ({
       id: pane.id,
       issueId: pane.issue,
