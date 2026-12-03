@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-5491",
   "created": "2026-12-03T07:23:31.405Z",
-  "updated": "2026-12-03T07:50:56.190Z",
+  "updated": "2026-12-03T07:51:00.443Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -254,6 +254,11 @@
     "main.ac3": {
       "status": "completed",
       "doneAt": "2026-12-03T07:50:56.189Z"
+    },
+    "dockerfile": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-5491",
+      "claimedAt": "2026-12-03T07:51:00.442Z"
     }
   }
 }
