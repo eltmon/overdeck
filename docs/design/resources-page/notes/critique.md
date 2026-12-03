@@ -79,6 +79,13 @@ The two sources agree on contrast and page height. The detector undercounts fain
 | 24 | P3 | The switcher variant shows this machine's data under "Viewing mac-rig" | A | **Kept.** D-11: the switcher is the alternative shown only to compare the control; the section comment and SPEC.md say the data stays local. |
 | 25 | — | No select-all, a single sort order (RAM), no section jump on a long page | A | **Kept; raised for the operator.** Bulk select is #5845's scope; the sort order is a product decision. Listed in SPEC.md as open questions for WI-15. |
 | 26 | — | 16 issues with only finished sessions get a row and a button each | A | **Kept; raised for the operator.** Folding them into one line changes the FR-9 row model; asked in SPEC.md. |
+| 27 | P3 | The chart's "Count" title sat inside the no-data band, on the upper panel's 0% gridline | A | **Fixed.** The no-data band is drawn per panel, so the gap and the title stay clear (`history.js`). |
+| 28 | P3 | "Workspaces of open issues (27)" next to "28 issues hold …" | A | **Fixed.** The folded row reads "Workspaces of open issues with no reclaim action (27)": PAN-5834's workspace has an action (its refusal) and is ranked separately (`disk.js`). |
+| 29 | P2 | Disk rows mix kinds (workspaces, Docker, caches, protected) in pure size order, with no grouping | A | **Kept.** WI-9 specifies a ranked list; folding open-issue workspaces and adding "Everything else on /" (finding 6) cut the noise. |
+| 30 | P2 | 17 reclaim buttons in one list; 5 actions in an expanded issue row | A | **Kept.** PRD §6 places one action per entry and fixes the actions on an issue row; the issue row shows only Release everything until expanded. |
+| 31 | P3 | The bulk dialog shows a count per verb but no freed total | A | **Kept.** The bulk targets span RAM, panes and whole issues; a single freed total would mix units. Each target's own row shows its figures. Recorded for #5845. |
+| 32 | P3 | The Paying "Started" column mixes "38 h ago" and "2 d ago" | A | **Kept.** One shared `fmt.ago` rule (hours below 2 days, then days) keeps every age on the page consistent. |
+| 33 | P3 | No in-context help for "reserve", "spawn gate" or "protected" | A | **Partly fixed.** The spawn tile tooltip gives the formula and the 10 GiB reserve; every "Protected" label has a tooltip with its reason. A help page is out of scope for a mockup. |
 
 ## Persona red flags (Assessment A) after fixes
 

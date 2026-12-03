@@ -237,7 +237,9 @@
     SERIES.forEach(function (s) { if (view.on[s.id] && data[s.id].length) first = Math.min(first, data[s.id][0].t); });
     if (first !== Infinity && first > t0 + (t1 - t0) * 0.04) {
       var bandW = xOf(first) - L;
-      svg.appendChild(el('rect', { class: 'nodata', x: L, y: pctTop, width: bandW, height: axisY - pctTop }));
+      // One band per panel, so the gap between panels (and the "Count" title) stays clear.
+      svg.appendChild(el('rect', { class: 'nodata', x: L, y: pctTop, width: bandW, height: pctH }));
+      if (showCnt) svg.appendChild(el('rect', { class: 'nodata', x: L, y: cntTop, width: bandW, height: cntH }));
       if (bandW > 150) svg.appendChild(el('text', { class: 'nodata-text', x: L + bandW / 2, y: pctTop + pctH / 2, 'text-anchor': 'middle' }, 'No data: the dashboard restarted at ' + hhmm(first)));
     }
 

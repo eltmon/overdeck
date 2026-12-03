@@ -170,7 +170,7 @@
         }
         if (!it.ws) return rowHtml(it.d, max, merging, dockerDown);
         return '<li class="disk-row" data-row-id="disk:open-workspaces">' +
-          '<div class="name"><button type="button" class="disk-toggle" data-toggle-ws aria-expanded="' + view.openWorkspaces + '">Workspaces of open issues (' + openWs.length + ')</button><span class="path">Release an issue from Held by issue first</span></div>' +
+          '<div class="name"><button type="button" class="disk-toggle" data-toggle-ws aria-expanded="' + view.openWorkspaces + '">Workspaces of open issues with no reclaim action (' + openWs.length + ')</button><span class="path">Release an issue from Held by issue first</span></div>' +
           '<div class="disk-bar" aria-hidden="true"><span style="width:' + Math.round((wsBytes / max) * 100) + '%"></span></div>' +
           '<div class="num">' + M.esc(M.fmt.bytes(wsBytes)) + '</div><div class="when"></div>' +
           '<div class="act"><span class="disk-noaction">open issues</span></div></li>' +
