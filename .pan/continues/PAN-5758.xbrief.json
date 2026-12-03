@@ -1,0 +1,18 @@
+{
+  "version": "1",
+  "issueId": "PAN-5758",
+  "created": "2026-12-03T19:57:37.390Z",
+  "updated": "2026-12-03T19:57:37.390Z",
+  "gitState": {},
+  "decisions": [],
+  "hazards": [],
+  "resumePoint": null,
+  "sessionHistory": [],
+  "items": {
+    "bind-host-resolver": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-5758",
+      "claimedAt": "2026-12-03T19:57:37.390Z"
+    }
+  }
+}
