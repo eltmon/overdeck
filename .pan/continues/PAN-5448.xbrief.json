@@ -2,17 +2,37 @@
   "version": "1",
   "issueId": "PAN-5448",
   "created": "2026-12-02T23:02:16.626Z",
-  "updated": "2026-12-02T23:02:16.626Z",
+  "updated": "2026-12-03T02:30:04.360Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
   "resumePoint": null,
-  "sessionHistory": [],
+  "sessionHistory": [
+    {
+      "reason": "resume",
+      "agentModel": "claude-sonnet-5",
+      "timestamp": "2026-12-03T02:24:28.995Z"
+    }
+  ],
   "items": {
     "dock-toggle-shown": {
-      "status": "in_progress",
+      "status": "completed",
       "claimedBy": "agent-pan-5448",
-      "claimedAt": "2026-12-02T23:02:16.626Z"
+      "claimedAt": "2026-12-02T23:02:16.626Z",
+      "doneAt": "2026-12-03T02:30:04.360Z"
+    },
+    "dock-toggle-shown.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-03T02:30:04.360Z"
+    },
+    "dock-toggle-shown.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-03T02:30:04.360Z"
+    },
+    "dock-toggle-shown.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-03T02:30:04.360Z"
     }
-  }
+  },
+  "agentModel": "claude-sonnet-5"
 }
