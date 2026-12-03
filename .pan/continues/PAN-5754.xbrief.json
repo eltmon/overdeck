@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-5754",
   "created": "2026-12-03T21:28:28.525Z",
-  "updated": "2026-12-03T22:34:52.764Z",
+  "updated": "2026-12-03T22:34:54.245Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -276,6 +276,11 @@
     "in-pane-callers.ac2": {
       "status": "completed",
       "doneAt": "2026-12-03T22:34:52.764Z"
+    },
+    "self-auth-routes": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-5754",
+      "claimedAt": "2026-12-03T22:34:54.245Z"
     }
   }
 }
