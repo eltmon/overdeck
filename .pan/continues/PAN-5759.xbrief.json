@@ -1,0 +1,18 @@
+{
+  "version": "1",
+  "issueId": "PAN-5759",
+  "created": "2026-12-03T21:39:58.446Z",
+  "updated": "2026-12-03T21:39:58.446Z",
+  "gitState": {},
+  "decisions": [],
+  "hazards": [],
+  "resumePoint": null,
+  "sessionHistory": [],
+  "items": {
+    "policy-builder": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-5759",
+      "claimedAt": "2026-12-03T21:39:58.445Z"
+    }
+  }
+}
