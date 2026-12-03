@@ -248,6 +248,22 @@ describe('MobileNeedsYou', () => {
     expect(screen.queryByRole('button', { name: 'Open' })).not.toBeInTheDocument();
   });
 
+  it('PAN-5856: renders the usage-limit hold as a read-only line, no Open or Answer', () => {
+    decisions = [{
+      id: 'usage-limit-hold',
+      source: 'agent',
+      label: '2 agents stopped on the weekly usage limit, resets Sun, Dec 6, 8:00 PM',
+      kinds: ['usageLimit'],
+      since: '2026-12-02T21:00:00.000Z',
+      blocking: true,
+      usageLimitHold: { entries: [], run: null, autoResumeEnabled: true },
+    }] as Decision[];
+    render(<MobileNeedsYou subjectId={null} />);
+    expect(screen.getByText('Resume all now from the desktop dashboard.')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Open' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Answer' })).toBeNull();
+  });
+
   it('PAN-5108: renders a failed harness update as a read-only line, no Open or Answer', () => {
     decisions = [{
       id: 'harness-update:claude',
