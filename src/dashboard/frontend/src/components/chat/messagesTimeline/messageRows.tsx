@@ -1,5 +1,6 @@
 import { useMemo, useRef, useState, type ReactNode } from 'react';
 import { ChevronDown, ChevronRight, ClipboardList, GitBranchPlus } from 'lucide-react';
+import { isReviewerContextMessage, isSummaryForkMessage, parseSlashCommandMessage } from '@overdeck/contracts';
 import type { ChatMessage } from '../chat-types';
 import { ChatMarkdown } from '../ChatMarkdown';
 import { TurnChangesCard } from './TurnChangesCard';
@@ -85,23 +86,6 @@ function AttachmentThumbnail({ attachment, onFailed }: { attachment: AttachmentI
       />
     </button>
   );
-}
-
-function isSummaryForkMessage(text: string): boolean {
-  return text.startsWith('## Conversation Summary Fork') ||
-    text.includes('**Do not take any action.** This is context from a prior conversation fork');
-}
-
-function isReviewerContextMessage(text: string): boolean {
-  return text.startsWith('# Review Context\n');
-}
-
-// PAN-1458: Detect a Claude Code slash-command user message (the literal token Claude
-// Code writes when the user types /clear, /compact, /resume, etc.). Returned object
-// carries the command name (e.g. '/clear') so the divider can label itself.
-function parseSlashCommandMessage(text: string): { command: string } | null {
-  const match = text.trimStart().match(/^<command-name>([^<]+)<\/command-name>/);
-  return match ? { command: match[1] } : null;
 }
 
 export function UserMessageRow({ message, cwd, issueId, bookmarkable, citeConversationName, sendNowConversationName, sendNowAgentId }: { message: ChatMessage; cwd?: string; issueId?: string | null; bookmarkable?: boolean; citeConversationName?: string; sendNowConversationName?: string; sendNowAgentId?: string }) {
