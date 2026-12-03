@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-5491",
   "created": "2026-12-03T07:23:31.405Z",
-  "updated": "2026-12-03T07:42:26.785Z",
+  "updated": "2026-12-03T07:43:10.154Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -214,6 +214,11 @@
     "control-server.ac5": {
       "status": "completed",
       "doneAt": "2026-12-03T07:42:26.785Z"
+    },
+    "relay-entry": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-5491",
+      "claimedAt": "2026-12-03T07:43:10.154Z"
     }
   }
 }
