@@ -4,17 +4,17 @@
     "created": "2026-12-03T13:26:11Z",
     "author": "overdeck/0.0.0",
     "description": "Plan for PAN-5929: Resources page uses hardcoded Space Grotesk instead of the theme's display font",
-    "updated": "2026-12-03T13:32:54.819Z"
+    "updated": "2026-12-03T13:37:20.793Z"
   },
   "plan": {
     "id": "pan-5929",
     "title": "Resources page uses hardcoded Space Grotesk instead of the theme's display font",
-    "status": "proposed",
+    "status": "running",
     "uid": "a7e6dfe3-b744-4793-aa38-d70561b04e2e",
     "author": "agent:claude-opus-5-5",
-    "sequence": 2,
+    "sequence": 5,
     "created": "2026-12-03T13:26:11Z",
-    "updated": "2026-12-03T13:32:54.819Z",
+    "updated": "2026-12-03T13:37:20.793Z",
     "references": [
       {
         "uri": "https://github.com/eltmon/overdeck/issues/5929",
@@ -560,5 +560,5 @@
       "promotionIntent": "automatic"
     }
   },
-  "status": "proposed"
+  "status": "active"
 }
