@@ -32,6 +32,8 @@ export interface DeviceRow {
   platform: string;
   label: string;
   environment_id: string;
+  /** 1 when this device holds its environment (migration 0006). */
+  environment_bound: number;
   created_at: number;
   last_used_at: number | null;
   revoked_at: number | null;
@@ -94,7 +96,7 @@ export type MintResult = ({ ok: true } & MintedDevice) | { ok: false; error: typ
  * device of this user in this environment, that device's token is rotated in place (same deviceId and label;
  * the old token stops working). Without that proof nothing existing changes: a new device row is inserted. The
  * new row holds the environment (`environment_bound` = 1, reported by verifyDevice) only when no active device
- * of this user holds it yet. Otherwise it is unbound, and the directory refuses it as a machine until the
+ * of this user holds it yet. A proven rotation of a device that does not hold it takes it on the same terms. Otherwise it is unbound, and the directory refuses it as a machine until the
  * device holding the environment is revoked and the client signs in again.
  *
  * `currentToken` undefined means the client sent no `current_token` field at all: an Overdeck from before
@@ -115,17 +117,41 @@ export async function mintDevice(
   const tokenHash = await sha256Hex(token);
   const db = rc.env.DB;
 
+  // Whether an active device of this user other than `exceptDeviceId` holds the environment.
+  const heldByAnother = async (exceptDeviceId: string | null) =>
+    (await db
+      .prepare('SELECT 1 AS held FROM devices WHERE user_id = ? AND environment_id = ? AND environment_bound = 1 AND revoked_at IS NULL AND device_id != ?')
+      .bind(userId, environmentId, exceptDeviceId ?? '')
+      .first<{ held: number }>()) !== null;
+  const isUniqueViolation = (error: unknown) => /UNIQUE/i.test(error instanceof Error ? error.message : String(error));
+
   if (typeof currentToken === 'string' && TOKEN_RE.test(currentToken)) {
     const proven = await db
-      .prepare('SELECT device_id, label, token_hash FROM devices WHERE user_id = ? AND environment_id = ? AND token_hash = ? AND revoked_at IS NULL')
+      .prepare(
+        'SELECT device_id, label, token_hash, environment_bound FROM devices WHERE user_id = ? AND environment_id = ? AND token_hash = ? AND revoked_at IS NULL',
+      )
       .bind(userId, environmentId, await sha256Hex(currentToken))
-      .first<{ device_id: string; label: string; token_hash: string }>();
+      .first<{ device_id: string; label: string; token_hash: string; environment_bound: number }>();
     if (proven) {
+      // A proven device that does not hold its environment takes it when no other active device does: the same
+      // freshly approved sign-in that binds a free environment without proof, so no extra power.
+      const bind = proven.environment_bound !== 1 && !(await heldByAnother(proven.device_id));
       // Compare-and-swap on the old hash: two rotations with one proof cannot both win.
-      const rotated = await db
-        .prepare('UPDATE devices SET token_hash = ?, platform = ?, last_used_at = NULL WHERE device_id = ? AND token_hash = ? AND revoked_at IS NULL')
-        .bind(tokenHash, platform, proven.device_id, proven.token_hash)
-        .run();
+      const rotate = (withBind: boolean) =>
+        db
+          .prepare(
+            `UPDATE devices SET token_hash = ?, platform = ?, last_used_at = NULL${withBind ? ', environment_bound = 1' : ''} WHERE device_id = ? AND token_hash = ? AND revoked_at IS NULL`,
+          )
+          .bind(tokenHash, platform, proven.device_id, proven.token_hash)
+          .run();
+      let rotated;
+      try {
+        rotated = await rotate(bind);
+      } catch (error) {
+        // Another sign-in took the environment between the check and the update: rotate without it.
+        if (!bind || !isUniqueViolation(error)) throw error;
+        rotated = await rotate(false);
+      }
       if (rotated.meta.changes === 1) return { ok: true, token, deviceId: proven.device_id, label: proven.label };
     }
   }
@@ -139,11 +165,7 @@ export async function mintDevice(
       )
       .bind(deviceId, userId, tokenHash, platform, label, environmentId, bound, rc.deps.now())
       .run();
-  const holder = await db
-    .prepare('SELECT 1 AS held FROM devices WHERE user_id = ? AND environment_id = ? AND environment_bound = 1 AND revoked_at IS NULL')
-    .bind(userId, environmentId)
-    .first<{ held: number }>();
-  if (holder) {
+  if (await heldByAnother(null)) {
     if (currentToken === undefined && DESKTOP_PLATFORM_RE.test(platform)) return { ok: false, error: CLIENT_UPDATE_REQUIRED };
     await insert(0);
     return { ok: true, token, deviceId, label };
@@ -152,7 +174,7 @@ export async function mintDevice(
     await insert(1);
   } catch (error) {
     // A concurrent sign-in took the environment first: this one is unbound.
-    if (!/UNIQUE/i.test(error instanceof Error ? error.message : String(error))) throw error;
+    if (!isUniqueViolation(error)) throw error;
     await insert(0);
   }
   return { ok: true, token, deviceId, label };

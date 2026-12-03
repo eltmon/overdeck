@@ -30,6 +30,13 @@ function setup() {
   return { env, deps, rc, db: dbOf(env) };
 }
 
+/** mintDevice, asserting it minted (a refusal fails the test with its error). */
+async function mint(...args: Parameters<typeof mintDevice>) {
+  const result = await mintDevice(...args);
+  if (!result.ok) throw new Error(`mintDevice refused: ${result.error}`);
+  return result;
+}
+
 async function seedUser(rc: ReturnType<typeof makeRc>, userId: string, githubId: number) {
   await rc.env.DB.prepare('INSERT INTO users (user_id, github_id, github_login, created_at) VALUES (?, ?, ?, ?)')
     .bind(userId, githubId, `user${githubId}`, rc.deps.now())
@@ -60,7 +67,7 @@ describe('device records (PAN-4293 account-device-credentials)', () => {
   it('mints odd_ + 64 hex and stores only its SHA-256 hash', async () => {
     const { rc, db } = setup();
     await seedUser(rc, 'u1', TEST_OWNER_GITHUB_ID);
-    const minted = await mintDevice(rc, 'u1', 'linux-x64', ENV_A);
+    const minted = await mint(rc, 'u1', 'linux-x64', ENV_A);
     expect(minted.token).toMatch(/^odd_[0-9a-f]{64}$/);
     expect(minted.label).toBe('Linux device');
     expect(minted.deviceId).toMatch(/^[0-9a-f-]{36}$/);
@@ -72,10 +79,10 @@ describe('device records (PAN-4293 account-device-credentials)', () => {
   it('re-minting with the current token as proof keeps deviceId and label and kills the old token', async () => {
     const { rc, deps } = setup();
     await seedUser(rc, 'u1', TEST_OWNER_GITHUB_ID);
-    const first = await mintDevice(rc, 'u1', 'linux-x64', ENV_A);
+    const first = await mint(rc, 'u1', 'linux-x64', ENV_A);
     await renameDevice(rc, 'u1', first.deviceId, 'laptop');
     deps.clock.advance(MIN);
-    const second = await mintDevice(rc, 'u1', 'linux-arm64', ENV_A, first.token);
+    const second = await mint(rc, 'u1', 'linux-arm64', ENV_A, first.token);
     expect(second.deviceId).toBe(first.deviceId);
     expect(second.label).toBe('laptop');
     expect(second.token).not.toBe(first.token);
@@ -83,7 +90,7 @@ describe('device records (PAN-4293 account-device-credentials)', () => {
     expect(await verifyDeviceToken(rc, second.token)).toMatchObject({ ok: true, environmentId: ENV_A });
 
     deps.clock.advance(MIN);
-    const other = await mintDevice(rc, 'u1', 'linux-x64', ENV_B);
+    const other = await mint(rc, 'u1', 'linux-x64', ENV_B);
     expect(other.deviceId).not.toBe(first.deviceId);
     expect((await listDevicesForUser(rc, 'u1')).map((d) => d.device_id)).toEqual([first.deviceId, other.deviceId]);
   });
@@ -91,10 +98,10 @@ describe('device records (PAN-4293 account-device-credentials)', () => {
   it('re-minting without proof adds a device that does not hold the environment and leaves the existing one alone', async () => {
     const { rc, deps } = setup();
     await seedUser(rc, 'u1', TEST_OWNER_GITHUB_ID);
-    const first = await mintDevice(rc, 'u1', 'linux-x64', ENV_A, '');
+    const first = await mint(rc, 'u1', 'linux-x64', ENV_A, '');
     await renameDevice(rc, 'u1', first.deviceId, 'laptop');
     deps.clock.advance(MIN);
-    const second = await mintDevice(rc, 'u1', 'linux-x64', ENV_A, '');
+    const second = await mint(rc, 'u1', 'linux-x64', ENV_A, '');
     expect(second.deviceId).not.toBe(first.deviceId);
     expect(second.label).toBe('Linux device');
     expect(await verifyDeviceToken(rc, first.token)).toMatchObject({ ok: true, deviceId: first.deviceId, environmentId: ENV_A });
@@ -110,14 +117,14 @@ describe('device records (PAN-4293 account-device-credentials)', () => {
     const { rc } = setup();
     await seedUser(rc, 'u1', TEST_OWNER_GITHUB_ID);
     await seedUser(rc, 'u2', TEST_OWNER_GITHUB_ID + 1);
-    const holder = await mintDevice(rc, 'u1', 'linux-x64', ENV_A, '');
-    const otherEnv = await mintDevice(rc, 'u1', 'linux-x64', ENV_B, '');
-    const otherUser = await mintDevice(rc, 'u2', 'linux-x64', ENV_A, '');
-    const gone = await mintDevice(rc, 'u1', 'linux-x64', ENV_A, '');
+    const holder = await mint(rc, 'u1', 'linux-x64', ENV_A, '');
+    const otherEnv = await mint(rc, 'u1', 'linux-x64', ENV_B, '');
+    const otherUser = await mint(rc, 'u2', 'linux-x64', ENV_A, '');
+    const gone = await mint(rc, 'u1', 'linux-x64', ENV_A, '');
     expect(await revokeDevice(rc, 'u1', gone.deviceId)).toBe(true);
 
     for (const proof of [otherEnv.token, otherUser.token, gone.token, 'odd_not-a-token', '']) {
-      const minted = await mintDevice(rc, 'u1', 'linux-x64', ENV_A, proof);
+      const minted = await mint(rc, 'u1', 'linux-x64', ENV_A, proof);
       expect(minted.deviceId, proof).not.toBe(holder.deviceId);
       expect(await verifyDeviceToken(rc, minted.token), proof).toMatchObject({ ok: true, environmentId: '' });
     }
@@ -128,15 +135,15 @@ describe('device records (PAN-4293 account-device-credentials)', () => {
   it('after the device holding the environment is revoked, the next sign-in holds it; existing unbound devices do not', async () => {
     const { rc } = setup();
     await seedUser(rc, 'u1', TEST_OWNER_GITHUB_ID);
-    const holder = await mintDevice(rc, 'u1', 'linux-x64', ENV_A, '');
-    const unbound = await mintDevice(rc, 'u1', 'linux-x64', ENV_A, '');
+    const holder = await mint(rc, 'u1', 'linux-x64', ENV_A, '');
+    const unbound = await mint(rc, 'u1', 'linux-x64', ENV_A, '');
     expect(await revokeDevice(rc, 'u1', holder.deviceId)).toBe(true);
     expect(await verifyDeviceToken(rc, unbound.token)).toMatchObject({ ok: true, environmentId: '' });
 
-    const next = await mintDevice(rc, 'u1', 'linux-x64', ENV_A, '');
+    const next = await mint(rc, 'u1', 'linux-x64', ENV_A, '');
     expect(await verifyDeviceToken(rc, next.token)).toMatchObject({ ok: true, deviceId: next.deviceId, environmentId: ENV_A });
     // Proof of an unbound device rotates it in place and it stays unbound.
-    const rotated = await mintDevice(rc, 'u1', 'linux-x64', ENV_A, unbound.token);
+    const rotated = await mint(rc, 'u1', 'linux-x64', ENV_A, unbound.token);
     expect(rotated.deviceId).toBe(unbound.deviceId);
     expect(await verifyDeviceToken(rc, rotated.token)).toMatchObject({ ok: true, environmentId: '' });
   });
@@ -149,10 +156,66 @@ describe('device records (PAN-4293 account-device-credentials)', () => {
     expect(envs.sort()).toEqual(['', ENV_A]);
   });
 
+  it('one proof rotates once: a second sign-in with the same old token adds a device instead', async () => {
+    const { rc } = setup();
+    await seedUser(rc, 'u1', TEST_OWNER_GITHUB_ID);
+    const first = await mint(rc, 'u1', 'linux-x64', ENV_A, '');
+    const rotated = await mint(rc, 'u1', 'linux-x64', ENV_A, first.token);
+    const replayed = await mint(rc, 'u1', 'linux-x64', ENV_A, first.token);
+    expect(rotated.deviceId).toBe(first.deviceId);
+    expect(replayed.deviceId).not.toBe(first.deviceId);
+    expect(await verifyDeviceToken(rc, rotated.token)).toMatchObject({ ok: true, environmentId: ENV_A });
+    expect(await verifyDeviceToken(rc, replayed.token)).toMatchObject({ ok: true, environmentId: '' });
+
+    // Two concurrent rotations with one proof: exactly one keeps the device id.
+    const again = await Promise.all([mint(rc, 'u1', 'linux-x64', ENV_A, rotated.token), mint(rc, 'u1', 'linux-x64', ENV_A, rotated.token)]);
+    expect(again.filter((m) => m.deviceId === first.deviceId)).toHaveLength(1);
+  });
+
+  it('a proven sign-in of a device that does not hold the environment takes it once no other active device does', async () => {
+    const { rc } = setup();
+    await seedUser(rc, 'u1', TEST_OWNER_GITHUB_ID);
+    const holder = await mint(rc, 'u1', 'linux-x64', ENV_A, '');
+    const stuck = await mint(rc, 'u1', 'linux-x64', ENV_A, '');
+    const stillStuck = await mint(rc, 'u1', 'linux-x64', ENV_A, stuck.token);
+    expect(stillStuck.deviceId).toBe(stuck.deviceId);
+    expect(await verifyDeviceToken(rc, stillStuck.token)).toMatchObject({ ok: true, environmentId: '' });
+
+    expect(await revokeDevice(rc, 'u1', holder.deviceId)).toBe(true);
+    expect(await verifyDeviceToken(rc, stillStuck.token)).toMatchObject({ ok: true, environmentId: '' });
+    const recovered = await mint(rc, 'u1', 'linux-x64', ENV_A, stillStuck.token);
+    expect(recovered.deviceId).toBe(stuck.deviceId);
+    expect(await verifyDeviceToken(rc, recovered.token)).toMatchObject({ ok: true, deviceId: stuck.deviceId, environmentId: ENV_A });
+    expect((await listDevicesForUser(rc, 'u1')).map((d) => [d.device_id, d.environment_bound])).toEqual([[stuck.deviceId, 1]]);
+  });
+
+  it('when the free-environment check loses a race, the unique index refuses the second holder and the sign-in is unbound', async () => {
+    const { env, deps } = setup();
+    const rc = makeRc({ env, deps });
+    await seedUser(rc, 'u1', TEST_OWNER_GITHUB_ID);
+    const holder = await mint(rc, 'u1', 'linux-x64', ENV_A, '');
+    // The holder check reads "free" (as if the holder's insert had not landed yet), so the bound insert hits UNIQUE.
+    const realDb = env.DB;
+    const racingDb = new Proxy(realDb, {
+      get(target, prop, receiver) {
+        if (prop !== 'prepare') return Reflect.get(target, prop, receiver);
+        return (sql: string) => {
+          const stmt = target.prepare(sql);
+          if (!sql.startsWith('SELECT 1 AS held')) return stmt;
+          return { bind: () => ({ first: async () => null }) } as unknown as typeof stmt;
+        };
+      },
+    });
+    const raced = await mint(makeRc({ env: { ...env, DB: racingDb }, deps }), 'u1', 'linux-x64', ENV_A, '');
+    expect(raced.deviceId).not.toBe(holder.deviceId);
+    expect(await verifyDeviceToken(rc, raced.token)).toMatchObject({ ok: true, environmentId: '' });
+    expect(await verifyDeviceToken(rc, holder.token)).toMatchObject({ ok: true, environmentId: ENV_A });
+  });
+
   it('an older client (no current_token field) signing in again on a desktop is refused with the update message; nothing changes', async () => {
     const { rc } = setup();
     await seedUser(rc, 'u1', TEST_OWNER_GITHUB_ID);
-    const holder = await mintDevice(rc, 'u1', 'linux-x64', ENV_A);
+    const holder = await mint(rc, 'u1', 'linux-x64', ENV_A);
     expect(holder.ok).toBe(true);
     for (const platform of ['linux-x64', 'darwin-arm64', 'win32-x64']) {
       expect(await mintDevice(rc, 'u1', platform, ENV_A), platform).toEqual({ ok: false, error: CLIENT_UPDATE_REQUIRED });
@@ -163,7 +226,7 @@ describe('device records (PAN-4293 account-device-credentials)', () => {
 
     // A phone or a browser is never refused: it does not register as a machine.
     for (const platform of ['ios-arm64', 'android-arm64', 'web']) {
-      const minted = await mintDevice(rc, 'u1', platform, ENV_A);
+      const minted = await mint(rc, 'u1', platform, ENV_A);
       expect(minted.ok, platform).toBe(true);
     }
     // A free environment is not refused either.
@@ -213,14 +276,14 @@ describe('verifyDeviceToken (FR-5, FR-6)', () => {
 
     await seedUser(rc, 'u-tester', 100);
     await addGrant(rc, 100, 'tester', { expiresAt: deps.now() + 60 * MIN }, 'admin-add');
-    const tester = await mintDevice(rc, 'u-tester', 'darwin-arm64', ENV_A);
+    const tester = await mint(rc, 'u-tester', 'darwin-arm64', ENV_A);
     expect((await verifyDeviceToken(rc, tester.token)).ok).toBe(true);
 
     deps.clock.advance(61 * MIN);
     expect(await verifyDeviceToken(rc, tester.token)).toEqual({ ok: false, error: 'grant_expired' });
 
     await seedUser(rc, 'u-nogrant', 200);
-    const nogrant = await mintDevice(rc, 'u-nogrant', 'linux-x64', ENV_A);
+    const nogrant = await mint(rc, 'u-nogrant', 'linux-x64', ENV_A);
     expect(await verifyDeviceToken(rc, nogrant.token)).toEqual({ ok: false, error: 'grant_expired' });
 
     expect(await revokeDevice(rc, 'u-tester', tester.deviceId)).toBe(true);
@@ -235,7 +298,7 @@ describe('verifyDeviceToken (FR-5, FR-6)', () => {
     const { rc } = setup();
     await seedUser(rc, 'u-tester', 100);
     await addGrant(rc, 100, 'tester', { storageCapBytes: 2147483648 }, 'admin-add');
-    const tester = await mintDevice(rc, 'u-tester', 'linux-x64', ENV_A);
+    const tester = await mint(rc, 'u-tester', 'linux-x64', ENV_A);
     expect(await verifyDeviceToken(rc, tester.token)).toEqual({
       ok: true,
       userId: 'u-tester',
@@ -248,7 +311,7 @@ describe('verifyDeviceToken (FR-5, FR-6)', () => {
     });
 
     await seedUser(rc, 'u-owner', TEST_OWNER_GITHUB_ID);
-    const owner = await mintDevice(rc, 'u-owner', 'linux-x64', ENV_A);
+    const owner = await mint(rc, 'u-owner', 'linux-x64', ENV_A);
     expect(await verifyDeviceToken(rc, owner.token)).toMatchObject({ ok: true, entitlement: { storageBytesCap: 5368709120 } });
   });
 
@@ -257,16 +320,16 @@ describe('verifyDeviceToken (FR-5, FR-6)', () => {
     await seedUser(rc, 'u-free', 300);
     await addGrant(rc, 300, 'free-user', {}, 'admin-add');
     await db.prepare("UPDATE grants SET entitlement = 'free' WHERE github_id = ?").bind(300).run();
-    const free = await mintDevice(rc, 'u-free', 'linux-x64', ENV_A);
+    const free = await mint(rc, 'u-free', 'linux-x64', ENV_A);
     expect(await verifyDeviceToken(rc, free.token)).toMatchObject({ ok: true, entitlement: { plan: 'free', maxDevices: 3 } });
 
     await seedUser(rc, 'u-tester', 100);
     await addGrant(rc, 100, 'tester', {}, 'admin-add');
-    const tester = await mintDevice(rc, 'u-tester', 'linux-x64', ENV_A);
+    const tester = await mint(rc, 'u-tester', 'linux-x64', ENV_A);
     expect(await verifyDeviceToken(rc, tester.token)).toMatchObject({ ok: true, entitlement: { plan: 'tester', maxDevices: null } });
 
     await seedUser(rc, 'u-owner', TEST_OWNER_GITHUB_ID);
-    const owner = await mintDevice(rc, 'u-owner', 'linux-x64', ENV_A);
+    const owner = await mint(rc, 'u-owner', 'linux-x64', ENV_A);
     expect(await verifyDeviceToken(rc, owner.token)).toMatchObject({ ok: true, entitlement: { plan: 'tester', maxDevices: null } });
   });
 
@@ -275,7 +338,7 @@ describe('verifyDeviceToken (FR-5, FR-6)', () => {
     await seedUser(rc, 'u-sub', 400);
     const paidThrough = deps.now() + 10 * MIN;
     await seedSubscription(rc.env, { subscriptionId: 'sub_1', userId: 'u-sub', productKey: 'anywhere_monthly_relay', paidThrough });
-    const sub = await mintDevice(rc, 'u-sub', 'linux-x64', ENV_A);
+    const sub = await mint(rc, 'u-sub', 'linux-x64', ENV_A);
     expect(await verifyDeviceToken(rc, sub.token)).toMatchObject({
       ok: true,
       entitlement: { plan: 'anywhere', relay: true, inbox: true, maxDevices: null, storageBytesCap: 100 * 1024 ** 3, lapse: null },
@@ -295,7 +358,7 @@ describe('verifyDeviceToken (FR-5, FR-6)', () => {
     const { rc, db } = setup();
     await seedUser(rc, 'u-tester', 100);
     await addGrant(rc, 100, 'tester', {}, 'admin-add');
-    const tester = await mintDevice(rc, 'u-tester', 'linux-x64', ENV_A);
+    const tester = await mint(rc, 'u-tester', 'linux-x64', ENV_A);
     expect(await verifyDeviceToken(rc, tester.token)).toMatchObject({ ok: true, githubLogin: 'user100' });
 
     await db.prepare('UPDATE users SET github_login = ? WHERE user_id = ?').bind('renamed-user', 'u-tester').run();
@@ -305,7 +368,7 @@ describe('verifyDeviceToken (FR-5, FR-6)', () => {
   it('writes last_used_at on first verify, leaves it 4 minutes later and rewrites it 6 minutes later (D-18)', async () => {
     const { rc, deps, db } = setup();
     await seedUser(rc, 'u1', TEST_OWNER_GITHUB_ID);
-    const minted = await mintDevice(rc, 'u1', 'linux-x64', ENV_A);
+    const minted = await mint(rc, 'u1', 'linux-x64', ENV_A);
     const lastUsed = () => db.prepare('SELECT last_used_at FROM devices WHERE device_id = ?').bind(minted.deviceId).first<number | null>('last_used_at');
     expect(await lastUsed()).toBeNull();
 
@@ -336,7 +399,7 @@ describe('authenticateRequest (D-15)', () => {
 
     await seedUser(rc, 'u1', 100);
     await addGrant(rc, 100, 'tester', { expiresAt: deps.now() + MIN }, 'admin-add');
-    const minted = await mintDevice(rc, 'u1', 'win32-x64', ENV_A);
+    const minted = await mint(rc, 'u1', 'win32-x64', ENV_A);
     const req = () => new Request('https://account.test/v1/me', { headers: { Authorization: `Bearer ${minted.token}` } });
 
     const live = await authenticateRequest(req(), rc);
@@ -364,8 +427,8 @@ describe('authenticateRequest (D-15)', () => {
     const { rc } = setup();
     await seedUser(rc, 'u1', TEST_OWNER_GITHUB_ID);
     await seedUser(rc, 'u2', 100);
-    const mine = await mintDevice(rc, 'u1', 'linux-x64', ENV_A);
-    const theirs = await mintDevice(rc, 'u2', 'linux-x64', ENV_A);
+    const mine = await mint(rc, 'u1', 'linux-x64', ENV_A);
+    const theirs = await mint(rc, 'u2', 'linux-x64', ENV_A);
     expect(await renameDevice(rc, 'u1', theirs.deviceId, 'hijack')).toBeNull();
     expect(await revokeDevice(rc, 'u1', theirs.deviceId)).toBe(false);
     expect((await renameDevice(rc, 'u1', mine.deviceId, 'desk'))?.label).toBe('desk');
