@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-5856",
   "created": "2026-12-02T23:13:34.868Z",
-  "updated": "2026-12-03T00:42:11.750Z",
+  "updated": "2026-12-03T00:42:19.526Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -102,6 +102,11 @@
     "wi4c-scheduled-send-now.ac4": {
       "status": "completed",
       "doneAt": "2026-12-03T00:42:11.750Z"
+    },
+    "wi4-hold-resume": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-5856",
+      "claimedAt": "2026-12-03T00:42:19.526Z"
     }
   },
   "agentModel": "claude-opus-5-5"
