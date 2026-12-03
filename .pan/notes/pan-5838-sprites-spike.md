@@ -1,9 +1,9 @@
 # PAN-5838 WI-1 spike: live Sprites evidence
 
 Ran 2026-12-03 from home (Node 22.22.0, `ws` from the workspace) against `https://api.sprites.dev/v1`,
-org path `personal`. Six runs: run 0 blocked on billing, runs 1–5 on five short-lived Sprites, plus one
-probe exec during run 1. Runs 4 and 5 ran during WI-6 and before `pan done` to settle questions the
-first runs left open. No token value appears in this note; token lengths and HTTP statuses only.
+org path `personal`. Seven runs: run 0 blocked on billing, runs 1–6 on six short-lived Sprites, plus one
+probe exec during run 1. Runs 4 and 5 ran during WI-6 and before `pan done`, and run 6 answered the
+review, to settle questions the first runs left open. No token value appears in this note; token lengths and HTTP statuses only.
 
 ## Decisions applied
 
@@ -198,6 +198,54 @@ the Claude credentials command is about 5 KB once encoded, more than run 1's lar
 `DELETE` → **204**; `GET` → **404**; the run's token revoke → **204**. Consequence: `SpritesApiClient.exec`
 refuses a query over 32 KB with a clear 413 message; every command provisioning sends today is far below it.
 
+## Run 6: Sprite `overdeck-sprite-7838b347` (15:29 UTC): the public URL against real `pan serve`
+
+Run for review finding 1 (PR #5942): does the public Sprite URL keep `pan serve` link-only? This run used
+the branch's own `provisionSprite` (`src/lib/anywhere/sprites/provision.ts`) with the real Sprites client,
+so it is also the first end-to-end provisioning on a live Sprite. Only credential sync was stubbed
+(`{ claude: true, github: false }`), so no real credential reached the Sprite; the token came from a
+fresh mint into a scratch `OVERDECK_HOME`.
+
+Provisioning: create, Node check, `/workspace`, `npm install -g --prefix "$HOME/.local" @overdeck/core@0.93.0`
+(the published version equal to this branch's), identity files, `configureClaudeCode`, the `pan-serve`
+Service with `OVERDECK_PUBLIC_LINK_ONLY=1`, `/api/health`, and `pan pair --json` all succeeded in 72 s.
+The route was `wss://overdeck-sprite-7838b347-bo7au.sprites.app/ws/link` and the pairing code had the
+`odp_<64 hex>` shape.
+
+Unauthenticated requests from home through `https://<Sprite URL host>`:
+
+| Request | Status | Body | Set-Cookie |
+| --- | --- | --- | --- |
+| `GET /` | **404** | `{"error":"not found"}` | none |
+| `GET /api/health` | **404** | `{"error":"not found"}` | none |
+| `GET /api/environment` | **404** | `{"error":"not found"}` | none |
+| `GET /api/machines` | **404** | `{"error":"not found"}` | none |
+| `POST /api/dashboard/session` | **404** | `{"error":"not found"}` | none |
+| `GET /conversations` | **404** | `{"error":"not found"}` | none |
+| `POST /api/conversations` | **404** | `{"error":"not found"}` | none |
+| WebSocket upgrade `/ws/link` | **opened** | — | — |
+
+From inside the Sprite over loopback, `curl http://127.0.0.1:3011/api/health` and `/api/environment` → 200
+(the in-VM health check and `pan pair` keep working). `test -e /.dockerenv` → **absent**.
+
+What the edge delivers to the process on port 3011 (a recorder Service swapped in for `pan-serve`, for one
+plain request and one `/ws/link` upgrade):
+
+- `remoteAddress` **`10.0.0.2`**, `localAddress` `127.0.0.1`, `localPort` 3011. The Sprite's interfaces are
+  `lo` (127.0.0.1) and `spr0` (10.0.0.1/24): the edge reaches the server from the `spr0` network, never
+  from loopback.
+- Headers on both: `x-forwarded-for` (a chain of four addresses, not recorded here), `x-forwarded-host:
+  <Sprite URL host>`, `x-forwarded-port: 443`, `x-forwarded-proto`, `x-forwarded-ssl: on`,
+  `sprite-client-ip`, `via: 1.1 fly.io`, `host: relay.sprites.dev`.
+
+Why every route answers 404: with `OVERDECK_PUBLIC_LINK_ONLY=1`, rule 0b of `remoteGateRejection`
+(`src/dashboard/server/remote-request-gate.ts`) refuses any request without a channel unless it comes
+from a local peer **and** carries no forwarding header. Both conditions fail independently here:
+`10.0.0.2` is not loopback, `/.dockerenv` is absent so the container-network rule does not apply, and
+the edge always adds `X-Forwarded-For` and `X-Forwarded-Host`. The session mint route is never reached.
+
+`DELETE` → 204; `GET` → **404**; the run's token revoke → **204**.
+
 ## Token revocation (ac6)
 
 `DELETE https://api.sprites.dev/v1/organizations/personal/tokens` body `{"token":"…"}`, header
@@ -212,6 +260,7 @@ refuses a query over 32 KB with a clear 413 message; every command provisioning 
 | Run 3 token | **204** |
 | Run 4 token | **204** |
 | Run 5 token | **204** |
+| Run 6 token | **204** |
 
 Every minted token is revoked; no Sprite remains (each `GET` answered 404). WI-3 should retry a revoke
 that answers 401 once, as the run 2 first attempt shows a transient refusal.

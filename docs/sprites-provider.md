@@ -83,9 +83,15 @@ record.
 `pan serve` runs as a Service, not a detached process, so the runtime keeps it across a pause and starts
 it again after a cold wake or on an incoming URL request.
 
-The Sprite URL is public, which is the same exposure as a Fly machine's `<app>.fly.dev`: the link
-authenticates both ends with its own Noise IK handshake, and every API route of the Sprite's server needs
-a dashboard credential, as on any Overdeck server. `OVERDECK_PUBLIC_LINK_ONLY=1` keeps the Sprite from
+The Sprite URL is public. Through it, only the `/ws/link` upgrade is answered, and the link authenticates
+both ends with its own Noise IK handshake. With `OVERDECK_PUBLIC_LINK_ONLY=1` the remote request gate
+(`src/dashboard/server/remote-request-gate.ts`) answers 404 to every request that arrives without a channel
+unless it comes from a local peer with no forwarding header. A live check on 2026-12-03 (spike note, run 6)
+showed that the Sprite edge never meets that condition: it connects from `10.0.0.2` on the Sprite's
+`spr0` network, not from loopback; it always adds `X-Forwarded-For` and `X-Forwarded-Host`; and the Sprite
+has no `/.dockerenv`. Unauthenticated `GET /`, `GET /api/environment` and `POST /api/dashboard/session`
+through the URL all answered 404 with no cookie, while `/ws/link` upgraded and loopback requests inside
+the Sprite (the health check, `pan pair`) answered 200. The same variable also keeps the Sprite from
 advertising its private addresses, so home reaches it only over the public URL.
 
 ## Lifetime and cost
@@ -137,6 +143,8 @@ From the live spike on 2026-12-03 (`.pan/notes/pan-5838-sprites-spike.md`):
 - An open WebSocket through the Sprite URL kept it `running` for 90 s idle and with 15 s traffic.
 - An exec command travels in the WebSocket URL: a 35 KB query passed and a 70 KB one got HTTP 414, so
   `SpritesApiClient.exec` refuses a query over 32 KB with a clear message.
+- Through the public URL, `pan serve` with `OVERDECK_PUBLIC_LINK_ONLY=1` answers 404 to every request
+  but the `/ws/link` upgrade: the edge connects from `10.0.0.2`, not loopback, and adds `X-Forwarded-For`.
 - Token mint from both a fresh `flyctl auth token` and the stored Fly login answered 201; while the
   Fly organization had an unpaid bill it answered 403 `billing_past_due`.
 
