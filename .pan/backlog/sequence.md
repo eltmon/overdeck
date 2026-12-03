@@ -1,12 +1,11 @@
 # Backlog Sequence
 
-_Last sequenced: 2026-12-03T16:08:45Z · model: claude-opus-5-5 · open: 734_
+_Last sequenced: 2026-12-03T16:51:12Z · model: claude-opus-5-5 · open: 732_
 
 
 | rank | issue | size | importance | condition | epic | depends-on | why |
 |------|-------|------|------------|-----------|------|------------|-----|
 | 1 | PAN-5857 | S | medium | ok |  |  | In pipeline. Clickable .tmp/ mockup of the new Resources layout; operator approval gates #5840, #5845, #5846, #5847. |
-| 1 | PAN-5928 | S | high | ok |  |  | In pipeline. isPlanned reads only main's .pan/specs, so every in-flight issue shows 'Planned: no spec'; also check task count source. |
 | 1 | PAN-5934 | S | medium | ok |  |  | In pipeline. Pipeline page shows REVIEW RUNNING for any open PR, even a draft outside the pipeline with no agent; label what is true. |
 | 5 | PAN-5567 | S | high | ok |  |  | Codex app-server threads hardcode on-request/workspace-write, so Read-only and Full access settings never apply. |
 | 7 | PAN-5566 | M | high | ok |  |  | UI/help text says Auto blocks destructive calls but the hook approves all; repo .pan.yaml can set bypass mode. |
@@ -521,7 +520,6 @@ _Last sequenced: 2026-12-03T16:08:45Z · model: claude-opus-5-5 · open: 734_
 | 598 | PAN-1657 | M | medium | ok |  |  | feat: one-off double-check reviews with a user-specified agent/harness + settings-managed default reviewer |
 | 599 | PAN-1656 | M | medium | ok |  |  | Skills page: make it a full management surface (browse, review, edit, scope, sync status) |
 | 600 | PAN-1655 | M | medium | ok |  |  | Skills: scope by audience AND by agent role (conversation/work/review/ship/plan/test), sync accordingly |
-| 600 | PAN-5847 | M | low | ok |  | PAN-5857 | Resources history chart: axes, legend, units, more series, 1h/24h/7d ranges, clickable spike annotations. |
 | 601 | PAN-1654 | XS | medium | ok |  |  | run lint:skills from source via tsx, skip CLI dist build (salvaged from PAN-1615 workspace) |
 | 602 | PAN-1653 | XS | medium | ok |  |  | batch local embedding in buildDocsIndex (salvaged from PAN-1617 workspace) |
 | 603 | PAN-5309 | S | low | ok |  |  | CodeRabbit minor findings on the PAN-5283 Flywheel page redesign; verify each against main before fixing. |
@@ -745,10 +743,6 @@ _Last sequenced: 2026-12-03T16:08:45Z · model: claude-opus-5-5 · open: 734_
 ### PAN-5857 (rank 1)
 
 New and in pipeline, so it is pinned at rank 1. It ships no production code but gates four feature children of the Resources epic PAN-5848, which must share one approved layout.
-
-### PAN-5928 (rank 1)
-
-New and in pipeline, so it is pinned at rank 1. Substrate-labeled: the pickup controls misreport plan state for exactly the issues in flight, which misleads operators and any tooling that reads issue-state.
 
 ### PAN-5934 (rank 1)
 
@@ -1062,6 +1056,10 @@ Found cutting v0.65.0: CI was green but the local release check failed on two ho
 
 Rank held at 63 but now unblocked: PAN-4559 closed, so the snapshot fallback this fix routes failures to is on main and work can start.
 
+### PAN-5653 (rank 70)
+
+New CodeRabbit follow-up on the just-merged PAN-5648 stack-lock fixes. Two Major findings are lock races in the shared file-lock and stack lock that guard container stop/restore, so it ranks beside its parent as high-importance substrate hardening.
+
 
 <!-- machine-readable; do not hand-edit below this line -->
 
@@ -1069,10 +1067,10 @@ Rank held at 63 but now unblocked: PAN-4559 closed, so the snapshot fallback thi
 {
   "version": 1,
   "project": "overdeck",
-  "generatedAt": "2026-12-03T16:08:45Z",
+  "generatedAt": "2026-12-03T16:51:12Z",
   "model": "claude-opus-5-5",
   "pass": "incremental",
-  "openCount": 734,
+  "openCount": 732,
   "nodes": [
     {
       "issue": "PAN-5857",
@@ -1084,19 +1082,6 @@ Rank held at 63 but now unblocked: PAN-4559 closed, so the snapshot fallback thi
       "dependsOn": [],
       "why": "In pipeline. Clickable .tmp/ mockup of the new Resources layout; operator approval gates #5840, #5845, #5846, #5847.",
       "rationale": "New and in pipeline, so it is pinned at rank 1. It ships no production code but gates four feature children of the Resources epic PAN-5848, which must share one approved layout.",
-      "gate": "auto",
-      "planning": "auto"
-    },
-    {
-      "issue": "PAN-5928",
-      "rank": 1,
-      "size": "S",
-      "importance": "high",
-      "score": 66,
-      "condition": "ok",
-      "dependsOn": [],
-      "why": "In pipeline. isPlanned reads only main's .pan/specs, so every in-flight issue shows 'Planned: no spec'; also check task count source.",
-      "rationale": "New and in pipeline, so it is pinned at rank 1. Substrate-labeled: the pickup controls misreport plan state for exactly the issues in flight, which misleads operators and any tooling that reads issue-state.",
       "gate": "auto",
       "planning": "auto"
     },
@@ -7612,21 +7597,6 @@ Rank held at 63 but now unblocked: PAN-4559 closed, so the snapshot fallback thi
       "planning": "auto"
     },
     {
-      "issue": "PAN-5847",
-      "rank": 600,
-      "size": "M",
-      "importance": "low",
-      "score": 40,
-      "condition": "ok",
-      "dependsOn": [
-        "PAN-5857"
-      ],
-      "why": "Resources history chart: axes, legend, units, more series, 1h/24h/7d ranges, clickable spike annotations.",
-      "rationale": "Rank unchanged; new mockup gate PAN-5857 must be approved first, so it is added as a dependency.",
-      "gate": "auto",
-      "planning": "auto"
-    },
-    {
       "issue": "PAN-1654",
       "rank": 601,
       "size": "XS",
@@ -11205,22 +11175,8 @@ Rank held at 63 but now unblocked: PAN-4559 closed, so the snapshot fallback thi
       "confidence": 0.85
     },
     {
-      "from": "PAN-5847",
-      "to": "PAN-5946",
-      "type": "informs",
-      "source": "ai-inferred",
-      "confidence": 0.9
-    },
-    {
       "from": "PAN-5848",
       "to": "PAN-5838",
-      "type": "contains",
-      "source": "github-ref",
-      "confidence": 1
-    },
-    {
-      "from": "PAN-5848",
-      "to": "PAN-5847",
       "type": "contains",
       "source": "github-ref",
       "confidence": 1
@@ -11287,13 +11243,6 @@ Rank held at 63 but now unblocked: PAN-4559 closed, so the snapshot fallback thi
       "type": "contains",
       "source": "github-ref",
       "confidence": 1
-    },
-    {
-      "from": "PAN-5857",
-      "to": "PAN-5847",
-      "type": "unblocks",
-      "source": "github-ref",
-      "confidence": 0.95
     },
     {
       "from": "PAN-5857",
