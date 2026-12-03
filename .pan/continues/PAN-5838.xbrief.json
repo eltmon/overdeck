@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-5838",
   "created": "2026-12-03T10:23:08.596Z",
-  "updated": "2026-12-03T14:30:06.294Z",
+  "updated": "2026-12-03T14:30:17.702Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -245,6 +245,11 @@
     "sprite-credential-refresh.ac3": {
       "status": "completed",
       "doneAt": "2026-12-03T14:30:06.294Z"
+    },
+    "docs-sprites": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-5838",
+      "claimedAt": "2026-12-03T14:30:17.701Z"
     }
   }
 }
