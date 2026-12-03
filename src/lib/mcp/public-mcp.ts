@@ -5,6 +5,9 @@
  * so the value is cached until `invalidatePublicMcpConfig()`; a missing or broken
  * file reads as off. Overdeck prints the Funnel commands and never runs `tailscale`.
  *
+ * PAN-5492 W-1: the cache holds the whole `mcp.public` block, relay switch and hostname
+ * included, and `isPublicIngressOpen` is the one admission rule for Funnel and relay.
+ *
  * This is the read side; the write door is `public-mcp-write.ts`. It must not import
  * `settings-api.ts`, because the request gate imports it.
  */
@@ -12,7 +15,12 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import yaml from 'js-yaml';
 
-import { defaultMcpConfig, mergeMcpConfig, type McpYamlConfig } from '../config-yaml/mcp-config.js';
+import {
+  defaultMcpConfig,
+  mergeMcpConfig,
+  type McpYamlConfig,
+  type NormalizedMcpConfig,
+} from '../config-yaml/mcp-config.js';
 import { getOverdeckHome } from '../paths.js';
 import { TRIGGER_FUNNEL_PORT, triggerDashboardPort } from '../triggers/setup.js';
 
@@ -37,20 +45,51 @@ export function publicMcpSurface(method: string, url: string): string | null {
   return PUBLIC_MCP_SURFACES.has(surface) ? surface : null;
 }
 
-let cached: boolean | undefined;
+/** How a public request reached the dashboard (PAN-5492 D-4): Tailscale Funnel or the overdeck.ai relay. */
+export type PublicIngress = 'funnel' | 'relay';
 
-/** D-1: the global-only switch, cached until `invalidatePublicMcpConfig()`; false on any error. */
-export function isPublicMcpEnabled(): boolean {
+type PublicMcpConfig = NormalizedMcpConfig['public'];
+
+let cached: PublicMcpConfig | undefined;
+
+/** The global-only `mcp.public` block, cached until `invalidatePublicMcpConfig()`; all off on any error. */
+function publicMcpConfig(): PublicMcpConfig {
   if (cached !== undefined) return cached;
   try {
     const parsed = yaml.load(readFileSync(join(getOverdeckHome(), 'config.yaml'), 'utf8'));
     const merged = defaultMcpConfig();
     mergeMcpConfig(merged, parsed as { mcp?: McpYamlConfig } | null);
-    cached = merged.public.enabled;
+    cached = merged.public;
   } catch {
-    cached = false;
+    cached = defaultMcpConfig().public;
   }
   return cached;
+}
+
+/** D-1: the global-only switch, cached until `invalidatePublicMcpConfig()`; false on any error. */
+export function isPublicMcpEnabled(): boolean {
+  return publicMcpConfig().enabled;
+}
+
+/** PAN-5492 W-1: `mcp.public.relay.enabled`. */
+export function isPublicMcpRelayEnabled(): boolean {
+  return publicMcpConfig().relay.enabled;
+}
+
+/** PAN-5492 W-1: this machine's relay hostname, lowercased, or null when unset or invalid. */
+export function publicMcpRelayHostname(): string | null {
+  return publicMcpConfig().relay.hostname;
+}
+
+/**
+ * PAN-5492 D-5: the one admission rule. Funnel needs `mcp.public.enabled`; the relay also
+ * needs `mcp.public.relay.enabled` and a valid relay hostname. The request gate and the
+ * rate-limit and audit middleware both call it.
+ */
+export function isPublicIngressOpen(ingress: PublicIngress): boolean {
+  const pub = publicMcpConfig();
+  if (ingress === 'funnel') return pub.enabled;
+  return pub.enabled && pub.relay.enabled && pub.relay.hostname !== null;
 }
 
 export function invalidatePublicMcpConfig(): void {

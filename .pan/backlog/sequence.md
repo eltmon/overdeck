@@ -1,6 +1,6 @@
 # Backlog Sequence
 
-_Last sequenced: 2026-12-03T11:46:06Z · model: claude-opus-5-5 · open: 729_
+_Last sequenced: 2026-12-03T12:46:45Z · model: claude-opus-5-5 · open: 732_
 
 
 | rank | issue | size | importance | condition | epic | depends-on | why |
@@ -13,10 +13,12 @@ _Last sequenced: 2026-12-03T11:46:06Z · model: claude-opus-5-5 · open: 729_
 | 10 | PAN-5625 | M | critical | ok |  |  | Approved green PR for new standalone project BT-1 sits 'held'; train never batches and per-PR scheduler defers forever. |
 | 10 | PAN-5641 | M | critical | ok |  |  | Polyrepo UAT batch promote and train board read one PR from the non-git root, so no MYN batch can land; walk member repos. |
 | 10 | PAN-5663 | S | critical | ok |  |  | Close-out row 6 requires Overdeck's own CI job names from any project lacking main_verify_required_checks, so it never passes. |
-| 10 | PAN-5814 | M | critical | ok |  |  | Bookkeeping-only commits (.pan/**, pre-sync) on a reviewed head make the PAN-5786 pin refuse polyrepo merges; allow them. |
+| 10 | PAN-5814 | M | critical | ok |  |  | Bookkeeping-only commits on a reviewed head make the PAN-5786 pin refuse polyrepo merges. PR #5927 open; 2 parts split out. |
 | 10 | PAN-5819 | M | critical | ok |  |  | GitLab blocked review verdict never reaches the work agent when the MR keeps an earlier approval; unapprove or read review_run_records. |
 | 10 | PAN-5864 | S | critical | ok |  |  | Stack restore poll restarts stacks for planning panes, fighting idle-stop; ~12 GB of vite held while gates queue on memory. |
 | 10 | PAN-5918 | S | critical | ok |  |  | Real MIN-1201 blocker: polyrepo door refuses a clean sync merge on the reviewed head as 'not its reviewed head'. |
+| 11 | PAN-5925 | S | critical | ok |  |  | After a restart, review re-adoption declines a resumed dispatch when the only dirt is .pan/continues; the review never runs. |
+| 11 | PAN-5926 | M | critical | ok |  |  | UAT ready set drops a polyrepo feature whose pushed head is its reviewed head plus bookkeeping commits; it never joins a batch. |
 | 12 | PAN-4733 | M | high | ok |  |  | Follow-up to closed PAN-4732: root-cause the title-bar spec, move 4 browser specs to a gating test-e2e lane, un-quarantine it. |
 | 13 | PAN-4710 | S | high | ok |  |  | Deferred plan hand-off retries omit the guardrail ack, so they're refused at 'agent count high' and give up silently; needs handoff |
 | 14 | PAN-4554 | S | high | ok |  |  | pan start --plan auto finalizes planning but never spawns the work agent; re-test now that likely root cause PAN-5526 merged. |
@@ -327,7 +329,7 @@ _Last sequenced: 2026-12-03T11:46:06Z · model: claude-opus-5-5 · open: 729_
 | 376 | PAN-4303 | S | medium | needs-refinement |  |  | Steer busy Codex app-server turns via turn/steer; verify first whether turn/start already steers. Needs PAN-4292's steerKind. |
 | 378 | PAN-2501 | S | medium | ok |  |  | deleteResourceVenvEffect's HttpRouter.schemaParams call fails typecheck under the root tsconfig (masked by src/dashboard/** exclusion) |
 | 379 | PAN-2492 | S | medium | needs-refinement |  |  | pane-detected waits (rate-limit/session-resume) surface as 'needs you' but cannot be answered from the dashboard |
-| 380 | PAN-5865 | M | medium | ok |  | PAN-5836 | Add a calibrated traced-cost assertion beside Linux pid-net so budget 50 still catches slow leaks; confirm Herdr churn first. |
+| 380 | PAN-5865 | M | medium | ok |  |  | Add a calibrated traced-cost assertion beside Linux pid-net so budget 50 still catches slow leaks; confirm Herdr churn first. |
 | 383 | PAN-2454 | S | medium | ok |  |  | ratchet audit fails per-commit on push ranges whose NET baseline delta is zero |
 | 384 | PAN-2428 | XS | medium | ok |  |  | MYN workspace Traefik routing broken post-rebrand |
 | 386 | PAN-2416 | S | medium | ok |  |  | codex agents can wedge on the Codex CLI first-run/consent screen |
@@ -346,6 +348,8 @@ _Last sequenced: 2026-12-03T11:46:06Z · model: claude-opus-5-5 · open: 729_
 | 402 | PAN-2280 | M | medium | ok |  |  | Resumed conversations wedge without writing transcripts when dashboard is black-holed |
 | 403 | PAN-2197 | S | medium | ok |  |  | work agents skip `pan done` (manual push instead) |
 | 404 | PAN-2069 | XS | medium | ok |  |  | caveman: follow-up gaps |
+| 405 | PAN-5921 | M | medium | ok |  | PAN-5846 | Resources Disk: Remove workspace of a closed issue via the action door, refusing dirty, unpushed, nested or polyrepo worktrees. |
+| 406 | PAN-5922 | M | medium | ok |  | PAN-5839, PAN-5846 | Disk vital and Needs-you alert share 85%/95% thresholds and the Disk breakdown as one measurer; alert missed a 98%-full disk. |
 | 407 | PAN-4208 | M | medium | ok |  |  | #4205 follow-ups: Effect-free config read for telemetry to hit <100ms pan --version; CI import test for lazy command targets |
 | 408 | PAN-1846 | S | medium | needs-refinement |  |  | unbounded log growth |
 | 409 | PAN-1830 | S | medium | ok |  |  | Reviewer stuck on gpt-5.5 rate-limit modal blocks REVIEWER_READY |
@@ -383,7 +387,6 @@ _Last sequenced: 2026-12-03T11:46:06Z · model: claude-opus-5-5 · open: 729_
 | 448 | PAN-5340 | S | medium | ok |  |  | A Preview link to another Markdown file should open it in Preview, not Edit. Follows PAN-5337. |
 | 449 | PAN-5440 | L | medium | ok |  |  | React Compiler burn-down for all remaining components: 78 skips in 42 files, 288 memo sites. Largest group; do last. |
 | 450 | PAN-5557 | S | medium | ok |  |  | pan up on Linux treats the overdeck CLI in ~/.local/bin as the desktop app, prints a false launch and skips its own startup path. |
-| 450 | PAN-5845 | L | medium | ok |  | PAN-5857 | Resources actions: stop/release agents, close leftover panes, kill process trees, per-issue release-all, bulk select. |
 | 451 | PAN-3616 | S | medium | ok |  |  | Planned deploy restarts show the alarm-toned Reconnecting banner; use the lifecycle signal for calm 'updating' copy. |
 | 451 | PAN-5556 | M | medium | ok |  |  | Desktop app tray status, six notification switches, Open Workspace menu and Linux launch-at-login are dead controls; fix or hide. |
 | 452 | PAN-2982 | XS | medium | ok |  |  | Nothing runs a skill's own selftest when sync-sources/skills/** changes; a convoy passed a PR with its selftest red. |
@@ -391,15 +394,15 @@ _Last sequenced: 2026-12-03T11:46:06Z · model: claude-opus-5-5 · open: 729_
 | 454 | PAN-5317 | S | medium | ok |  |  | CodeRabbit follow-up on PR #5127: route live Codex app-server sends correctly; no replayable mail for keyed sends. |
 | 454 | PAN-5565 | XS | medium | ok |  |  | CodeRabbit follow-up on merged PAN-5541: close only the answered request; keep seeded queries fresh in a test. |
 | 455 | PAN-5560 | S | medium | ok |  |  | pan docs reindex ignores docs.* config and, from an npm install, silently overwrites a full index with a partial corpus. |
-| 455 | PAN-5903 | M | medium | ok |  | PAN-5845 | Resources: close one agentless pane or all idle ones via the action door; bulk close skips unknown-children panes. |
+| 455 | PAN-5903 | M | medium | ok |  |  | Resources: close one agentless pane or all idle ones via the action door; bulk close skips unknown-children panes. |
 | 456 | PAN-2976 | L | medium | ok |  |  | Generalize the ACP harness to any capability-passing ACP CLI: named adapters plus a config-declared custom-agent escape hatch. |
 | 457 | PAN-1444 | S | medium | ok |  |  | Follow-up to PAN-1416: dashboard port lockfile + pan doctor multi-instance check |
 | 458 | PAN-2469 | S | medium | ok |  |  | Assembly landed (mergeReadySlots + finalization); remaining: alarm when all slots merged but no review requested. Swarm dormant. |
-| 458 | PAN-5905 | S | medium | ok |  | PAN-5845 | Resources paid band: Stop and Destroy a Fly Machine through the existing Fly door; merge-run refusal applies. |
+| 458 | PAN-5905 | S | medium | ok |  |  | Resources paid band: Stop and Destroy a Fly Machine through the existing Fly door; merge-run refusal applies. |
 | 459 | PAN-1433 | S | medium | ok |  |  | Conversation agents can leave host main repo in abandoned git rebase state for hours |
 | 460 | PAN-1416 | S | medium | ok |  |  | Workspace-spawned dashboards must never claim the canonical dashboard port |
 | 460 | PAN-5582 | S | medium | ok |  |  | 11 CodeRabbit doc findings on merged PAN-5500 PR #5581; 1 Major: push-notifications must enable token sign-in before manual Serve. |
-| 460 | PAN-5904 | M | medium | ok |  | PAN-5845 | Resources System section plus operator-confirmed Kill / Kill tree for unowned host processes, pid bound to start time. |
+| 460 | PAN-5904 | M | medium | ok |  |  | Resources System section plus operator-confirmed Kill / Kill tree for unowned host processes, pid bound to start time. |
 | 462 | PAN-4151 | L | medium | needs-refinement |  |  | Deferred remainder of PAN-3822/#4067: GitLab MR sync, PR page + search, handoff link copy, diffstat, link-dialog a11y, sync throttle |
 | 463 | PAN-1330 | S | medium | ok |  |  | CLI cannot address planning-*/specialist-* sessions |
 | 464 | PAN-4971 | S | medium | ok |  |  | Viewer header shows only host + count; roster of all participants with host/controller marked. Frontend-only, payload exists. |
@@ -408,7 +411,7 @@ _Last sequenced: 2026-12-03T11:46:06Z · model: claude-opus-5-5 · open: 729_
 | 469 | PAN-3178 | XL | medium | ok |  |  | Make worktrees and diffs first class: +/- badge, dedicated Changes surface, conversation worktrees. PRD and mockup exist. |
 | 469 | PAN-5571 | XS | medium | ok |  |  | Archived (N) expander never renders: list fetch omits includeArchived, so archived workspaces vanish with no UI way back. |
 | 470 | PAN-3017 | S | medium | ok |  |  | The issue-page UAT panel renders only inline actions, so restart/rebuild/stop are unreachable outside the rail's context menu. |
-| 470 | PAN-5906 | L | medium | ok |  | PAN-5845, PAN-5903, PAN-5905 | Resources: per-issue Release everything, stack actions with merge guard, bulk select bar. Composes PAN-5903/5905. |
+| 470 | PAN-5906 | L | medium | ok |  | PAN-5903, PAN-5905 | Resources: per-issue Release everything, stack actions with merge guard, bulk select bar. Composes PAN-5903/5905. |
 | 471 | PAN-5174 | XS | medium | ok |  |  | Flaky CI test: share/rate-limit.test.ts flips 201/429 under CI timing; quarantine or make deterministic. |
 | 472 | PAN-3873 | M | medium | ok |  |  | GitHub event delivery: support gh webhook forward alongside smee with guided setup, settings exposure, and docs |
 | 473 | PAN-5346 | S | medium | ok |  |  | Auth docs misstate #overdeck_token delivery, the Origin rule and 401 troubleshooting; PAN-5344 fix has landed. |
@@ -428,7 +431,7 @@ _Last sequenced: 2026-12-03T11:46:06Z · model: claude-opus-5-5 · open: 729_
 | 488 | PAN-681 | S | medium | ok |  |  | Feedback routing: wrong issueId written to workspace when verification runs for co-active issues |
 | 489 | PAN-3732 | S | medium | ok |  |  | Codex handoff serializes a large rollout twice (~286MB peak RSS on 50MB); serialize once or stream. |
 | 490 | PAN-3700 | M | medium | ok |  |  | pan acp serve would let Zed and other ACP clients drive Overdeck conversations through canonical doors. PRD written. |
-| 490 | PAN-5907 | M | medium | ok |  | PAN-5845, PAN-5903, PAN-5904, PAN-5905, PAN-5906, PAN-5839, PAN-5846, PAN-5897 | Resources Needs-attention section; each entry opens its action's confirmation. Last of the action children. |
+| 490 | PAN-5907 | M | medium | ok |  | PAN-5903, PAN-5904, PAN-5905, PAN-5906, PAN-5839, PAN-5846, PAN-5897 | Resources Needs-attention section; each entry opens its action's confirmation. Last of the action children. |
 | 492 | PAN-3132 | M | medium | ok |  |  | xBRIEF v0.9 agentic dispatch fields are half-adopted as a behavior accident; make difficulty/filesScope/verifyCommands a contract. |
 | 492 | PAN-3290 | XS | medium | ok |  |  | xBRIEF items can carry empty metadata.traces, so docs items sit unanchored in the requirement traceability graph. |
 | 493 | PAN-3909 | M | medium | needs-refinement |  |  | One agents read door (operator-directed); the cut deleted the agents table and made liveness.ts canonical — re-scope what remains |
@@ -771,7 +774,7 @@ New bug with a verified cause: DEFAULT_MAIN_VERIFY_REQUIRED_CHECKS in src/lib/li
 
 ### PAN-5814 (rank 10)
 
-New substrate issue. Twice on 2026-12-01 Overdeck's own bookkeeping commits blocked approved MYN merges and needed a manual reset. The fix reuses the existing isBookkeepingOnlyMove helper, and it unblocks every polyrepo merge, so it sits with the other critical merge-path work at rank 10. TENET-10 means it needs a supervised handoff.
+Rank unchanged. The scope narrowed: the review re-adoption symptom moved to PAN-5925 and the UAT ready-set symptom to PAN-5926, and PR #5927 implements the merge-door fix. It still unblocks every polyrepo merge that carries a continue-file or pre-sync commit, so it stays with the critical merge-path work at rank 10. TENET-10 means it needs a supervised handoff.
 
 ### PAN-5819 (rank 10)
 
@@ -784,6 +787,14 @@ New substrate issue: the restore poll treats planning panes as stack users, so i
 ### PAN-5918 (rank 10)
 
 New. This is the refusal that actually blocks MIN-1201 from merging; it is a substrate-improvement on the polyrepo merge door, so it ranks with the other critical merge-route fixes. The body names two causes to rule out first (a pre-PAN-5815 build, or a wrong reviewed head in review_run_records).
+
+### PAN-5925 (rank 11)
+
+New, split out of PAN-5814. Every dashboard restart can strand a PR in review because the resumed-dispatch tree check counts an uncommitted continue file as dirt (seen on PAN-5813 twice on 2026-12-02). The fix is small: skip isBookkeepingPath paths in that check. It stalls the pipeline itself, so it ranks critical, directly behind PAN-5814. The body leaves one decision open (relax only the resumed dispatch, or the door too); the default is to relax only the resumed dispatch.
+
+### PAN-5926 (rank 11)
+
+New, split out of PAN-5814, which fixes only the per-issue merge door. pinReadySetToReviewedHeads still demands an exact reviewed head, so any continue-file commit keeps an approved MYN feature out of every UAT batch until a new review. The fix reuses doorMergeChainRefusal, already on main, and needs a git runner in the ready-set deps. It ranks critical next to PAN-5814 because MYN ships only through the train.
 
 ### PAN-4733 (rank 12)
 
@@ -1049,14 +1060,6 @@ New CodeRabbit follow-up on the just-merged PAN-5648 stack-lock fixes. Two Major
 
 New planning bug placed in a freed high-tier slot. It blocks pan plan finalize for every epic child with a stub draft on main; the fix is a candidate-order change plus one test.
 
-### PAN-2940 (rank 72)
-
-Three red-mains in one day from direct-push series bypassing PR CI — conversations need a pre-merge CI surface.
-
-### PAN-3708 (rank 73)
-
-New this pass. pan strike dies at git worktree list --porcelain on a polyrepo wrapper root, which is not a git repository, so the urgent-strike escape hatch is simply unavailable for MYN-class projects. pan swarm already understands nested repos; strike must use the same project repository inventory. Duplicate of PAN-3040 — close one when this lands.
-
 
 <!-- machine-readable; do not hand-edit below this line -->
 
@@ -1064,10 +1067,10 @@ New this pass. pan strike dies at git worktree list --porcelain on a polyrepo wr
 {
   "version": 1,
   "project": "overdeck",
-  "generatedAt": "2026-12-03T11:46:06Z",
+  "generatedAt": "2026-12-03T12:46:45Z",
   "model": "claude-opus-5-5",
   "pass": "incremental",
-  "openCount": 729,
+  "openCount": 732,
   "nodes": [
     {
       "issue": "PAN-5857",
@@ -1181,8 +1184,8 @@ New this pass. pan strike dies at git worktree list --porcelain on a polyrepo wr
       "score": 82,
       "condition": "ok",
       "dependsOn": [],
-      "why": "Bookkeeping-only commits (.pan/**, pre-sync) on a reviewed head make the PAN-5786 pin refuse polyrepo merges; allow them.",
-      "rationale": "New substrate issue. Twice on 2026-12-01 Overdeck's own bookkeeping commits blocked approved MYN merges and needed a manual reset. The fix reuses the existing isBookkeepingOnlyMove helper, and it unblocks every polyrepo merge, so it sits with the other critical merge-path work at rank 10. TENET-10 means it needs a supervised handoff.",
+      "why": "Bookkeeping-only commits on a reviewed head make the PAN-5786 pin refuse polyrepo merges. PR #5927 open; 2 parts split out.",
+      "rationale": "Rank unchanged. The scope narrowed: the review re-adoption symptom moved to PAN-5925 and the UAT ready-set symptom to PAN-5926, and PR #5927 implements the merge-door fix. It still unblocks every polyrepo merge that carries a continue-file or pre-sync commit, so it stays with the critical merge-path work at rank 10. TENET-10 means it needs a supervised handoff.",
       "gate": "auto",
       "planning": "auto"
     },
@@ -1222,6 +1225,32 @@ New this pass. pan strike dies at git worktree list --porcelain on a polyrepo wr
       "dependsOn": [],
       "why": "Real MIN-1201 blocker: polyrepo door refuses a clean sync merge on the reviewed head as 'not its reviewed head'.",
       "rationale": "New. This is the refusal that actually blocks MIN-1201 from merging; it is a substrate-improvement on the polyrepo merge door, so it ranks with the other critical merge-route fixes. The body names two causes to rule out first (a pre-PAN-5815 build, or a wrong reviewed head in review_run_records).",
+      "gate": "auto",
+      "planning": "auto"
+    },
+    {
+      "issue": "PAN-5925",
+      "rank": 11,
+      "size": "S",
+      "importance": "critical",
+      "score": 78,
+      "condition": "ok",
+      "dependsOn": [],
+      "why": "After a restart, review re-adoption declines a resumed dispatch when the only dirt is .pan/continues; the review never runs.",
+      "rationale": "New, split out of PAN-5814. Every dashboard restart can strand a PR in review because the resumed-dispatch tree check counts an uncommitted continue file as dirt (seen on PAN-5813 twice on 2026-12-02). The fix is small: skip isBookkeepingPath paths in that check. It stalls the pipeline itself, so it ranks critical, directly behind PAN-5814. The body leaves one decision open (relax only the resumed dispatch, or the door too); the default is to relax only the resumed dispatch.",
+      "gate": "auto",
+      "planning": "auto"
+    },
+    {
+      "issue": "PAN-5926",
+      "rank": 11,
+      "size": "M",
+      "importance": "critical",
+      "score": 76,
+      "condition": "ok",
+      "dependsOn": [],
+      "why": "UAT ready set drops a polyrepo feature whose pushed head is its reviewed head plus bookkeeping commits; it never joins a batch.",
+      "rationale": "New, split out of PAN-5814, which fixes only the per-issue merge door. pinReadySetToReviewedHeads still demands an exact reviewed head, so any continue-file commit keeps an approved MYN feature out of every UAT batch until a new review. The fix reuses doorMergeChainRefusal, already on main, and needs a git runner in the ready-set deps. It ranks critical next to PAN-5814 because MYN ships only through the train.",
       "gate": "auto",
       "planning": "auto"
     },
@@ -5192,11 +5221,9 @@ New this pass. pan strike dies at git worktree list --porcelain on a polyrepo wr
       "importance": "medium",
       "score": 50,
       "condition": "ok",
-      "dependsOn": [
-        "PAN-5836"
-      ],
+      "dependsOn": [],
       "why": "Add a calibrated traced-cost assertion beside Linux pid-net so budget 50 still catches slow leaks; confirm Herdr churn first.",
-      "rationale": "New follow-up to in-pipeline PAN-5836: restores CI smoke sensitivity lost when the Linux budget rose to 50, but needs a calibration pass and a Herdr check first, so it waits for PAN-5836.",
+      "rationale": "Rank unchanged: dependency PAN-5836 (flaky main CI budgets) closed and is dropped; it restores CI smoke sensitivity lost when the Linux budget rose to 50.",
       "gate": "auto",
       "planning": "auto"
     },
@@ -5423,6 +5450,37 @@ New this pass. pan strike dies at git worktree list --porcelain on a polyrepo wr
       "condition": "ok",
       "dependsOn": [],
       "why": "caveman: follow-up gaps",
+      "gate": "auto",
+      "planning": "auto"
+    },
+    {
+      "issue": "PAN-5921",
+      "rank": 405,
+      "size": "M",
+      "importance": "medium",
+      "score": 50,
+      "condition": "ok",
+      "dependsOn": [
+        "PAN-5846"
+      ],
+      "why": "Resources Disk: Remove workspace of a closed issue via the action door, refusing dirty, unpushed, nested or polyrepo worktrees.",
+      "rationale": "New child of epic PAN-5848, split from PAN-5846; it adds the one destructive disk action and needs PAN-5846's Disk section and non-pane door first.",
+      "gate": "auto",
+      "planning": "auto"
+    },
+    {
+      "issue": "PAN-5922",
+      "rank": 406,
+      "size": "M",
+      "importance": "medium",
+      "score": 50,
+      "condition": "ok",
+      "dependsOn": [
+        "PAN-5839",
+        "PAN-5846"
+      ],
+      "why": "Disk vital and Needs-you alert share 85%/95% thresholds and the Disk breakdown as one measurer; alert missed a 98%-full disk.",
+      "rationale": "New child of epic PAN-5848, split from PAN-5846; it fixes a real missed alert (98% full, no alert) but is blocked by PAN-5839 and PAN-5846.",
       "gate": "auto",
       "planning": "auto"
     },
@@ -5891,21 +5949,6 @@ New this pass. pan strike dies at git worktree list --porcelain on a polyrepo wr
       "planning": "auto"
     },
     {
-      "issue": "PAN-5845",
-      "rank": 450,
-      "size": "L",
-      "importance": "medium",
-      "score": 50,
-      "condition": "ok",
-      "dependsOn": [
-        "PAN-5857"
-      ],
-      "why": "Resources actions: stop/release agents, close leftover panes, kill process trees, per-issue release-all, bulk select.",
-      "rationale": "Rank unchanged: dependency PAN-5843 (Resources census fix) merged and is dropped; it still waits on the PAN-5857 layout mockup approval.",
-      "gate": "auto",
-      "planning": "auto"
-    },
-    {
       "issue": "PAN-3616",
       "rank": 451,
       "size": "S",
@@ -5998,11 +6041,9 @@ New this pass. pan strike dies at git worktree list --porcelain on a polyrepo wr
       "importance": "medium",
       "score": 48,
       "condition": "ok",
-      "dependsOn": [
-        "PAN-5845"
-      ],
+      "dependsOn": [],
       "why": "Resources: close one agentless pane or all idle ones via the action door; bulk close skips unknown-children panes.",
-      "rationale": "New child of epic PAN-5848, split from PAN-5845. It builds on PAN-5845's action door, so it ranks right after it.",
+      "rationale": "Rank unchanged: dependency PAN-5845 (the Resources action door) merged as #5920 and is dropped.",
       "gate": "auto",
       "planning": "auto"
     },
@@ -6050,11 +6091,9 @@ New this pass. pan strike dies at git worktree list --porcelain on a polyrepo wr
       "importance": "medium",
       "score": 47,
       "condition": "ok",
-      "dependsOn": [
-        "PAN-5845"
-      ],
+      "dependsOn": [],
       "why": "Resources paid band: Stop and Destroy a Fly Machine through the existing Fly door; merge-run refusal applies.",
-      "rationale": "New child of epic PAN-5848, split from PAN-5845; small and needed by PAN-5906 and PAN-5907.",
+      "rationale": "Rank unchanged: dependency PAN-5845 (the Resources action door) merged as #5920 and is dropped.",
       "gate": "auto",
       "planning": "auto"
     },
@@ -6102,11 +6141,9 @@ New this pass. pan strike dies at git worktree list --porcelain on a polyrepo wr
       "importance": "medium",
       "score": 46,
       "condition": "ok",
-      "dependsOn": [
-        "PAN-5845"
-      ],
+      "dependsOn": [],
       "why": "Resources System section plus operator-confirmed Kill / Kill tree for unowned host processes, pid bound to start time.",
-      "rationale": "New child of epic PAN-5848, split from PAN-5845; depends on the action door and feeds PAN-5907.",
+      "rationale": "Rank unchanged: dependency PAN-5845 (the Resources action door) merged as #5920 and is dropped.",
       "gate": "auto",
       "planning": "auto"
     },
@@ -6218,12 +6255,11 @@ New this pass. pan strike dies at git worktree list --porcelain on a polyrepo wr
       "score": 45,
       "condition": "ok",
       "dependsOn": [
-        "PAN-5845",
         "PAN-5903",
         "PAN-5905"
       ],
       "why": "Resources: per-issue Release everything, stack actions with merge guard, bulk select bar. Composes PAN-5903/5905.",
-      "rationale": "New child of epic PAN-5848; composes the pane and Fly actions, so it ranks after PAN-5903 and PAN-5905.",
+      "rationale": "Rank unchanged: dependency PAN-5845 (the Resources action door) merged as #5920 and is dropped.",
       "gate": "auto",
       "planning": "auto"
     },
@@ -6469,7 +6505,6 @@ New this pass. pan strike dies at git worktree list --porcelain on a polyrepo wr
       "score": 42,
       "condition": "ok",
       "dependsOn": [
-        "PAN-5845",
         "PAN-5903",
         "PAN-5904",
         "PAN-5905",
@@ -6479,7 +6514,7 @@ New this pass. pan strike dies at git worktree list --porcelain on a polyrepo wr
         "PAN-5897"
       ],
       "why": "Resources Needs-attention section; each entry opens its action's confirmation. Last of the action children.",
-      "rationale": "New child of epic PAN-5848 that depends on every other action child plus PAN-5839, PAN-5846 and PAN-5897, so it ranks last of the set.",
+      "rationale": "Rank unchanged: dependency PAN-5845 (the Resources action door) merged as #5920 and is dropped.",
       "gate": "auto",
       "planning": "auto"
     },
@@ -11168,6 +11203,20 @@ New this pass. pan strike dies at git worktree list --porcelain on a polyrepo wr
       "confidence": 0.3
     },
     {
+      "from": "PAN-5814",
+      "to": "PAN-5925",
+      "type": "informs",
+      "source": "ai-inferred",
+      "confidence": 0.5
+    },
+    {
+      "from": "PAN-5814",
+      "to": "PAN-5926",
+      "type": "informs",
+      "source": "ai-inferred",
+      "confidence": 0.7
+    },
+    {
       "from": "PAN-5824",
       "to": "PAN-5792",
       "type": "informs",
@@ -11231,36 +11280,8 @@ New this pass. pan strike dies at git worktree list --porcelain on a polyrepo wr
       "confidence": 0.9
     },
     {
-      "from": "PAN-5845",
-      "to": "PAN-5903",
-      "type": "unblocks",
-      "source": "github-ref",
-      "confidence": 0.95
-    },
-    {
-      "from": "PAN-5845",
-      "to": "PAN-5904",
-      "type": "unblocks",
-      "source": "github-ref",
-      "confidence": 0.95
-    },
-    {
-      "from": "PAN-5845",
-      "to": "PAN-5905",
-      "type": "unblocks",
-      "source": "github-ref",
-      "confidence": 0.95
-    },
-    {
-      "from": "PAN-5845",
-      "to": "PAN-5906",
-      "type": "unblocks",
-      "source": "github-ref",
-      "confidence": 0.95
-    },
-    {
-      "from": "PAN-5845",
-      "to": "PAN-5907",
+      "from": "PAN-5839",
+      "to": "PAN-5922",
       "type": "unblocks",
       "source": "github-ref",
       "confidence": 0.95
@@ -11273,6 +11294,20 @@ New this pass. pan strike dies at git worktree list --porcelain on a polyrepo wr
       "confidence": 0.9
     },
     {
+      "from": "PAN-5846",
+      "to": "PAN-5921",
+      "type": "unblocks",
+      "source": "github-ref",
+      "confidence": 0.95
+    },
+    {
+      "from": "PAN-5846",
+      "to": "PAN-5922",
+      "type": "unblocks",
+      "source": "github-ref",
+      "confidence": 0.95
+    },
+    {
       "from": "PAN-5848",
       "to": "PAN-5838",
       "type": "contains",
@@ -11282,13 +11317,6 @@ New this pass. pan strike dies at git worktree list --porcelain on a polyrepo wr
     {
       "from": "PAN-5848",
       "to": "PAN-5839",
-      "type": "contains",
-      "source": "github-ref",
-      "confidence": 1
-    },
-    {
-      "from": "PAN-5848",
-      "to": "PAN-5845",
       "type": "contains",
       "source": "github-ref",
       "confidence": 1
@@ -11357,11 +11385,18 @@ New this pass. pan strike dies at git worktree list --porcelain on a polyrepo wr
       "confidence": 1
     },
     {
-      "from": "PAN-5857",
-      "to": "PAN-5845",
-      "type": "unblocks",
+      "from": "PAN-5848",
+      "to": "PAN-5921",
+      "type": "contains",
       "source": "github-ref",
-      "confidence": 0.95
+      "confidence": 1
+    },
+    {
+      "from": "PAN-5848",
+      "to": "PAN-5922",
+      "type": "contains",
+      "source": "github-ref",
+      "confidence": 1
     },
     {
       "from": "PAN-5857",

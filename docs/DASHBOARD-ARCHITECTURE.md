@@ -2673,8 +2673,12 @@ Top to bottom:
      `null`.
 2. **Nav** (`LeftNav.tsx`). **Project home** (hidden with no project; current
    — `aria-current="page"` — only on a Command Deck tab whose active pane is
-   the Home pane, PAN-5335), **Flywheel** (with the word "running" while a run
-   is going), **Order books**, and **More ▾**, which holds the groups in
+   the Home pane, PAN-5335), **Files** (PAN-5448; shown with Project home;
+   off the deck it calls `openDock(deck, { tab: 'files' })` then
+   `onOpenProjectDeck` → `openInDeck({ projectKey })`, on the deck it calls
+   `toggleTab(deck, 'files')`; current only on the Command Deck while the
+   stored dock state is open on Files), **Flywheel** (with the word "running"
+   while a run is going), **Order books**, and **More ▾**, which holds the groups in
    `navGroups.ts` (`MORE_GROUPS`) — no longer including Command Deck, since
    Project home already opens the deck. More is current on its own tabs but
    never on Settings. Experimental views appear there only when the setting
@@ -3051,7 +3055,9 @@ The dock registers `dock.files` (⌘⇧E / Ctrl+Shift+E), `dock.changes`
 (⌘⇧G / Ctrl+Shift+G), `explorer.content-search` (⌘⇧F / Ctrl+Shift+F) and
 `explorer.quick-open` (⌘P / Ctrl+P) as `global` registry shortcuts, which win
 over Monaco; the diff view registers `dock.diff-next` (`J`) and
-`dock.diff-prev` (`K`) as `not-editing` shortcuts.
+`dock.diff-prev` (`K`) as `not-editing` shortcuts. The Files toggle rule is
+`useWorkDockStore.toggleTab(deckKey, tab, shownTab?)`: the dock passes the
+tab on screen, the left column's Files item passes none (PAN-5448).
 
 ### Go to file ranking
 

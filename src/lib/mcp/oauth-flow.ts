@@ -173,18 +173,23 @@ export function formatApprovalCode(bytes: Uint8Array): string {
 }
 
 /**
- * The issuer for a request (D-2): the Funnel base for a Funnel request, else
- * the first trusted origin whose host equals a candidate host header (Host,
- * then X-Forwarded-Host; first comma-separated value, lowercased). Never the
- * raw header. Null when nothing matches.
+ * The issuer for a request (D-2): the Funnel base for a Funnel request, the
+ * configured relay base (`https://<mcp.public.relay.hostname>`, PAN-5492 FR-6)
+ * for a relay request, else the first trusted origin whose host equals a
+ * candidate host header (Host, then X-Forwarded-Host; first comma-separated
+ * value, lowercased). Never the raw header: a relay visitor chooses its Host.
+ * Null when nothing matches.
  */
 export function resolveIssuer(input: {
   funnel: boolean;
+  relay?: boolean;
+  relayBase?: string | null;
   hostHeaders: readonly (string | undefined)[];
   trustedOrigins: readonly string[];
   funnelBase: string | null;
 }): string | null {
   if (input.funnel) return input.funnelBase;
+  if (input.relay) return input.relayBase ?? null;
   for (const header of input.hostHeaders) {
     const candidate = header?.split(',')[0]?.trim().toLowerCase();
     if (!candidate) continue;

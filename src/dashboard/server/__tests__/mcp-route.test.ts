@@ -7,6 +7,7 @@
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { PassThrough } from 'node:stream';
 
 import { Effect, Layer, Option } from 'effect';
 import { HttpRouter, HttpServerRequest } from 'effect/unstable/http';
@@ -28,6 +29,7 @@ const { _resetInternalTokenCacheForTests, INTERNAL_TOKEN_HEADER } = await import
 const { ALL_TOOLS } = await import('../../../lib/mcp/server.js');
 const { invalidatePublicMcpConfig } = await import('../../../lib/mcp/public-mcp.js');
 const { _resetDashboardSessionTokenForTests } = await import('../routes/dashboard-auth.js');
+const { markRelaySocket } = await import('../public-ingress.js');
 const { _resetTrustedOriginsForTests } = await import('../routes/origin-validation.js');
 const { remoteRequestGateLayer } = await import('../remote-request-gate.js');
 const { makeMcpRouteLayer } = await import('../routes/mcp.js');
@@ -222,6 +224,63 @@ describe('/mcp over Tailscale Funnel (PAN-4947 FR-3)', () => {
     const funneled = await send('POST', { ...MCP_HEADERS, ...FUNNEL, ...bearer(token) }, TOOLS_LIST);
     expect(funneled.status).toBe(403);
     expect(funneled.json).toEqual({ error: 'public MCP accepts only OAuth sign-ins' });
+  });
+});
+
+describe('/mcp over the overdeck.ai relay (PAN-5492 FR-6)', () => {
+  const HOST = 'abcdefghijk2.mcp.overdeck.ai';
+
+  beforeEach(() => {
+    writeFileSync(
+      join(home, 'config.yaml'),
+      `mcp:\n  public:\n    enabled: true\n    relay:\n      enabled: true\n      hostname: ${HOST}\n`,
+    );
+    invalidatePublicMcpConfig();
+  });
+
+  afterEach(() => {
+    rmSync(join(home, 'config.yaml'), { force: true });
+    invalidatePublicMcpConfig();
+  });
+
+  /** POST /mcp on a relay-tagged socket. */
+  async function sendRelay(headers: Record<string, string>, body?: string): Promise<SentResponse> {
+    const socket = new PassThrough();
+    markRelaySocket(socket, { clientIp: '198.51.100.7' });
+    const base = HttpServerRequest.fromWeb(new Request('http://dashboard.test/mcp', { method: 'POST', headers: { host: 'evil.example', ...headers }, body }));
+    Object.defineProperty(base.source, 'socket', { value: socket });
+    const request = base.modify({ remoteAddress: Option.some('127.0.0.1') });
+    const response = await Effect.runPromise(Effect.scoped(Effect.flatMap(
+      HttpRouter.toHttpEffect(app),
+      (handler) => Effect.provideService(handler, HttpServerRequest.HttpServerRequest, request),
+    )));
+    const raw = response as unknown as { status: number; headers: Record<string, string>; body: { body?: Uint8Array } };
+    const text = raw.body.body ? new TextDecoder().decode(raw.body.body) : '';
+    return { status: raw.status, headers: raw.headers, json: text ? JSON.parse(text) : null };
+  }
+
+  it('refuses a non-OAuth token with PUBLIC_OAUTH_ONLY', async () => {
+    const { token } = await createAccessToken({ name: 'cli', scopes: ['read:state'], kind: 'token' });
+    const relayed = await sendRelay({ ...MCP_HEADERS, ...bearer(token) }, TOOLS_LIST);
+    expect(relayed.status).toBe(403);
+    expect(relayed.json).toEqual({ error: 'public MCP accepts only OAuth sign-ins' });
+  });
+
+  it('serves an OAuth token', async () => {
+    const { token } = await createAccessToken({
+      name: 'xAI (OAuth)', scopes: ['read:state', 'read:conversations', 'tell'], kind: 'token',
+      oauthClientId: `odc_${'5'.repeat(32)}`, oauthFamilyId: '6'.repeat(32),
+      expiresAt: new Date(Date.now() + 60 * 60_000).toISOString(),
+    });
+    const listed = await sendRelay({ ...MCP_HEADERS, ...bearer(token) }, TOOLS_LIST);
+    expect(listed.status).toBe(200);
+    expect((listed.json as { result: { tools: unknown[] } }).result.tools.length).toBeGreaterThan(0);
+  });
+
+  it('points a request without a token at the relay hostname metadata', async () => {
+    const response = await sendRelay(MCP_HEADERS, TOOLS_LIST);
+    expect(response.status).toBe(401);
+    expect(response.headers['www-authenticate']).toBe(`Bearer resource_metadata="https://${HOST}/.well-known/oauth-protected-resource/mcp"`);
   });
 });
 

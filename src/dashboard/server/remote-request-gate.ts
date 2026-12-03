@@ -15,6 +15,12 @@
  *      `mcp.public.enabled` on (PAN-4947), it also reaches exactly the nine
  *      public MCP surfaces in `PUBLIC_MCP_SURFACES` (`src/lib/mcp/public-mcp.ts`),
  *      matched on the raw path.
+ *  0a. An overdeck.ai relay request (a socket tagged by `markRelaySocket`, whatever
+ *      its headers, PAN-5492) reaches only those nine surfaces, and only while
+ *      `mcp.public.enabled`, `mcp.public.relay.enabled` and a valid relay hostname
+ *      all hold (`isPublicIngressOpen('relay')`). Every other path, `POST /hooks/*`
+ *      included, gets 404. The tag is read before any header, because a relay
+ *      visitor can send the Funnel header itself.
  *  0b. With `OVERDECK_PUBLIC_LINK_ONLY=1` (a linked Fly machine, PAN-4652
  *      FR-5), a request that is neither a secure-channel request nor a
  *      loopback peer without a proxy forwarding header gets 404 on every
@@ -69,9 +75,10 @@ import { Effect } from 'effect';
 import { HttpRouter, HttpServerRequest } from 'effect/unstable/http';
 
 import { scopeSatisfies, type AccessTokenScope } from '../../lib/access-tokens.js';
-import { isPublicMcpEnabled, publicMcpSurface } from '../../lib/mcp/public-mcp.js';
+import { isPublicIngressOpen, publicMcpSurface } from '../../lib/mcp/public-mcp.js';
 import { type ChannelMarker, channelOfRequest } from './channel-peer.js';
 import { jsonResponse } from './http-helpers.js';
+import { publicIngressOf } from './public-ingress.js';
 import { AGENT_FENCED_MESSAGE, linkActorFence } from './link-fence.js';
 import {
   hostnameOfHostHeader,
@@ -84,7 +91,6 @@ import {
   ensurePeerIdentityFresh,
   hasProxyForwardingHeader,
   isLoopbackPeer,
-  isTailscaleFunnelRequest,
   isTrustedLocalCaller,
   resolveDashboardCredential,
 } from './routes/dashboard-auth.js';
@@ -192,10 +198,15 @@ export function remoteGateRejection(
   // PAN-5687: a path the gate cannot judge exactly as the router matches it is refused outright.
   if (casedPath === null) return { status: 400 };
   const pathname = casedPath.toLowerCase();
-  if (isTailscaleFunnelRequest(request.headers as HeaderMap)) {
+  const ingress = publicIngressOf(request);
+  if (ingress === 'relay') {
+    // PAN-5492 FR-3: the relay serves Public MCP only, never /hooks/*, and only while all three switches hold.
+    return isPublicIngressOpen('relay') && publicMcpSurface(request.method, request.url) !== null ? null : { status: 404 };
+  }
+  if (ingress === 'funnel') {
     if (request.method === 'POST' && pathname.startsWith('/hooks/')) return null;
     // PAN-4927 D-16 (PAN-4947): the public MCP surface, exact raw path, only while the operator has it on.
-    return isPublicMcpEnabled() && publicMcpSurface(request.method, request.url) !== null ? null : { status: 404 };
+    return isPublicIngressOpen('funnel') && publicMcpSurface(request.method, request.url) !== null ? null : { status: 404 };
   }
   if (publicLinkOnly() && channel === null
     && !(isLoopbackPeer(request) && !hasProxyForwardingHeader(request.headers as HeaderMap))) {

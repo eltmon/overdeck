@@ -35,6 +35,7 @@ import {
   acceptRawChannel,
   type ChannelListenerDeps,
   closeChannelsForPeer,
+  deliverHttpSocket,
   installChannelListener,
   liveChannelCount,
 } from '../channel-listener.js';
@@ -483,3 +484,48 @@ describe('connector access request end to end (PAN-5686 M-4)', () => {
   });
 });
 
+describe('deliverHttpSocket (PAN-5492 W-9)', () => {
+  it('returns false and calls nothing before install and on a non-primary dashboard', () => {
+    const [inside] = duplexPair();
+    expect(deliverHttpSocket(inside)).toBe(false);
+    const peer = http.createServer();
+    const listener = vi.fn();
+    peer.on('connection', listener);
+    installChannelListener(peer, deps({ primary: false }));
+    expect(deliverHttpSocket(inside)).toBe(false);
+    expect(listener).not.toHaveBeenCalled();
+    inside.destroy();
+  });
+
+  it('hands the same socket to the original HTTP connection listeners', () => {
+    const fake = http.createServer();
+    const listener = vi.fn();
+    fake.on('connection', listener);
+    installChannelListener(fake, deps());
+    const [inside, outside] = duplexPair();
+    expect(deliverHttpSocket(inside)).toBe(true);
+    expect(listener).toHaveBeenCalledTimes(1);
+    expect(listener.mock.calls[0]![0]).toBe(inside);
+    inside.destroy();
+    outside.destroy();
+  });
+
+  it('serves an HTTP request over a delivered socket, and returns false after close', async () => {
+    await start(deps());
+    const [inside, outside] = duplexPair();
+    expect(deliverHttpSocket(inside)).toBe(true);
+    const response = await new Promise<string>((resolve) => {
+      let text = '';
+      outside.on('data', (chunk: Buffer) => { text += chunk.toString(); });
+      outside.on('end', () => resolve(text));
+      outside.write('GET /delivered HTTP/1.1\r\nHost: relay.test\r\nConnection: close\r\n\r\n');
+    });
+    expect(response.startsWith('HTTP/1.1 200 OK\r\n')).toBe(true);
+    expect(response.endsWith('ok /delivered')).toBe(true);
+    expect(seen.at(-1)?.socket).toBe(inside);
+    expect(seen.at(-1)?.remoteAddress).toBeUndefined();
+
+    server.emit('close');
+    expect(deliverHttpSocket(inside)).toBe(false);
+  });
+});

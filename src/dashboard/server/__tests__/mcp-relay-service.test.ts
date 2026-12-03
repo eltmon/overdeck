@@ -1,0 +1,227 @@
+/**
+ * PAN-5492 W-15: the MCP relay service. A fake control socket, an injected account and
+ * ticket source, and fake timers (setImmediate and nextTick stay real, so the in-memory
+ * TLS handshake in the delivery tests can run). Nothing dials the real relay or account.
+ */
+import { EventEmitter } from 'node:events';
+import { mkdtemp, rm, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { duplexPair, type Duplex } from 'node:stream';
+import tls from 'node:tls';
+
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+
+import { makeTestCa, type IssuedCert, type TestCa } from '../../../../services/mcp-relay/test-support/test-ca.ts';
+import type { McpRelayTicketResult } from '../../../lib/account/client.js';
+import type { AccountRecord } from '../../../lib/account/store.js';
+import { invalidatePublicMcpConfig, publicMcpRelayHostname } from '../../../lib/mcp/public-mcp.js';
+import type { RelayControlSocket } from '../../../lib/mcp/relay/tunnel-client.js';
+import { isRelaySocket } from '../public-ingress.js';
+import {
+  getMcpRelayTunnelStatus,
+  type McpRelayServiceDeps,
+  relayCertificateSlot,
+  restartMcpRelayTunnel,
+  startMcpRelayTunnel,
+  stopMcpRelayTunnel,
+} from '../services/mcp-relay-service.js';
+
+const HOST = 'abcdefghijk2.mcp.overdeck.ai';
+const HOST_B = 'bcdefghijkl2.mcp.overdeck.ai';
+const SECRET_TICKET = 'ticket-secret-do-not-log';
+const ACCOUNT: AccountRecord = {
+  v: 1, baseUrl: 'https://account.test', accessToken: `odd_${'a'.repeat(64)}`, deviceId: 'device-1',
+  label: 'desk', githubLogin: null, githubId: null, signedInAt: '2026-12-03T00:00:00Z',
+};
+
+class FakeSocket extends EventEmitter {
+  readonly send = vi.fn<(data: string) => void>();
+  readonly close = vi.fn<(code?: number) => void>();
+  readonly terminate = vi.fn<() => void>();
+  readonly ping = vi.fn<() => void>();
+
+  frame(value: unknown): void {
+    this.emit('message', Buffer.from(JSON.stringify(value)), false);
+  }
+}
+
+const originalHome = process.env.OVERDECK_HOME;
+let home: string;
+let ca: TestCa;
+let servingCert: IssuedCert;
+let sockets: FakeSocket[];
+let relaySides: Duplex[];
+let warn: ReturnType<typeof vi.spyOn>;
+
+beforeAll(async () => {
+  ca = await makeTestCa();
+  servingCert = await ca.issue([HOST]);
+});
+
+beforeEach(async () => {
+  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'setInterval', 'clearInterval', 'Date'] });
+  home = await mkdtemp(join(tmpdir(), 'pan-5492-relay-service-'));
+  process.env.OVERDECK_HOME = home;
+  invalidatePublicMcpConfig();
+  sockets = [];
+  relaySides = [];
+  warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+});
+
+afterEach(async () => {
+  stopMcpRelayTunnel();
+  relayCertificateSlot.setServing(null);
+  vi.useRealTimers();
+  warn.mockRestore();
+  invalidatePublicMcpConfig();
+  if (originalHome === undefined) delete process.env.OVERDECK_HOME;
+  else process.env.OVERDECK_HOME = originalHome;
+  await rm(home, { recursive: true, force: true });
+});
+
+async function setRelay(on: boolean, hostname = HOST): Promise<void> {
+  await writeFile(join(home, 'config.yaml'), `mcp:\n  public:\n    enabled: true\n    relay:\n      enabled: ${on}\n      hostname: ${hostname}\n`);
+  invalidatePublicMcpConfig();
+}
+
+function deps(overrides: Partial<McpRelayServiceDeps> = {}): Partial<McpRelayServiceDeps> {
+  return {
+    readAccount: async () => ACCOUNT,
+    fetchTicket: vi.fn(async (): Promise<McpRelayTicketResult> => ({ ok: true, ticket: SECRET_TICKET, hostname: HOST, expiresAt: Date.now() + 600_000 })),
+    connect: () => {
+      const socket = new FakeSocket();
+      sockets.push(socket);
+      return socket as unknown as RelayControlSocket;
+    },
+    openStream: async () => {
+      const [relaySide, clientSide] = duplexPair();
+      relaySides.push(clientSide);
+      return relaySide;
+    },
+    deliverHttpSocket: vi.fn(() => true),
+    env: {},
+    random: () => 0.5,
+    ...overrides,
+  };
+}
+
+const flush = () => vi.advanceTimersByTimeAsync(0);
+
+async function online(d: Partial<McpRelayServiceDeps>, hostname = HOST): Promise<FakeSocket> {
+  await startMcpRelayTunnel(d);
+  await flush();
+  const socket = sockets.at(-1)!;
+  socket.emit('open');
+  socket.frame({ type: 'ready', hostname });
+  return socket;
+}
+
+/** Open one relayed stream and complete a TLS handshake through it; resolves with the delivered socket. */
+async function relayedSocket(socket: FakeSocket, deliverHttpSocket: ReturnType<typeof vi.fn>): Promise<tls.TLSSocket> {
+  const delivered = new Promise<tls.TLSSocket>((resolve) => {
+    deliverHttpSocket.mockImplementation((s: tls.TLSSocket) => {
+      resolve(s);
+      return true;
+    });
+  });
+  socket.frame({ type: 'open', streamId: '0'.repeat(31) + '1', clientIp: '198.51.100.7', clientPort: 40000 });
+  await flush();
+  const client = tls.connect({ socket: relaySides.at(-1)!, servername: HOST, ca: ca.caPem, ALPNProtocols: ['http/1.1'] });
+  client.on('error', () => undefined);
+  return delivered;
+}
+
+describe('mcp-relay-service', () => {
+  it('stays off and fetches no ticket while the relay is off', async () => {
+    await setRelay(false);
+    const d = deps();
+    await startMcpRelayTunnel(d);
+    await flush();
+    expect(getMcpRelayTunnelStatus()).toEqual({ state: 'off', error: null, hostname: HOST, hasCertificate: false });
+    expect(d.fetchTicket).not.toHaveBeenCalled();
+    expect(sockets).toHaveLength(0);
+  });
+
+  it('reports signed_out without an account and account_unreadable for a broken one', async () => {
+    await setRelay(true);
+    await startMcpRelayTunnel(deps({ readAccount: async () => null }));
+    expect(getMcpRelayTunnelStatus().error?.code).toBe('signed_out');
+    stopMcpRelayTunnel();
+    await startMcpRelayTunnel(deps({ readAccount: async () => { throw new Error('bad json'); } }));
+    expect(getMcpRelayTunnelStatus().state).toBe('error');
+    expect(getMcpRelayTunnelStatus().error?.code).toBe('account_unreadable');
+  });
+
+  it('reports bad_relay_url for an invalid OVERDECK_MCP_RELAY_URL without connecting', async () => {
+    await setRelay(true);
+    await startMcpRelayTunnel(deps({ env: { OVERDECK_MCP_RELAY_URL: 'ws://relay.example' } }));
+    expect(getMcpRelayTunnelStatus().error?.code).toBe('bad_relay_url');
+    expect(sockets).toHaveLength(0);
+  });
+
+  it('fetches tickets with the account, goes online, and reports the certificate slot', async () => {
+    await setRelay(true);
+    const d = deps();
+    await online(d);
+    expect(d.fetchTicket).toHaveBeenCalledWith(ACCOUNT.baseUrl, ACCOUNT.accessToken);
+    expect(getMcpRelayTunnelStatus()).toEqual({ state: 'online', error: null, hostname: HOST, hasCertificate: false });
+    relayCertificateSlot.setServing(tls.createSecureContext({ key: servingCert.keyPem, cert: servingCert.certPem }));
+    expect(getMcpRelayTunnelStatus().hasCertificate).toBe(true);
+    expect(JSON.stringify(getMcpRelayTunnelStatus())).not.toContain(SECRET_TICKET);
+    expect(JSON.stringify(warn.mock.calls)).not.toContain(SECRET_TICKET);
+  });
+
+  it('marks and delivers a relayed socket, and destroys it on stop', async () => {
+    await setRelay(true);
+    relayCertificateSlot.setServing(tls.createSecureContext({ key: servingCert.keyPem, cert: servingCert.certPem }));
+    const deliverHttpSocket = vi.fn(() => true);
+    const socket = await online(deps({ deliverHttpSocket }));
+    const delivered = await relayedSocket(socket, deliverHttpSocket);
+    expect(isRelaySocket(delivered)).toBe(true);
+    expect(deliverHttpSocket).toHaveBeenCalledTimes(1);
+    expect(delivered.destroyed).toBe(false);
+    stopMcpRelayTunnel();
+    expect(delivered.destroyed).toBe(true);
+    expect(getMcpRelayTunnelStatus().state).toBe('off');
+  });
+
+  it('destroys a relayed socket when no HTTP listener takes it', async () => {
+    await setRelay(true);
+    relayCertificateSlot.setServing(tls.createSecureContext({ key: servingCert.keyPem, cert: servingCert.certPem }));
+    const deliverHttpSocket = vi.fn(() => false);
+    const socket = await online(deps({ deliverHttpSocket }));
+    let resolveDelivered!: (s: tls.TLSSocket) => void;
+    const delivered = new Promise<tls.TLSSocket>((resolve) => { resolveDelivered = resolve; });
+    deliverHttpSocket.mockImplementation((s: Duplex) => {
+      resolveDelivered(s as tls.TLSSocket);
+      return false;
+    });
+    socket.frame({ type: 'open', streamId: '0'.repeat(31) + '2', clientIp: '198.51.100.7', clientPort: 40000 });
+    await flush();
+    const client = tls.connect({ socket: relaySides.at(-1)!, servername: HOST, ca: ca.caPem, ALPNProtocols: ['http/1.1'] });
+    client.on('error', () => undefined);
+    const relayed = await delivered;
+    expect(isRelaySocket(relayed)).toBe(true);
+    expect(relayed.destroyed).toBe(true);
+  });
+
+  it('picks up a new hostname on restart', async () => {
+    await setRelay(true);
+    // The account service issues tickets for whatever hostname is configured.
+    const fetchTicket = vi.fn(async (): Promise<McpRelayTicketResult> => ({
+      ok: true, ticket: SECRET_TICKET, hostname: publicMcpRelayHostname() ?? '', expiresAt: Date.now() + 600_000,
+    }));
+    const first = await online(deps({ fetchTicket }));
+    await setRelay(true, HOST_B);
+    await restartMcpRelayTunnel();
+    await flush();
+    expect(first.close).toHaveBeenCalledWith(1000);
+    const second = sockets.at(-1)!;
+    expect(second).not.toBe(first);
+    second.emit('open');
+    // A client still configured for the old hostname would stop with hostname_mismatch here.
+    second.frame({ type: 'ready', hostname: HOST_B });
+    expect(getMcpRelayTunnelStatus()).toEqual({ state: 'online', error: null, hostname: HOST_B, hasCertificate: false });
+  });
+});

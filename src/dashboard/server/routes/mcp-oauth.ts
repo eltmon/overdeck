@@ -34,9 +34,10 @@ import {
   resolveIssuer,
 } from '../../../lib/mcp/oauth-flow.js';
 import { mcpOAuthService, type McpOAuthService } from '../../../lib/mcp/oauth-service.js';
+import { publicMcpRelayHostname } from '../../../lib/mcp/public-mcp.js';
 import { triggerFunnelBaseUrl } from '../../../lib/triggers/setup.js';
 import { jsonResponse } from '../http-helpers.js';
-import { isTailscaleFunnelRequest } from './dashboard-auth.js';
+import { publicIngressOf } from '../public-ingress.js';
 import { httpHandler } from './http-handler.js';
 import { getHeaderFromMap, getTrustedOrigins, type HeaderMap } from './origin-validation.js';
 
@@ -72,12 +73,16 @@ export function redirectOriginsOf(body: unknown): string[] {
   });
 }
 
-/** The issuer for this request (D-2), or null when its host is not a trusted origin. */
+/** The issuer for this request (D-2): Funnel base, configured relay base (PAN-5492), or a trusted origin matching Host; else null. */
 export function issuerFor(request: HttpServerRequest.HttpServerRequest): string | null {
   const headers = request.headers as HeaderMap;
   const trustedOrigins = getTrustedOrigins();
+  const ingress = publicIngressOf(request);
+  const relayHostname = publicMcpRelayHostname();
   return resolveIssuer({
-    funnel: isTailscaleFunnelRequest(headers),
+    funnel: ingress === 'funnel',
+    relay: ingress === 'relay',
+    relayBase: relayHostname ? `https://${relayHostname}` : null,
     hostHeaders: [getHeaderFromMap(headers, 'host'), getHeaderFromMap(headers, 'x-forwarded-host')],
     trustedOrigins,
     funnelBase: triggerFunnelBaseUrl(trustedOrigins),

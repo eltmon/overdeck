@@ -20,6 +20,12 @@
  * Sockets taken by the dispatcher are not tracked by `net.Server`, so
  * `server.close()` does not close them; `closeAllChannels` runs on the server's
  * `close` event. Installed only on primary dashboards (NFR-7).
+ *
+ * Delivery door (PAN-5492 W-9): `deliverHttpSocket` hands an already-decrypted
+ * MCP relay socket straight to the same original HTTP `connection` listeners,
+ * skipping the first-byte dispatcher (a relay socket is never a secure channel).
+ * The caller tags it with `markRelaySocket` first, and the relay service tracks
+ * and destroys it, because `net.Server` does not.
  */
 import type { IncomingMessage, Server as HttpServer } from 'node:http';
 import type { Socket } from 'node:net';
@@ -98,6 +104,19 @@ export function closeAllChannels(): number {
 
 /** The installed listener's `accept`, kept so WebRTC data channels (PAN-2356 WI-11) reach it too. */
 let acceptRaw: ((raw: Duplex, viaDirectory: boolean) => Promise<void>) | null = null;
+/** The installed listener's door to Node's original HTTP `connection` listeners (PAN-5492). */
+let deliverHttp: ((socket: Duplex) => void) | null = null;
+
+/**
+ * Hand a socket to the HTTP server's original `connection` listeners, as if it
+ * were a new TCP connection. False when no listener is installed (before
+ * install, after the server closed, or on a non-primary dashboard).
+ */
+export function deliverHttpSocket(socket: Duplex): boolean {
+  if (!deliverHttp) return false;
+  deliverHttp(socket);
+  return true;
+}
 
 export interface AcceptRawChannelOptions {
   /** The transport came from the directory's WebRTC data channel: only then is connector-request mode admitted (PAN-5686 FR-4). */
@@ -121,6 +140,7 @@ export function _resetChannelListenerForTests(): void {
   closeAllChannels();
   pending = 0;
   acceptRaw = null;
+  deliverHttp = null;
 }
 
 export function installChannelListener(nodeServer: HttpServer, deps: ChannelListenerDeps): void {
@@ -145,6 +165,7 @@ export function installChannelListener(nodeServer: HttpServer, deps: ChannelList
   const toHttp = (socket: Socket | ChannelSocket): void => {
     for (const listener of httpListeners) listener.call(nodeServer, socket as Socket);
   };
+  deliverHttp = (socket) => toHttp(socket as Socket);
 
   /**
    * Run the handshake on a raw duplex (TCP, `/ws/link` or a WebRTC data channel) and hand the
@@ -235,6 +256,7 @@ export function installChannelListener(nodeServer: HttpServer, deps: ChannelList
     closeAllChannels();
     wss.close();
     acceptRaw = null;
+    deliverHttp = null;
   });
 }
 

@@ -8,6 +8,7 @@ import { LeftNav } from '../LeftNav';
 import { MORE_GROUPS } from '../navGroups';
 import { isExperimentalTab } from '../../../lib/experimentalFeatures';
 import { usePanesStore } from '../../../lib/panesStore';
+import { useWorkDockStore } from '../../dock/workDockStore';
 import type { Tab } from '../../Header';
 
 let flywheelRunning = false;
@@ -15,8 +16,9 @@ vi.mock('../../../lib/flywheelApi', () => ({ useFlywheelRunning: () => flywheelR
 
 let onTabChange: ReturnType<typeof vi.fn>;
 let onOpenProjectHome: ReturnType<typeof vi.fn>;
+let onOpenProjectDeck: ReturnType<typeof vi.fn>;
 
-function renderNav({ selectedProject = 'overdeck', experimental = false, activeTab = 'home' as Tab } = {}) {
+function renderNav({ selectedProject = 'overdeck', experimental = false, activeTab = 'home' as Tab, collapsed = false } = {}) {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false, staleTime: Infinity } } });
   client.setQueryData(['settings', 'experimental-features'], experimental);
   return render(
@@ -26,7 +28,8 @@ function renderNav({ selectedProject = 'overdeck', experimental = false, activeT
         selectedProject={selectedProject}
         onTabChange={onTabChange}
         onOpenProjectHome={onOpenProjectHome}
-        collapsed={false}
+        onOpenProjectDeck={onOpenProjectDeck}
+        collapsed={collapsed}
       />
     </QueryClientProvider>,
   );
@@ -36,11 +39,14 @@ beforeEach(() => {
   flywheelRunning = false;
   onTabChange = vi.fn();
   onOpenProjectHome = vi.fn();
+  onOpenProjectDeck = vi.fn();
 });
 
 afterEach(() => {
   cleanup();
   usePanesStore.setState({ panesByWorkspace: {}, activePaneByWorkspace: {} });
+  useWorkDockStore.setState({ byDeck: {} });
+  localStorage.clear();
 });
 
 describe('LeftNav (PAN-5293 F-D11)', () => {
@@ -158,5 +164,64 @@ describe('LeftNav current-state (PAN-5335 WI-4)', () => {
     fireEvent.click(screen.getByTestId('left-nav-more'));
     expect(screen.queryByTestId('sidebar-command-deck')).not.toBeInTheDocument();
     expect(MORE_GROUPS.flatMap((g) => g.items).some((item) => item.id === 'command-deck')).toBe(false);
+  });
+});
+
+describe('LeftNav Files item (PAN-5448)', () => {
+  it('renders Files right after Project home with its keycap', () => {
+    renderNav();
+    const projectHome = screen.getByTestId('left-nav-project-home');
+    const files = screen.getByTestId('left-nav-files');
+    expect(projectHome.nextElementSibling).toBe(files);
+    expect(files).toHaveTextContent('Files');
+    expect(files).toHaveTextContent('Ctrl Shift E');
+  });
+
+  it('collapsed shows the icon only, with Files as its tooltip', () => {
+    renderNav({ collapsed: true });
+    const files = screen.getByTestId('left-nav-files');
+    expect(files).toHaveAttribute('title', 'Files');
+    expect(files).not.toHaveTextContent('Ctrl Shift E');
+  });
+
+  it('hides Files for All projects and with no project', () => {
+    const view = renderNav({ selectedProject: '__all-projects__' });
+    expect(screen.queryByTestId('left-nav-files')).not.toBeInTheDocument();
+    view.unmount();
+
+    renderNav({ selectedProject: null as unknown as string });
+    expect(screen.queryByTestId('left-nav-files')).not.toBeInTheDocument();
+  });
+
+  it('off the deck, a click opens the dock on Files and shows the deck', () => {
+    renderNav({ activeTab: 'flywheel' });
+    useWorkDockStore.getState().openDock('overdeck', { tab: 'files' });
+    fireEvent.click(screen.getByTestId('left-nav-files'));
+    expect(onOpenProjectDeck).toHaveBeenCalledTimes(1);
+    expect(useWorkDockStore.getState().byDeck.overdeck).toMatchObject({ open: true, tab: 'files' });
+    expect(onTabChange).not.toHaveBeenCalled();
+  });
+
+  it('on the deck, clicks toggle the dock on Files', () => {
+    renderNav({ activeTab: 'command-deck' });
+    fireEvent.click(screen.getByTestId('left-nav-files'));
+    expect(useWorkDockStore.getState().byDeck.overdeck).toMatchObject({ open: true, tab: 'files' });
+    expect(screen.getByTestId('left-nav-files')).toHaveAttribute('aria-current', 'page');
+
+    fireEvent.click(screen.getByTestId('left-nav-files'));
+    expect(useWorkDockStore.getState().byDeck.overdeck.open).toBe(false);
+    expect(screen.getByTestId('left-nav-files')).not.toHaveAttribute('aria-current');
+    expect(onOpenProjectDeck).not.toHaveBeenCalled();
+  });
+
+  it('Files is current only on the deck with the dock on Files', () => {
+    useWorkDockStore.getState().openDock('overdeck', { tab: 'files' });
+    const view = renderNav({ activeTab: 'flywheel' });
+    expect(screen.getByTestId('left-nav-files')).not.toHaveAttribute('aria-current');
+    view.unmount();
+
+    useWorkDockStore.getState().openDock('overdeck', { tab: 'changes' });
+    renderNav({ activeTab: 'command-deck' });
+    expect(screen.getByTestId('left-nav-files')).not.toHaveAttribute('aria-current');
   });
 });

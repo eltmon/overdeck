@@ -191,6 +191,7 @@ import { dashboardSessionPreflightRouteLayer, dashboardSessionRouteLayer } from 
 import { emitActivityEntry, emitActivityTts } from '../../lib/activity-logger.js';
 import { holdRequestsUntilServed, retryDashboardBind } from './server-bind.js';
 import { setupWorkspaceWakeHost, workspaceWakeRouteLayer } from './routes/workspace-wake.js';
+import { setupRelayIngressGuard } from './relay-ingress-guard.js';
 import { buildDashboardHealthResponse } from './health-response.js';
 
 /**
@@ -201,7 +202,9 @@ import { buildDashboardHealthResponse } from './health-response.js';
  * declarations do not account for.
  */
 export function installRawNodeHandlers(nodeServer: NodeServer): void {
-  // PAN-5649 D14: before every other request/upgrade listener, so a marked wake-host request reaches none of them.
+  // PAN-5492 D-6: first of all, so no upgrade listener registered after it runs for an MCP relay socket.
+  setupRelayIngressGuard(nodeServer);
+  // PAN-5649 D14: first among the rest, so a marked wake-host request reaches none of them.
   setupWorkspaceWakeHost(nodeServer);
   setupTerminalWebSocket(nodeServer);
   setupLinkedWebSocket(nodeServer);

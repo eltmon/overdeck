@@ -1,18 +1,22 @@
 /**
  * LeftNav — the left column's navigation (PAN-5293 F-D11): Project home,
- * Flywheel (with "running" while a run is going), Order books, and a More ▾
- * menu holding every other view (MORE_GROUPS). Home (`/`) is the top-bar
- * brand. Experimental views appear only when the setting is on.
+ * Files (PAN-5448: opens the selected deck's work dock on Files, like
+ * Ctrl+Shift+E), Flywheel (with "running" while a run is going), Order
+ * books, and a More ▾ menu holding every other view (MORE_GROUPS). Home
+ * (`/`) is the top-bar brand. Experimental views appear only when the
+ * setting is on.
  */
 
 import { forwardRef, useMemo, useRef, useState, type ButtonHTMLAttributes, type ReactNode } from 'react';
 import { useQuery } from '@tanstack/react-query';
-import { Activity, BookOpen, Home, MoreHorizontal, type LucideIcon } from 'lucide-react';
+import { Activity, BookOpen, FolderTree, Home, MoreHorizontal, type LucideIcon } from 'lucide-react';
 import type { Tab } from '../Header';
 import { fetchExperimentalFeaturesEnabled, isExperimentalTab } from '../../lib/experimentalFeatures';
 import { useFlywheelRunning } from '../../lib/flywheelApi';
 import { selectActivePane, usePanesStore } from '../../lib/panesStore';
 import { ALL_PROJECTS_KEY } from '../../lib/deckKeys';
+import { useWorkDockStore } from '../dock/workDockStore';
+import { currentPlatform, formatSpec } from '../../lib/shortcuts/keys';
 import { MenuItemButton, MenuOverlay, MenuSurface } from '../shared/ContextMenu';
 import { MORE_GROUPS } from './navGroups';
 
@@ -22,6 +26,8 @@ export interface LeftNavProps {
   onTabChange: (tab: Tab) => void;
   /** Open the selected project's deck on its Home pane. */
   onOpenProjectHome: () => void;
+  /** Show the selected project's deck without changing its active pane (the deck door). */
+  onOpenProjectDeck: () => void;
   /** The collapsed column shows icons only. */
   collapsed: boolean;
 }
@@ -58,7 +64,7 @@ const NavButton = forwardRef<HTMLButtonElement, NavButtonProps>(function NavButt
   );
 });
 
-export function LeftNav({ activeTab, selectedProject, onTabChange, onOpenProjectHome, collapsed }: LeftNavProps) {
+export function LeftNav({ activeTab, selectedProject, onTabChange, onOpenProjectHome, onOpenProjectDeck, collapsed }: LeftNavProps) {
   const flywheelRunning = useFlywheelRunning();
   const [moreOpen, setMoreOpen] = useState(false);
   const moreRef = useRef<HTMLButtonElement>(null);
@@ -81,17 +87,50 @@ export function LeftNav({ activeTab, selectedProject, onTabChange, onOpenProject
   const moreActive = activeTab !== 'settings'
     && visibleMoreGroups.some((group) => group.items.some((item) => item.id === activeTab));
 
+  const singleProject = selectedProject && selectedProject !== ALL_PROJECTS_KEY ? selectedProject : null;
+  const filesShown = useWorkDockStore((s) => {
+    const dock = singleProject ? s.byDeck[singleProject] : undefined;
+    return dock?.open === true && dock.tab === 'files';
+  });
+  const filesActive = activeTab === 'command-deck' && filesShown;
+  const platform = currentPlatform();
+  const openFiles = () => {
+    if (!singleProject) return;
+    const dock = useWorkDockStore.getState();
+    if (activeTab === 'command-deck') {
+      dock.toggleTab(singleProject, 'files');
+      return;
+    }
+    dock.openDock(singleProject, { tab: 'files' });
+    onOpenProjectDeck();
+  };
+
   return (
     <nav aria-label="Primary" className="flex flex-col gap-0.5" data-testid="left-nav">
-      {selectedProject && selectedProject !== ALL_PROJECTS_KEY && (
-        <NavButton
-          testId="left-nav-project-home"
-          label="Project home"
-          icon={Home}
-          active={homeActive}
-          collapsed={collapsed}
-          onClick={onOpenProjectHome}
-        />
+      {singleProject && (
+        <>
+          <NavButton
+            testId="left-nav-project-home"
+            label="Project home"
+            icon={Home}
+            active={homeActive}
+            collapsed={collapsed}
+            onClick={onOpenProjectHome}
+          />
+          <NavButton
+            testId="left-nav-files"
+            label="Files"
+            icon={FolderTree}
+            active={filesActive}
+            collapsed={collapsed}
+            onClick={openFiles}
+            trailing={
+              <span aria-hidden className="keycap ml-auto text-[11px] text-muted-foreground">
+                {formatSpec(platform === 'mac' ? 'Meta+Shift+E' : 'Ctrl+Shift+E', platform)}
+              </span>
+            }
+          />
+        </>
       )}
       <NavButton
         testId="sidebar-flywheel"
