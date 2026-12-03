@@ -1,0 +1,161 @@
+{
+  "version": "1",
+  "issueId": "PAN-5844",
+  "created": "2026-12-03T06:12:51.421Z",
+  "updated": "2026-12-03T06:34:11.935Z",
+  "gitState": {},
+  "decisions": [],
+  "hazards": [],
+  "resumePoint": null,
+  "sessionHistory": [],
+  "items": {
+    "w1-mono-ui-font": {
+      "status": "completed",
+      "claimedBy": "agent-pan-5844",
+      "claimedAt": "2026-12-03T06:12:51.421Z",
+      "doneAt": "2026-12-03T06:16:07.982Z"
+    },
+    "w1-mono-ui-font.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-03T06:16:07.982Z"
+    },
+    "w1-mono-ui-font.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-03T06:16:07.982Z"
+    },
+    "w1-mono-ui-font.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-03T06:16:07.982Z"
+    },
+    "w2-resources-title": {
+      "status": "completed",
+      "claimedBy": "agent-pan-5844",
+      "claimedAt": "2026-12-03T06:16:15.837Z",
+      "doneAt": "2026-12-03T06:18:21.477Z"
+    },
+    "w2-resources-title.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-03T06:18:21.477Z"
+    },
+    "w2-resources-title.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-03T06:18:21.477Z"
+    },
+    "w2-resources-title.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-03T06:18:21.477Z"
+    },
+    "w3-remove-dead-agent-pause": {
+      "status": "completed",
+      "claimedBy": "agent-pan-5844",
+      "claimedAt": "2026-12-03T06:18:42.288Z",
+      "doneAt": "2026-12-03T06:22:05.270Z"
+    },
+    "w3-remove-dead-agent-pause.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-03T06:22:05.270Z"
+    },
+    "w3-remove-dead-agent-pause.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-03T06:22:05.270Z"
+    },
+    "w3-remove-dead-agent-pause.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-03T06:22:05.270Z"
+    },
+    "w3-remove-dead-agent-pause.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-03T06:22:05.270Z"
+    },
+    "w4-agents-listed-once": {
+      "status": "completed",
+      "claimedBy": "agent-pan-5844",
+      "claimedAt": "2026-12-03T06:22:14.247Z",
+      "doneAt": "2026-12-03T06:24:37.559Z"
+    },
+    "w4-agents-listed-once.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-03T06:24:37.559Z"
+    },
+    "w4-agents-listed-once.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-03T06:24:37.559Z"
+    },
+    "w4-agents-listed-once.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-03T06:24:37.559Z"
+    },
+    "w5-hide-empty-forecast": {
+      "status": "completed",
+      "claimedBy": "agent-pan-5844",
+      "claimedAt": "2026-12-03T06:24:49.765Z",
+      "doneAt": "2026-12-03T06:26:12.555Z"
+    },
+    "w5-hide-empty-forecast.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-03T06:26:12.555Z"
+    },
+    "w5-hide-empty-forecast.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-03T06:26:12.555Z"
+    },
+    "w5-hide-empty-forecast.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-03T06:26:12.555Z"
+    },
+    "w6-ci-subset": {
+      "status": "completed",
+      "claimedBy": "agent-pan-5844",
+      "claimedAt": "2026-12-03T06:26:26.428Z",
+      "doneAt": "2026-12-03T06:27:24.799Z"
+    },
+    "w6-ci-subset.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-03T06:27:24.799Z"
+    },
+    "w6-ci-subset.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-03T06:27:24.799Z"
+    },
+    "w7-playwright-resources": {
+      "status": "completed",
+      "claimedBy": "agent-pan-5844",
+      "claimedAt": "2026-12-03T06:27:33.030Z",
+      "doneAt": "2026-12-03T06:32:43.219Z"
+    },
+    "w7-playwright-resources.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-03T06:32:43.219Z"
+    },
+    "w7-playwright-resources.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-03T06:32:43.219Z"
+    },
+    "w7-playwright-resources.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-03T06:32:43.219Z"
+    },
+    "w7-playwright-resources.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-03T06:32:43.219Z"
+    },
+    "w8-docs-changelog": {
+      "status": "completed",
+      "claimedBy": "agent-pan-5844",
+      "claimedAt": "2026-12-03T06:32:50.358Z",
+      "doneAt": "2026-12-03T06:34:11.934Z"
+    },
+    "w8-docs-changelog.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-03T06:34:11.934Z"
+    },
+    "w8-docs-changelog.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-03T06:34:11.934Z"
+    },
+    "w8-docs-changelog.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-03T06:34:11.934Z"
+    }
+  }
+}

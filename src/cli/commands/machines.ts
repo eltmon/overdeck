@@ -15,7 +15,7 @@
  *   pan machines join [--to <label|environment-id>] [--json]
  *   pan machines accept <request-id> | reject <request-id>
  *   pan machines approve <request-id> [--yes]
- *   pan machines forget <label|environment-id>
+ *   pan machines forget <label|environment-id>   (this machine only; others on the account page)
  *
  * The SSH verbs (`add-ssh`, `test-ssh`, the hidden `ssh-helper`) live in
  * `machines-ssh.ts` (PAN-4404).
@@ -496,7 +496,7 @@ export function registerMachinesCommands(program: Command): void {
     .action((requestId: string, options: { yes?: boolean }) => runMachinesApprove(requestId, options));
   machines
     .command('forget <machine>')
-    .description('Remove a machine from the overdeck.ai directory (label or environment id)')
+    .description('Remove this machine from the overdeck.ai directory (label or environment id)')
     .action((target: string) => runMachinesForget(target));
   machines
     .command('versions')

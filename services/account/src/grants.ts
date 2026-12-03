@@ -8,6 +8,7 @@
  */
 import { pushDeviceRevocation } from './directory-view.ts';
 import type { RequestContext } from './env.ts';
+import { releaseHostnamesForGithubId } from './mcp-hostnames.ts';
 
 /** What the allowlist needs from the request: the database, the clock and the owner id. */
 export type GrantsContext = Pick<RequestContext, 'env' | 'deps' | 'config'>;
@@ -146,6 +147,8 @@ export async function blockAccount(rc: GrantsContext, githubId: number, login: s
       `UPDATE devices SET revoked_at = ?, revoked_by = 'operator'
        WHERE revoked_at IS NULL AND user_id IN (SELECT user_id FROM users WHERE github_id = ?)`,
     ).bind(now, githubId),
+    // PAN-5490 FR-10: the account's MCP relay hostnames are released with its devices.
+    releaseHostnamesForGithubId(rc, githubId),
     // PAN-4294 D-11: a revoked account loses its subscriptions too; the admin handler and the hourly cron send the cancels.
     rc.env.DB.prepare(
       `UPDATE subscriptions SET revoked_at = ?, cancel_requested_at = COALESCE(cancel_requested_at, ?)

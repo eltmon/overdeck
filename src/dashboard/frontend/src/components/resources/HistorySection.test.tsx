@@ -39,6 +39,19 @@ describe('HistorySection', () => {
 
     expect(screen.getByText(/≈ \+2 GB RAM, \+12 load → fits/)).toBeTruthy();
   });
+
+  it('renders no forecast block when there are no stopped stacks (PAN-5844)', () => {
+    const { rerender } = render(
+      <HistorySection
+        history={historyFixture()}
+        forecast={{ stacks: [], headroom: { freeRamBytes: 4 * 1024 ** 3, loadHeadroom: 40 } }}
+      />,
+    );
+    expect(screen.queryByText(/stopped stack/)).toBeNull();
+
+    rerender(<HistorySection history={historyFixture()} />);
+    expect(screen.queryByText(/stopped stack/)).toBeNull();
+  });
 });
 
 function historyFixture(): ResourceHistorySnapshot {

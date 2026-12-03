@@ -1,4 +1,6 @@
-import type { SystemHealthSnapshot } from '@overdeck/contracts';
+import { loadavg } from 'node:os';
+
+import { isPaneStateLive, type BackendPane, type SystemHealthSnapshot } from '@overdeck/contracts';
 
 export interface HostVitalsContainer {
   id?: string;
@@ -8,8 +10,7 @@ export interface HostVitalsContainer {
 
 export interface HostVitalsAgent {
   id: string;
-  lastActivity?: string;
-  hasLiveTmuxSession?: boolean;
+  state: BackendPane['state'];
 }
 
 export interface HostVitalsAgentFleet {
@@ -21,6 +22,8 @@ export interface HostVitalsAgentFleet {
 export interface HostVitalsOptions {
   nowMs?: number;
   hostMetrics?: SystemHealthSnapshot['host']['metrics'];
+  /** PAN-5843: all three load-average entries; defaults to node:os loadavg(). */
+  loadAverage?: readonly number[];
   containers?: HostVitalsContainer[];
   dockerStale?: boolean;
   agents?: HostVitalsAgent[];
@@ -64,9 +67,11 @@ export interface HostVitalsSnapshot {
     stale: boolean;
   };
   agents: {
-    sessions: number;
-    active: number;
-    idleOver15m: number;
+    live: number;
+    working: number;
+    blocked: number;
+    idle: number;
+    finished: number;
     burnUsdPerHour: number;
     hypotheticalUsdPerHour: number;
     totalUsd: number;
@@ -125,13 +130,13 @@ export function buildHostVitalsSnapshot(options: HostVitalsOptions = {}): HostVi
     swapTotalBytes: metrics?.swapTotalBytes ?? null,
   };
   const disk = options.disk ?? { usedBytes: 0, freeBytes: 0, reclaimableBytes: 0 };
-  const agentCounts = computeAgentCounts(options.agents ?? [], options.agentFleet ?? {}, options.nowMs ?? Date.now());
+  const agentCounts = computeAgentCounts(options.agents ?? [], options.agentFleet ?? {});
 
   return {
     stale: options.dockerStale === true,
     cpu: {
       percent: cpuPercent,
-      load: [metrics?.loadAverage1m ?? null, null, null],
+      load: formatLoadAverage(options.loadAverage ?? loadavg()),
       spark: [...cpuSpark],
     },
     mem: memory,
@@ -146,6 +151,13 @@ export function buildHostVitalsSnapshot(options: HostVitalsOptions = {}): HostVi
     },
     agents: agentCounts,
   };
+}
+
+/** PAN-5843: all three load-average entries, each rounded to 2 decimals; a missing or non-finite entry is null, never a fabricated 0. */
+function formatLoadAverage(loadAverage: readonly number[]): [number | null, number | null, number | null] {
+  const format = (value: number | undefined): number | null =>
+    typeof value === 'number' && Number.isFinite(value) ? Math.round(value * 100) / 100 : null;
+  return [format(loadAverage[0]), format(loadAverage[1]), format(loadAverage[2])];
 }
 
 function computeDockerCounts(
@@ -171,18 +183,25 @@ function computeDockerCounts(
   };
 }
 
+/**
+ * PAN-5843: counted straight off the pane's own backend state via
+ * isPaneStateLive — no hasLiveTmuxSession literal, no lastActivity heuristic.
+ * idle folds in `unknown` (not evidence of death, just no signal); finished
+ * is Herdr's `done` (a finished turn, harness still at its prompt).
+ */
 function computeAgentCounts(
   agents: HostVitalsAgent[],
   fleet: HostVitalsAgentFleet,
-  nowMs: number,
 ): HostVitalsSnapshot['agents'] {
+  const live = agents.filter((agent) => isPaneStateLive(agent.state));
+  const countState = (state: BackendPane['state']) => live.filter((agent) => agent.state === state).length;
+
   return {
-    sessions: agents.length,
-    active: agents.filter((agent) => agent.hasLiveTmuxSession).length,
-    idleOver15m: agents.filter((agent) => {
-      const lastActivityMs = Date.parse(agent.lastActivity ?? '');
-      return Number.isFinite(lastActivityMs) && nowMs - lastActivityMs > 15 * 60 * 1000;
-    }).length,
+    live: live.length,
+    working: countState('working'),
+    blocked: countState('blocked'),
+    idle: countState('idle') + countState('unknown'),
+    finished: countState('done'),
     burnUsdPerHour: fleet.burnUsdPerHour ?? 0,
     hypotheticalUsdPerHour: fleet.hypotheticalUsdPerHour ?? 0,
     totalUsd: fleet.totalUsd ?? 0,

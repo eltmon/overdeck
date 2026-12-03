@@ -299,3 +299,70 @@ describe('shouldSkipDispatchAsMerged', () => {
     expect(capturedBranch).toBe('feature/min-123');
   });
 });
+
+describe('a follow-up PR on a branch whose first PR merged (PAN-5851)', () => {
+  const project = { resolveProject: () => ({ projectPath: '/projects/overdeck' }) };
+  const mergedPr = {
+    number: 5817, state: 'closed', merged: true, mergedAt: '2026-12-02T03:09:52Z', mergeCommit: 'm1', headSha: 'b1a171e52',
+  };
+  const openPr = {
+    number: 5827, state: 'open', merged: false, mergedAt: null, mergeCommit: null, headSha: '6b9ffa97c',
+  };
+
+  beforeEach(() => {
+    vi.clearAllMocks();
+    appCoversRepoMock.mockReset();
+    isGitHubAppConfiguredMock.mockReturnValue(true);
+    resolveGitHubIssueMock.mockReturnValue({ isGitHub: true, owner: 'eltmon', repo: 'overdeck' });
+    getMergeSetMock.mockReturnValue(mergeSet(1));
+  });
+
+  it('dispatches review for the open follow-up PR beside the merged one', async () => {
+    listPullRequestsForHeadMock.mockResolvedValue([openPr, mergedPr]);
+
+    const verdict = await verifyMergedBeforeLifecycle('PAN-5805', '/projects/overdeck', 'feature/pan-5805');
+    const dispatch = await shouldSkipDispatchAsMerged('PAN-5805', project);
+
+    // The lifecycle answer is unchanged: the first PR did merge.
+    expect(verdict).toEqual({ merged: true, reason: 'GitHub PR #5817 is merged', followUpPr: 5827 });
+    expect(dispatch).toEqual({
+      skip: false,
+      reason: 'GitHub PR #5817 is merged, but follow-up PR #5827 on feature/pan-5805 is open',
+      followUpPr: 5827,
+    });
+    expect(listPullRequestsForHeadMock).toHaveBeenCalledWith('eltmon', 'overdeck', 'feature/pan-5805', 'all');
+  });
+
+  it('still skips a merged branch with no open PR', async () => {
+    listPullRequestsForHeadMock.mockResolvedValue([mergedPr]);
+
+    const dispatch = await shouldSkipDispatchAsMerged('PAN-5805', project);
+
+    expect(dispatch).toEqual({ skip: true, reason: 'GitHub PR #5817 is merged' });
+  });
+
+  it('still skips when the open PR head is the merged PR head', async () => {
+    listPullRequestsForHeadMock.mockResolvedValue([{ ...openPr, headSha: mergedPr.headSha }, mergedPr]);
+
+    const dispatch = await shouldSkipDispatchAsMerged('PAN-5805', project);
+
+    expect(dispatch).toEqual({ skip: true, reason: 'GitHub PR #5817 is merged' });
+  });
+
+  it('finds the follow-up PR through gh on a repository the App does not cover', async () => {
+    appCoversRepoMock.mockResolvedValue(false);
+    execMock.mockResolvedValue({
+      stdout: JSON.stringify([
+        { number: 5827, state: 'OPEN', mergedAt: null, headRefOid: '6b9ffa97c' },
+        { number: 5817, state: 'MERGED', mergedAt: '2026-12-02T03:09:52Z', headRefOid: 'b1a171e52' },
+      ]),
+      stderr: '',
+    });
+
+    const dispatch = await shouldSkipDispatchAsMerged('PAN-5805', project);
+
+    expect(dispatch.skip).toBe(false);
+    expect(dispatch.reason).toContain('follow-up PR #5827');
+    expect(execMock).toHaveBeenCalledWith(expect.stringContaining('headRefOid'), expect.anything());
+  });
+});

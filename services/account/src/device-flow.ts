@@ -6,13 +6,16 @@
  * grant_type=urn:ietf:params:oauth:grant-type:device_code and gets authorization_pending, slow_down,
  * access_denied, expired_token or the token. The device-code request may also carry client_name/target_name
  * (the bot and the machine, PAN-5071 FR-19); they are stored as display-only claims and shown on the confirm step.
+ * A bot that names no machine sends pick_machine=1 (PAN-5800): the person then picks the machine after GitHub.
  */
 import { randomHex, sha256Hex, userCode } from './crypto.ts';
 import { CLIENT_UPDATE_REQUIRED_DESCRIPTION, currentTokenOf, defaultLabel, isValidEnvironmentId, isValidPlatform, mintDevice } from './devices.ts';
+import { readDirectoryView, type DirectoryView } from './directory-view.ts';
 import type { Handler, RequestContext } from './env.ts';
 import type { GitHubIdentity } from './github.ts';
 import { isAllowed } from './grants.ts';
 import { html, json, readForm } from './http.ts';
+import { MACHINE_NOT_IN_ACCOUNT_MESSAGE, MACHINES_UNAVAILABLE_MESSAGE, machinePickerPage } from './machine-picker.ts';
 import { errorPage, escapeHtml, layout, messagePage, notAdmittedPage, rateLimitedPage } from './pages.ts';
 import { hit, peek } from './rate-limit.ts';
 import { resolveSignIn, startGitHubLeg, type Payload } from './sign-in.ts';
@@ -45,6 +48,10 @@ interface DeviceGrantRow {
   client_name: string | null;
   target_name: string | null;
   request_place: string | null;
+  pick_machine: number;
+  target_environment_id: string | null;
+  target_label: string | null;
+  pick_token_hash: string | null;
   status: GrantStatus;
   user_id: string | null;
   interval_s: number;
@@ -76,15 +83,16 @@ export const issueCode: Handler = async (req, rc) => {
   const clientName = deviceName(form.get('client_name'));
   const targetName = deviceName(form.get('target_name'));
   const place = requestPlace(req);
+  const pickMachine = form.get('pick_machine') === '1' ? 1 : 0;
   let code = '';
   for (let attempt = 0; attempt < 3; attempt++) {
     code = userCode();
     try {
       await rc.env.DB.prepare(
-        `INSERT INTO device_grants (device_code_hash, user_code_hash, platform, environment_id, client_name, target_name, request_place, status, interval_s, created_at, expires_at)
-         VALUES (?, ?, ?, ?, ?, ?, ?, 'pending', ?, ?, ?)`,
+        `INSERT INTO device_grants (device_code_hash, user_code_hash, platform, environment_id, client_name, target_name, request_place, pick_machine, status, interval_s, created_at, expires_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'pending', ?, ?, ?)`,
       )
-        .bind(deviceCodeHash, await sha256Hex(code), platform, environmentId, clientName, targetName, place, DEVICE_POLL_INTERVAL_S, now, now + DEVICE_GRANT_TTL_MS)
+        .bind(deviceCodeHash, await sha256Hex(code), platform, environmentId, clientName, targetName, place, pickMachine, DEVICE_POLL_INTERVAL_S, now, now + DEVICE_GRANT_TTL_MS)
         .run();
       break;
     } catch (error) {
@@ -166,6 +174,34 @@ ${notice}
   );
 }
 
+/** "Requested from <place> <age>." for the confirm step and the machine picker (PAN-5701); every value escaped. */
+function requestOrigin(grant: DeviceGrantRow, now: number): string {
+  const place = grant.request_place === null ? 'an unknown location' : `<strong>${escapeHtml(grant.request_place)}</strong>`;
+  return `Requested from ${place} ${escapeHtml(requestAge(grant.created_at, now))}.`;
+}
+
+export const PICK_ONLY_YOUR_SIGN_IN_MESSAGE =
+  'The place is where the bot that asked is running, which can differ from where you are. Connect only if you just asked a bot to connect to your account. If you did not start this sign-in, close this tab.';
+
+/** The consent text of the machine picker (PAN-5800 D-4): who asks, claims, where from, what the token can do, the warning. target_name is never shown (D-5). */
+function pickSummary(grant: DeviceGrantRow, now: number): string {
+  const device = escapeHtml(defaultLabel(grant.platform));
+  const lead =
+    grant.client_name === null
+      ? `A <strong>${device}</strong> wants to connect to a machine on your Overdeck account.`
+      : `<strong>${escapeHtml(grant.client_name)}</strong> (${device}) wants to connect to a machine on your Overdeck account.`;
+  const claims = grant.client_name === null ? '' : `\n<p class="muted">${escapeHtml(NAMES_ARE_CLAIMS_MESSAGE)}</p>`;
+  return `<p>${lead}</p>${claims}
+<p>${requestOrigin(grant, now)}</p>
+<p>${escapeHtml(TOKEN_POWER_MESSAGE)}</p>
+<p class="warn">${escapeHtml(PICK_ONLY_YOUR_SIGN_IN_MESSAGE)}</p>`;
+}
+
+/** The machine picker for a pick grant, listing `view`'s machines; a null view renders the unreadable-directory form (PAN-5800 FR-5, FR-6). */
+function pickerResponse(rc: RequestContext, grant: DeviceGrantRow, view: DirectoryView | null, pickToken: string, error: string | null, status = 200): Response {
+  return html(machinePickerPage({ summaryHtml: pickSummary(grant, rc.deps.now()), machines: view?.machines ?? null, pickToken, error }), status);
+}
+
 /** The confirm step for a pending grant (PAN-5071 FR-26/FR-27); names are claims from the requesting device, always escaped. */
 function confirmStep(grant: DeviceGrantRow, normalized: string, now: number): string {
   const device = escapeHtml(defaultLabel(grant.platform));
@@ -179,13 +215,11 @@ function confirmStep(grant: DeviceGrantRow, normalized: string, now: number): st
         ? `This <strong>${device}</strong> wants to connect to your Overdeck account${reach}.`
         : `Connect a <strong>${device}</strong> to your Overdeck account?`;
   const claims = client !== null || target !== null ? `\n<p class="muted">${escapeHtml(NAMES_ARE_CLAIMS_MESSAGE)}</p>` : '';
-  const place = grant.request_place === null ? 'an unknown location' : `<strong>${escapeHtml(grant.request_place)}</strong>`;
-  const origin = `Requested from ${place} ${escapeHtml(requestAge(grant.created_at, now))}.`;
   return layout(
     'Connect a device',
     `<h1>Connect a device</h1>
 <p>${lead}</p>${claims}
-<p>${origin}</p>
+<p>${requestOrigin(grant, now)}</p>
 <p>${escapeHtml(TOKEN_POWER_MESSAGE)}</p>
 <p class="warn">${escapeHtml(ONLY_YOUR_SIGN_IN_MESSAGE)}</p>
 <p class="muted">Code ${escapeHtml(formatUserCode(normalized))}.</p>
@@ -215,7 +249,14 @@ export const activatePage: Handler = async (req, rc) => {
   const exhausted = await peek(rc, 'activate-fail');
   if (!exhausted.ok) return rateLimitedPage(exhausted.retryAfterS, TOO_MANY_WRONG_CODES_MESSAGE);
   const grant = await findPendingGrantByUserCode(rc, raw);
-  if (grant) return html(confirmStep(grant, normalizeUserCode(raw), rc.deps.now()));
+  if (grant) {
+    if (grant.pick_machine !== 1) return html(confirmStep(grant, normalizeUserCode(raw), rc.deps.now()));
+    // PAN-5800 D-3: a pick grant's consent click is on the picker, so the link goes straight to GitHub.
+    // This GET writes an auth_requests row (never device_grants), so it counts against `activate`.
+    const allowed = await hit(rc, 'activate');
+    if (!allowed.ok) return rateLimitedPage(allowed.retryAfterS);
+    return startGitHubLeg(rc, 'device', { deviceCodeHash: grant.device_code_hash });
+  }
   const verdict = await hit(rc, 'activate-fail');
   if (!verdict.ok) return rateLimitedPage(verdict.retryAfterS, TOO_MANY_WRONG_CODES_MESSAGE);
   const normalized = normalizeUserCode(raw);
@@ -235,6 +276,8 @@ export const activateSubmit: Handler = async (req, rc) => {
     if (!verdict.ok) return rateLimitedPage(verdict.retryAfterS, TOO_MANY_WRONG_CODES_MESSAGE);
     return html(activateForm(raw, INVALID_CODE_MESSAGE), 400);
   }
+  // PAN-5800 D-3: a pick grant's consent click is on the picker; the route already counted `activate`.
+  if (grant.pick_machine === 1) return startGitHubLeg(rc, 'device', { deviceCodeHash: grant.device_code_hash });
   return html(confirmStep(grant, normalizeUserCode(raw), rc.deps.now()));
 };
 
@@ -269,9 +312,58 @@ export async function onGitHubIdentity(rc: RequestContext, payload: Payload, ide
     if (resolution.reason === 'account_deleting') return errorPage(403, ACCOUNT_DELETING_MESSAGE, 'Account deletion in progress');
     return notAdmittedPage(resolution.reason);
   }
+  if (grant.pick_machine === 1) {
+    // PAN-5800 D-6: each finished GitHub leg replaces the identity and the pick token; the grant stays pending.
+    const pickToken = randomHex(32);
+    await rc.env.DB.prepare("UPDATE device_grants SET user_id = ?, pick_token_hash = ? WHERE device_code_hash = ? AND status = 'pending'")
+      .bind(resolution.userId, await sha256Hex(pickToken), grant.device_code_hash)
+      .run();
+    return pickerResponse(rc, grant, await readDirectoryView(rc.env, resolution.userId), pickToken, null);
+  }
   await setStatus(rc, grant.device_code_hash, 'approved', resolution.userId);
   return messagePage(200, 'Device connected', DEVICE_CONNECTED_MESSAGE);
 }
+
+export const PICK_EXPIRED_MESSAGE = 'This sign-in expired or was already finished. Ask the bot to connect again.';
+
+export function machineChosenMessage(label: string): string {
+  return `Done. ${label} now has to approve the bot: open Overdeck there and approve the request in Needs you if it shows the same code as your bot.`;
+}
+
+/**
+ * POST /activate/machine (PAN-5800 FR-7): the picker's Connect and Check again buttons. The pick token ties the post
+ * to the grant and to the GitHub identity that finished the leg; the label comes from the directory, never the form (D-8).
+ */
+export const activateMachine: Handler = async (req, rc) => {
+  if (!sameOrigin(req, rc)) return errorPage(403, REQUEST_REJECTED_MESSAGE, 'Request rejected');
+  const form = await readForm(req);
+  const pickToken = form?.get('pick_token') ?? '';
+  if (!/^[0-9a-f]{64}$/.test(pickToken)) return errorPage(400, PICK_EXPIRED_MESSAGE, 'Sign-in expired');
+  const tokenHash = await sha256Hex(pickToken);
+  const now = rc.deps.now();
+  const grant = await rc.env.DB.prepare(
+    "SELECT * FROM device_grants WHERE pick_token_hash = ? AND pick_machine = 1 AND status = 'pending' AND user_id IS NOT NULL AND expires_at > ?",
+  )
+    .bind(tokenHash, now)
+    .first<DeviceGrantRow>();
+  if (!grant || grant.user_id === null) return errorPage(400, PICK_EXPIRED_MESSAGE, 'Sign-in expired');
+  const view = await readDirectoryView(rc.env, grant.user_id);
+  const environmentId = (form?.get('environment_id') ?? '').trim();
+  if (environmentId === '') return pickerResponse(rc, grant, view, pickToken, null);
+  if (view === null) return pickerResponse(rc, grant, null, pickToken, MACHINES_UNAVAILABLE_MESSAGE, 503);
+  const machine = view.machines.find((m) => m.environmentId === environmentId);
+  if (!machine) return pickerResponse(rc, grant, view, pickToken, MACHINE_NOT_IN_ACCOUNT_MESSAGE, 400);
+  const label = deviceName(machine.label) ?? machine.environmentId;
+  // D-7: one conditional update approves once; a second submit of the same form finds no pending row with this token.
+  const approved = await rc.env.DB.prepare(
+    `UPDATE device_grants SET status = 'approved', target_environment_id = ?, target_label = ?, pick_token_hash = NULL
+     WHERE device_code_hash = ? AND pick_token_hash = ? AND status = 'pending' AND expires_at > ? RETURNING device_code_hash`,
+  )
+    .bind(machine.environmentId, label, grant.device_code_hash, tokenHash, now)
+    .first<{ device_code_hash: string }>();
+  if (!approved) return errorPage(400, PICK_EXPIRED_MESSAGE, 'Sign-in expired');
+  return messagePage(200, 'Machine chosen', machineChosenMessage(label));
+};
 
 /** The user cancelled on github.com: the CLI's next poll gets access_denied. */
 export async function onGitHubDenied(rc: RequestContext, payload: Payload): Promise<Response> {
@@ -314,5 +406,10 @@ export async function exchangeDeviceCode(rc: RequestContext, form: URLSearchPara
   if (!user || user.deleted_at !== null || !(await isAllowed(rc, user.github_id))) return json({ error: 'access_denied' }, 400);
   const minted = await mintDevice(rc, consumed.user_id, consumed.platform, consumed.environment_id, currentTokenOf(form));
   if (!minted.ok) return json({ error: minted.error, error_description: CLIENT_UPDATE_REQUIRED_DESCRIPTION }, 400);
-  return json({ access_token: minted.token, token_type: 'Bearer', device_id: minted.deviceId, label: minted.label });
+  // PAN-5800 FR-8: a grant whose person picked a machine names it; every other grant answers exactly as before.
+  const target =
+    consumed.target_environment_id === null
+      ? {}
+      : { target_environment_id: consumed.target_environment_id, target_label: consumed.target_label ?? consumed.target_environment_id };
+  return json({ access_token: minted.token, token_type: 'Bearer', device_id: minted.deviceId, label: minted.label, ...target });
 }

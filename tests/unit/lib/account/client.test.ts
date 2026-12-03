@@ -1,12 +1,15 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   AccountClientError,
+  claimMcpHostname,
   DEFAULT_ACCOUNT_BASE_URL,
   exchangeAuthorizationCode,
+  getMcpRelayTicket,
   getMe,
   platformString,
   pollForToken,
   requestDeviceCode,
+  releaseMcpHostname,
   resolveBaseUrl,
   revokeDevice,
   type DeviceCode,
@@ -549,5 +552,110 @@ describe('requestDeviceCode retry (PAN-5068)', () => {
     await settled;
 
     expect(fetchMock).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('MCP relay client (PAN-5490 W-8)', () => {
+  const HOSTNAME = 'abcdefghijk2.mcp.overdeck.ai';
+  const ADDON_MESSAGE = 'Public MCP through overdeck.ai needs the relay add-on.';
+
+  function jsonResponse(status: number, body: unknown): Response {
+    return new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } });
+  }
+
+  function fakeFetch(response: Response) {
+    return vi.fn<typeof fetch>(async () => response);
+  }
+
+  it('claimMcpHostname returns the hostname for 201 and 200', async () => {
+    for (const status of [201, 200]) {
+      const doFetch = fakeFetch(jsonResponse(status, { hostname: HOSTNAME }));
+      expect(await claimMcpHostname(BASE_URL, TOKEN, { fetch: doFetch })).toEqual({ ok: true, hostname: HOSTNAME });
+    }
+  });
+
+  it('getMcpRelayTicket returns the ticket, hostname and expiry for 200', async () => {
+    const doFetch = fakeFetch(jsonResponse(200, { ticket: 'payload.sig', hostname: HOSTNAME, expiresAt: 1_800_000_600_000 }));
+    expect(await getMcpRelayTicket(BASE_URL, TOKEN, { fetch: doFetch })).toEqual({
+      ok: true,
+      ticket: 'payload.sig',
+      hostname: HOSTNAME,
+      expiresAt: 1_800_000_600_000,
+    });
+  });
+
+  it('releaseMcpHostname returns ok for 204', async () => {
+    const doFetch = fakeFetch(new Response(null, { status: 204 }));
+    expect(await releaseMcpHostname(BASE_URL, TOKEN, { fetch: doFetch })).toEqual({ ok: true });
+  });
+
+  it('passes relay_addon_required through with the service message', async () => {
+    const doFetch = fakeFetch(jsonResponse(403, { error: 'relay_addon_required', message: ADDON_MESSAGE }));
+    expect(await claimMcpHostname(BASE_URL, TOKEN, { fetch: doFetch })).toEqual({ ok: false, kind: 'relay_addon_required', message: ADDON_MESSAGE });
+  });
+
+  it('maps other service errors to refused with status, error and message', async () => {
+    const limit = fakeFetch(jsonResponse(409, { error: 'hostname_limit', message: 'limit message' }));
+    expect(await claimMcpHostname(BASE_URL, TOKEN, { fetch: limit })).toEqual({
+      ok: false,
+      kind: 'refused',
+      status: 409,
+      error: 'hostname_limit',
+      message: 'limit message',
+    });
+    const noHostname = fakeFetch(jsonResponse(404, { error: 'no_hostname' }));
+    expect(await getMcpRelayTicket(BASE_URL, TOKEN, { fetch: noHostname })).toEqual({
+      ok: false,
+      kind: 'refused',
+      status: 404,
+      error: 'no_hostname',
+      message: null,
+    });
+    const notConfigured = fakeFetch(jsonResponse(503, { error: 'relay_not_configured' }));
+    expect(await getMcpRelayTicket(BASE_URL, TOKEN, { fetch: notConfigured })).toEqual({
+      ok: false,
+      kind: 'refused',
+      status: 503,
+      error: 'relay_not_configured',
+      message: null,
+    });
+  });
+
+  it('maps 401 to unauthorized and a non-JSON error to unreachable', async () => {
+    const unauthorized = fakeFetch(jsonResponse(401, { error: 'invalid_token' }));
+    expect(await releaseMcpHostname(BASE_URL, TOKEN, { fetch: unauthorized })).toEqual({ ok: false, kind: 'unauthorized', error: 'invalid_token' });
+    const badGateway = fakeFetch(new Response('<html>Bad gateway</html>', { status: 502 }));
+    expect(await claimMcpHostname(BASE_URL, TOKEN, { fetch: badGateway })).toEqual({ ok: false, kind: 'unreachable', detail: 'HTTP 502' });
+  });
+
+  it('answers unreachable for a 2xx body of the wrong shape', async () => {
+    const doFetch = fakeFetch(jsonResponse(200, { hostname: 7 }));
+    expect(await claimMcpHostname(BASE_URL, TOKEN, { fetch: doFetch })).toEqual({ ok: false, kind: 'unreachable', detail: 'invalid response' });
+  });
+
+  it('never puts the token into an unreachable detail', async () => {
+    const doFetch = vi.fn<typeof fetch>(async () => {
+      throw new Error(`connect failed for Bearer ${TOKEN}`);
+    });
+    const result = await getMcpRelayTicket(BASE_URL, TOKEN, { fetch: doFetch });
+    expect(result).toMatchObject({ ok: false, kind: 'unreachable' });
+    expect(JSON.stringify(result)).not.toContain(TOKEN);
+  });
+
+  it('sends each request with its method, path, Bearer header and redirect: error', async () => {
+    const cases = [
+      { run: (f: typeof fetch) => claimMcpHostname(BASE_URL, TOKEN, { fetch: f }), method: 'POST', path: '/v1/mcp-hostname' },
+      { run: (f: typeof fetch) => releaseMcpHostname(BASE_URL, TOKEN, { fetch: f }), method: 'DELETE', path: '/v1/mcp-hostname' },
+      { run: (f: typeof fetch) => getMcpRelayTicket(BASE_URL, TOKEN, { fetch: f }), method: 'POST', path: '/v1/mcp-relay/ticket' },
+    ];
+    for (const { run, method, path } of cases) {
+      const doFetch = fakeFetch(new Response(null, { status: 204 }));
+      await run(doFetch);
+      expect(doFetch).toHaveBeenCalledWith(`${BASE_URL}${path}`, {
+        method,
+        headers: { Authorization: `Bearer ${TOKEN}` },
+        redirect: 'error',
+      });
+    }
   });
 });

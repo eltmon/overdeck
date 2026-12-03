@@ -1235,6 +1235,20 @@ per process identity. Its latest sample feeds `/api/resources`
 pauses or messages anything (see "Runaway processes" in
 [PIPELINE-GATES.md](PIPELINE-GATES.md)).
 
+**Resources agent stats (PAN-5843).** On Herdr, an agent row's root pid comes from
+`readPaneShellPid` (`pane.process_info`), not a tmux session lookup. `agents-stats.ts` caches
+each pane's resolved shell pid, keyed by pane id, and reuses it across polls; a cached pid is
+trusted only while its pane's `terminalId` is unchanged (a Herdr restart recreates the pane with
+a new terminal) and the pid still appears in the latest process table, else it is probed again.
+Cost is looked up by `paneAgentKey(pane)` (`@overdeck/contracts`), never the Herdr pane id — the
+pane id and the agent's cost-event id can differ. An agent row's idle time comes from
+`displayIdleAgeMs` (`src/lib/agents/liveness.ts`), memoized 15 s per agent key so a resources
+poll does not reread the runtime mirror and transcript heartbeat every tick. It reads the same
+event-sourced runtime mirror as `idleAgeMs`, but excludes a mirror entry a fresh boot seeded from
+the live pane's `stateSince` (`updatedAtSequence` 0) — that is a guess at when the pane entered
+its state, not evidence of work activity, and counting it would show every freshly booted Herdr
+agent as freshly active regardless of how long it had actually been idle.
+
 ## Terminal permission prompts and held messages (PAN-4278)
 
 Claude Code draws a blocking tool-permission prompt in a conversation's pane (`Bash command`,
@@ -2784,6 +2798,12 @@ the differences below.
   no request ever carries `projectKey: '__all-projects__'`.
 - The doors are the project switcher's first item and the Conversations
   section's This project / All projects switch. Both call `selectProject`.
+- The way out is a grouped Inbox project header (PAN-5883). `ProjectGroupHeader`
+  (`conversationProjectGroups.tsx`) renders a button for a real project when
+  `ConversationList` gets `onOpenProject`; `ConversationsSection` supplies it and
+  calls `selectProject(projectDeckKey(project))`, because the header carries the
+  registry key (`panopticon-cli`) while the deck key is the project's name
+  (`overdeck`). The **No project** header has no button.
 
 ### Home-less decks in `panesStore`
 

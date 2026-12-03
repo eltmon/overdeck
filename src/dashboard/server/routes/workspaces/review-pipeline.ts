@@ -41,6 +41,7 @@ import { getDerivedIssueState } from '../../services/derived-issue-state.js';
 import { getReleaseSet } from '../../../../lib/release-set.js';
 import { getCachedConflictGateMergeability } from '../../../../lib/cloister/conflict-gate.js';
 import { readApprovalStandsAtHead } from '../../../../lib/cloister/merge-gate.js';
+import { shouldSkipDispatchAsMerged } from '../../../../lib/cloister/merge-verification.js';
 import { transitionIssueToInReview } from '../../../../lib/agents.js';
 import { runVerificationForIssue } from '../../../../lib/cloister/verification-runner.js';
 import { pushLocalReviewBranches } from '../../../../lib/cloister/review-branch-push.js';
@@ -54,6 +55,7 @@ import {
   type StartRequestReviewOutcome,
 } from '../../../../lib/cloister/request-review-pipeline.js';
 import { clearVerificationDispatchOwed } from '../../../../lib/cloister/verification-worker-supervisor.js';
+import { recordReviewSkippedAsMerged } from '../../../../lib/cloister/review-merged-skip.js';
 import { confirmResumedDispatch } from '../../../../lib/cloister/verification-resume-dispatch.js';
 import { parseRequestedReviewMode } from './review-mode-param.js';
 import { appendPipelineEntry } from '../../../../lib/cloister/pipeline-journal.js';
@@ -330,8 +332,9 @@ export async function startRequestReviewPipeline(
         return;
       }
 
-      if (result.gated) {
-        console.log(`[request-review] Review deferred for ${issueId}: ${result.message}`);
+      if (result.gated || result.skippedAsMerged) {
+        console.log(`[request-review] Review ${result.gated ? 'deferred' : 'skipped'} for ${issueId}: ${result.message}`);
+        if (result.skippedAsMerged) recordReviewSkippedAsMerged(issueId, workspacePath, result.message); // PAN-5851
         completePendingOperation(issueId, result.message);
         return;
       }
@@ -611,7 +614,8 @@ const postWorkspaceReviewRoute = HttpRouter.add(
  * The guarded review request: what `POST /api/review/:issueId/request` does
  * without `force` or `nudge`, and what every re-request that is not an
  * operator override goes through (PAN-3911: the dashboard Unpause). It refuses
- * a merged issue, never re-reviews a head whose approval stands (it re-queues
+ * a merged issue unless the forge reports an open follow-up PR on its branch
+ * (PAN-5851), never re-reviews a head whose approval stands (it re-queues
  * the tests when the approved PR's checks are not green, and is a no-op
  * otherwise; a stale approval — the head moved since the approving review — is
  * re-reviewed, PAN-4384), and
@@ -630,18 +634,22 @@ export async function requestReviewGuarded(
   const canonicalIssueId = issueId.toUpperCase();
   const derived = options.derived ?? await getDerivedIssueState(canonicalIssueId);
 
-  if (derived.state === 'merged') {
+  // PAN-5851: the cached listing can predate a follow-up PR on the branch, so only a follow-up the
+  // forge positively reports lifts the refusal; the merged PR's approval says nothing about it.
+  const merged = derived.state === 'merged';
+  if (merged && (await shouldSkipDispatchAsMerged(canonicalIssueId)).followUpPr === undefined) {
     console.log(`[request-review] Rejecting ${issueId}: already merged`);
     return { kind: 'already-merged' };
   }
+  const pr = merged ? undefined : derived.pr;
 
   // PAN-4384: GitHub does not dismiss an approval on push here, so a stale
   // approval must not short-circuit a re-request for a new head.
-  if (derived.pr?.reviewState === 'approved'
+  if (pr?.reviewState === 'approved'
     && await (options.approvalStandsAtHead ?? readApprovalStandsAtHead)(canonicalIssueId) !== false) {
-    if (derived.pr?.checks !== 'green') {
+    if (pr.checks !== 'green') {
       console.log(
-        `[request-review] ${issueId}: PR approved but checks ${derived.pr?.checks ?? 'unknown'} — dispatching test role`
+        `[request-review] ${issueId}: PR approved but checks ${pr.checks ?? 'unknown'} — dispatching test role`
       );
 
       try {

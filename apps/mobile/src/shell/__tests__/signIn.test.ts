@@ -12,7 +12,7 @@ vi.mock('@capacitor/browser', () => ({ Browser: browser }));
 
 import { OverdeckKeysWeb } from '../../native/keys-web';
 import { ACCOUNT_BASE_URL, NATIVE_REDIRECT } from '../config';
-import { beginSignIn, completeSignIn, PKCE_KEY, PKCE_MAX_AGE_MS, startSignIn } from '../signIn';
+import { beginSignIn, completeSignIn, PKCE_KEY, PKCE_MAX_AGE_MS, REFUSAL_MESSAGES, startSignIn } from '../signIn';
 import { readAccount, setKeysPlugin } from '../store';
 
 const IDENTITY = { clientId: '0f1e2d3c-4b5a-4978-8695-a4b3c2d1e0f9', pushPublicKeyHex: 'cd'.repeat(32) };
@@ -80,6 +80,35 @@ describe('completeSignIn', () => {
     const { state } = pending();
     const url = `${NATIVE_REDIRECT}?error=access_denied&error_description=${encodeURIComponent('You declined the sign-in.')}&state=${state}`;
     await expect(completeSignIn(url)).rejects.toThrow('You declined the sign-in.');
+    expect(localStorage.getItem(PKCE_KEY)).toBeNull();
+  });
+
+  it.each(['invite_only', 'account_deleting', 'account_blocked', 'signup_limited', 'github_denied'])(
+    'maps the %s refusal reason to its message (PAN-5828)',
+    async (reason) => {
+      beginSignIn(IDENTITY, 'android');
+      const { state } = pending();
+      const url = `${NATIVE_REDIRECT}?error=access_denied&error_description=${reason}&state=${state}`;
+      await expect(completeSignIn(url)).rejects.toThrow(REFUSAL_MESSAGES[reason] as string);
+      expect(localStorage.getItem(PKCE_KEY)).toBeNull();
+    },
+  );
+
+  it('falls back to a generic message for a refusal with no description', async () => {
+    beginSignIn(IDENTITY, 'android');
+    const { state } = pending();
+    await expect(completeSignIn(`${NATIVE_REDIRECT}?error=access_denied&state=${state}`)).rejects.toThrow(
+      'overdeck.ai did not complete the sign-in.',
+    );
+    expect(localStorage.getItem(PKCE_KEY)).toBeNull();
+  });
+
+  it('surfaces an inherited property name such as __proto__ as raw text', async () => {
+    beginSignIn(IDENTITY, 'android');
+    const { state } = pending();
+    await expect(completeSignIn(`${NATIVE_REDIRECT}?error=access_denied&error_description=__proto__&state=${state}`)).rejects.toThrow(
+      /^__proto__$/,
+    );
     expect(localStorage.getItem(PKCE_KEY)).toBeNull();
   });
 

@@ -20,6 +20,8 @@ export const LIMITS = {
   'account-login': { limit: 10, windowMs: 600_000 },
   'account-action': { limit: 30, windowMs: 900_000 },
   'billing-action': { limit: 20, windowMs: 900_000 },
+  // PAN-5490: the three MCP relay routes, counted per device inside the handler (key sha256('device:' + deviceId)), never by IP.
+  'mcp-relay': { limit: 30, windowMs: 60_000 },
   // PAN-5455 D-6: new accounts in open sign-up mode, per IP and in total. Sign-ins of existing accounts never count.
   signup: { limit: 5, windowMs: 86_400_000 },
   'signup-global': { limit: 200, windowMs: 86_400_000 },

@@ -39,7 +39,7 @@ once [Experimental features](#experimental-features) is turned on.
 | Awaiting Merge | `/awaiting-merge` | Issues that are approved, green and ready to merge. |
 | Agents | `/agents` | Experimental. Running agents, what needs you, and the pipeline queue. |
 | AutoPreso | `/autopreso` | Experimental. A voice-driven drawing canvas with a live transcript. |
-| Resources | `/resources` | Experimental. Containers and agents grouped by issue, type or status. |
+| Resources | `/resources` | Experimental. Host vitals, agents, Docker stacks, core services and host processes. |
 | Activity | `/activity` | A live feed of agent and system activity. |
 | Sessions | `/sessions` | Experimental. A searchable index of past harness sessions. |
 | Metrics | `/metrics` | Experimental. The metrics dashboard. |
@@ -134,6 +134,39 @@ conflicts, read only. A collapsed **Pipeline Override** section lists open PRs t
 with **Force Approve** and **Force Merge** buttons; both ask for confirmation, and both bypass review
 and checks.
 
+## Resources
+
+Resources (`/resources`, Experimental) shows host vitals, agent rows, core services,
+containers and host processes for the current project's workspaces.
+
+The **Vitals strip** shows CPU, Memory, Disk, Docker, Agents and the spawn gate. CPU reports the 1,
+5 and 15-minute load averages (`loadavg()`); any entry still unmeasured shows "—", never "0" or
+"null". The **Agents** cell shows the live pane count, then a working / blocked / idle / finished
+breakdown by each pane's own backend state — `done` counts as finished. This can disagree with an
+individual agent row's own working/idle chip, which reflects work activity (the last hook event or
+transcript write) within the last 5 minutes: an agent whose turn ended 2 minutes ago still shows a
+working chip on its row, while the Agents cell already counts it as finished.
+
+Each **agent row**'s CPU and memory are summed over the process tree rooted at the agent's own
+shell — on Herdr, the pid behind `pane.process_info`, cached and probed again only when the pane's
+terminal handle changes or the shell exits. CPU is `ps`'s own lifetime average for each process, not
+an instantaneous sample. Idle time comes from the same hook-event/transcript signal as the chip, not
+from when Overdeck last restored the pane. Cost reads &#36;0 for Claude Code agents until
+[#5879](https://github.com/eltmon/overdeck/issues/5879).
+
+**Core services** (Dashboard, Deacon, support fleet) read the Dashboard's and Deacon's own CPU and
+memory from the same host process table as the agent rows, by pid. **Host processes** covers only
+processes inside an Overdeck agent's own cgroup, excluding the dashboard, Deacon, each live agent's
+own root process, and any Docker/containerd/kubepods cgroup process. A process's CPU reading needs
+two 30 s samples, so one younger than that reads 0%.
+
+Each agent is listed once, in the **Agents** section. Stopping or pausing an agent from this
+page is not available yet ([#5845](https://github.com/eltmon/overdeck/issues/5845)). The list at
+the bottom groups containers by workspace, kind or flat. With a container row focused, `S` stops
+it, `P` pauses or unpauses it and `L` opens its logs; the keys do nothing while you type in a
+field. `/` focuses the filter. The capacity forecast under the 24-hour chart shows only when there
+are stopped stacks to start.
+
 ## Issue drawer and full issue view
 
 Clicking any issue, or opening `/issues/<id>` directly, opens the **issue drawer** over whatever view
@@ -210,7 +243,7 @@ Turning it on reveals eight views in the More menu:
 | --- | --- | --- |
 | Agents | `/agents` | Running agents, what needs you, and the pipeline queue; `?view=history` opens the [Agents Directory](/reference/agents-directory). |
 | AutoPreso | `/autopreso` | A voice-driven drawing canvas with a live transcript. |
-| Resources | `/resources` | Containers and agents grouped by issue, type or status. |
+| Resources | `/resources` | Host vitals, agents, Docker stacks, core services and host processes. |
 | Sessions | `/sessions` | "Session History": a searchable index of past harness sessions. |
 | Metrics | `/metrics` | "Metrics Dashboard". |
 | [Costs](/features/costs) | `/costs` | "Cost Tracking": costs by issue, model and stage. |

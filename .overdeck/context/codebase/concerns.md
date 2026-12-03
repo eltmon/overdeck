@@ -1008,4 +1008,16 @@ Live landmines a change in this repo can step on. Verified 2026-09-26 (Fly, link
   token-less single-pane restored workspace was never cleaned (49 panes after the 2026-12-01 reboot).
   The inventory also gave every token-less pane `role: 'work'`. Closing a workspace's last pane closes
   the workspace (verified on herdr 0.9.1). PAN-5842 detects restored shells by `/proc` start time.
+- **A seeded runtime-mirror entry is not activity** (PAN-5843 planning) — at boot `agent-state-service.ts`
+  seeds one mirror entry per backend pane with `lastActivity = pane.stateSince` (when the inventory first
+  saw the pane) and `updatedAtSequence: 0`. `idleAgeMs`/`isIdle` take the max of the mirror and the
+  transcript heartbeat, so an agent idle since before a dashboard restart reads as active at restart time.
+  Display surfaces must skip `updatedAtSequence === 0` entries (PAN-5843 adds `displayIdleAgeMs`). The
+  Resources agent stats also matched Herdr pane ids (`w2F7:p8`) against tmux census session names and
+  cost `agent_id`s, so every row read 0; key by `paneAgentKey`, and get a Herdr root pid from
+  `pane.process_info` `shell_pid` (not in `pane.list` or `session.snapshot`).
+- **Claude Code spend is missing from `cost_events` after 2026-09-19** (#5879) — the cost hook writes
+  `~/.overdeck/costs/events.jsonl` and then fails its `cost_events` insert silently, so every database
+  reader (Resources, `getAgentCostStats`, `cost_issue_rollup`) reads $0 for Claude Code work. Before
+  trusting a $0 from the table, compare with the JSONL.
 <!-- last-verified: 2026-11-04 -->

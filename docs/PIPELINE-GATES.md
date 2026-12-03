@@ -927,6 +927,21 @@ worker already ran:
   undispatched `verification.passed`: it re-requests the review through the
   normal door once the entry is 5 minutes old and the head still matches. The
   marker stays, so that request dispatches without re-running the gates.
+- **A dispatch skipped as merged is recorded once (PAN-5851).** The review
+  dispatch refuses a branch whose PR is merged (`shouldSkipDispatchAsMerged`
+  in `cloister/merge-verification.ts`) unless the same branch carries an open
+  follow-up PR whose head is not the merged PR's head; that follow-up is
+  reviewed, with no need to reopen the issue. The guarded review request
+  (`requestReviewGuarded`, behind `pan review request`) applies the same rule:
+  when the derived state says `merged`, it asks the forge, because the cached
+  PR listing can predate the follow-up, and it refuses unless the forge reports
+  an open follow-up PR. A follow-up on a different branch (for example
+  `feature/pan-5698-followup`) is not detected. When the refusal stands, the door
+  (`cloister/review-merged-skip.ts`) clears `dispatchOwed` and journals
+  `review.skipped-merged`. Boot adoption then has nothing owed to re-adopt, and
+  the tail is terminal, so neither deacon-lite routine re-requests it. Before
+  this, the owed marker survived the skip and every dashboard restart
+  re-adopted and re-skipped the same pass.
 
 When none of these mechanisms applies, the old recovery still runs, and it
 re-runs the gates. A result whose consumption cannot be written to the state
@@ -2367,6 +2382,7 @@ One piece of stored pipeline state came back, and it is not a status.
 | `review.stalled` | deacon-lite's `recoverSilentReviewers`, before it re-dispatches a silent reviewer (`data.reviewer`, `runId`, `paneState`, `silentForMs`) |
 | `review.stall-escalated` | deacon-lite's `recoverSilentReviewers`, when a re-dispatched reviewer fails again or the re-dispatch itself fails; the issue needs you (`data.reviewer`, `runId`, `paneState`, `reason`) |
 | `review.resume-declined` | `cloister/verification-resume-dispatch.ts` `confirmResumedDispatch`, when a request boot adoption resumed (PAN-4622) reaches dispatch with a moved head or a dirty or unreadable tree; nothing was pushed or dispatched (`data.reason`, `data.head`), and `recoverUndispatchedReviews` re-requests it like an undispatched `verification.passed` |
+| `review.skipped-merged` | `cloister/review-merged-skip.ts` `recordReviewSkippedAsMerged`, when the review-request door's dispatch was refused because the branch's PR is merged and the branch carries no open follow-up PR (PAN-5851); the owed dispatch is cleared (`data.reason`). Terminal: no deacon-lite routine re-requests it |
 | `review.dispatch-failed` | `cloister/review-dispatch-failure.ts` `recordReviewDispatchFailure`, when the terminal backend rejected a review kickoff outright (`invalid_request`, e.g. a lone surrogate on the wire); the issue needs you (`data.reviewer`, `data.error`) — there was never a reviewer to recover, so no deacon-lite routine re-dispatches it. Also `recordReviewPipelineFailure` (source `request-review`, PAN-5619), when the background review-request pipeline (verify, push, dispatch) throws (`data.error`, `data.head`); deacon-lite re-requests it once, and a second failure with the same error at the same head needs you and is not retried. Also `conflict-gate.ts` (source `conflict-gate`, PAN-5619), when a confirmed conflict has no resolver because the workspace has no xBRIEF; never retried |
 | `merge.attempted` | the MERGE door in `routes/workspaces/merge-ops.ts`, once the merge holds the project's merge slot |
 | `merge.failed` | merge-ops' own `setStatus`, the single funnel every failing exit of `triggerMerge` passes through |

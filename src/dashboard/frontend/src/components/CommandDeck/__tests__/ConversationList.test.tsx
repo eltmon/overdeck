@@ -3,7 +3,8 @@
  */
 
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import { render, screen, fireEvent, act, waitFor } from '@testing-library/react';
+import { render, screen, fireEvent, act, waitFor, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { ConversationList, updateConversationTitle } from '../ConversationList';
 import { __resetTriageUndoStackForTests } from '../useConversationMutations';
@@ -60,6 +61,8 @@ vi.mock('../styles/command-deck.module.css', () => ({
     skeletonList: 'skeletonList',
     skeletonItem: 'skeletonItem',
     featureCost: 'featureCost',
+    convProjectGroupHeader: 'convProjectGroupHeader',
+    convProjectGroupOpen: 'convProjectGroupOpen',
   },
 }));
 
@@ -990,7 +993,10 @@ describe('ConversationList grouped by project (PAN-5343 H-D3)', () => {
     return { key: '__no-project__', label: 'No project' };
   };
 
-  function renderGrouped() {
+  function renderGrouped(opts?: {
+    onOpenProject?: (projectKey: string) => void;
+    onSelectConversation?: (name: string | null) => void;
+  }) {
     const client = makeClient();
     client.setQueryData(['conversations'], [
       projectConv(1, 'beta-1', '/p/beta'),
@@ -1003,7 +1009,12 @@ describe('ConversationList grouped by project (PAN-5343 H-D3)', () => {
     render(
       <DialogProvider>
         <QueryClientProvider client={client}>
-          <ConversationList selectedConversation={null} onSelectConversation={() => {}} groupByProject={groupOf} />
+          <ConversationList
+            selectedConversation={null}
+            onSelectConversation={opts?.onSelectConversation ?? (() => {})}
+            groupByProject={groupOf}
+            onOpenProject={opts?.onOpenProject}
+          />
         </QueryClientProvider>
       </DialogProvider>,
     );
@@ -1050,5 +1061,45 @@ describe('ConversationList grouped by project (PAN-5343 H-D3)', () => {
       if (expected.includes(name)) expect(screen.getByTitle(name)).toHaveAttribute('aria-selected', 'true');
       else expect(screen.getByTitle(name)).not.toHaveAttribute('aria-selected', 'true');
     }
+  });
+
+  it('a project header is a button named "Open alpha project" that opens the project', () => {
+    const onOpenProject = vi.fn();
+    renderGrouped({ onOpenProject });
+    fireEvent.click(screen.getByRole('button', { name: 'Open alpha project' }));
+    expect(onOpenProject).toHaveBeenCalledOnce();
+    expect(onOpenProject).toHaveBeenCalledWith('alpha');
+  });
+
+  it('Enter on a focused project header opens the project', async () => {
+    const onOpenProject = vi.fn();
+    renderGrouped({ onOpenProject });
+    const user = userEvent.setup();
+    screen.getByRole('button', { name: 'Open beta project' }).focus();
+    await user.keyboard('{Enter}');
+    expect(onOpenProject).toHaveBeenCalledWith('beta');
+  });
+
+  it('the No project header has no button and clicking it opens nothing', () => {
+    const onOpenProject = vi.fn();
+    renderGrouped({ onOpenProject });
+    const header = screen.getByTestId('conversation-project-group-__no-project__');
+    expect(within(header).queryByRole('button')).toBeNull();
+    fireEvent.click(header);
+    expect(onOpenProject).not.toHaveBeenCalled();
+  });
+
+  it('without onOpenProject the project headers render no button', () => {
+    renderGrouped();
+    expect(screen.queryByRole('button', { name: /^Open .* project$/ })).toBeNull();
+  });
+
+  it('clicking a row under a project header opens the conversation, not the project', () => {
+    const onOpenProject = vi.fn();
+    const onSelectConversation = vi.fn();
+    renderGrouped({ onOpenProject, onSelectConversation });
+    fireEvent.click(screen.getByTitle('alpha-1'));
+    expect(onSelectConversation).toHaveBeenCalledWith('alpha-1');
+    expect(onOpenProject).not.toHaveBeenCalled();
   });
 });

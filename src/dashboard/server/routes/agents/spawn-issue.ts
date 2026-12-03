@@ -123,7 +123,7 @@ export function isOnlyOverdeckRuntimeWorkspaceChanges(
 }
 
 export function spawnGuardrailResourcesHint(hint?: string): string {
-  const resourcesHint = 'Open /resources to inspect Machine Room pressure before retrying.';
+  const resourcesHint = 'Open /resources to inspect resource pressure before retrying.';
   return hint ? `${hint} ${resourcesHint}` : resourcesHint;
 }
 

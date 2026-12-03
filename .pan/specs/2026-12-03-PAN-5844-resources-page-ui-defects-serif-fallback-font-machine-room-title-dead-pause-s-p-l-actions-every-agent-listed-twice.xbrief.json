@@ -1,0 +1,658 @@
+{
+  "xBRIEFInfo": {
+    "version": "0.8",
+    "created": "2026-12-03T06:03:03Z",
+    "author": "overdeck/0.0.0",
+    "description": "Plan for PAN-5844: Resources page UI defects: serif fallback font, 'Machine Room' title, dead Pause/S/P/L actions, every agent listed twice",
+    "updated": "2026-12-03T06:12:30.102Z"
+  },
+  "plan": {
+    "id": "pan-5844",
+    "title": "Resources page UI defects: serif fallback font, 'Machine Room' title, dead Pause/S/P/L actions, every agent listed twice",
+    "status": "running",
+    "uid": "eb8110d8-0eaa-429a-b855-367bdb66f2e7",
+    "author": "agent:claude-opus-5-5",
+    "sequence": 5,
+    "created": "2026-12-03T06:03:03Z",
+    "updated": "2026-12-03T06:12:30.102Z",
+    "references": [
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/5844",
+        "label": "PAN-5844",
+        "type": "issue"
+      }
+    ],
+    "tags": [
+      "dashboard",
+      "frontend",
+      "resources-page",
+      "ui-defects"
+    ],
+    "metadata": {
+      "sizeJustification": "27 projected files, but 13 are a one-token class swap (font-['DM_Mono'] to font-mono-ui), one is a generated screenshot and most of the rest are 1-5 line edits or test updates; the five defects share the same components, so splitting into sibling issues would serialize on the same files anyway.",
+      "canonicalFilename": "2026-12-03-PAN-5844-resources-page-ui-defects-serif-fallback-font-machine-room-title-dead-pause-s-p-l-actions-every-agent-listed-twice.xbrief.json",
+      "promotionIntent": "automatic"
+    },
+    "narratives": {
+      "Problem": "The Resources page (/resources) renders labels in a serif fallback because 35 classes ask for DM Mono, which index.css never declares; its h1 says 'Machine Room' while the nav says Resources; the agent row Pause button and S/P/L on agent rows do nothing because ResourcesPanel passes no onPause/onStop/onLogs and the agent row id is a Herdr pane id; every agent is listed twice (Agents section plus the bottom by-workspace groups); and the forecast sentence reads 'Starting 0 stopped stacks' with nothing to forecast. The S/P/L handler also fires while typing in the filter box.",
+      "Proposal": "Frontend-only defect pass (PRD .pan/drafts/PAN-5844.md, W1-W8): swap font-['DM_Mono'] for font-mono-ui (font-mono for the log <pre>); title Resources; remove the dead agent Pause and scope the shortcut hint to focused containers, with an input/modifier guard; drop agents from the bottom groups and fix the empty-state rule; hide the forecast block without stopped stacks; component tests per fix, two test files added to the CI subset, an isolated Playwright check with a saved screenshot, and docs plus a changelog entry.",
+      "NonGoals": "- No agent Stop, Pause, Release or Logs actions on this page; #5845 owns them with confirmations\n- No server behavior, API, snapshot-shape or @overdeck/contracts change (one spawn-issue.ts hint string aside); agent row ids stay Herdr pane ids\n- No layout rework, new sections, paid-resources band, Needs-attention or Held-by-issue rows (#5840, #5845, docs/design/resources-page/SPEC.md)\n- No change to font-['DM_Sans'] or font-['Space_Grotesk'] classes\n- No rename of MachineRoom* component files or exports\n- No change to the agent Terminal button's navigation target\n- No pixel-diff screenshot baseline; the screenshot is evidence only\n- No new manual memoization (useMemo/useCallback/memo)"
+    },
+    "autoDecisions": [
+      {
+        "summary": "Defect 3: remove the dead agent Pause button instead of wiring agent pause/stop/logs",
+        "rationale": "The issue allows removal until #5845; the approved SPEC.md requires agent stop to go through a confirmation modal owned by #5845; the snapshot agent id is the Herdr pane id, so wiring would 404 without a server change."
+      },
+      {
+        "summary": "Defect 4: drop agent rows from the bottom groups and keep container rows there",
+        "rationale": "Removes exactly the duplicated agents; container rows are the only S/P/L focus targets today, so removing them would silently drop working shortcuts."
+      },
+      {
+        "summary": "No-match message shows only for a non-empty filter matching no container and no agent",
+        "rationale": "With agents removed from buildRows the old rule would show 'No resources match the filter.' on a host with agents and no containers."
+      },
+      {
+        "summary": "Container-log <pre> uses font-mono; all other DM Mono uses become font-mono-ui",
+        "rationale": "index.css reserves --font-mono for code such as log output and --font-mono-ui for chrome labels."
+      },
+      {
+        "summary": "Add an input/modifier guard to the S/P/L keydown handler",
+        "rationale": "Typing s in the filter or teardown confirm box currently stops the last-focused container; the guard is three lines in a file this issue already edits."
+      },
+      {
+        "summary": "Add MachineRoom.test.tsx and HistorySection.test.tsx to scripts/frontend-test-subset.txt",
+        "rationale": "Both pass today (11/11) but CI skips them, so the issue's per-fix component tests would never run in CI otherwise."
+      }
+    ],
+    "items": [
+      {
+        "id": "w1-mono-ui-font",
+        "title": "Replace the undeclared DM Mono font class with font-mono-ui on the Resources page",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-03T06:03:03Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "frontend",
+          "issueLabel": "pan-5844",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/components/resources/AgentsSection.tsx",
+            "src/dashboard/frontend/src/components/resources/CoreServicesSection.tsx",
+            "src/dashboard/frontend/src/components/resources/HistorySection.tsx",
+            "src/dashboard/frontend/src/components/resources/HostProcessesSection.tsx",
+            "src/dashboard/frontend/src/components/resources/MachineRoom.tsx",
+            "src/dashboard/frontend/src/components/resources/MachineRoomTopbar.tsx",
+            "src/dashboard/frontend/src/components/resources/ReclaimAdvisor.tsx",
+            "src/dashboard/frontend/src/components/resources/SpawnGateVital.tsx",
+            "src/dashboard/frontend/src/components/resources/StackActions.tsx",
+            "src/dashboard/frontend/src/components/resources/StackCard.tsx",
+            "src/dashboard/frontend/src/components/resources/StacksSection.tsx",
+            "src/dashboard/frontend/src/components/resources/VitalsStrip.tsx",
+            "src/dashboard/frontend/src/components/Stage/cockpit/HappenedFeed.tsx",
+            "src/dashboard/frontend/src/components/resources/Sections.test.tsx"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "grep -rn \"font-\\['DM_Mono'\\]\" src/dashboard/frontend/src || echo NO_DM_MONO",
+            "cd src/dashboard/frontend && npx vitest run src/components/resources/Sections.test.tsx",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "the grep prints only NO_DM_MONO",
+            "Sections.test.tsx: all tests green including 'renders section labels in the mono-ui font, not an undeclared DM Mono (PAN-5844)'",
+            "typecheck completes without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow PRD W1 (.pan/drafts/PAN-5844.md). In the 13 listed component files replace every class token font-['DM_Mono'] (35 uses) with font-mono-ui and change nothing else on those lines, except the container-log <pre> in MachineRoom.tsx (logs panel, about line 173) which gets font-mono because log output is code. Leave font-['DM_Sans'] and font-['Space_Grotesk'] alone. Add the Sections.test.tsx test named in W1 that renders AgentsSection and CoreServicesSection and asserts toHaveClass('font-mono-ui') on the 'Agents · 1' and 'Core services · 3' headings."
+        },
+        "items": [
+          {
+            "id": "w1-mono-ui-font.ac1",
+            "title": "when grep -rn \"font-\\['DM_Mono'\\]\" runs over src/dashboard/frontend/src it prints no match",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "w1-mono-ui-font.ac2",
+            "title": "the container-log <pre> in MachineRoom.tsx renders with class font-mono, not font-mono-ui",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "w1-mono-ui-font.ac3",
+            "title": "given AgentsSection and CoreServicesSection fixtures, the new Sections.test.tsx test renders the 'Agents · 1' and 'Core services · 3' headings with class font-mono-ui and passes",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "w2-resources-title",
+        "title": "Rename the Resources page h1 from Machine Room to Resources",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-03T06:03:03Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "frontend",
+          "issueLabel": "pan-5844",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/components/resources/MachineRoomTopbar.tsx",
+            "src/dashboard/frontend/src/components/resources/MachineRoom.test.tsx",
+            "src/dashboard/frontend/src/components/ResourcesPanel.test.tsx",
+            "src/dashboard/frontend/tests/pan2464-machine-room.spec.ts",
+            "src/dashboard/server/routes/agents/spawn-issue.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "cd src/dashboard/frontend && npx vitest run src/components/resources/MachineRoom.test.tsx src/components/ResourcesPanel.test.tsx",
+            "npx vitest run tests/unit/dashboard/routes/resources-spawn-gate.test.ts",
+            "grep -rn \"Machine Room\" src/dashboard/frontend/src src/dashboard/server --include=*.ts --include=*.tsx"
+          ],
+          "expected_outputs": [
+            "MachineRoom.test.tsx and ResourcesPanel.test.tsx green, both asserting an h1 named Resources",
+            "resources-spawn-gate.test.ts green",
+            "grep matches only describe/it titles in test files"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-2"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow PRD W2. In MachineRoomTopbar.tsx change the h1 text 'Machine Room' to 'Resources', keeping its classes. Update the first MachineRoom.test.tsx test (it asserts getByText('Machine Room')) to assert getByRole('heading', { level: 1, name: 'Resources' }) and queryByText('Machine Room') is null. Also update ResourcesPanel.test.tsx (lines 63-66) and tests/pan2464-machine-room.spec.ts line 22 to the Resources heading, and change the spawn-issue.ts line 126 hint to 'Open /resources to inspect resource pressure before retrying.'. Component and file names keep the MachineRoom prefix."
+        },
+        "items": [
+          {
+            "id": "w2-resources-title.ac1",
+            "title": "when MachineRoom renders, it shows an h1 heading named Resources",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "w2-resources-title.ac2",
+            "title": "when MachineRoom renders, the page contains no 'Machine Room' text and the updated MachineRoom.test.tsx test passes",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "w2-resources-title.ac3",
+            "title": "when ResourcesPanel loads data it renders an h1 named Resources, and the spawn-issue.ts resources hint returns 'Open /resources to inspect resource pressure before retrying.'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "w3-remove-dead-agent-pause",
+        "title": "Remove the dead agent Pause button and guard the S/P/L shortcuts against typing and modifier keys",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-03T06:03:03Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "frontend",
+          "issueLabel": "pan-5844",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/components/resources/AgentsSection.tsx",
+            "src/dashboard/frontend/src/components/resources/MachineRoom.tsx",
+            "src/dashboard/frontend/src/components/resources/MachineRoomTopbar.tsx",
+            "src/dashboard/frontend/src/components/resources/Sections.test.tsx",
+            "src/dashboard/frontend/src/components/resources/MachineRoom.test.tsx",
+            "scripts/manual-memo-baseline.txt"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "cd src/dashboard/frontend && npx vitest run src/components/resources/Sections.test.tsx src/components/resources/MachineRoom.test.tsx",
+            "npm run typecheck",
+            "bash scripts/lint-manual-memo.sh"
+          ],
+          "expected_outputs": [
+            "Sections.test.tsx and MachineRoom.test.tsx: all tests green including the two PAN-5844 W3 tests",
+            "typecheck completes without errors",
+            "manual-memo ratchet reports none new and no stale MachineRoom.tsx row"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-3",
+            "FR-4"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow PRD W3 and decision D-1 (remove, not wire: the agent row id is the Herdr pane id and #5845 owns confirmed agent actions). Remove the onPause prop and the Pause button from AgentsSection.tsx (keep Terminal), remove the onPause handler MachineRoom.tsx passes to AgentsSection and delete rowById (its only use; then run bash scripts/lint-manual-memo.sh --update so the MachineRoom.tsx baseline row drops from 2 to 1), add the D-5 guard to the keydown handler (ignore Ctrl/Meta/Alt and targets that are INPUT, TEXTAREA, SELECT or contentEditable), and change the MachineRoomTopbar hint to '/ filter · S stop · P pause · L logs (focused container)'. Add the two W3 tests."
+        },
+        "items": [
+          {
+            "id": "w3-remove-dead-agent-pause.ac1",
+            "title": "given an agent fixture, AgentsSection renders a Terminal button and no Pause button",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "w3-remove-dead-agent-pause.ac2",
+            "title": "when S is keyed down on the filter input after a container row had focus, or with ctrlKey held, MachineRoom calls no onStop handler",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "w3-remove-dead-agent-pause.ac3",
+            "title": "when a plain S is keyed down with a container row focused, MachineRoom calls onStop exactly once and the existing S/P/L dispatch test still passes",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "w3-remove-dead-agent-pause.ac4",
+            "title": "the topbar hint renders '/ filter · S stop · P pause · L logs (focused container)', MachineRoom.tsx contains no rowById, and scripts/manual-memo-baseline.txt records MachineRoom.tsx at 1",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "w4-agents-listed-once",
+        "title": "List each agent once by dropping agent rows from the bottom groups",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-03T06:03:03Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "frontend",
+          "issueLabel": "pan-5844",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/components/resources/MachineRoom.tsx",
+            "src/dashboard/frontend/src/components/resources/AgentsSection.tsx",
+            "src/dashboard/frontend/src/components/resources/MachineRoom.test.tsx"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "cd src/dashboard/frontend && npx vitest run src/components/resources/MachineRoom.test.tsx",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "MachineRoom.test.tsx: all tests green including the two PAN-5844 W4 tests",
+            "typecheck completes without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-5",
+            "FR-6"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow PRD W4 and decisions D-2 and D-3. In MachineRoom.tsx remove the agent variant of MachineRoomRow, the snapshot.agents block in buildRows, and the bottom row onDoubleClick; delete the Agent import if unused (rowById is already gone after W3). Export AgentsSection's matcher as agentMatchesFilter and render 'No resources match the filter.' only when the trimmed filter is non-empty, no container row matches and no agent matches. Add the two W4 tests."
+        },
+        "items": [
+          {
+            "id": "w4-agents-listed-once.ac1",
+            "title": "given fixtureSnapshot(), MachineRoom renders the text agent-pan-2464 exactly once and renders no exact 'agent' kind cell in the bottom groups",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "w4-agents-listed-once.ac2",
+            "title": "given a snapshot with agents and no containers and an empty filter, MachineRoom renders no 'No resources match the filter.' message",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "w4-agents-listed-once.ac3",
+            "title": "when the filter is zzz-nothing, MachineRoom renders 'No resources match the filter.'; when the filter is PAN-2464 it does not",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "w5-hide-empty-forecast",
+        "title": "Hide the capacity forecast when there are no stopped stacks",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-03T06:03:03Z",
+        "metadata": {
+          "difficulty": "trivial",
+          "kind": "frontend",
+          "issueLabel": "pan-5844",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/components/resources/ForecastBar.tsx",
+            "src/dashboard/frontend/src/components/resources/HistorySection.tsx",
+            "src/dashboard/frontend/src/components/resources/HistorySection.test.tsx"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "cd src/dashboard/frontend && npx vitest run src/components/resources/HistorySection.test.tsx"
+          ],
+          "expected_outputs": [
+            "HistorySection.test.tsx: all tests green including 'renders no forecast block when there are no stopped stacks (PAN-5844)'"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-7"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow PRD W5 and decision D-6. ForecastBar returns null when forecast?.stacks is empty or forecast is undefined. HistorySection renders the bordered forecast wrapper div only when (forecast?.stacks.length ?? 0) > 0. Add the W5 test covering both an empty stacks array and an omitted forecast; keep the existing fits-verdict test unchanged."
+        },
+        "items": [
+          {
+            "id": "w5-hide-empty-forecast.ac1",
+            "title": "given forecast.stacks is empty, HistorySection renders no 'stopped stack' text and no forecast block",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "w5-hide-empty-forecast.ac2",
+            "title": "given no forecast prop, HistorySection renders no 'stopped stack' text",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "w5-hide-empty-forecast.ac3",
+            "title": "given one stopped stack, ForecastBar still renders '≈ +2 GB RAM, +12 load → fits' and the existing test passes",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "w6-ci-subset",
+        "title": "Add MachineRoom and HistorySection tests to the CI frontend test subset",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-03T06:03:03Z",
+        "metadata": {
+          "difficulty": "trivial",
+          "kind": "test",
+          "issueLabel": "pan-5844",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "scripts/frontend-test-subset.txt"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "grep -n 'src/components/resources/' scripts/frontend-test-subset.txt",
+            "cd src/dashboard/frontend && npx vitest run src/components/resources/HistorySection.test.tsx src/components/resources/MachineRoom.test.tsx"
+          ],
+          "expected_outputs": [
+            "grep lists HistorySection.test.tsx, MachineRoom.test.tsx, Sections.test.tsx, VitalsStrip.test.tsx in that order",
+            "both test files green"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-8"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow PRD W6. Insert src/components/resources/HistorySection.test.tsx and src/components/resources/MachineRoom.test.tsx into scripts/frontend-test-subset.txt in sorted position, directly before src/components/resources/Sections.test.tsx, keeping the existing one-path-per-line format. Both files passed 11/11 at planning time; if one fails for a reason outside this issue, list only the passing one and explain in the PR."
+        },
+        "items": [
+          {
+            "id": "w6-ci-subset.ac1",
+            "title": "scripts/frontend-test-subset.txt contains src/components/resources/HistorySection.test.tsx and src/components/resources/MachineRoom.test.tsx, sorted before src/components/resources/Sections.test.tsx",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "w6-ci-subset.ac2",
+            "title": "when npx vitest run executes both listed files, it passes them",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "w7-playwright-resources",
+        "title": "Add an isolated Playwright check and screenshot for the Resources page",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-03T06:03:03Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "test",
+          "issueLabel": "pan-5844",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/tests/pan-5844-resources-page.spec.ts",
+            "src/dashboard/frontend/package.json",
+            "docs/screenshots/pan-5844/resources-page.png"
+          ],
+          "files_scope_confidence": "medium",
+          "verify_commands": [
+            "npm run build",
+            "cd src/dashboard/frontend && npx playwright test tests/pan-5844-resources-page.spec.ts",
+            "grep -c 'pan-5844-resources-page.spec.ts' src/dashboard/frontend/package.json"
+          ],
+          "expected_outputs": [
+            "build completes without errors",
+            "the playwright spec reports 1 passed",
+            "grep prints 1",
+            "docs/screenshots/pan-5844/resources-page.png exists"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "FR-2",
+            "FR-3",
+            "FR-5",
+            "FR-7",
+            "FR-8",
+            "NFR-3"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow PRD W7, modelled on tests/pan-5131-god-view-honesty.spec.ts. Start an isolated dashboard with startIsolatedDashboard, use a fresh browser context, pass /api/settings through with experimental.experimentalFeatures true, fulfill /api/resources and /api/resources/history/24h with the W7 fixtures, close /ws/rpc (if a reconnect overlay blocks the page, seed a minimal pan-snapshot-cache-v1 entry as pan-5131 does), open /resources and assert the h1, single agent names, no forecast text, no Pause button in the Agents region and a computed mono (not DM Mono) font-family; save docs/screenshots/pan-5844/resources-page.png; append the spec to test:playwright."
+        },
+        "items": [
+          {
+            "id": "w7-playwright-resources.ac1",
+            "title": "given the isolated dashboard and fixture snapshot, /resources renders an h1 named Resources and no 'Machine Room' text",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "w7-playwright-resources.ac2",
+            "title": "given two fixture agents, the page renders agent-pan-99401 and agent-pan-99402 exactly once each and renders no Pause button in the Agents region",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "w7-playwright-resources.ac3",
+            "title": "given forecast.stacks is empty, the page renders no 'stopped stack' text and the 'Agents · 2' heading's computed font-family contains mono and not DM Mono",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "w7-playwright-resources.ac4",
+            "title": "the spec saves docs/screenshots/pan-5844/resources-page.png and the test:playwright script contains tests/pan-5844-resources-page.spec.ts",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "w8-docs-changelog",
+        "title": "Document the corrected Resources page behavior and add the changelog entry",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-03T06:03:03Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "docs",
+          "issueLabel": "pan-5844",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "features/dashboard-views.mdx",
+            "changelog.d/pan-5844.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npm run lint:docs",
+            "grep -c 'Machine Room' features/dashboard-views.mdx || true"
+          ],
+          "expected_outputs": [
+            "lint:docs completes without errors",
+            "grep prints 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "FR-2",
+            "FR-3",
+            "FR-4",
+            "FR-5",
+            "FR-6",
+            "FR-7"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow PRD W8. In features/dashboard-views.mdx replace the Resources table text at lines 42 and 239, drop 'is the Machine Room' at line 139, and add the paragraph from W8 after the host-processes paragraph saying agents are listed once, agent stop/pause comes with #5845, S/P/L act on a focused container and not while typing, and the forecast shows only with stopped stacks. Create changelog.d/pan-5844.md with the exact W8 text."
+        },
+        "items": [
+          {
+            "id": "w8-docs-changelog.ac1",
+            "title": "features/dashboard-views.mdx contains no 'Machine Room' text and no 'Containers and agents grouped by issue, type or status' text",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "w8-docs-changelog.ac2",
+            "title": "features/dashboard-views.mdx contains a paragraph saying each agent is listed once and that S, P and L act on a focused container",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "w8-docs-changelog.ac3",
+            "title": "changelog.d/pan-5844.md contains a '#### Fixed' section linking #5844 and npm run lint:docs passes",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      }
+    ],
+    "edges": [
+      {
+        "from": "w1-mono-ui-font",
+        "to": "w2-resources-title",
+        "type": "blocks"
+      },
+      {
+        "from": "w1-mono-ui-font",
+        "to": "w3-remove-dead-agent-pause",
+        "type": "blocks"
+      },
+      {
+        "from": "w1-mono-ui-font",
+        "to": "w4-agents-listed-once",
+        "type": "blocks"
+      },
+      {
+        "from": "w1-mono-ui-font",
+        "to": "w5-hide-empty-forecast",
+        "type": "blocks"
+      },
+      {
+        "from": "w2-resources-title",
+        "to": "w3-remove-dead-agent-pause",
+        "type": "blocks"
+      },
+      {
+        "from": "w3-remove-dead-agent-pause",
+        "to": "w4-agents-listed-once",
+        "type": "blocks"
+      },
+      {
+        "from": "w1-mono-ui-font",
+        "to": "w7-playwright-resources",
+        "type": "blocks"
+      },
+      {
+        "from": "w2-resources-title",
+        "to": "w7-playwright-resources",
+        "type": "blocks"
+      },
+      {
+        "from": "w3-remove-dead-agent-pause",
+        "to": "w7-playwright-resources",
+        "type": "blocks"
+      },
+      {
+        "from": "w4-agents-listed-once",
+        "to": "w7-playwright-resources",
+        "type": "blocks"
+      },
+      {
+        "from": "w5-hide-empty-forecast",
+        "to": "w7-playwright-resources",
+        "type": "blocks"
+      }
+    ]
+  },
+  "status": "active"
+}
