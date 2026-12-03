@@ -151,6 +151,67 @@ the server's message, then exits 1:
 | `project-failed` | The project is not a GitHub project here, or the clone on the VM failed; the message carries the clone's last lines. |
 | `conversation-failed` | The VM refused the conversation; the message carries its answer. |
 
+## add-sprite
+
+```bash
+pan machines add-sprite [--project <key>] [--message <text>] [--model <id>] [--effort <level>] [--json]
+```
+
+Starts a Fly Sprite that runs Overdeck, links it one way from this machine and, optionally, clones a
+project and starts a Claude Code conversation on it. The dashboard does the whole flow in one request;
+the command waits for it. See [Fly Sprites](/configuration/linked-machines#fly-sprites) for setup,
+lifetime and cost.
+
+| Flag | Effect |
+| --- | --- |
+| `--project <key>` | Clone this project onto the Sprite into `/workspace/<key>`. GitHub projects only. |
+| `--message <text>` | Start a Claude Code conversation with this first message. Needs `--project`. |
+| `--model <id>` | Model for the conversation. |
+| `--effort <level>` | Reasoning effort for the conversation. |
+| `--json` | Print `{ link, record, conversation? }` as JSON. |
+
+```
+Starting a Sprite; this takes a few minutes (longer with a project clone)...
+Linked sprite-1a2b3c4d (Sprite overdeck-sprite-1a2b3c4d, https://overdeck-sprite-1a2b3c4d-bo7au.sprites.app)
+`pan machines list` shows its state; `pan machines unlink` destroys it.
+```
+
+Every failure after the Sprite exists deletes it again, removes any link it made and prints the
+server's message, then exits 1:
+
+| Error | Remedy |
+| --- | --- |
+| `remote-disabled` | Set `remote.enabled = true` in `~/.overdeck/config.toml`. |
+| `no-sprite-token` | Set `SPRITE_TOKEN`, store a token with `pan machines sprite-token --stdin`, or run `fly auth login`. |
+| `sprite-token-rejected` | The Sprites API refused the token. Replace `SPRITE_TOKEN` or the stored token. |
+| `harness-unsupported` | A Sprite runs Claude Code conversations only. |
+| `bad-request` | `--message` needs `--project`, or a field was empty. |
+| `cap-reached` | `remote.max_concurrent_agents` is full. Unlink a Sprite or Fly machine, or raise the cap. |
+| `node-too-old` | The Sprite's Node is older than 22. |
+| `packages-failed` | Installing `tmux` or `gh` on the Sprite failed; the message carries the install log. |
+| `version-mismatch` | The Sprite could not install this machine's Overdeck version; the message names both. |
+| `credentials-failed` | This machine's Claude Code credentials did not reach the Sprite. Log in to Claude Code here, then try again. |
+| `server-not-ready` | Overdeck on the Sprite did not answer within 2 minutes. The message carries the last lines of its log. |
+| `pairing-failed` | Overdeck on the Sprite issued no pairing code. |
+| `unreachable` | This machine could not reach the Sprite's URL. |
+| `project-failed` | The project is not a GitHub project here, or the clone on the Sprite failed. |
+| `conversation-failed` | The Sprite refused the conversation; the message carries its answer. |
+
+## sprite-token
+
+```bash
+<command that prints the token> | pan machines sprite-token --stdin
+```
+
+Stores a Sprites API token in `~/.overdeck/sprite-token.json` (mode 600) for
+`[remote.sprites] org` (default `personal`). The token is read from stdin only, so it never appears
+in shell history or the process list, and it is never printed. Empty stdin, or no `--stdin`, exits 1
+and writes nothing.
+
+```
+Saved the Sprites token for organization personal to /home/you/.overdeck/sprite-token.json (mode 600).
+```
+
 ## list
 
 ```bash
@@ -289,7 +350,7 @@ Unlinked "desk"; the other machine was told and its token here was revoked.
 
 When the other machine cannot be reached it prints that it will see the link as revoked
 when it next connects. An unknown target prints `No machine link matches "<target>"` and
-exits 1. `--json` prints `{ ok, peerNotified, ssh, fly }`.
+exits 1. `--json` prints `{ ok, peerNotified, ssh, fly, sprite }`.
 
 A Fly machine is destroyed unless you pass `--keep-server`, and its record here is deleted
 either way. With `--keep-server` nothing heartbeats the machine any more, so it stops itself
@@ -297,6 +358,13 @@ within about 5 minutes and loses its disk:
 
 ```
 Destroyed the Fly machine behind fly-148e21ea7e1689.
+```
+
+A Sprite is deleted unless you pass `--keep-server`, and its record here is deleted either way.
+With `--keep-server` the Sprite keeps running and Overdeck no longer tracks it:
+
+```
+Deleted the Sprite behind sprite-1a2b3c4d.
 ```
 
 For an SSH machine, unlink also stops its port forward. When this machine started the
@@ -319,8 +387,8 @@ Left the Overdeck server on vps running (in-use).
 
 | Flag | Effect |
 | --- | --- |
-| `--keep-server` | For an SSH machine this dashboard started: leave its Overdeck server running. For a Fly machine: do not destroy it now; with no heartbeat from here it stops itself within about 5 minutes. |
-| `--json` | Print `{ ok, peerNotified, ssh, fly }` as JSON. |
+| `--keep-server` | For an SSH machine this dashboard started: leave its Overdeck server running. For a Fly machine: do not destroy it now; with no heartbeat from here it stops itself within about 5 minutes. For a Sprite: do not delete it; delete it later with `fly sprites destroy`. |
+| `--json` | Print `{ ok, peerNotified, ssh, fly, sprite }` as JSON. |
 
 ## forward
 
