@@ -46,6 +46,10 @@ vi.mock('../../../../lib/docker-stats.js', () => ({
     getStats() {
       return mockGetStats();
     }
+
+    isStale() {
+      return false;
+    }
   },
 }));
 

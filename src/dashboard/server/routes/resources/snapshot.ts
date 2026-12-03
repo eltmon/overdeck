@@ -2,6 +2,7 @@ import { Effect } from 'effect';
 import { isAgentPane } from '@overdeck/contracts';
 import { HttpRouter } from 'effect/unstable/http';
 
+import { getOverdeckHome } from '../../../../lib/paths.js';
 import { getRunawaySnapshot } from '../../../../lib/cloister/runaway-process-patrol.js';
 import { getSupervisedConversationByTmuxSession } from '../../../../lib/overdeck/conversations.js';
 import { getRuntimeCensusSnapshot } from '../../../../lib/runtime-census.js';
@@ -17,7 +18,7 @@ import { buildCapacityForecast } from './forecast.js';
 import { buildHeldResources, markPaidOwnersLive, type HeldResources } from './held-by-issue.js';
 import { getHostProcessesSnapshot } from './host-processes.js';
 import { recordResourceHistorySample } from './history.js';
-import { buildHostVitalsSnapshot, type HostVitalsSnapshot } from './host-vitals.js';
+import { buildHostVitalsSnapshot, readHostDiskUsage, type HostVitalsSnapshot } from './host-vitals.js';
 import { enrichContainersWithLimits } from './limits.js';
 import {
   getPaidResourcesSnapshot,
@@ -26,7 +27,7 @@ import {
   stopPaidResourcesCollector,
 } from './paid-resources.js';
 import { buildReclaimPayload, listReclaimVenvIssueIds, loadClosedIssueIds } from './reclaim.js';
-import { getCurrentDockerStats } from './shared.js';
+import { getCurrentDockerStats, getDockerStatsCollector, isDockerStatsStale } from './shared.js';
 import {
   getResourcesHealthEvidenceEffect,
   getSpawnGatePayloadEffect,
@@ -93,9 +94,13 @@ export function buildResourcesPayloadEffect() {
       lastActivity: pane.stateSince === undefined ? undefined : new Date(pane.stateSince).toISOString(),
     }));
     const agentStatsById = new Map(agentStats.agents.map((agent) => [agent.id, agent]));
+    // PAN-5839: a failed statfs leaves the disk unknown (zeros) for this tick.
+    const disk = yield* Effect.promise(() => readHostDiskUsage(getOverdeckHome()).catch(() => undefined));
     const baseHostVitals = buildHostVitalsSnapshot({
       hostMetrics: healthEvidence.accepted?.host.metrics,
       containers,
+      dockerStale: isDockerStatsStale(),
+      disk,
       agents: agents.map((agent) => ({ id: agent.id, state: agent.state })),
       agentFleet: agentStats.hostVitals.agents,
     });
@@ -224,6 +229,10 @@ export function getResourcesSnapshotEffect(): Effect.Effect<ReturnType<typeof js
 export function startResourcesSnapshotService(options: { measureDisk?: boolean } = {}): () => void {
   if (resourcesSnapshotTimer) return stopResourcesSnapshotService;
   startPaidResourcesCollector();
+  // PAN-5839: the snapshot reads the Docker collector's cache, which stays
+  // empty until something starts the collector. Start it here so the page
+  // never depends on another module having started it first.
+  getDockerStatsCollector();
   if (options.measureDisk) startDiskBreakdownCollector();
   void refreshResourcesSnapshot().catch((error) => {
     console.warn('[resources-snapshot] initial refresh failed:', error instanceof Error ? error.message : error);
