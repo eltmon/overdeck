@@ -14,7 +14,7 @@ export function CoreServicesSection({ services, filter, onFocusRow }: CoreServic
 
   return (
     <section className="mb-6" aria-label="Core services">
-      <h2 className="mb-2 font-mono-ui text-xs uppercase text-muted-foreground">Core services · {rows.length}</h2>
+      <h2 className="mb-2 text-xs uppercase text-muted-foreground">Core services · {rows.length}</h2>
       <div className="divide-y divide-border border border-border">
         {rows.map((service) => (
           <div key={service.id}>

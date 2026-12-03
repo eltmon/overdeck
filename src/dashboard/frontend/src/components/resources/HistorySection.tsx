@@ -39,7 +39,7 @@ export function HistorySection({ forecast, history, onHighlightTarget }: History
     <section className="mb-6 grid gap-4 xl:grid-cols-[1fr_320px]" aria-label="Last 24h">
       <div className="border border-border bg-background">
         <div className="border-b border-border px-4 py-3">
-          <h2 className="font-mono-ui text-xs uppercase text-muted-foreground">Last 24h</h2>
+          <h2 className="text-xs uppercase text-muted-foreground">Last 24h</h2>
         </div>
         <ResourceHistoryChart history={data} />
         {(forecast?.stacks.length ?? 0) > 0 && (
@@ -49,7 +49,7 @@ export function HistorySection({ forecast, history, onHighlightTarget }: History
         )}
       </div>
       <div className="border border-border bg-background">
-        <div className="border-b border-border px-4 py-3 font-mono-ui text-xs uppercase text-muted-foreground">Annotations</div>
+        <div className="border-b border-border px-4 py-3 text-xs uppercase text-muted-foreground">Annotations</div>
         <div className="divide-y divide-border">
           {data.annotations.map((annotation) => (
             <button

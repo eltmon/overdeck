@@ -35,7 +35,7 @@ export function StacksSection({
     <div className="mb-6 space-y-5">
       {groups.map((group) => (
         <section key={group.key}>
-          <h2 className="mb-2 font-mono-ui text-xs uppercase text-muted-foreground">
+          <h2 className="mb-2 text-xs uppercase text-muted-foreground">
             {group.label} · {group.stacks.length}
           </h2>
           <div className="space-y-3">
