@@ -1,6 +1,6 @@
 # Backlog Sequence
 
-_Last sequenced: 2026-12-03T01:16:11Z · model: claude-opus-5-5 · open: 732_
+_Last sequenced: 2026-12-03T01:44:30Z · model: claude-opus-5-5 · open: 721_
 
 
 | rank | issue | size | importance | condition | epic | depends-on | why |
@@ -152,7 +152,6 @@ _Last sequenced: 2026-12-03T01:16:11Z · model: claude-opus-5-5 · open: 732_
 | 153 | PAN-2080 | M | high | needs-refinement |  | PAN-2079 | External transports (email/Slack/push/TTS) still plausible; its stated dependency on the PAN-2079 Inbox spine is undercut by boot… |
 | 154 | PAN-5048 | M | high | ok |  |  | Needs-you drops an unanswered AskUserQuestion seconds after its phone push; the phone shows 'already answered' with no card. |
 | 155 | PAN-1436 | S | high | ok |  |  | PAN-1419 follow-up: stale stopped-agent zombies still pollute dashboard list |
-| 157 | PAN-3553 | S | high | ok |  |  | tmux list-panes -a exits 1 on a zero-session server, so the census reads unavailable post-reboot and conversations hang on 'Starting…'. |
 | 157 | PAN-5842 | M | high | ok |  |  | After reboot Herdr restores ~52 old panes as bare shells; nothing closes them (~670 MB) and the inventory counts each as a work agent. |
 | 158 | PAN-3535 | S | high | ok |  |  | The drain/resume hold is re-derived from the caller's env each boot, so any restart from a clean shell silently drops it. |
 | 159 | PAN-3429 | M | high | ok |  |  | Memory governor defers admissions but sheds nothing under HARD pressure; concurrent heavy gate runs aren't in the shed ladder. |
@@ -166,7 +165,6 @@ _Last sequenced: 2026-12-03T01:16:11Z · model: claude-opus-5-5 · open: 732_
 | 170 | PAN-3062 | M | high | ok |  |  | The shared primary main worktree stacks several sessions' commits, so whoever pushes next ships everyone else's unverified work. |
 | 171 | PAN-3048 | XS | high | needs-refinement |  |  | Pipeline auto-commit lands Overdeck's own .pan/drafts PRD into product feature branches; the exclusion list is duplicated and has drifted. |
 | 172 | PAN-3032 | S | high | ok |  |  | Rebuild composes under overdeck-feature- while Traefik labels name myn-feature- devnet, and traefik attaches are runtime-only. |
-| 173 | PAN-3833 | S | high | ok |  |  | Feed renders assistant text emitted after tool calls as collapsed thinking rows; operator believes the agent never answered |
 | 174 | PAN-3902 | S | high | ok |  |  | Verification gates inherit OVERDECK_* env from the dashboard, so host boot state (e.g. OVERDECK_NO_RESUME) can red any branch |
 | 175 | PAN-4629 | M | high | ok |  |  | Fresh npx machine cannot pan start: no gh auth token fallback for the GitHub tracker, and registration derives the wrong issue prefix. |
 | 177 | PAN-4577 | M | high | ok |  |  | Operator's facts didn't follow them to a new Mac: no importer for Claude auto-memory. PAN-3957 merged, so W9-W11 are unblocked. |
@@ -180,7 +178,6 @@ _Last sequenced: 2026-12-03T01:16:11Z · model: claude-opus-5-5 · open: 732_
 | 185 | PAN-570 | XS | high | ok |  | PAN-2642 | Show PLAN badge on costs when under a subscription/plan |
 | 188 | PAN-3775 | S | high | ok |  |  | makeDbLive opens overdeck.db unmigrated; zero-table db poisons a vitest worker home and breaks later read-only audits. |
 | 189 | PAN-3652 | XS | high | ok |  |  | No workflow_dispatch on ci.yml / state-plane-branches.yml, so an unverified main tip can never be verified and DoD row 6 blocks close-out. |
-| 191 | PAN-3541 | S | high | ok |  |  | Review restart loops on the session-resume menu because eligibility ignores how the prior session ended; partial mechanical break landed. |
 | 192 | PAN-3463 | S | high | ok |  |  | A legitimate empty-diff slot outcome can never pass item verify, so the slot wedges and blocks dispatch of remaining items forever. |
 | 193 | PAN-3460 | S | high | ok |  |  | Per-item verify_commands that run the whole root suite make slot merge gates load-fragile and hold a patrol in flight for ~17 minutes. |
 | 194 | PAN-3454 | M | high | ok |  |  | Cost hook rescans fork-copied parent history from byte 0 under the reviewer's id — fabricated cache-miss warnings and double-billed spend. |
@@ -278,7 +275,6 @@ _Last sequenced: 2026-12-03T01:16:11Z · model: claude-opus-5-5 · open: 732_
 | 304 | PAN-466 | M | high | ok |  |  | Add QwenCoder CLI as a supported runtime alongside Claude Code and Codex |
 | 308 | PAN-1424 | M | high | needs-refinement |  |  | Model pool dispatch + work.* subtype taxonomy (follow-up to PAN-1122) |
 | 310 | PAN-1311 | M | high | needs-refinement |  |  | Swarm: fast-track tier |
-| 311 | PAN-1313 | L | high | ok |  |  | Finish src/lib Effect migration: remove or justify legacy Promise/sync surfaces |
 | 312 | PAN-4863 | S | medium | ok |  |  | Manual AC-10 check of Anywhere connect on a real systemd VPS; needs a release shipping `pan connect` and a human-provisioned VPS. |
 | 313 | PAN-1246 | M | high | ok |  |  | Perf: projection-cached VCS driver for diff/checkpoint reads (port of t3code #2586) |
 | 314 | PAN-1253 | M | high | needs-refinement |  |  | Flywheel: respect issue dependencies before autopicking work |
@@ -319,7 +315,6 @@ _Last sequenced: 2026-12-03T01:16:11Z · model: claude-opus-5-5 · open: 732_
 | 345 | PAN-807 | L | high | ok |  |  | Epic C: Workspace state sanity on spawn |
 | 346 | PAN-630 | M | high | ok |  |  | Multi-tenant workspace isolation with ACLs |
 | 347 | PAN-471 | M | high | ok |  |  | Cost reconciler: auto-trigger on agent lifecycle events with debounce |
-| 348 | PAN-438 | M | high | ok |  |  | Migrate remaining REST polling endpoints to Effect RPC |
 | 352 | PAN-2839 | S | medium | ok |  |  | plan→work autoSpawn now 500s with a duplicated workspace prep |
 | 357 | PAN-2717 | S | medium | ok |  |  | conversation permission waits missing from Awareness; strengthen alert pulse |
 | 361 | PAN-4306 | M | medium | ok |  |  | Move phase/role/cleanup telemetry from activity.entry to activity.detailed so it stops evicting news; blocked by PAN-4300 |
@@ -366,7 +361,6 @@ _Last sequenced: 2026-12-03T01:16:11Z · model: claude-opus-5-5 · open: 732_
 | 420 | PAN-5849 | M | medium | ok |  |  | Palette: record started_by (operator/agent/pipeline) on conversations and add a Mine/Agents/All filter. |
 | 421 | PAN-3890 | S | medium | ok |  |  | opencode provider stream errors (rate limit) are invisible in the feed and never retried; first message dies silently |
 | 421 | PAN-5862 | M | medium | ok |  | PAN-5849 | Stamp started_by on the remaining conversation creation doors and make startOrigin required. Starts after PAN-5849 merges. |
-| 422 | PAN-3822 | L | medium | ok |  |  | PRD landed (12 items, FR-1..14): link PRs to conversations via branch detection + explicit override; unblocks PAN-3920 |
 | 423 | PAN-5028 | M | medium | ok |  |  | list_pending_input loses a conversation's AskUserQuestion after the PAN-1520 deny hook, contrary to the existing test's contract. |
 | 424 | PAN-5386 | XS | medium | ok |  |  | CodeRabbit follow-up for PAN-5361 (PR #5373): 1 Major finding, baseline burst can hide an idle regression in bare-host smoke |
 | 425 | PAN-1673 | S | medium | ok |  |  | Regression: pi + gpt-5.5 fails with 'No API key for provider: openai-codex' (worked previously) |
@@ -407,7 +401,7 @@ _Last sequenced: 2026-12-03T01:16:11Z · model: claude-opus-5-5 · open: 732_
 | 459 | PAN-1433 | S | medium | ok |  |  | Conversation agents can leave host main repo in abandoned git rebase state for hours |
 | 460 | PAN-1416 | S | medium | ok |  |  | Workspace-spawned dashboards must never claim the canonical dashboard port |
 | 460 | PAN-5582 | S | medium | ok |  |  | 11 CodeRabbit doc findings on merged PAN-5500 PR #5581; 1 Major: push-notifications must enable token sign-in before manual Serve. |
-| 462 | PAN-4151 | L | medium | needs-refinement |  | PAN-3822 | Deferred remainder of PAN-3822/#4067: GitLab MR sync, PR page + search, handoff link copy, diffstat, link-dialog a11y, sync throttle |
+| 462 | PAN-4151 | L | medium | needs-refinement |  |  | Deferred remainder of PAN-3822/#4067: GitLab MR sync, PR page + search, handoff link copy, diffstat, link-dialog a11y, sync throttle |
 | 463 | PAN-1330 | S | medium | ok |  |  | CLI cannot address planning-*/specialist-* sessions |
 | 464 | PAN-4971 | S | medium | ok |  |  | Viewer header shows only host + count; roster of all participants with host/controller marked. Frontend-only, payload exists. |
 | 466 | PAN-1173 | S | medium | ok |  |  | pan show <bare-number> derives wrong agent ID for PAN-prefixed issues |
@@ -446,7 +440,6 @@ _Last sequenced: 2026-12-03T01:16:11Z · model: claude-opus-5-5 · open: 732_
 | 503 | PAN-4568 | XS | medium | ok |  |  | Codex sub-agent turn start shows thread: not sub: label; adoption lands one frame late. PAN-4563 replay test has landed. |
 | 505 | PAN-3530 | S | medium | ok |  |  | Four God View components poll on 30s timers instead of the documented /ws/rpc event contract. |
 | 506 | PAN-3131 | L | medium | ok |  |  | Support xBRIEF planRef sharding so a 1.1MB/227-item plan stops making every finalize failure whole-plan-fatal. |
-| 507 | PAN-3061 | M | medium | ok |  |  | Deterministic start-vs-swarm recommendation at plan-finalize, derived from plan shape plus recorded outcomes. |
 | 508 | PAN-3057 | S | medium | needs-refinement |  |  | Compaction tracking is gone; remaining bug = GPT-5.6 context window declared twice (372K vs 150K); verify separately |
 | 509 | PAN-3892 | M | medium | needs-refinement |  |  | Substrate review follow-ups deferred from PAN-3845 (minor findings, config clear-sentinel); split into workable items |
 | 510 | PAN-4918 | M | medium | ok |  |  | Six Anywhere UI bugs seen while filming: Codex keeps Claude model, Zen models listed first, chip wrap, Pull-here state, no remote archive. |
@@ -495,7 +488,6 @@ _Last sequenced: 2026-12-03T01:16:11Z · model: claude-opus-5-5 · open: 732_
 | 561 | PAN-5314 | S | medium | ok |  |  | CodeRabbit follow-up on PR #5313 (CLIProxy pool): body-read timeout, cache-miss coalescing, reset timestamps. |
 | 562 | PAN-5267 | S | medium | ok |  |  | CodeRabbit follow-up on PR #5266: escalation limit and caching transient GraphQL errors as missing issues. |
 | 563 | PAN-2004 | M | medium | ok |  |  | Resumable Planning node: double-click a planned issue's Planning to resume the planning agent |
-| 564 | PAN-1995 | M | medium | ok |  |  | infra: set up smee webhook relay so merge-on-green + post-merge are reactive (not deacon-only) |
 | 569 | PAN-1967 | M | medium | needs-refinement |  |  | Flywheel must re-validate (re-plan) pre-cutover plans before implementing them |
 | 570 | PAN-1965 | M | medium | ok |  |  | Project pipeline view: true-state buckets + lens reconciliation (pipeline as exception queue) |
 | 571 | PAN-1937 | M | medium | ok |  |  | feat: data export |
@@ -556,7 +548,6 @@ _Last sequenced: 2026-12-03T01:16:11Z · model: claude-opus-5-5 · open: 732_
 | 643 | PAN-629 | M | medium | ok |  |  | Workspace quotas and resource governance |
 | 644 | PAN-613 | M | medium | needs-refinement |  |  | Investigate thinking effort levels for agents |
 | 646 | PAN-606 | M | medium | needs-refinement |  |  | Evaluate MCP Agent Mail for inter-agent communication and file reservations |
-| 648 | PAN-546 | M | medium | ok |  |  | Remove claude-code-router |
 | 650 | PAN-531 | XS | medium | ok |  |  | PAN: Windows Electron support (WSL2 required) |
 | 651 | PAN-452 | M | medium | ok |  |  | Conversation input bar |
 | 652 | PAN-450 | M | medium | ok |  |  | Adopt remaining Effect patterns |
@@ -596,14 +587,12 @@ _Last sequenced: 2026-12-03T01:16:11Z · model: claude-opus-5-5 · open: 732_
 | 693 | PAN-2085 | M | low | ok |  |  | Auto-isolate conversations in a lightweight git worktree (Conductor-style workspaces) |
 | 695 | PAN-2083 | M | low | ok |  | PAN-1592 | Composer: a failed first send leaves the text in BOTH the composer box and the retry outbox |
 | 697 | PAN-2074 | XS | low | ok |  |  | research: evaluate ponytail (DietrichGebert/ponytail) for prompt compression and consider building in-house |
-| 698 | PAN-2046 | M | low | stale |  |  | Conversation view does not surface terminal command responses |
 | 699 | PAN-2006 | M | low | ok |  |  | Pipeline semantics lock-down: Definition of Ready, pickup gates (parked/vetoed/blocks-main), unblock override, and Run definition |
 | 699 | PAN-5487 | XS | low | ok |  |  | pan scope --help says it moves xBRIEF files; the code rewrites status fields in place. Reword 5 descriptions. |
 | 700 | PAN-5550 | XS | low | ok |  |  | pan reload --force is a no-op and help plus core-commands.mdx still claim a deploy-window bypass; remove or define it. |
 | 701 | PAN-2005 | M | low | ok |  |  | Backlog Sequencer: Pickup Forecast |
 | 702 | PAN-2002 | XS | low | ok |  |  | [HUMAN-ONLY] Sign & notarize the macOS desktop build (Apple Developer ID) |
 | 703 | PAN-1999 | M | low | ok |  |  | Backlog Sequencer: one sequencer per project (currently a single global runner scoped to PAN) |
-| 705 | PAN-1983 | L | low | ok |  |  | Remove all panopticon.db-supporting code (legacy SQLite layer + db↔db migration + seed-from-legacy) |
 | 707 | PAN-1958 | M | low | ok |  |  | Source-tagged programmatic delivery into pi conversation agents (extension sendUserMessage + input.source) |
 | 708 | PAN-1907 | M | low | ok |  |  | Generalize ToS gate: block ALL non-Claude-Code harnesses from Anthropic-subscription models; gray out + non-selectable + validate every… |
 | 710 | PAN-1878 | M | low | ok |  |  | process: bake 'docs updated' into acceptance criteria / definition-of-done in role + planning prompts |
@@ -1067,10 +1056,10 @@ New this pass and the only supply-chain finding in the batch. A stale node_modul
 {
   "version": 1,
   "project": "overdeck",
-  "generatedAt": "2026-12-03T01:16:11Z",
+  "generatedAt": "2026-12-03T01:44:30Z",
   "model": "claude-opus-5-5",
   "pass": "incremental",
-  "openCount": 732,
+  "openCount": 721,
   "nodes": [
     {
       "issue": "PAN-5836",
@@ -2983,18 +2972,6 @@ New this pass and the only supply-chain finding in the batch. A stale node_modul
       "planning": "interactive"
     },
     {
-      "issue": "PAN-3553",
-      "rank": 157,
-      "size": "S",
-      "importance": "high",
-      "score": 78,
-      "condition": "ok",
-      "dependsOn": [],
-      "why": "tmux list-panes -a exits 1 on a zero-session server, so the census reads unavailable post-reboot and conversations hang on 'Starting…'.",
-      "gate": "auto",
-      "planning": "auto"
-    },
-    {
       "issue": "PAN-5842",
       "rank": 157,
       "size": "M",
@@ -3150,19 +3127,6 @@ New this pass and the only supply-chain finding in the batch. A stale node_modul
       "condition": "ok",
       "dependsOn": [],
       "why": "Rebuild composes under overdeck-feature- while Traefik labels name myn-feature- devnet, and traefik attaches are runtime-only.",
-      "gate": "auto",
-      "planning": "auto"
-    },
-    {
-      "issue": "PAN-3833",
-      "rank": 173,
-      "size": "S",
-      "importance": "high",
-      "score": 74,
-      "condition": "ok",
-      "dependsOn": [],
-      "why": "Feed renders assistant text emitted after tool calls as collapsed thinking rows; operator believes the agent never answered",
-      "rationale": "Operator-facing correctness bug in the conversation parser: real answers hide as thinking rows. Small fix, high trust impact.",
       "gate": "auto",
       "planning": "auto"
     },
@@ -3333,18 +3297,6 @@ New this pass and the only supply-chain finding in the batch. A stale node_modul
       "condition": "ok",
       "dependsOn": [],
       "why": "No workflow_dispatch on ci.yml / state-plane-branches.yml, so an unverified main tip can never be verified and DoD row 6 blocks close-out.",
-      "gate": "auto",
-      "planning": "auto"
-    },
-    {
-      "issue": "PAN-3541",
-      "rank": 191,
-      "size": "S",
-      "importance": "high",
-      "score": 76,
-      "condition": "ok",
-      "dependsOn": [],
-      "why": "Review restart loops on the session-resume menu because eligibility ignores how the prior session ended; partial mechanical break landed.",
       "gate": "auto",
       "planning": "auto"
     },
@@ -4559,18 +4511,6 @@ New this pass and the only supply-chain finding in the batch. A stale node_modul
       "planning": "interactive"
     },
     {
-      "issue": "PAN-1313",
-      "rank": 311,
-      "size": "L",
-      "importance": "high",
-      "score": 70,
-      "condition": "ok",
-      "dependsOn": [],
-      "why": "Finish src/lib Effect migration: remove or justify legacy Promise/sync surfaces",
-      "gate": "auto",
-      "planning": "interactive"
-    },
-    {
       "issue": "PAN-4863",
       "rank": 312,
       "size": "S",
@@ -5094,18 +5034,6 @@ New this pass and the only supply-chain finding in the batch. A stale node_modul
       "why": "Cost reconciler: auto-trigger on agent lifecycle events with debounce",
       "gate": "auto",
       "planning": "auto"
-    },
-    {
-      "issue": "PAN-438",
-      "rank": 348,
-      "size": "M",
-      "importance": "high",
-      "score": 65,
-      "condition": "ok",
-      "dependsOn": [],
-      "why": "Migrate remaining REST polling endpoints to Effect RPC",
-      "gate": "auto",
-      "planning": "interactive"
     },
     {
       "issue": "PAN-2839",
@@ -5687,19 +5615,6 @@ New this pass and the only supply-chain finding in the batch. A stale node_modul
       "planning": "auto"
     },
     {
-      "issue": "PAN-3822",
-      "rank": 422,
-      "size": "L",
-      "importance": "medium",
-      "score": 56,
-      "condition": "ok",
-      "dependsOn": [],
-      "why": "PRD landed (12 items, FR-1..14): link PRs to conversations via branch detection + explicit override; unblocks PAN-3920",
-      "rationale": "Promoted 468→409: body now carries a full PRD (12 work items, FR-1..14) so it is plan-ready, scope grew to L, and it unblocks PAN-3920 (agents page PR context).",
-      "gate": "auto",
-      "planning": "auto"
-    },
-    {
       "issue": "PAN-5028",
       "rank": 423,
       "size": "M",
@@ -6210,10 +6125,9 @@ New this pass and the only supply-chain finding in the batch. A stale node_modul
       "importance": "medium",
       "score": 46,
       "condition": "needs-refinement",
-      "dependsOn": [
-        "PAN-3822"
-      ],
+      "dependsOn": [],
       "why": "Deferred remainder of PAN-3822/#4067: GitLab MR sync, PR page + search, handoff link copy, diffstat, link-dialog a11y, sync throttle",
+      "rationale": "Its prerequisite PAN-3822 (PR-to-conversation linking) closed, so the dependency is dropped; rank holds because the deferred scope still needs refinement.",
       "gate": "auto",
       "planning": "auto"
     },
@@ -6682,18 +6596,6 @@ New this pass and the only supply-chain finding in the batch. A stale node_modul
       "condition": "ok",
       "dependsOn": [],
       "why": "Support xBRIEF planRef sharding so a 1.1MB/227-item plan stops making every finalize failure whole-plan-fatal.",
-      "gate": "auto",
-      "planning": "auto"
-    },
-    {
-      "issue": "PAN-3061",
-      "rank": 507,
-      "size": "M",
-      "importance": "medium",
-      "score": 48,
-      "condition": "ok",
-      "dependsOn": [],
-      "why": "Deterministic start-vs-swarm recommendation at plan-finalize, derived from plan shape plus recorded outcomes.",
       "gate": "auto",
       "planning": "auto"
     },
@@ -7288,18 +7190,6 @@ New this pass and the only supply-chain finding in the batch. A stale node_modul
       "why": "Resumable Planning node: double-click a planned issue's Planning to resume the planning agent",
       "gate": "auto",
       "planning": "auto"
-    },
-    {
-      "issue": "PAN-1995",
-      "rank": 564,
-      "size": "M",
-      "importance": "medium",
-      "score": 42,
-      "condition": "ok",
-      "dependsOn": [],
-      "why": "infra: set up smee webhook relay so merge-on-green + post-merge are reactive (not deacon-only)",
-      "gate": "auto",
-      "planning": "interactive"
     },
     {
       "issue": "PAN-1967",
@@ -8043,18 +7933,6 @@ New this pass and the only supply-chain finding in the batch. A stale node_modul
       "planning": "interactive"
     },
     {
-      "issue": "PAN-546",
-      "rank": 648,
-      "size": "M",
-      "importance": "medium",
-      "score": 32,
-      "condition": "ok",
-      "dependsOn": [],
-      "why": "Remove claude-code-router",
-      "gate": "auto",
-      "planning": "auto"
-    },
-    {
       "issue": "PAN-531",
       "rank": 650,
       "size": "XS",
@@ -8537,19 +8415,6 @@ New this pass and the only supply-chain finding in the batch. A stale node_modul
       "planning": "interactive"
     },
     {
-      "issue": "PAN-2046",
-      "rank": 698,
-      "size": "M",
-      "importance": "low",
-      "score": 25,
-      "condition": "stale",
-      "dependsOn": [],
-      "why": "Conversation view does not surface terminal command responses",
-      "rationale": "Condition stale: crossed the 90-day age line with no body or comment activity since 2026-06-24, and it describes conversation-view delivery feedback in a path the Herdr terminal-backend work has now largely rebuilt — PAN-3921 (route conversations and pan handoff through the terminal backend) merged 2026-09-24, while PAN-3962 is still open. Rank unchanged at 674: staleness alone does not justify a move, it sits deep in the tail at low importance, and the rebuild means the issue must be re-read against the new conversation path before anyone works it.",
-      "gate": "auto",
-      "planning": "auto"
-    },
-    {
       "issue": "PAN-2006",
       "rank": 699,
       "size": "M",
@@ -8622,18 +8487,6 @@ New this pass and the only supply-chain finding in the batch. A stale node_modul
       "why": "Backlog Sequencer: one sequencer per project (currently a single global runner scoped to PAN)",
       "gate": "auto",
       "planning": "auto"
-    },
-    {
-      "issue": "PAN-1983",
-      "rank": 705,
-      "size": "L",
-      "importance": "low",
-      "score": 24,
-      "condition": "ok",
-      "dependsOn": [],
-      "why": "Remove all panopticon.db-supporting code (legacy SQLite layer + db↔db migration + seed-from-legacy)",
-      "gate": "auto",
-      "planning": "skip"
     },
     {
       "issue": "PAN-1958",
@@ -10328,13 +10181,6 @@ New this pass and the only supply-chain finding in the batch. A stale node_modul
       "confidence": 0.4
     },
     {
-      "from": "PAN-1983",
-      "to": "PAN-1984",
-      "type": "informs",
-      "source": "github-ref",
-      "confidence": 0.5
-    },
-    {
       "from": "PAN-2079",
       "to": "PAN-2080",
       "type": "unblocks",
@@ -10567,13 +10413,6 @@ New this pass and the only supply-chain finding in the batch. A stale node_modul
     },
     {
       "from": "PAN-3054",
-      "to": "PAN-3061",
-      "type": "informs",
-      "source": "github-ref",
-      "confidence": 0.9
-    },
-    {
-      "from": "PAN-3054",
       "to": "PAN-4364",
       "type": "informs",
       "source": "github-ref",
@@ -10671,13 +10510,6 @@ New this pass and the only supply-chain finding in the batch. A stale node_modul
       "confidence": 1
     },
     {
-      "from": "PAN-3541",
-      "to": "PAN-3543",
-      "type": "informs",
-      "source": "github-ref",
-      "confidence": 0.7
-    },
-    {
       "from": "PAN-3557",
       "to": "PAN-2186",
       "type": "informs",
@@ -10725,20 +10557,6 @@ New this pass and the only supply-chain finding in the batch. A stale node_modul
       "type": "informs",
       "source": "github-ref",
       "confidence": 0.6
-    },
-    {
-      "from": "PAN-3822",
-      "to": "PAN-4151",
-      "type": "contains",
-      "source": "github-ref",
-      "confidence": 1
-    },
-    {
-      "from": "PAN-3822",
-      "to": "PAN-4151",
-      "type": "unblocks",
-      "source": "github-ref",
-      "confidence": 1
     },
     {
       "from": "PAN-3830",
@@ -11309,6 +11127,13 @@ New this pass and the only supply-chain finding in the batch. A stale node_modul
     },
     {
       "from": "PAN-5842",
+      "to": "PAN-1545",
+      "type": "informs",
+      "source": "github-ref",
+      "confidence": 0.5
+    },
+    {
+      "from": "PAN-5842",
       "to": "PAN-5840",
       "type": "informs",
       "source": "github-ref",
@@ -11318,8 +11143,8 @@ New this pass and the only supply-chain finding in the batch. A stale node_modul
       "from": "PAN-5842",
       "to": "PAN-5845",
       "type": "informs",
-      "source": "github-ref",
-      "confidence": 0.7
+      "source": "ai-inferred",
+      "confidence": 0.6
     },
     {
       "from": "PAN-5843",
