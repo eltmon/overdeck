@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-5845",
   "created": "2026-12-03T09:47:33.624Z",
-  "updated": "2026-12-03T09:51:21.263Z",
+  "updated": "2026-12-03T09:51:31.557Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -26,6 +26,11 @@
     "catalog.ac3": {
       "status": "completed",
       "doneAt": "2026-12-03T09:51:21.262Z"
+    },
+    "stop-program": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-5845",
+      "claimedAt": "2026-12-03T09:51:31.557Z"
     }
   }
 }
