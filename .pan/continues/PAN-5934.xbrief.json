@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-5934",
   "created": "2026-12-03T14:15:48.825Z",
-  "updated": "2026-12-03T14:35:27.890Z",
+  "updated": "2026-12-03T14:43:05.777Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -54,9 +54,26 @@
       "doneAt": "2026-12-03T14:35:11.970Z"
     },
     "review-verb-helpers": {
-      "status": "in_progress",
+      "status": "completed",
       "claimedBy": "agent-pan-5934",
-      "claimedAt": "2026-12-03T14:35:27.889Z"
+      "claimedAt": "2026-12-03T14:35:27.889Z",
+      "doneAt": "2026-12-03T14:43:05.777Z"
+    },
+    "review-verb-helpers.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-03T14:43:05.777Z"
+    },
+    "review-verb-helpers.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-03T14:43:05.777Z"
+    },
+    "review-verb-helpers.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-03T14:43:05.777Z"
+    },
+    "review-verb-helpers.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-03T14:43:05.777Z"
     }
   }
 }
