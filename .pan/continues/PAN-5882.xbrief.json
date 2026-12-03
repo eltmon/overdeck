@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-5882",
   "created": "2026-12-03T04:08:52.108Z",
-  "updated": "2026-12-03T04:47:10.977Z",
+  "updated": "2026-12-03T04:47:27.790Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -78,6 +78,11 @@
     "sortable-headers.ac4": {
       "status": "completed",
       "doneAt": "2026-12-03T04:47:10.977Z"
+    },
+    "inline-body": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-5882",
+      "claimedAt": "2026-12-03T04:47:27.789Z"
     }
   }
 }
