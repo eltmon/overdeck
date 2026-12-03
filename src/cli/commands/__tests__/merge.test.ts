@@ -295,6 +295,18 @@ describe('merge CLI', () => {
       expect(process.exitCode).toBe(1);
     });
 
+    it('calls the outcome unknown when the dashboard stops answering for the bound', async () => {
+      const call = dashboard(fetchFailure('UND_ERR_HEADERS_TIMEOUT'), [fetchFailure('ECONNREFUSED')]);
+
+      const run = mergeIssueCommand('PAN-123', call as never);
+      await vi.runAllTimersAsync();
+      await run;
+
+      expect(errorSpy).toHaveBeenCalledWith(expect.stringContaining('The dashboard has not answered about PAN-123 for 2 minutes, so the outcome of the merge is unknown'));
+      expect(Date.now() - START).toBe(MERGE_FOLLOW_NO_RUN_LIMIT_MS);
+      expect(process.exitCode).toBe(1);
+    });
+
     it('stops following a run that is still in flight at the limit', async () => {
       const call = dashboard(fetchFailure('UND_ERR_HEADERS_TIMEOUT'), [
         queue({ issueId: 'PAN-123', phase: 'queued', step: 'queued', updatedAt: at(1_000) }),
@@ -314,6 +326,7 @@ describe('merge CLI', () => {
     it('is true only when no connection was made', () => {
       expect(isConnectionRefused(fetchFailure('ECONNREFUSED'))).toBe(true);
       expect(isConnectionRefused(fetchFailure('ENOTFOUND'))).toBe(true);
+      expect(isConnectionRefused(fetchFailure('UND_ERR_CONNECT_TIMEOUT'))).toBe(true);
       const aggregate = Object.assign(new Error('connect failed'), {
         errors: [Object.assign(new Error('v6'), { code: 'ECONNREFUSED' })],
       });

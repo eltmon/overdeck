@@ -3,8 +3,13 @@ import { describe, expect, it, vi } from 'vitest';
 import { ensureGateContainerRunning, type GateContainerDeps } from '../container-gate-readiness.js';
 import type { ComposeContainer } from '../../workspace/stack-reclaim-docker.js';
 
-const api = (state: string, composeProject = 'myn-feature-min-1162'): ComposeContainer => ({
-  id: 'abc', name: 'myn-feature-min-1162-api-1', state, composeProject, composeService: 'api',
+const NAME = 'myn-feature-min-1162-api-1';
+const PROJECT = 'myn-feature-min-1162';
+const WS = '/projects/myn/workspaces/feature-min-1162';
+const STARTED = `workspace container ${NAME} was stopped; it has been started; re-run the merge`;
+
+const api = (state: string, composeProject = PROJECT): ComposeContainer => ({
+  id: 'abc', name: NAME, state, composeProject, composeService: 'api',
 });
 
 /** Deps that record the lock and answer `isRunning` from `running` in turn. */
@@ -14,7 +19,8 @@ function deps(running: Array<boolean | null>, overrides: Partial<GateContainerDe
   const d = {
     isRunning: vi.fn(async () => running[Math.min(read++, running.length - 1)]!),
     listContainers: vi.fn(async () => [api('exited')]),
-    startProject: vi.fn(async () => ({ ok: true as const })),
+    startService: vi.fn(async () => ({ ok: true as const })),
+    workspaceProject: vi.fn(() => PROJECT),
     withLock: vi.fn(async <T>(path: string, fn: () => Promise<T>) => { lockPaths.push(path); return fn(); }),
     ...overrides,
   };
@@ -22,65 +28,85 @@ function deps(running: Array<boolean | null>, overrides: Partial<GateContainerDe
 }
 
 describe('ensureGateContainerRunning (PAN-5809)', () => {
-  it('does nothing more when the container is already running', async () => {
+  it('is ready, and starts nothing, when the container is already running', async () => {
     const { d } = deps([true]);
-    await expect(ensureGateContainerRunning('myn-feature-min-1162-api-1', '/ws', d)).resolves.toEqual({ ready: true });
+    await expect(ensureGateContainerRunning(NAME, WS, d)).resolves.toEqual({ ready: true });
     expect(d.withLock).not.toHaveBeenCalled();
-    expect(d.startProject).not.toHaveBeenCalled();
+    expect(d.startService).not.toHaveBeenCalled();
   });
 
-  it('starts a stopped stack with docker compose start, inside the stack lock', async () => {
+  it('starts only the gate\'s own service, inside the stack lock, and does not hand the fresh container to the gate', async () => {
     const { d, lockPaths } = deps([false, true]);
-    await expect(ensureGateContainerRunning('myn-feature-min-1162-api-1', '/ws', d))
-      .resolves.toEqual({ ready: true, startedProject: 'myn-feature-min-1162' });
-    expect(d.startProject).toHaveBeenCalledExactlyOnceWith('myn-feature-min-1162');
-    expect(lockPaths).toEqual(['/ws']);
+    await expect(ensureGateContainerRunning(NAME, WS, d)).resolves.toEqual({ ready: false, reason: STARTED });
+    expect(d.startService).toHaveBeenCalledExactlyOnceWith(PROJECT, 'api');
+    expect(d.workspaceProject).toHaveBeenCalledWith(WS);
+    expect(lockPaths).toEqual([WS]);
   });
 
-  it('fails with a clear reason when docker compose start fails', async () => {
-    const { d } = deps([false], { startProject: vi.fn(async () => ({ ok: false as const, error: 'no space left on device' })) });
-    await expect(ensureGateContainerRunning('myn-feature-min-1162-api-1', '/ws', d)).resolves.toEqual({
+  it('treats a failed start whose container came up anyway as started', async () => {
+    const { d } = deps([false, true], { startService: vi.fn(async () => ({ ok: false as const, error: 'timed out' })) });
+    await expect(ensureGateContainerRunning(NAME, WS, d)).resolves.toEqual({ ready: false, reason: STARTED });
+  });
+
+  it('gives the start error when the start failed and the container is still down', async () => {
+    const { d } = deps([false, false], { startService: vi.fn(async () => ({ ok: false as const, error: 'no space left on device' })) });
+    await expect(ensureGateContainerRunning(NAME, WS, d)).resolves.toEqual({
       ready: false,
-      reason: 'workspace container myn-feature-min-1162-api-1 is not running: docker compose start for myn-feature-min-1162 failed: no space left on device',
+      reason: `workspace container ${NAME} is not running: docker compose start api for ${PROJECT} failed: no space left on device`,
     });
   });
 
-  it('fails with a clear reason when the container is still down after the start', async () => {
+  it('says so when the container is still down after a start that reported success', async () => {
     const { d } = deps([false, false]);
-    await expect(ensureGateContainerRunning('myn-feature-min-1162-api-1', '/ws', d)).resolves.toEqual({
+    await expect(ensureGateContainerRunning(NAME, WS, d)).resolves.toEqual({
       ready: false,
-      reason: 'workspace container myn-feature-min-1162-api-1 is not running: still not running after docker compose start for myn-feature-min-1162',
+      reason: `workspace container ${NAME} is not running: still not running after docker compose start api for ${PROJECT}`,
     });
+  });
+
+  it('refuses to start a container from another compose project', async () => {
+    const { d } = deps([false], { listContainers: vi.fn(async () => [api('exited', 'myn-feature-min-9999')]) });
+    await expect(ensureGateContainerRunning(NAME, WS, d)).resolves.toEqual({
+      ready: false,
+      reason: `workspace container ${NAME} is not running: it belongs to compose project myn-feature-min-9999, not this workspace's ${PROJECT}, so Overdeck will not start it`,
+    });
+    expect(d.startService).not.toHaveBeenCalled();
+  });
+
+  it('refuses to start when the workspace\'s own project cannot be resolved', async () => {
+    const { d } = deps([false], { workspaceProject: vi.fn(() => null) });
+    const result = await ensureGateContainerRunning(NAME, WS, d);
+    expect(result.ready).toBe(false);
+    expect(d.startService).not.toHaveBeenCalled();
   });
 
   it('starts nothing when no container has that name', async () => {
     const { d } = deps([false], { listContainers: vi.fn(async () => []) });
-    await expect(ensureGateContainerRunning('myn-feature-min-1162-api-1', '/ws', d)).resolves.toEqual({
+    await expect(ensureGateContainerRunning(NAME, WS, d)).resolves.toEqual({
       ready: false,
-      reason: 'workspace container myn-feature-min-1162-api-1 is not running: no container with that name exists',
+      reason: `workspace container ${NAME} is not running: no container with that name exists`,
     });
-    expect(d.startProject).not.toHaveBeenCalled();
+    expect(d.startService).not.toHaveBeenCalled();
   });
 
   it('refuses a compose project name it will not pass to docker', async () => {
     const { d } = deps([false], { listContainers: vi.fn(async () => [api('exited', 'Bad Project')]) });
-    const result = await ensureGateContainerRunning('myn-feature-min-1162-api-1', '/ws', d);
+    const result = await ensureGateContainerRunning(NAME, WS, d);
     expect(result.ready).toBe(false);
-    expect(d.startProject).not.toHaveBeenCalled();
+    expect(d.startService).not.toHaveBeenCalled();
   });
 
   it('reports docker unreachable without taking the lock', async () => {
     const { d } = deps([null]);
-    await expect(ensureGateContainerRunning('myn-feature-min-1162-api-1', '/ws', d))
-      .resolves.toEqual({ ready: false, reason: 'docker daemon unreachable' });
+    await expect(ensureGateContainerRunning(NAME, WS, d)).resolves.toEqual({ ready: false, reason: 'docker daemon unreachable' });
     expect(d.withLock).not.toHaveBeenCalled();
   });
 
   it('never throws when the stack lock cannot be taken', async () => {
     const { d } = deps([false], { withLock: vi.fn(async () => { throw new Error('stack reclaim lock timed out'); }) });
-    await expect(ensureGateContainerRunning('myn-feature-min-1162-api-1', '/ws', d)).resolves.toEqual({
+    await expect(ensureGateContainerRunning(NAME, WS, d)).resolves.toEqual({
       ready: false,
-      reason: 'workspace container myn-feature-min-1162-api-1 is not running: stack reclaim lock timed out',
+      reason: `workspace container ${NAME} is not running: stack reclaim lock timed out`,
     });
   });
 });

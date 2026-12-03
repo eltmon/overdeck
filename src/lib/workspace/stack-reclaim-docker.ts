@@ -120,13 +120,16 @@ export async function isContainerRunning(name: string): Promise<boolean | null> 
 }
 
 /**
- * PAN-5809: `docker compose -p <project> start` — starts the stopped
- * containers of an existing compose project, found by its labels, so it needs
- * no compose file. Never `docker restart`: restarting a workspace's frontend
- * outside compose has emptied its shared node_modules volume.
+ * PAN-5809: `docker compose -p <project> start <service>` — starts one stopped
+ * service of an existing compose project (and its `depends_on`), found by its
+ * labels, so it needs no compose file. A bare `start` would also rerun exited
+ * one-shot init containers and boot unrelated services. Never `docker restart`:
+ * restarting a workspace's frontend outside compose has emptied its shared
+ * node_modules volume.
  */
-export async function startComposeProject(project: string): Promise<DockerResult> {
+export async function startComposeService(project: string, service: string): Promise<DockerResult> {
   if (!COMPOSE_PROJECT_RE.test(project)) return { ok: false, error: 'invalid compose project name' };
-  const result = await runDocker(['compose', '-p', project, 'start'], COMPOSE_START_TIMEOUT_MS);
+  if (!CONTAINER_NAME_RE.test(service)) return { ok: false, error: 'invalid compose service name' };
+  const result = await runDocker(['compose', '-p', project, 'start', service], COMPOSE_START_TIMEOUT_MS);
   return result.ok ? { ok: true } : result;
 }

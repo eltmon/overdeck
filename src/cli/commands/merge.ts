@@ -108,28 +108,31 @@ async function followMergeRun(issueId: string, requestStartedAt: number, call: t
   while (Date.now() < deadline) {
     await sleep(MERGE_FOLLOW_INTERVAL_MS);
     const run = await readMergeRun(issueId, call);
-    if (run === undefined) continue; // the dashboard did not answer this poll; keep trying
-    const updatedAt = typeof run?.updatedAt === 'string' ? Date.parse(run.updatedAt) : Number.NaN;
-    const fresh = Number.isFinite(updatedAt) && updatedAt >= requestStartedAt;
-    if (run?.phase === 'merged' && fresh) {
-      console.log(`Merged ${issueId}`);
-      return;
+    if (run !== undefined) {
+      const updatedAt = typeof run?.updatedAt === 'string' ? Date.parse(run.updatedAt) : Number.NaN;
+      const fresh = Number.isFinite(updatedAt) && updatedAt >= requestStartedAt;
+      if (run?.phase === 'merged' && fresh) {
+        console.log(`Merged ${issueId}`);
+        return;
+      }
+      if (run?.phase === 'failed' && fresh) {
+        console.error(`Merge failed for ${issueId}: ${typeof run.notes === 'string' && run.notes ? run.notes : 'no reason recorded'}`);
+        process.exitCode = 1;
+        return;
+      }
+      if (run?.phase === 'queued' || run?.phase === 'merging' || run?.phase === 'verifying') {
+        lastRunSeenAt = Date.now();
+        lastInFlight = run;
+        continue;
+      }
     }
-    if (run?.phase === 'failed' && fresh) {
-      console.error(`Merge failed for ${issueId}: ${typeof run.notes === 'string' && run.notes ? run.notes : 'no reason recorded'}`);
-      process.exitCode = 1;
-      return;
-    }
-    if (run?.phase === 'queued' || run?.phase === 'merging' || run?.phase === 'verifying') {
-      lastRunSeenAt = Date.now();
-      lastInFlight = run;
-      continue;
-    }
+    // A poll the dashboard did not answer counts toward the same bound as a missing run.
     if (Date.now() - lastRunSeenAt >= MERGE_FOLLOW_NO_RUN_LIMIT_MS) {
-      console.error(
-        `No merge run for ${issueId} is on the dashboard, so the outcome is unknown: the merge may have been refused before it started, ` +
-        `or the dashboard restarted. Check the issue on the dashboard or with 'pan show ${issueId}'.`,
-      );
+      console.error(run === undefined
+        ? `The dashboard has not answered about ${issueId} for ${MERGE_FOLLOW_NO_RUN_LIMIT_MS / 60_000} minutes, so the outcome of the merge is unknown. ` +
+          `Check the issue on the dashboard or with 'pan show ${issueId}' before running pan merge again.`
+        : `No merge run for ${issueId} is on the dashboard, so the outcome is unknown: the merge may have been refused before it started, ` +
+          `or the dashboard restarted. Check the issue on the dashboard or with 'pan show ${issueId}'.`);
       process.exitCode = 1;
       return;
     }
