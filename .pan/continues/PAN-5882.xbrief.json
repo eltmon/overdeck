@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-5882",
   "created": "2026-12-03T04:08:52.108Z",
-  "updated": "2026-12-03T06:16:02.349Z",
+  "updated": "2026-12-03T06:16:03.779Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -188,7 +188,7 @@
       "doneAt": "2026-12-03T05:14:00.026Z"
     },
     "browser-verify": {
-      "status": "completed",
+      "status": "pending",
       "claimedBy": "agent-pan-5882",
       "claimedAt": "2026-12-03T05:14:08.487Z",
       "doneAt": "2026-12-03T05:26:45.724Z"
