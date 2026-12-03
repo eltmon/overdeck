@@ -4,6 +4,7 @@ import { isSupersededConversation } from './conversation-clear-chain.js';
 import type { RuntimeName } from '../runtimes/types.js';
 import {
   archiveConversation,
+  getConversationById,
   getConversationByName,
   markConversationEnded,
   normalizeHarness,
@@ -353,13 +354,22 @@ export async function handleArchivedConversationsList(
   }
 }
 
+/** A conversation by numeric id, stored name, or `conv-` session name, as the stop and resume routes resolve it (PAN-5853). */
+function findConversation(key: string): Conversation | null {
+  if (/^\d+$/.test(key)) return getConversationById(Number(key));
+  // `conv-<name>` is the session name; strip it here because the session lookup
+  // skips archived rows, which unarchive must find.
+  return getConversationByName(key) ?? (key.startsWith('conv-') ? getConversationByName(key.slice('conv-'.length)) : null);
+}
+
 export async function archiveConversationByName(
-  name: string,
+  key: string,
   deps: ConversationArchiveDependencies,
 ): Promise<ConversationArchiveResult> {
   try {
-    const conv = getConversationByName(name);
+    const conv = findConversation(key);
     if (!conv) return result({ error: 'Conversation not found' }, 404);
+    const name = conv.name;
     if (conv.archivedAt) return result({ error: 'Conversation is already archived' }, 400);
 
     // PAN-4485: a superseded /clear row owns no runtime; archiving it must
@@ -379,13 +389,13 @@ export async function archiveConversationByName(
   }
 }
 
-export async function unarchiveConversationByName(name: string): Promise<ConversationArchiveResult> {
+export async function unarchiveConversationByName(key: string): Promise<ConversationArchiveResult> {
   try {
-    const conv = getConversationByName(name);
+    const conv = findConversation(key);
     if (!conv) return result({ error: 'Conversation not found' }, 404);
     if (!conv.archivedAt) return result({ error: 'Conversation is not archived' }, 400);
 
-    unarchiveConversation(name);
+    unarchiveConversation(conv.name);
     return result({ success: true });
   } catch (error: unknown) {
     const msg = error instanceof Error ? error.message : String(error);

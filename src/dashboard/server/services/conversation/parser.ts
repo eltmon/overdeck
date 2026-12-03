@@ -713,12 +713,38 @@ export async function parseEntireConversation(
   sessionFile: string,
   options: { flushPendingToolUse?: boolean } = {},
 ): Promise<ParseResult> {
-  let offset = 0;
-  let priorState: ParseState = {
+  const last = await parseChunksToEnd(sessionFile, 0, {
     pendingToolUse: new Map(),
     unresolvedResults: new Map(),
     lastSequence: 0,
-  };
+  });
+
+  if (!last) return parseConversationMessages(sessionFile, 0);
+
+  if (options.flushPendingToolUse ?? true) {
+    for (const [id, entry] of last.pendingToolUse) {
+      if (!last.planToolUseIds?.has(id)) {
+        last.workLog.push(entry);
+      }
+    }
+    last.pendingToolUse.clear();
+  }
+
+  return last;
+}
+
+/**
+ * Loop `parseConversationMessages` in bounded chunks from `offset` to the end of
+ * the file, threading ParseState so tool_use/tool_result pairs can span chunk
+ * boundaries. Per-chunk totals are safe to sum because `countedUsageIds` is
+ * threaded, so a response split across a read boundary is counted once.
+ * Terminal state (byteOffset, boundary offsets, pending maps, mtime, …) comes
+ * from the final chunk; messages, workLog, boundaries and totals accumulate.
+ * Null when no chunk was parsed.
+ */
+async function parseChunksToEnd(sessionFile: string, startOffset: number, initialState: ParseState): Promise<ParseResult | null> {
+  let offset = startOffset;
+  let priorState = initialState;
   const messages: ChatMessage[] = [];
   const workLog: WorkLogEntry[] = [];
   const compactBoundaries: CompactBoundary[] = [];
@@ -757,26 +783,20 @@ export async function parseEntireConversation(
     };
   }
 
-  if (!last) return parseConversationMessages(sessionFile, 0);
-
-  if (options.flushPendingToolUse ?? true) {
-    for (const [id, entry] of last.pendingToolUse) {
-      if (!last.planToolUseIds?.has(id)) {
-        workLog.push(entry);
-      }
-    }
-    last.pendingToolUse.clear();
-  }
-
-  // Take terminal state (byteOffset, boundary offsets, pending maps, mtime, …)
-  // from the final chunk; replace the accumulating fields with the full totals.
-  return { ...last, messages, workLog, compactBoundaries, totalCost, totalTokens };
+  return last ? { ...last, messages, workLog, compactBoundaries, totalCost, totalTokens } : null;
 }
 
+/**
+ * Parse from the last compaction boundary to the end of the file. PAN-5853: a
+ * single call read at most MAX_READ_BYTES past the boundary, so a transcript
+ * with more than 10 MB after its last compaction was summarized from a stale
+ * prefix; the chunks now run to EOF. Pending tools are not flushed.
+ */
 export async function parseFromLastCompactBoundary(
   sessionFile: string,
-  priorState?: ParseState,
+  priorState: ParseState = { pendingToolUse: new Map(), unresolvedResults: new Map(), lastSequence: 0 },
 ): Promise<ParseResult> {
   const boundaryOffset = await findLastCompactBoundary(sessionFile);
-  return parseConversationMessages(sessionFile, boundaryOffset, priorState);
+  return (await parseChunksToEnd(sessionFile, boundaryOffset, priorState))
+    ?? parseConversationMessages(sessionFile, boundaryOffset, priorState);
 }

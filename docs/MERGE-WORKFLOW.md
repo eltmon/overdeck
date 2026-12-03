@@ -960,7 +960,13 @@ re-checked immediately before each removal.
 The durable, verified teardown owner is **close-out**: `pan close <id>` /
 dashboard Close Out stops and removes the remaining workspace Docker stack,
 verifies the network is gone, completes the xBRIEF, archives planning
-artifacts, and closes the tracker issue per `close_out` config. Host
+artifacts, and closes the tracker issue per `close_out` config. It then
+archives the issue's Claude Code Flywheel handoff successors whose last turn ended
+(successors on other harnesses are kept)
+(`close-out:archive-handoff-successor`) and removes their clean, pushed handoff
+worktrees that hold no ignored files beyond rebuildable build and dependency
+folders (`close-out:remove-handoff-worktree`); both only report what they
+kept and never fail the close-out (PAN-5853). Host
 hygiene (orphaned Docker networks/containers, stale worktrees, disk
 pressure) also runs from a plain interval scheduler independent of any
 issue's merge — check `pan workspace list --stale [--all]` for merged

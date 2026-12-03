@@ -102,6 +102,9 @@ export const ROUTE_SCOPES: ReadonlyArray<RouteScope> = [
   // operate) may drive; the approval routes take `approve` (PAN-4649, above).
   { method: 'POST', path: '/api/conversations/:name/stop', scope: 'operate' },
   { method: 'POST', path: '/api/conversations/:name/abort', scope: 'operate' },
+  // PAN-5853: archive stops the runtime like stop; unarchive restores the row.
+  { method: 'POST', path: '/api/conversations/:name/archive', scope: 'operate' },
+  { method: 'POST', path: '/api/conversations/:name/unarchive', scope: 'operate' },
   { method: 'POST', path: '/api/lanes', scope: 'operate' },
   // PAN-4638 WI-8: stop a lane here, or on its owner through the link.
   { method: 'POST', path: '/api/lanes/:name/stop', scope: 'operate' },

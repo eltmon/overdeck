@@ -155,7 +155,8 @@ export function close(
  * 5. Clean up agent state
  * 6. Close issue on tracker
  * 7. Apply closed-out label
- * 8. Clear review status
+ * 8. Archive the issue's Flywheel handoff successors and remove their clean worktrees (PAN-5853)
+ * 9. Clear review status
  */
 export function closeOut(
   ctx: LifecycleContext,
@@ -174,6 +175,8 @@ export function closeOut(
       allSteps.push(stepSkipped('close-out:idempotent', [
         `Issue already closed out at ${closedOutAt} — skipping the Definition-of-Done gate and ceremony`,
       ]));
+      // PAN-5853: re-running close-out on a closed-out issue still cleans its successors.
+      allSteps.push(...yield* Effect.promise(() => cleanUpHandoffSuccessors(ctx.issueId)));
       return buildResult('close-out', ctx.issueId, allSteps, start);
     }
 
@@ -411,6 +414,9 @@ export function closeOut(
         ]);
       }));
     }
+
+    // PAN-5853: archive the issue's Flywheel handoff successors, then remove their clean worktrees.
+    allSteps.push(...yield* Effect.promise(() => cleanUpHandoffSuccessors(ctx.issueId)));
 
     // 9. Clear review status
     yield* Effect.promise(() => resetPostMergeStateForIssue(ctx.issueId));
@@ -667,6 +673,19 @@ async function resetIssueToTodoImpl(ctx: LifecycleContext): Promise<StepResult> 
     return stepSkipped(step, ['No tracker available to reset issue']);
   } catch (err) {
     return stepFailed(step, `Failed to reset issue: ${(err as Error).message}`);
+  }
+}
+
+/** PAN-5853: archive the issue's Flywheel handoff successors, then remove their clean worktrees. Never fails close-out. */
+async function cleanUpHandoffSuccessors(issueId: string): Promise<StepResult[]> {
+  try {
+    const { archiveIssueHandoffSuccessors } = await import('./handoff-successors.js');
+    const { steps, archived } = await archiveIssueHandoffSuccessors(issueId);
+    if (archived.length === 0) return steps;
+    const { removeHandoffWorktrees } = await import('./handoff-worktree.js');
+    return [...steps, ...await removeHandoffWorktrees(archived)];
+  } catch (err) {
+    return [stepSkipped('close-out:handoff-successors', [`Handoff successor cleanup did not run: ${err instanceof Error ? err.message : String(err)}`])];
   }
 }
 

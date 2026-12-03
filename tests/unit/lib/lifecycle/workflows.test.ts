@@ -28,6 +28,8 @@ const {
   mockResolveProjectReposForIssueSync,
   mockAcknowledgeAllOpenRecoveryTrips,
   mockClearAgentOperatorGatesForIssueSync,
+  mockArchiveIssueHandoffSuccessors,
+  mockRemoveHandoffWorktrees,
 } = vi.hoisted(() => ({
   mockExecAsync: vi.fn().mockResolvedValue({ stdout: '', stderr: '' }),
   mockClearReviewStatus: vi.fn(),
@@ -53,6 +55,16 @@ const {
   mockResolveProjectReposForIssueSync: vi.fn(() => null),
   mockAcknowledgeAllOpenRecoveryTrips: vi.fn().mockResolvedValue(0),
   mockClearAgentOperatorGatesForIssueSync: vi.fn().mockReturnValue([]),
+  mockArchiveIssueHandoffSuccessors: vi.fn(async () => ({ steps: [] as unknown[], archived: [] as unknown[] })),
+  mockRemoveHandoffWorktrees: vi.fn(async () => [] as unknown[]),
+}));
+
+vi.mock('../../../../src/lib/lifecycle/handoff-successors.js', () => ({
+  archiveIssueHandoffSuccessors: mockArchiveIssueHandoffSuccessors,
+}));
+
+vi.mock('../../../../src/lib/lifecycle/handoff-worktree.js', () => ({
+  removeHandoffWorktrees: mockRemoveHandoffWorktrees,
 }));
 
 vi.mock('../../../../src/lib/lifecycle/dod-gate.js', async (importOriginal) => {
@@ -1759,6 +1771,77 @@ describe('workflows', () => {
       // Verify ceremony was skipped (gate not called, status mutations not run)
       expect(mockEvaluateDodGate).not.toHaveBeenCalled();
       expect(mockMarkRecordPipelineClosedOutSync).not.toHaveBeenCalled();
+    });
+
+    describe('handoff successor cleanup (PAN-5853)', () => {
+      const archivedStep = { step: 'close-out:archive-handoff-successor', success: true, skipped: false, details: ['Archived hoff-a "PAN-5853 slice"'] };
+      const worktreeStep = { step: 'close-out:remove-handoff-worktree', success: true, skipped: false, details: ['Removed worktree /w/hoff-a (branch kept)'] };
+      const archived = [{ name: 'hoff-a', cwd: '/w/hoff-a' }];
+
+      it('runs after the tracker close on a full close-out and removes the archived successors\' worktrees', async () => {
+        mockArchiveIssueHandoffSuccessors.mockResolvedValueOnce({ steps: [archivedStep], archived });
+        mockRemoveHandoffWorktrees.mockResolvedValueOnce([worktreeStep]);
+
+        const result = await closeOut({ issueId: 'PAN-5853', projectPath: testDir }, { tracker: successfulTracker() });
+
+        expect(result.success).toBe(true);
+        expect(mockArchiveIssueHandoffSuccessors).toHaveBeenCalledWith('PAN-5853');
+        expect(mockRemoveHandoffWorktrees).toHaveBeenCalledWith(archived);
+        const names = result.steps.map(step => step.step);
+        const terminal = names.indexOf('close-out:mark-pipeline-terminal');
+        expect(terminal).toBeGreaterThanOrEqual(0);
+        expect(names.indexOf('close-out:archive-handoff-successor')).toBeGreaterThan(terminal);
+        expect(names.indexOf('close-out:remove-handoff-worktree')).toBeGreaterThan(names.indexOf('close-out:archive-handoff-successor'));
+      });
+
+      it('runs on the idempotent close-out path too', async () => {
+        mockReadCompletedCloseOut.mockResolvedValueOnce('2026-12-01T08:00:00Z');
+        mockArchiveIssueHandoffSuccessors.mockResolvedValueOnce({ steps: [archivedStep], archived });
+        mockRemoveHandoffWorktrees.mockResolvedValueOnce([worktreeStep]);
+
+        const result = await closeOut({ issueId: 'PAN-5853', projectPath: testDir }, { tracker: successfulTracker() });
+
+        expect(result.success).toBe(true);
+        expect(result.steps.map(step => step.step)).toEqual([
+          'close-out:idempotent',
+          'close-out:archive-handoff-successor',
+          'close-out:remove-handoff-worktree',
+        ]);
+        expect(mockEvaluateDodGate).not.toHaveBeenCalled();
+      });
+
+      it('turns a throwing cleanup into one skipped step and keeps the close-out successful', async () => {
+        mockArchiveIssueHandoffSuccessors.mockRejectedValueOnce(new Error('database is locked'));
+
+        const result = await closeOut({ issueId: 'PAN-5853', projectPath: testDir }, { tracker: successfulTracker() });
+
+        expect(result.success).toBe(true);
+        const cleanup = result.steps.filter(step => step.step === 'close-out:handoff-successors');
+        expect(cleanup).toEqual([{
+          step: 'close-out:handoff-successors',
+          success: true,
+          skipped: true,
+          details: ['Handoff successor cleanup did not run: database is locked'],
+        }]);
+        expect(mockRemoveHandoffWorktrees).not.toHaveBeenCalled();
+      });
+
+      it('never runs when the Definition-of-Done gate blocks close-out', async () => {
+        mockEvaluateDodGate.mockResolvedValueOnce({
+          passed: false,
+          misses: ['deploy'],
+          accepted: [],
+          rows: [{
+            id: 'deploy', num: 7, title: 'Deployed', expected: 'live build includes merge',
+            observed: 'live build is stale', status: 'miss',
+          }],
+        });
+
+        const result = await closeOut({ issueId: 'PAN-5853', projectPath: testDir }, { tracker: successfulTracker() });
+
+        expect(result.success).toBe(false);
+        expect(mockArchiveIssueHandoffSuccessors).not.toHaveBeenCalled();
+      });
     });
 
     it('workflow proceeds to gate when guard returns null (normal path)', async () => {

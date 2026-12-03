@@ -24,7 +24,7 @@ vi.mock('../../../dashboard/server/services/conversation-attachments.js', () => 
 const { closeOverdeckDatabase } = await import('../infra.js');
 const { createConversation, getConversationByName, setClearedToConvId } = await import('../conversations.js');
 const { handleConversationDelete } = await import('../conversation-runtime.js');
-const { archiveConversationByName } = await import('../conversation-archive.js');
+const { archiveConversationByName, unarchiveConversationByName } = await import('../conversation-archive.js');
 
 const CWD = join(TEST_HOME, 'projects', 'fixture');
 
@@ -82,6 +82,24 @@ describe('archiveConversationByName clear-chain guard', () => {
     await archiveConversationByName(sibling.name, deps);
 
     expect(deps.stopConversationRuntime).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('archive and unarchive by key (PAN-5853)', () => {
+  it('resolves a numeric id and a conv- session name to the stored row, as the stop route does', async () => {
+    const row = createConversation({ name: 'arc-key-a', tmuxSession: 'conv-arc-key-a', cwd: CWD, harness: 'claude-code' });
+    const deps = archiveDeps();
+
+    expect((await archiveConversationByName(String(row.id), deps)).body).toEqual({ success: true });
+    expect(deps.stopConversationRuntime).toHaveBeenCalledWith(expect.objectContaining({ name: 'arc-key-a' }), 'arc-key-a');
+    expect(getConversationByName('arc-key-a')?.archivedAt).toBeTruthy();
+
+    expect((await unarchiveConversationByName('conv-arc-key-a')).body).toEqual({ success: true });
+    expect(getConversationByName('arc-key-a')?.archivedAt).toBeFalsy();
+  });
+
+  it('answers 404 for a key that matches nothing', async () => {
+    expect((await archiveConversationByName('999999', archiveDeps())).status).toBe(404);
   });
 });
 
