@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-5842",
   "created": "2026-12-02T23:18:45.479Z",
-  "updated": "2026-12-03T00:55:36.068Z",
+  "updated": "2026-12-03T01:01:10.400Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -16,9 +16,10 @@
       "doneAt": "2026-12-03T00:53:40.901Z"
     },
     "inventory-role-optional": {
-      "status": "in_progress",
+      "status": "completed",
       "claimedBy": "agent-pan-5842",
-      "claimedAt": "2026-12-03T00:11:48.158Z"
+      "claimedAt": "2026-12-03T00:11:48.158Z",
+      "doneAt": "2026-12-03T01:01:10.400Z"
     },
     "launch-workspace-retry": {
       "status": "completed",
@@ -103,6 +104,22 @@
     "reaper-restored-rule.ac5": {
       "status": "completed",
       "doneAt": "2026-12-03T00:55:36.068Z"
+    },
+    "inventory-role-optional.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-03T01:01:10.400Z"
+    },
+    "inventory-role-optional.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-03T01:01:10.400Z"
+    },
+    "inventory-role-optional.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-03T01:01:10.400Z"
+    },
+    "inventory-role-optional.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-03T01:01:10.400Z"
     }
   }
 }
