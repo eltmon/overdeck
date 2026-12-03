@@ -182,6 +182,29 @@ export const ROUTE_SCOPES: ReadonlyArray<RouteScope> = [
   { method: 'POST', path: '/api/self/done', scope: 'operate' },
   { method: 'POST', path: '/api/self/handoff', scope: 'tell' },
   { method: 'POST', path: '/api/self/worker-report', scope: 'tell' },
+  // PAN-5754 WI-15 (D-16): routes an isolated agent's hooks and in-pane helpers call with its own
+  // agent token. Each handler also requires the internal token or a token speaking for itself
+  // (routes/self-or-internal.ts); classify-completion has no handler auth (docs/DASHBOARD-AUTH.md).
+  { method: 'POST', path: '/api/agents/:id/heartbeat', scope: 'tell' },
+  { method: 'POST', path: '/api/agents/:id/work-complete', scope: 'tell' },
+  { method: 'POST', path: '/api/agents/:id/stuck', scope: 'tell' },
+  { method: 'POST', path: '/api/agents/:id/plan-checklist', scope: 'tell' },
+  { method: 'POST', path: '/api/agents/:id/classify-completion', scope: 'tell' },
+  { method: 'POST', path: '/api/hooks/turn-complete', scope: 'tell' },
+  { method: 'POST', path: '/api/hooks/user-prompt-submit', scope: 'tell' },
+  { method: 'POST', path: '/api/hooks/permission-event', scope: 'tell' },
+  { method: 'POST', path: '/api/memory/inject', scope: 'tell' },
+  { method: 'POST', path: '/api/memory/session/start', scope: 'tell' },
+  { method: 'POST', path: '/api/memory/turn', scope: 'tell' },
+  { method: 'POST', path: '/api/internal/agents/:id/permissions/request', scope: 'tell' },
+  { method: 'POST', path: '/api/conversations/:name/control-ack', scope: 'tell' },
+  { method: 'POST', path: '/api/specialists/:name/auto-complete', scope: 'tell' },
+  // The handler admits an agent token only as the issue's own planner, anything else needs admin.
+  { method: 'POST', path: '/api/issues/:id/complete-planning', scope: 'operate' },
+  { method: 'GET', path: '/api/agents/:id/runtime', scope: 'read:state' },
+  { method: 'GET', path: '/api/agents/:id/conversation', scope: 'read:conversations' },
+  // PAN-5754 D-7: forwarded CLI verbs; the route enforces each verb's roles and issue itself.
+  { method: 'POST', path: '/api/self/cli', scope: 'read:state' },
   // PAN-4927 W-SEC1: secret requests; the handler also requires an agent token (D-10).
   { method: 'POST', path: '/api/self/secret-requests', scope: 'tell' },
   { method: 'GET', path: '/api/self/secret-requests/:id/wait', scope: 'read:state' },

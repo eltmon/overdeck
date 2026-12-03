@@ -103,6 +103,19 @@ describe('route-scope table (PAN-2351)', () => {
     }
   });
 
+  it('maps the routes isolated agents call with their own token (PAN-5754 WI-15)', () => {
+    for (const path of ['/api/agents/x/heartbeat', '/api/agents/x/work-complete', '/api/agents/x/stuck', '/api/agents/x/plan-checklist', '/api/agents/x/classify-completion']) {
+      expect(requiredScopeFor('POST', path), path).toBe('tell');
+    }
+    for (const path of ['/api/hooks/turn-complete', '/api/hooks/user-prompt-submit', '/api/hooks/permission-event', '/api/memory/inject', '/api/memory/session/start', '/api/memory/turn', '/api/internal/agents/x/permissions/request', '/api/conversations/conv-a/control-ack', '/api/specialists/review-agent/auto-complete']) {
+      expect(requiredScopeFor('POST', path), path).toBe('tell');
+    }
+    expect(requiredScopeFor('POST', '/api/issues/PAN-1/complete-planning')).toBe('operate');
+    expect(requiredScopeFor('GET', '/api/agents/x/runtime')).toBe('read:state');
+    expect(requiredScopeFor('GET', '/api/agents/x/conversation')).toBe('read:conversations');
+    expect(requiredScopeFor('POST', '/api/self/cli')).toBe('read:state');
+  });
+
   it('lets a read:state credential read the telemetry client config', () => {
     expect(requiredScopeFor('GET', '/api/telemetry/client-config')).toBe('read:state');
   });
