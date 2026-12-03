@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-5850",
   "created": "2026-12-02T23:53:42.282Z",
-  "updated": "2026-12-03T01:26:26.947Z",
+  "updated": "2026-12-03T01:27:00.406Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -220,6 +220,11 @@
     "wi6-upgrade-job.ac3": {
       "status": "completed",
       "doneAt": "2026-12-03T01:26:26.947Z"
+    },
+    "wi7-upgrade-runner": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-5850",
+      "claimedAt": "2026-12-03T01:27:00.405Z"
     }
   }
 }
