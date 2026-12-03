@@ -394,6 +394,10 @@ a public HTTPS address for `/mcp`. Public MCP publishes exactly `/mcp` and the
 sign-in endpoints on the internet through Tailscale Funnel. TLS ends on this
 machine, and only OAuth sign-ins you approve can use it.
 
+Tailscale Funnel is one of two ways to publish it. The other, for accounts with
+the relay add-on, is [Public MCP through overdeck.ai](#public-mcp-through-overdeckai),
+which needs no Tailscale.
+
 Public MCP is **off** by default. Turn it on in Settings → Anywhere → "Public MCP
 for hosted bots", or with `PUT /api/mcp/public` and the body `{ "enabled": true }`
 (root credentials only). The switch is `mcp.public.enabled` in
@@ -487,6 +491,57 @@ time.
 sign-in: approved apps keep working on the tailnet and this machine. End a
 sign-in under **Settings → Access Tokens → Sign-ins** or with
 `pan mcp oauth revoke <sign-in id>` (see [Revoking](#revoking)).
+
+## Public MCP through overdeck.ai
+
+The overdeck.ai relay gives this machine a fixed public address for hosted bots,
+`https://<label>.mcp.overdeck.ai/mcp`, with no Tailscale. overdeck.ai chooses
+`<label>`, 12 random characters, and it stays the same when you turn the relay
+off and on again.
+
+overdeck.ai forwards the encrypted bytes and cannot read MCP traffic without a
+detectable attack. TLS ends on this machine, which holds the only key for the
+hostname. The relay sees the hostname, the bot's IP address, timing and byte
+counts, as the TURN relay does. Overdeck controls the `mcp.overdeck.ai` DNS
+zone, so it could obtain a certificate for your hostname; every public
+certificate appears in Certificate Transparency logs, so that would be visible
+(search your hostname on crt.sh). Relay hostnames are public in those logs; the
+random label reveals nothing about you.
+
+**Prerequisites:** an overdeck.ai account signed in on this machine (Settings →
+Anywhere → Account) with the relay add-on, and the primary dashboard on this
+machine. Without the add-on the switch stays off and shows: "Public MCP through
+overdeck.ai needs the relay add-on. Add it on your account page, or publish
+Public MCP with Tailscale Funnel."
+
+**Turn it on** in Settings → Anywhere → "Public MCP through overdeck.ai", or with
+`PUT /api/mcp/relay` and the body `{ "enabled": true }` (root credentials only).
+Turning it on claims the hostname from overdeck.ai and also turns on
+`mcp.public.enabled`. The settings are `mcp.public.relay.enabled` and
+`mcp.public.relay.hostname` in `~/.overdeck/config.yaml`. The panel shows the
+public URL with a Copy button, and the Connect a bot dialog offers that URL once
+the relay is online.
+
+| State | What it means | What to do |
+| --- | --- | --- |
+| Off | The relay sends nothing to this machine. | Turn the switch on to publish. |
+| Connecting | The machine is opening its tunnel to the relay. | Wait; the panel refreshes every 3 seconds. |
+| Getting a certificate | The tunnel is up and the machine is getting its certificate. | Wait. If an attempt fails, the panel shows why and when the next attempt runs. |
+| Online | The URL works for hosted bots. | Give the bot the URL. |
+| Error | The panel shows what went wrong, for example a signed-out account. | Fix the cause the message names, then turn the switch off and on. |
+
+**Certificate.** This machine gets a Let's Encrypt certificate for the hostname
+and renews it itself, with the TLS-ALPN-01 challenge through the relay. The key
+never leaves `~/.overdeck/mcp-relay/`. After a failed attempt the machine waits
+1 hour before the next one, doubling the wait each time up to 24 hours.
+
+**What is reachable** is the same as over Funnel: the nine surfaces listed under
+[Public MCP for hosted bots](#public-mcp-for-hosted-bots), OAuth sign-ins only,
+with the same limits and the same audit entries. Every other path gets 404 over
+the relay, `POST /hooks/*` included.
+
+**Turning it off** stops the tunnel and keeps the hostname. It ends no sign-in.
+Turning off "Public MCP for hosted bots" also stops the relay.
 
 ## Agents get these tools
 
