@@ -5,7 +5,8 @@ import { Effect } from 'effect';
 import { emitActivityEntry } from '../activity-logger.js';
 import { BLANKED_PROVIDER_ENV } from '../child-env.js';
 import { generateLauncherScript } from '../launcher-generator.js';
-import { prepareClaudeOverdeckMcp, prepareCodexOverdeckMcp } from '../mcp/agent-injection.js';
+import { prepareCodexOverdeckMcp } from '../mcp/agent-injection.js';
+import { prepareAgentLaunchAccess } from '../agent-isolation/launch.js';
 import { prepareHarnessLaunch } from '../harness-binary.js';
 import { appendOperatorInterventionEvent } from '../operator-interventions.js';
 import { logAgentLifecycle } from '../persistent-logger.js';
@@ -510,7 +511,7 @@ export async function messageAgent(
       supervisorScriptPath: fallbackSupervisorLaunch.supervisorScriptPath,
       ...fallbackPiFields,
       ...fallbackCodexFields,
-      ...(await prepareClaudeOverdeckMcp({ agentId: normalizedId, agentKind: 'agent', role: resumeRole, harness: fallbackHarness, cwd: agentState.workspace, issueId: agentState.issueId })),
+      ...(await prepareAgentLaunchAccess({ agentId: normalizedId, agentKind: 'agent', role: resumeRole, harness: fallbackHarness, cwd: agentState.workspace, issueId: agentState.issueId })), // PAN-5754
     });
     await writeLauncherScriptAtomic(fallbackLauncher, fallbackContent); // PAN-5720: a fresh 0700 temp file renamed into place; never new content under an old mode.
     // PAN-3960: relaunch on the backend the host selects now, stamped like a spawn.

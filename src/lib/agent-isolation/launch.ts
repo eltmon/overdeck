@@ -10,7 +10,7 @@ import { join } from 'node:path';
 import type { YamlConfig } from '../config-yaml/schema.js';
 import { normalizeAgentId } from '../agents/identity.js';
 import { ensureIsolationToken } from '../mcp/agent-token.js';
-import type { OverdeckMcpLaunchOwner } from '../mcp/agent-injection.js';
+import { prepareClaudeOverdeckMcp, type OverdeckMcpLaunchOwner } from '../mcp/agent-injection.js';
 import { resolveHostTool } from '../host-tools.js';
 import { getHarnessBehavior } from '../runtimes/behavior.js';
 import { writeIsolationFiles } from './claude-settings.js';
@@ -77,4 +77,16 @@ export async function prepareAgentIsolation(
       rootFile: join(isolationRootsDir(), `${id}.json`),
     },
   };
+}
+
+/**
+ * The launcher fields every managed agent launch site spreads: the overdeck MCP config
+ * (`prepareClaudeOverdeckMcp`, never throws) and the isolation fields (`prepareAgentIsolation`,
+ * throws to fail the launch closed). One call per site, so no site can wire one without the other.
+ */
+export async function prepareAgentLaunchAccess(
+  owner: OverdeckMcpLaunchOwner,
+): Promise<Awaited<ReturnType<typeof prepareClaudeOverdeckMcp>> & { isolation?: LaunchIsolation }> {
+  const mcp = await prepareClaudeOverdeckMcp(owner);
+  return { ...mcp, ...(await prepareAgentIsolation(owner)) };
 }

@@ -12,7 +12,8 @@ import { transitionJiraIssue } from '../tracker/jira-lifecycle.js';
 import { trackerStateToJiraTarget } from '../tracker/jira-status.js';
 import { findProjectByPath, getIssuePrefix, resolveProjectFromIssueSync } from '../projects.js';
 import { generateLauncherScript } from '../launcher-generator.js';
-import { prepareClaudeOverdeckMcp, prepareCodexOverdeckMcp } from '../mcp/agent-injection.js';
+import { prepareCodexOverdeckMcp } from '../mcp/agent-injection.js';
+import { prepareAgentLaunchAccess } from '../agent-isolation/launch.js';
 import { getProviderForModel, setupCredentialFileAuth, clearCredentialFileAuth } from '../providers.js';
 import type { ModelId } from '../settings.js';
 import { requireModelOverride } from '../model-validation.js';
@@ -731,7 +732,8 @@ export async function buildAgentLaunchConfig(opts: {
   // A resumed review/test/ship run loads the wrong frontmatter (and wrong
   // tool permissions) if it always points at roles/work.md.
   const launchRole: Role = opts.isPlanning ? 'plan' : opts.role;
-  const overdeckMcp = await prepareClaudeOverdeckMcp({ agentId: opts.agentId, agentKind: 'agent', role: launchRole, harness: opts.harness ?? 'claude-code', cwd: opts.workspace });
+  // PAN-5754: the MCP config plus, for an isolated role, the isolation fields (throws to refuse the launch).
+  const overdeckMcp = await prepareAgentLaunchAccess({ agentId: opts.agentId, agentKind: 'agent', role: launchRole, harness: opts.harness ?? 'claude-code', cwd: opts.workspace });
 
   // PAN-1055: ohmypi harness needs --session-dir + fifo redirect threaded into
   // the launcher; getOhmypiLauncherFields() resolves them from the agent state
