@@ -81,7 +81,7 @@ export interface LeftColumnProps {
 export function LeftColumn({
   activeTab, selectedProject, onTabChange, onNewProject, onNewWorkspace, onOpenUpdater, onSelectWorkspace, onOpenShortcuts,
 }: LeftColumnProps) {
-  const { selectProject } = useDeckNavigation();
+  const { selectProject, openInDeck } = useDeckNavigation();
   const [width, setWidth] = useState(readWidth);
   const [collapsedPref, setCollapsedPref] = useState(readCollapsed);
   const isDrawer = useMediaQuery(LEFT_COLUMN_DRAWER_QUERY);
@@ -168,6 +168,7 @@ export function LeftColumn({
             selectedProject={selectedProject}
             onTabChange={onTabChange}
             onOpenProjectHome={() => selectProject(selectedProject)}
+            onOpenProjectDeck={() => { if (selectedProject) openInDeck({ projectKey: selectedProject }); }}
             collapsed={collapsed}
           />
           <NewConversationButton selectedProject={selectedProject} collapsed={collapsed} />
