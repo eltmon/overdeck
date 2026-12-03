@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-5492",
   "created": "2026-12-03T10:29:59.556Z",
-  "updated": "2026-12-03T11:26:14.132Z",
+  "updated": "2026-12-03T11:26:15.099Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -250,6 +250,11 @@
     "tunnel-client.ac5": {
       "status": "completed",
       "doneAt": "2026-12-03T11:26:14.132Z"
+    },
+    "relay-loopback-wire": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-5492",
+      "claimedAt": "2026-12-03T11:26:15.099Z"
     }
   }
 }
