@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-5846",
   "created": "2026-12-03T11:58:44.746Z",
-  "updated": "2026-12-03T12:45:38.636Z",
+  "updated": "2026-12-03T12:49:04.147Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -236,9 +236,22 @@
       "doneAt": "2026-12-03T12:45:19.636Z"
     },
     "reclaim-caches": {
-      "status": "in_progress",
+      "status": "completed",
       "claimedBy": "agent-pan-5846",
-      "claimedAt": "2026-12-03T12:45:38.636Z"
+      "claimedAt": "2026-12-03T12:45:38.636Z",
+      "doneAt": "2026-12-03T12:49:04.147Z"
+    },
+    "reclaim-caches.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-03T12:49:04.147Z"
+    },
+    "reclaim-caches.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-03T12:49:04.147Z"
+    },
+    "reclaim-caches.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-03T12:49:04.147Z"
     }
   }
 }
