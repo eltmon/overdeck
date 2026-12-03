@@ -1,6 +1,6 @@
 # Backlog Sequence
 
-_Last sequenced: 2026-12-03T12:17:28Z · model: claude-opus-5-5 · open: 730_
+_Last sequenced: 2026-12-03T12:46:45Z · model: claude-opus-5-5 · open: 732_
 
 
 | rank | issue | size | importance | condition | epic | depends-on | why |
@@ -13,10 +13,12 @@ _Last sequenced: 2026-12-03T12:17:28Z · model: claude-opus-5-5 · open: 730_
 | 10 | PAN-5625 | M | critical | ok |  |  | Approved green PR for new standalone project BT-1 sits 'held'; train never batches and per-PR scheduler defers forever. |
 | 10 | PAN-5641 | M | critical | ok |  |  | Polyrepo UAT batch promote and train board read one PR from the non-git root, so no MYN batch can land; walk member repos. |
 | 10 | PAN-5663 | S | critical | ok |  |  | Close-out row 6 requires Overdeck's own CI job names from any project lacking main_verify_required_checks, so it never passes. |
-| 10 | PAN-5814 | M | critical | ok |  |  | Bookkeeping-only commits (.pan/**, pre-sync) on a reviewed head make the PAN-5786 pin refuse polyrepo merges; allow them. |
+| 10 | PAN-5814 | M | critical | ok |  |  | Bookkeeping-only commits on a reviewed head make the PAN-5786 pin refuse polyrepo merges. PR #5927 open; 2 parts split out. |
 | 10 | PAN-5819 | M | critical | ok |  |  | GitLab blocked review verdict never reaches the work agent when the MR keeps an earlier approval; unapprove or read review_run_records. |
 | 10 | PAN-5864 | S | critical | ok |  |  | Stack restore poll restarts stacks for planning panes, fighting idle-stop; ~12 GB of vite held while gates queue on memory. |
 | 10 | PAN-5918 | S | critical | ok |  |  | Real MIN-1201 blocker: polyrepo door refuses a clean sync merge on the reviewed head as 'not its reviewed head'. |
+| 11 | PAN-5925 | S | critical | ok |  |  | After a restart, review re-adoption declines a resumed dispatch when the only dirt is .pan/continues; the review never runs. |
+| 11 | PAN-5926 | M | critical | ok |  |  | UAT ready set drops a polyrepo feature whose pushed head is its reviewed head plus bookkeeping commits; it never joins a batch. |
 | 12 | PAN-4733 | M | high | ok |  |  | Follow-up to closed PAN-4732: root-cause the title-bar spec, move 4 browser specs to a gating test-e2e lane, un-quarantine it. |
 | 13 | PAN-4710 | S | high | ok |  |  | Deferred plan hand-off retries omit the guardrail ack, so they're refused at 'agent count high' and give up silently; needs handoff |
 | 14 | PAN-4554 | S | high | ok |  |  | pan start --plan auto finalizes planning but never spawns the work agent; re-test now that likely root cause PAN-5526 merged. |
@@ -772,7 +774,7 @@ New bug with a verified cause: DEFAULT_MAIN_VERIFY_REQUIRED_CHECKS in src/lib/li
 
 ### PAN-5814 (rank 10)
 
-New substrate issue. Twice on 2026-12-01 Overdeck's own bookkeeping commits blocked approved MYN merges and needed a manual reset. The fix reuses the existing isBookkeepingOnlyMove helper, and it unblocks every polyrepo merge, so it sits with the other critical merge-path work at rank 10. TENET-10 means it needs a supervised handoff.
+Rank unchanged. The scope narrowed: the review re-adoption symptom moved to PAN-5925 and the UAT ready-set symptom to PAN-5926, and PR #5927 implements the merge-door fix. It still unblocks every polyrepo merge that carries a continue-file or pre-sync commit, so it stays with the critical merge-path work at rank 10. TENET-10 means it needs a supervised handoff.
 
 ### PAN-5819 (rank 10)
 
@@ -785,6 +787,14 @@ New substrate issue: the restore poll treats planning panes as stack users, so i
 ### PAN-5918 (rank 10)
 
 New. This is the refusal that actually blocks MIN-1201 from merging; it is a substrate-improvement on the polyrepo merge door, so it ranks with the other critical merge-route fixes. The body names two causes to rule out first (a pre-PAN-5815 build, or a wrong reviewed head in review_run_records).
+
+### PAN-5925 (rank 11)
+
+New, split out of PAN-5814. Every dashboard restart can strand a PR in review because the resumed-dispatch tree check counts an uncommitted continue file as dirt (seen on PAN-5813 twice on 2026-12-02). The fix is small: skip isBookkeepingPath paths in that check. It stalls the pipeline itself, so it ranks critical, directly behind PAN-5814. The body leaves one decision open (relax only the resumed dispatch, or the door too); the default is to relax only the resumed dispatch.
+
+### PAN-5926 (rank 11)
+
+New, split out of PAN-5814, which fixes only the per-issue merge door. pinReadySetToReviewedHeads still demands an exact reviewed head, so any continue-file commit keeps an approved MYN feature out of every UAT batch until a new review. The fix reuses doorMergeChainRefusal, already on main, and needs a git runner in the ready-set deps. It ranks critical next to PAN-5814 because MYN ships only through the train.
 
 ### PAN-4733 (rank 12)
 
@@ -1050,14 +1060,6 @@ New CodeRabbit follow-up on the just-merged PAN-5648 stack-lock fixes. Two Major
 
 New planning bug placed in a freed high-tier slot. It blocks pan plan finalize for every epic child with a stub draft on main; the fix is a candidate-order change plus one test.
 
-### PAN-2940 (rank 72)
-
-Three red-mains in one day from direct-push series bypassing PR CI — conversations need a pre-merge CI surface.
-
-### PAN-3708 (rank 73)
-
-New this pass. pan strike dies at git worktree list --porcelain on a polyrepo wrapper root, which is not a git repository, so the urgent-strike escape hatch is simply unavailable for MYN-class projects. pan swarm already understands nested repos; strike must use the same project repository inventory. Duplicate of PAN-3040 — close one when this lands.
-
 
 <!-- machine-readable; do not hand-edit below this line -->
 
@@ -1065,10 +1067,10 @@ New this pass. pan strike dies at git worktree list --porcelain on a polyrepo wr
 {
   "version": 1,
   "project": "overdeck",
-  "generatedAt": "2026-12-03T12:17:28Z",
+  "generatedAt": "2026-12-03T12:46:45Z",
   "model": "claude-opus-5-5",
   "pass": "incremental",
-  "openCount": 730,
+  "openCount": 732,
   "nodes": [
     {
       "issue": "PAN-5857",
@@ -1182,8 +1184,8 @@ New this pass. pan strike dies at git worktree list --porcelain on a polyrepo wr
       "score": 82,
       "condition": "ok",
       "dependsOn": [],
-      "why": "Bookkeeping-only commits (.pan/**, pre-sync) on a reviewed head make the PAN-5786 pin refuse polyrepo merges; allow them.",
-      "rationale": "New substrate issue. Twice on 2026-12-01 Overdeck's own bookkeeping commits blocked approved MYN merges and needed a manual reset. The fix reuses the existing isBookkeepingOnlyMove helper, and it unblocks every polyrepo merge, so it sits with the other critical merge-path work at rank 10. TENET-10 means it needs a supervised handoff.",
+      "why": "Bookkeeping-only commits on a reviewed head make the PAN-5786 pin refuse polyrepo merges. PR #5927 open; 2 parts split out.",
+      "rationale": "Rank unchanged. The scope narrowed: the review re-adoption symptom moved to PAN-5925 and the UAT ready-set symptom to PAN-5926, and PR #5927 implements the merge-door fix. It still unblocks every polyrepo merge that carries a continue-file or pre-sync commit, so it stays with the critical merge-path work at rank 10. TENET-10 means it needs a supervised handoff.",
       "gate": "auto",
       "planning": "auto"
     },
@@ -1223,6 +1225,32 @@ New this pass. pan strike dies at git worktree list --porcelain on a polyrepo wr
       "dependsOn": [],
       "why": "Real MIN-1201 blocker: polyrepo door refuses a clean sync merge on the reviewed head as 'not its reviewed head'.",
       "rationale": "New. This is the refusal that actually blocks MIN-1201 from merging; it is a substrate-improvement on the polyrepo merge door, so it ranks with the other critical merge-route fixes. The body names two causes to rule out first (a pre-PAN-5815 build, or a wrong reviewed head in review_run_records).",
+      "gate": "auto",
+      "planning": "auto"
+    },
+    {
+      "issue": "PAN-5925",
+      "rank": 11,
+      "size": "S",
+      "importance": "critical",
+      "score": 78,
+      "condition": "ok",
+      "dependsOn": [],
+      "why": "After a restart, review re-adoption declines a resumed dispatch when the only dirt is .pan/continues; the review never runs.",
+      "rationale": "New, split out of PAN-5814. Every dashboard restart can strand a PR in review because the resumed-dispatch tree check counts an uncommitted continue file as dirt (seen on PAN-5813 twice on 2026-12-02). The fix is small: skip isBookkeepingPath paths in that check. It stalls the pipeline itself, so it ranks critical, directly behind PAN-5814. The body leaves one decision open (relax only the resumed dispatch, or the door too); the default is to relax only the resumed dispatch.",
+      "gate": "auto",
+      "planning": "auto"
+    },
+    {
+      "issue": "PAN-5926",
+      "rank": 11,
+      "size": "M",
+      "importance": "critical",
+      "score": 76,
+      "condition": "ok",
+      "dependsOn": [],
+      "why": "UAT ready set drops a polyrepo feature whose pushed head is its reviewed head plus bookkeeping commits; it never joins a batch.",
+      "rationale": "New, split out of PAN-5814, which fixes only the per-issue merge door. pinReadySetToReviewedHeads still demands an exact reviewed head, so any continue-file commit keeps an approved MYN feature out of every UAT batch until a new review. The fix reuses doorMergeChainRefusal, already on main, and needs a git runner in the ready-set deps. It ranks critical next to PAN-5814 because MYN ships only through the train.",
       "gate": "auto",
       "planning": "auto"
     },
@@ -11173,6 +11201,20 @@ New this pass. pan strike dies at git worktree list --porcelain on a polyrepo wr
       "type": "informs",
       "source": "ai-inferred",
       "confidence": 0.3
+    },
+    {
+      "from": "PAN-5814",
+      "to": "PAN-5925",
+      "type": "informs",
+      "source": "ai-inferred",
+      "confidence": 0.5
+    },
+    {
+      "from": "PAN-5814",
+      "to": "PAN-5926",
+      "type": "informs",
+      "source": "ai-inferred",
+      "confidence": 0.7
     },
     {
       "from": "PAN-5824",
