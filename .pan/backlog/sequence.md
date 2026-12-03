@@ -1,6 +1,6 @@
 # Backlog Sequence
 
-_Last sequenced: 2026-12-03T10:33:16Z · model: claude-opus-5-5 · open: 725_
+_Last sequenced: 2026-12-03T11:03:49Z · model: claude-opus-5-5 · open: 731_
 
 
 | rank | issue | size | importance | condition | epic | depends-on | why |
@@ -18,6 +18,7 @@ _Last sequenced: 2026-12-03T10:33:16Z · model: claude-opus-5-5 · open: 725_
 | 10 | PAN-5819 | M | critical | ok |  |  | GitLab blocked review verdict never reaches the work agent when the MR keeps an earlier approval; unapprove or read review_run_records. |
 | 10 | PAN-5864 | S | critical | ok |  |  | Stack restore poll restarts stacks for planning panes, fighting idle-stop; ~12 GB of vite held while gates queue on memory. |
 | 10 | PAN-5876 | M | critical | ok |  |  | Merge door drops an issue from the queue on CI pending after its own sync push and journals nothing; run looks alive forever. |
+| 10 | PAN-5918 | S | critical | ok |  |  | Real MIN-1201 blocker: polyrepo door refuses a clean sync merge on the reviewed head as 'not its reviewed head'. |
 | 12 | PAN-4733 | M | high | ok |  |  | Follow-up to closed PAN-4732: root-cause the title-bar spec, move 4 browser specs to a gating test-e2e lane, un-quarantine it. |
 | 13 | PAN-4710 | S | high | ok |  |  | Deferred plan hand-off retries omit the guardrail ack, so they're refused at 'agent count high' and give up silently; needs handoff |
 | 14 | PAN-4554 | S | high | ok |  |  | pan start --plan auto finalizes planning but never spawns the work agent; re-test now that likely root cause PAN-5526 merged. |
@@ -31,11 +32,15 @@ _Last sequenced: 2026-12-03T10:33:16Z · model: claude-opus-5-5 · open: 725_
 | 15 | PAN-5824 | L | high | ok |  |  | GitLab free-plan 100/min limit exhausted by MR polling; merge door fails on HTTP 429. Measure, share cache, back off on Retry-After. |
 | 15 | PAN-5863 | S | high | ok |  |  | pan close refuses a merged polyrepo issue with no primary-repo MR; use the member-repo forge-merge evidence it already has. |
 | 15 | PAN-5868 | S | high | ok |  |  | Follow-up PRs on a branch other than feature/<issue> still cannot be reviewed after #5861; make the convention explicit. |
+| 15 | PAN-5915 | S | high | ok |  | PAN-5876 | Merge queue CI wait ends early on one failed forge read and drops the entry; treat read errors as still waiting. |
+| 15 | PAN-5916 | S | high | ok |  | PAN-5876 | waitingQueues is a Set, so overlapping queue walks on one project clear each other's wait flag; count waits. |
+| 15 | PAN-5917 | S | high | ok |  |  | triggerMerge can run the same issue twice when calls overlap; add a synchronous same-issue in-flight guard. |
 | 16 | PAN-4511 | S | high | ok |  |  | pan spawn starts its worker pane with argv '--model <m>' and no harness binary, so foreman item workers never launch |
 | 17 | PAN-5833 | M | high | ok |  |  | 18 unsettled CodeRabbit findings (6 major) on the merged boot resume dialog: stop-during-startup block, incident overwrite. |
 | 18 | PAN-5381 | S | high | ok |  |  | Dashboard main thread: findProjectByPath runs realpathSync on every project root per call (10.8% of profile); cache roots once. |
 | 18 | PAN-5812 | L | high | ok |  |  | Dashboard main thread ~96% busy: cut spawn volume, make context-usage incremental, cache sessions.json and findProjectByPath. |
 | 18 | PAN-5899 | S | high | ok |  |  | Merged-PR guard gaps after #5861: /trigger route still refuses follow-ups, ancestor heads count as follow-ups, journal prefix. |
+| 18 | PAN-5913 | S | high | needs-refinement |  |  | Polyrepo merge run that finds no changed repos ends with no merge.completed or merge.failed; journal outcome undecided. |
 | 19 | PAN-4544 | S | high | ok |  |  | /api/costs/stream blocks the event loop ~1.6 s per poll with a sync scan of a 386 MB events.jsonl |
 | 19 | PAN-5879 | M | high | ok |  |  | Claude Code cost events stopped reaching cost_events on 2026-09-19; insert failure is swallowed, so every DB spend reader shows $0. |
 | 20 | PAN-4551 | L | high | ok |  |  | Upgrade all Effect packages from 4.0.0-beta.73 to stable 4.0.0; run after the verification bundle merges. TENET-10: supervised |
@@ -352,6 +357,7 @@ _Last sequenced: 2026-12-03T10:33:16Z · model: claude-opus-5-5 · open: 725_
 | 416 | PAN-3516 | XS | medium | ok |  |  | Repo .claude/skills holds stale duplicates of pan-handoff, pan-flywheel and okf, so overdeck-dev sessions load outdated skill text. |
 | 420 | PAN-3016 | M | medium | ok |  |  | Operator ask: every view should be URL-addressable; cockpit tabs, stage panes and several drawers are still local state. |
 | 420 | PAN-5862 | M | medium | ok |  |  | Stamp started_by on the remaining conversation creation doors and make startOrigin required. PAN-5849 merged; unblocked. |
+| 420 | PAN-5919 | XS | medium | ok |  |  | Backlog page order-book membership reads a promotedIssues Set that only grows; derive it from /api/orders data. |
 | 421 | PAN-3890 | S | medium | ok |  |  | opencode provider stream errors (rate limit) are invisible in the feed and never retried; first message dies silently |
 | 422 | PAN-5897 | M | medium | ok |  | PAN-5839 | Resources Capacity strip: five tiles, 'unavailable' not 0, spawn gate 'N more agents'; fixes gate never showing SOFT/BLOCKED. |
 | 423 | PAN-5028 | M | medium | ok |  |  | list_pending_input loses a conversation's AskUserQuestion after the PAN-1520 deny hook, contrary to the existing test's contract. |
@@ -785,6 +791,10 @@ New substrate issue: the restore poll treats planning panes as stack users, so i
 
 New. On 2026-12-03 MIN-1201 left the MYN merge queue after the door's own sync pushed a new head and CI was naturally pending, with no merge.failed journal entry, so the coordinator and Flywheel waited about 40 minutes. It is a substrate-improvement on the merge route that stalls every polyrepo merge after a sync, so it ranks critical beside PAN-5815, the related polyrepo merge-door fix.
 
+### PAN-5918 (rank 10)
+
+New. This is the refusal that actually blocks MIN-1201 from merging; it is a substrate-improvement on the polyrepo merge door, so it ranks with the other critical merge-route fixes. The body names two causes to rule out first (a pre-PAN-5815 build, or a wrong reviewed head in review_run_records).
+
 ### PAN-4733 (rank 12)
 
 Rank held: parent PAN-4732 (move heavy e2e out of the default shards) closed as completed on 2026-11-01, so this follow-up is now unblocked and next in line.
@@ -837,6 +847,18 @@ New substrate issue: close-out for polyrepo issues reads one primary-repo PR, so
 
 Rank unchanged; dependency PAN-5851 merged (#5861), so it is dropped from dependsOn and this issue is now unblocked.
 
+### PAN-5915 (rank 15)
+
+New. A follow-up to the approved PAN-5876 fix: one GitLab or GitHub timeout during the new 15-minute CI wait drops a queued merge. It edits code that PR #5914 adds, so it waits for PAN-5876 to land.
+
+### PAN-5916 (rank 15)
+
+New. A follow-up to PAN-5876: two overlapping merge-queue walks on one project let a third walk start during a wait. It edits the wait guard that PR #5914 adds, so it waits for PAN-5876 to land.
+
+### PAN-5917 (rank 15)
+
+New. A pre-existing race in triggerMerge that PAN-5876's 15-minute CI wait widens: the queue walk, the Merge button and the auto-merge executor can each start one issue's merge. It touches merge-ops.ts only, so it does not have to wait for PAN-5876.
+
 ### PAN-4511 (rank 16)
 
 pan spawn is the foreman's pane-only item worker, so parallel waves cannot run any item through it on either backend. The test suite never asserts argv, so it stayed green. Small fix with a clear expected behavior.
@@ -856,6 +878,10 @@ New substrate issue found while profiling PAN-5805. A saturated main thread make
 ### PAN-5899 (rank 18)
 
 New substrate-improvement follow-up from the review of PR #5861. Gap 1 means the /trigger route still refuses a follow-up PR that the request route accepts, so it ranks just behind PAN-5868 in the high tier despite its stated Low priority; each fix is small with named tests.
+
+### PAN-5913 (rank 18)
+
+New. MIN-1201 left an open merge attempt in its journal because the no-changes-only exit is refused by the lifecycle's merged-evidence check. The body leaves open what that exit should journal, so it needs that decision before work starts.
 
 ### PAN-4544 (rank 19)
 
@@ -1033,26 +1059,6 @@ New CodeRabbit follow-up on the just-merged PAN-5648 stack-lock fixes. Two Major
 
 New planning bug placed in a freed high-tier slot. It blocks pan plan finalize for every epic child with a stub draft on main; the fix is a candidate-order change plus one test.
 
-### PAN-2940 (rank 72)
-
-Three red-mains in one day from direct-push series bypassing PR CI — conversations need a pre-merge CI surface.
-
-### PAN-3708 (rank 73)
-
-New this pass. pan strike dies at git worktree list --porcelain on a polyrepo wrapper root, which is not a git repository, so the urgent-strike escape hatch is simply unavailable for MYN-class projects. pan swarm already understands nested repos; strike must use the same project repository inventory. Duplicate of PAN-3040 — close one when this lands.
-
-### PAN-3605 (rank 74)
-
-New this pass and the only supply-chain finding in the batch. A stale node_modules made npx fall back to the registry, where the unscoped effect-language-service name is claimed by a third party, and npm installed and executed it non-interactively. The payload was benign this time; the name stays third-party-controlled, so a malicious patch release would run on any machine in the same state. The fix is small and the downside is unbounded.
-
-### PAN-5133 (rank 75)
-
-New substrate bug placed in a freed high-tier slot. Under memory pressure the operator has no supported way to stop a deferred start, and the Flywheel had to write the journal directly.
-
-### PAN-4792 (rank 76)
-
-New bug found while planning PAN-4738: the tmux paste guard misses Claude Code's unnumbered select dialogs, so a failed paste's fallback Enter can answer them, including a silent permission-mode change. PAN-4738 removes the one known trigger on Fly, so it ranks with the high-tier delivery bugs rather than the top tier.
-
 
 <!-- machine-readable; do not hand-edit below this line -->
 
@@ -1060,10 +1066,10 @@ New bug found while planning PAN-4738: the tmux paste guard misses Claude Code's
 {
   "version": 1,
   "project": "overdeck",
-  "generatedAt": "2026-12-03T10:33:16Z",
+  "generatedAt": "2026-12-03T11:03:49Z",
   "model": "claude-opus-5-5",
   "pass": "incremental",
-  "openCount": 725,
+  "openCount": 731,
   "nodes": [
     {
       "issue": "PAN-5857",
@@ -1231,6 +1237,19 @@ New bug found while planning PAN-4738: the tmux paste guard misses Claude Code's
       "dependsOn": [],
       "why": "Merge door drops an issue from the queue on CI pending after its own sync push and journals nothing; run looks alive forever.",
       "rationale": "New. On 2026-12-03 MIN-1201 left the MYN merge queue after the door's own sync pushed a new head and CI was naturally pending, with no merge.failed journal entry, so the coordinator and Flywheel waited about 40 minutes. It is a substrate-improvement on the merge route that stalls every polyrepo merge after a sync, so it ranks critical beside PAN-5815, the related polyrepo merge-door fix.",
+      "gate": "auto",
+      "planning": "auto"
+    },
+    {
+      "issue": "PAN-5918",
+      "rank": 10,
+      "size": "S",
+      "importance": "critical",
+      "score": 82,
+      "condition": "ok",
+      "dependsOn": [],
+      "why": "Real MIN-1201 blocker: polyrepo door refuses a clean sync merge on the reviewed head as 'not its reviewed head'.",
+      "rationale": "New. This is the refusal that actually blocks MIN-1201 from merging; it is a substrate-improvement on the polyrepo merge door, so it ranks with the other critical merge-route fixes. The body names two causes to rule out first (a pre-PAN-5815 build, or a wrong reviewed head in review_run_records).",
       "gate": "auto",
       "planning": "auto"
     },
@@ -1404,6 +1423,49 @@ New bug found while planning PAN-4738: the tmux paste guard misses Claude Code's
       "planning": "auto"
     },
     {
+      "issue": "PAN-5915",
+      "rank": 15,
+      "size": "S",
+      "importance": "high",
+      "score": 74,
+      "condition": "ok",
+      "dependsOn": [
+        "PAN-5876"
+      ],
+      "why": "Merge queue CI wait ends early on one failed forge read and drops the entry; treat read errors as still waiting.",
+      "rationale": "New. A follow-up to the approved PAN-5876 fix: one GitLab or GitHub timeout during the new 15-minute CI wait drops a queued merge. It edits code that PR #5914 adds, so it waits for PAN-5876 to land.",
+      "gate": "auto",
+      "planning": "auto"
+    },
+    {
+      "issue": "PAN-5916",
+      "rank": 15,
+      "size": "S",
+      "importance": "high",
+      "score": 72,
+      "condition": "ok",
+      "dependsOn": [
+        "PAN-5876"
+      ],
+      "why": "waitingQueues is a Set, so overlapping queue walks on one project clear each other's wait flag; count waits.",
+      "rationale": "New. A follow-up to PAN-5876: two overlapping merge-queue walks on one project let a third walk start during a wait. It edits the wait guard that PR #5914 adds, so it waits for PAN-5876 to land.",
+      "gate": "auto",
+      "planning": "auto"
+    },
+    {
+      "issue": "PAN-5917",
+      "rank": 15,
+      "size": "S",
+      "importance": "high",
+      "score": 74,
+      "condition": "ok",
+      "dependsOn": [],
+      "why": "triggerMerge can run the same issue twice when calls overlap; add a synchronous same-issue in-flight guard.",
+      "rationale": "New. A pre-existing race in triggerMerge that PAN-5876's 15-minute CI wait widens: the queue walk, the Merge button and the auto-merge executor can each start one issue's merge. It touches merge-ops.ts only, so it does not have to wait for PAN-5876.",
+      "gate": "auto",
+      "planning": "auto"
+    },
+    {
       "issue": "PAN-4511",
       "rank": 16,
       "size": "S",
@@ -1465,6 +1527,19 @@ New bug found while planning PAN-4738: the tmux paste guard misses Claude Code's
       "dependsOn": [],
       "why": "Merged-PR guard gaps after #5861: /trigger route still refuses follow-ups, ancestor heads count as follow-ups, journal prefix.",
       "rationale": "New substrate-improvement follow-up from the review of PR #5861. Gap 1 means the /trigger route still refuses a follow-up PR that the request route accepts, so it ranks just behind PAN-5868 in the high tier despite its stated Low priority; each fix is small with named tests.",
+      "gate": "auto",
+      "planning": "auto"
+    },
+    {
+      "issue": "PAN-5913",
+      "rank": 18,
+      "size": "S",
+      "importance": "high",
+      "score": 66,
+      "condition": "needs-refinement",
+      "dependsOn": [],
+      "why": "Polyrepo merge run that finds no changed repos ends with no merge.completed or merge.failed; journal outcome undecided.",
+      "rationale": "New. MIN-1201 left an open merge attempt in its journal because the no-changes-only exit is refused by the lifecycle's merged-evidence check. The body leaves open what that exit should journal, so it needs that decision before work starts.",
       "gate": "auto",
       "planning": "auto"
     },
@@ -5491,6 +5566,19 @@ New bug found while planning PAN-4738: the tmux paste guard misses Claude Code's
       "dependsOn": [],
       "why": "Stamp started_by on the remaining conversation creation doors and make startOrigin required. PAN-5849 merged; unblocked.",
       "rationale": "Its only dependency, PAN-5849, merged on 2026-12-03, so it is now startable and takes the slot PAN-5849 left.",
+      "gate": "auto",
+      "planning": "auto"
+    },
+    {
+      "issue": "PAN-5919",
+      "rank": 420,
+      "size": "XS",
+      "importance": "medium",
+      "score": 48,
+      "condition": "ok",
+      "dependsOn": [],
+      "why": "Backlog page order-book membership reads a promotedIssues Set that only grows; derive it from /api/orders data.",
+      "rationale": "New. A small pre-existing frontend bug CodeRabbit found on PR #5890: rows keep showing order-book membership after the book is completed. The fix is mechanical and self-contained.",
       "gate": "auto",
       "planning": "auto"
     },
@@ -11329,6 +11417,41 @@ New bug found while planning PAN-4738: the tmux paste guard misses Claude Code's
       "confidence": 0.7
     },
     {
+      "from": "PAN-5876",
+      "to": "PAN-5913",
+      "type": "informs",
+      "source": "ai-inferred",
+      "confidence": 0.5
+    },
+    {
+      "from": "PAN-5876",
+      "to": "PAN-5915",
+      "type": "unblocks",
+      "source": "ai-inferred",
+      "confidence": 0.9
+    },
+    {
+      "from": "PAN-5876",
+      "to": "PAN-5916",
+      "type": "unblocks",
+      "source": "ai-inferred",
+      "confidence": 0.9
+    },
+    {
+      "from": "PAN-5876",
+      "to": "PAN-5917",
+      "type": "informs",
+      "source": "ai-inferred",
+      "confidence": 0.6
+    },
+    {
+      "from": "PAN-5876",
+      "to": "PAN-5918",
+      "type": "informs",
+      "source": "ai-inferred",
+      "confidence": 0.7
+    },
+    {
       "from": "PAN-5879",
       "to": "PAN-1042",
       "type": "informs",
@@ -11341,6 +11464,13 @@ New bug found while planning PAN-4738: the tmux paste guard misses Claude Code's
       "type": "informs",
       "source": "ai-inferred",
       "confidence": 0.5
+    },
+    {
+      "from": "PAN-5882",
+      "to": "PAN-5919",
+      "type": "informs",
+      "source": "ai-inferred",
+      "confidence": 0.6
     },
     {
       "from": "PAN-5888",
