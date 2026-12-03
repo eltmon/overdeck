@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-5840",
   "created": "2026-12-03T08:05:43.612Z",
-  "updated": "2026-12-03T08:34:59.767Z",
+  "updated": "2026-12-03T08:35:01.061Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -148,6 +148,11 @@
     "agent-groups-ui.ac4": {
       "status": "completed",
       "doneAt": "2026-12-03T08:34:59.767Z"
+    },
+    "machine-room-shell": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-5840",
+      "claimedAt": "2026-12-03T08:35:01.061Z"
     }
   }
 }
