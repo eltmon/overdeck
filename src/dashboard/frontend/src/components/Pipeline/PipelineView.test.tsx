@@ -266,15 +266,30 @@ describe('PipelineView', () => {
     const tiles = Array.from(strip.querySelectorAll('[data-component="metric-tile"]'));
     expect(tiles.map((tile) => tile.getAttribute('data-signal'))).toEqual(['info', 'info', 'review', 'success', 'cost']);
     expect(tiles.map((tile) => tile.querySelector('[data-component="metric-tile-value"]')?.textContent)).toEqual([
-      // 7 issues in a non-todo derived state, 1 live work pane, 2 issues in
-      // review (PAN-4 and PAN-5 both have an open PR), 1 ready to merge.
+      // 7 issues in a non-todo derived state, 1 live work pane, 1 running
+      // reviewer pane (PAN-4's; PAN-5 has an open PR but no pane), 1 ready to merge.
       '7',
       '1',
-      '2',
+      '1',
       '1',
       '$1.75',
     ]);
     expect(fetch).toHaveBeenCalledWith('/api/costs/stream?limit=500');
+  });
+
+  it('a review pane in state done contributes 0 to the Review running tile (PAN-5934)', () => {
+    useDashboardStore.setState({
+      backendPanesById: {
+        'pane-review-pan-4': { id: 'pane-review-pan-4', issue: 'PAN-4', role: 'review', harness: 'claude-code', model: 'opus', state: 'done' },
+      },
+    });
+
+    renderPipelineView();
+
+    const strip = screen.getByText('Active issues').closest('[data-component="metric-strip"]') as HTMLElement;
+    const tiles = Array.from(strip.querySelectorAll('[data-component="metric-tile"]'));
+
+    expect(tiles.map((tile) => tile.querySelector('[data-component="metric-tile-value"]')?.textContent)[2]).toBe('0');
   });
 
   it('derives the lane from the issue state, never from agent status', () => {

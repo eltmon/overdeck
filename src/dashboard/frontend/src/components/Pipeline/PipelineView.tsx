@@ -239,6 +239,9 @@ export function PipelineView({ onSearchOpen, onTabChange, keyboardShortcutsDisab
   // PAN-5934: a plain const, not useMemo — scripts/lint-manual-memo.sh ratchets
   // new useMemo/useCallback/memo call sites (React Compiler owns memoization).
   const liveReviewerIssueIds = issueIdsWithLiveReviewer(Object.values(backendPanesById));
+  // A number, never the Set itself — the Set is a new object every render and
+  // would recompute metricTiles on every render if used as a memo dependency.
+  const liveReviewerCount = liveReviewerIssueIds.size;
   const openIssue = useDashboardStore((state) => state.openIssue);
   const drawerIssueId = useDashboardStore((state) => state.drawer.issueId);
   const [filter, setFilter] = useState(readFilterState);
@@ -403,31 +406,17 @@ export function PipelineView({ onSearchOpen, onTabChange, keyboardShortcutsDisab
       return getPipelineIssuePhase(derivedForIssue(derivedByIssueId, issue), issue) !== 'todo';
     }).length;
     const workRunning = agents.filter((agent) => agent.role === 'work' && isRunningAgent(agent)).length;
-    const reviewIssueIds = new Set<string>();
-
-    for (const agent of agents) {
-      if ((agent.role === 'review' || agent.role === 'test') && isRunningAgent(agent) && agent.issueId) {
-        reviewIssueIds.add(agent.issueId);
-      }
-    }
-
-    for (const derived of Object.values(derivedByIssueId)) {
-      if (derived.state === 'in-review' || derived.state === 'changes-requested') {
-        reviewIssueIds.add(derived.issueId);
-      }
-    }
-
     const readyToShip = Object.values(derivedByIssueId).filter((derived) => derived.state === 'ready').length;
     const spend = costEventsTotal(eventsByIssue);
 
     return [
       { id: 'active', eyebrow: 'Active issues', value: activeIssues, sub: 'open pipeline', icon: <MetricIcon label="●" />, signal: 'info' as const },
       { id: 'work', eyebrow: 'Work running', value: workRunning, sub: 'work agents', icon: <MetricIcon label="▶" />, signal: 'info' as const },
-      { id: 'review', eyebrow: 'Review running', value: reviewIssueIds.size, sub: 'review gates', icon: <MetricIcon label="◆" />, signal: 'review' as const },
+      { id: 'review', eyebrow: 'Review running', value: liveReviewerCount, sub: 'active reviewers', icon: <MetricIcon label="◆" />, signal: 'review' as const },
       { id: 'ship', eyebrow: 'Ship', value: readyToShip, sub: 'ready to merge', icon: <MetricIcon label="↑" />, signal: 'success' as const },
       { id: 'spend', eyebrow: 'Spend', value: formatCost(spend), sub: '24h spend', icon: <MetricIcon label="$" />, signal: 'cost' as const },
     ];
-  }, [agents, eventsByIssue, issues, derivedByIssueId]);
+  }, [agents, eventsByIssue, issues, derivedByIssueId, liveReviewerCount]);
 
   function updateFilter(next: PipelineFilterState, scrollToPhase?: PipelineIssuePhase) {
     setFilter(next);
