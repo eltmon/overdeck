@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-5754",
   "created": "2026-12-03T21:28:28.525Z",
-  "updated": "2026-12-03T21:49:07.519Z",
+  "updated": "2026-12-03T21:53:07.731Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -54,9 +54,30 @@
       "doneAt": "2026-12-03T21:49:04.899Z"
     },
     "iso-policy": {
-      "status": "in_progress",
+      "status": "completed",
       "claimedBy": "agent-pan-5754",
-      "claimedAt": "2026-12-03T21:49:07.518Z"
+      "claimedAt": "2026-12-03T21:49:07.518Z",
+      "doneAt": "2026-12-03T21:53:07.731Z"
+    },
+    "iso-policy.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-03T21:53:07.731Z"
+    },
+    "iso-policy.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-03T21:53:07.731Z"
+    },
+    "iso-policy.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-03T21:53:07.731Z"
+    },
+    "iso-policy.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-03T21:53:07.731Z"
+    },
+    "iso-policy.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-03T21:53:07.731Z"
     }
   }
 }
