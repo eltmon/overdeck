@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-5843",
   "created": "2026-12-03T02:40:31.445Z",
-  "updated": "2026-12-03T03:19:14.044Z",
+  "updated": "2026-12-03T03:19:26.300Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -96,6 +96,11 @@
     "display-idle-age.ac4": {
       "status": "completed",
       "doneAt": "2026-12-03T03:19:14.044Z"
+    },
+    "agent-idle-chip": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-5843",
+      "claimedAt": "2026-12-03T03:19:26.300Z"
     }
   }
 }
