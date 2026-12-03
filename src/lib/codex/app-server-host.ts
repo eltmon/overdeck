@@ -21,7 +21,7 @@ import {
 import { CODEX_NATIVE_ENDPOINT_FILE, codexNativeSocketPath } from './native-endpoint.js';
 import { SubAgentSpawns } from './sub-agent-spawns.js';
 import { parseArgs } from './app-server-host-args.js';
-import { handleRewindHostOp } from './app-server-host-rewind.js';
+import { handleRewindHostOp, openForkedOwnerThread, readForkFromRequest } from './app-server-host-rewind.js';
 import { BRIDGE_TOKEN_HEADER } from '../bridge-token.js';
 import { waitForCodexRollout } from '../runtimes/codex.js';
 import { codexHome } from '../runtimes/storage/codex.js';
@@ -54,6 +54,8 @@ interface AppServerHostManager extends EventEmitter {
   /** PAN-5852: read the owner thread with its turns; revert it before one turn (Edit from here). */
   readThread?(threadId?: string): Promise<unknown>;
   revertThread?(beforeTurnId: string): Promise<unknown>;
+  /** PAN-5852 D-22: open the owner thread as a fork of another thread, through one turn. */
+  forkThread?(options: ThreadOptions, source: { threadId: string; lastTurnId: string }): Promise<unknown>;
   readSubagentInput?(threadId: string): Promise<{ direct: boolean; activeTurnId?: string }>;
   sendSubagentMessage?(threadId: string, text: string): Promise<unknown>;
   answerApproval(id: string | number, decision: string): void;
@@ -354,9 +356,13 @@ export class CodexAppServerHost {
 
   private async openOwnerThread(model: string, options: { strict: boolean }): Promise<void> {
     const resumeThreadId = this.options.resumeThreadId;
+    const { forkThread } = this.manager;
+    const forkFrom = !resumeThreadId && forkThread ? await readForkFromRequest(this.agentDir()) : null;
     const result = resumeThreadId
       ? await this.manager.resumeThread(resumeThreadId, this.threadOptions(model), { strict: options.strict })
-      : await this.manager.startThread(this.threadOptions(model));
+      : forkFrom && forkThread
+        ? await openForkedOwnerThread({ forkThread: forkThread.bind(this.manager) }, this.threadOptions(model), forkFrom, this.agentDir(), this.options.codexHome ?? codexHome())
+        : await this.manager.startThread(this.threadOptions(model));
     this.threadModel = model;
     const threadId = this.manager.getState().threadId;
     if (!threadId) return;

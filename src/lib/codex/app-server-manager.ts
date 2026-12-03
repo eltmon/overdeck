@@ -241,6 +241,22 @@ export class CodexAppServerManager extends EventEmitter {
   }
 
   /**
+   * PAN-5852 D-22: open this client's owner thread as a fork of `source.threadId`
+   * through `source.lastTurnId` (inclusive). The source rollout must be readable from
+   * this app-server's CODEX_HOME; the host stages it there first.
+   */
+  async forkThread(options: ThreadOptions, source: { threadId: string; lastTurnId: string }): Promise<unknown> {
+    this.startingOwnThread = !this.sessionState.threadId;
+    try {
+      const result = await this.request('thread/fork', { ...this.buildThreadParams(options), threadId: source.threadId, lastTurnId: source.lastTurnId });
+      this.applyThreadResult(result);
+      return result;
+    } finally {
+      this.startingOwnThread = false;
+    }
+  }
+
+  /**
    * Resume `threadId`. `strict` never substitutes a fresh thread: the native
    * terminal must attach to the conversation's own thread or not at all.
    */

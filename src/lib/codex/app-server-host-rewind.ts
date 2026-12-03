@@ -8,7 +8,17 @@
  * turn holding the K-th message and every later turn. When that message is not the
  * first one in its turn (it was sent while the turn was running), reverting the turn
  * would also drop the earlier message of that turn, so the host refuses instead.
+ *
+ * Fork from here (D-22): the fork pipeline writes `codex-fork-from.json` into the
+ * fork's agent dir. A host with no `--resume` thread forks its owner thread from it
+ * with `thread/fork { threadId, lastTurnId }`. That call takes no rollout path, and
+ * each agent has its own CODEX_HOME, so the host first copies the source rollout
+ * into its own sessions dir (a new file; the source is never touched).
  */
+import { copyFile, mkdir, readFile, rename } from 'node:fs/promises';
+import { dirname, join, relative, sep } from 'node:path';
+
+import { codexSessionsRoot } from '../runtimes/storage/codex.js';
 
 export interface RewindThreadReader {
   readThread(threadId?: string): Promise<unknown>;
@@ -99,4 +109,62 @@ export async function handleRewindHostOp(
     // Codex's own refusal (e.g. a thread that is not paginated) is a harness refusal too.
     return { status: 409, body: { code: 'harness-refused', error: error instanceof Error ? error.message : String(error) } };
   }
+}
+
+export const CODEX_FORK_FROM_FILE = 'codex-fork-from.json';
+export const CODEX_FORK_FROM_CONSUMED_FILE = 'codex-fork-from.consumed.json';
+
+export interface ForkFromRequest {
+  /** The source conversation's Codex thread id. */
+  threadId: string;
+  /** The source thread's rollout file. */
+  path: string;
+  /** The turn to fork through, inclusive (resolved on the source host). */
+  lastTurnId: string;
+}
+
+/** The pending fork-from request in `agentDir`, or null when there is none or it is malformed. */
+export async function readForkFromRequest(agentDir: string): Promise<ForkFromRequest | null> {
+  const text = await readFile(join(agentDir, CODEX_FORK_FROM_FILE), 'utf-8').catch(() => null);
+  if (!text) return null;
+  try {
+    const parsed = asRecord(JSON.parse(text));
+    const { threadId, path, lastTurnId } = parsed;
+    if (typeof threadId !== 'string' || !threadId || typeof path !== 'string' || !path || typeof lastTurnId !== 'string' || !lastTurnId) return null;
+    return { threadId, path, lastTurnId };
+  } catch {
+    return null;
+  }
+}
+
+/** Marks the request used, so a later restart resumes the forked thread instead of forking again. */
+export async function consumeForkFromRequest(agentDir: string): Promise<void> {
+  await rename(join(agentDir, CODEX_FORK_FROM_FILE), join(agentDir, CODEX_FORK_FROM_CONSUMED_FILE));
+}
+
+/** Copies the source rollout into `codexHomeDir/sessions`, keeping its date folders; an existing copy is kept. */
+export async function stageForkSourceRollout(request: ForkFromRequest, codexHomeDir: string): Promise<void> {
+  const marker = `${sep}sessions${sep}`;
+  const at = request.path.lastIndexOf(marker);
+  const tail = at >= 0 ? request.path.slice(at + marker.length) : relative(dirname(request.path), request.path);
+  const target = join(codexSessionsRoot(codexHomeDir), tail);
+  if (target === request.path) return;
+  await mkdir(dirname(target), { recursive: true });
+  await copyFile(request.path, target).catch((error: NodeJS.ErrnoException) => {
+    if (error.code !== 'EEXIST') throw error;
+  });
+}
+
+/** Opens the owner thread as a fork of the request's thread, then consumes the request. */
+export async function openForkedOwnerThread<Options>(
+  manager: { forkThread(options: Options, source: { threadId: string; lastTurnId: string }): Promise<unknown> },
+  options: Options,
+  request: ForkFromRequest,
+  agentDir: string,
+  codexHomeDir: string,
+): Promise<unknown> {
+  await stageForkSourceRollout(request, codexHomeDir);
+  const result = await manager.forkThread(options, { threadId: request.threadId, lastTurnId: request.lastTurnId });
+  await consumeForkFromRequest(agentDir);
+  return result;
 }

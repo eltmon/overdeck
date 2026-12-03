@@ -3,7 +3,7 @@
  * ordinal to a turn id through thread/read, and revert before it.
  */
 import { EventEmitter } from 'node:events';
-import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
@@ -111,5 +111,95 @@ describe('Codex host revert and turn-id ops (PAN-5852)', () => {
     const manager = new RewindFakeManager();
     manager.revertThread = async () => { throw new Error('thread is not paginated'); };
     expect(await host(manager).handleOp({ op: 'revert', userOrdinal: 1 })).toEqual({ status: 409, body: { code: 'harness-refused', error: 'thread is not paginated' } });
+  });
+});
+
+class ForkFakeManager extends EventEmitter {
+  readonly forkCalls: Array<{ options: unknown; source: { threadId: string; lastTurnId: string } }> = [];
+  readonly startCalls: unknown[] = [];
+  private state: CodexAppServerState = { state: 'ready' };
+
+  async start(): Promise<void> {}
+  stop(): void {}
+  getState(): Readonly<CodexAppServerState> { return { ...this.state }; }
+  async startThread(options: unknown): Promise<void> {
+    this.startCalls.push(options);
+    this.state = { state: 'idle', threadId: 'thread-fresh' };
+  }
+  async resumeThread(): Promise<void> {}
+  async forkThread(options: unknown, source: { threadId: string; lastTurnId: string }): Promise<unknown> {
+    this.forkCalls.push({ options, source });
+    this.state = { state: 'idle', threadId: 'thread-forked' };
+    return { thread: { id: 'thread-forked' } };
+  }
+  async startTurn(): Promise<void> {}
+  async interruptTurn(): Promise<void> {}
+  answerApproval(): void {}
+  answerUserInput(): void {}
+}
+
+describe('Codex fork-from handshake (PAN-5852 D-22)', () => {
+  let tmpHome: string;
+  let previousHome: string | undefined;
+  let home: string;
+  let agentDir: string;
+  let codexHomeDir: string;
+  let sourceRollout: string;
+
+  beforeEach(() => {
+    tmpHome = mkdtempSync(join(tmpdir(), 'pan-codex-forkfrom-'));
+    previousHome = process.env.HOME;
+    process.env.HOME = tmpHome;
+    home = join(tmpHome, '.overdeck');
+    agentDir = join(home, 'agents', 'agent-fork-test');
+    codexHomeDir = join(agentDir, 'codex-home');
+    mkdirSync(agentDir, { recursive: true });
+    const sourceDir = join(tmpHome, 'source', 'codex-home', 'sessions', '2026', '12', '02');
+    mkdirSync(sourceDir, { recursive: true });
+    sourceRollout = join(sourceDir, 'rollout-2026-12-02T12-00-00-thread-source.jsonl');
+    writeFileSync(sourceRollout, '{"type":"session_meta"}\n');
+  });
+
+  afterEach(() => {
+    if (previousHome === undefined) delete process.env.HOME; else process.env.HOME = previousHome;
+    rmSync(tmpHome, { recursive: true, force: true });
+  });
+
+  function forkHost(manager: ForkFakeManager): CodexAppServerHost {
+    return new CodexAppServerHost({
+      agentId: 'agent-fork-test',
+      cwd: '/tmp/workspace',
+      overdeckHome: home,
+      codexHome: codexHomeDir,
+      manager,
+      effort: 'high',
+      recordActivity: () => true,
+      promptMemory: async ({ prompt }) => ({ text: prompt, contextChars: 0 }),
+    });
+  }
+
+  it('forks the owner thread from codex-fork-from.json instead of starting one, then consumes the request', async () => {
+    writeFileSync(join(agentDir, 'codex-fork-from.json'), JSON.stringify({ threadId: 'thread-source', path: sourceRollout, lastTurnId: 'turn-2' }));
+    const manager = new ForkFakeManager();
+    const result = await forkHost(manager).handleOp({ op: 'message', content: 'continue', model: 'gpt-5.6-sol', effort: 'high' });
+
+    expect(result.status).toBe(200);
+    expect(manager.startCalls).toEqual([]);
+    expect(manager.forkCalls.map((call) => call.source)).toEqual([{ threadId: 'thread-source', lastTurnId: 'turn-2' }]);
+    expect(existsSync(join(agentDir, 'codex-fork-from.json'))).toBe(false);
+    expect(existsSync(join(agentDir, 'codex-fork-from.consumed.json'))).toBe(true);
+    expect(readFileSync(join(agentDir, 'codex-thread-id'), 'utf8')).toBe('thread-forked');
+    // The source rollout is readable from the fork's own CODEX_HOME, as a copy.
+    const staged = join(codexHomeDir, 'sessions', '2026', '12', '02', 'rollout-2026-12-02T12-00-00-thread-source.jsonl');
+    expect(readFileSync(staged, 'utf8')).toBe('{"type":"session_meta"}\n');
+    expect(readFileSync(sourceRollout, 'utf8')).toBe('{"type":"session_meta"}\n');
+  });
+
+  it('starts a thread exactly as before when there is no fork-from request', async () => {
+    const manager = new ForkFakeManager();
+    await forkHost(manager).handleOp({ op: 'message', content: 'hello', model: 'gpt-5.6-sol', effort: 'high' });
+    expect(manager.forkCalls).toEqual([]);
+    expect(manager.startCalls).toHaveLength(1);
+    expect(readFileSync(join(agentDir, 'codex-thread-id'), 'utf8')).toBe('thread-fresh');
   });
 });
