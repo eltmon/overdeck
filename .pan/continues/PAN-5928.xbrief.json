@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-5928",
   "created": "2026-12-03T13:48:59.064Z",
-  "updated": "2026-12-03T14:16:16.120Z",
+  "updated": "2026-12-03T14:22:06.348Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -102,9 +102,22 @@
       "doneAt": "2026-12-03T14:16:06.278Z"
     },
     "narrative-progress-bucket": {
-      "status": "in_progress",
+      "status": "completed",
       "claimedBy": "agent-pan-5928",
-      "claimedAt": "2026-12-03T14:16:16.119Z"
+      "claimedAt": "2026-12-03T14:16:16.119Z",
+      "doneAt": "2026-12-03T14:22:06.347Z"
+    },
+    "narrative-progress-bucket.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-03T14:22:06.347Z"
+    },
+    "narrative-progress-bucket.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-03T14:22:06.347Z"
+    },
+    "narrative-progress-bucket.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-03T14:22:06.347Z"
     }
   }
 }
