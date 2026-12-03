@@ -1,0 +1,370 @@
+{
+  "xBRIEFInfo": {
+    "version": "0.8",
+    "created": "2026-12-02T06:44:25Z",
+    "author": "overdeck/0.0.0",
+    "description": "Plan for PAN-5834: Idle-stop reclaims a workspace stack in the middle of that issue's merge run",
+    "updated": "2026-12-02T06:54:14.369Z"
+  },
+  "plan": {
+    "id": "pan-5834",
+    "title": "Idle-stop reclaims a workspace stack in the middle of that issue's merge run",
+    "status": "running",
+    "uid": "15aaae86-afee-460c-98b4-ebd0b9a7fc0d",
+    "author": "agent:claude-opus-5-5",
+    "sequence": 5,
+    "created": "2026-12-02T06:44:25Z",
+    "updated": "2026-12-02T06:54:14.369Z",
+    "references": [
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/5834",
+        "label": "PAN-5834",
+        "type": "issue"
+      },
+      {
+        "uri": ".pan/drafts/PAN-5834.md",
+        "label": "PRD",
+        "type": "prd"
+      }
+    ],
+    "tags": [
+      "workspace-stack",
+      "idle-stop",
+      "stack-reclaim",
+      "merge",
+      "bugfix"
+    ],
+    "narratives": {
+      "Problem": "The PAN-5250 idle stop (src/dashboard/server/services/stack-idle-stop-service.ts) and the PAN-5623 memory reclaim (stack-reclaim-service.ts) can stop an issue's workspace containers while that issue's merge run is in progress. On MIN-1199 (2026-12-02) the idle stop journaled stack.reclaimed 13 minutes after merge.attempted, while the polyrepo merge door waited up to 30 minutes for the agent's rebase. The door's post-rebase gates run inside the stack, so they had to restore it and race the app's startup compile. workspaceInUse() in src/lib/workspace/stack-idle-stop.ts has no merge use reason, and the reclaim candidate rules have no merge exclusion either. The reclaim actually prefers merge-ready issues.",
+      "Proposal": "Add a shared helper module, src/lib/workspace/stack-merge-run.ts. An issue is merging when it holds its project's merge slot (getAllActiveQueues current), or its pipeline journal's newest merge.attempted has no later merge.completed or merge.failed and is under 2 hours old (MERGE_ATTEMPT_OPEN_MAX_MS), or its journal is unreadable. The idle stop gets a new 'merge' use reason (after gate-queue, before probe-unknown), fed at both workspaceInUse call sites from fresh reads. The memory reclaim skips a merging issue in buildCandidates and again in recheckBeforeStop. An unreadable merge queue stops nothing. merge-ops.ts is not changed. The 2-hour ceiling covers merge exits that never journal a closing entry.",
+      "NonGoals": "- Changing the merge door (src/dashboard/server/routes/workspaces/merge-ops.ts), including adding merge.failed journaling on deferred or dropped exits\n- Restoring a stack that was stopped before the merge run began, or waiting for the app's startup compile (PAN-5809 scope)\n- Treating an issue that waits in the merge queue (queued, not holding the slot) as in use; if its stack is stopped, the door restores it before its post-rebase gates (merge-ops.ts line 640), after the rebase wait\n- Closing the race where a merge starts after a service's final in-lock re-check (PRD FR-7); that needs a merge-door change, and the door's line-640 restore covers the outcome\n- Treating a scheduled auto-merge that has not started (pending row) as a use reason\n- Changing the old idle-stack-reaper.ts tiers\n- Adding a new stack restore trigger for merge runs\n- Any change to the idle-stop config, minutes, or the set of stoppable services"
+    },
+    "autoDecisions": [
+      {
+        "summary": "An unclosed merge.attempted counts as a merge run only while it is under 2 hours old (MERGE_ATTEMPT_OPEN_MAX_MS).",
+        "rationale": "Several exits never journal a closing entry: deferred verification (phase queued), the retryable missing-workspace exit, a queue head dropped by clearManualQueueRun, a crash plus the boot reset, a failed UAT batch promote, and strike attempts journaled into the strike worktree. Without a ceiling, any of these would pin a stack forever. The merge slot covers a live in-process run of any length, and 2 hours exceeds the 30-minute rebase wait plus a slow gate run."
+      },
+      {
+        "summary": "Read the merge slot through the existing getAllActiveQueues() in src/lib/overdeck/merge-sync.ts, once per poll, as a set of current slot holders.",
+        "rationale": "Two copies of that query already exist, and merge-queue-service.ts uses the merge-sync one. One read per poll avoids repeating the project-key derivation for each issue and avoids adding a third copy."
+      },
+      {
+        "summary": "Do not touch merge-ops.ts; the fix only reads existing facts.",
+        "rationale": "merge-ops.ts is at 1786 of its 1835-line allowlist cap, and merge-route changes need a supervised handoff (TENET-10, as noted on PAN-5809). Reading the slot and the journal fixes both services without changing the door."
+      },
+      {
+        "summary": "The idle stop's readJournal dep becomes nullable (default tryReadPipelineJournal). An unreadable journal counts as merging, and the read-back treats null as journal-unwritable.",
+        "rationale": "The idle stop's NFR-3 is deny by default. The old default readPipelineJournal returned [] for an unreadable journal, which would read as no merge run and allow a stop. The reclaim service already uses the nullable contract."
+      },
+      {
+        "summary": "The new reason sits after gate-queue and before probe-unknown in workspaceInUse's first-match order.",
+        "rationale": "Measured pipeline facts (pin, test agent, verification, gate queue, merge) come before probe results. The order only affects which reason is reported; any match keeps the stack."
+      },
+      {
+        "summary": "The old idle-stack-reaper.ts and queued-but-not-started merges are out of scope.",
+        "rationale": "The issue names only the idle stop and the memory reclaim. The old reaper acts only with no live agent pane. A queued issue's stack is restored by the door's own verification trigger when its run starts."
+      },
+      {
+        "summary": "Accept the race where a merge starts after a service's final in-lock re-check; the guarantee covers merges visible at that re-check (PRD FR-7).",
+        "rationale": "The plan critic flagged it. The window is milliseconds to seconds; closing it needs the door to take the stack lock, which NFR-2/TENET-10 rule out here; a stack stopped in the window is restored by the door's verification trigger before its post-rebase gates."
+      }
+    ],
+    "metadata": {
+      "sizeJustification": "Small: 9 files across one subsystem (workspace stack lifecycle) plus docs.",
+      "canonicalFilename": "2026-12-02-PAN-5834-idle-stop-reclaims-a-workspace-stack-in-the-middle-of-that-issue-s-merge-run.xbrief.json",
+      "promotionIntent": "automatic"
+    },
+    "items": [
+      {
+        "id": "merge-run-helper",
+        "title": "Add stack-merge-run.ts: open merge attempt rule, issueMerging predicate, merge slot reader",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-02T06:44:25Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "backend",
+          "issueLabel": "pan-5834",
+          "requiresInspection": true,
+          "inspectionDepth": "fast",
+          "foundationFor": [
+            "idle-stop-merge-reason",
+            "reclaim-skips-merging"
+          ],
+          "files_scope": [
+            "src/lib/workspace/stack-merge-run.ts",
+            "src/lib/workspace/__tests__/stack-merge-run.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/lib/workspace/__tests__/stack-merge-run.test.ts",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "stack-merge-run.test.ts passes with every test green",
+            "typecheck completes without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-2",
+            "NFR-1",
+            "NFR-4"
+          ]
+        },
+        "narrative": {
+          "Action": "Create src/lib/workspace/stack-merge-run.ts exactly as in PRD WI-1. It exports MERGE_ATTEMPT_OPEN_MAX_MS = 2 * 60 * 60 * 1000 and openMergeAttempt(entries, nowMs), which scans backwards, returns null at the first merge.completed or merge.failed, and returns the newest merge.attempted only when Date.parse(at) is finite and nowMs - at < ceiling. It also exports issueMerging({ issueId, slotHolders, journal, nowMs }), which is true for an upper-cased slot holder, for a null journal, or for an open attempt. readMergeSlotHolders() builds a Set of upper-cased getAllActiveQueues() current ids from src/lib/overdeck/merge-sync.ts and returns null when the call throws. Add a PAN-5834 module header stating FR-2 and the ceiling rationale (PRD D2). Write src/lib/workspace/__tests__/stack-merge-run.test.ts with the cases listed in PRD WI-1, using vi.mock('../../overdeck/merge-sync.js') for the slot reader."
+        },
+        "items": [
+          {
+            "id": "merge-run-helper.ac1",
+            "title": "Given a journal whose newest merge.attempted is 10 minutes old with no later closer, openMergeAttempt returns that entry; when a later merge.completed or merge.failed follows, it returns null",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "merge-run-helper.ac2",
+            "title": "openMergeAttempt returns null for an attempt exactly 2 hours old and for one 2 hours plus 1 ms old, and returns the attempt when only a stack.reclaimed entry follows it",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "merge-run-helper.ac3",
+            "title": "issueMerging returns true for a lower-case issue id whose upper-case id is in slotHolders, true for a null journal, and false for an empty journal with an empty slot set",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "merge-run-helper.ac4",
+            "title": "readMergeSlotHolders returns the upper-cased current ids and skips queues whose current is null; when getAllActiveQueues throws, it returns null",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "idle-stop-merge-reason",
+        "title": "Idle stop treats an open merge run as a use reason at both workspaceInUse call sites",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-02T06:44:25Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "backend",
+          "issueLabel": "pan-5834",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/workspace/stack-idle-stop.ts",
+            "src/lib/workspace/__tests__/stack-idle-stop.test.ts",
+            "src/dashboard/server/services/stack-idle-stop-service.ts",
+            "src/dashboard/server/services/__tests__/stack-idle-stop-service.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/lib/workspace/__tests__/stack-idle-stop.test.ts src/dashboard/server/services/__tests__/stack-idle-stop-service.test.ts",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "stack-idle-stop.test.ts and stack-idle-stop-service.test.ts pass, including the new merge tests",
+            "typecheck completes without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "FR-3",
+            "FR-5",
+            "NFR-1",
+            "NFR-3",
+            "NFR-2",
+            "FR-7"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow PRD WI-2 parts A and B in one commit, because the new required field breaks typecheck otherwise. Part A, in stack-idle-stop.ts: add 'merge' to IdleUseReason, add a required merging: boolean to IdleUseFacts, insert `if (facts.merging) return 'merge';` directly after the inGateQueue check, and update the order comment to pinned, test-agent, verification, gate-queue, merge, probe-unknown, exec-session, browser. Part B, in stack-idle-stop-service.ts: add a mergeSlotHolders dep (default readMergeSlotHolders) and make readJournal return PipelineJournalEntry[] | null (default tryReadPipelineJournal). In runStackIdleStopPoll, read the slot holders once after the queue read, return { kind: 'idle', reason: 'merge-slots-unreadable' } on null, and pass merging: issueMerging(...) at the line ~256 call site. In stopUnderLock, re-read the slot holders and the journal fresh, skip with reason 'merge-slots-unreadable' on null, and pass merging at the line ~179 call site. The read-back treats a null journal as journal-unwritable. Add mergeSlotHolders: vi.fn(() => new Set()) to both test fixtures' defaults (the service world() is cast, so a missing dep fails at runtime). Add the pure-rule tests and the service tests listed in PRD WI-2, all driven by fake timers and the injected now."
+        },
+        "items": [
+          {
+            "id": "idle-stop-merge-reason.ac1",
+            "title": "workspaceInUse returns 'merge' for facts({ merging: true }); with inGateQueue also true it returns 'gate-queue'; with merging true and an empty usage map it returns 'merge' rather than 'probe-unknown'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "idle-stop-merge-reason.ac2",
+            "title": "Given the issue is a merge slot holder, or its journal holds an open merge.attempted stamped at the current fake time, when 25 polls run, then stopContainer is never called and no stack.reclaimed entry is appended",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "idle-stop-merge-reason.ac3",
+            "title": "Given an open attempt is closed by an appended merge.completed, then no stop happens in the next 19 polls and the frontend container stops by poll 21; an attempt older than 2 hours does not hold the stack, which stops after the normal 20 minutes",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "idle-stop-merge-reason.ac4",
+            "title": "When mergeSlotHolders returns null, runStackIdleStopPoll returns { kind: 'idle', reason: 'merge-slots-unreadable' }; when the slot appears only inside the stack lock, stopContainer is never called; when readJournal returns null the stack is kept",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "reclaim-skips-merging",
+        "title": "Memory reclaim excludes a merging issue in buildCandidates and recheckBeforeStop",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-02T06:44:25Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "backend",
+          "issueLabel": "pan-5834",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/server/services/stack-reclaim-service.ts",
+            "src/dashboard/server/services/__tests__/stack-reclaim-service.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/dashboard/server/services/__tests__/stack-reclaim-service.test.ts",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "stack-reclaim-service.test.ts passes, including the new merge tests",
+            "typecheck completes without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-4",
+            "NFR-1",
+            "NFR-3",
+            "NFR-2",
+            "FR-7"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow PRD WI-3. In stack-reclaim-service.ts, add mergeSlotHolders: () => ReadonlySet<string> | null to StackReclaimServiceDeps, with default readMergeSlotHolders from src/lib/workspace/stack-merge-run.ts. In runStackReclaimPoll, read it once after the pane read, return idle('merge-slots-unreadable') on null, and pass the set into buildCandidates as a new parameter. In buildCandidates, right after `if (journal === null) continue;`, skip the issue when issueMerging({ issueId, slotHolders, journal, nowMs: deps.now() }) is true. In recheckBeforeStop, after the verificationBusy check, re-read the slot holders and the journal and return null when the holders are null or the issue is merging. Do not change the startStackIdleStopService(...) call; the idle stop defaults its own slot reader. Add the PAN-5834 rule to the header comment. Add mergeSlotHolders: vi.fn(() => new Set()) to the test world() defaults, plus the tests in PRD WI-3."
+        },
+        "items": [
+          {
+            "id": "reclaim-skips-merging.ac1",
+            "title": "Given two merge-ready candidates where the larger one is a merge slot holder, when runStackReclaimPoll runs, then it returns kind 'reclaimed' for the smaller issue and stopContainer receives no id of the slot holder",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "reclaim-skips-merging.ac2",
+            "title": "Given a candidate whose journal holds a merge.attempted within 2 hours of the fake now and no closer, when the poll runs, then it is not reclaimed; when a later merge.failed is appended, the next poll returns kind 'reclaimed' for it",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "reclaim-skips-merging.ac3",
+            "title": "When mergeSlotHolders returns null, runStackReclaimPoll returns { kind: 'idle', reason: 'merge-slots-unreadable' } with no stop; when the slot appears only on the re-read inside the lock, it returns reason 'changed-before-stop' and appends no stack.reclaimed entry",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "docs-changelog",
+        "title": "Document the merge use reason and reclaim exclusion, and add changelog.d/pan-5834.md",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-02T06:44:25Z",
+        "metadata": {
+          "difficulty": "trivial",
+          "kind": "docs",
+          "issueLabel": "pan-5834",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "docs/WORKSPACES-AND-PROJECTS.md",
+            "docs/PIPELINE-GATES.md",
+            "changelog.d/pan-5834.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npm run lint:docs",
+            "grep -n \"| \\`merge\\` |\" docs/WORKSPACES-AND-PROJECTS.md",
+            "grep -n \"PAN-5834\" docs/PIPELINE-GATES.md"
+          ],
+          "expected_outputs": [
+            "lint:docs exits 0",
+            "the In use table row for merge is found",
+            "the stack reclaim candidate rule naming PAN-5834 is found"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-6"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow PRD WI-4. In docs/WORKSPACES-AND-PROJECTS.md, section 'Idle workspace containers (PAN-5250)': add a merge row after gate-queue in the In use table (slot holder, an unclosed merge.attempted under 2 hours old, or an unreadable journal; PAN-5834). Add one sentence explaining the 2-hour ceiling. Extend the Stop sequence re-read list with 'the merge slot and journal', and add 'an unreadable merge queue' to the things that stop nothing. In docs/PIPELINE-GATES.md, Stack reclaim bullet: add the 'no merge run in progress' candidate rule, re-checked under the stack lock, citing PAN-5834. Create changelog.d/pan-5834.md with the exact '#### Fixed' bullet from the PRD."
+        },
+        "items": [
+          {
+            "id": "docs-changelog.ac1",
+            "title": "docs/WORKSPACES-AND-PROJECTS.md contains an In use table row for `merge` that names the merge slot, the unclosed merge.attempted under 2 hours, and the unreadable journal, and its Stop sequence paragraph lists the merge slot and journal among the re-read facts",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs-changelog.ac2",
+            "title": "docs/PIPELINE-GATES.md's Stack reclaim bullet contains the candidate rule 'no merge run in progress' with the 2-hour ceiling and PAN-5834",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs-changelog.ac3",
+            "title": "changelog.d/pan-5834.md exists with exactly one '#### Fixed' heading and one bullet linking issue #5834, and npm run lint:docs exits 0",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      }
+    ],
+    "edges": [
+      {
+        "from": "merge-run-helper",
+        "to": "idle-stop-merge-reason",
+        "type": "blocks"
+      },
+      {
+        "from": "merge-run-helper",
+        "to": "reclaim-skips-merging",
+        "type": "blocks"
+      }
+    ]
+  },
+  "status": "active"
+}
