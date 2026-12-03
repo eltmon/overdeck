@@ -19,7 +19,7 @@ export interface ConnectorIo {
 }
 
 export const CONNECTOR_ACCESS_DENIED_MESSAGE =
-  'This GitHub account is not on the overdeck.ai invite list, or sign-in was cancelled. Ask the operator to allow it, then run: pan mcp connector login';
+  'overdeck.ai refused this sign-in: this GitHub account is not allowed to sign in or is blocked, new sign-ups are paused, or the sign-in was cancelled. The browser page said which. To try again, run: pan mcp connector login';
 export const CONNECTOR_EXPIRED_CODE_MESSAGE = 'The sign-in code expired. Run: pan mcp connector login';
 
 const HEALTH_TIMEOUT_MS = 2_000;
