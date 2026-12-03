@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-5812",
   "created": "2026-12-03T21:38:04.119Z",
-  "updated": "2026-12-03T21:57:45.642Z",
+  "updated": "2026-12-03T22:00:23.012Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -122,9 +122,30 @@
       "doneAt": "2026-12-03T21:57:43.833Z"
     },
     "tmux-session-snapshot": {
-      "status": "in_progress",
+      "status": "completed",
       "claimedBy": "agent-pan-5812",
-      "claimedAt": "2026-12-03T21:57:45.641Z"
+      "claimedAt": "2026-12-03T21:57:45.641Z",
+      "doneAt": "2026-12-03T22:00:23.011Z"
+    },
+    "tmux-session-snapshot.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-03T22:00:23.011Z"
+    },
+    "tmux-session-snapshot.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-03T22:00:23.011Z"
+    },
+    "tmux-session-snapshot.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-03T22:00:23.011Z"
+    },
+    "tmux-session-snapshot.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-03T22:00:23.011Z"
+    },
+    "tmux-session-snapshot.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-03T22:00:23.011Z"
     }
   }
 }
