@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-5828",
   "created": "2026-12-03T03:57:22.316Z",
-  "updated": "2026-12-03T04:00:18.841Z",
+  "updated": "2026-12-03T04:01:39.700Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -54,9 +54,22 @@
       "doneAt": "2026-12-03T04:00:17.343Z"
     },
     "cli-login-refusal-message": {
-      "status": "in_progress",
+      "status": "completed",
       "claimedBy": "agent-pan-5828",
-      "claimedAt": "2026-12-03T04:00:18.841Z"
+      "claimedAt": "2026-12-03T04:00:18.841Z",
+      "doneAt": "2026-12-03T04:01:39.699Z"
+    },
+    "cli-login-refusal-message.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-03T04:01:39.699Z"
+    },
+    "cli-login-refusal-message.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-03T04:01:39.699Z"
+    },
+    "cli-login-refusal-message.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-03T04:01:39.699Z"
     }
   }
 }
