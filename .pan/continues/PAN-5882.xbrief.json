@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-5882",
   "created": "2026-12-03T04:08:52.108Z",
-  "updated": "2026-12-03T04:52:59.061Z",
+  "updated": "2026-12-03T04:53:16.541Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -100,6 +100,11 @@
     "inline-body.ac4": {
       "status": "completed",
       "doneAt": "2026-12-03T04:52:59.060Z"
+    },
+    "panel-actions": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-5882",
+      "claimedAt": "2026-12-03T04:53:16.541Z"
     }
   }
 }
