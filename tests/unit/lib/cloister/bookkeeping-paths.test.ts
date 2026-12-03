@@ -14,6 +14,10 @@ import {
   isBookkeepingOnlyMove,
   isBookkeepingPath,
   parseGitPathList,
+  changedGitlinks,
+  parseGitlinks,
+  parseRawDiffZ,
+  pathsNeedingReview,
 } from '../../../../src/lib/cloister/bookkeeping-paths.js';
 import { buildUatGenerationGitDeps } from '../../../../src/lib/cloister/uat-generation-deps.js';
 
@@ -61,6 +65,41 @@ describe('isBookkeepingOnlyMove', () => {
 
   it('rejects a bookkeeping path the batch also changes', () => {
     expect(isBookkeepingOnlyMove(['.pan/backlog/sequence.md'], ['.pan/backlog/sequence.md'])).toBe(false);
+  });
+});
+
+describe('the merge door rule (PAN-5814)', () => {
+  it('needs a review for code, submodule pointers, .pan/skills and .overdeck/memory, and not for other plan state', () => {
+    const raw = [
+      ':000000 100644 0000000000000000000000000000000000000000 aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa A', '.pan/continues/PAN-1.json',
+      ':100644 100644 aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb M', '.pan/skills/x/SKILL.md',
+      ':000000 100644 0000000000000000000000000000000000000000 aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa A', '.overdeck/memory/fact.md',
+      ':160000 160000 aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb M', '.pan/vendor',
+      ':100644 100644 aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb M', ' .pan/x.ts',
+      '',
+    ].join('\0');
+    expect(pathsNeedingReview(parseRawDiffZ(raw))).toEqual(['.pan/skills/x/SKILL.md', '.overdeck/memory/fact.md', '.pan/vendor', ' .pan/x.ts']);
+    for (const path of ['.pan/context/project.md', '.pan/skill-overrides/PAN-1.json']) {
+      expect(pathsNeedingReview([{ path, gitlink: false }])).toEqual([path]);
+    }
+    expect(pathsNeedingReview([{ path: '.pan/drafts/pan-1.md', gitlink: false }])).toEqual([]);
+    for (const path of ['.pan/Skills/x.md', '.pan/CONTEXT/project.md', '.OVERDECK/memory/x.md', '.pan/skills', '.pan/context', '.pan/skill-overrides', '.overdeck/memory']) {
+      expect(pathsNeedingReview([{ path, gitlink: false }])).toEqual([path]);
+    }
+  });
+
+  it('needs a review for any symbolic link, whatever its path', () => {
+    const raw = [':000000 120000 ' + '0'.repeat(40) + ' ' + 'a'.repeat(40) + ' A', '.pan/continues/link', ''].join('\0');
+    expect(parseRawDiffZ(raw)).toEqual([{ path: '.pan/continues/link', gitlink: false, symlink: true }]);
+    expect(pathsNeedingReview(parseRawDiffZ(raw))).toEqual(['.pan/continues/link']);
+  });
+
+  it('reads submodule pointers from ls-tree and ls-files output alike, and names every change', () => {
+    const tree = parseGitlinks(['100644 blob cccccccccccccccccccccccccccccccccccccccc\tf.ts', '160000 commit aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\tsub', '160000 commit aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\tgone', ''].join('\0'));
+    const index = parseGitlinks(['100644 cccccccccccccccccccccccccccccccccccccccc 0\tf.ts', '160000 bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb 0\tsub', '160000 aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa 0\tnew', ''].join('\0'));
+    expect(tree).toEqual(new Map([['sub', 'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa'], ['gone', 'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa']]));
+    expect(changedGitlinks(tree, index)).toEqual(['gone', 'new', 'sub']);
+    expect(changedGitlinks(tree, tree)).toEqual([]);
   });
 });
 

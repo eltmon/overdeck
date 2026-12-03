@@ -250,11 +250,13 @@ export class DockerStatsCollector {
         const cpu = parsePercent(raw.CPUPerc);
         const memPct = parsePercent(raw.MemPerc);
 
-        const psStatus = this.containerStatuses.get(raw.Name) ?? '';
+        // `docker stats --no-stream` lists running containers only, so a row
+        // that ps has no status for (a failed or older ps) is running (PAN-5839).
+        const psStatus = this.containerStatuses.get(raw.Name);
         let status: ContainerStats['status'] = 'running';
-        if (psStatus.includes('unhealthy')) status = 'unhealthy';
-        else if (psStatus.includes('restarting')) status = 'restarting';
-        else if (!psStatus.startsWith('up')) status = 'stopped';
+        if (psStatus?.includes('unhealthy')) status = 'unhealthy';
+        else if (psStatus?.includes('restarting')) status = 'restarting';
+        else if (psStatus !== undefined && !psStatus.startsWith('up')) status = 'stopped';
 
         next.set(raw.ID, {
           id: raw.ID,

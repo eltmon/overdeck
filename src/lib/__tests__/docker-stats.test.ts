@@ -426,6 +426,16 @@ describe('collector rows follow Docker (PAN-5839)', () => {
     expect(collector.isStale()).toBe(false);
   });
 
+  it('counts a container docker stats reports but ps does not know as running', async () => {
+    setHostToolFinderForTests(() => '/fake/bin/docker');
+    const collector = new DockerStatsCollector();
+
+    await tick(collector, 'fail', `${statsLine('a')}\n`);
+
+    expect(collector.getStats().map((row) => [row.id, row.status])).toEqual([['a', 'running']]);
+    expect(collector.isStale()).toBe(true);
+  });
+
   it('marks stale when a spawn fails, without clearing rows', async () => {
     setHostToolFinderForTests(() => '/fake/bin/docker');
     const collector = new DockerStatsCollector();

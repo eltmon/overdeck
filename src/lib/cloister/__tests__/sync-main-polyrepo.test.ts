@@ -1,10 +1,18 @@
 import { execFileSync } from 'node:child_process';
+import { createHash } from 'node:crypto';
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 const repoRootsMock = vi.hoisted(() => vi.fn());
+
+// PAN-5814: the legacy approval import swallows its own errors; a test can make it finish without its done marker.
+const legacyImport = vi.hoisted(() => ({ fail: false }));
+vi.mock('../review-records-legacy-import.js', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('../review-records-legacy-import.js')>();
+  return { ...actual, ensureLegacyReviewImport: () => (legacyImport.fail ? Promise.resolve() : actual.ensureLegacyReviewImport()) };
+});
 
 vi.mock('../../project-repos.js', async () => {
   const actual = await vi.importActual<typeof import('../../project-repos.js')>('../../project-repos.js');
@@ -15,6 +23,9 @@ vi.mock('../../project-repos.js', async () => {
 });
 
 import { syncMainIntoWorkspace } from '../merge-agent.js';
+import { closeOverdeckDatabase } from '../../overdeck/infra.js';
+import { _resetLegacyReviewImportForTests } from '../review-records-legacy-import.js';
+import { appendReviewRunRecord, markLegacyReviewImportDone } from '../review-run-records.js';
 
 function git(root: string, ...args: string[]): string {
   return execFileSync('git', args, { cwd: root, encoding: 'utf8' }).trim();
@@ -204,5 +215,126 @@ describe('syncMainIntoWorkspace polyrepo support', () => {
     expect(result.repos?.[0]).toMatchObject({ repoKey: 'api', success: false });
     expect(result.repos?.[1]).toMatchObject({ repoKey: 'fe', success: false, skipped: true });
     expect(() => git(api.workspace, 'rev-parse', '-q', '--verify', 'MERGE_HEAD')).toThrow();
+  });
+
+  describe('in a reviewed polyrepo workspace (PAN-5814)', () => {
+    const originalHome = process.env.OVERDECK_HOME;
+    let home: string;
+
+    beforeEach(() => {
+      home = mkdtempSync(join(tmpdir(), 'pan-5814-sync-main-home-'));
+      process.env.OVERDECK_HOME = home;
+      closeOverdeckDatabase();
+      _resetLegacyReviewImportForTests();
+    });
+
+    afterEach(() => {
+      legacyImport.fail = false;
+      vi.restoreAllMocks();
+      closeOverdeckDatabase();
+      _resetLegacyReviewImportForTests();
+      rmSync(home, { recursive: true, force: true });
+      if (originalHome === undefined) delete process.env.OVERDECK_HOME;
+      else process.env.OVERDECK_HOME = originalHome;
+    });
+
+    /** The server's record of review run `agent-min-850-review-<digest>` at these heads, with `verdict` if given. */
+    function review(heads: Record<string, string>, verdict?: 'APPROVED' | 'CHANGES_REQUESTED'): void {
+      const anchor = Object.entries(heads).map(([repoKey, sha]) => `${repoKey}@${sha}`).join(' ');
+      const runId = `agent-min-850-review-${createHash('sha1').update(anchor).digest('hex').slice(0, 8)}`;
+      markLegacyReviewImportDone();
+      appendReviewRunRecord({ issueId: 'MIN-850', runId, kind: 'dispatched', mode: 'full', anchor, source: 'review-dispatch' });
+      if (verdict) appendReviewRunRecord({ issueId: 'MIN-850', runId, kind: 'verdict', verdict, anchor, source: 'verdict-route' });
+    }
+
+    /** Two member repos with a code edit in each; `fe` comes first. */
+    function dirtyMembers() {
+      const fe = createTestRepo(root, 'fe');
+      const api = createTestRepo(root, 'api');
+      writeFileSync(join(fe.workspace, 'value.txt'), 'fe edit\n');
+      writeFileSync(join(api.workspace, 'value.txt'), 'api edit\n');
+      repoRootsMock.mockReturnValue([
+        { repoKey: 'fe', dir: fe.workspace, sourceBranch: 'feature/min-850', targetBranch: 'main', isPolyrepo: true },
+        { repoKey: 'api', dir: api.workspace, sourceBranch: 'feature/min-850', targetBranch: 'main', isPolyrepo: true },
+      ]);
+      return { fe, api, heads: { fe: git(fe.workspace, 'rev-parse', 'HEAD'), api: git(api.workspace, 'rev-parse', 'HEAD') } };
+    }
+
+    const refused = expect.stringContaining('[fe] Refusing to pre-sync commit in a reviewed workspace: value.txt needs a new review');
+
+    it('refuses to pre-sync commit code after an approval, and commits nothing', async () => {
+      const { fe, heads } = dirtyMembers();
+      review(heads, 'APPROVED');
+
+      const result = await syncMainIntoWorkspace(join(root, 'workspace'), 'MIN-850');
+
+      expect(result).toMatchObject({ success: false, reason: refused });
+      expect(git(fe.workspace, 'rev-parse', 'HEAD')).toBe(heads.fe);
+      expect(git(fe.workspace, 'status', '--porcelain')).toBe('M value.txt');
+    });
+
+    it('refuses while a review run has no verdict yet', async () => {
+      const { heads } = dirtyMembers();
+      review(heads);
+
+      await expect(syncMainIntoWorkspace(join(root, 'workspace'), 'MIN-850')).resolves.toMatchObject({ success: false, reason: refused });
+    });
+
+    it('fails closed when the review record cannot be read', async () => {
+      dirtyMembers();
+      closeOverdeckDatabase();
+      process.env.OVERDECK_HOME = join(home, 'not-a-dir');
+      writeFileSync(process.env.OVERDECK_HOME, 'a file, so no database opens here\n');
+      vi.spyOn(console, 'warn').mockImplementation(() => {});
+
+      await expect(syncMainIntoWorkspace(join(root, 'workspace'), 'MIN-850')).resolves.toMatchObject({ success: false, reason: refused });
+    });
+
+    it('fails closed when the legacy approval import has not finished', async () => {
+      dirtyMembers();
+      legacyImport.fail = true;
+
+      await expect(syncMainIntoWorkspace(join(root, 'workspace'), 'MIN-850')).resolves.toMatchObject({ success: false, reason: refused });
+    });
+
+    it('commits code as before when the workspace was never reviewed, or its newest review asked for changes', async () => {
+      const { fe, api, heads } = dirtyMembers();
+
+      await expect(syncMainIntoWorkspace(join(root, 'workspace'), 'MIN-850')).resolves.toMatchObject({ success: true });
+      expect(git(fe.workspace, 'log', '-1', '--format=%s')).toBe('chore: pre-sync commit before sync with main (MIN-850)');
+
+      review(heads, 'CHANGES_REQUESTED');
+      writeFileSync(join(api.workspace, 'value.txt'), 'api edit again\n');
+      await expect(syncMainIntoWorkspace(join(root, 'workspace'), 'MIN-850')).resolves.toMatchObject({ success: true });
+      expect(git(api.workspace, 'status', '--porcelain')).toBe('');
+    });
+
+    it('leaves a single-repo workspace as before, even after an approval', async () => {
+      const repo = createTestRepo(root, 'overdeck');
+      writeFileSync(join(repo.workspace, 'value.txt'), 'edit\n');
+      review({ overdeck: git(repo.workspace, 'rev-parse', 'HEAD') }, 'APPROVED');
+      repoRootsMock.mockReturnValue([
+        { repoKey: 'overdeck', dir: repo.workspace, sourceBranch: 'feature/min-850', targetBranch: 'main', isPolyrepo: false },
+      ]);
+
+      await expect(syncMainIntoWorkspace(repo.workspace, 'MIN-850')).resolves.toMatchObject({ success: true });
+      expect(git(repo.workspace, 'log', '-1', '--format=%s')).toBe('chore: pre-sync commit before sync with main (MIN-850)');
+    });
+
+    it('commits only bookkeeping in a reviewed repo, then syncs', async () => {
+      const api = createTestRepo(root, 'api');
+      review({ api: git(api.workspace, 'rev-parse', 'HEAD') }, 'APPROVED');
+      mkdirSync(join(api.workspace, '.pan', 'continues'), { recursive: true });
+      writeFileSync(join(api.workspace, '.pan', 'continues', 'MIN-850.xbrief.json'), '{}\n');
+      advanceMain(api, 'upstream');
+      repoRootsMock.mockReturnValue([
+        { repoKey: 'api', dir: api.workspace, sourceBranch: 'feature/min-850', targetBranch: 'main', isPolyrepo: true },
+      ]);
+
+      const result = await syncMainIntoWorkspace(join(root, 'workspace'), 'MIN-850');
+
+      expect(result).toMatchObject({ success: true });
+      expect(git(api.workspace, 'show', '--name-only', '--pretty=format:', 'HEAD^1')).toBe('.pan/continues/MIN-850.xbrief.json');
+    });
   });
 });

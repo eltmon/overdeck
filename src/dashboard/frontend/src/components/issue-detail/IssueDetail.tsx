@@ -196,11 +196,13 @@ export function IssueDetail({ issueId, density, agents, derived, tab, onSelectTa
   // Drawer and page density: the reviewers row under the conversation
   // header, only while a review agent is selected (D-8). Rail density never
   // renders the conversation-header layout, so it never shows this row.
+  // A quick-mode review has no convoy lanes, so it has no row at all.
   const activeAgent = agents.find((agent) => agent.id === effectiveAgentId) ?? null;
-  const reviewersRow = activeAgent?.role === 'review' ? (
+  const reviewerChips = activeAgent?.role === 'review' ? deriveSpecialistChips(agentsToReviewerSessions(agents)) : [];
+  const reviewersRow = reviewerChips.length > 0 ? (
     <div data-section="SpecialistStrip" className="shrink-0 border-b border-border px-[20px] py-[8px]">
       <SpecialistStrip
-        specialists={deriveSpecialistChips(agentsToReviewerSessions(agents), derived)}
+        specialists={reviewerChips}
         activeId={/-review-([a-z]+)$/i.exec(effectiveAgentId ?? '')?.[1]?.toLowerCase() ?? null}
         onSelect={(chip) => {
           const agent = agents.find((candidate) => candidate.id.toLowerCase().endsWith(`-review-${chip.id.toLowerCase()}`));
@@ -214,7 +216,6 @@ export function IssueDetail({ issueId, density, agents, derived, tab, onSelectTa
     <IssueDetailShell
       issueId={issueId}
       agents={agents}
-      derived={derived}
       activeAgentId={tab === 'conversation' || tab === 'session' ? effectiveAgentId : null}
       onOpenAgentConversation={openAgentConversation}
     />

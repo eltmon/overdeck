@@ -61,3 +61,25 @@ pan resources release-finished       # release every finished session
 - Release never touches a Docker stack. Transcripts are always kept.
 - Finished sessions are agents of merged or closed issues that wait at their prompt.
 - An agent of an issue whose merge run is in progress is refused, at the preview and again when it runs. If the merge queue or the issue's pipeline journal cannot be read, the agent is refused too.
+
+## Reclaim disk
+
+These verbs run the Resources page's disk reclaim buttons through the same confirmation door. Each one previews until you add `--yes`:
+
+```bash
+pan resources prune-volumes          # remove anonymous Docker volumes no container uses
+pan resources prune-images           # remove Docker images no container uses
+pan resources prune-build-cache      # remove Docker build cache no build uses
+pan resources delete-venv <target>   # delete a merged or closed issue's workspace .venv
+pan resources clean-npm-cache        # run npm's own cache clean
+pan resources clean-bun-cache        # run bun's own cache clean
+pan resources clean-uv-cache         # run uv's own cache clean
+```
+
+- The commands they run: `docker volume prune -f` (anonymous volumes only; named volumes are kept), `docker image prune -a -f` and `docker builder prune -a -f`.
+- The preview names the command, the bytes it frees and what is kept. The bytes are what the command frees, not the size `du` reports.
+- `--json` prints the preview, or with `--yes` an object with `preview` and `execute`.
+- A target must be on the Resources page's disk breakdown. Protected paths (harness transcripts, `~/.overdeck/agents`, the restic cache, each project's `.pan/`) are never targets.
+- A prune is refused while the dashboard cannot read Docker.
+- The cache verbs run `npm cache clean --force`, `bun pm cache rm` and `uv cache clean`. Each is offered only when its tool is on the dashboard's PATH. Packages download again when needed, and an install running at that moment may fail and need a retry. The bytes shown count only cache files no workspace hard-links, because only those are freed.
+- `delete-venv` takes the breakdown entry id, the issue id or the `.venv` path. It deletes only `<workspace>/.venv` of a merged or closed issue, and it is refused while the issue has a live agent or a merge run, or when the path is a symlink or lies inside a protected root.
