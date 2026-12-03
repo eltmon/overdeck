@@ -13,6 +13,7 @@ import {
   grokBotMcpJson,
   grokBuildMcpJson,
   hermesConfig,
+  isHostedApp,
   oauthIssueCommand,
   oauthLevelForScopes,
   openclawConfig,
@@ -20,6 +21,7 @@ import {
   xaiExample,
   type BotPlatform,
 } from './botSnippets';
+import { HostedAppSetup } from './HostedAppSetup';
 import { CopyField } from './McpUrlDialog';
 import formStyles from '../../shared/ModalForm.module.css';
 
@@ -104,7 +106,8 @@ export function ConnectBotOutput({ platform, result, onDone }: ConnectBotOutputP
           )}
         </>
       )}
-      {result.kind === 'public' && (
+      {result.kind === 'public' && isHostedApp(platform) && <HostedAppSetup app={platform} result={result} />}
+      {result.kind === 'public' && !isHostedApp(platform) && (
         <>
           <CopyField label="Public MCP URL" value={result.url} />
           {result.viaRelay && (
