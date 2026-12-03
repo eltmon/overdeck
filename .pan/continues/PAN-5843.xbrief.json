@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-5843",
   "created": "2026-12-03T02:40:31.445Z",
-  "updated": "2026-12-03T03:50:12.365Z",
+  "updated": "2026-12-03T03:55:43.201Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -182,9 +182,18 @@
       "doneAt": "2026-12-03T03:50:02.743Z"
     },
     "patrol-cpu-regression": {
-      "status": "in_progress",
+      "status": "completed",
       "claimedBy": "agent-pan-5843",
-      "claimedAt": "2026-12-03T03:50:12.365Z"
+      "claimedAt": "2026-12-03T03:50:12.365Z",
+      "doneAt": "2026-12-03T03:55:43.201Z"
+    },
+    "patrol-cpu-regression.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-03T03:55:43.201Z"
+    },
+    "patrol-cpu-regression.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-03T03:55:43.201Z"
     }
   }
 }
