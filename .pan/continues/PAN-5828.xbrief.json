@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-5828",
   "created": "2026-12-03T03:57:22.316Z",
-  "updated": "2026-12-03T03:58:38.889Z",
+  "updated": "2026-12-03T03:58:44.878Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -26,6 +26,11 @@
     "dashboard-refusal-messages.ac3": {
       "status": "completed",
       "doneAt": "2026-12-03T03:58:38.889Z"
+    },
+    "share-refusal-pages": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-5828",
+      "claimedAt": "2026-12-03T03:58:44.878Z"
     }
   }
 }
