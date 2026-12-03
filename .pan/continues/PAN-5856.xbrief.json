@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-5856",
   "created": "2026-12-02T23:13:34.868Z",
-  "updated": "2026-12-03T01:10:51.013Z",
+  "updated": "2026-12-03T01:11:03.273Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -216,6 +216,11 @@
     "wi7-hold-card.ac4": {
       "status": "completed",
       "doneAt": "2026-12-03T01:10:51.012Z"
+    },
+    "wi8-hold-docs": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-5856",
+      "claimedAt": "2026-12-03T01:11:03.272Z"
     }
   },
   "agentModel": "claude-opus-5-5"
