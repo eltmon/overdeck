@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-5754",
   "created": "2026-12-03T21:28:28.525Z",
-  "updated": "2026-12-03T21:49:04.900Z",
+  "updated": "2026-12-03T21:49:07.519Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -52,6 +52,11 @@
     "token-location.ac3": {
       "status": "completed",
       "doneAt": "2026-12-03T21:49:04.899Z"
+    },
+    "iso-policy": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-5754",
+      "claimedAt": "2026-12-03T21:49:07.518Z"
     }
   }
 }
