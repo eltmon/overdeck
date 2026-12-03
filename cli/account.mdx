@@ -61,11 +61,13 @@ and still runs the flow: the service rotates this machine's token in place. On s
 Signed in to <baseUrl> as <githubLogin> (device <label>, <deviceId>).
 ```
 
-If your GitHub account is not on the invite list, or you cancel the GitHub step:
+If overdeck.ai refuses the sign-in (the account is not invited, blocked or being deleted, new sign-ups are paused) or you cancel the GitHub step:
 
 ```
-This GitHub account is not on the overdeck.ai invite list, or sign-in was cancelled. Ask the operator to allow it, then run: pan account login
+overdeck.ai refused this sign-in: this GitHub account is not allowed to sign in or is blocked, new sign-ups are paused, or the sign-in was cancelled. The browser page said which. To try again, run: pan account login
 ```
+
+The page that opened in your browser names the reason.
 
 Other failures: `The sign-in code expired. Run: pan account login`; `Cannot start sign-in at <baseUrl>: HTTP <status>` when the service answers the first request with an error status; `Sign-in failed: <error>` when polling returns an error other than pending, slow down, denied or expired; `Cannot reach <baseUrl>: <reason>` when the first request fails with a network error three times in a row (it is retried after 1 s and 2 s), or when three polls in a row fail with a network error or an HTTP 5xx answer (then `<reason>` is `HTTP <status>`). `<reason>` names the underlying network cause when there is one, for example `fetch failed (ECONNRESET: socket hang up)`; or, if a token arrived but reading the account afterward failed, the token is still saved and it prints `Signed in (device <label>, <deviceId>), but could not read the account: <reason>. Run: pan account status`.
 
