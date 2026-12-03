@@ -51,6 +51,7 @@ import {
   type LegacyConversation as Conversation,
 } from './conversations.js';
 import { derivePromptTitle } from '../conversations/transcript-summary.js';
+import { captureRewindSnapshot, pruneRewindSnapshots } from '../conversations/rewind-snapshots.js';
 import {
   deliverConversationViaControlChannel,
   isPiControlChannelHarness,
@@ -609,6 +610,10 @@ async function deliverConversationMessage(
     );
   }
 
+  // PAN-5852: the "before this message" snapshot for Edit from here → Revert files too.
+  if (await captureRewindSnapshot(conv)) {
+    void pruneRewindSnapshots(conv.cwd, conv.tmuxSession).catch((error: unknown) => console.warn(`[conversations] rewind snapshot prune failed for ${conv.name}:`, error));
+  }
   const transformForHarness = deps.transformMessageForHarness ?? transformMessageForHarness;
   let deliveredMessage = transformForHarness(outboundMessage, harness, effectiveAttachmentPaths);
   if (behavior.injectsPromptTimeMemory) {
