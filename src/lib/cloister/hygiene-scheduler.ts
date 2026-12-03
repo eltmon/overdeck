@@ -23,6 +23,7 @@ import { refreshHostHeartbeatForEphemeralVms } from '../remote/remote-agents.js'
 import { refreshClaudeCredentialsForActiveRemoteAgents } from '../remote/remote-credential-refresh.js';
 import { heartbeatFlyMachines, syncFlyCodexAuth } from '../remote/fly-machine-loops.js';
 import { observeThenSweepFlyMachines } from '../remote/fly-compute-observer.js';
+import { sweepSpriteMachines } from '../remote/sprite-machine-loops.js';
 import { loadCloisterConfigSync } from './config.js';
 
 // Cadences carried over verbatim from deacon.ts's runPatrol/startDeacon (see
@@ -103,6 +104,8 @@ export function startHygieneScheduler(): void {
     ['heartbeatFlyMachines', () => heartbeatFlyMachines(), REMOTE_HEARTBEAT_INTERVAL_MS],
     // PAN-5841: record Fly state changes (with Fly's own timestamps) before the sweep destroys a stopped machine.
     ['observeAndSweepFlyMachines', () => observeThenSweepFlyMachines(), REMOTE_HEARTBEAT_INTERVAL_MS],
+    // PAN-5838: Sprites need no heartbeat or watchdog; only the sweep.
+    ['sweepSpriteMachines', () => sweepSpriteMachines(), REMOTE_HEARTBEAT_INTERVAL_MS],
     // PAN-4296: Codex sign-in sync, outside the freeze too: a VM refresh must reach home
     // before home's own next refresh, or one side's refresh token is burned. One pass at a time.
     ['syncFlyCodexAuth', singleFlight(() => syncFlyCodexAuth()), REMOTE_HEARTBEAT_INTERVAL_MS],
