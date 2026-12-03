@@ -135,6 +135,8 @@ From the live spike on 2026-12-03 (`.pan/notes/pan-5838-sprites-spike.md`):
 - An idle Sprite went `cold` 153 s after its last exec; a request to its URL woke it and the Service
   answered in 226 ms.
 - An open WebSocket through the Sprite URL kept it `running` for 90 s idle and with 15 s traffic.
+- An exec command travels in the WebSocket URL: a 35 KB query passed and a 70 KB one got HTTP 414, so
+  `SpritesApiClient.exec` refuses a query over 32 KB with a clear message.
 - Token mint from both a fresh `flyctl auth token` and the stored Fly login answered 201; while the
   Fly organization had an unpaid bill it answered 403 `billing_past_due`.
 

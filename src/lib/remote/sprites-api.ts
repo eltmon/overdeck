@@ -85,6 +85,12 @@ export interface ServiceBody {
 }
 
 const DEFAULT_REQUEST_TIMEOUT_MS = 30_000;
+/**
+ * The exec command travels in the WebSocket URL's query string. A live probe
+ * passed a 35 KB query and got 414 at 70 KB (spike run 5), so longer commands
+ * are refused here with a clear message instead of an opaque 414.
+ */
+export const MAX_EXEC_QUERY_BYTES = 32 * 1024;
 const SERVICE_START_TIMEOUT_MS = 60_000;
 
 const STREAM_STDOUT = 1;
@@ -282,6 +288,12 @@ export class SpritesApiClient {
     const wsBase = this.baseUrl.replace(/^http/, 'ws');
     const query = [...argv.map((arg) => `cmd=${encodeURIComponent(arg)}`), 'stdin=false'].join('&');
     const url = `${wsBase}/v1/sprites/${encodeURIComponent(name)}/exec?${query}`;
+    if (query.length > MAX_EXEC_QUERY_BYTES) {
+      return Promise.reject(new SpritesApiError(
+        `exec command for Sprite ${name} is ${query.length} bytes once URL-encoded; the Sprites exec URL takes at most ${MAX_EXEC_QUERY_BYTES}`,
+        413,
+      ));
+    }
 
     return new Promise<SpriteExecResult>((resolve, reject) => {
       const socket = new this.WebSocketImpl(url, { headers: { authorization: `Bearer ${token}` } });

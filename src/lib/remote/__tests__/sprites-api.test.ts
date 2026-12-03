@@ -230,6 +230,22 @@ describe('exec over WebSocket', () => {
     expect(sockets[0]!.terminate).toHaveBeenCalledTimes(1);
   });
 
+  it('refuses a command too long for the exec URL before opening a socket', async () => {
+    const sockets: unknown[] = [];
+    class NeverSocket extends EventEmitter {
+      constructor() {
+        super();
+        sockets.push(this);
+      }
+    }
+    const client = new SpritesApiClient(tokens().source, { webSocket: NeverSocket as unknown as typeof WebSocket });
+    const error = await client.exec('s1', ['/bin/sh', '-c', `printf %s '${'A'.repeat(40_000)}'`], 10).catch((e) => e);
+    expect(error).toBeInstanceOf(SpritesApiError);
+    expect(error.statusCode).toBe(413);
+    expect(error.message).toContain('at most 32768');
+    expect(sockets).toHaveLength(0);
+  });
+
   it('exposes an exec adapter in the FlyApiClient.execCommand shape', async () => {
     const baseUrl = await startServer((socket, url) => {
       socket.send(frame(1, url.pathname));

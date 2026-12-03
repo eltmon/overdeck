@@ -1,8 +1,9 @@
 # PAN-5838 WI-1 spike: live Sprites evidence
 
 Ran 2026-12-03 from home (Node 22.22.0, `ws` from the workspace) against `https://api.sprites.dev/v1`,
-org path `personal`. Four runs: run 0 blocked on billing, runs 1–3 on three short-lived Sprites, plus one
-probe exec during run 1. No token value appears in this note; token lengths and HTTP statuses only.
+org path `personal`. Six runs: run 0 blocked on billing, runs 1–5 on five short-lived Sprites, plus one
+probe exec during run 1. Runs 4 and 5 ran during WI-6 and before `pan done` to settle questions the
+first runs left open. No token value appears in this note; token lengths and HTTP statuses only.
 
 ## Decisions applied
 
@@ -181,6 +182,22 @@ land on PATH?
 PRD's no-sudo form). `$HOME/.local/bin` is first on PATH for both exec and Services, so `pan` resolves with
 no PATH prefix. `sudo -n` stays for `apt-get` and `/workspace`.
 
+## Run 5: Sprite `overdeck-spike-c9e35405` (14:40 UTC): exec command size
+
+The exec command travels in the WebSocket URL's query string (Fly's exec takes it in a POST body), and
+the Claude credentials command is about 5 KB once encoded, more than run 1's largest (about 3 KB).
+
+| base64 payload | URL query length | Result |
+| --- | --- | --- |
+| 8 KB | 8 781 | exit 0, decoded bytes match |
+| 16 KB | 17 447 | exit 0, decoded bytes match |
+| 32 KB | 34 919 | exit 0, decoded bytes match |
+| 64 KB | 69 621 | **HTTP 414** on the upgrade |
+| 128 KB | 139 205 | **HTTP 414** on the upgrade |
+
+`DELETE` → **204**; `GET` → **404**; the run's token revoke → **204**. Consequence: `SpritesApiClient.exec`
+refuses a query over 32 KB with a clear 413 message; every command provisioning sends today is far below it.
+
 ## Token revocation (ac6)
 
 `DELETE https://api.sprites.dev/v1/organizations/personal/tokens` body `{"token":"…"}`, header
@@ -194,6 +211,7 @@ no PATH prefix. `sudo -n` stays for `apt-get` and `/workspace`.
 | Run 2 token | first attempt **401** `{"error":"unauthorized"}`; retried about 1 min later → **204**; afterwards a `GET /v1/sprites` with that token → 401 |
 | Run 3 token | **204** |
 | Run 4 token | **204** |
+| Run 5 token | **204** |
 
 Every minted token is revoked; no Sprite remains (each `GET` answered 404). WI-3 should retry a revoke
 that answers 401 once, as the run 2 first attempt shows a transient refusal.
