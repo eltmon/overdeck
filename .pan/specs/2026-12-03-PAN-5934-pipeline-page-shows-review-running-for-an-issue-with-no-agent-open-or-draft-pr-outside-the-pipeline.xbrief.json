@@ -4,17 +4,17 @@
     "created": "2026-12-03T13:50:22Z",
     "author": "overdeck/0.0.0",
     "description": "Plan for PAN-5934: Pipeline page shows REVIEW RUNNING for an issue with no agent (open or draft PR outside the pipeline)",
-    "updated": "2026-12-03T14:03:01.412Z"
+    "updated": "2026-12-03T14:10:00.831Z"
   },
   "plan": {
     "id": "pan-5934",
     "title": "Pipeline page shows REVIEW RUNNING for an issue with no agent (open or draft PR outside the pipeline)",
-    "status": "proposed",
+    "status": "running",
     "uid": "b1164287-3b34-415e-ab7d-a0b889773917",
     "author": "agent:claude-opus-5-5",
-    "sequence": 2,
+    "sequence": 5,
     "created": "2026-12-03T13:50:22Z",
-    "updated": "2026-12-03T14:03:01.412Z",
+    "updated": "2026-12-03T14:10:00.831Z",
     "references": [
       {
         "uri": "https://github.com/eltmon/overdeck/issues/5934",
@@ -783,5 +783,5 @@
       }
     ]
   },
-  "status": "proposed"
+  "status": "active"
 }
