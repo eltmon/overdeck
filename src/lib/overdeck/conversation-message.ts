@@ -52,6 +52,7 @@ import {
 } from './conversations.js';
 import { derivePromptTitle } from '../conversations/transcript-summary.js';
 import { captureRewindSnapshot, pruneRewindSnapshots } from '../conversations/rewind-snapshots.js';
+import { isRewinding } from '../conversations/rewind-lock.js';
 import {
   deliverConversationViaControlChannel,
   isPiControlChannelHarness,
@@ -470,6 +471,7 @@ async function deliverConversationMessage(
   if (!conv) return jsonResponse({ error: 'Conversation not found' }, { status: 404 });
   const refusal = conversationWriteRefusal(conv); if (refusal) return refusal;
   const draining = shutdownDrainingRefusal(); if (draining) return draining; // PAN-5342
+  if (isRewinding(conv.name)) return jsonResponse({ error: 'Rewinding conversation', code: 'rewinding', retryable: true }, { status: 409 }); // PAN-5852 D-17
   if (conv.status === 'ended') {
     return jsonResponse({ error: 'Session has ended — start a new run to interact' }, { status: 422 });
   }
