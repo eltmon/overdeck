@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-5930",
   "created": "2026-12-03T13:42:01.536Z",
-  "updated": "2026-12-03T13:51:13.242Z",
+  "updated": "2026-12-03T13:51:27.885Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -30,6 +30,11 @@
     "wi1-contract-field.ac4": {
       "status": "completed",
       "doneAt": "2026-12-03T13:51:13.242Z"
+    },
+    "wi2-directory-resolver": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-5930",
+      "claimedAt": "2026-12-03T13:51:27.885Z"
     }
   }
 }
