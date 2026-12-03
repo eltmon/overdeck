@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-5828",
   "created": "2026-12-03T03:57:22.316Z",
-  "updated": "2026-12-03T04:03:26.683Z",
+  "updated": "2026-12-03T04:07:58.210Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -78,9 +78,10 @@
       "doneAt": "2026-12-03T04:03:26.682Z"
     },
     "phone-refusal-messages": {
-      "status": "in_progress",
+      "status": "completed",
       "claimedBy": "agent-pan-5828",
-      "claimedAt": "2026-12-03T04:02:44.915Z"
+      "claimedAt": "2026-12-03T04:02:44.915Z",
+      "doneAt": "2026-12-03T04:07:58.210Z"
     },
     "connector-refusal-text.ac1": {
       "status": "completed",
@@ -93,6 +94,18 @@
     "connector-refusal-text.ac3": {
       "status": "completed",
       "doneAt": "2026-12-03T04:03:26.682Z"
+    },
+    "phone-refusal-messages.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-03T04:07:58.210Z"
+    },
+    "phone-refusal-messages.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-03T04:07:58.210Z"
+    },
+    "phone-refusal-messages.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-03T04:07:58.210Z"
     }
   }
 }
