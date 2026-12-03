@@ -114,8 +114,10 @@ describe('resources spawn gate payload', () => {
     const body = await readJsonBody(response);
 
     expect(evidenceReads).toBe(1);
+    // PAN-5843: cpu.load now reads the real node:os loadavg() (snapshot.ts
+    // never overrides it), so it is left unasserted here as nondeterministic.
     expect(body.hostVitals).toMatchObject({
-      cpu: { percent: 42.4, load: [1.1, null, null] },
+      cpu: { percent: 42.4 },
       mem: {
         usedBytes: 10 * GIB,
         availableBytes: 6 * GIB,
@@ -243,8 +245,10 @@ describe('resources spawn gate payload', () => {
       pressure: 0,
       stale: true,
     });
+    // PAN-5843: cpu.load now reads the real node:os loadavg() (snapshot.ts
+    // never overrides it), so it is left unasserted here as nondeterministic.
     expect(body.hostVitals).toMatchObject({
-      cpu: { percent: null, load: [null, null, null] },
+      cpu: { percent: null },
       mem: {
         usedBytes: null,
         availableBytes: null,
