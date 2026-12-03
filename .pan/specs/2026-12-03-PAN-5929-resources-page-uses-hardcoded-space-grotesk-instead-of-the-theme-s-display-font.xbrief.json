@@ -1,0 +1,564 @@
+{
+  "xBRIEFInfo": {
+    "version": "0.8",
+    "created": "2026-12-03T13:26:11Z",
+    "author": "overdeck/0.0.0",
+    "description": "Plan for PAN-5929: Resources page uses hardcoded Space Grotesk instead of the theme's display font",
+    "updated": "2026-12-03T13:32:54.819Z"
+  },
+  "plan": {
+    "id": "pan-5929",
+    "title": "Resources page uses hardcoded Space Grotesk instead of the theme's display font",
+    "status": "proposed",
+    "uid": "a7e6dfe3-b744-4793-aa38-d70561b04e2e",
+    "author": "agent:claude-opus-5-5",
+    "sequence": 2,
+    "created": "2026-12-03T13:26:11Z",
+    "updated": "2026-12-03T13:32:54.819Z",
+    "references": [
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/5929",
+        "label": "PAN-5929",
+        "type": "issue"
+      }
+    ],
+    "tags": [
+      "dashboard",
+      "frontend",
+      "typography",
+      "resources",
+      "eslint"
+    ],
+    "narratives": {
+      "Problem": "The Resources page looks different from the rest of Overdeck. Its root div pins font-['DM_Sans'] (MachineRoom.tsx:133), six headings and big numbers pin font-['Space_Grotesk'], and its labels use font-mono-ui where peer pages use the body sans face. Under the default Broadsheet theme the page therefore renders DM Sans and Space Grotesk instead of Geist. Four cockpit card titles carry the same Space Grotesk literal.",
+      "Proposal": "Replace every font-['Space_Grotesk'] in components/resources and components/Stage/cockpit with font-display, delete the root font-['DM_Sans'] so the page inherits --font-sans, remove font-mono-ui from fixed labels (headings, table headers, captions, buttons, chips, hint) while keeping it on data values, add an ESLint no-restricted-syntax guard on both folders with a unit test through the real config, extend the PAN-5844 Playwright spec to assert computed fonts and capture screenshots in both themes, and document the label rule in the style guide and changelog. Full detail: .pan/drafts/PAN-5929.md.",
+      "NonGoals": "- No change to --font-* token values, @font-face rules or tailwind.config.js\n- No change to God View fonts (GodView/theme.css, RiverCanvas.tsx canvas font)\n- No font-weight changes (font-semibold stays) and no color changes (raw amber-/emerald- classes in SpawnGateVital.tsx stay)\n- No typography change outside components/resources and the four cockpit lines, and no ESLint guard outside those two folders\n- No change to AgentGroupsSection.tsx (all its mono sites are data values)\n- No adoption of the .eyebrow utility on the Resources page"
+    },
+    "autoDecisions": [
+      {
+        "summary": "Headings and big numbers use font-display (not inherited sans)",
+        "rationale": "The issue body names font-display; CockpitCard.tsx:45 and BacklogSequencerPage.tsx:327 already use it for titles; under Broadsheet it renders Geist and under Ledger the theme's own display token."
+      },
+      {
+        "summary": "Delete font-['DM_Sans'] from the MachineRoom root instead of replacing it",
+        "rationale": "body already sets var(--font-sans) (index.css:896); inheriting it makes Broadsheet render Geist while Ledger keeps DM Sans, so Ledger is visually unchanged."
+      },
+      {
+        "summary": "Labels drop font-mono-ui and inherit the body face; data values keep font-mono-ui; .eyebrow not used",
+        "rationale": "Peer pages (CostsPage.tsx:234, ContainerDetailPanel.tsx:124) render uppercase labels with no font class; the style guide forbids mono on titles, badge labels and button text; .eyebrow resolves to --font-mono under Broadsheet. SKILL.md line 131 calls --font-mono-ui the face for 'labels, IDs, timestamps'; that phrase conflicts with this decision, so W7 narrows it to 'IDs, timestamps, measurements'. A reviewer should read sans labels as the intended rule, not a violation."
+      },
+      {
+        "summary": "Include the four Stage/cockpit Space_Grotesk sites; exclude God View",
+        "rationale": "The issue says replace every hardcoded Space_Grotesk and gives a whole-frontend grep; the style guide names God View as the lone scoped exception with its own theme.css."
+      },
+      {
+        "summary": "Guard = ESLint no-restricted-syntax override on components/resources and Stage/cockpit, tested through ESLint.lintText",
+        "rationale": "The issue asks for a test or lint on components/resources; lint:source-introspection rejects new source-reading tests; selectors were probed against ESLint 8.57.1 during planning."
+      },
+      {
+        "summary": "Extend pan-5844-resources-page.spec.ts instead of a new spec file",
+        "rationale": "It already has the isolated dashboard, the Resources fixture and a test:playwright listing; a second file would duplicate ~150 fixture lines and a second dashboard start."
+      }
+    ],
+    "items": [
+      {
+        "id": "resources-font-literals",
+        "title": "Route Resources font literals through theme tokens",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-03T13:26:11Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "frontend",
+          "issueLabel": "pan-5929",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/components/resources/VitalsStrip.tsx",
+            "src/dashboard/frontend/src/components/resources/SpawnGateVital.tsx",
+            "src/dashboard/frontend/src/components/resources/ReclaimAdvisor.tsx",
+            "src/dashboard/frontend/src/components/resources/MachineRoom.tsx",
+            "src/dashboard/frontend/src/components/resources/MachineRoomTopbar.tsx",
+            "src/dashboard/frontend/src/components/resources/StackCard.tsx",
+            "src/dashboard/frontend/src/components/resources/MachineRoom.test.tsx"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "grep -rn \"font-\\['\" src/dashboard/frontend/src/components/resources",
+            "cd src/dashboard/frontend && npx vitest run src/components/resources/MachineRoom.test.tsx"
+          ],
+          "expected_outputs": [
+            "grep prints nothing",
+            "MachineRoom.test.tsx passes, including the new PAN-5929 display-font test"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "FR-2",
+            "FR-3",
+            "NFR-1"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD W1. Replace the six font-['Space_Grotesk'] class tokens with font-display (VitalsStrip.tsx:42, SpawnGateVital.tsx:24, ReclaimAdvisor.tsx:80, MachineRoom.tsx:168, MachineRoomTopbar.tsx:33, StackCard.tsx:64) and delete font-['DM_Sans'] from MachineRoom.tsx:133 with nothing in its place, so the page inherits --font-sans from body. Change nothing else on those lines. Add the MachineRoom.test.tsx test 'renders the title and vitals values in the theme display font, with no hardcoded family (PAN-5929)' exactly as the PRD specifies."
+        },
+        "items": [
+          {
+            "id": "resources-font-literals.ac1",
+            "title": "Given the Resources components, when `grep -rn \"font-\\['\" src/dashboard/frontend/src/components/resources` runs, then it prints nothing",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "resources-font-literals.ac2",
+            "title": "Given MachineRoom renders fixtureSnapshot(), when the new PAN-5929 test runs, then the h1 'Resources' and the spawn-gate value element have class font-display and the test passes",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "resources-font-literals.ac3",
+            "title": "Given the MachineRoom root div, when rendered, then its className does not contain DM_Sans and the rendered container HTML contains no font-[' token",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "resources-section-labels",
+        "title": "Render Resources section and table labels in the body sans face",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-03T13:26:11Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "frontend",
+          "issueLabel": "pan-5929",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/components/resources/CoreServicesSection.tsx",
+            "src/dashboard/frontend/src/components/resources/HostProcessesSection.tsx",
+            "src/dashboard/frontend/src/components/resources/StacksSection.tsx",
+            "src/dashboard/frontend/src/components/resources/HistorySection.tsx",
+            "src/dashboard/frontend/src/components/resources/PaidResourcesSection.tsx",
+            "src/dashboard/frontend/src/components/resources/HeldByIssueSection.tsx",
+            "src/dashboard/frontend/src/components/resources/Sections.test.tsx",
+            "src/dashboard/frontend/src/components/resources/HeldByIssueSection.test.tsx"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "cd src/dashboard/frontend && npx vitest run src/components/resources/Sections.test.tsx src/components/resources/HeldByIssueSection.test.tsx"
+          ],
+          "expected_outputs": [
+            "both test files pass, including the two renamed PAN-5929 tests"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-4"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD W2. Remove only the font-mono-ui class token at the seven Label sites in the W2 table (CoreServicesSection.tsx:17, HostProcessesSection.tsx:15, StacksSection.tsx:38, HistorySection.tsx:42 and :52, PaidResourcesSection.tsx:41, HeldByIssueSection.tsx:62). Keep font-mono-ui on every Data value site the PRD lists for these files. Rewrite the two PAN-5844 assertions that flip: Sections.test.tsx lines 25-36 and HeldByIssueSection.test.tsx lines 140-145, renamed and asserting as the PRD states (headers lack font-mono-ui; the issue-ID button PAN-2464 / PAN-1 keeps it)."
+        },
+        "items": [
+          {
+            "id": "resources-section-labels.ac1",
+            "title": "Given the seven W2 label elements, when rendered, then none has class font-mono-ui",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "resources-section-labels.ac2",
+            "title": "Given the held table's issue-ID button (PAN-2464 in Sections.test.tsx, PAN-1 in HeldByIssueSection.test.tsx), when rendered, then it still has class font-mono-ui",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "resources-section-labels.ac3",
+            "title": "Given the renamed tests in Sections.test.tsx and HeldByIssueSection.test.tsx, when vitest runs them, then they pass and no test asserts font-mono-ui on a column header or section heading",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "resources-control-labels",
+        "title": "Render Resources captions, buttons, chips and the shortcut hint in the body sans face",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-03T13:26:11Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "frontend",
+          "issueLabel": "pan-5929",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/components/resources/VitalsStrip.tsx",
+            "src/dashboard/frontend/src/components/resources/SpawnGateVital.tsx",
+            "src/dashboard/frontend/src/components/resources/ReclaimAdvisor.tsx",
+            "src/dashboard/frontend/src/components/resources/MachineRoomTopbar.tsx",
+            "src/dashboard/frontend/src/components/resources/MachineRoom.tsx",
+            "src/dashboard/frontend/src/components/resources/StackCard.tsx",
+            "src/dashboard/frontend/src/components/resources/StackActions.tsx",
+            "src/dashboard/frontend/src/components/resources/MachineRoom.test.tsx"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "grep -n \"font-mono-ui\" src/dashboard/frontend/src/components/resources/StackActions.tsx src/dashboard/frontend/src/components/resources/SpawnGateVital.tsx src/dashboard/frontend/src/components/resources/MachineRoomTopbar.tsx",
+            "cd src/dashboard/frontend && npx vitest run src/components/resources/MachineRoom.test.tsx"
+          ],
+          "expected_outputs": [
+            "grep prints nothing",
+            "MachineRoom.test.tsx passes, including the new PAN-5929 sans-label test"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-4"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD W3. Remove only the font-mono-ui class token at the twelve Label sites in the W3 table (VitalsStrip.tsx:41, SpawnGateVital.tsx:23, ReclaimAdvisor.tsx:85 and :104, MachineRoomTopbar.tsx:70, MachineRoom.tsx:178 and :189, StackCard.tsx:65, :100, :101, :117, StackActions.tsx:19). In StackCard.tsx Meter (line 149) move font-mono-ui from the flex container to the value <span>. Keep font-mono-ui on the W3 Data value sites (ReclaimAdvisor.tsx:99, MachineRoom.tsx:191, StackCard.tsx:74 and :169). Do not touch AgentGroupsSection.tsx. Add the MachineRoom.test.tsx test 'renders vitals captions, the shortcut hint and action buttons in the body sans face (PAN-5929)'."
+        },
+        "items": [
+          {
+            "id": "resources-control-labels.ac1",
+            "title": "Given MachineRoom renders with a PAN-2464 stack, when the new test runs, then 'Spawn gate', 'Disk', the '/ filter · S stop' hint and the first 'Stop' button each lack class font-mono-ui and the test passes",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "resources-control-labels.ac2",
+            "title": "Given StackCard's Meter, when rendered, then the header row container lacks font-mono-ui and the numeric value span has class font-mono-ui",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "resources-control-labels.ac3",
+            "title": "Given the W3 Data value sites (ReclaimAdvisor.tsx bytes line, MachineRoom.tsx row.issue span, StackCard.tsx service-count block and ServiceLimit), when the diff is inspected, then each still carries font-mono-ui",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "cockpit-font-literals",
+        "title": "Use font-display for the three cockpit card titles",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-03T13:26:11Z",
+        "metadata": {
+          "difficulty": "trivial",
+          "kind": "frontend",
+          "issueLabel": "pan-5929",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/components/Stage/cockpit/CrewStage.tsx",
+            "src/dashboard/frontend/src/components/Stage/cockpit/HappenedFeed.tsx",
+            "src/dashboard/frontend/src/components/Stage/cockpit/PlanMapCard.tsx"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "grep -rn \"font-\\['\" src/dashboard/frontend/src/components/Stage/cockpit",
+            "cd src/dashboard/frontend && npx vitest run src/components/Stage/cockpit/HappenedFeed.test.tsx"
+          ],
+          "expected_outputs": [
+            "grep prints nothing",
+            "HappenedFeed.test.tsx passes"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD W4. Replace font-['Space_Grotesk'] with font-display at CrewStage.tsx lines 117 and 137, HappenedFeed.tsx line 118 and PlanMapCard.tsx line 15. Change nothing else on those lines."
+        },
+        "items": [
+          {
+            "id": "cockpit-font-literals.ac1",
+            "title": "Given the cockpit components, when `grep -rn \"font-\\['\" src/dashboard/frontend/src/components/Stage/cockpit` runs, then it prints nothing",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "cockpit-font-literals.ac2",
+            "title": "Given the four edited lines, when the diff is inspected, then each replaces only font-['Space_Grotesk'] with font-display and HappenedFeed.test.tsx passes",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "eslint-font-guard",
+        "title": "Add an ESLint guard that rejects hardcoded font families in resources and cockpit components",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-03T13:26:11Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "test",
+          "issueLabel": "pan-5929",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            ".eslintrc.cjs",
+            "tests/unit/scripts/eslint-font-family-guard.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run tests/unit/scripts/eslint-font-family-guard.test.ts",
+            "npx eslint src/dashboard/frontend/src/components/resources src/dashboard/frontend/src/components/Stage/cockpit --ext .ts,.tsx --no-inline-config",
+            "bash scripts/lint-source-introspection.sh"
+          ],
+          "expected_outputs": [
+            "the guard test passes all five cases",
+            "eslint exits 0",
+            "lint-source-introspection exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-5",
+            "FR-6",
+            "NFR-2"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD W5. Add the no-restricted-syntax override (three selectors, files = components/resources/** and components/Stage/cockpit/** .ts/.tsx, excluding test files) to .eslintrc.cjs exactly as the PRD gives it. Run the implementation checkpoint: the pre-fix text of the 9 files at b87670e8ac7 linted via the ESLint Node API yields 11 errors (7 resources, 4 cockpit); the current tree yields 0. Then add tests/unit/scripts/eslint-font-family-guard.test.ts with the five cases, using new ESLint({ cwd: REPO_ROOT }).lintText with virtual filePaths. It must not read source files and must not use skip."
+        },
+        "items": [
+          {
+            "id": "eslint-font-guard.ac1",
+            "title": "Given a snippet with className font-['Space_Grotesk'] at a components/resources path, when linted through the real .eslintrc.cjs, then exactly one no-restricted-syntax error whose message contains PAN-5929 is reported",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "eslint-font-guard.ac2",
+            "title": "Given a template-literal font-['DM_Sans'] class plus fontFamily: 'Inter', when linted at a resources path, then two errors are reported; given the same family class at a Stage/cockpit path, then one error is reported",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "eslint-font-guard.ac3",
+            "title": "Given font-display, font-body, font-mono, font-mono-ui, font-[450], font-[var(--font-display)] and fontFamily: 'var(--font-mono)', when linted at a resources path, then zero errors are reported",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "eslint-font-guard.ac4",
+            "title": "Given the hardcoded snippet at components/OtherFixture.tsx or at resources/GuardFixture.test.tsx, when linted, then zero no-restricted-syntax errors are reported",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "eslint-font-guard.ac5",
+            "title": "Given the fixed tree, when npx eslint runs on both guarded folders and lint-source-introspection.sh runs, then both exit 0",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "resources-theme-playwright",
+        "title": "Verify Resources fonts in both themes with Playwright screenshots",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-03T13:26:11Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "test",
+          "issueLabel": "pan-5929",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/tests/pan-5844-resources-page.spec.ts",
+            "docs/screenshots/pan-5929/resources-*.png"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npm run build",
+            "cd src/dashboard/frontend && npx playwright test tests/pan-5844-resources-page.spec.ts"
+          ],
+          "expected_outputs": [
+            "build completes",
+            "3 tests pass (PAN-5844 test plus one PAN-5929 test per theme)",
+            "docs/screenshots/pan-5929/resources-broadsheet.png and resources-ledger.png exist and are non-empty"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-2",
+            "FR-3",
+            "FR-7"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD W6. In pan-5844-resources-page.spec.ts: flip the Held 'Issue' header mono assertion (header now sans; add a mono check on the PAN-99401 issue button); give installFixtures a theme parameter that sets ui.theme in the routed /api/settings response and localStorage['overdeck.ui.designLanguage'] via addInitScript; add the 'PAN-5929 Resources fonts follow the theme' describe with one isolated-context test per theme asserting the first computed font family per the PRD table (h1, spawn-gate OPEN value, Held 'Issue' header, PAN-99401 button) and writing a full-page screenshot to docs/screenshots/pan-5929/resources-<theme>.png. Use only the isolated dashboard fixture; never the operator's :3011 dashboard. Read both PNGs yourself and confirm one text family under Broadsheet before committing them. The PAN-5844 test rewrites docs/screenshots/pan-5844/resources-page.png on every run: run git restore on that literal path after each run and never commit it."
+        },
+        "items": [
+          {
+            "id": "resources-theme-playwright.ac1",
+            "title": "Given the Broadsheet theme, when the spec loads /resources, then the h1, the spawn-gate value and the Held 'Issue' header compute first family 'Geist Variable' and the PAN-99401 button computes 'SFMono-Regular'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "resources-theme-playwright.ac2",
+            "title": "Given the Ledger theme set through both localStorage and the routed /api/settings ui.theme, when the spec loads /resources, then data-theme is 'ledger', the h1 and spawn-gate value compute 'Space Grotesk', the Held 'Issue' header computes 'DM Sans' and the PAN-99401 button computes 'SF Mono'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "resources-theme-playwright.ac3",
+            "title": "Given the PAN-5844 test, when it runs, then it asserts the Held 'Issue' header no longer contains 'dm mono' and the PAN-99401 issue button contains 'mono', and it passes",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "resources-theme-playwright.ac4",
+            "title": "Given a completed spec run, when docs/screenshots/pan-5929/ is listed, then resources-broadsheet.png and resources-ledger.png exist, are larger than 0 bytes and are committed",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "docs-fonts",
+        "title": "Document the Resources font fix and the label typography rule",
+        "status": "pending",
+        "priority": "low",
+        "created": "2026-12-03T13:26:11Z",
+        "metadata": {
+          "difficulty": "trivial",
+          "kind": "docs",
+          "issueLabel": "pan-5929",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "changelog.d/pan-5929.md",
+            "sync-sources/dev-skills/pan-style-guide/SKILL.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npm run lint:docs",
+            "grep -n \"PAN-5929\" sync-sources/dev-skills/pan-style-guide/SKILL.md changelog.d/pan-5929.md"
+          ],
+          "expected_outputs": [
+            "lint:docs exits 0",
+            "grep prints at least one line from each file"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "FR-4",
+            "FR-5"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD W7. Create changelog.d/pan-5929.md with the exact '#### Fixed' bullet from the PRD. In sync-sources/dev-skills/pan-style-guide/SKILL.md, change line 131's '(labels, IDs, timestamps)' to '(IDs, timestamps, measurements)', and under '### Typography — Broadsheet', after the bullet ending 'never a hardcoded font-family string in component code.', add the 'Plain labels are prose, not mono' bullet from the PRD. Do not edit .claude/skills/pan-style-guide/SKILL.md (a pan sync target)."
+        },
+        "items": [
+          {
+            "id": "docs-fonts.ac1",
+            "title": "Given changelog.d/pan-5929.md, when npm run lint:docs runs, then it exits 0 and the file holds one '#### Fixed' bullet that links #5929 and says Resources text and headings follow the active theme",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs-fonts.ac2",
+            "title": "Given sync-sources/dev-skills/pan-style-guide/SKILL.md, when read, then the Broadsheet typography section says plain labels (not the .eyebrow pattern) inherit the body face, font-mono-ui is for data values only, ESLint rejects hardcoded font families in components/resources/ and components/Stage/cockpit/ (PAN-5929), and line 131 no longer lists labels as a --font-mono-ui use",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      }
+    ],
+    "edges": [
+      {
+        "from": "resources-font-literals",
+        "to": "resources-control-labels",
+        "type": "blocks"
+      },
+      {
+        "from": "resources-font-literals",
+        "to": "eslint-font-guard",
+        "type": "blocks"
+      },
+      {
+        "from": "cockpit-font-literals",
+        "to": "eslint-font-guard",
+        "type": "blocks"
+      },
+      {
+        "from": "resources-font-literals",
+        "to": "resources-theme-playwright",
+        "type": "blocks"
+      },
+      {
+        "from": "resources-section-labels",
+        "to": "resources-theme-playwright",
+        "type": "blocks"
+      },
+      {
+        "from": "resources-control-labels",
+        "to": "resources-theme-playwright",
+        "type": "blocks"
+      },
+      {
+        "from": "eslint-font-guard",
+        "to": "docs-fonts",
+        "type": "blocks"
+      }
+    ],
+    "metadata": {
+      "canonicalFilename": "2026-12-03-PAN-5929-resources-page-uses-hardcoded-space-grotesk-instead-of-the-theme-s-display-font.xbrief.json",
+      "promotionIntent": "automatic"
+    }
+  },
+  "status": "proposed"
+}
