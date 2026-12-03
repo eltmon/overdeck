@@ -331,6 +331,8 @@ const TELEMETRY_CLIENT_ROUTES = [
   "/api/pull-requests/conversations",
   "/api/push/history",
   "/api/registered-projects",
+  "/api/resources/actions/execute",
+  "/api/resources/actions/preview",
   "/api/self/done",
   "/api/self/handoff",
   "/api/self/jobs/:id",

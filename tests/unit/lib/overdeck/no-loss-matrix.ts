@@ -757,6 +757,8 @@ export const NO_LOSS_MATRIX: MatrixEntry[] = [
   { surface: 'POST /api/resources/docker/container/:id/restart',  kind: 'http', disposition: 'OUT_OF_SCOPE', door: 'Docker resource management; outside 8 remodel domains' },
   { surface: 'POST /api/resources/docker/container/:id/start',    kind: 'http', disposition: 'OUT_OF_SCOPE', door: 'Docker resource management; outside 8 remodel domains' },
   { surface: 'GET /api/resources/docker/container/:id/logs',      kind: 'http', disposition: 'OUT_OF_SCOPE', door: 'Docker resource management; outside 8 remodel domains' },
+  { surface: 'POST /api/resources/actions/preview',              kind: 'http', disposition: 'OUT_OF_SCOPE', door: 'Resource action door (PAN-5845): targets from the Resources snapshot, merge refusal, single-use confirm token' },
+  { surface: 'POST /api/resources/actions/execute',              kind: 'http', disposition: 'OUT_OF_SCOPE', door: 'Resource action door (PAN-5845): runs exactly the previewed items of one confirm token' },
 
   // ── settings.ts ───────────────────────────────────────────────────────────
   { surface: 'GET /api/settings',                                    kind: 'http', disposition: 'READ',        door: 'FILE-CONFIG (~/.overdeck/config.yaml)' },

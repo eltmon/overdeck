@@ -249,6 +249,9 @@ export const ROUTE_SCOPES: ReadonlyArray<RouteScope> = [
   { method: 'POST', path: '/api/shutdown/cancel', scope: 'admin' },
   { method: 'POST', path: '/api/shutdown/force-stop', scope: 'admin' },
   { method: 'POST', path: '/api/shutdown/force-all', scope: 'admin' },
+  // PAN-5845: the Resources page action door (preview → confirm token → execute).
+  { method: 'POST', path: '/api/resources/actions/preview', scope: 'admin' },
+  { method: 'POST', path: '/api/resources/actions/execute', scope: 'admin' },
   // PAN-4654: a linked machine reads this machine's version report for the fleet table.
   { method: 'GET', path: '/api/versions/self', scope: 'read:state' },
   // PAN-4654: an operator-level link starts, escalates or cancels this machine's
