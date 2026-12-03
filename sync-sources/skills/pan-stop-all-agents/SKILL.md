@@ -69,7 +69,8 @@ Show this list to the user. Wait for confirmation if they have not already pre-a
 
 `pan kill <issue-id>` stops every agent of that issue (work, planning,
 review/test specialists, strike, swarm slots), writes its state, sweeps orphan
-launchers and tears down its Docker stack.
+launchers and stops its Docker stack. The stack's named volumes, such as its
+database data, are kept.
 
 ```bash
 curl -s http://localhost:3011/api/agents \
