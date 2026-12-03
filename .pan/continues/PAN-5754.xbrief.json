@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-5754",
   "created": "2026-12-03T21:28:28.525Z",
-  "updated": "2026-12-03T22:20:20.918Z",
+  "updated": "2026-12-03T22:20:22.611Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -190,6 +190,11 @@
     "launch-sites-planning-conv.ac3": {
       "status": "completed",
       "doneAt": "2026-12-03T22:20:20.918Z"
+    },
+    "agent-socket": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-5754",
+      "claimedAt": "2026-12-03T22:20:22.611Z"
     }
   }
 }
