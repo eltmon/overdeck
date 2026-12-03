@@ -112,11 +112,13 @@ function describeError(error: unknown, secrets: readonly string[] = []): string 
   return text;
 }
 
+/** POSTs a form. A redirect is an error: a 307/308 must never re-send the body (which may carry a token) elsewhere. */
 async function postForm(baseUrl: string, path: string, body: URLSearchParams, doFetch: typeof fetch): Promise<Response> {
   return doFetch(`${baseUrl}${path}`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
     body: body.toString(),
+    redirect: 'error',
   });
 }
 
