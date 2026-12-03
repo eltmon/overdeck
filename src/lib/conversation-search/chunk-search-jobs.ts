@@ -5,7 +5,8 @@
  * `conversation-vector` lanes so the BM25 scan, the vector search (two-stage
  * bit + int8 once the bit table is built, PAN-5850; the float scan when the
  * dimensions are not a multiple of 8), and the live-transcript filter never
- * block the dashboard main thread.
+ * block the dashboard main thread. The index-upgrade job (PAN-5850) runs on
+ * the `long` lane, one bounded batch per job.
  * Vitest runs the same functions inline.
  *
  * Each worker thread keeps one read handle to `embeddings.db`, keyed by
@@ -80,6 +81,44 @@ export function searchConversationVectorJob(
     available: true,
     value: db.searchVectorTwoStage(input.embedding, { limit: input.limit, promptLimit: input.promptLimit ?? 0 }),
   };
+}
+
+/** One step of the background index upgrade (PAN-5850 WI-6). */
+export type UpgradeIndexStep =
+  | { step: 'origin' }
+  | { step: 'bit' }
+  | { step: 'purge-file'; filePath: string; sessionId: string; ranges: Array<[number, number]> }
+  | { step: 'list-files' };
+
+export interface UpgradeIndexJobValue {
+  done: boolean;
+  processed: number;
+  /** `list-files` only: transcripts still awaiting the per-file rescan and purge. */
+  files?: string[];
+}
+
+/**
+ * Run one index-upgrade step: an origin or bit backfill batch, one file's blob
+ * purge (then mark the file upgraded), or the list of files still to upgrade.
+ */
+export function upgradeConversationSearchIndexJob(
+  input: ChunkSearchDbRef & UpgradeIndexStep,
+): ChunkSearchJobResult<UpgradeIndexJobValue> {
+  const db = openCached(input);
+  if (unavailable(db)) return { available: false, reason: db.reason };
+  switch (input.step) {
+    case 'origin':
+      return { available: true, value: db.backfillOriginBatch() };
+    case 'bit':
+      return { available: true, value: db.backfillBitBatch() };
+    case 'purge-file': {
+      const purged = db.purgeChunksInLineRanges(input.sessionId, input.ranges);
+      db.markFileUpgraded(input.filePath);
+      return { available: true, value: purged };
+    }
+    case 'list-files':
+      return { available: true, value: { done: true, processed: 0, files: db.listFilesNeedingUpgrade() } };
+  }
 }
 
 /**
