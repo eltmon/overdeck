@@ -4,17 +4,17 @@
     "created": "2026-12-03T07:55:37Z",
     "author": "overdeck/0.0.0",
     "description": "Plan for PAN-5841: Track Fly.io compute costs (machine runtime) per issue alongside token costs",
-    "updated": "2026-12-03T08:07:56.122Z"
+    "updated": "2026-12-03T08:09:36.446Z"
   },
   "plan": {
     "id": "pan-5841",
     "title": "Track Fly.io compute costs (machine runtime) per issue alongside token costs",
-    "status": "proposed",
+    "status": "running",
     "uid": "7b759a06-93c2-45a2-9165-09cf81a1e1fc",
     "author": "agent:claude-opus-5-5",
-    "sequence": 2,
+    "sequence": 5,
     "created": "2026-12-03T07:55:37Z",
-    "updated": "2026-12-03T08:07:56.122Z",
+    "updated": "2026-12-03T08:09:36.446Z",
     "references": [
       {
         "uri": "https://github.com/eltmon/overdeck/issues/5841",
@@ -863,5 +863,5 @@
       }
     ]
   },
-  "status": "proposed"
+  "status": "active"
 }
