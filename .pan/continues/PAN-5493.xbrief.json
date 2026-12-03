@@ -1,0 +1,189 @@
+{
+  "version": "1",
+  "issueId": "PAN-5493",
+  "created": "2026-12-03T13:22:21.068Z",
+  "updated": "2026-12-03T13:55:03.586Z",
+  "gitState": {},
+  "decisions": [],
+  "hazards": [],
+  "resumePoint": null,
+  "sessionHistory": [],
+  "items": {
+    "dep-acme-client": {
+      "status": "completed",
+      "claimedBy": "agent-pan-5493",
+      "claimedAt": "2026-12-03T13:22:21.068Z",
+      "doneAt": "2026-12-03T13:23:16.212Z"
+    },
+    "dep-acme-client.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-03T13:23:16.212Z"
+    },
+    "dep-acme-client.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-03T13:23:16.212Z"
+    },
+    "dep-acme-client.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-03T13:23:16.212Z"
+    },
+    "cert-store": {
+      "status": "completed",
+      "claimedBy": "agent-pan-5493",
+      "claimedAt": "2026-12-03T13:23:24.200Z",
+      "doneAt": "2026-12-03T13:28:37.684Z"
+    },
+    "cert-store.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-03T13:28:37.684Z"
+    },
+    "cert-store.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-03T13:28:37.684Z"
+    },
+    "cert-store.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-03T13:28:37.684Z"
+    },
+    "cert-store.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-03T13:28:37.684Z"
+    },
+    "acme-authority": {
+      "status": "completed",
+      "claimedBy": "agent-pan-5493",
+      "claimedAt": "2026-12-03T13:28:40.257Z",
+      "doneAt": "2026-12-03T13:35:26.178Z"
+    },
+    "cert-manager-order": {
+      "status": "completed",
+      "claimedBy": "agent-pan-5493",
+      "claimedAt": "2026-12-03T13:34:48.368Z",
+      "doneAt": "2026-12-03T13:41:07.195Z"
+    },
+    "acme-authority.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-03T13:35:26.178Z"
+    },
+    "acme-authority.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-03T13:35:26.178Z"
+    },
+    "acme-authority.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-03T13:35:26.178Z"
+    },
+    "acme-authority.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-03T13:35:26.178Z"
+    },
+    "acme-authority.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-03T13:35:26.178Z"
+    },
+    "cert-manager-order.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-03T13:41:07.195Z"
+    },
+    "cert-manager-order.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-03T13:41:07.195Z"
+    },
+    "cert-manager-order.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-03T13:41:07.195Z"
+    },
+    "cert-manager-order.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-03T13:41:07.195Z"
+    },
+    "cert-manager-order.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-03T13:41:07.195Z"
+    },
+    "cert-manager-backoff": {
+      "status": "completed",
+      "claimedBy": "agent-pan-5493",
+      "claimedAt": "2026-12-03T13:41:10.032Z",
+      "doneAt": "2026-12-03T13:47:06.083Z"
+    },
+    "cert-manager-backoff.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-03T13:47:06.083Z"
+    },
+    "cert-manager-backoff.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-03T13:47:06.083Z"
+    },
+    "cert-manager-backoff.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-03T13:47:06.083Z"
+    },
+    "cert-manager-backoff.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-03T13:47:06.083Z"
+    },
+    "service-wiring": {
+      "status": "completed",
+      "claimedBy": "agent-pan-5493",
+      "claimedAt": "2026-12-03T13:47:14.451Z",
+      "doneAt": "2026-12-03T13:52:08.735Z"
+    },
+    "service-wiring.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-03T13:52:08.735Z"
+    },
+    "service-wiring.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-03T13:52:08.735Z"
+    },
+    "service-wiring.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-03T13:52:08.735Z"
+    },
+    "service-wiring.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-03T13:52:08.735Z"
+    },
+    "alpn-loopback-test": {
+      "status": "completed",
+      "claimedBy": "agent-pan-5493",
+      "claimedAt": "2026-12-03T13:52:11.263Z",
+      "doneAt": "2026-12-03T13:53:39.892Z"
+    },
+    "alpn-loopback-test.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-03T13:53:39.892Z"
+    },
+    "alpn-loopback-test.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-03T13:53:39.892Z"
+    },
+    "alpn-loopback-test.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-03T13:53:39.892Z"
+    },
+    "docs-machine-certs": {
+      "status": "completed",
+      "claimedBy": "agent-pan-5493",
+      "claimedAt": "2026-12-03T13:53:41.620Z",
+      "doneAt": "2026-12-03T13:55:03.585Z"
+    },
+    "docs-machine-certs.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-03T13:55:03.585Z"
+    },
+    "docs-machine-certs.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-03T13:55:03.585Z"
+    },
+    "docs-machine-certs.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-03T13:55:03.585Z"
+    },
+    "docs-machine-certs.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-03T13:55:03.585Z"
+    }
+  }
+}
