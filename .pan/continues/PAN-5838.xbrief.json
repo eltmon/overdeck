@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-5838",
   "created": "2026-12-03T10:23:08.596Z",
-  "updated": "2026-12-03T10:28:52.101Z",
+  "updated": "2026-12-03T10:30:10.539Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -33,9 +33,22 @@
       "doneAt": "2026-12-03T10:28:47.980Z"
     },
     "sprite-machine-store": {
-      "status": "in_progress",
+      "status": "completed",
       "claimedBy": "agent-pan-5838",
-      "claimedAt": "2026-12-03T10:28:52.101Z"
+      "claimedAt": "2026-12-03T10:28:52.101Z",
+      "doneAt": "2026-12-03T10:30:10.538Z"
+    },
+    "sprite-machine-store.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-03T10:30:10.538Z"
+    },
+    "sprite-machine-store.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-03T10:30:10.538Z"
+    },
+    "sprite-machine-store.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-03T10:30:10.538Z"
     }
   }
 }
