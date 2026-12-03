@@ -1,11 +1,12 @@
 # Backlog Sequence
 
-_Last sequenced: 2026-12-03T18:24:30Z · model: claude-opus-5-5 · open: 729_
+_Last sequenced: 2026-12-03T18:55:14Z · model: claude-opus-5-5 · open: 728_
 
 
 | rank | issue | size | importance | condition | epic | depends-on | why |
 |------|-------|------|------------|-----------|------|------------|-----|
 | 1 | PAN-5953 | S | high | ok |  |  | Three test files fail together in main CI shard 4/4: shared state leaks across files; red main cancels deploys. Fix leak, no retries. |
+| 1 | PAN-5954 | M | medium | ok |  |  | Connect a bot gains ChatGPT, Claude and Other MCP app entries over Public MCP, with checked steps, OAuth registration test and docs. |
 | 5 | PAN-5567 | S | high | ok |  |  | Codex app-server threads hardcode on-request/workspace-write, so Read-only and Full access settings never apply. |
 | 7 | PAN-5566 | M | high | ok |  |  | UI/help text says Auto blocks destructive calls but the hook approves all; repo .pan.yaml can set bypass mode. |
 | 8 | PAN-5385 | S | critical | ok |  |  | Anywhere remote access is down for trickle clients: machine drops ICE candidates sent before session registers; small server fix |
@@ -18,7 +19,7 @@ _Last sequenced: 2026-12-03T18:24:30Z · model: claude-opus-5-5 · open: 729_
 | 10 | PAN-5918 | S | critical | ok |  |  | Real MIN-1201 blocker: polyrepo door refuses a clean sync merge on the reviewed head as 'not its reviewed head'. |
 | 11 | PAN-5925 | S | critical | ok |  |  | After a restart, review re-adoption declines a resumed dispatch when the only dirt is .pan/continues; the review never runs. |
 | 11 | PAN-5926 | M | critical | ok |  |  | UAT ready set drops a polyrepo feature whose pushed head is its reviewed head plus bookkeeping commits; it never joins a batch. |
-| 11 | PAN-5950 | M | critical | ok |  | PAN-5809 | Verification answers a stopped gate container with 'compose down -v', wiping workspace volumes (DB); start instead, keep volumes, lock. |
+| 11 | PAN-5950 | M | critical | ok |  |  | Verification answers a stopped gate container with 'compose down -v', wiping workspace volumes (DB); start instead, keep volumes, lock. |
 | 12 | PAN-4733 | M | high | ok |  |  | Follow-up to closed PAN-4732: root-cause the title-bar spec, move 4 browser specs to a gating test-e2e lane, un-quarantine it. |
 | 13 | PAN-4710 | S | high | ok |  |  | Deferred plan hand-off retries omit the guardrail ack, so they're refused at 'agent count high' and give up silently; needs handoff |
 | 14 | PAN-4554 | S | high | ok |  |  | pan start --plan auto finalizes planning but never spawns the work agent; re-test now that likely root cause PAN-5526 merged. |
@@ -28,7 +29,6 @@ _Last sequenced: 2026-12-03T18:24:30Z · model: claude-opus-5-5 · open: 729_
 | 15 | PAN-5791 | M | high | ok |  |  | GitHub twin of PAN-5789: auto-merge scheduler and 7 other PR listings run gh at the polyrepo wrapper root; botland never schedules. |
 | 15 | PAN-5792 | S | high | ok |  |  | Approval refresher never selects GitLab MRs: list endpoint lacks approval/pipeline, so held-for-UAT gate answers decay (PAN-4597 gap). |
 | 15 | PAN-5794 | XS | high | ok |  |  | CodeRabbit Major on merged PR #5793: approval refresher still cannot refresh polyrepo member PRs, the gap PAN-5789 meant to close. |
-| 15 | PAN-5809 | L | high | ok |  |  | pan merge calls a slow merge "dashboard not reachable"; container gates fail unclearly when the workspace stack is stopped. |
 | 15 | PAN-5824 | L | high | ok |  |  | GitLab free-plan 100/min limit exhausted by MR polling; merge door fails on HTTP 429. Measure, share cache, back off on Retry-After. |
 | 15 | PAN-5863 | S | high | ok |  |  | pan close refuses a merged polyrepo issue with no primary-repo MR; use the member-repo forge-merge evidence it already has. |
 | 15 | PAN-5868 | S | high | ok |  |  | Follow-up PRs on a branch other than feature/<issue> still cannot be reviewed after #5861; make the convention explicit. |
@@ -117,7 +117,6 @@ _Last sequenced: 2026-12-03T18:24:30Z · model: claude-opus-5-5 · open: 729_
 | 101 | PAN-2758 | S | critical | needs-refinement |  |  | Provider capacity error silently zombies a spawned agent: willRetry=false, turn reported completed, state stays status=running forever |
 | 101 | PAN-5758 | S | medium | needs-refinement |  |  | Desktop dashboard server listens on 0.0.0.0; bind to loopback, but first check Docker workspaces that call back via host gateway. |
 | 102 | PAN-2817 | M | high | needs-refinement |  |  | Idle-at-prompt work/review agents are never redriven: gpt-5.6-sol sessions stop at the composer mid-task and sit for hours |
-| 103 | PAN-5888 | S | high | needs-refinement |  |  | Security follow-up to #5687: device/machine changes merged (#5889); left: notice on sign-ins after a recent device removal. |
 | 103 | PAN-5943 | S | high | ok |  |  | Sprites exec puts base64 credentials in the WebSocket URL, now on main; move secrets to exec stdin. Needs live stdin-frame check. |
 | 104 | PAN-5936 | S | high | ok |  |  | Hardening follow-up to PAN-5814: swap the review-free .pan/ blocklist for an allowlist in the merge door and pre-sync writer. |
 | 105 | PAN-2569 | XS | critical | ok |  |  | planning finalizes (issue→planned) but work agent does not auto-spawn |
@@ -306,7 +305,7 @@ _Last sequenced: 2026-12-03T18:24:30Z · model: claude-opus-5-5 · open: 729_
 | 339 | PAN-2193 | S | high | ok |  |  | Held issues (objection/parked/vetoed/needs-handoff) are invisible in the Command Deck tree |
 | 339 | PAN-5496 | S | medium | ok |  |  | MCP relay S-G: daily Certificate Transparency watch for the relay hostname; ships with S-E. S-D (PAN-5493) closed; unblocked. |
 | 340 | PAN-1984 | XS | high | ok |  |  | Migrate or delete the 18 dead panopticon.db modules referenced by ~30 test files (#1983 follow-up) |
-| 340 | PAN-5602 | M | medium | ok |  |  | Live Grok Bot and Muse checkpoints over the MCP relay, moved from PAN-5058. Relay S-E merged; needs operator sign-ins. |
+| 340 | PAN-5602 | M | medium | ok |  |  | Live Grok Bot and Muse relay checkpoints; W-5 now also covers the xAI catalog listing (fix PUBLISHING.md). Needs operator sign-ins. |
 | 341 | PAN-1913 | XS | high | ok |  |  | Project description: show on click, edit in dashboard, mirror into the project layer (and document what's in .pan and ~/.panopticon) |
 | 341 | PAN-5828 | S | medium | ok |  | PAN-5455 | Show account_blocked/signup_limited refusals in dashboard, share page and CLI; must land before SIGNUP_MODE=open (PAN-5455). |
 | 344 | PAN-955 | S | high | ok |  |  | Workspace devcontainer template versioning + re-render on demand |
@@ -488,7 +487,7 @@ _Last sequenced: 2026-12-03T18:24:30Z · model: claude-opus-5-5 · open: 729_
 | 560 | PAN-4366 | M | medium | ok |  |  | Plan the Haiku 4.5 successor and give workhorse:cheap a consumer or drop it; gated on E4 summary-faithfulness |
 | 561 | PAN-5314 | S | medium | ok |  |  | CodeRabbit follow-up on PR #5313 (CLIProxy pool): body-read timeout, cache-miss coalescing, reset timestamps. |
 | 562 | PAN-5267 | S | medium | ok |  |  | CodeRabbit follow-up on PR #5266: escalation limit and caching transient GraphQL errors as missing issues. |
-| 562 | PAN-5892 | S | medium | ok |  | PAN-5888 | Phone Delete account should open the web account page instead of calling DELETE /v1/account, which now 403s. Follows PR #5889. |
+| 562 | PAN-5892 | S | medium | ok |  |  | Phone Delete account should open the web account page instead of calling DELETE /v1/account, which now 403s. Follows PR #5889. |
 | 563 | PAN-2004 | M | medium | ok |  |  | Resumable Planning node: double-click a planned issue's Planning to resume the planning agent |
 | 564 | PAN-5896 | S | low | ok |  |  | Record Fly Sprite runtime as compute cost events; the Sprites provider (PAN-5838) has merged. |
 | 565 | PAN-5910 | L | medium | ok |  |  | Run work agents on Fly Sprites (pan start --remote --machine sprites); split from PAN-5838, which has merged. |
@@ -741,6 +740,10 @@ _Last sequenced: 2026-12-03T18:24:30Z · model: claude-opus-5-5 · open: 729_
 
 New issue already in the pipeline, so it is pinned at rank 1 per the in-pipeline rule rather than ranked. Labeled substrate-improvement: a cross-file state leak that turns main CI red cancels post-merge deploys and costs reruns, so it is high importance with a small, well-scoped fix (bisect the shard order, remove the leak).
 
+### PAN-5954 (rank 1)
+
+New issue already in the pipeline, so it is pinned at rank 1 per the in-pipeline rule. It is a well-specified PRD-style body (FRs, work items, acceptance criteria) that opens Public MCP to hosted apps beyond xAI; its live checkpoint falls back to PAN-5602 when the relay is not deployed.
+
 ### PAN-5567 (rank 5)
 
 New bug: on the default Codex transport the permission setting is silently ignored, so a Read-only choice still lets agents write. A safety setting that does nothing ranks with the top substrate fixes; the fix is small and well specified.
@@ -828,10 +831,6 @@ Now depends on PAN-5789: its planning comment says PAN-5789 filters the refreshe
 ### PAN-5794 (rank 15)
 
 New CodeRabbit follow-up with one Major finding in project-pr-listing.ts: the approval refresher cannot refresh member PRs, so polyrepo approvals stay blind; ranked beside the comparable PAN-5787 follow-up. Prerequisite PAN-5789 merged (PR #5793) on 2026-12-01, so this is now unblocked; rank holds.
-
-### PAN-5809 (rank 15)
-
-New substrate issue. Under load, the CLI tells operators and agents that a merge never happened while it is still running, which invites duplicate merges. A stopped stack also shows up as a misleading verification failure. It is high importance on the merge path and ranks with the other merge and reliability fixes at 15. TENET-10 applies.
 
 ### PAN-5824 (rank 15)
 
@@ -1064,10 +1063,10 @@ New planning bug placed in a freed high-tier slot. It blocks pan plan finalize f
 {
   "version": 1,
   "project": "overdeck",
-  "generatedAt": "2026-12-03T18:24:30Z",
+  "generatedAt": "2026-12-03T18:55:14Z",
   "model": "claude-opus-5-5",
   "pass": "incremental",
-  "openCount": 729,
+  "openCount": 728,
   "nodes": [
     {
       "issue": "PAN-5953",
@@ -1079,6 +1078,19 @@ New planning bug placed in a freed high-tier slot. It blocks pan plan finalize f
       "dependsOn": [],
       "why": "Three test files fail together in main CI shard 4/4: shared state leaks across files; red main cancels deploys. Fix leak, no retries.",
       "rationale": "New issue already in the pipeline, so it is pinned at rank 1 per the in-pipeline rule rather than ranked. Labeled substrate-improvement: a cross-file state leak that turns main CI red cancels post-merge deploys and costs reruns, so it is high importance with a small, well-scoped fix (bisect the shard order, remove the leak).",
+      "gate": "auto",
+      "planning": "auto"
+    },
+    {
+      "issue": "PAN-5954",
+      "rank": 1,
+      "size": "M",
+      "importance": "medium",
+      "score": 55,
+      "condition": "ok",
+      "dependsOn": [],
+      "why": "Connect a bot gains ChatGPT, Claude and Other MCP app entries over Public MCP, with checked steps, OAuth registration test and docs.",
+      "rationale": "New issue already in the pipeline, so it is pinned at rank 1 per the in-pipeline rule. It is a well-specified PRD-style body (FRs, work items, acceptance criteria) that opens Public MCP to hosted apps beyond xAI; its live checkpoint falls back to PAN-5602 when the relay is not deployed.",
       "gate": "auto",
       "planning": "auto"
     },
@@ -1245,9 +1257,7 @@ New planning bug placed in a freed high-tier slot. It blocks pan plan finalize f
       "importance": "critical",
       "score": 80,
       "condition": "ok",
-      "dependsOn": [
-        "PAN-5809"
-      ],
+      "dependsOn": [],
       "why": "Verification answers a stopped gate container with 'compose down -v', wiping workspace volumes (DB); start instead, keep volumes, lock.",
       "rationale": "New substrate bug found in the PAN-5809 review. Since idle_stop now stops idle stacks on purpose, any infra-unavailable gate escalates to a destructive rebuild that deletes named volumes (MYN workspace Postgres) and races stack reclaim without the lock. Data loss on a routine path makes it critical; it takes rank 11, the slot of the closed PAN-5932, and follows the merged PAN-5809 readiness path.",
       "gate": "auto",
@@ -1367,19 +1377,6 @@ New planning bug placed in a freed high-tier slot. It blocks pan plan finalize f
       "dependsOn": [],
       "why": "CodeRabbit Major on merged PR #5793: approval refresher still cannot refresh polyrepo member PRs, the gap PAN-5789 meant to close.",
       "rationale": "New CodeRabbit follow-up with one Major finding in project-pr-listing.ts: the approval refresher cannot refresh member PRs, so polyrepo approvals stay blind; ranked beside the comparable PAN-5787 follow-up. Prerequisite PAN-5789 merged (PR #5793) on 2026-12-01, so this is now unblocked; rank holds.",
-      "gate": "auto",
-      "planning": "auto"
-    },
-    {
-      "issue": "PAN-5809",
-      "rank": 15,
-      "size": "L",
-      "importance": "high",
-      "score": 74,
-      "condition": "ok",
-      "dependsOn": [],
-      "why": "pan merge calls a slow merge \"dashboard not reachable\"; container gates fail unclearly when the workspace stack is stopped.",
-      "rationale": "New substrate issue. Under load, the CLI tells operators and agents that a merge never happened while it is still running, which invites duplicate merges. A stopped stack also shows up as a misleading verification failure. It is high importance on the merge path and ranks with the other merge and reliability fixes at 15. TENET-10 applies.",
       "gate": "auto",
       "planning": "auto"
     },
@@ -2530,19 +2527,6 @@ New planning bug placed in a freed high-tier slot. It blocks pan plan finalize f
       "dependsOn": [],
       "why": "Idle-at-prompt work/review agents are never redriven: gpt-5.6-sol sessions stop at the composer mid-task and sit for hours",
       "rationale": "Triage: idle-at-prompt redrive is now deacon-lite's stuck-work-nudge routine; verify the composer-freeze detection gap against it. Rank held.",
-      "gate": "auto",
-      "planning": "auto"
-    },
-    {
-      "issue": "PAN-5888",
-      "rank": 103,
-      "size": "S",
-      "importance": "high",
-      "score": 55,
-      "condition": "needs-refinement",
-      "dependsOn": [],
-      "why": "Security follow-up to #5687: device/machine changes merged (#5889); left: notice on sign-ins after a recent device removal.",
-      "rationale": "PR #5889 merged the device and machine management half, so the size drops to S; the remaining sign-in notice still lacks acceptance criteria, so the condition stays needs-refinement and the rank holds.",
       "gate": "auto",
       "planning": "auto"
     },
@@ -4923,8 +4907,8 @@ New planning bug placed in a freed high-tier slot. It blocks pan plan finalize f
       "score": 46,
       "condition": "ok",
       "dependsOn": [],
-      "why": "Live Grok Bot and Muse checkpoints over the MCP relay, moved from PAN-5058. Relay S-E merged; needs operator sign-ins.",
-      "rationale": "Relay S-E (PAN-5494) merged, so the last dependency is dropped; rank stays because the remaining gate is operator sign-ins, not code.",
+      "why": "Live Grok Bot and Muse relay checkpoints; W-5 now also covers the xAI catalog listing (fix PUBLISHING.md). Needs operator sign-ins.",
+      "rationale": "Relay S-E (PAN-5494) merged, so the last dependency is dropped; rank stays because the remaining gate is operator sign-ins, not code. Rank unchanged on 2026-12-03: a new comment adds the Grok Bot catalog-listing facts to W-5, and PAN-5954 leaves its ChatGPT/Claude live checks here; still gated on operator sign-ins.",
       "gate": "auto",
       "planning": "auto"
     },
@@ -7191,11 +7175,9 @@ New planning bug placed in a freed high-tier slot. It blocks pan plan finalize f
       "importance": "medium",
       "score": 42,
       "condition": "ok",
-      "dependsOn": [
-        "PAN-5888"
-      ],
+      "dependsOn": [],
       "why": "Phone Delete account should open the web account page instead of calling DELETE /v1/account, which now 403s. Follows PR #5889.",
-      "rationale": "New follow-up to PAN-5888: once PR #5889 makes the account service refuse device-token deletion, the phone's path signs out and redirects the long way round. Small, well-specified cleanup with docs and tests named, so it sits with other small medium-value follow-ups after PAN-5888 lands.",
+      "rationale": "New follow-up to PAN-5888: once PR #5889 makes the account service refuse device-token deletion, the phone's path signs out and redirects the long way round. Small, well-specified cleanup with docs and tests named, so it sits with other small medium-value follow-ups after PAN-5888 lands. Rank unchanged on 2026-12-03: PAN-5888 closed with PR #5889 merged, so the dependency is dropped and the work is unblocked.",
       "gate": "auto",
       "planning": "auto"
     },
@@ -11047,13 +11029,6 @@ New planning bug placed in a freed high-tier slot. It blocks pan plan finalize f
       "confidence": 1
     },
     {
-      "from": "PAN-5687",
-      "to": "PAN-5888",
-      "type": "informs",
-      "source": "github-ref",
-      "confidence": 1
-    },
-    {
       "from": "PAN-5792",
       "to": "PAN-5819",
       "type": "informs",
@@ -11066,13 +11041,6 @@ New planning bug placed in a freed high-tier slot. It blocks pan plan finalize f
       "type": "unblocks",
       "source": "ai-inferred",
       "confidence": 0.8
-    },
-    {
-      "from": "PAN-5809",
-      "to": "PAN-5950",
-      "type": "informs",
-      "source": "github-ref",
-      "confidence": 0.9
     },
     {
       "from": "PAN-5824",
@@ -11152,13 +11120,6 @@ New planning bug placed in a freed high-tier slot. It blocks pan plan finalize f
       "confidence": 0.5
     },
     {
-      "from": "PAN-5888",
-      "to": "PAN-5892",
-      "type": "unblocks",
-      "source": "github-ref",
-      "confidence": 0.9
-    },
-    {
       "from": "PAN-5897",
       "to": "PAN-5907",
       "type": "unblocks",
@@ -11219,6 +11180,13 @@ New planning bug placed in a freed high-tier slot. It blocks pan plan finalize f
       "to": "PAN-5909",
       "type": "informs",
       "source": "ai-inferred",
+      "confidence": 0.9
+    },
+    {
+      "from": "PAN-5954",
+      "to": "PAN-5602",
+      "type": "informs",
+      "source": "github-ref",
       "confidence": 0.9
     },
     {
