@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-5953",
   "created": "2026-12-03T21:40:31.981Z",
-  "updated": "2026-12-03T21:51:25.998Z",
+  "updated": "2026-12-03T21:53:44.906Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -50,9 +50,22 @@
       "doneAt": "2026-12-03T21:51:10.994Z"
     },
     "vault-bounded-teardown": {
-      "status": "in_progress",
+      "status": "completed",
       "claimedBy": "agent-pan-5953",
-      "claimedAt": "2026-12-03T21:51:25.997Z"
+      "claimedAt": "2026-12-03T21:51:25.997Z",
+      "doneAt": "2026-12-03T21:53:44.905Z"
+    },
+    "vault-bounded-teardown.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-03T21:53:44.905Z"
+    },
+    "vault-bounded-teardown.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-03T21:53:44.905Z"
+    },
+    "vault-bounded-teardown.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-03T21:53:44.905Z"
     }
   }
 }
