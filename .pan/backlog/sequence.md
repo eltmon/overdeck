@@ -1,12 +1,11 @@
 # Backlog Sequence
 
-_Last sequenced: 2026-12-03T11:03:49Z · model: claude-opus-5-5 · open: 731_
+_Last sequenced: 2026-12-03T11:46:06Z · model: claude-opus-5-5 · open: 729_
 
 
 | rank | issue | size | importance | condition | epic | depends-on | why |
 |------|-------|------|------------|-----------|------|------------|-----|
 | 1 | PAN-5857 | S | medium | ok |  |  | In pipeline. Clickable .tmp/ mockup of the new Resources layout; operator approval gates #5840, #5845, #5846, #5847. |
-| 1 | PAN-5882 | S | medium | ok |  |  | In pipeline. Backlog page: sortable Ready column, full issue actions in the side panel, right-click issue actions on rows. |
 | 5 | PAN-5567 | S | high | ok |  |  | Codex app-server threads hardcode on-request/workspace-write, so Read-only and Full access settings never apply. |
 | 7 | PAN-5566 | M | high | ok |  |  | UI/help text says Auto blocks destructive calls but the hook approves all; repo .pan.yaml can set bypass mode. |
 | 8 | PAN-5385 | S | critical | ok |  |  | Anywhere remote access is down for trickle clients: machine drops ICE candidates sent before session registers; small server fix |
@@ -17,7 +16,6 @@ _Last sequenced: 2026-12-03T11:03:49Z · model: claude-opus-5-5 · open: 731_
 | 10 | PAN-5814 | M | critical | ok |  |  | Bookkeeping-only commits (.pan/**, pre-sync) on a reviewed head make the PAN-5786 pin refuse polyrepo merges; allow them. |
 | 10 | PAN-5819 | M | critical | ok |  |  | GitLab blocked review verdict never reaches the work agent when the MR keeps an earlier approval; unapprove or read review_run_records. |
 | 10 | PAN-5864 | S | critical | ok |  |  | Stack restore poll restarts stacks for planning panes, fighting idle-stop; ~12 GB of vite held while gates queue on memory. |
-| 10 | PAN-5876 | M | critical | ok |  |  | Merge door drops an issue from the queue on CI pending after its own sync push and journals nothing; run looks alive forever. |
 | 10 | PAN-5918 | S | critical | ok |  |  | Real MIN-1201 blocker: polyrepo door refuses a clean sync merge on the reviewed head as 'not its reviewed head'. |
 | 12 | PAN-4733 | M | high | ok |  |  | Follow-up to closed PAN-4732: root-cause the title-bar spec, move 4 browser specs to a gating test-e2e lane, un-quarantine it. |
 | 13 | PAN-4710 | S | high | ok |  |  | Deferred plan hand-off retries omit the guardrail ack, so they're refused at 'agent count high' and give up silently; needs handoff |
@@ -32,8 +30,8 @@ _Last sequenced: 2026-12-03T11:03:49Z · model: claude-opus-5-5 · open: 731_
 | 15 | PAN-5824 | L | high | ok |  |  | GitLab free-plan 100/min limit exhausted by MR polling; merge door fails on HTTP 429. Measure, share cache, back off on Retry-After. |
 | 15 | PAN-5863 | S | high | ok |  |  | pan close refuses a merged polyrepo issue with no primary-repo MR; use the member-repo forge-merge evidence it already has. |
 | 15 | PAN-5868 | S | high | ok |  |  | Follow-up PRs on a branch other than feature/<issue> still cannot be reviewed after #5861; make the convention explicit. |
-| 15 | PAN-5915 | S | high | ok |  | PAN-5876 | Merge queue CI wait ends early on one failed forge read and drops the entry; treat read errors as still waiting. |
-| 15 | PAN-5916 | S | high | ok |  | PAN-5876 | waitingQueues is a Set, so overlapping queue walks on one project clear each other's wait flag; count waits. |
+| 15 | PAN-5915 | S | high | ok |  |  | Merge queue CI wait ends early on one failed forge read and drops the entry; treat read errors as still waiting. |
+| 15 | PAN-5916 | S | high | ok |  |  | waitingQueues is a Set, so overlapping queue walks on one project clear each other's wait flag; count waits. |
 | 15 | PAN-5917 | S | high | ok |  |  | triggerMerge can run the same issue twice when calls overlap; add a synchronous same-issue in-flight guard. |
 | 16 | PAN-4511 | S | high | ok |  |  | pan spawn starts its worker pane with argv '--model <m>' and no harness binary, so foreman item workers never launch |
 | 17 | PAN-5833 | M | high | ok |  |  | 18 unsettled CodeRabbit findings (6 major) on the merged boot resume dialog: stop-during-startup block, incident overwrite. |
@@ -743,10 +741,6 @@ _Last sequenced: 2026-12-03T11:03:49Z · model: claude-opus-5-5 · open: 731_
 
 New and in pipeline, so it is pinned at rank 1. It ships no production code but gates four feature children of the Resources epic PAN-5848, which must share one approved layout.
 
-### PAN-5882 (rank 1)
-
-New and in pipeline, so it is pinned at rank 1. It reuses the existing issue-action registry so the Backlog page can plan and start issues directly.
-
 ### PAN-5567 (rank 5)
 
 New bug: on the default Codex transport the permission setting is silently ignored, so a Read-only choice still lets agents write. A safety setting that does nothing ranks with the top substrate fixes; the fix is small and well specified.
@@ -786,10 +780,6 @@ New substrate-improvement issue observed live on MIN-1161: a blocked verdict on 
 ### PAN-5864 (rank 10)
 
 New substrate issue: the restore poll treats planning panes as stack users, so idle-stop and restore fight while MemAvailable sits below the soft reserve and quality gates queue. It stalls the whole pipeline under memory pressure and has a precise root cause and fix, so it ranks with the other critical pipeline blockers. A 2026-12-02 workaround (docker stop of 13 frontends) freed 7 GB and unblocked the gate queue, confirming the cost; rank holds.
-
-### PAN-5876 (rank 10)
-
-New. On 2026-12-03 MIN-1201 left the MYN merge queue after the door's own sync pushed a new head and CI was naturally pending, with no merge.failed journal entry, so the coordinator and Flywheel waited about 40 minutes. It is a substrate-improvement on the merge route that stalls every polyrepo merge after a sync, so it ranks critical beside PAN-5815, the related polyrepo merge-door fix.
 
 ### PAN-5918 (rank 10)
 
@@ -849,11 +839,11 @@ Rank unchanged; dependency PAN-5851 merged (#5861), so it is dropped from depend
 
 ### PAN-5915 (rank 15)
 
-New. A follow-up to the approved PAN-5876 fix: one GitLab or GitHub timeout during the new 15-minute CI wait drops a queued merge. It edits code that PR #5914 adds, so it waits for PAN-5876 to land.
+Rank unchanged: its dependency PAN-5876 (merge queue CI wait, PR #5914) merged on 2026-12-03, so the edit target now exists on main and it is unblocked.
 
 ### PAN-5916 (rank 15)
 
-New. A follow-up to PAN-5876: two overlapping merge-queue walks on one project let a third walk start during a wait. It edits the wait guard that PR #5914 adds, so it waits for PAN-5876 to land.
+Rank unchanged: its dependency PAN-5876 (merge queue CI wait, PR #5914) merged on 2026-12-03, so the edit target now exists on main and it is unblocked.
 
 ### PAN-5917 (rank 15)
 
@@ -1059,6 +1049,14 @@ New CodeRabbit follow-up on the just-merged PAN-5648 stack-lock fixes. Two Major
 
 New planning bug placed in a freed high-tier slot. It blocks pan plan finalize for every epic child with a stub draft on main; the fix is a candidate-order change plus one test.
 
+### PAN-2940 (rank 72)
+
+Three red-mains in one day from direct-push series bypassing PR CI — conversations need a pre-merge CI surface.
+
+### PAN-3708 (rank 73)
+
+New this pass. pan strike dies at git worktree list --porcelain on a polyrepo wrapper root, which is not a git repository, so the urgent-strike escape hatch is simply unavailable for MYN-class projects. pan swarm already understands nested repos; strike must use the same project repository inventory. Duplicate of PAN-3040 — close one when this lands.
+
 
 <!-- machine-readable; do not hand-edit below this line -->
 
@@ -1066,10 +1064,10 @@ New planning bug placed in a freed high-tier slot. It blocks pan plan finalize f
 {
   "version": 1,
   "project": "overdeck",
-  "generatedAt": "2026-12-03T11:03:49Z",
+  "generatedAt": "2026-12-03T11:46:06Z",
   "model": "claude-opus-5-5",
   "pass": "incremental",
-  "openCount": 731,
+  "openCount": 729,
   "nodes": [
     {
       "issue": "PAN-5857",
@@ -1081,19 +1079,6 @@ New planning bug placed in a freed high-tier slot. It blocks pan plan finalize f
       "dependsOn": [],
       "why": "In pipeline. Clickable .tmp/ mockup of the new Resources layout; operator approval gates #5840, #5845, #5846, #5847.",
       "rationale": "New and in pipeline, so it is pinned at rank 1. It ships no production code but gates four feature children of the Resources epic PAN-5848, which must share one approved layout.",
-      "gate": "auto",
-      "planning": "auto"
-    },
-    {
-      "issue": "PAN-5882",
-      "rank": 1,
-      "size": "S",
-      "importance": "medium",
-      "score": 55,
-      "condition": "ok",
-      "dependsOn": [],
-      "why": "In pipeline. Backlog page: sortable Ready column, full issue actions in the side panel, right-click issue actions on rows.",
-      "rationale": "New and in pipeline, so it is pinned at rank 1. It reuses the existing issue-action registry so the Backlog page can plan and start issues directly.",
       "gate": "auto",
       "planning": "auto"
     },
@@ -1224,19 +1209,6 @@ New planning bug placed in a freed high-tier slot. It blocks pan plan finalize f
       "dependsOn": [],
       "why": "Stack restore poll restarts stacks for planning panes, fighting idle-stop; ~12 GB of vite held while gates queue on memory.",
       "rationale": "New substrate issue: the restore poll treats planning panes as stack users, so idle-stop and restore fight while MemAvailable sits below the soft reserve and quality gates queue. It stalls the whole pipeline under memory pressure and has a precise root cause and fix, so it ranks with the other critical pipeline blockers. A 2026-12-02 workaround (docker stop of 13 frontends) freed 7 GB and unblocked the gate queue, confirming the cost; rank holds.",
-      "gate": "auto",
-      "planning": "auto"
-    },
-    {
-      "issue": "PAN-5876",
-      "rank": 10,
-      "size": "M",
-      "importance": "critical",
-      "score": 80,
-      "condition": "ok",
-      "dependsOn": [],
-      "why": "Merge door drops an issue from the queue on CI pending after its own sync push and journals nothing; run looks alive forever.",
-      "rationale": "New. On 2026-12-03 MIN-1201 left the MYN merge queue after the door's own sync pushed a new head and CI was naturally pending, with no merge.failed journal entry, so the coordinator and Flywheel waited about 40 minutes. It is a substrate-improvement on the merge route that stalls every polyrepo merge after a sync, so it ranks critical beside PAN-5815, the related polyrepo merge-door fix.",
       "gate": "auto",
       "planning": "auto"
     },
@@ -1429,11 +1401,9 @@ New planning bug placed in a freed high-tier slot. It blocks pan plan finalize f
       "importance": "high",
       "score": 74,
       "condition": "ok",
-      "dependsOn": [
-        "PAN-5876"
-      ],
+      "dependsOn": [],
       "why": "Merge queue CI wait ends early on one failed forge read and drops the entry; treat read errors as still waiting.",
-      "rationale": "New. A follow-up to the approved PAN-5876 fix: one GitLab or GitHub timeout during the new 15-minute CI wait drops a queued merge. It edits code that PR #5914 adds, so it waits for PAN-5876 to land.",
+      "rationale": "Rank unchanged: its dependency PAN-5876 (merge queue CI wait, PR #5914) merged on 2026-12-03, so the edit target now exists on main and it is unblocked.",
       "gate": "auto",
       "planning": "auto"
     },
@@ -1444,11 +1414,9 @@ New planning bug placed in a freed high-tier slot. It blocks pan plan finalize f
       "importance": "high",
       "score": 72,
       "condition": "ok",
-      "dependsOn": [
-        "PAN-5876"
-      ],
+      "dependsOn": [],
       "why": "waitingQueues is a Set, so overlapping queue walks on one project clear each other's wait flag; count waits.",
-      "rationale": "New. A follow-up to PAN-5876: two overlapping merge-queue walks on one project let a third walk start during a wait. It edits the wait guard that PR #5914 adds, so it waits for PAN-5876 to land.",
+      "rationale": "Rank unchanged: its dependency PAN-5876 (merge queue CI wait, PR #5914) merged on 2026-12-03, so the edit target now exists on main and it is unblocked.",
       "gate": "auto",
       "planning": "auto"
     },
@@ -5578,7 +5546,7 @@ New planning bug placed in a freed high-tier slot. It blocks pan plan finalize f
       "condition": "ok",
       "dependsOn": [],
       "why": "Backlog page order-book membership reads a promotedIssues Set that only grows; derive it from /api/orders data.",
-      "rationale": "New. A small pre-existing frontend bug CodeRabbit found on PR #5890: rows keep showing order-book membership after the book is completed. The fix is mechanical and self-contained.",
+      "rationale": "Rank unchanged. A small frontend bug CodeRabbit found on PR #5890 (PAN-5882), which merged on 2026-12-03; rows keep showing order-book membership after the book completes. The fix is mechanical and self-contained.",
       "gate": "auto",
       "planning": "auto"
     },
@@ -11417,41 +11385,6 @@ New planning bug placed in a freed high-tier slot. It blocks pan plan finalize f
       "confidence": 0.7
     },
     {
-      "from": "PAN-5876",
-      "to": "PAN-5913",
-      "type": "informs",
-      "source": "ai-inferred",
-      "confidence": 0.5
-    },
-    {
-      "from": "PAN-5876",
-      "to": "PAN-5915",
-      "type": "unblocks",
-      "source": "ai-inferred",
-      "confidence": 0.9
-    },
-    {
-      "from": "PAN-5876",
-      "to": "PAN-5916",
-      "type": "unblocks",
-      "source": "ai-inferred",
-      "confidence": 0.9
-    },
-    {
-      "from": "PAN-5876",
-      "to": "PAN-5917",
-      "type": "informs",
-      "source": "ai-inferred",
-      "confidence": 0.6
-    },
-    {
-      "from": "PAN-5876",
-      "to": "PAN-5918",
-      "type": "informs",
-      "source": "ai-inferred",
-      "confidence": 0.7
-    },
-    {
       "from": "PAN-5879",
       "to": "PAN-1042",
       "type": "informs",
@@ -11464,13 +11397,6 @@ New planning bug placed in a freed high-tier slot. It blocks pan plan finalize f
       "type": "informs",
       "source": "ai-inferred",
       "confidence": 0.5
-    },
-    {
-      "from": "PAN-5882",
-      "to": "PAN-5919",
-      "type": "informs",
-      "source": "ai-inferred",
-      "confidence": 0.6
     },
     {
       "from": "PAN-5888",
