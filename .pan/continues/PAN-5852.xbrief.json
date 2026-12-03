@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-5852",
   "created": "2026-12-02T23:09:02.954Z",
-  "updated": "2026-12-03T01:47:50.212Z",
+  "updated": "2026-12-03T01:48:09.257Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -476,6 +476,11 @@
     "checkpoint-fresh-replay.ac2": {
       "status": "completed",
       "doneAt": "2026-12-03T01:47:50.211Z"
+    },
+    "docs-and-changelog": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-5852",
+      "claimedAt": "2026-12-03T01:48:09.257Z"
     }
   }
 }
