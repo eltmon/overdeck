@@ -300,7 +300,7 @@ the same command again.
 | `bad-pairing-string` | error | Copy again. |
 | `unsupported-platform` | error | This computer's OS or CPU cannot run the connector; tell the user. |
 | `home-unreadable` | error | Show the user `detail`; the connector home has a bad file. |
-| `signin-denied` | error | The sign-in was cancelled or this GitHub account is not invited. Tell the user, then run the same command again for a new link. |
+| `signin-denied` | error | overdeck.ai refused the sign-in: the GitHub account is not allowed to sign in or is blocked, new sign-ups are paused, or the sign-in was cancelled. The sign-in page told the user which. Tell the user, then run the same command again for a new link once they have resolved it. |
 | `network` | retry | overdeck.ai could not be reached. Run the same command again in a minute. |
 | `directory-refused` | error | Show the user `detail`. If it says the sign-in is not valid, log out and rerun. |
 | `machine-not-in-account` | error | You signed in with an account that does not own this machine. Log out and rerun, and ask the user to authorize with the account their Overdeck uses. |

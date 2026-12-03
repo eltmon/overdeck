@@ -69,7 +69,7 @@ export const CONNECT_NEXT: Readonly<Record<ConnectCode, string>> = {
   'unsupported-platform': "This computer's OS or CPU cannot run the connector; tell the user.",
   'home-unreadable': 'Show the user detail; the connector home has a bad file.',
   'signin-denied':
-    'The sign-in was cancelled or this GitHub account is not invited. Tell the user, then run the same command again for a new link.',
+    'overdeck.ai refused the sign-in: the GitHub account is not allowed to sign in or is blocked, new sign-ups are paused, or the sign-in was cancelled. The sign-in page told the user which. Tell the user, then run the same command again for a new link once they have resolved it.',
   network: 'overdeck.ai could not be reached. Run the same command again in a minute.',
   'directory-refused': `Show the user detail. If it says the sign-in is not valid, ${LOGOUT_THEN_RERUN}.`,
   'machine-not-in-account': `You signed in with an account that does not own this machine. To fix it, ${LOGOUT_THEN_RERUN}, and ask the user to authorize with the account their Overdeck uses.`,

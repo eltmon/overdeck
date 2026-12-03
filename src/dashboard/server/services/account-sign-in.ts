@@ -30,6 +30,9 @@ const LOOPBACK_BINDS = new Set(['0.0.0.0', '::', '127.0.0.1', 'localhost']);
 
 export const SIGN_IN_EXPIRED_MESSAGE = 'The sign-in expired. Click Sign in to try again.';
 export const INVITE_ONLY_MESSAGE = 'This GitHub account is not on the overdeck.ai invite list. Ask the operator to allow it.';
+export const ACCOUNT_BLOCKED_MESSAGE = 'This GitHub account cannot use overdeck.ai. Everything local keeps working.';
+export const SIGNUP_PAUSED_MESSAGE =
+  'Too many overdeck.ai accounts were created recently, so new sign-ups are paused. Try again tomorrow. Everything local keeps working.';
 export const NOT_LOOPBACK_BIND_MESSAGE =
   'This dashboard does not listen on 127.0.0.1, so it cannot receive the sign-in. Run pan account login instead.';
 
@@ -74,13 +77,17 @@ function statesMatch(received: string, expected: string): boolean {
   return timingSafeEqual(digest(received), digest(expected));
 }
 
-/** D-16: the message for an `error` the account service put on the callback URL. */
+/** D-16 + PAN-5828: the message for an `error` the account service put on the callback URL. */
 function callbackErrorMessage(error: string, description: string | null): string {
   switch (description) {
     case 'invite_only':
       return INVITE_ONLY_MESSAGE;
     case 'account_deleting':
       return 'This overdeck.ai account is being deleted.';
+    case 'account_blocked':
+      return ACCOUNT_BLOCKED_MESSAGE;
+    case 'signup_limited':
+      return SIGNUP_PAUSED_MESSAGE;
     case 'github_denied':
       return 'Sign-in was cancelled on GitHub.';
     default:
