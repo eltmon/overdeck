@@ -1,13 +1,11 @@
 # Backlog Sequence
 
-_Last sequenced: 2026-12-03T02:13:16Z · model: claude-opus-5-5 · open: 722_
+_Last sequenced: 2026-12-03T02:43:08Z · model: claude-opus-5-5 · open: 719_
 
 
 | rank | issue | size | importance | condition | epic | depends-on | why |
 |------|-------|------|------------|-----------|------|------------|-----|
-| 1 | PAN-5836 | S | critical | ok |  |  | Merged (#5871), verifying on main. Flaky main CI: pid-net idle budget 30 vs main's 10-29; PAN-5803 e2e waited on runner pressure. |
 | 1 | PAN-5853 | M | high | ok |  |  | Close-out archives the issue's pan handoff successor conversations and clean worktrees; adds pan conversations archive. |
-| 1 | PAN-5856 | M | critical | ok |  |  | Merged (#5872), verifying on main. Usage-limit dialog stalled every agent; detect it, group in Needs-you, auto-resume at reset. |
 | 1 | PAN-5857 | S | medium | ok |  |  | In pipeline. Clickable .tmp/ mockup of the new Resources layout; operator approval gates #5840, #5845, #5846, #5847. |
 | 4 | PAN-5430 | S | medium | ok |  |  | Markdown Preview prints raw HTML (README logo <div>/<picture>) as text; render it via rehype-raw + rehype-sanitize in doc previews. |
 | 5 | PAN-5567 | S | high | ok |  |  | Codex app-server threads hardcode on-request/workspace-write, so Read-only and Full access settings never apply. |
@@ -18,7 +16,6 @@ _Last sequenced: 2026-12-03T02:13:16Z · model: claude-opus-5-5 · open: 722_
 | 10 | PAN-5641 | M | critical | ok |  |  | Polyrepo UAT batch promote and train board read one PR from the non-git root, so no MYN batch can land; walk member repos. |
 | 10 | PAN-5663 | S | critical | ok |  |  | Close-out row 6 requires Overdeck's own CI job names from any project lacking main_verify_required_checks, so it never passes. |
 | 10 | PAN-5814 | M | critical | ok |  |  | Bookkeeping-only commits (.pan/**, pre-sync) on a reviewed head make the PAN-5786 pin refuse polyrepo merges; allow them. |
-| 10 | PAN-5815 | M | critical | ok |  |  | Polyrepo merge door asks the agent to git rebase, but the git guard refuses all rebases; every behind-main polyrepo merge stalls 30 min |
 | 10 | PAN-5819 | M | critical | ok |  |  | GitLab blocked review verdict never reaches the work agent when the MR keeps an earlier approval; unapprove or read review_run_records. |
 | 10 | PAN-5851 | M | critical | ok |  |  | Follow-up PRs on a merged issue never get reviewed (dispatch skips on the merged PR); also breaks pan close DoD row 1. |
 | 10 | PAN-5864 | S | critical | ok |  |  | Stack restore poll restarts stacks for planning panes, fighting idle-stop; ~12 GB of vite held while gates queue on memory. |
@@ -41,6 +38,7 @@ _Last sequenced: 2026-12-03T02:13:16Z · model: claude-opus-5-5 · open: 722_
 | 18 | PAN-5381 | S | high | ok |  |  | Dashboard main thread: findProjectByPath runs realpathSync on every project root per call (10.8% of profile); cache roots once. |
 | 18 | PAN-5812 | L | high | ok |  |  | Dashboard main thread ~96% busy: cut spawn volume, make context-usage incremental, cache sessions.json and findProjectByPath. |
 | 19 | PAN-4544 | S | high | ok |  |  | /api/costs/stream blocks the event loop ~1.6 s per poll with a sync scan of a 386 MB events.jsonl |
+| 19 | PAN-5879 | M | high | ok |  |  | Claude Code cost events stopped reaching cost_events on 2026-09-19; insert failure is swallowed, so every DB spend reader shows $0. |
 | 20 | PAN-4551 | L | high | ok |  |  | Upgrade all Effect packages from 4.0.0-beta.73 to stable 4.0.0; run after the verification bundle merges. TENET-10: supervised |
 | 22 | PAN-4675 | S | critical | ok |  |  | One transient gh label timeout aborts post-merge lifecycle; merge door replies Already merged, so the issue can never close. |
 | 23 | PAN-4705 | S | high | ok |  |  | quality-gate-admission test leaks a poller past afterEach rmSync; unhandled ENOENT fails unrelated PR CI shards. |
@@ -153,7 +151,6 @@ _Last sequenced: 2026-12-03T02:13:16Z · model: claude-opus-5-5 · open: 722_
 | 153 | PAN-2080 | M | high | needs-refinement |  | PAN-2079 | External transports (email/Slack/push/TTS) still plausible; its stated dependency on the PAN-2079 Inbox spine is undercut by boot… |
 | 154 | PAN-5048 | M | high | ok |  |  | Needs-you drops an unanswered AskUserQuestion seconds after its phone push; the phone shows 'already answered' with no card. |
 | 155 | PAN-1436 | S | high | ok |  |  | PAN-1419 follow-up: stale stopped-agent zombies still pollute dashboard list |
-| 157 | PAN-5842 | M | high | ok |  |  | Merged (#5873), verifying on main. Herdr restored ~52 old panes as bare shells after reboot; inventory counted each as a work agent. |
 | 158 | PAN-3535 | S | high | ok |  |  | The drain/resume hold is re-derived from the caller's env each boot, so any restart from a clean shell silently drops it. |
 | 159 | PAN-3429 | M | high | ok |  |  | Memory governor defers admissions but sheds nothing under HARD pressure; concurrent heavy gate runs aren't in the shed ladder. |
 | 160 | PAN-3397 | S | high | ok |  |  | Fresh convoy lanes freeze at 0 output before kickoff; PAN-3375's detector only covers warm resumes, so recovery is manual. |
@@ -730,17 +727,9 @@ _Last sequenced: 2026-12-03T02:13:16Z · model: claude-opus-5-5 · open: 722_
 
 ## Rationale detail
 
-### PAN-5836 (rank 1)
-
-Fix merged on 2026-12-03 and the issue now waits only on verification on main, so its rank is held; no further work should be picked for it.
-
 ### PAN-5853 (rank 1)
 
 New and in pipeline, so it is pinned at rank 1. The Flywheel had 21 unarchived handoff successors on 2026-12-02, 15 for closed issues, cluttering the sidebar; the fix adds CLI/MCP archive verbs and archives successors at close-out. It is substrate work on the Flywheel loop, so high importance.
-
-### PAN-5856 (rank 1)
-
-Fix merged on 2026-12-03 and the issue now waits only on verification on main, so its rank is held; no further work should be picked for it.
 
 ### PAN-5857 (rank 1)
 
@@ -781,10 +770,6 @@ New bug with a verified cause: DEFAULT_MAIN_VERIFY_REQUIRED_CHECKS in src/lib/li
 ### PAN-5814 (rank 10)
 
 New substrate issue. Twice on 2026-12-01 Overdeck's own bookkeeping commits blocked approved MYN merges and needed a manual reset. The fix reuses the existing isBookkeepingOnlyMove helper, and it unblocks every polyrepo merge, so it sits with the other critical merge-path work at rank 10. TENET-10 means it needs a supervised handoff.
-
-### PAN-5815 (rank 10)
-
-New substrate-improvement issue: the polyrepo merge door can never finish when repos are behind main, because it delegates the rebase to a work agent whose git guard refuses rebase (observed on MIN-1147). It blocks the merge pipeline for polyrepo projects, so it ranks critical in the rank-10 polyrepo merge cluster beside PAN-5641 and PAN-5814; the body names a preferred fix (door-side rebase) and tests, so condition is ok.
 
 ### PAN-5819 (rank 10)
 
@@ -873,6 +858,10 @@ New substrate issue found while profiling PAN-5805. A saturated main thread make
 ### PAN-4544 (rank 19)
 
 Follow-up to PAN-4543, which fixed the summary route. The Pipeline view polls this route in the background, so every poll freezes all HTTP and WebSocket traffic for ~1.6 s and can fail DoD health probes. The async reader already exists, so the fix is small.
+
+### PAN-5879 (rank 19)
+
+New bug found while planning PAN-5843: since the PAN-3917 cut the cost hook's SQLite insert fails silently, so agent spend, the cost_issue_rollup totals and the Resources page all read $0 for Claude Code while events.jsonl keeps the data. It corrupts every cost surface and blocks the cost half of in-pipeline PAN-5843, so it ranks beside the other high cost-integrity bugs (PAN-4544); the fix is scoped (surface the error, trace the throw, backfill via CostWriter.record dedup).
 
 ### PAN-4551 (rank 20)
 
@@ -1050,6 +1039,14 @@ Three red-mains in one day from direct-push series bypassing PR CI — conversat
 
 New this pass. pan strike dies at git worktree list --porcelain on a polyrepo wrapper root, which is not a git repository, so the urgent-strike escape hatch is simply unavailable for MYN-class projects. pan swarm already understands nested repos; strike must use the same project repository inventory. Duplicate of PAN-3040 — close one when this lands.
 
+### PAN-3605 (rank 74)
+
+New this pass and the only supply-chain finding in the batch. A stale node_modules made npx fall back to the registry, where the unscoped effect-language-service name is claimed by a third party, and npm installed and executed it non-interactively. The payload was benign this time; the name stays third-party-controlled, so a malicious patch release would run on any machine in the same state. The fix is small and the downside is unbounded.
+
+### PAN-5133 (rank 75)
+
+New substrate bug placed in a freed high-tier slot. Under memory pressure the operator has no supported way to stop a deferred start, and the Flywheel had to write the journal directly.
+
 
 <!-- machine-readable; do not hand-edit below this line -->
 
@@ -1057,24 +1054,11 @@ New this pass. pan strike dies at git worktree list --porcelain on a polyrepo wr
 {
   "version": 1,
   "project": "overdeck",
-  "generatedAt": "2026-12-03T02:13:16Z",
+  "generatedAt": "2026-12-03T02:43:08Z",
   "model": "claude-opus-5-5",
   "pass": "incremental",
-  "openCount": 722,
+  "openCount": 719,
   "nodes": [
-    {
-      "issue": "PAN-5836",
-      "rank": 1,
-      "size": "S",
-      "importance": "critical",
-      "score": 80,
-      "condition": "ok",
-      "dependsOn": [],
-      "why": "Merged (#5871), verifying on main. Flaky main CI: pid-net idle budget 30 vs main's 10-29; PAN-5803 e2e waited on runner pressure.",
-      "rationale": "Fix merged on 2026-12-03 and the issue now waits only on verification on main, so its rank is held; no further work should be picked for it.",
-      "gate": "auto",
-      "planning": "auto"
-    },
     {
       "issue": "PAN-5853",
       "rank": 1,
@@ -1085,19 +1069,6 @@ New this pass. pan strike dies at git worktree list --porcelain on a polyrepo wr
       "dependsOn": [],
       "why": "Close-out archives the issue's pan handoff successor conversations and clean worktrees; adds pan conversations archive.",
       "rationale": "New and in pipeline, so it is pinned at rank 1. The Flywheel had 21 unarchived handoff successors on 2026-12-02, 15 for closed issues, cluttering the sidebar; the fix adds CLI/MCP archive verbs and archives successors at close-out. It is substrate work on the Flywheel loop, so high importance.",
-      "gate": "auto",
-      "planning": "auto"
-    },
-    {
-      "issue": "PAN-5856",
-      "rank": 1,
-      "size": "M",
-      "importance": "critical",
-      "score": 82,
-      "condition": "ok",
-      "dependsOn": [],
-      "why": "Merged (#5872), verifying on main. Usage-limit dialog stalled every agent; detect it, group in Needs-you, auto-resume at reset.",
-      "rationale": "Fix merged on 2026-12-03 and the issue now waits only on verification on main, so its rank is held; no further work should be picked for it.",
       "gate": "auto",
       "planning": "auto"
     },
@@ -1228,19 +1199,6 @@ New this pass. pan strike dies at git worktree list --porcelain on a polyrepo wr
       "dependsOn": [],
       "why": "Bookkeeping-only commits (.pan/**, pre-sync) on a reviewed head make the PAN-5786 pin refuse polyrepo merges; allow them.",
       "rationale": "New substrate issue. Twice on 2026-12-01 Overdeck's own bookkeeping commits blocked approved MYN merges and needed a manual reset. The fix reuses the existing isBookkeepingOnlyMove helper, and it unblocks every polyrepo merge, so it sits with the other critical merge-path work at rank 10. TENET-10 means it needs a supervised handoff.",
-      "gate": "auto",
-      "planning": "auto"
-    },
-    {
-      "issue": "PAN-5815",
-      "rank": 10,
-      "size": "M",
-      "importance": "critical",
-      "score": 82,
-      "condition": "ok",
-      "dependsOn": [],
-      "why": "Polyrepo merge door asks the agent to git rebase, but the git guard refuses all rebases; every behind-main polyrepo merge stalls 30 min",
-      "rationale": "New substrate-improvement issue: the polyrepo merge door can never finish when repos are behind main, because it delegates the rebase to a work agent whose git guard refuses rebase (observed on MIN-1147). It blocks the merge pipeline for polyrepo projects, so it ranks critical in the rank-10 polyrepo merge cluster beside PAN-5641 and PAN-5814; the body names a preferred fix (door-side rebase) and tests, so condition is ok.",
       "gate": "auto",
       "planning": "auto"
     },
@@ -1529,6 +1487,19 @@ New this pass. pan strike dies at git worktree list --porcelain on a polyrepo wr
       "dependsOn": [],
       "why": "/api/costs/stream blocks the event loop ~1.6 s per poll with a sync scan of a 386 MB events.jsonl",
       "rationale": "Follow-up to PAN-4543, which fixed the summary route. The Pipeline view polls this route in the background, so every poll freezes all HTTP and WebSocket traffic for ~1.6 s and can fail DoD health probes. The async reader already exists, so the fix is small.",
+      "gate": "auto",
+      "planning": "auto"
+    },
+    {
+      "issue": "PAN-5879",
+      "rank": 19,
+      "size": "M",
+      "importance": "high",
+      "score": 78,
+      "condition": "ok",
+      "dependsOn": [],
+      "why": "Claude Code cost events stopped reaching cost_events on 2026-09-19; insert failure is swallowed, so every DB spend reader shows $0.",
+      "rationale": "New bug found while planning PAN-5843: since the PAN-3917 cut the cost hook's SQLite insert fails silently, so agent spend, the cost_issue_rollup totals and the Resources page all read $0 for Claude Code while events.jsonl keeps the data. It corrupts every cost surface and blocks the cost half of in-pipeline PAN-5843, so it ranks beside the other high cost-integrity bugs (PAN-4544); the fix is scoped (surface the error, trace the throw, backfill via CostWriter.record dedup).",
       "gate": "auto",
       "planning": "auto"
     },
@@ -2984,19 +2955,6 @@ New this pass. pan strike dies at git worktree list --porcelain on a polyrepo wr
       "rationale": "Stale stopped-agent zombies pollute the dashboard list — must be excluded from reconciliation resume candidates.",
       "gate": "auto",
       "planning": "interactive"
-    },
-    {
-      "issue": "PAN-5842",
-      "rank": 157,
-      "size": "M",
-      "importance": "high",
-      "score": 70,
-      "condition": "ok",
-      "dependsOn": [],
-      "why": "Merged (#5873), verifying on main. Herdr restored ~52 old panes as bare shells after reboot; inventory counted each as a work agent.",
-      "rationale": "Fix merged on 2026-12-03 and the issue now waits only on verification on main, so its rank is held; no further work should be picked for it.",
-      "gate": "auto",
-      "planning": "auto"
     },
     {
       "issue": "PAN-3535",
@@ -11070,32 +11028,11 @@ New this pass. pan strike dies at git worktree list --porcelain on a polyrepo wr
       "confidence": 0.3
     },
     {
-      "from": "PAN-5814",
-      "to": "PAN-5815",
-      "type": "informs",
-      "source": "ai-inferred",
-      "confidence": 0.5
-    },
-    {
-      "from": "PAN-5815",
-      "to": "PAN-5876",
-      "type": "informs",
-      "source": "ai-inferred",
-      "confidence": 0.6
-    },
-    {
       "from": "PAN-5824",
       "to": "PAN-5792",
       "type": "informs",
       "source": "ai-inferred",
       "confidence": 0.6
-    },
-    {
-      "from": "PAN-5836",
-      "to": "PAN-5865",
-      "type": "unblocks",
-      "source": "github-ref",
-      "confidence": 0.9
     },
     {
       "from": "PAN-5838",
@@ -11147,27 +11084,6 @@ New this pass. pan strike dies at git worktree list --porcelain on a polyrepo wr
       "confidence": 0.7
     },
     {
-      "from": "PAN-5842",
-      "to": "PAN-1545",
-      "type": "informs",
-      "source": "github-ref",
-      "confidence": 0.5
-    },
-    {
-      "from": "PAN-5842",
-      "to": "PAN-5840",
-      "type": "informs",
-      "source": "github-ref",
-      "confidence": 0.8
-    },
-    {
-      "from": "PAN-5842",
-      "to": "PAN-5845",
-      "type": "informs",
-      "source": "ai-inferred",
-      "confidence": 0.6
-    },
-    {
       "from": "PAN-5843",
       "to": "PAN-5844",
       "type": "informs",
@@ -11205,13 +11121,6 @@ New this pass. pan strike dies at git worktree list --porcelain on a polyrepo wr
     {
       "from": "PAN-5848",
       "to": "PAN-5841",
-      "type": "contains",
-      "source": "github-ref",
-      "confidence": 1
-    },
-    {
-      "from": "PAN-5848",
-      "to": "PAN-5842",
       "type": "contains",
       "source": "github-ref",
       "confidence": 1
@@ -11320,6 +11229,27 @@ New this pass. pan strike dies at git worktree list --porcelain on a polyrepo wr
       "type": "unblocks",
       "source": "github-ref",
       "confidence": 0.95
+    },
+    {
+      "from": "PAN-5879",
+      "to": "PAN-1042",
+      "type": "informs",
+      "source": "ai-inferred",
+      "confidence": 0.4
+    },
+    {
+      "from": "PAN-5879",
+      "to": "PAN-5562",
+      "type": "informs",
+      "source": "ai-inferred",
+      "confidence": 0.5
+    },
+    {
+      "from": "PAN-5879",
+      "to": "PAN-5843",
+      "type": "unblocks",
+      "source": "github-ref",
+      "confidence": 0.8
     },
     {
       "from": "PAN-622",
