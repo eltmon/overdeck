@@ -4,17 +4,17 @@
     "created": "2026-12-02T23:11:40Z",
     "author": "overdeck/0.0.0",
     "description": "Plan for PAN-5849: Palette: tell conversations you started from ones agents started",
-    "updated": "2026-12-02T23:22:33.177Z"
+    "updated": "2026-12-02T23:49:17.971Z"
   },
   "plan": {
     "id": "pan-5849",
     "title": "Palette: tell conversations you started from ones agents started",
-    "status": "proposed",
+    "status": "running",
     "uid": "abdb85fa-de9b-420a-ae6e-1bc247911b0c",
     "author": "agent:claude-opus-5-5",
-    "sequence": 2,
+    "sequence": 5,
     "created": "2026-12-02T23:11:40Z",
-    "updated": "2026-12-02T23:22:33.177Z",
+    "updated": "2026-12-02T23:49:17.971Z",
     "references": [
       {
         "uri": "https://github.com/eltmon/overdeck/issues/5849",
@@ -820,5 +820,5 @@
       }
     ]
   },
-  "status": "proposed"
+  "status": "active"
 }
