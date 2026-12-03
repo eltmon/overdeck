@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-5857",
   "created": "2026-12-02T23:28:44.323Z",
-  "updated": "2026-12-03T00:24:57.392Z",
+  "updated": "2026-12-03T00:24:58.748Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -294,6 +294,11 @@
     "screenshots.ac4": {
       "status": "completed",
       "doneAt": "2026-12-03T00:24:57.392Z"
+    },
+    "spec-doc": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-5857",
+      "claimedAt": "2026-12-03T00:24:58.747Z"
     }
   }
 }
