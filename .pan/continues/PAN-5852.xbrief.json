@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-5852",
   "created": "2026-12-02T23:09:02.954Z",
-  "updated": "2026-12-03T00:49:25.277Z",
+  "updated": "2026-12-03T00:49:48.365Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -171,9 +171,26 @@
       "doneAt": "2026-12-03T00:49:05.763Z"
     },
     "rewind-client-lib": {
-      "status": "in_progress",
+      "status": "completed",
       "claimedBy": "agent-pan-5852",
-      "claimedAt": "2026-12-03T00:49:25.277Z"
+      "claimedAt": "2026-12-03T00:49:25.277Z",
+      "doneAt": "2026-12-03T00:49:48.365Z"
+    },
+    "rewind-client-lib.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-03T00:49:48.365Z"
+    },
+    "rewind-client-lib.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-03T00:49:48.365Z"
+    },
+    "rewind-client-lib.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-03T00:49:48.365Z"
+    },
+    "rewind-client-lib.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-03T00:49:48.365Z"
     }
   }
 }
