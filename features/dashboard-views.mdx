@@ -39,7 +39,7 @@ once [Experimental features](#experimental-features) is turned on.
 | Awaiting Merge | `/awaiting-merge` | Issues that are approved, green and ready to merge. |
 | Agents | `/agents` | Experimental. Running agents, what needs you, and the pipeline queue. |
 | AutoPreso | `/autopreso` | Experimental. A voice-driven drawing canvas with a live transcript. |
-| Resources | `/resources` | Experimental. Containers and agents grouped by issue, type or status. |
+| Resources | `/resources` | Experimental. Host vitals, agents, Docker stacks, core services and host processes. |
 | Activity | `/activity` | A live feed of agent and system activity. |
 | Sessions | `/sessions` | Experimental. A searchable index of past harness sessions. |
 | Metrics | `/metrics` | Experimental. The metrics dashboard. |
@@ -136,7 +136,7 @@ and checks.
 
 ## Resources
 
-Resources (`/resources`, Experimental) is the Machine Room: host vitals, agent rows, core services,
+Resources (`/resources`, Experimental) shows host vitals, agent rows, core services,
 containers and host processes for the current project's workspaces.
 
 The **Vitals strip** shows CPU, Memory, Disk, Docker, Agents and the spawn gate. CPU reports the 1,
@@ -159,6 +159,13 @@ memory from the same host process table as the agent rows, by pid. **Host proces
 processes inside an Overdeck agent's own cgroup, excluding the dashboard, Deacon, each live agent's
 own root process, and any Docker/containerd/kubepods cgroup process. A process's CPU reading needs
 two 30 s samples, so one younger than that reads 0%.
+
+Each agent is listed once, in the **Agents** section. Stopping or pausing an agent from this
+page is not available yet ([#5845](https://github.com/eltmon/overdeck/issues/5845)). The list at
+the bottom groups containers by workspace, kind or flat. With a container row focused, `S` stops
+it, `P` pauses or unpauses it and `L` opens its logs; the keys do nothing while you type in a
+field. `/` focuses the filter. The capacity forecast under the 24-hour chart shows only when there
+are stopped stacks to start.
 
 ## Issue drawer and full issue view
 
@@ -236,7 +243,7 @@ Turning it on reveals eight views in the More menu:
 | --- | --- | --- |
 | Agents | `/agents` | Running agents, what needs you, and the pipeline queue; `?view=history` opens the [Agents Directory](/reference/agents-directory). |
 | AutoPreso | `/autopreso` | A voice-driven drawing canvas with a live transcript. |
-| Resources | `/resources` | Containers and agents grouped by issue, type or status. |
+| Resources | `/resources` | Host vitals, agents, Docker stacks, core services and host processes. |
 | Sessions | `/sessions` | "Session History": a searchable index of past harness sessions. |
 | Metrics | `/metrics` | "Metrics Dashboard". |
 | [Costs](/features/costs) | `/costs` | "Cost Tracking": costs by issue, model and stage. |
