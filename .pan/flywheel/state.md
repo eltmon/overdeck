@@ -885,3 +885,9 @@ Also learned this run: `pan reload` restarts the supervisor itself since PAN-572
 - Books stalled because a dead book (hardening-20260729, 3 open July items) sat in the single "active" slot from August on, so Workflow redesign (PAN-5284) waited forever as "queued #2". This unbound loop also skipped Phase 1 step 3 (read the active book each tick) while it drained in-flight work. Every tick must run `pan orders list` and work the active book's next lane items.
 - The pickup gate needs the `ready` label and a plan even for book members, since membership only replaces `released`. Book items without them never auto-pick; start them with `pan start --plan auto`.
 - Disk: 48 `~/Projects/hoff-*` handoff worktrees held 25 GB. Remove a finished handoff's worktree at close-out (PAN-5853 automates this).
+
+## 2026-12-03: night summary
+- PAN-5815 (the door merges main into behind polyrepo members itself) went live at c364157 and ended the "merge one MYN hotfix, everyone else needs re-review" loop. MIN-1161 was the first run that used it (door-synced api and infra, then merged).
+- Memory caused most of the night's stalls, through three Overdeck causes: workspace frontends restored on planning turns (PAN-5864); finished agents never stopped; and handoff worktrees never removed (PAN-5853). Manual relief that worked: stop finished agents (`pan kill`), and `docker stop` idle Overdeck workspace frontend/dev containers (host-side gates don't need them).
+- Every MYN merge run needs the Overdeck deploy hold: a dashboard restart drops in-memory merge waits.
+- The Claude Code usage-limit dialog blocked every agent until dismissed (PAN-5856, now fixed and live).
