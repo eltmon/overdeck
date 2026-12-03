@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-5754",
   "created": "2026-12-03T21:28:28.525Z",
-  "updated": "2026-12-03T21:53:07.731Z",
+  "updated": "2026-12-03T21:53:09.165Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -78,6 +78,11 @@
     "iso-policy.ac5": {
       "status": "completed",
       "doneAt": "2026-12-03T21:53:07.731Z"
+    },
+    "claude-settings": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-5754",
+      "claimedAt": "2026-12-03T21:53:09.165Z"
     }
   }
 }
