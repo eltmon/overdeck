@@ -127,6 +127,7 @@ src/components/GodView/confluence/__tests__/rail-link.test.tsx
 src/components/GodView/confluence/__tests__/topbar-enrichment.test.tsx
 src/components/GodView/confluence/__tests__/useConfluenceData.test.ts
 src/components/HealthDashboard.test.tsx
+src/components/IssueActionMenu/__tests__/IssueActionInlineBody.test.tsx
 src/components/IssueActionMenu/__tests__/useIssueActions.render-count.test.tsx
 src/components/KanbanBoard/NeedsYouStrip.test.tsx
 src/components/KanbanBoard/cards/KanbanCards.jira.test.tsx

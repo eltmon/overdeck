@@ -10,6 +10,10 @@ export {
   type IssueActionMenuPrimitives,
 } from './IssueActionGroupedBody';
 export {
+  IssueActionInlineBody,
+  type IssueActionInlineBodyProps,
+} from './IssueActionInlineBody';
+export {
   IssueActionDialogHost,
   IssueActionMenu,
   type IssueActionMenuMode,
