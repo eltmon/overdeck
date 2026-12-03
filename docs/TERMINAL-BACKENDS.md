@@ -229,7 +229,10 @@ restart of Overdeck itself (step 5):
    `conv-flywheel` goes through `resumeFlywheel` instead, as `pan flywheel resume` does: no resume
    contract, then `/pan-flywheel` re-sent. Before each one it waits while `assessMemoryPressure`
    (MemAvailable, PSI and CPU saturation) is not `ok` or cannot answer (`PRESSURE_WAIT_MS`, 15 s
-   between checks) and re-checks the skip rules. The run is reserved before the offer is read, so a
+   between checks) and re-checks the skip rules. A peer test server started with
+   `OVERDECK_RESTART_RECOVERY_ADMIT_ALL=1` (and `OVERDECK_DISABLE_DEACON=1`) skips that wait, so its
+   Playwright test does not depend on the runner's load; a primary dashboard ignores the switch and
+   logs a warning (PAN-5836). The run is reserved before the offer is read, so a
    second request answers 409. Agents resume after the conversations, through `resumeAgent`, with
    resume cause `system` (`operator` after a shutdown).
    An optional JSON body `{ "conversations"?: string[], "agents"?: string[] }` resumes only the
