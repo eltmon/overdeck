@@ -309,6 +309,7 @@ export const NO_LOSS_MATRIX: MatrixEntry[] = [
   // ── costs.ts ──────────────────────────────────────────────────────────────
   { surface: 'GET /api/costs/summary',                    kind: 'http', disposition: 'READ',        door: 'CostResolver.summary' },
   { surface: 'GET /api/costs/by-issue',                   kind: 'http', disposition: 'READ',        door: 'CostResolver.byIssue' },
+  { surface: 'GET /api/costs/compute',                    kind: 'http', disposition: 'READ',        door: 'costs/compute-cost.readComputeCostSnapshot (compute-events.jsonl + Fly price table) (PAN-5841)' },
   { surface: 'POST /api/costs/rebuild',                   kind: 'http', disposition: 'WRITE',       door: 'CostWriter.rebuild' },
   { surface: 'POST /api/costs/deduplicate',               kind: 'http', disposition: 'DELETE',      door: 'structural dedup now automatic on ingest via UNIQUE index; manual verb removed' },
   { surface: 'GET /api/costs/stream',                     kind: 'http', disposition: 'READ',        door: 'CostResolver.recent + RPC live sub' },
