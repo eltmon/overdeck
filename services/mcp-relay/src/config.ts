@@ -43,8 +43,9 @@ export function loadRelayConfig(env: Readonly<Record<string, string | undefined>
   const portText = nonEmpty(env.MCP_RELAY_LISTEN_PORT);
   if (portText !== undefined) {
     const parsed = /^\d+$/.test(portText) ? Number(portText) : Number.NaN;
-    if (Number.isInteger(parsed) && parsed >= 1 && parsed <= 65_535) listenPort = parsed;
-    else problems.push('MCP_RELAY_LISTEN_PORT must be an integer from 1 to 65535');
+    // 0 asks the OS for a free port (tests and local runs).
+    if (Number.isInteger(parsed) && parsed >= 0 && parsed <= 65_535) listenPort = parsed;
+    else problems.push('MCP_RELAY_LISTEN_PORT must be an integer from 0 to 65535');
   }
 
   let proxyProtocol: 'v2' | 'off' = 'v2';

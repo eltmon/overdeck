@@ -61,6 +61,11 @@ describe('loadRelayConfig (PAN-5491 W-2)', () => {
     expect(result.problems[0]).toContain('MCP_RELAY_PROXY_PROTOCOL');
   });
 
+  it('accepts port 0, which picks a free port', () => {
+    const result = loadRelayConfig({ MCP_RELAY_TICKET_KEY: validKey(), MCP_RELAY_LISTEN_PORT: '0' });
+    expect(result.ok && result.config.listenPort).toBe(0);
+  });
+
   it('gives one problem naming MCP_RELAY_LISTEN_PORT for 70000', () => {
     const result = loadRelayConfig({ MCP_RELAY_TICKET_KEY: validKey(), MCP_RELAY_LISTEN_PORT: '70000' });
     expect(result.ok).toBe(false);
