@@ -1,5 +1,5 @@
-import { fireEvent, render, screen } from '@testing-library/react';
-import { describe, expect, it, vi } from 'vitest';
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { ForecastBar } from './ForecastBar';
 import { HistorySection } from './HistorySection';
 import { HistoryChart } from './history/HistoryChart';
@@ -7,26 +7,95 @@ import { normalizeHistory, type SeriesId } from './history/historyModel';
 import type { ResourceHistoryAnnotation, ResourceHistorySnapshot } from '../../types';
 
 describe('HistorySection', () => {
-  it('renders CPU/memory chart and one marker per annotation', () => {
-    render(<HistorySection history={historyFixture()} />);
-
-    expect(screen.getByLabelText('Resource history chart')).toBeTruthy();
-    expect(document.querySelectorAll('.history-marker')).toHaveLength(2);
+  afterEach(() => {
+    vi.unstubAllGlobals();
   });
 
-  it('scrolls and highlights a targeted agent annotation', () => {
-    const onHighlightTarget = vi.fn();
-    const target = document.createElement('div');
-    target.dataset.resourceTarget = 'agent:agent-pan-1';
-    target.scrollIntoView = vi.fn();
-    document.body.appendChild(target);
+  it('toggles a series on and off from the legend', () => {
+    const { container } = render(<HistorySection history={historyFixture()} />);
+    const agents = screen.getByRole('button', { name: 'Running agents' });
+    expect(agents.getAttribute('aria-pressed')).toBe('false');
+    expect(screen.getByRole('button', { name: 'CPU %' }).getAttribute('aria-pressed')).toBe('true');
 
-    render(<HistorySection history={historyFixture()} onHighlightTarget={onHighlightTarget} />);
-    fireEvent.click(screen.getByText('agent spike'));
+    fireEvent.click(agents);
+    expect(agents.getAttribute('aria-pressed')).toBe('true');
+    expect(container.querySelector('path[data-series="agents"]')).not.toBeNull();
+    expect(screen.getByText('Count')).toBeTruthy();
 
-    expect(target.scrollIntoView).toHaveBeenCalled();
-    expect(onHighlightTarget).toHaveBeenCalledWith('agent:agent-pan-1');
-    target.remove();
+    fireEvent.click(agents);
+    expect(agents.getAttribute('aria-pressed')).toBe('false');
+    expect(container.querySelector('path[data-series="agents"]')).toBeNull();
+    expect(screen.queryByText('Count')).toBeNull();
+  });
+
+  it('marks a series with no data in this range', () => {
+    render(<HistorySection history={historyFixture()} />);
+
+    expect(screen.getByRole('button', { name: 'Disk used %' }).getAttribute('title')).toBe('No data in this range');
+    expect(screen.getByRole('button', { name: 'CPU %' }).getAttribute('title')).toBeNull();
+  });
+
+  it('fetches 24h first and the chosen range after a range click', async () => {
+    const fetchMock = vi.fn(async (url: string) => Response.json({ ...historyFixture(), range: url.endsWith('7d') ? '7d' : '24h' }));
+    vi.stubGlobal('fetch', fetchMock);
+
+    render(<HistorySection />);
+    expect(screen.getByRole('heading', { name: 'Last 24h' })).toBeTruthy();
+    await waitFor(() => expect(fetchMock).toHaveBeenCalledWith('/api/resources/history/24h'));
+    expect(screen.getByRole('button', { name: '24h' }).getAttribute('aria-pressed')).toBe('true');
+
+    fireEvent.click(screen.getByRole('button', { name: '7d' }));
+
+    expect(screen.getByRole('heading', { name: 'Last 7 days' })).toBeTruthy();
+    expect(screen.getByRole('button', { name: '7d' }).getAttribute('aria-pressed')).toBe('true');
+    await waitFor(() => expect(fetchMock).toHaveBeenCalledWith('/api/resources/history/7d'));
+    expect(screen.getByRole('img').getAttribute('aria-label')).toMatch(/^Resource history chart, 7d, ending /);
+  });
+
+  it('keeps the last data when a refetch fails', async () => {
+    let calls = 0;
+    vi.stubGlobal('fetch', vi.fn(async () => {
+      calls += 1;
+      if (calls > 1) throw new Error('offline');
+      return Response.json(historyFixture());
+    }));
+
+    // Only the refresh interval is faked; fetch and its promises stay real.
+    vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval'] });
+    try {
+      const { container } = render(<HistorySection />);
+      await waitFor(() => expect(container.querySelector('path[data-series="cpu"]')).not.toBeNull());
+
+      await act(async () => {
+        vi.advanceTimersByTime(60_000);
+      });
+
+      await waitFor(() => expect(calls).toBe(2));
+      expect(container.querySelector('path[data-series="cpu"]')).not.toBeNull();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('renders from the history prop without fetching', () => {
+    const fetchMock = vi.fn();
+    vi.stubGlobal('fetch', fetchMock);
+
+    const { container } = render(<HistorySection history={historyFixture()} />);
+
+    expect(container.querySelector('path[data-series="cpu"]')).not.toBeNull();
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  it('lists at most the last 12 points as a table, one column per visible series', () => {
+    const { container } = render(<HistorySection history={historyFixture()} />);
+
+    fireEvent.click(screen.getByText('Show the last 12 points as a table'));
+
+    const rows = container.querySelectorAll('tr[data-history-row]');
+    expect(rows).toHaveLength(12);
+    expect(Array.from(container.querySelectorAll('thead th')).map((th) => th.textContent)).toEqual(['Time (UTC)', 'CPU', 'Memory used']);
+    expect(rows[11]!.textContent).toBe('11:4029.0%59.0%');
   });
 
   it('renders forecast RAM and load with approximate fits verdict', () => {
@@ -169,20 +238,24 @@ describe('HistoryChart', () => {
   });
 });
 
+/** 20 five-minute points ending 2026-07-07T11:40Z. */
 function historyFixture(): ResourceHistorySnapshot {
+  const ts = (i: number) => new Date(Date.parse('2026-07-07T10:05:00.000Z') + i * 300_000).toISOString();
+  const series = (value: (i: number) => number) => Array.from({ length: 20 }, (_, i) => ({ ts: ts(i), value: value(i), max: value(i) }));
+  const cpu = series((i) => 10 + i);
+  const mem = series((i) => 40 + i);
   return {
-    startedAt: '2026-07-07T00:00:00.000Z',
-    cpu: [
-      { ts: '2026-07-07T00:00:00.000Z', value: 10 },
-      { ts: '2026-07-07T01:00:00.000Z', value: 30 },
-    ],
-    mem: [
-      { ts: '2026-07-07T00:00:00.000Z', value: 40 },
-      { ts: '2026-07-07T01:00:00.000Z', value: 60 },
-    ],
+    range: '24h',
+    resolutionMs: 300_000,
+    startedAt: ts(0),
+    endsAt: '2026-07-07T12:00:00.000Z',
+    bootedAt: null,
+    series: { cpu, mem, swap: series(() => 3), disk: [], agents: series((i) => i % 5), containers: [], cpuPsi: [], cost: [] },
+    cpu,
+    mem,
     annotations: [
-      { ts: '2026-07-07T00:30:00.000Z', label: 'agent spike', targetKind: 'agent', targetId: 'agent-pan-1' },
-      { ts: '2026-07-07T00:45:00.000Z', label: 'stack stopped', targetKind: 'stack', targetId: 'PAN-2' },
+      { ts: '2026-07-07T10:30:00.000Z', label: 'agent spike', targetKind: 'host-process', targetId: 'host' },
+      { ts: '2026-07-07T10:45:00.000Z', label: 'stack stopped', targetKind: 'stack', targetId: 'PAN-2' },
     ],
   };
 }

@@ -1,129 +1,189 @@
 import { useEffect, useState } from 'react';
-import type { ResourceHistoryAnnotation, ResourceHistorySnapshot } from '../../types';
+import type {
+  CapacityForecastSnapshot,
+  HeldResources,
+  HostProcessResource,
+  ResourceHistoryRange,
+  ResourceHistorySnapshot,
+} from '../../types';
 import { ForecastBar } from './ForecastBar';
-import type { CapacityForecastSnapshot } from '../../types';
+import { HistoryChart } from './history/HistoryChart';
+import {
+  DEFAULT_VISIBLE,
+  formatDay,
+  formatHHMM,
+  formatValue,
+  type NormalizedHistory,
+  nearestPoint,
+  normalizeHistory,
+  RANGES,
+  type SeriesDef,
+  type SeriesId,
+  SERIES,
+} from './history/historyModel';
 
+/**
+ * PAN-5847: the Resources page history section. A legend toggles the seven
+ * series (CPU and memory on by default), 1h / 24h / 7d set the range, the
+ * chart draws them with annotation markers, and a disclosure lists the last
+ * points as a table. The section fetches its own range unless `history` is
+ * given (tests), and refetches on the range's refresh interval.
+ */
 interface HistorySectionProps {
   forecast?: CapacityForecastSnapshot;
   history?: ResourceHistorySnapshot;
-  onHighlightTarget?: (target: string) => void;
+  held?: HeldResources;
+  hostProcesses?: HostProcessResource[];
 }
 
-async function fetchHistory(): Promise<ResourceHistorySnapshot> {
-  const response = await fetch('/api/resources/history/24h');
+const RANGE_IDS: ResourceHistoryRange[] = ['1h', '24h', '7d'];
+const TABLE_ROWS = 12;
+const PRESSED_BORDER = 'color-mix(in srgb, var(--foreground) 30%, transparent)';
+
+async function fetchHistory(range: ResourceHistoryRange): Promise<unknown> {
+  const response = await fetch(`/api/resources/history/${range}`);
   if (!response.ok) throw new Error('Failed to fetch resources history');
   return response.json();
 }
 
-export function HistorySection({ forecast, history, onHighlightTarget }: HistorySectionProps) {
-  const [loadedHistory, setLoadedHistory] = useState<ResourceHistorySnapshot | null>(null);
+function toggleClass(pressed: boolean): string {
+  return `inline-flex h-[26px] items-center gap-[7px] rounded-md border px-2 text-xs font-medium ${pressed ? 'bg-muted text-foreground' : 'border-border text-muted-foreground hover:text-foreground'}`;
+}
+
+function LegendSwatch({ series, on }: { series: SeriesDef; on: boolean }) {
+  return (
+    <svg width="18" height="8" aria-hidden="true" className={`shrink-0 ${on ? '' : 'opacity-35'}`}>
+      <line x1="1" y1="4" x2="17" y2="4" style={{ stroke: `var(${series.color})` }} strokeWidth={2} strokeLinecap="round" strokeDasharray={series.dash || undefined} />
+    </svg>
+  );
+}
+
+export function HistorySection({ forecast, history }: HistorySectionProps) {
+  const [range, setRange] = useState<ResourceHistoryRange>('24h');
+  const [visible, setVisible] = useState<ReadonlySet<SeriesId>>(DEFAULT_VISIBLE);
+  const [loaded, setLoaded] = useState<{ range: ResourceHistoryRange; raw: unknown } | null>(null);
 
   useEffect(() => {
     if (history !== undefined) return;
     let cancelled = false;
-    fetchHistory()
-      .then((result) => {
-        if (!cancelled) setLoadedHistory(result);
-      })
-      .catch(() => {
-        if (!cancelled) setLoadedHistory(emptyHistory());
-      });
+    const load = () => {
+      fetchHistory(range)
+        .then((raw) => {
+          if (!cancelled) setLoaded({ range, raw });
+        })
+        .catch(() => {
+          // A failed fetch keeps the last data.
+        });
+    };
+    load();
+    const timer = setInterval(load, RANGES[range].refreshMs);
     return () => {
       cancelled = true;
+      clearInterval(timer);
     };
-  }, [history]);
+  }, [history, range]);
 
-  const data = normalizeHistory(history ?? loadedHistory ?? emptyHistory());
+  const raw = history ?? (loaded?.range === range ? loaded.raw : null);
+  const data = normalizeHistory(raw ?? { startedAt: new Date().toISOString(), cpu: [], mem: [], annotations: [] }, range);
+  const title = RANGES[range].title;
+
+  function toggleSeries(id: SeriesId) {
+    setVisible((current) => {
+      const next = new Set(current);
+      if (next.has(id)) next.delete(id);
+      else next.add(id);
+      return next;
+    });
+  }
 
   return (
-    <section className="mb-6 grid gap-4 xl:grid-cols-[1fr_320px]" aria-label="Last 24h">
+    <section className="mb-6" aria-label={title}>
       <div className="border border-border bg-background">
         <div className="border-b border-border px-4 py-3">
-          <h2 className="font-mono-ui text-xs uppercase text-muted-foreground">Last 24h</h2>
+          <div className="eyebrow">Capacity</div>
+          <h2 className="text-[15px] font-semibold text-foreground">{title}</h2>
+          <div className="mt-2 flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
+            <div role="group" aria-label="Series" className="flex flex-wrap gap-1.5">
+              {SERIES.map((series) => {
+                const on = visible.has(series.id);
+                const empty = data.series[series.id].length === 0;
+                return (
+                  <button
+                    key={series.id}
+                    type="button"
+                    aria-pressed={on}
+                    title={empty ? 'No data in this range' : undefined}
+                    className={toggleClass(on)}
+                    style={on ? { borderColor: PRESSED_BORDER } : undefined}
+                    onClick={() => toggleSeries(series.id)}
+                  >
+                    <LegendSwatch series={series} on={on} />
+                    {series.unit ? `${series.label} ${series.unit}` : series.label}
+                  </button>
+                );
+              })}
+            </div>
+            <div role="group" aria-label="Time range" className="inline-flex gap-1">
+              {RANGE_IDS.map((id) => (
+                <button
+                  key={id}
+                  type="button"
+                  aria-pressed={range === id}
+                  className={toggleClass(range === id)}
+                  style={range === id ? { borderColor: PRESSED_BORDER } : undefined}
+                  onClick={() => setRange(id)}
+                >
+                  {id}
+                </button>
+              ))}
+            </div>
+          </div>
         </div>
-        <ResourceHistoryChart history={data} />
+        <div className="px-4 py-3">
+          <HistoryChart history={data} range={range} visible={visible} onMarkerActivate={() => undefined} />
+          <PointsTable history={data} range={range} visible={visible} />
+        </div>
         {(forecast?.stacks.length ?? 0) > 0 && (
           <div className="border-t border-border p-4">
             <ForecastBar forecast={forecast} />
           </div>
         )}
       </div>
-      <div className="border border-border bg-background">
-        <div className="border-b border-border px-4 py-3 font-mono-ui text-xs uppercase text-muted-foreground">Annotations</div>
-        <div className="divide-y divide-border">
-          {data.annotations.map((annotation) => (
-            <button
-              key={`${annotation.ts}:${annotation.targetKind}:${annotation.targetId}`}
-              type="button"
-              className="block w-full px-4 py-3 text-left text-sm hover:bg-muted/40"
-              onClick={() => activateAnnotation(annotation, onHighlightTarget)}
-            >
-              <span className="block font-medium text-foreground">{annotation.label}</span>
-              <span className="font-mono-ui text-xs text-muted-foreground">{annotation.targetKind}:{annotation.targetId}</span>
-            </button>
-          ))}
-          {data.annotations.length === 0 && <div className="px-4 py-3 text-sm text-muted-foreground">No annotations</div>}
-        </div>
-      </div>
     </section>
   );
 }
 
-export function ResourceHistoryChart({ history }: { history: ResourceHistorySnapshot }) {
-  const width = 720;
-  const height = 180;
-  const startMs = Date.parse(history.startedAt);
-  const endMs = Math.max(Date.now(), ...history.cpu.map((point) => Date.parse(point.ts)), ...history.mem.map((point) => Date.parse(point.ts)));
-  const span = Math.max(1, endMs - startMs);
-  const cpuPoints = pointsFor(history.cpu, startMs, span, width, height, 0.45);
-  const memPoints = pointsFor(history.mem, startMs, span, width, height, 0.9);
-
+function PointsTable({ history, range, visible }: { history: NormalizedHistory; range: ResourceHistoryRange; visible: ReadonlySet<SeriesId> }) {
+  const shown = SERIES.filter((series) => visible.has(series.id));
+  const base = shown.map((series) => history.series[series.id]).find((points) => points.length > 0) ?? [];
+  const rows = base.slice(-TABLE_ROWS);
+  if (rows.length === 0) return null;
   return (
-    <svg role="img" aria-label="Resource history chart" viewBox={`0 0 ${width} ${height}`} className="h-56 w-full px-4 py-3">
-      <defs>
-        <linearGradient id="resource-history-cpu" x1="0" x2="0" y1="0" y2="1">
-          <stop offset="0%" stopColor="currentColor" stopOpacity="0.34" />
-          <stop offset="100%" stopColor="currentColor" stopOpacity="0.04" />
-        </linearGradient>
-      </defs>
-      <polyline fill="none" stroke="currentColor" strokeWidth="2" points={memPoints} opacity="0.38" />
-      <polyline fill="none" stroke="currentColor" strokeWidth="2" points={cpuPoints} />
-      {history.annotations.map((annotation) => {
-        const x = xFor(Date.parse(annotation.ts), startMs, span, width);
-        return <line key={`${annotation.ts}:${annotation.targetId}`} x1={x} x2={x} y1="10" y2={height - 10} className="history-marker" stroke="currentColor" strokeDasharray="4 4" opacity="0.6" />;
-      })}
-    </svg>
+    <details className="mt-2.5">
+      <summary className="cursor-pointer text-xs text-muted-foreground">Show the last {rows.length} points as a table</summary>
+      <table className="mt-2 w-full text-xs">
+        <thead>
+          <tr className="border-b border-border text-left text-muted-foreground">
+            <th className="py-1 pr-3 font-medium">Time (UTC)</th>
+            {shown.map((series) => <th key={series.id} className="py-1 pr-3 text-right font-medium">{series.label}</th>)}
+          </tr>
+        </thead>
+        <tbody className="divide-y divide-border">
+          {rows.map((row) => {
+            const t = Date.parse(row.ts);
+            return (
+              <tr key={row.ts} data-history-row="">
+                <td className="py-1 pr-3 font-mono-ui tabular-nums text-muted-foreground">{range === '7d' ? `${formatDay(t)} ${formatHHMM(t)}` : formatHHMM(t)}</td>
+                {shown.map((series) => (
+                  <td key={series.id} className="py-1 pr-3 text-right font-mono-ui tabular-nums text-foreground">
+                    {formatValue(series, nearestPoint(history.series[series.id], t, history.resolutionMs)?.value ?? null)}
+                  </td>
+                ))}
+              </tr>
+            );
+          })}
+        </tbody>
+      </table>
+    </details>
   );
-}
-
-function activateAnnotation(annotation: ResourceHistoryAnnotation, onHighlightTarget?: (target: string) => void) {
-  const target = `${annotation.targetKind}:${annotation.targetId}`;
-  document.querySelector(`[data-resource-target="${target}"]`)?.scrollIntoView({ block: 'center' });
-  onHighlightTarget?.(target);
-}
-
-function pointsFor(points: ResourceHistorySnapshot['cpu'], startMs: number, span: number, width: number, height: number, scale: number) {
-  return points.map((point) => {
-    const x = xFor(Date.parse(point.ts), startMs, span, width);
-    const y = height - Math.max(0, Math.min(100, point.value)) * scale * (height / 100);
-    return `${x},${y}`;
-  }).join(' ');
-}
-
-function xFor(ms: number, startMs: number, span: number, width: number) {
-  if (!Number.isFinite(ms)) return 0;
-  return Math.max(0, Math.min(width, ((ms - startMs) / span) * width));
-}
-
-function emptyHistory(): ResourceHistorySnapshot {
-  return { startedAt: new Date().toISOString(), cpu: [], mem: [], annotations: [] };
-}
-
-function normalizeHistory(value: Partial<ResourceHistorySnapshot>): ResourceHistorySnapshot {
-  return {
-    startedAt: value.startedAt ?? new Date().toISOString(),
-    cpu: Array.isArray(value.cpu) ? value.cpu : [],
-    mem: Array.isArray(value.mem) ? value.mem : [],
-    annotations: Array.isArray(value.annotations) ? value.annotations : [],
-  };
 }

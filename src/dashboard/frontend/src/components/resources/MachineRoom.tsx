@@ -143,7 +143,7 @@ export function MachineRoom({
       <div className="flex-1 overflow-auto px-6 py-5">
         <PaidResourcesSection paid={snapshot.paid} />
         <VitalsStrip hostVitals={snapshot.hostVitals} spawnGate={snapshot.spawnGate} />
-        <HistorySection forecast={snapshot.forecast} />
+        <HistorySection forecast={snapshot.forecast} held={snapshot.held} hostProcesses={snapshot.hostProcesses ?? []} />
         <HeldByIssueSection held={snapshot.held} filter={filter} onOpenTerminal={(paneId) => onNavigateToAgents?.(paneId)} onAction={setActionItems} />
         <AgentGroupsSection held={snapshot.held} filter={filter} onOpenTerminal={(paneId) => onNavigateToAgents?.(paneId)} onAction={setActionItems} />
         <DiskBreakdownSection
