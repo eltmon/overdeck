@@ -15,6 +15,7 @@ import { dimensionsForModel, openEmbeddingsDb } from '../../../lib/overdeck/conv
 import { ConversationDirectoryWatcher, isInterruptedPollError } from './conversation-directory-watcher.js';
 import { claudeProjectsRoot } from '../../../lib/runtimes/storage/claude-code.js';
 import { conversationSearchActivity, type ConversationSearchActivityTracker } from './conversation-search-activity.js';
+import { startConversationSearchUpgrade, stopConversationSearchUpgrade } from './conversation-search-upgrade.js';
 
 interface WatcherLike {
   on(event: 'add' | 'change' | 'unlink', callback: (filePath: string) => void): WatcherLike;
@@ -50,6 +51,11 @@ export interface ConversationSearchWatcherOptions {
   log?: Pick<Console, 'log' | 'warn'>;
   /** PAN-5609 — the indexing-activity tracker; defaults to the dashboard's singleton. */
   activity?: ConversationSearchActivityTracker;
+  /**
+   * PAN-5850 — also run the background index upgrade (conversation-search-upgrade.ts).
+   * Only the dashboard's own start in main.ts sets it; tests never do.
+   */
+  startUpgrade?: boolean;
 }
 
 const DEFAULT_DEBOUNCE_MS = 250;
@@ -71,6 +77,8 @@ const INTERRUPTED_RESUBSCRIBE_DELAY_MS = 50;
 const CATCH_UP_MARGIN_MS = 5_000;
 
 let activeWatcher: ConversationSearchWatcher | null = null;
+/** Set by startConversationSearchWatcher({ startUpgrade: true }); syncs then restart the upgrade with the watcher. */
+let upgradeEnabled = false;
 
 /** Drop a deleted transcript's chunks and indexing cursor so search stops surfacing it. */
 async function defaultRemoveFile(options: { filePath: string; config: NormalizedConversationSearchConfig }): Promise<void> {
@@ -460,6 +468,7 @@ export class ConversationSearchWatcher {
 }
 
 export function startConversationSearchWatcher(options: ConversationSearchWatcherOptions = {}): ConversationSearchWatcher | null {
+  upgradeEnabled = options.startUpgrade === true;
   const config = options.config ?? getConversationSearchConfig();
   if (!config.enabled) {
     options.log?.log?.('[conversation-search] watcher disabled by config');
@@ -473,12 +482,14 @@ export function startConversationSearchWatcher(options: ConversationSearchWatche
   if (activeWatcher) return activeWatcher;
   activeWatcher = new ConversationSearchWatcher({ ...options, config });
   activeWatcher.start();
+  if (upgradeEnabled) startConversationSearchUpgrade(config);
   return activeWatcher;
 }
 
 export async function stopConversationSearchWatcher(): Promise<void> {
   const watcher = activeWatcher;
   activeWatcher = null;
+  await stopConversationSearchUpgrade();
   if (watcher) await watcher.stop();
 }
 
@@ -508,6 +519,7 @@ export async function syncConversationSearchWatcher(options: ConversationSearchW
   }
   activeWatcher = new ConversationSearchWatcher({ ...options, config, roots });
   activeWatcher.start();
+  if (upgradeEnabled) startConversationSearchUpgrade(config);
   return activeWatcher;
 }
 

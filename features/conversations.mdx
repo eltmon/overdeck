@@ -1399,6 +1399,13 @@ title-only match opens the conversation without one. Opening a subagent match op
 conversation with that subagent selected. Results from a linked machine appear under a group headed
 `On <machine label>` and open on that machine instead.
 
+Messages typed into a conversation rank above replies and tool output, including messages sent
+while the agent was still working. Task notifications, Overdeck kickoff prompts and the prompts a
+parent agent gives its subagents get no boost. A message another agent sends with `pan tell` still
+counts as typed until [PAN-5866](https://github.com/eltmon/overdeck/issues/5866) ships, because the
+transcript records it the same way. Choosing a match on a message sent mid-turn scrolls to that
+message.
+
 Text search covers only Claude Code transcripts, including subagent transcripts. Conversations on
 other harnesses still match by title.
 
@@ -1433,6 +1440,15 @@ conversationSearch:
 With it off, indexing stops and conversation text hits drop out of the palette; title matches still
 work.
 
+### After updating
+
+Overdeck upgrades an existing search index in the background after an update. There is no reindex,
+and no new embedding cost except for messages that were sent while an agent was working, which the
+upgrade indexes for the first time. Meaning-based matches return when the first two upgrade steps
+finish, usually within minutes. Until then the palette shows the "being prepared" notice described
+in [When search is not working](#when-search-is-not-working), and keyword and title matches still
+return.
+
 ### See indexing progress
 
 While conversation search indexes transcripts, the top bar shows an **Indexing N/M** chip. Hover it
@@ -1461,6 +1477,13 @@ queries, in one of three cases:
 The palette has its own error states while a search is running: after 10 seconds without an answer
 it shows `Search timed out after 10 s. Try again.`, and a failed request shows `Search unavailable`
 with the reason, instead of an empty result list.
+
+- **Meaning-based search did not run for this query.** The palette shows one line above the
+  results, and keyword and title matches still return:
+  - `Keyword and title matches only. Meaning-based search took too long and was skipped.`
+  - `Keyword and title matches only. Meaning-based search failed for this query.`
+  - `Keyword and title matches only. Meaning-based search is being prepared (N% done).` This
+    one appears while the search index upgrades after an update.
 
 If none of this explains what you are seeing, ask in the
 [Overdeck Discord](https://discord.gg/ZpHE2ZTv5P) or file a

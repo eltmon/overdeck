@@ -144,6 +144,8 @@ interface PaletteSearchResponse {
   observations: PaletteSearchHit[];
   summaries: PaletteSearchHit[];
   conversations: PaletteConversationHit[];
+  /** PAN-5850: whether meaning-based conversation search ran for this query. */
+  conversationSemantic?: { state: 'ok' } | { state: 'dropped'; reason: 'timed-out' | 'embed-failed' } | { state: 'building'; progressPercent: number } | { state: 'off' };
 }
 
 const EMPTY_AGENTS: Agent[] = [];
@@ -267,6 +269,15 @@ async function fetchWorkspaceRegistry(): Promise<WorkspaceRegistryRow[]> {
 const PALETTE_SEARCH_TIMEOUT_MS = 10_000;
 const SEARCH_TIMED_OUT = 'timed out';
 
+/** PAN-5850: the one-line notice shown when the semantic leg did not contribute. */
+function semanticNoticeText(status: PaletteSearchResponse['conversationSemantic']): string | null {
+  if (status?.state === 'building') return `Keyword and title matches only. Meaning-based search is being prepared (${status.progressPercent}% done).`;
+  if (status?.state !== 'dropped') return null;
+  return status.reason === 'timed-out'
+    ? 'Keyword and title matches only. Meaning-based search took too long and was skipped.'
+    : 'Keyword and title matches only. Meaning-based search failed for this query.';
+}
+
 async function fetchPaletteSearch(query: string, signal: AbortSignal, newestFirst: boolean, origin: ConversationOriginFilter): Promise<PaletteSearchResponse> {
   // Own controller: a supersede abort (signal) and our timeout must stay distinguishable (PAN-5447).
   const request = new AbortController();
@@ -286,6 +297,7 @@ async function fetchPaletteSearch(query: string, signal: AbortSignal, newestFirs
       observations: data.observations ?? [],
       summaries: data.summaries ?? [],
       conversations: data.conversations ?? [],
+      conversationSemantic: data.conversationSemantic,
     };
   } catch (err) {
     if (signal.aborted) return EMPTY_SEARCH;
@@ -975,6 +987,12 @@ export function CommandPalette({ isOpen, onClose, onNavigate, onOpenConversation
             {!isSearchLoading && searchTimedOut && (
               <div className="flex items-center gap-2 px-4 py-2 text-xs text-muted-foreground">
                 Search timed out after 10 s. Try again.
+              </div>
+            )}
+            {!isSearchLoading && query.trim().length >= 2 && (scope === 'all' || scope === 'conversations')
+              && semanticNoticeText(searchResults.conversationSemantic) && (
+              <div role="status" data-testid="palette-semantic-notice" className="text-xs text-muted-foreground px-4 py-2">
+                {semanticNoticeText(searchResults.conversationSemantic)}
               </div>
             )}
             {visibleGroups.length === 0 ? (

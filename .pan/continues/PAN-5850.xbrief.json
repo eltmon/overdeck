@@ -1,0 +1,251 @@
+{
+  "version": "1",
+  "issueId": "PAN-5850",
+  "created": "2026-12-02T23:53:42.282Z",
+  "updated": "2026-12-03T01:27:25.574Z",
+  "gitState": {},
+  "decisions": [],
+  "hazards": [],
+  "resumePoint": null,
+  "sessionHistory": [],
+  "items": {
+    "wi1-chunker-origin": {
+      "status": "completed",
+      "claimedBy": "agent-pan-5850",
+      "claimedAt": "2026-12-02T23:53:42.282Z",
+      "doneAt": "2026-12-03T00:42:13.581Z"
+    },
+    "wi1-chunker-origin.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-03T00:42:13.581Z"
+    },
+    "wi1-chunker-origin.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-03T00:42:13.581Z"
+    },
+    "wi1-chunker-origin.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-03T00:42:13.581Z"
+    },
+    "wi1-chunker-origin.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-03T00:42:13.581Z"
+    },
+    "wi1-chunker-origin.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-03T00:42:13.581Z"
+    },
+    "wi2-schema-v3": {
+      "status": "completed",
+      "claimedBy": "agent-pan-5850",
+      "claimedAt": "2026-12-03T00:42:22.236Z",
+      "doneAt": "2026-12-03T00:56:47.937Z"
+    },
+    "wi2-schema-v3.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-03T00:56:47.937Z"
+    },
+    "wi2-schema-v3.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-03T00:56:47.937Z"
+    },
+    "wi2-schema-v3.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-03T00:56:47.937Z"
+    },
+    "wi2-schema-v3.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-03T00:56:47.937Z"
+    },
+    "wi3-two-stage-vector": {
+      "status": "completed",
+      "claimedBy": "agent-pan-5850",
+      "claimedAt": "2026-12-03T00:56:56.108Z",
+      "doneAt": "2026-12-03T01:07:57.644Z"
+    },
+    "wi3-two-stage-vector.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-03T01:07:57.644Z"
+    },
+    "wi3-two-stage-vector.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-03T01:07:57.644Z"
+    },
+    "wi3-two-stage-vector.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-03T01:07:57.644Z"
+    },
+    "wi3-two-stage-vector.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-03T01:07:57.644Z"
+    },
+    "wi8-ranker": {
+      "status": "completed",
+      "claimedBy": "agent-pan-5850",
+      "claimedAt": "2026-12-03T01:08:10.554Z",
+      "doneAt": "2026-12-03T01:08:58.341Z"
+    },
+    "wi8-ranker.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-03T01:08:58.341Z"
+    },
+    "wi8-ranker.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-03T01:08:58.341Z"
+    },
+    "wi8-ranker.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-03T01:08:58.341Z"
+    },
+    "wi8-ranker.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-03T01:08:58.341Z"
+    },
+    "wi9-semantic-status": {
+      "status": "completed",
+      "claimedBy": "agent-pan-5850",
+      "claimedAt": "2026-12-03T01:09:09.249Z",
+      "doneAt": "2026-12-03T01:10:06.648Z"
+    },
+    "wi9-semantic-status.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-03T01:10:06.648Z"
+    },
+    "wi9-semantic-status.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-03T01:10:06.648Z"
+    },
+    "wi9-semantic-status.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-03T01:10:06.648Z"
+    },
+    "wi4-upgrade-steps": {
+      "status": "completed",
+      "claimedBy": "agent-pan-5850",
+      "claimedAt": "2026-12-03T01:10:25.690Z",
+      "doneAt": "2026-12-03T01:19:43.287Z"
+    },
+    "wi4-upgrade-steps.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-03T01:19:43.287Z"
+    },
+    "wi4-upgrade-steps.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-03T01:19:43.287Z"
+    },
+    "wi4-upgrade-steps.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-03T01:19:43.287Z"
+    },
+    "wi4-upgrade-steps.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-03T01:19:43.287Z"
+    },
+    "wi5-upgrade-scan": {
+      "status": "completed",
+      "claimedBy": "agent-pan-5850",
+      "claimedAt": "2026-12-03T01:20:17.610Z",
+      "doneAt": "2026-12-03T01:20:43.544Z"
+    },
+    "wi5-upgrade-scan.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-03T01:20:43.544Z"
+    },
+    "wi5-upgrade-scan.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-03T01:20:43.544Z"
+    },
+    "wi5-upgrade-scan.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-03T01:20:43.544Z"
+    },
+    "wi10-palette-notice": {
+      "status": "completed",
+      "claimedBy": "agent-pan-5850",
+      "claimedAt": "2026-12-03T01:20:50.510Z",
+      "doneAt": "2026-12-03T01:21:24.361Z"
+    },
+    "wi10-palette-notice.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-03T01:21:24.361Z"
+    },
+    "wi10-palette-notice.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-03T01:21:24.361Z"
+    },
+    "wi10-palette-notice.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-03T01:21:24.361Z"
+    },
+    "wi10-palette-notice.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-03T01:21:24.361Z"
+    },
+    "wi11-docs": {
+      "status": "completed",
+      "claimedBy": "agent-pan-5850",
+      "claimedAt": "2026-12-03T01:23:06.454Z",
+      "doneAt": "2026-12-03T01:23:33.200Z"
+    },
+    "wi11-docs.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-03T01:23:33.200Z"
+    },
+    "wi11-docs.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-03T01:23:33.200Z"
+    },
+    "wi11-docs.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-03T01:23:33.200Z"
+    },
+    "wi11-docs.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-03T01:23:33.200Z"
+    },
+    "wi6-upgrade-job": {
+      "status": "completed",
+      "claimedBy": "agent-pan-5850",
+      "claimedAt": "2026-12-03T01:25:57.716Z",
+      "doneAt": "2026-12-03T01:26:26.947Z"
+    },
+    "wi6-upgrade-job.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-03T01:26:26.947Z"
+    },
+    "wi6-upgrade-job.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-03T01:26:26.947Z"
+    },
+    "wi6-upgrade-job.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-03T01:26:26.947Z"
+    },
+    "wi7-upgrade-runner": {
+      "status": "completed",
+      "claimedBy": "agent-pan-5850",
+      "claimedAt": "2026-12-03T01:27:00.405Z",
+      "doneAt": "2026-12-03T01:27:25.574Z"
+    },
+    "wi7-upgrade-runner.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-03T01:27:25.574Z"
+    },
+    "wi7-upgrade-runner.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-03T01:27:25.574Z"
+    },
+    "wi7-upgrade-runner.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-03T01:27:25.574Z"
+    },
+    "wi7-upgrade-runner.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-03T01:27:25.574Z"
+    },
+    "wi7-upgrade-runner.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-03T01:27:25.574Z"
+    }
+  }
+}

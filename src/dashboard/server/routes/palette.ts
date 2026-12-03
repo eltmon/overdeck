@@ -26,6 +26,7 @@ import type { ConversationStartedBy } from '../../../lib/overdeck/conversation-s
 import type { ConversationSearchHit } from '../../../lib/conversation-search/ranker.js';
 import { groupConversationHits, type ConversationIdentity, type ConversationSearchSort, type GroupedConversationHit } from '../../../lib/conversation-search/group-hits.js';
 import { searchConversationChunks } from '../services/conversation-search-service.js';
+import type { ConversationSemanticStatus } from '../../../lib/conversation-search/ranker.js';
 import { rejectUnauthorizedDashboardRequest } from './dashboard-auth.js';
 import { validateOrigin } from './origin-validation.js';
 
@@ -417,8 +418,8 @@ async function searchConversations(
   signal?: AbortSignal,
   sort: ConversationSearchSort = 'relevance',
   origin: PaletteConversationOrigin = 'all',
-): Promise<PaletteConversationHit[]> {
-  const [hits, titleMatches] = await Promise.all([
+): Promise<{ rows: PaletteConversationHit[]; semantic: ConversationSemanticStatus }> {
+  const [{ hits, semantic }, titleMatches] = await Promise.all([
     searchConversationChunks({ rawQuery, matchQuery, limit: CONVERSATION_CHUNK_POOL, candidateLimit: CONVERSATION_CHUNK_POOL, signal, sort }),
     Promise.resolve().then(() => searchConversationTitles(rawQuery)).catch((error: unknown): TitleSearchMatch[] => {
       console.error('[palette] conversation title search failed:', error);
@@ -454,7 +455,18 @@ async function searchConversations(
     limit,
     sort,
   });
-  return grouped.map((row, index) => toPaletteConversationHit(row, index + 1, projectDirs, origins));
+  return { rows: grouped.map((row, index) => toPaletteConversationHit(row, index + 1, projectDirs, origins)), semantic };
+}
+
+/** Palette result with nothing found and the semantic legs not run (PAN-5850). */
+function emptyPaletteSearch() {
+  return {
+    memory: [],
+    observations: [],
+    summaries: [],
+    conversations: [],
+    conversationSemantic: { state: 'off' } as ConversationSemanticStatus,
+  };
 }
 
 async function searchProjectMemory(
@@ -528,22 +540,22 @@ export async function runPaletteSearch(
   sort: ConversationSearchSort = 'relevance',
   origin: PaletteConversationOrigin = 'all',
 ) {
-  if (rawQuery.length === 0) return { memory: [], observations: [], summaries: [], conversations: [] };
+  if (rawQuery.length === 0) return emptyPaletteSearch();
 
   const matchQuery = buildMatchQuery(rawQuery);
-  if (!matchQuery) return { memory: [], observations: [], summaries: [], conversations: [] };
+  if (!matchQuery) return emptyPaletteSearch();
 
   let projects: string[] = [];
   try {
     projects = listProjectsSync().map((p) => p.key);
   } catch (error) {
     console.error('[palette] failed to list projects:', error);
-    return { memory: [], observations: [], summaries: [], conversations: [] };
+    return emptyPaletteSearch();
   }
 
   // Memory FTS and conversation search run concurrently (PAN-5447 D10).
   const perProject = Math.max(5, Math.ceil((limit * 2) / Math.max(1, projects.length)));
-  const [nested, conversations] = await Promise.all([
+  const [nested, { rows: conversations, semantic: conversationSemantic }] = await Promise.all([
     Promise.all(projects.map((projectId) => searchProjectMemory(projectId, matchQuery, perProject))),
     searchConversations(rawQuery, matchQuery, limit, signal, sort, origin),
   ]);
@@ -563,6 +575,7 @@ export async function runPaletteSearch(
     observations: observations.slice(0, limit),
     summaries: summaries.slice(0, limit),
     conversations,
+    conversationSemantic,
   };
 }
 
