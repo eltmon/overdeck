@@ -18,7 +18,7 @@
   TanStack Query for settings mutations, CSS modules (`command-deck.module.css`,
   `stage.module.css`) + Tailwind-style utility classes in Settings, lucide-react
   icons (being replaced by brand SVGs for providers/harnesses).
-- **Desktop app:** `apps/desktop` — Electron 40 (exact pin; ABI 143), main and
+- **Desktop app:** `apps/desktop` — Electron 43.8.13 (exact pin; embeds Node 24, ABI 148), main and
   preload bundled to CJS by tsdown, packaged by electron-builder
   (`dist:linux|mac|win`; Linux AppImage x64, mac arm64 dmg, win NSIS).
   `prepare-server-resources.mjs` stages the embedded server, installs the
