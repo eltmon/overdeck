@@ -34,7 +34,14 @@ export interface DeviceCode {
 }
 
 export type PollOutcome =
-  | { ok: true; accessToken: string; deviceId: string; label: string }
+  | {
+      ok: true;
+      accessToken: string;
+      deviceId: string;
+      label: string;
+      /** The machine the user picked on overdeck.ai (PAN-5800); absent when none was picked. */
+      target?: { environmentId: string; label: string };
+    }
   | { ok: false; reason: 'access_denied' | 'expired_token' | 'unreachable' | 'failed'; detail: string };
 
 export interface Entitlement {
@@ -126,10 +133,12 @@ async function postForm(baseUrl: string, path: string, body: URLSearchParams, do
  * POST /oauth/device/code. `clientName` (the bot) and `targetName` (the machine) are display
  * claims for the activate page (PAN-5069 FR-9), trimmed and cut to 64 characters, and sent only
  * when non-empty; an account service that predates them ignores the extra fields.
+ * `pickMachine` asks overdeck.ai to show a machine picker after GitHub (PAN-5800); a service
+ * without the picker ignores it.
  */
 export async function requestDeviceCode(
   baseUrl: string,
-  input: { platform: string; environmentId: string; clientName?: string; targetName?: string },
+  input: { platform: string; environmentId: string; clientName?: string; targetName?: string; pickMachine?: boolean },
   opts: ClientOptions = {},
 ): Promise<DeviceCode> {
   const doFetch = opts.fetch ?? fetch;
@@ -138,6 +147,7 @@ export async function requestDeviceCode(
   const targetName = input.targetName?.trim().slice(0, 64);
   if (clientName) form.set('client_name', clientName);
   if (targetName) form.set('target_name', targetName);
+  if (input.pickMachine === true) form.set('pick_machine', '1');
   let res: Response | undefined;
   for (let attempt = 0; ; attempt += 1) {
     try {
@@ -238,8 +248,23 @@ export async function pollForToken(
     consecutiveFailures = 0;
 
     if (res.ok) {
-      const body = (await res.json()) as { access_token: string; device_id: string; label: string };
-      return { ok: true, accessToken: body.access_token, deviceId: body.device_id, label: body.label };
+      const body = (await res.json()) as {
+        access_token: string;
+        device_id: string;
+        label: string;
+        target_environment_id?: unknown;
+        target_label?: unknown;
+      };
+      const environmentId = typeof body.target_environment_id === 'string' ? body.target_environment_id.trim() : '';
+      const label =
+        typeof body.target_label === 'string' && body.target_label.trim() !== '' ? body.target_label.trim() : environmentId;
+      return {
+        ok: true,
+        accessToken: body.access_token,
+        deviceId: body.device_id,
+        label: body.label,
+        ...(environmentId !== '' ? { target: { environmentId, label } } : {}),
+      };
     }
 
     const body = (await res.json().catch(() => ({}))) as { error?: string; interval?: number };

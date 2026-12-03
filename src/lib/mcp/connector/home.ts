@@ -2,7 +2,7 @@
  * The Overdeck connector's home directory (PAN-4927 W-CONN2, PAN-4950 FR-1, NFR-1).
  *
  * All connector state lives in `$OVERDECK_CONNECTOR_HOME` (default
- * `~/.overdeck-connector`), mode 0700, in five files, each mode 0600 and written
+ * `~/.overdeck-connector`), mode 0700, in six files, each mode 0600 and written
  * atomically (temp file in the same directory, then rename):
  *
  *  - `account.json`: the overdeck.ai device token and both service URLs.
@@ -12,6 +12,8 @@
  *  - `local-token`: the `odl_` bearer a bot sends to the loopback endpoint.
  *  - `pending-signin.json`: a device sign-in `connect` started and a later run
  *    resumes (PAN-5069 FR-3); present only while that sign-in waits.
+ *  - `pending-request.json`: an access request a stringless `connect` sent and a
+ *    later run continues (PAN-5799); present only while it waits.
  *
  * Readers return `null` for an absent file and throw for a malformed file or one
  * that group or other users may read, so a leaked or corrupt secret is never
@@ -35,8 +37,11 @@ export const IDENTITY_FILE = 'identity.json';
 export const PAIRING_FILE = 'pairing.json';
 export const LOCAL_TOKEN_FILE = 'local-token';
 export const PENDING_SIGNIN_FILE = 'pending-signin.json';
+export const PENDING_REQUEST_FILE = 'pending-request.json';
 
 const KEY_HEX = /^[0-9a-f]{64}$/;
+const REQUEST_ID_HEX = /^[0-9a-f]{32}$/;
+const SAS_RE = /^\d{3} \d{3}$/;
 const UUID_V4_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
 
 export interface ConnectorAccount {
@@ -48,6 +53,8 @@ export interface ConnectorAccount {
   label: string;
   githubLogin: string | null;
   signedInAt: string;
+  /** The machine the user picked on overdeck.ai during sign-in (PAN-5800); absent when none was picked. */
+  target?: { environmentId: string; label: string };
 }
 
 /** Keys are 64 lowercase hex characters. */
@@ -83,6 +90,23 @@ export interface ConnectorPendingSignIn {
   interval: number;
   /** ISO time the device code expires. */
   expiresAt: string;
+}
+
+/** A machine access request a stringless `connect` started and a later run continues (PAN-5799). */
+export interface ConnectorPendingRequest {
+  v: 1;
+  environmentId: string;
+  machineLabel: string;
+  /** 32 lowercase hex: the connector-request channel's request id. */
+  requestId: string;
+  /** The link key this request proves; it becomes identity.json's link key on approval. 64 hex each. */
+  linkPublicKey: string;
+  linkSecretKey: string;
+  /** The key the request's first channel proved; null until then. */
+  machineKeyHex: string | null;
+  /** The code of the channel that created the request (`123 456`); null until then. */
+  code: string | null;
+  createdAt: string;
 }
 
 /** The connector home: `$OVERDECK_CONNECTOR_HOME`, else `~/.overdeck-connector`. */
@@ -164,7 +188,9 @@ function isConnectorAccount(value: unknown): value is ConnectorAccount {
     isNonEmptyString(value.deviceId) &&
     typeof value.label === 'string' &&
     (value.githubLogin === null || typeof value.githubLogin === 'string') &&
-    typeof value.signedInAt === 'string'
+    typeof value.signedInAt === 'string' &&
+    (value.target === undefined ||
+      (isObject(value.target) && isNonEmptyString(value.target.environmentId) && typeof value.target.label === 'string'))
   );
 }
 
@@ -213,6 +239,25 @@ function isConnectorPendingSignIn(value: unknown): value is ConnectorPendingSign
   );
 }
 
+function isConnectorPendingRequest(value: unknown): value is ConnectorPendingRequest {
+  return (
+    isObject(value) &&
+    value.v === 1 &&
+    isNonEmptyString(value.environmentId) &&
+    typeof value.machineLabel === 'string' &&
+    typeof value.requestId === 'string' &&
+    REQUEST_ID_HEX.test(value.requestId) &&
+    typeof value.linkPublicKey === 'string' &&
+    KEY_HEX.test(value.linkPublicKey) &&
+    typeof value.linkSecretKey === 'string' &&
+    KEY_HEX.test(value.linkSecretKey) &&
+    (value.machineKeyHex === null || (typeof value.machineKeyHex === 'string' && KEY_HEX.test(value.machineKeyHex))) &&
+    (value.code === null || (typeof value.code === 'string' && SAS_RE.test(value.code))) &&
+    typeof value.createdAt === 'string' &&
+    !Number.isNaN(Date.parse(value.createdAt))
+  );
+}
+
 export function readAccount(home: string): Promise<ConnectorAccount | null> {
   return readRecord(home, ACCOUNT_FILE, isConnectorAccount);
 }
@@ -229,6 +274,10 @@ export function readPendingSignIn(home: string): Promise<ConnectorPendingSignIn 
   return readRecord(home, PENDING_SIGNIN_FILE, isConnectorPendingSignIn);
 }
 
+export function readPendingRequest(home: string): Promise<ConnectorPendingRequest | null> {
+  return readRecord(home, PENDING_REQUEST_FILE, isConnectorPendingRequest);
+}
+
 function writeRecord(home: string, name: string, record: object): Promise<void> {
   return writeSecretFile(home, name, `${JSON.stringify(record, null, 2)}\n`);
 }
@@ -243,6 +292,15 @@ export function writePairing(home: string, pairing: ConnectorPairing): Promise<v
 
 export function writePendingSignIn(home: string, pending: ConnectorPendingSignIn): Promise<void> {
   return writeRecord(home, PENDING_SIGNIN_FILE, pending);
+}
+
+export function writePendingRequest(home: string, request: ConnectorPendingRequest): Promise<void> {
+  return writeRecord(home, PENDING_REQUEST_FILE, request);
+}
+
+/** Deletes `pending-request.json`; an absent file is fine. */
+export async function removePendingRequest(home: string): Promise<void> {
+  await unlinkIfPresent(join(home, PENDING_REQUEST_FILE));
 }
 
 /** Deletes `pending-signin.json`; an absent file is fine. */
@@ -283,6 +341,34 @@ export async function replaceLinkKey(home: string, identity: ConnectorIdentity, 
   return next;
 }
 
+/** A new access request for `target`: a fresh request id and link key, no machine key or code yet. */
+export function newPendingRequest(target: { environmentId: string; label: string }, now: Date): ConnectorPendingRequest {
+  const link = generateStaticKeyPair();
+  return {
+    v: 1,
+    environmentId: target.environmentId,
+    machineLabel: target.label,
+    requestId: randomBytes(16).toString('hex'),
+    linkPublicKey: hex(link.publicKey),
+    linkSecretKey: hex(link.secretKey),
+    machineKeyHex: null,
+    code: null,
+    createdAt: now.toISOString(),
+  };
+}
+
+/** `request` with a new request id and link key and no code; the machine, its label and its proved key stay. */
+export function rotatePendingRequest(request: ConnectorPendingRequest): ConnectorPendingRequest {
+  const link = generateStaticKeyPair();
+  return {
+    ...request,
+    requestId: randomBytes(16).toString('hex'),
+    linkPublicKey: hex(link.publicKey),
+    linkSecretKey: hex(link.secretKey),
+    code: null,
+  };
+}
+
 /** The local token, or `null` when the file is absent or does not hold an `odl_` token. */
 export async function readLocalToken(home: string): Promise<string | null> {
   const text = await readSecretFile(home, LOCAL_TOKEN_FILE);
@@ -299,9 +385,9 @@ export async function ensureLocalToken(home: string): Promise<string> {
   return token;
 }
 
-/** Deletes the five connector files; absent files are fine. The directory stays. */
+/** Deletes the six connector files; absent files are fine. The directory stays. */
 export async function removeConnectorFiles(home: string): Promise<void> {
-  for (const name of [PENDING_SIGNIN_FILE, PAIRING_FILE, LOCAL_TOKEN_FILE, IDENTITY_FILE, ACCOUNT_FILE]) {
+  for (const name of [PENDING_REQUEST_FILE, PENDING_SIGNIN_FILE, PAIRING_FILE, LOCAL_TOKEN_FILE, IDENTITY_FILE, ACCOUNT_FILE]) {
     await unlinkIfPresent(join(home, name));
   }
 }
