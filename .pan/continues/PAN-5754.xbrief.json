@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-5754",
   "created": "2026-12-03T21:28:28.525Z",
-  "updated": "2026-12-03T22:46:58.296Z",
+  "updated": "2026-12-03T22:46:59.734Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -334,6 +334,11 @@
     "pi-routes-self-auth.ac3": {
       "status": "completed",
       "doneAt": "2026-12-03T22:46:58.295Z"
+    },
+    "pi-extension-token": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-5754",
+      "claimedAt": "2026-12-03T22:46:59.733Z"
     }
   }
 }
