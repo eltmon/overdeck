@@ -918,9 +918,11 @@ worker already ran:
   modified for a moment. Instead, after the pass and before the push,
   `cloister/verification-resume-dispatch.ts` checks that the head still equals
   `dispatchOwed.head` and that the tree is clean (an unreadable tree counts as
-  dirty). A pass with no marker has no head to compare, so only the tree is
-  checked, as the door did before. If either check fails, nothing is pushed or dispatched, the reason is
-  journalled as `review.resume-declined` (with the verified primary head8 in
+  dirty). For a polyrepo issue the tree check runs in every member repo root
+  (`resolveWorkspaceRepoRoots`), never in the wrapper directory, which is not a
+  git repository; the manual door's dirty check does the same (PAN-5881). A pass with no marker has no head to compare, so only the tree is
+  checked, as the door did before. If either check fails, nothing is pushed or dispatched, the reason (naming
+  the dirty or unreadable member path) is journalled as `review.resume-declined` (with the verified primary head8 in
   `data.head`, or the current one when there is no marker), and `recoverUndispatchedReviews` treats that tail like an
   undispatched `verification.passed`: it re-requests the review through the
   normal door once the entry is 5 minutes old and the head still matches. The

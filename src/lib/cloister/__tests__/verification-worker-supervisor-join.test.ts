@@ -600,7 +600,7 @@ describe('a review dispatch owed across a restart (PAN-4622)', () => {
     expect(await confirmResumedDispatch('PAN-1', mocks.workspace, dirtyError)).toBe(false);
     expect(journalTail()).toMatchObject({
       type: 'review.resume-declined',
-      data: { reason: 'the working tree has uncommitted changes', head: head.slice(0, 8) },
+      data: { reason: 'dirty', head: head.slice(0, 8) },
     });
   });
 
@@ -645,7 +645,7 @@ describe('a review dispatch owed across a restart (PAN-4622)', () => {
     expect(journalTail()).toMatchObject({
       type: 'review.resume-declined',
       source: 'verification-adoption',
-      data: { reason: 'the working tree has uncommitted changes', head: git('rev-parse', 'HEAD').slice(0, 8) },
+      data: { reason: 'dirty', head: git('rev-parse', 'HEAD').slice(0, 8) },
     });
     // The pass stays owed, so the recovered request dispatches without re-running the gates.
     expect(readVerificationWorkerState('PAN-1')?.dispatchOwed).toBeDefined();
