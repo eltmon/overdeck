@@ -77,7 +77,7 @@ function normalizePresence(status: string): SessionNode['presence'] {
   return 'ended';
 }
 
-function toSessionNode(section: ActivitySection): SessionNode {
+export function toSessionNode(section: ActivitySection): SessionNode {
   return {
     type: normalizeSessionType(section.type),
     sessionId: section.sessionId,
