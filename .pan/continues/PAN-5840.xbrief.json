@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-5840",
   "created": "2026-12-03T08:05:43.612Z",
-  "updated": "2026-12-03T08:19:37.931Z",
+  "updated": "2026-12-03T08:19:40.050Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -60,6 +60,11 @@
     "held-builder.ac5": {
       "status": "completed",
       "doneAt": "2026-12-03T08:19:37.931Z"
+    },
+    "snapshot-wiring": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-5840",
+      "claimedAt": "2026-12-03T08:19:40.050Z"
     }
   }
 }
