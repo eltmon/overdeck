@@ -26,6 +26,14 @@ import { dirname } from 'node:path';
 import { openDatabase, type SqliteDatabase, type SqliteStatement } from './driver.js';
 import { parentSessionIdFromPath, sessionIdFromPath } from '../conversation-search/transcript-paths.js';
 import type { ChunkOrigin } from '../conversation-search/chunker.js';
+import {
+  backfillBitBatch,
+  backfillOriginBatch,
+  listFilesNeedingUpgrade,
+  markFileUpgraded,
+  purgeChunksInLineRanges,
+  type UpgradeBatchResult,
+} from './conversation-embeddings-upgrade.js';
 
 const _require = createRequire(import.meta.url);
 
@@ -141,6 +149,21 @@ export interface EmbeddingsDbHandle {
 
   /** Which vector search the DB can serve right now (PAN-5850). */
   vectorIndexState(): VectorIndexState;
+
+  /** Index upgrade (PAN-5850 WI-4): tag up to `limit` existing user chunks with their origin. */
+  backfillOriginBatch(limit?: number): UpgradeBatchResult;
+
+  /** Index upgrade: quantize up to `limit` existing float vectors into the bit and int8 tables. */
+  backfillBitBatch(limit?: number): UpgradeBatchResult;
+
+  /** Index upgrade: delete a session's chunks inside the byte ranges, `limit` rows per transaction. */
+  purgeChunksInLineRanges(sessionId: string, ranges: Array<[start: number, end: number]>, limit?: number): UpgradeBatchResult;
+
+  /** Index upgrade: transcripts not yet rescanned for queued messages and purged of blob chunks. */
+  listFilesNeedingUpgrade(): string[];
+
+  /** Index upgrade: record that a transcript's rescan and purge finished. */
+  markFileUpgraded(filePath: string): void;
 
   /** Remove all chunks and embeddings for a session (used when a session is deleted). */
   deleteSession(sessionId: string): void;
@@ -498,6 +521,11 @@ export function openEmbeddingsDb(
     searchVectorTwoStage: () => { throw new Error(`EmbeddingsDb unavailable: ${reason}`); },
     getStats: () => ({ chunkCount: 0, indexedFileCount: 0, lastIndexedAt: null }),
     vectorIndexState: () => ({ kind: 'float-only' }),
+    backfillOriginBatch: () => ({ done: true, processed: 0 }),
+    backfillBitBatch: () => ({ done: true, processed: 0 }),
+    purgeChunksInLineRanges: () => ({ done: true, processed: 0 }),
+    listFilesNeedingUpgrade: () => [],
+    markFileUpgraded: () => {},
     deleteSession: () => {},
     listFileCursors: () => [],
     deleteCursor: () => {},
@@ -688,6 +716,26 @@ export function openEmbeddingsDb(
 
     vectorIndexState(): VectorIndexState {
       return readVectorIndexState();
+    },
+
+    backfillOriginBatch(limit?: number): UpgradeBatchResult {
+      return backfillOriginBatch(db, UPGRADE_V3_CONFIG_KEYS, limit);
+    },
+
+    backfillBitBatch(limit?: number): UpgradeBatchResult {
+      return backfillBitBatch(db, UPGRADE_V3_CONFIG_KEYS, stmts.bit !== null, limit);
+    },
+
+    purgeChunksInLineRanges(sessionId: string, ranges: Array<[start: number, end: number]>, limit?: number): UpgradeBatchResult {
+      return purgeChunksInLineRanges(db, stmts.bit !== null, sessionId, ranges, limit);
+    },
+
+    listFilesNeedingUpgrade(): string[] {
+      return listFilesNeedingUpgrade(db);
+    },
+
+    markFileUpgraded(filePath: string): void {
+      markFileUpgraded(db, filePath);
     },
 
     deleteSession(sessionId: string): void {

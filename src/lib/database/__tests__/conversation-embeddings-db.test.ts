@@ -7,6 +7,7 @@ import { join } from 'node:path';
 import { openEmbeddingsDb, dimensionsForModel } from '../conversation-embeddings-db.js';
 import type { ChunkInsert, EmbeddingsDbHandle } from '../conversation-embeddings-db.js';
 import { openDatabase, type SqliteDatabase } from '../driver.js';
+import { splitTextIntoWindows } from '../../conversation-search/chunker.js';
 
 const require = createRequire(import.meta.url);
 const sqliteVec = require('sqlite-vec') as { getLoadablePath: () => string };
@@ -780,6 +781,192 @@ describe('conversation-embeddings-db', () => {
       handle = openEmbeddingsDb(dbPath, 8);
 
       expect(handle.searchVectorTwoStage(vectorFor(0), { limit: 40, promptLimit: 10 })).toEqual({ state: 'building', progressPercent: 32 });
+    });
+  });
+
+  describe('index upgrade steps (PAN-5850 WI-4)', () => {
+    /** Reopen `dbPath` as if it had just migrated from v2: every existing row awaits both backfills. */
+    function resetUpgradeState(dbPath: string): void {
+      handle?.close();
+      handle = undefined;
+      const raw = openRawDb(dbPath);
+      try {
+        const { maxRowid } = raw.prepare('SELECT coalesce(max(rowid), 0) AS maxRowid FROM chunks').get() as { maxRowid: number };
+        const set = raw.prepare('INSERT OR REPLACE INTO db_config(key, value) VALUES (?, ?)');
+        set.run('upgrade_v3_origin_until', String(maxRowid));
+        set.run('upgrade_v3_origin_cursor', '0');
+        set.run('upgrade_v3_bit_until', String(maxRowid));
+        set.run('upgrade_v3_bit_cursor', '0');
+      } finally {
+        raw.close();
+      }
+      handle = openEmbeddingsDb(dbPath, 8);
+    }
+
+    function runToDone(step: () => { done: boolean }): void {
+      for (let i = 0; i < 100; i += 1) if (step().done) return;
+      throw new Error('upgrade step never finished');
+    }
+
+    function origins(dbPath: string): Record<string, string | null> {
+      const raw = openRawDb(dbPath);
+      try {
+        return Object.fromEntries((raw.prepare('SELECT text, origin FROM chunks ORDER BY rowid').all() as Array<{ text: string; origin: string | null }>)
+          .map((row) => [row.text, row.origin]));
+      } finally {
+        raw.close();
+      }
+    }
+
+    it('backfills origins: injected, prompt, subagent injected, assistant untouched', () => {
+      const dbPath = join(makeTmpDir(), 'embeddings.db');
+      handle = openEmbeddingsDb(dbPath, 8);
+      handle.upsertChunk(makeChunk({ byteOffset: 0, role: 'user', text: '<task-notification>done</task-notification>' }));
+      handle.upsertChunk(makeChunk({ byteOffset: 100, role: 'user', text: 'Fix the slow session start' }));
+      handle.upsertChunk(makeChunk({ sessionId: 'agent-1', parentSessionId: 'parent', byteOffset: 0, role: 'user', text: 'do the subtask' }));
+      handle.upsertChunk(makeChunk({ byteOffset: 200, role: 'assistant', text: 'assistant reply' }));
+      resetUpgradeState(dbPath);
+
+      runToDone(() => handle!.backfillOriginBatch(3));
+
+      expect(origins(dbPath)).toEqual({
+        '<task-notification>done</task-notification>': 'injected',
+        'Fix the slow session start': 'prompt',
+        'do the subtask': 'injected',
+        'assistant reply': null,
+      });
+      expect(handle!.backfillOriginBatch()).toEqual({ done: true, processed: 0 });
+    });
+
+    it('carries a kickoff origin to its continuation windows across batches', () => {
+      const dbPath = join(makeTmpDir(), 'embeddings.db');
+      handle = openEmbeddingsDb(dbPath, 8);
+      const words = Array.from({ length: 1_190 }, (_, i) => `w${i}`).join(' ');
+      const kickoff = `Please read /home/me/proj/.overdeck/agents/agent-pan-1/kickoff.md and then ${words}`;
+      const windows = splitTextIntoWindows(kickoff);
+      expect(windows).toHaveLength(3);
+      windows.forEach((window, index) => {
+        handle!.upsertChunk(makeChunk({
+          byteOffset: 10 + index, role: 'user', ts: '2026-12-02T00:00:00.000Z', text: window.text, tokenCount: window.tokenCount,
+        }));
+      });
+      resetUpgradeState(dbPath);
+
+      runToDone(() => handle!.backfillOriginBatch(2));
+
+      expect(Object.values(origins(dbPath))).toEqual(['injected', 'injected', 'injected']);
+    });
+
+    it('backfills the bit and int8 tables, skipping a row a live re-embed already wrote', () => {
+      const dbPath = join(makeTmpDir(), 'embeddings.db');
+      handle = openEmbeddingsDb(dbPath, 8);
+      const rowids: number[] = [];
+      for (let i = 0; i < 30; i += 1) {
+        const origin = i === 4 ? 'prompt' : null;
+        const rowid = handle.upsertChunk(makeChunk({ byteOffset: i * 10, role: origin ? 'user' : 'assistant', origin }));
+        handle.upsertEmbedding(rowid, Float32Array.from({ length: 8 }, (_, j) => Math.sin(i + j)), origin);
+        rowids.push(rowid);
+      }
+      handle.close();
+      handle = undefined;
+      const raw = openRawDb(dbPath);
+      try {
+        // Pre-v3 state: no bit or int8 rows, except one written by a live re-embed.
+        raw.prepare('DELETE FROM chunks_vec_bit WHERE rowid != ?').run(rowids[7]!);
+        raw.prepare('DELETE FROM chunk_vec_i8').run();
+      } finally {
+        raw.close();
+      }
+      resetUpgradeState(dbPath);
+      runToDone(() => handle!.backfillOriginBatch());
+      expect(handle!.vectorIndexState().kind).toBe('bit-building');
+
+      runToDone(() => handle!.backfillBitBatch(7));
+
+      expect(handle!.vectorIndexState()).toEqual({ kind: 'bit-ready' });
+      handle!.close();
+      handle = undefined;
+      const check = openRawDb(dbPath);
+      try {
+        expect(check.prepare('SELECT count(*) AS count FROM chunks_vec_bit').get()).toEqual({ count: 30 });
+        expect(check.prepare('SELECT count(*) AS count FROM chunk_vec_i8').get()).toEqual({ count: 30 });
+        expect(check.prepare('SELECT rowid FROM chunks_vec_bit WHERE is_prompt = 1').all()).toEqual([{ rowid: rowids[4] }]);
+      } finally {
+        check.close();
+      }
+    });
+
+    it('waits for the origin backfill before the bit backfill', () => {
+      const dbPath = join(makeTmpDir(), 'embeddings.db');
+      handle = openEmbeddingsDb(dbPath, 8);
+      handle.upsertChunk(makeChunk({ role: 'user' }));
+      resetUpgradeState(dbPath);
+
+      expect(handle!.backfillBitBatch()).toEqual({ done: false, processed: 0 });
+    });
+
+    it('purges only the rows inside the ranges, from all four tables', () => {
+      const dbPath = join(makeTmpDir(), 'embeddings.db');
+      handle = openEmbeddingsDb(dbPath, 8);
+      const insert = (sessionId: string, byteOffset: number) => {
+        const rowid = handle!.upsertChunk(makeChunk({ sessionId, byteOffset, text: `${sessionId} ${byteOffset}` }));
+        handle!.upsertEmbedding(rowid, new Float32Array(8).fill(byteOffset / 1000 + 0.1), null);
+      };
+      for (const offset of [0, 100, 200, 300, 400]) insert('s', offset);
+      insert('other', 100);
+
+      const result = handle.purgeChunksInLineRanges('s', [[90, 210], [390, 400]]);
+
+      expect(result).toEqual({ done: true, processed: 2 });
+      handle.close();
+      handle = undefined;
+      const raw = openRawDb(dbPath);
+      try {
+        expect((raw.prepare('SELECT text FROM chunks ORDER BY rowid').all() as Array<{ text: string }>).map((row) => row.text))
+          .toEqual(['s 0', 's 300', 's 400', 'other 100']);
+        for (const table of ['chunks_vec', 'chunks_vec_bit', 'chunk_vec_i8']) {
+          expect(raw.prepare(`SELECT count(*) AS count FROM ${table}`).get()).toEqual({ count: 4 });
+        }
+      } finally {
+        raw.close();
+      }
+    });
+
+    it('purges 600 rows in default-size batches and logs each batch (implementation checkpoint)', () => {
+      const log = vi.spyOn(console, 'log').mockImplementation(() => undefined);
+      const dbPath = join(makeTmpDir(), 'embeddings.db');
+      handle = openEmbeddingsDb(dbPath, 8);
+      for (let i = 0; i < 600; i += 1) {
+        const rowid = handle.upsertChunk(makeChunk({ byteOffset: i, text: `row ${i}` }));
+        handle.upsertEmbedding(rowid, Float32Array.from({ length: 8 }, (_, j) => Math.cos(i + j)), null);
+      }
+
+      expect(handle.purgeChunksInLineRanges('session-abc', [[0, 600]])).toEqual({ done: true, processed: 600 });
+      const batches = log.mock.calls.map((call) => String(call[0])).filter((line) => line.startsWith('[conversation-search] purge batch:'));
+      log.mockRestore();
+      console.info(`purge checkpoint: ${batches.join(' | ')}`);
+      expect(batches).toHaveLength(2);
+      expect(handle.getStats().chunkCount).toBe(0);
+    });
+
+    it('lists files needing the per-file upgrade and marks them done', () => {
+      const dbPath = join(makeTmpDir(), 'embeddings.db');
+      handle = openEmbeddingsDb(dbPath, 8);
+      handle.setCursor('/x/a.jsonl', 10);
+      handle.setCursor('/x/b.jsonl', 10);
+      handle.close();
+      handle = undefined;
+      const raw = openRawDb(dbPath);
+      try {
+        raw.prepare('UPDATE file_cursors SET upgrade_version = 0').run();
+      } finally {
+        raw.close();
+      }
+      handle = openEmbeddingsDb(dbPath, 8);
+
+      expect(handle.listFilesNeedingUpgrade().sort()).toEqual(['/x/a.jsonl', '/x/b.jsonl']);
+      handle.markFileUpgraded('/x/a.jsonl');
+      expect(handle.listFilesNeedingUpgrade()).toEqual(['/x/b.jsonl']);
     });
   });
 
