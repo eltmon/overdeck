@@ -702,6 +702,87 @@ describe('conversation-embeddings-db', () => {
     });
   });
 
+  describe('searchVectorTwoStage (PAN-5850)', () => {
+    const query = Float32Array.from({ length: 8 }, (_, j) => 0.1 * Math.cos(j));
+
+    /**
+     * Chunk i sits at L2 distance 0.02 * ((17 * i) % 40 + 1) from `query`, so
+     * neighbours are 0.02 apart: far more than int8 rounding moves a distance,
+     * and the exact and int8 orders agree.
+     */
+    function vectorFor(i: number): Float32Array {
+      const direction = Array.from({ length: 8 }, (_, j) => Math.sin(i * 1.3 + j * 0.7));
+      const norm = Math.hypot(...direction);
+      const distance = 0.02 * (((i * 17) % 40) + 1);
+      return Float32Array.from(direction, (x, j) => query[j]! + (distance * x) / norm);
+    }
+
+    function seed(dbPath: string): { promptIds: Set<number> } {
+      handle = openEmbeddingsDb(dbPath, 8);
+      const promptIds = new Set<number>();
+      for (let i = 0; i < 40; i += 1) {
+        const origin = i % 3 === 0 ? 'prompt' : null;
+        const rowid = handle.upsertChunk(makeChunk({ byteOffset: i * 100, text: `chunk ${i}`, role: origin ? 'user' : 'assistant', origin }));
+        handle.upsertEmbedding(rowid, vectorFor(i), origin);
+        if (origin) promptIds.add(rowid);
+      }
+      return { promptIds };
+    }
+
+    it('matches the exact top 10 and keeps prompt rows in the prompt leg', () => {
+      const { promptIds } = seed(join(makeTmpDir(), 'embeddings.db'));
+
+      expect(handle!.vectorIndexState()).toEqual({ kind: 'bit-ready' });
+      const exact = handle!.searchVector(query, 10).map((row) => row.rowid);
+      const twoStage = handle!.searchVectorTwoStage(query, { limit: 40, promptLimit: 10 });
+
+      expect(twoStage.state).toBe('ready');
+      if (twoStage.state !== 'ready') return;
+      expect(twoStage.rows.slice(0, 10).map((row) => row.rowid)).toEqual(exact);
+      expect(twoStage.promptRows.length).toBeGreaterThan(0);
+      for (const row of twoStage.promptRows) {
+        expect(row.origin).toBe('prompt');
+        expect(promptIds.has(row.rowid)).toBe(true);
+      }
+    });
+
+    it('drops a candidate that has no int8 row', () => {
+      const dbPath = join(makeTmpDir(), 'embeddings.db');
+      seed(dbPath);
+      handle!.close();
+      handle = undefined;
+      const raw = openRawDb(dbPath);
+      try {
+        raw.prepare('DELETE FROM chunk_vec_i8 WHERE rowid = 1').run();
+      } finally {
+        raw.close();
+      }
+      handle = openEmbeddingsDb(dbPath, 8);
+
+      const result = handle.searchVectorTwoStage(vectorFor(0), { limit: 40, promptLimit: 40 });
+
+      expect(result.state === 'ready' && result.rows.map((row) => row.rowid)).not.toContain(1);
+      expect(result.state === 'ready' && result.rows).toHaveLength(39);
+    });
+
+    it('returns building while the bit backfill is incomplete', () => {
+      const dbPath = join(makeTmpDir(), 'embeddings.db');
+      seed(dbPath);
+      handle!.close();
+      handle = undefined;
+      const raw = openRawDb(dbPath);
+      try {
+        raw.prepare(`UPDATE db_config SET value = '40' WHERE key = 'upgrade_v3_bit_until'`).run();
+        raw.prepare(`UPDATE db_config SET value = '13' WHERE key = 'upgrade_v3_bit_cursor'`).run();
+      } finally {
+        raw.close();
+      }
+      handle = openEmbeddingsDb(dbPath, 8);
+
+      expect(handle.searchVectorTwoStage(vectorFor(0), { limit: 40, promptLimit: 10 })).toEqual({ state: 'building', progressPercent: 32 });
+    });
+  });
+
   describe('dimensionsForModel', () => {
     it('returns 1536 for text-embedding-3-small', () => {
       expect(dimensionsForModel('text-embedding-3-small')).toBe(1536);

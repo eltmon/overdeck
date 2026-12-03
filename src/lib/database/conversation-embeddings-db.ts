@@ -80,6 +80,11 @@ export type VectorIndexState =
   | { kind: 'bit-building'; progressPercent: number }
   | { kind: 'float-only' };
 
+/** Result of the two-stage vector search: both legs, or the bit backfill's progress. */
+export type TwoStageVectorResult =
+  | { state: 'ready'; rows: ChunkSearchRow[]; promptRows: ChunkSearchRow[] }
+  | { state: 'building'; progressPercent: number };
+
 export interface EmbeddingsDbStats {
   chunkCount: number;
   indexedFileCount: number;
@@ -119,8 +124,17 @@ export interface EmbeddingsDbHandle {
    */
   searchBm25(query: string, limit: number, order?: ChunkSearchOrder): ChunkSearchRow[];
 
-  /** Cosine/ANN vector search over indexed embeddings. */
+  /** Exact float vector search over indexed embeddings (the brute-force scan). */
   searchVector(embedding: Float32Array, limit: number): ChunkSearchRow[];
+
+  /**
+   * Two-stage vector search (PAN-5850): a hamming KNN over the bit table, then an
+   * int8 L2 rerank. Returns the vector leg (`rows`, up to min(limit, 300)) and the
+   * prompt vector leg (`promptRows`, prompt chunks only) in one call, or
+   * `building` while the bit backfill is incomplete. `score` is an int8 L2
+   * distance; only the order is meaningful.
+   */
+  searchVectorTwoStage(embedding: Float32Array, opts: { limit: number; promptLimit: number }): TwoStageVectorResult;
 
   /** Sidecar indexing stats for settings/status surfaces. */
   getStats(): EmbeddingsDbStats;
@@ -157,6 +171,9 @@ export const UPGRADE_V3_CONFIG_KEYS = {
   bitUntil: 'upgrade_v3_bit_until',
   bitCursor: 'upgrade_v3_bit_cursor',
 } as const;
+
+/** Coarse hamming candidates for the vector leg; measured on the live index (PAN-5850 WI-3). */
+export const VECTOR_COARSE_MAX = 300;
 
 /** The bit and int8 tables exist only when a bit vector fills whole bytes. */
 export function supportsBitIndex(dimensions: number): boolean {
@@ -478,6 +495,7 @@ export function openEmbeddingsDb(
     setCursor: () => {},
     searchBm25: () => { throw new Error(`EmbeddingsDb unavailable: ${reason}`); },
     searchVector: () => { throw new Error(`EmbeddingsDb unavailable: ${reason}`); },
+    searchVectorTwoStage: () => { throw new Error(`EmbeddingsDb unavailable: ${reason}`); },
     getStats: () => ({ chunkCount: 0, indexedFileCount: 0, lastIndexedAt: null }),
     vectorIndexState: () => ({ kind: 'float-only' }),
     deleteSession: () => {},
@@ -529,6 +547,26 @@ export function openEmbeddingsDb(
   }
 
   const stmts = prepareStmts(db);
+
+  const readVectorIndexState = (): VectorIndexState => {
+    if (!stmts.bit) return { kind: 'float-only' };
+    const until = Number(getConfigValue(db, UPGRADE_V3_CONFIG_KEYS.bitUntil) ?? 0);
+    const cursor = Number(getConfigValue(db, UPGRADE_V3_CONFIG_KEYS.bitCursor) ?? 0);
+    if (cursor >= until) return { kind: 'bit-ready' };
+    return { kind: 'bit-building', progressPercent: Math.floor((100 * cursor) / until) };
+  };
+
+  const searchFloat = (vector: Buffer, limit: number): ChunkSearchRow[] => {
+    const rows = db.prepare(`
+      SELECT c.rowid, c.session_id, c.project_id, c.parent_session_id, c.role, c.ts, c.origin, c.byte_offset, c.char_length, c.text, c.token_count, c.indexed_at,
+             v.distance AS score
+      FROM chunks_vec v
+      JOIN chunks c ON c.rowid = v.rowid
+      WHERE v.embedding MATCH ? AND k = ?
+      ORDER BY v.distance ASC
+    `).all(vector, limit) as DbChunkSearchRow[];
+    return rows.map(mapSearchRow);
+  };
 
   return {
     available: true,
@@ -582,16 +620,57 @@ export function openEmbeddingsDb(
     },
 
     searchVector(embedding: Float32Array, limit: number): ChunkSearchRow[] {
+      return searchFloat(Buffer.from(embedding.buffer, embedding.byteOffset, embedding.byteLength), limit);
+    },
+
+    searchVectorTwoStage(embedding: Float32Array, opts: { limit: number; promptLimit: number }): TwoStageVectorResult {
       const vector = Buffer.from(embedding.buffer, embedding.byteOffset, embedding.byteLength);
-      const rows = db.prepare(`
-        SELECT c.rowid, c.session_id, c.project_id, c.parent_session_id, c.role, c.ts, c.origin, c.byte_offset, c.char_length, c.text, c.token_count, c.indexed_at,
-               v.distance AS score
-        FROM chunks_vec v
-        JOIN chunks c ON c.rowid = v.rowid
-        WHERE v.embedding MATCH ? AND k = ?
-        ORDER BY v.distance ASC
-      `).all(vector, limit) as DbChunkSearchRow[];
-      return rows.map(mapSearchRow);
+      const state = readVectorIndexState();
+      if (state.kind === 'bit-building') return { state: 'building', progressPercent: state.progressPercent };
+      if (state.kind === 'float-only') return { state: 'ready', rows: searchFloat(vector, opts.limit), promptRows: [] };
+
+      // Coarse step: hamming KNN over the 1-bit vectors.
+      const coarseK = Math.min(opts.limit, VECTOR_COARSE_MAX);
+      const coarseIds = coarseK > 0
+        ? (db.prepare(`
+            SELECT rowid FROM chunks_vec_bit WHERE embedding MATCH vec_quantize_binary(?) AND k = ?
+          `).all(vector, coarseK) as Array<{ rowid: number }>).map((row) => row.rowid)
+        : [];
+      const promptIds = opts.promptLimit > 0
+        ? (db.prepare(`
+            SELECT rowid FROM chunks_vec_bit WHERE embedding MATCH vec_quantize_binary(?) AND k = ? AND is_prompt = 1
+          `).all(vector, opts.promptLimit) as Array<{ rowid: number }>).map((row) => row.rowid)
+        : [];
+      const candidates = [...new Set([...coarseIds, ...promptIds])];
+      if (candidates.length === 0) return { state: 'ready', rows: [], promptRows: [] };
+
+      // Rerank step: int8 L2 distance, one B-tree seek per candidate in the plain table.
+      const placeholders = candidates.map(() => '?').join(', ');
+      const query = (db.prepare(`SELECT vec_quantize_int8(?, 'unit') AS q`).get(vector) as { q: Uint8Array }).q;
+      const scores = new Map<number, number>();
+      for (const row of db.prepare(`
+        SELECT rowid, vec_distance_l2(vec_int8(embedding), vec_int8(?)) AS score
+        FROM chunk_vec_i8 WHERE rowid IN (${placeholders})
+      `).all(query, ...candidates) as Array<{ rowid: number; score: number }>) {
+        scores.set(row.rowid, row.score);
+      }
+      const chunkById = new Map<number, DbChunkSearchRow>();
+      for (const row of db.prepare(`
+        SELECT rowid, session_id, project_id, parent_session_id, role, ts, origin, byte_offset, char_length, text, token_count, indexed_at, 0 AS score
+        FROM chunks WHERE rowid IN (${placeholders})
+      `).all(...candidates) as DbChunkSearchRow[]) {
+        chunkById.set(row.rowid, row);
+      }
+
+      // A candidate with no int8 row or no chunk row is dropped.
+      const ranked = (ids: number[]): ChunkSearchRow[] => ids
+        .flatMap((id) => {
+          const chunk = chunkById.get(id);
+          const score = scores.get(id);
+          return chunk && score !== undefined ? [mapSearchRow({ ...chunk, score })] : [];
+        })
+        .sort((a, b) => a.score - b.score);
+      return { state: 'ready', rows: ranked(coarseIds), promptRows: ranked(promptIds) };
     },
 
     getStats(): EmbeddingsDbStats {
@@ -608,11 +687,7 @@ export function openEmbeddingsDb(
     },
 
     vectorIndexState(): VectorIndexState {
-      if (!stmts.bit) return { kind: 'float-only' };
-      const until = Number(getConfigValue(db, UPGRADE_V3_CONFIG_KEYS.bitUntil) ?? 0);
-      const cursor = Number(getConfigValue(db, UPGRADE_V3_CONFIG_KEYS.bitCursor) ?? 0);
-      if (cursor >= until) return { kind: 'bit-ready' };
-      return { kind: 'bit-building', progressPercent: Math.floor((100 * cursor) / until) };
+      return readVectorIndexState();
     },
 
     deleteSession(sessionId: string): void {
