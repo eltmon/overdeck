@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-5954",
   "created": "2026-12-03T18:43:14.702Z",
-  "updated": "2026-12-03T19:01:23.670Z",
+  "updated": "2026-12-03T19:01:25.543Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -110,6 +110,11 @@
     "oauth-registration-test.ac4": {
       "status": "completed",
       "doneAt": "2026-12-03T19:01:23.670Z"
+    },
+    "docs-bots-mdx": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-5954",
+      "claimedAt": "2026-12-03T19:01:25.543Z"
     }
   }
 }
