@@ -4,17 +4,17 @@
     "created": "2026-12-02T22:51:15Z",
     "author": "overdeck/0.0.0",
     "description": "Plan for PAN-5430: Markdown Preview prints raw HTML blocks (README logo <div>/<picture>) as text",
-    "updated": "2026-12-02T23:00:56.551Z"
+    "updated": "2026-12-02T23:08:11.866Z"
   },
   "plan": {
     "id": "pan-5430",
     "title": "Markdown Preview prints raw HTML blocks (README logo <div>/<picture>) as text",
-    "status": "proposed",
+    "status": "running",
     "uid": "d2070bec-a7fa-4b28-bd3f-9288fc71e978",
     "author": "agent:claude-opus-5-5",
-    "sequence": 2,
+    "sequence": 5,
     "created": "2026-12-02T22:51:15Z",
-    "updated": "2026-12-02T23:00:56.551Z",
+    "updated": "2026-12-02T23:08:11.866Z",
     "references": [
       {
         "uri": "https://github.com/eltmon/overdeck/issues/5430",
@@ -469,5 +469,5 @@
       }
     ]
   },
-  "status": "proposed"
+  "status": "active"
 }
