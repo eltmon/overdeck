@@ -44,6 +44,7 @@ interface DeviceGrantRow {
   environment_id: string;
   client_name: string | null;
   target_name: string | null;
+  request_place: string | null;
   status: GrantStatus;
   user_id: string | null;
   interval_s: number;
@@ -74,15 +75,16 @@ export const issueCode: Handler = async (req, rc) => {
   const now = rc.deps.now();
   const clientName = deviceName(form.get('client_name'));
   const targetName = deviceName(form.get('target_name'));
+  const place = requestPlace(req);
   let code = '';
   for (let attempt = 0; attempt < 3; attempt++) {
     code = userCode();
     try {
       await rc.env.DB.prepare(
-        `INSERT INTO device_grants (device_code_hash, user_code_hash, platform, environment_id, client_name, target_name, status, interval_s, created_at, expires_at)
-         VALUES (?, ?, ?, ?, ?, ?, 'pending', ?, ?, ?)`,
+        `INSERT INTO device_grants (device_code_hash, user_code_hash, platform, environment_id, client_name, target_name, request_place, status, interval_s, created_at, expires_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, 'pending', ?, ?, ?)`,
       )
-        .bind(deviceCodeHash, await sha256Hex(code), platform, environmentId, clientName, targetName, DEVICE_POLL_INTERVAL_S, now, now + DEVICE_GRANT_TTL_MS)
+        .bind(deviceCodeHash, await sha256Hex(code), platform, environmentId, clientName, targetName, place, DEVICE_POLL_INTERVAL_S, now, now + DEVICE_GRANT_TTL_MS)
         .run();
       break;
     } catch (error) {
@@ -110,6 +112,46 @@ export function deviceName(value: string | null | undefined): string | null {
   return cleaned === '' ? null : cleaned;
 }
 
+const PLACEHOLDER_COUNTRIES: ReadonlySet<string> = new Set(['T1', 'XX']);
+
+/** The parts of Cloudflare's `request.cf` that place a request. */
+interface RequestCfPlace {
+  city?: unknown;
+  region?: unknown;
+  country?: unknown;
+}
+
+/**
+ * Where a device-code request came from (PAN-5701, F-11): Cloudflare's city, region and country for the
+ * requesting IP, joined as "City, Region, CC", each part cleaned like a device name. Null when Cloudflare gives
+ * none. The IP itself is never stored. It is where the requesting device or bot runs (a server, for a hosted bot),
+ * and the Authorize step shows it with the request's age so a person can tell a sign-in they did not start.
+ */
+export function requestPlace(req: Request): string | null {
+  const cf = (req as Request & { cf?: RequestCfPlace }).cf;
+  if (!cf) return null;
+  const parts: string[] = [];
+  // T1 (Tor) and XX (no data) are Cloudflare's placeholder country codes, not places.
+  const country = typeof cf.country === 'string' && PLACEHOLDER_COUNTRIES.has(cf.country.toUpperCase()) ? null : cf.country;
+  for (const value of [cf.city, cf.region, country]) {
+    const part = typeof value === 'string' ? deviceName(value) : null;
+    if (part !== null && !parts.includes(part)) parts.push(part);
+  }
+  return parts.length === 0 ? null : parts.join(', ');
+}
+
+/** "less than a minute ago", "1 minute ago", "N minutes ago". */
+export function requestAge(createdAt: number, now: number): string {
+  const minutes = Math.floor(Math.max(0, now - createdAt) / 60_000);
+  if (minutes === 0) return 'less than a minute ago';
+  return minutes === 1 ? '1 minute ago' : `${minutes} minutes ago`;
+}
+
+export const TOKEN_POWER_MESSAGE =
+  'Authorizing gives that device a token that acts as your Overdeck account on overdeck.ai. It can do things such as list your machines, ask them for access (each machine still has to approve), add a machine to your account, open shared sessions, manage your devices and delete your account.';
+export const ONLY_YOUR_SIGN_IN_MESSAGE =
+  'The place is where the device or bot that asked is running, which can differ from where you are. Authorize only if you just asked a device or bot to connect to your account. If you did not, close this tab.';
+
 function activateForm(prefill: string, error: string | null): string {
   const notice = error ? `<p class="warn">${escapeHtml(error)}</p>` : '';
   return layout(
@@ -125,7 +167,7 @@ ${notice}
 }
 
 /** The confirm step for a pending grant (PAN-5071 FR-26/FR-27); names are claims from the requesting device, always escaped. */
-function confirmStep(grant: DeviceGrantRow, normalized: string): string {
+function confirmStep(grant: DeviceGrantRow, normalized: string, now: number): string {
   const device = escapeHtml(defaultLabel(grant.platform));
   const client = grant.client_name === null ? null : escapeHtml(grant.client_name);
   const target = grant.target_name === null ? null : escapeHtml(grant.target_name);
@@ -137,11 +179,16 @@ function confirmStep(grant: DeviceGrantRow, normalized: string): string {
         ? `This <strong>${device}</strong> wants to connect to your Overdeck account${reach}.`
         : `Connect a <strong>${device}</strong> to your Overdeck account?`;
   const claims = client !== null || target !== null ? `\n<p class="muted">${escapeHtml(NAMES_ARE_CLAIMS_MESSAGE)}</p>` : '';
+  const place = grant.request_place === null ? 'an unknown location' : `<strong>${escapeHtml(grant.request_place)}</strong>`;
+  const origin = `Requested from ${place} ${escapeHtml(requestAge(grant.created_at, now))}.`;
   return layout(
     'Connect a device',
     `<h1>Connect a device</h1>
 <p>${lead}</p>${claims}
-<p class="muted">Code ${escapeHtml(formatUserCode(normalized))}. If you did not start this sign-in, close this tab.</p>
+<p>${origin}</p>
+<p>${escapeHtml(TOKEN_POWER_MESSAGE)}</p>
+<p class="warn">${escapeHtml(ONLY_YOUR_SIGN_IN_MESSAGE)}</p>
+<p class="muted">Code ${escapeHtml(formatUserCode(normalized))}.</p>
 <form method="post" action="/activate/confirm">
   <input type="hidden" name="user_code" value="${escapeHtml(normalized)}">
   <button type="submit">Authorize</button>
@@ -168,7 +215,7 @@ export const activatePage: Handler = async (req, rc) => {
   const exhausted = await peek(rc, 'activate-fail');
   if (!exhausted.ok) return rateLimitedPage(exhausted.retryAfterS, TOO_MANY_WRONG_CODES_MESSAGE);
   const grant = await findPendingGrantByUserCode(rc, raw);
-  if (grant) return html(confirmStep(grant, normalizeUserCode(raw)));
+  if (grant) return html(confirmStep(grant, normalizeUserCode(raw), rc.deps.now()));
   const verdict = await hit(rc, 'activate-fail');
   if (!verdict.ok) return rateLimitedPage(verdict.retryAfterS, TOO_MANY_WRONG_CODES_MESSAGE);
   const normalized = normalizeUserCode(raw);
@@ -188,7 +235,7 @@ export const activateSubmit: Handler = async (req, rc) => {
     if (!verdict.ok) return rateLimitedPage(verdict.retryAfterS, TOO_MANY_WRONG_CODES_MESSAGE);
     return html(activateForm(raw, INVALID_CODE_MESSAGE), 400);
   }
-  return html(confirmStep(grant, normalizeUserCode(raw)));
+  return html(confirmStep(grant, normalizeUserCode(raw), rc.deps.now()));
 };
 
 /** POST /activate/confirm: re-validate, then start the GitHub leg bound to this device code. */

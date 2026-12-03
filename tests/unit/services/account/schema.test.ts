@@ -44,20 +44,20 @@ function deviceInsert(db: ReturnType<typeof createTestD1>, id: string, user: str
 describe('account service schema (PAN-4293 account-schema)', () => {
   it('applies the migrations on an empty database', () => {
     const { files } = migrated();
-    expect(files).toEqual(['0001_init.sql', '0002_account_page.sql', '0003_device_grant_names.sql', '0004_billing.sql', '0005_open_signup.sql']);
+    expect(files).toEqual(['0001_init.sql', '0002_account_page.sql', '0003_device_grant_names.sql', '0004_billing.sql', '0005_device_grant_place.sql', '0006_open_signup.sql']);
   });
 
-  it('0005 keeps existing grants and accepts open-signup (PAN-5455)', async () => {
+  it('0006 keeps existing grants and accepts open-signup (PAN-5455)', async () => {
     const db = createTestD1();
     const exec = (file: string) => db.raw.exec(readFileSync(join(MIGRATIONS_DIR, file), 'utf8'));
-    for (const file of ['0001_init.sql', '0002_account_page.sql', '0003_device_grant_names.sql', '0004_billing.sql']) exec(file);
+    for (const file of ['0001_init.sql', '0002_account_page.sql', '0003_device_grant_names.sql', '0004_billing.sql', '0005_device_grant_place.sql']) exec(file);
     const before = { github_id: 7, github_login: 'kept', entitlement: 'free', storage_cap_bytes: 1024, note: 'a note', granted_at: 11, expires_at: 99, granted_via: 'admin-add' };
     await db
       .prepare('INSERT INTO grants (github_id, github_login, entitlement, storage_cap_bytes, note, granted_at, expires_at, granted_via) VALUES (?, ?, ?, ?, ?, ?, ?, ?)')
       .bind(before.github_id, before.github_login, before.entitlement, before.storage_cap_bytes, before.note, before.granted_at, before.expires_at, before.granted_via)
       .run();
 
-    exec('0005_open_signup.sql');
+    exec('0006_open_signup.sql');
 
     expect(await db.prepare('SELECT * FROM grants WHERE github_id = ?').bind(7).first()).toEqual(before);
     const insert = (id: number, via: string) =>

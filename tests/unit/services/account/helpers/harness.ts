@@ -112,6 +112,8 @@ export interface CallOptions {
   ctx?: FakeCtx;
   /** Sent as CF-Connecting-IP. */
   ip?: string;
+  /** Attached as the request's Cloudflare `cf` object (city, region, country, …). */
+  cf?: Record<string, unknown>;
   headers?: Record<string, string>;
   body?: BodyInit | null;
 }
@@ -121,6 +123,7 @@ export async function call(method: string, path: string, opts: CallOptions = {})
   const headers = new Headers(opts.headers);
   if (opts.ip) headers.set('CF-Connecting-IP', opts.ip);
   const req = new Request(`${TEST_BASE_URL}${path}`, { method, headers, body: opts.body ?? null });
+  if (opts.cf) Object.defineProperty(req, 'cf', { value: opts.cf });
   return handle(req, opts.env ?? makeEnv(), opts.ctx ?? fakeCtx(), opts.deps ?? makeDeps());
 }
 

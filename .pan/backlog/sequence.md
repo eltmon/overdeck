@@ -1,13 +1,15 @@
 # Backlog Sequence
 
-_Last sequenced: 2026-12-02T06:46:18Z · model: claude-opus-5-5 · open: 981_
+_Last sequenced: 2026-12-02T22:47:58Z · model: claude-opus-5-5 · open: 996_
 
 
 | rank | issue | size | importance | condition | epic | depends-on | why |
 |------|-------|------|------------|-----------|------|------------|-----|
 | 1 | PAN-5767 | M | high | ok |  |  | Conversation view freezes after a silent WS reconnect: ping timeout orphans subscribe() streams; re-issue them on reconnect. |
-| 1 | PAN-5825 | S | high | ok |  |  | In pipeline. GitLab unchecked/checking merge status read as a conflict, so agents get false conflict-repair requests. |
 | 1 | PAN-5834 | S | high | ok |  |  | In pipeline. Idle-stop reclaims a workspace stack mid merge run; add a merge use reason to idle-stop and memory reclaim. |
+| 1 | PAN-5836 | S | critical | ok |  |  | In pipeline. Flaky main CI: pid-net idle budget 30 vs main's 10-29, and PAN-5803 e2e resume waits on runner pressure. |
+| 1 | PAN-5853 | M | high | ok |  |  | Close-out archives the issue's pan handoff successor conversations and clean worktrees; adds pan conversations archive. |
+| 1 | PAN-5856 | M | critical | ok |  |  | In pipeline. Usage-limit dialog stalls every agent; detect it, show one grouped Needs-you row, auto-resume at reset. |
 | 4 | PAN-5430 | S | medium | ok |  |  | Markdown Preview prints raw HTML (README logo <div>/<picture>) as text; render it via rehype-raw + rehype-sanitize in doc previews. |
 | 5 | PAN-5567 | S | high | ok |  |  | Codex app-server threads hardcode on-request/workspace-write, so Read-only and Full access settings never apply. |
 | 7 | PAN-5566 | M | high | ok |  |  | UI/help text says Auto blocks destructive calls but the hook approves all; repo .pan.yaml can set bypass mode. |
@@ -22,7 +24,7 @@ _Last sequenced: 2026-12-02T06:46:18Z · model: claude-opus-5-5 · open: 981_
 | 10 | PAN-5814 | M | critical | ok |  |  | Bookkeeping-only commits (.pan/**, pre-sync) on a reviewed head make the PAN-5786 pin refuse polyrepo merges; allow them. |
 | 10 | PAN-5815 | M | critical | ok |  |  | Polyrepo merge door asks the agent to git rebase, but the git guard refuses all rebases; every behind-main polyrepo merge stalls 30 min |
 | 10 | PAN-5819 | M | critical | ok |  |  | GitLab blocked review verdict never reaches the work agent when the MR keeps an earlier approval; unapprove or read review_run_records. |
-| 10 | PAN-5826 | M | critical | ok |  |  | glab mr merge defaults to auto-merge, so a failed polyrepo run still merges armed MRs later: partial production deploys. |
+| 10 | PAN-5851 | M | critical | ok |  |  | Follow-up PRs on an already-merged issue never get reviewed: dispatch guard finds the merged PR by issue ID and skips forever. |
 | 12 | PAN-4733 | M | high | ok |  |  | Follow-up to closed PAN-4732: root-cause the title-bar spec, move 4 browser specs to a gating test-e2e lane, un-quarantine it. |
 | 13 | PAN-4710 | S | high | ok |  |  | Deferred plan hand-off retries omit the guardrail ack, so they're refused at 'agent count high' and give up silently; needs handoff |
 | 14 | PAN-4554 | S | high | ok |  |  | pan start --plan auto finalizes planning but never spawns the work agent; re-test now that likely root cause PAN-5526 merged. |
@@ -39,7 +41,6 @@ _Last sequenced: 2026-12-02T06:46:18Z · model: claude-opus-5-5 · open: 981_
 | 15 | PAN-5809 | M | high | ok |  |  | pan merge calls a slow merge "dashboard not reachable"; container gates fail unclearly when the workspace stack is stopped. |
 | 15 | PAN-5824 | L | high | ok |  |  | GitLab free-plan 100/min limit exhausted by MR polling; merge door fails on HTTP 429. Measure, share cache, back off on Retry-After. |
 | 16 | PAN-4511 | S | high | ok |  |  | pan spawn starts its worker pane with argv '--model <m>' and no harness binary, so foreman item workers never launch |
-| 16 | PAN-5803 | L | high | ok |  |  | Unclean reboot offers nothing to resume; restore a per-project boot resume dialog. Mockup approval required before frontend code |
 | 17 | PAN-5833 | M | high | ok |  |  | 18 unsettled CodeRabbit findings (6 major) on the merged boot resume dialog: stop-during-startup block, incident overwrite. |
 | 18 | PAN-5381 | S | high | ok |  |  | Dashboard main thread: findProjectByPath runs realpathSync on every project root per call (10.8% of profile); cache roots once. |
 | 18 | PAN-5812 | L | high | ok |  |  | Dashboard main thread ~96% busy: cut spawn volume, make context-usage incremental, cache sessions.json and findProjectByPath. |
@@ -132,6 +133,7 @@ _Last sequenced: 2026-12-02T06:46:18Z · model: claude-opus-5-5 · open: 981_
 | 92 | PAN-3043 | S | critical | needs-refinement |  |  | Provider health is probed only at spawn, so a mid-run 403 quota refusal leaves an agent 'running' for days holding a slot. |
 | 93 | PAN-1824 | S | high | ok |  |  | Fix flaky main CI: fake timers + @slow exclusion for real-timer test family |
 | 94 | PAN-2932 | S | high | ok |  | PAN-2337 | intermittent dashboard boot wedge between Cloister start and ReadModel bootstrap leaves :3011 unbound (Bad Gateway) after pan reload |
+| 94 | PAN-5701 | M | high | ok |  |  | Security audit F-11..F-14: device-flow phishing, unlimited TURN creds, inbox replay, secrets in logs on overdeck.ai services. |
 | 94 | PAN-5810 | M | high | needs-refinement |  |  | Containerized dashboards still trust every peer on attached networks; needs a decision among 3 options before work. |
 | 95 | PAN-2935 | S | critical | ok |  |  | Workspace devcontainer duplicate backend hijacks Traefik router |
 | 96 | PAN-2337 | XS | critical | ok |  |  | Reload/build atomicity: an in-place `npm run build` under a live dashboard breaks new PTY-supervisor spawns until restart |
@@ -202,6 +204,7 @@ _Last sequenced: 2026-12-02T06:46:18Z · model: claude-opus-5-5 · open: 981_
 | 155 | PAN-1436 | S | high | ok |  |  | PAN-1419 follow-up: stale stopped-agent zombies still pollute dashboard list |
 | 156 | PAN-3556 | S | high | ok |  |  | No per-agent spawn mutex: two flows allocated session identities 3s apart and the second pin orphaned the first transcript. |
 | 157 | PAN-3553 | S | high | ok |  |  | tmux list-panes -a exits 1 on a zero-session server, so the census reads unavailable post-reboot and conversations hang on 'Starting…'. |
+| 157 | PAN-5842 | M | high | ok |  |  | After reboot Herdr restores ~52 old panes as bare shells; nothing closes them (~670 MB) and the inventory counts each as a work agent. |
 | 158 | PAN-3535 | S | high | ok |  |  | The drain/resume hold is re-derived from the caller's env each boot, so any restart from a clean shell silently drops it. |
 | 159 | PAN-3429 | M | high | ok |  |  | Memory governor defers admissions but sheds nothing under HARD pressure; concurrent heavy gate runs aren't in the shed ladder. |
 | 160 | PAN-3397 | S | high | ok |  |  | Fresh convoy lanes freeze at 0 output before kickoff; PAN-3375's detector only covers warm resumes, so recovery is manual. |
@@ -246,6 +249,7 @@ _Last sequenced: 2026-12-02T06:46:18Z · model: claude-opus-5-5 · open: 981_
 | 199 | PAN-5544 | S | high | ok |  |  | Flywheel author/assignee rail hardcodes login eltmon in skill, role and vision; non-maintainer installs skip or ungate issues. |
 | 200 | PAN-3261 | S | high | ok |  |  | The tmux delivery fallback answered a live session-resume menu because its own paste hid the menu from the detector — silent /compact. |
 | 200 | PAN-5548 | XS | high | ok |  |  | CodeRabbit follow-up issues hard-code assignee eltmon; other operators' Flywheel gate never passes them. Sibling of PAN-5544. |
+| 200 | PAN-5839 | S | medium | ok |  |  | Resources page shows Disk 0% and Docker 0/0 on a 98%-full host: disk never wired in, Docker collector never started. |
 | 201 | PAN-3256 | S | high | ok |  |  | glab mr list runs with a polyrepo wrapper root as cwd, which is not a git repo, so MYN membership fails forge_unavailable every cycle. |
 | 202 | PAN-4342 | M | medium | ok |  |  | Re-review rounds resume every lane on its own round-1 findings; give each round one fresh critic lane (Deft method) |
 | 203 | PAN-3174 | S | high | ok |  |  | Polyrepo UAT stacks 504: Traefik labels carry the old myn- prefix, Traefik isn't on the overdeck-* devnet, and the fe port is wrong. |
@@ -291,6 +295,8 @@ _Last sequenced: 2026-12-02T06:46:18Z · model: claude-opus-5-5 · open: 981_
 | 238 | PAN-4348 | S | medium | ok |  |  | Verification emits warn-first evidence of changed files outside every item's files_scope, so scope creep is visible |
 | 239 | PAN-3218 | S | high | ok |  |  | No release-drift signal: an install-breaking fix sat merged and unpublished for ~9 hours with nothing surfacing it. |
 | 240 | PAN-3210 | XS | high | ok |  |  | Close-out teardown scopes by compose project while the guard scopes by working_dir, so an unprefixed dead init container blocks it. |
+| 240 | PAN-5843 | M | medium | ok |  |  | Resources numbers wrong under Herdr: agent CPU/mem/cost 0 (tmux-only census), idle = dashboard uptime, Deacon 0, load missing. |
+| 240 | PAN-5848 | XL | medium | ok | ✓ |  | Epic: Resources page overhaul (attention first, paid resources, capacity, per-issue holdings, actions). Container only. |
 | 241 | PAN-3167 | S | high | ok |  |  | krux and lexerra are permanently unreadable through the membership door: an App-not-installed 404 is typed as retryable forge_unavailable. |
 | 242 | PAN-3113 | M | high | ok |  |  | Blocking agent-pane choice prompts show nothing in the conversation view; surface them as inline decision cards with keystroke delivery. |
 | 243 | PAN-3108 | XS | high | ok |  |  | dashboard.log reached 867MB with no rotation — disk cost and un-greppable incident logs exactly when they're needed. |
@@ -351,6 +357,7 @@ _Last sequenced: 2026-12-02T06:46:18Z · model: claude-opus-5-5 · open: 981_
 | 298 | PAN-1766 | S | high | ok |  |  | work agents hang on Claude Code settings-file protection when editing .claude/** |
 | 299 | PAN-4853 | M | low | ok |  |  | SageOx dashboard views (session tab, context trace, project panel); blocked by PAN-4852; session-to-issue mapping is a checkpoint |
 | 300 | PAN-2266 | M | high | ok |  |  | feat: add zcode harness and make it the default for glm-5.2 |
+| 300 | PAN-5844 | S | medium | ok |  |  | Resources page UI defects: serif fallback font (DM Mono undeclared), Machine Room title, dead Pause/S/P/L, agents listed twice. |
 | 301 | PAN-1578 | M | high | ok |  |  | GitHub Copilot CLI as a first-class harness (pipeline peer to Claude Code, Pi, Codex) |
 | 302 | PAN-1538 | M | high | ok |  |  | Unblock Pi source forks |
 | 303 | PAN-687 | M | high | ok |  |  | Support OpenCode as alternative coding agent |
@@ -381,8 +388,8 @@ _Last sequenced: 2026-12-02T06:46:18Z · model: claude-opus-5-5 · open: 981_
 | 328 | PAN-1452 | M | high | ok |  |  | PAN-1381 follow-up: per-reviewer restart with model override (architectural mismatch with PAN-1048) |
 | 329 | PAN-1553 | M | high | ok |  |  | Investigate Claude Code Fast mode support (and fast-tier pricing) |
 | 330 | PAN-1504 | M | high | ok |  |  | pan hygiene |
+| 330 | PAN-5852 | L | medium | ok |  |  | Edit from here / Fork from this response: rewind or branch a conversation at a message, optionally restoring files. PRD exists. |
 | 331 | PAN-1480 | L | high | ok |  |  | TLDR: 93% bypass rate |
-| 332 | PAN-5801 | S | medium | ok |  |  | /settings?connect-bot=<id> opens Connect a bot with the bot preselected; interim link for Bots Together (part L of PAN-5686). |
 | 333 | PAN-1479 | M | high | ok |  |  | RTK: Add telemetry to measure token savings from bash output compression |
 | 333 | PAN-5490 | M | medium | ok |  |  | MCP relay S-A: hostname registry, relay tickets in account service, wire contract. First slice; waits on PAN-5058 PRD. |
 | 333 | PAN-5800 | M | medium | ok |  |  | overdeck.ai /activate gains pick_machine: list the account's machines after GitHub and approve in one click (part A of PAN-5686). |
@@ -432,6 +439,7 @@ _Last sequenced: 2026-12-02T06:46:18Z · model: claude-opus-5-5 · open: 981_
 | 368 | PAN-2649 | S | medium | ok |  |  | Ctrl+K conversation search indexes Claude transcripts only |
 | 369 | PAN-2580 | S | medium | needs-refinement |  |  | pan tell to codex (GPT) conversations; PAN-5095 (closed) added app-server delivery, so verify whether this is fixed. |
 | 370 | PAN-2572 | M | medium | ok |  |  | Noisy EBADENGINE + deprecation warnings on npx/npm install make a healthy install look broken |
+| 370 | PAN-5850 | M | medium | ok |  |  | Palette search buries the operator's own request under agent traffic: no operator-text boost, vector leg times out, null ts. |
 | 371 | PAN-2563 | S | medium | ok |  |  | npm-flavor desktop (npx @overdeck/desktop) lacks node_modules for the server's externalized deps |
 | 372 | PAN-2554 | S | medium | ok |  |  | clicking a project doesn't update the browser URL |
 | 373 | PAN-2550 | XS | medium | ok |  |  | npm test exits 0 despite root-suite failures |
@@ -461,6 +469,7 @@ _Last sequenced: 2026-12-02T06:46:18Z · model: claude-opus-5-5 · open: 981_
 | 398 | PAN-5438 | L | medium | ok |  |  | React Compiler burn-down for Command Deck, Stage, frame, dock: 56 skips, 237 memo sites. PAN-4561 has merged. |
 | 399 | PAN-5366 | M | medium | ok |  |  | Conversation page cannot show whether per-turn memory injection reaches it; add a state route and a status-line part. |
 | 400 | PAN-3944 | S | medium | needs-refinement |  |  | Main fix landed (host-backed targets skip Herdr agent.prompt); remaining: buffer bracketed paste in the app-server host, placeholder guard |
+| 400 | PAN-5846 | L | medium | ok |  | PAN-5839 | Resources disk breakdown (workspaces, Docker, caches) with safe one-click reclaim; protected transcripts never targets. |
 | 401 | PAN-3829 | L | medium | ok |  |  | Managed Claude launch home: overlay hooks/settings/plugins/auth without touching native ~/.claude (draft at handoff/20260909/main) |
 | 402 | PAN-2280 | M | medium | ok |  |  | Resumed conversations wedge without writing transcripts when dashboard is black-holed |
 | 403 | PAN-2197 | S | medium | ok |  |  | work agents skip `pan done` (manual push instead) |
@@ -481,6 +490,7 @@ _Last sequenced: 2026-12-02T06:46:18Z · model: claude-opus-5-5 · open: 981_
 | 418 | PAN-3117 | XS | medium | ok |  |  | A deterministic 400 renders as the generic 'Failed to send' bubble with a Retry that can never succeed. |
 | 419 | PAN-3036 | XS | medium | ok |  |  | Pane-idle detection reads a completed strike's idle composer as a pending question, so a finished strike shows '! INPUT'. |
 | 420 | PAN-3016 | M | medium | ok |  |  | Operator ask: every view should be URL-addressable; cockpit tabs, stage panes and several drawers are still local state. |
+| 420 | PAN-5849 | M | medium | ok |  |  | Palette: record started_by (operator/agent/pipeline) on conversations and add a Mine/Agents/All filter. |
 | 421 | PAN-3890 | S | medium | ok |  |  | opencode provider stream errors (rate limit) are invisible in the feed and never retried; first message dies silently |
 | 422 | PAN-3822 | L | medium | ok |  |  | PRD landed (12 items, FR-1..14): link PRs to conversations via branch detection + explicit override; unblocks PAN-3920 |
 | 423 | PAN-5028 | M | medium | ok |  |  | list_pending_input loses a conversation's AskUserQuestion after the PAN-1520 deny hook, contrary to the existing test's contract. |
@@ -492,6 +502,7 @@ _Last sequenced: 2026-12-02T06:46:18Z · model: claude-opus-5-5 · open: 981_
 | 428 | PAN-1669 | S | medium | ok |  |  | restart-with-model doesn't emit a live event |
 | 429 | PAN-1668 | S | medium | ok |  |  | right-click 'restart with <model>' carries model only, never harness |
 | 430 | PAN-1627 | M | medium | ok |  |  | Substrate: Claude Code's native .claude/** settings-edit protection wedges in-scope work agents (un-overridable by PreToolUse auto-appr… |
+| 430 | PAN-5840 | L | medium | ok |  | PAN-5839 | Resources: "What you're paying for" band (Fly machines $/h) and an Agents list of real agents, not raw Herdr panes. Mockup first. |
 | 431 | PAN-1624 | S | medium | ok |  |  | pan handoff --author external: authored doc is socket_write-ten but never submitted |
 | 432 | PAN-3901 | S | medium | ok |  |  | test-skip gate has no audited exemption for opt-in live suites (skipIf on env/binary); allowlist row with justification |
 | 433 | PAN-3852 | S | medium | ok |  |  | Project creation follow-ups: SSH-port repo URLs, dotted repo names, partial-registration retry, non-duplicate 409 mapping |
@@ -515,6 +526,7 @@ _Last sequenced: 2026-12-02T06:46:18Z · model: claude-opus-5-5 · open: 981_
 | 449 | PAN-5440 | L | medium | ok |  |  | React Compiler burn-down for all remaining components: 78 skips in 42 files, 288 memo sites. Largest group; do last. |
 | 450 | PAN-1445 | S | medium | ok |  |  | PAN-1389 follow-up: remove or implement Files + Comments tabs in SessionFeedSidebar (scope-creep stubs) |
 | 450 | PAN-5557 | S | medium | ok |  |  | pan up on Linux treats the overdeck CLI in ~/.local/bin as the desktop app, prints a false launch and skips its own startup path. |
+| 450 | PAN-5845 | L | medium | ok |  | PAN-5843 | Resources actions: stop/release agents, close leftover panes, kill process trees, per-issue release-all, bulk select. |
 | 451 | PAN-3616 | S | medium | ok |  |  | Planned deploy restarts show the alarm-toned Reconnecting banner; use the lifecycle signal for calm 'updating' copy. |
 | 451 | PAN-5556 | M | medium | ok |  |  | Desktop app tray status, six notification switches, Open Workspace menu and Linux launch-at-login are dead controls; fix or hide. |
 | 452 | PAN-2982 | XS | medium | ok |  |  | Nothing runs a skill's own selftest when sync-sources/skills/** changes; a convoy passed a PR with its selftest red. |
@@ -550,6 +562,7 @@ _Last sequenced: 2026-12-02T06:46:18Z · model: claude-opus-5-5 · open: 981_
 | 478 | PAN-1128 | S | medium | ok |  |  | Channels: spurious 'no MCP server configured with that name' banner at conversation startup |
 | 479 | PAN-1113 | S | medium | ok |  |  | Conversations sidebar lets you message review-specialist sessions, which derails them silently |
 | 480 | PAN-1068 | S | medium | ok |  |  | PAN-1048 deferred findings: security, correctness, and model validation gaps |
+| 480 | PAN-5841 | M | medium | ok |  |  | Track Fly.io machine runtime cost per issue next to token costs; feeds the Resources paid-resources band. |
 | 481 | PAN-3938 | M | medium | needs-refinement |  |  | Run Muse Spark under Claude Code via cliproxy — only the paid Zen model is routable; free tier is OpenCode-client gated; needs credit… |
 | 482 | PAN-933 | S | medium | ok |  |  | Review poster cannot post to GitLab MRs (only supports GitHub PRs) |
 | 483 | PAN-932 | S | medium | ok |  |  | pan done: polyrepo uncommitted changes check + existing MR handling |
@@ -630,6 +643,7 @@ _Last sequenced: 2026-12-02T06:46:18Z · model: claude-opus-5-5 · open: 981_
 | 555 | PAN-2288 | L | medium | ok |  |  | tmux managed-server: lossless auto-migration of dirty-founded servers + boot-time ensure call |
 | 556 | PAN-2065 | M | medium | ok |  |  | unified usage & headroom panel across all provider plans (z.ai, Anthropic, Codex, OpenRouter) |
 | 560 | PAN-4366 | M | medium | ok |  |  | Plan the Haiku 4.5 successor and give workhorse:cheap a consumer or drop it; gated on E4 summary-faithfulness |
+| 560 | PAN-5838 | XL | medium | needs-refinement |  |  | Add Fly Sprites as a pay-while-running remote provider; open questions (public HTTPS port, checkpoint cost, regions) remain. |
 | 561 | PAN-5314 | S | medium | ok |  |  | CodeRabbit follow-up on PR #5313 (CLIProxy pool): body-read timeout, cache-miss coalescing, reset timestamps. |
 | 562 | PAN-5267 | S | medium | ok |  |  | CodeRabbit follow-up on PR #5266: escalation limit and caching transient GraphQL errors as missing issues. |
 | 563 | PAN-2004 | M | medium | ok |  |  | Resumable Planning node: double-click a planned issue's Planning to resume the planning agent |
@@ -670,6 +684,7 @@ _Last sequenced: 2026-12-02T06:46:18Z · model: claude-opus-5-5 · open: 981_
 | 598 | PAN-1657 | M | medium | ok |  |  | feat: one-off double-check reviews with a user-specified agent/harness + settings-managed default reviewer |
 | 599 | PAN-1656 | M | medium | ok |  |  | Skills page: make it a full management surface (browse, review, edit, scope, sync status) |
 | 600 | PAN-1655 | M | medium | ok |  |  | Skills: scope by audience AND by agent role (conversation/work/review/ship/plan/test), sync accordingly |
+| 600 | PAN-5847 | M | low | ok |  |  | Resources history chart: axes, legend, units, more series, 1h/24h/7d ranges, clickable spike annotations. |
 | 601 | PAN-1654 | XS | medium | ok |  |  | run lint:skills from source via tsx, skip CLI dist build (salvaged from PAN-1615 workspace) |
 | 602 | PAN-1653 | XS | medium | ok |  |  | batch local embedding in buildDocsIndex (salvaged from PAN-1617 workspace) |
 | 603 | PAN-5309 | S | low | ok |  |  | CodeRabbit minor findings on the PAN-5283 Flywheel page redesign; verify each against main before fixing. |
@@ -993,13 +1008,21 @@ _Last sequenced: 2026-12-02T06:46:18Z · model: claude-opus-5-5 · open: 981_
 
 New and in pipeline, so it is pinned at rank 1. The root cause is reproduced: with retryTransientErrors, an RPC ping timeout reconnects the socket without broadcasting an error, so every subscribe() stream, including conversation transcripts, hangs until a page reload. It is high importance because operators lose the live view of working agents.
 
-### PAN-5825 (rank 1)
-
-New and in pipeline, so it is pinned at rank 1. Transient GitLab merge statuses trigger false conflict repairs on MYN polyrepo issues, which wastes agent turns and stalls merges.
-
 ### PAN-5834 (rank 1)
 
 New and in pipeline, so it is pinned at rank 1. Idle-stop reclaimed MIN-1199's stack while its polyrepo merge run waited on a rebase, forcing post-rebase gates to restore the stack and race startup; the body names the root cause in workspaceInUse() and a concrete fix with tests.
+
+### PAN-5836 (rank 1)
+
+New and in pipeline, so it is pinned at rank 1. Two checks fail main intermittently on green changes (run 46826927369): the bare-host pid-net idle budget sits at main's own ceiling, and the restart-recovery e2e waits on the resource governor admitting on a loaded runner. A red main empties the merge gate, so this blocks the pipeline; the substrate-improvement label makes it at least high, and the pipeline impact makes it critical.
+
+### PAN-5853 (rank 1)
+
+New and in pipeline, so it is pinned at rank 1. The Flywheel had 21 unarchived handoff successors on 2026-12-02, 15 for closed issues, cluttering the sidebar; the fix adds CLI/MCP archive verbs and archives successors at close-out. It is substrate work on the Flywheel loop, so high importance.
+
+### PAN-5856 (rank 1)
+
+New and in pipeline, so it is pinned at rank 1. On 2026-12-02 the weekly usage-limit dialog stopped 17 sessions for about 5 hours after the operator reset usage, because nothing recognizes the dialog or resumes the panes; it stalled planning for PAN-5836 and the MYN hotfix pipeline. It is labeled substrate-improvement and blocks every agent at once, so it ranks critical; the body specifies detection, grouping, the resume rule, never choosing credits, and fake-timer tests.
 
 ### PAN-5430 (rank 4)
 
@@ -1057,9 +1080,9 @@ New substrate-improvement issue: the polyrepo merge door can never finish when r
 
 New substrate-improvement issue observed live on MIN-1161: a blocked verdict on a GitLab MR approved in an earlier round never opens the feedback gate, so the work agent stalls until the Flywheel forwards it by hand. That wedges the review loop for every GitLab project, so it sits in the critical tier beside PAN-5815 (polyrepo merge door). PAN-5792 (approval refresher blind to GitLab MRs) is the closest related fix.
 
-### PAN-5826 (rank 10)
+### PAN-5851 (rank 10)
 
-New substrate-improvement issue observed on MIN-1163: the GitLab merge door counts an armed auto-merge as merged, so when a later member fails the armed MR lands by itself and production deploys part of a change. It sits in the critical rank-10 polyrepo merge-door cluster beside PAN-5815 and PAN-5819; the body gives the root cause line, a five-step fix and tests, so condition is ok. It shares the failed run with PAN-5825 (in pipeline).
+New. Two issues (PAN-5805, PAN-5698) hit it on 2026-12-02, so it is a class: a follow-up PR on a merged issue passes verification but review dispatch is skipped forever and boot adoption loops. The Flywheel had to review and merge by hand. It blocks the pipeline for every follow-up PR, so it sits in the rank-10 critical pipeline cluster.
 
 ### PAN-4733 (rank 12)
 
@@ -1124,10 +1147,6 @@ New substrate issue: unshared glab polling exhausts the GitLab rate limit and th
 ### PAN-4511 (rank 16)
 
 pan spawn is the foreman's pane-only item worker, so parallel waves cannot run any item through it on either backend. The test suite never asserts argv, so it stayed green. Small fix with a clear expected behavior.
-
-### PAN-5803 (rank 16)
-
-New substrate-improvement issue: after an OOM reboot every agent and conversation is resumed by hand. Ranked just below the list-speed fix because it needs an operator-approved mockup first and reads liveness that PAN-5804 repairs.
 
 ### PAN-5833 (rank 17)
 
@@ -1305,10 +1324,6 @@ New this pass, labelled blocks-main. A strike that correctly stops because its g
 
 New this pass. pan tell reported successful delivery three times to a live, heart-beating agent, moved all three messages into the read mailbox, and the agent's transcript shows it received none of them. The delivery door is the sanctioned way every part of the system talks to a running agent; a door that lies about delivery makes every downstream 'we told it' claim unreliable.
 
-### PAN-3805 (rank 53)
-
-Idle remediation is now deacon-lite nudge routines; triage asks to verify the Codex app-server delivery bypass against that implementation. The persistent-session invariant still forbids codex exec; rank held.
-
 
 <!-- machine-readable; do not hand-edit below this line -->
 
@@ -1316,10 +1331,10 @@ Idle remediation is now deacon-lite nudge routines; triage asks to verify the Co
 {
   "version": 1,
   "project": "overdeck",
-  "generatedAt": "2026-12-02T06:46:18Z",
+  "generatedAt": "2026-12-02T22:47:58Z",
   "model": "claude-opus-5-5",
   "pass": "incremental",
-  "openCount": 981,
+  "openCount": 996,
   "nodes": [
     {
       "issue": "PAN-5767",
@@ -1335,19 +1350,6 @@ Idle remediation is now deacon-lite nudge routines; triage asks to verify the Co
       "planning": "auto"
     },
     {
-      "issue": "PAN-5825",
-      "rank": 1,
-      "size": "S",
-      "importance": "high",
-      "score": 78,
-      "condition": "ok",
-      "dependsOn": [],
-      "why": "In pipeline. GitLab unchecked/checking merge status read as a conflict, so agents get false conflict-repair requests.",
-      "rationale": "New and in pipeline, so it is pinned at rank 1. Transient GitLab merge statuses trigger false conflict repairs on MYN polyrepo issues, which wastes agent turns and stalls merges.",
-      "gate": "auto",
-      "planning": "auto"
-    },
-    {
       "issue": "PAN-5834",
       "rank": 1,
       "size": "S",
@@ -1357,6 +1359,45 @@ Idle remediation is now deacon-lite nudge routines; triage asks to verify the Co
       "dependsOn": [],
       "why": "In pipeline. Idle-stop reclaims a workspace stack mid merge run; add a merge use reason to idle-stop and memory reclaim.",
       "rationale": "New and in pipeline, so it is pinned at rank 1. Idle-stop reclaimed MIN-1199's stack while its polyrepo merge run waited on a rebase, forcing post-rebase gates to restore the stack and race startup; the body names the root cause in workspaceInUse() and a concrete fix with tests.",
+      "gate": "auto",
+      "planning": "auto"
+    },
+    {
+      "issue": "PAN-5836",
+      "rank": 1,
+      "size": "S",
+      "importance": "critical",
+      "score": 80,
+      "condition": "ok",
+      "dependsOn": [],
+      "why": "In pipeline. Flaky main CI: pid-net idle budget 30 vs main's 10-29, and PAN-5803 e2e resume waits on runner pressure.",
+      "rationale": "New and in pipeline, so it is pinned at rank 1. Two checks fail main intermittently on green changes (run 46826927369): the bare-host pid-net idle budget sits at main's own ceiling, and the restart-recovery e2e waits on the resource governor admitting on a loaded runner. A red main empties the merge gate, so this blocks the pipeline; the substrate-improvement label makes it at least high, and the pipeline impact makes it critical.",
+      "gate": "auto",
+      "planning": "auto"
+    },
+    {
+      "issue": "PAN-5853",
+      "rank": 1,
+      "size": "M",
+      "importance": "high",
+      "score": 72,
+      "condition": "ok",
+      "dependsOn": [],
+      "why": "Close-out archives the issue's pan handoff successor conversations and clean worktrees; adds pan conversations archive.",
+      "rationale": "New and in pipeline, so it is pinned at rank 1. The Flywheel had 21 unarchived handoff successors on 2026-12-02, 15 for closed issues, cluttering the sidebar; the fix adds CLI/MCP archive verbs and archives successors at close-out. It is substrate work on the Flywheel loop, so high importance.",
+      "gate": "auto",
+      "planning": "auto"
+    },
+    {
+      "issue": "PAN-5856",
+      "rank": 1,
+      "size": "M",
+      "importance": "critical",
+      "score": 82,
+      "condition": "ok",
+      "dependsOn": [],
+      "why": "In pipeline. Usage-limit dialog stalls every agent; detect it, show one grouped Needs-you row, auto-resume at reset.",
+      "rationale": "New and in pipeline, so it is pinned at rank 1. On 2026-12-02 the weekly usage-limit dialog stopped 17 sessions for about 5 hours after the operator reset usage, because nothing recognizes the dialog or resumes the panes; it stalled planning for PAN-5836 and the MYN hotfix pipeline. It is labeled substrate-improvement and blocks every agent at once, so it ranks critical; the body specifies detection, grouping, the resume rule, never choosing credits, and fake-timer tests.",
       "gate": "auto",
       "planning": "auto"
     },
@@ -1543,15 +1584,15 @@ Idle remediation is now deacon-lite nudge routines; triage asks to verify the Co
       "planning": "auto"
     },
     {
-      "issue": "PAN-5826",
+      "issue": "PAN-5851",
       "rank": 10,
       "size": "M",
       "importance": "critical",
       "score": 84,
       "condition": "ok",
       "dependsOn": [],
-      "why": "glab mr merge defaults to auto-merge, so a failed polyrepo run still merges armed MRs later: partial production deploys.",
-      "rationale": "New substrate-improvement issue observed on MIN-1163: the GitLab merge door counts an armed auto-merge as merged, so when a later member fails the armed MR lands by itself and production deploys part of a change. It sits in the critical rank-10 polyrepo merge-door cluster beside PAN-5815 and PAN-5819; the body gives the root cause line, a five-step fix and tests, so condition is ok. It shares the failed run with PAN-5825 (in pipeline).",
+      "why": "Follow-up PRs on an already-merged issue never get reviewed: dispatch guard finds the merged PR by issue ID and skips forever.",
+      "rationale": "New. Two issues (PAN-5805, PAN-5698) hit it on 2026-12-02, so it is a class: a follow-up PR on a merged issue passes verification but review dispatch is skipped forever and boot adoption loops. The Flywheel had to review and merge by hand. It blocks the pipeline for every follow-up PR, so it sits in the rank-10 critical pipeline cluster.",
       "gate": "auto",
       "planning": "auto"
     },
@@ -1760,19 +1801,6 @@ Idle remediation is now deacon-lite nudge routines; triage asks to verify the Co
       "dependsOn": [],
       "why": "pan spawn starts its worker pane with argv '--model <m>' and no harness binary, so foreman item workers never launch",
       "rationale": "pan spawn is the foreman's pane-only item worker, so parallel waves cannot run any item through it on either backend. The test suite never asserts argv, so it stayed green. Small fix with a clear expected behavior.",
-      "gate": "auto",
-      "planning": "auto"
-    },
-    {
-      "issue": "PAN-5803",
-      "rank": 16,
-      "size": "L",
-      "importance": "high",
-      "score": 74,
-      "condition": "ok",
-      "dependsOn": [],
-      "why": "Unclean reboot offers nothing to resume; restore a per-project boot resume dialog. Mockup approval required before frontend code",
-      "rationale": "New substrate-improvement issue: after an OOM reboot every agent and conversation is resumed by hand. Ranked just below the list-speed fix because it needs an operator-approved mockup first and reads liveness that PAN-5804 repairs.",
       "gate": "auto",
       "planning": "auto"
     },
@@ -2979,6 +3007,19 @@ Idle remediation is now deacon-lite nudge routines; triage asks to verify the Co
       "planning": "auto"
     },
     {
+      "issue": "PAN-5701",
+      "rank": 94,
+      "size": "M",
+      "importance": "high",
+      "score": 66,
+      "condition": "ok",
+      "dependsOn": [],
+      "why": "Security audit F-11..F-14: device-flow phishing, unlimited TURN creds, inbox replay, secrets in logs on overdeck.ai services.",
+      "rationale": "New. Grouped medium/low findings from the PAN-5687 security audit on the overdeck.ai services, with exact file locations and fixes. The substrate-improvement label sets a high floor; it ranks beside the other audit follow-ups (PAN-5810).",
+      "gate": "auto",
+      "planning": "auto"
+    },
+    {
       "issue": "PAN-5810",
       "rank": 94,
       "size": "M",
@@ -3884,6 +3925,19 @@ Idle remediation is now deacon-lite nudge routines; triage asks to verify the Co
       "planning": "auto"
     },
     {
+      "issue": "PAN-5842",
+      "rank": 157,
+      "size": "M",
+      "importance": "high",
+      "score": 70,
+      "condition": "ok",
+      "dependsOn": [],
+      "why": "After reboot Herdr restores ~52 old panes as bare shells; nothing closes them (~670 MB) and the inventory counts each as a work agent.",
+      "rationale": "New. Verified on 2026-12-02: restored bare-shell panes with no children are labelled work agents, skew agent counts and hold memory. It is Herdr substrate hygiene and feeds the Resources rework, so it ranks next to the other post-reboot issues.",
+      "gate": "auto",
+      "planning": "auto"
+    },
+    {
       "issue": "PAN-3535",
       "rank": 158,
       "size": "S",
@@ -4432,6 +4486,19 @@ Idle remediation is now deacon-lite nudge routines; triage asks to verify the Co
       "dependsOn": [],
       "why": "CodeRabbit follow-up issues hard-code assignee eltmon; other operators' Flywheel gate never passes them. Sibling of PAN-5544.",
       "rationale": "New: same hard-coded-operator defect as PAN-5544 (rank 200) in advisory-followup.ts; small fix that makes CodeRabbit follow-ups work for non-maintainer installs, so it sits right after its sibling.",
+      "gate": "auto",
+      "planning": "auto"
+    },
+    {
+      "issue": "PAN-5839",
+      "rank": 200,
+      "size": "S",
+      "importance": "medium",
+      "score": 66,
+      "condition": "ok",
+      "dependsOn": [],
+      "why": "Resources page shows Disk 0% and Docker 0/0 on a 98%-full host: disk never wired in, Docker collector never started.",
+      "rationale": "New. Two verified root causes with a small fix. It blanks every disk and Docker section of the Resources page while the host disk is 98% full, and three Resources children (PAN-5840, PAN-5846, PAN-5847) depend on it, so it leads the Resources epic.",
       "gate": "auto",
       "planning": "auto"
     },
@@ -4995,6 +5062,33 @@ Idle remediation is now deacon-lite nudge routines; triage asks to verify the Co
       "why": "Close-out teardown scopes by compose project while the guard scopes by working_dir, so an unprefixed dead init container blocks it.",
       "gate": "auto",
       "planning": "auto"
+    },
+    {
+      "issue": "PAN-5843",
+      "rank": 240,
+      "size": "M",
+      "importance": "medium",
+      "score": 62,
+      "condition": "ok",
+      "dependsOn": [],
+      "why": "Resources numbers wrong under Herdr: agent CPU/mem/cost 0 (tmux-only census), idle = dashboard uptime, Deacon 0, load missing.",
+      "rationale": "New. Verified causes: the census reads tmux only, so Herdr agents get no root pid; idleness reads pane stateSince instead of liveness.ts. It is a prerequisite for the Resources actions work (PAN-5845).",
+      "gate": "auto",
+      "planning": "auto"
+    },
+    {
+      "issue": "PAN-5848",
+      "rank": 240,
+      "size": "XL",
+      "importance": "medium",
+      "score": 58,
+      "condition": "ok",
+      "dependsOn": [],
+      "why": "Epic: Resources page overhaul (attention first, paid resources, capacity, per-issue holdings, actions). Container only.",
+      "rationale": "New epic container for the Resources page rebuild; ranked by its children. The four bug children (PAN-5839, PAN-5842, PAN-5843, PAN-5844) need no mockup and lead; the feature children wait on a clickable mockup and operator OK.",
+      "gate": "auto",
+      "planning": "auto",
+      "isEpic": true
     },
     {
       "issue": "PAN-3167",
@@ -5744,6 +5838,18 @@ Idle remediation is now deacon-lite nudge routines; triage asks to verify the Co
       "planning": "auto"
     },
     {
+      "issue": "PAN-5844",
+      "rank": 300,
+      "size": "S",
+      "importance": "medium",
+      "score": 58,
+      "condition": "ok",
+      "dependsOn": [],
+      "why": "Resources page UI defects: serif fallback font (DM Mono undeclared), Machine Room title, dead Pause/S/P/L, agents listed twice.",
+      "gate": "auto",
+      "planning": "auto"
+    },
+    {
       "issue": "PAN-1578",
       "rank": 301,
       "size": "M",
@@ -6117,6 +6223,18 @@ Idle remediation is now deacon-lite nudge routines; triage asks to verify the Co
       "planning": "interactive"
     },
     {
+      "issue": "PAN-5852",
+      "rank": 330,
+      "size": "L",
+      "importance": "medium",
+      "score": 60,
+      "condition": "ok",
+      "dependsOn": [],
+      "why": "Edit from here / Fork from this response: rewind or branch a conversation at a message, optionally restoring files. PRD exists.",
+      "gate": "auto",
+      "planning": "auto"
+    },
+    {
       "issue": "PAN-1480",
       "rank": 331,
       "size": "L",
@@ -6127,19 +6245,6 @@ Idle remediation is now deacon-lite nudge routines; triage asks to verify the Co
       "why": "TLDR: 93% bypass rate",
       "gate": "auto",
       "planning": "interactive"
-    },
-    {
-      "issue": "PAN-5801",
-      "rank": 332,
-      "size": "S",
-      "importance": "medium",
-      "score": 60,
-      "condition": "ok",
-      "dependsOn": [],
-      "why": "/settings?connect-bot=<id> opens Connect a bot with the bot preselected; interim link for Bots Together (part L of PAN-5686).",
-      "rationale": "New child of in-pipeline PAN-5686. Small and independent, and it gives Bots Together a working link before the no-pairing flow ships, so it sits at the parent's rank.",
-      "gate": "auto",
-      "planning": "auto"
     },
     {
       "issue": "PAN-1479",
@@ -6770,6 +6875,18 @@ Idle remediation is now deacon-lite nudge routines; triage asks to verify the Co
       "planning": "auto"
     },
     {
+      "issue": "PAN-5850",
+      "rank": 370,
+      "size": "M",
+      "importance": "medium",
+      "score": 54,
+      "condition": "ok",
+      "dependsOn": [],
+      "why": "Palette search buries the operator's own request under agent traffic: no operator-text boost, vector leg times out, null ts.",
+      "gate": "auto",
+      "planning": "auto"
+    },
+    {
       "issue": "PAN-2563",
       "rank": 371,
       "size": "S",
@@ -7126,6 +7243,20 @@ Idle remediation is now deacon-lite nudge routines; triage asks to verify the Co
       "planning": "auto"
     },
     {
+      "issue": "PAN-5846",
+      "rank": 400,
+      "size": "L",
+      "importance": "medium",
+      "score": 54,
+      "condition": "ok",
+      "dependsOn": [
+        "PAN-5839"
+      ],
+      "why": "Resources disk breakdown (workspaces, Docker, caches) with safe one-click reclaim; protected transcripts never targets.",
+      "gate": "auto",
+      "planning": "auto"
+    },
+    {
       "issue": "PAN-3829",
       "rank": 401,
       "size": "L",
@@ -7369,6 +7500,18 @@ Idle remediation is now deacon-lite nudge routines; triage asks to verify the Co
       "planning": "interactive"
     },
     {
+      "issue": "PAN-5849",
+      "rank": 420,
+      "size": "M",
+      "importance": "medium",
+      "score": 50,
+      "condition": "ok",
+      "dependsOn": [],
+      "why": "Palette: record started_by (operator/agent/pipeline) on conversations and add a Mine/Agents/All filter.",
+      "gate": "auto",
+      "planning": "auto"
+    },
+    {
       "issue": "PAN-3890",
       "rank": 421,
       "size": "S",
@@ -7504,6 +7647,20 @@ Idle remediation is now deacon-lite nudge routines; triage asks to verify the Co
       "why": "Substrate: Claude Code's native .claude/** settings-edit protection wedges in-scope work agents (un-overridable by PreToolUse auto-appr…",
       "gate": "auto",
       "planning": "auto"
+    },
+    {
+      "issue": "PAN-5840",
+      "rank": 430,
+      "size": "L",
+      "importance": "medium",
+      "score": 52,
+      "condition": "ok",
+      "dependsOn": [
+        "PAN-5839"
+      ],
+      "why": "Resources: \"What you're paying for\" band (Fly machines $/h) and an Agents list of real agents, not raw Herdr panes. Mockup first.",
+      "gate": "auto",
+      "planning": "interactive"
     },
     {
       "issue": "PAN-1624",
@@ -7789,6 +7946,20 @@ Idle remediation is now deacon-lite nudge routines; triage asks to verify the Co
       "dependsOn": [],
       "why": "pan up on Linux treats the overdeck CLI in ~/.local/bin as the desktop app, prints a false launch and skips its own startup path.",
       "rationale": "New bug found while planning PAN-5473; misleading output but no outage, so banded beside the desktop-app docs work.",
+      "gate": "auto",
+      "planning": "auto"
+    },
+    {
+      "issue": "PAN-5845",
+      "rank": 450,
+      "size": "L",
+      "importance": "medium",
+      "score": 50,
+      "condition": "ok",
+      "dependsOn": [
+        "PAN-5843"
+      ],
+      "why": "Resources actions: stop/release agents, close leftover panes, kill process trees, per-issue release-all, bulk select.",
       "gate": "auto",
       "planning": "auto"
     },
@@ -8221,6 +8392,18 @@ Idle remediation is now deacon-lite nudge routines; triage asks to verify the Co
       "condition": "ok",
       "dependsOn": [],
       "why": "PAN-1048 deferred findings: security, correctness, and model validation gaps",
+      "gate": "auto",
+      "planning": "auto"
+    },
+    {
+      "issue": "PAN-5841",
+      "rank": 480,
+      "size": "M",
+      "importance": "medium",
+      "score": 48,
+      "condition": "ok",
+      "dependsOn": [],
+      "why": "Track Fly.io machine runtime cost per issue next to token costs; feeds the Resources paid-resources band.",
       "gate": "auto",
       "planning": "auto"
     },
@@ -9209,6 +9392,18 @@ Idle remediation is now deacon-lite nudge routines; triage asks to verify the Co
       "planning": "auto"
     },
     {
+      "issue": "PAN-5838",
+      "rank": 560,
+      "size": "XL",
+      "importance": "medium",
+      "score": 42,
+      "condition": "needs-refinement",
+      "dependsOn": [],
+      "why": "Add Fly Sprites as a pay-while-running remote provider; open questions (public HTTPS port, checkpoint cost, regions) remain.",
+      "gate": "auto",
+      "planning": "auto"
+    },
+    {
       "issue": "PAN-5314",
       "rank": 561,
       "size": "S",
@@ -9695,6 +9890,18 @@ Idle remediation is now deacon-lite nudge routines; triage asks to verify the Co
       "condition": "ok",
       "dependsOn": [],
       "why": "Skills: scope by audience AND by agent role (conversation/work/review/ship/plan/test), sync accordingly",
+      "gate": "auto",
+      "planning": "auto"
+    },
+    {
+      "issue": "PAN-5847",
+      "rank": 600,
+      "size": "M",
+      "importance": "low",
+      "score": 40,
+      "condition": "ok",
+      "dependsOn": [],
+      "why": "Resources history chart: axes, legend, units, more series, 1h/24h/7d ranges, clickable spike annotations.",
       "gate": "auto",
       "planning": "auto"
     },
@@ -14263,6 +14470,13 @@ Idle remediation is now deacon-lite nudge routines; triage asks to verify the Co
       "confidence": 0.7
     },
     {
+      "from": "PAN-3771",
+      "to": "PAN-5850",
+      "type": "informs",
+      "source": "github-ref",
+      "confidence": 0.6
+    },
+    {
       "from": "PAN-3822",
       "to": "PAN-4151",
       "type": "contains",
@@ -14676,6 +14890,13 @@ Idle remediation is now deacon-lite nudge routines; triage asks to verify the Co
       "confidence": 1
     },
     {
+      "from": "PAN-5241",
+      "to": "PAN-5838",
+      "type": "informs",
+      "source": "github-ref",
+      "confidence": 0.6
+    },
+    {
       "from": "PAN-5263",
       "to": "PAN-5264",
       "type": "informs",
@@ -14873,6 +15094,13 @@ Idle remediation is now deacon-lite nudge routines; triage asks to verify the Co
     },
     {
       "from": "PAN-5687",
+      "to": "PAN-5701",
+      "type": "informs",
+      "source": "github-ref",
+      "confidence": 0.9
+    },
+    {
+      "from": "PAN-5687",
       "to": "PAN-5705",
       "type": "informs",
       "source": "github-ref",
@@ -14921,13 +15149,6 @@ Idle remediation is now deacon-lite nudge routines; triage asks to verify the Co
       "confidence": 0.8
     },
     {
-      "from": "PAN-5803",
-      "to": "PAN-5833",
-      "type": "informs",
-      "source": "github-ref",
-      "confidence": 1
-    },
-    {
       "from": "PAN-5805",
       "to": "PAN-5812",
       "type": "informs",
@@ -14970,25 +15191,179 @@ Idle remediation is now deacon-lite nudge routines; triage asks to verify the Co
       "confidence": 0.6
     },
     {
-      "from": "PAN-5825",
-      "to": "PAN-5819",
+      "from": "PAN-5834",
+      "to": "PAN-5845",
       "type": "informs",
-      "source": "ai-inferred",
-      "confidence": 0.5
+      "source": "github-ref",
+      "confidence": 0.6
     },
     {
-      "from": "PAN-5825",
-      "to": "PAN-5826",
+      "from": "PAN-5834",
+      "to": "PAN-5846",
+      "type": "informs",
+      "source": "github-ref",
+      "confidence": 0.6
+    },
+    {
+      "from": "PAN-5838",
+      "to": "PAN-5840",
+      "type": "informs",
+      "source": "github-ref",
+      "confidence": 0.6
+    },
+    {
+      "from": "PAN-5838",
+      "to": "PAN-5841",
+      "type": "informs",
+      "source": "github-ref",
+      "confidence": 0.6
+    },
+    {
+      "from": "PAN-5839",
+      "to": "PAN-5840",
+      "type": "unblocks",
+      "source": "github-ref",
+      "confidence": 0.95
+    },
+    {
+      "from": "PAN-5839",
+      "to": "PAN-5846",
+      "type": "unblocks",
+      "source": "github-ref",
+      "confidence": 0.95
+    },
+    {
+      "from": "PAN-5839",
+      "to": "PAN-5847",
       "type": "informs",
       "source": "github-ref",
       "confidence": 0.8
     },
     {
-      "from": "PAN-5826",
-      "to": "PAN-5815",
+      "from": "PAN-5841",
+      "to": "PAN-5840",
+      "type": "informs",
+      "source": "github-ref",
+      "confidence": 0.8
+    },
+    {
+      "from": "PAN-5841",
+      "to": "PAN-5847",
+      "type": "informs",
+      "source": "github-ref",
+      "confidence": 0.7
+    },
+    {
+      "from": "PAN-5842",
+      "to": "PAN-5840",
+      "type": "informs",
+      "source": "github-ref",
+      "confidence": 0.8
+    },
+    {
+      "from": "PAN-5842",
+      "to": "PAN-5845",
+      "type": "informs",
+      "source": "github-ref",
+      "confidence": 0.7
+    },
+    {
+      "from": "PAN-5843",
+      "to": "PAN-5844",
+      "type": "informs",
+      "source": "github-ref",
+      "confidence": 0.6
+    },
+    {
+      "from": "PAN-5843",
+      "to": "PAN-5845",
+      "type": "unblocks",
+      "source": "github-ref",
+      "confidence": 0.95
+    },
+    {
+      "from": "PAN-5848",
+      "to": "PAN-5838",
+      "type": "contains",
+      "source": "github-ref",
+      "confidence": 1
+    },
+    {
+      "from": "PAN-5848",
+      "to": "PAN-5839",
+      "type": "contains",
+      "source": "github-ref",
+      "confidence": 1
+    },
+    {
+      "from": "PAN-5848",
+      "to": "PAN-5840",
+      "type": "contains",
+      "source": "github-ref",
+      "confidence": 1
+    },
+    {
+      "from": "PAN-5848",
+      "to": "PAN-5841",
+      "type": "contains",
+      "source": "github-ref",
+      "confidence": 1
+    },
+    {
+      "from": "PAN-5848",
+      "to": "PAN-5842",
+      "type": "contains",
+      "source": "github-ref",
+      "confidence": 1
+    },
+    {
+      "from": "PAN-5848",
+      "to": "PAN-5843",
+      "type": "contains",
+      "source": "github-ref",
+      "confidence": 1
+    },
+    {
+      "from": "PAN-5848",
+      "to": "PAN-5844",
+      "type": "contains",
+      "source": "github-ref",
+      "confidence": 1
+    },
+    {
+      "from": "PAN-5848",
+      "to": "PAN-5845",
+      "type": "contains",
+      "source": "github-ref",
+      "confidence": 1
+    },
+    {
+      "from": "PAN-5848",
+      "to": "PAN-5846",
+      "type": "contains",
+      "source": "github-ref",
+      "confidence": 1
+    },
+    {
+      "from": "PAN-5848",
+      "to": "PAN-5847",
+      "type": "contains",
+      "source": "github-ref",
+      "confidence": 1
+    },
+    {
+      "from": "PAN-5850",
+      "to": "PAN-5849",
+      "type": "informs",
+      "source": "github-ref",
+      "confidence": 0.6
+    },
+    {
+      "from": "PAN-5851",
+      "to": "PAN-4671",
       "type": "informs",
       "source": "ai-inferred",
-      "confidence": 0.5
+      "confidence": 0.4
     },
     {
       "from": "PAN-622",
