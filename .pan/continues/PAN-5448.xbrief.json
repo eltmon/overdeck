@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-5448",
   "created": "2026-12-02T23:02:16.626Z",
-  "updated": "2026-12-03T02:37:55.360Z",
+  "updated": "2026-12-03T02:38:01.244Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -58,6 +58,11 @@
     "left-nav-files.ac5": {
       "status": "completed",
       "doneAt": "2026-12-03T02:37:55.359Z"
+    },
+    "docs-user": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-5448",
+      "claimedAt": "2026-12-03T02:38:01.243Z"
     }
   },
   "agentModel": "claude-sonnet-5"
