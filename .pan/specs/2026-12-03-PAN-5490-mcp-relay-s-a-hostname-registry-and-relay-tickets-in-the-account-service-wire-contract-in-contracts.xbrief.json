@@ -4,17 +4,17 @@
     "created": "2026-12-03T05:10:52Z",
     "author": "overdeck/0.0.0",
     "description": "Plan for PAN-5490: MCP relay (S-A): hostname registry and relay tickets in the account service, wire contract in contracts",
-    "updated": "2026-12-03T05:20:42.792Z"
+    "updated": "2026-12-03T05:41:39.783Z"
   },
   "plan": {
     "id": "pan-5490",
     "title": "MCP relay (S-A): hostname registry and relay tickets in the account service, wire contract in contracts",
-    "status": "proposed",
+    "status": "running",
     "uid": "4a3f1637-eaff-470c-8c1f-014930746635",
     "author": "agent:claude-opus-5-5",
-    "sequence": 2,
+    "sequence": 5,
     "created": "2026-12-03T05:10:52Z",
-    "updated": "2026-12-03T05:20:42.792Z",
+    "updated": "2026-12-03T05:41:39.783Z",
     "references": [
       {
         "uri": "https://github.com/eltmon/overdeck/issues/5490",
@@ -773,5 +773,5 @@
       }
     ]
   },
-  "status": "proposed"
+  "status": "active"
 }
