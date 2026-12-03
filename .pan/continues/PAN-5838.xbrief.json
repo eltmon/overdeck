@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-5838",
   "created": "2026-12-03T10:23:08.596Z",
-  "updated": "2026-12-03T10:23:08.596Z",
+  "updated": "2026-12-03T10:26:46.260Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -13,6 +13,11 @@
       "status": "in_progress",
       "claimedBy": "agent-pan-5838",
       "claimedAt": "2026-12-03T10:23:08.596Z"
+    },
+    "extract-vm-setup": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-5838",
+      "claimedAt": "2026-12-03T10:26:46.260Z"
     }
   }
 }
