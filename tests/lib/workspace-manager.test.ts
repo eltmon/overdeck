@@ -591,7 +591,9 @@ describe('stopWorkspaceDocker', () => {
     );
     expect(composeCall).toBeDefined();
     const [, args] = composeCall!;
-    expect(args).toEqual(expect.arrayContaining(['-p', 'overdeck-feature-pan-1140', 'down', '-v', '--remove-orphans']));
+    expect(args).toEqual(expect.arrayContaining(['-p', 'overdeck-feature-pan-1140', 'down', '--remove-orphans']));
+    // PAN-5956: the default stop keeps the stack's named volumes.
+    expect(args).not.toContain('-v');
   });
 
   it('rejects workspace-controlled compose project name mismatches before teardown', async () => {
