@@ -63,6 +63,7 @@ src/components/CommandDeck/__tests__/useConversationMutations.triage.test.tsx
 src/components/CommandDeck/__tests__/useDefaultDeckSelection.test.ts
 src/components/CommandPalette.test.tsx
 src/components/DeaconPauseToggle.test.tsx
+src/components/Pipeline/PipelineView.test.tsx
 src/components/__tests__/ActivityFeedTab.test.tsx
 src/components/diff/__tests__/DiffFileBar.test.tsx
 src/components/diff/__tests__/DiffMarkdownPreview.test.tsx
@@ -348,6 +349,7 @@ src/components/deft/DeftSubagentRows.test.tsx
 src/components/deft/queries.test.ts
 src/components/drawer/DrawerAgentSession.test.tsx
 src/components/drawer/IssueDrawer.tracker-fallback.test.tsx
+src/components/drawer/noAgentPrNotice.test.ts
 src/components/drawer/useDrawerData.absent-issue.test.tsx
 src/components/explorer/__tests__/ExplorerPane.test.tsx
 src/components/explorer/__tests__/explorer-http.test.ts
@@ -494,6 +496,7 @@ src/components/newConversation/__tests__/MachineField.test.tsx
 src/components/newConversation/__tests__/NewConversationDialog.test.tsx
 src/components/open/OpenPathHost.test.tsx
 src/components/palette-conversation-hits.test.ts
+src/components/primitives/VerbBadge.test.tsx
 src/components/primitives/issuePullRequest.test.ts
 src/components/project/new/ProjectCreateForm.jira.test.tsx
 src/components/project/new/__tests__/AddProjectCloneCreate.test.tsx
