@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-5493",
   "created": "2026-12-03T13:22:21.068Z",
-  "updated": "2026-12-03T13:41:07.195Z",
+  "updated": "2026-12-03T13:41:10.032Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -100,6 +100,11 @@
     "cert-manager-order.ac5": {
       "status": "completed",
       "doneAt": "2026-12-03T13:41:07.195Z"
+    },
+    "cert-manager-backoff": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-5493",
+      "claimedAt": "2026-12-03T13:41:10.032Z"
     }
   }
 }
