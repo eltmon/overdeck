@@ -6,10 +6,12 @@
  * project: the project mark, its name and, right-aligned, "N working" or
  * "idle". Groups sort by name, case-insensitive; conversations under no
  * registered project come last under "No project". A handoff tree groups
- * under its root conversation's project. The headers do not collapse.
+ * under its root conversation's project. The headers do not collapse. A real
+ * project's header opens that project's deck when the list is given
+ * `onOpenProject` (PAN-5883); "No project" has no page and stays inert.
  */
 import { ProjectMark } from '../frame/ProjectMark';
-import { NO_PROJECT_KEY } from './projectsData';
+import { isRealProjectKey, NO_PROJECT_KEY } from './projectsData';
 import styles from './styles/command-deck.module.css';
 
 /** The project a conversation is grouped under. */
@@ -49,19 +51,45 @@ export function groupNodesByProject<N extends { conv: C }, C extends { isWorking
   });
 }
 
-/** One project's header in the grouped Inbox. Not collapsible. */
-export function ProjectGroupHeader({ projectKey, label, working }: { projectKey: string; label: string; working: number }) {
+/**
+ * One project's header in the grouped Inbox. Not collapsible. PAN-5883: with
+ * `onOpenProject`, a real project's mark and name are a button that opens the
+ * project (called with the registry key); "No project" stays inert.
+ */
+export function ProjectGroupHeader({ projectKey, label, working, onOpenProject }: {
+  projectKey: string;
+  label: string;
+  working: number;
+  onOpenProject?: (projectKey: string) => void;
+}) {
+  const mark = <ProjectMark size="sm" name={label} projectKey={projectKey} muted={projectKey === NO_PROJECT_KEY} />;
+  const name = <span className="min-w-0 flex-1 truncate">{label}</span>;
   return (
     <div
-      className={styles.convSectionHeader}
+      className={`${styles.convSectionHeader} ${styles.convProjectGroupHeader}`}
       role="heading"
       aria-level={3}
       data-section="inbox"
       data-project-group={projectKey}
       data-testid={`conversation-project-group-${projectKey}`}
     >
-      <ProjectMark size="sm" name={label} projectKey={projectKey} muted={projectKey === NO_PROJECT_KEY} />
-      <span className="min-w-0 flex-1 truncate">{label}</span>
+      {onOpenProject && isRealProjectKey(projectKey) ? (
+        <button
+          type="button"
+          className={`${styles.convProjectGroupOpen} list-row`}
+          aria-label={`Open ${label} project`}
+          data-testid={`conversation-project-group-open-${projectKey}`}
+          onClick={() => onOpenProject(projectKey)}
+        >
+          {mark}
+          {name}
+        </button>
+      ) : (
+        <>
+          {mark}
+          {name}
+        </>
+      )}
       <span className={styles.convSectionCount}>{working > 0 ? `${working} working` : 'idle'}</span>
     </div>
   );

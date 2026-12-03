@@ -267,6 +267,8 @@ interface ConversationListProps {
   onOpenBeside?: (name: string) => void;
   /** PAN-5343 H-D5: the Open in its project menu item. */
   onOpenInProject?: (name: string) => void;
+  /** PAN-5883: a grouped Inbox project header was activated; called with the registry key. Absent: headers are inert. */
+  onOpenProject?: (projectKey: string) => void;
   /** PAN-5343 H-D8: a conversation's own project deck; when given, rows drag onto Stage panes. */
   deckKeyOf?: (conv: Conversation) => string;
 }
@@ -491,7 +493,7 @@ function itemPropsEqual(a: ConversationListItemProps, b: ConversationListItemPro
 
 const ConversationListItem = memo(ConversationListItemImpl, itemPropsEqual);
 
-export function ConversationList({ selectedConversation, onSelectConversation, excludeIds, includeIds, scope = 'all', groupByProject, paneSlots, onOpenBeside, onOpenInProject, deckKeyOf }: ConversationListProps) {
+export function ConversationList({ selectedConversation, onSelectConversation, excludeIds, includeIds, scope = 'all', groupByProject, paneSlots, onOpenBeside, onOpenInProject, onOpenProject, deckKeyOf }: ConversationListProps) {
   const shownSections = scope === 'active' ? ACTIVE_SECTION_ORDER : SECTION_ORDER;
   const [sort, setSort] = useState<SortOption>(loadSort);
   const [tab, setTab] = useState<ListTab>(loadTab);
@@ -888,7 +890,7 @@ export function ConversationList({ selectedConversation, onSelectConversation, e
               if (id === 'inbox' && inboxGroups) {
                 for (const group of inboxGroups) {
                   rendered.push(
-                    <ProjectGroupHeader key={`project-group-${group.key}`} projectKey={group.key} label={group.label} working={group.working} />,
+                    <ProjectGroupHeader key={`project-group-${group.key}`} projectKey={group.key} label={group.label} working={group.working} onOpenProject={onOpenProject} />,
                   );
                   for (const node of group.nodes) rendered.push(renderItem(node, id, false));
                 }
