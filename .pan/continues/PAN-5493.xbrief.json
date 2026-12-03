@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-5493",
   "created": "2026-12-03T13:22:21.068Z",
-  "updated": "2026-12-03T13:23:16.212Z",
+  "updated": "2026-12-03T13:23:24.200Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -26,6 +26,11 @@
     "dep-acme-client.ac3": {
       "status": "completed",
       "doneAt": "2026-12-03T13:23:16.212Z"
+    },
+    "cert-store": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-5493",
+      "claimedAt": "2026-12-03T13:23:24.200Z"
     }
   }
 }
