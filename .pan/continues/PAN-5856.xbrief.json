@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-5856",
   "created": "2026-12-02T23:13:34.868Z",
-  "updated": "2026-12-03T01:00:10.510Z",
+  "updated": "2026-12-03T01:10:51.013Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -196,9 +196,26 @@
       "doneAt": "2026-12-03T01:00:00.910Z"
     },
     "wi7-hold-card": {
-      "status": "in_progress",
+      "status": "completed",
       "claimedBy": "agent-pan-5856",
-      "claimedAt": "2026-12-03T01:00:10.510Z"
+      "claimedAt": "2026-12-03T01:00:10.510Z",
+      "doneAt": "2026-12-03T01:10:51.012Z"
+    },
+    "wi7-hold-card.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-03T01:10:51.012Z"
+    },
+    "wi7-hold-card.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-03T01:10:51.012Z"
+    },
+    "wi7-hold-card.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-03T01:10:51.012Z"
+    },
+    "wi7-hold-card.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-03T01:10:51.012Z"
     }
   },
   "agentModel": "claude-opus-5-5"
