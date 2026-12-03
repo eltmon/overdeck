@@ -1484,10 +1484,14 @@ forge and returns every open PR across them, never the (non-git) wrapper
 root (PAN-5789). It asks the gate at most once per issue per tick — a
 polyrepo issue can list more than one candidate row, one per member repo,
 and they all answer the same gate — and at most once per issue head per
-`GATE_ANSWER_REFRESH_AFTER_MS`. Its default listing reads GitHub repos only:
-a GitLab MR's list row carries no `approved` and no `head_pipeline`, so it is
-never a refresh candidate, and a GitLab member's approval comes from its own
-facts read instead (`ready-set.ts`, #5792). The derived state reads an open
+`GATE_ANSWER_REFRESH_AFTER_MS`. A GitLab MR's list row carries no `approved`
+and no `head_pipeline`, so it can never look approved and green (#5792). A
+GitLab MR is a refresh candidate instead when it is open, not a draft, free
+of conflicts, and its own facts (`glab mr view` plus approvals, from the
+per-head cache the ready set shares) show a named approver, passing checks
+(a `ci: none` member passes with no pipeline) and mergeability. The facts
+are read only after the cheaper checks pass, and only when the gate's answer
+needs refreshing. The derived state reads an open
 GitLab MR's checks and mergeability from that same facts read
 (`readMrWithGlab`, sharing the per-head cache in `gitlab-mr-facts-cache.ts`),
 so the issue no longer shows "Checks running" for a finished pipeline. A
