@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-5841",
   "created": "2026-12-03T08:09:55.144Z",
-  "updated": "2026-12-03T08:12:14.671Z",
+  "updated": "2026-12-03T08:14:00.788Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -36,9 +36,30 @@
       "doneAt": "2026-12-03T08:12:06.538Z"
     },
     "compute-pricing": {
-      "status": "in_progress",
+      "status": "completed",
       "claimedBy": "agent-pan-5841",
-      "claimedAt": "2026-12-03T08:12:14.671Z"
+      "claimedAt": "2026-12-03T08:12:14.671Z",
+      "doneAt": "2026-12-03T08:14:00.787Z"
+    },
+    "compute-pricing.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-03T08:14:00.787Z"
+    },
+    "compute-pricing.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-03T08:14:00.787Z"
+    },
+    "compute-pricing.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-03T08:14:00.787Z"
+    },
+    "compute-pricing.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-03T08:14:00.787Z"
+    },
+    "compute-pricing.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-03T08:14:00.787Z"
     }
   }
 }
