@@ -16,10 +16,11 @@ function preview(overrides: Partial<ResourceActionPreview> = {}): ResourceAction
   return {
     title: 'Stop the review agent of PAN-1',
     confirmLabel: 'Stop agent',
-    items: [{ action: 'agent-stop', paneId: 'w1:p2', label: 'PAN-1 review agent · idle · m  (pane w1:p2)', refusal: null, ramBytes: 1, lastActivity: null }],
+    items: [{ action: 'agent-stop', targetId: 'w1:p2', paneId: 'w1:p2', label: 'PAN-1 review agent · idle · m  (pane w1:p2)', refusal: null, ramBytes: 1, diskBytes: null, lastActivity: null }],
     whatHappens: ['Workspace and branch are kept (same as pan kill)'],
     ramBytesFreed: 1,
     unmeasuredCount: 0,
+    diskBytesFreed: 0,
     confirmToken: 'tok-1',
     expiresAt: '2026-12-03T12:05:00.000Z',
     ...overrides,
@@ -59,7 +60,7 @@ describe('runResourceAction', () => {
   it('executes the preview token with --yes and exits 0 when ok', async () => {
     const { deps, call, out } = fakeDeps([
       json(preview()),
-      json({ ok: true, items: [{ action: 'agent-stop', paneId: 'w1:p2', label: 'PAN-1 review agent', outcome: 'done' }] }),
+      json({ ok: true, items: [{ action: 'agent-stop', targetId: 'w1:p2', paneId: 'w1:p2', label: 'PAN-1 review agent', outcome: 'done' }] }),
     ]);
     const code = await runResourceAction([{ action: 'agent-stop', target: 'agent-pan-1-review' }], { yes: true }, deps);
 
@@ -80,7 +81,7 @@ describe('runResourceAction', () => {
   it('exits 1 when an executed item fails', async () => {
     const { deps } = fakeDeps([
       json(preview()),
-      json({ ok: false, items: [{ action: 'agent-stop', paneId: 'w1:p2', label: 'x', outcome: 'failed', error: 'boom' }] }),
+      json({ ok: false, items: [{ action: 'agent-stop', targetId: 'w1:p2', paneId: 'w1:p2', label: 'x', outcome: 'failed', error: 'boom' }] }),
     ]);
     expect(await runResourceAction([{ action: 'agent-stop', target: 'w1:p2' }], { yes: true }, deps)).toBe(1);
   });

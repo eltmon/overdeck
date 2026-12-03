@@ -32,10 +32,15 @@ export interface ResourceActionPreviewRequest { items: ResourceActionRequestItem
 
 export interface ResourceActionPreviewItem {
   action: ResourceActionId;
-  paneId: string;
+  /** Unique per preview: the pane id for pane actions, the breakdown entry id for disk actions. */
+  targetId: string;
+  /** null when the target is not a terminal pane. */
+  paneId: string | null;
   label: string;
   refusal: string | null;
   ramBytes: number | null;
+  /** Bytes on disk this item frees; null when it frees no disk. */
+  diskBytes: number | null;
   /** HeldAgent.lastActivity (D22). */
   lastActivity: string | null;
 }
@@ -49,6 +54,8 @@ export interface ResourceActionPreview {
   ramBytesFreed: number;
   /** Non-refused items whose RAM is not measured. */
   unmeasuredCount: number;
+  /** Sum of diskBytes over non-refused items (PAN-5846). */
+  diskBytesFreed: number;
   /** null when no item can run. */
   confirmToken: string | null;
   expiresAt: string | null;
@@ -58,7 +65,9 @@ export interface ResourceActionExecuteRequest { confirmToken: string }
 export type ResourceActionOutcome = 'done' | 'refused' | 'gone' | 'failed';
 export interface ResourceActionExecuteItem {
   action: ResourceActionId;
-  paneId: string;
+  targetId: string;
+  /** null when the target is not a terminal pane. */
+  paneId: string | null;
   label: string;
   outcome: ResourceActionOutcome;
   error?: string;

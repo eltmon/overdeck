@@ -122,12 +122,14 @@ function toItem(action: ResourceActionId, agent: HeldAgent, targetClass: 'live' 
   const noConversation = !agent.issueId && agent.conversation === null;
   return {
     action,
+    targetId: agent.paneId,
     paneId: agent.paneId,
     agentId: agent.agentId,
     issueId: agent.issueId,
     conversationName: agent.conversation?.name ?? null,
     label: labelFor(agent, targetClass),
     ramBytes: agent.memoryBytes,
+    diskBytes: null,
     lastActivity: agent.lastActivity,
     targetClass,
     refusal: refusal ?? (noConversation ? 'Refused: no conversation record matches this pane' : null),
@@ -164,8 +166,8 @@ function dockerLine(item: ResolvedActionItem, held: HeldResources): string[] {
 }
 
 function subjectOf(item: ResolvedActionItem, held: HeldResources): string {
-  if (!item.issueId) return item.conversationName ?? item.agentId;
-  return `${item.issueId} ${findHeldAgent(item.paneId, held)?.role ?? 'agent'}`;
+  if (!item.issueId) return item.conversationName ?? item.agentId ?? item.label;
+  return `${item.issueId} ${findHeldAgent(item.paneId ?? '', held)?.role ?? 'agent'}`;
 }
 
 // ─── Execute (D5, D6) ────────────────────────────────────────────────────────
@@ -176,6 +178,8 @@ function failureMessage(cause: Cause.Cause<unknown>): string {
 }
 
 function stopIssueAgent(item: ResolvedActionItem, stopDocker: boolean): Effect.Effect<ResourceActionExecuteOutcome> {
+  // Agent items always carry an agent id; a non-pane item never reaches this handler.
+  if (item.agentId === null) return Effect.succeed({ outcome: 'failed', error: 'no agent matches this pane' });
   return deps.stopAgentProgram(item.agentId, { lifecycleEvent: 'agent.stop_requested', stopDocker }).pipe(
     Effect.map((close): ResourceActionExecuteOutcome => (
       close.outcome === 'failed' ? { outcome: 'failed', error: close.reason } : { outcome: 'done' }
@@ -218,7 +222,7 @@ const agentStop: ResourceActionHandler = {
     const item = items[0];
     if (!item) return 'Stop agent';
     if (!item.issueId) return `Stop conversation ${subjectOf(item, held)}`;
-    return `Stop the ${findHeldAgent(item.paneId, held)?.role ?? 'agent'} agent of ${item.issueId}`;
+    return `Stop the ${findHeldAgent(item.paneId ?? '', held)?.role ?? 'agent'} agent of ${item.issueId}`;
   },
   confirmLabel(items) {
     return items[0] && !items[0].issueId ? 'Stop' : 'Stop agent';

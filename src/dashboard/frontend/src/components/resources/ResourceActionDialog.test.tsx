@@ -12,12 +12,13 @@ function preview(overrides: Partial<ResourceActionPreview> = {}): ResourceAction
     title: 'Release all 2 finished sessions',
     confirmLabel: 'Release 2 sessions',
     items: [
-      { action: 'finished-release-all', paneId: 'w1:p1', label: 'PAN-1 review session · finished · claude-opus-5  (pane w1:p1)', refusal: null, ramBytes: 500_000_000, lastActivity: null },
-      { action: 'finished-release-all', paneId: 'w1:p2', label: 'PAN-2 work session · finished · claude-opus-5  (pane w1:p2)', refusal: null, ramBytes: 300_000_000, lastActivity: null },
+      { action: 'finished-release-all', targetId: 'w1:p1', paneId: 'w1:p1', label: 'PAN-1 review session · finished · claude-opus-5  (pane w1:p1)', refusal: null, ramBytes: 500_000_000, diskBytes: null, lastActivity: null },
+      { action: 'finished-release-all', targetId: 'w1:p2', paneId: 'w1:p2', label: 'PAN-2 work session · finished · claude-opus-5  (pane w1:p2)', refusal: null, ramBytes: 300_000_000, diskBytes: null, lastActivity: null },
     ],
     whatHappens: ['Frees 800 MB RAM', 'Transcripts are kept'],
     ramBytesFreed: 800_000_000,
     unmeasuredCount: 0,
+    diskBytesFreed: 0,
     confirmToken: 'tok-1',
     expiresAt: '2026-12-03T12:05:00.000Z',
     ...overrides,
@@ -57,7 +58,7 @@ describe('ResourceActionDialog', () => {
     vi.spyOn(globalThis, 'fetch').mockResolvedValueOnce(json(preview({
       title: 'Stop the work agent of PAN-1',
       confirmLabel: 'Stop agent',
-      items: [{ action: 'agent-stop', paneId: 'w1:p1', label: 'PAN-1 work agent · idle · m  (pane w1:p1)', refusal: 'Refused: a merge run is in progress for PAN-1 (#5834)', ramBytes: null, lastActivity: null }],
+      items: [{ action: 'agent-stop', targetId: 'w1:p1', paneId: 'w1:p1', label: 'PAN-1 work agent · idle · m  (pane w1:p1)', refusal: 'Refused: a merge run is in progress for PAN-1 (#5834)', ramBytes: null, diskBytes: null, lastActivity: null }],
       confirmToken: null,
       expiresAt: null,
     })));
@@ -94,8 +95,8 @@ describe('ResourceActionDialog', () => {
       .mockResolvedValueOnce(json({
         ok: false,
         items: [
-          { action: 'finished-release-all', paneId: 'w1:p1', label: 'PAN-1 review session', outcome: 'done' },
-          { action: 'finished-release-all', paneId: 'w1:p2', label: 'PAN-2 work session', outcome: 'failed', error: 'pane would not close' },
+          { action: 'finished-release-all', targetId: 'w1:p1', paneId: 'w1:p1', label: 'PAN-1 review session', outcome: 'done' },
+          { action: 'finished-release-all', targetId: 'w1:p2', paneId: 'w1:p2', label: 'PAN-2 work session', outcome: 'failed', error: 'pane would not close' },
         ],
       }));
     const onDone = vi.fn();
@@ -108,6 +109,22 @@ describe('ResourceActionDialog', () => {
     expect(screen.queryByText(/PAN-1 review session: done/)).toBeNull();
     expect(onDone).toHaveBeenCalledTimes(1);
     expect(onClose).not.toHaveBeenCalled();
+  });
+
+  it('renders a non-pane target by its target id, without a pane id (PAN-5846)', async () => {
+    vi.spyOn(globalThis, 'fetch').mockResolvedValueOnce(json(preview({
+      title: 'Prune anonymous Docker volumes',
+      confirmLabel: 'Prune volumes',
+      items: [{ action: 'agent-stop', targetId: 'docker:volumes:anonymous', paneId: null, label: '12 anonymous volumes', refusal: null, ramBytes: null, diskBytes: 43_000_000_000, lastActivity: null }],
+      ramBytesFreed: 0,
+      diskBytesFreed: 43_000_000_000,
+    })));
+    render(<ResourceActionDialog items={[{ action: 'agent-stop', target: 'docker:volumes:anonymous' }]} onClose={vi.fn()} />);
+
+    const label = await screen.findByText('12 anonymous volumes');
+    const row = label.closest('li');
+    expect(row?.getAttribute('data-target-id')).toBe('docker:volumes:anonymous');
+    expect(row?.hasAttribute('data-pane-id')).toBe(false);
   });
 
   it('shows an expired-token error with a Close button', async () => {
