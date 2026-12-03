@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-5850",
   "created": "2026-12-02T23:53:42.282Z",
-  "updated": "2026-12-03T01:20:43.545Z",
+  "updated": "2026-12-03T01:20:50.511Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -158,6 +158,11 @@
     "wi5-upgrade-scan.ac3": {
       "status": "completed",
       "doneAt": "2026-12-03T01:20:43.544Z"
+    },
+    "wi10-palette-notice": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-5850",
+      "claimedAt": "2026-12-03T01:20:50.510Z"
     }
   }
 }
