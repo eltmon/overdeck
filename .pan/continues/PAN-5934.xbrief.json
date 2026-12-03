@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-5934",
   "created": "2026-12-03T14:15:48.825Z",
-  "updated": "2026-12-03T14:57:11.298Z",
+  "updated": "2026-12-03T14:57:19.683Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -110,6 +110,11 @@
     "pipeline-row-verb.ac4": {
       "status": "completed",
       "doneAt": "2026-12-03T14:57:11.297Z"
+    },
+    "review-kpi-live": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-5934",
+      "claimedAt": "2026-12-03T14:57:19.682Z"
     }
   }
 }
