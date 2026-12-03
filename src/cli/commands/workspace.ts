@@ -157,10 +157,11 @@ export function registerWorkspaceCommands(program: Command): void {
 
   workspace
     .command('rebuild <issueId>')
-    .description('Tear down, re-render, and restart a single workspace Docker stack')
-    .action(async (issueId: string) => {
+    .description('Tear down, re-render, and restart a single workspace Docker stack (named volumes are kept)')
+    .option('--wipe-volumes', "Also delete the stack's named volumes, such as its database data (cannot be undone)")
+    .action(async (issueId: string, opts: { wipeVolumes?: boolean }) => {
       const { workspaceRebuildCommand } = await import('./workspace-rebuild.js');
-      await workspaceRebuildCommand(issueId);
+      await workspaceRebuildCommand(issueId, opts);
     });
 
   workspace

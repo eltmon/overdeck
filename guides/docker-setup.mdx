@@ -180,7 +180,7 @@ docker compose up -d
 
 ### Docker Compose Template
 
-Point `workspace.docker.compose_template` in `~/.overdeck/projects.yaml` at a template folder in your project. When Overdeck creates a workspace, it renders every `*.template` file in that folder into `<workspace>/.devcontainer/` (replacing placeholders such as `{{FEATURE_FOLDER}}`) and copies the other files as they are. It starts the stack only when asked, for example with `pan workspace create <issueId> --docker`. Re-render with `pan workspace render-devcontainer <featureName>`, or tear down, re-render and restart one stack with `pan workspace rebuild <issueId>`.
+Point `workspace.docker.compose_template` in `~/.overdeck/projects.yaml` at a template folder in your project. When Overdeck creates a workspace, it renders every `*.template` file in that folder into `<workspace>/.devcontainer/` (replacing placeholders such as `{{FEATURE_FOLDER}}`) and copies the other files as they are. It starts the stack only when asked, for example with `pan workspace create <issueId> --docker`. Re-render with `pan workspace render-devcontainer <featureName>`, or tear down, re-render and restart one stack with `pan workspace rebuild <issueId>`. The rebuild keeps the stack's named volumes, such as database data; `pan workspace rebuild <issueId> --wipe-volumes` deletes them as well.
 
 ```yaml
 projects:

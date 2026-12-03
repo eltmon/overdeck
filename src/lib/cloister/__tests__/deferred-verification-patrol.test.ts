@@ -53,14 +53,14 @@ function memoryStore() {
 let workspace: string;
 let activity: ReturnType<typeof memoryStore>;
 
-function deferredRound(minutesAgo: number, head = 'abcd1234', source = 'request-review'): void {
+function deferredRound(minutesAgo: number, head = 'abcd1234', source = 'request-review', stackRebuild?: string): void {
   vi.setSystemTime(NOW - (minutesAgo + 1) * MINUTE);
   appendPipelineEntry(workspace, { type: 'review.requested', issueId: 'MIN-1163', source: 'deacon-lite' });
   appendPipelineEntry(workspace, { type: 'verification.started', issueId: 'MIN-1163', source, data: { head } });
   vi.setSystemTime(NOW - minutesAgo * MINUTE);
   appendPipelineEntry(workspace, {
     type: 'verification.deferred', issueId: 'MIN-1163', source,
-    data: { failedCheck: 'api-build', reason: 'container myn-api-1 is not running', head },
+    data: { failedCheck: 'api-build', reason: 'container myn-api-1 is not running', head, ...(stackRebuild ? { stackRebuild } : {}) },
   });
   appendPipelineEntry(workspace, { type: 'stack.reclaimed', issueId: 'MIN-1163', data: { containers: ['myn-api-1'], reason: 'idle' } });
   vi.setSystemTime(NOW);
@@ -103,6 +103,46 @@ describe('surfaceVerificationDeferrals', () => {
     expect(row).toMatchObject({ issueId: 'MIN-1163', level: 'warn' });
     expect(row.details).toContain('re-requested automatically (deferral 1/3 at this head)');
     expect(escalations()).toHaveLength(0);
+  });
+
+  it('says whether the run that deferred rebuilt the stack (PAN-5950)', async () => {
+    deferredRound(2, 'abcd1234', 'request-review', 'not-needed');
+    await surfaceVerificationDeferrals(NOW);
+    const [row] = activity.rows.values();
+    expect(row.details).toContain('The workspace stack was not rebuilt.');
+    expect(row.details).not.toContain('was rebuilt');
+  });
+
+  it('says a broken stack is being rebuilt with its volumes kept (PAN-5950)', async () => {
+    deferredRound(2, 'abcd1234', 'request-review', 'rebuilding');
+    await surfaceVerificationDeferrals(NOW);
+    const [row] = activity.rows.values();
+    expect(row.details).toContain('The stack was broken, so it is being rebuilt (its volumes are kept).');
+  });
+
+  it('points the operator at --wipe-volumes when a broken stack reaches the cap (PAN-5950)', async () => {
+    deferredRound(200, 'abcd1234', 'request-review', 'rebuilding');
+    deferredRound(100, 'abcd1234', 'request-review', 'rebuilding');
+    deferredRound(2, 'abcd1234', 'request-review', 'rebuilding');
+
+    await surfaceVerificationDeferrals(NOW);
+
+    expect(escalations()[0]).toMatchObject({ data: { cause: 'cap', stackRebuild: 'rebuilding' } });
+    const needsYou = messages().filter((message) => message.startsWith('MIN-1163 needs you:'));
+    expect(needsYou).toEqual([expect.stringContaining('`pan workspace rebuild MIN-1163 --wipe-volumes` rebuilds it clean')]);
+    expect(needsYou[0]).toContain("deletes the workspace's volumes");
+  });
+
+  it('does not suggest wiping volumes at the cap when no rebuild was needed (PAN-5950)', async () => {
+    deferredRound(200, 'abcd1234', 'request-review', 'not-needed');
+    deferredRound(100, 'abcd1234', 'request-review', 'not-needed');
+    deferredRound(2, 'abcd1234', 'request-review', 'not-needed');
+
+    await surfaceVerificationDeferrals(NOW);
+
+    expect(messages().filter((message) => message.startsWith('MIN-1163 needs you:'))).toEqual([
+      expect.not.stringContaining('--wipe-volumes'),
+    ]);
   });
 
   it('does not replay an old deferral into the feed', async () => {

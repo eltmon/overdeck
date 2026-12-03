@@ -299,7 +299,7 @@ pan workspace reap --days 7
 pan workspace reap --days 7 --apply
 ```
 
-Use `pan workspace rebuild <issueId>` for the active issue the gate reports. Use `pan workspace reap` for old orphaned stacks, not for active agents.
+Use `pan workspace rebuild <issueId>` for the active issue the gate reports. It keeps the stack's named volumes (database data); only `--wipe-volumes` deletes them, so use that flag only when the operator asks for a clean database. Use `pan workspace reap` for old orphaned stacks, not for active agents.
 
 ## Related Commands
 

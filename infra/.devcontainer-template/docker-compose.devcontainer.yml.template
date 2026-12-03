@@ -77,8 +77,9 @@ services:
       - {{PROJECT_PATH}}/.git:{{PROJECT_PATH}}/.git:ro
       # Shared host-side bun package cache (PAN-1764). Services run as `user: node`
       # (HOME=/home/node) — the old `bun-store:/root/...` named volume was never
-      # read, and `docker compose down -v` (workspace rebuild) wiped it anyway.
-      # A host bind mount survives rebuilds and is shared across all stacks.
+      # read, and the old `docker compose down -v` in workspace rebuild wiped it
+      # anyway (rebuilds keep volumes since PAN-5950, unless --wipe-volumes).
+      # A host bind mount survives every rebuild and is shared across all stacks.
       - ${HOME}/.cache/overdeck-devcontainer/bun:/home/node/.bun/install/cache
       # npm cache incl. prebuild-install's _prebuilds — once better-sqlite3's
       # prebuilt binary is cached, init never needs github.com again (PAN-1764:
