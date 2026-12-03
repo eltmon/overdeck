@@ -46,6 +46,43 @@ function offReport(): SyncReport {
   return { offline: false, settled: [], records: 0, skipped: 0, machines: [], retired: 0, unreadable: 0, errors: [] };
 }
 
+/** Captured at import, before `beforeEach` installs fake timers, so it always waits on the real clock. */
+const realSetTimeout = globalThis.setTimeout;
+
+/** Bumped by beforeEach; a helper loop left running by a timed-out attempt sees the change and stops. */
+let attempt = 0;
+
+/**
+ * Await `promise` while its real I/O completes. Each turn waits 5 ms of real time, then advances the fake
+ * clock by the same 5 ms, so the fake clock keeps step with real time and a faked sleep inside the awaited
+ * work still fires.
+ */
+async function settleWithRealIo<T>(promise: Promise<T>): Promise<T> {
+  const mine = attempt;
+  let done = false;
+  const tracked = promise.finally(() => {
+    done = true;
+  });
+  while (!done) {
+    await new Promise<void>((resolve) => realSetTimeout(resolve, 5));
+    if (attempt !== mine) throw new Error('[PAN-5953] stopped a helper left running by a timed-out attempt');
+    await vi.advanceTimersByTimeAsync(5);
+  }
+  return tracked;
+}
+
+/**
+ * Stop the service and wait until every queued vault operation has really finished. `stopVaultService`
+ * gives up on the queue after its 10 s budget; draining here keeps a slow in-flight cycle from
+ * outliving the test and running against the next test's environment and service state (PAN-5953).
+ */
+async function stopAndDrainVaultService(): Promise<void> {
+  const stopped = stopVaultService();
+  await vi.advanceTimersByTimeAsync(10_000);
+  await stopped;
+  await settleWithRealIo(enqueueVaultOperation('test-drain', async () => undefined));
+}
+
 /** These tests exercise the sync cycle and eviction ops only; the poller has its own test file. */
 const noopPoller = () => ({ start: () => undefined, stop: () => undefined, flush: async () => undefined });
 
@@ -54,6 +91,7 @@ describe('vault-service (PAN-4307 WI-4)', () => {
   let originalHome: string | undefined;
 
   beforeEach(() => {
+    attempt++;
     vi.useFakeTimers();
     root = mkdtempSync(join(tmpdir(), 'pan-vault-service-'));
     originalHome = process.env.OVERDECK_HOME;
@@ -62,11 +100,23 @@ describe('vault-service (PAN-4307 WI-4)', () => {
   });
 
   afterEach(async () => {
-    await stopVaultService();
+    await stopAndDrainVaultService();
     vi.useRealTimers();
     if (originalHome === undefined) delete process.env.OVERDECK_HOME;
     else process.env.OVERDECK_HOME = originalHome;
     rmSync(root, { recursive: true, force: true });
+  }, 20_000);
+
+  it('teardown waits for an in-flight queued operation that outlives the shutdown budget', async () => {
+    startVaultService({ readVaultConfig: vi.fn().mockResolvedValue({ ...VAULT_CONFIG_DEFAULTS, exclude: { paths: [], origins: [], sessions: [] } }), createVaultSettlePoller: noopPoller });
+    let finished = false;
+    enqueueVaultOperation('slow-cycle', async () => {
+      await new Promise<void>((resolve) => realSetTimeout(resolve, 50)); // real time: outlives the faked 10 s budget
+      await new Promise<void>((resolve) => setTimeout(resolve, 20)); // faked: fires only if the drain advances the clock
+      finished = true;
+    });
+    await stopAndDrainVaultService();
+    expect(finished).toBe(true);
   });
 
   it('the first cycle runs 5s after start and not before; subsequent cycles run at the configured interval', async () => {
