@@ -4,17 +4,17 @@
     "created": "2026-12-03T07:57:47Z",
     "author": "overdeck/0.0.0",
     "description": "Plan for PAN-5840: Resources page: show paid remote resources (Fly) at the top and list real agents, not raw Herdr panes",
-    "updated": "2026-12-03T08:04:04.415Z"
+    "updated": "2026-12-03T08:05:17.965Z"
   },
   "plan": {
     "id": "pan-5840",
     "title": "Resources page: show paid remote resources (Fly) at the top and list real agents, not raw Herdr panes",
-    "status": "proposed",
+    "status": "running",
     "uid": "9f3a91e6-4558-4f9f-ba3b-fd6fc5c88ff9",
     "author": "agent:claude-opus-5-5",
-    "sequence": 2,
+    "sequence": 5,
     "created": "2026-12-03T07:57:47Z",
-    "updated": "2026-12-03T08:04:04.415Z",
+    "updated": "2026-12-03T08:05:17.965Z",
     "references": [
       {
         "uri": "https://github.com/eltmon/overdeck/issues/5840",
@@ -724,5 +724,5 @@
       "promotionIntent": "automatic"
     }
   },
-  "status": "proposed"
+  "status": "active"
 }
