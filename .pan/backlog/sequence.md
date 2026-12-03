@@ -1,6 +1,6 @@
 # Backlog Sequence
 
-_Last sequenced: 2026-12-03T22:54:30Z · model: claude-opus-5-5 · open: 690_
+_Last sequenced: 2026-12-03T23:18:07Z · model: claude-opus-5-5 · open: 688_
 
 
 | rank | issue | size | importance | condition | epic | depends-on | why |
@@ -112,14 +112,12 @@ _Last sequenced: 2026-12-03T22:54:30Z · model: claude-opus-5-5 · open: 690_
 | 88 | PAN-4213 | M | high | ok |  |  | Merge-train follow-ups from #4066 (merged): stamp-vs-pin mismatch, reset --keep can strand agent commits, fetch retry, tests |
 | 89 | PAN-5263 | M | high | ok |  |  | Pipeline membership sees zero open overdeck issues: the App token lacks issues permission and the gh fallback never runs. |
 | 90 | PAN-5909 | XS | high | ok |  |  | Re-review refusal hint omits the dirty polyrepo member; drop a test-only export. PAN-5881 merged, so unblocked. |
-| 90 | PAN-5953 | XS | medium | ok |  |  | Fix merged in #5978 (shared-state leak in test-shard 4/4); verifying on main. Close out once the shard stays green. |
 | 92 | PAN-3043 | S | critical | needs-refinement |  |  | Provider health is probed only at spawn, so a mid-run 403 quota refusal leaves an agent 'running' for days holding a slot. |
 | 93 | PAN-1824 | S | high | ok |  |  | Fix flaky main CI: fake timers + @slow exclusion for real-timer test family |
 | 94 | PAN-2932 | S | high | ok |  | PAN-2337 | intermittent dashboard boot wedge between Cloister start and ReadModel bootstrap leaves :3011 unbound (Bad Gateway) after pan reload |
 | 94 | PAN-5810 | M | high | needs-refinement |  |  | Containerized dashboards still trust every peer on attached networks; needs a decision among 3 options before work. |
 | 96 | PAN-2337 | XS | critical | ok |  |  | Reload/build atomicity: an in-place `npm run build` under a live dashboard breaks new PTY-supervisor spawns until restart |
 | 99 | PAN-2957 | XS | high | ok |  | PAN-2337 | npm run build intermittently produces stale frontend bundles |
-| 100 | PAN-5759 | M | high | ok |  |  | Add a hashed script CSP to the desktop dashboard window, local main frame only, proven first by a Playwright violation check. |
 | 101 | PAN-2758 | S | critical | needs-refinement |  |  | Provider capacity error silently zombies a spawned agent: willRetry=false, turn reported completed, state stays status=running forever |
 | 102 | PAN-2817 | M | high | needs-refinement |  |  | Idle-at-prompt work/review agents are never redriven: gpt-5.6-sol sessions stop at the composer mid-task and sit for hours |
 | 103 | PAN-5943 | S | high | ok |  |  | Sprites exec puts base64 credentials in the WebSocket URL, now on main; move secrets to exec stdin. Needs live stdin-frame check. |
@@ -1025,10 +1023,10 @@ Triage: verify whether a never-kicked-off test session can still absorb dispatch
 {
   "version": 1,
   "project": "overdeck",
-  "generatedAt": "2026-12-03T22:54:30Z",
+  "generatedAt": "2026-12-03T23:18:07Z",
   "model": "claude-opus-5-5",
   "pass": "incremental",
-  "openCount": 690,
+  "openCount": 688,
   "nodes": [
     {
       "issue": "PAN-5960",
@@ -2426,19 +2424,6 @@ Triage: verify whether a never-kicked-off test session can still absorb dispatch
       "planning": "auto"
     },
     {
-      "issue": "PAN-5953",
-      "rank": 90,
-      "size": "XS",
-      "importance": "medium",
-      "score": 34,
-      "condition": "ok",
-      "dependsOn": [],
-      "why": "Fix merged in #5978 (shared-state leak in test-shard 4/4); verifying on main. Close out once the shard stays green.",
-      "rationale": "Dropped from pinned rank 1: the fix merged as #5978 and the issue is now only verifying on main, so little work remains beyond close-out.",
-      "gate": "auto",
-      "planning": "auto"
-    },
-    {
       "issue": "PAN-3043",
       "rank": 92,
       "size": "S",
@@ -2517,19 +2502,6 @@ Triage: verify whether a never-kicked-off test session can still absorb dispatch
       ],
       "why": "npm run build intermittently produces stale frontend bundles",
       "rationale": "npm run build intermittently produces stale frontend bundles, deploying pre-edit code.",
-      "gate": "auto",
-      "planning": "auto"
-    },
-    {
-      "issue": "PAN-5759",
-      "rank": 100,
-      "size": "M",
-      "importance": "high",
-      "score": 55,
-      "condition": "ok",
-      "dependsOn": [],
-      "why": "Add a hashed script CSP to the desktop dashboard window, local main frame only, proven first by a Playwright violation check.",
-      "rationale": "New follow-up that carries the CSP item left over from the now-closed PAN-5756 (its other window-hardening items shipped in #5757). It takes PAN-5756's slot at rank 101 because it is the last open piece of that well-scoped desktop hardening, with clear testable acceptance.",
       "gate": "auto",
       "planning": "auto"
     },
@@ -10625,13 +10597,6 @@ Triage: verify whether a never-kicked-off test session can still absorb dispatch
       "type": "informs",
       "source": "ai-inferred",
       "confidence": 0.9
-    },
-    {
-      "from": "PAN-5953",
-      "to": "PAN-5962",
-      "type": "informs",
-      "source": "ai-inferred",
-      "confidence": 0.5
     },
     {
       "from": "PAN-5963",
