@@ -62,6 +62,38 @@ the connector at once) and **Dismiss** (clears the notice; the connector
 stays paired). The notice disappears on its own 24 hours after the bot
 connects, when dismissed, or when the connector is removed.
 
+## Connect from the Bots Together prompt
+
+The Bots Together site shows every visitor the same prompt. It holds no pairing
+message, so the bot asks your machine for access instead:
+
+```bash
+npx -y @overdeck/core@<version> mcp connector connect --name '<bot>' --platform <id>
+```
+
+Paste the prompt into the bot's chat. Then:
+
+1. **Sign in.** The bot shows a link. Open it, sign in to overdeck.ai with
+   GitHub, and pick the machine if the page asks you to.
+2. **Read the code.** The bot runs the command again and shows a six-digit code,
+   for example `123 456`.
+3. **Approve on the machine.** On that machine, open **Needs you**. The card
+   "&lt;bot&gt; (&lt;platform&gt;) asks to connect" shows a code. Click
+   **Approve** only if it is the same code the bot shows; otherwise click
+   **Deny**. Tell the bot, and it runs the command again and reports it is
+   ready.
+
+Never approve a code that does not match: a different code means someone else
+is answering for the bot.
+
+The bot uses the machine you picked at sign-in, or the only machine in your
+overdeck.ai account. An account with several machines needs the Copy message
+from **Connect a bot** instead until the sign-in page offers a machine list:
+open [Connect a bot directly](#open-connect-a-bot-directly) on the machine the
+bot should use and paste its message into the bot. See
+[`pan mcp connector connect`](/cli/mcp#connect) for every status the command
+can end with.
+
 ## The Connect a bot dialog
 
 Give an outside MCP client (Hermes, OpenClaw, Grok Build, Grok Bot, or a script
@@ -252,11 +284,12 @@ shows the exact version.
 ### The connector home
 
 All connector state lives in `$OVERDECK_CONNECTOR_HOME`, default
-`~/.overdeck-connector`, mode 0700. It holds up to five files, each mode 0600:
+`~/.overdeck-connector`, mode 0700. It holds up to six files, each mode 0600:
 `account.json` (the overdeck.ai sign-in), `identity.json` (the connector id and
 its keys), `pairing.json` (the paired machine and its connector token) and
 `local-token`, plus `pending-signin.json` while a `connect` sign-in waits for
-approval. The connector never reads or writes `~/.overdeck`, so it can run
+approval and `pending-request.json` while an access request that `connect` sent
+without a pairing message waits for the machine. The connector never reads or writes `~/.overdeck`, so it can run
 on an Overdeck machine without touching that machine's sign-in or keys. A file
 that other users can read is refused with a `chmod 600` hint.
 

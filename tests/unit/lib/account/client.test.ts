@@ -67,6 +67,39 @@ describe('pollForToken (D-5)', () => {
     await expect(promise).resolves.toEqual({ ok: true, accessToken: 'odd_tok', deviceId: 'device-1', label: 'Linux device' });
   });
 
+  it('every poll carries current_token: the held token, or an empty value when there is none', async () => {
+    for (const [currentToken, expected] of [
+      ['odd_held', 'odd_held'],
+      [null, ''],
+      [undefined, ''],
+    ] as const) {
+      const fetchMock = vi.fn().mockResolvedValueOnce(tokenResponse());
+      const promise = pollForToken(BASE_URL, makeCode({ interval: 5 }), { fetch: fetchMock, currentToken });
+      await vi.advanceTimersByTimeAsync(5000);
+      await promise;
+      const body = new URLSearchParams((fetchMock.mock.calls[0] as [string, RequestInit])[1].body as string);
+      expect(body.get('current_token'), String(currentToken)).toBe(expected);
+      expect(body.get('device_code')).toBe('oddc_code');
+    }
+  });
+
+  it('polls exactly <base>/oauth/token, refuses redirects, and redacts the held token from an unreachable detail', async () => {
+    const held = `odd_${'4'.repeat(64)}`;
+    const fetchMock = vi.fn().mockRejectedValue(new TypeError('fetch failed', { cause: { code: 'ECONNRESET', message: `sent ${held} and oddc_code` } }));
+    const promise = pollForToken(BASE_URL, makeCode({ interval: 5 }), { fetch: fetchMock, currentToken: held });
+    await vi.advanceTimersByTimeAsync(15_000);
+    const result = await promise;
+    expect(result).toMatchObject({ ok: false, reason: 'unreachable' });
+    const detail = (result as { detail: string }).detail;
+    expect(detail).toContain('ECONNRESET');
+    expect(detail).not.toContain(held);
+    expect(detail).not.toContain('oddc_code');
+    for (const [url, init] of fetchMock.mock.calls as Array<[string, RequestInit]>) {
+      expect(url).toBe(`${BASE_URL}/oauth/token`);
+      expect(init.redirect).toBe('error');
+    }
+  });
+
   it('sends no poll before 10 seconds elapse after a slow_down with interval 10 (ac1)', async () => {
     const fetchMock = vi
       .fn()
@@ -172,6 +205,69 @@ describe('requestDeviceCode name fields (PAN-5069 FR-9)', () => {
   });
 });
 
+describe('requestDeviceCode pick_machine (PAN-5799 WI-1)', () => {
+  function deviceCodeResponse(): Response {
+    return new Response(JSON.stringify({
+      device_code: 'oddc_code', user_code: 'ABCDEFGH', verification_uri: `${BASE_URL}/activate`,
+      verification_uri_complete: `${BASE_URL}/activate?user_code=ABCDEFGH`, expires_in: 900, interval: 5,
+    }), { status: 200 });
+  }
+
+  async function postedForm(input: Parameters<typeof requestDeviceCode>[1]): Promise<URLSearchParams> {
+    const fetchMock = vi.fn().mockResolvedValue(deviceCodeResponse());
+    await requestDeviceCode(BASE_URL, input, { fetch: fetchMock });
+    return new URLSearchParams((fetchMock.mock.calls[0]![1] as RequestInit).body as string);
+  }
+
+  it('sends pick_machine=1 when pickMachine is true', async () => {
+    const form = await postedForm({ platform: 'node', environmentId: 'env-1', pickMachine: true });
+    expect(form.get('pick_machine')).toBe('1');
+  });
+
+  it('sends no pick_machine field when pickMachine is omitted', async () => {
+    const form = await postedForm({ platform: 'node', environmentId: 'env-1' });
+    expect(form.has('pick_machine')).toBe(false);
+  });
+});
+
+describe('pollForToken target (PAN-5799 WI-1)', () => {
+  beforeEach(() => {
+    vi.useFakeTimers();
+  });
+
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  async function pollWith(extra: Record<string, unknown>) {
+    const fetchMock = vi.fn().mockResolvedValue(new Response(JSON.stringify({
+      access_token: 'odd_tok', token_type: 'Bearer', device_id: 'device-1', label: 'Linux device', ...extra,
+    }), { status: 200 }));
+    const promise = pollForToken(BASE_URL, makeCode({ interval: 5 }), { fetch: fetchMock });
+    await vi.advanceTimersByTimeAsync(5000);
+    return promise;
+  }
+
+  it('returns the target when the token response names one', async () => {
+    const outcome = await pollWith({ target_environment_id: 'env-1', target_label: 'studio' });
+    expect(outcome).toEqual({
+      ok: true, accessToken: 'odd_tok', deviceId: 'device-1', label: 'Linux device',
+      target: { environmentId: 'env-1', label: 'studio' },
+    });
+  });
+
+  it('labels the target with its environment id when target_label is absent', async () => {
+    const outcome = await pollWith({ target_environment_id: 'env-1' });
+    expect(outcome.ok && outcome.target).toEqual({ environmentId: 'env-1', label: 'env-1' });
+  });
+
+  it('has no target key when the token response names no target', async () => {
+    const outcome = await pollWith({});
+    expect(outcome.ok).toBe(true);
+    expect(outcome).not.toHaveProperty('target');
+  });
+});
+
 describe('resolveBaseUrl (D-2, ac3)', () => {
   it('prefers the flag, then OVERDECK_ACCOUNT_URL, then the default', () => {
     expect(resolveBaseUrl('https://flag.example', { OVERDECK_ACCOUNT_URL: 'https://env.example' } as NodeJS.ProcessEnv)).toBe('https://flag.example');
@@ -249,7 +345,16 @@ describe('exchangeAuthorizationCode (PAN-4960 WI-2)', () => {
       code: 'odc_code',
       code_verifier: input.codeVerifier,
       redirect_uri: input.redirectUri,
+      current_token: '',
     });
+  });
+
+  it('sends the token this client holds as current_token, in the body only', async () => {
+    const fetchMock = vi.fn().mockResolvedValueOnce(tokenResponse());
+    await exchangeAuthorizationCode(BASE_URL, { ...input, currentToken: 'odd_held' }, { fetch: fetchMock });
+    const [url, init] = fetchMock.mock.calls[0] as [string, RequestInit];
+    expect(url).toBe(`${BASE_URL}/oauth/token`);
+    expect(new URLSearchParams(init.body as string).get('current_token')).toBe('odd_held');
   });
 
   it('maps 400 access_denied to access_denied', async () => {
@@ -336,6 +441,13 @@ describe('describeError via revokeDevice (PAN-5068)', () => {
     expect((codeResult as { detail: string }).detail).toContain('[redacted]');
     expect((codeResult as { detail: string }).detail).not.toContain(input.code);
     expect((codeResult as { detail: string }).detail).not.toContain(input.codeVerifier);
+
+    const held = `odd_${'5'.repeat(64)}`;
+    const heldFetch = vi.fn().mockRejectedValueOnce(new TypeError('fetch failed', { cause: { message: `sent ${held}` } }));
+    const heldResult = await exchangeAuthorizationCode(BASE_URL, { ...input, currentToken: held }, { fetch: heldFetch });
+    expect((heldResult as { detail: string }).detail).toContain('[redacted]');
+    expect((heldResult as { detail: string }).detail).not.toContain(held);
+    expect((heldFetch.mock.calls[0] as [string, RequestInit])[1].redirect).toBe('error');
 
     const tokenFetch = vi.fn().mockRejectedValueOnce(new TypeError('fetch failed', { cause: { message: `rejected TOKEN ${TOKEN}` } }));
     const tokenResult = await revokeDevice(BASE_URL, TOKEN, 'device-1', { fetch: tokenFetch });

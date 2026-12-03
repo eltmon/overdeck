@@ -57,11 +57,14 @@ export async function runConnectorLogin(
   }
 
   let clientId: string;
+  let currentToken: string | null = null;
   try {
     clientId = (await ensureIdentity(opts.home)).clientId;
     const existing = await readAccount(opts.home);
     if (existing) {
       io.out(`Already signed in as ${existing.githubLogin ?? 'unknown'}; signing in again replaces this connector's sign-in.`);
+      // The current token proves this connector, so the service rotates it in place.
+      if (existing.baseUrl === baseUrl) currentToken = existing.accessToken;
     }
   } catch (error) {
     io.err(errorText(error));
@@ -81,7 +84,7 @@ export async function runConnectorLogin(
   io.out(`Or open: ${code.verificationUriComplete}`);
   io.out('Waiting for approval…');
 
-  const outcome = await pollForToken(baseUrl, code, { fetch: deps.fetch });
+  const outcome = await pollForToken(baseUrl, code, { fetch: deps.fetch, currentToken });
   if (!outcome.ok) {
     switch (outcome.reason) {
       case 'access_denied':

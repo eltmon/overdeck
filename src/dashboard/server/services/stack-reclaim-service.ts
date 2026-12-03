@@ -9,9 +9,10 @@
  * - The reclaim poll (every `STACK_RECLAIM_POLL_MS`) acts only while a
  *   PAN-5621 starvation episode is open and the queue head still cannot run
  *   alone. It picks at most one candidate per poll (largest memory first, a
- *   closed deny-by-default rule list, FR-2), re-checks every fact from fresh
- *   reads inside the per-workspace stack lock, journals `stack.reclaimed`,
- *   reads it back, and only then stops the containers by verified id (D5).
+ *   closed deny-by-default rule list, FR-2, which excludes an issue with a
+ *   merge run in progress — PAN-5834), re-checks every fact from fresh reads
+ *   inside the per-workspace stack lock, journals `stack.reclaimed`, reads it
+ *   back, and only then stops the containers by verified id (D5).
  * - The restore poll (every `STACK_RESTORE_POLL_MS`) keeps an index of open
  *   reclaims, seeded from every workspace journal on its first tick so it
  *   survives a dashboard restart (FR-7), and restores a stack when one of its
@@ -60,6 +61,7 @@ import { resolveLaunchBackend } from '../../../lib/terminal-backends/launch.js';
 import { isUnsupported } from '../../../lib/terminal-backends/types.js';
 import { tryComposeProjectNameForWorkspace } from '../../../lib/workspace/stack-health.js';
 import { isStackPinned } from '../../../lib/workspace/stack-idle-config.js';
+import { issueMerging, readMergeSlotHolders } from '../../../lib/workspace/stack-merge-run.js';
 import {
   issueInGateQueue,
   issuePanes,
@@ -109,6 +111,8 @@ export interface StackReclaimServiceDeps {
   verificationBusy: (issueId: string) => boolean;
   /** `null` when the journal exists but cannot be read; every call site fails closed on it. */
   readJournal: (workspacePath: string) => PipelineJournalEntry[] | null;
+  /** PAN-5834 NFR-1: null when the merge queue cannot be read. */
+  mergeSlotHolders: () => ReadonlySet<string> | null;
   readMemoryBytes: (names: readonly string[]) => Promise<Map<string, number> | null>;
   mergeReady: (issueId: string) => Promise<boolean>;
   appendEntry: typeof appendPipelineEntry;
@@ -156,6 +160,7 @@ function resolveDeps(deps: Partial<StackReclaimServiceDeps> = {}): StackReclaimS
     verificationBusy: deps.verificationBusy
       ?? ((issueId) => isVerificationWorkerActive(issueId) || readVerificationDispatchOwed(issueId) !== null),
     readJournal: deps.readJournal ?? ((workspacePath) => tryReadPipelineJournal(workspacePath)),
+    mergeSlotHolders: deps.mergeSlotHolders ?? readMergeSlotHolders,
     readMemoryBytes: deps.readMemoryBytes ?? readContainerMemoryBytes,
     mergeReady: deps.mergeReady ?? (async (issueId) => (await evaluateIssueMergeGate(issueId)).ready),
     appendEntry: deps.appendEntry ?? appendPipelineEntry,
@@ -217,6 +222,7 @@ function buildCandidates(
   snapshot: QualityGateQueueSnapshot,
   running: readonly ComposeContainer[],
   panes: readonly BackendPane[],
+  slotHolders: ReadonlySet<string>,
 ): Omit<ReclaimCandidate, 'memoryBytes'>[] {
   const candidates: Omit<ReclaimCandidate, 'memoryBytes'>[] = [];
   const seen = new Set<string>();
@@ -235,6 +241,7 @@ function buildCandidates(
     if (deps.verificationBusy(issueId)) continue;
     const journal = deps.readJournal(workspace.path);
     if (journal === null) continue;
+    if (issueMerging({ issueId, slotHolders, journal, nowMs: deps.now() })) continue;
     if (reclaimedInEpisode(journal, record.since)) continue;
     // PAN-5648 r4672667681: an open reclaim (any episode) still holding a
     // stopped container means Overdeck is mid-reclaim-or-restore for this
@@ -271,6 +278,9 @@ async function recheckBeforeStop(
   const blocked = await headStillBlocked(deps, snapshot);
   if (!blocked.ok) return null;
   if (deps.verificationBusy(target.issueId)) return null;
+  const slotHolders = deps.mergeSlotHolders();
+  const journal = deps.readJournal(target.workspacePath);
+  if (!slotHolders || issueMerging({ issueId: target.issueId, slotHolders, journal, nowMs: deps.now() })) return null;
   if (deps.isPinned(target.workspacePath)) return null;
   const panes = await deps.listPanes();
   if (!panes || !panesAllowReclaim(issuePanes(panes, target.issueId, target.workspacePath), deps.turnState).ok) return null;
@@ -327,9 +337,11 @@ export async function runStackReclaimPoll(
   if (!running) return idle('docker-unreadable');
   const panes = await deps.listPanes();
   if (!panes) return idle('inventory-unreadable');
+  const slotHolders = deps.mergeSlotHolders();
+  if (!slotHolders) return idle('merge-slots-unreadable');
 
   // 5–6: candidates and their memory.
-  const candidates = buildCandidates(deps, record, snapshot, running, panes);
+  const candidates = buildCandidates(deps, record, snapshot, running, panes, slotHolders);
   if (candidates.length === 0) return idle('no-candidates');
   const memory = await deps.readMemoryBytes(candidates.flatMap((candidate) => candidate.containers.map((c) => c.name)));
   if (!memory) return idle('stats-unreadable');

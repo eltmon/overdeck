@@ -9,15 +9,17 @@
 #   2. The idle dashboard must stay within the per-OS idle budget per 30 s
 #      window. On Linux the measure takes WINDOWS_PER_SIDE_LINUX=5 back-to-
 #      back baseline windows and 5 idle windows and decides on min(idle) -
-#      min(baseline): besides random host PID bursts, the directly started
-#      dashboard itself runs one-time post-boot probes (around 0-2 s and
-#      45-62 s after boot) and a permanent periodic docker/git check every
-#      60 s forever (PAN-5361), so with the 20 s settle below, idle window 1
-#      (and, early on, window 3 too) is *structurally* elevated on every run,
-#      never the minimum. 5 windows per side (not 3) restores the 3
-#      genuinely-steady samples windows 0, 2 and 4 the single-burst immunity
-#      assumes; a random burst on any one of the 5 windows moves the net by
-#      at most the spread between the other steady windows (confirmed by a
+#      min(baseline): besides random host PID bursts, windows 2 and 4
+#      (1-based: windows 1 and 3 0-based) are elevated by the directly
+#      started dashboard's one-time post-boot probe sweeps and a permanent
+#      periodic docker/git check every 60 s forever (PAN-5361); windows 3 and
+#      5 read about 26-45 new IDs once the Herdr session server runs, most of
+#      it (about 25 per window) not accounted for by any traced call; window
+#      1 is bimodal, either low (about 11-24) or as high as windows 3 and 5
+#      (PAN-5836), so the minimum is window 1 in low mode and window 3 or 5
+#      in high mode. 5 windows per side (not 3) gives this immunity: a
+#      random burst on any one of the 5 windows moves the net by at most the
+#      spread between the other candidate-minimum windows (confirmed by a
 #      burst-injection replay over 20 calibration runs: 0/20 flip at +20,
 #      +30 or +65 on any single window, either side). A failed Linux check
 #      also reports a heuristic, /proc-based guess (traced spawn calls plus
@@ -70,8 +72,25 @@ SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd -P)"
 # memory read (fixed); the macOS traced cost is now counted over exactly
 # 30 000 ms (millisecond stamps, capped span). Budget unchanged at 30 by the
 # D14 rule above; expected value 25.
+# PAN-5836 recalibration 2026-12-02 (Linux only; supersedes D14's "never above
+# 30" for Linux). main's pid-net is bimodal: idle windows 3 and 5 read 26-45
+# new IDs, about 25 of which no traced call accounts for (likely the Herdr
+# session server, which starts in window 2), so a run decides at 3-17
+# when window 1 happens to be low and at 22-31 when it is not (15 of 60 main
+# runs, 2026-11-15..12-02). D14 sampled only the low mode.
+# Rule: budget = floor5((highest single-burst fallback + lowest canary net) / 2)
+# over >= 40 main runs and >= 2 canary runs. It must stay (a) above main's
+# highest net (31), (b) above the highest single-burst fallback, i.e. the
+# second-lowest idle window minus the lowest baseline (39), and (c) below the
+# lowest --idle-spawner-ms 500 canary net (62; also 66, 66, 83).
+# floor5((39 + 62) / 2) = 50. macOS unchanged at 30.
+# IDLE_WATCH_LINUX=40 (just above that fallback): a passing net above it prints
+# a ::warning:: annotation (result.mjs watchNotice). It is a finding (untraced
+# idle growth), not a reason to raise this number. Full table:
+# .pan/drafts/PAN-5836.md.
 IDLE_BUDGET_MACOS=30
-IDLE_BUDGET_LINUX=30
+IDLE_BUDGET_LINUX=50
+IDLE_WATCH_LINUX=40
 BARE_PATH_ENTRIES=6
 WINDOW_SECS=30
 SETTLE_SECS=20
@@ -84,14 +103,18 @@ CHURN_SECS=20
 # periodic docker/git availability check that recurs every 60 s forever;
 # window 3 ([110s,140s) after boot) catches the same periodic tick plus a
 # second one-time sweep (about 120-122 s). Those two windows are elevated by
-# design, not by chance, so 3 consecutive windows gave only 2 genuinely
-# steady samples (0 and 2) -- not enough redundancy (a burst-injection
+# design, not by chance, so 3 consecutive windows gave only 2 windows not
+# elevated by design (0 and 2) -- not enough redundancy (a burst-injection
 # replay over the original 20-run calibration flipped 9 of 20 clean runs at
-# a +20 burst). Taking 5 windows restores 3 steady samples (0, 2 and 4;
-# windows 1 and 3 are the sacrificial, always-elevated ones and are never
-# the minimum), which a replay over a fresh 20-run calibration shows is
-# immune to a +20/+30/+65 burst on any single window, either side (0/20
-# flips). macOS is untouched (non-goal: do not change idle behaviour).
+# a +20 burst). Taking 5 windows gives 3 candidates for the minimum instead
+# of 2 (windows 0, 2 and 4; windows 1 and 3 are the sacrificial,
+# always-elevated ones and are never the minimum), which a replay over a
+# fresh 20-run calibration shows is immune to a +20/+30/+65 burst on any
+# single window, either side (0/20 flips). macOS is untouched (non-goal: do
+# not change idle behaviour). PAN-5836: windows 2 and 4 carry the
+# dashboard's own ~30-ID-per-window steady idle cost (the Herdr session
+# server, most likely), so in practice the minimum is window 0 when it is
+# low, or window 2 or 4 when window 0 is elevated too.
 WINDOWS_PER_SIDE_LINUX=5
 WINDOWS_PER_SIDE_MACOS=1
 
@@ -109,6 +132,7 @@ VERSION=''
 WORK_DIR=''
 OUT=''
 BUDGET=''
+WATCH=''
 IDLE_SPAWNER_MS=''
 SUBJECT=''
 OS_NAME=''
@@ -146,7 +170,7 @@ Usage: bare-host-smoke.sh (--tarball <path> | --version <npm version>) --work-di
   --work-dir <dir>     Fresh directory for HOME, tools and logs (required; must
                        not exist or must be empty).
   --out <file>         Where to write the JSON result (default <work-dir>/result.json).
-  --budget <n>         Idle budget (default 30 on macOS and on Linux). On
+  --budget <n>         Idle budget (default 30 on macOS, 50 on Linux). On
                        Linux: new PIDs per 30 s window, min(idle) - min
                        (baseline) over 5 windows per side. On macOS: the
                        traced spawn cost over 1 window per side (unchanged).
@@ -334,7 +358,7 @@ take_windows() {
 write_result() {
   export R_SETUP_ERROR R_PANUP_RC R_PANUP_HEALTHY R_PANUP_PASS R_IDLE_BOOTED R_IDLE_STAYED_UP \
     R_BASELINE_WINDOWS R_IDLE_WINDOWS R_IDLE_FROM R_IDLE_TO R_IDLE_TREE R_IDLE_SPAWNER_MS R_ENOENT_PASS
-  R_OS="$OS_NAME" R_SUBJECT="$SUBJECT" R_BUDGET="$BUDGET" R_WINDOW="$WINDOW_SECS" R_OUT="$OUT" \
+  R_OS="$OS_NAME" R_SUBJECT="$SUBJECT" R_BUDGET="$BUDGET" R_WATCH="$WATCH" R_WINDOW="$WINDOW_SECS" R_OUT="$OUT" \
     R_FORBIDDEN_FILE="$WORK_DIR/forbidden-lines.txt" R_ENOENT_FILE="$WORK_DIR/enoent-counts.txt" \
     R_TRACE_FILE="$WORK_DIR/spawn-trace.log" R_PATH_ENTRIES="$BARE_PATH_ENTRIES" \
     node "$SCRIPT_DIR/bare-host-smoke/result.mjs"
@@ -390,7 +414,7 @@ parse_args() {
 
   case "$(uname -s)" in
     Darwin) OS_NAME=darwin; [ -n "$BUDGET" ] || BUDGET="$IDLE_BUDGET_MACOS"; WINDOWS_PER_SIDE="$WINDOWS_PER_SIDE_MACOS" ;;
-    Linux) OS_NAME=linux; [ -n "$BUDGET" ] || BUDGET="$IDLE_BUDGET_LINUX"; WINDOWS_PER_SIDE="$WINDOWS_PER_SIDE_LINUX" ;;
+    Linux) OS_NAME=linux; [ -n "$BUDGET" ] || BUDGET="$IDLE_BUDGET_LINUX"; WINDOWS_PER_SIDE="$WINDOWS_PER_SIDE_LINUX"; WATCH="$IDLE_WATCH_LINUX" ;;
     *) OS_NAME="$(uname -s)"; die_setup "unsupported OS $(uname -s); this smoke runs on macOS and Linux" ;;
   esac
 

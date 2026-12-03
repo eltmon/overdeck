@@ -54,10 +54,15 @@ const USAGE_LIMIT_READER: Record<HarnessTranscriptKind, boolean> = {
   'prime-agent-jsonl': false,
 };
 
+/** Whether a harness's transcript has a usage-limit reader (D2); PAN-5856 also uses it to pick the panes it scans. */
+export function harnessHasUsageLimitReader(harness: Parameters<typeof getHarnessBehavior>[0]): boolean {
+  return USAGE_LIMIT_READER[getHarnessBehavior(harness).transcriptKind];
+}
+
 /** Whether `conv` can have scheduled messages: its transcript has a usage-limit reader and it is not a vault browse copy. */
 export function conversationSupportsScheduledMessages(conv: Conversation): boolean {
   if (isVaultBrowseConversation(conv)) return false;
-  return USAGE_LIMIT_READER[getHarnessBehavior(conv.harness).transcriptKind];
+  return harnessHasUsageLimitReader(conv.harness);
 }
 
 async function defaultResolveSessionFile(conv: Conversation): Promise<string | null> {

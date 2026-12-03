@@ -239,6 +239,34 @@ describe('device flow (PAN-4293 account-device-flow, RFC 8628)', () => {
     expect(await dbOf(env).prepare("SELECT COUNT(*) AS n FROM rate_limits WHERE bucket = 'activate-fail'").first<number>('n')).toBe(0); // rejected before any lookup
   });
 
+  it('signing in again: current_token of this device rotates it in place; without it a separate device is added', async () => {
+    const { env, deps, rc } = setup();
+    // undefined: a current client with no token (empty field); null: an older client (no field).
+    const signIn = async (currentToken?: string | null, status = 200) => {
+      const code = await issue(env, deps);
+      expect((await approveInBrowser(env, deps, code.user_code)).status).toBe(200);
+      deps.clock.advance(5_000);
+      const fields: Record<string, string> = { grant_type: 'urn:ietf:params:oauth:grant-type:device_code', device_code: code.device_code };
+      if (currentToken !== null) fields['current_token'] = currentToken ?? '';
+      const res = await call('POST', '/oauth/token', { env, deps, ip: CLI_IP, ...form(fields) });
+      expect(res.status).toBe(status);
+      return (await res.json()) as { access_token: string; device_id: string; error?: string; error_description?: string };
+    };
+    const first = await signIn();
+    const rotated = await signIn(first.access_token);
+    expect(rotated.device_id).toBe(first.device_id);
+    expect(await verifyDeviceToken(rc, first.access_token)).toEqual({ ok: false, error: 'invalid_token' });
+
+    const added = await signIn();
+    expect(added.device_id).not.toBe(first.device_id);
+    expect(await verifyDeviceToken(rc, rotated.access_token)).toMatchObject({ ok: true, deviceId: first.device_id, environmentId: ENV_ID });
+    expect(await verifyDeviceToken(rc, added.access_token)).toMatchObject({ ok: true, environmentId: '' });
+
+    const old = await signIn(null, 400);
+    expect(old).toEqual({ error: 'update_overdeck_then_sign_in_again', error_description: 'This version of Overdeck cannot sign in again on this machine. Update Overdeck, then sign in again.' });
+    expect(await verifyDeviceToken(rc, rotated.access_token)).toMatchObject({ ok: true, deviceId: first.device_id, environmentId: ENV_ID });
+  });
+
   it('two concurrent polls on one approved code mint exactly one token', async () => {
     const { env, deps } = setup();
     const code = await issue(env, deps);

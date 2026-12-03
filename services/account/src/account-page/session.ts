@@ -3,8 +3,10 @@
  *
  * Mirrors admin/session.ts for an ordinary user. The GitHub leg runs with purpose 'account'. A session is
  * created for the owner, an active grant, or an existing user whose grant expired (D-9, as GET /v1/me
- * allows); anyone else gets the invite-only page and no pending-attempt row (D-7). Every POST that needs a
- * session must carry its csrf token and an Origin equal to PUBLIC_BASE_URL's origin.
+ * allows); anyone else gets the invite-only page and no pending-attempt row (D-7). In open sign-up mode
+ * (PAN-5455) resolveSignIn admits a new GitHub account as a free account, so it gets a session too; a blocked
+ * or rate-limited one gets its own page. Every POST that needs a session must carry its csrf token and an
+ * Origin equal to PUBLIC_BASE_URL's origin.
  */
 import { CANCELLED_MESSAGE, REQUEST_REJECTED_MESSAGE } from '../admin/session.ts';
 import { randomHex, sha256Hex } from '../crypto.ts';
@@ -12,7 +14,7 @@ import type { Handler, RequestContext } from '../env.ts';
 import type { GitHubIdentity } from '../github.ts';
 import { getGrant, isOwner } from '../grants.ts';
 import { clearCookie, html, parseCookies, readForm, redirect, setCookie } from '../http.ts';
-import { errorPage, escapeHtml, inviteOnlyPage, layout } from '../pages.ts';
+import { errorPage, escapeHtml, inviteOnlyPage, layout, notAdmittedPage } from '../pages.ts';
 import { resolveSignIn, startGitHubLeg, type Payload } from '../sign-in.ts';
 
 export const ACCOUNT_COOKIE = '__Host-od_account';
@@ -20,6 +22,9 @@ export const ACCOUNT_SESSION_TTL_MS = 43_200_000; // 12 hours
 export const ACCOUNT_TITLE = 'Your Overdeck account';
 export const DELETING_MESSAGE = 'This account is being deleted.';
 export const ACCESS_REMOVED_MESSAGE = 'Access to this account was removed.';
+export const SIGN_IN_TEXT = 'Sign in to see your plan, relay use and machines.';
+export const SIGN_IN_OPEN_TEXT =
+  'Sign in to see your plan, relay use and machines. Signing in with a GitHub account that has no overdeck.ai account creates a free one.';
 
 export interface UserSession {
   sessionHash: string;
@@ -38,13 +43,13 @@ interface SessionRow {
 }
 
 /** The sign-in page shown to anyone without a valid web session; clears a stale cookie. */
-export function signInPage(message: string | null = null, status = 200): Response {
+export function signInPage(message: string | null = null, status = 200, signupOpen = false): Response {
   const notice = message ? `<p class="warn">${escapeHtml(message)}</p>` : '';
   return html(
     layout(
       ACCOUNT_TITLE,
       `<h1>${escapeHtml(ACCOUNT_TITLE)}</h1>
-<p class="muted">Sign in to see your plan, relay use and machines.</p>
+<p class="muted">${escapeHtml(signupOpen ? SIGN_IN_OPEN_TEXT : SIGN_IN_TEXT)}</p>
 ${notice}
 <form method="post" action="/account/login"><button type="submit">Sign in with GitHub</button></form>`,
     ),
@@ -79,6 +84,7 @@ export async function onGitHubIdentity(rc: RequestContext, _payload: Payload, id
   const resolution = await resolveSignIn(rc, identity, null);
   if (resolution.allowed) return startSession(rc, resolution.userId);
   if (resolution.reason === 'account_deleting') return errorPage(403, DELETING_MESSAGE, 'Account being deleted');
+  if (resolution.reason === 'account_blocked' || resolution.reason === 'signup_limited') return notAdmittedPage(resolution.reason);
   const user = await rc.env.DB.prepare('SELECT user_id FROM users WHERE github_id = ?').bind(identity.githubId).first<{ user_id: string }>();
   const grant = user ? await getGrant(rc, identity.githubId) : null;
   if (user && grant && grant.expires_at !== null && grant.expires_at <= rc.deps.now()) return startSession(rc, user.user_id);
@@ -109,7 +115,8 @@ async function hasLiveSubscription(rc: RequestContext, userId: string): Promise<
 
 export async function requireUserSession(req: Request, rc: RequestContext): Promise<UserSessionResult> {
   const cookie = parseCookies(req)[ACCOUNT_COOKIE];
-  if (!cookie || !/^[0-9a-f]{64}$/.test(cookie)) return { ok: false, response: signInPage() };
+  const signupOpen = rc.config.signupMode === 'open';
+  if (!cookie || !/^[0-9a-f]{64}$/.test(cookie)) return { ok: false, response: signInPage(null, 200, signupOpen) };
   const row = await rc.env.DB.prepare(
     `SELECT s.session_hash, s.user_id, s.csrf_token, u.github_id, u.github_login
      FROM user_sessions s JOIN users u ON u.user_id = s.user_id
@@ -117,7 +124,7 @@ export async function requireUserSession(req: Request, rc: RequestContext): Prom
   )
     .bind(await sha256Hex(cookie), rc.deps.now())
     .first<SessionRow>();
-  if (!row) return { ok: false, response: signInPage() };
+  if (!row) return { ok: false, response: signInPage(null, 200, signupOpen) };
   if (!isOwner(rc, row.github_id) && (await getGrant(rc, row.github_id)) === null && !(await hasLiveSubscription(rc, row.user_id))) {
     await rc.env.DB.prepare('DELETE FROM user_sessions WHERE session_hash = ?').bind(row.session_hash).run();
     return { ok: false, response: signInPage(ACCESS_REMOVED_MESSAGE) };

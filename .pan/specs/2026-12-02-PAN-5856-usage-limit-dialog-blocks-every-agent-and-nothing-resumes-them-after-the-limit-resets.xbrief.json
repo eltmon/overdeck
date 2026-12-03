@@ -1,0 +1,883 @@
+{
+  "xBRIEFInfo": {
+    "version": "0.8",
+    "created": "2026-12-02T22:31:07Z",
+    "author": "overdeck/0.0.0",
+    "description": "Plan for PAN-5856: Usage-limit dialog blocks every agent and nothing resumes them after the limit resets",
+    "updated": "2026-12-02T23:13:04.195Z"
+  },
+  "plan": {
+    "id": "pan-5856",
+    "title": "Usage-limit dialog blocks every agent and nothing resumes them after the limit resets",
+    "status": "running",
+    "uid": "05d639a3-f62e-426d-b214-b7392698adaf",
+    "author": "agent:claude-opus-5-5",
+    "sequence": 5,
+    "created": "2026-12-02T22:31:07Z",
+    "updated": "2026-12-02T23:13:04.195Z",
+    "references": [
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/5856",
+        "label": "PAN-5856",
+        "type": "issue"
+      },
+      {
+        "uri": ".pan/drafts/PAN-5856.md",
+        "label": "PRD",
+        "type": "prd"
+      }
+    ],
+    "tags": [
+      "usage-limit",
+      "needs-you",
+      "auto-resume",
+      "herdr",
+      "dashboard"
+    ],
+    "metadata": {
+      "sizeJustification": "One user-visible fix: detect the usage-limit menu, hold the sessions, resume them, and show one Needs-you row with Resume all now. The 2026-12-02 incident (operator reset usage early) is fixed only when the server resume path and the Resume all now button ship together, so a backend-only or frontend-only sibling issue would not fix it. Of the 29 files, 11 are registration rows and docs the repo gates require for a new route and service (server.ts, main.ts, contracts index, route-scopes, no-loss matrix, telemetry list and doc, delivery audit, frontend test subset, changelog) or the documentation work item, and 2 are the scheduler door the critique required so Resume all never leaves a queued conversation waiting; the new logic lives in 6 new source files.",
+      "canonicalFilename": "2026-12-02-PAN-5856-usage-limit-dialog-blocks-every-agent-and-nothing-resumes-them-after-the-limit-resets.xbrief.json",
+      "promotionIntent": "automatic"
+    },
+    "narratives": {
+      "Problem": "When Claude Code hits the account usage limit, every session stops at a 3-option menu. Overdeck does not see it on agent panes on Herdr (agent detection reads tmux only, PAN-5685), shows no grouped status, and nothing answers the menu or continues the sessions after the limit resets or after the operator resets usage early. On 2026-12-02, 17 sessions sat there for 5 hours and pan tell refused each with agent_blocked.",
+      "Proposal": "A primary-dashboard service scans every live Claude Code agent and conversation pane every 30 s through resolveAgentPaneIo and the PAN-5681 parser, keeps an in-memory hold set with the reset instant (transcript quotaLimits first, else pane text anchored at first sight) and a resume mode (agents, conv-flywheel and lanes auto; other conversations operator). A resume run, one session at a time behind the memory/CPU pressure wait, selects only 'Stop and wait for limit to reset' by label and then sends 'The usage limit has reset; continue where you stopped.' through messageAgent or handleConversationMessage. Auto entries run 60 s after their reset; the operator's Resume all now runs everything. GET/POST /api/usage-limit-hold routes feed one Needs-you row (UsageLimitHoldCard) that replaces the per-session usage-limit rows.",
+      "NonGoals": "- Fixing agent enrichment's tmux-only pane read (PAN-5685)\n- Ever selecting option 2 (Wait here, then continue automatically) or option 3 (Switch to usage credits)\n- Resuming an operator conversation automatically\n- Grouping usage-limit rows on linked machines (services/needs-you-feed.ts) or in phone push (src/lib/push/classify.ts)\n- Persisting the hold set or message-owed state across dashboard restarts\n- Usage-limit handling for harnesses other than Claude Code\n- A pan CLI verb or MCP tool for Resume all\n- Changing PAN-4641 scheduled messages or the PAN-5681 per-conversation usage-limit card\n- A new config key (only the OVERDECK_DISABLE_USAGE_LIMIT_AUTO_RESUME env switch)"
+    },
+    "autoDecisions": [
+      {
+        "summary": "The new service does its own backend-aware pane scan instead of fixing agent enrichment (PAN-5685)",
+        "rationale": "Hold membership must come from one scan that works on Herdr today; changing enrichment's pane read alters permission and question detection for every Herdr agent and is tracked separately."
+      },
+      {
+        "summary": "Resume mode: agents, conv-flywheel and lane conversations are auto; every other conversation (including the MYN coordinator) is operator",
+        "rationale": "The issue says operator conversations resume only on Resume all; when a conversation cannot be proven autonomous, operator is the safe default because it never types into a conversation the operator owns."
+      },
+      {
+        "summary": "Reset instant comes from the transcript's quotaLimits.resetsAt first, else the menu text parsed with the first-seen time as anchor",
+        "rationale": "Verified real records carry quotaLimits.resetsAt; parseLimitResetText rolls past times forward, so anchoring at now would re-arm a passed reset for tomorrow or next year."
+      },
+      {
+        "summary": "Select option 1 by its label, never by index, and never the credits option; Claude's own option 2 is not used",
+        "rationale": "The issue mandates option 1 and forbids option 3; option 2 cannot follow an early operator reset."
+      },
+      {
+        "summary": "Auto resume fires 60 s after the reset, once per session per reset instant",
+        "rationale": "A grace minute avoids racing the provider's own reset; one attempt per reset prevents a loop when the limit did not actually clear."
+      },
+      {
+        "summary": "The resource-pressure wait is the assessMemoryPressure band wait restart recovery already uses",
+        "rationale": "It covers MemAvailable, PSI and CPU, and it is the precedent for one-at-a-time Resume all (PAN-5091)."
+      },
+      {
+        "summary": "A conversation with a pending scheduled message gets the menu answered but no continue message",
+        "rationale": "PAN-4641's tick then sends the operator's own queued message, so the conversation never receives two messages."
+      },
+      {
+        "summary": "The only switch is the env var OVERDECK_DISABLE_USAGE_LIMIT_AUTO_RESUME=1, which disables automatic resumes only",
+        "rationale": "Matches the scheduled-message patrol precedent and avoids a new config schema key."
+      },
+      {
+        "summary": "One plan with sizeJustification instead of sibling issues",
+        "rationale": "The early-reset incident needs both the server resume and the Resume all now button; most of the file count is mandatory registration rows."
+      }
+    ],
+    "items": [
+      {
+        "id": "wi2-hold-contract",
+        "title": "Add the UsageLimitHold contract types to @overdeck/contracts",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-02T22:31:07Z",
+        "metadata": {
+          "issueLabel": "pan-5856",
+          "inspectionDepth": "fast",
+          "readiness": "ready",
+          "files_scope_confidence": "high",
+          "difficulty": "simple",
+          "kind": "api",
+          "requiresInspection": true,
+          "foundationFor": [
+            "wi1-hold-rules",
+            "wi3-hold-scan",
+            "wi4-hold-resume",
+            "wi4b-hold-auto",
+            "wi5-hold-routes",
+            "wi6-hold-decision",
+            "wi7-hold-card"
+          ],
+          "files_scope": [
+            "packages/contracts/src/usage-limit-hold.ts",
+            "packages/contracts/src/index.ts"
+          ],
+          "verify_commands": [
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "typecheck completes without errors"
+          ],
+          "traces": [
+            "FR-3"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-2. Create packages/contracts/src/usage-limit-hold.ts with exactly the types in the PRD (UsageLimitWindow, UsageLimitHoldResumeMode, UsageLimitHoldEntryState, UsageLimitHoldEntry, UsageLimitHoldOutcome, UsageLimitHoldResult, UsageLimitHoldRun, UsageLimitHoldSnapshot) and add `export * from \"./usage-limit-hold\"` next to the backend-restart-recovery export in packages/contracts/src/index.ts. No runtime code."
+        },
+        "items": [
+          {
+            "id": "wi2-hold-contract.ac1",
+            "title": "Given the new contract file, when a module imports UsageLimitHoldSnapshot and UsageLimitHoldEntry from @overdeck/contracts, then npm run typecheck exits 0",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "wi2-hold-contract.ac2",
+            "title": "Given the contract, a typed UsageLimitHoldEntry fixture with resumeMode 'auto', state 'answering' and resetsAt null compiles, and the same fixture with resumeMode 'manual' fails npm run typecheck",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "wi1-hold-rules",
+        "title": "Add the pure usage-limit hold rules module",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-02T22:31:07Z",
+        "metadata": {
+          "issueLabel": "pan-5856",
+          "inspectionDepth": "fast",
+          "readiness": "ready",
+          "files_scope_confidence": "high",
+          "difficulty": "medium",
+          "kind": "backend",
+          "requiresInspection": true,
+          "foundationFor": [
+            "wi3-hold-scan",
+            "wi4-hold-resume"
+          ],
+          "files_scope": [
+            "src/lib/usage-limit-hold.ts",
+            "tests/unit/lib/usage-limit-hold.test.ts"
+          ],
+          "verify_commands": [
+            "npx vitest run tests/unit/lib/usage-limit-hold.test.ts",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "usage-limit-hold.test.ts passes",
+            "typecheck completes without errors"
+          ],
+          "traces": [
+            "FR-2",
+            "FR-7",
+            "FR-8",
+            "NFR-5"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-1 and decisions D2-D5. Create src/lib/usage-limit-hold.ts (no I/O) exporting USAGE_LIMIT_RESUME_MESSAGE ('The usage limit has reset; continue where you stopped.'), AUTO_RESUME_GRACE_MS (60000), usageLimitWindowOf, stopAndWaitOptionIndex, resolveHoldResetAt, holdResumeMode and isDueForAutoResume with the signatures and rules written in the PRD. resolveHoldResetAt must anchor pane-text parsing at firstSeenAtMs, never at the current time. Write tests/unit/lib/usage-limit-hold.test.ts with every case listed under WI-1 Tests."
+        },
+        "items": [
+          {
+            "id": "wi1-hold-rules.ac1",
+            "title": "Given options [Stop and wait for limit to reset, Wait here then continue automatically at Dec 6 8pm, Switch to usage credits], stopAndWaitOptionIndex returns 0; given only 'Switch to usage credits', or a stop-and-wait label that also mentions credits, it returns null",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "wi1-hold-rules.ac2",
+            "title": "Given pane text 'Dec 6, 8pm (America/New_York)' and firstSeenAtMs 2026-12-02T21:00Z, resolveHoldResetAt returns 2026-12-07T01:00:00.000Z with source pane-text, and returns the same value when called again after that instant (no roll-forward)",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "wi1-hold-rules.ac3",
+            "title": "Given a transcript limit with resetsAt and source quota-limits, resolveHoldResetAt returns the transcript value instead of the pane text",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "wi1-hold-rules.ac4",
+            "title": "holdResumeMode returns auto for an agent, for tmuxSession conv-flywheel and for a lane (laneKey set), and operator for any other conversation",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "wi1-hold-rules.ac5",
+            "title": "isDueForAutoResume returns false before resetsAt + 60 s, true after it for an auto entry, false for an operator entry, and false when the last automatic attempt used the same resetsAt",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "wi3-hold-scan",
+        "title": "Add the usage-limit hold scan service and start it in the primary dashboard",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-02T22:31:07Z",
+        "metadata": {
+          "issueLabel": "pan-5856",
+          "inspectionDepth": "fast",
+          "readiness": "ready",
+          "files_scope_confidence": "high",
+          "difficulty": "complex",
+          "kind": "backend",
+          "requiresInspection": false,
+          "parallelSafeReason": "Creates the service file; wi4 and wi4b edit it only after this item lands (blocks edges).",
+          "files_scope": [
+            "src/dashboard/server/services/usage-limit-hold.ts",
+            "src/dashboard/server/services/__tests__/usage-limit-hold.test.ts",
+            "src/dashboard/server/main.ts"
+          ],
+          "verify_commands": [
+            "npx vitest run src/dashboard/server/services/__tests__/usage-limit-hold.test.ts",
+            "npm run typecheck",
+            "bash scripts/lint-file-size.sh"
+          ],
+          "expected_outputs": [
+            "usage-limit-hold.test.ts passes",
+            "typecheck completes without errors",
+            "file-size guard exits 0"
+          ],
+          "traces": [
+            "FR-1",
+            "FR-2",
+            "FR-3",
+            "NFR-1",
+            "NFR-2",
+            "NFR-3",
+            "NFR-4"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-3 and D1, D11. Create src/dashboard/server/services/usage-limit-hold.ts with UsageLimitHoldDeps (production defaults exactly as listed), scanUsageLimitHolds, getUsageLimitHoldSnapshot, startUsageLimitHold and _resetUsageLimitHoldForTests. Read panes through resolveAgentPaneIo with its default legacy tmux fallback for agents and conversations, returning screen | unreadable, at most 4 at a time, and detect with paneChoiceFromText(...).usageLimit. Read the transcript limit once per new entry. Apply the PRD merge rules. Tick every 30 s with no overlap; return false in a peer dashboard. Add the single start line to src/dashboard/server/main.ts after the PAN-5091 line; if main.ts is already at 1000 lines, call startUsageLimitHold() from startScheduledMessagePatrol instead (checkpoint D11) and say so in the commit message. Tests in src/dashboard/server/services/__tests__/usage-limit-hold.test.ts with fake timers."
+        },
+        "items": [
+          {
+            "id": "wi3-hold-scan.ac1",
+            "title": "Given an agent pane fixture with the issue's exact usage-limit menu and a transcript record with quotaLimits.resetsAt 1796605200, when scanUsageLimitHolds runs, then the snapshot holds one entry with resetsAt 2026-12-07T01:00:00.000Z, window weekly and resetSource quota-limits",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "wi3-hold-scan.ac2",
+            "title": "Given a conversation pane fixture with the menu, the entry for conv-flywheel has resumeMode auto and the entry for an ordinary conversation has resumeMode operator",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "wi3-hold-scan.ac3",
+            "title": "Given a pane read that throws, the scan creates no new entry and preserves an existing entry for that session unchanged; a pane with the session-resume menu creates no entry; a Herdr host with a live legacy tmux conversation Herdr does not hold reads it through the tmux fallback and holds it",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "wi3-hold-scan.ac4",
+            "title": "Given an entry, when a successful read shows no menu or the session leaves the live list it is removed; when the clock passes resetsAt between two scans its since and resetsAt stay unchanged",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "wi3-hold-scan.ac5",
+            "title": "startUsageLimitHold returns false in a peer dashboard, and src/dashboard/server/main.ts stays at or under 1000 lines",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "wi4-hold-resume",
+        "title": "Resume held sessions: answer Stop and wait, send the continue message, automatic resume at the reset time",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-02T22:31:07Z",
+        "metadata": {
+          "issueLabel": "pan-5856",
+          "inspectionDepth": "deep",
+          "readiness": "ready",
+          "files_scope_confidence": "high",
+          "difficulty": "expert",
+          "kind": "backend",
+          "requiresInspection": true,
+          "foundationFor": [
+            "wi5-hold-routes",
+            "wi4b-hold-auto"
+          ],
+          "parallelSafeReason": "Runs after wi3 in the same file; no other item edits usage-limit-hold.ts until it lands.",
+          "files_scope": [
+            "src/dashboard/server/services/usage-limit-hold.ts",
+            "src/dashboard/server/services/__tests__/usage-limit-hold.test.ts",
+            "tests/unit/lib/agents/delivery-no-loss-audit.test.ts"
+          ],
+          "verify_commands": [
+            "npx vitest run src/dashboard/server/services/__tests__/usage-limit-hold.test.ts tests/unit/lib/agents/delivery-no-loss-audit.test.ts",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "both test files pass",
+            "typecheck completes without errors"
+          ],
+          "traces": [
+            "FR-5",
+            "FR-7",
+            "FR-9",
+            "FR-10",
+            "NFR-1"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-4 and D5-D9, H7, H9. Extend the service with the resume deps, resumeEntry (steps 0-7), startUsageLimitResumeAll(trigger, ids?) and stopUsageLimitResumeAll. Select the option only by stopAndWaitOptionIndex through answerSessionPaneChoice; never select the credits option; treat delivery-unconfirmed as failure. Set the entry to answering before awaiting the answer (scans never touch it), restore blocked on a failed answer, and set message-owed when it succeeds. Retry only deliveries known to have failed before typing (refusedBeforeTyping for agents; 409 or deliveryUnknown:false for conversations); every uncertain failure becomes failed and is never re-sent (D6). Wait 2 s, then deliver USAGE_LIMIT_RESUME_MESSAGE with `const outcome = await messageAgent(agentId, text, 'usage-limit-resume');` (the only line in the file that contains messageAgent( / deliverAgentMessage( / resumeAgent(), success only when outcome.delivered, or handleConversationMessage for conversations; when the conversation's scheduled head is pending or sending, send no continue message: reset-time trigger -> menu-only, operator trigger -> sendScheduledNow (deliverScheduledHeadNow from wi4c). Pressure wait before each entry in a while(!cancelled) loop so Stop ends a waiting run; one entry at a time; failed after 3 known-not-delivered attempts. Add the exact audit row to tests/unit/lib/agents/delivery-no-loss-audit.test.ts."
+        },
+        "items": [
+          {
+            "id": "wi4-hold-resume.ac1",
+            "title": "Given a held agent, when startUsageLimitResumeAll('operator') runs, then answerChoice receives the index of 'Stop and wait for limit to reset' and the agent receives exactly 'The usage limit has reset; continue where you stopped.'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "wi4-hold-resume.ac2",
+            "title": "Across every test in the file, no recorded answerChoice call selects the index of 'Switch to usage credits', and a menu without a stop-and-wait option produces outcome failed with no answerChoice call",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "wi4-hold-resume.ac3",
+            "title": "Given pressure band soft, the run reports waitingForPressure true and resumes nothing until the band returns ok, and stopUsageLimitResumeAll during that wait ends the run; given two entries, the second answerChoice starts only after the first delivery resolves",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "wi4-hold-resume.ac4",
+            "title": "Given a scan while answerChoice is still pending, the entry stays answering; given a scan after the answer and before delivery, it stays message-owed; given a failed answer or delivery-unconfirmed, the entry returns to blocked and no delivery is sent",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "wi4-hold-resume.ac5",
+            "title": "Given a delivery refused before typing, the entry becomes message-owed; given an injected-but-unconfirmed agent delivery, a conversation 503 or a throw, the entry becomes failed and no later tick or run re-sends it; given an operator run on a conversation with a pending scheduled head, sendScheduledNow is called and no continue message is sent",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "wi4b-hold-auto",
+        "title": "Start resume runs automatically when the stated reset passes",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-02T22:31:07Z",
+        "metadata": {
+          "issueLabel": "pan-5856",
+          "inspectionDepth": "fast",
+          "readiness": "ready",
+          "files_scope_confidence": "high",
+          "difficulty": "medium",
+          "kind": "backend",
+          "requiresInspection": false,
+          "files_scope": [
+            "src/dashboard/server/services/usage-limit-hold.ts",
+            "src/dashboard/server/services/__tests__/usage-limit-hold.test.ts"
+          ],
+          "verify_commands": [
+            "npx vitest run src/dashboard/server/services/__tests__/usage-limit-hold.test.ts",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "usage-limit-hold.test.ts passes",
+            "typecheck completes without errors"
+          ],
+          "traces": [
+            "FR-6",
+            "FR-8",
+            "FR-9",
+            "NFR-1"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-4b and D3, D4, D12. Add the tick's auto step to src/dashboard/server/services/usage-limit-hold.ts: when no run runs, the Deacon is not frozen and OVERDECK_DISABLE_USAGE_LIMIT_AUTO_RESUME is not 1, collect auto entries in state blocked where isDueForAutoResume is true, plus message-owed entries whose nextAttemptAt has passed, and start a reset-time run with them. Record lastAutoAttempt per session and reset instant before each automatic attempt; skip agents whose issue is paused; never collect operator entries in state blocked. Report autoResumeEnabled in the snapshot. Tests in the same service test file with fake timers."
+        },
+        "items": [
+          {
+            "id": "wi4b-hold-auto.ac1",
+            "title": "Given an auto entry, when fake time reaches resetsAt + 60 s, then the next tick starts a reset-time run that resumes it once; before that instant no answerChoice call happens",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "wi4b-hold-auto.ac2",
+            "title": "Given an operator conversation past its reset, ticks never start a run for it",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "wi4b-hold-auto.ac3",
+            "title": "Given a frozen Deacon or OVERDECK_DISABLE_USAGE_LIMIT_AUTO_RESUME=1, ticks start no run and the snapshot returns autoResumeEnabled false",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "wi4b-hold-auto.ac4",
+            "title": "Given an entry already attempted automatically for its resetsAt, later ticks never attempt it again; given an agent whose issue is paused, the result is skipped",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "wi4b-hold-auto.ac5",
+            "title": "Given a message-owed entry, the tick retries its delivery 60 s after the failed attempt",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "wi4c-scheduled-send-now",
+        "title": "Let the operator's Resume all send a conversation's queued scheduled message now",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-02T22:31:07Z",
+        "metadata": {
+          "issueLabel": "pan-5856",
+          "inspectionDepth": "fast",
+          "readiness": "ready",
+          "files_scope_confidence": "high",
+          "difficulty": "medium",
+          "kind": "backend",
+          "requiresInspection": false,
+          "files_scope": [
+            "src/lib/overdeck/scheduled-message-delivery.ts",
+            "src/lib/overdeck/__tests__/scheduled-message-delivery.test.ts"
+          ],
+          "verify_commands": [
+            "npx vitest run src/lib/overdeck/__tests__/scheduled-message-delivery.test.ts",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "scheduled-message-delivery.test.ts passes",
+            "typecheck completes without errors"
+          ],
+          "traces": [
+            "FR-5",
+            "NFR-1"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-4c and D7. In src/lib/overdeck/scheduled-message-delivery.ts extract the claimed section of deliverPendingHead (the pasteAttempted try/catch around deliverClaimedHead) into a private runClaimedDelivery used by both paths, and export deliverScheduledHeadNow(name, deps): not-claimed unless the head is pending and claimScheduledMessage succeeds; then runClaimedDelivery without the usage-limit re-check; return the row status afterwards. Extend src/lib/overdeck/__tests__/scheduled-message-delivery.test.ts with fake timers."
+        },
+        "items": [
+          {
+            "id": "wi4c-scheduled-send-now.ac1",
+            "title": "Given a pending head whose transcript still names a future reset, deliverScheduledHeadNow sends its text now and returns 'sent'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "wi4c-scheduled-send-now.ac2",
+            "title": "Given a head already in status sending, deliverScheduledHeadNow returns 'not-claimed' and sends nothing",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "wi4c-scheduled-send-now.ac3",
+            "title": "Given the delivery door answers 503, deliverScheduledHeadNow returns 'unknown' and the row is never re-pasted by a later tick",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "wi4c-scheduled-send-now.ac4",
+            "title": "The existing tickScheduledMessages tests still pass after the claimed-delivery extraction, so the tick preserves its behavior",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "wi5-hold-routes",
+        "title": "Expose the hold over GET/POST /api/usage-limit-hold routes",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-02T22:31:07Z",
+        "metadata": {
+          "issueLabel": "pan-5856",
+          "inspectionDepth": "fast",
+          "readiness": "ready",
+          "files_scope_confidence": "high",
+          "difficulty": "medium",
+          "kind": "api",
+          "requiresInspection": false,
+          "files_scope": [
+            "src/dashboard/server/routes/usage-limit-hold.ts",
+            "src/dashboard/server/routes/__tests__/usage-limit-hold-routes.test.ts",
+            "src/dashboard/server/server.ts",
+            "src/dashboard/server/route-scopes.ts",
+            "tests/unit/lib/overdeck/no-loss-matrix.ts",
+            "packages/contracts/src/telemetry.ts",
+            "docs/TELEMETRY.md"
+          ],
+          "verify_commands": [
+            "npx vitest run src/dashboard/server/routes/__tests__/usage-limit-hold-routes.test.ts src/dashboard/server/__tests__/route-scopes.test.ts tests/unit/telemetry-docs.test.ts tests/unit/lib/overdeck/no-loss-matrix.test.ts",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "all four test files pass",
+            "typecheck completes without errors"
+          ],
+          "traces": [
+            "FR-3",
+            "FR-5",
+            "FR-10"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-5. Create src/dashboard/server/routes/usage-limit-hold.ts (GET snapshot; POST resume-all 202/409 running/409 nothing-to-resume/403 origin; POST stop 200/409 not-running) modeled on routes/backend-restart-recovery.ts. Register usageLimitHoldRouteLayer in src/dashboard/server/server.ts beside backendRestartRecoveryRouteLayer. Add the three route-scopes.ts rows, the three no-loss-matrix.ts rows, the three client_route paths and the usage-limit-hold area in packages/contracts/src/telemetry.ts and docs/TELEMETRY.md in sorted position. Route test in src/dashboard/server/routes/__tests__/usage-limit-hold-routes.test.ts."
+        },
+        "items": [
+          {
+            "id": "wi5-hold-routes.ac1",
+            "title": "GET /api/usage-limit-hold returns 200 with the service snapshot",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "wi5-hold-routes.ac2",
+            "title": "POST /api/usage-limit-hold/resume-all returns 202 with started true and a count, 409 code running while a run runs, 409 code nothing-to-resume with no entries, and 403 for a foreign origin",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "wi5-hold-routes.ac3",
+            "title": "POST /api/usage-limit-hold/stop returns 200 stopping true during a run and 409 code not-running otherwise",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "wi5-hold-routes.ac4",
+            "title": "route-scopes.test.ts, telemetry-docs.test.ts and no-loss-matrix.test.ts pass with the three new routes registered",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "wi6-hold-decision",
+        "title": "Fold the hold into one Needs-you decision and suppress per-session usage-limit rows",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-02T22:31:07Z",
+        "metadata": {
+          "issueLabel": "pan-5856",
+          "inspectionDepth": "fast",
+          "readiness": "ready",
+          "files_scope_confidence": "high",
+          "difficulty": "medium",
+          "kind": "frontend",
+          "requiresInspection": false,
+          "files_scope": [
+            "src/dashboard/frontend/src/lib/usageLimitHold.ts",
+            "src/dashboard/frontend/src/lib/useDecisions.ts",
+            "src/dashboard/frontend/src/lib/__tests__/useDecisions.test.ts"
+          ],
+          "verify_commands": [
+            "npm --prefix ./src/dashboard/frontend run test -- src/lib/__tests__/useDecisions.test.ts",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "useDecisions.test.ts passes",
+            "typecheck completes without errors"
+          ],
+          "traces": [
+            "FR-4"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-6, D9, D10. Create src/dashboard/frontend/src/lib/usageLimitHold.ts (USAGE_LIMIT_HOLD_QUERY_KEY, fetchUsageLimitHold, postUsageLimitHold, formatResetTime, usageLimitHoldLabel, heldSubjectKinds; no import of useDecisions). heldSubjectKinds keeps only askUserQuestion, exitPlanMode, enterPlanMode, secretRequest and machineLink. In useDecisions.ts add Decision.usageLimitHold, usageLimitHoldDecisions, a 5 s useQuery, replace the kinds of held agent subjects and conversation rows with heldSubjectKinds (skip when empty), and push the decision after backendRestartDecisions. Extend src/dashboard/frontend/src/lib/__tests__/useDecisions.test.ts with the WI-6 cases."
+        },
+        "items": [
+          {
+            "id": "wi6-hold-decision.ac1",
+            "title": "Given a snapshot of 17 entries with window weekly and one resetsAt, usageLimitHoldDecisions returns exactly one decision with id usage-limit-hold, blocking true, kinds ['usageLimit'] and a label starting '17 agents stopped on the weekly usage limit, resets '",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "wi6-hold-decision.ac2",
+            "title": "Given mixed windows the label says 'a usage limit'; given two different resets it says 'first resets'; given no reset it ends 'reset time unknown'; given null it returns []",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "wi6-hold-decision.ac3",
+            "title": "heldSubjectKinds(['usageLimit','paneQuestion','permissionRequest','rateLimit','agentTurnEnded']) returns [] and heldSubjectKinds(['usageLimit','askUserQuestion']) returns ['askUserQuestion'], so a held agent with only pane-derived kinds produces no separate decision",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "wi7-hold-card",
+        "title": "Render the Usage limit row with per-session status and Resume all now",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-02T22:31:07Z",
+        "metadata": {
+          "issueLabel": "pan-5856",
+          "inspectionDepth": "fast",
+          "readiness": "ready",
+          "files_scope_confidence": "high",
+          "difficulty": "medium",
+          "kind": "frontend",
+          "requiresInspection": false,
+          "files_scope": [
+            "src/dashboard/frontend/src/components/UsageLimitHoldCard.tsx",
+            "src/dashboard/frontend/src/components/__tests__/UsageLimitHoldCard.test.tsx",
+            "src/dashboard/frontend/src/components/DecisionsPanel.tsx",
+            "scripts/frontend-test-subset.txt"
+          ],
+          "verify_commands": [
+            "npm --prefix ./src/dashboard/frontend run test -- src/components/__tests__/UsageLimitHoldCard.test.tsx src/components/__tests__/DecisionsPanel.test.tsx",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "both frontend test files pass",
+            "typecheck completes without errors"
+          ],
+          "traces": [
+            "FR-4",
+            "FR-5",
+            "FR-8",
+            "FR-9",
+            "FR-10"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-7. Create src/dashboard/frontend/src/components/UsageLimitHoldCard.tsx using the existing decisions.module.css classes (no new CSS), one entry line per entry with the PRD status texts (including 'Answering the menu…' for answering) and a label button calling navigateToDecisionSubject, a run line, a Resume all now button and a Stop button shown only while running. Wire it in DecisionsPanel.tsx before the backendRestart branch. Add src/components/__tests__/UsageLimitHoldCard.test.tsx and list it in scripts/frontend-test-subset.txt in sorted position."
+        },
+        "items": [
+          {
+            "id": "wi7-hold-card.ac1",
+            "title": "Given a snapshot with an auto entry that has a reset, an operator entry, a message-owed entry and a failed entry, the card renders four usage-limit-hold-entry lines reading 'Resumes automatically at …', 'Waits for you', 'Menu answered; continue message not delivered yet' and 'Could not resume: <lastError>'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "wi7-hold-card.ac2",
+            "title": "Clicking Resume all now sends POST /api/usage-limit-hold/resume-all; the Stop button renders only while run.state is running and sends POST /api/usage-limit-hold/stop",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "wi7-hold-card.ac3",
+            "title": "Given run.waitingForPressure true, the run line reads 'Waiting for memory and CPU pressure to fall before the next resume.'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "wi7-hold-card.ac4",
+            "title": "In browser UAT with an isolated Playwright profile and GET /api/usage-limit-hold stubbed to two entries, Needs you renders exactly one usage-limit-hold-card containing both entries",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "wi8-hold-docs",
+        "title": "Document the usage-limit hold and add the changelog entry",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-02T22:31:07Z",
+        "metadata": {
+          "issueLabel": "pan-5856",
+          "inspectionDepth": "fast",
+          "readiness": "ready",
+          "files_scope_confidence": "high",
+          "difficulty": "simple",
+          "kind": "docs",
+          "requiresInspection": false,
+          "files_scope": [
+            "docs/PIPELINE-GATES.md",
+            "docs/DASHBOARD-ARCHITECTURE.md",
+            "features/conversations.mdx",
+            ".overdeck/context/codebase/architecture.md",
+            "changelog.d/pan-5856.md"
+          ],
+          "verify_commands": [
+            "npm run lint:docs",
+            "grep -n 'Usage-limit resume (PAN-5856)' docs/PIPELINE-GATES.md",
+            "grep -n 'Resume all now' features/conversations.mdx"
+          ],
+          "expected_outputs": [
+            "lint:docs exits 0",
+            "both greps print a matching line"
+          ],
+          "traces": [
+            "FR-1",
+            "FR-4",
+            "FR-5",
+            "FR-6",
+            "FR-7",
+            "FR-8",
+            "FR-9"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-8. Add the 'Usage-limit resume (PAN-5856)' bullet to 'Agent Auto-Resume Gates' in docs/PIPELINE-GATES.md and amend 'Nothing else auto-resumes a stopped agent' so it does not contradict it; add the 'Usage-limit hold (PAN-5856)' paragraph to docs/DASHBOARD-ARCHITECTURE.md after the pane-choice paragraph; extend 'Choice menus and the usage-limit menu' in features/conversations.mdx; add one paragraph to .overdeck/context/codebase/architecture.md after the Scheduled messages section (leave last-verified unchanged); create changelog.d/pan-5856.md with the PRD text."
+        },
+        "items": [
+          {
+            "id": "wi8-hold-docs.ac1",
+            "title": "docs/PIPELINE-GATES.md contains a 'Usage-limit resume (PAN-5856)' bullet that names OVERDECK_DISABLE_USAGE_LIMIT_AUTO_RESUME, states that only 'Stop and wait for limit to reset' is ever selected, and states that operator conversations resume only on Resume all now",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "wi8-hold-docs.ac2",
+            "title": "features/conversations.mdx explains the single Usage limit row in Needs you and the Resume all now button, and npm run lint:docs exits 0",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "wi8-hold-docs.ac3",
+            "title": "changelog.d/pan-5856.md contains a '#### Fixed' heading and one bullet that links issue #5856",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      }
+    ],
+    "edges": [
+      {
+        "from": "wi2-hold-contract",
+        "to": "wi1-hold-rules",
+        "type": "blocks"
+      },
+      {
+        "from": "wi2-hold-contract",
+        "to": "wi3-hold-scan",
+        "type": "blocks"
+      },
+      {
+        "from": "wi1-hold-rules",
+        "to": "wi3-hold-scan",
+        "type": "blocks"
+      },
+      {
+        "from": "wi3-hold-scan",
+        "to": "wi4-hold-resume",
+        "type": "blocks"
+      },
+      {
+        "from": "wi4-hold-resume",
+        "to": "wi5-hold-routes",
+        "type": "blocks"
+      },
+      {
+        "from": "wi4-hold-resume",
+        "to": "wi4b-hold-auto",
+        "type": "blocks"
+      },
+      {
+        "from": "wi4c-scheduled-send-now",
+        "to": "wi4-hold-resume",
+        "type": "blocks"
+      },
+      {
+        "from": "wi3-hold-scan",
+        "to": "wi4b-hold-auto",
+        "type": "blocks"
+      },
+      {
+        "from": "wi2-hold-contract",
+        "to": "wi6-hold-decision",
+        "type": "blocks"
+      },
+      {
+        "from": "wi6-hold-decision",
+        "to": "wi7-hold-card",
+        "type": "blocks"
+      }
+    ]
+  },
+  "status": "active"
+}

@@ -28,7 +28,7 @@ import { findProjectByTeam } from '../../../../lib/projects.js';
 import { isOverdeckOwnedOnlyStatus } from '../../../../lib/state-plane.js';
 import { isIntegrationPermissionError, verifyAppCanMerge, type GitHubPullRequestState } from '../../../../lib/github-app.js';
 import { resolveGitHubIssue } from '../../../../lib/tracker-utils.js';
-import { isAlive, isConfirmedDead } from '../../../../lib/agents/liveness.js';
+import { isAlive } from '../../../../lib/agents/liveness.js';
 import { resolveIssueWorkspaceSyncTarget } from '../../../../lib/workspaces/resolver.js';
 import { appendPipelineEntry } from '../../../../lib/cloister/pipeline-journal.js';
 import { reviewedHeadsForMerge } from '../../../../lib/cloister/reviewed-heads-record.js';
@@ -49,11 +49,11 @@ import { ensurePRExists } from './ensure-pr.js';
 import { buildLocalMainRecoveryError } from './git-recovery-advice.js';
 import { isBranchAlreadyRebased, pushApproveMain } from './merge-branch-git.js';
 import { freshMergeArtifact } from './merge-artifact.js';
-import { polyrepoPushRefusal } from './merge-agent-push.js';
+import { bringMembersUpToDate, DOOR_PUSH_TIMEOUT_MS, doorMergeChainRefusal, memberConflictMessage, type MemberToUpdate } from './polyrepo-member-update.js';
 import { awaitPolyrepoMergeReady, disarmPolyrepoMembers, type PolyrepoMember } from './polyrepo-merge-readiness.js';
 import { postInternalPipelineNotifyRoute } from './internal-pipeline-notify.js';
 import { dirtyTreeRefusal, guardedHeadPin, manualMergeStart, polyrepoHeadMoved, polyrepoMergeHeads, polyrepoMergeStart, readRepoHeads, readWorkspaceHead, resolveMergeTarget, verifiedHeadMoved, verifiedTreeRefusal, type GitRun } from './merge-target.js';
-import { activeStrikeMerge, advanceMergeQueue, automaticMergeHead, automaticMergeStartRefusal, busyMergeRefusal, forgeMergeGate, manualMergeHeadMoved, mergeHeadPin, mergeTargetRefusal, mergeVerificationOptions, normalMergeEligibility, prepareWorkAgentForRebase, rebaseWithAgentFallback, validateStrikeMergeRequest, type TriggerMergeRequest, type TriggerMergeResult } from './merge-strike.js';
+import { activeStrikeMerge, advanceMergeQueue, ensureAgentReadyForMerge, automaticMergeHead, automaticMergeStartRefusal, busyMergeRefusal, forgeMergeGate, manualMergeHeadMoved, mergeHeadPin, mergeTargetRefusal, mergeVerificationOptions, normalMergeEligibility, rebaseWithAgentFallback, validateStrikeMergeRequest, type TriggerMergeRequest, type TriggerMergeResult } from './merge-strike.js';
 const execAsync = promisify(exec);
 const execFileAsync = promisify(execFile);
 
@@ -479,13 +479,11 @@ export async function triggerMerge(issueId: string, request: TriggerMergeRequest
         message: string;
         testsStatus?: string;
       }> = [];
-      const repoGit = (repoKey: string) => (args: string) => execAsync(`git ${args}`, { cwd: join(workspacePath, repoKey), encoding: 'utf-8', timeout: 30000 });
-      const repoHeadsBefore = new Map<string, string>();
-      // PAN-2461: repos whose source branch already contains the target branch need no
-      // rebase round-trip — a retry after the work agent already rebased+pushed must not
-      // wait 30 minutes for a push that will never come (mirrors the monorepo
-      // "already contains origin/main" skip).
-      const alreadyRebased = new Set<string>();
+      // PAN-5815: the door's push runs the repo's pre-push hook, which may take minutes.
+      const repoGit = (repoKey: string) => (args: string) => execAsync(`git ${args}`, { cwd: join(workspacePath, repoKey), encoding: 'utf-8', timeout: args.startsWith('push ') ? DOOR_PUSH_TIMEOUT_MS : 30000 });
+      // PAN-5815: the head each repo's review approval recorded; every check of what merges compares with it.
+      const reviewedHeads = new Map<string, string>();
+      const doorMembers: MemberToUpdate[] = [];
 
       for (const repo of activeRepos) {
         const repoWorkspacePath = join(workspacePath, repo.repoKey);
@@ -495,28 +493,12 @@ export async function triggerMerge(issueId: string, request: TriggerMergeRequest
           continue;
         }
 
-        // PAN-5780, PAN-5782: the agent pushes each repo's workspace, so every one must be at its recorded reviewed head first.
+        // PAN-5780, PAN-5782, PAN-5815: every repo must be at its recorded reviewed head, or that head plus the door's own merges of the target.
         const start = await polyrepoMergeStart(repoGit(repo.repoKey), repo, issueId, reviewed.heads);
         if ('refusal' in start) return refuseMerge(`${repo.repoKey}: ${start.refusal}`);
-        repoHeadsBefore.set(repo.repoKey, start.head);
-        try {
-          await execAsync(`git fetch origin ${repo.targetBranch} ${repo.sourceBranch}`, {
-            cwd: repoWorkspacePath, encoding: 'utf-8', timeout: 30000,
-          });
-          await execAsync(
-            `git merge-base --is-ancestor origin/${repo.targetBranch} origin/${repo.sourceBranch}`,
-            { cwd: repoWorkspacePath, encoding: 'utf-8', timeout: 10000 }
-          );
-          alreadyRebased.add(repo.repoKey);
-          mergeSet = withRepoState(mergeSet, repo.repoKey, { rebaseStatus: 'passed' });
-          console.log(`[merge] ${repo.repoKey} feature branch already contains origin/${repo.targetBranch} — skipping rebase request for ${issueId}`);
-          continue;
-        } catch {
-          // Not an ancestor (or fetch failed) — a rebase is genuinely required.
-        }
-        mergeSet = withRepoState(mergeSet, repo.repoKey, { rebaseStatus: 'requested' });
+        reviewedHeads.set(repo.repoKey, start.reviewedHead);
+        doorMembers.push({ repoKey: repo.repoKey, sourceBranch: repo.sourceBranch, targetBranch: repo.targetBranch, reviewedHead: start.reviewedHead, pushedHead: start.head, workspaceHead: start.workspace });
       }
-      upsertMergeSet(mergeSet);
 
       if (mergeResults.some(result => !result.success)) {
         const failedDetails = mergeResults.filter(r => !r.success).map(r => `${r.repo}: ${r.message}`).join('; ');
@@ -526,79 +508,37 @@ export async function triggerMerge(issueId: string, request: TriggerMergeRequest
         return { success: false, statusCode: 400, error, repos: mergeResults };
       }
 
-      const reposNeedingRebase = activeRepos.filter(repo => !alreadyRebased.has(repo.repoKey));
-
-      if (reposNeedingRebase.length > 0) {
-        const rebaseInstructions = reposNeedingRebase.map((repo, index) => (
-          `${index + 1}. cd ${repo.repoKey}\n   git fetch origin ${repo.targetBranch}\n   git rebase origin/${repo.targetBranch}\n   git push --force-with-lease`
-        )).join('\n');
-        const rebaseMsg = `MERGE REQUESTED: The human has clicked MERGE for ${issueId}. Rebase and push every affected repo in this merge set:\n\n${rebaseInstructions}\n\nResolve any conflicts in the workspaces above, complete every rebase, and push all affected branches. Do NOT merge PRs/MRs yourself.`;
-
-        // PAN-3120: a polyrepo merge needs the work agent to rebase every repo,
-        // and the scheduler routinely yields idle work agents to free slots — so
-        // refusing here made a system-chosen pause look like an operator dead
-        // end. Resume it (same recovery the single-repo path uses) and say so.
-        const prep = await prepareWorkAgentForRebase({ issueId, workspacePath, agentId, rebaseMsg, scopeNote: `${reposNeedingRebase.length} repo(s)`, setStatus: u => setStatus(issueId, u) });
-        if (!prep.ok) {
-          completePendingOperation(issueId, prep.error);
-          return { success: false, statusCode: 400, error: prep.error };
-        }
-      }
-
-      const REBASE_TIMEOUT_MS = 30 * 60 * 1000; // 30 minutes — complex polyrepo rebases need time for conflict resolution
-      const POLL_INTERVAL_MS = 5000;
-      const pushedRepos = new Set<string>(alreadyRebased);
-      const rebaseStart = Date.now();
-
-      while (Date.now() - rebaseStart < REBASE_TIMEOUT_MS && pushedRepos.size < activeRepos.length) {
-        await new Promise(resolve => setTimeout(resolve, POLL_INTERVAL_MS));
-
-        for (const repo of activeRepos) {
-          if (pushedRepos.has(repo.repoKey)) continue;
-
-          const repoWorkspacePath = join(workspacePath, repo.repoKey);
-          try {
-            await execAsync('git fetch origin', { cwd: repoWorkspacePath, encoding: 'utf-8', timeout: 15000 });
-            const { stdout: headNow } = await execAsync(
-              `git rev-parse origin/${repo.sourceBranch}`,
-              { cwd: repoWorkspacePath, encoding: 'utf-8', timeout: 5000 }
-            );
-            if (headNow.trim() !== repoHeadsBefore.get(repo.repoKey)) {
-              pushedRepos.add(repo.repoKey);
-              mergeSet = withRepoState(mergeSet, repo.repoKey, { rebaseStatus: 'passed' });
-              upsertMergeSet(mergeSet);
-            }
-          } catch {
-            // Retry until timeout or agent exit.
-          }
-        }
-
-        if (isConfirmedDead(await isAlive(agentId))) break; // PAN-5652: tmux has-session is false for every Herdr agent
-      }
-
-      if (pushedRepos.size !== activeRepos.length) {
-        const remaining = activeRepos
-          .filter(repo => !pushedRepos.has(repo.repoKey))
-          .map(repo => repo.repoKey);
-        const agentStopped = isConfirmedDead(await isAlive(agentId));
-        const error = agentStopped
-          ? `Work agent ${agentId} stopped before completing polyrepo rebases for ${remaining.join(', ')}`
-          : `Work agent did not push rebased branches for ${remaining.join(', ')} within ${REBASE_TIMEOUT_MS / 60000} minutes`;
-        for (const repoKey of remaining) {
-          mergeSet = withRepoState(mergeSet, repoKey, { rebaseStatus: 'failed' });
-        }
+      // PAN-5815: the door merges the target into every repo that is behind, itself; the work agent is never asked to rebase.
+      setStatus(issueId, { step: 'rebasing', notes: 'Bringing every repo up to date with its target branch…' });
+      const update = await bringMembersUpToDate(doorMembers, repoGit, repoKey => dirtyTreeRefusal(repoGit(repoKey), `${repoKey}'s workspace`));
+      if ('refusal' in update) return refuseMerge(update.refusal);
+      if ('conflicts' in update) {
+        for (const { repoKey } of update.conflicts) mergeSet = withRepoState(mergeSet, repoKey, { rebaseStatus: 'failed' });
         upsertMergeSet(mergeSet);
-        setStatus(issueId, { phase: 'failed', notes: error });
-        completePendingOperation(issueId, error);
-        return { success: false, statusCode: 500, error };
+        const conflicted = update.conflicts.map(({ repoKey, files }) => `${repoKey} (${files.slice(0, 5).join(', ') || 'unnamed paths'})`).join(', ');
+        let told: string;
+        try {
+          told = (await ensureAgentReadyForMerge(issueId, workspacePath, memberConflictMessage(issueId, update.conflicts), { agentId })).detail;
+        } catch (agentErr) {
+          told = `The work agent could not be told (${agentErr instanceof Error ? agentErr.message : String(agentErr)}).`;
+        }
+        return refuseMerge(`Cannot merge: merging the target branch conflicts in ${conflicted}; no repo was changed. `
+          + `Resolve it with \`pan sync-main ${issueId}\`, push, and re-request review. ${told}`);
       }
+      for (const repo of activeRepos) mergeSet = withRepoState(mergeSet, repo.repoKey, { rebaseStatus: 'passed' });
+      upsertMergeSet(mergeSet);
+      if (update.merged.length > 0) console.log(`[merge] ${issueId}: merged the target branch into ${update.merged.join(', ')} and pushed`);
 
       // PAN-5773: each repo merges, pinned, the workspace HEAD its gates verify (re-checked after them).
       const polyHeads = await polyrepoMergeHeads(activeRepos, repo => readRepoHeads(repoGit(repo.repoKey), repo.sourceBranch, `${repo.repoKey}'s workspace`));
       if ('refusal' in polyHeads) return refuseMerge(polyHeads.refusal);
-      // PAN-5780: every head that merges, not the first push the wait saw, must be its reviewed head rebased.
-      const pushRefusal = await polyrepoPushRefusal(activeRepos, repoHeadsBefore, polyHeads.heads, repoGit);
-      if (pushRefusal) return refuseMerge(pushRefusal.refusal);
+      // PAN-5815: every head that merges is checked again, after the last push, against its reviewed head.
+      for (const repo of activeRepos) {
+        const refusal = await doorMergeChainRefusal(repoGit(repo.repoKey), {
+          repoKey: repo.repoKey, reviewedHead: reviewedHeads.get(repo.repoKey)!, head: polyHeads.heads.get(repo.repoKey)!, targetBranch: repo.targetBranch,
+        });
+        if (refusal) return refuseMerge(refusal);
+      }
       setStatus(issueId, { phase: 'verifying', notes: null });
       // PAN-2461: gates must run with rendered placeholders and the workspace ROOT.
       // The previous call passed the repo subdir (doubling gate.path → <ws>/fe/fe)

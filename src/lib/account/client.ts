@@ -34,7 +34,14 @@ export interface DeviceCode {
 }
 
 export type PollOutcome =
-  | { ok: true; accessToken: string; deviceId: string; label: string }
+  | {
+      ok: true;
+      accessToken: string;
+      deviceId: string;
+      label: string;
+      /** The machine the user picked on overdeck.ai (PAN-5800); absent when none was picked. */
+      target?: { environmentId: string; label: string };
+    }
   | { ok: false; reason: 'access_denied' | 'expired_token' | 'unreachable' | 'failed'; detail: string };
 
 export interface Entitlement {
@@ -112,11 +119,13 @@ function describeError(error: unknown, secrets: readonly string[] = []): string 
   return text;
 }
 
+/** POSTs a form. A redirect is an error: a 307/308 must never re-send the body (which may carry a token) elsewhere. */
 async function postForm(baseUrl: string, path: string, body: URLSearchParams, doFetch: typeof fetch): Promise<Response> {
   return doFetch(`${baseUrl}${path}`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
     body: body.toString(),
+    redirect: 'error',
   });
 }
 
@@ -124,10 +133,12 @@ async function postForm(baseUrl: string, path: string, body: URLSearchParams, do
  * POST /oauth/device/code. `clientName` (the bot) and `targetName` (the machine) are display
  * claims for the activate page (PAN-5069 FR-9), trimmed and cut to 64 characters, and sent only
  * when non-empty; an account service that predates them ignores the extra fields.
+ * `pickMachine` asks overdeck.ai to show a machine picker after GitHub (PAN-5800); a service
+ * without the picker ignores it.
  */
 export async function requestDeviceCode(
   baseUrl: string,
-  input: { platform: string; environmentId: string; clientName?: string; targetName?: string },
+  input: { platform: string; environmentId: string; clientName?: string; targetName?: string; pickMachine?: boolean },
   opts: ClientOptions = {},
 ): Promise<DeviceCode> {
   const doFetch = opts.fetch ?? fetch;
@@ -136,6 +147,7 @@ export async function requestDeviceCode(
   const targetName = input.targetName?.trim().slice(0, 64);
   if (clientName) form.set('client_name', clientName);
   if (targetName) form.set('target_name', targetName);
+  if (input.pickMachine === true) form.set('pick_machine', '1');
   let res: Response | undefined;
   for (let attempt = 0; ; attempt += 1) {
     try {
@@ -174,11 +186,24 @@ function parseRetryAfter(value: string | null): number | null {
   return Number.isFinite(seconds) && seconds > 0 ? seconds : null;
 }
 
-/** D-5: POST /oauth/token in a loop, waiting one `interval` before the first poll. */
+/**
+ * Adds `current_token` to a /oauth/token body: the token this client holds, or '' when it holds none. The
+ * field is always sent, so the service can tell this client from one that predates it.
+ */
+function withCurrentToken(body: URLSearchParams, currentToken: string | null | undefined): URLSearchParams {
+  body.set('current_token', currentToken ?? '');
+  return body;
+}
+
+/**
+ * D-5: POST /oauth/token in a loop, waiting one `interval` before the first poll. `currentToken` is the token
+ * this client already holds: sent as proof, it makes the service rotate this device's token in place instead
+ * of adding a separate device.
+ */
 export async function pollForToken(
   baseUrl: string,
   code: DeviceCode,
-  opts: ClientOptions & { onWait?: (seconds: number) => void } = {},
+  opts: ClientOptions & { onWait?: (seconds: number) => void; currentToken?: string | null } = {},
 ): Promise<PollOutcome> {
   const doFetch = opts.fetch ?? fetch;
   let interval = code.interval;
@@ -199,12 +224,12 @@ export async function pollForToken(
       res = await postForm(
         baseUrl,
         '/oauth/token',
-        new URLSearchParams({ grant_type: 'urn:ietf:params:oauth:grant-type:device_code', device_code: code.deviceCode }),
+        withCurrentToken(new URLSearchParams({ grant_type: 'urn:ietf:params:oauth:grant-type:device_code', device_code: code.deviceCode }), opts.currentToken),
         doFetch,
       );
     } catch (error) {
       consecutiveFailures += 1;
-      if (consecutiveFailures >= 3) return { ok: false, reason: 'unreachable', detail: describeError(error, [code.deviceCode]) };
+      if (consecutiveFailures >= 3) return { ok: false, reason: 'unreachable', detail: describeError(error, [code.deviceCode, opts.currentToken ?? '']) };
       waitSeconds = interval;
       continue;
     }
@@ -223,8 +248,23 @@ export async function pollForToken(
     consecutiveFailures = 0;
 
     if (res.ok) {
-      const body = (await res.json()) as { access_token: string; device_id: string; label: string };
-      return { ok: true, accessToken: body.access_token, deviceId: body.device_id, label: body.label };
+      const body = (await res.json()) as {
+        access_token: string;
+        device_id: string;
+        label: string;
+        target_environment_id?: unknown;
+        target_label?: unknown;
+      };
+      const environmentId = typeof body.target_environment_id === 'string' ? body.target_environment_id.trim() : '';
+      const label =
+        typeof body.target_label === 'string' && body.target_label.trim() !== '' ? body.target_label.trim() : environmentId;
+      return {
+        ok: true,
+        accessToken: body.access_token,
+        deviceId: body.device_id,
+        label: body.label,
+        ...(environmentId !== '' ? { target: { environmentId, label } } : {}),
+      };
     }
 
     const body = (await res.json().catch(() => ({}))) as { error?: string; interval?: number };
@@ -252,7 +292,7 @@ export async function pollForToken(
  */
 export async function exchangeAuthorizationCode(
   baseUrl: string,
-  input: { code: string; codeVerifier: string; redirectUri: string },
+  input: { code: string; codeVerifier: string; redirectUri: string; currentToken?: string | null },
   opts: ClientOptions = {},
 ): Promise<CodeExchangeOutcome> {
   const doFetch = opts.fetch ?? fetch;
@@ -261,16 +301,19 @@ export async function exchangeAuthorizationCode(
     res = await postForm(
       baseUrl,
       '/oauth/token',
-      new URLSearchParams({
-        grant_type: 'authorization_code',
-        code: input.code,
-        code_verifier: input.codeVerifier,
-        redirect_uri: input.redirectUri,
-      }),
+      withCurrentToken(
+        new URLSearchParams({
+          grant_type: 'authorization_code',
+          code: input.code,
+          code_verifier: input.codeVerifier,
+          redirect_uri: input.redirectUri,
+        }),
+        input.currentToken,
+      ),
       doFetch,
     );
   } catch (error) {
-    return { ok: false, reason: 'unreachable', detail: describeError(error, [input.code, input.codeVerifier]) };
+    return { ok: false, reason: 'unreachable', detail: describeError(error, [input.code, input.codeVerifier, input.currentToken ?? '']) };
   }
   if (res.status >= 500) {
     return { ok: false, reason: 'unreachable', detail: `HTTP ${res.status}` };

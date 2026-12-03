@@ -8,12 +8,12 @@
  * (the bot and the machine, PAN-5071 FR-19); they are stored as display-only claims and shown on the confirm step.
  */
 import { randomHex, sha256Hex, userCode } from './crypto.ts';
-import { defaultLabel, isValidEnvironmentId, isValidPlatform, mintDevice } from './devices.ts';
+import { CLIENT_UPDATE_REQUIRED_DESCRIPTION, currentTokenOf, defaultLabel, isValidEnvironmentId, isValidPlatform, mintDevice } from './devices.ts';
 import type { Handler, RequestContext } from './env.ts';
 import type { GitHubIdentity } from './github.ts';
 import { isAllowed } from './grants.ts';
 import { html, json, readForm } from './http.ts';
-import { errorPage, escapeHtml, inviteOnlyPage, layout, messagePage, rateLimitedPage } from './pages.ts';
+import { errorPage, escapeHtml, layout, messagePage, notAdmittedPage, rateLimitedPage } from './pages.ts';
 import { hit, peek } from './rate-limit.ts';
 import { resolveSignIn, startGitHubLeg, type Payload } from './sign-in.ts';
 
@@ -266,7 +266,8 @@ export async function onGitHubIdentity(rc: RequestContext, payload: Payload, ide
   const resolution = await resolveSignIn(rc, identity, 'device');
   if (!resolution.allowed) {
     await setStatus(rc, grant.device_code_hash, 'denied');
-    return resolution.reason === 'account_deleting' ? errorPage(403, ACCOUNT_DELETING_MESSAGE, 'Account deletion in progress') : inviteOnlyPage();
+    if (resolution.reason === 'account_deleting') return errorPage(403, ACCOUNT_DELETING_MESSAGE, 'Account deletion in progress');
+    return notAdmittedPage(resolution.reason);
   }
   await setStatus(rc, grant.device_code_hash, 'approved', resolution.userId);
   return messagePage(200, 'Device connected', DEVICE_CONNECTED_MESSAGE);
@@ -311,6 +312,7 @@ export async function exchangeDeviceCode(rc: RequestContext, form: URLSearchPara
   if (!consumed || consumed.user_id === null) return json({ error: 'invalid_grant' }, 400);
   const user = await db.prepare('SELECT github_id, deleted_at FROM users WHERE user_id = ?').bind(consumed.user_id).first<{ github_id: number; deleted_at: number | null }>();
   if (!user || user.deleted_at !== null || !(await isAllowed(rc, user.github_id))) return json({ error: 'access_denied' }, 400);
-  const minted = await mintDevice(rc, consumed.user_id, consumed.platform, consumed.environment_id);
+  const minted = await mintDevice(rc, consumed.user_id, consumed.platform, consumed.environment_id, currentTokenOf(form));
+  if (!minted.ok) return json({ error: minted.error, error_description: CLIENT_UPDATE_REQUIRED_DESCRIPTION }, 400);
   return json({ access_token: minted.token, token_type: 'Bearer', device_id: minted.deviceId, label: minted.label });
 }

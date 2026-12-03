@@ -159,6 +159,7 @@ import { githubQuotaRouteLayer } from './routes/github-quota.js';
 import { githubIdentitiesRouteLayer } from './routes/github-identities.js';
 import { diskAlertRouteLayer } from './routes/disk-alert.js';
 import { backendRestartRecoveryRouteLayer } from './routes/backend-restart-recovery.js';
+import { usageLimitHoldRouteLayer } from './routes/usage-limit-hold.js';
 import { shutdownRouteLayer } from './routes/shutdown.js';
 import { harnessAutoUpdateRouteLayer } from './routes/harness-auto-update.js';
 import { telemetryClientConfigRouteLayer } from './routes/telemetry-client-config.js';
@@ -486,6 +487,7 @@ export const makeRoutesLayer = Layer.mergeAll(
   githubIdentitiesRouteLayer,
   diskAlertRouteLayer,
   backendRestartRecoveryRouteLayer,
+  usageLimitHoldRouteLayer,
   shutdownRouteLayer,
   harnessAutoUpdateRouteLayer,
   telemetryClientConfigRouteLayer,

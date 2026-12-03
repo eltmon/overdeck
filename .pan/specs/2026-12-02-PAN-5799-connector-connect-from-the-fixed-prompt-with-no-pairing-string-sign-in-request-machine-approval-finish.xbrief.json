@@ -1,0 +1,924 @@
+{
+  "xBRIEFInfo": {
+    "version": "0.8",
+    "created": "2026-12-02T06:41:40Z",
+    "author": "overdeck/0.0.0",
+    "description": "Plan for PAN-5799: Connector: connect from the fixed prompt with no pairing string (sign in, request machine approval, finish)",
+    "updated": "2026-12-02T07:01:13.887Z"
+  },
+  "plan": {
+    "id": "pan-5799",
+    "title": "Connector: connect from the fixed prompt with no pairing string (sign in, request machine approval, finish)",
+    "status": "running",
+    "uid": "d883f693-6fdc-4cdb-ad20-4932b526ca37",
+    "author": "agent:claude-opus-5-5",
+    "sequence": 4,
+    "created": "2026-12-02T06:41:40Z",
+    "updated": "2026-12-02T07:01:13.887Z",
+    "references": [
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/5799",
+        "label": "PAN-5799",
+        "type": "issue"
+      },
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/5686",
+        "label": "PAN-5686 (parent, machine side, merged)",
+        "type": "issue"
+      }
+    ],
+    "tags": [
+      "connector",
+      "mcp",
+      "anywhere",
+      "bots",
+      "security"
+    ],
+    "metadata": {
+      "sizeJustification": "The code touches only src/lib (connector + account client), src/cli and their tests (3 subsystems). The rest of the surface is the documentation the issue itself requires: cli/mcp.mdx, configuration/bots.mdx, integrations/shared/SKILL.md with its four generated copies (integrations/*), and changelog.d/pan-5799.md. Each top-level doc file counts as its own subsystem, which brings the count to 9. Splitting the docs into a sibling issue would ship a user-facing CLI change without its docs, which the PRD-authoring rule forbids.",
+      "canonicalFilename": "2026-12-02-PAN-5799-connector-connect-from-the-fixed-prompt-with-no-pairing-string-sign-in-request-machine-approval-finish.xbrief.json",
+      "promotionIntent": "automatic"
+    },
+    "narratives": {
+      "Problem": "Bots Together shows every visitor the same prompt, which cannot carry a pairing string, but pan mcp connector connect requires one. The machine side (PAN-5686: connector-request channel mode 04, the access-request store and the Needs-you card) is merged; the connector half is missing.",
+      "Proposal": "Make the pairing string optional. Without it, connect signs in with pick_machine=1, stores any target machine from the token response on account.json, picks the machine (existing pairing, pending request, account target, repair target, the only directory machine, else machine-choice-needed), persists a pending-request.json (request id, link key, machine key, code), opens a connector-request channel and posts /api/connectors/access-request once per run. 201/202 print retry machine-approval-pending with the code the Needs-you card shows; 200 writes pairing.json with the channel-proved key, verifies and prints ready; every other answer maps to a stable code per the PRD's answer matrix. Seven new codes carry next texts that do not tell the bot to copy a pairing message it never had. Docs: cli/mcp.mdx, configuration/bots.mdx, the shared skill and a changelog entry.",
+      "NonGoals": "- Building the overdeck.ai machine picker (#5800) or any change under services/\n- Any change to the machine side (src/dashboard/**, packages/anywhere-channel/**)\n- Changing the pairing-string path, its status texts, or pan mcp connector pair\n- Polling inside one run for the machine's approval; --wait stays sign-in only\n- Showing a pending request in pan mcp connector status\n- Switching an already-paired connector to another machine without logout\n- Asking for scopes other than read:state, read:conversations, tell, or adding a --scopes flag\n- The Bots Together site, its prompt text, or cutting a release\n- Accepting a changed machine key automatically"
+    },
+    "autoDecisions": [
+      {
+        "summary": "Only an absent argument starts the stringless flow; '' keeps today's path and yields bad-pairing-string.",
+        "rationale": "The issue says 'With it, nothing changes'; an empty string is a present argument."
+      },
+      {
+        "summary": "The target machine from the token response is stored as an optional target field on account.json, in the existing single writeAccount call.",
+        "rationale": "ensureSignedIn returns early once account.json exists, so the token response is read once; one atomic write cannot lose the target between two files."
+      },
+      {
+        "summary": "Add two codes beyond the issue's five: machine-key-changed and machine-request-failed.",
+        "rationale": "The existing key-mismatch and pairing-failed next texts say 'Copy again in Overdeck', which is wrong without a pairing string, and NFR-1 forbids changing them."
+      },
+      {
+        "summary": "One POST per run; no in-run polling for the machine's approval.",
+        "rationale": "The user approves and then tells the bot; the rerun gets 200 at once. The shared skill forbids polling loops."
+      },
+      {
+        "summary": "Inline CONNECTOR_REQUEST_SCOPES = read:state, read:conversations, tell with a parity test against BOT_DEFAULT_SCOPES.",
+        "rationale": "src/lib/access-tokens.ts imports paths.js (getOverdeckHome); connector code must not depend on ~/.overdeck modules."
+      },
+      {
+        "summary": "Machine choice order: verifying pairing, pending request, account target, repair target, only directory machine, else machine-choice-needed (2+) or machine-not-in-account (0).",
+        "rationale": "Part A (#5800) is not built, so the only-machine fallback is the path that ships; the order never overrides a request already in flight."
+      },
+      {
+        "summary": "Rotate the request id and link key at most once per run on 202-without-code, 409 key-mismatch and 409 link-key-in-use.",
+        "rationale": "link-key-in-use means the 200 was lost after the machine minted and forgot the request; reusing the key would loop forever."
+      },
+      {
+        "summary": "Set plan.metadata.sizeJustification instead of dropping required docs.",
+        "rationale": "Every top-level doc file counts as its own subsystem; the issue requires four doc surfaces."
+      }
+    ],
+    "items": [
+      {
+        "id": "client-pick-machine",
+        "title": "Account client sends pick_machine and returns the token response's target",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-02T06:41:40Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "backend",
+          "issueLabel": "pan-5799",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/account/client.ts",
+            "tests/unit/lib/account/client.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run tests/unit/lib/account/client.test.ts"
+          ],
+          "expected_outputs": [
+            "client.test.ts passes, including the pick_machine and target cases"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-2",
+            "FR-3"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-1. requestDeviceCode input gains pickMachine?: boolean; when true it sets form field pick_machine=1. PollOutcome's ok member gains target?: { environmentId, label }; pollForToken's res.ok branch reads target_environment_id (non-empty trimmed string) and target_label (non-empty string, else the environment id), exactly as the PRD's before/after snippet. Update requestDeviceCode's doc comment. Add the tests named in WI-1."
+        },
+        "items": [
+          {
+            "id": "client-pick-machine.ac1",
+            "title": "Given pickMachine: true, when requestDeviceCode posts, then the form body contains pick_machine=1; given pickMachine omitted, the body contains no pick_machine field",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "client-pick-machine.ac2",
+            "title": "Given a token response with target_environment_id 'env-1' and target_label 'studio', pollForToken returns target { environmentId: 'env-1', label: 'studio' }",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "client-pick-machine.ac3",
+            "title": "Given a token response with target_environment_id 'env-1' and no target_label, pollForToken returns target.label 'env-1'; given neither field, the outcome has no target key",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "home-pending-request",
+        "title": "Connector home: account.target field and the pending-request.json record",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-02T06:41:40Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "backend",
+          "issueLabel": "pan-5799",
+          "requiresInspection": true,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/mcp/connector/home.ts",
+            "tests/unit/lib/mcp/connector/home.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run tests/unit/lib/mcp/connector/home.test.ts"
+          ],
+          "expected_outputs": [
+            "home.test.ts passes, including the pending-request, rotation, account.target and six-file cases"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-3",
+            "FR-5"
+          ],
+          "foundationFor": [
+            "signin-target",
+            "request-access",
+            "connect-stringless"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-2. Add ConnectorAccount.target?: { environmentId; label } with validation; add PENDING_REQUEST_FILE = 'pending-request.json', the ConnectorPendingRequest interface (v, environmentId, machineLabel, requestId 32 hex, linkPublicKey/linkSecretKey 64 hex, machineKeyHex null|64 hex, code null|'123 456', createdAt), isConnectorPendingRequest, readPendingRequest, writePendingRequest, removePendingRequest, newPendingRequest(target, now) and rotatePendingRequest(request) exactly as specified. removeConnectorFiles deletes the sixth file; update the module header and its doc comment to say six files. This record's shape is consumed by connect-request.ts and connect.ts."
+        },
+        "items": [
+          {
+            "id": "home-pending-request.ac1",
+            "title": "Given a pending request written by writePendingRequest, readPendingRequest returns an equal record and the file has mode 0600; a copy chmod 0644 is refused with the chmod 600 message",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "home-pending-request.ac2",
+            "title": "Given a pending-request.json with requestId 'xyz', code '123456' or machineKeyHex 'zz', readPendingRequest throws the malformed error for each",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "home-pending-request.ac3",
+            "title": "rotatePendingRequest returns a record with a different requestId and linkPublicKey, code null, and the same environmentId, machineLabel and machineKeyHex",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "home-pending-request.ac4",
+            "title": "Given an account.json written with target { environmentId: 'env-1', label: 'studio' }, readAccount returns that target; given target { environmentId: '' }, readAccount throws the malformed error",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "home-pending-request.ac5",
+            "title": "removeConnectorFiles deletes all six files, pending-request.json included, and resolves on an empty home",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "status-codes",
+        "title": "Seven new connect status codes with their next texts",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-02T06:41:40Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "backend",
+          "issueLabel": "pan-5799",
+          "requiresInspection": true,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/mcp/connector/connect-output.ts",
+            "tests/unit/lib/mcp/connector/connect-output.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run tests/unit/lib/mcp/connector/connect-output.test.ts"
+          ],
+          "expected_outputs": [
+            "connect-output.test.ts passes with the new code cases"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-11",
+            "NFR-1"
+          ],
+          "foundationFor": [
+            "request-access",
+            "connect-stringless",
+            "docs-cli-mcp"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-3 and section 'Codes and next texts'. Append to CONNECT_CODES, after 'verify-failed': machine-approval-pending, machine-busy, machine-denied, machine-update-needed, machine-choice-needed, machine-key-changed, machine-request-failed. Add machine-approval-pending and machine-busy to RETRY_CODES. Add the COPY_FROM_OVERDECK constant and the seven CONNECT_NEXT texts verbatim from the PRD. Do not change any existing text (NFR-1). Update the module header. The existing test at connect-output.test.ts line 59 asserts the exact retry set; add the two new retry codes to its expected list and title."
+        },
+        "items": [
+          {
+            "id": "status-codes.ac1",
+            "title": "failureStatus('machine-approval-pending') and failureStatus('machine-busy') return status 'retry'; failureStatus returns status 'error' for machine-denied, machine-update-needed, machine-choice-needed, machine-key-changed and machine-request-failed",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "status-codes.ac2",
+            "title": "CONNECT_NEXT['machine-choice-needed'] and CONNECT_NEXT['machine-update-needed'] contain 'Settings → Anywhere → Bots → Connect a bot', and CONNECT_NEXT['machine-approval-pending'] contains 'only if it shows the same code'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "status-codes.ac3",
+            "title": "Given bad-pairing-string, key-mismatch and pairing-failed, failureStatus returns next texts byte-identical to 57e856921eb, and the existing retry-set test passes with machine-approval-pending and machine-busy added to its expected list",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "signin-target",
+        "title": "Sign-in asks overdeck.ai for a machine and stores the target on account.json",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-02T06:41:40Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "backend",
+          "issueLabel": "pan-5799",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/mcp/connector/connect-signin.ts",
+            "tests/unit/lib/mcp/connector/connect-signin.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run tests/unit/lib/mcp/connector/connect-signin.test.ts"
+          ],
+          "expected_outputs": [
+            "connect-signin.test.ts passes, existing cases unchanged"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-2",
+            "FR-3"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-4. SignInOptions gains pickMachine?: boolean, passed to requestDeviceCode as pickMachine: true when set. In resumePendingSignIn the account literal spreads target from the poll outcome when present, written by the existing single writeAccount call (AD-2: one atomic write)."
+        },
+        "items": [
+          {
+            "id": "signin-target.ac1",
+            "title": "Given pickMachine: true and no targetName, when ensureSignedIn starts a sign-in, then the device-code form has pick_machine=1 and client_name and has no target_name",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "signin-target.ac2",
+            "title": "Given an approved token answer with target_environment_id and target_label, ensureSignedIn writes an account.json whose target is { environmentId, label }",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "signin-target.ac3",
+            "title": "Given an approved token answer without target fields, the written account.json has no target key",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "request-access",
+        "title": "connect-request.ts: ask the chosen machine for access over a connector-request channel",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-02T06:41:40Z",
+        "metadata": {
+          "difficulty": "complex",
+          "kind": "backend",
+          "issueLabel": "pan-5799",
+          "requiresInspection": true,
+          "inspectionDepth": "deep",
+          "files_scope": [
+            "src/lib/mcp/connector/connect-request.ts",
+            "src/lib/mcp/connector/pair.ts",
+            "tests/unit/lib/mcp/connector/connect-request.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run tests/unit/lib/mcp/connector/connect-request.test.ts tests/unit/lib/mcp/connector/pair.test.ts",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "connect-request.test.ts passes one case per answer-matrix row; pair.test.ts passes unchanged",
+            "typecheck completes without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-4",
+            "FR-5",
+            "FR-6",
+            "FR-7",
+            "FR-8",
+            "FR-9",
+            "FR-10",
+            "NFR-2",
+            "NFR-3"
+          ],
+          "foundationFor": [
+            "connect-stringless",
+            "e2e-acceptance"
+          ],
+          "parallelSafeReason": "It creates connect-request.ts and touches only pair.ts's exports and header; no other item edits those files, and its inputs (home records, status codes) land first via blocks edges."
+        },
+        "narrative": {
+          "Action": "PRD WI-5, the 'Answer matrix' table and AD-6/AD-7. New module exporting CONNECTOR_REQUEST_SCOPES, RequestOutcome and requestMachineAccess(input, io, deps). Export postOverChannel and parseExchangeAnswer from pair.ts (no behavior change; header says six home files). Steps 1-10 of WI-5: read identity and pending-request, start the directory, resolve the target (account.target, repairTarget, the only directory machine, else machine-choice-needed / machine-not-in-account), write a new pending-request.json, dial rtc:// then rtc+turn:// in mode connector-request with the stored link key and request id, check the stored machine key before any POST, POST /api/connectors/access-request once, map every answer per the matrix, rotate at most once per call, and on 200 write pairing.json with the channel-proved key, replace the identity link key, ensure local-token and delete pending-request.json. Never print a token or link secret."
+        },
+        "items": [
+          {
+            "id": "request-access.ac1",
+            "title": "Given a stored machineKeyHex of 'cd' x32 and a channel proving another key, requestMachineAccess returns error machine-key-changed and the fake machine server receives zero requests",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "request-access.ac2",
+            "title": "Given five consecutive calls the fake machine answers 202, each returns retry machine-approval-pending with the stored code in detail, and pairing.json never exists",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "request-access.ac3",
+            "title": "Given a 201 answer on a channel whose approvalSas is '123 456', pending-request.json persists code '123 456' and the channel key, and the status detail names the machine label and '123 456'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "request-access.ac4",
+            "title": "Given a 200 answer, pairing.json is written with machineKeyHex equal to the channel key, identity.json's linkPublicKey equals the request's key, and pending-request.json is removed",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "request-access.ac5",
+            "title": "Given 409 link-key-in-use, the connector rotates once and posts on a channel with a new request id; a second 409 in the same call returns error machine-request-failed; 403 deletes pending-request.json and returns error machine-denied",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "connect-stringless",
+        "title": "connect() runs the stringless flow when no pairing string is given",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-02T06:41:40Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "backend",
+          "issueLabel": "pan-5799",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/mcp/connector/connect.ts",
+            "tests/unit/lib/mcp/connector/connect.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run tests/unit/lib/mcp/connector/connect.test.ts",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "connect.test.ts passes with the stringless cases and every existing case unchanged",
+            "typecheck completes without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "FR-4",
+            "FR-10",
+            "FR-12",
+            "NFR-1"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-6. ConnectOptions.pairingString becomes optional; ConnectDeps gains requestMachineAccess?. When pairingString is undefined, connectWithoutString: ensureSignedIn with pickMachine: true and no targetName; an existing pairing.json that verifies gives ready; a repair failure passes that machine as repairTarget; a non-repair failure returns its status; then requestMachineAccess; on approved run verify() and print ready through one shared readyStatus helper used by both paths. runConnectorConnect's catch-all maps to machine-request-failed for the stringless path and pairing-failed otherwise. The pairing-string path is unchanged (AD-1: '' still yields bad-pairing-string)."
+        },
+        "items": [
+          {
+            "id": "connect-stringless.ac1",
+            "title": "Given no pairing string and an empty home, runConnectorConnect exits 3 with authorize, the device-code form has pick_machine=1 and no target_name, and requestMachineAccess is not called",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "connect-stringless.ac2",
+            "title": "Given no pairing string, a signed-in home and a requestMachineAccess fake returning approved, runConnectorConnect exits 0 with a ready status line",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "connect-stringless.ac3",
+            "title": "Given no pairing string and a pairing.json that verifies, runConnectorConnect exits 0 with ready and requestMachineAccess is not called; given that pairing verifies with 403, requestMachineAccess receives repairTarget naming that machine",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "connect-stringless.ac4",
+            "title": "Given the pairing string '' , runConnectorConnect exits 1 with error bad-pairing-string",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "cli-optional-arg",
+        "title": "pan mcp connector connect takes the pairing string as optional",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-02T06:41:40Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "backend",
+          "issueLabel": "pan-5799",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/cli/commands/mcp-connector.ts",
+            "tests/unit/cli/mcp-connector.test.ts",
+            "packages/contracts/src/composer-commands.generated.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run tests/unit/cli/mcp-connector.test.ts",
+            "npm run build:cli && npm run lint:slash-commands"
+          ],
+          "expected_outputs": [
+            "mcp-connector.test.ts passes with the [pairingString] help assertion and the no-argument case",
+            "lint:slash-commands prints that the manifest matches the CLI registry"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "NFR-5"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-7. Register connect [pairingString]; the action passes pairingString only when defined; new description text from the PRD; header notes PAN-5799. No new static import (NFR-5). Then npm run build:cli and npm run generate:slash-commands, and commit the regenerated packages/contracts/src/composer-commands.generated.ts (never hand-edit it)."
+        },
+        "items": [
+          {
+            "id": "cli-optional-arg.ac1",
+            "title": "The connector help output contains 'connect [options] [pairingString]'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "cli-optional-arg.ac2",
+            "title": "Given argv 'mcp connector connect --name bot', the mocked runConnectorConnect is called with options that have no pairingString key",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "cli-optional-arg.ac3",
+            "title": "Registering the commands still loads no werift module (the existing lazy-load test passes)",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "cli-optional-arg.ac4",
+            "title": "After npm run build:cli, npm run lint:slash-commands passes, and the pan-mcp-connector-connect entry in composer-commands.generated.ts contains pairingString with required false",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "e2e-acceptance",
+        "title": "Integration test: stringless connect against the real access-request handler",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-02T06:41:40Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "test",
+          "issueLabel": "pan-5799",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "tests/integration/mcp/connector-access-request.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run tests/integration/mcp/connector-access-request.test.ts"
+          ],
+          "expected_outputs": [
+            "both acceptance tests pass against the real handleConnectorAccessRequest and channel listener"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-6",
+            "FR-7",
+            "FR-8",
+            "FR-10"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-8. Real channel listener (takeConnectorRequest: canAdmitConnectorRequest, viaDirectory dialer), real handleConnectorAccessRequest and store, OVERDECK_HOME in a temp dir, a fake account fetch, fake timers for the sign-in poll only. Follow the two implementation checkpoints in WI-8 and their fallbacks. Test 1: authorize, then machine-approval-pending whose detail holds the card's code, decideConnectorAccessRequest approve, then ready with pairing.json. Test 2: no decision, three more runs, never ready."
+        },
+        "items": [
+          {
+            "id": "e2e-acceptance.ac1",
+            "title": "Given an empty home and no pairing string, run 1 exits 3 with authorize and an activate URL; run 2 exits 4 with machine-approval-pending whose detail contains listPendingConnectorAccessRequests()[0].code",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "e2e-acceptance.ac2",
+            "title": "After decideConnectorAccessRequest(id, 'approve'), run 3 exits 0 with ready, pairing.json exists with machineKeyHex equal to the server key, and pending-request.json is absent",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "e2e-acceptance.ac3",
+            "title": "Given the account sign-in approved and no machine decision, runs 3, 4 and 5 each exit 4 with machine-approval-pending, pairing.json never exists, and the machine lists exactly one pending request",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "docs-cli-mcp",
+        "title": "cli/mcp.mdx documents connect without a pairing string and the seven codes",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-02T06:41:40Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "docs",
+          "issueLabel": "pan-5799",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "cli/mcp.mdx"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npm run lint:docs",
+            "grep -n 'connect \\[pairingString\\]' cli/mcp.mdx",
+            "grep -c 'machine-' cli/mcp.mdx"
+          ],
+          "expected_outputs": [
+            "lint:docs passes",
+            "the synopsis line shows [pairingString]",
+            "the code table has rows for the seven new codes"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-13"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-9. Six home files incl. pending-request.json; synopsis connect [pairingString]; a 'Without a pairing string' stage list; one machine-approval-pending example line; seven code-table rows with the exact next texts from connect-output.ts; logout mentions pending-request.json."
+        },
+        "items": [
+          {
+            "id": "docs-cli-mcp.ac1",
+            "title": "cli/mcp.mdx shows the synopsis 'pan mcp connector connect [pairingString]' and a stage list headed 'Without a pairing string'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs-cli-mcp.ac2",
+            "title": "cli/mcp.mdx's code table contains one row for each of the seven new codes with the next text from CONNECT_NEXT, retry for machine-approval-pending and machine-busy and error for the rest",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs-cli-mcp.ac3",
+            "title": "cli/mcp.mdx contains 'up to six files' and contains pending-request.json in both the connector-home paragraph and the logout section",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "docs-bots",
+        "title": "configuration/bots.mdx: Connect from the Bots Together prompt",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-02T06:41:40Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "docs",
+          "issueLabel": "pan-5799",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "configuration/bots.mdx"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npm run lint:docs",
+            "grep -n '## Connect from the Bots Together prompt' configuration/bots.mdx"
+          ],
+          "expected_outputs": [
+            "lint:docs passes",
+            "the new section heading is present"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-13"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-10. New section with the fixed prompt and the three steps (link and sign-in, the code, approve in Needs you after comparing codes), the several-machines note linking Open Connect a bot directly, the 'never approve a code that does not match' sentence, and six files in The connector home."
+        },
+        "items": [
+          {
+            "id": "docs-bots.ac1",
+            "title": "configuration/bots.mdx has a '## Connect from the Bots Together prompt' section that shows the npx … mcp connector connect --name … --platform … prompt and three numbered steps ending in Approve in Needs you",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs-bots.ac2",
+            "title": "The section states that the user approves only when the Needs-you card shows the same six-digit code as the bot, and links to '### Open Connect a bot directly' for accounts with several machines",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs-bots.ac3",
+            "title": "The '### The connector home' section contains 'up to six files' and contains pending-request.json",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "docs-skill",
+        "title": "Shared skill: connect from Bots Together, within the 100-line budget",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-02T06:41:40Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "docs",
+          "issueLabel": "pan-5799",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "integrations/shared/SKILL.md",
+            "integrations/*/skills/overdeck/SKILL.md",
+            "tests/unit/integrations/sync-skill.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "node integrations/shared/sync-skill.mjs --check",
+            "npx vitest run tests/unit/integrations/sync-skill.test.ts"
+          ],
+          "expected_outputs": [
+            "sync-skill --check exits 0",
+            "sync-skill.test.ts passes, including the 100-newline / 6000-byte budget test"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-13"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-11. Edit integrations/shared/SKILL.md only: 'a message from Overdeck or Bots Together' in '## Connect to Overdeck' and in safety rule 1, plus one clause 'A machine-approval-pending detail holds a code: show it to the user exactly.' The file is at exactly 100 newlines and the budget test fails above 100 newlines or 6000 bytes, so rewrap the Connect paragraph so the net line count does not grow; never raise the budget. Update sync-skill.test.ts line 127's exact rule-1 assertion to the new wording and add 'machine-approval-pending' and 'Bots Together' to its word list. Then run node integrations/shared/sync-skill.mjs and commit the four copies."
+        },
+        "items": [
+          {
+            "id": "docs-skill.ac1",
+            "title": "integrations/shared/SKILL.md's '## Connect to Overdeck' contains 'from Overdeck or Bots Together' and contains a sentence that a machine-approval-pending detail holds a code to show the user exactly",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs-skill.ac2",
+            "title": "Safety rule 1 in integrations/shared/SKILL.md contains the exception for the connect command in a message pasted from Overdeck or Bots Together",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs-skill.ac3",
+            "title": "integrations/shared/SKILL.md has at most 100 newlines and at most 6000 bytes, and sync-skill.test.ts passes with the updated rule-1 assertion",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs-skill.ac4",
+            "title": "node integrations/shared/sync-skill.mjs --check exits 0, so the four platform copies equal the shared file",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "changelog",
+        "title": "Changelog entry for connecting without a pairing message",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-02T06:41:40Z",
+        "metadata": {
+          "difficulty": "trivial",
+          "kind": "docs",
+          "issueLabel": "pan-5799",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "changelog.d/pan-5799.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npm run lint:docs"
+          ],
+          "expected_outputs": [
+            "lint:docs passes with changelog.d/pan-5799.md"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-13"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-12. Add changelog.d/pan-5799.md with the #### New bullet given in the PRD."
+        },
+        "items": [
+          {
+            "id": "changelog.ac1",
+            "title": "changelog.d/pan-5799.md contains one '#### New' heading and one bullet linking https://github.com/eltmon/overdeck/issues/5799",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "changelog.ac2",
+            "title": "npm run lint:docs exits 0 with the new file present",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      }
+    ],
+    "edges": [
+      {
+        "from": "client-pick-machine",
+        "to": "signin-target",
+        "type": "blocks"
+      },
+      {
+        "from": "home-pending-request",
+        "to": "signin-target",
+        "type": "blocks"
+      },
+      {
+        "from": "home-pending-request",
+        "to": "request-access",
+        "type": "blocks"
+      },
+      {
+        "from": "status-codes",
+        "to": "request-access",
+        "type": "blocks"
+      },
+      {
+        "from": "signin-target",
+        "to": "connect-stringless",
+        "type": "blocks"
+      },
+      {
+        "from": "request-access",
+        "to": "connect-stringless",
+        "type": "blocks"
+      },
+      {
+        "from": "connect-stringless",
+        "to": "cli-optional-arg",
+        "type": "blocks"
+      },
+      {
+        "from": "connect-stringless",
+        "to": "e2e-acceptance",
+        "type": "blocks"
+      },
+      {
+        "from": "status-codes",
+        "to": "docs-cli-mcp",
+        "type": "blocks"
+      }
+    ]
+  },
+  "status": "active"
+}

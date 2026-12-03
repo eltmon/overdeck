@@ -2,13 +2,17 @@ import { describe, expect, it } from 'vitest';
 import { DEFAULT_STORAGE_CAP_BYTES, FREE_PLAN_MAX_MACHINES, FREE_STORAGE_CAP_BYTES, entitlementFor, quotaDecision } from '../../../../services/account/src/entitlement.ts';
 import {
   addGrant,
+  blockAccount,
   getActiveGrant,
   getPendingAttempt,
   isAllowed,
+  isBlocked,
+  listBlockedAccounts,
   listGrantsWithDeviceStats,
   listPendingAttempts,
   recordPendingAttempt,
   revokeGrant,
+  unblockAccount,
 } from '../../../../services/account/src/grants.ts';
 import { seedSubscription } from './helpers/billing.ts';
 import { dbOf, makeDeps, makeEnv, makeRc, TEST_OWNER_GITHUB_ID } from './helpers/harness.ts';
@@ -144,6 +148,82 @@ describe('allowlist (PAN-4293 account-grants)', () => {
     expect(rows.map((r) => r.github_id)).toEqual([200, 100]);
     expect(rows[1]).toMatchObject({ active_devices: 2, last_seen_at: 9_000 });
     expect(rows[0]).toMatchObject({ active_devices: 0, last_seen_at: null });
+  });
+});
+
+describe('blocks (PAN-5455)', () => {
+  const blockRows = (db: ReturnType<typeof setup>['db']) => db.prepare('SELECT * FROM blocked_accounts ORDER BY github_id').all().then((r) => r.results);
+
+  it('revokeGrant writes a block row with the grant login, and isBlocked is true', async () => {
+    const { rc, db } = setup();
+    await addGrant(rc, 100, 'alice', {}, 'admin-add');
+    expect(await isBlocked(rc, 100)).toBe(false);
+    expect(await revokeGrant(rc, 100)).toBe(true);
+    expect(await isBlocked(rc, 100)).toBe(true);
+    expect(await blockRows(db)).toEqual([{ github_id: 100, github_login: 'alice', blocked_at: rc.deps.now() }]);
+  });
+
+  it('revokeGrant with no grant falls back to the users login, then to the id', async () => {
+    const { rc, db } = setup();
+    await seedUser(rc, 'u-bob', 200);
+    expect(await revokeGrant(rc, 200)).toBe(false);
+    expect(await revokeGrant(rc, 300)).toBe(false);
+    expect((await blockRows(db)).map((r) => (r as { github_login: string }).github_login)).toEqual(['user200', '300']);
+  });
+
+  it('revoking twice keeps the first blocked_at', async () => {
+    const { rc, deps, db } = setup();
+    await addGrant(rc, 100, 'alice', {}, 'admin-add');
+    const first = deps.now();
+    await revokeGrant(rc, 100);
+    deps.clock.advance(HOUR);
+    await revokeGrant(rc, 100);
+    expect(await blockRows(db)).toEqual([{ github_id: 100, github_login: 'alice', blocked_at: first }]);
+  });
+
+  it('blockAccount on an id with no grant returns false and still writes the block, dropping a pending attempt', async () => {
+    const { rc, db } = setup();
+    await recordPendingAttempt(rc, 400, 'dave', 'pkce');
+    expect(await blockAccount(rc, 400, 'dave')).toBe(false);
+    expect(await isBlocked(rc, 400)).toBe(true);
+    expect(await getPendingAttempt(rc, 400)).toBeNull();
+    expect(await db.prepare('SELECT COUNT(*) AS n FROM grants').first<number>('n')).toBe(0);
+  });
+
+  it('addGrant deletes the block row', async () => {
+    const { rc } = setup();
+    await blockAccount(rc, 100, 'alice');
+    await addGrant(rc, 100, 'alice', {}, 'admin-add');
+    expect(await isBlocked(rc, 100)).toBe(false);
+    expect(await isAllowed(rc, 100)).toBe(true);
+  });
+
+  it('unblockAccount returns true once, then false, and grants nothing', async () => {
+    const { rc } = setup();
+    await addGrant(rc, 100, 'alice', {}, 'admin-add');
+    await revokeGrant(rc, 100);
+    expect(await unblockAccount(rc, 100)).toBe(true);
+    expect(await unblockAccount(rc, 100)).toBe(false);
+    expect(await isBlocked(rc, 100)).toBe(false);
+    expect(await isAllowed(rc, 100)).toBe(false);
+  });
+
+  it('revoking the owner deletes its grant but never blocks it (D-8)', async () => {
+    const { rc, db } = setup();
+    await addGrant(rc, TEST_OWNER_GITHUB_ID, 'owner', {}, 'admin-add');
+    expect(await revokeGrant(rc, TEST_OWNER_GITHUB_ID)).toBe(true);
+    expect(await blockAccount(rc, TEST_OWNER_GITHUB_ID, 'owner')).toBe(false);
+    expect(await isBlocked(rc, TEST_OWNER_GITHUB_ID)).toBe(false);
+    expect(await blockRows(db)).toEqual([]);
+    expect(await isAllowed(rc, TEST_OWNER_GITHUB_ID)).toBe(true);
+  });
+
+  it('listBlockedAccounts is newest first', async () => {
+    const { rc, deps } = setup();
+    await blockAccount(rc, 100, 'alice');
+    deps.clock.advance(HOUR);
+    await blockAccount(rc, 200, 'bob');
+    expect((await listBlockedAccounts(rc)).map((r) => r.github_login)).toEqual(['bob', 'alice']);
   });
 });
 

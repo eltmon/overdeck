@@ -14,7 +14,7 @@ import type { BackendPane } from '@overdeck/contracts';
 import type { ComposeContainer } from './stack-reclaim-docker.js';
 import type { ContainerUsageResult } from './stack-usage-probe.js';
 
-export type IdleUseReason = 'browser' | 'exec-session' | 'test-agent' | 'verification' | 'gate-queue' | 'pinned' | 'probe-unknown';
+export type IdleUseReason = 'browser' | 'exec-session' | 'test-agent' | 'verification' | 'gate-queue' | 'merge' | 'pinned' | 'probe-unknown';
 
 export interface IdleUseFacts {
   targets: readonly ComposeContainer[];
@@ -24,6 +24,8 @@ export interface IdleUseFacts {
   panes: readonly BackendPane[];
   verificationBusy: boolean;
   inGateQueue: boolean;
+  /** PAN-5834 FR-3: the issue holds its merge slot or has an open merge attempt. */
+  merging: boolean;
   pinned: boolean;
 }
 
@@ -41,12 +43,13 @@ export function idleStopTargets(
     && services.has(container.composeService));
 }
 
-/** FR-3, first matching reason in this order: pinned, test-agent, verification, gate-queue, probe-unknown, exec-session, browser; null when not in use. */
+/** FR-3, first matching reason in this order: pinned, test-agent, verification, gate-queue, merge, probe-unknown, exec-session, browser; null when not in use. */
 export function workspaceInUse(facts: IdleUseFacts): IdleUseReason | null {
   if (facts.pinned) return 'pinned';
   if (facts.panes.some((pane) => TEST_AGENT_ROLES.has(pane.role))) return 'test-agent';
   if (facts.verificationBusy) return 'verification';
   if (facts.inGateQueue) return 'gate-queue';
+  if (facts.merging) return 'merge';
   const usage = facts.targets.map((target) => facts.usage.get(target.name) ?? 'unknown');
   if (usage.some((entry) => entry === 'unknown')) return 'probe-unknown';
   const known = usage.filter((entry): entry is Exclude<ContainerUsageResult, 'unknown'> => entry !== 'unknown');

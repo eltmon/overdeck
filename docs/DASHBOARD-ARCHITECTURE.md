@@ -1271,6 +1271,24 @@ awaiting-input indicator and sorts into Needs you. `PaneChoiceCard` renders the 
 variant with one button per option. `POST /api/conversations/:id/pane-choice` answers through
 `resolveAgentPaneIo`, so a Herdr pane is answered with `pane.send_keys`.
 
+**Usage-limit hold (PAN-5856).** `services/usage-limit-hold.ts` runs in the primary dashboard
+only (started from `main.ts`). Every 30 s it reads each live Claude Code agent and conversation
+pane through `resolveAgentPaneIo` (four at a time, with the legacy tmux fallback) and keeps the
+sessions whose screen shows the usage-limit menu as an in-memory hold set: reset time (the
+transcript's `quotaLimits.resetsAt`, else the menu text parsed at first sight), window, and
+resume mode (`auto` for agents, `conv-flywheel` and lanes; `operator` for other
+conversations). It does not use agent enrichment, whose pane read is tmux-only on Herdr
+(PAN-5685). A resume run answers "Stop and wait for limit to reset" by label through
+`answerSessionPaneChoice`, then sends the continue message through `messageAgent` or the
+conversation message door, one session at a time behind the memory-pressure wait; a
+conversation with a queued scheduled message gets it through `deliverScheduledHeadNow`
+instead. Routes: `GET /api/usage-limit-hold` (`UsageLimitHoldSnapshot` from
+`@overdeck/contracts`), `POST /api/usage-limit-hold/resume-all` and
+`POST /api/usage-limit-hold/stop`. The frontend folds the snapshot into one blocking Needs-you
+decision rendered by `UsageLimitHoldCard`, and `heldSubjectKinds` drops a held session's own
+pane- or runtime-derived kinds so the menu is not listed twice. `OVERDECK_DISABLE_USAGE_LIMIT_AUTO_RESUME=1`
+turns off automatic resumes only; detection, the row and **Resume all now** keep working.
+
 **The dialog.** `TerminalPermissionDialog` opens for the oldest pending permission and names
 the conversation, the agent (`Main agent` or `Subagent: <description>`), the tool, the command
 and the reason. For a clipped prompt it adds a **Command (start)** field from `inputPreview`,

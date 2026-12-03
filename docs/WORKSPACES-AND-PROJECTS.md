@@ -965,9 +965,14 @@ these reasons holds (first match wins):
 | `test-agent` | a live pane for the issue has role `test` or `uat` |
 | `verification` | the verification worker is active or a dispatch is owed |
 | `gate-queue` | a gate-queue owner or waiter belongs to the issue |
+| `merge` | the issue holds its project's merge slot, or its journal's newest `merge.attempted` has no later `merge.completed`/`merge.failed` and is under 2 hours old, or its journal is unreadable (PAN-5834) |
 | `probe-unknown` | the usage probe could not read a target |
 | `exec-session` | a target has a running exec session |
 | `browser` | a target has an inbound connection |
+
+An unclosed `merge.attempted` older than 2 hours stops counting, because some
+merge exits (a deferred verification, a dropped queue head, a crash, a failed
+UAT batch promote, a strike merge) never journal a closing entry.
 
 A live `work`, `review`, `plan`, `worker`, `strike` or `conversation` pane is
 not a reason. The usage probe (`src/lib/workspace/stack-usage-probe.ts`) runs
@@ -987,13 +992,15 @@ not in use. Any in-use poll clears it, so a new browser connection restarts the
 **Stop sequence.** For a due workspace, inside the stack lock
 (`<workspace>/.overdeck/stack-reclaim.lock`, 5 s timeout; a busy lock skips the
 workspace this poll): re-list running containers and require the same ids,
-state, compose project and services; re-read pins, panes, queue, verification
-and the usage probe; read container memory. Then journal `stack.reclaimed` with
-`source: 'stack-idle-stop'` and `data.reason: 'idle'` (plus `containers`,
-`containerIds`, `services`, `composeProject`, `memoryBytes`, `idleMs`), read
-the journal back, and only then `docker stop` each target by id. One activity
-entry `stack-idle-stopped: <ISSUE>` names the containers, the minutes, the
-memory freed and the restart command. Any unreadable fact stops nothing.
+state, compose project and services; re-read pins, panes, queue, verification,
+the merge slot and journal, and the usage probe; read container memory. Then
+journal `stack.reclaimed` with `source: 'stack-idle-stop'` and
+`data.reason: 'idle'` (plus `containers`, `containerIds`, `services`,
+`composeProject`, `memoryBytes`, `idleMs`), read the journal back, and only
+then `docker stop` each target by id. One activity entry
+`stack-idle-stopped: <ISSUE>` names the containers, the minutes, the memory
+freed and the restart command. Any unreadable fact, including an unreadable
+merge queue, stops nothing.
 
 **Open reclaim is a union.** `openStackReclaim` merges every `stack.reclaimed`
 entry after the newest `stack.restored`, with their distinct reasons (an entry

@@ -97,6 +97,7 @@ function world(overrides: Partial<StackReclaimServiceDeps> = {}) {
     turnState: vi.fn((_agentId: string): TurnState => 'boundary'),
     verificationBusy: vi.fn((_issueId: string) => false),
     readJournal: vi.fn((path: string) => [...(journals.get(path) ?? [])]),
+    mergeSlotHolders: vi.fn((): ReadonlySet<string> | null => new Set()),
     readMemoryBytes: vi.fn(async (names: readonly string[]) => new Map(names.map((name) => [name, memory.get(name) ?? 0]))),
     mergeReady: vi.fn(async (_issueId: string) => true),
     appendEntry: vi.fn((path: string, entry: Omit<PipelineJournalEntry, 'at'>) => {
@@ -205,6 +206,56 @@ describe('runStackReclaimPoll (PAN-5623 WI-12)', () => {
       details: expect.stringContaining(`docker start ${project('MIN-1146')}-api-1 ${project('MIN-1146')}-fe-1`),
     }));
     expect(state.restoreIndex.get('MIN-1146')).toBe(wsPath('MIN-1146'));
+  });
+
+  it('never reclaims a merge slot holder, reclaiming the next-largest candidate instead (PAN-5834)', async () => {
+    const { deps, memory } = world({
+      listWorkspaces: vi.fn(() => [workspace('MIN-1144'), workspace('MIN-1146')]),
+      listRunningContainers: vi.fn(async () => [
+        stackContainer('MIN-1144', 'api'), stackContainer('MIN-1144', 'fe'),
+        stackContainer('MIN-1146', 'api'), stackContainer('MIN-1146', 'fe'),
+      ]),
+      mergeSlotHolders: vi.fn((): ReadonlySet<string> | null => new Set(['MIN-1146'])),
+    });
+    memory.set(`${project('MIN-1146')}-api-1`, 1.4 * GiB);
+    memory.set(`${project('MIN-1146')}-fe-1`, 1.0 * GiB);
+
+    const result = await runStackReclaimPoll(deps, createStackReclaimState());
+
+    expect(result).toMatchObject({ kind: 'reclaimed', issueId: 'MIN-1144' });
+    expect(stoppedIds(deps)).not.toContain(`id-${project('MIN-1146')}-api-1`);
+    expect(stoppedIds(deps)).not.toContain(`id-${project('MIN-1146')}-fe-1`);
+  });
+
+  it('does not reclaim an issue with an open merge attempt, but reclaims it once a merge.failed closes it (PAN-5834)', async () => {
+    const { deps, journals } = world();
+    journals.set(wsPath('MIN-1144'), [{ at: SINCE, type: 'merge.attempted', issueId: 'MIN-1144' }]);
+    await expect(runStackReclaimPoll(deps, createStackReclaimState())).resolves.toEqual({ kind: 'idle', reason: 'no-candidates' });
+    expect(deps.stopContainer).not.toHaveBeenCalled();
+
+    journals.set(wsPath('MIN-1144'), [
+      { at: SINCE, type: 'merge.attempted', issueId: 'MIN-1144' },
+      { at: SINCE, type: 'merge.failed', issueId: 'MIN-1144' },
+    ]);
+    await expect(runStackReclaimPoll(deps, createStackReclaimState())).resolves.toMatchObject({ kind: 'reclaimed', issueId: 'MIN-1144' });
+  });
+
+  it('returns merge-slots-unreadable and stops nothing when the merge queue cannot be read (PAN-5834)', async () => {
+    const { deps } = world({ mergeSlotHolders: vi.fn((): ReadonlySet<string> | null => null) });
+    await expect(runStackReclaimPoll(deps, createStackReclaimState())).resolves.toEqual({ kind: 'idle', reason: 'merge-slots-unreadable' });
+    expect(deps.stopContainer).not.toHaveBeenCalled();
+  });
+
+  it('re-checks the merge slot inside the lock and stops nothing when it appears there (PAN-5834)', async () => {
+    let holders: ReadonlySet<string> | null = new Set();
+    const { deps } = world({ mergeSlotHolders: vi.fn((): ReadonlySet<string> | null => holders) });
+    deps.withLock.mockImplementation(async (_lockPath, fn) => {
+      holders = new Set(['MIN-1144']);
+      return fn();
+    });
+    await expect(runStackReclaimPoll(deps, createStackReclaimState())).resolves.toEqual({ kind: 'idle', reason: 'changed-before-stop' });
+    expect(deps.appendEntry).not.toHaveBeenCalled();
+    expect(deps.stopContainer).not.toHaveBeenCalled();
   });
 
   it('never stops a database, cache, dev or foreign-project container', async () => {

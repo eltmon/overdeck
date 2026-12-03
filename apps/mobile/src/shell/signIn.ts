@@ -108,6 +108,9 @@ export async function completeSignIn(callbackUrl: string, now = Date.now()): Pro
     code,
     code_verifier: pending.verifier,
     redirect_uri: NATIVE_REDIRECT,
+    // Always sent, so the account service knows this client sends it. The phone signs in only when it holds no
+    // account (sign-out revokes and clears it), so there is never a token to prove.
+    current_token: '',
   });
   const response = await CapacitorHttp.request({
     method: 'POST',

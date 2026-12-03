@@ -10,17 +10,25 @@ import {
   connectorHome,
   ensureIdentity,
   ensureLocalToken,
+  newPendingRequest,
+  readAccount,
   readIdentity,
   readLocalToken,
   readPairing,
+  readPendingRequest,
   readPendingSignIn,
   removeConnectorFiles,
+  removePendingRequest,
   removePendingSignIn,
   replaceLinkKey,
+  rotatePendingRequest,
   writeAccount,
   writePairing,
+  writePendingRequest,
   writePendingSignIn,
+  type ConnectorAccount,
   type ConnectorPairing,
+  type ConnectorPendingRequest,
   type ConnectorPendingSignIn,
 } from '../../../../../src/lib/mcp/connector/home.js';
 
@@ -46,6 +54,29 @@ const PENDING: ConnectorPendingSignIn = {
   verificationUriComplete: 'https://account.overdeck.ai/activate?user_code=ABCDEFGH',
   interval: 5,
   expiresAt: '2026-11-05T00:15:00.000Z',
+};
+
+const ACCOUNT: ConnectorAccount = {
+  v: 1,
+  baseUrl: 'https://account.overdeck.ai',
+  directoryUrl: 'https://connect.overdeck.ai',
+  accessToken: `odd_${'c'.repeat(64)}`,
+  deviceId: 'dev-1',
+  label: 'bot box',
+  githubLogin: 'octo',
+  signedInAt: '2026-11-04T00:00:00.000Z',
+};
+
+const REQUEST: ConnectorPendingRequest = {
+  v: 1,
+  environmentId: 'env-1',
+  machineLabel: 'studio',
+  requestId: '0123456789abcdef0123456789abcdef',
+  linkPublicKey: 'd'.repeat(64),
+  linkSecretKey: 'e'.repeat(64),
+  machineKeyHex: 'a'.repeat(64),
+  code: '123 456',
+  createdAt: '2026-12-02T00:00:00.000Z',
 };
 
 let root: string;
@@ -204,8 +235,66 @@ describe('pending sign-in (PAN-5069 FR-3)', () => {
   });
 });
 
+describe('pending request (PAN-5799)', () => {
+  it('round-trips through pending-request.json written 0600 and refuses a group-readable copy', async () => {
+    await writePendingRequest(home, REQUEST);
+    expect(await readPendingRequest(home)).toEqual(REQUEST);
+    expect(await modeOf(join(home, 'pending-request.json'))).toBe(0o600);
+    await chmod(join(home, 'pending-request.json'), 0o644);
+    await expect(readPendingRequest(home)).rejects.toThrow('chmod 600');
+  });
+
+  it('round-trips a new request with no machine key and no code', async () => {
+    const request = newPendingRequest({ environmentId: 'env-2', label: 'desk' }, new Date('2026-12-02T01:00:00.000Z'));
+    expect(request).toMatchObject({ v: 1, environmentId: 'env-2', machineLabel: 'desk', machineKeyHex: null, code: null, createdAt: '2026-12-02T01:00:00.000Z' });
+    expect(request.requestId).toMatch(/^[0-9a-f]{32}$/);
+    await writePendingRequest(home, request);
+    expect(await readPendingRequest(home)).toEqual(request);
+  });
+
+  it('refuses a malformed requestId, code or machineKeyHex', async () => {
+    await writePendingRequest(home, REQUEST);
+    for (const bad of [{ requestId: 'xyz' }, { code: '123456' }, { machineKeyHex: 'zz' }]) {
+      await writeFile(join(home, 'pending-request.json'), JSON.stringify({ ...REQUEST, ...bad }), { mode: 0o600 });
+      await expect(readPendingRequest(home)).rejects.toThrow(/pending-request\.json .* is malformed/);
+    }
+  });
+
+  it('rotatePendingRequest replaces the request id and link key and clears the code', () => {
+    const rotated = rotatePendingRequest(REQUEST);
+    expect(rotated.requestId).not.toBe(REQUEST.requestId);
+    expect(rotated.requestId).toMatch(/^[0-9a-f]{32}$/);
+    expect(rotated.linkPublicKey).not.toBe(REQUEST.linkPublicKey);
+    expect(rotated.linkSecretKey).not.toBe(REQUEST.linkSecretKey);
+    expect(rotated.code).toBeNull();
+    expect(rotated).toMatchObject({ environmentId: 'env-1', machineLabel: 'studio', machineKeyHex: REQUEST.machineKeyHex, createdAt: REQUEST.createdAt });
+  });
+
+  it('removePendingRequest deletes the file and tolerates its absence', async () => {
+    await writePendingRequest(home, REQUEST);
+    await removePendingRequest(home);
+    expect(await readPendingRequest(home)).toBeNull();
+    await expect(removePendingRequest(home)).resolves.toBeUndefined();
+  });
+});
+
+describe('account target (PAN-5799)', () => {
+  it('round-trips an account.json with a target', async () => {
+    const account = { ...ACCOUNT, target: { environmentId: 'env-1', label: 'studio' } };
+    await writeAccount(home, account);
+    expect(await readAccount(home)).toEqual(account);
+  });
+
+  it('refuses a target with an empty environment id', async () => {
+    await writeAccount(home, ACCOUNT);
+    await writeFile(join(home, 'account.json'), JSON.stringify({ ...ACCOUNT, target: { environmentId: '' } }), { mode: 0o600 });
+    await expect(readAccount(home)).rejects.toThrow(/account\.json .* is malformed/);
+  });
+});
+
 describe('removeConnectorFiles', () => {
-  it('removes all five files and tolerates an empty home', async () => {
+  it('removes all six files and tolerates an empty home', async () => {
+    await writePendingRequest(home, REQUEST);
     await writePendingSignIn(home, PENDING);
     await ensureIdentity(home);
     await ensureLocalToken(home);
@@ -220,6 +309,7 @@ describe('removeConnectorFiles', () => {
       githubLogin: 'octo',
       signedInAt: '2026-11-04T00:00:00.000Z',
     });
+    expect((await readdir(home)).length).toBe(6);
     await removeConnectorFiles(home);
     expect(await readdir(home)).toEqual([]);
     await expect(removeConnectorFiles(home)).resolves.toBeUndefined();

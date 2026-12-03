@@ -68,6 +68,18 @@ export function inviteOnlyPage(): Response {
   return html(layout('Invite-only', body), 403);
 }
 
+export const BLOCKED_TEXT =
+  'This GitHub account cannot use overdeck.ai. Everything local keeps working, and you can use your own git remote for Session Vault.';
+export const SIGNUP_PAUSED_TEXT =
+  'Too many overdeck.ai accounts were created recently, so new sign-ups are paused. Try again tomorrow. Everything local keeps working.';
+
+/** PAN-5455 D-10: the account service's own page for a refusal that is not account_deleting. */
+export function notAdmittedPage(reason: 'invite_only' | 'account_blocked' | 'signup_limited'): Response {
+  if (reason === 'account_blocked') return messagePage(403, 'Account blocked', BLOCKED_TEXT);
+  if (reason === 'signup_limited') return messagePage(429, 'Sign-up paused', SIGNUP_PAUSED_TEXT);
+  return inviteOnlyPage();
+}
+
 export function rateLimitedPage(retryAfterS: number, message = 'Too many requests. Wait a few minutes and try again.'): Response {
   return messagePage(429, 'Too many requests', message, { 'Retry-After': String(Math.max(1, Math.ceil(retryAfterS))) });
 }

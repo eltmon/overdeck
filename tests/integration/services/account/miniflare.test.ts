@@ -200,7 +200,7 @@ describe('account service on real workerd (PAN-4293 account-miniflare-integratio
   it('after the PKCE flow no table holds the stubbed GitHub token', async () => {
     const db = await mf.getD1Database('DB');
     const tables = (await db.prepare("SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%' AND name NOT LIKE '_cf_%'").all<{ name: string }>()).results;
-    expect(tables.length).toBe(15); // 0001 creates ten, 0002 adds user_sessions (PAN-4959), 0004 adds four billing tables (PAN-4294)
+    expect(tables.length).toBe(16); // 0001 creates ten, 0002 adds user_sessions (PAN-4959), 0004 adds four billing tables (PAN-4294), 0007 adds blocked_accounts (PAN-5455)
     let dump = '';
     for (const { name } of tables) dump += JSON.stringify((await db.prepare(`SELECT * FROM "${name}"`).all()).results);
     expect(dump).toContain('"github_login":"owner"');
@@ -274,7 +274,9 @@ describe('account service on real workerd (PAN-4293 account-miniflare-integratio
     const back = new URL((await githubCallback(stateFrom(await pkceStart()))).headers.get('Location') ?? '');
     const token = await req(
       '/oauth/token',
-      formBody({ grant_type: 'authorization_code', code: back.searchParams.get('code') ?? '', code_verifier: VERIFIER, redirect_uri: 'http://127.0.0.1:4567/cb' }),
+      // A current client sends current_token ('' with no token held): this second sign-in for the same environment
+      // then adds a device instead of being refused as an older client.
+      formBody({ grant_type: 'authorization_code', code: back.searchParams.get('code') ?? '', code_verifier: VERIFIER, redirect_uri: 'http://127.0.0.1:4567/cb', current_token: '' }),
     );
     const { access_token: accessToken } = (await token.json()) as { access_token: string };
     const db = await mf.getD1Database('DB');

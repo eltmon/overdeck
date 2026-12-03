@@ -9,7 +9,7 @@
  */
 import type { RedeemResult, RedeemWebCodeInput } from './contract.ts';
 import { randomHex, s256Challenge, sha256Hex } from './crypto.ts';
-import { isValidEnvironmentId, isValidPlatform, mintDevice } from './devices.ts';
+import { CLIENT_UPDATE_REQUIRED, CLIENT_UPDATE_REQUIRED_DESCRIPTION, currentTokenOf, isValidEnvironmentId, isValidPlatform, mintDevice } from './devices.ts';
 import type { Config, Handler, RequestContext } from './env.ts';
 import type { GitHubIdentity } from './github.ts';
 import { isAllowed } from './grants.ts';
@@ -144,7 +144,12 @@ interface AuthCodeRow {
  * Redeems a PKCE authorization code (§7.6 step 3): single use, 5-minute expiry, identical redirect_uri,
  * S256 verifier, and an allowlist re-check before minting (D-11).
  */
-export async function redeemAuthorizationCode(rc: RequestContext, input: RedeemWebCodeInput): Promise<RedeemResult> {
+export async function redeemAuthorizationCode(
+  rc: RequestContext,
+  input: RedeemWebCodeInput,
+  /** The `current_token` field: undefined when absent (an older client), '' for a client with no token. */
+  currentToken: string | undefined,
+): Promise<RedeemResult | { ok: false; error: typeof CLIENT_UPDATE_REQUIRED }> {
   const { code, codeVerifier, redirectUri } = input;
   if (code === '' || redirectUri === '' || !CODE_VERIFIER_RE.test(codeVerifier)) return { ok: false, error: 'invalid_request' };
 
@@ -156,19 +161,26 @@ export async function redeemAuthorizationCode(rc: RequestContext, input: RedeemW
   const user = await rc.env.DB.prepare('SELECT github_id, deleted_at FROM users WHERE user_id = ?').bind(row.user_id).first<{ github_id: number; deleted_at: number | null }>();
   if (!user || user.deleted_at !== null || !(await isAllowed(rc, user.github_id))) return { ok: false, error: 'access_denied' };
 
-  const minted = await mintDevice(rc, row.user_id, row.platform, row.environment_id);
+  const minted = await mintDevice(rc, row.user_id, row.platform, row.environment_id, currentToken);
+  if (!minted.ok) return { ok: false, error: minted.error };
   return { ok: true, accessToken: minted.token, deviceId: minted.deviceId, label: minted.label };
 }
 
 /** POST /oauth/token with grant_type=authorization_code (§7.6 step 3). */
 export async function exchangeAuthorizationCode(rc: RequestContext, form: URLSearchParams): Promise<Response> {
-  const result = await redeemAuthorizationCode(rc, { code: form.get('code') ?? '', codeVerifier: form.get('code_verifier') ?? '', redirectUri: form.get('redirect_uri') ?? '' });
-  if (!result.ok) return json({ error: result.error }, 400);
+  const result = await redeemAuthorizationCode(
+    rc,
+    { code: form.get('code') ?? '', codeVerifier: form.get('code_verifier') ?? '', redirectUri: form.get('redirect_uri') ?? '' },
+    currentTokenOf(form),
+  );
+  if (!result.ok) return json(result.error === CLIENT_UPDATE_REQUIRED ? { error: result.error, error_description: CLIENT_UPDATE_REQUIRED_DESCRIPTION } : { error: result.error }, 400);
   return json({ access_token: result.accessToken, token_type: 'Bearer', device_id: result.deviceId, label: result.label });
 }
 
 /** AccountRpc.redeemWebCode (PAN-4481 FR-3): only codes issued to the share redirect. */
 export async function redeemWebCode(rc: RequestContext, input: RedeemWebCodeInput): Promise<RedeemResult> {
   if (validateShareRedirect(input.redirectUri, rc.config) === null) return { ok: false, error: 'invalid_request' };
-  return redeemAuthorizationCode(rc, input);
+  // The share page sends no proof, so it never rotates; a browser is never refused (that is desktop-only).
+  const result = await redeemAuthorizationCode(rc, input, '');
+  return result.ok || result.error !== CLIENT_UPDATE_REQUIRED ? result : { ok: false, error: 'access_denied' };
 }

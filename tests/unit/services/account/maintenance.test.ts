@@ -37,6 +37,34 @@ describe('hourly maintenance (PAN-4293 account-maintenance)', () => {
     expect((await runMaintenance(env, deps)).deletionJobsRun).toBe(0);
   });
 
+  it('keeps a signup window for 24 hours and purges it after (PAN-5455)', async () => {
+    const env = makeEnv();
+    const now = Date.UTC(2026, 9, 1, 12);
+    const deps = makeDeps({ now });
+    const db = dbOf(env);
+    const rows = [
+      ['signup', 'kept', now - 2 * HOUR],
+      ['signup-global', 'global', now - 2 * HOUR],
+      ['signup', 'old', now - DAY - 1],
+      ['signup-global', 'old', now - DAY - 1],
+      ['token', 'old', now - 2 * HOUR],
+      ['retired-bucket', 'old', now - HOUR - 1],
+      ['retired-bucket', 'new', now - HOUR],
+    ] as const;
+    for (const [bucket, client, start] of rows) {
+      await db.prepare('INSERT INTO rate_limits (bucket, client_hash, window_start, count) VALUES (?, ?, ?, 1)').bind(bucket, client, start).run();
+    }
+
+    const report = await runMaintenance(env, deps);
+    expect(report.purged.rate_limits).toBe(4);
+    const left = (await db.prepare('SELECT bucket, client_hash FROM rate_limits ORDER BY bucket, client_hash').all()).results;
+    expect(left).toEqual([
+      { bucket: 'retired-bucket', client_hash: 'new' },
+      { bucket: 'signup', client_hash: 'kept' },
+      { bucket: 'signup-global', client_hash: 'global' },
+    ]);
+  });
+
   it('purges rows past each retention boundary and keeps rows inside it', async () => {
     const env = makeEnv();
     const now = Date.UTC(2026, 9, 1, 12);

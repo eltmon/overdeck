@@ -8,7 +8,7 @@ import { handle } from '../../../../services/account/src/routes.ts';
 import { githubMock } from '../../services/account/helpers/github-mock.ts';
 import { fakeCtx, makeDeps, makeEnv, TEST_BASE_URL, type TestDeps } from '../../services/account/helpers/harness.ts';
 import { ACCESS_DENIED_MESSAGE, loginCommand } from '../../../../src/cli/commands/account/login.js';
-import { accountPath, readAccount } from '../../../../src/lib/account/store.js';
+import { accountPath, readAccount, writeAccount } from '../../../../src/lib/account/store.js';
 import { captureIo, runCli, type CapturedIo } from '../vault/helpers.js';
 
 const OWNER: GitHubIdentity = { githubId: 1, login: 'owner' };
@@ -118,6 +118,51 @@ describe('loginCommand (PAN-4330 W-4)', () => {
     if (process.platform !== 'win32') {
       expect(statSync(accountPath()).mode & 0o777).toBe(0o600);
     }
+  });
+
+  it('sends the stored token as current_token only when it is for the same service, else an empty value', async () => {
+    const { env, deps } = setup(OWNER);
+    const HELD = `odd_${'3'.repeat(64)}`;
+    const sentToken = async (storedBaseUrl: string | null): Promise<string | null> => {
+      rmSync(accountPath(), { force: true });
+      if (storedBaseUrl !== null) {
+        await writeAccount({ v: 1, baseUrl: storedBaseUrl, accessToken: HELD, deviceId: 'd0', label: 'L', githubLogin: 'owner', githubId: 1, signedInAt: new Date(0).toISOString() });
+      }
+      const bodies: string[] = [];
+      const inner = serviceFetch(env, deps);
+      const recording = (async (input: RequestInfo | URL, init?: RequestInit) => {
+        if (String(input) === `${TEST_BASE_URL}/oauth/token`) bodies.push(String(init?.body));
+        return inner(input, init);
+      }) as typeof fetch;
+      const io = makeIo();
+      const loginPromise = loginCommand({ baseUrl: TEST_BASE_URL }, io, { fetch: recording });
+      await flushRealIo(() => io.stdout.some((line) => line.startsWith('Waiting')));
+      await approveInBrowser(env, deps, extractUserCode(io.stdout));
+      await vi.advanceTimersByTimeAsync(5000);
+      await loginPromise;
+      expect(bodies.length).toBeGreaterThan(0);
+      return new URLSearchParams(bodies[bodies.length - 1]).get('current_token');
+    };
+    expect(await sentToken(TEST_BASE_URL)).toBe(HELD);
+    expect(await sentToken('https://other.example')).toBe('');
+    expect(await sentToken(null)).toBe('');
+  });
+
+  it('signing in again on a signed-in machine keeps the same device: the current token goes along as proof', async () => {
+    const { env, deps } = setup(OWNER);
+    const signIn = async () => {
+      const io = makeIo();
+      const loginPromise = loginCommand({ baseUrl: TEST_BASE_URL }, io, { fetch: serviceFetch(env, deps) });
+      await flushRealIo(() => io.stdout.some((line) => line.startsWith('Waiting')));
+      await approveInBrowser(env, deps, extractUserCode(io.stdout));
+      await vi.advanceTimersByTimeAsync(5000);
+      await loginPromise;
+      return readAccount();
+    };
+    const first = await signIn();
+    const second = await signIn();
+    expect(second?.deviceId).toBe(first?.deviceId);
+    expect(second?.accessToken).not.toBe(first?.accessToken);
   });
 
   it('exits 1 with the invite-list message and writes no account.json for a non-allowlisted identity (ac2)', async () => {

@@ -54,8 +54,8 @@ describe('device API (PAN-4293 account-device-api)', () => {
     expect(res.status).toBe(200);
     const body = (await res.json()) as { devices: Array<Record<string, unknown>> };
     expect(body.devices).toEqual([
-      { deviceId: alice.deviceId, label: 'Linux device', platform: 'linux-x64', environmentId: ENV_A, createdAt: deps.now() - 1_000, lastUsedAt: null, current: false },
-      { deviceId: alice2.deviceId, label: 'macOS device', platform: 'darwin-arm64', environmentId: ENV_B, createdAt: deps.now(), lastUsedAt: deps.now(), current: true },
+      { deviceId: alice.deviceId, label: 'Linux device', platform: 'linux-x64', environmentId: ENV_A, environmentBound: true, createdAt: deps.now() - 1_000, lastUsedAt: null, current: false },
+      { deviceId: alice2.deviceId, label: 'macOS device', platform: 'darwin-arm64', environmentId: ENV_B, environmentBound: true, createdAt: deps.now(), lastUsedAt: deps.now(), current: true },
     ]);
     await rc.env.DB.prepare("UPDATE devices SET revoked_at = 1, revoked_by = 'user' WHERE device_id = ?").bind(alice.deviceId).run();
     const after = (await (await api(env, deps, alice2.token, 'GET', '/v1/devices')).json()) as { devices: unknown[] };

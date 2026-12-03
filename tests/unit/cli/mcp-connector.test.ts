@@ -9,7 +9,10 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 const mocks = vi.hoisted(() => ({
   werift: vi.fn(() => ({})),
   serve: vi.fn(() => ({ runConnectorServe: vi.fn(async () => 0) })),
-  connect: vi.fn(() => ({ runConnectorConnect: vi.fn(async () => 0) })),
+  runConnect: vi.fn(async () => 0),
+  connect: vi.fn((): { runConnectorConnect: (...args: unknown[]) => Promise<number> } => ({
+    runConnectorConnect: (...args: unknown[]) => mocks.runConnect(...(args as [])),
+  })),
   exitCli: vi.fn(async (code: number) => {
     throw new Error(`exit ${code}`);
   }),
@@ -41,7 +44,7 @@ describe('pan mcp connector', () => {
     const mcp = program().commands.find((command) => command.name() === 'mcp');
     const connector = mcp?.commands.find((command) => command.name() === 'connector');
     expect(connector?.commands.map((command) => command.name())).toEqual(['connect', 'login', 'pair', 'serve', 'status', 'logout']);
-    expect(connector?.helpInformation()).toMatch(/connect \[options\] <pairingString>/);
+    expect(connector?.helpInformation()).toMatch(/connect \[options\] \[pairingString\]/);
   });
 
   it.each([
@@ -87,5 +90,13 @@ describe('pan mcp connector', () => {
   it('does not load werift when the CLI registers the commands', () => {
     program();
     expect(mocks.werift).not.toHaveBeenCalled();
+  });
+
+  it('runs connect without a pairing string and passes no pairingString key (PAN-5799)', async () => {
+    await expect(program().parseAsync(['node', 'pan', 'mcp', 'connector', 'connect', '--name', 'bot'])).rejects.toThrow('exit 0');
+    expect(mocks.runConnect).toHaveBeenCalledTimes(1);
+    const options = (mocks.runConnect.mock.calls[0] as unknown as [Record<string, unknown>])[0];
+    expect(options).toMatchObject({ name: 'bot', platform: 'other', waitSeconds: 120 });
+    expect(options).not.toHaveProperty('pairingString');
   });
 });
