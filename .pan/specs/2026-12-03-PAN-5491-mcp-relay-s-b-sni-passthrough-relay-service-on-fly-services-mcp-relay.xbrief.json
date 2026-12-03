@@ -1,0 +1,1234 @@
+{
+  "xBRIEFInfo": {
+    "version": "0.8",
+    "created": "2026-12-03T08:30:00Z",
+    "author": "overdeck/0.0.0",
+    "description": "Plan for PAN-5491: MCP relay (S-B): SNI passthrough relay service on Fly (services/mcp-relay)",
+    "updated": "2026-12-03T07:23:18.431Z"
+  },
+  "plan": {
+    "id": "pan-5491",
+    "title": "MCP relay (S-B): SNI passthrough relay service on Fly (services/mcp-relay)",
+    "status": "running",
+    "uid": "c95bf283-78f7-4737-96b8-efe43d82d343",
+    "author": "agent:claude-opus-5-5",
+    "sequence": 5,
+    "created": "2026-12-03T08:30:00Z",
+    "updated": "2026-12-03T07:23:18.431Z",
+    "references": [
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/5491",
+        "label": "PAN-5491",
+        "type": "issue"
+      },
+      {
+        "uri": ".pan/drafts/PAN-5491.md",
+        "label": "PRD",
+        "type": "document"
+      },
+      {
+        "uri": ".pan/drafts/PAN-5058.md",
+        "label": "Parent PRD",
+        "type": "document"
+      }
+    ],
+    "tags": [
+      "mcp-relay",
+      "fly",
+      "tls",
+      "services",
+      "pan-5058"
+    ],
+    "metadata": {
+      "sizeJustification": "One new self-contained service directory (services/mcp-relay: 11 small modules, package.json, tsconfig, Dockerfile, fly.toml) plus its tests and four doc pointers. The parent PRD (PAN-5058 D-1) already split the relay feature into seven siblings; S-B is the relay itself, and halves of it (parsers without the server, or code without the runbook) cannot be deployed or reviewed end to end on their own. Most files are new, under 400 lines, and live in one directory.",
+      "canonicalFilename": "2026-12-03-PAN-5491-mcp-relay-s-b-sni-passthrough-relay-service-on-fly-services-mcp-relay.xbrief.json",
+      "promotionIntent": "automatic"
+    },
+    "narratives": {
+      "Problem": "Hosted bots (Grok Bot, the xAI API) need a public HTTPS URL for Public MCP. Tailscale Funnel is the only one today. PAN-5058 designs a TLS passthrough relay at <label>.mcp.overdeck.ai that forwards still-encrypted TLS to the user's machine. S-A (#5490) shipped hostnames, tickets and the wire contract; the relay service itself does not exist.",
+      "Proposal": "Add services/mcp-relay: a Node 22 TypeScript service run by type stripping. It reads the PROXY v2 header (or the socket address on a VPS) and the ClientHello's SNI and ALPN, splices user-hostname connections to the owning machine's tunnel over a per-stream data WebSocket without decrypting, and terminates TLS only for mcp-relay.overdeck.ai with its own ACME TLS-ALPN-01 certificate. A pure registry with an injected scheduler holds the protocol state; startRelay is the programmatic entry S-E reuses. Ship a Dockerfile (repo-root context, allow-list ignore file), fly.toml (one always-on machine, raw TCP 443 with proxy_proto v2, a volume) and docs/MCP-RELAY.md with the operator deploy runbook, CP-3 as an operator checkpoint with a VPS fallback, and the CP-4 checklist.",
+      "NonGoals": "- The work agent creating a Fly app, allocating IP addresses, creating volumes, setting Fly secrets, deploying, scaling, changing DNS, filing the Let's Encrypt override, or running CP-3 or CP-4 (operator steps; operator instruction 2026-12-03)\n- Running any `fly` command, including `fly config validate`\n- The machine-side tunnel client, TLS ingress or public-ingress seam (S-C #5492)\n- Machine certificates (S-D #5493), the Settings switch and the relay-plus-dashboard loopback test (S-E #5494), the GTS fallback (S-F), the CT watch (S-G)\n- Changing packages/contracts/src/mcp-relay.ts\n- Metering relay bytes against the add-on allowance\n- More than one relay machine or shared tunnel state\n- ARI renewals or a fallback CA for the control host\n- A changelog.d entry (nothing user-facing until S-E)\n- Any dashboard HTTP route\n- Decrypting, buffering past the ClientHello, or logging the content of user-hostname streams"
+    },
+    "autoDecisions": [
+      {
+        "summary": "startRelay(options) factory with injected certificate source, scheduler, log and random id; main.ts is thin env wiring",
+        "rationale": "S-E's loopback test needs the relay without ACME, and every timeout must be testable with fake timers without real sockets."
+      },
+      {
+        "summary": "MCP_RELAY_PROXY_PROTOCOL = v2 | off",
+        "rationale": "PAN-5058 D-16 says the VPS fallback runs the same code; a VPS has no Fly proxy, so the PROXY header must be switchable."
+      },
+      {
+        "summary": "Closing a tunnel for any reason destroys all its pending and active streams",
+        "rationale": "Keeps the parent's 10.5-minute revocation bound true for long-lived keep-alive streams and gives one simple rule."
+      },
+      {
+        "summary": "refresh must carry a ticket for the same hostname, else bad_ticket",
+        "rationale": "Hostnames are per device and never reassigned (PAN-5490), so a different hostname on a live tunnel is a misuse."
+      },
+      {
+        "summary": "Error frame then close: 1008 for bad_ticket/expired/bad_frame/hello_timeout, 1013 busy, 4011 replaced, 1001 shutdown",
+        "rationale": "Contracts define only 4011; standard WebSocket codes cover the rest and stay relay-local so S-C's contract does not move."
+      },
+      {
+        "summary": "Run TypeScript directly with Node 22 type stripping; no build step; tsconfig enforces erasable syntax",
+        "rationale": "Probed on Node 22.22.0; avoids a bundler and keeps the contracts file shared by relative path as the Workers do."
+      },
+      {
+        "summary": "Build context is the repo root with services/mcp-relay/Dockerfile.dockerignore as an allow-list",
+        "rationale": "The service imports the contracts file by relative path; a root .dockerignore would change docker/pan-workspace/Dockerfile's build."
+      },
+      {
+        "summary": "Fly health uses tcp_checks only; /healthz is checked by the operator over TLS",
+        "rationale": "Fly checks reach the internal port without TLS or a PROXY header, so an HTTP check cannot reach /healthz."
+      },
+      {
+        "summary": "Exactly one Fly machine, auto-stop off, connection concurrency 20000",
+        "rationale": "The tunnel registry is in memory and the volume pins one machine; Fly's default connection limit of 25 would refuse traffic."
+      },
+      {
+        "summary": "Container runs as root",
+        "rationale": "Fly mounts volumes owned by root and the relay must write /data/control; it binds only port 8443."
+      },
+      {
+        "summary": "Direct dependencies pinned exactly and installed with npm --no-package-lock in the image",
+        "rationale": "The repo's bun.lock covers the workspace, not a standalone npm install; exact direct pins bound the drift, and the hazard is documented."
+      },
+      {
+        "summary": "acme-client module injected into createAcmeIssuer; skipChallengeVerification true; challengePriority ['tls-alpn-01']",
+        "rationale": "The isolated linker keeps acme-client unresolvable from tests/, the default priority omits tls-alpn-01, and a Fly machine may not reach its own public IP."
+      },
+      {
+        "summary": "CP-3 is an operator checklist in docs/MCP-RELAY.md with the VPS fallback; the work agent runs no fly command",
+        "rationale": "Operator instruction of 2026-12-03 and PAN-5058 NFR-9/D-17: these steps cost money and touch production."
+      },
+      {
+        "summary": "No changelog.d entry in this issue",
+        "rationale": "Nothing user-facing ships until S-E turns the relay on; S-E writes the changelog."
+      }
+    ],
+    "items": [
+      {
+        "id": "scaffold",
+        "title": "Create the services/mcp-relay workspace, typecheck lane and test CA helper",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-03T08:30:00Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "infra",
+          "issueLabel": "pan-5491",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "services/mcp-relay/package.json",
+            "services/mcp-relay/tsconfig.json",
+            "services/mcp-relay/test-support/test-ca.ts",
+            "package.json",
+            "bun.lock"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "bun install",
+            "npm run typecheck:mcp-relay",
+            "node -e \"require('node:fs').accessSync('services/mcp-relay/node_modules/acme-client')\""
+          ],
+          "expected_outputs": [
+            "bun install exits 0 and bun.lock changes",
+            "typecheck:mcp-relay exits 0",
+            "the accessSync check exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-9",
+            "NFR-6",
+            "NFR-7"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD W-1. Create services/mcp-relay/package.json exactly as in the PRD (deps acme-client 5.4.0 and ws 8.21.3 exact; devDeps @peculiar/x509 1.14.3, @types/node ^20.19.43, @types/ws ^8.18.1), tsconfig.json with verbatimModuleSyntax and erasableSyntaxOnly and include [src, test-support], root package.json workspace entry after services/connect plus typecheck:mcp-relay inserted into typecheck:lanes between typecheck:connect and typecheck:contracts, run bun install and commit bun.lock, and write test-support/test-ca.ts (makeTestCa with issue and issueExpiring, keys generated at runtime with @peculiar/x509). Run no `fly` command and make no DNS change (NFR-9); local `docker` is allowed."
+        },
+        "items": [
+          {
+            "id": "scaffold.ac1",
+            "title": "Given a fresh `bun install`, when `node -e \"require('node:fs').accessSync('services/mcp-relay/node_modules/acme-client')\"` runs, then it exits 0",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "scaffold.ac2",
+            "title": "Running `npm run typecheck` invokes the `typecheck:mcp-relay` lane: `grep -c 'typecheck:mcp-relay' package.json` prints 2 and the lane exits 0",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "scaffold.ac3",
+            "title": "`services/mcp-relay/tsconfig.json` sets `verbatimModuleSyntax: true` and `erasableSyntaxOnly: true`, so a type-only import written without `import type` fails `npm run typecheck:mcp-relay`",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "scaffold.ac4",
+            "title": "`makeTestCa().issue(['abcdefghijk2.mcp.overdeck.ai'])` returns a PEM key and certificate that `tls.createSecureContext` accepts, and no PEM key file is committed under services/ or tests/",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "config-log",
+        "title": "Parse relay env config and emit JSON-line logs",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-03T08:30:00Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "backend",
+          "issueLabel": "pan-5491",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "services/mcp-relay/src/config.ts",
+            "services/mcp-relay/src/log.ts",
+            "tests/unit/services/mcp-relay/config.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run tests/unit/services/mcp-relay/config.test.ts",
+            "npm run typecheck:mcp-relay"
+          ],
+          "expected_outputs": [
+            "config.test.ts passes",
+            "typecheck:mcp-relay exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "NFR-2",
+            "NFR-8"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD W-2. Implement loadRelayConfig(env) returning ok/config or ok:false with every problem (variable name and rule, never the value) for the seven MCP_RELAY_* variables with the PRD defaults, and jsonLineLog(write?, now?) whose LogFields type allows only ts/event/hostname/streamId/bytesIn/bytesOut/durationMs/outcome/tunnels/port/expiresAt."
+        },
+        "items": [
+          {
+            "id": "config-log.ac1",
+            "title": "Given an env without `MCP_RELAY_TICKET_KEY`, `loadRelayConfig` returns `ok: false` with a problem that names `MCP_RELAY_TICKET_KEY`",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "config-log.ac2",
+            "title": "Given only a valid 32-byte base64 key, `loadRelayConfig` defaults to host `0.0.0.0`, port 8443, proxy `v2`, dataDir `/data`, the Let's Encrypt production directory URL and a null email",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "config-log.ac3",
+            "title": "`MCP_RELAY_PROXY_PROTOCOL=v1` and `MCP_RELAY_LISTEN_PORT=70000` each produce one problem naming that variable, and no problem string contains the supplied key text",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "config-log.ac4",
+            "title": "`jsonLineLog` with a capturing writer emits one line that parses as JSON with `event` and an ISO `ts`",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "proxy-v2",
+        "title": "Parse the PROXY protocol v2 header",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-03T08:30:00Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "backend",
+          "issueLabel": "pan-5491",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "services/mcp-relay/src/proxy-v2.ts",
+            "tests/unit/services/mcp-relay/proxy-v2.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run tests/unit/services/mcp-relay/proxy-v2.test.ts",
+            "npm run typecheck:mcp-relay"
+          ],
+          "expected_outputs": [
+            "proxy-v2.test.ts passes",
+            "typecheck:mcp-relay exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "NFR-3"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD W-3. Implement parseProxyV2(buf) returning incomplete | invalid | ok local | ok proxy with clientIp/clientPort and consumed, per the PRD byte rules (signature, version/command nibble, family 0x11/0x21, length cap 36 + 2048, IPv6 compressed via URL hostname)."
+        },
+        "items": [
+          {
+            "id": "proxy-v2.ac1",
+            "title": "A synthetic IPv4 header for `203.0.113.7:40000` returns `ok`, `command: 'proxy'`, that IP and port, and `consumed` 28",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "proxy-v2.ac2",
+            "title": "An IPv6 header for `2001:db8::7` port 443 with a 7-byte TLV returns `clientIp: '2001:db8::7'` and `consumed` 59",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "proxy-v2.ac3",
+            "title": "A LOCAL header returns `command: 'local'`, and only the first 8 signature bytes return `incomplete`",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "proxy-v2.ac4",
+            "title": "A buffer starting with TLS bytes `16 03 01`, a version nibble of 1, a length of 4,000 or a PROXY command with family `0x31` each returns `invalid`",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "client-hello",
+        "title": "Extract SNI and ALPN from a TLS ClientHello",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-03T08:30:00Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "backend",
+          "issueLabel": "pan-5491",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "services/mcp-relay/src/client-hello.ts",
+            "tests/unit/services/mcp-relay/client-hello.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run tests/unit/services/mcp-relay/client-hello.test.ts",
+            "npm run typecheck:mcp-relay"
+          ],
+          "expected_outputs": [
+            "client-hello.test.ts passes",
+            "typecheck:mcp-relay exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "NFR-3",
+            "NFR-10"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD W-4. Implement parseClientHello(buf) with record reassembly across TLS records, handshake type 1, MAX_CLIENT_HELLO_BYTES 16384, extension 0 (first host_name, validated, lowercased) and extension 16 (ALPN list). Tests capture real ClientHello bytes from tls.connect against an in-process net server (no timers)."
+        },
+        "items": [
+          {
+            "id": "client-hello.ac1",
+            "title": "Given real ClientHello bytes from `tls.connect({ servername: 'abcdefghijk2.mcp.overdeck.ai', ALPNProtocols: ['acme-tls/1','http/1.1'] })`, `parseClientHello` returns that `serverName` and that `alpn` list",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "client-hello.ac2",
+            "title": "An uppercase servername is returned lowercased, and a connect without SNI returns `serverName: null`",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "client-hello.ac3",
+            "title": "Every strict prefix of a captured hello returns `incomplete`, and the same hello re-split into two TLS records returns the same result as the single record",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "client-hello.ac4",
+            "title": "Content type 23, handshake type 2, or a server-name length that overruns its extension each returns `invalid`",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "tunnels",
+        "title": "Build the tunnel and stream registry with injected scheduler",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-03T08:30:00Z",
+        "metadata": {
+          "difficulty": "complex",
+          "kind": "backend",
+          "issueLabel": "pan-5491",
+          "requiresInspection": true,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "services/mcp-relay/src/tunnels.ts",
+            "tests/unit/services/mcp-relay/tunnels.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run tests/unit/services/mcp-relay/tunnels.test.ts",
+            "npm run typecheck:mcp-relay"
+          ],
+          "expected_outputs": [
+            "tunnels.test.ts passes",
+            "typecheck:mcp-relay exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-4",
+            "FR-5",
+            "FR-6",
+            "NFR-3",
+            "NFR-4"
+          ],
+          "foundationFor": [
+            "control-server",
+            "relay-entry"
+          ],
+          "parallelSafeReason": "Owns only src/tunnels.ts and its test; runs after config-log and touches no shared file."
+        },
+        "narrative": {
+          "Action": "PRD W-5. Implement Scheduler, systemScheduler (reads globalThis timers at call time), RelayLimits/DEFAULT_LIMITS (including controlUpgradeTimeoutMs 10_000), close-code constants, PendingStream { socket, initial, hostname } and TunnelRegistry (openTunnel with replace and maxTunnels, expiry at exp + ticketGraceMs, refresh same-hostname only, requestStream with open frame and 10 s pending expiry, busy at 32, claimStream single use, endStream, closeTunnel destroying all its streams, closeAll). Tests use vi.useFakeTimers() with in-memory fakes only."
+        },
+        "items": [
+          {
+            "id": "tunnels.ac1",
+            "title": "Given a tunnel with ticket `exp`, when fake time reaches `exp + 29_999` it is open, and at `exp + 30_000` its peer receives an `expired` error frame and close 1008",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "tunnels.ac2",
+            "title": "A second `openTunnel` for the same hostname sends `replaced` and close 4011 to the first peer and destroys the first tunnel's pending stream socket",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "tunnels.ac3",
+            "title": "With 32 streams outstanding, the 33rd `requestStream` returns `busy` and the tunnel peer receives `{\"type\":\"error\",\"code\":\"busy\"}`",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "tunnels.ac4",
+            "title": "An unclaimed stream socket is destroyed at 10,000 ms and `claimStream` for it then returns `null`; a claimed id returns `null` on a second claim",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "tunnels.ac5",
+            "title": "`refresh` with another hostname returns `wrong_hostname`, and `maxTunnels: 2` refuses a third hostname but accepts a replacement for an existing one",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "splice",
+        "title": "Splice public and machine streams with an idle timeout",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-03T08:30:00Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "backend",
+          "issueLabel": "pan-5491",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "services/mcp-relay/src/splice.ts",
+            "tests/unit/services/mcp-relay/splice.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run tests/unit/services/mcp-relay/splice.test.ts",
+            "npm run typecheck:mcp-relay"
+          ],
+          "expected_outputs": [
+            "splice.test.ts passes",
+            "typecheck:mcp-relay exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-2",
+            "NFR-1",
+            "NFR-3",
+            "NFR-4"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD W-6 and D-6. Implement splice(publicSide, machineSide, initial, { idleMs, scheduler, onEnd }): write initial first, pipe both ways, count bytes, after an 'end' on one side wait for the other side's 'finish' then destroy both (queued bytes are delivered), destroy both at once on 'close' or 'error', onEnd exactly once, idle timer reset per chunk. Tests use stream.duplexPair() and vi.useFakeTimers()."
+        },
+        "items": [
+          {
+            "id": "splice.ac1",
+            "title": "The machine end receives the initial bytes followed by `abc` written on the public end, and the public end receives `xyz` written on the machine end",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "splice.ac2",
+            "title": "After the public end ends, `onEnd` receives exactly one result with `bytesIn` = initial length + 3, `bytesOut` = 3 and outcome `closed`",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "splice.ac3",
+            "title": "Given no traffic, both sides are open at `idleMs - 1` and splice closes both 1 ms later with outcome `idle_timeout`; a chunk at 200,000 ms keeps them open at 300,000 ms",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "splice.ac4",
+            "title": "Given 1 MiB written on the machine end and then ended before the public end is read, when the public end is then read, it receives all 1,048,576 bytes and `onEnd` reports outcome `closed`",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "control-tls",
+        "title": "Manage the control-host certificate, challenges and renewal",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-03T08:30:00Z",
+        "metadata": {
+          "difficulty": "complex",
+          "kind": "backend",
+          "issueLabel": "pan-5491",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "services/mcp-relay/src/control-tls.ts",
+            "tests/unit/services/mcp-relay/control-tls.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run tests/unit/services/mcp-relay/control-tls.test.ts",
+            "npm run typecheck:mcp-relay"
+          ],
+          "expected_outputs": [
+            "control-tls.test.ts passes",
+            "typecheck:mcp-relay exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-7",
+            "NFR-4",
+            "NFR-5",
+            "NFR-8"
+          ],
+          "parallelSafeReason": "Owns only src/control-tls.ts and its test; no file overlap with splice, which runs in the same wave."
+        },
+        "narrative": {
+          "Action": "PRD W-7, D-8, D-9. Implement prefixedDuplex, writeSecretFile (0700 dir, 0600 file, tmp + rename), ChallengeStore, ControlCertIssuer, ControlCertSource, fixedControlCert and ControlTls (load key.pem/cert.pem from <dataDir>/control, order when missing or under 30 days, check every 12 h, one order in flight, back-off 1 h doubling to 24 h, hot swap). Tests use vi.useFakeTimers(), a mkdtemp directory and a fake issuer built on makeTestCa()."
+        },
+        "items": [
+          {
+            "id": "control-tls.ac1",
+            "title": "Given an empty data dir, `start()` triggers one `issue` call, then `serving()` is non-null and `control/key.pem` and `control/cert.pem` exist with mode 0o600 inside a 0o700 directory",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "control-tls.ac2",
+            "title": "Given a stored certificate with 31 days left, `start()` makes no `issue` call; given one with 29 days left, it makes one",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "control-tls.ac3",
+            "title": "A rejecting issuer is called again at exactly 1 h, then 2 h, then 4 h after each failure, never before",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "control-tls.ac4",
+            "title": "Given two triggers while an order is pending, the issuer receives one `issue` call, and `challenge()` returns non-null only while the issuer holds a challenge",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "control-tls.ac5",
+            "title": "`prefixedDuplex` over a `stream.duplexPair()` end yields the initial bytes and then later bytes in order",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "acme-issuer",
+        "title": "Adapt acme-client to the ControlCertIssuer port with TLS-ALPN-01",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-03T08:30:00Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "backend",
+          "issueLabel": "pan-5491",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "services/mcp-relay/src/acme-issuer.ts",
+            "tests/unit/services/mcp-relay/acme-issuer.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run tests/unit/services/mcp-relay/acme-issuer.test.ts",
+            "npm run typecheck:mcp-relay"
+          ],
+          "expected_outputs": [
+            "acme-issuer.test.ts passes",
+            "typecheck:mcp-relay exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-7",
+            "NFR-8"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD W-8, D-10. Implement createAcmeIssuer({ acme, directoryUrl, email, accountKeyPath }) taking the acme-client module as a parameter (type-only import). Account key P-256 read or created with writeSecretFile; new P-256 cert key per order; client.auto with challengePriority ['tls-alpn-01'], skipChallengeVerification true, termsOfServiceAgreed true; challengeCreateFn rejects non tls-alpn-01 and stores createAlpnCertificate output; challengeRemoveFn clears. Tests pass a fake acme object; no network."
+        },
+        "items": [
+          {
+            "id": "acme-issuer.ac1",
+            "title": "`auto` receives `challengePriority: ['tls-alpn-01']`, `skipChallengeVerification: true`, `termsOfServiceAgreed: true`, and no `email` key when email is null",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "acme-issuer.ac2",
+            "title": "Given a missing account key file, the issuer creates it with mode 0o600; given an existing one, it reuses it without generating an account key",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "acme-issuer.ac3",
+            "title": "`challengeCreateFn` rejects for an `http-01` challenge and, for `tls-alpn-01`, passes the fake ALPN key and certificate to the store's `set`",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "control-server",
+        "title": "Serve /healthz, authenticate /v1/tunnel and claim /v1/stream/<id>",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-03T08:30:00Z",
+        "metadata": {
+          "difficulty": "complex",
+          "kind": "api",
+          "issueLabel": "pan-5491",
+          "requiresInspection": true,
+          "inspectionDepth": "deep",
+          "files_scope": [
+            "services/mcp-relay/src/control-server.ts",
+            "tests/unit/services/mcp-relay/control-server.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run tests/unit/services/mcp-relay/control-server.test.ts",
+            "npm run typecheck:mcp-relay"
+          ],
+          "expected_outputs": [
+            "control-server.test.ts passes",
+            "typecheck:mcp-relay exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-3",
+            "FR-4",
+            "FR-5",
+            "FR-6",
+            "FR-8",
+            "NFR-3"
+          ],
+          "foundationFor": [
+            "relay-entry",
+            "main"
+          ],
+          "parallelSafeReason": "Owns only src/control-server.ts and its test; no file overlap with acme-issuer, which runs in the same wave."
+        },
+        "narrative": {
+          "Action": "PRD W-9, D-2, D-3. Implement createControlServer({ registry, ticketKey, limits, scheduler, log }) with a non-listening http server fed by handleSecureSocket, which first arms a controlUpgradeTimeoutMs (10 s) deadline cleared by a completed tunnel or stream upgrade; GET /healthz; tunnel WebSocketServer (maxPayload 4096, perMessageDeflate false) with hello timer, verifyRelayTicket mapping and the D-2 error/close table; stream upgrade with STREAM_ID_RE + claimStream, else HTTP 404; data WebSocketServer (maxPayload 1 MiB, perMessageDeflate false) spliced with createWebSocketStream and a stream_end log. Tests run real loopback TLS with a makeTestCa certificate and a test-local ManualScheduler for the hello timeout (no faked timers over real sockets)."
+        },
+        "items": [
+          {
+            "id": "control-server.ac1",
+            "title": "A valid `hello` receives `{\"type\":\"ready\",\"hostname\":…}` and then `GET /healthz` answers 200 `{\"ok\":true,\"tunnels\":1}`",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "control-server.ac2",
+            "title": "A ticket signed with another key gets an error frame `bad_ticket` then close 1008, and an expired ticket gets `expired` then close 1008",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "control-server.ac3",
+            "title": "Invalid JSON, a binary first message or `refresh` before `hello` each gets `bad_frame` then close 1008, and a `refresh` ticket for another hostname gets `bad_ticket`",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "control-server.ac4",
+            "title": "With a ManualScheduler, a tunnel socket that sends nothing is closed 1008 `hello_timeout` when 10,000 ms fires, and a TLS socket that never sends an HTTP request is destroyed when the 10,000 ms upgrade deadline fires",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "control-server.ac5",
+            "title": "A second tunnel for the same hostname closes the first with 4011, and an upgrade to `/v1/stream/<32 hex>` that was never issued, or `GET /nope`, receives HTTP 404",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "relay-entry",
+        "title": "Dispatch connections by PROXY header and SNI behind startRelay",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-03T08:30:00Z",
+        "metadata": {
+          "difficulty": "complex",
+          "kind": "backend",
+          "issueLabel": "pan-5491",
+          "requiresInspection": true,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "services/mcp-relay/src/dispatch.ts",
+            "services/mcp-relay/src/relay.ts",
+            "tests/unit/services/mcp-relay/passthrough.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run tests/unit/services/mcp-relay/passthrough.test.ts",
+            "npm run typecheck:mcp-relay"
+          ],
+          "expected_outputs": [
+            "passthrough.test.ts passes",
+            "typecheck:mcp-relay exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "FR-2",
+            "FR-6",
+            "NFR-1",
+            "NFR-3"
+          ],
+          "foundationFor": [
+            "main",
+            "dockerfile",
+            "relay-docs"
+          ],
+          "parallelSafeReason": "Owns only src/dispatch.ts, src/relay.ts and passthrough.test.ts; every input module is finished before it starts."
+        },
+        "narrative": {
+          "Action": "PRD W-10, D-1, D-7, D-11. Implement startRelay(options) -> RunningRelay { port, tunnelCount, close } and handleConnection: accumulate bytes, PROXY v2 or socket address, ClientHello within clientHelloTimeoutMs, route control host to TLS via prefixedDuplex and the chosen secure context (acme-tls/1 challenge or serving http/1.1, else close), relay hostnames to registry.requestStream, everything else closed without bytes; zero-byte connections are not logged. Tests: end-to-end TLS through the relay with a key only the test machine holds, PROXY v2 client IP, refusals, /healthz via the relay port, replace closes streams, close() sends 1001."
+        },
+        "items": [
+          {
+            "id": "relay-entry.ac1",
+            "title": "Through the relay, a public `tls.connect` to `abcdefghijk2.mcp.overdeck.ai` sends `PING-PLAINTEXT-7f3a` and reads `PONG:PING-PLAINTEXT-7f3a` from the test machine, while the raw bytes the data socket delivered start with `0x16` and never contain `PING-PLAINTEXT-7f3a`",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "relay-entry.ac2",
+            "title": "With `proxyProtocol: 'v2'`, a client that writes a PROXY v2 header for `203.0.113.7:40000` produces an `open` frame with that clientIp and clientPort, and a client without the header is closed",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "relay-entry.ac3",
+            "title": "A connection for a hostname with no tunnel, with no SNI, or with SNI `example.com` is closed and the client receives 0 bytes",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "relay-entry.ac4",
+            "title": "`GET https://mcp-relay.overdeck.ai/healthz` through the relay port answers `{\"ok\":true,…}`, and `relay.close()` resolves after a tunnel client receives close code 1001",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "main",
+        "title": "Wire the process entry from env to startRelay",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-03T08:30:00Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "backend",
+          "issueLabel": "pan-5491",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "services/mcp-relay/src/main.ts",
+            "tests/unit/services/mcp-relay/main.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run tests/unit/services/mcp-relay/main.test.ts",
+            "npm run typecheck:mcp-relay"
+          ],
+          "expected_outputs": [
+            "main.test.ts passes",
+            "typecheck:mcp-relay exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-7",
+            "NFR-7",
+            "NFR-8",
+            "NFR-10"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD W-11. main.ts: loadRelayConfig(process.env); problems to stderr as 'mcp-relay: <problem>' and exit 1; else jsonLineLog, createAcmeIssuer with await import('acme-client'), ControlTls with RELAY_CONTROL_HOST, startRelay; SIGTERM/SIGINT log shutdown, await close, exit 0. The test spawns plain `node --disable-warning=ExperimentalWarning services/mcp-relay/src/main.ts` (async spawn) to prove type stripping loads every module. Spawn with process.execPath as the binary."
+        },
+        "items": [
+          {
+            "id": "main.ac1",
+            "title": "Spawning `node services/mcp-relay/src/main.ts` without `MCP_RELAY_TICKET_KEY` exits 1 and stderr contains `MCP_RELAY_TICKET_KEY`",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "main.ac2",
+            "title": "With a valid key, proxy `off`, port 0, a temp data dir and an unreachable ACME directory, stdout contains a JSON line with `event: 'listening'`",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "main.ac3",
+            "title": "Given a running relay that printed `listening`, when it receives SIGTERM, it logs `shutdown` and exits with code 0",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "dockerfile",
+        "title": "Build the relay image from the repo root with an allow-list ignore file",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-03T08:30:00Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "infra",
+          "issueLabel": "pan-5491",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "services/mcp-relay/Dockerfile*"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "docker build -f services/mcp-relay/Dockerfile -t overdeck-mcp-relay:pan5491 .",
+            "docker run --rm overdeck-mcp-relay:pan5491; test $? -eq 1",
+            "timeout 15 docker run --rm --name pan5491-relay-check -e MCP_RELAY_TICKET_KEY=\"$(openssl rand -base64 32)\" -e MCP_RELAY_DATA_DIR=/tmp/relay -e MCP_RELAY_ACME_DIRECTORY=https://127.0.0.1:9/directory overdeck-mcp-relay:pan5491 | grep -m1 '\"event\":\"listening\"'",
+            "docker rm -f pan5491-relay-check; docker rmi overdeck-mcp-relay:pan5491"
+          ],
+          "expected_outputs": [
+            "docker build exits 0",
+            "the keyless container exits 1 and prints MCP_RELAY_TICKET_KEY",
+            "grep prints one line containing \"event\":\"listening\"",
+            "the container and image are removed (No such container is fine)"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-9",
+            "NFR-7"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD W-12, D-14, D-15. Write the Dockerfile exactly as in the PRD (node:22-slim deps stage with exact-pinned npm install --omit=dev --ignore-scripts --no-package-lock; runtime stage with the type-stripping guard, the contracts file, the service package.json and src, CMD node main.ts) and Dockerfile.dockerignore as an allow-list. Verify locally with docker build and docker run only; if the base image cannot be pulled, record 'docker build not run: <error>' in the PR body. Run no `fly` command and make no DNS change (NFR-9); local `docker` is allowed."
+        },
+        "items": [
+          {
+            "id": "dockerfile.ac1",
+            "title": "`docker build -f services/mcp-relay/Dockerfile -t overdeck-mcp-relay:pan5491 .` from the repo root exits 0 (or the PR body records `docker build not run: <error>` when the base image cannot be pulled)",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "dockerfile.ac2",
+            "title": "`docker run --rm overdeck-mcp-relay:pan5491` with no env exits 1 and prints `MCP_RELAY_TICKET_KEY`",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "dockerfile.ac3",
+            "title": "With `MCP_RELAY_TICKET_KEY`, `MCP_RELAY_DATA_DIR=/tmp/relay` and an unreachable ACME directory, the container prints a line containing `\"event\":\"listening\"`",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "dockerfile.ac4",
+            "title": "`Dockerfile.dockerignore` starts with `*` and contains re-include lines only for `packages/contracts/package.json`, `packages/contracts/src/mcp-relay.ts`, `services/mcp-relay/package.json` and `services/mcp-relay/src/**`",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "fly-toml",
+        "title": "Describe the single always-on Fly machine with raw TCP 443 and proxy_proto v2",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-03T08:30:00Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "infra",
+          "issueLabel": "pan-5491",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "services/mcp-relay/fly.toml"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "grep -c 'proxy_proto' services/mcp-relay/fly.toml",
+            "grep -n 'internal_port = 8443' services/mcp-relay/fly.toml",
+            "grep -c 'http_service\\|\"tls\"\\|\"http\"' services/mcp-relay/fly.toml"
+          ],
+          "expected_outputs": [
+            "prints 2",
+            "prints one line",
+            "prints 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-9",
+            "NFR-9"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD W-13, D-12, D-13. Write services/mcp-relay/fly.toml exactly as in the PRD: app overdeck-mcp-relay, env MCP_RELAY_LISTEN_HOST/PORT/PROXY_PROTOCOL v2/DATA_DIR /data, mount mcp_relay_data at /data, one tcp service internal_port 8443, port 443 handlers [proxy_proto] with proxy_proto_options version v2, auto_stop_machines off, auto_start_machines false, min_machines_running 1, connections concurrency 20000/15000, tcp_checks only, shared-cpu-1x 512mb. Do not run `fly config validate` (needs an account token) or any other fly command."
+        },
+        "items": [
+          {
+            "id": "fly-toml.ac1",
+            "title": "`services/mcp-relay/fly.toml` routes port 443 with `handlers = [\"proxy_proto\"]` and `proxy_proto_options = { version = \"v2\" }` to `internal_port = 8443`",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "fly-toml.ac2",
+            "title": "The `[[services]]` block contains `auto_stop_machines = \"off\"`, `auto_start_machines = false`, `min_machines_running = 1` and a `connections` concurrency with `hard_limit = 20000`",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "fly-toml.ac3",
+            "title": "The file mounts `mcp_relay_data` at `/data`, sets `MCP_RELAY_PROXY_PROTOCOL = \"v2\"`, and contains no `http_service`, no `\"tls\"` handler and no `\"http\"` handler",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "relay-docs",
+        "title": "Write docs/MCP-RELAY.md with the operator runbook and CP-3, and point to it",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-03T08:30:00Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "docs",
+          "issueLabel": "pan-5491",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "docs/MCP-RELAY.md",
+            "docs/CONNECT-SERVICE.md",
+            "CLAUDE.md",
+            ".overdeck/context/codebase/architecture.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npm run lint:docs",
+            "grep -c '^## ' docs/MCP-RELAY.md",
+            "grep -n 'MCP-RELAY.md' CLAUDE.md docs/CONNECT-SERVICE.md",
+            "grep -n 'services/mcp-relay/' .overdeck/context/codebase/architecture.md"
+          ],
+          "expected_outputs": [
+            "lint:docs exits 0",
+            "prints at least 12",
+            "one line per file",
+            "one line"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-10",
+            "NFR-9"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD W-14. Write docs/MCP-RELAY.md with the 13 sections in PRD order, including 'Deploy (operator only)' (the nine numbered steps in PRD order: DNS before the first deploy, every deploy with --ha=false, expected outputs, and the no-agent sentence), 'CP-3: Fly raw TCP on 443 (operator checkpoint)' (checks a-d with pass criteria and the VPS fallback with MCP_RELAY_PROXY_PROTOCOL=off and -p 443:8443), and 'CP-4' (under #5602). Add the CONNECT-SERVICE.md paragraph, the CLAUDE.md Topic Index row after Shared Sessions, and the architecture.md row after services/share/ without touching its last-verified line. Run no `fly` command and make no DNS change (NFR-9); local `docker` is allowed."
+        },
+        "items": [
+          {
+            "id": "relay-docs.ac1",
+            "title": "`docs/MCP-RELAY.md` has a `## Deploy (operator only)` section whose first sentence says no agent deploys or runs a `fly` command that creates, changes or deploys anything, followed by numbered steps in this order: app, volume, dedicated IPv4, DNS records with CAA, secret, staging deploy with `--ha=false`, scale to 1, staging cleanup, Let's Encrypt override",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "relay-docs.ac2",
+            "title": "`docs/MCP-RELAY.md` has a `## CP-3: Fly raw TCP on 443 (operator checkpoint)` section listing the `/healthz` curl, the `openssl s_client` no-tunnel check with the expected `conn_refused` `no_tunnel` log, and a VPS fallback that runs the same image with `MCP_RELAY_PROXY_PROTOCOL=off` and `-p 443:8443`",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "relay-docs.ac3",
+            "title": "`docs/MCP-RELAY.md` contains a table of every error code with its close code (including 4011 `replaced`) and a table of every NFR-3 limit value",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "relay-docs.ac4",
+            "title": "`CLAUDE.md` Topic Index, `docs/CONNECT-SERVICE.md` and `.overdeck/context/codebase/architecture.md` each contain one link or row naming `MCP-RELAY.md` or `services/mcp-relay/`, and `npm run lint:docs` exits 0",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      }
+    ],
+    "edges": [
+      {
+        "from": "scaffold",
+        "to": "config-log",
+        "type": "blocks"
+      },
+      {
+        "from": "scaffold",
+        "to": "proxy-v2",
+        "type": "blocks"
+      },
+      {
+        "from": "scaffold",
+        "to": "client-hello",
+        "type": "blocks"
+      },
+      {
+        "from": "config-log",
+        "to": "tunnels",
+        "type": "blocks"
+      },
+      {
+        "from": "tunnels",
+        "to": "splice",
+        "type": "blocks"
+      },
+      {
+        "from": "tunnels",
+        "to": "control-tls",
+        "type": "blocks"
+      },
+      {
+        "from": "control-tls",
+        "to": "acme-issuer",
+        "type": "blocks"
+      },
+      {
+        "from": "tunnels",
+        "to": "control-server",
+        "type": "blocks"
+      },
+      {
+        "from": "splice",
+        "to": "control-server",
+        "type": "blocks"
+      },
+      {
+        "from": "proxy-v2",
+        "to": "relay-entry",
+        "type": "blocks"
+      },
+      {
+        "from": "client-hello",
+        "to": "relay-entry",
+        "type": "blocks"
+      },
+      {
+        "from": "control-server",
+        "to": "relay-entry",
+        "type": "blocks"
+      },
+      {
+        "from": "control-tls",
+        "to": "relay-entry",
+        "type": "blocks"
+      },
+      {
+        "from": "relay-entry",
+        "to": "main",
+        "type": "blocks"
+      },
+      {
+        "from": "acme-issuer",
+        "to": "main",
+        "type": "blocks"
+      },
+      {
+        "from": "config-log",
+        "to": "main",
+        "type": "blocks"
+      },
+      {
+        "from": "main",
+        "to": "dockerfile",
+        "type": "blocks"
+      },
+      {
+        "from": "main",
+        "to": "relay-docs",
+        "type": "blocks"
+      },
+      {
+        "from": "dockerfile",
+        "to": "relay-docs",
+        "type": "blocks"
+      },
+      {
+        "from": "fly-toml",
+        "to": "relay-docs",
+        "type": "blocks"
+      }
+    ]
+  },
+  "status": "active"
+}

@@ -1,0 +1,185 @@
+# MCP relay (`services/mcp-relay`, mcp-relay.overdeck.ai)
+
+The MCP relay gives a machine a public HTTPS URL for Public MCP, `https://<label>.mcp.overdeck.ai/mcp`, without Tailscale Funnel: hosted bots such as Grok Bot connect to that URL, and the relay forwards the still-encrypted TLS to the machine that owns the hostname. The design is `.pan/drafts/PAN-5058.md` (D-5, D-6, D-11, D-16 to D-18, "Sibling S-B"); the wire contract shared with the account service and the machine is `packages/contracts/src/mcp-relay.ts`; this service was built in PAN-5491 (`.pan/drafts/PAN-5491.md`).
+
+## What it is
+
+- **Passthrough by SNI.** The relay reads the clear TLS ClientHello of each public connection, takes the server name (SNI), and copies every byte, the ClientHello included, unchanged to the machine that holds a tunnel for that hostname. The TLS session runs between the bot and the machine.
+- **It never decrypts a user hostname.** The relay never holds a key or a certificate for `<label>.mcp.overdeck.ai`. The machine terminates that TLS with its own certificate.
+- **It terminates TLS for one name only:** its control host `mcp-relay.overdeck.ai`, with a certificate it obtains itself through ACME TLS-ALPN-01. Machines reach the tunnel and stream endpoints there, and `/healthz` lives there.
+- **Privacy (PAN-5058 D-18).** overdeck.ai forwards encrypted bytes and cannot read MCP traffic without a detectable attack. The relay sees the hostname, the bot's IP address, timing and byte counts, as the TURN relay does. Overdeck controls the `mcp.overdeck.ai` DNS zone, so it could obtain a certificate for a user hostname and intercept; Certificate Transparency logs would expose that, and the machine watches them (S-G). Relay hostnames are public in CT logs; the random label reveals nothing about the user.
+- **Shape.** One Node 22 process, one public TCP port, no build step: `node services/mcp-relay/src/main.ts` runs the TypeScript sources by Node type stripping. It runs as exactly one Fly.io machine, because the tunnel registry is in process memory.
+
+| File | Role |
+| --- | --- |
+| `src/main.ts` | Process entry: env config, ACME issuer, `ControlTls`, `startRelay`, SIGTERM/SIGINT shutdown |
+| `src/relay.ts` | `startRelay(options)`: the TCP listener, registry and control server (S-E's loopback test imports it) |
+| `src/dispatch.ts` | Per connection: PROXY v2 header, ClientHello, routing |
+| `src/proxy-v2.ts`, `src/client-hello.ts` | The two parsers |
+| `src/tunnels.ts` | Tunnel and stream registry, limits, close codes, frame encoder |
+| `src/control-server.ts` | `/healthz`, `/v1/tunnel`, `/v1/stream/<id>` on the control host |
+| `src/splice.ts` | Byte copy between the public socket and the machine's data socket |
+| `src/control-tls.ts`, `src/acme-issuer.ts` | Control-host certificate, TLS-ALPN-01 challenge, renewal |
+| `src/config.ts`, `src/log.ts` | Env parsing and the JSON-line logger |
+
+## Wire protocol
+
+All paths are on `wss://mcp-relay.overdeck.ai`. Frames are JSON text messages of at most 4 KiB (`MAX_CONTROL_FRAME_BYTES`); the contracts file decodes them with `decodeControlFrame`.
+
+1. **Tunnel.** The machine opens `wss://mcp-relay.overdeck.ai/v1/tunnel` (`RELAY_TUNNEL_PATH`) and sends `{"type":"hello","v":1,"ticket":"…"}` within 10 s. The ticket is the account service's relay ticket (`docs/ACCOUNT-SERVICE.md`), HMAC-signed with `MCP_RELAY_TICKET_KEY`; the relay verifies it with `verifyRelayTicket`. On success the relay answers `{"type":"ready","hostname":"<label>.mcp.overdeck.ai"}`.
+2. **Refresh.** Before the ticket expires the machine sends `{"type":"refresh","ticket":"…"}` with a new ticket. A refresh must carry the same hostname (hostnames are per device and never reassigned); it re-arms the tunnel's expiry at the new `exp` plus 30 s (`TICKET_GRACE_MS`). Without a valid refresh, the tunnel closes 30 s after its latest ticket's `exp`.
+3. **Open.** For each public connection to the tunnel's hostname, the relay sends `{"type":"open","streamId":"<32 hex>","clientIp":"…","clientPort":…}` on the tunnel. The stream id is 128 random bits, sent only on that tunnel, single use, and valid for 10 s (`STREAM_OPEN_TIMEOUT_MS`).
+4. **Stream.** The machine dials `wss://mcp-relay.overdeck.ai/v1/stream/<streamId>` (`RELAY_STREAM_PATH_PREFIX`). The relay writes the ClientHello bytes it already read, then copies both directions unchanged as binary WebSocket messages. An unknown, expired or already claimed id gets HTTP 404.
+5. **Error.** Before a protocol close, the relay sends `{"type":"error","code":"…"}`.
+
+**One tunnel per hostname.** A newer valid `hello` for the same hostname replaces the older tunnel. **Closing a tunnel closes its streams:** when a tunnel ends for any reason, every pending and active stream of that tunnel is closed, so a revoked device loses the relay within one ticket lifetime plus the grace even on long-lived connections.
+
+| Situation | `error` code | Close code and reason |
+| --- | --- | --- |
+| No valid first frame within 10 s | none | 1008 `hello_timeout` |
+| Binary message, undecodable frame, `refresh` before `hello`, second `hello` | `bad_frame` | 1008 `bad_frame` |
+| Ticket malformed or bad signature; `refresh` ticket for another hostname | `bad_ticket` | 1008 `bad_ticket` |
+| Ticket expired at `hello` or `refresh` | `expired` | 1008 `expired` |
+| Ticket `exp` plus 30 s passed with no valid refresh | `expired` | 1008 `expired` |
+| 1,000 tunnels open and this `hello` is for a new hostname | `busy` | 1013 `busy` |
+| A newer tunnel for the same hostname | `replaced` | 4011 `replaced` (`TUNNEL_REPLACED_CLOSE_CODE`) |
+| Relay shutting down | none | 1001 `shutdown` |
+| A frame larger than 4 KiB | none | 1009 (sent by `ws` itself) |
+| 32 streams already pending or active for the hostname | `busy` | none: the tunnel stays open, the new public connection is closed |
+
+**Splice.** When one side ends, the relay ends the other side's writable and closes both only after that writable has flushed, so queued bytes still arrive. The public listener runs with `allowHalfOpen: true` for this reason. Half-close is not carried further: a WebSocket cannot half-close, and TLS ends with `close_notify` anyway.
+
+## Routing
+
+For each accepted TCP connection:
+
+1. **Client address.** With `MCP_RELAY_PROXY_PROTOCOL=v2` (Fly) the connection must start with a PROXY protocol v2 header; anything else is closed and logged `bad_proxy`. A `PROXY` command gives the client address; a `LOCAL` command (health checks) uses the socket's address. With `off` (a VPS, local runs, tests) no header is read and the socket's address is used.
+2. **ClientHello.** The relay reads the ClientHello, at most 16 KiB in at most 64 TLS records, within 10 s of the connection.
+3. **Route by SNI.**
+   - `mcp-relay.overdeck.ai` → TLS terminates in the relay (below).
+   - A name matching `RELAY_HOSTNAME_RE` with a live tunnel → a stream on that tunnel.
+   - Anything else, no SNI, or no tunnel → the connection is closed without sending a byte (`conn_refused` with `unknown_host`, `no_sni`, `no_tunnel` or `busy`).
+
+**Control host and ACME.** When the ClientHello for the control host offers ALPN `acme-tls/1` and an ACME order holds a TLS-ALPN-01 challenge, the relay completes that handshake with the challenge certificate and closes. With `acme-tls/1` and no pending challenge, it closes. Otherwise it terminates TLS with the serving certificate (ALPN `http/1.1`) and hands the connection to the control server. Before the first certificate exists, only TLS-ALPN-01 handshakes succeed, so tunnels cannot connect for about a minute after the first deploy. A connection that closes before sending any byte is not logged: Fly's TCP check does that every 15 s.
+
+## Limits
+
+| Limit | Value | Constant |
+| --- | --- | --- |
+| Control-host connection must complete a WebSocket upgrade (`/healthz` is answered in this window) | 10 s | `controlUpgradeTimeoutMs` in `src/tunnels.ts` |
+| `hello` after the tunnel upgrade | 10 s | `helloTimeoutMs` in `src/tunnels.ts` |
+| PROXY header and ClientHello read | 10 s | `clientHelloTimeoutMs` in `src/tunnels.ts` |
+| ClientHello size | 16 KiB | `MAX_CLIENT_HELLO_BYTES` in `src/client-hello.ts` |
+| TLS records one ClientHello may span (real clients use one or two) | 64 | `MAX_CLIENT_HELLO_RECORDS` in `src/client-hello.ts` |
+| PROXY v2 header | 16-byte header, an address block of at most 36 bytes, and at most 2,048 bytes of TLVs | `MAX_PROXY_V2_TLV_BYTES` in `src/proxy-v2.ts` |
+| Streams per hostname (pending plus active) | 32 | `maxStreamsPerHostname` in `src/tunnels.ts` |
+| Tunnels per process | 1,000 | `maxTunnels` in `src/tunnels.ts` |
+| Stream open (machine dials the data socket) | 10 s | `streamOpenTimeoutMs` in `src/tunnels.ts` (`STREAM_OPEN_TIMEOUT_MS`) |
+| Stream idle (no byte in either direction) | 5 min | `streamIdleMs` in `src/tunnels.ts` |
+| Ticket grace after `exp` | 30 s | `ticketGraceMs` in `src/tunnels.ts` (`TICKET_GRACE_MS`) |
+| Control frame size | 4 KiB | `MAX_CONTROL_FRAME_BYTES` (contracts) |
+| Data-socket WebSocket message size | 1 MiB | `MAX_DATA_MESSAGE_BYTES` in `src/control-server.ts` |
+| WebSocket close handshake wait | 2 s | `WS_CLOSE_TIMEOUT_MS` in `src/control-server.ts` |
+| WebSocket compression | off on both socket kinds | `perMessageDeflate: false` |
+
+## Configuration
+
+Environment variables only; `main.ts` prints one `mcp-relay: <problem>` line per bad variable to stderr and exits 1. A problem names the variable and the rule, never the value.
+
+| Variable | Default | Meaning |
+| --- | --- | --- |
+| `MCP_RELAY_TICKET_KEY` | required, secret | 32 random bytes in standard base64. The same value as the account Worker's `MCP_RELAY_TICKET_KEY` (`docs/ACCOUNT-SERVICE.md`). Never on the command line, never in the image, never logged |
+| `MCP_RELAY_LISTEN_HOST` | `0.0.0.0` | Listen address |
+| `MCP_RELAY_LISTEN_PORT` | `8443` | Listen port; `0` picks a free port |
+| `MCP_RELAY_PROXY_PROTOCOL` | `v2` | `v2` behind Fly's `proxy_proto` handler, `off` everywhere else |
+| `MCP_RELAY_DATA_DIR` | `/data` | Volume for the control-host certificate and the ACME account key |
+| `MCP_RELAY_ACME_DIRECTORY` | Let's Encrypt production | An `https:` ACME directory URL; the first deploy uses Let's Encrypt staging |
+| `MCP_RELAY_ACME_EMAIL` | none | Optional contact address for the ACME account |
+
+## Logs
+
+One JSON object per line on stdout: `{"ts":"<ISO time>","event":"…",…}`.
+
+- **Events:** `listening`, `tunnel_open`, `tunnel_close`, `stream_end`, `conn_refused`, `cert_loaded`, `cert_issued`, `cert_failed`, `shutdown`.
+- **Allowed fields:** `ts`, `event`, `hostname`, `streamId`, `bytesIn`, `bytesOut`, `durationMs`, `outcome`, `tunnels`, `port`, `expiresAt`. The `LogFields` type in `src/log.ts` is the allow-list, so nothing else compiles.
+- **Never logged:** a ticket, a key, a certificate, a client IP address, a user id or a device id.
+- **`stream_end`** carries `bytesIn` (public to machine, the ClientHello included), `bytesOut`, `durationMs` and `outcome` (`closed`, `idle_timeout` or `error`). There is no metering beyond this line.
+- **`conn_refused` outcomes:** `bad_proxy`, `bad_hello`, `hello_timeout`, `closed_early`, `no_sni`, `unknown_host`, `no_tunnel`, `busy`, `stream_timeout`, `no_cert`, `no_challenge`.
+
+## Control-host certificate
+
+- **Files.** `<MCP_RELAY_DATA_DIR>/control/` (mode 0700) holds `account-key.pem`, `key.pem` and `cert.pem` (mode 0600, written to a `.tmp` sibling and renamed). Keys are ECDSA P-256.
+- **Renewal.** At start and every 12 h the relay orders a certificate when there is no readable certificate for `mcp-relay.overdeck.ai` or fewer than 30 days remain. One order at a time; the order runs in the background and the relay serves the old certificate meanwhile.
+- **Back-off.** A failed order waits 1 h, then 2 h, 4 h, 8 h, 16 h, then 24 h for every later failure. Success resets it. A restart retries at once.
+- **ACME details.** TLS-ALPN-01 only, on port 443, with `skipChallengeVerification` because a Fly machine may not reach its own public IPv4.
+- **First deploy against staging.** Point `MCP_RELAY_ACME_DIRECTORY` at `https://acme-staging-v02.api.letsencrypt.org/directory` until CP-3 passes, then delete the staging files (Deploy step 8). Let's Encrypt's production rate limits (https://letsencrypt.org/docs/rate-limits/) count certificates per registered domain, so `overdeck.ai` shares them with the machines' own certificates for `*.mcp.overdeck.ai` names; the control host needs about one certificate every 60 days, and the override in step 9 covers the rest.
+
+## Local development
+
+`main.ts` runs by Node's built-in TypeScript type stripping, which is on by default from Node 22.18.0. On Node 22.6 to 22.17, add `--experimental-strip-types` to the `node` command.
+
+```bash
+npm run typecheck:mcp-relay
+npx vitest run tests/unit/services/mcp-relay/
+MCP_RELAY_TICKET_KEY="$(openssl rand -base64 32)" MCP_RELAY_PROXY_PROTOCOL=off \
+  MCP_RELAY_LISTEN_HOST=127.0.0.1 MCP_RELAY_LISTEN_PORT=8443 MCP_RELAY_DATA_DIR=/tmp/mcp-relay \
+  node --disable-warning=ExperimentalWarning services/mcp-relay/src/main.ts
+docker build -f services/mcp-relay/Dockerfile -t overdeck-mcp-relay .
+```
+
+Tests never run ACME: they start the relay with `fixedControlCert` and a throwaway CA from `services/mcp-relay/test-support/test-ca.ts`. The image builds from the repo root; `services/mcp-relay/Dockerfile.dockerignore` is an allow-list, so only the relay sources and `packages/contracts/src/mcp-relay.ts` enter the build context.
+
+## Deploy (operator only)
+
+Operator-only. **No agent deploys**, and no agent runs any `fly` command that creates, changes or deploys anything, or changes DNS. These steps cost money or touch production (PAN-5058 D-17). Run them from the repo root. The app name `overdeck-mcp-relay` and region `iad` in `services/mcp-relay/fly.toml` are defaults you may change; keep them consistent across the steps.
+
+1. **App.** `fly apps create overdeck-mcp-relay`. Expected: `fly apps list` lists `overdeck-mcp-relay`.
+2. **Volume.** `fly volumes create mcp_relay_data --app overdeck-mcp-relay --region iad --size 1`. Expected: `fly volumes list --app overdeck-mcp-relay` lists `mcp_relay_data` in `iad`.
+3. **Dedicated IPv4.** `fly ips allocate-v4 --app overdeck-mcp-relay` (a dedicated IPv4, billed monthly; CP-3 confirms raw TCP on 443 works with it), then `fly ips allocate-v6 --app overdeck-mcp-relay`. Expected: `fly ips list --app overdeck-mcp-relay` shows a dedicated (not shared) IPv4 address and an IPv6 address.
+4. **DNS records, before the first deploy.** The relay orders its certificate at start and a failed order waits 1 h, so DNS must resolve first. In the `overdeck.ai` zone, DNS only (no proxying): `A mcp-relay` and `A *.mcp` to the dedicated IPv4, `AAAA mcp-relay` and `AAAA *.mcp` to the IPv6, and `CAA overdeck.ai` allowing `letsencrypt.org` and `pki.goog` (`0 issue "letsencrypt.org"`, `0 issue "pki.goog"`). Expected: `dig +short mcp-relay.overdeck.ai` and `dig +short abcdefghijk2.mcp.overdeck.ai` print the IPv4; `dig +short CAA overdeck.ai` prints both CAA records.
+5. **Secret.** Stage the same value as the account Worker's `MCP_RELAY_TICKET_KEY` (`docs/ACCOUNT-SERVICE.md` "Deploy") through standard input, so the key never appears in a command's arguments or in shell history: `read -rs KEY && printf 'MCP_RELAY_TICKET_KEY=%s\n' "$KEY" | fly secrets import --app overdeck-mcp-relay --stage; unset KEY`, then paste the key and press Enter. Expected: `fly secrets list --app overdeck-mcp-relay` lists `MCP_RELAY_TICKET_KEY`.
+6. **Staging deploy.** `fly deploy . --config services/mcp-relay/fly.toml --dockerfile services/mcp-relay/Dockerfile --ignorefile services/mcp-relay/Dockerfile.dockerignore --ha=false --env MCP_RELAY_ACME_DIRECTORY=https://acme-staging-v02.api.letsencrypt.org/directory`. Expected: the deploy finishes with one machine, and `fly logs --app overdeck-mcp-relay` shows `"event":"listening","port":8443` and, within a few minutes, `"event":"cert_issued"`. Every later deploy also passes `--ha=false`.
+7. **Scale to one.** `fly scale count 1 --app overdeck-mcp-relay`. Expected: `fly status` lists exactly one machine. Never scale above 1: tunnels live in one process's memory and the volume pins the machine.
+8. **Staging cleanup, after CP-3 passes.** `fly ssh console --app overdeck-mcp-relay -C "rm -rf /data/control"`, then redeploy with step 6's command without the `--env MCP_RELAY_ACME_DIRECTORY=…` override. Expected: `fly logs` shows a new `cert_issued` from Let's Encrypt production, and `curl -sv https://mcp-relay.overdeck.ai/healthz` verifies the certificate without `-k`.
+9. **Let's Encrypt override.** Before launch, file the rate-limit override for `overdeck.ai` with the form linked from https://letsencrypt.org/docs/rate-limits/ (machines obtain their own certificates for `*.mcp.overdeck.ai` names). Expected: Let's Encrypt confirms the override for the registered domain.
+
+## CP-3: Fly raw TCP on 443 (operator checkpoint)
+
+PAN-5058 CP-3: confirm that a dedicated IPv4 with a handler-less `proxy_proto` v2 service on 443 delivers raw TLS and the PROXY header to the relay. Prerequisites: Deploy steps 1-7 done, ACME on staging. Replace `<ipv4>` with the dedicated IPv4.
+
+- **(a) Certificate.** `fly logs --app overdeck-mcp-relay` shows `"event":"cert_issued"`. Pass: the line is present.
+- **(b) Health.** `curl -sk --resolve mcp-relay.overdeck.ai:443:<ipv4> https://mcp-relay.overdeck.ai/healthz`. Pass: `{"ok":true,"tunnels":0}`.
+- **(c) No tunnel.** `openssl s_client -connect <ipv4>:443 -servername abcdefghijk2.mcp.overdeck.ai </dev/null`. Pass: the connection closes with no certificate presented, and `fly logs` shows `"event":"conn_refused"` with `"hostname":"abcdefghijk2.mcp.overdeck.ai"` and `"outcome":"no_tunnel"`, which proves both the PROXY header and the SNI reached the relay.
+- **(d) No PROXY errors.** Pass: `fly logs` has no `"outcome":"bad_proxy"` line for the connections in (b) and (c).
+
+Result: not run yet. Record the dated result here (date, IPv4, pass or fail per check).
+
+**Fallback (VPS).** If CP-3 fails on Fly, use any small VPS with a public IPv4 and Docker. Build the same image (Local development), then run it under Docker's restart policy (or a systemd unit that runs the same command):
+
+```bash
+# The key goes into a 0600 env file, not into the command line or shell history.
+read -rs KEY && (umask 077 && printf 'MCP_RELAY_TICKET_KEY=%s\nMCP_RELAY_PROXY_PROTOCOL=off\n' "$KEY" > /srv/mcp-relay.env); unset KEY
+docker run -d --restart unless-stopped --name mcp-relay -p 443:8443 -v /srv/mcp-relay:/data \
+  --env-file /srv/mcp-relay.env overdeck-mcp-relay
+```
+
+Point the step 4 `A` records at the VPS. For the `AAAA` records, either point them at the VPS's IPv6 address (and publish port 443 on IPv6) or delete them; an `AAAA` record left on Fly sends IPv6 clients to the old relay. Check with `dig +short A mcp-relay.overdeck.ai` and `dig +short AAAA mcp-relay.overdeck.ai` (and the same for `abcdefghijk2.mcp.overdeck.ai`), then repeat checks (a) to (c), reading `docker logs mcp-relay` instead of `fly logs`. The relay code does not change.
+
+## CP-4: live relay run (operator, after S-C, S-D and S-E ship)
+
+PAN-5058 D-16 CP-4, carried out under #5602 once the machine side (S-C), the dashboard switch (S-D) and the integration (S-E) have shipped and the relay is deployed:
+
+1. A machine whose account has the relay add-on turns the relay on in the dashboard.
+2. Its tunnel shows in `fly logs` as `tunnel_open` for its `<label>.mcp.overdeck.ai`.
+3. On a computer with no Tailscale installed, a hosted bot (Grok Bot) calls `https://<label>.mcp.overdeck.ai/mcp` with OAuth authorization, and the MCP call succeeds.
+4. `fly logs` shows a `stream_end` line for that hostname with `outcome: "closed"`.
+
+CP-4 cannot gate `pan done`, because deploys are operator-only.
+
+## Troubleshooting
+
+- **`bad_proxy` on every connection.** A client that does not send a PROXY header reached a relay in `v2` mode, or `MCP_RELAY_PROXY_PROTOCOL=v2` is set on a VPS with no proxy in front. On a VPS set `off`. On Fly, check that `services/mcp-relay/fly.toml` still has `handlers = ["proxy_proto"]` with `version = "v2"`.
+- **`cert_failed`.** Check DNS (step 4), the CAA records, and Let's Encrypt rate limits; the `outcome` field holds the first 200 characters of the ACME error. Orders back off 1 h, 2 h, 4 h and so on up to 24 h. After fixing DNS, `fly machine restart <machine id> --app overdeck-mcp-relay` retries the order at once instead of waiting for the back-off.
+- **Tunnels refused `bad_ticket`.** The relay's `MCP_RELAY_TICKET_KEY` differs from the account Worker's. Set the same value on both (`docs/ACCOUNT-SERVICE.md` "Deploy", step 5 here).
+- **Tunnels refused `expired`.** The machine's clock or the account Worker's ticket clock is off, or the machine did not refresh in time.
+- **Bots get a closed connection.** `fly logs` shows `conn_refused` with `no_tunnel` (the machine's tunnel is down) or `busy` (32 streams already open for that hostname).
