@@ -196,7 +196,7 @@ describe('conversation-embeddings-db', () => {
       handle.close();
       handle = undefined;
 
-      expect(readParents(dbPath)).toEqual({ rows: { 'agent-abc': parent, [parent]: null }, userVersion: 2, schemaVersion: '2' });
+      expect(readParents(dbPath)).toEqual({ rows: { 'agent-abc': parent, [parent]: null }, userVersion: 3, schemaVersion: '3' });
 
       const again = openEmbeddingsDb(dbPath, 8);
       expect(again.available).toBe(true);
@@ -456,6 +456,249 @@ describe('conversation-embeddings-db', () => {
       } finally {
         db.close();
       }
+    });
+  });
+
+  describe('schema v3 (PAN-5850)', () => {
+    /** A v2 DB built with the v2 DDL: no origin, no upgrade_version, the any-column update trigger, no bit tables. */
+    function buildV2Db(dir: string): string {
+      const dbPath = join(dir, 'embeddings.db');
+      const db = openRawDb(dbPath);
+      try {
+        db.exec(`
+          CREATE TABLE chunks (
+            rowid INTEGER PRIMARY KEY AUTOINCREMENT, session_id TEXT NOT NULL, project_id TEXT NOT NULL,
+            parent_session_id TEXT, role TEXT NOT NULL, ts TEXT, byte_offset INTEGER NOT NULL,
+            char_length INTEGER NOT NULL, text TEXT NOT NULL, token_count INTEGER NOT NULL DEFAULT 0,
+            indexed_at TEXT NOT NULL, UNIQUE(session_id, byte_offset)
+          );
+          CREATE VIRTUAL TABLE chunks_fts USING fts5(text, content='chunks', content_rowid='rowid', tokenize='porter ascii');
+          CREATE TRIGGER chunks_ai AFTER INSERT ON chunks BEGIN
+            INSERT INTO chunks_fts(rowid, text) VALUES (new.rowid, new.text);
+          END;
+          CREATE TRIGGER chunks_au AFTER UPDATE ON chunks BEGIN
+            INSERT INTO chunks_fts(chunks_fts, rowid, text) VALUES ('delete', old.rowid, old.text);
+            INSERT INTO chunks_fts(rowid, text) VALUES (new.rowid, new.text);
+          END;
+          CREATE TRIGGER chunks_ad AFTER DELETE ON chunks BEGIN
+            INSERT INTO chunks_fts(chunks_fts, rowid, text) VALUES ('delete', old.rowid, old.text);
+          END;
+          CREATE TABLE file_cursors (file_path TEXT PRIMARY KEY, byte_offset INTEGER NOT NULL DEFAULT 0, updated_at TEXT NOT NULL);
+          CREATE TABLE db_config (key TEXT PRIMARY KEY, value TEXT NOT NULL);
+          CREATE VIRTUAL TABLE chunks_vec USING vec0(embedding float[8]);
+          INSERT INTO db_config(key, value) VALUES ('dimensions', '8'), ('schema_version', '2');
+          INSERT INTO chunks(session_id, project_id, role, byte_offset, char_length, text, indexed_at) VALUES ('s1', 'p', 'user', 0, 5, 'alpha', 'now');
+          INSERT INTO chunks(session_id, project_id, role, byte_offset, char_length, text, indexed_at) VALUES ('s1', 'p', 'assistant', 10, 4, 'beta', 'now');
+          INSERT INTO file_cursors(file_path, byte_offset, updated_at) VALUES ('/x/s1.jsonl', 20, 'now');
+        `);
+        db.pragma('user_version = 2');
+      } finally {
+        db.close();
+      }
+      return dbPath;
+    }
+
+    function configValue(db: SqliteDatabase, key: string): string | undefined {
+      return (db.prepare('SELECT value FROM db_config WHERE key = ?').get(key) as { value: string } | undefined)?.value;
+    }
+
+    function hasColumnRaw(db: SqliteDatabase, table: string, column: string): boolean {
+      return (db.pragma(`table_info(${table})`) as Array<{ name: string }>).some((c) => c.name === column);
+    }
+
+    function tableNames(db: SqliteDatabase): string[] {
+      return (db.prepare(`SELECT name FROM sqlite_master WHERE type = 'table'`).all() as Array<{ name: string }>).map((row) => row.name);
+    }
+
+    it('migrates a v2 DB: origin and upgrade_version columns, text-only trigger, bit and int8 tables, upgrade state', () => {
+      const dbPath = buildV2Db(makeTmpDir());
+
+      handle = openEmbeddingsDb(dbPath, 8);
+      expect(handle.available).toBe(true);
+      expect(handle.vectorIndexState()).toEqual({ kind: 'bit-building', progressPercent: 0 });
+      handle.close();
+      handle = undefined;
+
+      const db = openRawDb(dbPath);
+      try {
+        expect(hasColumnRaw(db, 'chunks', 'origin')).toBe(true);
+        expect(hasColumnRaw(db, 'file_cursors', 'upgrade_version')).toBe(true);
+        const trigger = db.prepare(`SELECT sql FROM sqlite_master WHERE type = 'trigger' AND name = 'chunks_au'`).get() as { sql: string };
+        expect(trigger.sql).toContain('UPDATE OF text');
+        expect(tableNames(db)).toEqual(expect.arrayContaining(['chunks_vec_bit', 'chunk_vec_i8']));
+        expect(db.pragma('user_version', { simple: true })).toBe(3);
+        expect(configValue(db, 'schema_version')).toBe('3');
+        expect(configValue(db, 'upgrade_v3_origin_until')).toBe('2');
+        expect(configValue(db, 'upgrade_v3_origin_cursor')).toBe('0');
+        expect(configValue(db, 'upgrade_v3_bit_until')).toBe('2');
+        expect(configValue(db, 'upgrade_v3_bit_cursor')).toBe('0');
+        expect(db.prepare('SELECT upgrade_version FROM file_cursors').get()).toEqual({ upgrade_version: 0 });
+        expect(db.prepare('SELECT origin FROM chunks WHERE rowid = 1').get()).toEqual({ origin: null });
+      } finally {
+        db.close();
+      }
+
+      // Reopening keeps the seeded state.
+      const again = openEmbeddingsDb(dbPath, 8);
+      try {
+        expect(again.vectorIndexState()).toEqual({ kind: 'bit-building', progressPercent: 0 });
+      } finally {
+        again.close();
+      }
+    });
+
+    it('tolerates two handles opening a v2 DB back-to-back', () => {
+      const dbPath = buildV2Db(makeTmpDir());
+      const first = openEmbeddingsDb(dbPath, 8);
+      const second = openEmbeddingsDb(dbPath, 8);
+      try {
+        expect(first.available).toBe(true);
+        expect(second.available).toBe(true);
+      } finally {
+        first.close();
+        second.close();
+      }
+    });
+
+    it('does not rewrite the FTS index when only origin changes', () => {
+      const dir = makeTmpDir();
+      const dbPath = join(dir, 'embeddings.db');
+      handle = openEmbeddingsDb(dbPath, 8);
+      const rowid = handle.upsertChunk(makeChunk({ text: 'alpha', role: 'user' }));
+      handle.close();
+      handle = undefined;
+
+      const db = openRawDb(dbPath);
+      try {
+        const matchRowids = () => (db.prepare(`SELECT rowid FROM chunks_fts WHERE chunks_fts MATCH 'alpha'`).all() as Array<{ rowid: number }>).map((row) => row.rowid);
+        expect(matchRowids()).toEqual([rowid]);
+        db.prepare(`UPDATE chunks SET origin = 'injected' WHERE rowid = ?`).run(rowid);
+        expect(matchRowids()).toEqual([rowid]);
+        const trigger = db.prepare(`SELECT sql FROM sqlite_master WHERE type = 'trigger' AND name = 'chunks_au'`).get() as { sql: string };
+        expect(trigger.sql).toContain('UPDATE OF text');
+
+        const matches = () => (db.prepare(`SELECT count(*) AS count FROM chunks_fts WHERE chunks_fts MATCH 'alpha'`).get() as { count: number }).count;
+        // Remove the FTS entry by hand; an update trigger that fired on origin would re-add it.
+        db.prepare(`INSERT INTO chunks_fts(chunks_fts, rowid, text) VALUES ('delete', ?, 'alpha')`).run(rowid);
+        expect(matches()).toBe(0);
+        db.prepare(`UPDATE chunks SET origin = 'prompt' WHERE rowid = ?`).run(rowid);
+        expect(matches()).toBe(0);
+      } finally {
+        db.close();
+      }
+    });
+
+    it('stores origin through upsertChunk and returns it from searchBm25', () => {
+      handle = openEmbeddingsDb(join(makeTmpDir(), 'embeddings.db'), 8);
+      const rowid = handle.upsertChunk(makeChunk({ role: 'user', origin: 'injected', text: 'origin check' }));
+      expect(handle.searchBm25('origin', 5)[0]).toMatchObject({ rowid, origin: 'injected' });
+      handle.upsertChunk(makeChunk({ role: 'user', origin: 'prompt', text: 'origin check' }));
+      expect(handle.searchBm25('origin', 5)[0]).toMatchObject({ rowid, origin: 'prompt' });
+      const assistant = handle.upsertChunk(makeChunk({ byteOffset: 50, text: 'assistant origin' }));
+      expect(handle.searchBm25('assistant', 5)[0]).toMatchObject({ rowid: assistant, origin: null });
+    });
+
+    it('writes bit rows with is_prompt from origin and int8 rows on upsertEmbedding', () => {
+      const dbPath = join(makeTmpDir(), 'embeddings.db');
+      handle = openEmbeddingsDb(dbPath, 8);
+      const prompt = handle.upsertChunk(makeChunk({ byteOffset: 0, role: 'user', origin: 'prompt' }));
+      const reply = handle.upsertChunk(makeChunk({ byteOffset: 100 }));
+      handle.upsertEmbedding(prompt, new Float32Array([0.1, -0.2, 0.3, -0.4, 0.5, -0.6, 0.7, -0.8]), 'prompt');
+      handle.upsertEmbedding(reply, new Float32Array(8).fill(0.3), null);
+      // Re-embedding replaces both rows instead of failing on a duplicate rowid.
+      handle.upsertEmbedding(prompt, new Float32Array([0.1, -0.2, 0.3, -0.4, 0.5, -0.6, 0.7, -0.8]), 'prompt');
+      handle.close();
+      handle = undefined;
+
+      const db = openRawDb(dbPath);
+      try {
+        expect(db.prepare('SELECT rowid, is_prompt FROM chunks_vec_bit ORDER BY rowid').all()).toEqual([
+          { rowid: prompt, is_prompt: 1 },
+          { rowid: reply, is_prompt: 0 },
+        ]);
+        expect(db.prepare('SELECT rowid, length(embedding) AS bytes FROM chunk_vec_i8 ORDER BY rowid').all()).toEqual([
+          { rowid: prompt, bytes: 8 },
+          { rowid: reply, bytes: 8 },
+        ]);
+      } finally {
+        db.close();
+      }
+    });
+
+    it('deleteSession clears the session bit and int8 rows', () => {
+      const dbPath = join(makeTmpDir(), 'embeddings.db');
+      handle = openEmbeddingsDb(dbPath, 8);
+      const keep = handle.upsertChunk(makeChunk({ sessionId: 'keep', byteOffset: 0 }));
+      const gone = handle.upsertChunk(makeChunk({ sessionId: 'gone', byteOffset: 0 }));
+      handle.upsertEmbedding(keep, new Float32Array(8).fill(0.1), 'prompt');
+      handle.upsertEmbedding(gone, new Float32Array(8).fill(0.2), 'prompt');
+      handle.deleteSession('gone');
+      handle.close();
+      handle = undefined;
+
+      const db = openRawDb(dbPath);
+      try {
+        expect(db.prepare('SELECT rowid FROM chunks_vec_bit').all()).toEqual([{ rowid: keep }]);
+        expect(db.prepare('SELECT rowid FROM chunk_vec_i8').all()).toEqual([{ rowid: keep }]);
+      } finally {
+        db.close();
+      }
+    });
+
+    it('setCursor marks a new file upgraded and leaves an existing row alone', () => {
+      const dbPath = join(makeTmpDir(), 'embeddings.db');
+      handle = openEmbeddingsDb(dbPath, 8);
+      handle.setCursor('/x/new.jsonl', 10);
+      handle.close();
+      handle = undefined;
+
+      const db = openRawDb(dbPath);
+      try {
+        expect(db.prepare('SELECT upgrade_version FROM file_cursors WHERE file_path = ?').get('/x/new.jsonl')).toEqual({ upgrade_version: 3 });
+        db.prepare('UPDATE file_cursors SET upgrade_version = 0').run();
+      } finally {
+        db.close();
+      }
+
+      handle = openEmbeddingsDb(dbPath, 8);
+      handle.setCursor('/x/new.jsonl', 20);
+      handle.close();
+      handle = undefined;
+
+      const reopened = openRawDb(dbPath);
+      try {
+        expect(reopened.prepare('SELECT byte_offset, upgrade_version FROM file_cursors WHERE file_path = ?').get('/x/new.jsonl')).toEqual({ byte_offset: 20, upgrade_version: 0 });
+      } finally {
+        reopened.close();
+      }
+    });
+
+    it('reports bit-ready for a fresh DB and float-only when dimensions are not a multiple of 8', () => {
+      const dir = makeTmpDir();
+      handle = openEmbeddingsDb(join(dir, 'fresh.db'), 8);
+      expect(handle.vectorIndexState()).toEqual({ kind: 'bit-ready' });
+      handle.close();
+
+      handle = openEmbeddingsDb(join(dir, 'twelve.db'), 12);
+      expect(handle.available).toBe(true);
+      expect(handle.vectorIndexState()).toEqual({ kind: 'float-only' });
+      const rowid = handle.upsertChunk(makeChunk());
+      expect(() => handle?.upsertEmbedding(rowid, new Float32Array(12).fill(0.1), 'prompt')).not.toThrow();
+    });
+
+    it('reports bit-building progress from the backfill cursor', () => {
+      const dbPath = buildV2Db(makeTmpDir());
+      handle = openEmbeddingsDb(dbPath, 8);
+      handle.close();
+      handle = undefined;
+      const db = openRawDb(dbPath);
+      try {
+        db.prepare(`UPDATE db_config SET value = '1' WHERE key = 'upgrade_v3_bit_cursor'`).run();
+      } finally {
+        db.close();
+      }
+      handle = openEmbeddingsDb(dbPath, 8);
+      expect(handle.vectorIndexState()).toEqual({ kind: 'bit-building', progressPercent: 50 });
     });
   });
 
