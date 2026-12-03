@@ -175,7 +175,7 @@ export function MachineRoom({
         <HostProcessesSection processes={snapshot.hostProcesses ?? []} filter={filter} onFocusRow={setFocusedRowId} />
         {groups.map((group) => (
           <section key={group.key} className="mb-6">
-            <h2 className="mb-2 font-mono-ui text-xs uppercase text-muted-foreground">
+            <h2 className="mb-2 text-xs uppercase text-muted-foreground">
               {group.label} · {group.rows.length}
             </h2>
             <div className="divide-y divide-border border border-border">
@@ -186,7 +186,7 @@ export function MachineRoom({
                   className="grid w-full grid-cols-[120px_1fr_140px_120px] items-center gap-3 bg-background px-4 py-3 text-left text-sm hover:bg-muted/40 focus:bg-muted focus:outline-none"
                   onFocus={() => setFocusedRowId(row.id)}
                 >
-                  <span className="font-mono-ui text-xs uppercase text-muted-foreground">{row.kind}</span>
+                  <span className="text-xs uppercase text-muted-foreground">{row.kind}</span>
                   <span className="truncate font-medium text-foreground">{row.label}</span>
                   <span className="font-mono-ui text-xs text-muted-foreground">{row.issue}</span>
                   <span className="text-xs text-muted-foreground">{row.status}</span>

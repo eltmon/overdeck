@@ -65,6 +65,15 @@ describe('MachineRoom shell', () => {
     expect(container.innerHTML).not.toContain(hardcodedFontToken);
   });
 
+  it('renders vitals captions, the shortcut hint and action buttons in the body sans face (PAN-5929)', () => {
+    render(<MachineRoom snapshot={fixtureSnapshot({ stacks: [stack('PAN-2464')] })} />);
+
+    expect(screen.getByText('Spawn gate')).not.toHaveClass('font-mono-ui');
+    expect(screen.getByText('Disk')).not.toHaveClass('font-mono-ui');
+    expect(screen.getByText(/\/ filter · S stop/)).not.toHaveClass('font-mono-ui');
+    expect(screen.getAllByRole('button', { name: 'Stop' })[0]).not.toHaveClass('font-mono-ui');
+  });
+
   it("focuses filter on '/' and filters rows by issue/container/process substring", () => {
     render(<MachineRoom snapshot={fixtureSnapshot()} />);
 

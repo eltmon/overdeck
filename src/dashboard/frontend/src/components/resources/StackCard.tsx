@@ -62,7 +62,7 @@ export function StackCard({
           <div>
             <div className="flex flex-wrap items-center gap-2">
               <h2 className="font-display text-lg font-semibold text-foreground">{stack.issueId ?? 'unassigned'}</h2>
-              <span className={`inline-flex items-center gap-1 border px-2 py-0.5 font-mono-ui text-[11px] uppercase ${chip.ringClass} ${chip.bgClass} ${chip.textClass}`}>
+              <span className={`inline-flex items-center gap-1 border px-2 py-0.5 text-[11px] uppercase ${chip.ringClass} ${chip.bgClass} ${chip.textClass}`}>
                 <span className={`h-1.5 w-1.5 rounded-full ${chip.dotClass} ${chip.animate ? 'animate-pulse' : ''}`} />
                 {chip.label}
               </span>
@@ -97,8 +97,8 @@ export function StackCard({
         <div className="mx-4 mb-3 flex items-center justify-between border border-destructive/60 bg-destructive/10 px-3 py-2 text-sm text-destructive">
           <span>Memory limit pressure</span>
           <span className="flex gap-2">
-            <button type="button" className="border border-destructive px-2 py-1 font-mono-ui text-xs uppercase">Raise limit</button>
-            <button type="button" className="border border-destructive px-2 py-1 font-mono-ui text-xs uppercase">Create issue</button>
+            <button type="button" className="border border-destructive px-2 py-1 text-xs uppercase">Raise limit</button>
+            <button type="button" className="border border-destructive px-2 py-1 text-xs uppercase">Create issue</button>
           </span>
         </div>
       )}
@@ -114,7 +114,7 @@ export function StackCard({
           {stack.services.map((service) => (
             <div key={service.id} className="grid grid-cols-[1fr_96px_120px_minmax(260px,auto)] items-center gap-3 px-4 py-3 text-sm">
               <span className="truncate font-medium text-foreground">{service.name}</span>
-              <span className="font-mono-ui text-xs text-muted-foreground">{service.status}</span>
+              <span className="text-xs text-muted-foreground">{service.status}</span>
               <ServiceLimit service={service} />
               <div className="flex flex-wrap justify-end gap-2">
                 <ActionButton label="Start" busy={busyKeys.has(serviceBusyKey(service, 'start'))} onClick={() => onServiceAction?.(service, 'start')} />
@@ -146,9 +146,9 @@ function Meter({ label, value, suffix, detail }: { label: string; value: number;
   const width = Math.max(0, Math.min(100, value));
   return (
     <div>
-      <div className="flex justify-between font-mono-ui text-xs uppercase text-muted-foreground">
+      <div className="flex justify-between text-xs uppercase text-muted-foreground">
         <span>{label}</span>
-        <span>{Math.round(value)}{suffix}{detail ? ` · ${detail}` : ''}</span>
+        <span className="font-mono-ui">{Math.round(value)}{suffix}{detail ? ` · ${detail}` : ''}</span>
       </div>
       <div className="mt-1 h-1.5 bg-muted">
         <div className="h-full bg-primary" style={{ width: `${width}%` }} />
