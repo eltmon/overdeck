@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-5754",
   "created": "2026-12-03T21:28:28.525Z",
-  "updated": "2026-12-03T22:41:36.099Z",
+  "updated": "2026-12-03T22:41:37.692Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -298,6 +298,11 @@
     "self-auth-routes.ac4": {
       "status": "completed",
       "doneAt": "2026-12-03T22:41:36.098Z"
+    },
+    "route-scope-rows": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-5754",
+      "claimedAt": "2026-12-03T22:41:37.692Z"
     }
   }
 }
