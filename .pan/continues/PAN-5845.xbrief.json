@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-5845",
   "created": "2026-12-03T09:47:33.624Z",
-  "updated": "2026-12-03T09:54:41.088Z",
+  "updated": "2026-12-03T09:54:44.694Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -48,6 +48,11 @@
     "stop-program.ac4": {
       "status": "completed",
       "doneAt": "2026-12-03T09:54:41.087Z"
+    },
+    "finished-rule": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-5845",
+      "claimedAt": "2026-12-03T09:54:44.694Z"
     }
   }
 }
