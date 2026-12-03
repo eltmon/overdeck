@@ -106,6 +106,32 @@ module.exports = {
         'react-hooks/exhaustive-deps': 'off',
       },
     },
+    // PAN-5929: components here must use the theme font tokens (font-display,
+    // font-body, font-mono, font-mono-ui), never a hardcoded family.
+    {
+      files: [
+        'src/dashboard/frontend/src/components/resources/**/*.{ts,tsx}',
+        'src/dashboard/frontend/src/components/Stage/cockpit/**/*.{ts,tsx}',
+      ],
+      excludedFiles: ['**/*.test.ts', '**/*.test.tsx', '**/__tests__/**'],
+      rules: {
+        'no-restricted-syntax': [
+          'error',
+          {
+            selector: 'Literal[value=/font-\\[(?![0-9]|var\\()/]',
+            message: 'Hardcoded font family. Use font-display, font-body, font-mono or font-mono-ui so the active theme applies (PAN-5929).',
+          },
+          {
+            selector: 'TemplateElement[value.raw=/font-\\[(?![0-9]|var\\()/]',
+            message: 'Hardcoded font family. Use font-display, font-body, font-mono or font-mono-ui so the active theme applies (PAN-5929).',
+          },
+          {
+            selector: "Property[key.name='fontFamily'] > Literal[value!=/^var\\(--font-/]",
+            message: 'Hardcoded fontFamily. Use a var(--font-*) token so the active theme applies (PAN-5929).',
+          },
+        ],
+      },
+    },
     ...(compilerAllowlist.length
       ? [{ files: compilerAllowlist, rules: Object.fromEntries(Object.keys(REACT_COMPILER_RULES).map((r) => [r, 'off'])) }]
       : []),

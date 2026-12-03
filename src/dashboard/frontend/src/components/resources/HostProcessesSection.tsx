@@ -12,7 +12,7 @@ export function HostProcessesSection({ processes, filter, onFocusRow }: HostProc
 
   return (
     <section className="mb-6" aria-label="Host processes">
-      <h2 className="mb-2 font-mono-ui text-xs uppercase text-muted-foreground">Host processes · {rows.length}</h2>
+      <h2 className="mb-2 text-xs uppercase text-muted-foreground">Host processes · {rows.length}</h2>
       <div className="divide-y divide-border border border-border">
         {rows.map((process) => {
           const retained = Boolean(process.retainedUntil);

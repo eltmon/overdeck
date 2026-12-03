@@ -30,7 +30,7 @@ export function MachineRoomTopbar({
   return (
     <div className="border-b border-border bg-background px-6 py-4">
       <div className="flex flex-wrap items-center gap-3">
-        <h1 className="font-['Space_Grotesk'] text-xl font-semibold text-foreground">Resources</h1>
+        <h1 className="font-display text-xl font-semibold text-foreground">Resources</h1>
         <div className="flex items-center gap-2 text-xs text-muted-foreground">
           <span>Auto-refresh</span>
           {stale && (
@@ -67,7 +67,7 @@ export function MachineRoomTopbar({
           </div>
         </div>
       </div>
-      <div className="mt-2 font-mono-ui text-[11px] text-muted-foreground">
+      <div className="mt-2 text-[11px] text-muted-foreground">
         / filter · S stop · P pause · L logs (focused container)
       </div>
     </div>

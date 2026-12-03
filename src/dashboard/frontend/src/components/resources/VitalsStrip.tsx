@@ -38,8 +38,8 @@ export function VitalsStrip({ hostVitals, spawnGate }: VitalsStripProps) {
 function VitalsCell({ label, value, sub, children }: { label: string; value: string; sub: string; children?: React.ReactNode }) {
   return (
     <div className="min-h-24 bg-background px-4 py-3">
-      <div className="font-mono-ui text-[11px] uppercase text-muted-foreground">{label}</div>
-      <div className="mt-1 font-['Space_Grotesk'] text-2xl font-semibold text-foreground">{value}</div>
+      <div className="text-[11px] uppercase text-muted-foreground">{label}</div>
+      <div className="mt-1 font-display text-2xl font-semibold text-foreground">{value}</div>
       <div className="text-xs text-muted-foreground">{sub}</div>
       {children && <div className="mt-2">{children}</div>}
     </div>

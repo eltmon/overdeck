@@ -56,6 +56,27 @@ describe('MachineRoom shell', () => {
     expect(screen.getByLabelText('CPU sparkline')).toBeTruthy();
   });
 
+  it('renders the title and vitals values in the theme display font, with no hardcoded family (PAN-5929)', () => {
+    const { container } = render(<MachineRoom snapshot={fixtureSnapshot()} />);
+
+    expect(screen.getByRole('heading', { level: 1, name: 'Resources' })).toHaveClass('font-display');
+    expect(screen.getByText('Spawn gate').nextElementSibling).toHaveClass('font-display');
+    expect((container.firstElementChild as HTMLElement).className).not.toContain('DM_Sans');
+    const hardcodedFontToken = 'font-' + "['";
+    expect(container.innerHTML).not.toContain(hardcodedFontToken);
+  });
+
+  it('renders vitals captions, the shortcut hint and action buttons in the body sans face (PAN-5929)', () => {
+    render(<MachineRoom snapshot={fixtureSnapshot({ stacks: [stack('PAN-2464')] })} />);
+
+    expect(screen.getByText('Spawn gate')).not.toHaveClass('font-mono-ui');
+    // The Disk breakdown section's eyebrow also reads "Disk" (PAN-5846); the vitals caption is the one outside it.
+    const [vitalsDiskCaption] = screen.getAllByText('Disk').filter((el) => !el.closest('#disk'));
+    expect(vitalsDiskCaption).not.toHaveClass('font-mono-ui');
+    expect(screen.getByText(/\/ filter · S stop/)).not.toHaveClass('font-mono-ui');
+    expect(screen.getAllByRole('button', { name: 'Stop' })[0]).not.toHaveClass('font-mono-ui');
+  });
+
   it("focuses filter on '/' and filters rows by issue/container/process substring", () => {
     render(<MachineRoom snapshot={fixtureSnapshot()} />);
 
