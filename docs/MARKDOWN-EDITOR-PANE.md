@@ -259,6 +259,46 @@ Every `MarkdownTab` caller inherits this with no change of its own: the code
 pane Preview, the diff window and dock Changes Preview, the editor pane
 Preview, the Docs pane and the cockpit dig tabs.
 
+## HTML in the Preview (PAN-5430)
+
+A located preview (`docLocation` set) passes
+`rehypePlugins = [rehypeRaw, [rehypeSanitize, DOC_PREVIEW_SANITIZE_SCHEMA]]`
+to `ReactMarkdown`, so the file's raw HTML is parsed and then sanitised
+before it renders; chat markdown (no `docLocation`) passes none, so raw
+HTML in a chat message still prints as literal text.
+
+The schema, `DOC_PREVIEW_SANITIZE_SCHEMA`
+(`src/dashboard/frontend/src/lib/markdownDocSanitize.ts`), is rehype-sanitize's
+`defaultSchema` plus three changes: `dataHeadingSlug` is allowed on
+`h1`–`h6`, so `remarkHeadingSlugs`' heading property (PAN-5337) survives;
+`protocols.href` is set to `undefined`, because `defaultSchema` would read
+`src/a.ts:12` as protocol `src/a.ts:` and drop the href — `javascript:`/
+`data:`/`vbscript:` hrefs are still blocked downstream by
+`transformMarkdownUrl` and the `a` component's own guard, not by this
+schema; and the `strip` list is extended with `style`, `iframe`, `noscript`,
+`noembed`, `noframes`, `template`, `textarea`, `title`, `xmp`, `svg` and
+`math`, so none of their text content leaks when the tag itself is unsafe.
+
+`img` and `source` elements render through `MarkdownDocImage` and
+`MarkdownDocSource` (`src/dashboard/frontend/src/components/chat/MarkdownDocAssets.tsx`),
+which classify each URL with `resolveDocAsset`/`rewriteSrcSet`
+(`src/dashboard/frontend/src/lib/markdownDocAssets.ts`): a document-relative
+path that resolves inside the previewed root loads from
+`explorerDownloadUrl(rootId, path, { inline: true })`, an `http(s)` URL is
+kept unchanged, and anything else (empty, root-absolute, `data:`,
+`javascript:`, or a path that leaves the root) is dropped. The download
+route already serves SVG as a passive, sandboxed attachment that `<img>`
+still displays. Images get the `inline max-w-full` classes because Tailwind
+preflight makes `img` a block element by default, and `<div align="center">`
+needs an inline image to center. `media` on `<picture>`'s `<source>` passes
+through unchanged, so it follows the browser's own color scheme, as on
+GitHub, not the dashboard theme.
+
+Every `MarkdownTab` caller with a `docLocation` inherits this: the code pane
+Preview, the editor pane Preview, and the diff window and dock Preview. The
+Docs pane and the cockpit dig tabs pass no `docLocation`, so HTML in them
+still shows as text.
+
 ## The open-target preference and the fallback matrix
 
 `src/dashboard/frontend/src/editorPreferences.ts` adds:

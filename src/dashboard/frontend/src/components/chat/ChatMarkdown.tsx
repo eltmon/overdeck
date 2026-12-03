@@ -11,6 +11,7 @@
  *   - Cache skipped during streaming to show progressive text
  *   - Copy button on code blocks (hover to reveal)
  *   - Error boundary falls back to plain text on highlight failure
+ *   - Located previews (docLocation) render raw HTML through rehype-raw + rehype-sanitize (PAN-5430)
  */
 
 import React, {
@@ -26,12 +27,15 @@ import React, {
 import { useQuery } from '@tanstack/react-query';
 import ReactMarkdown, { defaultUrlTransform } from 'react-markdown';
 import type { StreamdownProps } from 'streamdown';
-import { defaultSchema } from 'rehype-sanitize';
+import rehypeRaw from 'rehype-raw';
+import rehypeSanitize, { defaultSchema } from 'rehype-sanitize';
 import remarkGfm from 'remark-gfm';
 import { CheckIcon, CopyIcon } from 'lucide-react';
 import type { Components, ExtraProps } from 'react-markdown';
 import { resolveMarkdownFileLinkMeta, shouldPreserveMarkdownFileLinkHref, splitMarkdownTextFileLinks, type MarkdownFileLinkMeta } from '../../markdown-links';
 import { classifyDocHref, docDirOf } from '../../lib/markdownDocLinks';
+import { DOC_PREVIEW_SANITIZE_SCHEMA } from '../../lib/markdownDocSanitize';
+import { MarkdownDocImage, MarkdownDocSource } from './MarkdownDocAssets';
 import { headingSlug, remarkHeadingSlugs } from '../../lib/remarkHeadingSlugs';
 import { MarkdownFileLink } from './MarkdownFileLink';
 import { MarkdownDocLink } from './MarkdownDocLink';
@@ -248,7 +252,12 @@ function transformMarkdownUrl(url: string): string {
 }
 
 type ReactMarkdownRemarkPlugins = React.ComponentProps<typeof ReactMarkdown>['remarkPlugins'];
+type ReactMarkdownRehypePlugins = React.ComponentProps<typeof ReactMarkdown>['rehypePlugins'];
 type StreamdownComponents = NonNullable<StreamdownProps['components']>;
+
+// PAN-5430: a located preview renders the file's raw HTML, sanitised. Chat
+// markdown gets no rehype plugins, so its raw HTML stays literal text.
+const DOC_PREVIEW_REHYPE_PLUGINS = [rehypeRaw, [rehypeSanitize, DOC_PREVIEW_SANITIZE_SCHEMA]] as ReactMarkdownRehypePlugins;
 
 interface ChatMarkdownSettings {
   experimental?: {
@@ -491,6 +500,12 @@ function makeComponents(
       // PAN-3822 / PAN-4714: inside a conversation, PR/MR URLs get a link/unlink menu and issue URLs open the issue drawer.
       return <TranscriptLink href={safeHref} className={styles.mdLink}>{children}</TranscriptLink>;
     },
+    ...(docLocation
+      ? {
+          img: (props: React.JSX.IntrinsicElements['img'] & ExtraProps) => <MarkdownDocImage {...props} docLocation={docLocation} />,
+          source: (props: React.JSX.IntrinsicElements['source'] & ExtraProps) => <MarkdownDocSource {...props} docLocation={docLocation} />,
+        }
+      : {}),
   };
 }
 
@@ -576,6 +591,7 @@ const ChatMarkdownBody = memo(function ChatMarkdownBody({
     ] as ReactMarkdownRemarkPlugins,
     [cwd, conversationRefs, conversationRefsCacheBust, docLocation],
   );
+  const rehypePlugins = docLocation ? DOC_PREVIEW_REHYPE_PLUGINS : undefined;
   const contextUseStreamdown = useContext(StreamdownRendererContext);
   const renderWithStreamdown = useStreamdown ?? contextUseStreamdown;
 
@@ -595,7 +611,7 @@ const ChatMarkdownBody = memo(function ChatMarkdownBody({
         {renderWithStreamdown ? (
           <React.Suspense
             fallback={
-              <ReactMarkdown remarkPlugins={remarkPlugins} components={components} urlTransform={transformMarkdownUrl}>
+              <ReactMarkdown remarkPlugins={remarkPlugins} rehypePlugins={rehypePlugins} components={components} urlTransform={transformMarkdownUrl}>
                 {text}
               </ReactMarkdown>
             }
@@ -617,7 +633,7 @@ const ChatMarkdownBody = memo(function ChatMarkdownBody({
             </StreamdownRenderer>
           </React.Suspense>
         ) : (
-          <ReactMarkdown remarkPlugins={remarkPlugins} components={components} urlTransform={transformMarkdownUrl}>
+          <ReactMarkdown remarkPlugins={remarkPlugins} rehypePlugins={rehypePlugins} components={components} urlTransform={transformMarkdownUrl}>
             {text}
           </ReactMarkdown>
         )}

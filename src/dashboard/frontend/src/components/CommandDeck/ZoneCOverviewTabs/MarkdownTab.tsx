@@ -10,7 +10,10 @@
  * rehype-sanitize/rehype-harden pipeline runs before the `a` component.
  * A leading YAML front matter block is split off and rendered as a
  * key/value list above the content instead of falling through to
- * ChatMarkdown as body text (PAN-5427).
+ * ChatMarkdown as body text (PAN-5427). Raw HTML in a located preview (a
+ * centred README logo, <details>, <kbd>) renders as HTML after
+ * rehype-sanitize; relative image paths load through the explorer
+ * download route (PAN-5430).
  */
 
 import { Fragment } from 'react';
