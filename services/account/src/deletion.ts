@@ -1,8 +1,8 @@
 /**
  * Account deletion with data-holder fan-out (PRD PAN-4293 §7.10; D-15, D-16; FR-7).
  *
- * DELETE /v1/account revokes every device, removes the grant and pending row and opens a deletion job in one
- * batch, then runs the job via ctx.waitUntil. The job asks each bound data holder (billing when Creem is configured,
+ * Deletion (the account page's Delete, PAN-4959) revokes every device, removes the grant and pending row and opens a
+ * deletion job in one batch, then runs the job via ctx.waitUntil. The job asks each bound data holder (billing when Creem is configured,
  * PAN-4294 D-11; the optional VAULT binding; the connect Directory DO through DIRECTORY, PAN-4959 D-4) to delete the
  * user's data; once every holder acked, the user's device and user rows are deleted. The billing holder cancels every
  * live subscription first, so a deleted account is never charged again.
@@ -133,11 +133,12 @@ export async function runDeletionJob(rc: DeletionContext, userId: string): Promi
   return db.prepare('SELECT * FROM deletion_jobs WHERE user_id = ?').bind(userId).first<DeletionJobRow>();
 }
 
-/** DELETE /v1/account (expired grants allowed: a lapsed tester can still delete their account). */
+/**
+ * DELETE /v1/account: a device token may not delete the account (PAN-5888). Deletion is the account page's
+ * Delete, behind the web session, CSRF field and Origin check. A valid token gets 403 and nothing changes.
+ */
 export const requestDeletionHandler: Handler = async (req, rc) => {
   const result = await authenticateRequest(req, rc, { allowExpiredGrant: true });
   if (!result.ok) return result.response;
-  const requestedAt = await requestDeletion(rc, result.auth.userId);
-  rc.ctx.waitUntil(runDeletionJob(rc, result.auth.userId));
-  return json({ deletionRequestedAt: requestedAt }, 202);
+  return json({ error: 'forbidden' }, 403);
 };
