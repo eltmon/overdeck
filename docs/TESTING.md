@@ -232,6 +232,84 @@ writes do not fail cleanup with `ENOTEMPTY`.
 
 Example: `tests/unit/lib/vault/two-machine.e2e.test.ts` (PAN-5783).
 
+### Fake timers over real I/O
+
+`vi.advanceTimersByTimeAsync()` fires fake timers and yields a few event-loop turns. It does
+not wait for real filesystem, database or network work. A test whose subject does real I/O
+after a faked timer fires must await that work's completion directly: wrap the injected
+factory to record the promise the timer's callback returns (as the vault-service integration
+test wraps the real `createSyncLoop`), await it, and only then advance to the next timer.
+While awaiting, keep advancing the clock in small steps and yield a short real-time wait
+through a `setTimeout` captured before fake timers are installed (`settleWithRealIo` in
+`vault-service.test.ts`). Pace it with real time: a loop of fake advances alone can starve
+real I/O and push the faked `Date.now()` hours or days ahead.
+
+Teardown that awaits real work against a budget timer on the fake clock never ends on its
+own. Advance the clock past the budget before awaiting (`const stopped = stop(); await
+vi.advanceTimersByTimeAsync(budget); await stopped;`). If the stop call gives up on in-flight
+work when its budget runs out, also wait for that work to finish before restoring the
+environment or deleting fixtures, or it runs on into the next test. A hook that times out
+keeps running; its later `vi.useRealTimers()` turns off the retry's fake timers, and the
+retry fails with `A function to advance timers was called but the timers APIs are not mocked`
+(PAN-5953).
+
+A unit test of a function that takes a deps object passes every field. A missed field falls
+back to a default that may spawn a host tool (`patrolMemoryPressure` spawned `journalctl`) or
+read the shared worker home. Guard the file with the spawn ledger and an `afterEach` that
+expects no records.
+
+Examples: `tests/unit/dashboard/server/services/vault-service.test.ts` and
+`tests/unit/lib/cloister/memory-pressure-patrol.test.ts` (PAN-5953).
+
+### Reproducing a CI runner stall
+
+A CI stall does not reproduce by looping the test. Slow down only the operation under
+suspicion. For a spawned host tool, put a shim earlier on `PATH` that sleeps before acting:
+
+```sh
+#!/bin/sh
+echo "fake journalctl $*" >> "${FAKE_JLOG:-/dev/null}"
+sleep "${FAKE_JSLEEP:-3}"
+exit 0
+```
+
+For real filesystem I/O, pass `NODE_OPTIONS="--import <file>"` with a preload that wraps
+`fs.promises` calls in a real delay and calls `syncBuiltinESMExports()` (the Vitest fork
+inherits `NODE_OPTIONS`):
+
+```js
+// Probe only (do not commit): delay async fs/promises calls on matching paths by real wall-clock
+// time, optionally only after the first SLOW_FS_AFTER matching calls, to simulate a CI I/O stall.
+import fs from 'node:fs';
+import { syncBuiltinESMExports } from 'node:module';
+const realSetTimeout = globalThis.setTimeout;
+const ms = Number(process.env.SLOW_FS_MS ?? '200');
+const after = Number(process.env.SLOW_FS_AFTER ?? '0');
+const match = new RegExp(process.env.SLOW_FS_MATCH ?? '.');
+const log = process.env.SLOW_FS_LOG === '1';
+let seen = 0;
+const names = ['open', 'readFile', 'writeFile', 'stat', 'lstat', 'readdir', 'mkdir', 'rm', 'rename', 'appendFile', 'copyFile', 'unlink', 'access'];
+for (const name of names) {
+  const orig = fs.promises[name];
+  if (typeof orig !== 'function') continue;
+  fs.promises[name] = async function (...args) {
+    if (match.test(String(args[0]))) {
+      seen++;
+      if (log) process.stderr.write(`[slow-fs] #${seen} ${name} ${String(args[0])}\n`);
+      if (seen > after) await new Promise((r) => realSetTimeout(r, ms));
+    }
+    return orig.apply(this, args);
+  };
+}
+syncBuiltinESMExports();
+```
+
+Run with `CI=true` so the retry runs, because retry poisoning only shows on the second
+attempt: a timed-out first attempt's abandoned hook or body can keep running and corrupt the
+retry's environment or module-level state (see "Real-I/O tests over the 5 s default" above).
+Both shims are scratch-only: keep them in the session scratchpad, never commit them to the
+repo or leave them in `/tmp`.
+
 ### Signals and fixture PIDs
 
 Code under test that calls `process.kill` with a PID it read from a fixture
