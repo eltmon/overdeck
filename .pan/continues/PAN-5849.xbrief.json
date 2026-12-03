@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-5849",
   "created": "2026-12-03T00:38:50.294Z",
-  "updated": "2026-12-03T00:38:50.294Z",
+  "updated": "2026-12-03T00:38:58.470Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -32,6 +32,11 @@
     "started-by-schema.ac5": {
       "status": "completed",
       "doneAt": "2026-12-03T00:38:50.294Z"
+    },
+    "create-stamp": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-5849",
+      "claimedAt": "2026-12-03T00:38:58.469Z"
     }
   }
 }
