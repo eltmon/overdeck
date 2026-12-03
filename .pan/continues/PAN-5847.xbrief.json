@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-5847",
   "created": "2026-12-03T13:56:11.591Z",
-  "updated": "2026-12-03T14:09:16.484Z",
+  "updated": "2026-12-03T14:09:27.515Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -56,6 +56,11 @@
     "history-persist.ac4": {
       "status": "completed",
       "doneAt": "2026-12-03T14:09:16.484Z"
+    },
+    "event-store-since": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-5847",
+      "claimedAt": "2026-12-03T14:09:27.515Z"
     }
   }
 }
