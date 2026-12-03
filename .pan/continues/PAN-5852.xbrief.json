@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-5852",
   "created": "2026-12-02T23:09:02.954Z",
-  "updated": "2026-12-03T01:17:20.944Z",
+  "updated": "2026-12-03T01:18:26.575Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -346,6 +346,11 @@
       "status": "in_progress",
       "claimedBy": "agent-pan-5852",
       "claimedAt": "2026-12-03T01:17:20.944Z"
+    },
+    "edit-from-here-row-wiring": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-5852",
+      "claimedAt": "2026-12-03T01:18:26.575Z"
     }
   }
 }
