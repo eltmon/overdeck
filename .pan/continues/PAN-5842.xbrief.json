@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-5842",
   "created": "2026-12-02T23:18:45.479Z",
-  "updated": "2026-12-03T00:55:04.410Z",
+  "updated": "2026-12-03T00:55:36.068Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -59,9 +59,10 @@
       "doneAt": "2026-12-03T00:54:12.724Z"
     },
     "reaper-restored-rule": {
-      "status": "in_progress",
+      "status": "completed",
       "claimedBy": "agent-pan-5842",
-      "claimedAt": "2026-12-03T00:54:38.098Z"
+      "claimedAt": "2026-12-03T00:54:38.098Z",
+      "doneAt": "2026-12-03T00:55:36.068Z"
     },
     "reaper-confirm-sweep": {
       "status": "completed",
@@ -82,6 +83,26 @@
     "reaper-confirm-sweep.ac4": {
       "status": "completed",
       "doneAt": "2026-12-03T00:55:04.410Z"
+    },
+    "reaper-restored-rule.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-03T00:55:36.068Z"
+    },
+    "reaper-restored-rule.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-03T00:55:36.068Z"
+    },
+    "reaper-restored-rule.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-03T00:55:36.068Z"
+    },
+    "reaper-restored-rule.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-03T00:55:36.068Z"
+    },
+    "reaper-restored-rule.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-03T00:55:36.068Z"
     }
   }
 }
