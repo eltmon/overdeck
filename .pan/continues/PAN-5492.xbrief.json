@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-5492",
   "created": "2026-12-03T10:29:59.556Z",
-  "updated": "2026-12-03T10:58:52.043Z",
+  "updated": "2026-12-03T10:58:53.255Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -130,6 +130,11 @@
     "relay-issuer.ac3": {
       "status": "completed",
       "doneAt": "2026-12-03T10:58:52.043Z"
+    },
+    "mcp-route-relay": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-5492",
+      "claimedAt": "2026-12-03T10:58:53.255Z"
     }
   }
 }
