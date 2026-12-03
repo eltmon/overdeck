@@ -1038,6 +1038,73 @@ describe('SupervisorWatchdog under CPU starvation (PAN-5974)', () => {
     expect(watchdog.status().restartBlockedReason).toBe('boot grace active for the restarted dashboard: sustained timeouts');
   });
 
+  it('does not hold a non-timeout failure that lands on a long timeout streak', async () => {
+    const spawns = { count: 0 };
+    let timeout = true;
+    const watchdog = makeWatchdog({
+      spawns,
+      now: () => Date.now(),
+      config: starvationConfig,
+      assessCpuPressureFn: async () => cpuVerdict(true),
+      fetchFn: async (input) => {
+        if (input.endsWith('/api/deacon/status')) {
+          return { ok: true, status: 200, statusText: 'OK', json: async () => ({ isRunning: false }) };
+        }
+        if (timeout) throw new DOMException('The operation was aborted due to timeout', 'TimeoutError');
+        return { ok: false, status: 503, statusText: 'Service Unavailable' };
+      },
+    });
+
+    // Inside the startup grace, with the host saturated: 11 timeouts hold.
+    await poll(watchdog, 11);
+    expect(spawns.count).toBe(0);
+
+    // The 12th failure is a 503, not a timeout: no grace or CPU hold applies.
+    timeout = false;
+    await poll(watchdog);
+    expect(spawns.count).toBe(1);
+  });
+
+  it('starts the successor grace when the restart is spawned, not when pan restart returns', async () => {
+    const spawns = { count: 0 };
+    const watchdog = makeWatchdog({
+      spawns,
+      now: () => Date.now(),
+      fetchTimeout: true,
+      config: starvationConfig,
+      // `pan restart` spends 120 s in its own health wait before it returns.
+      spawnRestart: () => {
+        spawns.count += 1;
+        return {
+          pid: 3_070_000 + spawns.count,
+          error: null,
+          done: new Promise<void>((resolve) => {
+            setImmediate(() => {
+              vi.setSystemTime(Date.now() + 120_000);
+              resolve();
+            });
+          }),
+        };
+      },
+    });
+
+    vi.setSystemTime(START + 300_000);
+    await poll(watchdog, 12);
+    expect(spawns.count).toBe(1);
+    const spawnedAt = Date.now() - 120_000;
+    expect(watchdog.status().restartBlockedUntil).toBeNull();
+
+    // 17 polls after the return reach spawn + 290 s: still inside the grace.
+    await poll(watchdog, 17);
+    expect(Date.now() - spawnedAt).toBe(290_000);
+    expect(spawns.count).toBe(1);
+    expect(watchdog.status().restartBlockedUntil).toBe(new Date(spawnedAt + 300_000).toISOString());
+
+    // spawn + 300 s ends the grace, with 18 timeouts counted since the restart.
+    await poll(watchdog);
+    expect(spawns.count).toBe(2);
+  });
+
   it('holds timeout restarts during the supervisor startup grace window', async () => {
     const spawns = { count: 0 };
     const watchdog = makeWatchdog({
