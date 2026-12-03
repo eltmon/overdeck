@@ -5,13 +5,13 @@
  * when `agents.isolation.enabled` is false. Otherwise it fails closed (D-12, NFR-2): a missing
  * sandbox prerequisite or a failed token mint throws, and the caller's spawn fails with it.
  */
-import { access, constants } from 'node:fs/promises';
-import { delimiter, join } from 'node:path';
+import { join } from 'node:path';
 
 import type { YamlConfig } from '../config-yaml/schema.js';
 import { normalizeAgentId } from '../agents/identity.js';
 import { ensureIsolationToken } from '../mcp/agent-token.js';
 import type { OverdeckMcpLaunchOwner } from '../mcp/agent-injection.js';
+import { resolveHostTool } from '../host-tools.js';
 import { getHarnessBehavior } from '../runtimes/behavior.js';
 import { writeIsolationFiles } from './claude-settings.js';
 import { isAgentIsolationActive } from './config.js';
@@ -22,35 +22,22 @@ import { resolveIsolationPolicyInput } from './policy-input.js';
 
 /** Claude Code's sandbox needs both on Linux (D-12). */
 export const CLAUDE_SANDBOX_PREREQUISITES = ['bwrap', 'socat'] as const;
+export type SandboxPrerequisite = (typeof CLAUDE_SANDBOX_PREREQUISITES)[number];
 
 export interface AgentIsolationDeps {
   platform?: NodeJS.Platform;
-  /** Resolves a binary on PATH, or null. */
-  which?: (binary: string) => Promise<string | null>;
+  /** Resolves a binary on PATH, or null. Defaults to the cached `resolveHostTool` lookup. */
+  which?: (binary: SandboxPrerequisite) => Promise<string | null>;
   /** The global config layer; defaults to ~/.overdeck/config.yaml. */
   config?: YamlConfig | null;
-}
-
-async function whichOnPath(binary: string): Promise<string | null> {
-  for (const dir of (process.env.PATH ?? '').split(delimiter)) {
-    if (!dir) continue;
-    const candidate = join(dir, binary);
-    try {
-      await access(candidate, constants.X_OK);
-      return candidate;
-    } catch {
-      // not here
-    }
-  }
-  return null;
 }
 
 /** The binaries Claude Code's sandbox needs that are missing (always `[]` off Linux). */
 export async function missingClaudeSandboxPrerequisites(deps: AgentIsolationDeps = {}): Promise<string[]> {
   if ((deps.platform ?? process.platform) !== 'linux') return [];
-  const which = deps.which ?? whichOnPath;
+  const which = deps.which ?? (async (binary: SandboxPrerequisite) => resolveHostTool(binary));
   const found = await Promise.all(CLAUDE_SANDBOX_PREREQUISITES.map(async (binary) => ((await which(binary)) ? null : binary)));
-  return found.filter((binary): binary is (typeof CLAUDE_SANDBOX_PREREQUISITES)[number] => binary !== null);
+  return found.filter((binary): binary is SandboxPrerequisite => binary !== null);
 }
 
 export function claudeSandboxUnavailableMessage(missing: readonly string[]): string {
