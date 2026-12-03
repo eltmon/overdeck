@@ -236,6 +236,8 @@ The tasks and PRD resource chips follow the same global-mount pattern with their
 
 Every issue-action surface renders from the single executable registry in `src/dashboard/frontend/src/lib/issueActions.ts`. Surfaces declare only their presentation: `grouped-panel` for the cockpit popover, `grouped-context` for right-click menus, `primary-strip` for phase-primary buttons with grouped overflow, `overflow-only` where only the grouped menu is shown, and pinned slots for declared registry actions or React controls such as the drawer merge button. Action identity, availability, grouping, ordering, descriptions, confirmation, and invocation remain registry-owned.
 
+`IssueActionInlineBody` (`components/IssueActionMenu/IssueActionInlineBody.tsx`) is a fourth presentation: plain buttons in a panel, no menu container (PAN-5882). It wraps the same `IssueActionGroupedBody` with its own primitives — a native `<button>` per row instead of a Radix menu item — for hosts like the Backlog side panel (`BacklogIssueActions`) that are not themselves a menu. The Backlog page's `BacklogRowContextMenu` (`components/backlog/BacklogRowContextMenu.tsx`) is a `grouped-context` surface scoped to one row: the page mounts a single `ContextMenuRoot` around the whole List table and one `useIssueActions` instance for whichever row was right-clicked, rather than one hook per row. The parity gate (`issue-actions-surface-parity.test.tsx`) covers both as the `backlog-panel` and `backlog-row` surfaces, against the same per-state oracle as every other surface.
+
 ### A menu lists only what the operator can do right now (PAN-4198)
 
 `getMenuActions(state)` is what a menu renders: the entries whose `placement` is
