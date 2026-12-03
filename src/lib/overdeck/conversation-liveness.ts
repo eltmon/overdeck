@@ -50,9 +50,14 @@ async function backendOf(deps: ConversationLivenessDeps): Promise<TerminalBacken
   return deps.backend ?? (await hostTerminalBackendName());
 }
 
-function tmuxSessionExists(name: string, deps: ConversationLivenessDeps): Promise<boolean> {
+/**
+ * `viaSnapshot` (Herdr host only, PAN-5812 FR-7): answer the legacy tmux check
+ * from the shared 2 s session-name snapshot instead of one `has-session` each.
+ */
+function tmuxSessionExists(name: string, deps: ConversationLivenessDeps, viaSnapshot = false): Promise<boolean> {
   if (deps.sessionExists) return deps.sessionExists(name);
   if (resolveHostTool('tmux') === null) return Promise.resolve(false); // PAN-5168: no tmux, no tmux session
+  if (viaSnapshot) return tmuxSessionNameSnapshot().then((names) => names.has(name));
   return Effect.runPromise(sessionExists(name)).catch((error) => {
     noteHostToolSpawnFailed('tmux', error);
     return false;
@@ -75,12 +80,6 @@ function tmuxHarnessAlive(name: string, deps: ConversationLivenessDeps): Promise
     noteHostToolSpawnFailed('tmux', error);
     return false;
   });
-}
-
-/** Herdr host only: the legacy tmux session check, answered from the shared snapshot (PAN-5812 FR-7). */
-async function legacyTmuxSessionExists(name: string, deps: ConversationLivenessDeps): Promise<boolean> {
-  if (deps.sessionExists) return deps.sessionExists(name);
-  return (await tmuxSessionNameSnapshot()).has(name);
 }
 
 async function probeHerdr(name: string, deps: ConversationLivenessDeps): Promise<HerdrLivenessProbe> {
@@ -109,7 +108,7 @@ export async function conversationSessionAlive(name: string, deps: ConversationL
     return (await tmuxSessionExists(name, deps)) || (await herdrReportsAlive(name, deps));
   }
   const probe = await probeHerdr(name, deps);
-  if (probe.kind === 'absent') return legacyTmuxSessionExists(name, deps);
+  if (probe.kind === 'absent') return tmuxSessionExists(name, deps, true);
   return probe.kind !== 'exited';
 }
 
@@ -120,7 +119,7 @@ export async function conversationHarnessAlive(name: string, deps: ConversationL
   }
   const probe = await probeHerdr(name, deps);
   if (probe.kind !== 'absent') return probe.kind !== 'exited';
-  return (await legacyTmuxSessionExists(name, deps)) && (await tmuxHarnessAlive(name, deps));
+  return (await tmuxSessionExists(name, deps, true)) && (await tmuxHarnessAlive(name, deps));
 }
 
 /**
