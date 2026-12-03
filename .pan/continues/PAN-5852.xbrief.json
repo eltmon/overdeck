@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-5852",
   "created": "2026-12-02T23:09:02.954Z",
-  "updated": "2026-12-03T00:50:56.369Z",
+  "updated": "2026-12-03T00:52:22.433Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -140,9 +140,10 @@
       "doneAt": "2026-12-03T00:44:13.166Z"
     },
     "rewind-lock": {
-      "status": "in_progress",
+      "status": "completed",
       "claimedBy": "agent-pan-5852",
-      "claimedAt": "2026-12-03T00:44:23.732Z"
+      "claimedAt": "2026-12-03T00:44:23.732Z",
+      "doneAt": "2026-12-03T00:52:22.432Z"
     },
     "rewind-eligibility": {
       "status": "completed",
@@ -217,6 +218,14 @@
     "edit-from-here-dialog.ac5": {
       "status": "completed",
       "doneAt": "2026-12-03T00:50:56.369Z"
+    },
+    "rewind-lock.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-03T00:52:22.432Z"
+    },
+    "rewind-lock.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-03T00:52:22.432Z"
     }
   }
 }
