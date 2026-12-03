@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-5846",
   "created": "2026-12-03T11:58:44.746Z",
-  "updated": "2026-12-03T12:10:58.898Z",
+  "updated": "2026-12-03T12:11:04.538Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -78,6 +78,11 @@
     "breakdown-contract-builder.ac5": {
       "status": "completed",
       "doneAt": "2026-12-03T12:10:58.898Z"
+    },
+    "docker-parser": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-5846",
+      "claimedAt": "2026-12-03T12:11:04.538Z"
     }
   }
 }
