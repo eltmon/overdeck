@@ -6,7 +6,10 @@
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
+import type { MemoryPressureBand } from '../../../../lib/cloister/memory-governor.js';
+import type { ScheduledMessageStatus } from '../../../../lib/overdeck/conversation-scheduled-messages.js';
 import type { LegacyConversation } from '../../../../lib/overdeck/conversations.js';
+import { paneChoiceFromText } from '../../../../lib/session-pane-choice.js';
 import type { TerminalBackend } from '../../../../lib/terminal-backends/types.js';
 
 const herdr = vi.hoisted(() => ({ findHerdrAgentPane: vi.fn(async () => null) }));
@@ -20,7 +23,26 @@ vi.mock('../../../../lib/tmux.js', async (importOriginal) => ({
   capturePane: tmux.capturePane,
 }));
 
+const messaging = vi.hoisted(() => ({ messageAgent: vi.fn() }));
+vi.mock('../../../../lib/agents/messaging.js', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../../../../lib/agents/messaging.js')>()),
+  messageAgent: messaging.messageAgent,
+}));
+const conversationDoor = vi.hoisted(() => ({ handleConversationMessage: vi.fn() }));
+vi.mock('../../../../lib/overdeck/conversation-message.js', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../../../../lib/overdeck/conversation-message.js')>()),
+  handleConversationMessage: conversationDoor.handleConversationMessage,
+}));
+
+const { USAGE_LIMIT_RESUME_MESSAGE } = await import('../../../../lib/usage-limit-hold.js');
+const { jsonResponse } = await import('../../http-helpers.js');
 const {
+  DIALOG_CLOSE_WAIT_MS,
+  MESSAGE_RETRY_MS,
+  PRESSURE_WAIT_MS,
+  _usageLimitResumeRunDoneForTests,
+  startUsageLimitResumeAll,
+  stopUsageLimitResumeAll,
   USAGE_LIMIT_HOLD_TICK_MS,
   _resetUsageLimitHoldForTests,
   getUsageLimitHoldSnapshot,
@@ -31,6 +53,7 @@ const {
 type UsageLimitHoldDeps = import('../usage-limit-hold.js').UsageLimitHoldDeps;
 type LiveHoldAgent = import('../usage-limit-hold.js').LiveHoldAgent;
 type TranscriptLimit = import('../usage-limit-hold.js').TranscriptLimit;
+type DeliveryResult = import('../usage-limit-hold.js').DeliveryResult;
 
 /** The menu exactly as the issue quotes it. */
 const MENU = [
@@ -79,6 +102,21 @@ interface World {
   agentTranscripts: Map<string, TranscriptLimit>;
   listError: Error | null;
   reads: string[];
+  band: MemoryPressureBand;
+  paused: Set<string>;
+  answers: Array<{ session: string; selectedIndex: number; signature: string }>;
+  /** The label of every option any answerChoice call selected. */
+  answeredLabels: string[];
+  answer: (session: string) => Promise<{ ok: boolean; error?: string }>;
+  deliveries: Array<{ target: string; text: string }>;
+  deliver: (target: string) => Promise<DeliveryResult>;
+  /** Use the production deliverToAgent (through the mocked messageAgent). */
+  realAgentDelivery: boolean;
+  /** Use the production deliverToConversation (through the mocked door). */
+  realConversationDelivery: boolean;
+  scheduledHeads: Map<string, ScheduledMessageStatus>;
+  scheduledSends: string[];
+  frozen: boolean;
 }
 
 let world: World;
@@ -86,7 +124,7 @@ let world: World;
 function deps(): Partial<UsageLimitHoldDeps> {
   return {
     now: () => world.nowMs,
-    sleep: async () => undefined,
+    sleep: (ms) => new Promise((resolve) => setTimeout(resolve, ms)),
     listLiveAgents: async () => {
       if (world.listError) throw world.listError;
       return world.agents;
@@ -100,7 +138,37 @@ function deps(): Partial<UsageLimitHoldDeps> {
     },
     readAgentTranscriptLimit: async (agentId) => world.agentTranscripts.get(agentId) ?? null,
     readConversationTranscriptLimit: async () => null,
-    isFrozen: () => false,
+    isFrozen: () => world.frozen,
+    pressureBand: async () => world.band,
+    issuePaused: (issueId) => world.paused.has(issueId),
+    answerChoice: async (session, answer) => {
+      world.answers.push({ session, ...answer });
+      const screen = world.screens.get(session);
+      const label = typeof screen === 'string' ? paneChoiceFromText(screen)?.options[answer.selectedIndex]?.label : undefined;
+      if (label) world.answeredLabels.push(label);
+      return world.answer(session);
+    },
+    scheduledHeadStatus: (name) => world.scheduledHeads.get(name) ?? null,
+    sendScheduledNow: async (name) => {
+      world.scheduledSends.push(name);
+      return 'sent';
+    },
+    ...(world.realAgentDelivery
+      ? {}
+      : {
+          deliverToAgent: async (agentId: string, text: string) => {
+            world.deliveries.push({ target: agentId, text });
+            return world.deliver(agentId);
+          },
+        }),
+    ...(world.realConversationDelivery
+      ? {}
+      : {
+          deliverToConversation: async (name: string, text: string) => {
+            world.deliveries.push({ target: name, text });
+            return world.deliver(name);
+          },
+        }),
   };
 }
 
@@ -119,11 +187,27 @@ beforeEach(() => {
     agentTranscripts: new Map(),
     listError: null,
     reads: [],
+    band: 'ok',
+    paused: new Set(),
+    answers: [],
+    answeredLabels: [],
+    answer: async () => ({ ok: true }),
+    deliveries: [],
+    deliver: async () => ({ ok: true, knownNotDelivered: false }),
+    realAgentDelivery: false,
+    realConversationDelivery: false,
+    scheduledHeads: new Map(),
+    scheduledSends: [],
+    frozen: false,
   };
+  messaging.messageAgent.mockReset();
+  conversationDoor.handleConversationMessage.mockReset();
   _resetUsageLimitHoldForTests(deps());
 });
 
 afterEach(() => {
+  // FR-7 / D5: across every test, no answer ever selects the credits option.
+  expect(world.answeredLabels.filter((label) => /credits/i.test(label))).toEqual([]);
   _resetUsageLimitHoldForTests();
   vi.unstubAllEnvs();
   vi.useRealTimers();
@@ -297,7 +381,7 @@ describe('usage-limit hold scan', () => {
     expect(getUsageLimitHoldSnapshot().autoResumeEnabled).toBe(false);
 
     vi.unstubAllEnvs();
-    _resetUsageLimitHoldForTests({ ...deps(), isFrozen: () => true });
+    world.frozen = true;
     expect(getUsageLimitHoldSnapshot().autoResumeEnabled).toBe(false);
   });
 });
@@ -346,5 +430,356 @@ describe('startUsageLimitHold', () => {
     world.screens.set('agent-a', PROMPT);
     await vi.advanceTimersByTimeAsync(USAGE_LIMIT_HOLD_TICK_MS);
     expect(entries()).toEqual([]);
+  });
+});
+
+const REORDERED_MENU = [
+  "You've hit your weekly limit · resets Dec 6, 8pm (America/New_York)",
+  'What do you want to do?',
+  '❯ 1. Switch to usage credits',
+  '  2. Wait here, then continue automatically at Dec 6, 8pm',
+  '  3. Stop and wait for limit to reset',
+  'Enter to confirm · Esc to cancel',
+].join('\n');
+
+const NO_STOP_MENU = [
+  "You've hit your weekly limit · resets Dec 6, 8pm (America/New_York)",
+  'What do you want to do?',
+  '❯ 1. Wait here, then continue automatically at Dec 6, 8pm',
+  '  2. Switch to usage credits',
+  'Enter to confirm · Esc to cancel',
+].join('\n');
+
+function deferred<T>(): { promise: Promise<T>; resolve: (value: T) => void } {
+  let resolve!: (value: T) => void;
+  const promise = new Promise<T>((done) => { resolve = done; });
+  return { promise, resolve };
+}
+
+function holdAgents(...ids: string[]): void {
+  for (const [index, id] of ids.entries()) {
+    world.agents.push({ id, issueId: `PAN-${index + 1}`, role: 'work', workspace: null });
+    world.screens.set(id, MENU);
+  }
+}
+
+/** Run every pending timer and wait for the run to finish. */
+async function finishRun(): Promise<void> {
+  await vi.runAllTimersAsync();
+  await _usageLimitResumeRunDoneForTests();
+}
+
+function entryOf(id: string) {
+  return entries().find((entry) => entry.id === id);
+}
+
+describe('usage-limit resume run', () => {
+  it('answers "Stop and wait for limit to reset" and sends the continue message', async () => {
+    holdAgents('agent-a');
+    await scanUsageLimitHolds();
+    const signature = paneChoiceFromText(MENU)!.signature;
+
+    expect(startUsageLimitResumeAll('operator')).toEqual({ started: true, count: 1 });
+    await finishRun();
+
+    expect(world.answers).toEqual([{ session: 'agent-a', selectedIndex: 0, signature }]);
+    expect(world.answeredLabels).toEqual(['Stop and wait for limit to reset']);
+    expect(world.deliveries).toEqual([{ target: 'agent-a', text: USAGE_LIMIT_RESUME_MESSAGE }]);
+    expect(USAGE_LIMIT_RESUME_MESSAGE).toBe('The usage limit has reset; continue where you stopped.');
+    expect(entries()).toEqual([]);
+    expect(getUsageLimitHoldSnapshot().run).toMatchObject({
+      trigger: 'operator',
+      state: 'done',
+      total: 1,
+      results: [{ id: 'agent-a', outcome: 'resumed' }],
+    });
+  });
+
+  it('answers the stop-and-wait option by label when the options are reordered', async () => {
+    holdAgents('agent-a');
+    world.screens.set('agent-a', REORDERED_MENU);
+    await scanUsageLimitHolds();
+
+    startUsageLimitResumeAll('operator');
+    await finishRun();
+
+    expect(world.answers.map((answer) => answer.selectedIndex)).toEqual([2]);
+    expect(world.answeredLabels).toEqual(['Stop and wait for limit to reset']);
+  });
+
+  it('fails without answering a menu that has no stop-and-wait option', async () => {
+    holdAgents('agent-a');
+    world.screens.set('agent-a', NO_STOP_MENU);
+    await scanUsageLimitHolds();
+
+    startUsageLimitResumeAll('operator');
+    await finishRun();
+
+    expect(world.answers).toEqual([]);
+    expect(world.deliveries).toEqual([]);
+    expect(getUsageLimitHoldSnapshot().run?.results).toEqual([
+      { id: 'agent-a', outcome: 'failed', reason: 'no "Stop and wait for limit to reset" option' },
+    ]);
+    expect(entryOf('agent-a')).toMatchObject({ state: 'blocked', lastError: 'no "Stop and wait for limit to reset" option' });
+  });
+
+  it('resumes an operator conversation on Resume all', async () => {
+    world.conversations = [conversation('myn-coordinator')];
+    world.screens.set('conv-myn-coordinator', MENU);
+    await scanUsageLimitHolds();
+    expect(entryOf('myn-coordinator')?.resumeMode).toBe('operator');
+
+    startUsageLimitResumeAll('operator');
+    await finishRun();
+
+    expect(world.answers.map((answer) => answer.session)).toEqual(['conv-myn-coordinator']);
+    expect(world.deliveries).toEqual([{ target: 'myn-coordinator', text: USAGE_LIMIT_RESUME_MESSAGE }]);
+  });
+
+  it('waits under memory pressure and resumes once the band is ok', async () => {
+    holdAgents('agent-a');
+    await scanUsageLimitHolds();
+    world.band = 'soft';
+
+    startUsageLimitResumeAll('operator');
+    await vi.advanceTimersByTimeAsync(0);
+    expect(getUsageLimitHoldSnapshot().run).toMatchObject({ state: 'running', waitingForPressure: true });
+    await vi.advanceTimersByTimeAsync(PRESSURE_WAIT_MS * 3);
+    expect(world.answers).toEqual([]);
+
+    world.band = 'ok';
+    await finishRun();
+    expect(world.answers).toHaveLength(1);
+    expect(getUsageLimitHoldSnapshot().run?.waitingForPressure).toBe(false);
+  });
+
+  it('ends a run on Stop while the pressure wait stays soft', async () => {
+    holdAgents('agent-a');
+    await scanUsageLimitHolds();
+    world.band = 'soft';
+
+    startUsageLimitResumeAll('operator');
+    await vi.advanceTimersByTimeAsync(0);
+    expect(stopUsageLimitResumeAll()).toBe(true);
+    await vi.advanceTimersByTimeAsync(PRESSURE_WAIT_MS);
+    await _usageLimitResumeRunDoneForTests();
+
+    expect(world.answers).toEqual([]);
+    expect(getUsageLimitHoldSnapshot().run).toMatchObject({ state: 'done', results: [] });
+    expect(stopUsageLimitResumeAll()).toBe(false);
+  });
+
+  it('resumes one entry at a time, and Stop prevents the next one', async () => {
+    holdAgents('agent-a', 'agent-b', 'agent-c');
+    await scanUsageLimitHolds();
+    const first = deferred<DeliveryResult>();
+    world.deliver = (target) => (target === 'agent-a' ? first.promise : Promise.resolve({ ok: true, knownNotDelivered: false }));
+
+    startUsageLimitResumeAll('operator');
+    await vi.advanceTimersByTimeAsync(DIALOG_CLOSE_WAIT_MS * 5);
+    expect(world.answers.map((answer) => answer.session)).toEqual(['agent-a']);
+
+    first.resolve({ ok: true, knownNotDelivered: false });
+    await vi.advanceTimersByTimeAsync(0);
+    expect(world.answers.map((answer) => answer.session)).toEqual(['agent-a', 'agent-b']);
+    expect(getUsageLimitHoldSnapshot().run?.current).toBe('agent-b');
+
+    stopUsageLimitResumeAll();
+    await finishRun();
+    expect(world.answers.map((answer) => answer.session)).toEqual(['agent-a', 'agent-b']);
+    expect(getUsageLimitHoldSnapshot().run?.results.map((entry) => entry.id)).toEqual(['agent-a', 'agent-b']);
+    expect(entryOf('agent-c')?.state).toBe('blocked');
+  });
+
+  it('keeps an entry answering through a scan while the menu answer is pending', async () => {
+    holdAgents('agent-a');
+    await scanUsageLimitHolds();
+    const answer = deferred<{ ok: boolean; error?: string }>();
+    world.answer = () => answer.promise;
+
+    startUsageLimitResumeAll('operator');
+    await vi.advanceTimersByTimeAsync(0);
+    expect(entryOf('agent-a')?.state).toBe('answering');
+
+    world.screens.set('agent-a', PROMPT);
+    await scanUsageLimitHolds();
+    expect(entryOf('agent-a')?.state).toBe('answering');
+
+    answer.resolve({ ok: true });
+    await finishRun();
+    expect(world.deliveries).toHaveLength(1);
+  });
+
+  it('keeps an entry message-owed through a scan between the answer and the delivery', async () => {
+    holdAgents('agent-a');
+    await scanUsageLimitHolds();
+
+    startUsageLimitResumeAll('operator');
+    await vi.advanceTimersByTimeAsync(0);
+    expect(entryOf('agent-a')?.state).toBe('message-owed');
+
+    // The answered menu can stay on screen for a moment; the same headline is the same limit event.
+    await scanUsageLimitHolds();
+    expect(entryOf('agent-a')?.state).toBe('message-owed');
+    world.screens.set('agent-a', PROMPT);
+    await scanUsageLimitHolds();
+    expect(entryOf('agent-a')?.state).toBe('message-owed');
+
+    await finishRun();
+    expect(world.deliveries).toHaveLength(1);
+    expect(entries()).toEqual([]);
+  });
+
+  it('restores blocked and sends nothing when the answer fails or is unconfirmed', async () => {
+    holdAgents('agent-a', 'agent-b');
+    await scanUsageLimitHolds();
+    world.answer = async (session) => (session === 'agent-a'
+      ? { ok: false, error: 'The choice menu changed since the card was rendered — refresh and re-answer' }
+      : { ok: false, error: 'Keystrokes were sent but the menu is still on screen — answer it from the terminal' });
+
+    startUsageLimitResumeAll('operator');
+    await finishRun();
+
+    expect(world.deliveries).toEqual([]);
+    expect(entryOf('agent-a')).toMatchObject({ state: 'blocked', lastError: expect.stringContaining('menu changed') });
+    expect(entryOf('agent-b')).toMatchObject({ state: 'blocked', lastError: expect.stringContaining('still on screen') });
+    expect(getUsageLimitHoldSnapshot().run?.results.map((entry) => entry.outcome)).toEqual(['failed', 'failed']);
+  });
+
+  it('keeps a delivery refused before typing message-owed, retries it, and fails it after three attempts', async () => {
+    world.realAgentDelivery = true;
+    _resetUsageLimitHoldForTests(deps());
+    holdAgents('agent-a');
+    await scanUsageLimitHolds();
+    messaging.messageAgent.mockResolvedValue({ delivered: false, queuedToMail: true, reason: 'refused: agent_blocked (a dialog is open)' });
+
+    startUsageLimitResumeAll('operator');
+    await finishRun();
+    expect(messaging.messageAgent).toHaveBeenCalledWith('agent-a', USAGE_LIMIT_RESUME_MESSAGE, 'usage-limit-resume');
+    expect(entryOf('agent-a')).toMatchObject({ state: 'message-owed', lastError: 'refused: agent_blocked (a dialog is open)' });
+
+    for (let attempt = 2; attempt <= 3; attempt += 1) {
+      await vi.advanceTimersByTimeAsync(MESSAGE_RETRY_MS);
+      startUsageLimitResumeAll('operator');
+      await finishRun();
+    }
+    expect(world.answers).toHaveLength(1);
+    expect(messaging.messageAgent).toHaveBeenCalledTimes(3);
+    expect(entryOf('agent-a')).toMatchObject({ state: 'failed' });
+    expect(startUsageLimitResumeAll('operator')).toEqual({ started: false, reason: 'nothing-to-resume' });
+  });
+
+  it('marks an injected-but-unconfirmed agent delivery failed and never re-sends it', async () => {
+    world.realAgentDelivery = true;
+    _resetUsageLimitHoldForTests(deps());
+    holdAgents('agent-a');
+    await scanUsageLimitHolds();
+    messaging.messageAgent.mockResolvedValue({ delivered: false, queuedToMail: true, reason: 'delivery not confirmed in the transcript' });
+
+    startUsageLimitResumeAll('operator');
+    await finishRun();
+
+    expect(entryOf('agent-a')).toMatchObject({
+      state: 'failed',
+      lastError: 'may have been delivered; not re-sent: delivery not confirmed in the transcript',
+    });
+    expect(startUsageLimitResumeAll('operator')).toEqual({ started: false, reason: 'nothing-to-resume' });
+    await scanUsageLimitHolds();
+    expect(entryOf('agent-a')?.state).toBe('failed');
+    expect(messaging.messageAgent).toHaveBeenCalledTimes(1);
+  });
+
+  it('marks a throwing agent delivery failed', async () => {
+    world.realAgentDelivery = true;
+    _resetUsageLimitHoldForTests(deps());
+    holdAgents('agent-a');
+    await scanUsageLimitHolds();
+    messaging.messageAgent.mockRejectedValue(new Error('herdr socket closed'));
+
+    startUsageLimitResumeAll('operator');
+    await finishRun();
+
+    expect(entryOf('agent-a')).toMatchObject({ state: 'failed', lastError: 'may have been delivered; not re-sent: herdr socket closed' });
+  });
+
+  it('marks a conversation 503 failed, and retries a 409', async () => {
+    world.realConversationDelivery = true;
+    _resetUsageLimitHoldForTests(deps());
+    world.conversations = [conversation('a'), conversation('b')];
+    world.screens.set('conv-a', MENU);
+    world.screens.set('conv-b', MENU);
+    await scanUsageLimitHolds();
+    conversationDoor.handleConversationMessage.mockImplementation(async (name: string) => (name === 'a'
+      ? jsonResponse({ error: 'delivery not confirmed' }, { status: 503 })
+      : jsonResponse({ error: 'busy' }, { status: 409 })));
+
+    startUsageLimitResumeAll('operator');
+    await finishRun();
+
+    expect(entryOf('a')).toMatchObject({ state: 'failed', lastError: 'may have been delivered; not re-sent: delivery not confirmed' });
+    expect(entryOf('b')).toMatchObject({ state: 'message-owed', lastError: 'busy' });
+  });
+
+  it('leaves a pending scheduled message to its tick after a reset-time answer', async () => {
+    world.conversations = [conversation('lane-a', { laneKey: 'lane-a' })];
+    world.screens.set('conv-lane-a', MENU);
+    world.scheduledHeads.set('lane-a', 'pending');
+    await scanUsageLimitHolds();
+
+    startUsageLimitResumeAll('reset-time', ['lane-a']);
+    await finishRun();
+
+    expect(world.answers).toHaveLength(1);
+    expect(world.deliveries).toEqual([]);
+    expect(world.scheduledSends).toEqual([]);
+    expect(getUsageLimitHoldSnapshot().run?.results[0]).toMatchObject({ id: 'lane-a', outcome: 'menu-only' });
+    expect(entries()).toEqual([]);
+  });
+
+  it('sends a pending scheduled message now, after the dialog settles, on an operator run', async () => {
+    world.conversations = [conversation('myn')];
+    world.screens.set('conv-myn', MENU);
+    world.scheduledHeads.set('myn', 'pending');
+    await scanUsageLimitHolds();
+
+    startUsageLimitResumeAll('operator');
+    await vi.advanceTimersByTimeAsync(DIALOG_CLOSE_WAIT_MS - 1);
+    expect(world.answers).toHaveLength(1);
+    expect(world.scheduledSends).toEqual([]);
+
+    await finishRun();
+    expect(world.scheduledSends).toEqual(['myn']);
+    expect(world.deliveries).toEqual([]);
+    expect(getUsageLimitHoldSnapshot().run?.results[0]).toMatchObject({ id: 'myn', outcome: 'resumed' });
+  });
+
+  it('reports an entry the scan already cleared as already-clear', async () => {
+    holdAgents('agent-a', 'agent-b');
+    await scanUsageLimitHolds();
+    const first = deferred<DeliveryResult>();
+    world.deliver = (target) => (target === 'agent-a' ? first.promise : Promise.resolve({ ok: true, knownNotDelivered: false }));
+
+    startUsageLimitResumeAll('operator');
+    await vi.advanceTimersByTimeAsync(DIALOG_CLOSE_WAIT_MS);
+    world.screens.set('agent-b', PROMPT);
+    await scanUsageLimitHolds();
+    first.resolve({ ok: true, knownNotDelivered: false });
+    await finishRun();
+
+    expect(getUsageLimitHoldSnapshot().run?.results).toEqual([
+      { id: 'agent-a', outcome: 'resumed' },
+      { id: 'agent-b', outcome: 'already-clear' },
+    ]);
+  });
+
+  it('refuses a second run while one runs, and a run with nothing to resume', async () => {
+    expect(startUsageLimitResumeAll('operator')).toEqual({ started: false, reason: 'nothing-to-resume' });
+    holdAgents('agent-a');
+    await scanUsageLimitHolds();
+    world.band = 'soft';
+    expect(startUsageLimitResumeAll('operator')).toEqual({ started: true, count: 1 });
+    expect(startUsageLimitResumeAll('operator')).toEqual({ started: false, reason: 'running' });
+    stopUsageLimitResumeAll();
+    await vi.advanceTimersByTimeAsync(PRESSURE_WAIT_MS);
   });
 });

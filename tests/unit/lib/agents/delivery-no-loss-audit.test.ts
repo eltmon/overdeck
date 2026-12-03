@@ -57,6 +57,9 @@ const KNOWN_CALL_SITES = new Set([
   // PAN-5803: agents offered after a backend or unclean restart resume with cause system.
   'dashboard/server/services/backend-restart-recovery.ts|resumeAgent: async (agentId, message, opts) => (await import(\'../../../lib/agents/resume.js\')).resumeAgent(agentId, message, opts),',
   'dashboard/server/services/backend-restart-recovery.ts|const result = await deps.resumeAgent(agentId, undefined, { resumeCause: current.cause === \'shutdown\' ? \'operator\' : \'system\' });',
+  // PAN-5856: the continue message after the usage-limit menu is answered; success only
+  // when delivered, and only a refusal before typing is retried (never a possible duplicate).
+  'dashboard/server/services/usage-limit-hold.ts|const outcome = await messageAgent(agentId, text, \'usage-limit-resume\');',
   // PAN-3965: the generic CI-failure message reads the delivery outcome; a CI
   // test-gate failure goes through the verification door (verification-escalation).
   'lib/cloister/ci-failure-feedback.ts|const outcome = await messageAgent(agentId, message, \'internal\', {});',
