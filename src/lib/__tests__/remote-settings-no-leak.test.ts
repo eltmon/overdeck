@@ -22,10 +22,11 @@ import { describe, expect, it } from 'vitest';
 
 const REPO_ROOT = join(__dirname, '..', '..', '..');
 
-// FlyProvider.configureClaudeCode is the only writer of the VM's settings.json;
-// every creation path goes through it (PAN-4295 deleted the CLI's own creator).
+// vm-setup.ts configureClaudeCode is the only writer of the VM's settings.json;
+// every creation path goes through it (PAN-4295 deleted the CLI's own creator;
+// PAN-5838 moved it out of FlyProvider so Fly Machines and Sprites share it).
 const REMOTE_PROVISIONERS = [
-  'src/lib/remote/fly-provider.ts',
+  'src/lib/remote/vm-setup.ts',
 ];
 
 describe('Remote VM provisioning — settings.json must NEVER hardcode bypassPermissions', () => {
