@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-5930",
   "created": "2026-12-03T13:42:01.536Z",
-  "updated": "2026-12-03T14:30:00.892Z",
+  "updated": "2026-12-03T14:31:35.724Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -106,9 +106,22 @@
       "doneAt": "2026-12-03T14:29:51.316Z"
     },
     "wi5-docs-changelog": {
-      "status": "in_progress",
+      "status": "completed",
       "claimedBy": "agent-pan-5930",
-      "claimedAt": "2026-12-03T14:30:00.892Z"
+      "claimedAt": "2026-12-03T14:30:00.892Z",
+      "doneAt": "2026-12-03T14:31:35.724Z"
+    },
+    "wi5-docs-changelog.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-03T14:31:35.724Z"
+    },
+    "wi5-docs-changelog.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-03T14:31:35.724Z"
+    },
+    "wi5-docs-changelog.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-03T14:31:35.724Z"
     }
   }
 }
