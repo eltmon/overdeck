@@ -62,13 +62,13 @@ async function findLastCompactBoundaryOffset(jsonlPath: string): Promise<number>
  * This prevents API errors when resuming a session cross-model/provider,
  * since thinking block signatures are bound to the original API request.
  */
-type JsonlEntry = {
+export type JsonlEntry = {
   type?: string;
   message?: { content?: Array<Record<string, unknown>> };
   [key: string]: unknown;
 };
 
-function sanitizeEntryForPlainFork(entry: JsonlEntry): JsonlEntry {
+export function sanitizeEntryForPlainFork(entry: JsonlEntry): JsonlEntry {
   if (entry.type !== 'assistant' || !entry.message || !Array.isArray(entry.message.content)) {
     return entry;
   }
