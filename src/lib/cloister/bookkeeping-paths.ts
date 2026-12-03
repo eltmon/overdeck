@@ -60,13 +60,17 @@ export function isBookkeepingOnlyMove(touchedPaths: readonly string[], batchFile
  * `.pan/skill-overrides/**` selects per-issue skills, `.pan/context/**`
  * holds the project context layer's fallback, and `.overdeck/memory/**` is
  * rendered into every managed launch. A commit touching them above a
- * reviewed head needs a new review.
+ * reviewed head needs a new review. They match case-insensitively (a
+ * case-insensitive filesystem treats `.pan/Skills` as `.pan/skills`), and
+ * the bare folder name matches too (a file or link named `.pan/skills`).
  */
 export const REVIEW_REQUIRED_BOOKKEEPING_PREFIXES = ['.pan/skills/', '.pan/skill-overrides/', '.pan/context/', '.overdeck/memory/'] as const;
 
 /** True when a path may land above a reviewed head without a new review: bookkeeping that agents do not read as instructions. */
 export function isReviewFreeBookkeepingPath(path: string): boolean {
-  return isBookkeepingPath(path) && !REVIEW_REQUIRED_BOOKKEEPING_PREFIXES.some((prefix) => path.startsWith(prefix));
+  if (!isBookkeepingPath(path)) return false;
+  const lower = path.toLowerCase();
+  return !REVIEW_REQUIRED_BOOKKEEPING_PREFIXES.some((prefix) => lower.startsWith(prefix) || lower === prefix.slice(0, -1));
 }
 
 /** One entry of `git diff-tree|diff --raw -z --no-renames` output. */
@@ -74,6 +78,8 @@ export interface RawDiffEntry {
   path: string;
   /** Either side is a submodule pointer (mode 160000). */
   gitlink: boolean;
+  /** Either side is a symbolic link (mode 120000): what it points at is not judged by its path. */
+  symlink?: boolean;
 }
 
 /**
@@ -90,14 +96,14 @@ export function parseRawDiffZ(stdout: string): RawDiffEntry[] {
     const path = tokens[i + 1];
     i += 1;
     const [srcMode, dstMode] = meta.slice(1).split(' ');
-    entries.push({ path, gitlink: srcMode === '160000' || dstMode === '160000' });
+    entries.push({ path, gitlink: srcMode === '160000' || dstMode === '160000', symlink: srcMode === '120000' || dstMode === '120000' });
   }
   return entries;
 }
 
-/** The paths of a change that need a new review above a reviewed head: any submodule pointer, and any path that is not review-free bookkeeping. */
+/** The paths of a change that need a new review above a reviewed head: any submodule pointer, any symbolic link, and any path that is not review-free bookkeeping. */
 export function pathsNeedingReview(entries: readonly RawDiffEntry[]): string[] {
-  return entries.filter((entry) => entry.gitlink || !isReviewFreeBookkeepingPath(entry.path)).map((entry) => entry.path);
+  return entries.filter((entry) => entry.gitlink || entry.symlink || !isReviewFreeBookkeepingPath(entry.path)).map((entry) => entry.path);
 }
 
 /**

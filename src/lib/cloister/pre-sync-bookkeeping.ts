@@ -12,13 +12,14 @@
  *
  * "Reviewed" fails closed: a polyrepo workspace counts as reviewed unless the
  * server's record shows it was never reviewed, or its newest review asked for
- * changes (the agent is still changing code). A record that cannot be read
- * counts as reviewed. Single-repo issues record no reviewed heads (their
+ * changes (the agent is still changing code). A record that cannot be read,
+ * or a legacy-approval import that has not finished (its errors are
+ * swallowed, so its done marker is the only evidence), counts as reviewed. Single-repo issues record no reviewed heads (their
  * verdicts are on the PR), so their pre-sync commit is unchanged.
  */
 import { resolveWorkspaceRepoRoots } from '../project-repos.js';
 import { ensureLegacyReviewImport } from './review-records-legacy-import.js';
-import { listReviewRunRecords, newestDispatch, newestVerdictFor } from './review-run-records.js';
+import { legacyReviewImportDone, listReviewRunRecords, newestDispatch, newestVerdictFor } from './review-run-records.js';
 
 /** The workspace's polyrepo member repo directories whose pre-sync commit may take only review-free bookkeeping. */
 export async function reviewedRepoDirs(issueId: string, workspacePath: string): Promise<Set<string>> {
@@ -31,6 +32,7 @@ export async function reviewedRepoDirs(issueId: string, workspacePath: string): 
   if (polyrepoDirs.length === 0) return new Set();
   try {
     await ensureLegacyReviewImport();
+    if (!legacyReviewImportDone()) throw new Error('the import of pre-PAN-5786 review approvals has not finished');
     const records = listReviewRunRecords(issueId);
     const dispatch = newestDispatch(records);
     if (!dispatch) return new Set();

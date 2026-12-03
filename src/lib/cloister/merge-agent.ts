@@ -37,6 +37,7 @@ const SYNC_GIT_FETCH_TIMEOUT_MS = 60_000;
 const SYNC_GIT_MERGE_TIMEOUT_MS = 120_000;
 const SYNC_GIT_COMMIT_TIMEOUT_MS = 60_000;
 const SYNC_GIT_STATUS_TIMEOUT_MS = 30_000;
+const PRE_SYNC_LIST_MAX_BUFFER = 256 * 1024 * 1024;
 
 /**
  * Paths that must never enter a pipeline pre-sync commit, regardless of gitignore
@@ -117,6 +118,9 @@ export async function autoCommitWorkspaceChangesBeforeSync(
 ): Promise<{ success: boolean; committed: boolean; reason?: string }> {
   const run = (command: string, timeout = SYNC_GIT_STATUS_TIMEOUT_MS) =>
     runSyncGitCommand(command, { cwd: projectPath, timeout, signal });
+  // PAN-5814: listings of every index and tree entry outgrow exec's 1 MiB default in a large repository.
+  const list = (command: string) => runSyncGitCommand(command, { cwd: projectPath, timeout: SYNC_GIT_STATUS_TIMEOUT_MS, signal, maxBuffer: PRE_SYNC_LIST_MAX_BUFFER });
+  let stagedForReview = false;
   try {
     const operationHeads = await probeGitOperationHeads(projectPath, SYNC_GIT_STATUS_TIMEOUT_MS, signal);
     if (!operationHeads.success) return { success: false, committed: false, reason: operationHeads.reason };
@@ -137,6 +141,7 @@ export async function autoCommitWorkspaceChangesBeforeSync(
     const { stdout: statusOut } = await run('git status --porcelain');
     if (!statusOut.trim()) return { success: true, committed: false, reason: 'no uncommitted changes' };
 
+    stagedForReview = reviewed;
     await run('git add -A');
     const resetPaths = AUTO_COMMIT_EXCLUDED_PATHS.map((p) => p.endsWith('/') ? p.slice(0, -1) : p).join(' ');
     // PAN-3957 D17: un-stage machine-local .overdeck/ files but keep curated facts staged.
@@ -144,10 +149,12 @@ export async function autoCommitWorkspaceChangesBeforeSync(
 
     if (reviewed) {
       // Pointers are read from the index and HEAD directly: diff output hides some of them, depending on the git version.
-      const pointers = changedGitlinks(parseGitlinks((await run('git ls-tree -r -z HEAD')).stdout), parseGitlinks((await run('git ls-files -s -z')).stdout));
-      const code = [...new Set([...pointers, ...pathsNeedingReview(parseRawDiffZ((await run('git diff-index --cached -z --raw --no-renames --ignore-submodules=none HEAD')).stdout))])];
+      // HEAD is read without replacement refs, so the index is judged against the commit the pre-sync commit will extend.
+      const pointers = changedGitlinks(parseGitlinks((await list('git --no-replace-objects ls-tree -r -z HEAD')).stdout), parseGitlinks((await list('git ls-files -s -z')).stdout));
+      const code = [...new Set([...pointers, ...pathsNeedingReview(parseRawDiffZ((await list('git --no-replace-objects diff-index --cached -z --raw --no-renames --ignore-submodules=none HEAD')).stdout))])];
       if (code.length > 0) {
         await run('git reset -q');
+        stagedForReview = false;
         const listed = code.slice(0, 5).join(', ') + (code.length > 5 ? `, and ${code.length - 5} more` : '');
         return { success: false, committed: false, reason: `Refusing to pre-sync commit in a reviewed workspace: ${listed} ${code.length === 1 ? 'needs' : 'need'} a new review. `
           + 'Nothing was staged. Commit them yourself (they need a new review) or discard them, then sync again' };
@@ -163,6 +170,10 @@ export async function autoCommitWorkspaceChangesBeforeSync(
   } catch (error: any) {
     if (error instanceof SyncGitCommandAbortError || error instanceof SyncGitCommandTimeoutError) {
       await ensureSyncGitQuiescent(projectPath, false);
+    }
+    // PAN-5814: a reviewed repo's refusal leaves nothing staged, and so does a failure after `git add -A`.
+    if (stagedForReview) {
+      await runSyncGitCommand('git reset -q', { cwd: projectPath, timeout: SYNC_GIT_STATUS_TIMEOUT_MS }).catch(() => undefined);
     }
     const reason = error instanceof SyncGitCommandTimeoutError && error.command.startsWith('git commit ')
       ? `Auto-commit git commit timed out after ${SYNC_GIT_COMMIT_TIMEOUT_MS / 1_000}s`

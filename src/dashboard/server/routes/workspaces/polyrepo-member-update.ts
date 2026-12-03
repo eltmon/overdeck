@@ -45,6 +45,9 @@ export type MemberGitRun = (args: string) => Promise<{ stdout: string }>;
  */
 export const DOOR_GIT_ENV = { GIT_NO_REPLACE_OBJECTS: '1', GIT_GRAFT_FILE: '/dev/null' } as const;
 
+/** PAN-5814: output the door's git may print. `ls-tree -r` of a large repository is far past exec's 1 MiB default. */
+export const DOOR_GIT_MAX_BUFFER = 256 * 1024 * 1024;
+
 /**
  * How many door merges may sit on top of a reviewed head. Each retry after
  * the target moved again adds one, because a fast-forward push cannot replace
@@ -130,7 +133,7 @@ async function cleanMergeTree(git: MemberGitRun, ours: string, theirs: string): 
  *   `origin/<targetBranch>`, and whose tree is the clean merge of the two;
  * - (PAN-5814) one-parent commits whose own change touches only review-free
  *   bookkeeping paths (`pathsNeedingReview`: `.pan/**` except the
- *   instruction-bearing prefixes, and no submodule pointer), such as a continue-file commit or a pre-sync
+ *   instruction-bearing prefixes, and no submodule pointer or symbolic link), such as a continue-file commit or a pre-sync
  *   commit of plan state.
  * Otherwise the refusal.
  *

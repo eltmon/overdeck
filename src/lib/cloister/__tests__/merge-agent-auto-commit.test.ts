@@ -1,5 +1,5 @@
 import { execFileSync } from 'node:child_process';
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { chmodSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
@@ -203,6 +203,62 @@ describe('sync-main pre-commit safety', () => {
         expect(git(root, 'diff', '--cached', '--name-only')).toBe('');
       } finally {
         rmSync(source, { recursive: true, force: true });
+      }
+    });
+
+    it('refuses a symbolic link under .pan/, and .pan/Context/** in any case', async () => {
+      mkdirSync(join(root, '.pan', 'continues'), { recursive: true });
+      mkdirSync(join(root, '.pan', 'Context'), { recursive: true });
+      symlinkSync('continues', join(root, '.pan', 'skills'));
+      writeFileSync(join(root, '.pan', 'Context', 'project.md'), 'be someone else\n');
+      writeFileSync(join(root, continueFile), '{}\n');
+
+      const result = await autoCommitWorkspaceChangesBeforeSync(root, 'PAN-1', undefined, true);
+
+      expect(result).toMatchObject({ success: false, committed: false });
+      expect(result.reason).toContain(': .pan/Context/project.md, .pan/skills need a new review');
+      expect(git(root, 'diff', '--cached', '--name-only')).toBe('');
+    });
+
+    it('judges the index against the real HEAD, not a replacement of it', async () => {
+      const headBefore = git(root, 'rev-parse', 'HEAD');
+      writeFileSync(join(root, 'code.ts'), 'export const x = 1;\n');
+      git(root, 'add', 'code.ts');
+      git(root, 'commit', '-q', '-m', 'decoy: HEAD plus the code change');
+      const decoy = git(root, 'rev-parse', 'HEAD');
+      git(root, 'reset', '-q', '--soft', headBefore);
+      git(root, 'replace', headBefore, decoy);
+      mkdirSync(join(root, '.pan', 'continues'), { recursive: true });
+      writeFileSync(join(root, continueFile), '{}\n');
+      // Plain git now sees the staged code change as already in HEAD.
+      expect(git(root, 'diff-index', '--cached', '--name-only', 'HEAD')).toBe('');
+
+      const result = await autoCommitWorkspaceChangesBeforeSync(root, 'PAN-1', undefined, true);
+
+      expect(result).toMatchObject({ success: false, committed: false, reason: expect.stringContaining(': code.ts needs a new review') });
+      expect(git(root, '--no-replace-objects', 'rev-parse', 'HEAD')).toBe(headBefore);
+      expect(git(root, 'diff', '--cached', '--name-only')).toBe('');
+    });
+
+    it('leaves nothing staged when a git step fails after staging', async () => {
+      const realGit = execFileSync('sh', ['-c', 'command -v git'], { encoding: 'utf8' }).trim();
+      const bin = mkdtempSync(join(tmpdir(), 'pan-5814-git-wrapper-'));
+      const originalPath = process.env.PATH;
+      try {
+        writeFileSync(join(bin, 'git'), `#!/bin/sh\nif [ "$1" = "ls-files" ]; then echo "ls-files failed" >&2; exit 1; fi\nexec "${realGit}" "$@"\n`);
+        chmodSync(join(bin, 'git'), 0o755);
+        mkdirSync(join(root, '.pan', 'continues'), { recursive: true });
+        writeFileSync(join(root, continueFile), '{}\n');
+        process.env.PATH = `${bin}:${originalPath}`;
+
+        const result = await autoCommitWorkspaceChangesBeforeSync(root, 'PAN-1', undefined, true);
+
+        process.env.PATH = originalPath;
+        expect(result).toMatchObject({ success: false, committed: false, reason: expect.stringContaining('ls-files failed') });
+        expect(git(root, 'diff', '--cached', '--name-only')).toBe('');
+      } finally {
+        process.env.PATH = originalPath;
+        rmSync(bin, { recursive: true, force: true });
       }
     });
 

@@ -198,7 +198,7 @@ vi.mock('../../../../../lib/forge.js', () => ({
 }));
 
 import { triggerMerge } from '../merge-ops.js';
-import { DOOR_PUSH_TIMEOUT_MS } from '../polyrepo-member-update.js';
+import { DOOR_GIT_MAX_BUFFER, DOOR_PUSH_TIMEOUT_MS } from '../polyrepo-member-update.js';
 import { serverReviewedHeads } from '../../../../../lib/cloister/reviewed-heads.js';
 
 function repo(repoKey: string) {
@@ -324,12 +324,14 @@ describe('polyrepo merge door (PAN-5815)', () => {
   });
 
   // PAN-5814: the workspace is the agent's, so its refs/replace must not change what the door reads.
-  it("runs every door git step with replace refs and grafts ignored", async () => {
+  it("runs every door git step with replace refs and grafts ignored, and a large output buffer", async () => {
     await triggerMerge('PAN-5815');
 
     const doorCalls = mocks.exec.mock.calls.filter(([cmd, options]) => cmd.startsWith('git ') && /repo-[ab]$/.test(options?.cwd ?? ''));
     expect(doorCalls.length).toBeGreaterThan(0);
     for (const [, options] of doorCalls) expect(options?.env).toEqual(expect.objectContaining({ GIT_NO_REPLACE_OBJECTS: '1', GIT_GRAFT_FILE: '/dev/null' }));
+    // `ls-tree -r` of a large repository is far past exec's 1 MiB default output buffer.
+    for (const [, options] of doorCalls) expect(options?.maxBuffer).toBe(DOOR_GIT_MAX_BUFFER);
   });
 
   it('fails cleanly on a conflict, changes no branch, and tells the work agent to use pan sync-main', async () => {

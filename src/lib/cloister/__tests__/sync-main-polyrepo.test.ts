@@ -7,6 +7,13 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 const repoRootsMock = vi.hoisted(() => vi.fn());
 
+// PAN-5814: the legacy approval import swallows its own errors; a test can make it finish without its done marker.
+const legacyImport = vi.hoisted(() => ({ fail: false }));
+vi.mock('../review-records-legacy-import.js', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('../review-records-legacy-import.js')>();
+  return { ...actual, ensureLegacyReviewImport: () => (legacyImport.fail ? Promise.resolve() : actual.ensureLegacyReviewImport()) };
+});
+
 vi.mock('../../project-repos.js', async () => {
   const actual = await vi.importActual<typeof import('../../project-repos.js')>('../../project-repos.js');
   return {
@@ -222,6 +229,7 @@ describe('syncMainIntoWorkspace polyrepo support', () => {
     });
 
     afterEach(() => {
+      legacyImport.fail = false;
       vi.restoreAllMocks();
       closeOverdeckDatabase();
       _resetLegacyReviewImportForTests();
@@ -278,6 +286,13 @@ describe('syncMainIntoWorkspace polyrepo support', () => {
       process.env.OVERDECK_HOME = join(home, 'not-a-dir');
       writeFileSync(process.env.OVERDECK_HOME, 'a file, so no database opens here\n');
       vi.spyOn(console, 'warn').mockImplementation(() => {});
+
+      await expect(syncMainIntoWorkspace(join(root, 'workspace'), 'MIN-850')).resolves.toMatchObject({ success: false, reason: refused });
+    });
+
+    it('fails closed when the legacy approval import has not finished', async () => {
+      dirtyMembers();
+      legacyImport.fail = true;
 
       await expect(syncMainIntoWorkspace(join(root, 'workspace'), 'MIN-850')).resolves.toMatchObject({ success: false, reason: refused });
     });

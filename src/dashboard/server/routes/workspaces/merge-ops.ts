@@ -49,7 +49,7 @@ import { ensurePRExists } from './ensure-pr.js';
 import { buildLocalMainRecoveryError } from './git-recovery-advice.js';
 import { isBranchAlreadyRebased, pushApproveMain } from './merge-branch-git.js';
 import { freshMergeArtifact } from './merge-artifact.js';
-import { bringMembersUpToDate, DOOR_GIT_ENV, DOOR_PUSH_TIMEOUT_MS, doorMergeChainRefusal, memberConflictMessage, type MemberToUpdate } from './polyrepo-member-update.js';
+import { bringMembersUpToDate, DOOR_GIT_ENV, DOOR_GIT_MAX_BUFFER, DOOR_PUSH_TIMEOUT_MS, doorMergeChainRefusal, memberConflictMessage, type MemberToUpdate } from './polyrepo-member-update.js';
 import { awaitPolyrepoMergeReady, disarmPolyrepoMembers, type PolyrepoMember } from './polyrepo-merge-readiness.js';
 import { postInternalPipelineNotifyRoute } from './internal-pipeline-notify.js';
 import { dirtyTreeRefusal, guardedHeadPin, manualMergeStart, polyrepoHeadMoved, polyrepoMergeHeads, polyrepoMergeStart, readRepoHeads, readWorkspaceHead, resolveMergeTarget, verifiedHeadMoved, verifiedTreeRefusal, type GitRun } from './merge-target.js';
@@ -480,7 +480,7 @@ export async function triggerMerge(issueId: string, request: TriggerMergeRequest
         testsStatus?: string;
       }> = [];
       // PAN-5815: the door's push runs the repo's pre-push hook, which may take minutes. PAN-5814: no replace refs.
-      const repoGit = (repoKey: string) => (args: string) => execAsync(`git ${args}`, { cwd: join(workspacePath, repoKey), encoding: 'utf-8', timeout: args.startsWith('push ') ? DOOR_PUSH_TIMEOUT_MS : 30000, env: { ...process.env, ...DOOR_GIT_ENV } });
+      const repoGit = (repoKey: string) => (args: string) => execAsync(`git ${args}`, { cwd: join(workspacePath, repoKey), encoding: 'utf-8', timeout: args.startsWith('push ') ? DOOR_PUSH_TIMEOUT_MS : 30000, env: { ...process.env, ...DOOR_GIT_ENV }, maxBuffer: DOOR_GIT_MAX_BUFFER });
       // PAN-5815: the head each repo's review approval recorded; every check of what merges compares with it.
       const reviewedHeads = new Map<string, string>();
       const doorMembers: MemberToUpdate[] = [];

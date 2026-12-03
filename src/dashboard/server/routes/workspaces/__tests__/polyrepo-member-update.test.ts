@@ -5,7 +5,7 @@
  * parents and fast-forward pushes are what the door reads and writes.
  */
 import { exec, execFileSync } from 'node:child_process';
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { promisify } from 'node:util';
@@ -330,12 +330,30 @@ describe('bookkeeping-only commits on top of a reviewed head (PAN-5814)', () => 
     await expect(bring([repo], [member(repo, bookkeeping, bookkeeping)])).resolves.toEqual({ heads: new Map([['api', bookkeeping]]), merged: [] });
   });
 
-  for (const path of ['.overdeck/memory/fact.md', '.pan/skills/x/SKILL.md', '.pan/skill-overrides/PAN-1.json', '.pan/context/project.md']) {
+  for (const path of [
+    '.overdeck/memory/fact.md', '.pan/skills/x/SKILL.md', '.pan/skill-overrides/PAN-1.json', '.pan/context/project.md',
+    // Case-insensitive filesystems treat these as the same folders, and a bare name is the folder itself.
+    '.pan/Skills/x/SKILL.md', '.pan/CONTEXT/project.md', '.pan/Skill-Overrides/PAN-1.json', '.pan/context', '.pan/skills',
+  ]) {
     it(`refuses ${path}, which shapes what agents load or are told`, async () => {
       const repo = makeRepo('api');
       const commit = commitFiles(repo, repo.work, 'chore: update', { [path]: 'text\n' });
 
       await expect(chain(repo, commit)).resolves.toContain(`commit ${commit.slice(0, 12)} changes ${path}, which is not bookkeeping`);
+    });
+  }
+
+  for (const [link, target] of [['.pan/skills', 'continues'], ['.pan/context', 'drafts'], ['.pan/continues/link.json', '../../feature.ts']] as const) {
+    it(`refuses a symbolic link at ${link}, whatever it points at`, async () => {
+      const repo = makeRepo('api');
+      mkdirSync(join(repo.work, link, '..'), { recursive: true });
+      symlinkSync(target, join(repo.work, link));
+      repo.git('add', '-A');
+      repo.git('commit', '-q', '-m', 'chore: link');
+      const linked = repo.git('rev-parse', 'HEAD');
+      expect(repo.git('ls-tree', 'HEAD', link).split(/\s+/)[0]).toBe('120000');
+
+      await expect(chain(repo, linked)).resolves.toContain(`commit ${linked.slice(0, 12)} changes ${link}, which is not bookkeeping`);
     });
   }
 

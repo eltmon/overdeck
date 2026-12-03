@@ -524,7 +524,9 @@ bypasses it.
      (`pathsNeedingReview` in `bookkeeping-paths.ts`): `.pan/**` except
      `.pan/skills/**`, `.pan/skill-overrides/**` and `.pan/context/**`, such as
      a continue-file commit. Those three and `.overdeck/memory/**` need a
-     review, because they shape what agents load or are told. Each commit is judged on its own change, read with file
+     review, because they shape what agents load or are told; they match
+     case-insensitively and by the bare folder name too. Any symbolic link
+     needs a review, whatever its path. Each commit is judged on its own change, read with file
      modes, without rename detection and with every submodule shown
      (`--ignore-submodules=none`), never on the net diff. So a code edit and
      its revert, a commit that mixes bookkeeping and code, a code file moved
@@ -553,7 +555,9 @@ bypasses it.
      those changes itself (they need a new review) or discards them. A
      polyrepo workspace counts as reviewed unless the server's review record
      shows no review run, or a newest run whose verdict asked for changes; a
-     record that cannot be read counts as reviewed. Single-repo issues record
+     record that cannot be read, or an unfinished legacy approval import,
+     counts as reviewed. HEAD is read without replacement refs, and a
+     failure after staging unstages everything. Single-repo issues record
      no reviewed heads, so their pre-sync commit is unchanged. The merge
      checks every repo's workspace HEAD against its freshly
      fetched pushed branch before any gate runs (a failed fetch refuses with
