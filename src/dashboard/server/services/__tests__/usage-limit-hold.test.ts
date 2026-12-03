@@ -41,6 +41,7 @@ const {
   MESSAGE_RETRY_MS,
   PRESSURE_WAIT_MS,
   _usageLimitResumeRunDoneForTests,
+  startDueAutoResumes,
   startUsageLimitResumeAll,
   stopUsageLimitResumeAll,
   USAGE_LIMIT_HOLD_TICK_MS,
@@ -95,7 +96,8 @@ function conversation(name: string, overrides: Partial<LegacyConversation> = {})
 }
 
 interface World {
-  nowMs: number;
+  /** A fixed clock; null follows the fake system time. */
+  nowMs: number | null;
   agents: LiveHoldAgent[];
   conversations: LegacyConversation[];
   screens: Map<string, string | Error>;
@@ -123,7 +125,7 @@ let world: World;
 
 function deps(): Partial<UsageLimitHoldDeps> {
   return {
-    now: () => world.nowMs,
+    now: () => world.nowMs ?? Date.now(),
     sleep: (ms) => new Promise((resolve) => setTimeout(resolve, ms)),
     listLiveAgents: async () => {
       if (world.listError) throw world.listError;
@@ -781,5 +783,124 @@ describe('usage-limit resume run', () => {
     expect(startUsageLimitResumeAll('operator')).toEqual({ started: false, reason: 'running' });
     stopUsageLimitResumeAll();
     await vi.advanceTimersByTimeAsync(PRESSURE_WAIT_MS);
+  });
+});
+
+describe('automatic resume at the reset time', () => {
+  const RESET_MS = Date.parse(RESET_ISO);
+
+  beforeEach(() => {
+    world.nowMs = null;
+  });
+
+  /** One tick at `ms` (the scan, then the automatic step), and the run it starts. */
+  async function tickAt(ms: number): Promise<void> {
+    vi.setSystemTime(ms);
+    await scanUsageLimitHolds();
+    startDueAutoResumes();
+    await finishRun();
+  }
+
+  it('resumes an auto entry once, only after the reset plus a minute', async () => {
+    holdAgents('agent-a');
+    await tickAt(NOW);
+    expect(entryOf('agent-a')).toMatchObject({ resumeMode: 'auto', resetsAt: RESET_ISO });
+
+    await tickAt(RESET_MS + 59_000);
+    expect(world.answers).toEqual([]);
+
+    await tickAt(RESET_MS + 61_000);
+    expect(world.answers.map((answer) => answer.session)).toEqual(['agent-a']);
+    expect(world.deliveries).toEqual([{ target: 'agent-a', text: USAGE_LIMIT_RESUME_MESSAGE }]);
+    expect(getUsageLimitHoldSnapshot().run).toMatchObject({ trigger: 'reset-time', state: 'done' });
+  });
+
+  it('runs the automatic step on the interval tick', async () => {
+    holdAgents('agent-a');
+    startUsageLimitHold(deps());
+    await vi.advanceTimersByTimeAsync(0);
+    expect(entries()).toHaveLength(1);
+    expect(world.answers).toEqual([]);
+
+    vi.setSystemTime(RESET_MS + 61_000);
+    await vi.advanceTimersByTimeAsync(USAGE_LIMIT_HOLD_TICK_MS + DIALOG_CLOSE_WAIT_MS);
+    await _usageLimitResumeRunDoneForTests();
+
+    expect(world.answers.map((answer) => answer.session)).toEqual(['agent-a']);
+    expect(world.deliveries).toHaveLength(1);
+  });
+
+  it('never resumes an operator conversation from a tick', async () => {
+    world.conversations = [conversation('myn-coordinator')];
+    world.screens.set('conv-myn-coordinator', MENU);
+    await tickAt(NOW);
+
+    await tickAt(RESET_MS + 61_000);
+    await tickAt(RESET_MS + 10 * 60_000);
+
+    expect(world.answers).toEqual([]);
+    expect(getUsageLimitHoldSnapshot().run).toBeNull();
+    expect(entryOf('myn-coordinator')).toMatchObject({ resumeMode: 'operator', state: 'blocked' });
+  });
+
+  it('starts no automatic run while the Deacon is frozen or the env switch is set', async () => {
+    holdAgents('agent-a');
+    world.frozen = true;
+    await tickAt(NOW);
+
+    await tickAt(RESET_MS + 61_000);
+    expect(world.answers).toEqual([]);
+    expect(getUsageLimitHoldSnapshot().autoResumeEnabled).toBe(false);
+
+    world.frozen = false;
+    vi.stubEnv('OVERDECK_DISABLE_USAGE_LIMIT_AUTO_RESUME', '1');
+    await tickAt(RESET_MS + 2 * 60_000);
+    expect(world.answers).toEqual([]);
+    expect(getUsageLimitHoldSnapshot()).toMatchObject({ run: null, autoResumeEnabled: false });
+  });
+
+  it('attempts each reset instant once, even when the attempt fails', async () => {
+    holdAgents('agent-a');
+    world.answer = async () => ({ ok: false, error: 'The choice menu is no longer on screen' });
+    await tickAt(NOW);
+
+    await tickAt(RESET_MS + 61_000);
+    await tickAt(RESET_MS + 2 * 60_000);
+    await tickAt(RESET_MS + 30 * 60_000);
+
+    expect(world.answers).toHaveLength(1);
+    expect(entryOf('agent-a')).toMatchObject({ state: 'blocked' });
+  });
+
+  it('skips an agent whose issue is paused', async () => {
+    holdAgents('agent-a');
+    world.paused.add('PAN-1');
+    await tickAt(NOW);
+
+    await tickAt(RESET_MS + 61_000);
+
+    expect(world.answers).toEqual([]);
+    expect(getUsageLimitHoldSnapshot().run?.results).toEqual([{ id: 'agent-a', outcome: 'skipped', reason: 'issue paused' }]);
+  });
+
+  it('retries a message-owed delivery 60 s after the failed attempt', async () => {
+    holdAgents('agent-a');
+    let refusals = 1;
+    world.deliver = async () => (refusals-- > 0
+      ? { ok: false, knownNotDelivered: true, error: 'refused: agent_blocked' }
+      : { ok: true, knownNotDelivered: false });
+    await tickAt(NOW);
+
+    await tickAt(RESET_MS + 61_000);
+    expect(entryOf('agent-a')?.state).toBe('message-owed');
+    const failedAt = Date.now();
+
+    await tickAt(failedAt + 30_000);
+    expect(world.deliveries).toHaveLength(1);
+
+    await tickAt(failedAt + MESSAGE_RETRY_MS);
+    expect(world.deliveries).toHaveLength(2);
+    expect(world.answers).toHaveLength(1);
+    expect(entries()).toEqual([]);
   });
 });

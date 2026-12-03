@@ -63,6 +63,7 @@ import {
   USAGE_LIMIT_RESUME_MESSAGE,
   holdResumeMode,
   resolveHoldResetAt,
+  isDueForAutoResume,
   stopAndWaitOptionIndex,
   usageLimitWindowOf,
 } from '../../../lib/usage-limit-hold.js';
@@ -658,11 +659,30 @@ export function getUsageLimitHoldSnapshot(): UsageLimitHoldSnapshot {
   return { entries, run: runSnapshot(), autoResumeEnabled: autoResumeEnabled() };
 }
 
+/**
+ * The tick's automatic step (FR-6, D4): when no run runs, the Deacon is not
+ * frozen and the env switch is off, start a reset-time run with the `auto`
+ * entries whose reset passed a minute ago and were not tried for that reset,
+ * plus the `message-owed` entries whose retry time has come. An `operator`
+ * entry at the menu is never collected (FR-8).
+ */
+export function startDueAutoResumes(): UsageLimitResumeStart | null {
+  if (run?.state === 'running' || !autoResumeEnabled()) return null;
+  const nowMs = deps.now();
+  const due = [...holds.values()]
+    .filter(({ entry, nextAttemptAtMs }) => (entry.state === 'blocked'
+      ? isDueForAutoResume(entry, nowMs, lastAutoAttempt.get(entry.session))
+      : entry.state === 'message-owed' && nextAttemptAtMs !== null && nextAttemptAtMs <= nowMs))
+    .map(({ entry }) => entry.id);
+  return due.length > 0 ? startUsageLimitResumeAll('reset-time', due) : null;
+}
+
 async function tick(): Promise<void> {
   if (ticking) return;
   ticking = true;
   try {
     await scanUsageLimitHolds();
+    startDueAutoResumes();
   } catch (error) {
     console.warn(`[usage-limit-hold] tick failed: ${errorText(error)}`);
   } finally {
