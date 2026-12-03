@@ -173,6 +173,18 @@ describe('AnywhereDialogHost', () => {
       expect(window.location.search).toBe('');
     });
 
+    it.each([
+      ['chatgpt', 'ChatGPT'],
+      ['claude', 'Claude'],
+      ['other-mcp', 'Other MCP app'],
+    ])('opens Connect a bot on %s (PAN-5954) and removes the parameter', (id, label) => {
+      window.history.replaceState(null, '', `/settings?connect-bot=${id}`);
+      renderHost();
+      expect(connectBotDialogs()).toHaveLength(1);
+      expect(screen.getByLabelText(label)).toBeChecked();
+      expect(window.location.search).toBe('');
+    });
+
     it('opens Connect a bot with Hermes selected for an unknown id and removes the parameter', () => {
       window.history.replaceState(null, '', '/settings?connect-bot=nope');
       renderHost();

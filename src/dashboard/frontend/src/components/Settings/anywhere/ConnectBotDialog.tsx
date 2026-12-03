@@ -23,10 +23,12 @@ import {
 } from './anywhereApi';
 import {
   BOT_PLATFORMS,
+  HOSTED_APPS,
   PUBLIC_MCP_PLACEHOLDER_URL,
   REACH_LABELS,
   TAILSCALE_PLACEHOLDER_ORIGIN,
   defaultBotName,
+  isHostedApp,
   type BotPlatform,
   type BotReach,
 } from './botSnippets';
@@ -221,11 +223,12 @@ function ConnectBotDialogBody({ onClose, initialPlatform }: { onClose: () => voi
             {platform === 'grok-bot' && reach === 'public' && (
               <p className={formStyles.hint}>Public MCP with Grok Bot has not been verified live yet.</p>
             )}
+            {isHostedApp(platform) && <p className={formStyles.hint}>{HOSTED_APPS[platform].liveStatus}</p>}
           </div>
 
           <div className={formStyles.field}>
             <span className={formStyles.label}>3. Access</span>
-            {platform === 'grok-bot' && reach === 'public' ? (
+            {reach === 'public' && (platform === 'grok-bot' || isHostedApp(platform)) ? (
               <p className={formStyles.text}>
                 You choose the access level when you approve the sign-in in this dashboard.
               </p>
