@@ -9,17 +9,13 @@
  * `agent-<issue>-review-<role>` record can be a leftover from an earlier run.
  * While the activity read is loading this is empty, so no chips show.
  */
-import { useMemo } from 'react';
 import type { SessionNode } from '@overdeck/contracts';
 import { useActivityQuery } from '../CommandDeck/ZoneCOverviewTabs/queries';
 import { toSessionNode } from '../issue-view/useIssueView';
 
 export function useReviewSessions(issueId: string): SessionNode[] {
   const { data } = useActivityQuery(issueId);
-  return useMemo(
-    () => (data?.sections ?? [])
-      .filter((section) => section.type === 'review' || section.type === 'reviewer')
-      .map(toSessionNode),
-    [data],
-  );
+  return (data?.sections ?? [])
+    .filter((section) => section.type === 'review' || section.type === 'reviewer')
+    .map(toSessionNode);
 }
