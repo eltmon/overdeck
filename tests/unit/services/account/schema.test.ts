@@ -118,7 +118,7 @@ describe('account service schema (PAN-4293 account-schema)', () => {
     expect(row).toEqual({ pick_machine: 0, target_environment_id: null, target_label: null, pick_token_hash: null });
   });
 
-  it('0010 adds removal_confirmed_at; a row inserted without it reads null (PAN-5888)', async () => {
+  it('0010 adds step_token_hash and removal_confirmed_at; a row inserted without them reads two nulls (PAN-5888)', async () => {
     const { db } = migrated();
     await db
       .prepare(
@@ -126,8 +126,8 @@ describe('account service schema (PAN-4293 account-schema)', () => {
       )
       .bind('dch1', 'uch1', 'linux-x64', '11111111-2222-4333-8444-555555555555', 1, 2)
       .run();
-    const row = await db.prepare('SELECT removal_confirmed_at FROM device_grants WHERE device_code_hash = ?').bind('dch1').first();
-    expect(row).toEqual({ removal_confirmed_at: null });
+    const row = await db.prepare('SELECT step_token_hash, removal_confirmed_at FROM device_grants WHERE device_code_hash = ?').bind('dch1').first();
+    expect(row).toEqual({ step_token_hash: null, removal_confirmed_at: null });
   });
 
   it('creates the eleven account tables, the four billing tables, blocked_accounts (PAN-4294, PAN-5455) and mcp_hostnames (PAN-5490)', () => {

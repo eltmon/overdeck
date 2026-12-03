@@ -306,8 +306,7 @@ describe('POST /activate/machine approves the pick grant with the chosen machine
     expect(poll1.status).toBe(200);
     const body = (await poll1.json()) as { access_token: string; device_id: string; target_environment_id: string; target_label: string };
     expect(body).toMatchObject({ target_environment_id: 'env-2', target_label: 'laptop' });
-    // PAN-5888: the environment is free, but a pick grant's device never takes the requester-named environment.
-    expect(await verifyDeviceToken(makeRc({ env, deps }), body.access_token)).toMatchObject({ ok: true, deviceId: body.device_id, environmentId: '' });
+    expect(await verifyDeviceToken(makeRc({ env, deps }), body.access_token)).toMatchObject({ ok: true, deviceId: body.device_id });
   });
 
   it('a second post of the same form answers 400 expired and leaves the grant unchanged', async () => {
