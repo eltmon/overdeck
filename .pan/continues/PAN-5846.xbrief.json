@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-5846",
   "created": "2026-12-03T11:58:44.746Z",
-  "updated": "2026-12-03T12:04:56.171Z",
+  "updated": "2026-12-03T12:05:05.881Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -34,6 +34,11 @@
     "door-non-pane-targets.ac5": {
       "status": "completed",
       "doneAt": "2026-12-03T12:04:56.171Z"
+    },
+    "reclaim-catalog": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-5846",
+      "claimedAt": "2026-12-03T12:05:05.881Z"
     }
   }
 }
