@@ -8,7 +8,7 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { toast } from 'sonner';
 
 import { Toggle } from '../Shared/Toggle';
-import { ANYWHERE_PUBLIC_MCP_QUERY_KEY, apiError, isOk, loadPublicMcp, savePublicMcp } from './anywhereApi';
+import { ANYWHERE_MCP_RELAY_QUERY_KEY, ANYWHERE_PUBLIC_MCP_QUERY_KEY, apiError, isOk, loadPublicMcp, savePublicMcp } from './anywhereApi';
 
 const CODE_CLASS = 'flex-1 min-w-0 block select-all overflow-x-auto whitespace-pre rounded-md border border-border bg-muted/30 px-2 py-1.5 font-mono text-xs text-foreground';
 const COPY_CLASS = 'shrink-0 rounded-md border border-border px-2.5 py-1 text-xs text-foreground hover:bg-muted/40 transition-colors';
@@ -49,6 +49,7 @@ export function PublicMcpPanel() {
       setSaving(false);
     }
     await queryClient.invalidateQueries({ queryKey: ANYWHERE_PUBLIC_MCP_QUERY_KEY });
+    await queryClient.invalidateQueries({ queryKey: ANYWHERE_MCP_RELAY_QUERY_KEY });
   };
 
   return (

@@ -10,6 +10,7 @@ import formStyles from '../../shared/ModalForm.module.css';
 import {
   ANYWHERE_ACCESS_TOKENS_QUERY_KEY,
   ANYWHERE_ENVIRONMENT_QUERY_KEY,
+  ANYWHERE_MCP_RELAY_QUERY_KEY,
   ANYWHERE_PUBLIC_MCP_QUERY_KEY,
   ANYWHERE_STATUS_QUERY_KEY,
   apiError,
@@ -17,6 +18,7 @@ import {
   isOk,
   loadAnywhereStatus,
   loadEnvironment,
+  loadMcpRelay,
   loadPublicMcp,
 } from './anywhereApi';
 import {
@@ -79,6 +81,9 @@ function ConnectBotDialogBody({ onClose, initialPlatform }: { onClose: () => voi
   // PAN-4947: the same key and loader as the Public MCP panel. A failed load (an older server
   // answers 404) leaves `publicMcp` undefined, which reads as off (D-6).
   const { data: publicMcp } = useQuery({ queryKey: ANYWHERE_PUBLIC_MCP_QUERY_KEY, queryFn: loadPublicMcp, enabled: reach === 'public' });
+  // PAN-5494 D-10: the overdeck.ai relay URL wins while the relay is online. A failed load (an
+  // older server answers 404) leaves `relay` undefined, which reads as no relay URL.
+  const { data: relay } = useQuery({ queryKey: ANYWHERE_MCP_RELAY_QUERY_KEY, queryFn: loadMcpRelay, enabled: reach === 'public' });
 
   const platformEntry = BOT_PLATFORMS.find((entry) => entry.id === platform) ?? BOT_PLATFORMS[0]!;
   // D-10: Tailscale Serve's URL, or the placeholder plus a "not set up" note.
@@ -159,10 +164,12 @@ function ConnectBotDialogBody({ onClose, initialPlatform }: { onClose: () => voi
 
   const handleShowSetup = () => {
     if (!publicMcp) return;
+    const relayUrl = relay?.state === 'online' ? relay.url : null;
     setOutput({
       kind: 'public',
-      url: publicMcp.mcpUrl ?? PUBLIC_MCP_PLACEHOLDER_URL,
-      urlUnknown: publicMcp.enabled && publicMcp.mcpUrl === null, // D-6
+      url: relayUrl ?? publicMcp.mcpUrl ?? PUBLIC_MCP_PLACEHOLDER_URL,
+      urlUnknown: relayUrl === null && publicMcp.enabled && publicMcp.mcpUrl === null, // D-6
+      viaRelay: relayUrl !== null,
       name: name.trim(),
       scopes: botScopes(ticked),
     });

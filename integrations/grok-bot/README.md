@@ -20,6 +20,11 @@ the dashboard, Settings → Anywhere → "Public MCP for hosted bots". The publi
 URL has the shape `https://<machine>.<tailnet>.ts.net:8443/mcp`. The Connect a
 bot dialog (Settings → Anywhere → Bots) shows your exact URL.
 
+With the relay add-on you can skip Tailscale: turn on Settings → Anywhere →
+"Public MCP through overdeck.ai". The URL then has the shape
+`https://<label>.mcp.overdeck.ai/mcp`, and the Connect a bot dialog shows it
+once the relay is online.
+
 ## Grok Bot over Public MCP
 
 **1. Replace `mcp.json` with your public URL.** For this route the file
@@ -34,6 +39,8 @@ holds the URL instead of the connector:
   }
 }
 ```
+
+With the relay, use `https://<label>.mcp.overdeck.ai/mcp` as the `url`.
 
 **2. Install the plugin** from this folder, or add the URL above as a custom
 MCP server in Grok Bot.
@@ -201,7 +208,8 @@ purpose.
 
 ## Troubleshooting
 
-- **404** — Public MCP is off, or the Funnel paths are not published.
+- **404** — Public MCP is off, the Funnel paths are not published, or (over
+  the relay) the relay switch is off.
 - **403 "public MCP accepts only OAuth sign-ins"** — the token came from
   `pan token create` or Copy MCP URL; use an OAuth sign-in instead.
 - **401** — the token expired or was revoked.
@@ -213,7 +221,8 @@ purpose.
 ## Turning it off
 
 Switch Public MCP off, and end the sign-in under Settings → Access Tokens →
-Sign-ins, or run `pan mcp oauth revoke`.
+Sign-ins, or run `pan mcp oauth revoke`. Turn off "Public MCP through
+overdeck.ai" too if you used the relay.
 
 ## License
 

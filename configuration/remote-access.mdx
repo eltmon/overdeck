@@ -346,6 +346,8 @@ counts as this machine, can never mint a dashboard session, and gets 404 on
 every other path. Over Funnel, `/mcp` accepts only OAuth sign-ins you approved,
 with rate limits.
 
+With the relay add-on, [Public MCP through overdeck.ai](/configuration/mcp#public-mcp-through-overdeckai) publishes the same Public MCP paths at `https://<label>.mcp.overdeck.ai` without Tailscale. The relay forwards the encrypted connection and TLS ends on this machine. A relay request never counts as this machine and gets 404 on every path except the nine Public MCP surfaces, `POST /hooks/*` included.
+
 ## Local reverse proxies: `require_token_mint`
 
 A local reverse proxy (Tailscale Serve, cloudflared, a Traefik route) connects

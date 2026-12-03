@@ -22,7 +22,9 @@ hardware you control:
 - **A hosted bot** (Grok Bot, the xAI API) runs on servers you do not
   control, so it signs in with OAuth through
   [Public MCP](/configuration/mcp#public-mcp-for-hosted-bots), which
-  Tailscale Funnel publishes from this machine. Grok Bot's sandbox cannot
+  Tailscale Funnel or, with the relay add-on,
+  [the overdeck.ai relay](/configuration/mcp#public-mcp-through-overdeckai)
+  (`https://<label>.mcp.overdeck.ai/mcp`) publishes from this machine. Grok Bot's sandbox cannot
   run the connector: it has no WebRTC egress
   ([PAN-5242](https://github.com/eltmon/overdeck/issues/5242)). Public MCP
   with Grok Bot has not been verified live yet.
@@ -108,8 +110,8 @@ The dialog picks a reach by platform:
 | --- | --- |
 | Hermes, OpenClaw | Overdeck connector (default), Tailscale |
 | Grok Build | This computer (default), Overdeck connector, Tailscale |
-| Grok Bot | Public MCP (default), Overdeck connector (fails from Grok Bot's sandbox) |
-| xAI API | Public MCP |
+| Grok Bot | Public MCP (default; through Tailscale Funnel or the overdeck.ai relay), Overdeck connector (fails from Grok Bot's sandbox) |
+| xAI API | Public MCP (through Tailscale Funnel or the overdeck.ai relay) |
 
 Access defaults to `read:state`, `read:conversations` and `tell`; `read:state`
 is always on. `operate` and `approve` are off by default. A bot never gets
@@ -130,6 +132,8 @@ Each reach produces a different setup:
 - **Public MCP**: the public URL plus, for the xAI API, the
   `pan mcp oauth issue` command that mints its token. Public MCP must be on
   first; while it is off the dialog shows **Show Public MCP settings** instead.
+  When the relay is online, the URL is the relay's
+  `https://<label>.mcp.overdeck.ai/mcp`; otherwise the Funnel URL.
 
 ### Open Connect a bot directly
 
@@ -224,7 +228,8 @@ Grok Bot runs on xAI's servers, so use
 in Connect a bot; Public MCP is its default reach. Install the
 [Grok Bot plugin](https://github.com/eltmon/overdeck/tree/main/integrations/grok-bot)
 and replace its `mcp.json`, which runs the connector, with your public URL
-(`https://<machine>.<tailnet>.ts.net:8443/mcp`). On first use Grok Bot opens
+(`https://<machine>.<tailnet>.ts.net:8443/mcp`, or, with the relay on,
+`https://<label>.mcp.overdeck.ai/mcp`). On first use Grok Bot opens
 an Overdeck sign-in page that shows an approval code. Approve it in your
 dashboard's Needs-you card, or run
 `pan mcp oauth approve <code> --level read`, and choose the access level there

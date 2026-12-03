@@ -11,7 +11,7 @@
  * (`mcp.public.enabled`, `mcp.public.relay.enabled` and a valid hostname). It needs a
  * signed-in overdeck.ai account; the account is re-read for every ticket. `startAnywhere`
  * starts it on a primary dashboard and `stopAnywhere` stops it. S-E (PAN-5494) calls
- * `restartMcpRelayTunnel` after a config write (never a bare start, which would drop the
+ * `applyMcpRelayConfig` after a config write (never a bare start, which would drop the
  * certificate factory) and reads `getMcpRelayTunnelStatus` and `getMcpRelayCertificateStatus`.
  * S-D (PAN-5493) fills `relayCertificateSlot` through the certificate manager that
  * `startAnywhere` passes as `deps.certificates`; without it no certificate is ordered.
@@ -189,4 +189,16 @@ export function getMcpRelayCertificateStatus(): RelayCertificateStatus {
 export function restartMcpRelayTunnel(): Promise<void> {
   stopMcpRelayTunnel();
   return startMcpRelayTunnel(lastDeps);
+}
+
+/**
+ * PAN-5494: apply a changed `mcp.public` block. Restarts the service with the deps
+ * `startAnywhere` gave it, and does nothing (false) when no start with a certificate
+ * factory has run yet: on a peer dashboard, or before boot reached `startAnywhere`,
+ * which then starts the tunnel from the saved config itself.
+ */
+export async function applyMcpRelayConfig(): Promise<boolean> {
+  if (lastDeps.certificates === undefined) return false;
+  await restartMcpRelayTunnel();
+  return true;
 }

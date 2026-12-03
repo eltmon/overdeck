@@ -64,7 +64,8 @@ The dashboard side of the relay lives in the MIT-licensed tree and shares no cod
 | `src/lib/mcp/relay/cert-store.ts` | The certificate files in `~/.overdeck/mcp-relay/`: secret writes, certificate inspection, `issued.json` and `acme-state.json` (PAN-5493). |
 | `src/lib/mcp/relay/acme.ts` | The `CertificateAuthority` port, its error codes, `OVERDECK_ACME_DIRECTORY` resolution and the `acme-client` TLS-ALPN-01 adapter (PAN-5493). |
 | `src/lib/mcp/relay/cert-manager.ts` | `RelayCertificateManager`: when to order, one order per process, the slot, back-off and status; `createDefaultRelayCertificates` (PAN-5493). |
-| `src/dashboard/server/services/mcp-relay-service.ts` | The process singleton: start, stop, restart and status on a primary dashboard. |
+| `src/dashboard/server/services/mcp-relay-service.ts` | The process singleton: start, stop, restart and status on a primary dashboard; `applyMcpRelayConfig()` after a config write (PAN-5494). |
+| `src/dashboard/server/routes/mcp-relay.ts` | GET/PUT /api/mcp/relay: the Settings switch, the enable flow and the route status (PAN-5494). |
 
 **Tunnel client.** The client fetches a ticket from the account service (`getMcpRelayTicket`; the device token never reaches the relay), opens `/v1/tunnel` and sends `hello`. On `ready` it is `online`; a `ready` or a ticket for any other hostname stops it with `hostname_mismatch`. Every 300 s (`TICKET_REFRESH_MS`) it fetches a new ticket and sends `refresh`; a transient failure retries after 30 s while the tunnel stays open. For each `open` frame it dials `/v1/stream/<streamId>` with no `await` before the WebSocket stream exists, so the ClientHello the relay writes first is never lost. It keeps at most 32 streams, dials in flight included; a further `open` is ignored and the relay drops that connection after 10 s. It pings every 30 s and terminates a socket that missed a pong. A dropped socket reconnects after `min(60 s, 1 s × 2^(n−1))` with ±20 % jitter (1 s, 2 s, 4 s … 60 s); `ready` resets the count. It stops, with no reconnect, on close 4011 (`replaced`: another dashboard for this device took the hostname) and on a fatal ticket refusal: `relay_addon_required`, `unauthorized`, or a `refused` status below 500 other than 429 (`no_hostname`, `grant_expired`). A 429, a 5xx and `unreachable` are retried with back-off. Each socket event and each `await` checks a generation counter, so a replaced socket or a `stop()` during a ticket fetch changes nothing.
 
@@ -81,6 +82,24 @@ The handshake must finish within 10 s. The certificate slot (`relayCertificateSl
 **Service and status.** A primary dashboard starts the tunnel from `startAnywhere` when `isPublicIngressOpen('relay')` holds and an account is signed in; `stopAnywhere` stops it and destroys every relay socket it delivered. `getMcpRelayTunnelStatus()` returns `{ state: 'off' | 'connecting' | 'online' | 'error', error: { code, message } | null, hostname, hasCertificate }`. Error codes: `signed_out`, `account_unreadable`, `bad_relay_url`, `hostname_mismatch`, `replaced`, `relay_addon_required` (with the account service's message), `unauthorized`, and `refused:<error>`. No ticket, token or key appears in a status message or a log line; the service logs `[mcp-relay] state=<state> code=<code>` only.
 
 `tests/unit/lib/mcp/relay/relay-loopback.test.ts` runs this service's `startRelay` and the machine side together on loopback with a test CA, which proves wire compatibility without a deploy.
+
+`tests/integration/mcp-relay/loopback.test.ts` (PAN-5494) runs the whole chain on loopback: the relay, the relay service with a real certificate manager and a test CA, the request gate, OAuth and `/mcp`. An OAuth client signs in and calls `initialize` and `tools/list` through the relay, and the test checks that the bytes the relay forwarded hold no plaintext.
+
+**Dashboard switch (PAN-5494).** Settings → Anywhere → "Public MCP through overdeck.ai" drives `GET`/`PUT /api/mcp/relay` (`routes/mcp-relay.ts`). Both answer only the internal token or the root session (no `route-scopes.ts` row, so the remote gate keeps them `admin`), and a `PUT` on a dashboard that is not the primary one answers 409 `not_primary` and writes nothing, because only the primary runs the tunnel. `PUT { "enabled": true }` reads the signed-in account, claims the hostname from the account service (always, so a re-registered device gets its new hostname), saves `mcp.public.relay` with the claimed hostname, and calls `applyMcpRelayConfig()`. `PUT { "enabled": false }` saves the switch off, keeps the hostname, applies, and never reads the account. `PUT`s run one at a time. `applyMcpRelayConfig()` restarts the service with the deps `startAnywhere` gave it, and does nothing until a start with a certificate factory has run, so a config write never starts a tunnel without one. `PUT /api/mcp/public` also calls it after its save, so turning Public MCP off stops the tunnel and the certificate manager, and turning it on restarts them while `mcp.public.relay.enabled` is still true; a failed apply is logged as `[mcp-relay] apply failed` and the route still answers 200.
+
+The route reports one state; the first matching row wins:
+
+| Condition | `state` | `error` |
+| --- | --- | --- |
+| the relay switch or `mcp.public.enabled` is off | `off` | none |
+| not the primary dashboard | `error` | "Only the primary dashboard on this machine can run the overdeck.ai relay." |
+| no saved hostname | `error` | "No relay hostname is saved. Turn the relay off and on again." |
+| the tunnel is in error | `error` | the tunnel's message |
+| the tunnel is online with a serving certificate | `online` | none |
+| the tunnel is online without one | `certificate` | the certificate manager's last error |
+| otherwise (`off` or `connecting` tunnel) | `connecting` | none |
+
+The answer also carries `hostname`, `url` (`https://<hostname>/mcp`), `certificateExpiresAt`, `certificateRetryAt` and `ctAlert` (always `null` until the CT watch, #5496, ships). A refused enable writes nothing and answers `{ error, message }`: 409 `signed_out`, 500 `account_unreadable`, 403 `relay_addon_required` (the account service's message), 409 `unauthorized`, 409 for a refused claim below 500 (for example `hostname_limit`) and 502 at 500 or above, 502 `account_unreachable`, and 500 `config_write_failed`. No answer carries the access token.
 
 ## Machine certificates (PAN-5493)
 
@@ -119,7 +138,7 @@ Every order asks for exactly one identifier, the relay hostname (common name and
 
 `serial` is the certificate's serial number in lowercase hex without colons.
 
-**Status (for S-E).** `getMcpRelayCertificateStatus()` in `mcp-relay-service.ts` returns:
+**Status.** `getMcpRelayCertificateStatus()` in `mcp-relay-service.ts` returns:
 
 ```ts
 {
@@ -134,7 +153,7 @@ An order running is `ordering`; otherwise a pending back-off is `waiting`; other
 
 **Logs.** One line per transition, never a key, certificate or key authorization: `[mcp-relay] cert=loaded expiresAt=<iso>`, `cert=ordering`, `cert=issued expiresAt=<iso>`, and `cert=failed code=<code> retryAt=<iso> message=<first 200 characters of the CA's error>`. A failed write of `acme-state.json` logs `cert=state-write-failed message=<first 200 characters>` and does not stop the manager.
 
-**Wiring.** `startAnywhere` passes `createDefaultRelayCertificates` to `startMcpRelayTunnel` as `deps.certificates`; without it the service orders nothing. `restartMcpRelayTunnel()` reuses the last deps, so S-E must call it, never a bare `startMcpRelayTunnel()`, after a config write.
+**Wiring.** `startAnywhere` passes `createDefaultRelayCertificates` to `startMcpRelayTunnel` as `deps.certificates`; without it the service orders nothing. `restartMcpRelayTunnel()` reuses the last deps, so the routes call `applyMcpRelayConfig()`, never a bare `startMcpRelayTunnel()`, after a config write.
 
 `tests/unit/lib/mcp/relay/cert-alpn-loopback.test.ts` runs a real manager and the real TLS ingress with a fake CA: during the order an `acme-tls/1` handshake gets the challenge certificate, and afterwards the issued certificate answers `http/1.1`.
 
@@ -254,17 +273,20 @@ docker run -d --restart unless-stopped --name mcp-relay -p 443:8443 -v /srv/mcp-
 
 Point the step 4 `A` records at the VPS. For the `AAAA` records, either point them at the VPS's IPv6 address (and publish port 443 on IPv6) or delete them; an `AAAA` record left on Fly sends IPv6 clients to the old relay. Check with `dig +short A mcp-relay.overdeck.ai` and `dig +short AAAA mcp-relay.overdeck.ai` (and the same for `abcdefghijk2.mcp.overdeck.ai`), then repeat checks (a) to (c), reading `docker logs mcp-relay` instead of `fly logs`. The relay code does not change.
 
-## CP-4: live relay run (operator, after S-C, S-D and S-E ship)
+## CP-4: operator live checks (after S-B, S-C, S-D and S-E ship)
 
-PAN-5058 D-16 CP-4, carried out under #5602 once the machine side (S-C), the certificates (S-D) and the dashboard switch (S-E) have shipped and the relay is deployed:
+Operator only. Agents never run these steps (PAN-5058 NFR-9, D-17). Prerequisites: Deploy steps 1-9 done, CP-3 passed, an overdeck.ai account with the relay add-on signed in on the machine.
 
 0. **Staging certificate (operator, CP-D).** Start the dashboard with `OVERDECK_ACME_DIRECTORY=https://acme-staging-v02.api.letsencrypt.org/directory` and turn the relay on. Within a minute of `state=online` the dashboard log shows `[mcp-relay] cert=issued`, and `~/.overdeck/mcp-relay/issued.json` has an entry with `"ca": "acme-staging-v02.api.letsencrypt.org"`. `openssl s_client -connect <label>.mcp.overdeck.ai:443 -servername <label>.mcp.overdeck.ai </dev/null` shows a staging issuer. Then restart the dashboard without the override: the staging certificate has no production record, so the machine orders a production certificate.
-1. A machine whose account has the relay add-on turns the relay on in the dashboard.
-2. Its tunnel shows in `fly logs` as `tunnel_open` for its `<label>.mcp.overdeck.ai`.
-3. On a computer with no Tailscale installed, a hosted bot (Grok Bot) calls `https://<label>.mcp.overdeck.ai/mcp` with OAuth authorization, and the MCP call succeeds.
-4. `fly logs` shows a `stream_end` line for that hostname with `outcome: "closed"`.
+1. Settings → Anywhere → "Public MCP through overdeck.ai": turn the switch on. Pass: the panel shows `Connecting to the overdeck.ai relay…`, then `Connected. Getting a certificate for <label>.mcp.overdeck.ai…`, then `Online.` with the URL and `Certificate expires <date>.`; `fly logs` shows `tunnel_open` for the hostname.
+2. `openssl s_client -connect <label>.mcp.overdeck.ai:443 -servername <label>.mcp.overdeck.ai </dev/null`. Pass: the issuer is Let's Encrypt (production), and the certificate's serial is in `~/.overdeck/mcp-relay/issued.json`.
+3. From a computer without Tailscale: `curl -s https://<label>.mcp.overdeck.ai/.well-known/oauth-authorization-server`. Pass: JSON whose `issuer` is `https://<label>.mcp.overdeck.ai`. Then `curl -s -o /dev/null -w '%{http_code}' https://<label>.mcp.overdeck.ai/api/health`. Pass: `404`.
+4. Grok Bot (the operator signed in): add a custom MCP server with the URL from the panel, approve the sign-in card, ask it to list conversations. Pass: the call succeeds and the Activity feed shows `Public MCP POST /mcp 200` with ingress `relay`. Record the result under #5602.
+5. `fly logs` shows a `stream_end` line for the hostname with `outcome: "closed"`, and no line holds a token.
+6. Turn the switch off. Pass: the panel shows `Off. The relay sends nothing to this machine.`, `fly logs` shows the tunnel closed, the same `openssl` command gets no certificate, and turning it on again shows the same URL.
+7. On an account without the add-on, turn the switch on. Pass: the panel shows the add-on message and the switch stays off.
 
-CP-4 cannot gate `pan done`, because deploys are operator-only.
+Record each check with its date and pass or fail here. CP-4 cannot gate `pan done`.
 
 ## Troubleshooting
 

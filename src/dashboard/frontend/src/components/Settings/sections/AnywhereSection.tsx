@@ -17,6 +17,7 @@ import { PairDeviceDialog } from '../anywhere/PairDeviceDialog';
 import { TriggersPanel } from '../anywhere/TriggersPanel';
 import { SetUpPhoneDialog } from '../anywhere/SetUpPhoneDialog';
 import { PublicMcpPanel } from '../anywhere/PublicMcpPanel';
+import { PublicMcpRelayPanel } from '../anywhere/PublicMcpRelayPanel';
 import { PushPanel } from '../anywhere/PushPanel';
 import { TailscalePeersPanel } from '../anywhere/TailscalePeersPanel';
 import { TailscaleSetupDialog } from '../anywhere/TailscaleSetupDialog';
@@ -99,6 +100,7 @@ export function AnywhereSection({ pairDialogOpen, onPairDialogChange }: Anywhere
         <AccessTokensPanel />
         <BotsPanel />
         <PublicMcpPanel />
+        <PublicMcpRelayPanel />
         <PushPanel />
       </div>
       <PairDeviceDialog open={open} onClose={() => setOpen(false)} />

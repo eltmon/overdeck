@@ -6,6 +6,9 @@
  * - `PUT /api/mcp/public` with `{ enabled: boolean }` saves the switch through
  *   `savePublicMcpEnabled` and answers the same body.
  *
+ * A `PUT` also applies the change to the overdeck.ai relay (PAN-5494), so turning Public
+ * MCP off stops the relay tunnel.
+ *
  * The remote request gate keeps these `admin` (no `route-scopes.ts` row), and
  * each handler further admits only the internal token or the root session, the
  * same as `mcp-oauth-admin.ts`. No answer is cacheable.
@@ -21,6 +24,7 @@ import {
 import { savePublicMcpEnabled } from '../../../lib/mcp/public-mcp-write.js';
 import { triggerDashboardPort, triggerFunnelBaseUrl } from '../../../lib/triggers/setup.js';
 import { jsonResponse } from '../http-helpers.js';
+import { applyMcpRelayConfig } from '../services/mcp-relay-service.js';
 import { rejectUnauthorizedDashboardRequest, rejectUnsafeDashboardMutationRequest, resolveRequestCredential } from './dashboard-auth.js';
 import { httpHandler } from './http-handler.js';
 import { getTrustedOrigins } from './origin-validation.js';
@@ -30,6 +34,8 @@ export interface McpPublicRouteDeps {
   isEnabled: () => boolean;
   port: () => number;
   trustedOrigins: () => readonly string[];
+  /** Applies the change to the relay service; defaults to `applyMcpRelayConfig`. */
+  applyRelay?: () => Promise<boolean>;
 }
 
 const ROOT_ONLY = 'only the internal token or the root session can change public MCP';
@@ -79,6 +85,10 @@ export function makeMcpPublicRouteLayer(deps: McpPublicRouteDeps) {
     const enabled = body && typeof body === 'object' ? (body as { enabled?: unknown }).enabled : undefined;
     if (typeof enabled !== 'boolean') return json({ error: BAD_BODY }, 400);
     yield* Effect.promise(() => deps.save(enabled));
+    yield* Effect.promise(() => (deps.applyRelay ?? applyMcpRelayConfig)().catch(() => {
+      console.warn('[mcp-relay] apply failed');
+      return false;
+    }));
     return json(status());
   })));
 
