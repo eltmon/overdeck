@@ -593,7 +593,11 @@ is the authentication, and the raw-TCP channel on the dashboard port is the
 same thing without HTTP (`channel-listener.ts` reads the first byte; `0x00` is
 a channel). Everything that then travels inside the channel, including these
 four upgrades, passes this gate like any other connection, with the channel
-marker as its credential context. It runs four checks in order:
+marker as its credential context. An upgrade on an overdeck.ai relay socket
+never gets this far: `setupRelayIngressGuard`
+(`src/dashboard/server/relay-ingress-guard.ts`, the first raw handler) answers
+it with **403** before any other upgrade listener runs (PAN-5492). It runs four
+checks in order:
 
 1. **Origin** (`validateOriginHeaders`) — a *present* `Origin` (or `Referer`)
    must be in `getTrustedOrigins()`, or the upgrade is rejected with **403**.
@@ -986,10 +990,18 @@ The server binds `0.0.0.0`, and many routes check only `Origin`.
 middleware, merged into `makeRoutesLayer`, that decides whether a request may
 reach any route at all:
 
-0. A Tailscale Funnel request may reach only `POST /hooks/*` and, while
-   `mcp.public.enabled` is on, the nine public MCP surfaces in
-   `PUBLIC_MCP_SURFACES`; anything else is **404** (see "Webhook triggers and
-   Tailscale Funnel").
+0. A public request reaches only what its ingress allows; anything else is
+   **404**. `publicIngressOf` (`src/dashboard/server/public-ingress.ts`) reads
+   the relay socket tag first, then the Funnel header.
+   - A Tailscale Funnel request may reach only `POST /hooks/*` and, while
+     `mcp.public.enabled` is on, the nine public MCP surfaces in
+     `PUBLIC_MCP_SURFACES` (see "Webhook triggers and Tailscale Funnel").
+   - An overdeck.ai relay request (a socket tagged by the MCP relay ingress,
+     PAN-5492) reaches only the nine public MCP surfaces, and only while
+     `mcp.public.enabled`, `mcp.public.relay.enabled` and a valid
+     `mcp.public.relay.hostname` all hold (`isPublicIngressOpen('relay')`).
+     `POST /hooks/*` is **404** over the relay. Its upgrades never reach the
+     gate: `setupRelayIngressGuard` refuses them with **403** first.
 1. The path is not under `/api/` or `/events/` (the static SPA): pass.
 2. `METHOD path` is on `REMOTE_GATE_ALLOWLIST`: pass. The list is
    `GET /api/health`, `GET /api/environment`, `OPTIONS` and
@@ -1038,8 +1050,11 @@ public traffic to `127.0.0.1`, so with the default `require_token_mint: false` a
 funneled request would look like the local operator. Every funneled request
 carries `Tailscale-Funnel-Request: ?1`: tailscaled deletes any client-sent copy
 and sets it (`ipn/ipnlocal/serve.go` `addTailscaleIdentityHeaders`), so the
-header cannot be forged through Funnel. `isTailscaleFunnelRequest` in
-`routes/dashboard-auth.ts` detects it, and:
+header cannot be forged through Funnel. `publicIngressOf` (and
+`publicIngressOfIncoming` for raw Node requests) in
+`src/dashboard/server/public-ingress.ts` classifies it as `funnel` from that
+header, after checking the relay socket tag; `ws-auth.ts`, which has no socket,
+uses `hasFunnelHeader`. Then:
 
 - the remote request gate answers **404** `{ "error": "not found" }` to a Funnel
   request for any method or (normalized) path other than `POST /hooks/*` and,
@@ -1077,6 +1092,27 @@ stay 404. The switch is read from the operator's global `config.yaml` only
 - `GET`/`PUT /api/mcp/public` (`routes/mcp-public.ts`, internal token or root
   session only) report and set the switch, with the Funnel commands and the
   public `/mcp` URL.
+
+**Public MCP over the overdeck.ai relay (PAN-5492).** The relay forwards a whole
+TLS connection and this dashboard terminates it, so a relay visitor controls
+every header, the Funnel header and `X-Forwarded-For` included. The MCP relay
+ingress tags each decrypted socket with `markRelaySocket` before HTTP sees it,
+and `publicIngressOf` reads that tag before any header: a tagged request is
+`relay` whatever it sends. Over the relay, the same rules as Funnel apply, with
+these differences. Rule 0 admits it only while `isPublicIngressOpen('relay')`
+holds (`mcp.public.enabled`, `mcp.public.relay.enabled` and a valid hostname),
+and never to `POST /hooks/*`. `isTrustedLocalCaller`, `isTrustedLocalNodeRequest`
+and `isLoopbackPeer` are false for it, and its socket never reports a loopback
+address. `public-mcp-funnel.ts` rate-limits it on the tag's client IP (from the
+relay's `open` frame), never on `X-Forwarded-For`, and every audit entry's
+`details` carry `"ingress":"funnel"` or `"ingress":"relay"`. `/mcp` accepts only
+OAuth tokens (**403** `PUBLIC_OAUTH_ONLY`), and the OAuth issuer is
+`https://<mcp.public.relay.hostname>`, never derived from `Host`. Because the
+relay exposes every path, the raw Node handlers refuse it too:
+`setupRelayIngressGuard` answers every upgrade with **403** before any other
+upgrade listener runs, the knowledge viewer proxy never proxies it, the wake
+host answers **404**, and the account sign-in callback answers **404**. The
+machine side is described in [MCP-RELAY.md](MCP-RELAY.md) ("Machine side").
 
 ## Threat model
 

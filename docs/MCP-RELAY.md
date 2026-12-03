@@ -49,6 +49,36 @@ All paths are on `wss://mcp-relay.overdeck.ai`. Frames are JSON text messages of
 
 **Splice.** When one side ends, the relay ends the other side's writable and closes both only after that writable has flushed, so queued bytes still arrive. The public listener runs with `allowHalfOpen: true` for this reason. Half-close is not carried further: a WebSocket cannot half-close, and TLS ends with `close_notify` anyway.
 
+## Machine side (PAN-5492)
+
+The dashboard side of the relay lives in the MIT-licensed tree and shares no code with this service.
+
+| Module | Role |
+| --- | --- |
+| `src/lib/config-yaml/mcp-config.ts`, `src/lib/mcp/public-mcp.ts`, `public-mcp-write.ts` | `mcp.public.relay: { enabled, hostname }`; the hostname is lowercased and kept only when it matches `RELAY_HOSTNAME_RE`. `isPublicIngressOpen('relay')` holds when `mcp.public.enabled`, `mcp.public.relay.enabled` and a valid hostname all hold. `savePublicMcpRelay` writes the block; enabling also sets `mcp.public.enabled: true`. |
+| `src/dashboard/server/public-ingress.ts` | The relay socket tag (`markRelaySocket`) and `publicIngressOf`, which reads the tag before any header. |
+| `src/dashboard/server/relay-ingress-guard.ts` | `setupRelayIngressGuard`, the first raw Node handler: every upgrade on a relay socket gets 403 and reaches no other upgrade listener. |
+| `src/lib/mcp/relay/client-hello.ts` | `readClientHello`: SNI and ALPN from the first bytes (at most 16 KiB and 64 records). |
+| `src/lib/mcp/relay/tls-ingress.ts` | `acceptRelayStream` and the certificate slot. |
+| `src/lib/mcp/relay/tunnel-client.ts` | `RelayTunnelClient`, `resolveRelayControlUrl`, `defaultRelaySocketFactories`. |
+| `src/dashboard/server/services/mcp-relay-service.ts` | The process singleton: start, stop, restart and status on a primary dashboard. |
+
+**Tunnel client.** The client fetches a ticket from the account service (`getMcpRelayTicket`; the device token never reaches the relay), opens `/v1/tunnel` and sends `hello`. On `ready` it is `online`; a `ready` or a ticket for any other hostname stops it with `hostname_mismatch`. Every 300 s (`TICKET_REFRESH_MS`) it fetches a new ticket and sends `refresh`; a transient failure retries after 30 s while the tunnel stays open. For each `open` frame it dials `/v1/stream/<streamId>` with no `await` before the WebSocket stream exists, so the ClientHello the relay writes first is never lost. It keeps at most 32 streams, dials in flight included; a further `open` is ignored and the relay drops that connection after 10 s. It pings every 30 s and terminates a socket that missed a pong. A dropped socket reconnects after `min(60 s, 1 s × 2^(n−1))` with ±20 % jitter (1 s, 2 s, 4 s … 60 s); `ready` resets the count. It stops, with no reconnect, on close 4011 (`replaced`: another dashboard for this device took the hostname) and on a fatal ticket refusal: `relay_addon_required`, `unauthorized`, or a `refused` status below 500 other than 429 (`no_hostname`, `grant_expired`). A 429, a 5xx and `unreachable` are retried with back-off. Each socket event and each `await` checks a generation counter, so a replaced socket or a `stop()` during a ticket fetch changes nothing.
+
+**TLS ingress.** For each stream the machine buffers the ClientHello (at most 16 KiB, within 10 s) and reads its SNI and ALPN list before it builds a TLS socket. It cannot use Node's callbacks for this: under TLS 1.3 `ALPNCallback` runs before `SNICallback`, but under TLS 1.2 `SNICallback` runs first and cannot know the ALPN list, so certificate choice by callback order would differ between versions. Then:
+
+- An SNI other than the relay hostname, no SNI, or a malformed hello: the stream is closed.
+- ALPN offers `acme-tls/1` (a TLS-ALPN-01 validator): the challenge context answers, the socket is ended and destroyed after the handshake, and HTTP never runs on it. Ending first matters under TLS 1.2, where the server's Finished is the last handshake flight.
+- Otherwise the serving context answers with ALPN `http/1.1`. When the handshake completes with the right server name, the socket is tagged with the client IP from the `open` frame and handed to the HTTP server through `deliverHttpSocket` (`channel-listener.ts`). Without a serving context the stream is closed.
+
+The handshake must finish within 10 s. The certificate slot (`relayCertificateSlot`) holds the serving and challenge contexts; S-D (#5493) fills it. Until then every non-ACME stream is closed.
+
+**Control URL.** `OVERDECK_MCP_RELAY_URL` overrides `wss://mcp-relay.overdeck.ai` for a staging or loopback relay. It must be `wss:` (or `ws:` for `127.0.0.1`, `localhost` or `[::1]`) with path `/` and no credentials, query or fragment; anything else puts the service in error `bad_relay_url` without connecting.
+
+**Service and status.** A primary dashboard starts the tunnel from `startAnywhere` when `isPublicIngressOpen('relay')` holds and an account is signed in; `stopAnywhere` stops it and destroys every relay socket it delivered. `getMcpRelayTunnelStatus()` returns `{ state: 'off' | 'connecting' | 'online' | 'error', error: { code, message } | null, hostname, hasCertificate }`. Error codes: `signed_out`, `account_unreadable`, `bad_relay_url`, `hostname_mismatch`, `replaced`, `relay_addon_required` (with the account service's message), `unauthorized`, and `refused:<error>`. No ticket, token or key appears in a status message or a log line; the service logs `[mcp-relay] state=<state> code=<code>` only.
+
+`tests/unit/lib/mcp/relay/relay-loopback.test.ts` runs this service's `startRelay` and the machine side together on loopback with a test CA, which proves wire compatibility without a deploy.
+
 ## Routing
 
 For each accepted TCP connection:
@@ -167,7 +197,7 @@ Point the step 4 `A` records at the VPS. For the `AAAA` records, either point th
 
 ## CP-4: live relay run (operator, after S-C, S-D and S-E ship)
 
-PAN-5058 D-16 CP-4, carried out under #5602 once the machine side (S-C), the dashboard switch (S-D) and the integration (S-E) have shipped and the relay is deployed:
+PAN-5058 D-16 CP-4, carried out under #5602 once the machine side (S-C), the certificates (S-D) and the dashboard switch (S-E) have shipped and the relay is deployed:
 
 1. A machine whose account has the relay add-on turns the relay on in the dashboard.
 2. Its tunnel shows in `fly logs` as `tunnel_open` for its `<label>.mcp.overdeck.ai`.
