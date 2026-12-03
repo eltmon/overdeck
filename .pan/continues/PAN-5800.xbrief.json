@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-5800",
   "created": "2026-12-03T03:51:39.771Z",
-  "updated": "2026-12-03T03:52:42.277Z",
+  "updated": "2026-12-03T03:53:08.945Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -26,6 +26,11 @@
     "migration-0008.ac3": {
       "status": "completed",
       "doneAt": "2026-12-03T03:52:42.277Z"
+    },
+    "picker-markup": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-5800",
+      "claimedAt": "2026-12-03T03:53:08.945Z"
     }
   }
 }
