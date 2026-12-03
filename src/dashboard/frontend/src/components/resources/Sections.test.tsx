@@ -28,6 +28,13 @@ describe('Machine Room sections', () => {
     expect(screen.getByText('idle-30m')).toBeTruthy();
   });
 
+  it('renders no Pause button on agent rows (PAN-5844)', () => {
+    render(<AgentsSection agents={[agentFixture()]} filter="" onFocusRow={() => undefined} />);
+
+    expect(screen.queryByRole('button', { name: 'Pause' })).toBeNull();
+    expect(screen.getByRole('button', { name: 'Terminal' })).toBeTruthy();
+  });
+
   it('renders core services and expands support fleet members', () => {
     render(<CoreServicesSection services={coreServicesFixture()} filter="" onFocusRow={() => undefined} />);
 
@@ -43,6 +50,19 @@ describe('Machine Room sections', () => {
 
     expect(screen.getByText('0% now · 160% peak')).toBeTruthy();
     expect(screen.getByText('caused spike: Load 45')).toBeTruthy();
+  });
+
+  it('renders section labels in the mono-ui font, not an undeclared DM Mono (PAN-5844)', () => {
+    render(<AgentsSection agents={[agentFixture()]} filter="" onFocusRow={() => undefined} />);
+    render(<CoreServicesSection services={coreServicesFixture()} filter="" onFocusRow={() => undefined} />);
+
+    const agentsHeading = screen.getByText('Agents · 1');
+    const coreServicesHeading = screen.getByText('Core services · 3');
+
+    expect(agentsHeading).toHaveClass('font-mono-ui');
+    expect(agentsHeading.className).not.toContain('DM_Mono');
+    expect(coreServicesHeading).toHaveClass('font-mono-ui');
+    expect(coreServicesHeading.className).not.toContain('DM_Mono');
   });
 });
 

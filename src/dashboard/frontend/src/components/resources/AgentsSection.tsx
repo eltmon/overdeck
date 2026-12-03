@@ -6,16 +6,15 @@ interface AgentsSectionProps {
   onFocusRow: (id: string) => void;
   highlightedTarget?: string | null;
   onOpenTerminal?: (agent: Agent) => void;
-  onPause?: (agent: Agent) => void;
 }
 
-export function AgentsSection({ agents, filter, highlightedTarget, onFocusRow, onOpenTerminal, onPause }: AgentsSectionProps) {
-  const rows = agents.filter((agent) => matches(agent, filter));
+export function AgentsSection({ agents, filter, highlightedTarget, onFocusRow, onOpenTerminal }: AgentsSectionProps) {
+  const rows = agents.filter((agent) => agentMatchesFilter(agent, filter));
   if (rows.length === 0) return null;
 
   return (
     <section className="mb-6" aria-label="Agents">
-      <h2 className="mb-2 font-['DM_Mono'] text-xs uppercase text-muted-foreground">Agents · {rows.length}</h2>
+      <h2 className="mb-2 font-mono-ui text-xs uppercase text-muted-foreground">Agents · {rows.length}</h2>
       <div className="divide-y divide-border border border-border">
         {rows.map((agent) => {
           const stats = agent.resourceStats;
@@ -29,19 +28,18 @@ export function AgentsSection({ agents, filter, highlightedTarget, onFocusRow, o
             >
               <button type="button" className="text-left focus:outline-none" onFocus={() => onFocusRow(`agent:${agent.id}`)}>
                 <span className="block font-medium text-foreground">{stats?.agentId ?? agent.id}</span>
-                <span className="block font-['DM_Mono'] text-xs text-muted-foreground">{agent.issueId ?? 'unassigned'} · {agent.role ?? 'agent'} · {agent.model}</span>
+                <span className="block font-mono-ui text-xs text-muted-foreground">{agent.issueId ?? 'unassigned'} · {agent.role ?? 'agent'} · {agent.model}</span>
               </button>
               <span className="text-xs text-muted-foreground">
                 {chip ? `${chip.state}${chip.state === 'idle' && chip.idleMinutes !== null ? `-${chip.idleMinutes}m` : ''}${chip.fanOut ? ' · fan-out' : ''}` : agent.status}
               </span>
-              <span className="font-['DM_Mono'] text-xs text-muted-foreground">{stats?.cpuPercent ?? 0}% CPU</span>
-              <span className="font-['DM_Mono'] text-xs text-muted-foreground">{formatBytes(stats?.memoryBytes ?? 0)}</span>
-              <span className="font-['DM_Mono'] text-xs text-muted-foreground" title={subscriptionCovered ? `Hypothetical ${formatUsd(stats?.hypotheticalUsdPerHour ?? 0)}/h` : undefined}>
+              <span className="font-mono-ui text-xs text-muted-foreground">{stats?.cpuPercent ?? 0}% CPU</span>
+              <span className="font-mono-ui text-xs text-muted-foreground">{formatBytes(stats?.memoryBytes ?? 0)}</span>
+              <span className="font-mono-ui text-xs text-muted-foreground" title={subscriptionCovered ? `Hypothetical ${formatUsd(stats?.hypotheticalUsdPerHour ?? 0)}/h` : undefined}>
                 {formatUsd(stats?.burnUsdPerHour ?? 0)}/h · {formatUsd(stats?.totalUsd ?? agent.costSoFar ?? 0)}
               </span>
               <span className="flex justify-end gap-2">
                 <button type="button" className="text-xs text-primary hover:underline" onClick={() => onOpenTerminal?.(agent)} onFocus={() => onFocusRow(`agent:${agent.id}`)}>Terminal</button>
-                <button type="button" className="text-xs text-muted-foreground hover:text-foreground" onClick={() => onPause?.(agent)} onFocus={() => onFocusRow(`agent:${agent.id}`)}>Pause</button>
               </span>
             </div>
           );
@@ -51,7 +49,7 @@ export function AgentsSection({ agents, filter, highlightedTarget, onFocusRow, o
   );
 }
 
-function matches(agent: Agent, filter: string) {
+export function agentMatchesFilter(agent: Agent, filter: string) {
   const query = filter.trim().toLowerCase();
   if (!query) return true;
   return [agent.id, agent.resourceStats?.agentId, agent.issueId, agent.role, agent.model, agent.status]

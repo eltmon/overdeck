@@ -82,7 +82,7 @@ export function ReclaimAdvisor({ candidates = [], totals, thresholdBytes = 0 }: 
             {formatBytes(totals?.ramBytes ?? 0)} RAM · {formatBytes(totals?.diskBytes ?? 0)} disk safe to free
           </p>
         </div>
-        <button type="button" className="border border-primary px-3 py-2 font-['DM_Mono'] text-xs uppercase text-primary" onClick={runAll}>
+        <button type="button" className="border border-primary px-3 py-2 font-mono-ui text-xs uppercase text-primary" onClick={runAll}>
           Reclaim all safe
         </button>
       </div>
@@ -96,12 +96,12 @@ export function ReclaimAdvisor({ candidates = [], totals, thresholdBytes = 0 }: 
                 <div className="text-xs text-muted-foreground">{candidate.why}</div>
                 {rowErrors[index] && <div className="mt-1 text-xs text-destructive">{rowErrors[index]}</div>}
               </div>
-              <div className="font-['DM_Mono'] text-xs text-muted-foreground">
+              <div className="font-mono-ui text-xs text-muted-foreground">
                 {formatBytes(candidate.ramBytes)} RAM · {formatBytes(candidate.diskBytes)} disk
               </div>
               <button
                 type="button"
-                className="justify-self-end border border-border px-2 py-1 font-['DM_Mono'] text-xs uppercase disabled:cursor-not-allowed disabled:opacity-50"
+                className="justify-self-end border border-border px-2 py-1 font-mono-ui text-xs uppercase disabled:cursor-not-allowed disabled:opacity-50"
                 disabled={state === 'running' || state === 'done'}
                 onClick={() => void runCandidateAt(index)}
               >

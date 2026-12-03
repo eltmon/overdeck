@@ -19,7 +19,7 @@ test.describe('PAN-2464 Machine Room visual verification', () => {
     });
     await page.reload();
 
-    const heading = page.getByRole('heading', { name: 'Machine Room' });
+    const heading = page.getByRole('heading', { name: 'Resources', exact: true });
     const errorBoundary = page.getByText('The dashboard hit an error.');
     await Promise.race([
       heading.waitFor({ state: 'visible', timeout: 20_000 }).catch(() => {}),
