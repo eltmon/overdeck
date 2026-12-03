@@ -12,7 +12,7 @@
  * outcome is one `close-out:remove-handoff-worktree` step, ok or skipped.
  */
 import { execFile } from 'node:child_process';
-import { realpath, stat } from 'node:fs/promises';
+import { access, realpath, stat } from 'node:fs/promises';
 import { sep } from 'node:path';
 import { promisify } from 'node:util';
 
@@ -25,7 +25,9 @@ const execFileAsync = promisify(execFile);
 const STEP = 'close-out:remove-handoff-worktree';
 const ISSUE_WORKSPACE = /\/workspaces\/feature-[^/]+$/;
 /** Ignored paths that a build or install recreates; anything else ignored keeps the worktree. */
-const REBUILDABLE_IGNORED = /(^|\/)(node_modules|dist|\.cache|target|coverage|\.wrangler|\.turbo)(\/|$)|(^|\/)\.husky\/_(\/|$)/;
+// Directories only: git reports an ignored directory with a trailing slash, so a
+// regular file named e.g. `notes/target` never matches and stays protected.
+const REBUILDABLE_IGNORED = /(^|\/)(node_modules|dist|\.cache|target|coverage|\.wrangler|\.turbo)\/|(^|\/)\.husky\/_\//;
 const LISTED_IGNORED_PATHS = 3;
 
 export interface HandoffWorktreeDeps {
@@ -44,6 +46,12 @@ export function listUnarchivedConversationCwds(): string[] {
   return rows.flatMap((row) => (row.cwd ? [row.cwd] : []));
 }
 
+/** pidsWithCwdUnder answers [] when /proc cannot be read; throw instead so the worktree is kept. */
+async function pidsInUseUnder(dir: string): Promise<string[]> {
+  await access('/proc/self/cwd');
+  return pidsWithCwdUnder(dir);
+}
+
 async function defaultGit(args: string[], cwd: string): Promise<string> {
   const { stdout } = await execFileAsync('git', args, { cwd, timeout: 60_000 });
   return stdout;
@@ -51,7 +59,7 @@ async function defaultGit(args: string[], cwd: string): Promise<string> {
 
 const defaultDeps: Required<HandoffWorktreeDeps> = {
   git: defaultGit,
-  pidsUnder: pidsWithCwdUnder,
+  pidsUnder: pidsInUseUnder,
   unarchivedCwds: listUnarchivedConversationCwds,
   processCwd: () => process.cwd(),
 };
@@ -83,12 +91,18 @@ async function keepReason(path: string, deps: Required<HandoffWorktreeDeps>): Pr
   for (const cwd of deps.unarchivedCwds()) {
     if (atOrInside(await realOrSelf(cwd), path)) return 'also the working directory of an unarchived conversation';
   }
-  const pids = await deps.pidsUnder(path);
+  let pids: string[];
+  try {
+    pids = await deps.pidsUnder(path);
+  } catch (error) {
+    return `could not check which processes use it: ${message(error)}`;
+  }
   const ownCwd = await realOrSelf(deps.processCwd());
   if (pids.length > 0 || atOrInside(ownCwd, path)) return `in use by process ${pids.length > 0 ? pids.join(', ') : String(process.pid)}`;
-  const dirty = (await deps.git(['status', '--porcelain'], path)).split('\n').filter((line) => line.trim()).length;
+  // --untracked-files=all: the checks must not depend on status.showUntrackedFiles.
+  const dirty = (await deps.git(['status', '--porcelain', '--untracked-files=all'], path)).split('\n').filter((line) => line.trim()).length;
   if (dirty > 0) return `${dirty} uncommitted or untracked paths`;
-  const ignored = (await deps.git(['status', '--porcelain=v1', '-z', '--ignored=matching'], path))
+  const ignored = (await deps.git(['status', '--porcelain=v1', '-z', '--ignored=matching', '--untracked-files=all'], path))
     .split('\0')
     .filter((entry) => entry.startsWith('!! '))
     .map((entry) => entry.slice(3))

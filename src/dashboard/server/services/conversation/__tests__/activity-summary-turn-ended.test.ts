@@ -60,6 +60,17 @@ describe('summarizeConversationActivity turnEnded (PAN-5853 WI-5a)', () => {
     expect(summary.turnEnded).toBe(true);
   });
 
+  it('a thinking block in the completed response itself is not later work (same record, same timestamp)', async () => {
+    const file = transcript('thinking-reply', [
+      userPrompt('Why?', '2026-12-02T10:00:00.000Z'),
+      assistant('msg-1', [{ type: 'thinking', thinking: 'Considering.', signature: 's' }, { type: 'text', text: 'Because.' }], 'end_turn', '2026-12-02T10:00:05.000Z'),
+    ], TEN_MINUTES);
+
+    const summary = await summarizeConversationActivity(file);
+
+    expect(summary.turnEnded).toBe(true);
+  });
+
   it('a stale transcript ending in an unanswered tool_use has isWorking false and turnEnded false', async () => {
     const file = transcript('open-tool', [
       userPrompt('Run the suite.', '2026-12-02T10:00:00.000Z'),

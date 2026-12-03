@@ -162,9 +162,13 @@ export async function summarizeConversationActivity(
   // PAN-5853: affirmative turn-completion evidence for close-out's successor
   // cleanup. The same predicates as isWorking without the staleness guards, so a
   // long tool call or model turn whose transcript has been quiet is not "ended".
+  // Transcript order decides when both sides carry a line sequence: work from the
+  // completed response's own record (a thinking block) is not later work.
   const lastWorkTs = lastWork ? Date.parse(lastWork.createdAt || '') : NaN;
   const lastMsgTs = Date.parse(lastMsg?.completedAt || lastMsg?.createdAt || '');
-  const workAfterLastMessage = !Number.isNaN(lastWorkTs) && (Number.isNaN(lastMsgTs) || lastWorkTs >= lastMsgTs);
+  const workAfterLastMessage = lastWork?.sequence !== undefined && lastMsg?.sequence !== undefined
+    ? lastWork.sequence > lastMsg.sequence
+    : !Number.isNaN(lastWorkTs) && (Number.isNaN(lastMsgTs) || lastWorkTs >= lastMsgTs);
   const turnEnded = Boolean(lastTurnCompletedAt) || !(
     streaming ||
     pendingToolUse.size > 0 ||

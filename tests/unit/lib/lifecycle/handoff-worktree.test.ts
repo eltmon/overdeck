@@ -41,7 +41,7 @@ beforeEach(() => {
   git(['init', '--bare', '-q', '-b', 'main', origin], root);
   git(['clone', '-q', origin, clone], root);
   writeFileSync(join(clone, 'README.md'), 'hello\n');
-  writeFileSync(join(clone, '.gitignore'), '.tmp/\nnode_modules/\n');
+  writeFileSync(join(clone, '.gitignore'), '.tmp/\nnode_modules/\nnotes/target\n');
   git(['add', 'README.md', '.gitignore'], clone);
   git(['commit', '-q', '-m', 'init'], clone);
   git(['push', '-q', 'origin', 'HEAD:main'], clone);
@@ -113,6 +113,39 @@ describe('removeHandoffWorktrees (PAN-5853 WI-6)', () => {
 
     expect(lines(steps)).toEqual([`Removed worktree ${path} (branch kept)`]);
     expect(existsSync(path)).toBe(false);
+  });
+
+  it('keeps an ignored regular file whose name matches a rebuildable directory', async () => {
+    const path = addWorktree('hoff-file');
+    mkdirSync(join(path, 'notes'));
+    writeFileSync(join(path, 'notes', 'target'), 'not a build dir\n');
+
+    const steps = await removeHandoffWorktrees([{ name: 'file', cwd: path }], quiet);
+
+    expect(lines(steps)).toEqual([`Kept worktree ${path} of file: ignored files would be deleted: notes/target`]);
+    expect(existsSync(join(path, 'notes', 'target'))).toBe(true);
+  });
+
+  it('keeps the worktree when the process scan cannot run', async () => {
+    const path = addWorktree('hoff-noproc');
+
+    const steps = await removeHandoffWorktrees([{ name: 'noproc', cwd: path }], {
+      ...quiet,
+      pidsUnder: async () => { throw new Error('/proc unavailable'); },
+    });
+
+    expect(lines(steps)).toEqual([`Kept worktree ${path} of noproc: could not check which processes use it: /proc unavailable`]);
+    expect(existsSync(path)).toBe(true);
+  });
+
+  it('counts untracked files even when status.showUntrackedFiles is no', async () => {
+    const path = addWorktree('hoff-hidden-untracked');
+    git(['config', 'status.showUntrackedFiles', 'no'], clone);
+    writeFileSync(join(path, 'draft.md'), 'draft\n');
+
+    const steps = await removeHandoffWorktrees([{ name: 'hidden', cwd: path }], quiet);
+
+    expect(lines(steps)).toEqual([`Kept worktree ${path} of hidden: 1 uncommitted or untracked paths`]);
   });
 
   it('keeps a clean worktree with a commit on no remote ref', async () => {
