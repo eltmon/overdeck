@@ -4,17 +4,17 @@
     "created": "2026-12-03T13:40:25Z",
     "author": "overdeck/0.0.0",
     "description": "Plan for PAN-5847: Resources history: readable chart (axes, legend, units), more series, 1h/24h/7d ranges, clickable spike annotations",
-    "updated": "2026-12-03T13:49:19.390Z"
+    "updated": "2026-12-03T13:55:58.279Z"
   },
   "plan": {
     "id": "pan-5847",
     "title": "Resources history: readable chart (axes, legend, units), more series, 1h/24h/7d ranges, clickable spike annotations",
-    "status": "proposed",
+    "status": "running",
     "uid": "450d3420-1705-45a6-a915-ecfb15197f55",
     "author": "agent:claude-opus-5-5",
-    "sequence": 2,
+    "sequence": 5,
     "created": "2026-12-03T13:40:25Z",
-    "updated": "2026-12-03T13:49:19.390Z",
+    "updated": "2026-12-03T13:55:58.279Z",
     "references": [
       {
         "uri": "https://github.com/eltmon/overdeck/issues/5847",
@@ -1149,5 +1149,5 @@
       }
     ]
   },
-  "status": "proposed"
+  "status": "active"
 }
