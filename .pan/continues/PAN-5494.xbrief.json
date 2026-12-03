@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-5494",
   "created": "2026-12-03T15:32:35.144Z",
-  "updated": "2026-12-03T15:57:48.391Z",
+  "updated": "2026-12-03T15:57:56.776Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -70,6 +70,11 @@
     "public-switch-applies-relay.ac2": {
       "status": "completed",
       "doneAt": "2026-12-03T15:57:48.391Z"
+    },
+    "relay-settings-panel": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-5494",
+      "claimedAt": "2026-12-03T15:57:56.776Z"
     }
   }
 }
