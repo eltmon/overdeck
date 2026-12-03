@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-5846",
   "created": "2026-12-03T11:58:44.746Z",
-  "updated": "2026-12-03T12:27:10.579Z",
+  "updated": "2026-12-03T12:33:33.290Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -154,9 +154,34 @@
       "doneAt": "2026-12-03T12:27:03.903Z"
     },
     "disk-section-ui": {
-      "status": "in_progress",
+      "status": "completed",
       "claimedBy": "agent-pan-5846",
-      "claimedAt": "2026-12-03T12:27:10.579Z"
+      "claimedAt": "2026-12-03T12:27:10.579Z",
+      "doneAt": "2026-12-03T12:33:33.290Z"
+    },
+    "disk-section-ui.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-03T12:33:33.290Z"
+    },
+    "disk-section-ui.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-03T12:33:33.290Z"
+    },
+    "disk-section-ui.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-03T12:33:33.290Z"
+    },
+    "disk-section-ui.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-03T12:33:33.290Z"
+    },
+    "disk-section-ui.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-03T12:33:33.290Z"
+    },
+    "disk-section-ui.ac6": {
+      "status": "completed",
+      "doneAt": "2026-12-03T12:33:33.290Z"
     }
   }
 }
