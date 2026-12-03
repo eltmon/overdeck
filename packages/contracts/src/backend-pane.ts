@@ -90,3 +90,16 @@ export function presenceForPaneState(state: BackendPane["state"]): "active" | "i
 export function isPaneStateLive(state: BackendPane["state"]): boolean {
   return presenceForPaneState(state) !== "ended"
 }
+
+/** Pane roles that run the review pipeline for an issue (PAN-5934). */
+export const REVIEWER_PANE_ROLES: readonly NonNullable<BackendPane["role"]>[] = ["review", "test", "uat"]
+
+/**
+ * PAN-5934: a review, test or UAT pane that is actually running (`working` or
+ * `blocked`). A finished reviewer stays `done` until the pipeline reaps it, so
+ * plain liveness (`isPaneStateLive`) is not "review running". `deriveState`
+ * keeps its own live-pane rule for lane membership.
+ */
+export function isActiveReviewerPane(pane: Pick<BackendPane, "role" | "state">): boolean {
+  return pane.role !== undefined && REVIEWER_PANE_ROLES.includes(pane.role) && presenceForPaneState(pane.state) === "active"
+}

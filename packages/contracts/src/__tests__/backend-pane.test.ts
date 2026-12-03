@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest"
 
-import { indexPanesByAgentKey, paneAgentKey, type BackendPane } from "../backend-pane"
+import { indexPanesByAgentKey, isActiveReviewerPane, paneAgentKey, type BackendPane } from "../backend-pane"
 
 function pane(overrides: Partial<BackendPane> = {}): BackendPane {
   return {
@@ -49,5 +49,29 @@ describe("indexPanesByAgentKey", () => {
     const exited = pane({ id: "wKZ:p1", agentId: "agent-pan-4311", state: "exited" })
     const index = indexPanesByAgentKey([exited])
     expect(index.get("agent-pan-4311")).toBe(exited)
+  })
+})
+
+describe("isActiveReviewerPane", () => {
+  it("is true for review, test or uat roles in state working or blocked", () => {
+    for (const role of ["review", "test", "uat"] as const) {
+      for (const state of ["working", "blocked"] as const) {
+        expect(isActiveReviewerPane(pane({ role, state }))).toBe(true)
+      }
+    }
+  })
+
+  it("is false for those roles when the state is idle, done, exited or unknown", () => {
+    for (const role of ["review", "test", "uat"] as const) {
+      for (const state of ["idle", "done", "exited", "unknown"] as const) {
+        expect(isActiveReviewerPane(pane({ role, state }))).toBe(false)
+      }
+    }
+  })
+
+  it("is false for work, plan and conversation roles, and for no role, even while working", () => {
+    for (const role of ["work", "plan", "conversation", undefined] as const) {
+      expect(isActiveReviewerPane(pane({ role, state: "working" }))).toBe(false)
+    }
   })
 })
