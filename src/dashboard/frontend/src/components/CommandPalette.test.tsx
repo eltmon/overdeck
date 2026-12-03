@@ -1254,3 +1254,47 @@ describe('CommandPalette search timeout (PAN-5447)', () => {
     expect(getOptionByValue('new-conversation-with-options')).toBeInTheDocument();
   });
 });
+
+describe('CommandPalette semantic search notice (PAN-5850)', () => {
+  function answerSearch(conversationSemantic: unknown) {
+    fetchControl = installPaletteFetchMock(({ method, url }) => {
+      if (method === 'GET' && url === '/api/palette/commands') return Response.json({ commands: [] });
+      if (method === 'GET' && url === '/api/workspace-registry') return Response.json({ workspaces: [] });
+      if (method === 'GET' && url.startsWith('/api/palette/search')) {
+        return Response.json({ observations: [], conversations: [], memory: [], summaries: [], conversationSemantic });
+      }
+      return undefined;
+    });
+  }
+
+  async function search(query: string) {
+    render(<CommandPalette isOpen onClose={vi.fn()} onNavigate={vi.fn()} initialScope="conversations" />);
+    fireEvent.change(screen.getByPlaceholderText('Search commands, issues, conversations, memory…'), { target: { value: query } });
+    await waitFor(() => expect(fetchControl.fetchMock.mock.calls.some((call) => String(call[0]).startsWith('/api/palette/search'))).toBe(true));
+    await waitFor(() => expect(screen.queryByText('Searching conversations…')).not.toBeInTheDocument());
+  }
+
+  beforeEach(() => {
+    useDashboardStore.setState({ issuesRaw: [], agentsById: {} } as Parameters<typeof useDashboardStore.setState>[0]);
+  });
+
+  it.each([
+    [{ state: 'dropped', reason: 'timed-out' }, 'Keyword and title matches only. Meaning-based search took too long and was skipped.'],
+    [{ state: 'dropped', reason: 'embed-failed' }, 'Keyword and title matches only. Meaning-based search failed for this query.'],
+    [{ state: 'building', progressPercent: 42 }, 'Keyword and title matches only. Meaning-based search is being prepared (42% done).'],
+  ])('shows the notice for %j', async (status, text) => {
+    answerSearch(status);
+    await search('needle');
+
+    const notice = await screen.findByTestId('palette-semantic-notice');
+    expect(notice).toHaveTextContent(text);
+    expect(notice).toHaveAttribute('role', 'status');
+  });
+
+  it.each([[{ state: 'ok' }], [{ state: 'off' }]])('shows no notice for %j', async (status) => {
+    answerSearch(status);
+    await search('needle');
+
+    expect(screen.queryByTestId('palette-semantic-notice')).not.toBeInTheDocument();
+  });
+});
