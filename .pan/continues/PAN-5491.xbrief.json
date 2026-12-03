@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-5491",
   "created": "2026-12-03T07:23:31.405Z",
-  "updated": "2026-12-03T07:52:39.185Z",
+  "updated": "2026-12-03T07:52:45.159Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -294,6 +294,11 @@
     "fly-toml.ac3": {
       "status": "completed",
       "doneAt": "2026-12-03T07:52:39.185Z"
+    },
+    "relay-docs": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-5491",
+      "claimedAt": "2026-12-03T07:52:45.158Z"
     }
   }
 }
