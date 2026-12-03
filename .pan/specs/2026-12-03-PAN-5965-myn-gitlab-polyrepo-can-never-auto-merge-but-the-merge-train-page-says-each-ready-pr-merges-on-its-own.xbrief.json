@@ -1,0 +1,724 @@
+{
+  "xBRIEFInfo": {
+    "version": "0.8",
+    "created": "2026-12-03T22:27:28Z",
+    "author": "overdeck/0.0.0",
+    "description": "Plan for PAN-5965: MYN (GitLab polyrepo) can never auto-merge, but the Merge Train page says each ready PR merges on its own",
+    "updated": "2026-12-03T22:42:10.154Z"
+  },
+  "plan": {
+    "id": "pan-5965",
+    "title": "MYN (GitLab polyrepo) can never auto-merge, but the Merge Train page says each ready PR merges on its own",
+    "status": "proposed",
+    "uid": "66b09dd3-8fde-4e7c-9eae-ce0c7b3f6243",
+    "author": "agent:claude-opus-5-5",
+    "sequence": 2,
+    "created": "2026-12-03T22:27:28Z",
+    "updated": "2026-12-03T22:42:10.154Z",
+    "references": [
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/5965",
+        "label": "PAN-5965",
+        "type": "issue"
+      },
+      {
+        "uri": ".pan/drafts/PAN-5965.md",
+        "label": "PRD",
+        "type": "prd"
+      }
+    ],
+    "tags": [
+      "merge-train",
+      "auto-merge",
+      "dashboard",
+      "copy",
+      "gitlab",
+      "polyrepo"
+    ],
+    "narratives": {
+      "Problem": "The per-PR auto-merge scheduler skips GitLab projects (auto-merge-scheduler.ts lines 286-291) and merge-ops.ts line 386 refuses automatic polyrepo merges, so nothing in MYN (GitLab + polyrepo) ever merges on its own. Yet the Merge Train card shows the chip 'Auto-merge', the train-off banner promises 'each ready PR merges on its own after the cooldown' (trainCopy.ts OFF_AUTO, line 42), and the intro says each ready feature merges on its own. The board has no field telling the frontend a project is manual-merge: projectIdentity sets forge null for every polyrepo project.",
+      "Proposal": "Extract the existing project-level predicate (perPrTrainActiveForProject: kill switch, polyrepo, GitLab) into a pure leaf manualMergeReason() in src/lib/cloister/manual-merge-reason.ts that returns 'disabled' | 'polyrepo' | 'gitlab' | null. perPrTrainActiveForProject becomes manualMergeReason(...) === null. The merge-train board emits it as BoardProject.manualMerge. The frontend mirrors the type, defaults it to null in normalizeBoard, and for an auto project with a reason shows the chip 'Merges by hand' (warning tone, reason as tooltip), a train-off/master-off banner saying nothing merges on its own and to use the issue page's Merge button, and an intro line giving the reason. Docs and a changelog entry describe the new chip. Exact strings are fixed in the PRD's 'Exact copy' section. Critique round 1 added: the per-issue toggle inside an expanded manual-merge car says the project merges by hand (car-toggle), and the Flywheel switch tooltip and Settings Merge Train section name the exception (global-switch-copy).",
+      "NonGoals": "- No GitLab auto-merge scheduling and no polyrepo auto-merge path (issue part 2, an operator design decision).\n- No change to the scheduler's GitLab skip or its log line, to the merge-ops.ts polyrepo refusal, to mergePathOwner's results, or to batch auto-promote.\n- No change to the AutoMergeToggle outside the train card (pipeline rows, issue page), the cockpit's Auto-merge default setting, car status pills, or each car's route field.\n- No scheduler change to call manualMergeReason, and no cross-service parity test between the scheduler and mergePathOwner.\n- No new project-scope 'Not scheduled' outcome from the scheduler for GitLab projects.\n- No change to hold-project banners (OFF_HOLD) or the hold intro line.\n- No new forge read on the board path.\n- No change to mergeTrainCopy.ts ASSEMBLING_LINE or perPrTrainLine (both already true: the first names the Merge button, the second is driven by mergePathOwner)."
+    },
+    "autoDecisions": [
+      {
+        "summary": "Implement only part (1) of the issue: honest copy. Part (2), GitLab scheduling and a gated polyrepo auto-merge path, is left out.",
+        "rationale": "The issue body itself calls part (2) 'a separate design decision for the operator'; part (1) is the 'now' fix."
+      },
+      {
+        "summary": "Drive the copy from one server field, BoardProject.manualMerge, computed by a pure manualMergeReason() that perPrTrainActiveForProject also uses.",
+        "rationale": "The frontend cannot derive it: forge is null for polyrepo projects. One predicate means the page copy and the scheduler's routing cannot drift."
+      },
+      {
+        "summary": "Reason precedence is disabled, then polyrepo, then gitlab; MYN reports 'polyrepo'.",
+        "rationale": "That is the order perPrTrainActiveForProject checks today; both reasons are true for MYN."
+      },
+      {
+        "summary": "The server kill switch OVERDECK_DISABLE_AUTO_MERGE=1 also marks every project manual-merge ('disabled').",
+        "rationale": "With it set the scheduler, executor, strike review and batch auto-promote all stop, so 'merges on its own' is false there too. No Playwright spec asserts the changed strings; the one spec that renders the board mocks its route."
+      },
+      {
+        "summary": "The chip for an auto manual-merge project reads 'Merges by hand' in the warning tone; hold projects keep 'Holds for UAT'.",
+        "rationale": "The issue asks to show manual merging on the project's auto-merge chip; hold copy is already honest."
+      },
+      {
+        "summary": "The copy points to the Merge button on the issue page.",
+        "rationale": "The card hides its Merge buttons while the train is off, and the issue-page Merge button sends no expectedHeadSha, so it takes the polyrepo merge-set path instead of the automatic-merge refusal."
+      },
+      {
+        "summary": "The AutoMergeToggle is made capability-aware only inside the train card (via a prop from the board); the cockpit Auto-merge default setting and car routes stay unchanged.",
+        "rationale": "Inside the card the project's manualMerge is already in hand; elsewhere the toggle would need the per-issue policy endpoint to learn project merge capability, a separate change. The plan critic flagged the in-card toggle as contradicting the new chip."
+      }
+    ],
+    "metadata": {
+      "sizeJustification": "The quality lint counts every top-level doc file as its own subsystem (docs/MERGE-TRAIN.md, features/merge-batches.mdx, configuration/auto-merge.mdx, changelog.d/pan-5965.md, scripts/frontend-test-subset.txt), giving 7. The code surface is two subsystems (src/lib/cloister one new leaf file, src/dashboard merge-train server and frontend). The docs must ship in the same PR as the copy they describe, so splitting into sibling issues would leave docs describing copy that has not landed. The 27 files_scope entries are mostly test files beside small copy edits (12 tests, 4 docs, 1 test list); every code file is a one-line to twenty-line change, and the copy across them must stay consistent in one review.",
+      "canonicalFilename": "2026-12-03-PAN-5965-myn-gitlab-polyrepo-can-never-auto-merge-but-the-merge-train-page-says-each-ready-pr-merges-on-its-own.xbrief.json",
+      "promotionIntent": "automatic"
+    },
+    "items": [
+      {
+        "id": "manual-reason",
+        "title": "Add the manualMergeReason leaf and build perPrTrainActiveForProject on it",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-03T22:27:28Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "backend",
+          "issueLabel": "pan-5965",
+          "requiresInspection": true,
+          "inspectionDepth": "fast",
+          "foundationFor": [
+            "board-field",
+            "fe-contract",
+            "car-toggle"
+          ],
+          "files_scope": [
+            "src/lib/cloister/manual-merge-reason.ts",
+            "src/dashboard/server/services/merge-path-owner.ts",
+            "src/dashboard/server/services/__tests__/merge-path-owner.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/dashboard/server/services/__tests__/merge-path-owner.test.ts",
+            "npm run typecheck",
+            "npm run lint:circular"
+          ],
+          "expected_outputs": [
+            "merge-path-owner.test.ts passes, including the new 'manualMergeReason (PAN-5965)' describe block",
+            "typecheck completes without errors",
+            "lint:circular reports no new cycle"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "FR-2",
+            "NFR-1",
+            "NFR-3"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-1. Create src/lib/cloister/manual-merge-reason.ts (imports nothing) exporting type ManualMergeReason = 'disabled' | 'polyrepo' | 'gitlab' and manualMergeReason({ env, workspaceType, forge: () => 'github' | 'gitlab' }): returns 'disabled' when env.OVERDECK_DISABLE_AUTO_MERGE === '1', else 'polyrepo' when workspaceType === 'polyrepo', else 'gitlab' when forge() === 'gitlab', else null; forge() is called only when the first two checks fail. Replace the body of perPrTrainActiveForProject in merge-path-owner.ts keeping today's early exit before defaultForgeOf() loads derived-issue-state.js: const env = deps.env ?? process.env; const workspaceType = config?.workspace?.type; if (manualMergeReason({ env, workspaceType, forge: () => 'github' }) !== null) return false; const forgeOf = deps.forgeOf ?? (await defaultForgeOf()); return manualMergeReason({ env, workspaceType, forge: () => forgeOf(projectPath) }) === null; and update its doc comment. The module doc must say the helper governs the board and mergePathOwner, not the scheduler. Add a describe('manualMergeReason (PAN-5965)') block to merge-path-owner.test.ts with the five cases listed in the PRD. Copy the module doc comment verbatim from the PRD."
+        },
+        "items": [
+          {
+            "id": "manual-reason.ac1",
+            "title": "Given env OVERDECK_DISABLE_AUTO_MERGE='1', workspaceType 'polyrepo' and a GitLab forge, manualMergeReason returns 'disabled'; given no kill switch, polyrepo and a GitLab forge, it returns 'polyrepo'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "manual-reason.ac2",
+            "title": "Given no kill switch and no polyrepo, manualMergeReason returns 'gitlab' for a GitLab forge and null for a GitHub forge",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "manual-reason.ac3",
+            "title": "When the kill switch is set or the workspace is polyrepo, a forge thunk that throws is never called and manualMergeReason returns without throwing",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "manual-reason.ac4",
+            "title": "Given the existing 'perPrTrainActiveForProject' and 'mergePathOwner' tests, merge-path-owner.test.ts passes with no assertion changed while perPrTrainActiveForProject returns manualMergeReason(...) === null",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "manual-reason.ac5",
+            "title": "Given the kill switch set, and again given a polyrepo config, perPrTrainActiveForProject resolves false without calling a deps.forgeOf that throws",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "board-field",
+        "title": "Emit manualMerge on every merge-train board project",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-03T22:27:28Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "api",
+          "issueLabel": "pan-5965",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/server/services/merge-train-board-types.ts",
+            "src/dashboard/server/services/merge-train-board.ts",
+            "src/dashboard/server/services/__tests__/merge-train-board.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/dashboard/server/services/__tests__/merge-train-board.test.ts",
+            "npm run typecheck",
+            "npm run lint:circular"
+          ],
+          "expected_outputs": [
+            "merge-train-board.test.ts passes, including the new 'manualMerge (PAN-5965)' describe block",
+            "typecheck completes without errors",
+            "lint:circular reports no new cycle"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-3",
+            "NFR-2"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-2. In merge-train-board-types.ts add manualMerge: ManualMergeReason | null to BoardProject after polyrepo (import type from src/lib/cloister/manual-merge-reason.js). In merge-train-board.ts add optional env?: NodeJS.ProcessEnv to BoardDeps; in projectIdentity compute manualMerge = manualMergeReason({ env: deps.env ?? process.env, workspaceType: config.workspace?.type, forge: () => forge ?? 'github' }) after forge is resolved (comment: an unreadable forge reads as GitHub, as forgeForProject does for an unknown project) and return it after polyrepo; add manualMerge: null to the readBoard catch-path fallback identity literal. No new forge read. In merge-train-board.test.ts add env: {} to the deps() helper and a describe('manualMerge (PAN-5965)') with four fixtures: GitHub monorepo, forgeOf returning 'gitlab', a polyrepo config, and env with the kill switch. On a rejected project read, readBoard first calls projectIdentity again, so the error card keeps the computed manualMerge; only the nested catch literal (when projectIdentity itself throws) sets manualMerge: null."
+        },
+        "items": [
+          {
+            "id": "board-field.ac1",
+            "title": "getMergeTrainBoard returns manualMerge null for the GitHub monorepo AUTO fixture and 'gitlab' when deps.forgeOf returns 'gitlab'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "board-field.ac2",
+            "title": "getMergeTrainBoard returns manualMerge 'polyrepo' for a config with workspace.type 'polyrepo' and 'disabled' when deps.env sets OVERDECK_DISABLE_AUTO_MERGE='1'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "board-field.ac3",
+            "title": "When a project's board read rejects, its error card preserves the manualMerge value projectIdentity computes (an auto GitLab or polyrepo project still returns its reason); only the nested-catch fallback literal in readBoard defaults to manualMerge: null",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "fe-contract",
+        "title": "Carry manualMerge in the frontend board type and normalizeBoard",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-03T22:27:28Z",
+        "metadata": {
+          "difficulty": "trivial",
+          "kind": "frontend",
+          "issueLabel": "pan-5965",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/components/merge-train/train/boardTypes.ts",
+            "src/dashboard/frontend/src/components/merge-train/train/useMergeTrainBoard.ts",
+            "src/dashboard/frontend/src/components/merge-train/train/__tests__/fixtures.tsx",
+            "src/dashboard/frontend/src/components/merge-train/train/__tests__/MergeTrain.test.tsx"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "cd src/dashboard/frontend && npx vitest run src/components/merge-train/train/__tests__/MergeTrain.test.tsx",
+            "npm run typecheck",
+            "npm run typecheck:frontend"
+          ],
+          "expected_outputs": [
+            "MergeTrain.test.tsx passes, including the updated 'normalizeBoard fills every list' test",
+            "typecheck completes without errors",
+            "typecheck:frontend reports no new frontend type error"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-4"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-3. In boardTypes.ts export type ManualMergeReason = 'disabled' | 'polyrepo' | 'gitlab' and add manualMerge: ManualMergeReason | null to BoardProject after polyrepo (the frontend mirrors the server type; it cannot import src/lib). In useMergeTrainBoard.ts normalizeBoard add manualMerge: p.manualMerge ?? null next to window. In __tests__/fixtures.tsx project() add manualMerge: null after polyrepo: null. In MergeTrain.test.tsx update 'normalizeBoard fills every list' so the expected project includes manualMerge: null, and add an assertion that a supplied manualMerge 'gitlab' survives normalizeBoard."
+        },
+        "items": [
+          {
+            "id": "fe-contract.ac1",
+            "title": "normalizeBoard({ projects: [{ projectKey: 'p' }] }) returns a project with manualMerge: null",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "fe-contract.ac2",
+            "title": "normalizeBoard preserves a supplied manualMerge of 'gitlab' on the returned project",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "fe-contract.ac3",
+            "title": "npm run typecheck:frontend exits 0 with manualMerge declared as ManualMergeReason | null on the frontend BoardProject, and the shared project() fixture defaults to manualMerge: null",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "mode-chip",
+        "title": "Show 'Merges by hand' on the mode chip of an auto project that cannot auto-merge",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-03T22:27:28Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "frontend",
+          "issueLabel": "pan-5965",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/components/merge-train/train/trainCopy.ts",
+            "src/dashboard/frontend/src/components/merge-train/train/ProjectTrainCard.tsx",
+            "src/dashboard/frontend/src/components/merge-train/train/__tests__/trainCopy.test.ts",
+            "src/dashboard/frontend/src/components/merge-train/train/__tests__/ProjectTrainCard.test.tsx",
+            "scripts/frontend-test-subset.txt"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "cd src/dashboard/frontend && npx vitest run src/components/merge-train/train/__tests__/trainCopy.test.ts src/components/merge-train/train/__tests__/ProjectTrainCard.test.tsx",
+            "npm run typecheck",
+            "npm run lint",
+            "npm run typecheck:frontend"
+          ],
+          "expected_outputs": [
+            "trainCopy.test.ts and ProjectTrainCard.test.tsx pass",
+            "typecheck completes without errors",
+            "lint completes without errors",
+            "typecheck:frontend reports no new frontend type error"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-5",
+            "NFR-4"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-4. In trainCopy.ts import ManualMergeReason, add MANUAL_MERGE_CHIP = 'Merges by hand' and MANUAL_MERGE_REASON (exact strings from the PRD 'Exact copy' section), and add modeChip(project: Pick<BoardProject,'mode'|'manualMerge'>): hold -> MODE_CHIP.hold, else manualMerge ? MANUAL_MERGE_CHIP : MODE_CHIP.auto. In ProjectTrainCard.tsx (line ~168) render the Pill with tone project.mode === 'hold' || project.manualMerge ? 'warning' : 'muted', title = MANUAL_MERGE_REASON[project.manualMerge] when set, and children modeChip(project); update the file header comment to list the third chip label; drop the MODE_CHIP import if unused. Create __tests__/trainCopy.test.ts with the modeChip cases. Extend ProjectTrainCard.test.tsx 'shows the mode chip and repo line' with a manualMerge 'polyrepo' project. Add src/components/merge-train/train/__tests__/trainCopy.test.ts to scripts/frontend-test-subset.txt on its own line directly after src/components/merge-train/train/__tests__/batchSections.test.ts."
+        },
+        "items": [
+          {
+            "id": "mode-chip.ac1",
+            "title": "modeChip returns 'Auto-merge' for {mode:'auto', manualMerge:null}, 'Merges by hand' for {mode:'auto', manualMerge:'gitlab'}, and 'Holds for UAT' for {mode:'hold'} with manualMerge null or 'polyrepo'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "mode-chip.ac2",
+            "title": "ProjectTrainCard renders the mode-chip testid with text 'Merges by hand' and a title attribute equal to 'Overdeck does not merge a change that spans several repos automatically.' for an auto project with manualMerge 'polyrepo'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "mode-chip.ac3",
+            "title": "scripts/frontend-test-subset.txt contains src/components/merge-train/train/__tests__/trainCopy.test.ts on the line after batchSections.test.ts, so CI runs it",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "off-banners",
+        "title": "Say nothing merges on its own in the train-off and master-off banners of manual-merge projects",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-03T22:27:28Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "frontend",
+          "issueLabel": "pan-5965",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/components/merge-train/train/trainCopy.ts",
+            "src/dashboard/frontend/src/components/merge-train/train/ProjectTrainCard.tsx",
+            "src/dashboard/frontend/src/components/merge-train/train/__tests__/trainCopy.test.ts",
+            "src/dashboard/frontend/src/components/merge-train/train/__tests__/ProjectTrainCard.test.tsx"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "cd src/dashboard/frontend && npx vitest run src/components/merge-train/train/__tests__/trainCopy.test.ts src/components/merge-train/train/__tests__/ProjectTrainCard.test.tsx",
+            "npm run typecheck",
+            "npm run typecheck:frontend"
+          ],
+          "expected_outputs": [
+            "trainCopy.test.ts and ProjectTrainCard.test.tsx pass",
+            "typecheck completes without errors",
+            "typecheck:frontend reports no new frontend type error"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-6"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-5. In trainCopy.ts add OFF_MANUAL (exact string from the PRD) and a private offTail(project): hold -> OFF_HOLD; manualMerge set -> `${OFF_MANUAL} ${MANUAL_MERGE_REASON[manualMerge]}`; else OFF_AUTO. Change trainOffBanner and masterOffBanner to take Pick<BoardProject,'mode'|'manualMerge'> and use offTail. Rewrite the D4 comment above OFF_AUTO to say a manual-merge project (BoardProject.manualMerge: GitLab, polyrepo, or the kill switch) is the exception where nothing merges on its own. In ProjectTrainCard.tsx (line ~97) pass project instead of project.mode to both helpers. Add banner cases to trainCopy.test.ts and a gitlab manual-merge banner test to ProjectTrainCard.test.tsx. Also add TRAIN_SWITCH_TITLE_ON_MANUAL = 'The merge train is on for this project. Turning it off stops batches; nothing here merges on its own either way.' and, in ProjectTrainCard.tsx where the ToggleSwitch title is chosen (line ~176), use TRAIN_SWITCH_TITLE_ON_MANUAL instead of TRAIN_SWITCH_TITLE_ON when switchOn and project.manualMerge is set."
+        },
+        "items": [
+          {
+            "id": "off-banners.ac1",
+            "title": "trainOffBanner({mode:'auto', manualMerge:'polyrepo'}) returns exactly 'Train off. No batches assemble and nothing merges on its own. Merge each ready PR with the Merge button on its issue page. Overdeck does not merge a change that spans several repos automatically.'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "off-banners.ac2",
+            "title": "masterOffBanner({mode:'auto', manualMerge:'polyrepo'}) returns the same tail prefixed with 'Merge train is off for all projects. '",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "off-banners.ac3",
+            "title": "For {mode:'auto', manualMerge:null} the train-off banner still contains 'each ready PR merges on its own after the cooldown', and for {mode:'hold', manualMerge:'gitlab'} it still contains 'features held for UAT wait until the train is on again'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "off-banners.ac4",
+            "title": "ProjectTrainCard renders train-off-banner-overdeck containing 'nothing merges on its own' and not containing 'merges on its own after the cooldown' for project({ enabled: false, manualMerge: 'gitlab' })",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "off-banners.ac5",
+            "title": "ProjectTrainCard renders the merge-train-switch with title 'The merge train is on for this project. Turning it off stops batches; nothing here merges on its own either way.' for an enabled project with manualMerge 'gitlab', and TRAIN_SWITCH_TITLE_ON for manualMerge null",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "intro-line",
+        "title": "Give the manual-merge reason in the card intro line instead of 'merges on its own'",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-03T22:27:28Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "frontend",
+          "issueLabel": "pan-5965",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/components/merge-train/train/trainCopy.ts",
+            "src/dashboard/frontend/src/components/merge-train/train/__tests__/trainCopy.test.ts",
+            "src/dashboard/frontend/src/components/merge-train/train/__tests__/ProjectTrainCard.test.tsx"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "cd src/dashboard/frontend && npx vitest run src/components/merge-train/train/__tests__/trainCopy.test.ts src/components/merge-train/train/__tests__/ProjectTrainCard.test.tsx",
+            "npm run typecheck",
+            "npm run typecheck:frontend"
+          ],
+          "expected_outputs": [
+            "trainCopy.test.ts and ProjectTrainCard.test.tsx pass",
+            "typecheck completes without errors",
+            "typecheck:frontend reports no new frontend type error"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-7"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-6. In trainCopy.ts widen introLine's Pick to include 'manualMerge' and, after the hold branch and before the window branch, return `${MANUAL_MERGE_REASON[project.manualMerge]} With the train on, two or more ready features are tested together in a batch that you merge. A single ready feature waits for the Merge button on its issue page.` when manualMerge is set. It must precede the window branch because the kill switch leaves a GitHub project's window in place while stopping auto-promote. Add introLine cases to trainCopy.test.ts and one card assertion to ProjectTrainCard.test.tsx."
+        },
+        "items": [
+          {
+            "id": "intro-line.ac1",
+            "title": "introLine({mode:'auto', manualMerge:'polyrepo', polyrepo:['fe','api'], window:null, cooldownMinutes:5}) returns exactly the PRD's 'Exact copy' intro string",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "intro-line.ac2",
+            "title": "introLine with manualMerge 'disabled' and a non-null window returns a string that starts with 'Automatic merging is turned off on this server' and contains no 'merge together in batches of'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "intro-line.ac3",
+            "title": "introLine with manualMerge null and window null still ends with 'Cancel stops it.', and a ProjectTrainCard for project({ manualMerge: 'gitlab' }) renders no text containing 'merges on its own 5 minutes'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "docs",
+        "title": "Document manual-merge projects and the 'Merges by hand' chip, and add the changelog entry",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-03T22:27:28Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "docs",
+          "issueLabel": "pan-5965",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "docs/MERGE-TRAIN.md",
+            "features/merge-batches.mdx",
+            "configuration/auto-merge.mdx",
+            "changelog.d/pan-5965.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npm run lint:docs",
+            "grep -n 'Merges by hand' docs/MERGE-TRAIN.md features/merge-batches.mdx configuration/auto-merge.mdx changelog.d/pan-5965.md"
+          ],
+          "expected_outputs": [
+            "lint:docs completes without errors",
+            "grep prints at least one line from each of the four files"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-8"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-7. docs/MERGE-TRAIN.md glossary: qualify the 'Train flag (global)' row (line 14) so 'every ready PR merges on its own' excepts manual-merge projects; change the 'Auto project' row (line 17) to name both chips 'Auto-merge' and 'Merges by hand'; add a 'Manual-merge project' row with the definition from the PRD (kill switch, polyrepo, GitLab; manualMergeReason in src/lib/cloister/manual-merge-reason.ts; BoardProject.manualMerge). features/merge-batches.mdx 'What you see' mode-chip bullet (lines 39-43): add the 'Merges by hand' chip and the banner pointing to the issue page's Merge button. configuration/auto-merge.mdx line 175 'Merge train off' bullet: append the GitLab / several repos / kill switch exception and the 'Merges by hand' chip. Create changelog.d/pan-5965.md with the exact '#### Fixed' bullet from the PRD."
+        },
+        "items": [
+          {
+            "id": "docs.ac1",
+            "title": "docs/MERGE-TRAIN.md contains a 'Manual-merge project' glossary row naming OVERDECK_DISABLE_AUTO_MERGE=1, polyrepo, GitLab and src/lib/cloister/manual-merge-reason.ts, and its 'Auto project' row contains the chip name 'Merges by hand'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs.ac2",
+            "title": "Each of features/merge-batches.mdx and configuration/auto-merge.mdx contains 'Merges by hand' and a sentence saying nothing merges on its own in GitLab and multi-repo projects",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs.ac3",
+            "title": "changelog.d/pan-5965.md exists with one '#### Fixed' heading and a bullet linking https://github.com/eltmon/overdeck/issues/5965, and npm run lint:docs exits 0",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "car-toggle",
+        "title": "Make the per-issue Auto/Hold toggle in an expanded manual-merge car say the project merges by hand",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-03T22:27:28Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "frontend",
+          "issueLabel": "pan-5965",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/components/AutoMergeToggle.tsx",
+            "src/dashboard/frontend/src/components/AutoMergeToggle.test.tsx",
+            "src/dashboard/frontend/src/components/merge-train/train/TrainCarRow.tsx",
+            "src/dashboard/frontend/src/components/merge-train/train/__tests__/TrainCarRow.test.tsx",
+            "src/dashboard/frontend/src/components/merge-train/train/ProjectTrainCard.tsx"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "cd src/dashboard/frontend && npx vitest run src/components/AutoMergeToggle.test.tsx src/components/merge-train/train/__tests__/TrainCarRow.test.tsx",
+            "npm run typecheck:frontend"
+          ],
+          "expected_outputs": [
+            "AutoMergeToggle.test.tsx and TrainCarRow.test.tsx pass",
+            "typecheck:frontend reports no new frontend type error"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-9"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-8. In AutoMergeToggle.tsx add optional prop manualMergeNote?: string; in the lead computation, when autoMerge is true and manualMergeNote is set, use `Auto-merge policy, but this project merges by hand. ${manualMergeNote}`; every other branch is unchanged. In TrainCarRow.tsx add optional prop manualMerge?: ManualMergeReason | null (type from ./boardTypes, MANUAL_MERGE_REASON from ./trainCopy) and pass manualMergeNote={manualMerge ? MANUAL_MERGE_REASON[manualMerge] : undefined} to AutoMergeToggle. In ProjectTrainCard.tsx pass manualMerge={project.manualMerge} to TrainCarRow (line ~264). Add the AutoMergeToggle.test.tsx and TrainCarRow.test.tsx cases from the PRD; TrainCarRow expands a car by clicking the button labelled 'Expand PAN-1'."
+        },
+        "items": [
+          {
+            "id": "car-toggle.ac1",
+            "title": "Given effectivePolicy 'auto' and manualMergeNote 'Overdeck does not merge GitLab merge requests automatically.', AutoMergeToggle renders the 'Auto-merge policy' control with a title starting 'Auto-merge policy, but this project merges by hand. Overdeck does not merge GitLab merge requests automatically.'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "car-toggle.ac2",
+            "title": "Given no manualMergeNote, AutoMergeToggle with effectivePolicy 'auto' still renders a title starting 'Auto-merge — the train ships this when it is green.', and with effectivePolicy 'hold' plus the note it renders a title starting 'Hold for UAT'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "car-toggle.ac3",
+            "title": "When a TrainCarRow car with effectivePolicy 'auto' and manualMerge 'gitlab' is expanded via the 'Expand PAN-1' button, the 'Auto-merge policy' control's title contains 'this project merges by hand'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "global-switch-copy",
+        "title": "Name the GitLab, multi-repo and kill-switch exception in the Flywheel switch tooltip and Settings Merge Train section",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-03T22:27:28Z",
+        "metadata": {
+          "difficulty": "trivial",
+          "kind": "frontend",
+          "issueLabel": "pan-5965",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/pages/FlywheelPage.tsx",
+            "src/dashboard/frontend/src/pages/__tests__/FlywheelPage.test.tsx",
+            "src/dashboard/frontend/src/components/Settings/sections/MergeTrainBatchingSection.tsx",
+            "src/dashboard/frontend/src/components/Settings/sections/__tests__/MergeTrainBatchingSection.test.tsx"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "cd src/dashboard/frontend && npx vitest run src/pages/__tests__/FlywheelPage.test.tsx src/components/Settings/sections/__tests__/MergeTrainBatchingSection.test.tsx",
+            "npm run typecheck:frontend"
+          ],
+          "expected_outputs": [
+            "FlywheelPage.test.tsx and MergeTrainBatchingSection.test.tsx pass",
+            "typecheck:frontend reports no new frontend type error"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-10"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-9. Insert the fixed sentence 'GitLab projects, projects spanning several repos, and servers with OVERDECK_DISABLE_AUTO_MERGE=1 never merge on their own: you merge their PRs by hand or promote their batches.' into FlywheelPage.tsx MERGE_TRAIN_TITLE (line 40) after 'Off: every ready PR merges on its own.' and before 'Batch size and wait are in Settings.', and into MergeTrainBatchingSection.tsx (line 76) after 'With the train off, every ready PR merges on its own.' Add one assertion to FlywheelPage.test.tsx (switch title contains 'never merge on their own') and one to MergeTrainBatchingSection.test.tsx (section text contains 'GitLab projects, projects spanning several repos')."
+        },
+        "items": [
+          {
+            "id": "global-switch-copy.ac1",
+            "title": "The Flywheel page renders the Merge train switch with a title that contains 'never merge on their own: you merge their PRs by hand or promote their batches.' before 'Batch size and wait are in Settings.'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "global-switch-copy.ac2",
+            "title": "The Settings Merge Train section renders text that contains 'GitLab projects, projects spanning several repos, and servers with OVERDECK_DISABLE_AUTO_MERGE=1 never merge on their own'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      }
+    ],
+    "edges": [
+      {
+        "from": "manual-reason",
+        "to": "board-field",
+        "type": "blocks"
+      },
+      {
+        "from": "fe-contract",
+        "to": "mode-chip",
+        "type": "blocks"
+      },
+      {
+        "from": "mode-chip",
+        "to": "off-banners",
+        "type": "blocks"
+      },
+      {
+        "from": "off-banners",
+        "to": "intro-line",
+        "type": "blocks"
+      },
+      {
+        "from": "mode-chip",
+        "to": "intro-line",
+        "type": "blocks"
+      },
+      {
+        "from": "mode-chip",
+        "to": "car-toggle",
+        "type": "blocks"
+      },
+      {
+        "from": "off-banners",
+        "to": "car-toggle",
+        "type": "blocks"
+      }
+    ]
+  },
+  "status": "proposed"
+}
