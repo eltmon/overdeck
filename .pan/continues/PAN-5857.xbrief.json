@@ -2,9 +2,15 @@
   "version": "1",
   "issueId": "PAN-5857",
   "created": "2026-12-02T23:28:44.323Z",
-  "updated": "2026-12-03T01:01:36.118Z",
+  "updated": "2026-12-03T01:03:24.348Z",
   "gitState": {},
-  "decisions": [],
+  "decisions": [
+    {
+      "id": "D-test-waived",
+      "summary": "Test gate waived: Docs-only design mockup; no src/ change, so there is no unit under test. The Playwright requirement is covered by docs/design/resources-page/tools/shoot.mjs (commit b9e52bf28ef): a fresh headless Chromium writes the 10 screenshots and asserts 99 checks (fonts, console errors, 390 px overflow, page height, every action id, no deep-wipe text, paid band hidden).",
+      "recordedAt": "2026-12-03T01:03:24.348Z"
+    }
+  ],
   "hazards": [],
   "resumePoint": null,
   "sessionHistory": [],
