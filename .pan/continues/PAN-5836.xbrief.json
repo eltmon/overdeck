@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-5836",
   "created": "2026-12-02T22:50:32.629Z",
-  "updated": "2026-12-03T00:52:15.124Z",
+  "updated": "2026-12-03T00:59:34.557Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -84,9 +84,22 @@
       "doneAt": "2026-12-03T00:51:58.319Z"
     },
     "rr-e2e-spec": {
-      "status": "in_progress",
+      "status": "completed",
       "claimedBy": "agent-pan-5836",
-      "claimedAt": "2026-12-03T00:52:15.124Z"
+      "claimedAt": "2026-12-03T00:52:15.124Z",
+      "doneAt": "2026-12-03T00:59:34.557Z"
+    },
+    "rr-e2e-spec.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-03T00:59:34.557Z"
+    },
+    "rr-e2e-spec.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-03T00:59:34.557Z"
+    },
+    "rr-e2e-spec.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-03T00:59:34.557Z"
     }
   }
 }
