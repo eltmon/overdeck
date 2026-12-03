@@ -88,7 +88,7 @@ import { assertKimiResumeContractResult, deliverMandatoryKimiResumeContext } fro
 import { deliverResumeNoticeOrKickoff, type KickoffDeliverer } from './conversation-undelivered-kickoff.js';
 import { kimiHomeDefault, kimiSessionsRoot, kimiWirePath } from '../runtimes/storage/kimi-code.js';
 import { codexSessionsRoot, extractThreadIdFromRollout } from '../runtimes/storage/codex.js';
-import { piSessionsRoot } from '../runtimes/storage/pi.js';
+import { piResumeSessionId, piSessionsRoot } from '../runtimes/storage/pi.js';
 import { conversationContextEnvExports, conversationLaunchContext, type ConversationLaunchContext } from './conversation-launch-context.js';
 import { ConversationCreateInputError, parseConversationLaunchContext, resolveConversationCreateTarget } from './conversation-create-input.js';
 import { FLYWHEEL_CONVERSATION_SESSION } from '../flywheel/constants.js';
@@ -704,8 +704,9 @@ export async function spawnConversationSession(
       await mkdir(piSessionDir, { recursive: true, mode: 0o700 });
       // PAN-5223: readiness waits on this launch's ready.json; a previous launch's file would pass it early.
       await rm(paths.readyPath, { force: true });
+      // PAN-5852 P-1: resume a rewind's or fork's cut copy when the locator names it.
       const storedPiSessionId = resume
-        ? readLatestIndexedSessionId(tmuxSession) ?? undefined
+        ? await piResumeSessionId(paths.agentDir, claudeSessionId, readLatestIndexedSessionId(tmuxSession))
         : undefined;
       piFields = {
         harness: piProfile.harness,
