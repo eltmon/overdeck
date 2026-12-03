@@ -1,0 +1,465 @@
+{
+  "xBRIEFInfo": {
+    "version": "0.8",
+    "created": "2026-12-03T13:28:22Z",
+    "author": "overdeck/0.0.0",
+    "description": "Plan for PAN-5930: Conversation search indexing popover: show the current file's directory/project",
+    "updated": "2026-12-03T13:36:41.386Z"
+  },
+  "plan": {
+    "id": "pan-5930",
+    "title": "Conversation search indexing popover: show the current file's directory/project",
+    "status": "proposed",
+    "uid": "e607c613-fe1b-46e5-97cd-078108f0061d",
+    "author": "agent:claude-opus-5-5",
+    "sequence": 2,
+    "created": "2026-12-03T13:28:22Z",
+    "updated": "2026-12-03T13:36:41.386Z",
+    "references": [
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/5930",
+        "label": "PAN-5930",
+        "type": "issue"
+      },
+      {
+        "uri": ".pan/drafts/PAN-5930.md",
+        "label": "PRD",
+        "type": "prd"
+      }
+    ],
+    "tags": [
+      "dashboard",
+      "conversation-search",
+      "frontend",
+      "contracts"
+    ],
+    "narratives": {
+      "Problem": "The top bar's conversation-search indexing popover shows only 'Current file <session-uuid>.jsonl'. The server discards the transcript's directory (conversation-search-activity.ts line 290; indexer.ts line 108 sends only a basename), so the operator cannot tell which project is being indexed.",
+      "Proposal": "Add an optional currentDirectory to ConversationSearchActivitySnapshot (always sent by the server). A new resolver (src/lib/conversation-search/transcript-directory.ts) reads at most 256 KiB of the transcript head (the parent transcript for a subagent) and accepts the first cwd field that re-encodes to the encoded folder name with encodeClaudeProjectDir, and memoizes it per folder; otherwise it falls back to the folder that holds the transcript (never a guessed path). The tracker stays synchronous: it derives currentDirectory from the resolver's cache and runs at most one head read at a time. Batches get the full path through a new ConversationIndexProgress.currentPath field. The popover gets a 'Current directory' row truncated from the left (dir=rtl + bdi isolate) with the full path in its title. Docs and a changelog entry describe it.",
+      "NonGoals": "- The legacy GET /api/settings/conversation-search/reindex-progress response does not change (toLegacyReindexProgress stays as is).\n- The Settings card's 'Indexing <file>…' line does not change.\n- The chip's hover tooltip does not change.\n- No naive dash-to-slash decode of the encoded folder name, and no filesystem walk to guess one.\n- No '~' abbreviation and no project-name lookup from projects.yaml.\n- No conversations-database (overdeck.db) lookup for a session cwd.\n- No change to which roots conversation search indexes.\n- No committed Playwright spec; the visual left-truncation check is UAT evidence only.\n- currentFile keeps its basename meaning."
+    },
+    "autoDecisions": [
+      {
+        "summary": "Derive the directory from the transcript head's first cwd, validated by re-encoding it to the folder name",
+        "rationale": "The issue allows decoding the folder name or using the harness's transcript-to-cwd mapping. The folder encoding is lossy (feature-pan-5930 vs feature/pan/5930), and a probe of 2,776 local transcripts found the first cwd re-encodes to the folder name in every case, 99% within 18 KiB and all within 143 KiB."
+      },
+      {
+        "summary": "Subagent transcripts are resolved by reading the parent transcript <folder>/<parent-uuid>.jsonl, and the reader accepts the first cwd in the head that re-encodes to the folder name",
+        "rationale": "A probe of 516 subagent transcripts found 77 whose first cwd differs from the folder (the parent session had moved); the parent's first cwd always matched."
+      },
+      {
+        "summary": "Fallback is the transcript's own encoded folder path; null only while the first read is pending",
+        "rationale": "Showing a guessed decoded path would mislead; the encoded folder is a real directory that contains the file."
+      },
+      {
+        "summary": "currentDirectory is Schema.optional(Schema.NullOr(Schema.String)) placed after currentFile; the server always sends it and readers use ?? null",
+        "rationale": "The /ws/rpc client (RpcClient.make(PanRpcGroup)) decodes payloads strictly, and the phone app and Anywhere clients can be newer than the dashboard; a required field would make them reject an older server's events. PAN-5609 made the same choice at types.ts:659."
+      },
+      {
+        "summary": "Show the full absolute path, truncated from the left, full path in a title tooltip",
+        "rationale": "The issue asks for exactly this; left truncation keeps the meaningful tail visible without inventing an abbreviation scheme."
+      },
+      {
+        "summary": "Visual left-truncation is verified by an isolated Playwright UAT screenshot, not a committed spec",
+        "rationale": "Unit tests can assert the markup; a committed browser spec would add CI weight for one row."
+      }
+    ],
+    "items": [
+      {
+        "id": "wi1-contract-field",
+        "title": "Add optional currentDirectory to the activity snapshot contract with null tracker defaults",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-03T13:28:22Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "api",
+          "issueLabel": "pan-5930",
+          "requiresInspection": true,
+          "inspectionDepth": "fast",
+          "foundationFor": [
+            "wi3-tracker-wiring",
+            "wi4-popover-row"
+          ],
+          "files_scope": [
+            "packages/contracts/src/conversation-search-activity.ts",
+            "packages/contracts/src/__tests__/conversation-search-activity.test.ts",
+            "src/dashboard/server/services/conversation-search-activity.ts",
+            "src/dashboard/server/services/__tests__/conversation-search-activity.test.ts",
+            "src/dashboard/frontend/src/components/conversation-search-indexing/ConversationSearchIndexingIndicator.test.tsx",
+            "src/dashboard/frontend/src/components/conversation-search-indexing/indicatorVisibility.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npm run typecheck",
+            "npx vitest run packages/contracts/src/__tests__/conversation-search-activity.test.ts src/dashboard/server/services/__tests__/conversation-search-activity.test.ts",
+            "cd src/dashboard/frontend && npx vitest run src/components/conversation-search-indexing/"
+          ],
+          "expected_outputs": [
+            "typecheck completes without errors",
+            "contract and activity tests pass, including the new 'omitted currentDirectory still decodes' case",
+            "both conversation-search-indexing frontend test files pass"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-1. In packages/contracts/src/conversation-search-activity.ts add `currentDirectory: Schema.optional(Schema.NullOr(Schema.String))` directly after currentFile, with the PAN-5930 doc comment given in the PRD. In conversation-search-activity.ts add `currentDirectory: null` after currentFile in emptySnapshot(), both getSnapshot() branches, endBurst() and beginBatch().end(), so the server always sends the key. Add `currentDirectory: null` to the fixtures named in the PRD (contracts test idle/running, the three toLegacyReindexProgress fixtures, the two frontend snapshot() helpers), set running.currentDirectory to '/home/u/Projects/app', and add one contract test that an activity without currentDirectory still decodes through decodeUnknownSync(DomainEvent) with currentDirectory undefined. toLegacyReindexProgress and its expected outputs stay unchanged."
+        },
+        "items": [
+          {
+            "id": "wi1-contract-field.ac1",
+            "title": "Given an activity_changed event whose activity has currentDirectory '/home/u/Projects/app', when decoded with Schema.decodeUnknownSync(DomainEvent) and applied, then the read model's conversationSearchActivity.currentDirectory equals '/home/u/Projects/app'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "wi1-contract-field.ac2",
+            "title": "Given an activity_changed event whose activity omits currentDirectory (an older server), when decoded with Schema.decodeUnknownSync(DomainEvent), then decoding succeeds and activity.currentDirectory is undefined",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "wi1-contract-field.ac3",
+            "title": "createConversationSearchActivityTracker().getSnapshot() returns an object that has the currentDirectory key set to null before any run, during a run and after end(), and npm run typecheck exits 0",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "wi1-contract-field.ac4",
+            "title": "toLegacyReindexProgress returns the same objects as before for the three existing fixtures (no currentDirectory key in its output)",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "wi2-directory-resolver",
+        "title": "Add the transcript directory resolver module",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-03T13:28:22Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "backend",
+          "issueLabel": "pan-5930",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/conversation-search/transcript-directory.ts",
+            "src/lib/conversation-search/__tests__/transcript-directory.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/lib/conversation-search/__tests__/transcript-directory.test.ts",
+            "npm run lint:harness-storage",
+            "npm run lint:circular"
+          ],
+          "expected_outputs": [
+            "transcript-directory.test.ts passes",
+            "lint:harness-storage reports no hits",
+            "lint:circular reports no new cycle"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-2",
+            "FR-3",
+            "FR-4",
+            "FR-5",
+            "NFR-1",
+            "NFR-2"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-2. Create src/lib/conversation-search/transcript-directory.ts exporting CWD_HEAD_MAX_BYTES = 262_144, UNRESOLVED_RETRY_MS = 60_000, the TranscriptDirectoryResolver interface (peek, needsResolve, resolve), createTranscriptDirectoryResolver({ readHead?, now? }) where readHead(path, enc, maxBytes) => Promise<string | null>, the singleton transcriptDirectoryResolver, readMatchingCwd (the default readHead) and matchingCwdInHead(head, enc). Layout: split on /[\\\\/]+/, i = lastIndexOf('projects'), enc = parts[i+1] must start with '-' and have a further segment; folder = parts.slice(0, i+2).join('/'). Read target: join(folder, parentSessionIdFromPath(path) + '.jsonl') for a subagent path (fall back once to the subagent file if that read rejects), else the path itself. Resolved cwd is cached by folder; unresolved ({retryAt: now()+UNRESOLVED_RETRY_MS}) by target. peek: resolved folder -> cwd; unresolved target -> folder path; else undefined; non-Claude layout -> dirname(path) with no read. resolve never rejects and dedupes per target. readMatchingCwd: fs.promises.open, 16 KiB chunks into one Buffer, after each chunk run matchingCwdInHead on the whole decoded buffer, return the first accepted value, null at EOF or maxBytes, close in finally, reject on I/O errors. matchingCwdInHead: global /\"cwd\":\"((?:[^\"\\\\]|\\\\.)*)\"/g, JSON.parse each capture (skip parse failures), return the first value with encodeClaudeProjectDir(value) === enc. Import only node:*, encodeClaudeProjectDir from ../runtimes/storage/claude-code.js and parentSessionIdFromPath from ./transcript-paths.js; no '.claude/projects' literal on a code line. Tests: the logic cases with injected readHead/now, plus real-file cases under mkdtempSync(join(tmpdir(), 'pan-5930-'))/projects/-home-u-app/ as listed in the PRD."
+        },
+        "items": [
+          {
+            "id": "wi2-directory-resolver.ac1",
+            "title": "Given path <r>/projects/-home-u-Projects-my-app/s.jsonl and a readHead that returns '/home/u/Projects/my-app', when resolve settles, then peek returns '/home/u/Projects/my-app' and readHead received enc '-home-u-Projects-my-app'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "wi2-directory-resolver.ac2",
+            "title": "Given a subagent path <r>/projects/-home-u-app/<uuid>/subagents/agent-1.jsonl, when resolve runs, then readHead is called with the parent target <r>/projects/-home-u-app/<uuid>.jsonl; and when that call rejects, readHead is called once more with the subagent path",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "wi2-directory-resolver.ac3",
+            "title": "Given readHead returns null or rejects, when resolve settles, then resolve does not reject, peek returns the encoded folder path, needsResolve returns false for that target until now() passes retryAt and true after, and a different transcript in the same folder returns true at once; '/x/a.jsonl' returns '/x' from peek with zero readHead calls; two concurrent resolves for one target produce one readHead call",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "wi2-directory-resolver.ac4",
+            "title": "Given real temp files under <tmp>/projects/-home-u-app/, readMatchingCwd returns '/home/u/app' for a cwd past the first 16 KiB chunk, for a cwd value straddling byte 16,384, and for a file whose first cwd is '/home/u/other' and second '/home/u/app'; returns null for a cwd only after 300 KiB with maxBytes 262,144; and rejects for a missing file",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "wi2-directory-resolver.ac5",
+            "title": "Given a head built with JSON.stringify({ cwd: 'C:\\\\work' }) and enc 'C--work', when matchingCwdInHead runs, then it returns the one-backslash string C:\\work; and npm run lint:harness-storage and npm run lint:circular exit 0",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "wi3-tracker-wiring",
+        "title": "Carry the current path into the tracker and derive currentDirectory for batches and bursts",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-03T13:28:22Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "backend",
+          "issueLabel": "pan-5930",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/conversation-search/indexer.ts",
+            "src/lib/conversation-search/__tests__/indexer.test.ts",
+            "src/dashboard/server/services/conversation-search-activity.ts",
+            "src/dashboard/server/services/__tests__/conversation-search-activity.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/dashboard/server/services/__tests__/conversation-search-activity.test.ts src/lib/conversation-search/__tests__/indexer.test.ts src/dashboard/server/services/__tests__/conversation-search-watcher.test.ts src/dashboard/server/routes/__tests__/settings-conversation-search-reindex.test.ts",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "all four test files pass, including the new burst, batch, single-flight and indexer currentPath cases",
+            "typecheck completes without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-2",
+            "FR-3",
+            "NFR-1",
+            "NFR-2",
+            "NFR-3"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-3. indexer.ts: add `currentPath?: string` (doc: 'Absolute path of currentFile (PAN-5930).') to ConversationIndexProgress and `currentPath: filePath` to the per-file onProgress call (line 108); the completion call stays as is. Tracker: add deps.directoryResolver defaulting to transcriptDirectoryResolver; add currentPath: string | null to BatchState and BurstState (null in emptyBurst, maybeStartBurst, beginBatch); progress sets batch.currentPath = progress.currentPath ?? null; setQueue sets burst.currentPath = startedFile beside currentFile; add currentPath(), directoryFor() and the single-flight kickDirectoryResolution() exactly as in the PRD and call it before scheduleEmit() in progress and setQueue; getSnapshot's batch and burst branches use directoryFor(...). Ended snapshots keep currentDirectory: null. Tests use an injected fake resolver and fake timers."
+        },
+        "items": [
+          {
+            "id": "wi3-tracker-wiring.ac1",
+            "title": "Given a fake resolver, when setQueue(0, 1, '/r/projects/-home-u-app/s.jsonl') runs, then getSnapshot().currentDirectory is null before the fake resolve settles and '/home/u/app' after it settles, and the next emitted snapshot carries '/home/u/app'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "wi3-tracker-wiring.ac2",
+            "title": "Given a batch, when progress({ ..., currentFile: 's.jsonl', currentPath: '/r/projects/-home-u-app/s.jsonl' }) runs and the fake resolve settles, then getSnapshot().currentDirectory returns '/home/u/app'; after end(), it returns null",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "wi3-tracker-wiring.ac3",
+            "title": "Given three setQueue calls naming three different folders while the first resolve is pending, then resolve is called once; after it settles, exactly one further resolve is called, for the path current at that moment",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "wi3-tracker-wiring.ac4",
+            "title": "indexConversationSearch with an onProgress spy emits per-file calls whose currentPath equals the file's absolute path and currentFile its basename, and a final call with neither field",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "wi3-tracker-wiring.ac5",
+            "title": "GET /api/settings/conversation-search/reindex-progress during a full reindex still returns currentFile as a basename and no currentDirectory key, as asserted unchanged in settings-conversation-search-reindex.test.ts",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "wi4-popover-row",
+        "title": "Render the Current directory row in the indexing popover",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-03T13:28:22Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "frontend",
+          "issueLabel": "pan-5930",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/components/conversation-search-indexing/ConversationSearchIndexingIndicator.tsx",
+            "src/dashboard/frontend/src/components/conversation-search-indexing/ConversationSearchIndexingIndicator.test.tsx"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "cd src/dashboard/frontend && npx vitest run src/components/conversation-search-indexing/ConversationSearchIndexingIndicator.test.tsx",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "ConversationSearchIndexingIndicator.test.tsx passes with the new row assertions",
+            "typecheck completes without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-6",
+            "NFR-3"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-4. Insert, directly after the 'Current file' row (ConversationSearchIndexingIndicator.tsx lines 134-139), a row with dt 'Current directory' and `<dd dir=\"rtl\" data-testid=\"conversation-search-indexing-current-directory\" className=\"min-w-0 truncate\" title={snapshot.currentDirectory ?? undefined}><bdi dir=\"ltr\">{snapshot.currentDirectory ?? '—'}</bdi></dd>`. No manual memo. The tooltip and other rows do not change. Tests: populated row (text, title, dir, truncate class, bdi dir=ltr, order after Current file); null and omitted key both render '—' with no title. Visual UAT: in an isolated Playwright profile, seed localStorage['pan-snapshot-cache-v1'] via addInitScript with a conversationSearchActivity snapshot that has a long currentDirectory and close /ws/rpc (as tests/pan-4523-river-bands.spec.ts does; no production store hook), open the popover, save the screenshot to $HOME/.overdeck/tmp/pan-5930/popover-current-directory.png and cite it in the PR description."
+        },
+        "items": [
+          {
+            "id": "wi4-popover-row.ac1",
+            "title": "Given currentDirectory '/home/u/Projects/overdeck/workspaces/feature-pan-5930', when the popover opens, then the element with testid conversation-search-indexing-current-directory renders that text, has title equal to the path, dir='rtl', class 'truncate', and a child bdi with dir='ltr'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "wi4-popover-row.ac2",
+            "title": "Given an open popover, the dt 'Current directory' appears immediately after the dt 'Current file' in document order",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "wi4-popover-row.ac3",
+            "title": "Given currentDirectory null, and given a snapshot without the currentDirectory key, the row renders '—' and the dd has no title attribute",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "wi4-popover-row.ac4",
+            "title": "In an isolated Playwright browser profile with a seeded snapshot whose currentDirectory is longer than the popover, the screenshot saved at $HOME/.overdeck/tmp/pan-5930/popover-current-directory.png shows an ellipsis at the left edge of the value and the final path segment visible at the right",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "wi5-docs-changelog",
+        "title": "Document the current directory in DASHBOARD-ARCHITECTURE.md and add the changelog entry",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-03T13:28:22Z",
+        "metadata": {
+          "difficulty": "trivial",
+          "kind": "docs",
+          "issueLabel": "pan-5930",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "docs/DASHBOARD-ARCHITECTURE.md",
+            "changelog.d/pan-5930.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npm run lint:docs",
+            "grep -n 'The current directory (PAN-5930)' docs/DASHBOARD-ARCHITECTURE.md"
+          ],
+          "expected_outputs": [
+            "lint:docs exits 0",
+            "grep prints the new bullet line"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "FR-6"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-5. In docs/DASHBOARD-ARCHITECTURE.md, section 'Conversation-search indexing indicator (PAN-5609)', add after 'The tracker' bullet a bullet **The current directory (PAN-5930).** stating: the snapshot carries currentDirectory beside currentFile; src/lib/conversation-search/transcript-directory.ts reads at most 256 KiB of the transcript head (the parent transcript for a subagent) for the first cwd that re-encodes to the encoded folder name, and memoizes it per folder; otherwise the value is the folder holding the transcript; the tracker runs at most one read at a time and shows null until it lands; batches get the full path through ConversationIndexProgress.currentPath. In 'The frontend' bullet add that the Current directory row is truncated from the left (dir=rtl with a bdi isolate) and shows the full path on hover. Create changelog.d/pan-5930.md with the '#### Improved' entry given in the PRD."
+        },
+        "items": [
+          {
+            "id": "wi5-docs-changelog.ac1",
+            "title": "docs/DASHBOARD-ARCHITECTURE.md contains the bullet 'The current directory (PAN-5930)' naming transcript-directory.ts, the 256 KiB head read, the parent-transcript read for subagents, the re-encode check, the folder fallback and ConversationIndexProgress.currentPath",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "wi5-docs-changelog.ac2",
+            "title": "The 'The frontend' bullet of that section states that the Current directory row is truncated from the left and shows the full path on hover",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "wi5-docs-changelog.ac3",
+            "title": "changelog.d/pan-5930.md exists with a single '#### Improved' heading and one bullet linking issue #5930, and npm run lint:docs exits 0",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      }
+    ],
+    "edges": [
+      {
+        "from": "wi1-contract-field",
+        "to": "wi3-tracker-wiring",
+        "type": "blocks"
+      },
+      {
+        "from": "wi2-directory-resolver",
+        "to": "wi3-tracker-wiring",
+        "type": "blocks"
+      },
+      {
+        "from": "wi1-contract-field",
+        "to": "wi4-popover-row",
+        "type": "blocks"
+      }
+    ],
+    "metadata": {
+      "canonicalFilename": "2026-12-03-PAN-5930-conversation-search-indexing-popover-show-the-current-file-s-directory-project.xbrief.json",
+      "promotionIntent": "automatic"
+    }
+  },
+  "status": "proposed"
+}
