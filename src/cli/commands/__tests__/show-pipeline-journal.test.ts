@@ -51,6 +51,11 @@ describe('summarizePipelineEntry', () => {
       .toBe('api-build could not run — container myn-api-1 is not running');
   });
 
+  it('says why verification was refused and how to fix it (PAN-5932)', () => {
+    expect(summarizePipelineEntry(entry('verification.refused', { detail: '/ws is not its own worktree', fix: 'run `pan workspace create PAN-1`' })))
+      .toBe('/ws is not its own worktree — run `pan workspace create PAN-1`');
+  });
+
   it('names the head and outcome of a conflict repair (PAN-4384)', () => {
     expect(summarizePipelineEntry(entry('conflict.repair-requested', { head: 'aaaa1111', agentId: 'agent-pan-1166' })))
       .toBe('head=aaaa1111 sync-main repair to agent-pan-1166');

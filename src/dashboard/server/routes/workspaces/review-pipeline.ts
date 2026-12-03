@@ -43,6 +43,7 @@ import { readApprovalStandsAtHead } from '../../../../lib/cloister/merge-gate.js
 import { shouldSkipDispatchAsMerged } from '../../../../lib/cloister/merge-verification.js';
 import { transitionIssueToInReview } from '../../../../lib/agents.js';
 import { runVerificationForIssue } from '../../../../lib/cloister/verification-runner.js';
+import { isMetadataOnlyWorkspaceDir, worktreeDoorRefusal } from '../../../../lib/cloister/workspace-worktree-check.js';
 import { pushLocalReviewBranches } from '../../../../lib/cloister/review-branch-push.js';
 import {
   registerGuardedReviewRequester,
@@ -213,7 +214,8 @@ export async function startRequestReviewPipeline(
     ? workspaceInfo.remotePath!
     : workspaceInfo.localPath || join(projectPath, 'workspaces', `feature-${issueLower}`);
 
-  if (!workspaceInfo.exists) return { started: false, reason: 'no-workspace' };
+  // PAN-5932: a metadata-only dir is no workspace; adoption or `pan workspace create` stages it.
+  if (!workspaceInfo.exists || isMetadataOnlyWorkspaceDir(workspaceInfo.localPath)) return { started: false, reason: 'no-workspace' };
 
   // PAN-4622: a resumed request was accepted already; its tree is checked at dispatch.
   const dirtyWorkspaceError = options.resume ? null : await getDirtyWorkspaceErrorForReviewRequest(issueId, workspacePath, treeStatusReader(workspaceInfo));
@@ -408,9 +410,14 @@ const postWorkspaceReviewRoute = HttpRouter.add(
       });
     }
 
-    if (!workspaceInfo.exists) {
-      return jsonResponse({ error: 'Workspace does not exist' }, { status: 400 });
+    // PAN-5932: a metadata-only dir is no workspace (git there reads the primary checkout); adopt as /request does.
+    if (!workspaceInfo.exists || isMetadataOnlyWorkspaceDir(workspaceInfo.localPath)) {
+      const { answerMissingWorkspace } = yield* Effect.promise(() => import('../../../../lib/cloister/pr-adoption-review.js'));
+      const missing = yield* Effect.promise(() => answerMissingWorkspace(issueId.toUpperCase(), 'api', { derivedState: derived.state, workspaceExists: false }));
+      return missing ? jsonResponse(missing.body, { status: missing.status }) : jsonResponse({ error: 'Workspace does not exist' }, { status: 400 });
     }
+    const notWorktree = yield* Effect.promise(() => worktreeDoorRefusal(issueId, workspacePath));
+    if (notWorktree) return jsonResponse(notWorktree.body, { status: notWorktree.status });
 
     // PAN-3847 (FR-16): refuse a re-review on a dirty tree or an unchanged,
     // already-approved HEAD — before any status reset or pending operation.
@@ -754,9 +761,10 @@ const postWorkspaceRequestReviewRoute = HttpRouter.add(
     if (adopting) return jsonResponse(adopting.body, { status: adopting.status });
     // PAN-4605: no workspace ⇒ adopt the open pipeline-branch PR before the
     // approved-head, nudge and circuit-breaker shortcuts below can answer.
+    const requestedWorkspace = getWorkspaceInfoForIssue(canonicalIssueId);
     const missingWorkspace = yield* Effect.promise(() => answerMissingWorkspace(canonicalIssueId, requestSource, {
       derivedState: derived.state,
-      workspaceExists: getWorkspaceInfoForIssue(canonicalIssueId).exists,
+      workspaceExists: requestedWorkspace.exists && !isMetadataOnlyWorkspaceDir(requestedWorkspace.localPath),
     }));
     if (missingWorkspace) return jsonResponse(missingWorkspace.body, { status: missingWorkspace.status });
 
@@ -805,6 +813,9 @@ const postWorkspaceRequestReviewRoute = HttpRouter.add(
           }, { status: 409 });
         }
         const workspacePathRerun = wsInfoRerun.localPath || join(projectPathRerun, 'workspaces', `feature-${issueLowerRerun}`);
+        // PAN-5932: this path dispatches review with no verification, so it checks the worktree itself.
+        const rerunNotWorktree = yield* Effect.promise(() => worktreeDoorRefusal(canonicalIssueId, workspacePathRerun));
+        if (rerunNotWorktree) return jsonResponse(rerunNotWorktree.body, { status: rerunNotWorktree.status });
 
         const dirtyError = yield* Effect.promise(() => getDirtyWorkspaceErrorForReviewRequest(canonicalIssueId, workspacePathRerun, treeStatusReader(wsInfoRerun)));
         if (dirtyError) {

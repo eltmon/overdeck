@@ -17,18 +17,23 @@
  *     A local branch that is not an ancestor of the PR head may hold unpushed
  *     work, so it is refused, not reset.
  *
- * The journal records only what happened inside a workspace: success appends
- * `workspace.adopted`; a failure that left a workspace behind appends
- * `workspace.adoption-failed` with the fix. A refusal with no workspace cannot
- * be journaled; the derived `pr-outside-pipeline` attention surfaces it, and
- * `pr-adoption-review.ts` comments it on the PR (PAN-4785).
+ * Success appends `workspace.adopted`. PAN-5932: every refusal once the
+ * owning project is known appends `workspace.adoption-failed` with the fix, at
+ * the moment of the refusal, to the canonical workspace path; when no
+ * workspace exists the entry creates a metadata-only directory to hold it.
+ * Review requests and `workspaceNeedsSetup` treat that directory as missing,
+ * and `createWorkspace` (adoption or `pan workspace create`) stages it around
+ * the new worktree, so the entry survives and the PAN-4786 no-plan exemption
+ * applies. Refusals before a project is known have nowhere to journal; the
+ * derived `pr-outside-pipeline` attention surfaces them, and
+ * `pr-adoption-review.ts` comments them on the PR (PAN-4785).
  *
  * PAN-4785: the checks that need no network (`preflightPrAdoption`) run first,
  * both here and synchronously in `pan review request`, so a request that
  * adoption would refuse is answered with the refusal instead of "queued".
  */
 import { execFile } from 'node:child_process';
-import { existsSync } from 'node:fs';
+import { existsSync, mkdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { promisify } from 'node:util';
 
@@ -165,6 +170,27 @@ function refusalFor(
   };
 }
 
+/**
+ * PAN-5932: journal a refusal at the moment it happens, in `workspacePath`
+ * (created, holding only the journal, when no workspace exists yet).
+ */
+function journalRefusal<T extends { reason: string; detail: string; fix: string }>(
+  workspacePath: string, issueId: string, prNumber: number, refusal: T,
+): T {
+  try {
+    mkdirSync(workspacePath, { recursive: true });
+  } catch (err) {
+    console.warn(`[pr-adoption] Could not create ${workspacePath} to journal the ${issueId} refusal: ${errorMessage(err)}`);
+  }
+  appendPipelineEntry(workspacePath, {
+    type: 'workspace.adoption-failed',
+    issueId,
+    source: 'pr-adoption',
+    data: { prNumber, reason: refusal.reason, detail: refusal.detail, fix: refusal.fix },
+  });
+  return refusal;
+}
+
 export type AdoptionPreflight =
   | {
     readonly ok: true;
@@ -179,7 +205,9 @@ export type AdoptionPreflight =
  * known head, an owning non-polyrepo project, and the branch not checked out
  * in another worktree. Cheap enough to run inside `POST /api/review/:id/request`
  * before it answers. `adoptPrWorkspace` runs it first, so the two never drift.
- * Only `git worktree prune` and `git worktree list` run.
+ * Only `git worktree prune` and `git worktree list` run. A refusal once the
+ * project is known is journaled, and so is a failing prune or list before it
+ * rejects (PAN-5932).
  */
 export async function preflightPrAdoption(
   pr: AdoptablePr,
@@ -199,12 +227,27 @@ export async function preflightPrAdoption(
   const project = resolveProject(issueId);
   if (!project) return refuse('', 'no-project', `no project owns ${issueId}`);
   const { projectPath } = project;
-  if (project.polyrepo) return refuse(projectPath, 'polyrepo', `${project.projectName} is a polyrepo project`);
-
   const canonical = join(projectPath, 'workspaces', `feature-${issueId.toLowerCase()}`);
-  await git(['worktree', 'prune'], projectPath);
-  const worktreePath = findBranchWorktree(await git(['worktree', 'list', '--porcelain'], projectPath), branch, canonical);
-  if (worktreePath) return refuse(projectPath, 'checked-out-elsewhere', `${branch} is checked out in ${worktreePath}`, { worktreePath });
+  const refuseJournaled = (...args: [AdoptionRefusal, string, Omit<AdoptionFixContext, 'issueId' | 'prNumber' | 'projectPath'>?]) =>
+    ({ ok: false as const, refusal: journalRefusal(canonical, issueId, pr.number, refusalFor(pr, projectPath, ...args)) });
+  if (project.polyrepo) return refuseJournaled('polyrepo', `${project.projectName} is a polyrepo project`);
+
+  let listing: string;
+  try {
+    await git(['worktree', 'prune'], projectPath);
+    listing = await git(['worktree', 'list', '--porcelain'], projectPath);
+  } catch (err) {
+    // An unreadable worktree list is not a refusal; callers still see the error, journaled first.
+    const detail = errorMessage(err);
+    journalRefusal(canonical, issueId, pr.number, {
+      reason: 'worktree-list-failed',
+      detail,
+      fix: `Overdeck could not list the git worktrees of ${projectPath} (${detail}). Check that repository with \`git -C ${projectPath} worktree list\`, then run \`pan review request ${issueId}\`.`,
+    });
+    throw err;
+  }
+  const worktreePath = findBranchWorktree(listing, branch, canonical);
+  if (worktreePath) return refuseJournaled('checked-out-elsewhere', `${branch} is checked out in ${worktreePath}`, { worktreePath });
 
   return { ok: true, headSha, project, canonical };
 }
@@ -225,67 +268,68 @@ export async function adoptPrWorkspace(pr: AdoptablePr, deps: Partial<AdoptionDe
   if (!preflight.ok) return preflight.refusal;
   const { headSha, project, canonical } = preflight;
   const projectPath = project.projectPath;
+  // PAN-5932: every refusal is journaled at the moment it happens (see the header).
   const refuse = (
     reason: AdoptionRefusal,
     detail: string,
     extra: Omit<AdoptionFixContext, 'issueId' | 'prNumber' | 'projectPath'> = {},
-  ): AdoptionOutcome => refusalFor(pr, projectPath, reason, detail, extra);
-  const journalFailure = (workspacePath: string, outcome: AdoptionOutcome): AdoptionOutcome => {
-    if (!outcome.adopted) {
-      appendPipelineEntry(workspacePath, {
-        type: 'workspace.adoption-failed',
-        issueId,
-        source: 'pr-adoption',
-        data: { prNumber: pr.number, reason: outcome.reason, detail: outcome.detail, fix: outcome.fix },
-      });
+    journalIn: string = canonical,
+  ): AdoptionOutcome => journalRefusal(journalIn, issueId, pr.number, refusalFor(pr, projectPath, reason, detail, extra));
+
+  const adoptAtHead = async (): Promise<AdoptionOutcome> => {
+    try {
+      await git(['fetch', 'origin', `+refs/heads/${branch}:refs/remotes/origin/${branch}`], projectPath);
+    } catch (err) {
+      return refuse('fetch-failed', errorMessage(err));
     }
-    return outcome;
+
+    const remote = await git(['rev-parse', `refs/remotes/origin/${branch}`], projectPath);
+    if (remote !== headSha) return refuse('head-moved', `origin/${branch} is at ${remote}, PR #${pr.number} reports ${headSha}`);
+
+    const localSha = await git(['rev-parse', '--verify', '--quiet', `refs/heads/${branch}`], projectPath).catch(() => null);
+    if (!localSha) {
+      await git(['branch', '--track', branch, `refs/remotes/origin/${branch}`], projectPath);
+    } else if (localSha !== headSha) {
+      const isAncestor = await git(['merge-base', '--is-ancestor', localSha, headSha], projectPath).then(() => true, () => false);
+      if (!isAncestor) {
+        return refuse('local-branch-diverged', `local ${branch} at ${localSha} is not an ancestor of ${headSha}`, { localSha });
+      }
+      // Compare-and-swap: only moves the ref if it is still at localSha.
+      await git(['update-ref', `refs/heads/${branch}`, headSha, localSha], projectPath);
+    }
+
+    const created = await createWorkspace(issueId, { name: project.projectName, path: projectPath });
+    const workspacePath = created.workspacePath || canonical;
+    if (!created.success) {
+      const leftBehind = existsSync(join(workspacePath, '.git'));
+      return refuse('create-failed', created.errors.join('; '), leftBehind ? { workspacePath } : {}, workspacePath);
+    }
+
+    const head = await git(['rev-parse', 'HEAD'], workspacePath);
+    const current = await git(['branch', '--show-current'], workspacePath);
+    if (head !== headSha || current !== branch) {
+      return refuse(
+        'workspace-head-mismatch',
+        `workspace is on ${current || '(detached)'} at ${head}, PR #${pr.number} is ${branch} at ${headSha}`,
+        { workspacePath },
+        workspacePath,
+      );
+    }
+
+    appendPipelineEntry(workspacePath, {
+      type: 'workspace.adopted',
+      issueId,
+      source: 'pr-adoption',
+      data: { prNumber: pr.number, headSha, repo: pr.repo },
+    });
+    return { adopted: true, workspacePath };
   };
 
   try {
-    await git(['fetch', 'origin', `+refs/heads/${branch}:refs/remotes/origin/${branch}`], projectPath);
+    return await adoptAtHead();
   } catch (err) {
-    return refuse('fetch-failed', errorMessage(err));
+    // An unexpected git or create error still rejects, but is journaled first.
+    refuse('create-failed', errorMessage(err));
+    throw err;
   }
-
-  const remote = await git(['rev-parse', `refs/remotes/origin/${branch}`], projectPath);
-  if (remote !== headSha) return refuse('head-moved', `origin/${branch} is at ${remote}, PR #${pr.number} reports ${headSha}`);
-
-  const localSha = await git(['rev-parse', '--verify', '--quiet', `refs/heads/${branch}`], projectPath).catch(() => null);
-  if (!localSha) {
-    await git(['branch', '--track', branch, `refs/remotes/origin/${branch}`], projectPath);
-  } else if (localSha !== headSha) {
-    const isAncestor = await git(['merge-base', '--is-ancestor', localSha, headSha], projectPath).then(() => true, () => false);
-    if (!isAncestor) {
-      return refuse('local-branch-diverged', `local ${branch} at ${localSha} is not an ancestor of ${headSha}`, { localSha });
-    }
-    // Compare-and-swap: only moves the ref if it is still at localSha.
-    await git(['update-ref', `refs/heads/${branch}`, headSha, localSha], projectPath);
-  }
-
-  const created = await createWorkspace(issueId, { name: project.projectName, path: projectPath });
-  const workspacePath = created.workspacePath || canonical;
-  if (!created.success) {
-    const leftBehind = existsSync(join(workspacePath, '.git'));
-    const outcome = refuse('create-failed', created.errors.join('; '), leftBehind ? { workspacePath } : {});
-    return leftBehind ? journalFailure(workspacePath, outcome) : outcome;
-  }
-
-  const head = await git(['rev-parse', 'HEAD'], workspacePath);
-  const current = await git(['branch', '--show-current'], workspacePath);
-  if (head !== headSha || current !== branch) {
-    return journalFailure(workspacePath, refuse(
-      'workspace-head-mismatch',
-      `workspace is on ${current || '(detached)'} at ${head}, PR #${pr.number} is ${branch} at ${headSha}`,
-      { workspacePath },
-    ));
-  }
-
-  appendPipelineEntry(workspacePath, {
-    type: 'workspace.adopted',
-    issueId,
-    source: 'pr-adoption',
-    data: { prNumber: pr.number, headSha, repo: pr.repo },
-  });
-  return { adopted: true, workspacePath };
 }

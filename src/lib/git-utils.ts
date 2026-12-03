@@ -401,6 +401,9 @@ export async function snapshotWorkspaceHeads(issueId: string, workspacePath: str
   const isPolyrepo = roots.some(root => root.isPolyrepo);
   const heads: string[] = [];
   for (const root of roots) {
+    // PAN-5932: a root with no `.git` entry is not a worktree (a metadata-only
+    // dir); git there would read the enclosing repository's HEAD.
+    if (!existsSync(join(root.dir, '.git'))) continue;
     try {
       const { stdout } = await execAsync('git rev-parse HEAD', { cwd: root.dir, encoding: 'utf-8', timeout: 10_000 });
       const sha = stdout.trim();
