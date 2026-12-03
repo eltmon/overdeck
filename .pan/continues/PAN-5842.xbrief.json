@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-5842",
   "created": "2026-12-02T23:18:45.479Z",
-  "updated": "2026-12-03T01:01:58.494Z",
+  "updated": "2026-12-03T01:02:24.834Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -138,6 +138,11 @@
     "resources-agents-only.ac3": {
       "status": "completed",
       "doneAt": "2026-12-03T01:01:58.493Z"
+    },
+    "docs-restored-panes": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-5842",
+      "claimedAt": "2026-12-03T01:02:24.834Z"
     }
   }
 }
