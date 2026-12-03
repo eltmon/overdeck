@@ -87,24 +87,25 @@ export function EditFromHereDialog({ conversationName, messageId, onClose }: Edi
     if (!options || actionsDisabled || (restoreFiles && !filesAvailable)) return;
     setPending(restoreFiles ? 'files' : 'keep');
     setError(null);
-    try {
-      const result = await postRewind(conversationName, { messageId, expectedLastRowId: options.lastRowId, restoreFiles });
+    // No try/finally: React Compiler does not compile a component with a finally clause.
+    const outcome = await postRewind(conversationName, { messageId, expectedLastRowId: options.lastRowId, restoreFiles })
+      .then((result) => ({ ok: true as const, result }), (caught: unknown) => ({ ok: false as const, caught }));
+    setPending(null);
+    if (outcome.ok) {
       applyRewindToComposer(conversationName, options.restore.prompt, files);
-      if (result.filesRestored && result.safetyRef) {
-        toast.success(`Files restored. The state before the restore is saved as ${result.safetyRef}.`);
+      if (outcome.result.filesRestored && outcome.result.safetyRef) {
+        toast.success(`Files restored. The state before the restore is saved as ${outcome.result.safetyRef}.`);
       }
       onClose();
-    } catch (caught) {
-      // D-18: a 4xx refusal changed nothing; anything else may have, so keep the prompt.
-      const refused = caught instanceof RewindRequestError && caught.status < 500;
-      if (!refused) {
-        applyRewindToComposer(conversationName, options.restore.prompt, files);
-        setApplied(true);
-      }
-      setError(errorMessage(caught));
-    } finally {
-      setPending(null);
+      return;
     }
+    // D-18: a 4xx refusal changed nothing; anything else may have, so keep the prompt.
+    const refused = outcome.caught instanceof RewindRequestError && outcome.caught.status < 500;
+    if (!refused) {
+      applyRewindToComposer(conversationName, options.restore.prompt, files);
+      setApplied(true);
+    }
+    setError(errorMessage(outcome.caught));
   };
 
   const handleSubmit = (event: FormEvent<HTMLFormElement>) => {

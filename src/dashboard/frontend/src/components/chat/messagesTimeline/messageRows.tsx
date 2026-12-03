@@ -237,14 +237,13 @@ function ForkFromHereButton({ conversationName, messageId, lastRowId }: { conver
   const [running, setRunning] = useState(false);
   const fork = async () => {
     setRunning(true);
-    try {
-      const created = await forkFromResponse(conversationName, messageId, lastRowId);
-      if (created) openConversationRoute(created.name);
-    } catch (error) {
+    // No try/finally: React Compiler does not compile a component with a finally clause.
+    const created = await forkFromResponse(conversationName, messageId, lastRowId).catch((error: unknown) => {
       toast.error(error instanceof Error ? error.message : String(error));
-    } finally {
-      setRunning(false);
-    }
+      return undefined;
+    });
+    setRunning(false);
+    if (created) openConversationRoute(created.name);
   };
   return (
     <button
