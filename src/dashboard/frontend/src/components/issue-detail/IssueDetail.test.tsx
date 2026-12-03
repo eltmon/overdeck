@@ -108,18 +108,23 @@ const AGENTS: Agent[] = [
   agent({ id: 'agent-work-1', role: 'work', issueId: 'PAN-1' }),
   agent({ id: 'agent-review-1', role: 'review', issueId: 'PAN-1' }),
 ];
+/** A convoy (full-mode) review run: the review parent plus one per-role lane. */
+const CONVOY_AGENTS: Agent[] = [
+  ...AGENTS,
+  agent({ id: 'agent-pan-1-review-security', role: 'review', issueId: 'PAN-1', status: 'running' }),
+];
 
 function renderDetail(ui: React.ReactElement, qc = new QueryClient({ defaultOptions: { queries: { retry: false } } })) {
   return render(<QueryClientProvider client={qc}><DialogProvider>{ui}</DialogProvider></QueryClientProvider>);
 }
 
-function ControlledTabDetail({ initialTab, onTab }: { initialTab: string; onTab?: (tab: string) => void }) {
+function ControlledTabDetail({ initialTab, onTab, agents = AGENTS }: { initialTab: string; onTab?: (tab: string) => void; agents?: Agent[] }) {
   const [tab, setTab] = useState(initialTab);
   return (
     <IssueDetail
       issueId="PAN-1"
       density="drawer"
-      agents={AGENTS}
+      agents={agents}
       tab={tab}
       onSelectTab={(next) => {
         setTab(next);
@@ -422,7 +427,7 @@ describe('IssueDetail (C-DETAIL one component)', () => {
   });
 
   it('the reviewers row renders only while a review agent is selected', () => {
-    renderDetail(<ControlledTabDetail initialTab="conversation" />);
+    renderDetail(<ControlledTabDetail initialTab="conversation" agents={CONVOY_AGENTS} />);
     expect(document.querySelector('[data-section="SpecialistStrip"]')).toBeNull();
 
     fireEvent.click(screen.getByTestId('open-review-conversation'));
@@ -431,10 +436,20 @@ describe('IssueDetail (C-DETAIL one component)', () => {
     expect(document.querySelectorAll('[data-section="SpecialistStrip"]')).toHaveLength(1);
   });
 
+  it('a quick-mode review (no convoy lanes) shows no reviewers row, never four phantom queued cards', () => {
+    renderDetail(<ControlledTabDetail initialTab="conversation" />);
+
+    fireEvent.click(screen.getByTestId('open-review-conversation'));
+
+    expect(screen.getByTestId('mock-agent-session-conversation')).toHaveAttribute('data-agent-id', 'agent-review-1');
+    expect(document.querySelector('[data-section="SpecialistStrip"]')).toBeNull();
+    expect(screen.queryByText('starts when the convoy slot frees')).toBeNull();
+  });
+
   it('page density shows the reviewers row while a review agent is selected, as the drawer does', () => {
     function PageDetail() {
       const [tab, setTab] = useState('conversation');
-      return <IssueDetail issueId="PAN-1" density="page" agents={AGENTS} tab={tab} onSelectTab={setTab} />;
+      return <IssueDetail issueId="PAN-1" density="page" agents={CONVOY_AGENTS} tab={tab} onSelectTab={setTab} />;
     }
     renderDetail(<PageDetail />);
     expect(document.querySelector('[data-section="SpecialistStrip"]')).toBeNull();

@@ -343,9 +343,22 @@ describe('IssueDrawerDetails', () => {
     expect(screen.queryByTestId('drawer-details-open-done')).toBeNull();
   });
 
-  it('says review has not started while every reviewer is queued', () => {
+  it('says review has not started while no reviewer exists', () => {
     renderDetails();
     expect(screen.getByTestId('drawer-details-review')).toHaveTextContent('Review has not started.');
+  });
+
+  it('a quick-mode review lists its one reviewer, not four queued convoy lanes', () => {
+    const { onOpenAgentConversation } = renderDetails({
+      agents: [agent({ id: 'agent-pan-1-review', role: 'review', status: 'running' })],
+    });
+    const review = screen.getByTestId('drawer-details-review');
+    const rows = review.querySelectorAll('[data-reviewer]');
+    expect(Array.from(rows).map((row) => row.getAttribute('data-reviewer'))).toEqual(['review']);
+    expect(review).not.toHaveTextContent('Review has not started.');
+    expect(review).not.toHaveTextContent('starts when the convoy slot frees');
+    fireEvent.click(within(review).getByTestId('drawer-details-open-reviewer-review'));
+    expect(onOpenAgentConversation).toHaveBeenCalledWith('agent-pan-1-review');
   });
 
   it('lists the four reviewers once review has started', () => {

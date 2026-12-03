@@ -194,7 +194,7 @@ export interface IssuePipelineStripProps {
 }
 
 export function IssuePipelineStrip({ issueId, agents, activeAgentId, onOpenAgentConversation, children, className }: IssuePipelineStripProps) {
-  const { rail, meta, derived, panes } = usePipelineRail(issueId);
+  const { rail, meta, panes } = usePipelineRail(issueId);
 
   const phaseAgents = useMemo(() => agentPhaseInfo(agents), [agents]);
   const pausedPhases = useMemo(() => {
@@ -219,10 +219,10 @@ export function IssuePipelineStrip({ issueId, agents, activeAgentId, onOpenAgent
   );
   // D-7: done/total over the specialist chips; hidden while every chip is queued.
   const reviewCount = useMemo(() => {
-    const chips = deriveSpecialistChips(agentsToReviewerSessions(agents), derived);
+    const chips = deriveSpecialistChips(agentsToReviewerSessions(agents));
     if (chips.length === 0 || chips.every((chip) => chip.status === 'queued')) return null;
     return { done: chips.filter((chip) => chip.status === 'done').length, total: chips.length };
-  }, [agents, derived]);
+  }, [agents]);
 
   const onSelectPhase = (phase: Phase) => {
     const agent = pickPhaseAgent(agents, phase);
