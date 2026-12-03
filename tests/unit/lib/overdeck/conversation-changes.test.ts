@@ -45,6 +45,7 @@ import {
   whenChangeTotalsIdle,
   type ConversationChangesDependencies,
 } from '../../../../src/lib/overdeck/conversation-changes.js';
+import { __resetRepoStateForTests } from '../../../../src/lib/overdeck/conversation-change-repo-state.js';
 import type { ConversationDiffParseResult } from '../../../../src/lib/overdeck/conversation-diffs.js';
 import { getCachedMessages, peekCachedMessages } from '../../../../src/lib/overdeck/conversation-reads.js';
 import { createConversation, listConversations, type LegacyConversation } from '../../../../src/lib/overdeck/conversations.js';
@@ -111,6 +112,7 @@ afterAll(() => {
 
 beforeEach(() => {
   resetConversationChangesCachesForTests();
+  __resetRepoStateForTests();
   clock = Date.now();
 });
 
@@ -237,6 +239,7 @@ describe('getConversationChanges on the workflow fixture', () => {
     expect(body(await getConversationChanges('fixture-1', { scope: 'conversation' }, deps()))).toBe(third);
 
     git(['commit', '--quiet', '--allow-empty', '-m', 'unrelated']);
+    __resetRepoStateForTests();
     const fourth = body(await getConversationChanges('fixture-1', { scope: 'conversation' }, deps()));
     expect(fourth).not.toBe(third);
   });

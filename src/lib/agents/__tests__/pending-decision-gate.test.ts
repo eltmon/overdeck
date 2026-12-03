@@ -1,5 +1,12 @@
 import { describe, expect, it, vi } from 'vitest'
 
+const detectionMocks = vi.hoisted(() => ({
+  detectAwaitingInputForAgent: vi.fn(async () => null),
+}))
+vi.mock('../../agent-input-detection.js', () => ({
+  detectAwaitingInputForAgent: detectionMocks.detectAwaitingInputForAgent,
+}))
+
 import { TmuxError } from '../../errors.js'
 import {
   DESTRUCTIVE_RECOVERY_BLOCKING_REASONS,
@@ -82,5 +89,20 @@ describe('detectPendingOperatorDecision', () => {
     expect(warning).toHaveBeenCalledWith(
       expect.stringContaining('Pending operator decision pane check failed open for agent-pan-3228'),
     )
+  })
+})
+
+describe('detectPendingOperatorDecision default detector (PAN-5812)', () => {
+  it('reads the pane with { cache: false } after sessionExists confirmed the session', async () => {
+    detectionMocks.detectAwaitingInputForAgent.mockClear()
+    const deps: PendingOperatorDecisionDeps = {
+      sessionExists: vi.fn(async () => true),
+      countPendingAskUserQuestionsForCurrentAgentSession: vi.fn(async () => 0),
+      warn: vi.fn(),
+    }
+
+    await expect(detectPendingOperatorDecision('agent-pan-5812', deps)).resolves.toBeNull()
+    expect(detectionMocks.detectAwaitingInputForAgent).toHaveBeenCalledTimes(1)
+    expect(detectionMocks.detectAwaitingInputForAgent).toHaveBeenCalledWith('agent-pan-5812', { cache: false })
   })
 })

@@ -15,7 +15,9 @@ import { join } from 'node:path';
 import type { WorkLogEntry } from '@overdeck/contracts';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
+import { __resetRepoStateForTests } from '../../../../src/lib/overdeck/conversation-change-repo-state.js';
 import {
+  __resetCommitLookupCachesForTests,
   listConversationCommits,
   listLocalShas,
   toolOutputCommitCandidates,
@@ -68,7 +70,14 @@ function parsed(workLog: WorkLogEntry[], messages: ConversationDiffParseResult['
   return { messages, workLog, fileEditsByAssistantId: new Map() };
 }
 
+/** PAN-5812: drop the shared repo state and commit lookups after a repo mutation. */
+function resetGitCaches(): void {
+  __resetRepoStateForTests();
+  __resetCommitLookupCachesForTests();
+}
+
 beforeEach(() => {
+  resetGitCaches();
   root = mkdtempSync(join(tmpdir(), 'pan-5288-change-commits-'));
   repo = join(root, 'repo');
   git(['init', '--quiet', '-b', 'main', repo], root);
@@ -167,6 +176,7 @@ describe('listConversationCommits', () => {
     git(['remote', 'add', 'origin', origin]);
     git(['push', '--quiet', '-u', 'origin', 'main']);
     const second = commitFile('b.txt', 'b\n', 'second', ['--trailer', 'Overdeck-Conversation: conv-push']);
+    resetGitCaches();
 
     const { commits } = await listConversationCommits({
       repoRoot: repo, sessionName: 'conv-push', since: SINCE, parsed: null,

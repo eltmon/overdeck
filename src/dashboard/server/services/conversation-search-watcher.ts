@@ -1,6 +1,6 @@
 
 import { getConversationSearchConfig, type NormalizedConversationSearchConfig } from '../../../lib/config-yaml.js';
-import { createConversationEmbeddingProvider } from '../../../lib/conversation-search/embedding-provider.js';
+import { createConversationEmbeddingProvider, type ConversationEmbeddingProvider } from '../../../lib/conversation-search/embedding-provider.js';
 import {
   recordConversationSearchFailure,
   recordConversationSearchSuccess,
@@ -11,7 +11,7 @@ import {
   recordConversationSearchWatcherStopped,
 } from '../../../lib/conversation-search/health.js';
 import { indexConversationFile, indexConversationSearch, sessionIdFromPath, type ConversationIndexProgress, type ConversationIndexResult } from '../../../lib/conversation-search/indexer.js';
-import { dimensionsForModel, openEmbeddingsDb } from '../../../lib/overdeck/conversations-search.js';
+import { dimensionsForModel, openEmbeddingsDb, type EmbeddingsDbHandle } from '../../../lib/overdeck/conversations-search.js';
 import { ConversationDirectoryWatcher, isInterruptedPollError } from './conversation-directory-watcher.js';
 import { claudeProjectsRoot } from '../../../lib/runtimes/storage/claude-code.js';
 import { conversationSearchActivity, type ConversationSearchActivityTracker } from './conversation-search-activity.js';
@@ -25,8 +25,15 @@ interface WatcherLike {
 
 type WatchFactory = (paths: string[], options: { ignoreInitial: boolean; awaitWriteFinish: { stabilityThreshold: number; pollInterval: number } }) => WatcherLike;
 type IndexAllFn = (options: { config: NormalizedConversationSearchConfig; roots: string[]; signal?: AbortSignal; modifiedSince?: number; onProgress?: (progress: ConversationIndexProgress) => void }) => Promise<ConversationIndexResult>;
-type IndexFileFn = (options: { filePath: string; config: NormalizedConversationSearchConfig; signal?: AbortSignal }) => Promise<ConversationIndexResult>;
-type RemoveFileFn = (options: { filePath: string; config: NormalizedConversationSearchConfig }) => Promise<void>;
+/** `db` and `provider` are the watcher's shared resources (PAN-5812); the callee must not close `db`. */
+type IndexFileFn = (options: {
+  filePath: string;
+  config: NormalizedConversationSearchConfig;
+  signal?: AbortSignal;
+  db?: EmbeddingsDbHandle;
+  provider?: ConversationEmbeddingProvider;
+}) => Promise<ConversationIndexResult>;
+type RemoveFileFn = (options: { filePath: string; config: NormalizedConversationSearchConfig; db?: EmbeddingsDbHandle }) => Promise<void>;
 
 export interface ConversationSearchWatcherOptions {
   config?: NormalizedConversationSearchConfig;
@@ -80,16 +87,19 @@ let activeWatcher: ConversationSearchWatcher | null = null;
 /** Set by startConversationSearchWatcher({ startUpgrade: true }); syncs then restart the upgrade with the watcher. */
 let upgradeEnabled = false;
 
-/** Drop a deleted transcript's chunks and indexing cursor so search stops surfacing it. */
-async function defaultRemoveFile(options: { filePath: string; config: NormalizedConversationSearchConfig }): Promise<void> {
+/**
+ * Drop a deleted transcript's chunks and indexing cursor so search stops
+ * surfacing it. Uses the caller's `db` when given; closes only a handle it opened.
+ */
+async function defaultRemoveFile(options: { filePath: string; config: NormalizedConversationSearchConfig; db?: EmbeddingsDbHandle }): Promise<void> {
   const { filePath, config } = options;
-  const db = openEmbeddingsDb(config.dbPath, dimensionsForModel(config.model));
+  const db = options.db ?? openEmbeddingsDb(config.dbPath, dimensionsForModel(config.model));
   try {
     if (!db.available) return;
     db.deleteCursor(filePath);
     db.deleteSession(sessionIdFromPath(filePath));
   } finally {
-    db.close();
+    if (!options.db) db.close();
   }
 }
 
@@ -141,6 +151,14 @@ export class ConversationSearchWatcher {
   private readonly queued = new Set<string>();
   private readonly inFlight = new Set<string>();
   private readonly rerun = new Set<string>();
+  /**
+   * PAN-5812 FR-12: one embeddings DB handle and one embedding provider for
+   * every incremental index and prune, opened on first use and closed in
+   * `stop()`. An unavailable handle or provider is never kept: the next file
+   * event tries again (D-8).
+   */
+  private db: EmbeddingsDbHandle | null = null;
+  private provider: ConversationEmbeddingProvider | null = null;
 
   constructor(options: ConversationSearchWatcherOptions = {}) {
     this.config = options.config ?? getConversationSearchConfig();
@@ -343,6 +361,21 @@ export class ConversationSearchWatcher {
     this.activeTasks.add(closing);
   }
 
+  private sharedResources(): { db: EmbeddingsDbHandle; provider: ConversationEmbeddingProvider } {
+    let db = this.db;
+    if (!db) {
+      db = openEmbeddingsDb(this.config.dbPath, dimensionsForModel(this.config.model));
+      if (db.available) this.db = db;
+      else db.close();
+    }
+    let provider = this.provider;
+    if (!provider) {
+      provider = createConversationEmbeddingProvider({ config: this.config });
+      if (provider.enabled) this.provider = provider;
+    }
+    return { db, provider };
+  }
+
   async stop(): Promise<void> {
     if (this.stopped) return;
     this.stopped = true;
@@ -363,6 +396,9 @@ export class ConversationSearchWatcher {
       ...this.activeTasks,
     ]);
     this.abortController = null;
+    this.db?.close();
+    this.db = null;
+    this.provider = null;
   }
 
   private schedule(filePath: string): void {
@@ -411,7 +447,7 @@ export class ConversationSearchWatcher {
     this.rerun.delete(filePath);
     this.reportQueue();
     const task = Promise.resolve()
-      .then(() => this.removeFile({ filePath, config: this.config }))
+      .then(() => this.removeFile({ filePath, config: this.config, db: this.sharedResources().db }))
       .catch((error: unknown) => {
         this.log.warn(`[conversation-search] failed to prune deleted session ${filePath}:`, error);
       })
@@ -430,7 +466,7 @@ export class ConversationSearchWatcher {
       this.inFlight.add(filePath);
       this.activeIndexers += 1;
       this.reportQueue(filePath);
-      const task = this.indexFile({ filePath, config: this.config, signal })
+      const task = this.indexFile({ filePath, config: this.config, signal, ...this.sharedResources() })
         .then((result) => {
           if (result.disabled) return;
           // PAN-5609: a stopped watcher's in-flight completions must not bleed
