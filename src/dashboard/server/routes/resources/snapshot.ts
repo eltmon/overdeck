@@ -109,6 +109,8 @@ export function buildResourcesPayloadEffect() {
     // PAN-5840: the Fly read is the paid collector's 60 s cache, never a call on this path.
     const paidSnapshot = getPaidResourcesSnapshot();
     const titles = readIssueTitles();
+    // PAN-5845 D20: Finished lists only sessions of merged or closed issues.
+    const closedHeldIssueIds = yield* Effect.promise(() => loadClosedIssueIds(panes.flatMap((pane) => (pane.issue ? [pane.issue] : []))));
     const held = buildHeldResources({
       panes: allPanes,
       // A row with no process root measured nothing: its memory is "not measured", not 0.
@@ -118,6 +120,7 @@ export function buildResourcesPayloadEffect() {
       remoteAgents: paidSnapshot?.remoteAgents ?? [],
       issueTitle: (issueId) => titles.get(issueId) ?? null,
       conversationFor: readConversationForPane,
+      closedIssueIds: closedHeldIssueIds,
     });
     const paid = paidSnapshot ? { ...paidSnapshot, machines: markPaidOwnersLive(paidSnapshot.machines, held) } : null;
     // Only the venv candidates need a derived read: a stack already carries

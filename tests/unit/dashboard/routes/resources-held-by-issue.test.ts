@@ -27,6 +27,7 @@ function input(overrides: Partial<HeldInput>): HeldInput {
     remoteAgents: [],
     issueTitle: () => null,
     conversationFor: () => null,
+    closedIssueIds: new Set(),
     ...overrides,
   };
 }
@@ -89,17 +90,47 @@ describe('buildHeldResources', () => {
     expect(listed).not.toContain('w1:p4');
   });
 
-  it('lists a done work pane under Finished and counts it on its issue row', () => {
+  // PAN-5845 D20: Herdr `done` only means the turn ended.
+  it('keeps a done work pane of an open issue live on its row, not in Finished', () => {
+    const held = buildHeldResources(input({ panes: mixedPanes }));
+    const row = held.issues.find((issue) => issue.issueId === 'PAN-1');
+    expect(row?.liveAgents.map((agent) => agent.paneId)).toContain('w1:p3');
+    expect(row?.finishedCount).toBe(0);
+    expect(held.finished.map((agent) => agent.paneId)).not.toContain('w1:p3');
+  });
+
+  it('lists done and idle panes of a closed issue under Finished and counts them on its row', () => {
     const held = buildHeldResources(input({
-      panes: mixedPanes,
-      memoryByPaneId: new Map([['w1:p1', 500], ['w1:p3', 781]]),
+      panes: [
+        pane({ id: 'a', agentId: 'agent-pan-1', issue: 'PAN-1', role: 'work', state: 'done', stateSince: 2_000 }),
+        pane({ id: 'b', agentId: 'agent-pan-1-review', issue: 'pan-1', role: 'review', state: 'idle', stateSince: 1_000 }),
+      ],
+      memoryByPaneId: new Map([['a', 500], ['b', 781]]),
+      closedIssueIds: new Set(['PAN-1']),
     }));
     const row = held.issues.find((issue) => issue.issueId === 'PAN-1');
-    expect(row?.finishedCount).toBe(1);
-    expect(row?.finishedMemoryBytes).toBe(781);
-    expect(row?.liveAgents.map((agent) => agent.paneId)).toEqual(['w1:p1', 'w1:p2']);
-    expect(held.finished.map((agent) => agent.paneId)).toContain('w1:p3');
-    expect(row?.memoryBytes).toBe(500);
+    expect(held.finished.map((agent) => agent.paneId)).toEqual(['a', 'b']);
+    expect(row?.finishedCount).toBe(2);
+    expect(row?.finishedMemoryBytes).toBe(1_281);
+    expect(row?.liveAgents).toEqual([]);
+  });
+
+  it('keeps a working pane of a closed issue live', () => {
+    const held = buildHeldResources(input({
+      panes: [pane({ id: 'a', agentId: 'agent-pan-1', issue: 'PAN-1', role: 'work', state: 'working' })],
+      closedIssueIds: new Set(['PAN-1']),
+    }));
+    expect(held.finished).toEqual([]);
+    expect(held.issues[0]?.liveAgents.map((agent) => agent.paneId)).toEqual(['a']);
+  });
+
+  it('lists a done conversation pane under Conversations, never Finished', () => {
+    const held = buildHeldResources(input({
+      panes: [pane({ id: 'c', agentId: 'conv-beta', role: 'conversation', state: 'done' })],
+      closedIssueIds: new Set(['PAN-1']),
+    }));
+    expect(held.conversations.map((agent) => agent.paneId)).toEqual(['c']);
+    expect(held.finished).toEqual([]);
   });
 
   it('names a conversation pane by its conversation, not its terminal session', () => {
@@ -107,9 +138,9 @@ describe('buildHeldResources', () => {
       panes: mixedPanes,
       conversationFor: (agentId) => (agentId === 'conv-alpha' ? { id: 12, name: 'alpha', title: 'Alpha work' } : null),
     }));
-    expect(held.conversations).toHaveLength(1);
-    expect(held.conversations[0]).toMatchObject({ paneId: 'w2:p1', issueId: null, conversation: { id: 12, title: 'Alpha work' } });
-    expect(held.finished.map((agent) => agent.paneId)).toEqual(['w2:p2', 'w1:p3']);
+    const alpha = held.conversations.find((agent) => agent.paneId === 'w2:p1');
+    expect(held.conversations).toHaveLength(2);
+    expect(alpha).toMatchObject({ paneId: 'w2:p1', issueId: null, conversation: { id: 12, title: 'Alpha work' } });
   });
 
   it('attributes a no-agent pane to the issue whose workspace holds its cwd', () => {
@@ -165,6 +196,7 @@ describe('buildHeldResources', () => {
 describe('markPaidOwnersLive', () => {
   const finishedOnly = buildHeldResources(input({
     panes: [pane({ id: 'f', agentId: 'agent-pan-1', issue: 'PAN-1', role: 'work', state: 'done' })],
+    closedIssueIds: new Set(['PAN-1']),
   }));
   const liveLocal = buildHeldResources(input({
     panes: [pane({ id: 'l', agentId: 'agent-pan-1', issue: 'PAN-1', role: 'work', state: 'working' })],
