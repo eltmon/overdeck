@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-5847",
   "created": "2026-12-03T13:56:11.591Z",
-  "updated": "2026-12-03T14:31:03.437Z",
+  "updated": "2026-12-03T14:34:48.238Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -128,9 +128,26 @@
       "doneAt": "2026-12-03T14:30:55.610Z"
     },
     "history-sample-wiring": {
-      "status": "in_progress",
+      "status": "completed",
       "claimedBy": "agent-pan-5847",
-      "claimedAt": "2026-12-03T14:31:03.437Z"
+      "claimedAt": "2026-12-03T14:31:03.437Z",
+      "doneAt": "2026-12-03T14:34:48.237Z"
+    },
+    "history-sample-wiring.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-03T14:34:48.237Z"
+    },
+    "history-sample-wiring.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-03T14:34:48.237Z"
+    },
+    "history-sample-wiring.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-03T14:34:48.237Z"
+    },
+    "history-sample-wiring.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-03T14:34:48.237Z"
     }
   }
 }
