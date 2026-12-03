@@ -41,23 +41,22 @@ import {
   toAgentStatusPayload,
 } from './shared.js';
 
-export function createAgentStopHandler(
-  lifecycleEvent: 'agent.delete_requested' | 'agent.stop_requested',
-) {
-  return httpHandler(Effect.gen(function* () {
-    const request = yield* HttpServerRequest.HttpServerRequest;
-    const originCheck = validateOrigin(request);
-    if (!originCheck.ok) {
-      return jsonResponse({ ok: false, error: originCheck.error }, { status: 403 });
-    }
+export interface OperatorStopOptions {
+  lifecycleEvent: 'agent.delete_requested' | 'agent.stop_requested';
+  /** PAN-5845 D5: false never touches the issue's Docker stack. */
+  stopDocker: boolean;
+}
 
-    const params = yield* HttpRouter.params;
-    const id = params['id'] ?? '';
-    const eventStore = yield* EventStoreService;
-
+/**
+ * The operator stop door (PAN-5845 WI-2): stop the agent, optionally stop the
+ * issue's Docker stack, emit the stop events and the activity entry. Resolves
+ * the backend close result so callers can report a failed close.
+ */
+export function operatorStopAgentProgram(id: string, options: OperatorStopOptions) {
+  return Effect.gen(function* () {
     const stateBeforeStop = getAgentState(id);
-    yield* Effect.promise(() => appendAgentLifecycleLog(id, lifecycleEvent));
-    yield* stopAgent(id, 'operator');
+    yield* Effect.promise(() => appendAgentLifecycleLog(id, options.lifecycleEvent));
+    const close = yield* stopAgent(id, 'operator');
 
     // PAN-1316/PAN-1326: tear down the workspace Docker stack on user-initiated stop.
     // Without this, dev-server containers (Vite/Webpack) outlive their owning
@@ -68,7 +67,7 @@ export function createAgentStopHandler(
     // killing a specialist (review/test/ship) — whose state.workspace may not
     // point at the work agent's workspace — still tears down the right stack.
     // Mirrors the postMergeLifecycle pattern in merge-agent.ts.
-    if (stateBeforeStop?.issueId) {
+    if (options.stopDocker && stateBeforeStop?.issueId) {
       yield* Effect.promise(async () => {
         try {
           const { resolveProjectFromIssueSync } = await import('../../../../lib/projects.js');
@@ -131,6 +130,20 @@ export function createAgentStopHandler(
       issueId,
     });
     invalidateAgentsCache();
+    return close;
+  });
+}
+
+export function createAgentStopHandler(lifecycleEvent: OperatorStopOptions['lifecycleEvent']) {
+  return httpHandler(Effect.gen(function* () {
+    const request = yield* HttpServerRequest.HttpServerRequest;
+    const originCheck = validateOrigin(request);
+    if (!originCheck.ok) {
+      return jsonResponse({ ok: false, error: originCheck.error }, { status: 403 });
+    }
+
+    const params = yield* HttpRouter.params;
+    yield* operatorStopAgentProgram(params['id'] ?? '', { lifecycleEvent, stopDocker: true });
     return jsonResponse({ success: true });
   }));
 }
