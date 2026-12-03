@@ -21,6 +21,7 @@ import {
 import { CODEX_NATIVE_ENDPOINT_FILE, codexNativeSocketPath } from './native-endpoint.js';
 import { SubAgentSpawns } from './sub-agent-spawns.js';
 import { parseArgs } from './app-server-host-args.js';
+import { handleRewindHostOp } from './app-server-host-rewind.js';
 import { BRIDGE_TOKEN_HEADER } from '../bridge-token.js';
 import { waitForCodexRollout } from '../runtimes/codex.js';
 import { codexHome } from '../runtimes/storage/codex.js';
@@ -50,6 +51,9 @@ interface AppServerHostManager extends EventEmitter {
   resumeThread(threadId: string, options: ThreadOptions, resumeOptions?: { strict?: boolean }): Promise<unknown>;
   startTurn(text: string, options?: TurnOptions): Promise<unknown>;
   interruptTurn(): Promise<unknown>;
+  /** PAN-5852: read the owner thread with its turns; revert it before one turn (Edit from here). */
+  readThread?(threadId?: string): Promise<unknown>;
+  revertThread?(beforeTurnId: string): Promise<unknown>;
   readSubagentInput?(threadId: string): Promise<{ direct: boolean; activeTurnId?: string }>;
   sendSubagentMessage?(threadId: string, text: string): Promise<unknown>;
   answerApproval(id: string | number, decision: string): void;
@@ -260,6 +264,7 @@ export class CodexAppServerHost {
       if (name === 'message') return await this.handleMessageOp(body);
       if (name === 'prepare-terminal') return await this.handlePrepareTerminalOp();
       if (name === 'interrupt') return await this.handleInterruptOp();
+      if (name === 'revert' || name === 'turn-id') return await handleRewindHostOp(name, body, this.manager, (data) => this.appendEvent('op/revert', data));
       if (name === 'approval') return this.handleApprovalOp(body);
       if (name === 'user-input') return this.handleUserInputOp(body);
       return { status: 400, body: { error: `unsupported app-server op: ${name || '<missing>'}` } };

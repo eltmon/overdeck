@@ -291,6 +291,13 @@ export class CodexAppServerManager extends EventEmitter {
     return this.request('thread/read', { threadId, includeTurns: true });
   }
 
+  /** PAN-5852 D-10: replace the owner thread's history with the prefix before one turn (files are untouched). */
+  revertThread(beforeTurnId: string): Promise<unknown> {
+    const threadId = this.sessionState.threadId;
+    if (!threadId) throw new Error('Cannot revert a thread before a thread is active.');
+    return this.request('thread/revert', { threadId, beforeTurnId });
+  }
+
   /**
    * Read-only capability check. Never resumes or forks a child as a side
    * effect. Only a thread classified as a descendant of the owner accepts
