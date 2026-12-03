@@ -204,6 +204,24 @@ describe('conversation skill apply (PAN-5465)', () => {
   });
 });
 
+describe('conversation rewind tier (PAN-5852 D-1)', () => {
+  it.each([
+    ['claude-code', 'transcript-copy'],
+    ['pi', 'transcript-copy'],
+    ['codex', 'none'],
+    ['acp', 'fresh-replay'],
+    ['opencode', 'fresh-replay'],
+    ['grok', 'fresh-replay'],
+    ['antigravity', 'fresh-replay'],
+    ['kimi-code', 'none'],
+    ['ohmypi', 'none'],
+    ['muse', 'none'],
+    ['prime-agent', 'none'],
+  ] as const)('%s declares conversationRewind=%s', (harness, tier) => {
+    expect(contracts.getRuntimeBehavior(harness as never).capabilities.conversationRewind).toBe(tier);
+  });
+});
+
 describe('harness update data (PAN-4654 D-6)', () => {
   it('update data: claude, codex, kimi and opencode declare an update argv; muse, prime-agent and ohmypi declare none', () => {
     const update = (harness: string) => {

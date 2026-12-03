@@ -1026,6 +1026,30 @@ describe('ConversationPanel citation gate (PAN-4681)', () => {
     expect(screen.queryByRole('button', { name: 'Resume Session' })).toBeNull();
     expect(timelineMock.props.mock.calls.at(-1)?.[0]).toMatchObject({ citationsEnabled: true });
   });
+
+  it('PAN-5852: enables Edit from here for a live conversation whose harness can rewind', async () => {
+    const active = { ...mockConversation, sessionAlive: true, status: 'active' as const, endedAt: null };
+    renderPanel(active, {}, gateMessagesData);
+
+    await screen.findByTestId('composer-footer');
+    expect(timelineMock.props.mock.calls.at(-1)?.[0]).toMatchObject({ editFromHereEnabled: true, forkFromHereEnabled: true });
+  });
+
+  it('PAN-5852: disables Edit from here when the harness rewind tier is none', async () => {
+    const muse = { ...mockConversation, harness: 'muse' as const, sessionAlive: true, status: 'active' as const, endedAt: null };
+    renderPanel(muse, {}, gateMessagesData);
+
+    await screen.findByTestId('composer-footer');
+    expect(timelineMock.props.mock.calls.at(-1)?.[0]).toMatchObject({ editFromHereEnabled: false, forkFromHereEnabled: false });
+  });
+
+  it('PAN-5852: disables Edit from here for an ended conversation', async () => {
+    const dead = { ...mockConversation, status: 'ended' as const, sessionAlive: false, endedAt: '2024-01-01T01:00:01Z' };
+    renderPanel(dead, {}, gateMessagesData);
+
+    await screen.findByRole('button', { name: 'Resume Session' });
+    expect(timelineMock.props.mock.calls.at(-1)?.[0]).toMatchObject({ editFromHereEnabled: false });
+  });
 });
 
 describe('ConversationPanel empty-state gating (workLog-only agent sessions)', () => {

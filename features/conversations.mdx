@@ -207,6 +207,45 @@ Messages you send go out one at a time, in order. While a message reads **Sendin
 
 Messages sent to an agent's own session (not a conversation) can be cancelled only before they start sending.
 
+## Edit from here
+
+Every message you sent from the dashboard has a pencil button, **Edit from here**, next to its time. Use it to try a message again with different wording, or to undo a direction you no longer want. The conversation is rewound to just before that message: the agent's own memory, the transcript Overdeck follows, and the timeline all end there. Your message's text goes back to the composer, after anything you had already typed, and its attachments are added again as new uploads.
+
+The dialog offers two choices:
+
+- **Revert and keep changes** rewinds the conversation only. Files stay as they are.
+- **Revert files too** also puts the conversation's folder back the way it was just before you sent that message, including edits you made yourself since then. Overdeck takes a snapshot of the folder every time you send a message from the dashboard, and restores from it.
+
+Nothing is deleted. The old transcript file stays exactly as it was, and the rewound conversation continues in a new copy, so the discarded turns are still on disk.
+
+**When you can use it.** The button is disabled while the agent is working: interrupt the turn first. It is not offered on a conversation that has ended, a read-only copy from another machine, or a conversation that is being forked. It works only for messages after the conversation's last compaction. Messages you typed directly in the terminal can be rewound to, but their files cannot be reverted, because no snapshot was taken for them.
+
+**When files cannot be reverted.** **Revert files too** is disabled, with the reason under it, when:
+
+- no snapshot exists for that message (it was typed in the terminal, or the folder is not a git repository);
+- the conversation runs in the project's primary checkout, which other sessions share;
+- another conversation or a running agent works in the same folder, a parent folder or a subfolder;
+- a git merge, rebase, cherry-pick or revert is in progress.
+
+**Commits stay.** A file revert never moves the branch: commits made after that message stay in the history, and the revert shows their changes as uncommitted edits. The dialog says so when the branch has moved. If you sent the message while an earlier turn was still running, the snapshot is from the moment you sent it, so **Revert files too** also undoes what that earlier turn changed afterwards.
+
+**Undo a file revert.** Before restoring, Overdeck saves the current files as a safety snapshot and shows its name (`rw-pre-…`). To get those files back, run this in the conversation's folder, with the conversation's session name (`conv-…`) and the safety snapshot name:
+
+```bash
+git restore --source=refs/pan/turn/<conversation session>/<safetyRef> --worktree --staged -- . && git reset --quiet
+```
+
+**Harnesses.** How a rewind works depends on the harness:
+
+| Harness | Edit from here and Fork from this response | How |
+| --- | --- | --- |
+| Claude Code | Yes | The transcript is copied up to the chosen message and the conversation resumes the copy. |
+| Pi | Yes | The session is copied up to the chosen message and the conversation resumes the copy. |
+| ACP, OpenCode, Grok, Antigravity | Yes | The conversation starts a fresh session, and the history up to the chosen message is sent to it as a context message. The previous transcript is kept, renamed aside. |
+| Codex | No | Codex keeps a reverted or forked thread's history in a form Overdeck's timeline cannot show yet. |
+| Kimi Code | No | A Kimi resume reopens its own pinned session, so the discarded turns would come back. |
+| Oh My Pi, Muse, Prime Agent | No | Not supported. |
+
 ### Choice menus and the usage-limit menu
 
 Some Claude Code prompts are menus drawn in the terminal, not messages in the
@@ -851,6 +890,13 @@ conversation to try an alternative approach, keep the original intact, compare
 both, and continue with the one you like. Cheaper than restarting from scratch,
 and the original's context is never lost.
 
+To branch from an earlier point, use **Fork from this response**: the fork button
+next to the time of any finished reply. One click starts a new conversation
+whose history ends with that reply, in the same folder, on the same model and
+harness, linked to the original as its parent, and opens it. The original
+conversation is not changed. It works on the harnesses listed in the table under
+[Edit from here](#edit-from-here).
+
 ## What a conversation changed
 
 The work dock's **Changes** tab lists the commits and uncommitted edits each conversation made.
@@ -1401,6 +1447,13 @@ title-only match opens the conversation without one. Opening a subagent match op
 conversation with that subagent selected. Results from a linked machine appear under a group headed
 `On <machine label>` and open on that machine instead.
 
+Messages typed into a conversation rank above replies and tool output, including messages sent
+while the agent was still working. Task notifications, Overdeck kickoff prompts and the prompts a
+parent agent gives its subagents get no boost. A message another agent sends with `pan tell` still
+counts as typed until [PAN-5866](https://github.com/eltmon/overdeck/issues/5866) ships, because the
+transcript records it the same way. Choosing a match on a message sent mid-turn scrolls to that
+message.
+
 Text search covers only Claude Code transcripts, including subagent transcripts. Conversations on
 other harnesses still match by title.
 
@@ -1435,6 +1488,15 @@ conversationSearch:
 With it off, indexing stops and conversation text hits drop out of the palette; title matches still
 work.
 
+### After updating
+
+Overdeck upgrades an existing search index in the background after an update. There is no reindex,
+and no new embedding cost except for messages that were sent while an agent was working, which the
+upgrade indexes for the first time. Meaning-based matches return when the first two upgrade steps
+finish, usually within minutes. Until then the palette shows the "being prepared" notice described
+in [When search is not working](#when-search-is-not-working), and keyword and title matches still
+return.
+
 ### See indexing progress
 
 While conversation search indexes transcripts, the top bar shows an **Indexing N/M** chip. Hover it
@@ -1463,6 +1525,13 @@ queries, in one of three cases:
 The palette has its own error states while a search is running: after 10 seconds without an answer
 it shows `Search timed out after 10 s. Try again.`, and a failed request shows `Search unavailable`
 with the reason, instead of an empty result list.
+
+- **Meaning-based search did not run for this query.** The palette shows one line above the
+  results, and keyword and title matches still return:
+  - `Keyword and title matches only. Meaning-based search took too long and was skipped.`
+  - `Keyword and title matches only. Meaning-based search failed for this query.`
+  - `Keyword and title matches only. Meaning-based search is being prepared (N% done).` This
+    one appears while the search index upgrades after an update.
 
 If none of this explains what you are seeing, ask in the
 [Overdeck Discord](https://discord.gg/ZpHE2ZTv5P) or file a

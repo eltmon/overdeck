@@ -64,6 +64,7 @@ import {
   type SendFailureDetails,
 } from '../../lib/composerStore';
 import { classifyAttachmentKind, isDotfileAttachment, isExtensionlessAttachment } from '../../lib/attachmentTypes';
+import { useConversationRewindStore } from '../../lib/conversationRewind';
 import styles from '../CommandDeck/styles/command-deck.module.css';
 
 // Pending-attachment state and its upload pump live in `lib/composerStore.ts` so they
@@ -183,6 +184,8 @@ function ComposerFooterInput({
   const steerKind = getHarnessBehavior(harness).steerKind;
   const showDeliverySelector = steerKind === 'send-now-keys' || (steerKind === 'control-channel' && !agentId);
   const isDisabled = !conversation.sessionAlive || sending;
+  // PAN-5852: a rewind of this conversation is in flight.
+  const rewinding = useConversationRewindStore((state) => !!state.rewinding[conversation.name]);
   // The phone app (PAN-4837): no model picker (admin reads) and no voice input (its own session mint).
   const native = isNativeShell();
   const canEditModelBeforeStart = !agentId && !conversation.sessionAlive && !conversation.claudeSessionId;
@@ -421,6 +424,8 @@ function ComposerFooterInput({
       console.warn('[ComposerFooter] handleSubmit: isDisabled=true, sessionAlive=%s sending=%s', conversation.sessionAlive, sending);
       return;
     }
+    // PAN-5852 D-17: the server refuses sends while a rewind runs; do not queue one.
+    if (useConversationRewindStore.getState().rewinding[conversation.name]) return;
 
     let messageText = directMessageText?.trim() ?? '';
     if (directMessageText === undefined) {
@@ -829,7 +834,8 @@ function ComposerFooterInput({
           isVoiceWidgetOpen={isVoiceWidgetOpen}
           setIsVoiceWidgetOpen={setIsVoiceWidgetOpen}
           voiceState={voiceState}
-          sendDisabled={(isEmpty && pendingAttachments.filter((attachment) => !!attachment.serverPath).length === 0 && citationCount === 0) || isDisabled}
+          sendDisabled={(isEmpty && pendingAttachments.filter((attachment) => !!attachment.serverPath).length === 0 && citationCount === 0) || isDisabled || rewinding}
+          sendTitle={rewinding ? 'Rewinding conversation' : undefined}
           onSend={() => void handleSubmit()}
         />
         <input

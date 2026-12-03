@@ -5,6 +5,7 @@ import {
   filterLiveConversationSessionsJob,
   searchConversationBm25Job,
   searchConversationVectorJob,
+  upgradeConversationSearchIndexJob,
 } from '../../../lib/conversation-search/chunk-search-jobs.js';
 import { parseMuseConversationMessages } from './muse-conversation-parser.js';
 import { parsePrimeAgentConversationMessages } from './prime-agent-conversation-parser.js';
@@ -67,7 +68,8 @@ type DashboardDbOperation =
   | 'costReconcileSweep'
   | 'searchConversationBm25'
   | 'searchConversationVector'
-  | 'filterLiveConversationSessions';
+  | 'filterLiveConversationSessions'
+  | 'upgradeConversationSearchIndex';
 
 type TranscriptParserName = 'pi' | 'ohmypi' | 'codex' | 'acp' | 'kimi' | 'muse' | 'prime-agent' | 'claude-initial';
 type TranscriptParser = (sessionFile: string) => Promise<ParseResult>;
@@ -192,6 +194,8 @@ async function runJob(
       return searchConversationVectorJob(payload as Parameters<typeof searchConversationVectorJob>[0]);
     case 'filterLiveConversationSessions':
       return filterLiveConversationSessionsJob(payload as Parameters<typeof filterLiveConversationSessionsJob>[0]);
+    case 'upgradeConversationSearchIndex':
+      return upgradeConversationSearchIndexJob(payload as Parameters<typeof upgradeConversationSearchIndexJob>[0]);
   }
 }
 

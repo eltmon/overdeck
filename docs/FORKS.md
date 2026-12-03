@@ -108,6 +108,33 @@ The pipeline lives in `src/lib/overdeck/conversation-forks.ts` and its seed help
 
 **Recovery:** a dashboard restart during a fresh start replays it as a fresh start — `recoverStuckForks()` forwards the persisted `ForkRequest.fresh` to `runForkPipeline()`, which still never authors or reads the source transcript.
 
+### Fork from this response (PAN-5852)
+
+`POST /api/conversations/:name/summary-fork` with `throughMessageId` (an assistant row id) and
+`expectedLastRowId` forks the conversation through one finished response. The dashboard sends it
+from the fork button on each turn's last assistant row; there is no dialog.
+
+- `resolveForkCutAt` (`src/lib/overdeck/conversation-fork-through.ts`) reads the source rows with
+  `readConversationRows`, refuses a changed source (409 `stale`, the client's `expectedLastRowId`
+  against `lastServerRowId`), refuses a row that is not a finished turn's last assistant row (422
+  `ineligible`), and refuses while the source is being rewound (409 `rewinding`). The cut is the
+  first user row after the response, or none when the response ends the last turn.
+- `forkThroughBody` ignores the client's `forkMode`, `fresh`, `hold`, `focus`, `cwd`, `model`,
+  `harness` and `issueId`: the fork runs in the source's folder on the source's model and harness,
+  keeps the parent link and the inherited issue, and is titled `Fork: <source title>`.
+- Per source tier (the `conversationRewind` capability):
+  - Claude Code: a plain fork whose copy stops before the cut (`copyClaudeSessionBefore`), or the
+    whole transcript when there is no cut.
+  - Pi: `copyPiSessionBefore` into the fork's own sessions folder; the fork resumes that copy.
+  - ACP, OpenCode, Grok, Antigravity: a fresh session that receives the kept history as one
+    seed message (`renderKeptHistorySeed`) through `deliverForkSeed`.
+  - Codex: off (`none`). The code path exists (the source host's `turn-id` op and the fork host's
+    `codex-fork-from.json` handshake with `thread/fork`), but a forked Codex thread's rollout shows
+    no inherited rows, so the timeline would be wrong.
+- `ForkRequest.throughMessageId` is persisted. `recoverStuckForks` re-locates the response in the
+  source; when it is gone (for example after a compaction) the fork fails with "The forked
+  message is no longer in the source conversation." It never falls back to copying everything.
+
 ## Fork Options
 
 When forking from the dashboard, you can configure:

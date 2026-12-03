@@ -251,6 +251,8 @@ const TELEMETRY_CLIENT_ROUTES = [
   "/api/conversations/:name/release/transfer/:transferId",
   "/api/conversations/:name/release/undo",
   "/api/conversations/:name/resume",
+  "/api/conversations/:name/rewind",
+  "/api/conversations/:name/rewind/options",
   "/api/conversations/:name/scheduled-messages",
   "/api/conversations/:name/scheduled-messages/:id",
   "/api/conversations/:name/schedules",

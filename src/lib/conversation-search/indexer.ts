@@ -5,7 +5,13 @@ import { getConversationSearchConfig, type NormalizedConversationSearchConfig } 
 import { getOverdeckHome } from '../paths.js';
 import { claudeProjectsRoot, encodeClaudeProjectDir } from '../runtimes/storage/claude-code.js';
 import { dimensionsForModel, openEmbeddingsDb, type EmbeddingsDbHandle } from '../overdeck/conversations-search.js';
-import { chunkConversationJsonl, getLastCompleteJsonlOffset, type ConversationChunkRecord } from './chunker.js';
+import {
+  chunkConversationJsonl,
+  chunkJsonlLine,
+  getLastCompleteJsonlOffset,
+  readCompleteJsonlLines,
+  type ConversationChunkRecord,
+} from './chunker.js';
 import { parentSessionIdFromPath, projectIdFromPath, sessionIdFromPath } from './transcript-paths.js';
 import { createConversationEmbeddingProvider, type ConversationEmbeddingCostEstimate, type ConversationEmbeddingProvider } from './embedding-provider.js';
 
@@ -64,6 +70,17 @@ const EMPTY_RESULT: ConversationIndexResult = {
 };
 
 const DEFAULT_EMBED_BATCH_SIZE = 64;
+/** The chunker's default window and overlap, for chunkJsonlLine in the upgrade scan. */
+const UPGRADE_SCAN_MAX_TOKENS = 512;
+const UPGRADE_SCAN_OVERLAP_TOKENS = 64;
+const BLOB_LINE_PREFIX = Buffer.from('{"type":"api-request-blob"');
+const QUEUED_COMMAND_MARKER = '"queued_command"';
+
+export interface ConversationUpgradeScanResult {
+  /** [start, end) byte ranges of the file's api-request-blob lines, below its cursor. */
+  blobRanges: Array<[number, number]>;
+  queuedChunksIndexed: number;
+}
 
 export async function indexConversationSearch(
   options: ConversationIndexerOptions = {},
@@ -273,6 +290,79 @@ function isMissingFileError(error: unknown): boolean {
   return typeof error === 'object' && error !== null && (error as NodeJS.ErrnoException).code === 'ENOENT';
 }
 
+/**
+ * Index-upgrade rescan of one transcript (PAN-5850 WI-5). Reads the file up to
+ * its cursor, because later bytes are left to the normal indexer. It returns
+ * the byte ranges of its api-request-blob lines, for the purge, and indexes the
+ * queued (mid-turn) messages that the chunker used to skip. The cursor never
+ * moves. A missing file returns empty results.
+ */
+export async function scanConversationFileForUpgrade(options: {
+  filePath: string;
+  config?: NormalizedConversationSearchConfig;
+  db?: EmbeddingsDbHandle;
+  provider?: ConversationEmbeddingProvider;
+  signal?: AbortSignal;
+  now?: () => string;
+}): Promise<ConversationUpgradeScanResult> {
+  const config = options.config ?? getConversationSearchConfig();
+  const owned = openIndexerResources(config, options);
+  const blobRanges: Array<[number, number]> = [];
+  const result: ConversationIndexResult = { ...EMPTY_RESULT, errors: [] };
+  try {
+    if (!owned.db.available) throw new Error(owned.db.unavailableReason ?? 'embeddings DB unavailable');
+    const toOffset = owned.db.getCursor(options.filePath);
+    if (toOffset <= 0) return { blobRanges, queuedChunksIndexed: 0 };
+
+    const ctx = {
+      sessionId: sessionIdFromPath(options.filePath),
+      projectId: projectIdFromPath(options.filePath),
+      parentSessionId: parentSessionIdFromPath(options.filePath),
+      maxTokens: UPGRADE_SCAN_MAX_TOKENS,
+      overlapTokens: UPGRADE_SCAN_OVERLAP_TOKENS,
+    };
+    const queued: ConversationChunkRecord[] = [];
+    for await (const line of readCompleteJsonlLines(options.filePath, 0, toOffset, options.signal)) {
+      if (isBlobLine(line.bytes)) {
+        blobRanges.push([line.byteOffset, line.lineEndOffset]);
+      } else if (line.bytes.includes(QUEUED_COMMAND_MARKER)) {
+        queued.push(...chunkJsonlLine(line, ctx));
+      }
+    }
+
+    if (queued.length > 0 && !owned.provider.enabled) {
+      // The purge must not run before the queued messages are indexed (FR-11).
+      throw new Error(owned.provider.unavailableReason ?? 'embedding provider unavailable');
+    }
+    for (let start = 0; start < queued.length; start += DEFAULT_EMBED_BATCH_SIZE) {
+      await indexBatch({
+        batch: queued.slice(start, start + DEFAULT_EMBED_BATCH_SIZE),
+        db: owned.db,
+        provider: owned.provider,
+        filePath: options.filePath,
+        now: options.now,
+        result,
+        signal: options.signal,
+        advanceCursor: false,
+      });
+    }
+    return { blobRanges, queuedChunksIndexed: result.chunksIndexed };
+  } catch (error) {
+    if (isAbortError(error)) throw error;
+    if (isMissingFileError(error)) return { blobRanges: [], queuedChunksIndexed: 0 };
+    throw error;
+  } finally {
+    owned.close();
+  }
+}
+
+/** A line whose JSON begins `{"type":"api-request-blob"`, after leading spaces; no parse needed. */
+function isBlobLine(bytes: Buffer): boolean {
+  let start = 0;
+  while (start < bytes.length && (bytes[start] === 0x20 || bytes[start] === 0x09)) start += 1;
+  return bytes.subarray(start, start + BLOB_LINE_PREFIX.length).equals(BLOB_LINE_PREFIX);
+}
+
 async function indexBatch(input: {
   batch: ConversationChunkRecord[];
   db: EmbeddingsDbHandle;
@@ -281,6 +371,8 @@ async function indexBatch(input: {
   now?: () => string;
   result: ConversationIndexResult;
   signal?: AbortSignal;
+  /** False for the upgrade rescan, so indexing an early queued message never rewinds the live cursor. */
+  advanceCursor?: boolean;
 }): Promise<void> {
   throwIfAborted(input.signal);
   const texts = input.batch.map((chunk) => chunk.text);
@@ -288,12 +380,14 @@ async function indexBatch(input: {
   const indexedAt = input.now?.() ?? new Date().toISOString();
   input.batch.forEach((chunk, index) => {
     const { sourceLineEndOffset: _sourceLineEndOffset, ...insert } = chunk;
-    const rowid = input.db.upsertChunk({ ...insert, indexedAt });
+    const rowid = input.db.upsertChunk({ ...insert, origin: chunk.origin, indexedAt });
     const embedding = embedded.embeddings[index];
-    if (embedding) input.db.upsertEmbedding(rowid, embedding);
+    if (embedding) input.db.upsertEmbedding(rowid, embedding, chunk.origin);
   });
-  const lastBatchOffset = Math.max(...input.batch.map((chunk) => chunk.sourceLineEndOffset));
-  input.db.setCursor(input.filePath, lastBatchOffset);
+  if (input.advanceCursor !== false) {
+    const lastBatchOffset = Math.max(...input.batch.map((chunk) => chunk.sourceLineEndOffset));
+    input.db.setCursor(input.filePath, lastBatchOffset);
+  }
   input.result.chunksIndexed += input.batch.length;
 }
 

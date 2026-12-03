@@ -1,13 +1,13 @@
 # Backlog Sequence
 
-_Last sequenced: 2026-12-03T01:44:30Z · model: claude-opus-5-5 · open: 721_
+_Last sequenced: 2026-12-03T02:13:16Z · model: claude-opus-5-5 · open: 722_
 
 
 | rank | issue | size | importance | condition | epic | depends-on | why |
 |------|-------|------|------------|-----------|------|------------|-----|
-| 1 | PAN-5836 | S | critical | ok |  |  | In pipeline. Flaky main CI: pid-net idle budget 30 vs main's 10-29, and PAN-5803 e2e resume waits on runner pressure. |
+| 1 | PAN-5836 | S | critical | ok |  |  | Merged (#5871), verifying on main. Flaky main CI: pid-net idle budget 30 vs main's 10-29; PAN-5803 e2e waited on runner pressure. |
 | 1 | PAN-5853 | M | high | ok |  |  | Close-out archives the issue's pan handoff successor conversations and clean worktrees; adds pan conversations archive. |
-| 1 | PAN-5856 | M | critical | ok |  |  | In pipeline. Usage-limit dialog stalls every agent; detect it, show one grouped Needs-you row, auto-resume at reset. |
+| 1 | PAN-5856 | M | critical | ok |  |  | Merged (#5872), verifying on main. Usage-limit dialog stalled every agent; detect it, group in Needs-you, auto-resume at reset. |
 | 1 | PAN-5857 | S | medium | ok |  |  | In pipeline. Clickable .tmp/ mockup of the new Resources layout; operator approval gates #5840, #5845, #5846, #5847. |
 | 4 | PAN-5430 | S | medium | ok |  |  | Markdown Preview prints raw HTML (README logo <div>/<picture>) as text; render it via rehype-raw + rehype-sanitize in doc previews. |
 | 5 | PAN-5567 | S | high | ok |  |  | Codex app-server threads hardcode on-request/workspace-write, so Read-only and Full access settings never apply. |
@@ -22,6 +22,7 @@ _Last sequenced: 2026-12-03T01:44:30Z · model: claude-opus-5-5 · open: 721_
 | 10 | PAN-5819 | M | critical | ok |  |  | GitLab blocked review verdict never reaches the work agent when the MR keeps an earlier approval; unapprove or read review_run_records. |
 | 10 | PAN-5851 | M | critical | ok |  |  | Follow-up PRs on a merged issue never get reviewed (dispatch skips on the merged PR); also breaks pan close DoD row 1. |
 | 10 | PAN-5864 | S | critical | ok |  |  | Stack restore poll restarts stacks for planning panes, fighting idle-stop; ~12 GB of vite held while gates queue on memory. |
+| 10 | PAN-5876 | M | critical | ok |  |  | Merge door drops an issue from the queue on CI pending after its own sync push and journals nothing; run looks alive forever. |
 | 12 | PAN-4733 | M | high | ok |  |  | Follow-up to closed PAN-4732: root-cause the title-bar spec, move 4 browser specs to a gating test-e2e lane, un-quarantine it. |
 | 13 | PAN-4710 | S | high | ok |  |  | Deferred plan hand-off retries omit the guardrail ack, so they're refused at 'agent count high' and give up silently; needs handoff |
 | 14 | PAN-4554 | S | high | ok |  |  | pan start --plan auto finalizes planning but never spawns the work agent; re-test now that likely root cause PAN-5526 merged. |
@@ -152,7 +153,7 @@ _Last sequenced: 2026-12-03T01:44:30Z · model: claude-opus-5-5 · open: 721_
 | 153 | PAN-2080 | M | high | needs-refinement |  | PAN-2079 | External transports (email/Slack/push/TTS) still plausible; its stated dependency on the PAN-2079 Inbox spine is undercut by boot… |
 | 154 | PAN-5048 | M | high | ok |  |  | Needs-you drops an unanswered AskUserQuestion seconds after its phone push; the phone shows 'already answered' with no card. |
 | 155 | PAN-1436 | S | high | ok |  |  | PAN-1419 follow-up: stale stopped-agent zombies still pollute dashboard list |
-| 157 | PAN-5842 | M | high | ok |  |  | After reboot Herdr restores ~52 old panes as bare shells; nothing closes them (~670 MB) and the inventory counts each as a work agent. |
+| 157 | PAN-5842 | M | high | ok |  |  | Merged (#5873), verifying on main. Herdr restored ~52 old panes as bare shells after reboot; inventory counted each as a work agent. |
 | 158 | PAN-3535 | S | high | ok |  |  | The drain/resume hold is re-derived from the caller's env each boot, so any restart from a clean shell silently drops it. |
 | 159 | PAN-3429 | M | high | ok |  |  | Memory governor defers admissions but sheds nothing under HARD pressure; concurrent heavy gate runs aren't in the shed ladder. |
 | 160 | PAN-3397 | S | high | ok |  |  | Fresh convoy lanes freeze at 0 output before kickoff; PAN-3375's detector only covers warm resumes, so recovery is manual. |
@@ -731,7 +732,7 @@ _Last sequenced: 2026-12-03T01:44:30Z · model: claude-opus-5-5 · open: 721_
 
 ### PAN-5836 (rank 1)
 
-New and in pipeline, so it is pinned at rank 1. Two checks fail main intermittently on green changes (run 46826927369): the bare-host pid-net idle budget sits at main's own ceiling, and the restart-recovery e2e waits on the resource governor admitting on a loaded runner. A red main empties the merge gate, so this blocks the pipeline; the substrate-improvement label makes it at least high, and the pipeline impact makes it critical.
+Fix merged on 2026-12-03 and the issue now waits only on verification on main, so its rank is held; no further work should be picked for it.
 
 ### PAN-5853 (rank 1)
 
@@ -739,7 +740,7 @@ New and in pipeline, so it is pinned at rank 1. The Flywheel had 21 unarchived h
 
 ### PAN-5856 (rank 1)
 
-New and in pipeline, so it is pinned at rank 1. On 2026-12-02 the weekly usage-limit dialog stopped 17 sessions for about 5 hours after the operator reset usage, because nothing recognizes the dialog or resumes the panes; it stalled planning for PAN-5836 and the MYN hotfix pipeline. It is labeled substrate-improvement and blocks every agent at once, so it ranks critical; the body specifies detection, grouping, the resume rule, never choosing credits, and fake-timer tests.
+Fix merged on 2026-12-03 and the issue now waits only on verification on main, so its rank is held; no further work should be picked for it.
 
 ### PAN-5857 (rank 1)
 
@@ -796,6 +797,10 @@ New. Two issues (PAN-5805, PAN-5698) hit it on 2026-12-02, so it is a class: a f
 ### PAN-5864 (rank 10)
 
 New substrate issue: the restore poll treats planning panes as stack users, so idle-stop and restore fight while MemAvailable sits below the soft reserve and quality gates queue. It stalls the whole pipeline under memory pressure and has a precise root cause and fix, so it ranks with the other critical pipeline blockers. A 2026-12-02 workaround (docker stop of 13 frontends) freed 7 GB and unblocked the gate queue, confirming the cost; rank holds.
+
+### PAN-5876 (rank 10)
+
+New. On 2026-12-03 MIN-1201 left the MYN merge queue after the door's own sync pushed a new head and CI was naturally pending, with no merge.failed journal entry, so the coordinator and Flywheel waited about 40 minutes. It is a substrate-improvement on the merge route that stalls every polyrepo merge after a sync, so it ranks critical beside PAN-5815, the related polyrepo merge-door fix.
 
 ### PAN-4733 (rank 12)
 
@@ -1045,10 +1050,6 @@ Three red-mains in one day from direct-push series bypassing PR CI — conversat
 
 New this pass. pan strike dies at git worktree list --porcelain on a polyrepo wrapper root, which is not a git repository, so the urgent-strike escape hatch is simply unavailable for MYN-class projects. pan swarm already understands nested repos; strike must use the same project repository inventory. Duplicate of PAN-3040 — close one when this lands.
 
-### PAN-3605 (rank 74)
-
-New this pass and the only supply-chain finding in the batch. A stale node_modules made npx fall back to the registry, where the unscoped effect-language-service name is claimed by a third party, and npm installed and executed it non-interactively. The payload was benign this time; the name stays third-party-controlled, so a malicious patch release would run on any machine in the same state. The fix is small and the downside is unbounded.
-
 
 <!-- machine-readable; do not hand-edit below this line -->
 
@@ -1056,10 +1057,10 @@ New this pass and the only supply-chain finding in the batch. A stale node_modul
 {
   "version": 1,
   "project": "overdeck",
-  "generatedAt": "2026-12-03T01:44:30Z",
+  "generatedAt": "2026-12-03T02:13:16Z",
   "model": "claude-opus-5-5",
   "pass": "incremental",
-  "openCount": 721,
+  "openCount": 722,
   "nodes": [
     {
       "issue": "PAN-5836",
@@ -1069,8 +1070,8 @@ New this pass and the only supply-chain finding in the batch. A stale node_modul
       "score": 80,
       "condition": "ok",
       "dependsOn": [],
-      "why": "In pipeline. Flaky main CI: pid-net idle budget 30 vs main's 10-29, and PAN-5803 e2e resume waits on runner pressure.",
-      "rationale": "New and in pipeline, so it is pinned at rank 1. Two checks fail main intermittently on green changes (run 46826927369): the bare-host pid-net idle budget sits at main's own ceiling, and the restart-recovery e2e waits on the resource governor admitting on a loaded runner. A red main empties the merge gate, so this blocks the pipeline; the substrate-improvement label makes it at least high, and the pipeline impact makes it critical.",
+      "why": "Merged (#5871), verifying on main. Flaky main CI: pid-net idle budget 30 vs main's 10-29; PAN-5803 e2e waited on runner pressure.",
+      "rationale": "Fix merged on 2026-12-03 and the issue now waits only on verification on main, so its rank is held; no further work should be picked for it.",
       "gate": "auto",
       "planning": "auto"
     },
@@ -1095,8 +1096,8 @@ New this pass and the only supply-chain finding in the batch. A stale node_modul
       "score": 82,
       "condition": "ok",
       "dependsOn": [],
-      "why": "In pipeline. Usage-limit dialog stalls every agent; detect it, show one grouped Needs-you row, auto-resume at reset.",
-      "rationale": "New and in pipeline, so it is pinned at rank 1. On 2026-12-02 the weekly usage-limit dialog stopped 17 sessions for about 5 hours after the operator reset usage, because nothing recognizes the dialog or resumes the panes; it stalled planning for PAN-5836 and the MYN hotfix pipeline. It is labeled substrate-improvement and blocks every agent at once, so it ranks critical; the body specifies detection, grouping, the resume rule, never choosing credits, and fake-timer tests.",
+      "why": "Merged (#5872), verifying on main. Usage-limit dialog stalled every agent; detect it, group in Needs-you, auto-resume at reset.",
+      "rationale": "Fix merged on 2026-12-03 and the issue now waits only on verification on main, so its rank is held; no further work should be picked for it.",
       "gate": "auto",
       "planning": "auto"
     },
@@ -1279,6 +1280,19 @@ New this pass and the only supply-chain finding in the batch. A stale node_modul
       "dependsOn": [],
       "why": "Stack restore poll restarts stacks for planning panes, fighting idle-stop; ~12 GB of vite held while gates queue on memory.",
       "rationale": "New substrate issue: the restore poll treats planning panes as stack users, so idle-stop and restore fight while MemAvailable sits below the soft reserve and quality gates queue. It stalls the whole pipeline under memory pressure and has a precise root cause and fix, so it ranks with the other critical pipeline blockers. A 2026-12-02 workaround (docker stop of 13 frontends) freed 7 GB and unblocked the gate queue, confirming the cost; rank holds.",
+      "gate": "auto",
+      "planning": "auto"
+    },
+    {
+      "issue": "PAN-5876",
+      "rank": 10,
+      "size": "M",
+      "importance": "critical",
+      "score": 80,
+      "condition": "ok",
+      "dependsOn": [],
+      "why": "Merge door drops an issue from the queue on CI pending after its own sync push and journals nothing; run looks alive forever.",
+      "rationale": "New. On 2026-12-03 MIN-1201 left the MYN merge queue after the door's own sync pushed a new head and CI was naturally pending, with no merge.failed journal entry, so the coordinator and Flywheel waited about 40 minutes. It is a substrate-improvement on the merge route that stalls every polyrepo merge after a sync, so it ranks critical beside PAN-5815, the related polyrepo merge-door fix.",
       "gate": "auto",
       "planning": "auto"
     },
@@ -2979,8 +2993,8 @@ New this pass and the only supply-chain finding in the batch. A stale node_modul
       "score": 70,
       "condition": "ok",
       "dependsOn": [],
-      "why": "After reboot Herdr restores ~52 old panes as bare shells; nothing closes them (~670 MB) and the inventory counts each as a work agent.",
-      "rationale": "New. Verified on 2026-12-02: restored bare-shell panes with no children are labelled work agents, skew agent counts and hold memory. It is Herdr substrate hygiene and feeds the Resources rework, so it ranks next to the other post-reboot issues.",
+      "why": "Merged (#5873), verifying on main. Herdr restored ~52 old panes as bare shells after reboot; inventory counted each as a work agent.",
+      "rationale": "Fix merged on 2026-12-03 and the issue now waits only on verification on main, so its rank is held; no further work should be picked for it.",
       "gate": "auto",
       "planning": "auto"
     },
@@ -11061,6 +11075,13 @@ New this pass and the only supply-chain finding in the batch. A stale node_modul
       "type": "informs",
       "source": "ai-inferred",
       "confidence": 0.5
+    },
+    {
+      "from": "PAN-5815",
+      "to": "PAN-5876",
+      "type": "informs",
+      "source": "ai-inferred",
+      "confidence": 0.6
     },
     {
       "from": "PAN-5824",

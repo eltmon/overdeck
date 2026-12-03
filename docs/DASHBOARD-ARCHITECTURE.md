@@ -316,9 +316,17 @@ door that does not exist; a real record read door would be a separate change.
   its live-transcript filter (`filterLiveConversationSessions`). The same lane also runs
   the newest-first recency scan (`searchConversationBm25` with `order: 'recent'`), which
   runs only for `sort=recent` (PAN-5677). The
-  `conversation-vector` lane runs the sqlite-vec brute-force scan
-  (`searchConversationVector`), which takes over a second on a large index. Two lanes
-  keep a vector scan that cannot be stopped from delaying the next query's BM25 scan.
+  `conversation-vector` lane runs the vector search (`searchConversationVector`) as a
+  two-stage search (PAN-5850): a hamming KNN over the 1-bit vectors in `chunks_vec_bit`
+  (300 coarse candidates), plus a prompt-only hamming KNN (`is_prompt = 1`, 50
+  candidates) in the same job, then an exact L2 rerank of their union from the int8
+  vectors in the plain `chunk_vec_i8` table. The whole job measured 415 to 476 ms on a
+  680k-chunk index, where the old exact float scan took 28 to 57 s. While the bit
+  table is still being backfilled the job answers `building` instead of scanning, and
+  an index whose dimensions are not a multiple of 8 keeps the float scan. Two lanes
+  keep a vector job that cannot be stopped from delaying the next query's BM25 scan.
+  The `long` lane runs `upgradeConversationSearchIndex`, one bounded index-upgrade batch
+  per job, driven by `services/conversation-search-upgrade.ts`.
   Each worker keeps one `embeddings.db` read handle
   (`src/lib/conversation-search/chunk-search-jobs.ts`).
 - Both conversation lanes are **serial lanes**: `runDashboardDbJob` posts one job at a
@@ -2327,6 +2335,38 @@ So the header's Changes button resets the chip to This conversation and
 **Subagents.** `SubagentRail` takes `toggleSignal`; the panel bumps it from
 ⋯ → Subagents, and each change after mount flips the rail as its own buttons do.
 
+
+## Conversation rewind and fork-from-here (PAN-5852)
+
+**Edit from here** rewinds a conversation to just before one of the operator's messages;
+**Fork from this response** starts a new conversation that ends with one finished reply.
+
+- **Routes.** `GET /api/conversations/:name/rewind/options?messageId=` (`read:conversations`) and
+  `POST /api/conversations/:name/rewind` (`operate`), in `routes/conversation-rewind.ts`. Fork from
+  here reuses `POST /api/conversations/:name/summary-fork` with `throughMessageId` (see
+  `docs/FORKS.md`).
+- **Service.** `services/conversation-rewind.ts`: `getRewindOptions` returns eligibility, whether
+  files can be reverted and why not, the message split back into prompt and attachment URLs
+  (`decomposeSentMessage`), and `lastRowId`; `performRewind` re-checks staleness, busy and
+  eligibility (`src/lib/conversations/rewind-eligibility.ts`), optionally restores files
+  (`src/lib/checkpoint/checkpoint-restore.ts`), then rewinds the transcript through the harness tier
+  (`src/lib/conversations/rewind-transcript.ts`). Rows come from one reader,
+  `src/lib/conversations/conversation-rows.ts`, the same cached parse the messages route serves.
+- **Lock.** `src/lib/conversations/rewind-lock.ts` holds one in-memory lock per conversation. While
+  it is held, a second rewind and a fork-from-here answer 409 `rewinding`, and the message route
+  refuses sends with 409 `rewinding` (`retryable: true`).
+- **Snapshot refs.** `deliverConversationMessage` captures the conversation's cwd before each
+  dashboard send as `refs/pan/turn/<tmuxSession>/rw-<ms>-<head12>-<rand4>`
+  (`src/lib/conversations/rewind-snapshots.ts`, 5 s budget, never blocks delivery, skipped for a
+  primary checkout or a non-git folder). A restore first saves `refs/pan/turn/<tmuxSession>/rw-pre-*`.
+  Prune keeps the newest 200 `rw-*` refs per conversation; deleting the conversation removes all of
+  them.
+- **Transcripts.** No tier modifies an existing transcript: Claude Code and Pi copy up to the cut and
+  resume the copy (the locator moves to it), the ACP family renames its fixed transcript aside and
+  starts fresh with a kept-history seed (`deliverRewindSeed`, which never writes `forkStatus`).
+- **Client.** `lib/conversationRewind.ts` (options, attachment fetch, the 120 s POST, composer
+  restore, the in-memory `rewinding` flag), `EditFromHereDialog`, the row buttons in
+  `messageRows.tsx`, and `forkAnchors.ts` for which rows can be forked.
 
 ## Conversation turn card and file chips (PAN-5295)
 

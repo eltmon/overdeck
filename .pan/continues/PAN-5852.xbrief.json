@@ -1,0 +1,518 @@
+{
+  "version": "1",
+  "issueId": "PAN-5852",
+  "created": "2026-12-02T23:09:02.954Z",
+  "updated": "2026-12-03T02:02:36.653Z",
+  "gitState": {},
+  "decisions": [],
+  "hazards": [],
+  "resumePoint": null,
+  "sessionHistory": [
+    {
+      "reason": "feedback",
+      "note": "[2026-12-03T02:02Z] ci-monitor → FAILED — seq 1",
+      "timestamp": "2026-12-03T02:02:36.653Z"
+    }
+  ],
+  "items": {
+    "capability-rewind-tier": {
+      "status": "completed",
+      "claimedBy": "agent-pan-5852",
+      "claimedAt": "2026-12-02T23:09:02.954Z",
+      "doneAt": "2026-12-02T23:33:21.841Z"
+    },
+    "capability-rewind-tier.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-02T23:33:21.841Z"
+    },
+    "capability-rewind-tier.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-02T23:33:21.841Z"
+    },
+    "codex-host-args-extract": {
+      "status": "completed",
+      "claimedBy": "agent-pan-5852",
+      "claimedAt": "2026-12-02T23:33:26.682Z",
+      "doneAt": "2026-12-03T00:41:12.637Z"
+    },
+    "codex-host-args-extract.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-03T00:41:12.637Z"
+    },
+    "codex-host-args-extract.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-03T00:41:12.637Z"
+    },
+    "shared-row-predicates": {
+      "status": "completed",
+      "claimedBy": "agent-pan-5852",
+      "claimedAt": "2026-12-03T00:41:27.161Z",
+      "doneAt": "2026-12-03T00:41:53.623Z"
+    },
+    "shared-row-predicates.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-03T00:41:53.623Z"
+    },
+    "shared-row-predicates.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-03T00:41:53.623Z"
+    },
+    "shared-row-predicates.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-03T00:41:53.623Z"
+    },
+    "shared-row-predicates.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-03T00:41:53.623Z"
+    },
+    "kept-history-seed": {
+      "status": "completed",
+      "claimedBy": "agent-pan-5852",
+      "claimedAt": "2026-12-03T00:42:03.310Z",
+      "doneAt": "2026-12-03T00:42:29.666Z"
+    },
+    "kept-history-seed.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-03T00:42:29.666Z"
+    },
+    "kept-history-seed.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-03T00:42:29.666Z"
+    },
+    "kept-history-seed.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-03T00:42:29.666Z"
+    },
+    "transcript-copy-helpers": {
+      "status": "completed",
+      "claimedBy": "agent-pan-5852",
+      "claimedAt": "2026-12-03T00:42:38.630Z",
+      "doneAt": "2026-12-03T00:43:03.559Z"
+    },
+    "transcript-copy-helpers.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-03T00:43:03.559Z"
+    },
+    "transcript-copy-helpers.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-03T00:43:03.559Z"
+    },
+    "transcript-copy-helpers.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-03T00:43:03.559Z"
+    },
+    "rewind-snapshot-capture": {
+      "status": "completed",
+      "claimedBy": "agent-pan-5852",
+      "claimedAt": "2026-12-03T00:43:14.864Z",
+      "doneAt": "2026-12-03T00:43:39.515Z"
+    },
+    "rewind-snapshot-capture.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-03T00:43:39.515Z"
+    },
+    "rewind-snapshot-capture.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-03T00:43:39.515Z"
+    },
+    "rewind-snapshot-capture.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-03T00:43:39.515Z"
+    },
+    "rewind-snapshot-capture.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-03T00:43:39.515Z"
+    },
+    "rewind-snapshot-capture.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-03T00:43:39.515Z"
+    },
+    "sent-message-decompose": {
+      "status": "completed",
+      "claimedBy": "agent-pan-5852",
+      "claimedAt": "2026-12-03T00:43:48.528Z",
+      "doneAt": "2026-12-03T00:44:13.166Z"
+    },
+    "sent-message-decompose.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-03T00:44:13.166Z"
+    },
+    "sent-message-decompose.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-03T00:44:13.166Z"
+    },
+    "sent-message-decompose.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-03T00:44:13.166Z"
+    },
+    "rewind-lock": {
+      "status": "completed",
+      "claimedBy": "agent-pan-5852",
+      "claimedAt": "2026-12-03T00:44:23.732Z",
+      "doneAt": "2026-12-03T00:52:22.432Z"
+    },
+    "rewind-eligibility": {
+      "status": "completed",
+      "claimedBy": "agent-pan-5852",
+      "claimedAt": "2026-12-03T00:48:41.889Z",
+      "doneAt": "2026-12-03T00:49:05.763Z"
+    },
+    "rewind-eligibility.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-03T00:49:05.763Z"
+    },
+    "rewind-eligibility.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-03T00:49:05.763Z"
+    },
+    "rewind-eligibility.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-03T00:49:05.763Z"
+    },
+    "rewind-eligibility.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-03T00:49:05.763Z"
+    },
+    "rewind-eligibility.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-03T00:49:05.763Z"
+    },
+    "rewind-client-lib": {
+      "status": "completed",
+      "claimedBy": "agent-pan-5852",
+      "claimedAt": "2026-12-03T00:49:25.277Z",
+      "doneAt": "2026-12-03T00:49:48.365Z"
+    },
+    "rewind-client-lib.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-03T00:49:48.365Z"
+    },
+    "rewind-client-lib.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-03T00:49:48.365Z"
+    },
+    "rewind-client-lib.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-03T00:49:48.365Z"
+    },
+    "rewind-client-lib.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-03T00:49:48.365Z"
+    },
+    "edit-from-here-dialog": {
+      "status": "completed",
+      "claimedBy": "agent-pan-5852",
+      "claimedAt": "2026-12-03T00:49:58.897Z",
+      "doneAt": "2026-12-03T00:50:56.369Z"
+    },
+    "edit-from-here-dialog.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-03T00:50:56.369Z"
+    },
+    "edit-from-here-dialog.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-03T00:50:56.369Z"
+    },
+    "edit-from-here-dialog.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-03T00:50:56.369Z"
+    },
+    "edit-from-here-dialog.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-03T00:50:56.369Z"
+    },
+    "edit-from-here-dialog.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-03T00:50:56.369Z"
+    },
+    "rewind-lock.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-03T00:52:22.432Z"
+    },
+    "rewind-lock.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-03T00:52:22.432Z"
+    },
+    "attachment-route-any-type": {
+      "status": "completed",
+      "claimedBy": "agent-pan-5852",
+      "claimedAt": "2026-12-03T00:52:44.013Z",
+      "doneAt": "2026-12-03T00:57:36.983Z"
+    },
+    "codex-revert-op": {
+      "status": "completed",
+      "claimedBy": "agent-pan-5852",
+      "claimedAt": "2026-12-03T00:53:26.139Z",
+      "doneAt": "2026-12-03T00:53:48.943Z"
+    },
+    "codex-revert-op.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-03T00:53:48.943Z"
+    },
+    "codex-revert-op.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-03T00:53:48.943Z"
+    },
+    "codex-revert-op.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-03T00:53:48.943Z"
+    },
+    "codex-revert-op.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-03T00:53:48.943Z"
+    },
+    "attachment-route-any-type.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-03T00:57:36.983Z"
+    },
+    "attachment-route-any-type.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-03T00:57:36.983Z"
+    },
+    "attachment-route-any-type.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-03T00:57:36.983Z"
+    },
+    "rewind-transcript-dispatch": {
+      "status": "completed",
+      "claimedBy": "agent-pan-5852",
+      "claimedAt": "2026-12-03T00:57:45.733Z",
+      "doneAt": "2026-12-03T01:07:34.787Z"
+    },
+    "checkpoint-restore": {
+      "status": "completed",
+      "claimedBy": "agent-pan-5852",
+      "claimedAt": "2026-12-03T00:59:30.867Z",
+      "doneAt": "2026-12-03T01:06:52.645Z"
+    },
+    "checkpoint-restore.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-03T01:06:52.645Z"
+    },
+    "checkpoint-restore.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-03T01:06:52.645Z"
+    },
+    "checkpoint-restore.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-03T01:06:52.645Z"
+    },
+    "checkpoint-restore.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-03T01:06:52.645Z"
+    },
+    "rewind-transcript-dispatch.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-03T01:07:34.787Z"
+    },
+    "rewind-transcript-dispatch.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-03T01:07:34.787Z"
+    },
+    "rewind-transcript-dispatch.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-03T01:07:34.787Z"
+    },
+    "rewind-transcript-dispatch.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-03T01:07:34.787Z"
+    },
+    "rewind-service-routes": {
+      "status": "completed",
+      "claimedBy": "agent-pan-5852",
+      "claimedAt": "2026-12-03T01:07:52.159Z",
+      "doneAt": "2026-12-03T01:08:29.972Z"
+    },
+    "rewind-service-routes.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-03T01:08:29.972Z"
+    },
+    "rewind-service-routes.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-03T01:08:29.972Z"
+    },
+    "rewind-service-routes.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-03T01:08:29.972Z"
+    },
+    "rewind-service-routes.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-03T01:08:29.972Z"
+    },
+    "rewind-service-routes.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-03T01:08:29.972Z"
+    },
+    "codex-fork-from-handshake": {
+      "status": "completed",
+      "claimedBy": "agent-pan-5852",
+      "claimedAt": "2026-12-03T01:12:31.154Z",
+      "doneAt": "2026-12-03T01:22:50.561Z"
+    },
+    "fork-through-server": {
+      "status": "completed",
+      "claimedBy": "agent-pan-5852",
+      "claimedAt": "2026-12-03T01:17:20.944Z",
+      "doneAt": "2026-12-03T01:25:43.269Z"
+    },
+    "edit-from-here-row-wiring": {
+      "status": "completed",
+      "claimedBy": "agent-pan-5852",
+      "claimedAt": "2026-12-03T01:18:26.575Z",
+      "doneAt": "2026-12-03T01:18:59.199Z"
+    },
+    "edit-from-here-row-wiring.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-03T01:18:59.199Z"
+    },
+    "edit-from-here-row-wiring.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-03T01:18:59.199Z"
+    },
+    "edit-from-here-row-wiring.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-03T01:18:59.199Z"
+    },
+    "edit-from-here-row-wiring.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-03T01:18:59.199Z"
+    },
+    "codex-fork-from-handshake.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-03T01:22:50.561Z"
+    },
+    "codex-fork-from-handshake.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-03T01:22:50.561Z"
+    },
+    "codex-fork-from-handshake.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-03T01:22:50.561Z"
+    },
+    "fork-through-server.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-03T01:25:43.269Z"
+    },
+    "fork-through-server.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-03T01:25:43.269Z"
+    },
+    "fork-through-server.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-03T01:25:43.269Z"
+    },
+    "fork-through-server.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-03T01:25:43.269Z"
+    },
+    "fork-through-server.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-03T01:25:43.269Z"
+    },
+    "fork-from-here-ui": {
+      "status": "completed",
+      "claimedBy": "agent-pan-5852",
+      "claimedAt": "2026-12-03T01:25:56.473Z",
+      "doneAt": "2026-12-03T01:26:26.916Z"
+    },
+    "fork-from-here-ui.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-03T01:26:26.916Z"
+    },
+    "fork-from-here-ui.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-03T01:26:26.916Z"
+    },
+    "fork-from-here-ui.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-03T01:26:26.916Z"
+    },
+    "fork-through-codex": {
+      "status": "completed",
+      "claimedBy": "agent-pan-5852",
+      "claimedAt": "2026-12-03T01:32:01.051Z",
+      "doneAt": "2026-12-03T01:42:59.507Z"
+    },
+    "fork-through-codex.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-03T01:42:59.507Z"
+    },
+    "fork-through-codex.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-03T01:42:59.507Z"
+    },
+    "checkpoint-claude-pi": {
+      "status": "completed",
+      "claimedBy": "agent-pan-5852",
+      "claimedAt": "2026-12-03T01:43:21.930Z",
+      "doneAt": "2026-12-03T01:44:21.367Z"
+    },
+    "checkpoint-claude-pi.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-03T01:44:21.367Z"
+    },
+    "checkpoint-claude-pi.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-03T01:44:21.367Z"
+    },
+    "checkpoint-codex": {
+      "status": "completed",
+      "claimedBy": "agent-pan-5852",
+      "claimedAt": "2026-12-03T01:44:37.368Z",
+      "doneAt": "2026-12-03T01:45:54.159Z"
+    },
+    "checkpoint-codex.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-03T01:45:54.159Z"
+    },
+    "checkpoint-codex.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-03T01:45:54.159Z"
+    },
+    "checkpoint-fresh-replay": {
+      "status": "completed",
+      "claimedBy": "agent-pan-5852",
+      "claimedAt": "2026-12-03T01:46:16.720Z",
+      "doneAt": "2026-12-03T01:47:50.211Z"
+    },
+    "checkpoint-fresh-replay.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-03T01:47:50.211Z"
+    },
+    "checkpoint-fresh-replay.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-03T01:47:50.211Z"
+    },
+    "docs-and-changelog": {
+      "status": "completed",
+      "claimedBy": "agent-pan-5852",
+      "claimedAt": "2026-12-03T01:48:09.257Z",
+      "doneAt": "2026-12-03T01:48:34.630Z"
+    },
+    "docs-and-changelog.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-03T01:48:34.630Z"
+    },
+    "docs-and-changelog.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-03T01:48:34.630Z"
+    },
+    "docs-and-changelog.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-03T01:48:34.630Z"
+    },
+    "docs-and-changelog.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-03T01:48:34.630Z"
+    }
+  },
+  "feedback": [
+    {
+      "seq": 1,
+      "specialist": "ci-monitor",
+      "outcome": "failed",
+      "timestamp": "2026-12-03T02:02:36Z",
+      "markdownBody": "# CI Failure Feedback for PAN-5852\n\nPull request: https://github.com/eltmon/overdeck/pull/5877 (head `1c46520e`)\n\nSource: check_run:test-e2e\n\nFailed check: test — this project runs its tests on CI (`verification.tests: ci`), so the CI test job is the verification test gate. Reproduce with the project's test runner scoped to the failing test files; do not run the full suite locally.\n\n## Failing checks (1)\n\n### test-e2e\n\nJob log: `gh api repos/eltmon/overdeck/actions/jobs/143943601742/logs`  \nCheck: https://github.com/eltmon/overdeck/actions/runs/47015428621/job/143943601742  \n```\n\u001b[41m\u001b[1m FAIL \u001b[22m\u001b[49m src/__tests__/reactCompilerCoverage.test.ts\u001b[2m > \u001b[22mReact Compiler skip coverage\u001b[2m > \u001b[22mthe frontend tree matches scripts/react-compiler-skip-baseline.txt\n\u001b[31m\u001b[1mAssertionError\u001b[22m: React Compiler skip baseline mismatch:\n  src/dashboard/frontend/src/components/chat/EditFromHereDialog.tsx: 1 skip(s), baseline none ((BuildHIR::lowerStatement) Handle TryStatement with a finalizer ('finally') clause)\n  src/dashboard/frontend/src/components/chat/messagesTimeline/messageRows.tsx: 1 skip(s), baseline none ((BuildHIR::lowerStatement) Handle TryStatement with a finalizer ('finally') clause)\nA new skip: fix the component (docs/DASHBOARD-ARCHITECTURE.md, React Compiler). A stale row: run npx tsx src/dashboard/frontend/scripts/reactCompilerCoverage.ts --update.: expected { added: [ …(2) ], raised: [], …(1) } to deeply equal { added: [], raised: [], stale: [] }\u001b[39m\n\n\u001b[32m- Expected\u001b[39m\n\u001b[31m+ Received\u001b[39m\n\n\u001b[2m  {\u001b[22m\n\u001b[32m-   \"added\": [],\u001b[39m\n\u001b[31m+   \"added\": [\u001b[39m\n\u001b[31m+     \"src/dashboard/frontend/src/components/chat/EditFromHereDialog.tsx\",\u001b[39m\n\u001b[31m+     \"src/dashboard/frontend/src/components/chat/messagesTimeline/messageRows.tsx\",\u001b[39m\n\u001b[31m+   ],\u001b[39m\n\u001b[2m    \"raised\": [],\u001b[22m\n\u001b[2m    \"stale\": [],\u001b[22m\n\u001b[2m  }\u001b[22m\n\n\u001b[36m \u001b[2m❯\u001b[22m src/__tests__/reactCompilerCoverage.test.ts:\u001b[2m83:29\u001b[22m\u001b[39m\n    \u001b[90m 81|\u001b[39m       'A new skip: fix the component (docs/DASHBOARD-ARCHITECTURE.md, …\n    \u001b[90m 82|\u001b[39m     ]\u001b[33m.\u001b[39m\u001b[34mjoin\u001b[39m(\u001b[32m'\\n'\u001b[39m)\u001b[33m;\u001b[39m\n    \u001b[90m 83|\u001b[39m     expect(result, message).toEqual({ added: [], raised: [], stale: []…\n    \u001b[90m   |\u001b[39m                             \u001b[31m^\u001b[39m\n    \u001b[90m 84|\u001b[39m   })\u001b[33m;\u001b[39m\n    \u001b[90m 85|\u001b[39m })\u001b[33m;\u001b[39m\n\n\u001b[31m\u001b[2m⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/1]⎯\u001b[22m\u001b[39m\n\n\n\u001b[2m Test Files \u001b[22m \u001b[1m\u001b[31m1 failed\u001b[39m\u001b[22m\u001b[2m | \u001b[22m\u001b[1m\u001b[32m606 passed\u001b[39m\u001b[22m\u001b[90m (607)\u001b[39m\n```\n\n## Required action\n\nFix the failing checks, commit the fixes, and push an update. If a failure is marked [INHERITED FROM MAIN], it is not caused by your PR and does not need to be fixed in this branch.\n"
+    }
+  ]
+}
