@@ -240,6 +240,7 @@ src/components/__tests__/UsageLimitHoldCard.test.tsx
 src/components/__tests__/palette-anywhere-actions.test.ts
 src/components/__tests__/palette-fleet-hits.test.tsx
 src/components/backlog/__tests__/PickupGateControls.test.tsx
+src/components/backlog/__tests__/backlogTableSort.test.ts
 src/components/chat/SubagentRail.test.tsx
 src/components/chat/__tests__/ChatMarkdown.conversation-links.test.tsx
 src/components/chat/__tests__/ChatMarkdown.doc-html.test.tsx
