@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-5929",
   "created": "2026-12-03T13:37:46.118Z",
-  "updated": "2026-12-03T13:52:52.304Z",
+  "updated": "2026-12-03T13:53:04.800Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -76,6 +76,11 @@
     "cockpit-font-literals.ac2": {
       "status": "completed",
       "doneAt": "2026-12-03T13:52:52.303Z"
+    },
+    "eslint-font-guard": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-5929",
+      "claimedAt": "2026-12-03T13:53:04.799Z"
     }
   }
 }
