@@ -132,3 +132,34 @@ describe('POST /api/self/cli (PAN-5754 D-7)', () => {
       .toMatchObject({ status: 400, body: { code: 'stdin-not-accepted' } });
   });
 });
+
+describe('forwarded messaging verbs (PAN-5754 WI-17)', () => {
+  it('forwards tell with the message as one text piece after --', async () => {
+    await handleSelfCli(token('test'), { argv: ['tell', 'conv-flywheel', 'three word message'] }, undefined, deps());
+    expect(panArgv(runs[0]!, 'tell')).toEqual(['tell', 'conv-flywheel', '--', 'three word message']);
+  });
+
+  it('joins a message split over several argv words', async () => {
+    await handleSelfCli(token('work'), { argv: ['tell', 'PAN-1', 'done:', '--not-a-flag', 'text', '--steer'] }, undefined, deps())
+      .then((answer) => expect(answer.status).toBe(400));
+    await handleSelfCli(token('work'), { argv: ['tell', 'PAN-1', '--steer', '--', 'done:', '--not-a-flag', 'text'] }, undefined, deps());
+    expect(panArgv(runs[0]!, 'tell')).toEqual(['tell', 'PAN-1', '--steer', '--', 'done: --not-a-flag text']);
+  });
+
+  it('refuses sync-main for another issue with 400 issue-mismatch', async () => {
+    expect(await handleSelfCli(token('work'), { argv: ['sync-main', 'PAN-6'] }, undefined, deps()))
+      .toMatchObject({ status: 400, body: { code: 'issue-mismatch' } });
+  });
+
+  it('refuses ask for a review token with 403 role-not-allowed', async () => {
+    expect(await handleSelfCli(token('review'), { argv: ['ask', 'PAN-1', 'which one?', '--option', 'A'] }, undefined, deps()))
+      .toMatchObject({ status: 403, body: { code: 'role-not-allowed' } });
+  });
+
+  it('forwards ask with repeated options and review request -m', async () => {
+    await handleSelfCli(token('work'), { argv: ['ask', 'PAN-1', 'Pick one?', '--option', 'Plan A', '--option', 'Plan B', '--context', '- fact'] }, undefined, deps());
+    expect(panArgv(runs[0]!, 'ask')).toEqual(['ask', 'PAN-1', '--option=Plan A', '--option=Plan B', '--context=- fact', '--', 'Pick one?']);
+    await handleSelfCli(token('work'), { argv: ['review', 'request', 'PAN-1', '-m', 'fixed it'] }, undefined, deps());
+    expect(panArgv(runs[1]!, 'review')).toEqual(['review', 'request', 'PAN-1', '--message=fixed it']);
+  });
+});

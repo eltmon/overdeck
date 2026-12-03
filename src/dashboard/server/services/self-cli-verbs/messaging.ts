@@ -1,4 +1,10 @@
-/** PAN-5754 D-7: forwarded messaging verbs (filled by the forward-* work items). */
-import type { SelfCliVerb } from './types.js';
+/** PAN-5754 WI-17: tell, ask, sync-main and review request. */
+import { ALL_ISOLATED_ROLES, type SelfCliVerb } from './types.js';
 
-export const VERBS: readonly SelfCliVerb[] = [];
+export const VERBS: readonly SelfCliVerb[] = [
+  // Positional 0 is the target agent or conversation, not the issue; the message is free text.
+  { prefix: ['tell'], roles: ALL_ISOLATED_ROLES, positionals: 1, textTail: true, flags: { steer: 'switch', 'when-limit-resets': 'switch', 'message-id': 'value' } },
+  { prefix: ['ask'], roles: ['work', 'strike'], positionals: 1, issuePositional: 0, textTail: true, flags: { option: 'value', context: 'value', withdraw: 'switch' } },
+  { prefix: ['sync-main'], roles: ['work', 'strike'], positionals: 1, issuePositional: 0, flags: {} },
+  { prefix: ['review', 'request'], roles: ['work', 'strike'], positionals: 1, issuePositional: 0, flags: { message: 'value' }, aliases: { m: 'message' } },
+];
