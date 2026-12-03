@@ -10,7 +10,9 @@ import {
   hasActualPendingQuestion,
   isAgentRunningStatus,
   isOutsidePipeline,
+  issueIdsWithLiveReviewer,
   PIPELINE_BOARD_PHASES,
+  reviewPhaseVerb,
   type PipelineIssuePhase,
 } from '../../lib/pipeline-state';
 import { useSharedTick } from '../../lib/useSharedTick';
@@ -165,9 +167,9 @@ function MetricIcon({ label }: { label: string }) {
   return <span aria-hidden="true">{label}</span>;
 }
 
-function verbBadgeForPhase(phase: PipelineIssuePhase) {
+function verbBadgeForPhase(phase: PipelineIssuePhase, derived: DerivedIssueState | undefined, reviewerLive: boolean) {
   if (phase === 'ship') return <VerbBadge variant="READY TO MERGE" />;
-  if (phase === 'review') return <VerbBadge variant="REVIEW RUNNING" />;
+  if (phase === 'review') return <VerbBadge variant={reviewPhaseVerb(derived, reviewerLive)} />;
   if (phase === 'work') return <VerbBadge variant="WORK RUNNING" />;
   if (phase === 'plan') return <VerbBadge variant="PLANNING" />;
   if (phase === 'ready') return <VerbBadge variant="READY" />;
@@ -190,9 +192,11 @@ type PipelineIssueRowProps = {
   onOpen: (issueId: string) => void;
   /** PAN-1234: keyboard navigation focus indicator. */
   focused?: boolean;
+  derived?: DerivedIssueState;
+  reviewerLive: boolean;
 };
 
-function PipelineIssueRow({ issue, phase, agent, costEvents, now, onOpen, focused = false }: PipelineIssueRowProps) {
+function PipelineIssueRow({ issue, phase, agent, costEvents, now, onOpen, focused = false, derived, reviewerLive }: PipelineIssueRowProps) {
   const [openSignal, setOpenSignal] = useState(0);
   const costSum = costEvents?.reduce((sum, event) => sum + event.cost, 0) ?? 0;
   const ledger = {
@@ -203,7 +207,7 @@ function PipelineIssueRow({ issue, phase, agent, costEvents, now, onOpen, focuse
   };
   // PAN-1234: override the phase verb with INPUT when the agent has an actual
   // pending operator question (hasActualPendingQuestion covers count/prompt).
-  const verbBadge = hasActualPendingQuestion(agent) ? <VerbBadge variant="INPUT" /> : verbBadgeForPhase(phase);
+  const verbBadge = hasActualPendingQuestion(agent) ? <VerbBadge variant="INPUT" /> : verbBadgeForPhase(phase, derived, reviewerLive);
 
   return (
     <IssueRow
@@ -231,6 +235,10 @@ export function PipelineView({ onSearchOpen, onTabChange, keyboardShortcutsDisab
   const issues = useDashboardStore(selectIssues) as Issue[];
   const derivedByIssueId = useDashboardStore((state) => state.derivedIssueStateByIssueId);
   const agents = useDashboardStore(selectAgents) as unknown as Agent[];
+  const backendPanesById = useDashboardStore((state) => state.backendPanesById);
+  // PAN-5934: a plain const, not useMemo — scripts/lint-manual-memo.sh ratchets
+  // new useMemo/useCallback/memo call sites (React Compiler owns memoization).
+  const liveReviewerIssueIds = issueIdsWithLiveReviewer(Object.values(backendPanesById));
   const openIssue = useDashboardStore((state) => state.openIssue);
   const drawerIssueId = useDashboardStore((state) => state.drawer.issueId);
   const [filter, setFilter] = useState(readFilterState);
@@ -594,6 +602,8 @@ export function PipelineView({ onSearchOpen, onTabChange, keyboardShortcutsDisab
                 now={now}
                 focused={selectedIssueId === issue.identifier}
                 onOpen={(id) => { savedScrollTop.current = scrollContainerRef.current?.scrollTop ?? 0; openIssue(id); }}
+                derived={derivedForIssue(derivedByIssueId, issue)}
+                reviewerLive={liveReviewerIssueIds.has(issue.identifier.toUpperCase())}
               />
             ))}
           </section>
