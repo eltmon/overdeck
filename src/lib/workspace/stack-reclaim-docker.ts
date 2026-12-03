@@ -106,3 +106,30 @@ export async function startContainer(name: string): Promise<DockerResult> {
   const result = await runDocker(['start', name], STOP_START_TIMEOUT_MS);
   return result.ok ? { ok: true } : result;
 }
+
+/** A compose project name Overdeck will pass to `docker compose -p`. */
+export const COMPOSE_PROJECT_RE = /^[a-z0-9][a-z0-9_-]*$/;
+const COMPOSE_START_TIMEOUT_MS = 120_000;
+
+/** PAN-5809: whether the named container is running; `null` when docker is missing or the read failed. */
+export async function isContainerRunning(name: string): Promise<boolean | null> {
+  if (!CONTAINER_NAME_RE.test(name)) return false;
+  const result = await runDocker(['ps', '--filter', `name=^${name}$`, '--format', '{{.Names}}'], LIST_TIMEOUT_MS);
+  if (!result.ok) return null;
+  return result.stdout.split('\n').map((line) => line.trim()).includes(name);
+}
+
+/**
+ * PAN-5809: `docker compose -p <project> start <service>` — starts one stopped
+ * service of an existing compose project (and its `depends_on`), found by its
+ * labels, so it needs no compose file. A bare `start` would also rerun exited
+ * one-shot init containers and boot unrelated services. Never `docker restart`:
+ * restarting a workspace's frontend outside compose has emptied its shared
+ * node_modules volume.
+ */
+export async function startComposeService(project: string, service: string): Promise<DockerResult> {
+  if (!COMPOSE_PROJECT_RE.test(project)) return { ok: false, error: 'invalid compose project name' };
+  if (!CONTAINER_NAME_RE.test(service)) return { ok: false, error: 'invalid compose service name' };
+  const result = await runDocker(['compose', '-p', project, 'start', service], COMPOSE_START_TIMEOUT_MS);
+  return result.ok ? { ok: true } : result;
+}

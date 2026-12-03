@@ -388,4 +388,23 @@ describe('coordinated polyrepo merge completeness gate', () => {
 
     expect(mocks.runQualityGates).toHaveBeenCalledOnce();
   });
+
+  it('names the reason when a container gate could not run (PAN-5809)', async () => {
+    mocks.qualityGates = { 'api-build': { command: './mvnw compile', path: 'repo-b', container: true, container_name: 'myn-ws-api-1' } };
+    mocks.runQualityGates.mockResolvedValue([{
+      name: 'api-build', passed: false, required: true, infraUnavailable: true,
+      error: 'workspace container myn-ws-api-1 is not running: docker compose start for myn-ws failed: boom',
+    }]);
+    mocks.mergeSet = mergeSet([
+      repo('repo-b', { artifactUrl: 'https://github.com/org/repo-b/pull/2', repoMerge: 'pending' }),
+    ]);
+
+    const result = await triggerMerge('PAN-2467');
+
+    expect(result).toEqual(expect.objectContaining({
+      success: false,
+      error: 'Polyrepo post-rebase verification failed for repo-b at api-build: workspace container myn-ws-api-1 is not running: docker compose start for myn-ws failed: boom',
+    }));
+    expect(mocks.mergeReviewArtifact).not.toHaveBeenCalled();
+  });
 });

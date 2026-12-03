@@ -332,7 +332,7 @@ for any other stack.
 | `url` | No | none | URL to check; only used when `type: http_health`. |
 | `wait` | No | `120` | Seconds to wait before the first `http_health` check. |
 | `expect_status` | No | `200` | HTTP status the `http_health` check must return. |
-| `container` | No | `false` | Run the command with `docker exec` instead of on the host. |
+| `container` | No | `false` | Run the command with `docker exec` instead of on the host. If the container is stopped, Overdeck starts only its compose service with `docker compose start <service>` (only for a container in the workspace's own compose project) and does not run the gate on the just-started container: the gate reports "workspace container … was stopped; it has been started; re-run the merge". A container that still cannot run is reported as "workspace container … is not running" with the reason. Neither counts as a check failure. |
 | `container_name` | No | none | Container name; supports placeholders (below). Used only when `container: true`; without it the gate runs on the host even if `container: true` is set. |
 | `retry` | No | `0` | Extra attempts on failure before the gate counts as failed (PAN-2461: CI-parity for suites with known order-dependent flakes). |
 

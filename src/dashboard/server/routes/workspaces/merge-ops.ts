@@ -585,7 +585,8 @@ export async function triggerMerge(issueId: string, request: TriggerMergeRequest
         });
         const failedGate = gateResults.find(result => !result.passed && result.required !== false);
         if (failedGate) {
-          const error = `Polyrepo post-rebase verification failed for ${repo.repoKey} at ${failedGate.name}`;
+          // PAN-5809: name an infra-unavailable gate's reason (e.g. its workspace container is not running).
+          const error = `Polyrepo post-rebase verification failed for ${repo.repoKey} at ${failedGate.name}${failedGate.infraUnavailable && failedGate.error ? `: ${failedGate.error}` : ''}`;
           mergeSet = withRepoState(mergeSet, repo.repoKey, { repoVerification: 'failed' });
           upsertMergeSet(mergeSet);
           setStatus(issueId, { phase: 'failed', notes: error });
