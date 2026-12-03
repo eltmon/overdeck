@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-5493",
   "created": "2026-12-03T13:22:21.068Z",
-  "updated": "2026-12-03T13:22:21.068Z",
+  "updated": "2026-12-03T13:23:16.212Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -10,9 +10,22 @@
   "sessionHistory": [],
   "items": {
     "dep-acme-client": {
-      "status": "in_progress",
+      "status": "completed",
       "claimedBy": "agent-pan-5493",
-      "claimedAt": "2026-12-03T13:22:21.068Z"
+      "claimedAt": "2026-12-03T13:22:21.068Z",
+      "doneAt": "2026-12-03T13:23:16.212Z"
+    },
+    "dep-acme-client.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-03T13:23:16.212Z"
+    },
+    "dep-acme-client.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-03T13:23:16.212Z"
+    },
+    "dep-acme-client.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-03T13:23:16.212Z"
     }
   }
 }
