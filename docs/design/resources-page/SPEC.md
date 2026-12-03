@@ -1,12 +1,14 @@
 # Resources page — approved layout spec (PAN-5857)
 
-Status: awaiting operator approval
+Status: approved by the operator on 2026-12-02
+
+Linked-machines decision: local page plus the "Other linked machines" strip (no machine switcher).
 
 This is the layout the Resources page (`/resources`, `MachineRoom.tsx`) moves to. It is written for the four feature issues that change the page: [#5840](https://github.com/eltmon/overdeck/issues/5840), [#5845](https://github.com/eltmon/overdeck/issues/5845), [#5846](https://github.com/eltmon/overdeck/issues/5846) and [#5847](https://github.com/eltmon/overdeck/issues/5847), under the epic [#5848](https://github.com/eltmon/overdeck/issues/5848). Each issue builds its own section against this spec and the clickable mockup, so the page stays one design. Nothing here is production code.
 
 ## How to open the mockup
 
-- **For review:** `/home/eltmon/Projects/overdeck/workspaces/feature-pan-5857/.tmp/design/resources-page/index.html` (a copy refreshed before each approval round).
+- **Preview used for the approval:** `/home/eltmon/Projects/overdeck/workspaces/feature-pan-5857/.tmp/design/resources-page/index.html` (a copy of this folder; it goes away with the workspace).
 - **Durable copy:** `docs/design/resources-page/index.html` in this repo. It opens from `file://` with no server and no network.
 - **State in the URL hash:** `#fixture=many-panes|disk-full|empty&theme=light|dark&prov=1|0&machines=strip|switcher`. The dashed "Mockup controls" bar at the top sets the same values; it is not part of the proposed page.
 - **Screenshots:** `docs/design/resources-page/screenshots/`. They are regenerated, with every check, by `node docs/design/resources-page/tools/shoot.mjs`. `node docs/design/resources-page/tools/smoke.mjs [--section <slot>]` is the quick check.
@@ -202,7 +204,7 @@ The last three keys go beyond the WI-1 list. The capture has no per-agent stats,
 
 **Alternative (Mockup controls → Linked machines: Switcher):** section 7 hides and a read-only machine switcher sits in the page header, with the banner "Viewing <machine> — read-only; actions run only on the machine you are on". Every action button is disabled while another machine is selected. In the mockup the data under the banner stays this machine's; it only shows the control.
 
-The operator decides between the two in the approval round below.
+**Decided 2026-12-02: local page plus strip.** The switcher stays in the mockup only as the compared alternative; no remote resources read or forwarded actions are built.
 
 ## Conformance with pan-style-guide (Broadsheet)
 
@@ -238,13 +240,26 @@ The design critique, every finding and its disposition, is in `notes/critique.md
 | 7. Other linked machines | [#5848](https://github.com/eltmon/overdeck/issues/5848) | The epic carries the linked-machines decision |
 | Every confirmation step and refusal | [#5845](https://github.com/eltmon/overdeck/issues/5845) | Except the Disk reclaim confirmations, which are #5846's |
 
-## Open questions for the operator
+## Questions raised by the critique (answered at approval)
 
-These came out of the critique and are not decided by the PRD:
+The operator approved the layout as is, so all three stay as drawn:
 
-1. **Select-all and sorting.** Should issue rows and groups get a select-all, and should Held by issue sort by what releasing the issue frees (RAM + disk + $/h) rather than by RAM alone?
-2. **Folding finished-only issues.** In `many-panes`, 16 issues hold only finished sessions. Should they fold into one line ("16 issues hold only finished sessions · Release all") above the issues that are working?
-3. **Section jump.** The page is about 5,900 px at 1600 wide and 11,700 px on a phone. Should it get a section index?
+1. **Select-all and sorting:** no select-all; Held by issue sorts by RAM.
+2. **Folding finished-only issues:** not folded; each issue keeps its row.
+3. **Section jump:** no section index.
 
 ## Approval record
 
+### Round 1 — 2026-12-02 (approved)
+
+Asked through AskUserQuestion. The dashboard surfaced the question to the operator, who answered both parts.
+
+**Q1.** "Do you approve this layout as the one #5840, #5845, #5846 and #5847 build against?" The question named the `.tmp/` preview path, the screenshots folder, the seven sections in order, and the three open questions above.
+- Options: Approve as is (Recommended) · Approve with the changes I describe · Rework needed.
+- **Answer: Approve as is.**
+
+**Q2.** "Linked machines: should the Resources page stay local with an 'Other linked machines' strip, or get a read-only machine switcher in the page header?" The question gave the reasoning of D-11 and the direct URL of the switcher variant.
+- Options: Local page plus strip (Recommended) · Read-only machine switcher.
+- **Answer: Local page plus strip.**
+
+**Changes after the answers:** none to the mockup. This file now records the approval, the linked-machines decision and the resolved open questions.
