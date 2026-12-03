@@ -1,10 +1,24 @@
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { ForecastBar } from './ForecastBar';
-import { HistorySection } from './HistorySection';
+import type {
+  HeldResources,
+  ResourceHistoryAnnotation,
+  ResourceHistoryAnnotationTarget,
+  ResourceHistorySnapshot,
+} from '../../types';
+
+const navigateToIssue = vi.hoisted(() => vi.fn());
+const openConversationRoute = vi.hoisted(() => vi.fn());
+vi.mock('../AgentPillPopoverRow', async (importOriginal) => ({
+  ...await importOriginal<typeof import('../AgentPillPopoverRow')>(),
+  navigateToIssue,
+}));
+vi.mock('../chat/ConversationMachineBanner', () => ({ openConversationRoute }));
+
+const { ForecastBar } = await import('./ForecastBar');
+const { HistorySection } = await import('./HistorySection');
 import { HistoryChart } from './history/HistoryChart';
 import { normalizeHistory, type SeriesId } from './history/historyModel';
-import type { ResourceHistoryAnnotation, ResourceHistorySnapshot } from '../../types';
 
 describe('HistorySection', () => {
   afterEach(() => {
@@ -122,6 +136,115 @@ describe('HistorySection', () => {
 
     rerender(<HistorySection history={historyFixture()} />);
     expect(screen.queryByText(/stopped stack/)).toBeNull();
+  });
+});
+
+describe('HistorySection annotations', () => {
+  function target(overrides: Partial<ResourceHistoryAnnotationTarget>): ResourceHistoryAnnotationTarget {
+    return { issueId: null, agentId: null, conversationName: null, processLabel: null, pids: [], ...overrides };
+  }
+
+  function withNotes(annotations: ResourceHistoryAnnotation[]): ResourceHistorySnapshot {
+    return { ...historyFixture(), annotations };
+  }
+
+  function note(minute: number, label: string, t: Partial<ResourceHistoryAnnotationTarget> = {}): ResourceHistoryAnnotation {
+    return {
+      ts: new Date(Date.parse('2026-07-07T10:10:00.000Z') + minute * 60_000).toISOString(),
+      label,
+      targetKind: 'host-process',
+      targetId: 'host',
+      target: target(t),
+    };
+  }
+
+  const heldPan1 = {
+    issues: [{ issueId: 'PAN-1', liveAgents: [{ agentId: 'agent-pan-1', paneId: 'w1:p1' }] }],
+    conversations: [],
+    finished: [],
+    unmanagedPanes: [],
+    liveAgentCount: 1,
+  } as unknown as HeldResources;
+
+  afterEach(() => {
+    document.body.innerHTML = '';
+    navigateToIssue.mockClear();
+    openConversationRoute.mockClear();
+  });
+
+  it('clicking a marker scrolls to and flashes the row it names', () => {
+    const row = document.createElement('tr');
+    row.dataset['rowId'] = 'issue:PAN-1';
+    row.scrollIntoView = vi.fn();
+    document.body.appendChild(row);
+    const { container } = render(
+      <HistorySection history={withNotes([note(0, 'CPU 84% spike', { agentId: 'agent-pan-1', issueId: 'PAN-1' })])} held={heldPan1} />,
+    );
+
+    fireEvent.click(container.querySelector('g.history-marker')!);
+
+    expect(row.scrollIntoView).toHaveBeenCalled();
+    expect(row.classList.contains('anim-row-flash')).toBe(true);
+    expect(container.querySelector('li[data-annotation-number="1"]')!.getAttribute('aria-current')).toBe('true');
+    expect(screen.queryByText('Not on this page now')).toBeNull();
+  });
+
+  it('opens the issue or the conversation from the list entry', () => {
+    render(
+      <HistorySection
+        history={withNotes([
+          note(0, 'agent spike', { agentId: 'agent-pan-1', issueId: 'PAN-1' }),
+          note(10, 'conversation spike', { agentId: 'conv-20261203-3743', conversationName: 'release-notes' }),
+          note(20, 'chrome spike', { processLabel: 'chrome-headless', pids: [11] }),
+        ])}
+        held={heldPan1}
+      />,
+    );
+
+    fireEvent.click(screen.getByRole('button', { name: 'Open PAN-1' }));
+    expect(navigateToIssue).toHaveBeenCalledWith('PAN-1');
+    fireEvent.click(screen.getByRole('button', { name: 'Open conversation' }));
+    expect(openConversationRoute).toHaveBeenCalledWith('release-notes');
+    expect(screen.getAllByRole('button', { name: /^Open / })).toHaveLength(2);
+  });
+
+  it('says "Not on this page now" when no row matches', () => {
+    const { container } = render(<HistorySection history={withNotes([note(0, 'gone spike', { agentId: 'agent-pan-404' })])} held={heldPan1} />);
+
+    fireEvent.click(screen.getByRole('button', { name: 'Show on page' }));
+
+    expect(container.querySelector('li[data-annotation-number="1"]')!.textContent).toContain('Not on this page now');
+  });
+
+  it('lists the newest 3 first, then all on request', () => {
+    const { container } = render(
+      <HistorySection history={withNotes([0, 10, 20, 30, 40].map((minute, i) => note(minute, `spike ${i + 1}`)))} />,
+    );
+    const numbers = () => Array.from(container.querySelectorAll('li[data-annotation-number]')).map((li) => li.getAttribute('data-annotation-number'));
+
+    expect(screen.getByText('Annotations · 5')).toBeTruthy();
+    expect(numbers()).toEqual(['5', '4', '3']);
+
+    fireEvent.click(screen.getByRole('button', { name: 'Show all 5 annotations' }));
+    expect(numbers()).toEqual(['5', '4', '3', '2', '1']);
+    fireEvent.click(screen.getByRole('button', { name: 'Show the newest 3' }));
+    expect(numbers()).toEqual(['5', '4', '3']);
+  });
+
+  it('activating an older marker shows the whole list', () => {
+    const { container } = render(
+      <HistorySection history={withNotes([0, 30, 60, 90, 95].map((minute, i) => note(minute, `spike ${i + 1}`)))} />,
+    );
+
+    fireEvent.click(container.querySelector('g.history-marker[data-annotation-numbers^="1"]')!);
+
+    expect(container.querySelectorAll('li[data-annotation-number]')).toHaveLength(5);
+  });
+
+  it('says so when the range has no annotations', () => {
+    render(<HistorySection history={withNotes([])} />);
+
+    expect(screen.getByText('No annotations in this range')).toBeTruthy();
   });
 });
 

@@ -9,10 +9,18 @@ import type {
 import { ForecastBar } from './ForecastBar';
 import { HistoryChart } from './history/HistoryChart';
 import {
+  annotationLink,
+  highlightRow,
+  openAnnotationLink,
+  resolveAnnotationRow,
+} from './history/historyTargets';
+import {
   DEFAULT_VISIBLE,
+  findGaps,
   formatDay,
   formatHHMM,
   formatValue,
+  type HistoryAnnotation,
   type NormalizedHistory,
   nearestPoint,
   normalizeHistory,
@@ -28,6 +36,10 @@ import {
  * chart draws them with annotation markers, and a disclosure lists the last
  * points as a table. The section fetches its own range unless `history` is
  * given (tests), and refetches on the range's refresh interval.
+ *
+ * Annotations list newest first (marker numbers stay chronological). A marker
+ * or "Show on page" scrolls to and flashes the row the annotation names,
+ * revealing it first; an annotation with no row says "Not on this page now".
  */
 interface HistorySectionProps {
   forecast?: CapacityForecastSnapshot;
@@ -38,6 +50,9 @@ interface HistorySectionProps {
 
 const RANGE_IDS: ResourceHistoryRange[] = ['1h', '24h', '7d'];
 const TABLE_ROWS = 12;
+const FIRST_NOTES = 3;
+const GAP_SUFFIX = '· from the process log; no samples then';
+const QUIET_BUTTON = 'text-xs text-muted-foreground hover:text-foreground hover:underline';
 const PRESSED_BORDER = 'color-mix(in srgb, var(--foreground) 30%, transparent)';
 
 async function fetchHistory(range: ResourceHistoryRange): Promise<unknown> {
@@ -58,9 +73,12 @@ function LegendSwatch({ series, on }: { series: SeriesDef; on: boolean }) {
   );
 }
 
-export function HistorySection({ forecast, history }: HistorySectionProps) {
+export function HistorySection({ forecast, history, held, hostProcesses = [] }: HistorySectionProps) {
   const [range, setRange] = useState<ResourceHistoryRange>('24h');
   const [visible, setVisible] = useState<ReadonlySet<SeriesId>>(DEFAULT_VISIBLE);
+  const [showAllNotes, setShowAllNotes] = useState(false);
+  const [selected, setSelected] = useState<number[]>([]);
+  const [missing, setMissing] = useState<ReadonlySet<number>>(() => new Set());
   const [loaded, setLoaded] = useState<{ range: ResourceHistoryRange; raw: unknown } | null>(null);
 
   useEffect(() => {
@@ -86,6 +104,42 @@ export function HistorySection({ forecast, history }: HistorySectionProps) {
   const raw = history ?? (loaded?.range === range ? loaded.raw : null);
   const data = normalizeHistory(raw ?? { startedAt: new Date().toISOString(), cpu: [], mem: [], annotations: [] }, range);
   const title = RANGES[range].title;
+
+  const notes = data.annotations;
+  const t1 = Date.parse(data.endsAt);
+  const gaps = findGaps(data, visible, t1 - RANGES[range].ms, t1);
+  const inGap = (annotation: HistoryAnnotation) => {
+    const t = Date.parse(annotation.ts);
+    return gaps.some((gap) => t > gap.start && t < gap.end);
+  };
+
+  function chooseRange(id: ResourceHistoryRange) {
+    // Marker numbers belong to one range's list.
+    setRange(id);
+    setSelected([]);
+    setMissing(new Set());
+    setShowAllNotes(false);
+  }
+
+  /** Select the annotations and highlight the row the newest one names. */
+  function activate(numbers: number[]) {
+    if (numbers.length === 0) return;
+    setSelected(numbers);
+    const newest = Math.max(...numbers);
+    const annotation = notes[newest - 1];
+    if (!annotation) return;
+    const rowId = resolveAnnotationRow(annotation, held, hostProcesses);
+    const found = rowId !== null && highlightRow(rowId);
+    setMissing((current) => {
+      if (current.has(newest) !== found) return current;
+      const next = new Set(current);
+      if (found) next.delete(newest);
+      else next.add(newest);
+      return next;
+    });
+    // The list shows the newest FIRST_NOTES: numbers N down to N - FIRST_NOTES + 1.
+    if (numbers.some((n) => n <= notes.length - FIRST_NOTES)) setShowAllNotes(true);
+  }
 
   function toggleSeries(id: SeriesId) {
     setVisible((current) => {
@@ -131,7 +185,7 @@ export function HistorySection({ forecast, history }: HistorySectionProps) {
                   aria-pressed={range === id}
                   className={toggleClass(range === id)}
                   style={range === id ? { borderColor: PRESSED_BORDER } : undefined}
-                  onClick={() => setRange(id)}
+                  onClick={() => chooseRange(id)}
                 >
                   {id}
                 </button>
@@ -140,9 +194,19 @@ export function HistorySection({ forecast, history }: HistorySectionProps) {
           </div>
         </div>
         <div className="px-4 py-3">
-          <HistoryChart history={data} range={range} visible={visible} onMarkerActivate={() => undefined} />
+          <HistoryChart history={data} range={range} visible={visible} onMarkerActivate={activate} />
           <PointsTable history={data} range={range} visible={visible} />
         </div>
+        <AnnotationList
+          notes={notes}
+          range={range}
+          showAll={showAllNotes}
+          selected={selected}
+          missing={missing}
+          inGap={inGap}
+          onToggleShowAll={() => setShowAllNotes((current) => !current)}
+          onShow={(n) => activate([n])}
+        />
         {(forecast?.stacks.length ?? 0) > 0 && (
           <div className="border-t border-border p-4">
             <ForecastBar forecast={forecast} />
@@ -150,6 +214,68 @@ export function HistorySection({ forecast, history }: HistorySectionProps) {
         )}
       </div>
     </section>
+  );
+}
+
+function AnnotationList({ notes, range, showAll, selected, missing, inGap, onToggleShowAll, onShow }: {
+  notes: HistoryAnnotation[];
+  range: ResourceHistoryRange;
+  showAll: boolean;
+  selected: number[];
+  missing: ReadonlySet<number>;
+  inGap: (annotation: HistoryAnnotation) => boolean;
+  onToggleShowAll: () => void;
+  onShow: (n: number) => void;
+}) {
+  // Newest first; each entry keeps its chronological marker number.
+  const entries = notes.map((annotation, i) => ({ annotation, n: i + 1 })).reverse();
+  const shown = showAll ? entries : entries.slice(0, FIRST_NOTES);
+  return (
+    <div className="border-t border-border px-4 py-3">
+      <h3 className="text-xs font-medium text-muted-foreground">Annotations · {notes.length}</h3>
+      {notes.length === 0 ? (
+        <p className="mt-2 text-sm text-muted-foreground">No annotations in this range</p>
+      ) : (
+        <ol className="mt-2 divide-y divide-border border-y border-border">
+          {shown.map(({ annotation, n }) => {
+            const t = Date.parse(annotation.ts);
+            const link = annotationLink(annotation);
+            const isSelected = selected.includes(n);
+            return (
+              <li
+                key={n}
+                data-annotation-number={n}
+                aria-current={isSelected ? 'true' : undefined}
+                className={`grid grid-cols-[22px_96px_minmax(0,1fr)_auto] items-center gap-2.5 px-1 py-1.5 text-[12.5px] ${isSelected ? 'bg-muted' : ''}`}
+              >
+                <span aria-hidden="true" className="grid h-[18px] w-[18px] place-items-center rounded-full border-[1.5px] border-foreground text-[10px] font-semibold text-foreground">{n}</span>
+                <span className="font-mono-ui tabular-nums text-muted-foreground">
+                  {range === '7d' ? `${formatDay(t)} ${formatHHMM(t)}` : `${formatHHMM(t)} UTC`}
+                </span>
+                <span className="min-w-0 text-foreground">
+                  {annotation.label}
+                  {inGap(annotation) && <span className="text-muted-foreground"> {GAP_SUFFIX}</span>}
+                </span>
+                <span className="flex items-center justify-end gap-3 whitespace-nowrap">
+                  {missing.has(n) && <span className="text-xs text-muted-foreground">Not on this page now</span>}
+                  <button type="button" className={QUIET_BUTTON} onClick={() => onShow(n)}>Show on page</button>
+                  {link && (
+                    <button type="button" className={QUIET_BUTTON} onClick={() => openAnnotationLink(link)}>
+                      {link.kind === 'issue' ? `Open ${link.issueId}` : 'Open conversation'}
+                    </button>
+                  )}
+                </span>
+              </li>
+            );
+          })}
+        </ol>
+      )}
+      {notes.length > FIRST_NOTES && (
+        <button type="button" className={`mt-1.5 ${QUIET_BUTTON}`} onClick={onToggleShowAll}>
+          {showAll ? `Show the newest ${FIRST_NOTES}` : `Show all ${notes.length} annotations`}
+        </button>
+      )}
+    </div>
   );
 }
 
