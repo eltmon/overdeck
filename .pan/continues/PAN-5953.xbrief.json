@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-5953",
   "created": "2026-12-03T21:40:31.981Z",
-  "updated": "2026-12-03T21:58:23.058Z",
+  "updated": "2026-12-03T21:58:30.954Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -88,6 +88,11 @@
     "vault-integration-awaits-cycles.ac4": {
       "status": "completed",
       "doneAt": "2026-12-03T21:58:23.057Z"
+    },
+    "palette-real-io-timeout": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-5953",
+      "claimedAt": "2026-12-03T21:58:30.954Z"
     }
   }
 }
