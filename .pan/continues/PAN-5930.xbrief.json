@@ -1,0 +1,18 @@
+{
+  "version": "1",
+  "issueId": "PAN-5930",
+  "created": "2026-12-03T13:42:01.536Z",
+  "updated": "2026-12-03T13:42:01.536Z",
+  "gitState": {},
+  "decisions": [],
+  "hazards": [],
+  "resumePoint": null,
+  "sessionHistory": [],
+  "items": {
+    "wi1-contract-field": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-5930",
+      "claimedAt": "2026-12-03T13:42:01.536Z"
+    }
+  }
+}
