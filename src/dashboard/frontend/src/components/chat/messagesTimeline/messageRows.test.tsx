@@ -5,7 +5,7 @@
  * verdict cards, and the pre-existing work-log group collapse stays.
  */
 import { act, fireEvent, render, screen } from '@testing-library/react';
-import { describe, expect, it, vi, beforeEach } from 'vitest';
+import { afterEach, describe, expect, it, vi, beforeEach } from 'vitest';
 import { AssistantMessageRow, TurnBody, UserMessageRow } from './messageRows';
 import { WorkLogGroup } from './workLogRows';
 import type { ChatMessage, SubagentSummary, WorkLogEntry } from '../chat-types';
@@ -455,5 +455,39 @@ describe('PAN-5852 Edit from here button', () => {
   ])('does not render on a %s row', (_label, message) => {
     render(<UserMessageRow message={message} editFromHereConversationName="conv-a" />);
     expect(screen.queryByRole('button', { name: 'Edit from here' })).not.toBeInTheDocument();
+  });
+});
+
+describe('PAN-5852 Fork from this response button', () => {
+  function assistantMessage(overrides: Partial<ChatMessage> = {}): ChatMessage {
+    return { id: 'asst-7', role: 'assistant', text: 'Here is my reply.', createdAt: '2026-11-01T00:00:00Z', completedAt: '2026-11-01T00:00:01Z', ...overrides };
+  }
+
+  afterEach(() => { vi.unstubAllGlobals(); });
+
+  it('renders only when the row is a fork anchor', () => {
+    const { rerender } = render(<AssistantMessageRow message={assistantMessage()} durationStart="2026-11-01T00:00:00Z" isStreaming={false} />);
+    expect(screen.queryByRole('button', { name: 'Fork from this response' })).not.toBeInTheDocument();
+    rerender(<AssistantMessageRow message={assistantMessage()} durationStart="2026-11-01T00:00:00Z" isStreaming={false} forkFromHereConversationName="conv-a" forkFromHereLastRowId="last-1" />);
+    expect(screen.getByRole('button', { name: 'Fork from this response' })).toBeInTheDocument();
+  });
+
+  it('is hidden while the row is still streaming', () => {
+    render(<AssistantMessageRow message={assistantMessage({ completedAt: undefined })} durationStart="2026-11-01T00:00:00Z" isStreaming forkFromHereConversationName="conv-a" forkFromHereLastRowId="last-1" />);
+    expect(screen.queryByRole('button', { name: 'Fork from this response' })).not.toBeInTheDocument();
+  });
+
+  it('posts throughMessageId and expectedLastRowId, then opens the new conversation', async () => {
+    const fetchMock = vi.fn(async () => Response.json({ success: true, conversation: { id: 812, name: 'conv-fork' } }));
+    vi.stubGlobal('fetch', fetchMock);
+    const pushState = vi.spyOn(window.history, 'pushState');
+    render(<AssistantMessageRow message={assistantMessage()} durationStart="2026-11-01T00:00:00Z" isStreaming={false} forkFromHereConversationName="conv-a" forkFromHereLastRowId="last-1" />);
+
+    await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Fork from this response' })); });
+
+    const [url, init] = fetchMock.mock.calls[0] as unknown as [string, RequestInit];
+    expect(url).toBe('/api/conversations/conv-a/summary-fork');
+    expect(JSON.parse(String(init.body))).toMatchObject({ throughMessageId: 'asst-7', expectedLastRowId: 'last-1' });
+    expect(pushState).toHaveBeenCalledWith(null, '', '/conv/conv-fork');
   });
 });

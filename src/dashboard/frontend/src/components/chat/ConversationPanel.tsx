@@ -632,6 +632,9 @@ function ConversationView({ conversation, onResume, onArchive, archivePending = 
   const isForkInProgress = !!conversation.forkStatus && conversation.forkStatus !== 'failed';
   const isForkFailed = conversation.forkStatus === 'failed';
   const isForking = isForkInProgress || isForkFailed;
+  // PAN-5852: Edit from here and Fork from here share the citation gate plus a harness that can rewind.
+  const rewindEnabled = !hideComposer && !onResume && !isForking && !conversation.clearedToConvId && acceptsInput(conversation)
+    && getHarnessBehavior(conversation.harness ?? 'claude-code').capabilities.conversationRewind !== 'none';
   const isSpawnFailed = !!conversation.spawnError;
   // PAN-3744: before this subscription emits, the transcript is loading rather
   // than empty. Keep this signal hook-local because query-cache entries survive
@@ -852,8 +855,8 @@ function ConversationView({ conversation, onResume, onArchive, archivePending = 
           onTargetMessageHandled={onTargetMessageHandled}
           bookmarksEnabled
           citationsEnabled={!hideComposer && !onResume && !isForking && !conversation.clearedToConvId && acceptsInput(conversation)}
-          editFromHereEnabled={!hideComposer && !onResume && !isForking && !conversation.clearedToConvId && acceptsInput(conversation)
-            && getHarnessBehavior(conversation.harness ?? 'claude-code').capabilities.conversationRewind !== 'none'}
+          editFromHereEnabled={rewindEnabled}
+          forkFromHereEnabled={rewindEnabled}
           history={olderHistory}
           onLoadOlder={olderHistory.loadOlder}
           onLoadOlderUntil={olderHistory.loadOlderUntil}

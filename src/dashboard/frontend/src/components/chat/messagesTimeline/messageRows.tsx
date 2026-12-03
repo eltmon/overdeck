@@ -1,5 +1,6 @@
 import { useMemo, useRef, useState, type ReactNode } from 'react';
-import { ChevronDown, ChevronRight, ClipboardList, GitBranchPlus, Pencil } from 'lucide-react';
+import { ChevronDown, ChevronRight, ClipboardList, GitBranchPlus, Loader2, Pencil, Split } from 'lucide-react';
+import { toast } from 'sonner';
 import { isReviewerContextMessage, isSummaryForkMessage, parseSlashCommandMessage } from '@overdeck/contracts';
 import type { ChatMessage } from '../chat-types';
 import { ChatMarkdown } from '../ChatMarkdown';
@@ -9,6 +10,8 @@ import styles from '../../CommandDeck/styles/command-deck.module.css';
 import { useComposerStore } from '../../../lib/composerStore';
 import { sendNowQueued } from '../../../lib/composerSendNow';
 import { useEditFromHereStore } from '../../../lib/conversationRewind';
+import { forkFromResponse } from '../../CommandDeck/useConversationMutations';
+import { openConversationRoute } from '../ConversationMachineBanner';
 import { openImageLightbox } from '../ImageLightbox';
 import { type AttachmentImageRef, extractAttachmentImageRefs, formatElapsed, formatTimestamp } from './helpers';
 import { SlashCommandDivider } from './dividers';
@@ -229,6 +232,35 @@ function EditFromHereButton({ conversationName, messageId, disabled }: { convers
   );
 }
 
+/** PAN-5852 D-23: fork the conversation through this response and open the fork. One click, no dialog. */
+function ForkFromHereButton({ conversationName, messageId, lastRowId }: { conversationName: string; messageId: string; lastRowId: string | null }) {
+  const [running, setRunning] = useState(false);
+  const fork = async () => {
+    setRunning(true);
+    try {
+      const created = await forkFromResponse(conversationName, messageId, lastRowId);
+      if (created) openConversationRoute(created.name);
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : String(error));
+    } finally {
+      setRunning(false);
+    }
+  };
+  return (
+    <button
+      type="button"
+      aria-label="Fork from this response"
+      title="Fork from this response: start a new conversation whose history ends here"
+      disabled={running}
+      aria-busy={running || undefined}
+      onClick={() => { void fork(); }}
+      className="ml-2 inline-flex items-center border-0 bg-transparent p-0 align-middle text-muted-foreground hover:text-foreground disabled:cursor-default disabled:opacity-60"
+    >
+      {running ? <Loader2 size={12} className="animate-spin" /> : <Split size={12} />}
+    </button>
+  );
+}
+
 /** PAN-5237: ` · Cancel` on a Sending… or held bubble. */
 function CancelMessageButton({ messageId }: { messageId: string }) {
   return (
@@ -328,6 +360,8 @@ export function AssistantMessageRow({
   issueId,
   bookmarkable,
   citeConversationName,
+  forkFromHereConversationName,
+  forkFromHereLastRowId,
 }: {
   message: ChatMessage;
   durationStart: string;
@@ -338,6 +372,10 @@ export function AssistantMessageRow({
   turnChanges?: TurnChanges;
   bookmarkable?: boolean;
   citeConversationName?: string;
+  /** PAN-5852 D-23: set only on a finished turn's last assistant row; the conversation to fork. */
+  forkFromHereConversationName?: string;
+  /** PAN-5852 D-6: the last server row the client rendered, sent as expectedLastRowId. */
+  forkFromHereLastRowId?: string | null;
 }) {
   const duration = message.completedAt
     ? formatElapsed(durationStart, message.completedAt)
@@ -370,6 +408,9 @@ export function AssistantMessageRow({
               <span className={styles.messageSeparator}>&middot;</span>
               <span className={styles.messageTimestamp}>{duration}</span>
             </>
+          )}
+          {forkFromHereConversationName && !stillStreaming && (
+            <ForkFromHereButton conversationName={forkFromHereConversationName} messageId={message.id} lastRowId={forkFromHereLastRowId ?? null} />
           )}
         </div>
       </div>

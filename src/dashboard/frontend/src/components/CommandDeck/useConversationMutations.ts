@@ -158,7 +158,7 @@ type ApiForkMode = 'summary' | 'plain' | 'handoff';
 type ForkModeOption = ApiForkMode | 'fast-summary';
 type HandoffAuthor = 'source' | 'external';
 
-async function summaryForkConversation(opts: { conv: Conversation; model: string; summaryModel: string; harness?: 'claude-code' | 'pi' | 'ohmypi' | 'codex' | 'acp' | 'kimi-code' | 'opencode' | 'muse' | 'prime-agent' | 'grok' | 'antigravity'; summaryHarness?: 'claude-code' | 'pi' | 'ohmypi' | 'codex' | 'acp' | 'kimi-code' | 'opencode' | 'muse' | 'prime-agent' | 'grok' | 'antigravity'; forkMode?: ApiForkMode; focus?: string; localSummaryOnly?: boolean; includeThinkingInSummary?: boolean; title?: string; handoffAuthor?: HandoffAuthor; handoffAuthorModel?: string; handoffAuthorHarness?: 'claude-code' | 'pi' | 'ohmypi' | 'codex' | 'acp' | 'kimi-code' | 'opencode' | 'muse' | 'prime-agent' | 'grok' | 'antigravity'; projectKey?: string; handoffExtras?: { skills?: string[]; packs?: string[]; hold?: boolean; fresh?: boolean } }): Promise<void> {
+export async function summaryForkConversation(opts: { conv: Conversation; model: string; summaryModel: string; throughMessageId?: string; expectedLastRowId?: string | null; harness?: 'claude-code' | 'pi' | 'ohmypi' | 'codex' | 'acp' | 'kimi-code' | 'opencode' | 'muse' | 'prime-agent' | 'grok' | 'antigravity'; summaryHarness?: 'claude-code' | 'pi' | 'ohmypi' | 'codex' | 'acp' | 'kimi-code' | 'opencode' | 'muse' | 'prime-agent' | 'grok' | 'antigravity'; forkMode?: ApiForkMode; focus?: string; localSummaryOnly?: boolean; includeThinkingInSummary?: boolean; title?: string; handoffAuthor?: HandoffAuthor; handoffAuthorModel?: string; handoffAuthorHarness?: 'claude-code' | 'pi' | 'ohmypi' | 'codex' | 'acp' | 'kimi-code' | 'opencode' | 'muse' | 'prime-agent' | 'grok' | 'antigravity'; projectKey?: string; handoffExtras?: { skills?: string[]; packs?: string[]; hold?: boolean; fresh?: boolean } }): Promise<{ id: number; name: string } | undefined> {
   const res = await fetch(`/api/conversations/${encodeURIComponent(opts.conv.name)}/summary-fork`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
@@ -181,12 +181,26 @@ async function summaryForkConversation(opts: { conv: Conversation; model: string
       ...(opts.handoffExtras?.packs?.length ? { packs: opts.handoffExtras.packs } : {}),
       ...(opts.handoffExtras?.hold ? { hold: true } : {}),
       ...(opts.handoffExtras?.fresh ? { fresh: true } : {}),
+      // PAN-5852: Fork from here — the server pins mode, model, harness and cwd to the source.
+      ...(opts.throughMessageId ? { throughMessageId: opts.throughMessageId, expectedLastRowId: opts.expectedLastRowId ?? null } : {}),
     }),
   });
   const data = await res.json().catch(() => null);
   if (!res.ok) {
     throw new Error(data?.error || 'Failed to create summary fork');
   }
+  return data?.conversation ? { id: data.conversation.id, name: data.conversation.name } : undefined;
+}
+
+/** PAN-5852 D-23: fork a conversation through one response and open the new conversation. */
+export async function forkFromResponse(conversationName: string, throughMessageId: string, expectedLastRowId: string | null): Promise<{ id: number; name: string } | undefined> {
+  return summaryForkConversation({
+    conv: { name: conversationName } as Conversation,
+    model: '',
+    summaryModel: '',
+    throughMessageId,
+    expectedLastRowId,
+  });
 }
 
 export interface ConversationMutations {

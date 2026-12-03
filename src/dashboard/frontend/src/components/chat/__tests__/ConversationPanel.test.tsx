@@ -1032,7 +1032,7 @@ describe('ConversationPanel citation gate (PAN-4681)', () => {
     renderPanel(active, {}, gateMessagesData);
 
     await screen.findByTestId('composer-footer');
-    expect(timelineMock.props.mock.calls.at(-1)?.[0]).toMatchObject({ editFromHereEnabled: true });
+    expect(timelineMock.props.mock.calls.at(-1)?.[0]).toMatchObject({ editFromHereEnabled: true, forkFromHereEnabled: true });
   });
 
   it('PAN-5852: disables Edit from here when the harness rewind tier is none', async () => {
@@ -1040,7 +1040,7 @@ describe('ConversationPanel citation gate (PAN-4681)', () => {
     renderPanel(muse, {}, gateMessagesData);
 
     await screen.findByTestId('composer-footer');
-    expect(timelineMock.props.mock.calls.at(-1)?.[0]).toMatchObject({ editFromHereEnabled: false });
+    expect(timelineMock.props.mock.calls.at(-1)?.[0]).toMatchObject({ editFromHereEnabled: false, forkFromHereEnabled: false });
   });
 
   it('PAN-5852: disables Edit from here for an ended conversation', async () => {
