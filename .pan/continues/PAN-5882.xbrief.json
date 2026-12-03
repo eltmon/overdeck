@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-5882",
   "created": "2026-12-03T04:08:52.108Z",
-  "updated": "2026-12-03T05:12:24.153Z",
+  "updated": "2026-12-03T05:12:35.817Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -162,6 +162,11 @@
     "parity-gate.ac3": {
       "status": "completed",
       "doneAt": "2026-12-03T05:12:24.153Z"
+    },
+    "docs-and-changelog": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-5882",
+      "claimedAt": "2026-12-03T05:12:35.817Z"
     }
   }
 }
