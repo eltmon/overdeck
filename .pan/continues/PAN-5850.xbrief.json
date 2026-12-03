@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-5850",
   "created": "2026-12-02T23:53:42.282Z",
-  "updated": "2026-12-03T00:42:13.581Z",
+  "updated": "2026-12-03T00:42:22.236Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -34,6 +34,11 @@
     "wi1-chunker-origin.ac5": {
       "status": "completed",
       "doneAt": "2026-12-03T00:42:13.581Z"
+    },
+    "wi2-schema-v3": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-5850",
+      "claimedAt": "2026-12-03T00:42:22.236Z"
     }
   }
 }
