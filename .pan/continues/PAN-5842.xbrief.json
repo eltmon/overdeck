@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-5842",
   "created": "2026-12-02T23:18:45.479Z",
-  "updated": "2026-12-03T01:01:10.400Z",
+  "updated": "2026-12-03T01:01:35.033Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -120,6 +120,11 @@
     "inventory-role-optional.ac4": {
       "status": "completed",
       "doneAt": "2026-12-03T01:01:10.400Z"
+    },
+    "resources-agents-only": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-5842",
+      "claimedAt": "2026-12-03T01:01:35.033Z"
     }
   }
 }
