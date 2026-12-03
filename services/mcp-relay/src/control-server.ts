@@ -137,6 +137,12 @@ export function createControlServer(opts: ControlServerOptions): ControlServer {
       spliced = true;
       clearDeadline(socket);
       ws.on('error', () => {});
+      // The tunnel may have ended (and destroyed the public socket) since the claim.
+      if (stream.socket.destroyed) {
+        registry.endStream(streamId);
+        ws.terminate();
+        return;
+      }
       const startedAt = scheduler.now();
       splice(stream.socket, createWebSocketStream(ws), stream.initial, {
         idleMs: limits.streamIdleMs,

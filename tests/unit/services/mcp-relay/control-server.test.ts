@@ -6,7 +6,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { WebSocket } from 'ws';
 import { type RelayTicketPayload, signRelayTicket } from '../../../../packages/contracts/src/mcp-relay.ts';
 import { type ControlServer, createControlServer } from '../../../../services/mcp-relay/src/control-server.ts';
-import { DEFAULT_LIMITS, type Scheduler, TunnelRegistry } from '../../../../services/mcp-relay/src/tunnels.ts';
+import { DEFAULT_LIMITS, type RelayLimits, type Scheduler, TunnelRegistry } from '../../../../services/mcp-relay/src/tunnels.ts';
 import { makeTestCa } from '../../../../services/mcp-relay/test-support/test-ca.ts';
 
 const CONTROL_HOST = 'mcp-relay.overdeck.ai';
@@ -57,18 +57,18 @@ let harness: Harness;
 let server: tls.Server;
 const clients: WebSocket[] = [];
 
-beforeEach(async () => {
+async function setup(limits: RelayLimits = DEFAULT_LIMITS): Promise<void> {
   const ca = await makeTestCa();
   const cert = await ca.issue([CONTROL_HOST]);
   const scheduler = new ManualScheduler();
   const ticketKey = new Uint8Array(randomBytes(32));
   const registry = new TunnelRegistry({
-    limits: DEFAULT_LIMITS,
+    limits,
     scheduler,
     log: () => {},
     randomId: () => randomBytes(16).toString('hex'),
   });
-  const control = createControlServer({ registry, ticketKey, limits: DEFAULT_LIMITS, scheduler, log: () => {} });
+  const control = createControlServer({ registry, ticketKey, limits, scheduler, log: () => {} });
   const handedOver: Promise<void>[] = [];
   let signal: () => void = () => {};
   handedOver.push(new Promise<void>((resolve) => (signal = resolve)));
@@ -96,14 +96,17 @@ beforeEach(async () => {
         ...overrides,
       }),
   };
-});
+}
 
-afterEach(async () => {
+async function teardown(): Promise<void> {
   for (const ws of clients.splice(0)) ws.terminate();
   harness.registry.closeAll();
   await harness.control.close();
   await new Promise<void>((resolve) => server.close(() => resolve()));
-});
+}
+
+beforeEach(() => setup());
+afterEach(() => teardown());
 
 interface TunnelClient {
   ws: WebSocket;
@@ -215,6 +218,26 @@ describe('control server (PAN-5491 W-9)', () => {
     expect(await client.closed).toEqual({ code: 1008, reason: 'bad_ticket' });
     expect(client.frames.at(-1)).toBe('{"type":"error","code":"bad_ticket"}');
     expect(harness.registry.tunnelCount()).toBe(0);
+  });
+
+  it('answers bad_frame for a second hello on a tunnel', async () => {
+    const client = await helloTunnel(HOST_A);
+    client.ws.send(JSON.stringify({ type: 'hello', v: 1, ticket: await harness.ticket(HOST_A) }));
+    expect(await client.closed).toEqual({ code: 1008, reason: 'bad_frame' });
+    expect(client.frames.at(-1)).toBe('{"type":"error","code":"bad_frame"}');
+    expect(harness.registry.tunnelCount()).toBe(0);
+  });
+
+  it('refuses a tunnel for a new hostname with busy and 1013 when the registry is full', async () => {
+    await teardown();
+    await setup({ ...DEFAULT_LIMITS, maxTunnels: 1 });
+    await helloTunnel(HOST_A);
+    const refused = connect('/v1/tunnel');
+    await refused.opened;
+    refused.ws.send(JSON.stringify({ type: 'hello', v: 1, ticket: await harness.ticket(HOST_B) }));
+    expect(await refused.closed).toEqual({ code: 1013, reason: 'busy' });
+    expect(refused.frames).toEqual(['{"type":"error","code":"busy"}']);
+    expect(harness.registry.tunnelCount()).toBe(1);
   });
 
   it('closes an older tunnel for the same hostname with 4011', async () => {
