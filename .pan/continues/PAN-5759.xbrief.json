@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-5759",
   "created": "2026-12-03T21:39:58.446Z",
-  "updated": "2026-12-03T22:07:05.851Z",
+  "updated": "2026-12-03T22:07:07.503Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -112,6 +112,11 @@
     "enforce-in-main.ac4": {
       "status": "completed",
       "doneAt": "2026-12-03T22:07:05.850Z"
+    },
+    "docs-and-changelog": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-5759",
+      "claimedAt": "2026-12-03T22:07:07.503Z"
     }
   }
 }
