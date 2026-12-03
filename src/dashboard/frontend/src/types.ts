@@ -389,9 +389,26 @@ export interface CapacityForecastSnapshot {
   };
 }
 
+/** PAN-5847: the metrics `GET /api/resources/history/:range` returns a series for. */
+export type ResourceHistoryMetric = 'cpu' | 'mem' | 'swap' | 'disk' | 'agents' | 'containers' | 'cpuPsi' | 'cost';
+export type ResourceHistoryRange = '1h' | '24h' | '7d';
+
 export interface ResourceHistoryPoint {
+  /** Slot start, ISO, UTC. */
   ts: string;
+  /** Mean of the samples in the slot. */
   value: number;
+  /** PAN-5847: largest sample in the slot; older servers omit it. */
+  max?: number;
+}
+
+/** PAN-5847: the structured owner of an annotation, resolved on the server. */
+export interface ResourceHistoryAnnotationTarget {
+  issueId: string | null;
+  agentId: string | null;
+  conversationName: string | null;
+  processLabel: string | null;
+  pids: number[];
 }
 
 export interface ResourceHistoryAnnotation {
@@ -399,10 +416,23 @@ export interface ResourceHistoryAnnotation {
   label: string;
   targetKind: string;
   targetId: string;
+  /** PAN-5847: older servers omit it. */
+  target?: ResourceHistoryAnnotationTarget;
 }
 
+/**
+ * The wire shape of `GET /api/resources/history/:range`. The PAN-5847 fields
+ * are optional so the pre-PAN-5847 shape `{ startedAt, cpu, mem, annotations }`
+ * still fits; `normalizeHistory` (history/historyModel.ts) turns either into
+ * the strict `NormalizedHistory` the chart reads.
+ */
 export interface ResourceHistorySnapshot {
+  range?: ResourceHistoryRange;
+  resolutionMs?: number;
   startedAt: string;
+  endsAt?: string;
+  bootedAt?: string | null;
+  series?: Partial<Record<ResourceHistoryMetric, ResourceHistoryPoint[]>>;
   cpu: ResourceHistoryPoint[];
   mem: ResourceHistoryPoint[];
   annotations: ResourceHistoryAnnotation[];
@@ -542,6 +572,8 @@ export interface HostProcessResource {
   peakMemoryBytes: number;
   note?: string;
   retainedUntil?: string;
+  /** PAN-5847: the row's process ids, so an annotation can match its row by pid. */
+  pids?: number[];
 }
 
 export interface StartAgentGuardrailWarning {

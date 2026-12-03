@@ -1,0 +1,309 @@
+{
+  "version": "1",
+  "issueId": "PAN-5847",
+  "created": "2026-12-03T13:56:11.591Z",
+  "updated": "2026-12-03T15:17:15.976Z",
+  "gitState": {},
+  "decisions": [],
+  "hazards": [],
+  "resumePoint": null,
+  "sessionHistory": [],
+  "items": {
+    "history-store": {
+      "status": "completed",
+      "claimedBy": "agent-pan-5847",
+      "claimedAt": "2026-12-03T13:56:11.591Z",
+      "doneAt": "2026-12-03T14:00:03.074Z"
+    },
+    "history-store.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-03T14:00:03.074Z"
+    },
+    "history-store.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-03T14:00:03.074Z"
+    },
+    "history-store.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-03T14:00:03.074Z"
+    },
+    "history-store.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-03T14:00:03.074Z"
+    },
+    "history-store.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-03T14:00:03.074Z"
+    },
+    "history-persist": {
+      "status": "completed",
+      "claimedBy": "agent-pan-5847",
+      "claimedAt": "2026-12-03T14:00:18.360Z",
+      "doneAt": "2026-12-03T14:09:16.484Z"
+    },
+    "history-persist.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-03T14:09:16.484Z"
+    },
+    "history-persist.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-03T14:09:16.484Z"
+    },
+    "history-persist.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-03T14:09:16.484Z"
+    },
+    "history-persist.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-03T14:09:16.484Z"
+    },
+    "event-store-since": {
+      "status": "completed",
+      "claimedBy": "agent-pan-5847",
+      "claimedAt": "2026-12-03T14:09:27.515Z",
+      "doneAt": "2026-12-03T14:13:38.626Z"
+    },
+    "event-store-since.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-03T14:13:38.626Z"
+    },
+    "event-store-since.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-03T14:13:38.626Z"
+    },
+    "event-store-since.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-03T14:13:38.626Z"
+    },
+    "event-store-since.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-03T14:13:38.626Z"
+    },
+    "history-route": {
+      "status": "completed",
+      "claimedBy": "agent-pan-5847",
+      "claimedAt": "2026-12-03T14:13:48.493Z",
+      "doneAt": "2026-12-03T14:24:16.003Z"
+    },
+    "history-route.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-03T14:24:16.003Z"
+    },
+    "history-route.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-03T14:24:16.003Z"
+    },
+    "history-route.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-03T14:24:16.003Z"
+    },
+    "history-route.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-03T14:24:16.003Z"
+    },
+    "history-route.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-03T14:24:16.003Z"
+    },
+    "annotation-targets": {
+      "status": "completed",
+      "claimedBy": "agent-pan-5847",
+      "claimedAt": "2026-12-03T14:24:25.879Z",
+      "doneAt": "2026-12-03T14:30:55.610Z"
+    },
+    "annotation-targets.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-03T14:30:55.610Z"
+    },
+    "annotation-targets.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-03T14:30:55.610Z"
+    },
+    "annotation-targets.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-03T14:30:55.610Z"
+    },
+    "annotation-targets.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-03T14:30:55.610Z"
+    },
+    "history-sample-wiring": {
+      "status": "completed",
+      "claimedBy": "agent-pan-5847",
+      "claimedAt": "2026-12-03T14:31:03.437Z",
+      "doneAt": "2026-12-03T14:34:48.237Z"
+    },
+    "history-sample-wiring.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-03T14:34:48.237Z"
+    },
+    "history-sample-wiring.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-03T14:34:48.237Z"
+    },
+    "history-sample-wiring.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-03T14:34:48.237Z"
+    },
+    "history-sample-wiring.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-03T14:34:48.237Z"
+    },
+    "history-model": {
+      "status": "completed",
+      "claimedBy": "agent-pan-5847",
+      "claimedAt": "2026-12-03T14:34:58.020Z",
+      "doneAt": "2026-12-03T14:39:33.734Z"
+    },
+    "history-model.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-03T14:39:33.734Z"
+    },
+    "history-model.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-03T14:39:33.734Z"
+    },
+    "history-model.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-03T14:39:33.734Z"
+    },
+    "history-model.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-03T14:39:33.734Z"
+    },
+    "history-targets": {
+      "status": "completed",
+      "claimedBy": "agent-pan-5847",
+      "claimedAt": "2026-12-03T14:39:46.103Z",
+      "doneAt": "2026-12-03T14:44:28.202Z"
+    },
+    "history-targets.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-03T14:44:28.202Z"
+    },
+    "history-targets.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-03T14:44:28.202Z"
+    },
+    "history-targets.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-03T14:44:28.202Z"
+    },
+    "process-row-ids": {
+      "status": "completed",
+      "claimedBy": "agent-pan-5847",
+      "claimedAt": "2026-12-03T14:44:37.105Z",
+      "doneAt": "2026-12-03T14:46:55.223Z"
+    },
+    "process-row-ids.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-03T14:46:55.223Z"
+    },
+    "process-row-ids.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-03T14:46:55.223Z"
+    },
+    "reveal-listeners": {
+      "status": "completed",
+      "claimedBy": "agent-pan-5847",
+      "claimedAt": "2026-12-03T14:47:03.941Z",
+      "doneAt": "2026-12-03T14:50:01.863Z"
+    },
+    "reveal-listeners.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-03T14:50:01.863Z"
+    },
+    "reveal-listeners.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-03T14:50:01.863Z"
+    },
+    "reveal-listeners.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-03T14:50:01.863Z"
+    },
+    "history-chart": {
+      "status": "completed",
+      "claimedBy": "agent-pan-5847",
+      "claimedAt": "2026-12-03T14:50:11.926Z",
+      "doneAt": "2026-12-03T14:58:46.115Z"
+    },
+    "history-chart.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-03T14:58:46.115Z"
+    },
+    "history-chart.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-03T14:58:46.115Z"
+    },
+    "history-chart.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-03T14:58:46.115Z"
+    },
+    "history-chart.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-03T14:58:46.115Z"
+    },
+    "history-section": {
+      "status": "completed",
+      "claimedBy": "agent-pan-5847",
+      "claimedAt": "2026-12-03T14:58:55.117Z",
+      "doneAt": "2026-12-03T15:02:55.938Z"
+    },
+    "history-section.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-03T15:02:55.938Z"
+    },
+    "history-section.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-03T15:02:55.938Z"
+    },
+    "history-section.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-03T15:02:55.938Z"
+    },
+    "history-section.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-03T15:02:55.938Z"
+    },
+    "annotation-list": {
+      "status": "completed",
+      "claimedBy": "agent-pan-5847",
+      "claimedAt": "2026-12-03T15:02:57.522Z",
+      "doneAt": "2026-12-03T15:06:40.805Z"
+    },
+    "annotation-list.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-03T15:06:40.805Z"
+    },
+    "annotation-list.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-03T15:06:40.805Z"
+    },
+    "annotation-list.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-03T15:06:40.805Z"
+    },
+    "annotation-list.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-03T15:06:40.805Z"
+    },
+    "docs": {
+      "status": "completed",
+      "claimedBy": "agent-pan-5847",
+      "claimedAt": "2026-12-03T15:15:50.076Z",
+      "doneAt": "2026-12-03T15:17:15.975Z"
+    },
+    "docs.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-03T15:17:15.975Z"
+    },
+    "docs.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-03T15:17:15.975Z"
+    },
+    "docs.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-03T15:17:15.975Z"
+    }
+  }
+}

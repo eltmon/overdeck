@@ -1,7 +1,9 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
+import { flushSync } from 'react-dom';
 import type { ResourceActionRequestItem } from '@overdeck/contracts';
 import type { HeldIssue, HeldResources } from '../../types';
 import { navigateToIssue } from '../AgentPillPopoverRow';
+import { REVEAL_ROW_EVENT, type RevealRowDetail } from './history/historyTargets';
 import { agentStateText, formatDecimalBytes } from './resourceFormat';
 
 /**
@@ -28,6 +30,20 @@ type OnAction = HeldByIssueSectionProps['onAction'];
 export function HeldByIssueSection({ held, filter, onOpenTerminal, onAction }: HeldByIssueSectionProps) {
   const [showAll, setShowAll] = useState(false);
   const [expanded, setExpanded] = useState<ReadonlySet<string>>(() => new Set());
+
+  // PAN-5847: a history annotation reveals its issue row when it sits past the top rows.
+  useEffect(() => {
+    function onReveal(event: Event) {
+      const rowId = (event as CustomEvent<RevealRowDetail>).detail?.rowId;
+      if (!held || showAll || !rowId?.startsWith('issue:')) return;
+      const issueId = rowId.slice('issue:'.length);
+      const index = held.issues.filter((row) => heldIssueMatchesFilter(row, filter)).findIndex((row) => row.issueId === issueId);
+      if (index >= TOP_ROWS) flushSync(() => setShowAll(true));
+    }
+    window.addEventListener(REVEAL_ROW_EVENT, onReveal);
+    return () => window.removeEventListener(REVEAL_ROW_EVENT, onReveal);
+  }, [held, filter, showAll]);
+
   if (!held) return null;
 
   const rows = held.issues.filter((row) => heldIssueMatchesFilter(row, filter));

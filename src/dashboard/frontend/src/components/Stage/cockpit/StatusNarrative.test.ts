@@ -7,8 +7,19 @@
  * lands in slices, so one merged slice is progress, never "Shipped".
  */
 import { describe, expect, it } from 'vitest'
-import { deriveNarrative } from './StatusNarrative'
+import { deriveNarrative, planCountsOf } from './StatusNarrative'
 import type { DerivedIssueState } from '../../../types'
+
+describe('planCountsOf (PAN-5928)', () => {
+  it('counts completed and cancelled as done, out of the full item list', () => {
+    expect(planCountsOf([{ status: 'completed' }, { status: 'cancelled' }, { status: 'running' }])).toEqual({ done: 2, total: 3 })
+    expect(planCountsOf([{ status: 'pending' }])).toEqual({ done: 0, total: 1 })
+  })
+
+  it('returns undefined for an empty list', () => {
+    expect(planCountsOf([])).toBeUndefined()
+  })
+})
 
 function closedIssue(overrides: Partial<DerivedIssueState> = {}): DerivedIssueState {
   return { issueId: 'PAN-1', state: 'closed', ...overrides }

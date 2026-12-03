@@ -101,6 +101,25 @@ describe('BacklogSequencerPage Ready column', () => {
   });
 });
 
+describe('BacklogSequencerPage planned marker (PAN-5928)', () => {
+  it("tooltips the spec-exists marker 'Has spec — planned', never 'ready for work'", async () => {
+    const fetchMock = vi.fn(async (input: RequestInfo | URL) => {
+      const url = String(input);
+      if (url === '/api/backlog/sequence') return Response.json({ nodes: [node], edges: [] });
+      if (url === '/api/backlog/sequencer-status') return Response.json({ running: false, total: 0, processed: 0, startedAt: null });
+      if (url === '/api/orders') return Response.json({ books: [] });
+      return Response.json({});
+    });
+    vi.stubGlobal('fetch', fetchMock);
+    renderPage();
+
+    fireEvent.click(await screen.findByRole('button', { name: 'List' }));
+
+    expect(await screen.findByTitle('Has spec — planned')).toBeInTheDocument();
+    expect(screen.queryByTitle('Has spec — ready for work')).toBeNull();
+  });
+});
+
 describe('BacklogSequencerPage sortable headers', () => {
   const rank1 = { ...node, issueId: 'PAN-1', rank: 1, score: 10, state: undefined };
   const rank2 = { ...node, issueId: 'PAN-2', rank: 2, score: 30, state: { ready: true, planned: false, parked: false, vetoed: false, blocksMain: false, inPipeline: false, released: false, objection: false, gate: 'auto' } };

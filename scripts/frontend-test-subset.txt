@@ -351,6 +351,7 @@ src/components/drawer/DrawerAgentSession.test.tsx
 src/components/drawer/IssueDrawer.tracker-fallback.test.tsx
 src/components/drawer/noAgentPrNotice.test.ts
 src/components/drawer/useDrawerData.absent-issue.test.tsx
+src/components/drawer/useDrawerData.task-status.test.tsx
 src/components/explorer/__tests__/ExplorerPane.test.tsx
 src/components/explorer/__tests__/explorer-http.test.ts
 src/components/explorer/__tests__/explorer-rpc.test.ts

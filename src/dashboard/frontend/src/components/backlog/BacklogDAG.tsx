@@ -51,6 +51,7 @@ export interface SequenceNode {
   planning: string;
   inPipeline: boolean;
   hasPrd?: boolean;
+  /** A spec exists for the issue (server: state.planned) — not the Ready label (state.ready). */
   ready?: boolean;
 }
 
@@ -158,7 +159,7 @@ function IssueNode({ data }: { data: IssueNodeData }) {
         {node.condition === 'needs-refinement' && <span className="chip refine">⚠ REFINE</span>}
         {node.condition === 'stale' && <span className="chip stale">⊘ STALE</span>}
         {node.isEpic && <span className="chip epic">EPIC</span>}
-        {node.ready && <span className="chip ready">✓ READY</span>}
+        {node.ready && <span className="chip ready">✓ PLANNED</span>}
         {node.hasPrd && <span className="chip prd">PRD</span>}
         <span className="score">{node.score}</span>
       </div>
@@ -228,7 +229,7 @@ function buildPanelFlags(node: SequenceNode): Array<{ label: string; kind: FlagK
   if (node.inPipeline) flags.push({ label: 'in pipeline', kind: 'pipeline' });
   if (node.condition === 'needs-refinement') flags.push({ label: '⚠ needs refinement', kind: 'refine' });
   if (node.condition === 'stale') flags.push({ label: '⊘ likely stale · candidate to close', kind: 'stale' });
-  if (node.ready) flags.push({ label: '✓ READY', kind: 'ready' });
+  if (node.ready) flags.push({ label: '✓ PLANNED', kind: 'ready' });
   if (node.hasPrd) flags.push({ label: 'PRD', kind: 'prd' });
   if (flags.length === 0) flags.push({ label: 'not yet planned', kind: 'none' });
   return flags;

@@ -735,7 +735,7 @@ export function BacklogSequencerPage({ onIssueAction }: BacklogSequencerPageProp
                             <span className="ml-1 text-[9px] text-[var(--info-foreground)] align-top" title="Has PRD">P</span>
                           )}
                           {node.ready && (
-                            <span className="ml-1 text-[9px] text-[var(--success-foreground)] align-top" title="Has spec — ready for work">✓</span>
+                            <span className="ml-1 text-[9px] text-[var(--success-foreground)] align-top" title="Has spec — planned">✓</span>
                           )}
                         </td>
                         <td className={`px-2 py-2 text-foreground max-w-xs truncate ${isStale ? 'line-through' : ''}`}>
