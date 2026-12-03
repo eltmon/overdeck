@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-5430",
   "created": "2026-12-02T23:08:55.346Z",
-  "updated": "2026-12-03T02:41:07.697Z",
+  "updated": "2026-12-03T02:45:55.910Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -124,6 +124,9 @@
     "docs-html-preview.ac4": {
       "status": "completed",
       "doneAt": "2026-12-03T02:41:07.696Z"
+    },
+    "wire-doc-html.ac5": {
+      "status": "cancelled"
     }
   },
   "agentModel": "claude-sonnet-5"
