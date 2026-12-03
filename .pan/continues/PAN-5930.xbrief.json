@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-5930",
   "created": "2026-12-03T13:42:01.536Z",
-  "updated": "2026-12-03T14:29:51.316Z",
+  "updated": "2026-12-03T14:30:00.892Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -104,6 +104,11 @@
     "wi4-popover-row.ac4": {
       "status": "completed",
       "doneAt": "2026-12-03T14:29:51.316Z"
+    },
+    "wi5-docs-changelog": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-5930",
+      "claimedAt": "2026-12-03T14:30:00.892Z"
     }
   }
 }
