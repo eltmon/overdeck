@@ -1,4 +1,4 @@
-import { describe, it, expect, beforeEach, vi } from 'vitest';
+import { describe, it, expect, beforeEach, afterEach, afterAll, vi } from 'vitest';
 import { memoryFeedLevel, patrolMemoryPressure, __resetMemoryPressurePatrolState, MemoryFeedLevel, type MemoryPressurePatrolDeps } from '../../../../src/lib/cloister/memory-pressure-patrol.js';
 import type { MemoryVerdict, MemoryPressureBand } from '../../../../src/lib/cloister/memory-governor.js';
 
@@ -6,6 +6,11 @@ vi.mock('../../../../src/lib/persistent-logger.js', async (importOriginal) => {
   const actual = await importOriginal<typeof import('../../../../src/lib/persistent-logger.js')>();
   return { ...actual, logDeaconEvent: vi.fn() };
 });
+
+// PAN-5953: ties a spawned journalctl (or any other process) to a test failure
+// instead of letting it run silently and race host I/O speed.
+const ledger = await vi.hoisted(async () =>
+  (await import('../../../helpers/spawn-budget.js')).installSpawnLedger());
 
 const GIB = 1024 ** 3;
 const THRESHOLDS = { warningBytes: 8 * GIB, criticalBytes: 4 * GIB };
@@ -36,7 +41,15 @@ function hermeticDeps(overrides: Partial<MemoryPressurePatrolDeps> = {}): Memory
 describe('memory-pressure-patrol', () => {
   beforeEach(() => {
     __resetMemoryPressurePatrolState();
+    ledger.reset();
   });
+
+  // PAN-5953: a spawned journalctl or census process ties a unit test to host I/O speed.
+  afterEach(() => {
+    expect(ledger.records.map((record) => record.program)).toEqual([]);
+  });
+
+  afterAll(() => ledger.restore());
 
   describe('memoryFeedLevel', () => {
     it('returns "shedding" for hard band', () => {
