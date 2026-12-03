@@ -16,11 +16,13 @@ import { makeTestCa, type IssuedCert, type TestCa } from '../../../../services/m
 import type { McpRelayTicketResult } from '../../../lib/account/client.js';
 import type { AccountRecord } from '../../../lib/account/store.js';
 import { invalidatePublicMcpConfig, publicMcpRelayHostname } from '../../../lib/mcp/public-mcp.js';
+import { savePublicMcpRelay } from '../../../lib/mcp/public-mcp-write.js';
 import type { RelayCertificatesFactory, RelayCertificateStatus } from '../../../lib/mcp/relay/cert-manager.js';
 import type { RelayCertificateSlot } from '../../../lib/mcp/relay/tls-ingress.js';
 import type { RelayControlSocket } from '../../../lib/mcp/relay/tunnel-client.js';
 import { isRelaySocket } from '../public-ingress.js';
 import {
+  applyMcpRelayConfig,
   getMcpRelayCertificateStatus,
   getMcpRelayTunnelStatus,
   type McpRelayServiceDeps,
@@ -309,6 +311,53 @@ describe('mcp-relay-service', () => {
       expect(getMcpRelayTunnelStatus().state).toBe('online');
       expect(relayCertificateSlot.serving()).toBeNull();
       expect(getMcpRelayCertificateStatus()).toEqual(NONE);
+    });
+  });
+
+  describe('applyMcpRelayConfig (PAN-5494)', () => {
+    const noCertificates: RelayCertificatesFactory = () => ({
+      start: async () => {}, check: async () => {}, stop: () => {},
+      status: () => ({ state: 'none', expiresAt: null, nextAttemptAt: null, error: null }),
+    });
+
+    it('resolves false and starts nothing when no start has run', async () => {
+      // Module state outlives a test, so a fresh module instance stands for "no prior start".
+      vi.resetModules();
+      const fresh = await import('../services/mcp-relay-service.js');
+      await setRelay(true);
+
+      await expect(fresh.applyMcpRelayConfig()).resolves.toBe(false);
+      await flush();
+
+      expect(fresh.getMcpRelayTunnelStatus().state).toBe('off');
+      expect(sockets).toHaveLength(0);
+    });
+
+    it('restarts with the saved deps and connects once the relay is enabled', async () => {
+      await setRelay(false);
+      const connect = vi.fn(deps().connect!);
+      await startMcpRelayTunnel(deps({ connect, certificates: noCertificates }));
+      await flush();
+      expect(connect).not.toHaveBeenCalled();
+
+      await savePublicMcpRelay({ enabled: true, hostname: HOST });
+      await expect(applyMcpRelayConfig()).resolves.toBe(true);
+      await flush();
+
+      expect(connect).toHaveBeenCalledTimes(1);
+    });
+
+    it('resolves false and starts no tunnel after a start without a certificates factory', async () => {
+      await setRelay(false);
+      const connect = vi.fn(deps().connect!);
+      await startMcpRelayTunnel(deps({ connect }));
+      await setRelay(true);
+
+      await expect(applyMcpRelayConfig()).resolves.toBe(false);
+      await flush();
+
+      expect(connect).not.toHaveBeenCalled();
+      expect(getMcpRelayTunnelStatus().state).toBe('off');
     });
   });
 });
