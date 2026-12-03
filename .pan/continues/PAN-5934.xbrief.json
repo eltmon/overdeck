@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-5934",
   "created": "2026-12-03T14:15:48.825Z",
-  "updated": "2026-12-03T14:28:36.812Z",
+  "updated": "2026-12-03T14:28:43.273Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -30,6 +30,11 @@
     "pr-isdraft.ac4": {
       "status": "completed",
       "doneAt": "2026-12-03T14:28:36.811Z"
+    },
+    "reviewer-pane-rule": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-5934",
+      "claimedAt": "2026-12-03T14:28:43.272Z"
     }
   }
 }
