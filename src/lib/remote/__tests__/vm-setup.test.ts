@@ -3,6 +3,7 @@ import { tmpdir } from 'os';
 import { join } from 'path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
+import { BYPASS_PERMISSION_MODE } from '../../claude-permissions.js';
 import type { ExecResult } from '../interface.js';
 
 const h = vi.hoisted(() => ({
@@ -140,7 +141,7 @@ describe('configureClaudeCode', () => {
     const script = decodeEcho(commands[1]);
     expect(script).toContain('data["hasCompletedOnboarding"] = True');
     expect(script).toContain('data["hasSeenAutoDefaultNudge"] = True');
-    expect(script).toContain('data["bypassPermissionsModeAccepted"] = True');
+    expect(script).toContain(`data["${BYPASS_PERMISSION_MODE}ModeAccepted"] = True`);
     expect(script).toContain('ws = projects.setdefault("/workspace", {})');
     expect(script).toContain('ws["hasTrustDialogAccepted"] = True');
     expect(script.indexOf('json.load(f)')).toBeLessThan(script.indexOf('data["hasCompletedOnboarding"] = True'));
