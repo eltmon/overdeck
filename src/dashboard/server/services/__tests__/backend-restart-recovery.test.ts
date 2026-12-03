@@ -10,6 +10,7 @@ import type { BackendRestartItemDetails, BackendRestartPressure } from '@overdec
 
 import type { MemoryPressureBand } from '../../../../lib/cloister/memory-governor.js';
 import {
+  ADMIT_ALL_ENV,
   BOOT_LIVE_ATTEMPTS,
   BOOT_LIVE_RETRY_MS,
   PRESSURE_WAIT_MS,
@@ -19,6 +20,7 @@ import {
   getBackendRestartRecoverySnapshot,
   noteBackendLost,
   noteBackendRestored,
+  restartRecoveryEnvOverrides,
   startBackendRestartRecovery,
   startBackendRestartResumeAll,
   stopBackendRestartResumeAll,
@@ -31,6 +33,15 @@ import type { RestartCandidates } from '../restart-recovery/candidates.js';
 import type { PersistedOffer } from '../restart-recovery/offer-store.js';
 import type { PreviousRunVerdict } from '../restart-recovery/run-marker.js';
 import type { ResumeCause } from '../../../../lib/resume-contract.js';
+
+// PAN-5836: the real governor never reads the host; a forgotten merge in
+// startBackendRestartRecovery would otherwise be caught only on a loaded
+// runner. Existing tests pass their own pressureBand through w.deps and are
+// unaffected.
+vi.mock('../../../../lib/cloister/memory-governor.js', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../../../../lib/cloister/memory-governor.js')>()),
+  assessMemoryPressure: vi.fn(async () => ({ band: 'hard' })),
+}));
 import type { ShutdownStoppedSession } from '../../../../lib/shutdown/drain-record.js';
 
 const NOW = Date.parse('2026-11-06T09:13:00.000Z');
@@ -1124,5 +1135,71 @@ describe('work agents after a terminal-backend restart (PAN-5803)', () => {
       ['agent-pan-9', 'operator'],
       ['agent-pan-7', 'system'],
     ]);
+  });
+});
+
+describe('PAN-5836 admit-all switch', () => {
+  afterEach(() => {
+    vi.unstubAllEnvs();
+  });
+
+  it('restartRecoveryEnvOverrides returns nothing without the switch', () => {
+    expect(restartRecoveryEnvOverrides({ OVERDECK_DISABLE_DEACON: '1' })).toEqual({});
+  });
+
+  it('a primary dashboard ignores the switch and warns', () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    expect(restartRecoveryEnvOverrides({ [ADMIT_ALL_ENV]: '1' })).toEqual({});
+    expect(warn).toHaveBeenCalledWith(expect.stringContaining('not a peer dashboard'));
+  });
+
+  it('a peer dashboard admits every step', async () => {
+    const overrides = restartRecoveryEnvOverrides({ OVERDECK_DISABLE_DEACON: '1', [ADMIT_ALL_ENV]: '1' });
+    await expect(overrides.pressureBand?.()).resolves.toBe('ok');
+  });
+
+  it('with the switch, Resume all resumes without waiting on a holding governor', async () => {
+    vi.stubEnv('OVERDECK_DISABLE_DEACON', '1');
+    vi.stubEnv(ADMIT_ALL_ENV, '1');
+    const w = world([row('a'), row('b')]);
+    w.bands = ['hard', 'hard', 'hard', 'hard'];
+    const { pressureBand: _unused, ...rest } = w.deps;
+    startBackendRestartRecovery(rest);
+    await restart(w);
+
+    await startBackendRestartResumeAll();
+    await vi.advanceTimersByTimeAsync(0);
+
+    expect(w.resumed).toEqual(['a', 'b']);
+    expect((await getBackendRestartRecoverySnapshot()).run).toMatchObject({ state: 'done', waitingForPressure: false });
+  });
+
+  it('without the switch, the default governor still holds Resume all', async () => {
+    vi.stubEnv('OVERDECK_DISABLE_DEACON', '1');
+    const w = world([row('a'), row('b')]);
+    const { pressureBand: _unused, ...rest } = w.deps;
+    startBackendRestartRecovery(rest);
+    await restart(w);
+
+    await startBackendRestartResumeAll();
+    await vi.advanceTimersByTimeAsync(0);
+
+    expect(w.resumed).toEqual([]);
+    expect((await getBackendRestartRecoverySnapshot()).run).toMatchObject({ waitingForPressure: true });
+  });
+
+  it('an explicit pressureBand override still wins over the switch', async () => {
+    vi.stubEnv('OVERDECK_DISABLE_DEACON', '1');
+    vi.stubEnv(ADMIT_ALL_ENV, '1');
+    const w = world([row('a'), row('b')]);
+    w.bands = ['hard', 'ok', 'ok'];
+    startBackendRestartRecovery(w.deps);
+    await restart(w);
+
+    await startBackendRestartResumeAll();
+    await vi.advanceTimersByTimeAsync(0);
+
+    expect(w.resumed).toEqual([]);
+    expect((await getBackendRestartRecoverySnapshot()).run).toMatchObject({ waitingForPressure: true });
   });
 });

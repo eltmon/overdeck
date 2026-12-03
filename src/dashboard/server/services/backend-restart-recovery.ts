@@ -39,7 +39,9 @@
  *    MemAvailable, PSI and CPU saturation) is not admitting, or cannot answer,
  *    and it re-checks the skip rules. `conv-flywheel` resumes through
  *    `resumeFlywheel`, as `pan flywheel resume` does. Dismiss cancels a run
- *    before its next resume.
+ *    before its next resume. A peer test server started with
+ *    `OVERDECK_RESTART_RECOVERY_ADMIT_ALL=1` skips that wait (PAN-5836); a
+ *    primary dashboard ignores the switch.
  *
  * 5. **Shutdown (PAN-5342).** `seedShutdownOffer` turns the sessions a safe
  *    shutdown's drain stopped into the same offer, settled at once, with cause
@@ -84,6 +86,7 @@ import type {
 } from '@overdeck/contracts';
 
 import { getAgentState } from '../../../lib/agents/agent-state-read.js';
+import { isPeerDashboardProcess } from '../../../lib/boot-gates.js';
 import { assessMemoryPressure, readGovernorReserves, type MemoryPressureBand } from '../../../lib/cloister/memory-governor.js';
 import { readHeldKickoff } from '../../../lib/overdeck/conversation-kickoff-store.js';
 import { listLiveConversationSessions } from '../../../lib/overdeck/conversation-liveness.js';
@@ -219,6 +222,20 @@ const defaultDeps: BackendRestartRecoveryDeps = {
   startRunMarker: () => startDashboardRunMarker(),
   selectCandidates: (input) => selectRestartCandidates(input),
 };
+
+/** PAN-5836: test-only switch; a peer test server's Resume all does not wait for the governor. */
+export const ADMIT_ALL_ENV = 'OVERDECK_RESTART_RECOVERY_ADMIT_ALL';
+
+/** Deps the environment overrides (PAN-5836). A primary dashboard never skips the governor. */
+export function restartRecoveryEnvOverrides(env: NodeJS.ProcessEnv = process.env): Partial<BackendRestartRecoveryDeps> {
+  if (env[ADMIT_ALL_ENV] !== '1') return {};
+  if (!isPeerDashboardProcess(env)) {
+    console.warn(`[backend-restart-recovery] ignoring ${ADMIT_ALL_ENV}: not a peer dashboard`);
+    return {};
+  }
+  console.log(`[backend-restart-recovery] ${ADMIT_ALL_ENV}=1: Resume all does not wait for the resource governor (peer test server)`);
+  return { pressureBand: async () => 'ok' };
+}
 
 interface Capture {
   /** What stopped the sessions: `shutdown` turns the stop-mark rule off. */
@@ -843,7 +860,7 @@ async function bootRestartRecovery(shutdownPending: boolean): Promise<void> {
 
 /** Subscribe to the backend's connection edges, load the saved offer and seed an unclean-restart offer. Primary dashboard only. */
 export function startBackendRestartRecovery(overrides: Partial<BackendRestartRecoveryDeps> = {}): void {
-  deps = { ...defaultDeps, ...overrides };
+  deps = { ...defaultDeps, ...restartRecoveryEnvOverrides(), ...overrides };
   // Read before startShutdownServices consumes the record (D-5): a shutdown seeds its own offer.
   const shutdownPending = deps.isShutdownRecordPresent();
   onBackendConnectionChange({ lost: noteBackendLost, restored: noteBackendRestored });
