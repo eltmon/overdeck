@@ -1,0 +1,9 @@
+plan-digest: 4902247286881e1dc95e367b460d94e7d3a780a1c95edfa174d8f537ddf4266c
+
+## blocks-the-design: The older reaper can still stop a merging stack
+
+Evidence: `src/lib/cloister/hygiene-scheduler.ts:34,95` runs `reconcileIdleWorkspaceStacks` every minute. In `src/lib/cloister/idle-stack-reaper.ts:248-275`, a workspace with no live agent pane reaches `docker stop` after its 10-minute UI grace; `isProtected` at lines 184-192 checks only pins and container usage. The full-stack tier at lines 321-346 has the same gap after two hours. A merge can run without a live agent pane: `triggerMerge` accepts an already-rebased branch at `src/dashboard/server/routes/workspaces/merge-ops.ts:852-866`, then proceeds to post-rebase verification. The PRD explicitly excludes this reaper, so its promised outcome that an issue's app containers stay up during a merge is still false for that path. Smallest change: apply the shared merge-run predicate in both reaper tiers before stopping, with a test for a merge slot holder and no live pane; or narrow the stated outcome to the two named services and call out this remaining stop path explicitly.
+
+## sharpens-framing: A deferred run pins the stack after it ends
+
+Evidence: `src/dashboard/server/routes/workspaces/merge-ops.ts:1004-1015` returns from `triggerMerge` on deferred verification without a `merge.failed` journal entry. It moves a replayed manual merge back to `queued` and clears its `processing` slot. Under WI-1's `openMergeAttempt`, the earlier `merge.attempted` remains open for up to two hours. This conflicts with FR-5's claim that the plan adds nothing that keeps a stack after a run ends and that the next unused poll starts the clock. Smallest change: qualify FR-5 and the idle-clock acceptance test to promise an immediate restart only when a closing entry exists; state that deferred or dropped runs retain the merge use reason until the two-hour ceiling, unless the plan adds a closing signal for those exits.

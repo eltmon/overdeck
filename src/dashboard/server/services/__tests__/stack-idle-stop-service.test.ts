@@ -60,7 +60,8 @@ function world(overrides: Partial<StackIdleStopDeps> = {}) {
       new Map(names.map((name) => [name, usage]))),
     readMemoryBytes: vi.fn(async (names: readonly string[]): Promise<Map<string, number> | null> =>
       new Map(names.map((name) => [name, 1.3 * GiB]))),
-    readJournal: vi.fn((path: string) => [...(journals.get(path) ?? [])]),
+    readJournal: vi.fn((path: string): PipelineJournalEntry[] | null => [...(journals.get(path) ?? [])]),
+    mergeSlotHolders: vi.fn((): ReadonlySet<string> | null => new Set()),
     appendEntry: vi.fn((path: string, entry: Omit<PipelineJournalEntry, 'at'>) => {
       const stamped = { at: new Date(Date.now()).toISOString(), ...entry } as PipelineJournalEntry;
       journals.set(path, [...(journals.get(path) ?? []), stamped]);
@@ -166,12 +167,57 @@ describe('idle-stop service timeline', () => {
     ['a busy verification', { verificationBusy: vi.fn(() => true) }],
     ['a gate-queue waiter', { readQueue: vi.fn(async () => ({ ...EMPTY_QUEUE, waiters: [{ workspacePath: '/elsewhere', gateName: 'tsc', issueId: ISSUE, createdAt: 0 }] })) }],
     ['an unreadable usage probe', { probeUsage: vi.fn(async () => null) }],
+    ['a merge slot holder', { mergeSlotHolders: vi.fn((): ReadonlySet<string> | null => new Set([ISSUE])) }],
+    ['an open merge attempt', { readJournal: vi.fn((): PipelineJournalEntry[] | null => [{ at: new Date(Date.now()).toISOString(), type: 'merge.attempted', issueId: ISSUE }]) }],
   ] as [string, Partial<StackIdleStopDeps>][])('never stops while held by %s', async (_label, overrides) => {
     const { deps } = world(overrides);
     startStackIdleStopService(deps);
     await polls(60);
     expect(deps.stopContainer).not.toHaveBeenCalled();
     expect(deps.appendEntry).not.toHaveBeenCalled();
+  });
+
+  it('holds the stack while the merge slot is held, and starts the idle clock once it is released', async () => {
+    const { deps } = world();
+    let merging = true;
+    deps.mergeSlotHolders.mockImplementation((): ReadonlySet<string> | null => (merging ? new Set([ISSUE]) : new Set()));
+    startStackIdleStopService(deps);
+
+    await polls(25);
+    expect(deps.stopContainer).not.toHaveBeenCalled();
+
+    merging = false;
+    await polls(20);
+    expect(deps.stopContainer).not.toHaveBeenCalled();
+    await polls(1);
+    expect(deps.stopContainer).toHaveBeenCalledOnce();
+  });
+
+  it('a merge.completed in the journal closes the open attempt, and the idle clock then runs its course', async () => {
+    const { deps } = world();
+    deps.appendEntry(WS, { type: 'merge.attempted', issueId: ISSUE, source: 'merge-ops' });
+    startStackIdleStopService(deps);
+
+    await polls(25);
+    expect(deps.stopContainer).not.toHaveBeenCalled();
+
+    deps.appendEntry(WS, { type: 'merge.completed', issueId: ISSUE, source: 'merge-ops' });
+    await polls(20);
+    expect(deps.stopContainer).not.toHaveBeenCalled();
+    await polls(1);
+    expect(deps.stopContainer).toHaveBeenCalledOnce();
+  });
+
+  it('an open merge attempt older than the 2-hour ceiling does not hold the stack', async () => {
+    const { deps, journals } = world();
+    const tooOld = new Date(Date.now() - (2 * 60 * 60_000 + 1)).toISOString();
+    journals.set(WS, [{ at: tooOld, type: 'merge.attempted', issueId: ISSUE }]);
+    startStackIdleStopService(deps);
+
+    await polls(20);
+    expect(deps.stopContainer).not.toHaveBeenCalled();
+    await polls(1);
+    expect(deps.stopContainer).toHaveBeenCalledOnce();
   });
 
   it('runs one interval for two starts and clears it on stop', () => {
@@ -249,6 +295,31 @@ describe('runStackIdleStopPoll', () => {
     const unregistered = world({ projectRegistered: vi.fn(() => false) });
     await runStackIdleStopPoll(unregistered.deps, dueClock());
     for (const { deps } of [main, unregistered]) expect(deps.stopContainer).not.toHaveBeenCalled();
+  });
+
+  it('returns merge-slots-unreadable when the merge queue cannot be read', async () => {
+    const { deps } = world({ mergeSlotHolders: vi.fn((): ReadonlySet<string> | null => null) });
+    await expect(runStackIdleStopPoll(deps, dueClock())).resolves.toEqual({ kind: 'idle', reason: 'merge-slots-unreadable' });
+    expect(deps.stopContainer).not.toHaveBeenCalled();
+  });
+
+  it('skips the stop when the merge slot is taken only inside the lock', async () => {
+    let holders: ReadonlySet<string> = new Set();
+    const { deps } = world({ mergeSlotHolders: vi.fn((): ReadonlySet<string> | null => holders) });
+    deps.withLock.mockImplementation(async (_lockPath, fn) => {
+      holders = new Set([ISSUE]);
+      return fn();
+    });
+    await expect(runStackIdleStopPoll(deps, dueClock())).resolves.toEqual({ kind: 'polled', stopped: [], waiting: [] });
+    expect(deps.appendEntry).not.toHaveBeenCalled();
+    expect(deps.stopContainer).not.toHaveBeenCalled();
+  });
+
+  it('keeps the stack when the journal cannot be read', async () => {
+    const { deps } = world({ readJournal: vi.fn((): PipelineJournalEntry[] | null => null) });
+    await expect(runStackIdleStopPoll(deps, dueClock())).resolves.toEqual({ kind: 'polled', stopped: [], waiting: [] });
+    expect(deps.appendEntry).not.toHaveBeenCalled();
+    expect(deps.stopContainer).not.toHaveBeenCalled();
   });
 
   it('does nothing while the env switch disables the idle stop', async () => {
