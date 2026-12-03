@@ -320,5 +320,10 @@ export async function exchangeDeviceCode(rc: RequestContext, form: URLSearchPara
   if (!user || user.deleted_at !== null || !(await isAllowed(rc, user.github_id))) return json({ error: 'access_denied' }, 400);
   const minted = await mintDevice(rc, consumed.user_id, consumed.platform, consumed.environment_id, currentTokenOf(form));
   if (!minted.ok) return json({ error: minted.error, error_description: CLIENT_UPDATE_REQUIRED_DESCRIPTION }, 400);
-  return json({ access_token: minted.token, token_type: 'Bearer', device_id: minted.deviceId, label: minted.label });
+  // PAN-5800 FR-8: a grant whose person picked a machine names it; every other grant answers exactly as before.
+  const target =
+    consumed.target_environment_id === null
+      ? {}
+      : { target_environment_id: consumed.target_environment_id, target_label: consumed.target_label ?? consumed.target_environment_id };
+  return json({ access_token: minted.token, token_type: 'Bearer', device_id: minted.deviceId, label: minted.label, ...target });
 }
