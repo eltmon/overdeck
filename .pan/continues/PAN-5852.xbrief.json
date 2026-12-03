@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-5852",
   "created": "2026-12-02T23:09:02.954Z",
-  "updated": "2026-12-03T00:44:23.733Z",
+  "updated": "2026-12-03T00:48:41.890Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -143,6 +143,11 @@
       "status": "in_progress",
       "claimedBy": "agent-pan-5852",
       "claimedAt": "2026-12-03T00:44:23.732Z"
+    },
+    "rewind-eligibility": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-5852",
+      "claimedAt": "2026-12-03T00:48:41.889Z"
     }
   }
 }
