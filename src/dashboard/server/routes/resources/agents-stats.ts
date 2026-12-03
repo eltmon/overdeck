@@ -67,7 +67,7 @@ export async function listAgentPanes(): Promise<MinimalAgentState[]> {
         id: pane.id,
         issueId: pane.issue ?? '',
         status: pane.state,
-        role: pane.role,
+        role: pane.role ?? 'terminal',
         model: pane.model,
         ...(since ? { startedAt: since, lastActivity: since } : {}),
       };

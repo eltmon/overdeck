@@ -77,4 +77,11 @@ describe("BackendPane", () => {
     expect(decodePane(input)).toEqual(input)
     expect(() => decodePane({ ...input, state: "running" })).toThrow()
   })
+
+  it("decodes a pane without a role", () => {
+    const input = { id: "w8G:p1", harness: "unknown", model: "unknown", state: "idle" }
+    const pane = decodePane(input)
+    expect(pane).toEqual(input)
+    expect(pane.role).toBeUndefined()
+  })
 })

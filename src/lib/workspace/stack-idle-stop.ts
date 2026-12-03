@@ -46,7 +46,7 @@ export function idleStopTargets(
 /** FR-3, first matching reason in this order: pinned, test-agent, verification, gate-queue, merge, probe-unknown, exec-session, browser; null when not in use. */
 export function workspaceInUse(facts: IdleUseFacts): IdleUseReason | null {
   if (facts.pinned) return 'pinned';
-  if (facts.panes.some((pane) => TEST_AGENT_ROLES.has(pane.role))) return 'test-agent';
+  if (facts.panes.some((pane) => pane.role !== undefined && TEST_AGENT_ROLES.has(pane.role))) return 'test-agent';
   if (facts.verificationBusy) return 'verification';
   if (facts.inGateQueue) return 'gate-queue';
   if (facts.merging) return 'merge';

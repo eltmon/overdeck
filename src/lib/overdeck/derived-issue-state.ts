@@ -592,7 +592,6 @@ export function paneFromBackendSnapshot(
   const tokens = snapshot.tokens;
   const pane: { -readonly [K in keyof BackendPane]: BackendPane[K] } = {
     id: snapshot.paneId,
-    role: tokens.role ?? 'work',
     harness: tokens.harness ?? 'unknown',
     model: tokens.model ?? 'unknown',
     state: snapshot.state,
@@ -602,6 +601,7 @@ export function paneFromBackendSnapshot(
     terminalId: snapshot.terminalId,
   };
   if (tokens.issue) pane.issue = tokens.issue;
+  if (tokens.role) pane.role = tokens.role;
   if (snapshot.agentId) pane.agentId = snapshot.agentId;
   if (snapshot.cwd) pane.workspace = snapshot.cwd;
   return pane;

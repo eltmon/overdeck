@@ -123,6 +123,17 @@ describe('listBackendPanes — Herdr fixture', () => {
     expect(panes[1]).not.toHaveProperty('agentId');
   });
 
+  it('gives a restored pane with no metadata no role and no agentId (PAN-5842)', async () => {
+    const panes = await listBackendPanes({
+      backend: herdrBackend([{ backend: 'herdr', paneId: 'w8G:p1', terminalId: 'term-w8Gp1', workspaceId: 'w8G', state: 'idle', tokens: {} }]),
+      now: () => NOW,
+    });
+    expect(panes).toHaveLength(1);
+    expect(panes[0]?.role).toBeUndefined();
+    expect(panes[0]?.agentId).toBeUndefined();
+    expect(panes[0]).toMatchObject({ id: 'w8G:p1', harness: 'unknown', model: 'unknown' });
+  });
+
   // PAN-3956 D8: a Herdr host never reads tmux as a fallback inventory.
   it('serves the last-known panes and never reads tmux when the herdr adapter reports unsupported', async () => {
     const previous = new BackendPaneCache(await listBackendPanes({ backend: herdrBackend(), now: () => NOW }));
@@ -273,6 +284,13 @@ describe('BackendPaneCache — events folded onto the snapshot', () => {
       tokens: { issue: 'PAN-4000', role: 'review', harness: 'codex', model: 'gpt-5.5' },
     }, NOW);
     expect(cache.get('w2:p1')).toMatchObject({ issue: 'PAN-4000', role: 'review', harness: 'codex', model: 'gpt-5.5' });
+  });
+
+  it('gives a pane created with no metadata no role (PAN-5842)', () => {
+    const cache = new BackendPaneCache();
+    cache.apply({ kind: 'pane-created', paneId: 'w2:p1', workspaceId: 'w2' }, NOW);
+    expect(cache.get('w2:p1')?.role).toBeUndefined();
+    expect(cache.get('w2:p1')?.agentId).toBeUndefined();
   });
 
   it('carries agentId from metadata onto a pane created without one (PAN-4320)', () => {

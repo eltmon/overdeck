@@ -24,7 +24,7 @@ export function observedLiveAgentIds(
       candidate.id === pane.agentId || candidate.id === pane.id || candidate.id === pane.terminalId)
       ?? (pane.issue
         ? agents.find((candidate) =>
-          candidate.issueId?.toUpperCase() === pane.issue?.toUpperCase() && candidate.role === pane.role)
+          pane.role !== undefined && candidate.issueId?.toUpperCase() === pane.issue?.toUpperCase() && candidate.role === pane.role)
         : undefined);
     if (agent) live.add(agent.id);
   }

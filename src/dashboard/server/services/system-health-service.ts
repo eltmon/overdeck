@@ -451,7 +451,7 @@ async function specialistLifecycles(
   const specialistRoles = new Set(['review', 'test', 'uat']);
   const issueIds = [...new Set(
     panes
-      .filter((pane) => specialistRoles.has(pane.role) && pane.issue)
+      .filter((pane) => pane.role !== undefined && specialistRoles.has(pane.role) && pane.issue)
       .map((pane) => pane.issue as string),
   )];
   const finished = new Set<string>();
@@ -465,7 +465,7 @@ async function specialistLifecycles(
 
   const lifecycles = new Map<string, SpecialistLifecycle>();
   for (const pane of panes) {
-    if (!specialistRoles.has(pane.role) || !pane.issue) {
+    if (pane.role === undefined || !specialistRoles.has(pane.role) || !pane.issue) {
       lifecycles.set(pane.id, 'unknown');
       continue;
     }

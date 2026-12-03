@@ -326,7 +326,12 @@ export function deriveOwner(facts: BoardFacts): FlywheelOwner {
 
 // ─── agent (D4) ──────────────────────────────────────────────────────────────
 
-const PANE_ROLE_ORDER: readonly BackendPane['role'][] = ['work', 'worker', 'review', 'test', 'uat', 'strike', 'plan', 'conversation'];
+const PANE_ROLE_ORDER: readonly NonNullable<BackendPane['role']>[] = ['work', 'worker', 'review', 'test', 'uat', 'strike', 'plan', 'conversation'];
+
+/** A pane's place in PANE_ROLE_ORDER; a pane with no role token sorts last. */
+function paneRoleRank(role: BackendPane['role']): number {
+  return role === undefined ? PANE_ROLE_ORDER.length : PANE_ROLE_ORDER.indexOf(role);
+}
 
 function cardState(state: BackendPane['state'] | undefined): FlywheelCardAgent['state'] {
   switch (state) {
@@ -352,11 +357,11 @@ export function deriveCardAgent(facts: BoardFacts): FlywheelCardAgent | null {
   const waiting = facts.gateWaiters.length > 0;
   const pane = [...facts.panes]
     .filter((candidate) => candidate.state !== 'exited')
-    .sort((a, b) => PANE_ROLE_ORDER.indexOf(a.role) - PANE_ROLE_ORDER.indexOf(b.role))[0];
+    .sort((a, b) => paneRoleRank(a.role) - paneRoleRank(b.role))[0];
   if (pane) {
     const handoff = pane.role === 'conversation';
     return {
-      role: handoff ? 'handoff' : pane.role,
+      role: handoff ? 'handoff' : pane.role ?? 'terminal',
       model: pane.model || null,
       harness: pane.harness || null,
       state: waiting ? 'waiting' : cardState(pane.state),
