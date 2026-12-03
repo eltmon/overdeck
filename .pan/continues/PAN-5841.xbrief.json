@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-5841",
   "created": "2026-12-03T08:09:55.144Z",
-  "updated": "2026-12-03T08:12:06.538Z",
+  "updated": "2026-12-03T08:12:14.671Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -34,6 +34,11 @@
     "compute-events-door.ac5": {
       "status": "completed",
       "doneAt": "2026-12-03T08:12:06.538Z"
+    },
+    "compute-pricing": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-5841",
+      "claimedAt": "2026-12-03T08:12:14.671Z"
     }
   }
 }
