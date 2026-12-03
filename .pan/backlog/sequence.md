@@ -1,12 +1,13 @@
 # Backlog Sequence
 
-_Last sequenced: 2026-12-03T23:18:07Z · model: claude-opus-5-5 · open: 688_
+_Last sequenced: 2026-12-03T23:38:42Z · model: claude-opus-5-5 · open: 691_
 
 
 | rank | issue | size | importance | condition | epic | depends-on | why |
 |------|-------|------|------------|-----------|------|------------|-----|
 | 1 | PAN-5960 | XS | low | ok |  |  | Fly remote smoke test: add a short Remote workspaces (Fly.io) subsection to concepts.mdx, run with pan start --remote. |
 | 1 | PAN-5965 | S | high | ok |  |  | Merge Train copy claims each ready PR auto-merges, but GitLab and polyrepo projects are never scheduled; make the copy honest now. |
+| 1 | PAN-5986 | M | high | ok |  |  | In planning: persist pending request_secret/link_machine metadata so deploy restarts stop dropping them; never store secret values. |
 | 5 | PAN-5567 | S | high | ok |  |  | Codex app-server threads hardcode on-request/workspace-write, so Read-only and Full access settings never apply. |
 | 7 | PAN-5566 | M | high | ok |  |  | UI/help text says Auto blocks destructive calls but the hook approves all; repo .pan.yaml can set bypass mode. |
 | 8 | PAN-5385 | S | critical | ok |  |  | Anywhere remote access is down for trickle clients: machine drops ICE candidates sent before session registers; small server fix |
@@ -18,8 +19,8 @@ _Last sequenced: 2026-12-03T23:18:07Z · model: claude-opus-5-5 · open: 688_
 | 10 | PAN-5864 | S | critical | ok |  |  | Stack restore poll restarts stacks for planning panes, fighting idle-stop; ~12 GB of vite held while gates queue on memory. |
 | 10 | PAN-5963 | S | critical | ok |  |  | Polyrepo merge door reads a stale stored merge set, so a repo added later is reviewed but never merged and close-out says complete. |
 | 10 | PAN-5964 | M | critical | ok |  |  | GitLab deletes source branches on merge, so merge verification reads no-changes and refuses every MYN post-merge lifecycle. |
-| 10 | PAN-5974 | M | critical | ok |  |  | Watchdog restarts a CPU-starved dashboard every 20 s into a 200 s boot scan, then gives up, so a real crash is no longer recovered. |
 | 10 | PAN-5979 | M | critical | ok |  |  | Closed-issue reaper force-removes worktrees with uncommitted changes; also tighten the merged-into-target and .pan/ checks. |
+| 10 | PAN-5987 | S | critical | ok |  |  | Watchdog follow-ups from PAN-5974 review: exponential restart backoff, grace only after a real successor, count flapping refusals. |
 | 11 | PAN-5925 | S | critical | ok |  |  | After a restart, review re-adoption declines a resumed dispatch when the only dirt is .pan/continues; the review never runs. |
 | 11 | PAN-5926 | M | critical | ok |  |  | UAT ready set drops a polyrepo feature whose pushed head is its reviewed head plus bookkeeping commits; it never joins a batch. |
 | 12 | PAN-4733 | M | high | ok |  |  | Follow-up to closed PAN-4732: root-cause the title-bar spec, move 4 browser specs to a gating test-e2e lane, un-quarantine it. |
@@ -375,6 +376,7 @@ _Last sequenced: 2026-12-03T23:18:07Z · model: claude-opus-5-5 · open: 688_
 | 453 | PAN-5322 | S | medium | ok |  |  | CodeRabbit follow-up on PR #5319: unguarded identifier.toUpperCase(), modal focus, needs-you rows that open nothing. |
 | 454 | PAN-5317 | S | medium | ok |  |  | CodeRabbit follow-up on PR #5127: route live Codex app-server sends correctly; no replayable mail for keyed sends. |
 | 454 | PAN-5565 | XS | medium | ok |  |  | CodeRabbit follow-up on merged PAN-5541: close only the answered request; keep seeded queries fresh in a test. |
+| 454 | PAN-5988 | XS | medium | ok |  |  | 4 Minor CodeRabbit findings on merged PAN-5974 PR #5984: 2 watchdog.ts (overlap PAN-5987 item 2), 2 docs wording. |
 | 455 | PAN-5560 | S | medium | ok |  |  | pan docs reindex ignores docs.* config and, from an npm install, silently overwrites a full index with a partial corpus. |
 | 455 | PAN-5903 | M | medium | ok |  |  | Resources: close one agentless pane or all idle ones via the action door; bulk close skips unknown-children panes. |
 | 456 | PAN-2976 | L | medium | ok |  |  | Generalize the ACP harness to any capability-passing ACP CLI: named adapters plus a config-declared custom-agent escape hatch. |
@@ -674,6 +676,7 @@ _Last sequenced: 2026-12-03T23:18:07Z · model: claude-opus-5-5 · open: 688_
 | 871 | PAN-55 | M | low | stale |  |  | Track specialist costs with time period filtering |
 | 872 | PAN-44 | M | low | stale |  |  | Planning should fetch ALL issue context: comments, attachments, linked issues, discussions |
 | 880 | PAN-5908 | XS | low | needs-refinement |  |  | Auto-filed CodeRabbit follow-up for PR #5901; same finding as PAN-5909 item 1. Close as duplicate of PAN-5909. |
+| 880 | PAN-5974 | M | low | ok |  |  | Merged in PR #5984 and verifying on main; close out after a soak. Review follow-ups split into PAN-5987 and PAN-5988. |
 | 882 | PAN-2028 | M | low | needs-refinement |  |  | Subsumed by PAN-4003 (OMP harness removal): per-provider cost grouping keyed on omp |
 | 883 | PAN-2025 | M | low | needs-refinement |  |  | Operator decision drops Oh My Pi harness support (removal tracked in PAN-4003); close this ohmypi follow-up as won't-do. |
 | 887 | PAN-5449 | M | low | ok |  |  | Unblocked: PAN-4590 sast gate merged. A skipped sast scan renders as a green pass; add skipped state + findings list. |
@@ -703,6 +706,10 @@ New issue already in the pipeline, so it is pinned at rank 1 like the other in-f
 ### PAN-5965 (rank 1)
 
 New issue already in the pipeline, so it is pinned at rank 1 rather than ranked. Labeled substrate-improvement: the operator was misled into waiting for MYN merges that can never happen automatically; the copy fix is small, and the real GitLab auto-merge path is a separate operator design decision.
+
+### PAN-5986 (rank 1)
+
+New in-pipeline issue, pinned. Frequent pan reload deploys drop in-memory agent requests, so a secret request was lost four times in three hours.
 
 ### PAN-5567 (rank 5)
 
@@ -748,13 +755,13 @@ New substrate bug that silently loses approved work: MIN-1169 had an approved me
 
 New substrate bug that blocks the post-merge lifecycle for every MYN GitLab merge (no merge.completed, no verifying-on-main, agents left running), seen on three issues today. It also unblocks PAN-5967, so it ranks in the critical tier.
 
-### PAN-5974 (rank 10)
-
-New substrate bug observed today: under host CPU pressure the watchdog makes the outage worse and then disables itself, leaving the dashboard without crash recovery. It is supervisor work (TENET-10 adjacent), so it needs a supervised handoff with an independent review.
-
 ### PAN-5979 (rank 10)
 
 New substrate follow-up from the PAN-5959 review. Item 1 is a data-loss path (the reaper deletes uncommitted and untracked work), which the operator has already hit, so it ranks with the critical tier even though the other three items are hardening.
+
+### PAN-5987 (rank 10)
+
+New substrate issue from the independent review of the merged PAN-5974 fix. A hung server is now retried every 5 minutes forever, a failed pan restart grants a false grace window, and a flapping server is treated as starved for 15 minutes; crash recovery of the dashboard depends on all three. It takes PAN-5974's slot in the critical tier and should absorb the two watchdog.ts findings of PAN-5988.
 
 ### PAN-5925 (rank 11)
 
@@ -1012,10 +1019,6 @@ New this pass. A transient upstream stream error benches CLIProxy's only auth en
 
 New issue. Worker delegation is the supported path for sub-tasks, and it fails outright in every polyrepo workspace, so MYN issues cannot delegate without a manual --cwd workaround. Polyrepo correctness bugs sit in the high band in this sequence.
 
-### PAN-2706 (rank 66)
-
-Triage: verify whether a never-kicked-off test session can still absorb dispatch under the current liveness model. Rank held.
-
 
 <!-- machine-readable; do not hand-edit below this line -->
 
@@ -1023,10 +1026,10 @@ Triage: verify whether a never-kicked-off test session can still absorb dispatch
 {
   "version": 1,
   "project": "overdeck",
-  "generatedAt": "2026-12-03T23:18:07Z",
+  "generatedAt": "2026-12-03T23:38:42Z",
   "model": "claude-opus-5-5",
   "pass": "incremental",
-  "openCount": 688,
+  "openCount": 691,
   "nodes": [
     {
       "issue": "PAN-5960",
@@ -1051,6 +1054,19 @@ Triage: verify whether a never-kicked-off test session can still absorb dispatch
       "dependsOn": [],
       "why": "Merge Train copy claims each ready PR auto-merges, but GitLab and polyrepo projects are never scheduled; make the copy honest now.",
       "rationale": "New issue already in the pipeline, so it is pinned at rank 1 rather than ranked. Labeled substrate-improvement: the operator was misled into waiting for MYN merges that can never happen automatically; the copy fix is small, and the real GitLab auto-merge path is a separate operator design decision.",
+      "gate": "auto",
+      "planning": "auto"
+    },
+    {
+      "issue": "PAN-5986",
+      "rank": 1,
+      "size": "M",
+      "importance": "high",
+      "score": 72,
+      "condition": "ok",
+      "dependsOn": [],
+      "why": "In planning: persist pending request_secret/link_machine metadata so deploy restarts stop dropping them; never store secret values.",
+      "rationale": "New in-pipeline issue, pinned. Frequent pan reload deploys drop in-memory agent requests, so a secret request was lost four times in three hours.",
       "gate": "auto",
       "planning": "auto"
     },
@@ -1198,19 +1214,6 @@ Triage: verify whether a never-kicked-off test session can still absorb dispatch
       "planning": "auto"
     },
     {
-      "issue": "PAN-5974",
-      "rank": 10,
-      "size": "M",
-      "importance": "critical",
-      "score": 80,
-      "condition": "ok",
-      "dependsOn": [],
-      "why": "Watchdog restarts a CPU-starved dashboard every 20 s into a 200 s boot scan, then gives up, so a real crash is no longer recovered.",
-      "rationale": "New substrate bug observed today: under host CPU pressure the watchdog makes the outage worse and then disables itself, leaving the dashboard without crash recovery. It is supervisor work (TENET-10 adjacent), so it needs a supervised handoff with an independent review.",
-      "gate": "auto",
-      "planning": "auto"
-    },
-    {
       "issue": "PAN-5979",
       "rank": 10,
       "size": "M",
@@ -1220,6 +1223,19 @@ Triage: verify whether a never-kicked-off test session can still absorb dispatch
       "dependsOn": [],
       "why": "Closed-issue reaper force-removes worktrees with uncommitted changes; also tighten the merged-into-target and .pan/ checks.",
       "rationale": "New substrate follow-up from the PAN-5959 review. Item 1 is a data-loss path (the reaper deletes uncommitted and untracked work), which the operator has already hit, so it ranks with the critical tier even though the other three items are hardening.",
+      "gate": "auto",
+      "planning": "auto"
+    },
+    {
+      "issue": "PAN-5987",
+      "rank": 10,
+      "size": "S",
+      "importance": "critical",
+      "score": 78,
+      "condition": "ok",
+      "dependsOn": [],
+      "why": "Watchdog follow-ups from PAN-5974 review: exponential restart backoff, grace only after a real successor, count flapping refusals.",
+      "rationale": "New substrate issue from the independent review of the merged PAN-5974 fix. A hung server is now retried every 5 minutes forever, a failed pan restart grants a false grace window, and a flapping server is treated as starved for 15 minutes; crash recovery of the dashboard depends on all three. It takes PAN-5974's slot in the critical tier and should absorb the two watchdog.ts findings of PAN-5988.",
       "gate": "auto",
       "planning": "auto"
     },
@@ -5731,6 +5747,19 @@ Triage: verify whether a never-kicked-off test session can still absorb dispatch
       "planning": "auto"
     },
     {
+      "issue": "PAN-5988",
+      "rank": 454,
+      "size": "XS",
+      "importance": "medium",
+      "score": 48,
+      "condition": "ok",
+      "dependsOn": [],
+      "why": "4 Minor CodeRabbit findings on merged PAN-5974 PR #5984: 2 watchdog.ts (overlap PAN-5987 item 2), 2 docs wording.",
+      "rationale": "New CodeRabbit follow-up; its two watchdog.ts findings overlap PAN-5987 and are best fixed in the same change.",
+      "gate": "auto",
+      "planning": "auto"
+    },
+    {
       "issue": "PAN-5560",
       "rank": 455,
       "size": "S",
@@ -9433,6 +9462,19 @@ Triage: verify whether a never-kicked-off test session can still absorb dispatch
       "planning": "auto"
     },
     {
+      "issue": "PAN-5974",
+      "rank": 880,
+      "size": "M",
+      "importance": "low",
+      "score": 20,
+      "condition": "ok",
+      "dependsOn": [],
+      "why": "Merged in PR #5984 and verifying on main; close out after a soak. Review follow-ups split into PAN-5987 and PAN-5988.",
+      "rationale": "The fix merged (PR #5984) and the issue now only waits on verification on main, so it drops out of the active tier; its remaining work lives in PAN-5987 and PAN-5988.",
+      "gate": "auto",
+      "planning": "auto"
+    },
+    {
       "issue": "PAN-2028",
       "rank": 882,
       "size": "M",
@@ -10613,6 +10655,20 @@ Triage: verify whether a never-kicked-off test session can still absorb dispatch
       "confidence": 0.9
     },
     {
+      "from": "PAN-5974",
+      "to": "PAN-5987",
+      "type": "informs",
+      "source": "github-ref",
+      "confidence": 1
+    },
+    {
+      "from": "PAN-5974",
+      "to": "PAN-5988",
+      "type": "informs",
+      "source": "github-ref",
+      "confidence": 1
+    },
+    {
       "from": "PAN-5981",
       "to": "PAN-5905",
       "type": "informs",
@@ -10632,6 +10688,13 @@ Triage: verify whether a never-kicked-off test session can still absorb dispatch
       "type": "informs",
       "source": "ai-inferred",
       "confidence": 0.5
+    },
+    {
+      "from": "PAN-5988",
+      "to": "PAN-5987",
+      "type": "informs",
+      "source": "ai-inferred",
+      "confidence": 0.6
     },
     {
       "from": "PAN-750",
