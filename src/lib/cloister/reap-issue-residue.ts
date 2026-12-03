@@ -4,7 +4,7 @@ import { exec } from 'node:child_process';
 import { promisify } from 'node:util';
 import { Effect } from 'effect';
 
-import { isBranchMerged } from '../close-out.js';
+import { verifyBranchMergedImpl } from '../lifecycle/verify-merged.js';
 import { AGENTS_DIR } from '../paths.js';
 import { killSession, listSessionNames } from '../tmux.js';
 import { teardownWorkspaceDockerByName } from '../workspace-manager/docker.js';
@@ -57,18 +57,27 @@ export async function reapIssueResidue(projectPath: string, issueId: string): Pr
     // Backend unavailable — nothing more to close.
   }
 
-  // Destructive cleanup is gated on the merged check: a closed but genuinely
-  // unmerged branch may hold work worth recovering, including the database in
-  // the stack's named volumes (PAN-5959). Volumes go exactly when the
-  // workspace folder goes.
-  let merged: Awaited<ReturnType<typeof isBranchMerged>> | null = null;
-  let mergedCheckError: unknown = null;
+  const workspacePath = join(projectPath, 'workspaces', `feature-${issueLower}`);
+
+  // Destructive cleanup needs positive proof that the work merged: a closed
+  // but unmerged branch may hold work worth recovering, including the
+  // database in the stack's named volumes (PAN-5959). The close-out's own
+  // verifier asks the forge first, then checks every member repo of a
+  // polyrepo project. A skipped result ("issue already closed") or an absent
+  // branch is no proof: an `ls-remote` that fails reads as absent too, and a
+  // polyrepo root never holds the branch. Volumes go only with the folder.
+  let mergeProof: string;
+  let reapDisk: boolean;
   try {
-    merged = await isBranchMerged(branchName, projectPath);
+    const verdict = await verifyBranchMergedImpl({ issueId: issueId.toUpperCase(), projectPath });
+    reapDisk = verdict.success && !verdict.skipped;
+    mergeProof = verdict.success
+      ? (verdict.skipped ? 'merge check skipped' : 'merged')
+      : verdict.error ?? 'merge not verified';
   } catch (err) {
-    mergedCheckError = err;
+    reapDisk = false;
+    mergeProof = `merge check failed: ${err instanceof Error ? err.message : String(err)}`;
   }
-  const reapDisk = merged !== null && merged.status !== 'unmerged';
 
   // Stop the Docker stack by name whatever the merged check says, and whether
   // or not the workspace dir still exists: leaked containers and `_devnet`
@@ -85,13 +94,11 @@ export async function reapIssueResidue(projectPath: string, issueId: string): Pr
     actions.push(`Docker teardown failed for ${issueId}: ${(err as Error).message}`);
   }
 
-  if (mergedCheckError !== null) throw mergedCheckError;
   if (!reapDisk) {
-    actions.push(`skipped disk reap for ${issueId} — branch unmerged`);
+    actions.push(`skipped disk reap for ${issueId} — merge not proven (${mergeProof})`);
     return actions;
   }
 
-  const workspacePath = join(projectPath, 'workspaces', `feature-${issueLower}`);
   // PAN-5218: the journal dies with the workspace; file any advisory follow-up still pending first.
   try {
     const { flushAdvisoryFollowupsBeforeReap } = await import('./advisory-followup-patrol.js');
@@ -118,6 +125,9 @@ export async function reapIssueResidue(projectPath: string, issueId: string): Pr
       try {
         await removeWorkspaceDirectory(workspacePath);
         actions.push(`removed workspace ${workspacePath}`);
+        // Git still lists the removed folder as a worktree, which makes the
+        // `git branch -D` below refuse with "used by worktree".
+        await execAsync('git worktree prune', { cwd: projectPath, timeout: 30_000 }).catch(() => {});
       } catch (err) {
         actions.push(`failed to remove workspace ${workspacePath}: ${err instanceof Error ? err.message : String(err)}`);
       }

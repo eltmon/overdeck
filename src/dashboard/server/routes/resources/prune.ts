@@ -69,20 +69,34 @@ export const deleteDockerVolumeRoute = HttpRouter.add(
 
 /**
  * Why `docker volume prune` must not run now, or null when it may (PAN-5959).
- * Before Docker 23 a volume prune also removes unused NAMED volumes, such as a
- * stopped workspace's database, so an older or unreadable server is refused —
- * the same rule the disk breakdown's prune action applies.
+ * Before Docker 23 (API 1.42) a volume prune also removes unused NAMED
+ * volumes, such as a stopped workspace's database, so an older or unreadable
+ * server is refused — the same rule the disk breakdown's prune action applies.
+ * The client's API version is checked too: `DOCKER_API_VERSION` below 1.42
+ * brings the old behaviour back even on a new server.
  */
 export async function volumePruneRefusal(): Promise<string | null> {
-  let major = Number.NaN;
+  const unreadable = 'Refused: the Docker version cannot be read, so nothing is pruned';
+  let serverVersion: string;
+  let clientApiVersion: string;
   try {
-    const { stdout } = await execFileAsync('docker', ['version', '--format', '{{.Server.Version}}'], { encoding: 'utf-8', timeout: 10000 });
-    major = Number.parseInt(stdout.trim().split('.')[0] ?? '', 10);
+    const { stdout } = await execFileAsync(
+      'docker',
+      ['version', '--format', '{{.Server.Version}}|{{.Client.APIVersion}}'],
+      { encoding: 'utf-8', timeout: 10000 },
+    );
+    [serverVersion = '', clientApiVersion = ''] = stdout.trim().split('|');
   } catch {
-    return 'Refused: the Docker server version cannot be read, so nothing is pruned';
+    return unreadable;
   }
-  if (!Number.isFinite(major)) return 'Refused: the Docker server version cannot be read, so nothing is pruned';
-  if (major < 23) return 'Refused: this Docker version also removes named volumes on volume prune (Docker 23 or later is needed)';
+  const serverMajor = Number.parseInt(serverVersion.split('.')[0] ?? '', 10);
+  const apiMatch = /^(\d+)\.(\d+)$/.exec(clientApiVersion.trim());
+  if (!Number.isFinite(serverMajor) || !apiMatch) return unreadable;
+  if (serverMajor < 23) return 'Refused: this Docker version also removes named volumes on volume prune (Docker 23 or later is needed)';
+  const [apiMajor, apiMinor] = [Number(apiMatch[1]), Number(apiMatch[2])];
+  if (apiMajor < 1 || (apiMajor === 1 && apiMinor < 42)) {
+    return `Refused: the Docker client uses API ${clientApiVersion.trim()}, where volume prune also removes named volumes (API 1.42 or later is needed; check DOCKER_API_VERSION)`;
+  }
   return null;
 }
 

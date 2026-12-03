@@ -12,6 +12,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 const mocks = vi.hoisted(() => ({
   execFile: vi.fn(),
+  /** `docker version` output, `<server>|<client API>`, or null for a failed read. */
   version: { current: null as string | null },
   pruneCalls: [] as string[][],
 }));
@@ -30,7 +31,7 @@ function stubExecFile(): void {
   mocks.execFile.mockImplementation((file: string, args: string[], options: unknown, callback?: ExecFileCallback) => {
     const cb = (typeof options === 'function' ? options : callback) as ExecFileCallback;
     const argv = [file, ...args].join(' ');
-    if (argv === 'docker version --format {{.Server.Version}}') {
+    if (argv === 'docker version --format {{.Server.Version}}|{{.Client.APIVersion}}') {
       if (mocks.version.current === null) cb(new Error('Cannot connect to the Docker daemon'));
       else cb(null, { stdout: `${mocks.version.current}\n`, stderr: '' });
     } else if (argv === 'docker volume prune -f') {
@@ -76,9 +77,11 @@ describe('POST /api/resources/docker/prune-volumes Docker version guard (PAN-595
   });
 
   it.each([
-    ['Docker 20', '20.10.24'],
-    ['Docker 22', '22.06.0'],
-    ['an unparseable version', 'unknown'],
+    ['Docker 20', '20.10.24|1.41'],
+    ['Docker 22', '22.06.0|1.41'],
+    ['an unparseable server version', 'unknown|1.47'],
+    ['a client pinned below API 1.42 on a new server', '27.3.1|1.41'],
+    ['an unparseable client API version', '27.3.1|'],
   ])('refuses on %s and never prunes', async (_label, version) => {
     mocks.version.current = version;
 
@@ -102,7 +105,7 @@ describe('POST /api/resources/docker/prune-volumes Docker version guard (PAN-595
   });
 
   it('prunes on Docker 23 or later', async () => {
-    mocks.version.current = '27.3.1';
+    mocks.version.current = '27.3.1|1.47';
 
     const result = await postPrune();
 

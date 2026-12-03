@@ -330,6 +330,21 @@ export async function teardownWorkspaceDockerByName(
   } catch {
     // Container discovery is best-effort.
   }
+  // PAN-5959: a stack whose containers and networks went in an earlier
+  // teardown that kept its volumes is found only through its volume labels.
+  if (options.wipeVolumes === true) {
+    try {
+      const { stdout } = await execAsync(
+        `docker volume ls --filter label=com.docker.compose.project --format '{{.Label "com.docker.compose.project"}}'`,
+        { encoding: 'utf-8', timeout: 30000 },
+      );
+      for (const project of stdout.trim().split('\n')) {
+        if (project.endsWith(`-${featureFolder}`) || project === featureFolder) composeProjectNames.add(project);
+      }
+    } catch {
+      // Volume discovery is best-effort.
+    }
+  }
 
   for (const composeProjectName of composeProjectNames) {
     const networkName = `${composeProjectName}_devnet`;

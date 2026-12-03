@@ -96,6 +96,9 @@ export async function cleanupWorkspaceForIssue(rawId: string, eventStore: EventS
       try {
         await removeWorkspaceDirectory(workspacePath);
         cleanupLog.push(`Removed directory: ${workspacePath}`);
+        // Git still lists the removed folder as a worktree, which makes the
+        // `git branch -D` below refuse with "used by worktree".
+        await execAsync('git worktree prune', { cwd: projectRoot, encoding: 'utf-8', timeout: 30_000 }).catch(() => {});
         return null;
       } catch (error) {
         return error instanceof Error ? error.message : String(error);
@@ -118,7 +121,12 @@ export async function cleanupWorkspaceForIssue(rawId: string, eventStore: EventS
     if (removalError !== null) {
       cleanupLog.push(`Failed to remove directory: ${workspacePath}`);
       return jsonResponse(
-        { error: `Could not remove the workspace directory ${workspacePath}: ${removalError}`, cleanupLog },
+        {
+          error: `Could not remove the workspace directory ${workspacePath}: ${removalError}. `
+            + 'The Docker stack and its volumes are already removed and the directory may be partly deleted; '
+            + 'the branch and agent state are kept. Retry the cleanup to finish.',
+          cleanupLog,
+        },
         { status: 500 },
       );
     }

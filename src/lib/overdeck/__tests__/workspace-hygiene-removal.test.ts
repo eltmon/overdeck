@@ -115,6 +115,11 @@ describe('cleanupWorkspaceForIssue workspace removal (PAN-5959)', () => {
     expect(result.status).toBe(200);
     expect(mocks.removeWorkspaceDirectory).toHaveBeenCalledWith(workspacePath);
     expect(existsSync(workspacePath)).toBe(false);
+    // The stale worktree entry is pruned before the branch delete, which git
+    // would otherwise refuse ("used by worktree").
+    const commands = execCommands();
+    expect(commands.indexOf('git worktree prune')).toBeGreaterThan(-1);
+    expect(commands.indexOf('git worktree prune')).toBeLessThan(commands.findIndex((command) => command.startsWith('git branch -D')));
   });
 
   it('stops with a 500 when the removal fails, before the branch or the deleted event', async () => {

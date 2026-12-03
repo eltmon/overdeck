@@ -7,6 +7,13 @@ import { BRANCH_ABSENT_MERGE_ERROR } from './dod.js';
 
 const execAsync = promisify(exec);
 
+/**
+ * Bound on each network git call (`ls-remote`, `fetch`) so a hung remote fails
+ * the check closed instead of holding the caller (PAN-5959: the closed-issue
+ * reaper waits on this check before it releases a stack).
+ */
+const GIT_REMOTE_TIMEOUT_MS = 30_000;
+
 export interface MergeVerificationRoot { repoKey: string; dir: string; sourceBranch: string; targetBranch: string; forge: 'github' | 'gitlab'; comparison?: TargetComparison }
 
 /** The ref the merged check compares against, and why when it is not origin/<target>. */
@@ -37,7 +44,7 @@ export async function resolveTargetComparison(dir: string, targetBranch: string)
   try {
     await execAsync(
       `git fetch origin +refs/heads/${targetBranch}:refs/remotes/origin/${targetBranch}`,
-      { cwd: dir, encoding: 'utf-8', timeout: 30000 },
+      { cwd: dir, encoding: 'utf-8', timeout: GIT_REMOTE_TIMEOUT_MS },
     );
     return { ref: `origin/${targetBranch}` };
   } catch (err) {
@@ -317,11 +324,11 @@ async function verifyConventionBranchAgainst(
   // Check remote
   const { stdout: remoteBranch } = await execAsync(
     `git ls-remote --heads origin "${root.sourceBranch}" 2>/dev/null || true`,
-    { cwd: root.dir, encoding: 'utf-8' },
+    { cwd: root.dir, encoding: 'utf-8', timeout: GIT_REMOTE_TIMEOUT_MS },
   );
 
   if (remoteBranch.trim()) {
-    await execAsync(`git fetch origin ${root.sourceBranch}`, { cwd: root.dir }).catch(() => {});
+    await execAsync(`git fetch origin ${root.sourceBranch}`, { cwd: root.dir, timeout: GIT_REMOTE_TIMEOUT_MS }).catch(() => {});
     const remoteCheck = await verifyRemoteBranchIfPresent(ctx, root, comparison, gitlabLookup);
     if (remoteCheck) return remoteCheck;
   }
@@ -391,11 +398,11 @@ async function verifyRemoteBranchIfPresent(
 
   const { stdout: remoteBranch } = await execAsync(
     `git ls-remote --heads origin "${root.sourceBranch}" 2>/dev/null || true`,
-    { cwd: root.dir, encoding: 'utf-8' },
+    { cwd: root.dir, encoding: 'utf-8', timeout: GIT_REMOTE_TIMEOUT_MS },
   );
   if (!remoteBranch.trim()) return null;
 
-  await execAsync(`git fetch origin ${root.sourceBranch}`, { cwd: root.dir }).catch(() => {});
+  await execAsync(`git fetch origin ${root.sourceBranch}`, { cwd: root.dir, timeout: GIT_REMOTE_TIMEOUT_MS }).catch(() => {});
 
   try {
     await execAsync(

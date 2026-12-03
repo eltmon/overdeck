@@ -62,6 +62,35 @@ describe('teardownWorkspaceDockerByName', () => {
     );
   });
 
+  it('finds a stack known only by its kept volumes when wiping them (PAN-5959)', async () => {
+    // An earlier teardown without wipeVolumes removed the containers and the
+    // network, so only the volume labels still name the `myn-` project.
+    mockExecAsync.mockImplementation(async (command: string) => (
+      command.startsWith('docker volume ls')
+        ? { stdout: 'myn-feature-pan-9999\nmyn-feature-pan-99999\nmyn-feature-pan-9999-slot-1\n', stderr: '' }
+        : { stdout: '', stderr: '' }
+    ));
+    const teardown = await loadTeardown();
+    await teardown('pan-9999', { wipeVolumes: true });
+
+    const commands = mockExecAsync.mock.calls.map(([call]) =>
+      typeof call === 'string' ? call : call.cmd,
+    );
+    expect(commands).toContain('docker compose -p "myn-feature-pan-9999" down -v --remove-orphans');
+    expect(commands.some((command: string) => command.includes('"myn-feature-pan-99999"'))).toBe(false);
+    expect(commands.some((command: string) => command.includes('"myn-feature-pan-9999-slot-1"'))).toBe(false);
+  });
+
+  it('does not look up volumes when keeping them (PAN-5959)', async () => {
+    const teardown = await loadTeardown();
+    await teardown('pan-9999');
+
+    const commands = mockExecAsync.mock.calls.map(([call]) =>
+      typeof call === 'string' ? call : call.cmd,
+    );
+    expect(commands.some((command: string) => command.startsWith('docker volume ls'))).toBe(false);
+  });
+
   it('runs docker network rm for the named network', async () => {
     const teardown = await loadTeardown();
     await teardown('pan-9999');
