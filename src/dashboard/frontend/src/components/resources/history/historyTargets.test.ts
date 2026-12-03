@@ -1,6 +1,6 @@
-import { cleanup, render } from '@testing-library/react';
+import { act, cleanup, render } from '@testing-library/react';
 import { createElement } from 'react';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import type {
   HeldAgent,
@@ -10,6 +10,8 @@ import type {
   ResourceHistoryAnnotation,
   ResourceHistoryAnnotationTarget,
 } from '../../../types';
+import { AgentGroupsSection } from '../AgentGroupsSection';
+import { HeldByIssueSection } from '../HeldByIssueSection';
 import { HostProcessesSection } from '../HostProcessesSection';
 import {
   annotationLink,
@@ -168,5 +170,108 @@ describe('Host processes row ids (PAN-5847)', () => {
     expect(highlightRow('process:java')).toBe(true);
     expect(rows[1]!.classList.contains('anim-row-flash')).toBe(true);
     expect(rows[0]!.classList.contains('anim-row-flash')).toBe(false);
+  });
+});
+
+describe('reveal listeners (PAN-5847)', () => {
+  let consoleError: ReturnType<typeof vi.spyOn>;
+
+  function fullIssue(issueId: string): HeldIssue {
+    return {
+      issueId,
+      title: null,
+      liveAgents: [],
+      finishedCount: 0,
+      finishedMemoryBytes: 0,
+      paneCount: 1,
+      stack: null,
+      flyMachine: null,
+      workspacePath: null,
+      remoteAgents: [],
+      memoryBytes: 0,
+      usdPerHour: null,
+    };
+  }
+
+  function reveal(rowId: string): boolean {
+    let found = false;
+    act(() => {
+      found = highlightRow(rowId);
+    });
+    return found;
+  }
+
+  function stubScroll(): void {
+    for (const element of Array.from(document.querySelectorAll<HTMLElement>('[data-row-id]'))) {
+      element.scrollIntoView = vi.fn();
+    }
+  }
+
+  beforeEach(() => {
+    consoleError = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    HTMLElement.prototype.scrollIntoView = vi.fn();
+  });
+
+  afterEach(() => {
+    cleanup();
+    // flushSync inside the listener must not warn (PRD 5.8 checkpoint).
+    const flushSyncWarnings = consoleError.mock.calls.filter((args) => String(args[0]).includes('flushSync'));
+    expect(flushSyncWarnings).toEqual([]);
+    consoleError.mockRestore();
+  });
+
+  it('shows an issue row past the top 10 before highlighting it', () => {
+    const issues = Array.from({ length: 11 }, (_, i) => fullIssue(`PAN-${i + 1}`));
+    const { container } = render(createElement(HeldByIssueSection, {
+      held: held({ issues, liveAgentCount: 0 }),
+      filter: '',
+    }));
+    expect(container.querySelector('[data-row-id="issue:PAN-11"]')).toBeNull();
+
+    expect(reveal('issue:PAN-11')).toBe(true);
+
+    const row = container.querySelector<HTMLElement>('[data-row-id="issue:PAN-11"]');
+    expect(row).not.toBeNull();
+    expect(row!.classList.contains('anim-row-flash')).toBe(true);
+  });
+
+  it('opens a collapsed Finished group before highlighting its row', () => {
+    const { container } = render(createElement(AgentGroupsSection, {
+      held: held({ finished: [agent({ agentId: 'agent-pan-2', paneId: 'w4:p2', issueId: 'PAN-2' })] }),
+      filter: '',
+      now: Date.parse('2026-12-03T12:00:00.000Z'),
+    }));
+    const toggle = container.querySelector<HTMLElement>('[aria-label="Finished"] button[aria-expanded]')!;
+    expect(toggle.getAttribute('aria-expanded')).toBe('false');
+
+    expect(reveal('finished:w4:p2')).toBe(true);
+
+    expect(toggle.getAttribute('aria-expanded')).toBe('true');
+    expect(container.querySelector('[data-row-id="finished:w4:p2"]')!.classList.contains('anim-row-flash')).toBe(true);
+  });
+
+  it('shows a conversation row past the top 10 of an open group', () => {
+    const conversations = Array.from({ length: 12 }, (_, i) => agent({ agentId: `conv-${i}`, paneId: `w${i}:p1` }));
+    const { container } = render(createElement(AgentGroupsSection, {
+      held: held({ conversations }),
+      filter: '',
+      now: Date.parse('2026-12-03T12:00:00.000Z'),
+    }));
+    stubScroll();
+
+    expect(reveal('conversation:w11:p1')).toBe(true);
+    expect(container.querySelector('[data-row-id="conversation:w11:p1"]')).not.toBeNull();
+  });
+
+  it('a row id no section holds returns false and opens nothing', () => {
+    const { container } = render(createElement(AgentGroupsSection, {
+      held: held({ finished: [agent({ agentId: 'agent-pan-2', paneId: 'w4:p2' })] }),
+      filter: '',
+      now: Date.parse('2026-12-03T12:00:00.000Z'),
+    }));
+
+    expect(reveal('finished:w9:p9')).toBe(false);
+
+    expect(container.querySelector('[aria-label="Finished"] button[aria-expanded]')!.getAttribute('aria-expanded')).toBe('false');
   });
 });
