@@ -19,7 +19,7 @@ export function BacklogReadyCell({ state, bookMember }: BacklogReadyCellProps) {
     `Ready label: ${yesNo(state?.ready)}`,
     `Planned: ${yesNo(state?.planned)}`,
     `Released: ${yesNo(state?.released)}`,
-    `Order book: ${yesNo(bookMember)}`,
+    `Order book: ${yesNo(Boolean(state) && bookMember)}`,
     `Parked: ${yesNo(state?.parked)}`,
     `Vetoed: ${yesNo(state?.vetoed)}`,
     `Objection: ${yesNo(state?.objection)}`,
@@ -27,7 +27,7 @@ export function BacklogReadyCell({ state, bookMember }: BacklogReadyCellProps) {
   ].join(' · ');
 
   const showReleased = Boolean(state?.released);
-  const showBook = !showReleased && bookMember;
+  const showBook = Boolean(state) && !showReleased && bookMember;
 
   return (
     <span data-testid="backlog-ready-cell" title={tooltip} className="inline-flex flex-wrap items-center justify-center gap-1">

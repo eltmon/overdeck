@@ -53,4 +53,12 @@ describe('BacklogReadyCell', () => {
       'Ready label: no · Planned: no · Released: no · Order book: no · Parked: no · Vetoed: no · Objection: no · In pipeline: no',
     );
   });
+
+  it('renders no book chip and a false Order book gate when state is missing, even if bookMember is true', () => {
+    render(<BacklogReadyCell state={undefined} bookMember />);
+    const cell = screen.getByTestId('backlog-ready-cell');
+    expect(cell).toHaveTextContent('—');
+    expect(screen.queryByTestId('backlog-ready-chip-book')).toBeNull();
+    expect(cell.title).toContain('Order book: no');
+  });
 });
