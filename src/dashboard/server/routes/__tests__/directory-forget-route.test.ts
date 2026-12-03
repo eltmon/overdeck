@@ -5,6 +5,7 @@ import { HttpRouter, HttpServerRequest } from 'effect/unstable/http';
 
 const SELF = '11111111-2222-4333-8444-555555555555';
 const OTHER = '66666666-7777-4888-9999-aaaaaaaaaaaa';
+const TWIN = '77777777-7777-4888-9999-aaaaaaaaaaaa';
 
 const mocks = vi.hoisted(() => ({
   send: vi.fn(() => true),
@@ -16,6 +17,7 @@ vi.mock('../../services/directory-client.js', () => ({
     isOnline: () => true,
     status: () => ({
       machines: [
+        { environmentId: TWIN, label: 'desk' },
         { environmentId: SELF, label: 'desk' },
         { environmentId: OTHER, label: 'vps' },
       ],
@@ -60,7 +62,7 @@ describe('POST /api/directory/forget (PAN-5888)', () => {
     mocks.readAccount.mockResolvedValue({ baseUrl: 'https://overdeck.ai' });
   });
 
-  it('removes this machine by label or environment id', async () => {
+  it('removes this machine by label or environment id, even when another machine shares its label', async () => {
     for (const body of [{ machine: 'desk' }, { environmentId: SELF }]) {
       const response = await forget(body);
       expect(response.status).toBe(200);
@@ -80,6 +82,12 @@ describe('POST /api/directory/forget (PAN-5888)', () => {
         manageUrl: 'https://overdeck.ai/account',
       });
     }
+    expect(mocks.send).not.toHaveBeenCalled();
+  });
+
+  it('refuses the twin by environment id, since only this machine may be removed', async () => {
+    const response = await forget({ environmentId: TWIN });
+    expect(response.status).toBe(403);
     expect(mocks.send).not.toHaveBeenCalled();
   });
 

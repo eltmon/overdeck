@@ -58,7 +58,7 @@ Fixed windows per (bucket, `sha256(CF-Connecting-IP)`) in the `rate_limits` tabl
 | `activate-fail` | wrong user codes on `POST /activate` and on `GET /activate?user_code=` | 10 per 15 min |
 | `admin-login` | `POST /admin/login` | 10 per 10 min |
 | `account-login` | `POST /account/login` | 10 per 10 min |
-| `account-action` | `POST /account/logout`, `POST /account/machines/:environmentId/remove`, `POST /account/delete`, `POST /account/delete/confirm` | 30 per 15 min |
+| `account-action` | `POST /account/logout`, `POST /account/machines/:environmentId/remove`, `POST /account/devices/:deviceId/revoke`, `POST /account/delete`, `POST /account/delete/confirm` | 30 per 15 min |
 | `billing-action` | `POST /account/billing/checkout`, `POST /account/billing/relay`, `POST /account/billing/portal` | 20 per 15 min |
 | `signup` | new-account attempts in open mode, per IP | 5 per 24 h |
 | `signup-global` | new-account attempts in open mode, all clients, key `global` (not a hashed IP) | 200 per 24 h |
@@ -84,7 +84,7 @@ Every response carries `Cache-Control: no-store` and `X-Content-Type-Options: no
 | POST | `/activate/machine` | same-origin `Origin` | form `pick_token`, optional `environment_id` → the confirmation page; no `environment_id` → the picker again; an unknown machine → the picker with an error (400); the directory unreadable → the picker with an error (503); an expired or used token → 400 page; 403 page cross-site |
 | GET | `/v1/me` | Bearer (expired grant allowed) | → `{ userId, githubId, githubLogin, deviceId, entitlement, access: { status: "active" \| "grant_expired", expiresAt } }` |
 | GET | `/v1/devices` | Bearer | → `{ devices: [{ deviceId, label, platform, environmentId, createdAt, lastUsedAt, current }] }` (the caller's active devices, oldest first) |
-| PATCH | `/v1/devices/:id` | Bearer | JSON `{"label"}` → the device, 400 `invalid_label`, or 404 `not_found` |
+| PATCH | `/v1/devices/:id` | Bearer | JSON `{"label"}` → the device, or 400 `invalid_label`. 403 `forbidden` when `:id` is not the calling device (PAN-5888) |
 | DELETE | `/v1/devices/:id` | Bearer (expired grant allowed) | Sign-out: → 204. 403 `forbidden` when `:id` is not the calling device; a device token revokes only itself (PAN-5888). The account page removes other devices |
 | DELETE | `/v1/account` | Bearer (expired grant allowed) | → 202 `{"deletionRequestedAt"}` |
 | GET | `/admin` | owner session | the admin screen, or the sign-in page |
@@ -99,6 +99,7 @@ Every response carries `Cache-Control: no-store` and `X-Content-Type-Options: no
 | POST | `/account/login` | same-origin `Origin` | → 302 to GitHub (purpose `account`); 403 page cross-site |
 | POST | `/account/logout` | web session + csrf | → 302 `/account`, cookie cleared |
 | POST | `/account/machines/:environmentId/remove` | web session + csrf | → 303 `/account`; the page with 404 when the machine is not listed, 503 when the directory is unavailable |
+| POST | `/account/devices/:deviceId/revoke` | web session + csrf | → 303 `/account`; the page with 404 "That device is already signed out." when the device is not an active device of the user (PAN-5888) |
 | POST | `/account/delete` | web session + csrf | → the confirm page |
 | POST | `/account/delete/confirm` | web session + csrf | form `confirm` (the GitHub login, any case) → "Your account is being deleted." with the cookie cleared, or the confirm page with 400 |
 | POST | `/account/billing/checkout` | web session + csrf | form `plan` (`monthly` \| `annual` \| `founding`), `relay` (`0` \| `1`) → 200 interstitial with one link to Creem's checkout; the page with 400 "Choose a plan.", 409 (already paid, or founding sold out), 502 (Creem failed) or 503 (billing off) |
@@ -246,7 +247,8 @@ Sections, top to bottom:
    - **No paid access:** a form posting to `/account/billing/checkout` with the plans "&#36;10 a month", "&#36;96 a year (&#36;8 a month)" and, while founding places remain, "&#36;60 a year, founding price" followed by "<n> founding places left"; a checkbox "Add the relay: +&#36;3 a month or +&#36;30 a year, 50 GB of relay traffic a month"; and **Subscribe**. After Creem sends the user back (`?checkout=done`) and before the webhook arrives: "Payment received. Your plan changes as soon as Creem confirms it, usually within a minute." A former subscriber also gets **Manage billing**.
    - **Paid:** "<product>, <price>", **Add the relay** or **Remove the relay** (for a subscription cancelled in the portal, "Cancelled. Ends on <date>." instead), and **Manage billing (card, invoices, cancel)**; when the last payment failed, "Your last payment failed. Creem is retrying it; update your card in Manage billing."
    - **Lapsed** (above the subscribe form): during the grace period "Your Anywhere plan ended on <date>. Until <date> your hosted data stays readable and subscribing again restores everything."; during the export window "Hosted vault data above the free 1 GB will be deleted on <date>. Export it now with pan vault migrate, or subscribe again."; after it "Hosted vault data above the free 1 GB was deleted on <date>."
-6. **Delete account:** a two-step delete. The confirm page asks for the GitHub login (any letter case); a match runs the same deletion as `DELETE /v1/account`, ends every web session and clears the cookie; a mismatch answers 400 "Type your GitHub login to confirm."
+6. **Devices** (PAN-5888): every active device of the account oldest first (label, type, signed-in time, last used, **Revoke**), or "No device is signed in." Revoke signs that device out (`revoked_by = 'user'`) and closes its directory sockets; a revoked machine stays listed under Machines until it is removed there. This is how a phone, a connector, a browser sign-in or any other device is signed out from elsewhere, because a device token revokes only itself.
+7. **Delete account:** a two-step delete. The confirm page asks for the GitHub login (any letter case); a match runs the same deletion as `DELETE /v1/account`, ends every web session and clears the cookie; a mismatch answers 400 "Type your GitHub login to confirm."
 
 Machines and relay use come from the account's Directory Durable Object in the connect Worker, through the `DIRECTORY` binding (`src/directory-view.ts`); the plan comes from D1, never from the directory. When `DIRECTORY` is unbound, or the call throws or answers non-200, the page still renders, Relay and Machines say "Machines and relay use are unavailable right now." and no Remove button is shown; a Remove in that state answers 503.
 

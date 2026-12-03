@@ -15,6 +15,7 @@ import { DELETE_STATEMENT, DIRECTORY_UNAVAILABLE_MESSAGE, renderAccountPage } fr
 import { ACCOUNT_COOKIE, requireUserSession, type UserSession } from './session.ts';
 
 export const MACHINE_GONE_MESSAGE = 'That machine is no longer in the directory.';
+export const DEVICE_GONE_MESSAGE = 'That device is already signed out.';
 export const CONFIRM_MISMATCH_MESSAGE = 'Type your GitHub login to confirm.';
 export const DELETION_STARTED_MESSAGE = 'Your account is being deleted.';
 const DELETE_TITLE = 'Delete your account';
@@ -31,6 +32,16 @@ export const removeMachine: Handler = async (req, rc) => {
   await revokeDevice(rc, session.userId, machine.deviceId, 'user');
   const outcome = await removeDirectoryMachine(rc.env, session.userId, machine.environmentId);
   if (outcome === 'unavailable') return renderAccountPage(rc, session, { error: DIRECTORY_UNAVAILABLE_MESSAGE, status: 503 });
+  return redirect('/account', 303);
+};
+
+/** POST /account/devices/:deviceId/revoke (PAN-5888): signs one of the user's devices out. */
+export const revokeAccountDevice: Handler = async (req, rc) => {
+  const user = await requireUserSession(req, rc);
+  if (!user.ok) return user.response;
+  const { session } = user;
+  const revoked = await revokeDevice(rc, session.userId, rc.params.deviceId ?? '', 'user');
+  if (!revoked) return renderAccountPage(rc, session, { error: DEVICE_GONE_MESSAGE, status: 404 });
   return redirect('/account', 303);
 };
 

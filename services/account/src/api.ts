@@ -1,7 +1,7 @@
 /**
  * Device API /v1/* (PRD PAN-4293 §7.9, FR-4, D-15). Bearer device tokens only; every handler acts on the caller's own user.
  * GET /v1/me and DELETE /v1/devices/:id keep working with an expired grant so a tester can still see status and sign out.
- * A device token revokes only its own device (PAN-5888); removing another device is the account page's job.
+ * A device token renames and revokes only its own device (PAN-5888); the account page manages the others.
  */
 import { authenticateRequest, listDevicesForUser, normalizeLabel, renameDevice as renameDeviceRow, revokeDevice as revokeDeviceRow, type DeviceRow } from './devices.ts';
 import type { Handler } from './env.ts';
@@ -44,10 +44,11 @@ export const listDevices: Handler = async (req, rc) => {
   return json({ devices: rows.map((row) => deviceJson(row, result.auth.deviceId)) });
 };
 
-/** PATCH /v1/devices/:id with JSON { "label": string } */
+/** PATCH /v1/devices/:id with JSON { "label": string }; the id must be the calling device's own (PAN-5888). */
 export const renameDevice: Handler = async (req, rc) => {
   const result = await authenticateRequest(req, rc);
   if (!result.ok) return result.response;
+  if (rc.params.id !== result.auth.deviceId) return json({ error: 'forbidden' }, 403);
   let body: unknown;
   try {
     body = await req.json();

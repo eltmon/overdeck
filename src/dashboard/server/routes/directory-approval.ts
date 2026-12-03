@@ -167,11 +167,13 @@ const forgetRoute = HttpRouter.add(
       const client = currentDirectoryClient();
       if (!client?.isOnline()) return jsonResponse({ error: 'offline', message: 'Not connected to the overdeck.ai directory' }, { status: 503 });
       const machines = client.status().machines;
-      const machine = UUID_RE.test(target)
-        ? machines.find((m) => m.environmentId === target)
-        : machines.find((m) => m.label === target.trim());
-      if (!machine) return jsonResponse({ error: 'unknown', message: `The directory does not list a machine "${target}"` }, { status: 404 });
+      const matches = UUID_RE.test(target)
+        ? machines.filter((m) => m.environmentId === target)
+        : machines.filter((m) => m.label === target.trim());
       const self = yield* Effect.promise(() => ensureEnvironmentIdentity());
+      // Labels need not be unique: when this machine shares the label, it is the one meant (PAN-5888).
+      const machine = matches.find((m) => m.environmentId === self.environmentId) ?? matches[0];
+      if (!machine) return jsonResponse({ error: 'unknown', message: `The directory does not list a machine "${target}"` }, { status: 404 });
       if (machine.environmentId !== self.environmentId) {
         const account = yield* Effect.promise(() => readAccount().catch(() => null));
         const manageUrl = account ? `${account.baseUrl}/account` : null;
