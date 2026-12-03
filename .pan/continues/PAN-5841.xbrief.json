@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-5841",
   "created": "2026-12-03T08:09:55.144Z",
-  "updated": "2026-12-03T08:27:32.096Z",
+  "updated": "2026-12-03T08:27:33.069Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -188,6 +188,11 @@
     "costs-compute-route.ac4": {
       "status": "completed",
       "doneAt": "2026-12-03T08:27:32.096Z"
+    },
+    "by-issue-compute": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-5841",
+      "claimedAt": "2026-12-03T08:27:33.069Z"
     }
   }
 }
