@@ -9,7 +9,7 @@ import { createAcmeIssuer } from './acme-issuer.ts';
 import { loadRelayConfig } from './config.ts';
 import { ControlTls } from './control-tls.ts';
 import { jsonLineLog } from './log.ts';
-import { startRelay } from './relay.ts';
+import { type RunningRelay, startRelay } from './relay.ts';
 import { systemScheduler } from './tunnels.ts';
 
 const result = loadRelayConfig(process.env);
@@ -33,24 +33,19 @@ const certs = new ControlTls({
   scheduler: systemScheduler,
   log,
 });
-const relay = await startRelay({
-  host: config.listenHost,
-  port: config.listenPort,
-  proxyProtocol: config.proxyProtocol,
-  ticketKey: config.ticketKey,
-  certs,
-  log,
-});
-
+// Handlers go in before the relay starts: `listening` is logged inside startRelay,
+// and a SIGTERM that arrives before a handler exists kills the process with no
+// `shutdown` line and no close.
+let relay: RunningRelay | null = null;
 let stopping = false;
 async function shutdown(): Promise<void> {
   // A second signal while close() is pending forces an exit.
   if (stopping) process.exit(1);
   stopping = true;
-  log('shutdown', { tunnels: relay.tunnelCount() });
+  log('shutdown', { tunnels: relay?.tunnelCount() ?? 0 });
   let code = 0;
   try {
-    await relay.close();
+    await relay?.close();
   } catch {
     code = 1;
   }
@@ -59,3 +54,12 @@ async function shutdown(): Promise<void> {
 
 process.on('SIGTERM', () => void shutdown());
 process.on('SIGINT', () => void shutdown());
+
+relay = await startRelay({
+  host: config.listenHost,
+  port: config.listenPort,
+  proxyProtocol: config.proxyProtocol,
+  ticketKey: config.ticketKey,
+  certs,
+  log,
+});

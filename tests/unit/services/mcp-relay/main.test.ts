@@ -29,7 +29,11 @@ function startMain(env: Record<string, string>) {
   child.on('error', () => {});
   let stdout = '';
   let stderr = '';
-  const lineWaiters: Array<{ match: (line: Record<string, unknown>) => boolean; resolve: () => void }> = [];
+  const lineWaiters: Array<{
+    match: (line: Record<string, unknown>) => boolean;
+    resolve: () => void;
+    reject: (error: Error) => void;
+  }> = [];
   child.stdout!.on('data', (chunk: Buffer) => {
     stdout += chunk.toString();
     for (const text of stdout.split('\n')) {
@@ -48,8 +52,12 @@ function startMain(env: Record<string, string>) {
   });
   child.stderr!.on('data', (chunk: Buffer) => (stderr += chunk.toString()));
   const exited = new Promise<number | null>((resolve) =>
-    child.on('exit', (code) => {
+    child.on('exit', (code, signal) => {
       clearTimeout(timer);
+      // A wait that can no longer succeed fails now, with the child's output, instead of at the test timeout.
+      for (const waiter of lineWaiters.splice(0)) {
+        waiter.reject(new Error(`child exited (code ${code}, signal ${signal}) first\nstdout:\n${stdout}\nstderr:\n${stderr}`));
+      }
       resolve(code);
     }),
   );
@@ -59,7 +67,13 @@ function startMain(env: Record<string, string>) {
     stdout: () => stdout,
     stderr: () => stderr,
     waitForEvent: (event: string) =>
-      new Promise<void>((resolve) => lineWaiters.push({ match: (line) => line.event === event, resolve })),
+      new Promise<void>((resolve, reject) => {
+        if (child.exitCode !== null || child.signalCode !== null) {
+          reject(new Error(`child already exited before "${event}"\nstdout:\n${stdout}\nstderr:\n${stderr}`));
+          return;
+        }
+        lineWaiters.push({ match: (line) => line.event === event, resolve, reject });
+      }),
   };
 }
 
