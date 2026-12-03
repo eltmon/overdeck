@@ -4,7 +4,13 @@ import userEvent from '@testing-library/user-event';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { buildConnectorPairLink, parseConnectorPairLink } from '@overdeck/contracts';
 
-import { ANYWHERE_PUBLIC_MCP_QUERY_KEY, ANYWHERE_STATUS_QUERY_KEY, type PublicMcpStatus } from '../anywhereApi';
+import {
+  ANYWHERE_MCP_RELAY_QUERY_KEY,
+  ANYWHERE_PUBLIC_MCP_QUERY_KEY,
+  ANYWHERE_STATUS_QUERY_KEY,
+  type McpRelayStatus,
+  type PublicMcpStatus,
+} from '../anywhereApi';
 import type { BotPlatform } from '../botSnippets';
 import { ConnectBotDialog } from '../ConnectBotDialog';
 
@@ -53,10 +59,11 @@ function statusBody(serveUrl: string | null) {
 
 let fetchMock: ReturnType<typeof vi.fn>;
 
-function mockServer(opts: { pairingStatus?: number; tokenStatus?: number; serveUrl?: string | null } = {}) {
+function mockServer(opts: { pairingStatus?: number; tokenStatus?: number; serveUrl?: string | null; relay?: McpRelayStatus } = {}) {
   const { pairingStatus = 200, tokenStatus = 200, serveUrl = null } = opts;
   fetchMock = vi.fn((input: string | URL | Request, init?: RequestInit) => {
     const url = input.toString();
+    if (url === '/api/mcp/relay' && opts.relay) return Promise.resolve(jsonResponse(200, opts.relay));
     if (url === '/api/environment') return Promise.resolve(jsonResponse(200, ENVIRONMENT));
     if (url === '/api/anywhere/status') return Promise.resolve(jsonResponse(200, statusBody(serveUrl)));
     if (url === '/api/connectors/pairing' && init?.method === 'POST') {
@@ -107,7 +114,31 @@ async function renderDialog(
       <ConnectBotDialog open onClose={() => undefined} initialPlatform={opts.initialPlatform} />
     </QueryClientProvider>,
   );
-  return { user, writeText };
+  return { user, writeText, queryClient };
+}
+
+const RELAY_URL = 'https://abcdefghijk2.mcp.overdeck.ai/mcp';
+const FUNNEL_URL = 'https://m.t.ts.net:8443/mcp';
+const RELAY_LINE = 'This URL goes through the overdeck.ai relay. No Tailscale needed.';
+
+/** The `GET /api/mcp/relay` body (PAN-5494). */
+function relayBody(state: McpRelayStatus['state']): McpRelayStatus {
+  return {
+    enabled: true, hostname: 'abcdefghijk2.mcp.overdeck.ai', url: RELAY_URL, state, error: null,
+    certificateExpiresAt: null, certificateRetryAt: null, ctAlert: null,
+  };
+}
+
+/** Pick Grok Bot on Public MCP, wait until the relay query settled, then show the setup. */
+async function showGrokPublicSetup(user: ReturnType<typeof userEvent.setup>, queryClient: QueryClient) {
+  await user.click(screen.getByLabelText('Grok Bot'));
+  await user.click(screen.getByLabelText('Public MCP'));
+  await waitFor(() => {
+    const status = queryClient.getQueryState(ANYWHERE_MCP_RELAY_QUERY_KEY)?.status;
+    expect(status === 'success' || status === 'error').toBe(true);
+  });
+  await user.click(screen.getByRole('button', { name: 'Show setup' }));
+  return String(((await screen.findByLabelText('Grok Bot mcp.json')) as HTMLTextAreaElement).value);
 }
 
 describe('ConnectBotDialog (PAN-4951 WI-3, WI-4)', () => {
@@ -359,6 +390,36 @@ describe('ConnectBotDialog (PAN-4951 WI-3, WI-4)', () => {
     expect(String((mcpJson as HTMLTextAreaElement).value)).toContain('https://box.tail1.ts.net:8443/mcp');
     expect(postedTo('/api/access-tokens')).toBe(false);
     expect(postedTo('/api/connectors/pairing')).toBe(false);
+  });
+
+  it('offers the relay URL while the relay is online (PAN-5494)', async () => {
+    mockServer({ relay: relayBody('online') });
+    const { user, queryClient } = await renderDialog({ publicMcp: publicMcpBody(true, FUNNEL_URL) });
+
+    const mcpJson = await showGrokPublicSetup(user, queryClient);
+    expect(mcpJson).toContain(RELAY_URL);
+    expect(mcpJson).not.toContain(FUNNEL_URL);
+    expect(screen.getByText(RELAY_LINE)).toBeInTheDocument();
+  });
+
+  it('keeps the Funnel URL while the relay is still getting a certificate (PAN-5494)', async () => {
+    mockServer({ relay: relayBody('certificate') });
+    const { user, queryClient } = await renderDialog({ publicMcp: publicMcpBody(true, FUNNEL_URL) });
+
+    const mcpJson = await showGrokPublicSetup(user, queryClient);
+    expect(mcpJson).toContain(FUNNEL_URL);
+    expect(mcpJson).not.toContain(RELAY_URL);
+    expect(screen.queryByText(RELAY_LINE)).toBeNull();
+  });
+
+  it('keeps the Funnel URL when /api/mcp/relay answers 404 (an older server, PAN-5494)', async () => {
+    mockServer();
+    const { user, queryClient } = await renderDialog({ publicMcp: publicMcpBody(true, FUNNEL_URL) });
+
+    const mcpJson = await showGrokPublicSetup(user, queryClient);
+    expect(fetchMock.mock.calls.some(([input]) => input.toString() === '/api/mcp/relay')).toBe(true);
+    expect(mcpJson).toContain(FUNNEL_URL);
+    expect(screen.queryByText(RELAY_LINE)).toBeNull();
   });
 
   it('renders --level operate for the xAI API when operate is ticked', async () => {

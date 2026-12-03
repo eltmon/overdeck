@@ -26,7 +26,7 @@ import formStyles from '../../shared/ModalForm.module.css';
 export type ConnectBotResult =
   | { kind: 'connector'; pairingString: string; expiresAt: string; message: string; copied: boolean }
   | { kind: 'token'; reach: 'tailscale' | 'this-computer'; token: string; origin: string; tailscaleSetUp: boolean }
-  | { kind: 'public'; url: string; urlUnknown: boolean; name: string; scopes: readonly string[] };
+  | { kind: 'public'; url: string; urlUnknown: boolean; viaRelay: boolean; name: string; scopes: readonly string[] };
 
 interface ConnectBotOutputProps {
   platform: BotPlatform;
@@ -107,6 +107,9 @@ export function ConnectBotOutput({ platform, result, onDone }: ConnectBotOutputP
       {result.kind === 'public' && (
         <>
           <CopyField label="Public MCP URL" value={result.url} />
+          {result.viaRelay && (
+            <p className="text-xs text-muted-foreground">This URL goes through the overdeck.ai relay. No Tailscale needed.</p>
+          )}
           {result.urlUnknown && (
             <p className="text-xs text-muted-foreground">Tailscale is not set up, so the public URL is unknown.</p>
           )}
