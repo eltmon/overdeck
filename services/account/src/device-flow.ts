@@ -166,7 +166,7 @@ export const RECENT_REMOVAL_WINDOW_MS = 30 * 24 * 60 * 60 * 1000;
 /** The notice for a sign-in that names the environment of a recently removed device (PAN-5888); `removedAt` is epoch ms. */
 export function recentRemovalMessage(removedAt: number): string {
   const day = new Date(removedAt).toISOString().slice(0, 10);
-  return `This sign-in names a machine whose device was removed from your account on ${day} (UTC). Continue only if you are signing that machine in again yourself. If you did not, close this tab and check your devices on your account page.`;
+  return `This sign-in is for a device that was removed from your account on ${day} (UTC). Continue only if you are signing that device in again yourself. If you did not, close this tab and check your devices on your account page.`;
 }
 
 /**
@@ -205,7 +205,7 @@ function recentRemovalStep(grant: DeviceGrantRow, stepToken: string, removedAt: 
 <p>${requestOrigin(grant, now)}</p>
 <form method="post" action="/activate/continue">
   <input type="hidden" name="step_token" value="${stepToken}">
-  <button type="submit">Connect this machine again</button>
+  <button type="submit">Connect this device again</button>
 </form>`,
   );
 }
