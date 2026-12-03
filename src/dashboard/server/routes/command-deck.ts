@@ -460,7 +460,10 @@ export async function fetchActivityDataWithContext(
     : undefined;
   const reviewerProjectKey = resolveProjectFromIssueSync(issueId)?.projectKey ?? issuePrefix.toLowerCase();
 
-  if (reviewPane || reviewVerdict) {
+  // PAN-5939: a review whose pane has exited and whose PR carries no review
+  // state (every GitLab MR, #5792) still gets its row, from the review agent's
+  // own record. The issue view builds its reviewer cards from these sections.
+  if (reviewPane || reviewVerdict || getAgentState(`agent-${issueLower}-review`)) {
     const orchestratorSessionName = `agent-${issueLower}-review`;
     const orchestratorJsonlPath = await resolveJsonlPath(orchestratorSessionName, workspacePath);
     if (reviewPane || orchestratorJsonlPath) {
