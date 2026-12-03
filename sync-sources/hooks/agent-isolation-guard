@@ -44,9 +44,15 @@ case "$TARGET" in
     ;;
 esac
 
-# realpath -m resolves every existing symlink on the way, so a link is judged by
-# its destination, and tolerates components that do not exist yet.
-RESOLVED=$(realpath -m -- "$TARGET" 2>/dev/null) || deny "$TARGET cannot be resolved"
+# Canonicalize a path: every existing symlink on the way is resolved, so a link is
+# judged by its destination, and components that do not exist yet are kept.
+# GNU realpath -m does this; BSD realpath (macOS) has no -m, so fall back to node.
+canonical_path() {
+  realpath -m -- "$1" 2>/dev/null && return 0
+  node -e 'const fs=require("fs"),p=require("path");let x=p.resolve(process.argv[1]);const rest=[];for(;;){try{console.log(p.join(fs.realpathSync(x),...rest));break}catch{const d=p.dirname(x);if(d===x){console.log(p.resolve(process.argv[1]));break}rest.unshift(p.basename(x));x=d}}' "$1" 2>/dev/null
+}
+
+RESOLVED=$(canonical_path "$TARGET") && [ -n "$RESOLVED" ] || deny "$TARGET cannot be resolved"
 
 under() {
   local path="$1" root="$2"
@@ -57,7 +63,7 @@ in_roots() {
   local key="$1" root canonical
   while IFS= read -r root; do
     [ -n "$root" ] || continue
-    canonical=$(realpath -m -- "$root" 2>/dev/null) || canonical="$root"
+    canonical=$(canonical_path "$root") || canonical="$root"
     if under "$RESOLVED" "$canonical" || under "$RESOLVED" "$root"; then return 0; fi
   done < <(jq -r --arg key "$key" '.[$key][]' "$POLICY" 2>/dev/null)
   return 1

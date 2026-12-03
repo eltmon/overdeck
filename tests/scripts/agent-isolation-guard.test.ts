@@ -3,7 +3,7 @@
  * MultiEdit/NotebookEdit inside the isolation policy and fails closed.
  */
 import { spawnSync } from 'node:child_process'
-import { mkdirSync, mkdtempSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
+import { chmodSync, mkdirSync, mkdtempSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
@@ -15,8 +15,8 @@ let workspace: string
 let home: string
 let policyFile: string
 
-function runHook(payload: unknown, policy: string | null = policyFile): { stdout: string; status: number | null } {
-  const env: NodeJS.ProcessEnv = { ...process.env }
+function runHook(payload: unknown, policy: string | null = policyFile, extraEnv: NodeJS.ProcessEnv = {}): { stdout: string; status: number | null } {
+  const env: NodeJS.ProcessEnv = { ...process.env, ...extraEnv }
   if (policy === null) delete env.OVERDECK_ISOLATION_POLICY
   else env.OVERDECK_ISOLATION_POLICY = policy
   const result = spawnSync('bash', [SCRIPT_PATH], { input: JSON.stringify(payload), env, encoding: 'utf8' })
@@ -75,6 +75,17 @@ describe('agent-isolation-guard', () => {
     const result = runHook({ tool_name: 'Edit', tool_input: { file_path: join(workspace, 'innocent.yaml') }, cwd: workspace })
     expect(decision(result.stdout)).toBe('deny')
     expect(result.stdout).toContain(join(home, 'config.yaml'))
+  })
+
+  it('falls back to node when realpath has no -m (BSD realpath on macOS)', () => {
+    const bin = join(root, 'bin')
+    mkdirSync(bin)
+    writeFileSync(join(bin, 'realpath'), '#!/bin/sh\nexit 1\n')
+    chmodSync(join(bin, 'realpath'), 0o755)
+    const env = { PATH: `${bin}:${process.env.PATH ?? ''}` }
+    symlinkSync(join(home, 'config.yaml'), join(workspace, 'innocent.yaml'))
+    expect(decision(runHook({ tool_name: 'Edit', tool_input: { file_path: join(workspace, 'innocent.yaml') } }, policyFile, env).stdout)).toBe('deny')
+    expect(runHook({ tool_name: 'Write', tool_input: { file_path: join(workspace, 'new', 'a.ts') } }, policyFile, env).stdout).toBe('')
   })
 
   it('denies when the policy file is missing or unset', () => {
