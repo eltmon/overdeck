@@ -5,8 +5,10 @@ import { ListOrdered, GitFork, RefreshCw, Filter, Play, Trash2 } from 'lucide-re
 import { BacklogDAG, RationaleSidePanel, type SequenceNode } from '../components/backlog/BacklogDAG';
 import { BacklogForecast } from '../components/backlog/BacklogForecast';
 import { BacklogReadyCell } from '../components/backlog/BacklogReadyCell';
+import { BacklogRowContextMenu } from '../components/backlog/BacklogRowContextMenu';
 import { SortableHeader } from '../components/backlog/SortableHeader';
 import { DEFAULT_BACKLOG_SORT, nextSort, sortBacklogNodes, type BacklogSort } from '../components/backlog/backlogTableSort';
+import { ContextMenuRoot, ContextMenuTrigger } from '../components/shared/ContextMenu';
 import { dashboardMutationJsonHeaders } from '../lib/wsTransport';
 
 interface SequenceEdge {
@@ -177,6 +179,7 @@ export function BacklogSequencerPage({ onIssueAction }: BacklogSequencerPageProp
 
   const [sort, setSort] = useState<BacklogSort>(DEFAULT_BACKLOG_SORT);
   const sortedListNodes = useMemo(() => sortBacklogNodes(filteredNodes, sort), [filteredNodes, sort]);
+  const [contextIssueId, setContextIssueId] = useState<string | null>(null);
 
   // For DAG view: top 10% by rank + neighbors + in-pipeline when too large
   const dagData = useMemo((): SequenceResponse => {
@@ -613,6 +616,7 @@ export function BacklogSequencerPage({ onIssueAction }: BacklogSequencerPageProp
           {/* List view */}
           {!isLoading && !error && allNodes.length > 0 && view === 'list' && (
             <div className="overflow-y-auto flex-1">
+              <ContextMenuRoot>
               <table className="w-full text-xs">
                 <thead className="sticky top-0 bg-card border-b border-border">
                   <tr className="text-muted-foreground">
@@ -684,7 +688,17 @@ export function BacklogSequencerPage({ onIssueAction }: BacklogSequencerPageProp
                     <th className="px-2 py-2 font-medium w-28"><span className="sr-only">Order book</span></th>
                   </tr>
                 </thead>
-                <tbody>
+                <ContextMenuTrigger asChild>
+                <tbody
+                  onContextMenu={(event) => {
+                    const row = (event.target as HTMLElement).closest('tr[data-issue-id]');
+                    if (!row) {
+                      event.preventDefault();
+                      return;
+                    }
+                    setContextIssueId(row.getAttribute('data-issue-id'));
+                  }}
+                >
                   {sortedListNodes.map((node) => {
                     const isStale = node.condition === 'stale';
                     const isRefine = node.condition === 'needs-refinement';
@@ -692,6 +706,7 @@ export function BacklogSequencerPage({ onIssueAction }: BacklogSequencerPageProp
                     return (
                       <tr
                         key={node.issueId}
+                        data-issue-id={node.issueId}
                         onClick={() => setSelectedNode((p) => (p?.issueId === node.issueId ? null : node))}
                         className={`group transition-colors cursor-pointer ${isStale ? 'opacity-50' : ''} ${
                           isSelected
@@ -787,7 +802,10 @@ export function BacklogSequencerPage({ onIssueAction }: BacklogSequencerPageProp
                     );
                   })}
                 </tbody>
+                </ContextMenuTrigger>
               </table>
+              {contextIssueId ? <BacklogRowContextMenu key={contextIssueId} issueId={contextIssueId} /> : null}
+              </ContextMenuRoot>
             </div>
           )}
 
