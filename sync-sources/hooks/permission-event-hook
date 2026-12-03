@@ -13,10 +13,17 @@ set +e
 PAN_DASHBOARD_URL="${OVERDECK_DASHBOARD_URL:-http://localhost:3011}"
 PAYLOAD=$(cat 2>/dev/null || echo '{}')
 
+# PAN-5754: an isolated agent's hooks are not trusted local callers; send its own token.
+PAN_AUTH_ARGS=()
+if [ -n "${OVERDECK_AGENT_TOKEN_FILE:-}" ]; then
+  PAN_AUTH_ARGS=(-H "Authorization: Bearer $(cat "$OVERDECK_AGENT_TOKEN_FILE" 2>/dev/null)")
+fi
+
 curl -sf \
   --max-time 1 \
   -X POST \
   -H "Content-Type: application/json" \
+  "${PAN_AUTH_ARGS[@]}" \
   -d "$PAYLOAD" \
   "${PAN_DASHBOARD_URL}/api/hooks/permission-event" \
   >/dev/null 2>&1 || true
