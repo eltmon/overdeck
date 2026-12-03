@@ -70,7 +70,9 @@ describe('MachineRoom shell', () => {
     render(<MachineRoom snapshot={fixtureSnapshot({ stacks: [stack('PAN-2464')] })} />);
 
     expect(screen.getByText('Spawn gate')).not.toHaveClass('font-mono-ui');
-    expect(screen.getByText('Disk')).not.toHaveClass('font-mono-ui');
+    // The Disk breakdown section's eyebrow also reads "Disk" (PAN-5846); the vitals caption is the one outside it.
+    const [vitalsDiskCaption] = screen.getAllByText('Disk').filter((el) => !el.closest('#disk'));
+    expect(vitalsDiskCaption).not.toHaveClass('font-mono-ui');
     expect(screen.getByText(/\/ filter · S stop/)).not.toHaveClass('font-mono-ui');
     expect(screen.getAllByRole('button', { name: 'Stop' })[0]).not.toHaveClass('font-mono-ui');
   });
