@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-5491",
   "created": "2026-12-03T07:23:31.405Z",
-  "updated": "2026-12-03T07:34:28.417Z",
+  "updated": "2026-12-03T07:34:35.126Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -170,6 +170,11 @@
     "control-tls.ac5": {
       "status": "completed",
       "doneAt": "2026-12-03T07:34:28.417Z"
+    },
+    "acme-issuer": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-5491",
+      "claimedAt": "2026-12-03T07:34:35.125Z"
     }
   }
 }
