@@ -1,0 +1,1136 @@
+{
+  "xBRIEFInfo": {
+    "version": "0.8",
+    "created": "2026-12-03T09:57:32Z",
+    "author": "overdeck/0.0.0",
+    "description": "Plan for PAN-5838: Add Fly Sprites as a remote provider for work agents and linked machines",
+    "updated": "2026-12-03T10:05:09.097Z"
+  },
+  "plan": {
+    "id": "pan-5838",
+    "title": "Add Fly Sprites as a remote provider for work agents and linked machines",
+    "status": "proposed",
+    "uid": "fc36738e-655a-4d78-abf8-61f8bb7000c6",
+    "author": "agent:claude-opus-5-5",
+    "sequence": 2,
+    "created": "2026-12-03T09:57:32Z",
+    "updated": "2026-12-03T10:05:09.097Z",
+    "references": [
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/5838",
+        "label": "PAN-5838",
+        "type": "issue"
+      },
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/5910",
+        "label": "#5910 work agents on Sprites (sibling)",
+        "type": "issue"
+      },
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/5911",
+        "label": "#5911 park idle Sprite links (sibling)",
+        "type": "issue"
+      },
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/5912",
+        "label": "#5912 dashboard and doctor surfaces (sibling)",
+        "type": "issue"
+      },
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/5896",
+        "label": "#5896 Sprite compute cost events",
+        "type": "issue"
+      },
+      {
+        "uri": ".pan/drafts/pan-5838.md",
+        "label": "PRD",
+        "type": "document"
+      }
+    ],
+    "tags": [
+      "remote",
+      "fly",
+      "sprites",
+      "anywhere",
+      "linked-machines"
+    ],
+    "metadata": {
+      "sizeJustification": "One vertical slice that cannot ship in parts: a Sprites client with no provisioner is dead code, and a provisioner without the unlink hook and the sweep loop leaks paid VMs (the Fly design treats a machine left behind as a bug). Roughly half the files are 1:1 test companions and the subsystem count is inflated by per-file docs paths. Work agents (#5910), sleep/park (#5911), dashboard and doctor surfaces (#5912) and cost events (#5896) are already split into sibling issues.",
+      "canonicalFilename": "2026-12-03-PAN-5838-add-fly-sprites-as-a-remote-provider-for-work-agents-and-linked-machines.xbrief.json",
+      "promotionIntent": "automatic"
+    },
+    "narratives": {
+      "Problem": "Overdeck's only remote provider is Fly Machines: a fixed-size VM from our own image that bills about $13.39/month while started, kept in check by our own heartbeat, watchdog and idle loops. Fly Sprites (Jan 2026) are persistent agent VMs with Claude Code preinstalled that bill compute only for CPU and memory actually used while running and nothing while warm or cold. Overdeck cannot use them today.",
+      "Proposal": "Add Sprites as a second linked-machine provider (PRD .pan/drafts/pan-5838.md). A spike first verifies the undocumented behavior on a real Sprite. Then: shared VM setup extracted from FlyProvider; a Sprites token source (SPRITE_TOKEN env, stored 0600 file, or minted from the Fly login); a Sprites API client using the WebSocket exec API; a sprite-machines.json store; provisioning that installs home's pan and runs `pan serve` as a Sprite Service on port 3011 behind the public Sprite URL; addSpriteMachine with unlink hook and spend-cap counting; POST /api/machines/sprites; `pan machines add-sprite` and `pan machines sprite-token --stdin`; a deacon sweep that destroys gone, never-linked and idle Sprites; a conditional proxy-route fallback; docs and changelog. No heartbeat or watchdog is installed on a Sprite.",
+      "NonGoals": "- Work agents on Sprites: `pan start --remote --machine sprites`, `remote.provider`, and Sprite exec paths for pan tell/kill/output/reap (sibling #5910).\n- Parking idle Sprite links so a linked Sprite can pause instead of being destroyed; Overdeck-initiated checkpoints or restores (sibling #5911).\n- Dashboard dialogs (Add a Sprite, Sprite (new VM) in New conversation), the paid-resources row and a `pan doctor` Sprites token row (sibling #5912).\n- Compute cost events and pricing for Sprites (#5896); this issue only stores org and spriteId and exposes the onLifecycle seam.\n- Codex conversations on a Sprite and a Codex sign-in sync loop for Sprites; --harness codex is refused.\n- Region selection, machine size, custom images, Docker on a Sprite.\n- Any change to Fly Machine behavior: every existing Fly test must pass unchanged.\n- Extending the legacy raw-tmux RemoteProvider interface.\n- Using the undocumented HTTP exec response framing.\n- Copying Go code from sprites-go or flyctl verbatim.\n- Gauntlet lanes targeting a Sprite link: routes/lanes.ts isFly reads fly-machines.json only, so a lane on a Sprite is treated as an ordinary linked machine; a Codex lane there fails on the Sprite. Refusing it belongs with #5910/#5912."
+    },
+    "autoDecisions": [
+      {
+        "summary": "Split the issue: this plan ships Sprites as linked machines; work agents (#5910), park-instead-of-destroy (#5911) and dashboard/doctor surfaces (#5912) became sibling issues; remote.provider moved to #5910.",
+        "rationale": "The full scope is about 70 files over 9 subsystems, far past finalize's projected-surface limit; the planning rules prefer independently shippable siblings, and the linked-machine path is the foundation the others need."
+      },
+      {
+        "summary": "Setup installs home's pan on the stock image per Sprite instead of restoring a prepared checkpoint.",
+        "rationale": "The Sprites API has no endpoint that creates a Sprite from another Sprite's checkpoint (checked against the OpenAPI path list), so a prepared checkpoint cannot seed new Sprites."
+      },
+      {
+        "summary": "The work phase starts with a live spike on one real Sprite (minutes; under one cent; destroyed at the end).",
+        "rationale": "WebSocket support through the Sprite URL, sudo/Node/tmux on the stock image and the token mint are undocumented; building blind would risk the whole design. The spend is within the Sprites free allowance and the issue asks for this provider."
+      },
+      {
+        "summary": "Token order: SPRITE_TOKEN (or remote.sprites.api_token_env) env var, then ${OVERDECK_HOME}/sprite-token.json (0600), then mint from the Fly login the way flyctl does; `pan machines sprite-token --stdin` stores a token an agent got through request_secret.",
+        "rationale": "Overdeck has no durable server-side secret store; this mirrors FlyTokenSource and matches the env name `fly sprites` reads, while request_secret only delivers a per-request file to an agent."
+      },
+      {
+        "summary": "An idle linked Sprite is destroyed after remote.sprites.machine_idle_minutes (default 30), not stopped.",
+        "rationale": "The link supervisor keeps a channel open with a 15 s heartbeat, which keeps the Sprite running and billing memory; there is no stop API; parking is #5911."
+      },
+      {
+        "summary": "pan serve runs as a Sprite Service (pan-serve, http_port 3011), and the route is wss://<Sprite URL host>/ws/link with the URL set public; fallback is a sprite:// route through the Sprites TCP proxy, built only if the spike shows WebSockets do not pass the URL.",
+        "rationale": "Processes started by exec are not restarted after a cold wake, Services are; the link carries its own Noise IK auth and OVERDECK_PUBLIC_LINK_ONLY limits the server to /ws/link, the same exposure as a Fly machine today."
+      },
+      {
+        "summary": "Sprites run Claude Code conversations only in this issue.",
+        "rationale": "Codex needs the sign-in sync loop (syncFlyCodexAuth) ported; refusing early keeps the scope bounded and avoids stale Codex refresh tokens."
+      },
+      {
+        "summary": "Sprite records live in their own sprite-machines.json, counted toward remote.max_concurrent_agents.",
+        "rationale": "Every Fly loop reads fly-machines.json and calls the Machines API by app and machine id; a shared file would need a provider filter in each loop and risk Fly regressions."
+      }
+    ],
+    "items": [
+      {
+        "id": "spike-live-sprite",
+        "title": "Spike: verify Sprites exec, Service URL WebSocket, stock image and token mint on one live Sprite",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-03T09:57:32Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "spike",
+          "issueLabel": "pan-5838",
+          "requiresInspection": true,
+          "inspectionDepth": "fast",
+          "foundationFor": [
+            "sprites-token-and-config",
+            "sprites-api-client",
+            "sprite-provision",
+            "proxy-route-fallback"
+          ],
+          "files_scope": [
+            ".pan/notes/pan-5838-sprites-spike.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "test -s .pan/notes/pan-5838-sprites-spike.md"
+          ],
+          "expected_outputs": [
+            "the spike note exists and names the decision rule that applied"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-3",
+            "FR-5",
+            "FR-9"
+          ],
+          "acJustification": "Six ACs: the spike settles six independent facts, each of which selects a code path in a later item."
+        },
+        "narrative": {
+          "Action": "Follow PRD WI-1 exactly: get a token (mint via POST https://api.sprites.dev/v1/organizations/<org>/tokens with Authorization 'FlyV1 <flyctl auth token>' and body {\"description\":\"overdeck\"}, else request_secret SPRITE_TOKEN); create overdeck-spike-<8hex> with url_settings auth public; over WebSocket exec record id -un, $HOME, node --version, npm prefix, sudo -n, command -v tmux gh python3 curl git claude; register a Service on http_port 3011 running a dependency-free Node WebSocket echo server and echo through wss://<url host>/ from home; hold the socket 90 s and record GET status at 30/60/90 s; if the URL echo failed, retry through the /proxy TCP tunnel; delete the Sprite and confirm 404; write every output plus the applied decision rule to .pan/notes/pan-5838-sprites-spike.md. Apply the PRD WI-1 decision rules; if both WebSocket paths fail, stop and pan tell conv-flywheel with the evidence. Also: (a) start `setsid nohup sh -c 'sleep 45; echo done > /tmp/detached.ok' &` through exec, let the exec return, and check /tmp/detached.ok after 50 s (decides whether apt/npm/clone may run detached; if not, run them as foreground exec with a 15 min deadline); (b) after closing every socket and exec, with the Service still defined, poll GET status for up to 3 min and record when it reads 'warm' (D-7's no-watchdog claim rests on it; if it never pauses, record that and pan tell conv-flywheel before WI-6); (c) mint twice: once from fresh `flyctl auth token` output and once from the ~/.fly/config.yml access_token as stored, and record both results; (d) revoke the spike's minted tokens at the end with DELETE https://api.sprites.dev/v1/organizations/<org>/tokens body {\"token\":\"…\"} (flyctl RevokeToken) and record the status."
+        },
+        "items": [
+          {
+            "id": "spike-live-sprite.ac1",
+            "title": "Given the spike ran, when .pan/notes/pan-5838-sprites-spike.md is read, then it records the output of every WI-1 step and names which decision rule applied (URL WebSocket passed, proxy fallback needed, or both failed)",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "spike-live-sprite.ac2",
+            "title": "The note records the sudo -n result and the node --version major, so WI-6's install command and Node check follow from it",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "spike-live-sprite.ac3",
+            "title": "The note shows GET /v1/sprites/<spike name> returned 404 after the delete, proving the spike Sprite no longer exists",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "spike-live-sprite.ac5",
+            "title": "The note records whether a setsid-detached child outlived its exec, whether the Sprite reached 'warm' after all sockets closed with the Service defined, and the result of minting from fresh and from stored Fly tokens",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "spike-live-sprite.ac4",
+            "title": "Given the spike commit, then neither the note nor any other committed file contains a token value",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "spike-live-sprite.ac6",
+            "title": "The note shows the DELETE revoke of every token the spike minted returned 200, 204 or 404",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "extract-vm-setup",
+        "title": "Move FlyProvider's credential sync and Claude Code setup into src/lib/remote/vm-setup.ts",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-03T09:57:32Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "refactor",
+          "issueLabel": "pan-5838",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/remote/vm-setup.ts",
+            "src/lib/remote/fly-provider.ts",
+            "src/lib/remote/__tests__/vm-setup.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/lib/remote/__tests__/vm-setup.test.ts src/lib/remote/__tests__/fly-provider-configure-claude.test.ts tests/lib/remote/fly-provider.test.ts src/lib/anywhere/fly/__tests__/provision.test.ts",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "all four test files pass",
+            "typecheck completes without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-3",
+            "NFR-3"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-2: create vm-setup.ts exporting VmRun, syncClaudeCredentials, syncGitHubAuth, syncGitLabAuth, syncAllCredentials, configureClaudeCode and copySkillsToVm, each taking run(command) => Promise<ExecResult>. Move the bodies verbatim from fly-provider.ts (lines 514, 545, 563, 578, 587, 642), replacing this.sshImpl(vmName, X) with run(X), with their imports. FlyProvider keeps the same method names and signatures as one-line delegations. Add vm-setup.test.ts with a recording run fake."
+        },
+        "items": [
+          {
+            "id": "extract-vm-setup.ac1",
+            "title": "vm-setup.ts contains exports of the six functions, and FlyProvider.configureClaudeCode, syncAllCredentials and copySkillsToVm each contain a single call to their vm-setup function",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "extract-vm-setup.ac2",
+            "title": "Given a recording run fake, configureClaudeCode emits a command whose decoded onboarding script sets hasCompletedOnboarding, hasSeenAutoDefaultNudge, the bypass-mode acceptance key and /workspace trust",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "extract-vm-setup.ac3",
+            "title": "fly-provider-configure-claude.test.ts, tests/lib/remote/fly-provider.test.ts and fly provision.test.ts each passes with no edit to those test files",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "sprites-token-and-config",
+        "title": "Sprites token source (env, stored 0600 file, mint from Fly login) and [remote.sprites] config",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-03T09:57:32Z",
+        "metadata": {
+          "difficulty": "complex",
+          "kind": "backend",
+          "issueLabel": "pan-5838",
+          "requiresInspection": true,
+          "inspectionDepth": "deep",
+          "foundationFor": [
+            "sprites-api-client",
+            "sprite-machine-service",
+            "cli-add-sprite",
+            "proxy-route-fallback"
+          ],
+          "files_scope": [
+            "src/lib/remote/sprites-token.ts",
+            "src/lib/remote/__tests__/sprites-token.test.ts",
+            "src/lib/config.ts",
+            "src/lib/__tests__/config-remote-sprites.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/lib/remote/__tests__/sprites-token.test.ts src/lib/__tests__/config-remote-sprites.test.ts src/lib/__tests__/remote-settings-no-leak.test.ts",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "sprites-token, config-remote-sprites and remote-settings-no-leak tests pass",
+            "typecheck completes without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-9",
+            "FR-10",
+            "NFR-2",
+            "NFR-4"
+          ],
+          "parallelSafeReason": "Touches only its own new module and the RemoteConfig type; no other item edits config.ts."
+        },
+        "narrative": {
+          "Action": "PRD WI-3: add RemoteSpritesConfig {org, api_token_env, machine_idle_minutes, api_url} and RemoteConfig.sprites in config.ts, validated in normalizeRemoteConfig with the stated messages. Create sprites-token.ts with SpriteTokenSource, SpriteTokenError, spriteTokenPath, saveSpriteToken (0600 temp+rename, {v:1, token, org, savedAt}), resolveSpriteTokenSource (env → stored file for the same org → mint with the Fly token from FLY_API_TOKEN if set, else flyctlTokenSource(readStoredFlyTokenSync()) from src/lib/remote/fly-token.ts (on a 401/403 from the mint endpoint call its refresh() once, which runs flyctl auth token, and retry; the stored login's discharge tokens expire within minutes) via POST <api_url>/v1/organizations/<org>/tokens with Authorization 'FlyV1 <token>' and body {description:'overdeck'}), hasSpriteTokenSource (no network) and SPRITE_TOKEN_FIX. Env tokens never refresh; stored/minted tokens re-mint once per rejection with process-wide single-flight and a 60 s cooldown after a failed mint. No token value in any message or log."
+        },
+        "items": [
+          {
+            "id": "sprites-token-and-config.ac1",
+            "title": "Given SPRITE_TOKEN is set, resolveSpriteTokenSource returns origin 'env' and makes no network request; given only a Fly login, it sends one mint request with an 'Authorization: FlyV1 ...' header and writes sprite-token.json with mode 0600",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "sprites-token-and-config.ac2",
+            "title": "Given an env token rejected with 401, refresh returns null and no mint request is sent; given a stored token rejected with 401, exactly one mint runs even for concurrent refresh calls",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "sprites-token-and-config.ac3",
+            "title": "Given a failed mint, a second refresh within 60 s (fake timers) sends no request, and the thrown messages never contain the token string",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "sprites-token-and-config.ac4",
+            "title": "A config.toml with remote.sprites.machine_idle_minutes = -1 or api_url = 'http://x' rejects with the PRD's stated message; a valid block loads with its values",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "sprites-token-and-config.ac5",
+            "title": "Given the stored Fly login is rejected by the mint endpoint with 401, the source calls the flyctl token source's refresh once and retries the mint with the refreshed Fly token",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "sprites-api-client",
+        "title": "Sprites API client with WebSocket exec, Services and auth retry",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-03T09:57:32Z",
+        "metadata": {
+          "difficulty": "complex",
+          "kind": "api",
+          "issueLabel": "pan-5838",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/remote/sprites-api.ts",
+            "src/lib/remote/__tests__/sprites-api.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/lib/remote/__tests__/sprites-api.test.ts",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "sprites-api.test.ts passes",
+            "typecheck completes without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-3",
+            "FR-7",
+            "NFR-4"
+          ],
+          "parallelSafeReason": "New module only; consumers wait on it through edges."
+        },
+        "narrative": {
+          "Action": "PRD WI-4: SpritesApiClient(tokens, {baseUrl, fetch, webSocket, onLifecycle}) with createSprite (POST /v1/sprites {name, url_settings:{auth:'public'}}), getSprite, deleteSprite (204 and 404 resolve), exec over wss://<host>/v1/sprites/<name>/exec?cmd=..&stdin=false decoding binary frames [1 stdout|2 stderr|3 exit, code = payload[0]] with a per-call deadline (AbortController + setTimeout; timeout → SpritesApiError 504, close without exit → 502), putService (PUT .../services/<svc>, read NDJSON to end, type 'error' rejects), execAdapter() in Pick<FlyApiClient,'execCommand'> shape, isSpritesAuthError and createSpritesApiClient. HTTP calls send Bearer tokens.current(); a 401/403 triggers one refresh and retry. onLifecycle fires after create/delete and its errors are swallowed. Re-implement the framing; do not copy Go code."
+        },
+        "items": [
+          {
+            "id": "sprites-api-client.ac1",
+            "title": "Given a fake exec server that sends stdout and stderr split over several frames and then an exit frame [3, 7], exec resolves {stdout, stderr, exit_code: 7}",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "sprites-api-client.ac2",
+            "title": "Given an exec that never sends an exit frame, exec rejects with SpritesApiError status 504 after its deadline under fake timers and terminates the socket",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "sprites-api-client.ac3",
+            "title": "Given a 401 then 200, the client calls tokens.refresh once and retries with the new token; given two 401s it throws SpritesApiError 401",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "sprites-api-client.ac4",
+            "title": "createSprite sends POST /v1/sprites with url_settings.auth 'public' and onLifecycle receives one 'created' action; deleteSprite resolves on 404",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "sprite-machine-store",
+        "title": "sprite-machines.json store with locked 0600 writes",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-03T09:57:32Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "backend",
+          "issueLabel": "pan-5838",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/anywhere/sprites/machine-store.ts",
+            "src/lib/anywhere/sprites/__tests__/machine-store.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/lib/anywhere/sprites/__tests__/machine-store.test.ts",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "machine-store.test.ts passes",
+            "typecheck completes without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-4",
+            "FR-8"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-5: mirror src/lib/anywhere/fly/machine-store.ts for ${OVERDECK_HOME}/sprite-machines.json with SpriteMachineRecord {id, linkId, environmentId, spriteName, spriteId, org, url, label, projectKey, createdAt}; exports SPRITE_MACHINES_FILENAME, spriteMachinesPath, listSpriteMachines, countSpriteMachines (sync), getSpriteMachineByLinkId, upsertSpriteMachine, updateSpriteMachine, removeSpriteMachine and test seams. Imports only Node built-ins, ../../paths.js and ../../vault/file-lock.js."
+        },
+        "items": [
+          {
+            "id": "sprite-machine-store.ac1",
+            "title": "upsertSpriteMachine writes sprite-machines.json with mode 0600 and listSpriteMachines returns the record",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "sprite-machine-store.ac2",
+            "title": "Given a corrupt file, listSpriteMachines and countSpriteMachines throw an error naming the path; given a zero-byte file they return empty",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "sprite-machine-store.ac3",
+            "title": "Two concurrent upserts of different ids both persist, and updateSpriteMachine of an unknown id returns null without writing",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "sprite-provision",
+        "title": "provisionSprite: create, install pan, credentials, pan-serve Service on 3011, health, pairing, route",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-03T09:57:32Z",
+        "metadata": {
+          "difficulty": "complex",
+          "kind": "backend",
+          "issueLabel": "pan-5838",
+          "requiresInspection": true,
+          "inspectionDepth": "deep",
+          "foundationFor": [
+            "sprite-machine-service"
+          ],
+          "files_scope": [
+            "src/lib/anywhere/sprites/provision.ts",
+            "src/lib/anywhere/sprites/__tests__/provision.test.ts",
+            "src/lib/anywhere/fly/provision-shared.ts",
+            "src/lib/anywhere/fly/provision.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/lib/anywhere/sprites/__tests__/provision.test.ts src/lib/anywhere/fly/__tests__/provision.test.ts src/lib/anywhere/fly/__tests__/project.test.ts",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "sprite and fly provision tests and fly project tests pass",
+            "typecheck completes without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-3",
+            "FR-4",
+            "NFR-2",
+            "NFR-3",
+            "NFR-4"
+          ],
+          "parallelSafeReason": "New module plus provision-shared.ts and fly provision.ts, which no other item edits."
+        },
+        "narrative": {
+          "Action": "PRD WI-6: move parsePairingCredential and PAIRING_CODE_RE into provision-shared.ts (fly provision.ts imports them) and give pollUntil an optional fatal(error) argument. Create sprites/provision.ts with SpriteMachineError, SPRITE_MACHINE_ERROR_STATUS, destroySprite and provisionSprite: createSprite overdeck-sprite-<8hex> public URL → onCreated → Node ≥22 else node-too-old → install missing tmux/gh via sudo -n apt-get (detached, polled) else packages-failed → sudo -n mkdir/chown /workspace → install @overdeck/core@<home version> per the spike's sudo rule, version check else version-mismatch → identity + install-kind files in the probed Overdeck home → syncAllCredentials/configureClaudeCode via vm-setup (no Claude creds → credentials-failed) → putService pan-serve {cmd:'/bin/sh', args:['-c', SCRIPT], needs:[], http_port:3011} with HOME/OVERDECK_HOME/OVERDECK_TERMINAL_BACKEND=tmux/IS_SANDBOX=1/OVERDECK_PUBLIC_LINK_ONLY=1/PORT=3011 → poll /api/health 120 s else server-not-ready → pan pair --json else pairing-failed → route wss://<url host>/ws/link (or sprite://<name> per the spike). No heartbeat file, no watchdog. Any failure after create deletes the Sprite and rethrows."
+        },
+        "items": [
+          {
+            "id": "sprite-provision.ac1",
+            "title": "Given a fake API, a successful provisionSprite registers Service 'pan-serve' with http_port 3011 and cmd '/bin/sh', and returns a routeUrl of the form wss://<url host>/ws/link (or sprite://<name> when the spike chose the proxy)",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "sprite-provision.ac2",
+            "title": "No exec command issued during provisioning contains 'heartbeat' or 'fly-machine-watchdog'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "sprite-provision.ac3",
+            "title": "Given node --version v20.1.0, provisioning rejects with SpriteMachineError 'node-too-old' and deletes the Sprite; given a health check that never answers, it rejects with 'server-not-ready' after 120 s of fake time and deletes the Sprite",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "sprite-provision.ac4",
+            "title": "Given pan --version still differs after the install, provisioning rejects with 'version-mismatch' naming both versions; fly provision.test.ts passes unchanged after the provision-shared.ts move",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "sprite-machine-service",
+        "title": "addSpriteMachine door, unlink hook and spend-cap counting",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-03T09:57:32Z",
+        "metadata": {
+          "difficulty": "complex",
+          "kind": "backend",
+          "issueLabel": "pan-5838",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/server/services/sprite-machine-service.ts",
+            "src/dashboard/server/services/__tests__/sprite-machine-service.test.ts",
+            "src/dashboard/server/routes/machines.ts",
+            "src/lib/remote/remote-agents.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/dashboard/server/services/__tests__/sprite-machine-service.test.ts src/dashboard/server/services/__tests__/fly-machine-service.test.ts",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "sprite and fly machine service tests pass",
+            "typecheck completes without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-2",
+            "FR-4",
+            "FR-5",
+            "FR-6",
+            "FR-8"
+          ],
+          "parallelSafeReason": "New service plus routes/machines.ts and remote-agents.ts, which no other item edits."
+        },
+        "narrative": {
+          "Action": "PRD WI-7: model sprite-machine-service.ts on fly-machine-service.ts. addSpriteMachine refuses in order (remote disabled, no token source via hasSpriteTokenSource, harness other than claude-code, message without project, spend cap counting pending adds) before any create; provisions with onCreated writing the record; links with createMachineLink({transport:{url: routeUrl, kind:'public', pairingCode}, bothWays:false, access:'operator'}); patches the record; notifyLinksChanged; with projectKey runs ensureFlyProject({appName: org, machineId: spriteName}, key, {api: client.execAdapter()}); with message runs startFlyConversation(harness 'claude-code'). Same rollback as Fly. removeSpriteMachineForLink deletes the Sprite unless keepServer and removes the record. Wire it into handleMachinesUnlink next to removeFlyMachineForLink (routes/machines.ts:164) and return sprite in the answer. Add countSpriteMachines to checkRemoteSpendCap in remote-agents.ts with the same fail-closed rule and an updated message."
+        },
+        "items": [
+          {
+            "id": "sprite-machine-service.ac1",
+            "title": "Each refusal (remote disabled, no token, --harness codex, message without project, cap reached) rejects with its SpriteMachineError code and the fake API records no create call",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "sprite-machine-service.ac2",
+            "title": "Given createMachineLink fails, the Sprite is deleted, no link remains and the record is removed; given the delete also fails, the record stays for the sweep",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "sprite-machine-service.ac3",
+            "title": "DELETE /api/machines/<sprite link> returns JSON that contains sprite: { destroyed: true } and deletes the record; with keepServer=1 it returns destroyed: false and sends no delete call",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "sprite-machine-service.ac4",
+            "title": "checkRemoteSpendCap counts Sprite records: with max_concurrent_agents 1 and one Sprite record, it returns allowed false",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "route-machines-sprites",
+        "title": "POST /api/machines/sprites route and its no-loss matrix row",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-03T09:57:32Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "api",
+          "issueLabel": "pan-5838",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/server/routes/machines-sprites.ts",
+            "src/dashboard/server/routes/__tests__/machines-sprites.test.ts",
+            "src/dashboard/server/server.ts",
+            "tests/unit/lib/overdeck/no-loss-matrix.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/dashboard/server/routes/__tests__/machines-sprites.test.ts tests/unit/lib/overdeck/no-loss-matrix.test.ts",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "route test and no-loss matrix test pass",
+            "typecheck completes without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "FR-5"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-8: copy machinesFlyRouteLayer into routes/machines-sprites.ts as machinesSpritesRouteLayer for POST /api/machines/sprites: 403 over a secure channel, rejectUnsafeDashboardMutationRequest, parse {projectKey?, message?, harness?, model?, effort?} with the same string rules and 50 000-char message cap, call addSpriteMachine with notifyLinksChanged, map SpriteMachineError/FlyMachineError/MachineLinkError to statuses, emit activity 'Added Sprite \"<label>\" (<url>)', answer 201 {link, record, conversation?}. Register it in server.ts beside machinesFlyRouteLayer (line 525). Add the no-loss-matrix row after line 623. Do not add it to route-scopes.ts."
+        },
+        "items": [
+          {
+            "id": "route-machines-sprites.ac1",
+            "title": "Given addSpriteMachine resolves, POST /api/machines/sprites answers 201 with {link, record}",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "route-machines-sprites.ac2",
+            "title": "A request through a secure channel returns 403 and a body with a non-string projectKey returns 400, both without calling addSpriteMachine",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "route-machines-sprites.ac3",
+            "title": "A SpriteMachineError 'node-too-old' maps to status 409 with {error, message}, and the no-loss matrix test passes with the new 'POST /api/machines/sprites' row",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "cli-add-sprite",
+        "title": "pan machines add-sprite and pan machines sprite-token --stdin",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-03T09:57:32Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "backend",
+          "issueLabel": "pan-5838",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/cli/commands/machines-sprites.ts",
+            "src/cli/commands/__tests__/machines-sprites.test.ts",
+            "src/cli/commands/machines.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/cli/commands/__tests__/machines-sprites.test.ts src/cli/commands/__tests__/machines-fly.test.ts",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "machines-sprites and machines-fly CLI tests pass",
+            "typecheck completes without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "FR-9",
+            "NFR-2"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-9: machines-sprites.ts with registerMachinesSpritesCommands(machines), called beside registerMachinesFlyCommands in machines.ts (line 517). add-sprite mirrors runMachinesAddFly (postWithoutTimeout to /api/machines/sprites; options --project, --message, --model, --effort, --json; prints 'Linked <label> (Sprite <name>, <url>)', the conversation URL, and that unlink destroys it). sprite-token --stdin reads all of stdin, trims, refuses empty (exit 1), saves with saveSpriteToken(token, remote.sprites.org ?? 'personal'), prints the saved path; without --stdin it prints usage and exits 1; it never accepts the token as an argument and never echoes it."
+        },
+        "items": [
+          {
+            "id": "cli-add-sprite.ac1",
+            "title": "Given --project overdeck --message hi, add-sprite posts {projectKey:'overdeck', message:'hi'} to /api/machines/sprites; given a 409 answer it prints the server message and exits 1",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "cli-add-sprite.ac2",
+            "title": "Given stdin 'tok-123', sprite-token --stdin creates sprite-token.json with mode 0600 and its stdout does not contain 'tok-123'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "cli-add-sprite.ac3",
+            "title": "Given empty stdin, or no --stdin flag, sprite-token exits 1 and writes no file",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "sprite-sweep-loop",
+        "title": "Deacon sweep that destroys gone, never-linked and idle Sprites",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-03T09:57:32Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "backend",
+          "issueLabel": "pan-5838",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/remote/sprite-machine-loops.ts",
+            "src/lib/remote/__tests__/sprite-machine-loops.test.ts",
+            "src/lib/remote/fly-machine-loops.ts",
+            "src/lib/cloister/hygiene-scheduler.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/lib/remote/__tests__/sprite-machine-loops.test.ts tests/unit/lib/remote/fly-machine-loops.test.ts",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "sprite and fly loop tests pass",
+            "typecheck completes without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-7",
+            "NFR-1",
+            "NFR-3",
+            "NFR-4"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-10: extract hasActiveLinkedConversation(environmentId, conversations, now, idleMs) from reasonToRemove in fly-machine-loops.ts (line 158) with no behavior change. Create sprite-machine-loops.ts exporting sweepSpriteMachines(overrides) with injectable deps and its own idleSince map: unlinked > 30 min → remove; getSprite 404 → remove without a delete call; other errors keep (auth error line 'could not check <label>: Sprites token rejected'); busy linked work agent environment keeps; idle ≥ remote.sprites.machine_idle_minutes (default 30, 0 disables) → remove. Remove = deleteSprite, removeLink, removeRecord, activity 'Destroyed Sprite <label>: <reason>'; a failed delete keeps everything. No records → no client built. Register ['sweepSpriteMachines', () => sweepSpriteMachines(), REMOTE_HEARTBEAT_INTERVAL_MS] after observeAndSweepFlyMachines in hygiene-scheduler.ts (line 105)."
+        },
+        "items": [
+          {
+            "id": "sprite-sweep-loop.ac1",
+            "title": "Given records answering 404, unlinked for 31 minutes, and idle past the window under fake timers, sweepSpriteMachines removes all three links and records and returns one 'destroyed' line each",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "sprite-sweep-loop.ac2",
+            "title": "Given getSprite fails with 500, or a failed deleteSprite, the record and link are kept",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "sprite-sweep-loop.ac3",
+            "title": "Given zero Sprite records, the sweep never calls its api() factory",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "sprite-sweep-loop.ac4",
+            "title": "hygiene-scheduler.ts registers sweepSpriteMachines at REMOTE_HEARTBEAT_INTERVAL_MS, and fly-machine-loops.test.ts passes unchanged",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "sprite-credential-refresh",
+        "title": "Include Sprites in the periodic Claude credential refresh",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-03T09:57:32Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "backend",
+          "issueLabel": "pan-5838",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/remote/remote-credential-refresh.ts",
+            "tests/lib/remote/remote-credential-refresh.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run tests/lib/remote/remote-credential-refresh.test.ts",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "remote-credential-refresh tests pass, the existing cases unchanged",
+            "typecheck completes without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-3",
+            "NFR-1",
+            "NFR-3"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-13: host OAuth refresh rotates refresh tokens, so a Sprite keeps an orphaned copy of the Claude credentials unless the 60 s refresh (refreshClaudeCredentialsForActiveRemoteAgents, src/lib/remote/remote-credential-refresh.ts) also covers it. Add a dep listSpriteMachineNames (default: listSpriteMachines().map(r => r.spriteName); a corrupt file adds a 'Sprite credentials refresh skipped: …' action and continues) and a dep syncSpriteCredentials(spriteName) (default: vm-setup syncClaudeCredentials with run = SpritesApiClient.exec(name, ['/bin/sh','-c', cmd], 60) mapped to ExecResult). Sprite targets use the same per-VM watermark map and the same changed-or-15-min rule, with who 'Sprite'. With no Sprite record no Sprites client is built. Fly and legacy targets keep their current path."
+        },
+        "items": [
+          {
+            "id": "sprite-credential-refresh.ac1",
+            "title": "Given one Sprite record and a changed host credential fingerprint, the refresh calls syncSpriteCredentials for that Sprite and returns 'Remote credentials refreshed for Sprite on <name>'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "sprite-credential-refresh.ac2",
+            "title": "Given zero Sprite records, the refresh never builds a Sprites client, and the existing Fly and legacy cases in remote-credential-refresh.test.ts pass without edits",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "sprite-credential-refresh.ac3",
+            "title": "Given a corrupt sprite-machines.json, the refresh records a 'Sprite credentials refresh skipped' action and still refreshes Fly machines",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "proxy-route-fallback",
+        "title": "Conditional: sprite:// route through the Sprites TCP proxy (build only if the spike chose it)",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-03T09:57:32Z",
+        "metadata": {
+          "difficulty": "complex",
+          "kind": "backend",
+          "issueLabel": "pan-5838",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/anywhere/channel/open.ts",
+            "src/lib/anywhere/routes.ts",
+            "src/lib/anywhere/channel/__tests__/sprite-proxy-transport.test.ts",
+            "src/dashboard/server/services/link-supervisor-wiring.ts"
+          ],
+          "files_scope_confidence": "medium",
+          "verify_commands": [
+            "npx vitest run src/lib/anywhere/channel/__tests__/sprite-proxy-transport.test.ts",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "sprite-proxy-transport test passes, or the item is cancelled with the spike note path",
+            "typecheck completes without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-5"
+          ],
+          "parallelSafeReason": "Touches anywhere channel files that no other item edits; conditional on the spike."
+        },
+        "narrative": {
+          "Action": "PRD WI-11. If .pan/notes/pan-5838-sprites-spike.md records that the Sprite URL WebSocket echo passed, set this item cancelled (pan task cancel) with the note path as the reason and change nothing. Otherwise: add sprite://${string} to TransportUrl; parseRouteUrl accepts sprite://<name> as {transport:'sprite', host:name, port:3011} ranked like wss; add setSpriteDialer(dialer) like setRtcDialer, registered in src/dashboard/server/services/link-supervisor-wiring.ts when the link supervisor starts, using resolveSpriteTokenSource(loadConfig().remote); the dialer opens wss://api.sprites.dev/v1/sprites/<name>/proxy with the Bearer token, sends {\"host\":\"localhost\",\"port\":3011}, requires {\"status\":\"connected\"}, wraps with createWebSocketStream, and connectTransport continues exactly as for tcp://. No dialer → ChannelOpenError 'unreachable' 'Sprite links need a Sprites token'."
+        },
+        "items": [
+          {
+            "id": "proxy-route-fallback.ac1",
+            "title": "Either the item is cancelled with the spike note path as its reason, or, given a fake proxy server that answers {\"status\":\"connected\"}, openChannel('sprite://s1') completes the handshake through it",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "proxy-route-fallback.ac2",
+            "title": "When built: a proxy answer other than 'connected' rejects with ChannelOpenError code 'protocol', and with no dialer registered openChannel rejects with code 'unreachable'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "docs-sprites",
+        "title": "docs/sprites-provider.md, linked-machines.mdx Fly Sprites section, fly-provider.md pointer, changelog.d/pan-5838.md",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-03T09:57:32Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "docs",
+          "issueLabel": "pan-5838",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "docs/sprites-provider.md",
+            "configuration/linked-machines.mdx",
+            "docs/fly-provider.md",
+            "changelog.d/pan-5838.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npm run lint:docs"
+          ],
+          "expected_outputs": [
+            "lint:docs completes without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "FR-7",
+            "FR-9",
+            "FR-10"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-12: write docs/sprites-provider.md (Overview with a Sprite vs Fly Machine table, Prerequisites with the three token sources in order, Configuration of [remote.sprites] with defaults, Adding a Sprite, Lifetime and cost, Limits, Verified facts from the spike with its date, Follow-ups #5910 #5911 #5912 #5896); add '## Fly Sprites' after '## Fly machines' in configuration/linked-machines.mdx (Setup, the two CLI verbs, Lifetime and cost, Limits, link to the doc); add a one-line pointer under '## Fly machines (linked)' in docs/fly-provider.md; add changelog.d/pan-5838.md under '#### New' per changelog.d/README.md (write &#36; for dollar signs)."
+        },
+        "items": [
+          {
+            "id": "docs-sprites.ac1",
+            "title": "docs/sprites-provider.md and the '## Fly Sprites' section of configuration/linked-machines.mdx each contains `pan machines add-sprite`, `SPRITE_TOKEN`, `remote.sprites.machine_idle_minutes` and the rule that a Sprite runs Claude Code conversations only",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs-sprites.ac2",
+            "title": "docs/sprites-provider.md contains the statement that no heartbeat or watchdog runs on a Sprite and lists the sweep's three removal reasons",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs-sprites.ac3",
+            "title": "changelog.d/pan-5838.md has a '#### New' heading with one bullet linking #5838, and npm run lint:docs exits 0",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      }
+    ],
+    "edges": [
+      {
+        "from": "spike-live-sprite",
+        "to": "sprites-token-and-config",
+        "type": "blocks"
+      },
+      {
+        "from": "spike-live-sprite",
+        "to": "sprites-api-client",
+        "type": "blocks"
+      },
+      {
+        "from": "spike-live-sprite",
+        "to": "sprite-provision",
+        "type": "blocks"
+      },
+      {
+        "from": "spike-live-sprite",
+        "to": "proxy-route-fallback",
+        "type": "blocks"
+      },
+      {
+        "from": "spike-live-sprite",
+        "to": "docs-sprites",
+        "type": "blocks"
+      },
+      {
+        "from": "sprites-token-and-config",
+        "to": "sprites-api-client",
+        "type": "blocks"
+      },
+      {
+        "from": "sprites-token-and-config",
+        "to": "cli-add-sprite",
+        "type": "blocks"
+      },
+      {
+        "from": "sprites-token-and-config",
+        "to": "proxy-route-fallback",
+        "type": "blocks"
+      },
+      {
+        "from": "sprites-api-client",
+        "to": "sprite-provision",
+        "type": "blocks"
+      },
+      {
+        "from": "sprites-api-client",
+        "to": "sprite-sweep-loop",
+        "type": "blocks"
+      },
+      {
+        "from": "extract-vm-setup",
+        "to": "sprite-provision",
+        "type": "blocks"
+      },
+      {
+        "from": "sprite-machine-store",
+        "to": "sprite-machine-service",
+        "type": "blocks"
+      },
+      {
+        "from": "sprite-machine-store",
+        "to": "sprite-sweep-loop",
+        "type": "blocks"
+      },
+      {
+        "from": "sprite-provision",
+        "to": "sprite-machine-service",
+        "type": "blocks"
+      },
+      {
+        "from": "sprite-machine-service",
+        "to": "route-machines-sprites",
+        "type": "blocks"
+      },
+      {
+        "from": "sprite-machine-service",
+        "to": "cli-add-sprite",
+        "type": "blocks"
+      },
+      {
+        "from": "cli-add-sprite",
+        "to": "docs-sprites",
+        "type": "blocks"
+      },
+      {
+        "from": "sprite-sweep-loop",
+        "to": "docs-sprites",
+        "type": "blocks"
+      },
+      {
+        "from": "route-machines-sprites",
+        "to": "docs-sprites",
+        "type": "informs"
+      },
+      {
+        "from": "proxy-route-fallback",
+        "to": "sprite-machine-service",
+        "type": "blocks"
+      },
+      {
+        "from": "proxy-route-fallback",
+        "to": "docs-sprites",
+        "type": "informs"
+      },
+      {
+        "from": "sprite-machine-store",
+        "to": "sprite-credential-refresh",
+        "type": "blocks"
+      },
+      {
+        "from": "sprites-api-client",
+        "to": "sprite-credential-refresh",
+        "type": "blocks"
+      },
+      {
+        "from": "extract-vm-setup",
+        "to": "sprite-credential-refresh",
+        "type": "blocks"
+      },
+      {
+        "from": "sprite-credential-refresh",
+        "to": "docs-sprites",
+        "type": "informs"
+      }
+    ]
+  },
+  "status": "proposed"
+}
