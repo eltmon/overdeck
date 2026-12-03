@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-5492",
   "created": "2026-12-03T10:29:59.556Z",
-  "updated": "2026-12-03T11:15:29.687Z",
+  "updated": "2026-12-03T11:15:32.924Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -202,6 +202,11 @@
     "client-hello.ac4": {
       "status": "completed",
       "doneAt": "2026-12-03T11:15:29.687Z"
+    },
+    "tls-ingress": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-5492",
+      "claimedAt": "2026-12-03T11:15:32.924Z"
     }
   }
 }
