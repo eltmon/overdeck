@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-5836",
   "created": "2026-12-02T22:50:32.629Z",
-  "updated": "2026-12-02T23:27:23.431Z",
+  "updated": "2026-12-03T00:51:58.319Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -58,9 +58,30 @@
       "doneAt": "2026-12-02T23:27:15.025Z"
     },
     "rr-admit-switch": {
-      "status": "in_progress",
+      "status": "completed",
       "claimedBy": "agent-pan-5836",
-      "claimedAt": "2026-12-02T23:27:23.431Z"
+      "claimedAt": "2026-12-02T23:27:23.431Z",
+      "doneAt": "2026-12-03T00:51:58.319Z"
+    },
+    "rr-admit-switch.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-03T00:51:58.319Z"
+    },
+    "rr-admit-switch.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-03T00:51:58.319Z"
+    },
+    "rr-admit-switch.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-03T00:51:58.319Z"
+    },
+    "rr-admit-switch.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-03T00:51:58.319Z"
+    },
+    "rr-admit-switch.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-03T00:51:58.319Z"
     }
   }
 }
