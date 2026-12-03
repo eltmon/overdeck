@@ -18,9 +18,10 @@
  *    workspace (`git reset --keep`), where the gates run.
  * 3. {@link doorMergeChainRefusal} is the one check of what the door may
  *    merge: the reviewed head, or the reviewed head followed by clean merges
- *    of the target and nothing else. The merge start check runs it, so a retry
- *    after a dashboard restart accepts the door's own earlier push. The door
- *    runs it again on the heads it is about to verify and merge.
+ *    of the target and (PAN-5814) commits that touch only review-free
+ *    bookkeeping paths, and nothing else. The merge start check runs it, so a retry after a
+ *    dashboard restart accepts the door's own earlier push. The door runs it
+ *    again on the heads it is about to verify and merge.
  *
  * A real conflict is not resolved here. The door fails the run and tells the
  * work agent to merge the target with `pan sync-main` and get the resolution
@@ -29,8 +30,23 @@
  * This module imports nothing from `merge-target.ts`, which imports it.
  */
 
-/** Runs `git <args>` in one repo's workspace; rejects on a nonzero exit, with the exit code as `code`. */
+import { changedGitlinks, parseGitlinks, parseRawDiffZ, pathsNeedingReview } from '../../../../lib/cloister/bookkeeping-paths.js';
+
+/**
+ * Runs `git <args>` in one repo's workspace; rejects on a nonzero exit, with
+ * the exit code as `code`. The merge route runs it with {@link DOOR_GIT_ENV}.
+ */
 export type MemberGitRun = (args: string) => Promise<{ stdout: string }>;
+
+/**
+ * PAN-5814: the environment the door's git runs in. The workspace is the
+ * agent's, so neither `refs/replace/*` nor `info/grafts` there may change
+ * which commits, parents or trees the door reads.
+ */
+export const DOOR_GIT_ENV = { GIT_NO_REPLACE_OBJECTS: '1', GIT_GRAFT_FILE: '/dev/null' } as const;
+
+/** PAN-5814: output the door's git may print. `ls-tree -r` of a large repository is far past exec's 1 MiB default. */
+export const DOOR_GIT_MAX_BUFFER = 256 * 1024 * 1024;
 
 /**
  * How many door merges may sit on top of a reviewed head. Each retry after
@@ -38,6 +54,13 @@ export type MemberGitRun = (args: string) => Promise<{ stdout: string }>;
  * an earlier one. Past this, the member needs a new review.
  */
 export const MAX_DOOR_MERGES = 8;
+
+/**
+ * PAN-5814: how many bookkeeping-only commits (`.pan/**`, `.overdeck/memory/**`:
+ * continue files, pre-sync commits of plan state) may sit on top of a reviewed
+ * head. They change no code, so they need no review; the cap only bounds the walk.
+ */
+export const MAX_BOOKKEEPING_COMMITS = 32;
 
 /**
  * How long the door's push may take. A member's own pre-push hook runs on it
@@ -103,17 +126,33 @@ async function cleanMergeTree(git: MemberGitRun, ours: string, theirs: string): 
 }
 
 /**
- * Null when `head` is `reviewedHead`, or `reviewedHead` followed only by
- * merges the door could have made: each a two-parent merge whose first parent
- * is the commit below it, whose second parent is on `origin/<targetBranch>`,
- * and whose tree is the clean merge of the two. Otherwise the refusal.
+ * Null when `head` is `reviewedHead`, or `reviewedHead` followed only by, in
+ * any order:
+ * - merges the door could have made: each a two-parent merge whose first
+ *   parent is the commit below it, whose second parent is on
+ *   `origin/<targetBranch>`, and whose tree is the clean merge of the two;
+ * - (PAN-5814) one-parent commits whose own change touches only review-free
+ *   bookkeeping paths (`pathsNeedingReview`: `.pan/**` except the
+ *   instruction-bearing prefixes, and no submodule pointer or symbolic link), such as a continue-file commit or a pre-sync
+ *   commit of plan state.
+ * Otherwise the refusal.
+ *
+ * Each commit is judged by its own change, never by the net diff of the
+ * range, so a code edit followed by its revert still refuses. Paths are read
+ * NUL-separated, with their modes, without rename detection and with every
+ * submodule shown (`--ignore-submodules=none`), so moving a code file under
+ * `.pan/` refuses. Submodule pointers are also compared directly from both
+ * trees (`ls-tree`), which no ignore setting or git version can hide, so any
+ * pointer change refuses. A one-parent commit that
+ * shows no change refuses too: nothing proves it is bookkeeping. Walking first parents down to `reviewedHead` proves
+ * it is an ancestor; a head that never reaches it refuses.
  *
  * This is stricter than the work-agent push check (`agentPushRefusal`), which
  * skips merge commits and allows a different edit in a file both sides
  * changed. A door merge holds no hand edit, so a merge commit whose tree is
- * not the clean merge (an edit slipped into it), an extra commit, or a second
- * parent from anywhere but the target refuses. The target is fetched first;
- * a git step that fails refuses too.
+ * not the clean merge (an edit slipped into it), a commit that touches code,
+ * or a second parent from anywhere but the target refuses. The target is
+ * fetched first; a git step that fails refuses too.
  */
 export async function doorMergeChainRefusal(
   git: MemberGitRun,
@@ -122,17 +161,38 @@ export async function doorMergeChainRefusal(
   const { repoKey, reviewedHead, head, targetBranch } = check;
   if (same(head, reviewedHead)) return null;
   const refuse = (detail: string) => `Cannot merge: ${repoKey}'s branch at ${short(head)} is not its reviewed head ${short(reviewedHead)} `
-    + `brought up to date with ${targetBranch} by the merge door: ${detail}`;
+    + `plus bookkeeping-only commits and clean merges of ${targetBranch}: ${detail}`;
   if (!isSha(head) || !isSha(reviewedHead)) return refuse('a head is not a commit sha');
   const target = `origin/${targetBranch}`;
   try {
     await git(`fetch origin ${targetBranch}`);
     let commit = head.trim();
-    for (let depth = 0; depth < MAX_DOOR_MERGES; depth += 1) {
+    let merges = 0;
+    let bookkeeping = 0;
+    for (;;) {
       const parents = (await git(`rev-list --parents -n 1 ${commit}`)).stdout.trim().split(/\s+/).slice(1);
-      if (parents.length !== 2) {
-        return refuse(`commit ${short(commit)} is not a merge of ${targetBranch}, so it holds changes nobody reviewed`);
+      if (parents.length === 1) {
+        const [parent] = parents;
+        // NUL-separated and untrimmed (` .pan/x` is not `.pan/x`), with modes, and with every submodule shown.
+        const touched = parseRawDiffZ((await git(`diff-tree -r -z --raw --no-renames --ignore-submodules=none ${parent} ${commit}`)).stdout);
+        const pointers = changedGitlinks(parseGitlinks((await git(`ls-tree -r -z ${parent}`)).stdout), parseGitlinks((await git(`ls-tree -r -z ${commit}`)).stdout));
+        if (touched.length === 0 && pointers.length === 0) return refuse(`commit ${short(commit)} shows no change, so nothing proves it holds only bookkeeping`);
+        const code = [...new Set([...pointers, ...pathsNeedingReview(touched)])];
+        if (code.length > 0) {
+          return refuse(`commit ${short(commit)} changes ${code.slice(0, 5).join(', ')}${code.length > 5 ? ` and ${code.length - 5} more` : ''}, `
+            + 'which is not bookkeeping, so it holds changes nobody reviewed');
+        }
+        bookkeeping += 1;
+        if (bookkeeping > MAX_BOOKKEEPING_COMMITS) return refuse(`it holds more than ${MAX_BOOKKEEPING_COMMITS} bookkeeping commits above the reviewed head`);
+        if (same(parent, reviewedHead)) return null;
+        commit = parent;
+        continue;
       }
+      if (parents.length !== 2) {
+        return refuse(`commit ${short(commit)} is neither a bookkeeping-only commit nor a merge of ${targetBranch}, so it holds changes nobody reviewed`);
+      }
+      merges += 1;
+      if (merges > MAX_DOOR_MERGES) return refuse(`it is more than ${MAX_DOOR_MERGES} merges above the reviewed head`);
       const [ours, theirs] = parents;
       if (!await isAncestor(git, theirs, target)) {
         return refuse(`merge ${short(commit)} brings in ${short(theirs)}, which is not on ${targetBranch}`);
@@ -148,7 +208,6 @@ export async function doorMergeChainRefusal(
       if (same(ours, reviewedHead)) return null;
       commit = ours;
     }
-    return refuse(`it is more than ${MAX_DOOR_MERGES} merges above the reviewed head`);
   } catch (error) {
     return `Cannot merge: could not check ${repoKey}'s branch at ${short(head)} against its reviewed head ${short(reviewedHead)} (${errorText(error)}); merge again`;
   }
@@ -236,8 +295,14 @@ export interface MemberToUpdate {
   sourceBranch: string;
   targetBranch: string;
   reviewedHead: string;
-  /** The pushed head the start check accepted. */
+  /** The head the start check accepted, which the door starts from. */
   pushedHead: string;
+  /**
+   * PAN-5814: `pushedHead` is the workspace HEAD ahead of the pushed branch
+   * (bookkeeping-only commits sync-main never pushed). The door pushes it as a
+   * fast-forward even when the target needs no merge.
+   */
+  unpushed?: boolean;
   /** The workspace HEAD the start check read. */
   workspaceHead: string;
 }
@@ -253,8 +318,9 @@ export type MembersUpdate =
  * Bring every member up to date, all or nothing up to the first push: each
  * member's tree is checked clean (`cleanTreeRefusal`) and its update planned
  * before any member is pushed, so a conflict or refusal in one changes no
- * branch. Then each workspace is moved to its pushed head and each planned
- * merge is published.
+ * branch. Then each workspace is moved to its start head and each planned
+ * merge is published. A member whose start head is not pushed yet
+ * (PAN-5814, `unpushed`) is pushed even when it needs no merge.
  */
 export async function bringMembersUpToDate(
   members: ReadonlyArray<MemberToUpdate>,
@@ -282,6 +348,9 @@ export async function bringMembersUpToDate(
       const published = await publishMemberUpdate(git, { repoKey: member.repoKey, sourceBranch: member.sourceBranch, base: plan.base, head: plan.head });
       if (published) return { refusal: published };
       merged.push(member.repoKey);
+    } else if (plan.kind === 'current' && member.unpushed) {
+      const published = await publishMemberUpdate(git, { repoKey: member.repoKey, sourceBranch: member.sourceBranch, base: plan.head, head: plan.head });
+      if (published) return { refusal: published };
     }
     if (plan.kind === 'merge' || plan.kind === 'current') heads.set(member.repoKey, plan.head);
   }

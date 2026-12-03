@@ -198,7 +198,7 @@ vi.mock('../../../../../lib/forge.js', () => ({
 }));
 
 import { triggerMerge } from '../merge-ops.js';
-import { DOOR_PUSH_TIMEOUT_MS } from '../polyrepo-member-update.js';
+import { DOOR_GIT_MAX_BUFFER, DOOR_PUSH_TIMEOUT_MS } from '../polyrepo-member-update.js';
 import { serverReviewedHeads } from '../../../../../lib/cloister/reviewed-heads.js';
 
 function repo(repoKey: string) {
@@ -321,6 +321,17 @@ describe('polyrepo merge door (PAN-5815)', () => {
     const timeoutOf = (command: string) => mocks.exec.mock.calls.filter(([cmd]) => cmd === command).map(([, options]) => options?.timeout);
     expect(timeoutOf('git push origin abc:refs/heads/feature/pan-5815')).toEqual([DOOR_PUSH_TIMEOUT_MS]);
     expect(new Set(timeoutOf('git rev-parse HEAD'))).toEqual(new Set([30000]));
+  });
+
+  // PAN-5814: the workspace is the agent's, so its refs/replace must not change what the door reads.
+  it("runs every door git step with replace refs and grafts ignored, and a large output buffer", async () => {
+    await triggerMerge('PAN-5815');
+
+    const doorCalls = mocks.exec.mock.calls.filter(([cmd, options]) => cmd.startsWith('git ') && /repo-[ab]$/.test(options?.cwd ?? ''));
+    expect(doorCalls.length).toBeGreaterThan(0);
+    for (const [, options] of doorCalls) expect(options?.env).toEqual(expect.objectContaining({ GIT_NO_REPLACE_OBJECTS: '1', GIT_GRAFT_FILE: '/dev/null' }));
+    // `ls-tree -r` of a large repository is far past exec's 1 MiB default output buffer.
+    for (const [, options] of doorCalls) expect(options?.maxBuffer).toBe(DOOR_GIT_MAX_BUFFER);
   });
 
   it('fails cleanly on a conflict, changes no branch, and tells the work agent to use pan sync-main', async () => {
@@ -478,6 +489,34 @@ describe('polyrepo merge door (PAN-5815)', () => {
     expect(pushes()).toEqual([]);
     expect(mocks.mergeReviewArtifact).not.toHaveBeenCalled();
     expect(mocks.setMergeRun).toHaveBeenLastCalledWith('PAN-5815', { phase: 'failed', notes: error });
+  });
+
+  // PAN-5814: sync-main's pre-sync commit of plan state is never pushed; the door starts from it and pushes it.
+  it('hands the door a workspace ahead of its pushed branch by bookkeeping commits, to push, and merges that head pinned', async () => {
+    mocks.workspaceHeads.set('repo-b', 'bookkeeping-b');
+    const bring = mocks.bringMembersUpToDate.getMockImplementation()!;
+    mocks.bringMembersUpToDate.mockImplementation(async (...args: unknown[]) => {
+      mocks.heads.set('repo-b', 'bookkeeping-b'); // the door's fast-forward push
+      return bring(...args);
+    });
+    mocks.doorMergeChainRefusal.mockImplementation(async (_git: unknown, check: { head: string; reviewedHead: string }) => (
+      check.head === check.reviewedHead || check.head === 'bookkeeping-b' ? null : 'not reviewed'
+    ));
+    const exec = mocks.exec.getMockImplementation()!;
+    mocks.exec.mockImplementation(async (command, options) => {
+      if (command.includes('merge-base --is-ancestor bookkeeping-b old-b')) throw Object.assign(new Error('not an ancestor'), { code: 1 });
+      return exec(command, options);
+    });
+
+    const result = await triggerMerge('PAN-5815');
+
+    expect(mocks.bringMembersUpToDate).toHaveBeenCalledWith(expect.arrayContaining([
+      expect.objectContaining({ repoKey: 'repo-a', pushedHead: 'old-a', workspaceHead: 'old-a', unpushed: undefined }),
+      expect.objectContaining({ repoKey: 'repo-b', reviewedHead: 'old-b', pushedHead: 'bookkeeping-b', workspaceHead: 'bookkeeping-b', unpushed: true }),
+    ]), expect.any(Function), expect.any(Function));
+    expect(result).toEqual(expect.objectContaining({ success: true, outcome: 'merged' }));
+    expect(mocks.mergeReviewArtifact).toHaveBeenCalledWith(expect.objectContaining({ matchHeadCommit: 'old-a' }));
+    expect(mocks.mergeReviewArtifact).toHaveBeenCalledWith(expect.objectContaining({ matchHeadCommit: 'bookkeeping-b' }));
   });
 
   // PAN-5782: every repo merges only the head its review approval recorded, never "the pushed branch".

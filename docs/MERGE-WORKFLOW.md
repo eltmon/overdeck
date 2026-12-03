@@ -478,10 +478,15 @@ bypasses it.
      [REVIEW-AGENT-ARCHITECTURE.md](REVIEW-AGENT-ARCHITECTURE.md)). UAT batch
      promote reads the same record ([MERGE-TRAIN.md](MERGE-TRAIN.md)). Then every repo's freshly
      fetched pushed branch must be its recorded reviewed head, or that head
-     followed only by the merge door's own merges of the target branch
-     (`polyrepoMergeStart` per repo, PAN-5815). The workspace HEAD must be
-     the pushed branch, the reviewed head, or a door merge between them. An
-     unpushed local commit, or a commit pushed after the approval, was never
+     followed only by clean merges of the target branch (PAN-5815) and
+     review-free bookkeeping commits (PAN-5814) (`polyrepoMergeStart` per repo). The
+     workspace HEAD must be the pushed branch, the reviewed head, or an
+     accepted commit between them; or it may be ahead of the pushed branch by
+     accepted commits, such as the `pan sync-main` pre-sync commit of plan
+     state, which sync-main never pushes. The door then starts from the
+     workspace HEAD and pushes it as a plain fast-forward. A workspace and
+     pushed branch that each hold commits the other lacks refuse. Any other
+     local commit, or a code commit pushed after the approval, was never
      reviewed. A mismatch refuses with the polyrepo remedy (pushed commits
      need a new review: push them and re-request review, or reset the repo
      to its reviewed head), ends the run `failed`, sends the agent nothing
@@ -511,19 +516,49 @@ bypasses it.
      the door's merge, which the next merge's start check accepts.
 
      What the door may merge is one rule, `doorMergeChainRefusal`: the
-     reviewed head, followed only by two-parent merges whose first parent is
-     the commit below, whose second parent is on the freshly fetched
-     `origin/<target>`, and whose tree is exactly the clean merge of the two
-     (`git merge-tree`). An extra commit, a rebase, a merge that changes
-     anything beyond the clean merge (a hand conflict resolution included),
-     or a merge of another branch refuses. Each retry after the target moved
-     again adds one merge, up to eight. A check that git could not run says
+     reviewed head, followed only by, in any order, two-parent merges whose
+     first parent is the commit below, whose second parent is on the freshly
+     fetched `origin/<target>`, and whose tree is exactly the clean merge of
+     the two (`git merge-tree`), and (PAN-5814) one-parent commits whose own
+     change touches only review-free bookkeeping paths
+     (`pathsNeedingReview` in `bookkeeping-paths.ts`): `.pan/**` except
+     `.pan/skills/**`, `.pan/skill-overrides/**` and `.pan/context/**`, such as
+     a continue-file commit. Those three and `.overdeck/memory/**` need a
+     review, because they shape what agents load or are told; they match
+     case-insensitively and by the bare folder name too. Any symbolic link
+     needs a review, whatever its path. Each commit is judged on its own change, read with file
+     modes, without rename detection and with every submodule shown
+     (`--ignore-submodules=none`), never on the net diff. So a code edit and
+     its revert, a commit that mixes bookkeeping and code, a code file moved
+     under `.pan/`, any submodule pointer change, and a commit that shows no
+     change all refuse. The door's git runs with `GIT_NO_REPLACE_OBJECTS=1`
+     and `GIT_GRAFT_FILE=/dev/null`, so replace refs and grafts in the
+     workspace cannot change what it reads. A rebase, a merge that
+     changes anything beyond the clean merge (a hand conflict resolution
+     included), or a merge of another branch refuses too. Each retry after
+     the target moved again adds one merge, up to eight; bookkeeping commits
+     are capped at 32. A check that git could not run says
      so and asks for a retry, not a review. The start check runs this rule,
      so a retry after a dashboard restart starts from the door's earlier push
      instead of needing a new review. The door runs it again on the head each
      repo merges, read after the last push. The UAT batch path still pins
      members to their exact reviewed heads, so it leaves out a repo the door
-     updated until a new review records its new head. The merge
+     updated, or one with a bookkeeping commit on top, until a new review
+     records its new head.
+
+     So that sync-main cannot silently turn a reviewed repo into one that
+     needs a new review, its pre-sync commit (`autoCommitWorkspaceChangesBeforeSync`)
+     in a reviewed polyrepo repo takes only review-free bookkeeping
+     (PAN-5814, `pre-sync-bookkeeping.ts`). It stages as usual, then judges
+     what is staged by the door's rule, every submodule shown; if anything
+     needs a review it unstages everything and refuses. The agent commits
+     those changes itself (they need a new review) or discards them. A
+     polyrepo workspace counts as reviewed unless the server's review record
+     shows no review run, or a newest run whose verdict asked for changes; a
+     record that cannot be read, or an unfinished legacy approval import,
+     counts as reviewed. HEAD is read without replacement refs, and a
+     failure after staging unstages everything. Single-repo issues record
+     no reviewed heads, so their pre-sync commit is unchanged. The merge
      checks every repo's workspace HEAD against its freshly
      fetched pushed branch before any gate runs (a failed fetch refuses with
      its own `could not read <repo>'s pushed branch` error), requires each
