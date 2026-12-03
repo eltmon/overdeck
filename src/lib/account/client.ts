@@ -1,7 +1,7 @@
 /**
  * HTTP client for the overdeck.ai account service: base URL resolution, the RFC 8628 device
- * flow, the PKCE authorization-code exchange (PAN-4960), `/v1/me` and device revocation
- * (PRD PAN-4330 W-3, D-2, D-3, D-5).
+ * flow, the PKCE authorization-code exchange (PAN-4960), `/v1/me`, device revocation
+ * (PRD PAN-4330 W-3, D-2, D-3, D-5) and the MCP relay hostname and ticket routes (PAN-5490 W-8).
  *
  * Every poll wait and device-code retry wait is a `setTimeout` promise so fake timers in tests
  * drive them; nothing here waits on real wall-clock time. No error message or thrown value ever
@@ -69,6 +69,17 @@ export type CodeExchangeOutcome =
   | { ok: false; reason: 'access_denied' | 'refused' | 'unreachable'; detail: string };
 
 export type RevokeResult = { ok: true; status: 204 | 401 | 404 } | { ok: false; detail: string };
+
+/** A refused or failed MCP relay call (PAN-5490 FR-12). `relay_addon_required` carries the service's message. */
+export type McpRelayFailure =
+  | { ok: false; kind: 'relay_addon_required'; message: string }
+  | { ok: false; kind: 'unauthorized'; error: string }
+  | { ok: false; kind: 'refused'; status: number; error: string; message: string | null }
+  | { ok: false; kind: 'unreachable'; detail: string };
+
+export type McpHostnameResult = { ok: true; hostname: string } | McpRelayFailure;
+export type McpReleaseResult = { ok: true } | McpRelayFailure;
+export type McpRelayTicketResult = { ok: true; ticket: string; hostname: string; expiresAt: number } | McpRelayFailure;
 
 /** D-2: flag > OVERDECK_ACCOUNT_URL > default; https only, http only for loopback hosts, no path/query/fragment. */
 export function resolveBaseUrl(flag: string | undefined, env: NodeJS.ProcessEnv): string {
@@ -364,4 +375,56 @@ export async function revokeDevice(baseUrl: string, token: string, deviceId: str
     return { ok: true, status: res.status };
   }
   return { ok: false, detail: `HTTP ${res.status}` };
+}
+
+type RelayCallResult = { ok: true; body: Record<string, unknown> } | McpRelayFailure;
+
+const INVALID_RESPONSE: McpRelayFailure = { ok: false, kind: 'unreachable', detail: 'invalid response' };
+
+/**
+ * One MCP relay request (PAN-5490 W-8). A redirect is an error, so the token never goes elsewhere. The
+ * service's `error` and `message` pass through as they are; this module does not import contracts (D-12).
+ */
+async function relayCall(baseUrl: string, method: 'POST' | 'DELETE', path: string, token: string, doFetch: typeof fetch): Promise<RelayCallResult> {
+  let res: Response;
+  try {
+    res = await doFetch(`${baseUrl}${path}`, { method, headers: { Authorization: `Bearer ${token}` }, redirect: 'error' });
+  } catch (error) {
+    return { ok: false, kind: 'unreachable', detail: describeError(error, [token]) };
+  }
+  if (res.ok) {
+    if (res.status === 204) return { ok: true, body: {} };
+    const body: unknown = await res.json().catch(() => null);
+    if (typeof body !== 'object' || body === null || Array.isArray(body)) return INVALID_RESPONSE;
+    return { ok: true, body: body as Record<string, unknown> };
+  }
+  const body = (await res.json().catch(() => ({}))) as { error?: unknown; message?: unknown };
+  const message = typeof body.message === 'string' ? body.message : null;
+  if (res.status === 401) return { ok: false, kind: 'unauthorized', error: typeof body.error === 'string' ? body.error : 'invalid_token' };
+  if (body.error === 'relay_addon_required') return { ok: false, kind: 'relay_addon_required', message: message ?? 'relay_addon_required' };
+  if (typeof body.error === 'string') return { ok: false, kind: 'refused', status: res.status, error: body.error, message };
+  return { ok: false, kind: 'unreachable', detail: `HTTP ${res.status}` };
+}
+
+/** POST /v1/mcp-hostname: the calling device's relay hostname, allocated on first call. */
+export async function claimMcpHostname(baseUrl: string, token: string, opts: ClientOptions = {}): Promise<McpHostnameResult> {
+  const result = await relayCall(baseUrl, 'POST', '/v1/mcp-hostname', token, opts.fetch ?? fetch);
+  if (!result.ok) return result;
+  const { hostname } = result.body;
+  return typeof hostname === 'string' ? { ok: true, hostname } : INVALID_RESPONSE;
+}
+
+/** DELETE /v1/mcp-hostname: releases the calling device's relay hostname. */
+export async function releaseMcpHostname(baseUrl: string, token: string, opts: ClientOptions = {}): Promise<McpReleaseResult> {
+  const result = await relayCall(baseUrl, 'DELETE', '/v1/mcp-hostname', token, opts.fetch ?? fetch);
+  return result.ok ? { ok: true } : result;
+}
+
+/** POST /v1/mcp-relay/ticket: a 10-minute relay ticket for the device's active hostname. */
+export async function getMcpRelayTicket(baseUrl: string, token: string, opts: ClientOptions = {}): Promise<McpRelayTicketResult> {
+  const result = await relayCall(baseUrl, 'POST', '/v1/mcp-relay/ticket', token, opts.fetch ?? fetch);
+  if (!result.ok) return result;
+  const { ticket, hostname, expiresAt } = result.body;
+  if (typeof ticket !== 'string' || typeof hostname !== 'string' || typeof expiresAt !== 'number') return INVALID_RESPONSE;
+  return { ok: true, ticket, hostname, expiresAt };
 }
