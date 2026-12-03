@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-5812",
   "created": "2026-12-03T21:38:04.119Z",
-  "updated": "2026-12-03T22:23:09.709Z",
+  "updated": "2026-12-03T22:23:18.321Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -270,6 +270,11 @@
     "project-root-memo.ac3": {
       "status": "completed",
       "doneAt": "2026-12-03T22:23:09.709Z"
+    },
+    "docs-and-changelog": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-5812",
+      "claimedAt": "2026-12-03T22:23:18.320Z"
     }
   }
 }
