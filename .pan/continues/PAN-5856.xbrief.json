@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-5856",
   "created": "2026-12-02T23:13:34.868Z",
-  "updated": "2026-12-03T00:55:40.197Z",
+  "updated": "2026-12-03T00:55:53.225Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -176,6 +176,11 @@
     "wi5-hold-routes.ac4": {
       "status": "completed",
       "doneAt": "2026-12-03T00:55:40.196Z"
+    },
+    "wi6-hold-decision": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-5856",
+      "claimedAt": "2026-12-03T00:55:53.224Z"
     }
   },
   "agentModel": "claude-opus-5-5"
