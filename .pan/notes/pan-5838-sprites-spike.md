@@ -184,7 +184,8 @@ that answers 401 once, as the run 2 first attempt shows a transient refusal.
 - Sprite create answers `status: cold`; exec and URL requests wake it in well under a second.
 - `pan serve` must answer WebSocket upgrades through the `ws` library (it already does); a hand-written 101
   answer gets 502 at the Sprite edge.
-- Service `PUT` answers 200 with an NDJSON stream that stays open; read until `started`, then abort.
+- Service `PUT` answers 200 with an NDJSON event stream (`started`, then the Service's `stdout`). Every run
+  stopped reading after `started`, so whether the stream ends by itself was not observed.
 - `DELETE /services/<name>` → 204.
 - The Sprite went `cold` 153 s after the last exec (run 1) and between 60 and 90 s with only an idle proxy
   socket open (run 2); it never read `warm` in either.
