@@ -294,7 +294,6 @@ export class BackendPaneCache {
         if (this.panes.has(event.paneId)) return;
         this.panes.set(event.paneId, {
           id: event.paneId,
-          role: 'work',
           harness: 'unknown',
           model: 'unknown',
           state: 'unknown',

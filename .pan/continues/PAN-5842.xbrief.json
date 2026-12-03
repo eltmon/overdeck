@@ -1,0 +1,157 @@
+{
+  "version": "1",
+  "issueId": "PAN-5842",
+  "created": "2026-12-02T23:18:45.479Z",
+  "updated": "2026-12-03T01:02:47.577Z",
+  "gitState": {},
+  "decisions": [],
+  "hazards": [],
+  "resumePoint": null,
+  "sessionHistory": [],
+  "items": {
+    "shell-origin-probe": {
+      "status": "completed",
+      "claimedBy": "agent-pan-5842",
+      "claimedAt": "2026-12-02T23:18:45.479Z",
+      "doneAt": "2026-12-03T00:53:40.901Z"
+    },
+    "inventory-role-optional": {
+      "status": "completed",
+      "claimedBy": "agent-pan-5842",
+      "claimedAt": "2026-12-03T00:11:48.158Z",
+      "doneAt": "2026-12-03T01:01:10.400Z"
+    },
+    "launch-workspace-retry": {
+      "status": "completed",
+      "claimedBy": "agent-pan-5842",
+      "claimedAt": "2026-12-03T00:24:19.693Z",
+      "doneAt": "2026-12-03T00:54:12.724Z"
+    },
+    "shell-origin-probe.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-03T00:53:40.901Z"
+    },
+    "shell-origin-probe.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-03T00:53:40.901Z"
+    },
+    "shell-origin-probe.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-03T00:53:40.901Z"
+    },
+    "shell-origin-probe.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-03T00:53:40.901Z"
+    },
+    "shell-origin-probe.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-03T00:53:40.901Z"
+    },
+    "launch-workspace-retry.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-03T00:54:12.724Z"
+    },
+    "launch-workspace-retry.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-03T00:54:12.724Z"
+    },
+    "launch-workspace-retry.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-03T00:54:12.724Z"
+    },
+    "reaper-restored-rule": {
+      "status": "completed",
+      "claimedBy": "agent-pan-5842",
+      "claimedAt": "2026-12-03T00:54:38.098Z",
+      "doneAt": "2026-12-03T00:55:36.068Z"
+    },
+    "reaper-confirm-sweep": {
+      "status": "completed",
+      "doneAt": "2026-12-03T00:55:04.410Z"
+    },
+    "reaper-confirm-sweep.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-03T00:55:04.410Z"
+    },
+    "reaper-confirm-sweep.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-03T00:55:04.410Z"
+    },
+    "reaper-confirm-sweep.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-03T00:55:04.410Z"
+    },
+    "reaper-confirm-sweep.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-03T00:55:04.410Z"
+    },
+    "reaper-restored-rule.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-03T00:55:36.068Z"
+    },
+    "reaper-restored-rule.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-03T00:55:36.068Z"
+    },
+    "reaper-restored-rule.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-03T00:55:36.068Z"
+    },
+    "reaper-restored-rule.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-03T00:55:36.068Z"
+    },
+    "reaper-restored-rule.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-03T00:55:36.068Z"
+    },
+    "inventory-role-optional.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-03T01:01:10.400Z"
+    },
+    "inventory-role-optional.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-03T01:01:10.400Z"
+    },
+    "inventory-role-optional.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-03T01:01:10.400Z"
+    },
+    "inventory-role-optional.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-03T01:01:10.400Z"
+    },
+    "resources-agents-only": {
+      "status": "completed",
+      "claimedBy": "agent-pan-5842",
+      "claimedAt": "2026-12-03T01:01:35.033Z",
+      "doneAt": "2026-12-03T01:01:58.493Z"
+    },
+    "resources-agents-only.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-03T01:01:58.493Z"
+    },
+    "resources-agents-only.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-03T01:01:58.493Z"
+    },
+    "resources-agents-only.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-03T01:01:58.493Z"
+    },
+    "docs-restored-panes": {
+      "status": "completed",
+      "claimedBy": "agent-pan-5842",
+      "claimedAt": "2026-12-03T01:02:24.834Z",
+      "doneAt": "2026-12-03T01:02:47.577Z"
+    },
+    "docs-restored-panes.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-03T01:02:47.577Z"
+    },
+    "docs-restored-panes.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-03T01:02:47.577Z"
+    }
+  }
+}

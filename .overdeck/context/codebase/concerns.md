@@ -1002,4 +1002,10 @@ Live landmines a change in this repo can step on. Verified 2026-09-26 (Fly, link
   The flag only stops the next guarded call: a command already running when the timeout fires can
   still finish and read the retry's `process.env`. Real isolation needs the in-flight work to
   finish before shared env state is reused, or a separate process per attempt.
+- **Herdr restore residue escaped the residue reaper** (PAN-5842 planning) — a Herdr restore recreates
+  every saved pane as a bare shell and drops every workspace and pane token. `herdr-residue-reaper.ts`
+  only considered workspaces with an `issue` token and always kept a workspace's last pane, so a
+  token-less single-pane restored workspace was never cleaned (49 panes after the 2026-12-01 reboot).
+  The inventory also gave every token-less pane `role: 'work'`. Closing a workspace's last pane closes
+  the workspace (verified on herdr 0.9.1). PAN-5842 detects restored shells by `/proc` start time.
 <!-- last-verified: 2026-11-04 -->

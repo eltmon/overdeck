@@ -122,7 +122,7 @@ export function StoppedAgentsBanner({ variant = 'banner' }: { variant?: 'banner'
   const stoppedAgents = useMemo(() => {
     const agentForPane = (pane: BackendPane): Agent | undefined =>
       agents.find((a) => a.id === pane.id || a.id === pane.terminalId)
-      ?? agents.find((a) => a.issueId?.toUpperCase() === pane.issue?.toUpperCase() && a.role === pane.role);
+      ?? (pane.role === undefined ? undefined : agents.find((a) => a.issueId?.toUpperCase() === pane.issue?.toUpperCase() && a.role === pane.role));
 
     // One row per issue — the backend can leave several exited panes behind.
     const byIssue = new Map<string, Agent>();

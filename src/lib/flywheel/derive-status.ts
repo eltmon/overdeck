@@ -731,7 +731,7 @@ export async function deriveFlywheelStatus(options: DeriveFlywheelStatusOptions 
     .filter((pane) => inFlightIds.has((pane.issue ?? '').toUpperCase()))
     .map((pane) => ({
       issueId: (pane.issue ?? '').toUpperCase(),
-      role: pane.role,
+      role: pane.role ?? 'terminal',
       harness: pane.harness,
       model: pane.model,
       state: pane.state,
