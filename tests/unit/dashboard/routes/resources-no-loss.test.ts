@@ -144,6 +144,7 @@ describe('PAN-2464 resources route no-loss audit', () => {
       'agents',
       'containers',
       'coreServices',
+      'diskBreakdown',
       'forecast',
       'held',
       'hostProcesses',

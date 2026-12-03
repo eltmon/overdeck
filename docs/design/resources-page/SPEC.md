@@ -147,9 +147,9 @@ A refusal state replaces the action with its reason. Two ids navigate instead, w
 | `stack-teardown` | Held by issue (detail row) | Tear down stack | every container and the stack's volume; as in today's `TeardownModal`, the operator types the compose project name. Refusal for a merging issue |
 | `reclaim-docker-volumes` | Disk | Prune anonymous volumes | `docker volume prune` (anonymous only); count and bytes freed |
 | `reclaim-docker-images` | Disk | Prune unused images | `docker image prune -a` (unused only); count and bytes freed |
-| `reclaim-docker-build-cache` | Disk | Prune build cache | `docker builder prune`; entries and bytes freed |
-| `reclaim-workspace` | Disk, workspace row | Remove workspace | path; bytes freed; "This is normal workspace removal, not deep-wipe: the branch, the PR and the issue are kept"; whether the issue is closed. **Refusal** for the merging issue: "Refused: a merge run is in progress for PAN-5834 (#5834)" |
-| `reclaim-venv` | Disk, `.venv` row | Delete .venv | path; bytes freed; "The next run that needs it recreates the .venv" |
+| `reclaim-docker-build-cache` | Disk | Prune build cache | `docker builder prune -a` (all unused build cache: the dangling-only form frees almost nothing); entries and bytes freed |
+| `reclaim-workspace` | Disk, workspace row | Remove workspace (moved to [#5921](https://github.com/eltmon/overdeck/issues/5921), split out of #5846) | path; bytes freed; "This is normal workspace removal, not deep-wipe: the branch, the PR and the issue are kept"; whether the issue is closed. **Refusal** for the merging issue: "Refused: a merge run is in progress for PAN-5834 (#5834)" |
+| `reclaim-venv` | Disk, `.venv` row | Delete .venv | Offered for merged or closed issues only (#5846 D9). path; bytes freed; "The next run that needs it recreates the .venv" |
 | `reclaim-cache-npm` | Disk | Clean npm cache | `npm cache clean --force` and the path; bytes freed |
 | `reclaim-cache-bun` | Disk | Clean bun cache | `bun pm cache rm` and the path; bytes freed |
 | `reclaim-cache-uv` | Disk | Clean uv cache | `uv cache clean` and the path; bytes freed |
@@ -185,7 +185,7 @@ The last three keys go beyond the WI-1 list. The capture has no per-agent stats,
 
 ## Thresholds and assumptions
 
-- **Disk:** amber at 85% used, red at 95% (#5846). Percent is df's `Use%`: used ÷ (used + available), with root-reserved blocks left out.
+- **Disk:** amber at 85% used, red at 95% ([#5922](https://github.com/eltmon/overdeck/issues/5922), split out of #5846). Percent is df's `Use%`: used ÷ (used + available), with root-reserved blocks left out.
 - **Memory:** amber when available memory is below 10 GiB (`resources.governor_soft_reserve_gb: 10`).
 - **Spawn estimate:** N = floor((available memory − 10 GiB) ÷ 1.5 GiB). The 1.5 GiB per agent is a mockup assumption; #5843's real per-agent numbers should replace it.
 - **Leftover pane:** a Herdr pane with no Overdeck metadata (`harness: "unknown"`).
@@ -235,7 +235,7 @@ The design critique, every finding and its disposition, is in `notes/critique.md
 | 3. Capacity: vitals and spawn gate | [#5840](https://github.com/eltmon/overdeck/issues/5840) | Numbers from #5839 (disk, Docker) and #5843 (per-agent stats, load) |
 | 3. Capacity: history chart | [#5847](https://github.com/eltmon/overdeck/issues/5847) | |
 | 4. Held by issue and the three groups | [#5840](https://github.com/eltmon/overdeck/issues/5840) | Rows and groups; the actions and bulk bar are #5845's |
-| 5. Disk breakdown and reclaim | [#5846](https://github.com/eltmon/overdeck/issues/5846) | |
+| 5. Disk breakdown and reclaim | [#5846](https://github.com/eltmon/overdeck/issues/5846) | `reclaim-workspace` moved to [#5921](https://github.com/eltmon/overdeck/issues/5921); the disk vital colors and Needs-you alert thresholds moved to [#5922](https://github.com/eltmon/overdeck/issues/5922) |
 | 6. System | [#5845](https://github.com/eltmon/overdeck/issues/5845) | Kill actions; core-service numbers from #5843 |
 | 7. Other linked machines | [#5848](https://github.com/eltmon/overdeck/issues/5848) | The epic carries the linked-machines decision |
 | Every confirmation step and refusal | [#5845](https://github.com/eltmon/overdeck/issues/5845) | Except the Disk reclaim confirmations, which are #5846's |

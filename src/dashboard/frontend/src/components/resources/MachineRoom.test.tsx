@@ -47,7 +47,8 @@ describe('MachineRoom shell', () => {
     expect(screen.queryByText('Machine Room')).toBeNull();
     expect(screen.getByText('CPU')).toBeTruthy();
     expect(screen.getByText('Memory')).toBeTruthy();
-    expect(screen.getByText('Disk')).toBeTruthy();
+    // The Disk breakdown section's eyebrow also reads "Disk" (PAN-5846); the vitals cell is the one outside it.
+    expect(screen.getAllByText('Disk').filter((el) => !el.closest('#disk'))).toHaveLength(1);
     expect(screen.getByText('Docker')).toBeTruthy();
     // Held by issue also has an "Agents" column header; the vitals cell is the other one.
     expect(screen.getAllByText('Agents').filter((el) => el.tagName !== 'TH')).toHaveLength(1);

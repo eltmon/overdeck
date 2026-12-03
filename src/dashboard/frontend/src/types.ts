@@ -1,4 +1,4 @@
-import type { AgentState as BackendPaneStateName, IssuePipelineMembership, IssueState as DerivedIssueStateName } from '@overdeck/contracts';
+import type { AgentState as BackendPaneStateName, DiskBreakdownSnapshot, IssuePipelineMembership, IssueState as DerivedIssueStateName } from '@overdeck/contracts';
 
 export type {
   AgentHealthSnapshot as AgentHealth,
@@ -428,6 +428,8 @@ export interface ResourcesSnapshot {
   reclaimCandidates?: ReclaimCandidate[];
   reclaimTotals?: { ramBytes: number; diskBytes: number };
   reclaimThresholdBytes?: number;
+  /** PAN-5846: the disk breakdown; null while the collector warms up and in a peer dashboard. */
+  diskBreakdown?: DiskBreakdownSnapshot | null;
   stale?: boolean;
   stacks?: ResourceStack[];
   coreServices?: CoreServiceResource[];

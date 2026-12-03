@@ -3,12 +3,12 @@ import type { ResourceActionRequestItem } from '@overdeck/contracts';
 import type { ContainerStats, ResourceStack, ResourcesSnapshot } from '../../types';
 import { AgentGroupsSection, heldAgentMatchesFilter, unmanagedPaneMatchesFilter } from './AgentGroupsSection';
 import { CoreServicesSection } from './CoreServicesSection';
+import { DiskBreakdownSection } from './DiskBreakdownSection';
 import { HeldByIssueSection, heldIssueMatchesFilter } from './HeldByIssueSection';
 import { HistorySection } from './HistorySection';
 import { HostProcessesSection } from './HostProcessesSection';
 import { MachineRoomTopbar, type MachineRoomGroupBy } from './MachineRoomTopbar';
 import { PaidResourcesSection } from './PaidResourcesSection';
-import { ReclaimAdvisor } from './ReclaimAdvisor';
 import { ResourceActionDialog } from './ResourceActionDialog';
 import { StacksSection } from './StacksSection';
 import { serviceBusyKey, stackBusyKey } from './StackCard';
@@ -146,10 +146,12 @@ export function MachineRoom({
         <HistorySection forecast={snapshot.forecast} />
         <HeldByIssueSection held={snapshot.held} filter={filter} onOpenTerminal={(paneId) => onNavigateToAgents?.(paneId)} onAction={setActionItems} />
         <AgentGroupsSection held={snapshot.held} filter={filter} onOpenTerminal={(paneId) => onNavigateToAgents?.(paneId)} onAction={setActionItems} />
-        <ReclaimAdvisor
-          candidates={snapshot.reclaimCandidates}
-          totals={snapshot.reclaimTotals}
-          thresholdBytes={snapshot.reclaimThresholdBytes}
+        <DiskBreakdownSection
+          breakdown={snapshot.diskBreakdown ?? null}
+          stackCandidates={(snapshot.reclaimCandidates ?? []).filter((candidate) => candidate.kind === 'stack')}
+          stacks={snapshot.stacks ?? []}
+          onAction={setActionItems}
+          onTeardown={setTeardownStack}
         />
         <StacksSection
           stacks={snapshot.stacks ?? []}

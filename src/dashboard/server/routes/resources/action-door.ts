@@ -36,15 +36,20 @@ export const INVALID_TOKEN_ERROR = 'Invalid or expired confirmation token.';
 
 export interface ResolvedActionItem {
   action: ResourceActionId;
-  paneId: string;
-  agentId: string;
+  /** Unique per preview: the pane id for pane actions, the breakdown entry id for disk actions (PAN-5846). */
+  targetId: string;
+  /** null when the target is not a terminal pane. */
+  paneId: string | null;
+  agentId: string | null;
   issueId: string | null;
   conversationName: string | null;
   label: string;
   ramBytes: number | null;
+  /** Bytes on disk this item frees; null when it frees no disk. */
+  diskBytes: number | null;
   lastActivity: string | null;
-  /** Where the target was listed at preview (D21). */
-  targetClass: 'live' | 'finished';
+  /** Where the target was listed at preview (D21); null for a non-pane target. */
+  targetClass: 'live' | 'finished' | null;
   /** Set by the handler (D6, D7) or by the door's merge guard (D4). */
   refusal: string | null;
 }
@@ -54,12 +59,17 @@ export class TargetNotShownError extends Error {}
 
 export type ResourceActionExecuteOutcome = { outcome: 'done' } | { outcome: 'failed'; error: string };
 
+/** What a handler's recheckTarget found at execute for a non-pane item. */
+export type ResourceActionRecheck = 'ok' | 'gone' | { refusal: string };
+
 export interface ResourceActionHandler {
   /** Expand one request item from the page's held snapshot. Throws TargetNotShownError when the target is not on the page. */
   resolve(item: ResourceActionRequestItem, held: HeldResources): ResolvedActionItem[];
   title(items: readonly ResolvedActionItem[], held: HeldResources): string;
   confirmLabel(items: readonly ResolvedActionItem[]): string;
   whatHappens(items: readonly ResolvedActionItem[], held: HeldResources): string[];
+  /** Called at execute for each item whose paneId is null. 'gone' when the target vanished; a refusal when it must not run now. */
+  recheckTarget?(item: ResolvedActionItem, held: HeldResources | null): Effect.Effect<ResourceActionRecheck>;
   execute(item: ResolvedActionItem, held: HeldResources | null): Effect.Effect<ResourceActionExecuteOutcome, never, EventStoreService>;
 }
 
@@ -152,13 +162,13 @@ export function previewResourceActions(request: unknown, handlers: ResourceActio
   if (!held) return { status: 503, body: { error: 'Resources snapshot is warming' } };
 
   const resolved: ResolvedActionItem[] = [];
-  const seenPanes = new Set<string>();
+  const seenTargets = new Set<string>();
   try {
     for (const requestItem of requestItems) {
       for (const item of handlers[requestItem.action]!.resolve(requestItem, held)) {
-        // One pane is acted on once, even when two request items name it.
-        if (seenPanes.has(item.paneId)) continue;
-        seenPanes.add(item.paneId);
+        // One target is acted on once, even when two request items name it.
+        if (seenTargets.has(item.targetId)) continue;
+        seenTargets.add(item.targetId);
         resolved.push(item);
       }
     }
@@ -213,15 +223,19 @@ export function previewResourceActions(request: unknown, handlers: ResourceActio
       confirmLabel,
       items: resolved.map((item) => ({
         action: item.action,
+        targetId: item.targetId,
         paneId: item.paneId,
         label: item.label,
         refusal: item.refusal,
         ramBytes: item.ramBytes,
+        diskBytes: item.diskBytes,
         lastActivity: item.lastActivity,
       })),
       whatHappens,
       ramBytesFreed: runnable.reduce((sum, item) => sum + (item.ramBytes ?? 0), 0),
-      unmeasuredCount: runnable.filter((item) => item.ramBytes === null).length,
+      // A non-pane target holds no RAM, so it is never "not measured".
+      unmeasuredCount: runnable.filter((item) => item.paneId !== null && item.ramBytes === null).length,
+      diskBytesFreed: runnable.reduce((sum, item) => sum + (item.diskBytes ?? 0), 0),
       confirmToken,
       expiresAt,
     },
@@ -235,11 +249,11 @@ function heldClassOf(paneId: string, held: HeldResources): 'live' | 'finished' |
   return null;
 }
 
-/** D2, D21, D4 at execute: why this stored item must not run now, or null. */
-function executeRefusal(item: ResolvedActionItem, pane: BackendPane, held: HeldResources | null, deps: ActionDoorDeps): string | null {
+/** D2, D21, D4 at execute: why this stored pane item must not run now, or null. */
+function executeRefusal(item: ResolvedActionItem, paneId: string, pane: BackendPane, held: HeldResources | null, deps: ActionDoorDeps): string | null {
   const lostClass = item.targetClass === 'finished' ? 'Refused: no longer finished' : 'Refused: no longer live';
   if (!held) return lostClass;
-  if (heldClassOf(item.paneId, held) !== item.targetClass) return lostClass;
+  if (heldClassOf(paneId, held) !== item.targetClass) return lostClass;
   if (item.targetClass === 'finished' && pane.state !== 'idle' && pane.state !== 'done') {
     return 'Refused: it started working again';
   }
@@ -266,22 +280,54 @@ export function executeResourceActions(
     const held = deps.held();
     const results: ResourceActionExecuteItem[] = [];
     for (const item of stored.items) {
-      const base = { action: item.action, paneId: item.paneId, label: item.label };
+      const base = { action: item.action, targetId: item.targetId, paneId: item.paneId, label: item.label };
       if (item.refusal !== null) {
         results.push({ ...base, outcome: 'refused', error: item.refusal });
         continue;
       }
-      const pane = livePanes.find((candidate) => candidate.id === item.paneId);
-      if (!pane || pane.state === 'exited' || pane.agentId !== item.agentId) {
-        results.push({ ...base, outcome: 'gone' });
-        continue;
-      }
-      const refusal = executeRefusal(item, pane, held, deps);
-      if (refusal !== null) {
-        results.push({ ...base, outcome: 'refused', error: refusal });
-        continue;
-      }
       const handler = handlers[item.action];
+      if (item.paneId !== null) {
+        const paneId = item.paneId;
+        const pane = livePanes.find((candidate) => candidate.id === paneId);
+        if (!pane || pane.state === 'exited' || pane.agentId !== item.agentId) {
+          results.push({ ...base, outcome: 'gone' });
+          continue;
+        }
+        const refusal = executeRefusal(item, paneId, pane, held, deps);
+        if (refusal !== null) {
+          results.push({ ...base, outcome: 'refused', error: refusal });
+          continue;
+        }
+      } else {
+        // PAN-5846 D2: a non-pane target is re-checked by its handler; no hook means deny.
+        if (!handler?.recheckTarget) {
+          results.push({ ...base, outcome: 'refused', error: 'Refused: this target cannot be checked again' });
+          continue;
+        }
+        const recheck = yield* handler.recheckTarget(item, held).pipe(
+          Effect.catchCause((cause) => {
+            const error = Cause.squash(cause);
+            return Effect.succeed<ResourceActionRecheck>({
+              refusal: `Refused: the target could not be checked again (${error instanceof Error ? error.message : String(error)})`,
+            });
+          }),
+        );
+        if (recheck === 'gone') {
+          results.push({ ...base, outcome: 'gone' });
+          continue;
+        }
+        if (recheck !== 'ok') {
+          results.push({ ...base, outcome: 'refused', error: recheck.refusal });
+          continue;
+        }
+        if (item.issueId) {
+          const refusal = held === null ? 'Refused: Resources snapshot is warming' : mergeRefusal(item.issueId, held, deps);
+          if (refusal !== null) {
+            results.push({ ...base, outcome: 'refused', error: refusal });
+            continue;
+          }
+        }
+      }
       if (!handler) {
         results.push({ ...base, outcome: 'failed', error: `Unknown resource action: ${item.action}` });
         continue;
@@ -300,7 +346,7 @@ export function executeResourceActions(
     }
 
     const previewRunnable = stored.items.filter((item) => item.refusal === null);
-    const ok = previewRunnable.every((item) => results.find((result) => result.paneId === item.paneId)?.outcome === 'done');
+    const ok = previewRunnable.every((item) => results.find((result) => result.targetId === item.targetId)?.outcome === 'done');
     return { status: 200, body: { ok, items: results } } as const;
   });
 }

@@ -197,22 +197,28 @@ export function polyrepoRemedy(issueId: string): string {
 /**
  * PAN-5782: where one repo of a polyrepo merge may start. The freshly fetched
  * pushed branch must be `reviewed[repoKey]`, the head the newest review
- * approval recorded for that repo, or (PAN-5815) that head brought up to date
- * by the merge door's own clean merges of the target
- * ({@link doorMergeChainRefusal}), which is what a retry after a dashboard
- * restart finds. The workspace HEAD must be the pushed branch, the reviewed
- * head, or a door merge between them (a run that pushed but did not move the
- * workspace); the door moves it to the pushed branch. A repo with no recorded
- * head refuses; nothing falls back to the pushed branch. Returns the pushed
- * head the door starts from, the reviewed head every later check compares
- * with, and the workspace HEAD.
+ * approval recorded for that repo, or that head followed only by clean merges
+ * of the target (PAN-5815, the door's own, which a retry after a dashboard
+ * restart finds) and bookkeeping-only commits (PAN-5814, such as a continue
+ * file): {@link doorMergeChainRefusal}. The workspace HEAD must be one of:
+ * - the pushed branch, the reviewed head, or an accepted commit between them
+ *   (a run that pushed but did not move the workspace); the door moves it to
+ *   the pushed branch and starts there;
+ * - (PAN-5814) an accepted head ahead of the pushed branch, such as a
+ *   `pan sync-main` pre-sync commit of plan state, which sync-main never
+ *   pushes. The door starts there and pushes it as a fast-forward
+ *   (`unpushed`), so the merge never drops it.
+ * A workspace and pushed branch that each hold commits the other lacks
+ * refuse. A repo with no recorded head refuses; nothing falls back to the
+ * pushed branch. Returns the head the door starts from, the reviewed head
+ * every later check compares with, and the workspace HEAD.
  */
 export async function polyrepoMergeStart(
   git: GitRun,
   repo: { repoKey: string; sourceBranch: string; targetBranch: string },
   issueId: string,
   reviewed: Readonly<Record<string, string>>,
-): Promise<{ head: string; reviewedHead: string; workspace: string } | { refusal: string }> {
+): Promise<{ head: string; reviewedHead: string; workspace: string; unpushed?: true } | { refusal: string }> {
   const recorded = reviewedHeadFor(reviewed, repo.repoKey, issueId);
   if ('refusal' in recorded) return recorded;
   const reviewedHead = recorded.head;
@@ -225,12 +231,17 @@ export async function polyrepoMergeStart(
   if (!remote || remoteRefusal) {
     return { refusal: `Cannot merge: ${repo.repoKey}'s pushed branch is at ${short(remote)}, not its reviewed head ${short(reviewedHead)}. ${polyrepoRemedy(issueId)}` };
   }
-  const onTheLine = !!workspace && (sameKnownCommit(workspace, remote) || sameKnownCommit(workspace, reviewedHead)
-    || (!await doorMerged(workspace) && await git(`merge-base --is-ancestor ${workspace} ${remote}`).then(() => true, () => false)));
-  if (!onTheLine) {
-    return { refusal: `Cannot merge: ${repo.repoKey}'s workspace HEAD ${short(workspace)} is not its reviewed head ${short(reviewedHead)}, so the merge would push or verify commits nobody reviewed. ${polyrepoRemedy(issueId)}` };
-  }
-  return { head: remote.trim(), reviewedHead, workspace: workspace!.trim() };
+  const refuseWorkspace = { refusal: `Cannot merge: ${repo.repoKey}'s workspace HEAD ${short(workspace)} is not its reviewed head ${short(reviewedHead)}, so the merge would push or verify commits nobody reviewed. ${polyrepoRemedy(issueId)}` };
+  if (!workspace) return refuseWorkspace;
+  const start = { head: remote.trim(), reviewedHead, workspace: workspace.trim() };
+  if (sameKnownCommit(workspace, remote) || sameKnownCommit(workspace, reviewedHead)) return start;
+  const workspaceRefusal = await doorMerged(workspace);
+  if (workspaceRefusal?.startsWith('Cannot merge: could not check')) return { refusal: workspaceRefusal };
+  if (workspaceRefusal) return refuseWorkspace;
+  const isAncestor = (ancestor: string, of: string) => git(`merge-base --is-ancestor ${ancestor} ${of}`).then(() => true, () => false);
+  if (await isAncestor(workspace, remote)) return start;
+  if (await isAncestor(remote, workspace)) return { ...start, head: workspace.trim(), unpushed: true };
+  return refuseWorkspace;
 }
 
 /**

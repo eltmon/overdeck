@@ -1,0 +1,1043 @@
+{
+  "xBRIEFInfo": {
+    "version": "0.8",
+    "created": "2026-12-03T11:48:02Z",
+    "author": "overdeck/0.0.0",
+    "description": "Plan for PAN-5846: Resources page disk breakdown and reclaim: what is using disk (workspaces, Docker, caches) with safe one-click cleanup",
+    "updated": "2026-12-03T11:58:23.815Z"
+  },
+  "plan": {
+    "id": "pan-5846",
+    "title": "Resources page disk breakdown and reclaim: what is using disk (workspaces, Docker, caches) with safe one-click cleanup",
+    "status": "running",
+    "uid": "06dd1688-5738-4696-a064-b18049a55ace",
+    "author": "agent:claude-opus-5-5",
+    "sequence": 5,
+    "created": "2026-12-03T11:48:02Z",
+    "updated": "2026-12-03T11:58:23.815Z",
+    "references": [
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/5846",
+        "label": "PAN-5846",
+        "type": "issue"
+      },
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/5921",
+        "label": "#5921 reclaim-workspace (split out)",
+        "type": "issue"
+      },
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/5922",
+        "label": "#5922 disk alert thresholds (split out)",
+        "type": "issue"
+      },
+      {
+        "uri": "docs/design/resources-page/SPEC.md",
+        "label": "Approved Resources page layout (section 5)",
+        "type": "doc"
+      }
+    ],
+    "tags": [
+      "resources",
+      "disk",
+      "dashboard",
+      "reclaim",
+      "action-door"
+    ],
+    "narratives": {
+      "Problem": "The host's root disk reached 98% (20 GB free) on 2026-12-02 while the Resources page showed nothing about what uses disk. Its only cleanup surface, the Reclaim advisor, lists closed-issue Docker stacks only; its venv candidates are never populated outside tests. The operator found space by hand (docker volume prune once freed about 43 GB).",
+      "Proposal": "A background collector (no request-path I/O, per-source cadences, at most 2 du at once) measures the filesystem holding ~/.overdeck, every worktree of every registered project (with node_modules and .venv), Docker (docker system df -v), package-manager and tool caches, Overdeck logs/deployments/scratch and protected roots, and publishes a DiskBreakdownSnapshot as the diskBreakdown payload key. A new Disk breakdown and reclaim section (SPEC.md section 5) replaces the Reclaim advisor, keeping its closed-issue stack Tear down. The PAN-5845 resource action door learns non-pane targets (targetId, recheckTarget, diskBytes) so seven reclaim actions run through its preview/confirm-token/execute path: three Docker prunes, a closed issue's .venv, and npm/bun/uv cache cleans, each with a pan resources verb. Protected paths are excluded in the builder and re-checked by realpath in every deleting handler.",
+      "NonGoals": "- Removing a workspace or worktree (reclaim-workspace): #5921.\n- Disk vital colors, the vital tooltip, Needs-you disk alert thresholds, the #disk link from DiskAlertCard, replacing disk-alert-holders.ts: #5922.\n- Wiring hostVitals.disk or starting the Docker stats collector: #5839.\n- A 'merging' tag on disk rows (#5906's mergeRunning field).\n- Reclaim actions for pnpm, pip, Playwright, npx, Overdeck logs/deployments/scratch, named Docker volumes or images in use.\n- Any change to DELETE /api/resources/venvs/:issue, buildReclaimPayload() or the reclaimCandidates/reclaimTotals/reclaimThresholdBytes payload keys.\n- A new HTTP route: every action goes through POST /api/resources/actions/preview and /execute.\n- Measuring filesystems other than the one holding ~/.overdeck.\n- Any deep-wipe entry point, and any action that deletes a harness transcript, ~/.overdeck/agents, the restic cache or a .pan/ directory."
+    },
+    "autoDecisions": [
+      {
+        "summary": "Split the issue: reclaim-workspace went to #5921 and the disk vital/alert threshold work to #5922 (blocked by #5839); this issue keeps the collector, payload, Disk section, door extension and seven low-risk reclaims.",
+        "rationale": "The full scope is far over the plan size limit; workspace removal needs git-safety refusals and deep review, and the alert work cannot be verified until #5839 wires disk numbers. PAN-5845 split its catalog the same way."
+      },
+      {
+        "summary": "Extend the PAN-5845 door for non-pane targets instead of adding disk-specific routes.",
+        "rationale": "PAN-5845 D1 says siblings add handlers and catalog ids, never a new route pair; #5904 and #5905 need the same non-pane shape."
+      },
+      {
+        "summary": "Measure the filesystem holding ~/.overdeck with df -P -k and du -x; skip sources on other devices.",
+        "rationale": "#5839 is open with no branch, so the section cannot rely on hostVitals.disk; the disk alert already watches this filesystem."
+      },
+      {
+        "summary": "Offer Delete .venv only for merged or closed issues with no live agent, unlike the mockup which drew it on open-issue venvs.",
+        "rationale": "codebase concerns.md says leftover .venv dirs 'may be the user's own', and the existing DELETE /api/resources/venvs/:issue refuses open issues; deleting a venv an agent is using breaks its run."
+      },
+      {
+        "summary": "Prune build cache runs docker builder prune -a -f rather than the SPEC's docker builder prune.",
+        "rationale": "The dangling-only form freed almost nothing on this host (36 MB of 1.8 GB); -a removes only cache no running build uses, so it stays safe."
+      },
+      {
+        "summary": "Cache actions are offered only when the tool answers --version on the dashboard process's PATH.",
+        "rationale": "The dashboard runs under systemd with its own PATH; an action that would fail with ENOENT should not be offered."
+      },
+      {
+        "summary": "The Reclaim advisor's closed-issue stack candidates move into the Disk section as a sub-list with the existing TeardownModal.",
+        "rationale": "The issue says the advisor becomes this section's action list; deleting it without a home for stack teardown would lose a feature."
+      },
+      {
+        "summary": "Peer dashboards do not run the collector; their payload carries diskBreakdown null and the section shows 'Measuring disk…'.",
+        "rationale": "The snapshot service runs in peers too; two dashboards running du over the same trees doubles disk I/O for no gain."
+      },
+      {
+        "summary": "Newest change comes from GNU du --time with a stat().mtime fallback when du rejects the option (macOS).",
+        "rationale": "du already walks the tree, so --time costs nothing extra; BSD du lacks it, and the fallback keeps the column filled."
+      },
+      {
+        "summary": "Freed bytes for .venv and npm/bun/uv caches count only files with link count 1 (sumUnsharedBytes), not du totals.",
+        "rationale": "bun hard-links its cache into every workspace's node_modules (a sample file had link count 42), so du of the cache overstates what a clean frees."
+      },
+      {
+        "summary": "Browser UAT runs only the mocked pan2464-machine-room.spec.ts and never confirms a reclaim.",
+        "rationale": "Workspace dashboards are peers (OVERDECK_DISABLE_DEACON=1) that mount the host Docker socket: the live section shows no breakdown, and a confirmed prune would prune the operator's host."
+      },
+      {
+        "summary": "Worktrees are enumerated from <project>/<workspaces_dir>/feature-* directories plus out-of-tree git worktrees, excluding anything under ~/.overdeck.",
+        "rationale": "Polyrepo workspaces are not git worktrees of the wrapper repo, and git worktree list includes the dashboard's deployment generations, which the Overdeck deployments entry already counts."
+      }
+    ],
+    "metadata": {
+      "sizeJustification": "About 40 files across 11 two-segment path prefixes after splitting two siblings out (#5921 workspace removal, #5922 alert thresholds). Six prefixes hold one or two files each that repo rules require for any new UI, verb or user-facing change: changelog.d/pan-5846.md, scripts/frontend-test-subset.txt, features/dashboard-views.mdx, sync-sources/skills/pan-resources/SKILL.md, docs/design/resources-page/SPEC.md and packages/contracts (including the regenerated composer-commands.generated.ts every new pan verb requires). The substantive surface is src/lib/disk-breakdown (new, 4 modules), src/dashboard (collector service, handlers, section) and their tests. The section, its collector and the reclaim actions are one feature: a breakdown with no actions repeats the read-only gap that let the disk fill, and actions with no breakdown have no targets, because the door resolves every disk target from the breakdown snapshot (PAN-5845 D2).",
+      "canonicalFilename": "2026-12-03-PAN-5846-resources-page-disk-breakdown-and-reclaim-what-is-using-disk-workspaces-docker-caches-with-safe-one-click-cleanup.xbrief.json",
+      "promotionIntent": "automatic"
+    },
+    "items": [
+      {
+        "id": "door-non-pane-targets",
+        "title": "Resource action door accepts non-pane targets (targetId, recheckTarget, diskBytes)",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-03T11:48:02Z",
+        "metadata": {
+          "difficulty": "complex",
+          "kind": "api",
+          "issueLabel": "pan-5846",
+          "requiresInspection": true,
+          "inspectionDepth": "deep",
+          "files_scope_confidence": "high",
+          "readiness": "ready",
+          "foundationFor": [
+            "reclaim-catalog",
+            "reclaim-docker",
+            "reclaim-venv",
+            "reclaim-caches"
+          ],
+          "files_scope": [
+            "packages/contracts/src/resource-actions.ts",
+            "src/dashboard/server/routes/resources/action-door.ts",
+            "src/dashboard/server/routes/resources/agent-actions.ts",
+            "src/dashboard/frontend/src/components/resources/ResourceActionDialog.tsx",
+            "src/dashboard/frontend/src/components/resources/ResourceActionDialog.test.tsx",
+            "tests/unit/dashboard/routes/resources-action-door.test.ts"
+          ],
+          "verify_commands": [
+            "npx vitest run tests/unit/dashboard/routes/resources-action-door.test.ts tests/unit/dashboard/routes/resources-agent-actions.test.ts",
+            "cd src/dashboard/frontend && npx vitest run --configLoader runner src/components/resources/ResourceActionDialog.test.tsx",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "resources-action-door.test.ts and resources-agent-actions.test.ts pass",
+            "ResourceActionDialog.test.tsx passes",
+            "typecheck completes without errors"
+          ],
+          "traces": [
+            "FR-1",
+            "FR-2"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-1A. In packages/contracts/src/resource-actions.ts add targetId and diskBytes to ResourceActionPreviewItem, make paneId string|null, add diskBytesFreed to ResourceActionPreview, add targetId to ResourceActionExecuteItem (paneId nullable). In action-door.ts: ResolvedActionItem gains targetId and diskBytes, paneId/agentId/targetClass become nullable; ResourceActionHandler gains optional recheckTarget(item, held): Effect<'ok'|'gone'|{refusal}>; preview dedupes by targetId (rename seenPanes to seenTargets) and sums diskBytesFreed over non-refused items; execute keeps the existing pane path when paneId is non-null, otherwise calls recheckTarget (missing hook => refused 'Refused: this target cannot be checked again'; 'gone' => gone; {refusal} => refused), then for items with issueId refuses 'Refused: Resources snapshot is warming' when held is null else applies mergeRefusal, then runs execute; ok compares by targetId. agent-actions.ts toItem sets targetId=paneId and diskBytes=null (lookups use item.paneId ?? ''). ResourceActionDialog.tsx keys list items by `${action}:${targetId}`, renders data-target-id, and data-pane-id only when paneId is non-null. Extend resources-action-door.test.ts and ResourceActionDialog.test.tsx per the PRD."
+        },
+        "items": [
+          {
+            "id": "door-non-pane-targets.ac1",
+            "title": "Given a stored item with paneId null whose handler recheckTarget returns 'ok', when execute runs with an empty live pane list, then the item's outcome is 'done' and the handler's execute is called once.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "door-non-pane-targets.ac2",
+            "title": "Given recheckTarget returns 'gone' or { refusal }, when execute runs, then the outcome is 'gone' (execute not called) or 'refused' with that exact refusal text.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "door-non-pane-targets.ac3",
+            "title": "Given a non-pane item from a handler without recheckTarget, when execute runs, then it is refused with 'Refused: this target cannot be checked again'.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "door-non-pane-targets.ac4",
+            "title": "Given a non-pane item with issueId whose issue holds a merge slot, when execute runs, then it is refused with 'Refused: a merge run is in progress for <ISSUE> (#5834)'.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "door-non-pane-targets.ac5",
+            "title": "Given two request items resolving to the same targetId, when preview runs, then the preview returns one item and diskBytesFreed equals the sum of diskBytes over non-refused items only.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "reclaim-catalog",
+        "title": "Catalog and registry gain the seven reclaim action ids",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-03T11:48:02Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "api",
+          "issueLabel": "pan-5846",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope_confidence": "high",
+          "readiness": "ready",
+          "files_scope": [
+            "packages/contracts/src/resource-actions.ts",
+            "src/dashboard/frontend/src/lib/issueActions.ts"
+          ],
+          "verify_commands": [
+            "cd src/dashboard/frontend && npx vitest run --configLoader runner src/components/resources/ResourceActionDialog.test.tsx",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "ResourceActionDialog.test.tsx registry assertion passes with ten ids",
+            "typecheck completes without errors"
+          ],
+          "traces": [
+            "FR-11"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-1B. Append reclaim-docker-volumes (resources prune-volumes), reclaim-docker-images (resources prune-images), reclaim-docker-build-cache (resources prune-build-cache), reclaim-venv (resources delete-venv, takesTarget true), reclaim-cache-npm (resources clean-npm-cache), reclaim-cache-bun (resources clean-bun-cache), reclaim-cache-uv (resources clean-uv-cache) to RESOURCE_ACTION_IDS and RESOURCE_ACTION_CATALOG in packages/contracts/src/resource-actions.ts; update the takesTarget doc comment. Add one RESOURCE_ACTIONS entry per id in src/dashboard/frontend/src/lib/issueActions.ts with the labels and descriptions given in the PRD WI-1B. No handler yet: the door keeps answering HTTP 400 'Unknown resource action' for these ids until WI-7..9."
+        },
+        "items": [
+          {
+            "id": "reclaim-catalog.ac1",
+            "title": "Given the contracts package, when RESOURCE_ACTION_IDS is read, then it contains exactly the three agent ids plus the seven reclaim ids, and each catalog entry's panVerb is 'resources <one word>'.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "reclaim-catalog.ac2",
+            "title": "Given issueActions.ts, when ResourceActionDialog.test.tsx runs its registry assertion, then RESOURCE_ACTIONS keys equal RESOURCE_ACTION_IDS and each entry's panVerb matches the catalog.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "reclaim-catalog.ac3",
+            "title": "Given a preview request for reclaim-docker-volumes before any disk handler exists, when the door parses it, then it returns HTTP 400 'Unknown resource action: reclaim-docker-volumes'.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "breakdown-contract-builder",
+        "title": "Disk breakdown wire types and pure builder with protected and action rules",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-03T11:48:02Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "backend",
+          "issueLabel": "pan-5846",
+          "requiresInspection": true,
+          "inspectionDepth": "fast",
+          "files_scope_confidence": "high",
+          "readiness": "ready",
+          "foundationFor": [
+            "docker-parser",
+            "sources-measure",
+            "collector-service",
+            "disk-section-ui",
+            "reclaim-venv"
+          ],
+          "files_scope": [
+            "packages/contracts/src/disk-breakdown.ts",
+            "packages/contracts/src/index.ts",
+            "src/lib/disk-breakdown/build.ts",
+            "tests/unit/lib/disk-breakdown/build.test.ts"
+          ],
+          "verify_commands": [
+            "npx vitest run tests/unit/lib/disk-breakdown/build.test.ts",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "build.test.ts passes",
+            "typecheck completes without errors"
+          ],
+          "traces": [
+            "FR-4",
+            "FR-5"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-2. Create packages/contracts/src/disk-breakdown.ts with DiskBreakdownKind, DiskBreakdownEntry, DiskBreakdownFilesystem, DiskBreakdownCollectorStatus and DiskBreakdownSnapshot exactly as the PRD gives them, and export them from packages/contracts/src/index.ts. Create src/lib/disk-breakdown/build.ts exporting the MeasuredSource and DiskBreakdownBuildInput types and the pure buildDiskBreakdown(input) applying rules 1-6 in order (protected kind; path inside a protected root's realPath => protected, no action; closedIssue from closedIssueIds; actionId keep rules per action; .venv >= 100 MB yields a venv: entry; sort largest first, measuredBytes excludes venv entries, reclaimableBytes sums entries with an actionId). Use the entry id scheme and protected reason strings in the PRD. Tests in tests/unit/lib/disk-breakdown/build.test.ts. Add reclaimBytes to DiskBreakdownEntry (D17): Docker entries use bytes; .venv and npm/bun/uv cache entries use the source's unsharedBytes (link-count-1 bytes); an actioned cache/venv entry with no unsharedBytes yet gets actionId null; reclaimableBytes sums reclaimBytes. reclaim-docker-volumes is kept only when dockerServerMajor >= 23."
+        },
+        "items": [
+          {
+            "id": "breakdown-contract-builder.ac1",
+            "title": "Given a protected source that is the largest input, when buildDiskBreakdown runs, then its entry is first, has protected true, its protectedReason string, and actionId null.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "breakdown-contract-builder.ac2",
+            "title": "Given a cache source whose path is inside a protected root's realPath, when buildDiskBreakdown runs, then the entry has actionId null and protected true.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "breakdown-contract-builder.ac3",
+            "title": "Given a worktree with a 1.2 GB .venv of a closed issue, when buildDiskBreakdown runs, then it emits a venv: entry with actionId 'reclaim-venv' and measuredBytes counts the worktree once; for an open issue the venv entry's actionId is null.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "breakdown-contract-builder.ac4",
+            "title": "Given a bun cache source with bytes 5 GB and unsharedBytes 0.4 GB, when buildDiskBreakdown runs, then the entry's reclaimBytes is 0.4 GB and reclaimableBytes includes 0.4 GB, not 5 GB; given no unsharedBytes yet, then actionId is null.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "breakdown-contract-builder.ac5",
+            "title": "Given dockerOk false, a stale Docker source, dockerServerMajor 20 for the anonymous-volumes source, or an unavailable tool, when buildDiskBreakdown runs, then those entries' actionId is null.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "docker-parser",
+        "title": "Parse docker system df -v into Docker breakdown sources",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-03T11:48:02Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "backend",
+          "issueLabel": "pan-5846",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope_confidence": "high",
+          "readiness": "ready",
+          "files_scope": [
+            "src/lib/disk-breakdown/docker.ts",
+            "tests/unit/lib/disk-breakdown/docker.test.ts"
+          ],
+          "verify_commands": [
+            "npx vitest run tests/unit/lib/disk-breakdown/docker.test.ts"
+          ],
+          "expected_outputs": [
+            "docker.test.ts passes"
+          ],
+          "traces": [
+            "FR-4",
+            "FR-8"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-3. Create src/lib/disk-breakdown/docker.ts with pure parseDockerSystemDfVerbose(json, now): MeasuredSource[] producing docker:images-unused (Containers === '0', sum UniqueSize, count, candidateAction reclaim-docker-images), docker:images-in-use, docker:volumes-anonymous (name /^[0-9a-f]{64}$/ and Links === '0', candidateAction reclaim-docker-volumes), docker:volumes-named:<compose project or none> (no action), docker:build-cache (InUse === 'false', sum Size, count, candidateAction reclaim-docker-build-cache) and docker:containers (no action); NaN sizes (N/A) count 0; reuse parseDockerSize from src/lib/workspace/disk-cost.ts. Also export parseTotalReclaimed(stdout): number | null for the 'Total reclaimed space: X' line. Tests with a fixture in the fact-6 shape."
+        },
+        "items": [
+          {
+            "id": "docker-parser.ac1",
+            "title": "Given a fixture with one unused and one used image, when parsed, then docker:images-unused has count 1 and bytes equal to the unused image's UniqueSize, and docker:images-in-use holds the other.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docker-parser.ac2",
+            "title": "Given anonymous volumes with Links '0' and '1' and a named volume labelled com.docker.compose.project=myn-gauntlet, when parsed, then docker:volumes-anonymous counts only the Links '0' volume and docker:volumes-named:myn-gauntlet carries the named volume with no candidateAction.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docker-parser.ac3",
+            "title": "Given build cache entries with InUse 'true' and 'false' and a volume with Size 'N/A', when parsed, then docker:build-cache sums only InUse 'false' sizes and the N/A volume adds 0 bytes.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docker-parser.ac4",
+            "title": "Given the stdout line 'Total reclaimed space: 1.9GB', when parseTotalReclaimed runs, then it returns 1900000000; malformed JSON input to parseDockerSystemDfVerbose throws.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "sources-measure",
+        "title": "Source definitions, protected roots and async measurement primitives",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-03T11:48:02Z",
+        "metadata": {
+          "difficulty": "complex",
+          "kind": "backend",
+          "issueLabel": "pan-5846",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope_confidence": "high",
+          "readiness": "ready",
+          "files_scope": [
+            "src/lib/disk-breakdown/sources.ts",
+            "src/lib/disk-breakdown/measure.ts",
+            "tests/unit/lib/disk-breakdown/sources.test.ts",
+            "tests/unit/lib/disk-breakdown/measure.test.ts"
+          ],
+          "verify_commands": [
+            "npx vitest run tests/unit/lib/disk-breakdown/sources.test.ts tests/unit/lib/disk-breakdown/measure.test.ts",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "sources.test.ts and measure.test.ts pass",
+            "typecheck completes without errors"
+          ],
+          "traces": [
+            "FR-3",
+            "FR-4",
+            "NFR-1",
+            "NFR-4"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-4. Create src/lib/disk-breakdown/sources.ts (listDiskSources: caches npm _cacache/npx/bun/pnpm/uv/pip/Playwright with env overrides from D11, Overdeck logs/deployments/tmp; listProtectedRoots: claudeProjectsRoot, codexSessionsRoot(codexHomeDir()), piSessionsRoot(piUserAgentDir()), ~/.local/share/opencode, <overdeckHome>/agents, restic cache, <projectPath>/.pan per registered project) and src/lib/disk-breakdown/measure.ts (readFilesystem via df -P -k; measureDir via du -s -k -x --time --time-style=+%s with the D7 fallback; measureWorktree via du -k -x -d 1 --time; listWorktrees per PRD D8: (a) every <project>/<workspaces_dir>/feature-<issue>[-strike|-slot-N] directory (covers polyrepo), plus (b) out-of-tree worktrees from git worktree list --porcelain, dropping the primary, paths inside the workspaces dir, paths inside <overdeckHome>, missing and nested paths; issue id from the dir pattern, else branch, else dir name, else null; readDocker via docker version server major, docker info DockerRootDir, then docker system df -v; measureUnshared via sumUnsharedBytes from src/lib/workspace/disk-cost.ts (reused, not copied); probeTool via <tool> --version; sameDevice via stat().dev). Every function takes injected deps; defaults use promisified execFile argument vectors, never execSync or shell strings. Tests with fake execFile/stat."
+        },
+        "items": [
+          {
+            "id": "sources-measure.ac1",
+            "title": "Given du output '2048\\t1764700000\\t/w', when measureDir parses it, then bytes is 2097152 and newestChange is the ISO time of epoch 1764700000.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "sources-measure.ac2",
+            "title": "Given the first du call fails with stderr containing \"unrecognized option '--time'\", when measureDir runs twice, then the first call retries without --time, newestChange comes from stat().mtime, and the second call never passes --time.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "sources-measure.ac3",
+            "title": "Given a project with workspaces/feature-pan-12 (polyrepo, not in git worktree list) and git worktree list --porcelain listing the primary checkout, ~/Projects/hoff-pan-34, ~/.overdeck/deployments/dashboard/.pan-reload-generation-a and a nested workspaces/feature-pan-12/.swarm/worker-1, when listWorktrees runs, then it returns exactly feature-pan-12 (PAN-12) and hoff-pan-34 (PAN-34).",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "sources-measure.ac4",
+            "title": "Given CODEX_HOME and UV_CACHE_DIR are set and two projects are registered, when listProtectedRoots and listDiskSources run, then the Codex root and uv cache path follow the env values and there is one .pan root per project.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "sources-measure.ac5",
+            "title": "Given df -P output whose mount point contains a space, when readFilesystem parses it, then mount keeps the full name and usedPercent equals round(used / (used + available) * 100).",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "collector-service",
+        "title": "Background disk-breakdown collector with per-source cadences and the diskBreakdown payload key",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-03T11:48:02Z",
+        "metadata": {
+          "difficulty": "complex",
+          "kind": "backend",
+          "issueLabel": "pan-5846",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope_confidence": "high",
+          "readiness": "ready",
+          "files_scope": [
+            "src/dashboard/server/routes/resources/disk-breakdown-service.ts",
+            "src/dashboard/server/routes/resources/snapshot.ts",
+            "src/dashboard/server/main.ts",
+            "tests/unit/dashboard/routes/resources-disk-breakdown-service.test.ts",
+            "tests/unit/dashboard/routes/resources-no-loss.test.ts"
+          ],
+          "verify_commands": [
+            "npx vitest run tests/unit/dashboard/routes/resources-disk-breakdown-service.test.ts tests/unit/dashboard/routes/resources-no-loss.test.ts",
+            "npm run typecheck",
+            "npm run lint:circular"
+          ],
+          "expected_outputs": [
+            "both test files pass",
+            "typecheck completes without errors",
+            "lint:circular reports no new cycle"
+          ],
+          "traces": [
+            "FR-3",
+            "NFR-1",
+            "NFR-2",
+            "NFR-3"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-5. Create src/dashboard/server/routes/resources/disk-breakdown-service.ts modeled on paid-resources.ts: startDiskBreakdownCollector (idempotent, returns stop), stopDiskBreakdownCollector, getLatestDiskBreakdown, requestDiskBreakdownResample(sourceIds), resetDiskBreakdownForTests. Tick every 60 s (unref'd, first tick immediately, skipped while a tick runs): filesystem every tick; Docker 5 min; each worktree 15 min; caches and Overdeck data 30 min; protected roots 60 min; closed state via loadIssueStatesForIssues 5 min (merged or closed); tools 60 min; all du work through createPromiseConcurrencyLimiter(2); failed reads keep the last good source with stale true and set collectors status; rebuild via buildDiskBreakdown after each source settles. Add diskBreakdown: getLatestDiskBreakdown() to buildResourcesPayloadEffect in snapshot.ts. In main.ts, next to startResourcesSnapshotService(), start it only when !isPeerDashboard and stop it inside stopResourceRefreshServices. Add 'diskBreakdown' to the pinned key list in resources-no-loss.test.ts. Service tests use vi.useFakeTimers(). Measure unsharedBytes for npm/bun/uv caches on their 30-minute cadence and venvUnsharedBytes for worktrees whose .venv is 100 MB or more on their 15-minute cadence."
+        },
+        "items": [
+          {
+            "id": "collector-service.ac1",
+            "title": "Given the collector starts with fake timers and injected measure deps, when the first tick settles, then getLatestDiskBreakdown returns a snapshot with the filesystem and one entry per measured source.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "collector-service.ac2",
+            "title": "Given 5 minutes then 15 minutes of fake time pass, when ticks run, then Docker is re-read at 5 minutes without re-reading worktrees, and worktrees are re-read at 15 minutes.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "collector-service.ac3",
+            "title": "Given 6 worktrees are due at once, when a tick runs, then no more than 2 du calls are in flight at any moment.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "collector-service.ac4",
+            "title": "Given the Docker read fails after a good read, when the snapshot rebuilds, then the Docker entries keep their bytes with stale true, collectors.docker.ok is false, and no Docker entry has an actionId.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "collector-service.ac5",
+            "title": "Given a refreshed resources snapshot, when GET /api/resources is read in resources-no-loss.test.ts, then the body's key list includes diskBreakdown in alphabetical position.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "disk-section-ui",
+        "title": "Disk breakdown and reclaim section replaces the Reclaim advisor",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-03T11:48:02Z",
+        "metadata": {
+          "difficulty": "complex",
+          "kind": "frontend",
+          "issueLabel": "pan-5846",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope_confidence": "high",
+          "readiness": "ready",
+          "files_scope": [
+            "src/dashboard/frontend/src/components/resources/DiskBreakdownSection.tsx",
+            "src/dashboard/frontend/src/components/resources/DiskBreakdownSection.test.tsx",
+            "src/dashboard/frontend/src/components/resources/MachineRoom.tsx",
+            "src/dashboard/frontend/src/components/resources/ReclaimAdvisor.tsx",
+            "src/dashboard/frontend/src/components/resources/ReclaimAdvisor.test.tsx",
+            "src/dashboard/frontend/src/types.ts",
+            "scripts/frontend-test-subset.txt",
+            "src/dashboard/frontend/tests/pan2464-machine-room.spec.ts"
+          ],
+          "verify_commands": [
+            "cd src/dashboard/frontend && npx vitest run --configLoader runner src/components/resources/DiskBreakdownSection.test.tsx src/components/resources/MachineRoom.test.tsx",
+            "npm run typecheck",
+            "cd src/dashboard/frontend && DASHBOARD_URL=<this workspace's dashboard URL, default http://127.0.0.1:3013> npx playwright test tests/pan2464-machine-room.spec.ts"
+          ],
+          "expected_outputs": [
+            "DiskBreakdownSection.test.tsx and MachineRoom.test.tsx pass",
+            "typecheck completes without errors",
+            "pan2464-machine-room.spec.ts passes, including the cancelled Prune anonymous volumes dialog with no execute request"
+          ],
+          "traces": [
+            "FR-6",
+            "FR-7",
+            "FR-12"
+          ],
+          "acJustification": "Six criteria: five component behaviors plus the browser UAT criterion that review and test must enforce (never confirm a reclaim on a live dashboard)."
+        },
+        "narrative": {
+          "Action": "PRD WI-6. Add diskBreakdown?: DiskBreakdownSnapshot | null to ResourcesSnapshot in src/dashboard/frontend/src/types.ts. Create DiskBreakdownSection.tsx (section id='disk', eyebrow 'Disk', h2 'Disk breakdown and reclaim', summary line, ranked rows with neutral bars, decimal bytes, relative newest change, Protected lock with title=protectedReason, action buttons with the SPEC labels calling onAction([{ action }]) or for reclaim-venv onAction([{ action: 'reclaim-venv', target: entry.id }]), 'no reclaim action', 'closed issue' and 'last read hh:mm' tags, folded 'Workspaces of open issues (n)' toggle, 'Everything else on <mount>' row when the gap exceeds 2% of used, 26 rows then 'Show all n', 'Measuring disk…' for a null breakdown, and a 'Closed-issue Docker stacks' sub-list whose Tear down calls onTeardown with the matching ResourceStack). Render it in MachineRoom.tsx where ReclaimAdvisor was (before/after in the PRD); delete ReclaimAdvisor.tsx and ReclaimAdvisor.test.tsx; add the new test to scripts/frontend-test-subset.txt in sorted position; change the 'Reclaim advisor' heading assertion in tests/pan2464-machine-room.spec.ts to 'Disk breakdown and reclaim'. Follow pan-style-guide: no pill badges, no decorative color, no red buttons. Extend pan2464-machine-room.spec.ts (all /api/** mocked) with a diskBreakdown fixture and a mocked preview response; it clicks Prune anonymous volumes, sees 'docker volume prune -f', clicks Cancel, and asserts no request reached /api/resources/actions/execute. UAT uses only this mocked spec: workspace dashboards are peers that mount the host Docker socket, so no reclaim is ever confirmed on a live dashboard."
+        },
+        "items": [
+          {
+            "id": "disk-section-ui.ac1",
+            "title": "Given a breakdown whose largest entry is protected, when the section renders, then that row shows 'Protected' with the reason as its title and contains no button[data-action].",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "disk-section-ui.ac2",
+            "title": "Given a closed-issue .venv row and the anonymous-volumes row, when their buttons are clicked, then onAction receives [{ action: 'reclaim-venv', target: <entry id> }] and [{ action: 'reclaim-docker-volumes' }] respectively.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "disk-section-ui.ac3",
+            "title": "Given three open-issue worktrees, when the section renders, then they appear as one 'Workspaces of open issues (3)' row whose toggle reveals the three rows.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "disk-section-ui.ac4",
+            "title": "Given filesystem used exceeds measuredBytes by more than 2%, when the section renders, then an 'Everything else on <mount>' row appears; given the gap is 1%, then it does not.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "disk-section-ui.ac5",
+            "title": "Given a stale Docker entry, 30 entries, and a closed-issue stack candidate, when the section renders, then the Docker row shows 'last read', 26 rows show until 'Show all 30' is clicked, and Tear down calls onTeardown with the stack whose issueId matches.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "disk-section-ui.ac6",
+            "title": "Given pan2464-machine-room.spec.ts with every /api/** request mocked and a diskBreakdown fixture, when it clicks Prune anonymous volumes and then Cancel, then the dialog shows 'docker volume prune -f', the page shows 'Disk breakdown and reclaim', and no request reaches /api/resources/actions/execute; UAT never confirms a reclaim on a live dashboard.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "reclaim-docker",
+        "title": "Docker prune reclaim handlers and pan resources prune verbs",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-03T11:48:02Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "backend",
+          "issueLabel": "pan-5846",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope_confidence": "high",
+          "readiness": "ready",
+          "files_scope": [
+            "src/dashboard/server/routes/resources/disk-actions.ts",
+            "src/dashboard/server/routes/resources/actions.ts",
+            "src/cli/commands/resources-actions.ts",
+            "tests/unit/dashboard/routes/resources-disk-actions.test.ts",
+            "tests/unit/cli/resources-actions.test.ts",
+            "sync-sources/skills/pan-resources/SKILL.md",
+            "packages/contracts/src/composer-commands.generated.ts"
+          ],
+          "verify_commands": [
+            "npx vitest run tests/unit/dashboard/routes/resources-disk-actions.test.ts tests/unit/cli/resources-actions.test.ts",
+            "npm run typecheck",
+            "npm run lint:circular",
+            "bash scripts/lint-skills.sh",
+            "bash scripts/lint-slash-commands.sh"
+          ],
+          "expected_outputs": [
+            "both test files pass",
+            "typecheck completes without errors",
+            "lint:circular reports no new cycle",
+            "lint-skills.sh exits 0",
+            "lint-slash-commands.sh exits 0"
+          ],
+          "traces": [
+            "FR-7",
+            "FR-8",
+            "FR-11",
+            "NFR-1",
+            "NFR-4"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-7. Create src/dashboard/server/routes/resources/disk-actions.ts exporting DISK_ACTION_HANDLERS and setDiskActionDepsForTests/resetDiskActionDepsForTests (breakdown, execFile, resample seams); it imports only types from action-door.ts and reads getLatestDiskBreakdown/requestDiskBreakdownResample from disk-breakdown-service.ts. Implement the dockerPrune factory for reclaim-docker-volumes (docker volume prune -f), reclaim-docker-images (docker image prune -a -f), reclaim-docker-build-cache (docker builder prune -a -f) with resolve (TargetNotShownError when the entry is absent; refusal 'Refused: Docker cannot be read now, so nothing is pruned' when actionId differs), title, confirmLabel, whatHappens ('Runs: <command>', 'Frees about <bytes> on <mount>', the keep line), recheckTarget, and execute (execFile timeout 300000, resample on success, failed with the first stderr line). Merge DISK_ACTION_HANDLERS into RESOURCE_ACTION_HANDLERS in actions.ts. Register the three CLI verbs in resources-actions.ts and print 'Frees <n> on disk' when diskBytesFreed > 0. Verb lockstep: in the same commit add the verb(s) to sync-sources/skills/pan-resources/SKILL.md '## Reclaim disk', run npm run build then npm run generate:slash-commands, and commit packages/contracts/src/composer-commands.generated.ts. Tests inject execFile/rm; no test or UAT step runs a real prune, clean or delete. Docker items carry diskBytes = entry.reclaimBytes. This item creates the SKILL.md '## Reclaim disk' section (intro: preview until --yes, --json, protected paths never targets) with the three prune verbs."
+        },
+        "items": [
+          {
+            "id": "reclaim-docker.ac1",
+            "title": "Given a breakdown with docker:volumes-anonymous of 1.9 GB, when reclaim-docker-volumes is previewed, then diskBytesFreed is that byte count and whatHappens includes 'Runs: docker volume prune -f'.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "reclaim-docker.ac2",
+            "title": "Given that preview's token, when execute runs, then the injected execFile receives ('docker', ['volume','prune','-f']) and resample receives ['docker:volumes-anonymous'].",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "reclaim-docker.ac3",
+            "title": "Given a stale Docker entry, when previewed, then the item carries the refusal and confirmToken is null; given the entry disappears before execute, then the outcome is 'gone' and execFile is not called.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "reclaim-docker.ac4",
+            "title": "Given pan resources prune-volumes without --yes, when it runs, then it posts one preview with [{ action: 'reclaim-docker-volumes' }], never posts execute, and prints 'Nothing was changed'.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "reclaim-docker.ac5",
+            "title": "Given the three prune verbs are registered, when bash scripts/lint-skills.sh and bash scripts/lint-slash-commands.sh run, then both exit 0 and SKILL.md lists prune-volumes, prune-images and prune-build-cache.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "reclaim-venv",
+        "title": "Delete a closed issue's workspace .venv through the door",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-03T11:48:02Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "backend",
+          "issueLabel": "pan-5846",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope_confidence": "high",
+          "readiness": "ready",
+          "files_scope": [
+            "src/dashboard/server/routes/resources/disk-actions.ts",
+            "src/cli/commands/resources-actions.ts",
+            "tests/unit/dashboard/routes/resources-disk-actions.test.ts",
+            "tests/unit/cli/resources-actions.test.ts",
+            "sync-sources/skills/pan-resources/SKILL.md",
+            "packages/contracts/src/composer-commands.generated.ts"
+          ],
+          "verify_commands": [
+            "npx vitest run tests/unit/dashboard/routes/resources-disk-actions.test.ts tests/unit/cli/resources-actions.test.ts",
+            "npm run typecheck",
+            "bash scripts/lint-skills.sh",
+            "bash scripts/lint-slash-commands.sh"
+          ],
+          "expected_outputs": [
+            "both test files pass",
+            "typecheck completes without errors",
+            "lint-skills.sh exits 0",
+            "lint-slash-commands.sh exits 0"
+          ],
+          "traces": [
+            "FR-5",
+            "FR-9",
+            "FR-11"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-8. In disk-actions.ts add the reclaim-venv handler. resolve is synchronous and snapshot-only (PRD D19): match entry id, then issue id (venv entries), then path, else TargetNotShownError; item carries targetId=entry.id, issueId and diskBytes=entry.reclaimBytes; refusals in order: entry.protected ('Refused: <path> is protected (<reason>)'), not closed ('Refused: <ISSUE> is not merged or closed; its .venv may still be in use'), dirname(path) not a workspace: entry path ('Refused: <path> is not a workspace .venv'), live agent in held ('Refused: <ISSUE> has a live agent that may be using this .venv'); the door adds the merge refusal. recheckTarget (Effect, at execute) re-finds the entry ('gone' when absent), re-applies those refusals against the latest breakdown and held, then runs the live checks: realpath(path) === join(realpath(dirname(path)), '.venv'), lstat a real directory not a symlink, real path outside every realpath'd root from listProtectedRoots. execute uses injected rm(path, { recursive: true, force: false }); EACCES/EPERM => failed 'Permission denied: some files belong to another user (a container created them)'; success resamples the venv and its workspace entry. Register pan resources delete-venv <target>. Verb lockstep: in the same commit add the verb to sync-sources/skills/pan-resources/SKILL.md '## Reclaim disk', run npm run build then npm run generate:slash-commands, and commit packages/contracts/src/composer-commands.generated.ts. Tests inject execFile/rm; no test or UAT step runs a real prune, clean or delete."
+        },
+        "items": [
+          {
+            "id": "reclaim-venv.ac1",
+            "title": "Given a venv entry of an open issue, of a closed issue with a live agent in held, or marked protected, when previewed, then the item is refused with the matching text and confirmToken is null.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "reclaim-venv.ac2",
+            "title": "Given a venv entry whose issue holds a merge slot, when previewed, then the door refuses it with 'Refused: a merge run is in progress for <ISSUE> (#5834)'.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "reclaim-venv.ac3",
+            "title": "Given a previewed venv whose realpath now lies inside a protected root, or whose .venv is a symlink, when execute runs, then the item is refused and the injected rm is never called.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "reclaim-venv.ac4",
+            "title": "Given a closed issue with no live agent targeted by its issue id, when previewed and executed, then rm receives the .venv path and resample receives the venv and workspace entry ids; an EACCES from rm yields outcome 'failed' with the permission text.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "reclaim-venv.ac5",
+            "title": "Given pan resources delete-venv PAN-1 without --yes, when it runs, then it posts [{ action: 'reclaim-venv', target: 'PAN-1' }] and never posts execute, and lint-skills.sh exits 0 with delete-venv listed in SKILL.md.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "reclaim-caches",
+        "title": "Clean npm, bun and uv caches with their own commands",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-03T11:48:02Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "backend",
+          "issueLabel": "pan-5846",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope_confidence": "high",
+          "readiness": "ready",
+          "files_scope": [
+            "src/dashboard/server/routes/resources/disk-actions.ts",
+            "src/cli/commands/resources-actions.ts",
+            "tests/unit/dashboard/routes/resources-disk-actions.test.ts",
+            "tests/unit/cli/resources-actions.test.ts",
+            "sync-sources/skills/pan-resources/SKILL.md",
+            "packages/contracts/src/composer-commands.generated.ts"
+          ],
+          "verify_commands": [
+            "npx vitest run tests/unit/dashboard/routes/resources-disk-actions.test.ts tests/unit/cli/resources-actions.test.ts",
+            "npm run typecheck",
+            "bash scripts/lint-skills.sh",
+            "bash scripts/lint-slash-commands.sh"
+          ],
+          "expected_outputs": [
+            "both test files pass",
+            "typecheck completes without errors",
+            "lint-skills.sh exits 0",
+            "lint-slash-commands.sh exits 0"
+          ],
+          "traces": [
+            "FR-10",
+            "FR-11"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-9. In disk-actions.ts add a cache-clean factory for reclaim-cache-npm (npm cache clean --force, entry cache:npm), reclaim-cache-bun (bun pm cache rm, cache:bun), reclaim-cache-uv (uv cache clean, cache:uv): resolve from the breakdown (TargetNotShownError when absent), refusal 'Refused: <tool> is not on this dashboard's PATH' when actionId is null, whatHappens ('Runs: <command>', 'Frees about <bytes> (<shortened path>)', 'Packages download again the next time they are needed', 'An install running right now may fail and need a retry'), recheckTarget like the Docker handlers, execute via execFile(tool, args, { timeout: 600000 }) with resample on success. Register pan resources clean-npm-cache, clean-bun-cache, clean-uv-cache. Verb lockstep: in the same commit add the verb(s) to sync-sources/skills/pan-resources/SKILL.md '## Reclaim disk', run npm run build then npm run generate:slash-commands, and commit packages/contracts/src/composer-commands.generated.ts. Tests inject execFile/rm; no test or UAT step runs a real prune, clean or delete."
+        },
+        "items": [
+          {
+            "id": "reclaim-caches.ac1",
+            "title": "Given the cache:npm, cache:bun and cache:uv entries with actions, when each is executed, then execFile receives ('npm', ['cache','clean','--force']), ('bun', ['pm','cache','rm']) and ('uv', ['cache','clean']) respectively and resample receives that entry id. The preview's diskBytesFreed equals the entry's reclaimBytes (link-count-1 bytes), not its du bytes.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "reclaim-caches.ac2",
+            "title": "Given the uv entry has actionId null, when reclaim-cache-uv is previewed, then it is refused with 'Refused: uv is not on this dashboard's PATH' and confirmToken is null.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "reclaim-caches.ac3",
+            "title": "Given pan resources clean-bun-cache without --yes, when it runs, then it posts one preview with [{ action: 'reclaim-cache-bun' }] and never posts execute; lint-skills.sh exits 0 with clean-npm-cache, clean-bun-cache and clean-uv-cache listed in SKILL.md.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "docs",
+        "title": "Document the Disk section, the reclaim verbs and the SPEC changes",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-03T11:48:02Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "docs",
+          "issueLabel": "pan-5846",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope_confidence": "high",
+          "readiness": "ready",
+          "files_scope": [
+            "features/dashboard-views.mdx",
+            "docs/design/resources-page/SPEC.md",
+            "changelog.d/pan-5846.md"
+          ],
+          "verify_commands": [
+            "grep -c 'Prune anonymous volumes' features/dashboard-views.mdx",
+            "grep -c '5921' docs/design/resources-page/SPEC.md"
+          ],
+          "expected_outputs": [
+            "grep prints a count of at least 1",
+            "grep prints a count of at least 1"
+          ],
+          "traces": [
+            "FR-6",
+            "FR-11"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-10. features/dashboard-views.mdx ## Resources: add the 'Disk breakdown and reclaim' paragraph with the content listed in the PRD (what is measured, cadences, protected kinds, the seven buttons and their rules, freed bytes count only files no workspace shares, open workspaces have no button, closed-issue stacks keep Tear down, workspace removal is #5921, peers do not measure) and add the section to the first paragraph's order. docs/design/resources-page/SPEC.md: ownership table notes reclaim-workspace -> #5921 and disk vital/alert thresholds -> #5922; catalog rows for reclaim-docker-build-cache (docker builder prune -a) and reclaim-venv (merged or closed issues only). changelog.d/pan-5846.md per changelog.d/README.md. (SKILL.md is written with each verb in the reclaim items.)"
+        },
+        "items": [
+          {
+            "id": "docs.ac1",
+            "title": "Given features/dashboard-views.mdx, when the Resources section is read, then it names all seven reclaim button labels, the four protected kinds (harness transcripts, ~/.overdeck/agents, the restic cache, .pan/) and the measurement cadences.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs.ac2",
+            "title": "Given docs/design/resources-page/SPEC.md, when its ownership table and action catalog are read, then reclaim-workspace points to #5921, the alert thresholds to #5922, and reclaim-docker-build-cache shows docker builder prune -a.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs.ac3",
+            "title": "Given changelog.d/pan-5846.md, when read, then it holds one user-facing entry in the changelog.d/README.md format describing the Disk breakdown and reclaim section.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      }
+    ],
+    "edges": [
+      {
+        "from": "door-non-pane-targets",
+        "to": "reclaim-catalog",
+        "type": "blocks"
+      },
+      {
+        "from": "reclaim-catalog",
+        "to": "breakdown-contract-builder",
+        "type": "blocks"
+      },
+      {
+        "from": "breakdown-contract-builder",
+        "to": "docker-parser",
+        "type": "blocks"
+      },
+      {
+        "from": "breakdown-contract-builder",
+        "to": "sources-measure",
+        "type": "blocks"
+      },
+      {
+        "from": "docker-parser",
+        "to": "sources-measure",
+        "type": "blocks"
+      },
+      {
+        "from": "sources-measure",
+        "to": "collector-service",
+        "type": "blocks"
+      },
+      {
+        "from": "breakdown-contract-builder",
+        "to": "disk-section-ui",
+        "type": "blocks"
+      },
+      {
+        "from": "collector-service",
+        "to": "reclaim-docker",
+        "type": "blocks"
+      },
+      {
+        "from": "door-non-pane-targets",
+        "to": "reclaim-docker",
+        "type": "blocks"
+      },
+      {
+        "from": "reclaim-catalog",
+        "to": "reclaim-docker",
+        "type": "blocks"
+      },
+      {
+        "from": "reclaim-docker",
+        "to": "reclaim-venv",
+        "type": "blocks"
+      },
+      {
+        "from": "reclaim-venv",
+        "to": "reclaim-caches",
+        "type": "blocks"
+      }
+    ]
+  },
+  "status": "active"
+}

@@ -150,9 +150,16 @@ export function resolveMergeReconciliation(
   hasCurrent: boolean,
   retired: boolean,
   mergeInFlight: boolean,
+  issueState: ConfluenceOrb['issueState'] = null,
 ): { retired: boolean; cancelMerge: boolean; shouldSpawn: boolean } {
   if (sourceState === 'failed') {
     return { retired: false, cancelMerge: hasCurrent && mergeInFlight, shouldSpawn: !hasCurrent };
+  }
+  // First seen already merged: the merge happened before this canvas watched,
+  // so it retires silently. Spawning it would replay the portal comet for every
+  // merged-but-not-closed-out issue on each page load.
+  if (!hasCurrent && sourceState === 'active' && issueState === 'merged') {
+    return { retired: true, cancelMerge: false, shouldSpawn: false };
   }
   return { retired, cancelMerge: false, shouldSpawn: !hasCurrent && !retired };
 }
@@ -372,6 +379,7 @@ function createEngine(
         current !== undefined,
         retiredIds.has(source.id),
         current?.merging ?? false,
+        source.issueState,
       );
       if (!mergeState.retired) retiredIds.delete(source.id);
       if (!current) { if (mergeState.shouldSpawn) spawnOrb(source, rates.get(source.id) ?? 0); continue; }
