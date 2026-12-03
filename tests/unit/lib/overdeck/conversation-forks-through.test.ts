@@ -215,3 +215,54 @@ describe('Fork from here recovery (PAN-5852 D-22)', () => {
     expect(existsSync(sessionFilePath(cwd, 'stuck-session'))).toBe(false);
   });
 });
+
+describe('Fork from here, Codex source (PAN-5852 D-22)', () => {
+  const codexRows = {
+    sessionFile: '/rollout.jsonl',
+    messages: [
+      { id: 'codex-user-@0', role: 'user' as const, text: 'q1', createdAt: at(1) },
+      { id: 'codex-asst-@10', role: 'assistant' as const, text: 'a1', createdAt: at(2) },
+      { id: 'codex-user-@20', role: 'user' as const, text: 'q2', createdAt: at(3) },
+      { id: 'codex-asst-@30', role: 'assistant' as const, text: 'a2', createdAt: at(4) },
+      { id: 'codex-user-@40', role: 'user' as const, text: 'q3', createdAt: at(5) },
+      { id: 'codex-asst-@50', role: 'assistant' as const, text: 'a3', createdAt: at(6) },
+    ],
+    workLog: [], compactBoundaries: [], compacting: false,
+  };
+  const forkConv = { name: 'codex-fork', tmuxSession: 'conv-codex-fork', harness: 'codex' } as Parameters<typeof runForkThrough>[0];
+  const sourceConv = { name: 'codex-src', tmuxSession: 'conv-codex-src', harness: 'codex' } as Parameters<typeof runForkThrough>[1];
+  const agentDir = (session: string) => join(process.env.OVERDECK_HOME!, 'agents', session);
+
+  it('asks the source host for the turn of the second turn and writes the handshake before the fork starts', async () => {
+    mkdirSync(agentDir('conv-codex-src'), { recursive: true });
+    writeFileSync(join(agentDir('conv-codex-src'), 'codex-thread-id'), 'thread-source\n');
+    // The tier is set here, not read from CODEX_CAPABILITIES, which live checkpoints may change.
+    const cutAt = { ...forkCutFromRows({ harness: 'codex' }, codexRows, 'codex-asst-@30')!, tier: 'native-revert' as const };
+    expect(cutAt.responseUserOrdinal).toBe(2);
+    const postHostOp = vi.fn(async () => ({ ok: true as const, response: { status: 200, body: { turnId: 'turn-2' } } }));
+    let handshakeAtStart: unknown = null;
+    await runForkThrough(forkConv, sourceConv, 'sid', cutAt, '/rollout.jsonl', {
+      ensureForkSessionReady: async () => {
+        handshakeAtStart = JSON.parse(readFileSync(join(agentDir('conv-codex-fork'), 'codex-fork-from.json'), 'utf8'));
+      },
+      deliverForkSeed: async () => {},
+      postHostOp,
+      resolveRolloutPath: async () => '/codex-home/sessions/2026/12/02/rollout-x.jsonl',
+    });
+    expect(postHostOp).toHaveBeenCalledWith('conv-codex-src', { op: 'turn-id', userOrdinal: 2 });
+    expect(handshakeAtStart).toEqual({ threadId: 'thread-source', path: '/codex-home/sessions/2026/12/02/rollout-x.jsonl', lastTurnId: 'turn-2' });
+  });
+
+  it('rejects with "Source Codex thread not found" and writes no handshake without a source thread id', async () => {
+    const cutAt = { ...forkCutFromRows({ harness: 'codex' }, codexRows, 'codex-asst-@30')!, tier: 'native-revert' as const };
+    const ensure = vi.fn(async () => {});
+    await expect(runForkThrough(forkConv, sourceConv, 'sid', cutAt, '/rollout.jsonl', {
+      ensureForkSessionReady: ensure,
+      deliverForkSeed: async () => {},
+      postHostOp: async () => ({ ok: true as const, response: { status: 200, body: { turnId: 'turn-2' } } }),
+      resolveRolloutPath: async () => '/rollout.jsonl',
+    })).rejects.toThrow('Source Codex thread not found');
+    expect(existsSync(join(agentDir('conv-codex-fork'), 'codex-fork-from.json'))).toBe(false);
+    expect(ensure).not.toHaveBeenCalled();
+  });
+});

@@ -12,7 +12,7 @@ import { mkdir, rename, rm, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { createInterface } from 'node:readline';
 
-import { getHarnessBehavior, type ChatMessage, type WorkLogEntry } from '@overdeck/contracts';
+import { getHarnessBehavior, type ChatMessage, type HarnessTranscriptKind, type WorkLogEntry } from '@overdeck/contracts';
 
 import { getAgentDir } from '../agents/agent-state-read.js';
 import { postCodexHostOp, type HostOpOutcome } from '../codex/app-server-client.js';
@@ -138,6 +138,28 @@ export async function copyPiSessionBefore(
 
 // ─── Per-tier rewind (PAN-5852 D-8 to D-11, D-29) ────────────────────────────
 
+/** Which copy helper the transcript-copy tier uses, by transcript kind (a table, not a harness branch). */
+const TRANSCRIPT_COPY: Record<HarnessTranscriptKind, 'claude' | 'pi' | null> = {
+  'claude-jsonl': 'claude',
+  'ohmypi-jsonl': 'pi',
+  'codex-rollout-jsonl': null,
+  'acp-jsonl': null,
+  'kimi-wire-jsonl': null,
+  'muse-jsonl': null,
+  'prime-agent-jsonl': null,
+};
+
+/** Fresh-replay: transcript kinds read from one fixed file name, which is renamed aside before the fresh start. */
+const FIXED_TRANSCRIPT_RENAMED_ASIDE: Record<HarnessTranscriptKind, boolean> = {
+  'claude-jsonl': false,
+  'ohmypi-jsonl': false,
+  'codex-rollout-jsonl': false,
+  'acp-jsonl': true,
+  'kimi-wire-jsonl': false,
+  'muse-jsonl': false,
+  'prime-agent-jsonl': false,
+};
+
 export type RewindTranscriptErrorCode = 'harness-refused' | 'resume-failed' | 'seed-failed' | 'host-unreachable';
 
 /** A tier step failed; the service maps the code to the response. */
@@ -252,7 +274,8 @@ export async function rewindConversationTranscript(
   const tier = behavior.capabilities.conversationRewind;
   if (tier === 'none') throw new RewindTranscriptError('harness-refused', 'This conversation’s agent cannot rewind its history.', 422);
 
-  if (tier === 'transcript-copy' && behavior.transcriptKind === 'claude-jsonl') {
+  const copyKind = TRANSCRIPT_COPY[behavior.transcriptKind];
+  if (tier === 'transcript-copy' && copyKind === 'claude') {
     const reserved = await reserveForkSession(conv.cwd);
     const { keptConversational } = await copyClaudeSessionBefore(input.sessionFile, reserved.sessionFile, input.cut.rowId);
     if (keptConversational > 0) return restartOnLocator(conv, reserved.sessionId, deps);
@@ -261,7 +284,7 @@ export async function rewindConversationTranscript(
     return restartOnLocator(conv, randomUUID(), deps);
   }
 
-  if (tier === 'transcript-copy') {
+  if (tier === 'transcript-copy' && copyKind === 'pi') {
     const copied = await copyPiSessionBefore(input.sessionFile, piSessionsRoot(getAgentDir(conv.tmuxSession)), input.cut.rowId);
     return restartOnLocator(conv, copied.sessionId, deps);
   }
@@ -275,8 +298,10 @@ export async function rewindConversationTranscript(
     throw new RewindTranscriptError(status === 409 ? 'harness-refused' : 'host-unreachable', message, status === 409 ? 409 : 500);
   }
 
+  if (tier === 'transcript-copy') throw new RewindTranscriptError('harness-refused', 'This conversation’s agent cannot rewind its history.', 422);
+
   // fresh-replay: the ACP family reads one fixed transcript name, so move it aside (never delete it).
-  if (behavior.transcriptKind === 'acp-jsonl') {
+  if (FIXED_TRANSCRIPT_RENAMED_ASIDE[behavior.transcriptKind]) {
     const current = acpTranscriptPath(conv.tmuxSession);
     const aside = current.replace(/acp-session\.jsonl$/, `acp-session.rewound-${deps.now()}.jsonl`);
     await rename(current, aside).catch((error: NodeJS.ErrnoException) => {

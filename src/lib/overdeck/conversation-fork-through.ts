@@ -10,10 +10,18 @@
  * conversation-forks.ts (the pipeline passes its steps in), which keeps the import
  * graph acyclic.
  */
+import { mkdir, readFile, writeFile } from 'node:fs/promises';
+import { join } from 'node:path';
+
 import type { ChatMessage, WorkLogEntry } from '@overdeck/contracts';
 
 import { getAgentDir } from '../agents/agent-state-read.js';
+import { resolveCodexRolloutPath } from '../agents/transcript-resolver.js';
+import { postCodexHostOp, type HostOpOutcome } from '../codex/app-server-client.js';
+import { CODEX_FORK_FROM_FILE } from '../codex/app-server-host-rewind.js';
+import { getOverdeckHome } from '../paths.js';
 import { readConversationRows, type ConversationRows } from '../conversations/conversation-rows.js';
+import { getTranscriptAdapter } from '../conversations/transcript-adapter.js';
 import { renderKeptHistorySeed } from '../conversations/kept-history-seed.js';
 import { conversationBusy, isStale, messageEligibility, REWIND_REASONS } from '../conversations/rewind-eligibility.js';
 import { copyPiSessionBefore } from '../conversations/rewind-transcript.js';
@@ -40,9 +48,9 @@ export interface ForkCutAt {
   seed?: string;
 }
 
-function userOrdinalAt(rows: readonly ChatMessage[], index: number, harness: string): number {
-  const counts = (row: ChatMessage) => row.role === 'user' && (harness !== 'codex' || row.id.startsWith('codex-user-@'));
-  return rows.slice(0, index + 1).filter(counts).length;
+/** The 1-based position of the row among the parse's user rows (a Codex parse's user rows are its codex-user-@ rows). */
+function userOrdinalAt(rows: readonly ChatMessage[], index: number): number {
+  return rows.slice(0, index + 1).filter((row) => row.role === 'user').length;
 }
 
 function keptWorkLog(workLog: readonly WorkLogEntry[], cut: ChatMessage | undefined): WorkLogEntry[] {
@@ -62,8 +70,8 @@ export function forkCutFromRows(source: Pick<Conversation, 'harness'>, rows: Con
   const kept = cutRow ? rows.messages.slice(0, nextUser) : rows.messages;
   return {
     throughMessageId,
-    cut: cutRow ? { rowId: cutRow.id, userOrdinal: userOrdinalAt(rows.messages, nextUser, harness) } : null,
-    responseUserOrdinal: userOrdinalAt(rows.messages, index, harness),
+    cut: cutRow ? { rowId: cutRow.id, userOrdinal: userOrdinalAt(rows.messages, nextUser) } : null,
+    responseUserOrdinal: userOrdinalAt(rows.messages, index),
     tier,
     ...(tier === 'fresh-replay' ? { seed: renderKeptHistorySeed(kept, undefined, keptWorkLog(rows.workLog, cutRow)) } : {}),
   };
@@ -110,7 +118,7 @@ const CLIENT_FORK_FIELDS = ['forkMode', 'plain', 'fresh', 'hold', 'focus', 'cwd'
 export function forkThroughBody(body: Record<string, unknown>, source: Conversation): Record<string, unknown> {
   const next: Record<string, unknown> = { ...body };
   for (const field of CLIENT_FORK_FIELDS) delete next[field];
-  next['forkMode'] = getHarnessBehavior(source.harness ?? 'claude-code').transcriptKind === 'claude-jsonl' ? 'plain' : 'summary';
+  next['forkMode'] = getTranscriptAdapter(source.harness ?? undefined).supportsPlainForkAsSource ? 'plain' : 'summary';
   next['title'] = `Fork: ${source.title || source.name}`;
   if (source.model) next['model'] = source.model;
   if (source.harness) next['harness'] = source.harness;
@@ -119,12 +127,41 @@ export function forkThroughBody(body: Record<string, unknown>, source: Conversat
 
 /** True when the pipeline hands this fork to runForkThrough (every source but Claude). */
 export function forkThroughOwnsPipeline(parent: Pick<Conversation, 'harness'>): boolean {
-  return getHarnessBehavior(parent.harness ?? 'claude-code').transcriptKind !== 'claude-jsonl';
+  return !getTranscriptAdapter(parent.harness ?? undefined).supportsPlainForkAsSource;
 }
 
 export interface ForkThroughDeps {
   ensureForkSessionReady: (conv: Conversation, sessionId: string, resume: boolean) => Promise<void>;
   deliverForkSeed: (conv: Conversation, seed: string, caller: string) => Promise<void>;
+  /** Codex: an op on the source conversation's app-server host (defaults to postCodexHostOp). */
+  postHostOp?: (agentId: string, body: Record<string, unknown>) => Promise<HostOpOutcome>;
+  /** Codex: the source thread's rollout file (defaults to resolveCodexRolloutPath). */
+  resolveRolloutPath?: (agentId: string) => Promise<string | null>;
+}
+
+/**
+ * D-22, Codex: the source host maps the response's turn to a turn id (a fresh
+ * app-server has not loaded the source thread); the fork's host then opens its owner
+ * thread with thread/fork from the handshake file this writes.
+ */
+async function prepareCodexForkFrom(conv: Conversation, parentConv: Conversation, cutAt: ForkCutAt, deps: ForkThroughDeps): Promise<void> {
+  const threadId = (await readFile(join(getAgentDir(parentConv.tmuxSession), 'codex-thread-id'), 'utf-8').catch(() => '')).trim();
+  if (!threadId) throw new Error('Source Codex thread not found');
+  const path = await (deps.resolveRolloutPath ?? ((agentId: string) => resolveCodexRolloutPath(agentId)))(parentConv.tmuxSession);
+  if (!path) throw new Error('Source Codex rollout not found');
+  const outcome = await (deps.postHostOp ?? ((agentId: string, body: Record<string, unknown>) => postCodexHostOp(agentId, body, { overdeckHome: getOverdeckHome() })))(
+    parentConv.tmuxSession,
+    { op: 'turn-id', userOrdinal: cutAt.responseUserOrdinal },
+  );
+  if (!outcome.ok) throw new Error(`The source Codex host did not answer: ${outcome.message}`);
+  const lastTurnId = outcome.response.body['turnId'];
+  if (outcome.response.status !== 200 || typeof lastTurnId !== 'string' || !lastTurnId) {
+    const reason = outcome.response.body['error'];
+    throw new Error(typeof reason === 'string' ? reason : `The source Codex host could not map the response to a turn (HTTP ${outcome.response.status})`);
+  }
+  const forkDir = getAgentDir(conv.tmuxSession);
+  await mkdir(forkDir, { recursive: true, mode: 0o700 });
+  await writeFile(join(forkDir, CODEX_FORK_FROM_FILE), JSON.stringify({ threadId, path, lastTurnId }), { mode: 0o600 });
 }
 
 /** D-22: the Pi and fresh-replay tiers of a fork through a response. */
@@ -142,6 +179,13 @@ export async function runForkThrough(
     const copied = await copyPiSessionBefore(parentSessionFile, piSessionsRoot(getAgentDir(conv.tmuxSession)), cutAt.cut?.rowId ?? null);
     setConversationClaudeSessionId(conv.name, copied.sessionId);
     await deps.ensureForkSessionReady({ ...conv, claudeSessionId: copied.sessionId }, copied.sessionId, true);
+    markConversationActive(conv.name);
+    updateForkStatus(conv.name, null);
+    return;
+  }
+  if (cutAt.tier === 'native-revert') {
+    await prepareCodexForkFrom(conv, parentConv, cutAt, deps);
+    await deps.ensureForkSessionReady(conv, sessionId, false);
     markConversationActive(conv.name);
     updateForkStatus(conv.name, null);
     return;

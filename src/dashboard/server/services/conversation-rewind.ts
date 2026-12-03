@@ -68,10 +68,9 @@ function attachmentUrl(name: string, path: string): string {
   return `/api/conversations/${encodeURIComponent(name)}/attachments/${encodeURIComponent(basename(path))}`;
 }
 
-/** The 1-based position of the cut among the user rows; Codex counts only its codex-user-@ rows (D-10). */
-function userOrdinalOf(rows: readonly ChatMessage[], index: number, harness: string): number {
-  const counts = (row: ChatMessage) => row.role === 'user' && (harness !== 'codex' || row.id.startsWith('codex-user-@'));
-  return rows.slice(0, index + 1).filter(counts).length;
+/** The 1-based position of the cut among the parse's user rows (D-10; a Codex parse's user rows are its codex-user-@ rows). */
+function userOrdinalOf(rows: readonly ChatMessage[], index: number): number {
+  return rows.slice(0, index + 1).filter((row) => row.role === 'user').length;
 }
 
 /** The work-log entries that ran before the cut row. */
@@ -178,7 +177,7 @@ export async function performRewind(name: string, body: RewindRequestBody, deps:
     try {
       await deps.rewindTranscript(conv, {
         sessionFile: rows.sessionFile,
-        cut: { rowId: target.id, userOrdinal: userOrdinalOf(rows.messages, cutIndex, harness) },
+        cut: { rowId: target.id, userOrdinal: userOrdinalOf(rows.messages, cutIndex) },
         kept: { messages: rows.messages.slice(0, cutIndex), workLog: keptWorkLog(rows.workLog, target) },
       });
     } catch (error) {
