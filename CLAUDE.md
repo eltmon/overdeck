@@ -43,6 +43,7 @@
 - **One variant per operation in src/lib.** No exported Effect wrapper around in-repo Promise or sync code (Shapes A/B), no sync/async twin without a documented sync caller; `npm run lint:effect-facades` ratchets it. [docs/EFFECT-BRIDGING.md](docs/EFFECT-BRIDGING.md)
 - Curated facts live in `<planHome>/.overdeck/memory/<id>.md` (operator: `~/.overdeck/context/memory/`); the index is rendered at launch into every managed harness and never stored. Write them with `pan memory add`, never into harness-native memory.
 - Managed agents get the `overdeck` MCP server with a per-agent token minted at launch and revoked at stop (PAN-4927); tools proxy dashboard routes, so `route-scopes.ts` stays the authority.
+- Isolated agents (token role not `conversation`/`flywheel`) use their agent token only, never `internal-token`; Claude Code agents run Bash in the sandbox, and verbs needing operator rights go through `POST /api/self/cli` (PAN-5754). See [docs/AGENT-ISOLATION.md](docs/AGENT-ISOLATION.md).
 
 ## Topic Index
 
@@ -64,6 +65,7 @@
 | Semgrep (opt-in SAST): managed install, doctor, tiers | [configuration/semgrep.mdx](configuration/semgrep.mdx) |
 | Flywheel page and loop skill | [docs/FLYWHEEL.md](docs/FLYWHEEL.md) |
 | Gauntlet lanes (`pan lane`) | [reference/lanes.mdx](reference/lanes.mdx) |
+| Agent isolation (sandbox, agent tokens, forwarded verbs, peer rule) | [configuration/agent-isolation.mdx](configuration/agent-isolation.mdx), [docs/AGENT-ISOLATION.md](docs/AGENT-ISOLATION.md) |
 | Shared Sessions share service (Cloudflare Worker, Durable Objects, TURN) | [docs/SHARED-SESSIONS.md](docs/SHARED-SESSIONS.md) |
 | MCP relay (Fly TLS passthrough for Public MCP, deploy runbook, CP-3) | [docs/MCP-RELAY.md](docs/MCP-RELAY.md) |
 | Overdeck Anywhere: machine links, secure channel, routes | [docs/ANYWHERE-ARCHITECTURE.md](docs/ANYWHERE-ARCHITECTURE.md) |

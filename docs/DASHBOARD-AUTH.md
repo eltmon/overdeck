@@ -109,10 +109,10 @@ fresh (`readActiveAccessTokenRecord`, `revokeAccessTokensMatching`), never the
 in-memory snapshot, so it works in CLI processes too.
 
 - **Token file.** `ensureAgentMcpToken(owner)` writes the plaintext to
-  `<owner dir>/mcp-token`, mode `0600`, by temp file plus rename. The owner
-  directory is `~/.overdeck/agents/<agentId>/` for agents and
-  `~/.overdeck/conversations/conv-<name>/` (`conversationStateDir`) for
-  conversations. It reuses the file's token while that token is active, names
+  `~/.overdeck/agent-tokens/<kind>/<id>/mcp-token` (directory `0700`, file
+  `0600`), by temp file plus rename (PAN-5754 D-4: outside the owner's state
+  dir, so an isolated agent's sandbox hides every other owner's token). Revoke
+  also unlinks the pre-PAN-5754 `<owner dir>/mcp-token`. It reuses the file's token while that token is active, names
   the same owner and role, and has exactly the role's scopes; otherwise it
   revokes the owner's tokens and mints one. A mint the registry lost to another
   process's write is minted once more, then the call throws.
@@ -281,6 +281,30 @@ an unknown one. `pan mcp serve` takes the token from `OVERDECK_MCP_TOKEN` or a
 server per `POST`, no session); `GET /mcp` and `DELETE /mcp` answer 405 with
 `Allow: POST`. Over Tailscale Funnel, `/mcp` accepts only OAuth tokens (403 `public MCP accepts only OAuth sign-ins` otherwise) and is rate limited; see "Public MCP (PAN-4947)". See [configuration/mcp.mdx](../configuration/mcp.mdx).
 
+### The agent socket (PAN-5754)
+
+The primary dashboard also serves its HTTP app on
+`~/.overdeck/agent-api/dashboard.sock` (directory `0700`, socket `0600`,
+`src/dashboard/server/agent-api-socket.ts`). A Unix-socket request has no
+peer address, so it is never a trusted local caller and passes the gate only
+with a credential. An isolated agent's CLI uses it with its agent token
+(`dashboardFetch`), falling back to TCP only when the socket is missing,
+refused or blocked.
+
+### Hook and self-report routes (PAN-5754 D-16)
+
+The routes hooks and in-pane helpers call (`POST /api/agents/:id/heartbeat`,
+`work-complete`, `stuck`, `plan-checklist`, the internal permission request,
+`/api/hooks/*`, the memory hook routes, conversation `control-ack`) accept the
+internal token or an agent token that speaks for itself: the path `:id`, or the
+owner of the body's `session_id` (`routes/self-or-internal.ts`). A token for
+another agent gets **403** `{ "code": "not-self" }`; a session with no owner is
+refused for agent tokens. `complete-planning` admits an agent token only as the
+issue's own planner, and any other credential needs `admin`. Specialists
+`auto-complete` admits an agent token only as a review or test agent of the
+body's issue. `classify-completion` has no handler auth, so its `tell` row
+admits any `tell`-scoped token (it only classifies text).
+
 ### `/api/self/*` (PAN-4927)
 
 A self route acts for the agent that calls it. The route-scope table admits it
@@ -295,6 +319,13 @@ no `state.json` (or an empty workspace), or whose conversation has no row,
 gets **404** `{ "code": "agent-gone" }`. The agent always comes from the
 token; a self route never reads an agent, issue or conversation from the body,
 query or headers.
+
+`POST /api/self/cli` (`read:state`, PAN-5754 D-7) runs a forwarded `pan` verb
+for an isolated agent: `{ argv, stdin? }` is matched against the closed table in
+`services/self-cli-verbs/`; a role the row does not list gets **403**
+`role-not-allowed`, an argv no row matches **404** `verb-not-forwarded`, and a
+disallowed flag, another issue or a path outside the caller's workspace **400**.
+The job keeps whole stdout and stderr up to 4 MiB; `longRunning` rows get 24 h.
 
 Self routes that run a CLI-only operation start a **job**
 (`src/dashboard/server/services/self-jobs.ts`). A job runs one verb from a
@@ -1016,6 +1047,20 @@ reach any route at all:
    as the mint): pass. With `require_token_mint`, a literal-loopback peer that
    carries `X-Forwarded-For`, `X-Forwarded-Host` or `Forwarded` counts as
    remote; a managed-Traefik peer whose forwarded client is local stays local.
+   Agent isolation (PAN-5754) narrows this rule twice:
+   - **Peer rule (D-10).** On Linux, for a literal-loopback request with no
+     credential, `ensurePeerIdentityFresh` resolves once per connection whether
+     a process in a live isolated launcher's tree owns the connection
+     (`src/dashboard/server/isolated-peer.ts`: `/proc/net/tcp{,6}` inode, the
+     roots in `~/.overdeck/isolation/roots/`, `/proc/<pid>/fd`). Such a
+     connection is not a trusted local caller and never mints a session.
+     `POST /api/agents/:id/lifecycle` with `x-overdeck-pty-token` is exempt
+     (its handler checks the PTY token). With no live roots nothing in `/proc`
+     is read; without `/proc/net/tcp` (macOS) the rule is off.
+   - **Traefik (D-11).** While `agents.isolation.enabled` is true, a
+     Traefik-forwarded request is never a trusted local caller; the mint
+     answers **401** `{ "code": "isolation-sign-in" }`. A browser with the
+     session cookie authenticates by credential and is unaffected.
 5. Otherwise: **401** `{ "error": "unauthorized" }`.
 
 The gate normalizes the path before deciding (query, absolute-form target,

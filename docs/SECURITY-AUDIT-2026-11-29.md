@@ -18,9 +18,10 @@ data, send input to an agent, or run commands. The issue is
   shipped in 0.93.0.
 - [#5707](https://github.com/eltmon/overdeck/pull/5707), merged, adds a
   permanent guard test over every dashboard route and raw Node listener.
-- F-9 is a threat-model limitation, not a separate boundary. Agent isolation
-  is designed in [#5754](https://github.com/eltmon/overdeck/issues/5754), which
-  also narrows F-4's auto-approval. The desktop follow-ups
+- F-9 is a threat-model limitation, not a separate boundary. It is fixed by
+  [#5754](https://github.com/eltmon/overdeck/issues/5754) for Claude Code
+  agents (agent isolation), which also narrows F-4's auto-approval; residual
+  risks R-1 to R-9 are listed in `configuration/agent-isolation.mdx`. The desktop follow-ups
   [#5758](https://github.com/eltmon/overdeck/issues/5758) and
   [#5759](https://github.com/eltmon/overdeck/issues/5759) and the service
   follow-up [#5888](https://github.com/eltmon/overdeck/issues/5888) stay open.
@@ -83,12 +84,12 @@ fix.
 | F-1 | critical | Any web page can call unguarded mutating routes (CSRF) | Fixed, [#5689](https://github.com/eltmon/overdeck/pull/5689) (merged) |
 | F-2 | critical | DNS rebinding reads every GET route | Fixed, [#5691](https://github.com/eltmon/overdeck/pull/5691) (merged) |
 | F-3 | high | Shell injection through `:issueId` in the Command Deck planning routes | Fixed, [#5694](https://github.com/eltmon/overdeck/pull/5694) (merged) |
-| F-4 | high | Untrusted tracker text reaches agents that approve their own commands | Fixed, [#5806](https://github.com/eltmon/overdeck/pull/5806) (merged; released in 0.93.0): only owner, member and collaborator comments reach the prompt, and all tracker text is enveloped as untrusted. Narrowing auto-approval stays with [#5754](https://github.com/eltmon/overdeck/issues/5754) |
+| F-4 | high | Untrusted tracker text reaches agents that approve their own commands | Fixed, [#5806](https://github.com/eltmon/overdeck/pull/5806) (merged; released in 0.93.0): only owner, member and collaborator comments reach the prompt, and all tracker text is enveloped as untrusted. Auto-approval is narrowed by [#5754](https://github.com/eltmon/overdeck/issues/5754): an isolated Claude Code agent runs Bash only in the sandbox with no unsandboxed retry, and its deny rules hold even when the hook answers allow |
 | F-5 | high | `GET /api/settings` returns API keys and tracker tokens unmasked | Fixed, [#5737](https://github.com/eltmon/overdeck/pull/5737) (merged), with `/api/settings/resolved`, Compare settings and provider-env conflicts; follow-ups [#5738](https://github.com/eltmon/overdeck/issues/5738), [#5739](https://github.com/eltmon/overdeck/issues/5739) |
 | F-6 | high | Workspace file names reach a shell in the clean preview | Fixed, [#5703](https://github.com/eltmon/overdeck/pull/5703) (merged) |
 | F-7 | medium | Any Docker container on the host is a trusted local caller | Fixed, [#5811](https://github.com/eltmon/overdeck/pull/5811) (merged; released in 0.93.0): only the managed Traefik container is trusted |
 | F-8 | medium | The git and `gh` shims guard where an agent pushes from, not what it does | Fixed, [#5816](https://github.com/eltmon/overdeck/pull/5816) and [#5820](https://github.com/eltmon/overdeck/pull/5820) (merged; released in 0.93.0) |
-| F-9 | limitation | Any agent can type into another agent's Herdr pane. Not a separate boundary: agents run as the operator's user and can act as the operator (see F-9 below) | [#5754](https://github.com/eltmon/overdeck/issues/5754) (design; [#5699](https://github.com/eltmon/overdeck/issues/5699) closed as tracked there) |
+| F-9 | limitation | Any agent can type into another agent's Herdr pane. Not a separate boundary: agents run as the operator's user and can act as the operator (see F-9 below) | Fixed by [#5754](https://github.com/eltmon/overdeck/issues/5754) for Claude Code agents: agent tokens for hooks and the CLI, a sandbox that hides the operator credential and the terminal sockets, and no local trust for isolated process trees. Other harnesses get the token change only; residual risks R-1 to R-9 in `configuration/agent-isolation.mdx` ([#5699](https://github.com/eltmon/overdeck/issues/5699) closed as tracked there) |
 | F-10 | medium | Connect: any device on an account can take over another machine's directory entry | Fixed, [#5724](https://github.com/eltmon/overdeck/pull/5724) and [#5732](https://github.com/eltmon/overdeck/pull/5732) (merged); deployed 2026-12-01 (account, then connect Worker) |
 | F-11 | medium | Account: device-flow consent phishing yields a device token | Fixed, [#5854](https://github.com/eltmon/overdeck/pull/5854) (merged; account Worker deployed 2026-12-02): the Authorize step shows where and when the sign-in was requested and what the token can do |
 | F-12 | medium | Share and connect: TURN credentials can be minted without limit | Fixed, [#5731](https://github.com/eltmon/overdeck/pull/5731) (merged); deployed (connect Worker 2026-12-01, share Worker 2026-12-02) |
@@ -290,7 +291,15 @@ below is the code as it was before the fix:
   (a separate uid or the harness sandbox), and a non-Claude equivalent. It
   shares its root with F-4 ([#5696](https://github.com/eltmon/overdeck/issues/5696),
   closed by the #5806 fix), a prompt-injected, auto-approved agent holding the
-  operator token.
+  operator token. **Fixed by PAN-5754 for Claude Code agents:** isolated agents
+  (every token role but `conversation` and `flywheel`) authenticate with their
+  own agent token, run Bash in Claude Code's sandbox with the operator secret
+  set and the Herdr/tmux socket directories masked, and are never trusted local
+  callers. Residual risks: R-1 (the verification gate and deploy run workspace
+  code unsandboxed), R-2 (harnesses without a sandbox keep file access), R-3
+  (`allow_docker`), R-4 (Overdeck state writes), R-5 (MCP servers outside the
+  sandbox), R-6 (no peer rule on macOS), R-7 (harness logins), R-8
+  (`config.yaml`), R-9 (other agents' per-agent files).
 - **F-10:**
   `services/connect/src/directory-state.ts:326-352` never compares the row's
   `deviceId` with the caller.
