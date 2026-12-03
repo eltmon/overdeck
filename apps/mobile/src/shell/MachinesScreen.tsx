@@ -16,7 +16,7 @@ import {
 import { MIN_PAN_VERSION } from './config';
 import { connectionText } from './connection';
 import { useDirectoryMachines, useDirectoryState } from './directory';
-import { removeAccount, setCurrentMachineId } from './store';
+import { setCurrentMachineId } from './store';
 import type { PairedMachine } from './types';
 import { compareVersions } from './version';
 
@@ -28,8 +28,11 @@ interface MachinesScreenProps {
   paired: readonly PairedMachine[];
   onPair(machine: DirectoryMachine | null): void;
   onSettings(): void;
-  /** Called after "Sign in again" removed the account secret. */
-  onSignedOut(): void;
+  /**
+   * "Sign in again": the full sign-out (revoke this device on overdeck.ai, reset the keys so the phone gets a
+   * new client id, clear storage). Only clearing the stored account would sign in again as the same client.
+   */
+  onSignInAgain(): Promise<void> | void;
   /** Default `location.assign`: switching machines reloads the page (C-7). */
   navigate?: (path: string) => void;
 }
@@ -40,7 +43,7 @@ export function isOutdated(machine: DirectoryMachine): boolean {
   return compareVersions(machine.serverVersion, MIN_PAN_VERSION) < 0;
 }
 
-export function MachinesScreen({ client, paired, onPair, onSettings, onSignedOut, navigate = (path) => location.assign(path) }: MachinesScreenProps) {
+export function MachinesScreen({ client, paired, onPair, onSettings, onSignInAgain, navigate = (path) => location.assign(path) }: MachinesScreenProps) {
   const state = useDirectoryState(client);
   const machines = useDirectoryMachines(client);
   const pairedIds = new Set(paired.map((m) => m.environmentId));
@@ -82,7 +85,7 @@ export function MachinesScreen({ client, paired, onPair, onSettings, onSignedOut
           {client.refusal === UNAUTHORIZED_REFUSAL ? (
             <button
               type="button"
-              onClick={() => void removeAccount().then(onSignedOut)}
+              onClick={() => void onSignInAgain()}
               className="min-h-11 w-full rounded-sm border border-border px-3 text-sm font-medium text-foreground"
             >
               Sign in again

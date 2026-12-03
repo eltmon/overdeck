@@ -25,7 +25,7 @@ const FE = container('fe');
 const quiet = new Map<string, ContainerUsageResult>([[FE.name, { inboundConnections: 0, execSessions: 0 }]]);
 
 function facts(overrides: Partial<IdleUseFacts> = {}): IdleUseFacts {
-  return { targets: [FE], usage: quiet, panes: [], verificationBusy: false, inGateQueue: false, pinned: false, ...overrides };
+  return { targets: [FE], usage: quiet, panes: [], verificationBusy: false, inGateQueue: false, merging: false, pinned: false, ...overrides };
 }
 
 describe('workspaceInUse', () => {
@@ -41,6 +41,7 @@ describe('workspaceInUse', () => {
     expect(workspaceInUse(facts({ panes: [pane('test')] }))).toBe('test-agent');
     expect(workspaceInUse(facts({ verificationBusy: true }))).toBe('verification');
     expect(workspaceInUse(facts({ inGateQueue: true }))).toBe('gate-queue');
+    expect(workspaceInUse(facts({ merging: true }))).toBe('merge');
     expect(workspaceInUse(facts({ usage: new Map([[FE.name, 'unknown']]) }))).toBe('probe-unknown');
     expect(workspaceInUse(facts({ usage: new Map() }))).toBe('probe-unknown');
     expect(workspaceInUse(facts({ usage: new Map([[FE.name, { inboundConnections: 0, execSessions: 1 }]]) }))).toBe('exec-session');
@@ -49,6 +50,11 @@ describe('workspaceInUse', () => {
 
   it('checks the pin first', () => {
     expect(workspaceInUse(facts({ pinned: true, verificationBusy: true, panes: [pane('uat')] }))).toBe('pinned');
+  });
+
+  it('orders merge between gate-queue and probe-unknown', () => {
+    expect(workspaceInUse(facts({ inGateQueue: true, merging: true }))).toBe('gate-queue');
+    expect(workspaceInUse(facts({ merging: true, usage: new Map() }))).toBe('merge');
   });
 });
 

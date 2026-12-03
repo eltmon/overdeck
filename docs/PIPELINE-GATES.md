@@ -708,7 +708,10 @@ already queued, without killing them:
   stop containers a still-open reclaim is tracking and lose them; every live
   pane of the issue (review panes ignored) is a known-idle `work` pane at a
   turn boundary (`idle`, `done` or `exited` — not `idle` alone, since Herdr
-  reports a parked agent as `done`); and
+  reports a parked agent as `done`); no merge run in progress: the issue
+  does not hold its project's merge slot and has no `merge.attempted` under
+  2 hours old without a later `merge.completed`/`merge.failed` (PAN-5834,
+  re-checked under the stack lock before the stop); and
   the issue is parked, meaning an unresolved `blocked.declared` or a merge
   gate that answers `ready` (approval alone is not enough: green checks,
   mergeability and the UAT policy must also pass). The poll ranks every

@@ -148,7 +148,10 @@ export class AccountSignInService {
     if (!code) return this.fail('overdeck.ai sent no sign-in code.');
 
     const { baseUrl, redirectUri, verifier } = pending;
-    const exchanged = await exchangeAuthorizationCode(baseUrl, { code, codeVerifier: verifier, redirectUri }, { fetch: this.deps.fetch });
+    // Signing in again proves this machine with its current token, so the service rotates it in place.
+    const current = await this.deps.readAccount().catch(() => null);
+    const currentToken = current !== null && current.baseUrl === baseUrl ? current.accessToken : null;
+    const exchanged = await exchangeAuthorizationCode(baseUrl, { code, codeVerifier: verifier, redirectUri, currentToken }, { fetch: this.deps.fetch });
     if (!exchanged.ok) {
       switch (exchanged.reason) {
         case 'access_denied':

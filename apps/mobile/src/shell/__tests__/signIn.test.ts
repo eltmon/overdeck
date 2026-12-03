@@ -104,6 +104,7 @@ describe('completeSignIn', () => {
         code: 'odc_abc',
         code_verifier: verifier,
         redirect_uri: 'ai.overdeck.app:/oauth/callback',
+        current_token: '',
       }).toString(),
     });
     expect(account).toEqual({ token: 'odd_token', deviceId: 'dev-1', label: 'Pixel 9' });
