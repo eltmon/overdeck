@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-5846",
   "created": "2026-12-03T11:58:44.746Z",
-  "updated": "2026-12-03T12:12:48.582Z",
+  "updated": "2026-12-03T12:12:54.450Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -100,6 +100,11 @@
     "docker-parser.ac4": {
       "status": "completed",
       "doneAt": "2026-12-03T12:12:48.581Z"
+    },
+    "sources-measure": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-5846",
+      "claimedAt": "2026-12-03T12:12:54.450Z"
     }
   }
 }
