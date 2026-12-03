@@ -85,6 +85,17 @@ export interface RemoteFlyConfig {
   api_token_env?: string;
   /** Minutes a Fly machine may run with no active linked conversation before home destroys it (default 30, 0 disables; PAN-4652) */
   machine_idle_minutes?: number;
+  /** Compute price overrides for the Fly price table (PAN-5841). */
+  pricing?: RemoteFlyPricingConfig;
+}
+
+/** `[remote.fly.pricing]` in config.toml (PAN-5841). Invalid entries are ignored with a warning, never thrown. */
+export interface RemoteFlyPricingConfig {
+  presets?: Array<{ cpu_kind?: unknown; cpus?: unknown; memory_mb?: unknown; monthly_usd?: unknown }>;
+  additional_ram_gb_month_usd?: number;
+  rootfs_gb_month_usd?: number;
+  rootfs_gb?: number;
+  region_multipliers?: Record<string, number>;
 }
 
 export interface RemoteConfig {
