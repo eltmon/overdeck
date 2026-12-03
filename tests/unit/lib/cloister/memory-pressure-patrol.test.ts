@@ -1,9 +1,37 @@
 import { describe, it, expect, beforeEach, vi } from 'vitest';
-import { memoryFeedLevel, patrolMemoryPressure, __resetMemoryPressurePatrolState, MemoryFeedLevel } from '../../../../src/lib/cloister/memory-pressure-patrol.js';
+import { memoryFeedLevel, patrolMemoryPressure, __resetMemoryPressurePatrolState, MemoryFeedLevel, type MemoryPressurePatrolDeps } from '../../../../src/lib/cloister/memory-pressure-patrol.js';
 import type { MemoryVerdict, MemoryPressureBand } from '../../../../src/lib/cloister/memory-governor.js';
+
+vi.mock('../../../../src/lib/persistent-logger.js', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('../../../../src/lib/persistent-logger.js')>();
+  return { ...actual, logDeaconEvent: vi.fn() };
+});
 
 const GIB = 1024 ** 3;
 const THRESHOLDS = { warningBytes: 8 * GIB, criticalBytes: 4 * GIB };
+
+/**
+ * All patrolMemoryPressure() calls outside the CPU pressure block go through
+ * this helper (PAN-5953): every field is hermetic, so no test spawns
+ * journalctl or writes the shared worker home's deacon.log.
+ */
+function hermeticDeps(overrides: Partial<MemoryPressurePatrolDeps> = {}): MemoryPressurePatrolDeps {
+  return {
+    assess: async () => ({ band: 'ok', availableBytes: 20 * GIB, thresholds: THRESHOLDS }),
+    readWatchReserveBytes: () => 12 * GIB,
+    readSoftReserveBytes: () => 8 * GIB,
+    readHardReserveBytes: () => 4 * GIB,
+    readRecoveryReserveBytes: () => 16 * GIB,
+    readPsiCalmConfig: () => ({ readmitAvg10: 0.05, windowMs: 600_000 }),
+    census: async () => ({ processAvailable: false }) as any,
+    readNewKernelJournal: async () => '',
+    emit: () => {},
+    readCpuRecovery: () => ({ psiAvg60: 25, loadPerCore: 1 }),
+    now: () => 0,
+    logCalibration: () => {},
+    ...overrides,
+  };
+}
 
 describe('memory-pressure-patrol', () => {
   beforeEach(() => {
@@ -42,15 +70,10 @@ describe('memory-pressure-patrol', () => {
         thresholds: THRESHOLDS,
       };
 
-      const deps = {
+      const deps = hermeticDeps({
         assess: async () => mockVerdict,
-        readWatchReserveBytes: () => 12 * GIB,
-        readSoftReserveBytes: () => 8 * GIB,
-        readHardReserveBytes: () => 4 * GIB,
-        readRecoveryReserveBytes: () => 16 * GIB,
-        readPsiCalmConfig: () => ({ readmitAvg10: 0.05, windowMs: 600_000 }),
         emit: (entry: object) => emitted.push(entry),
-      };
+      });
 
       const actions = await patrolMemoryPressure(deps);
 
@@ -75,15 +98,10 @@ describe('memory-pressure-patrol', () => {
         thresholds: THRESHOLDS,
       };
 
-      const deps = {
+      const deps = hermeticDeps({
         assess: async () => mockVerdict,
-        readWatchReserveBytes: () => 12 * GIB,
-        readSoftReserveBytes: () => 8 * GIB,
-        readHardReserveBytes: () => 4 * GIB,
-        readRecoveryReserveBytes: () => 16 * GIB,
-        readPsiCalmConfig: () => ({ readmitAvg10: 0.05, windowMs: 600_000 }),
         emit: (entry: object) => emitted.push(entry),
-      };
+      });
 
       await patrolMemoryPressure(deps);
       expect(emitted).toHaveLength(1);
@@ -104,15 +122,10 @@ describe('memory-pressure-patrol', () => {
         thresholds: THRESHOLDS,
       };
 
-      const deps = {
+      const deps = hermeticDeps({
         assess: async () => mockVerdict,
-        readWatchReserveBytes: () => 12 * GIB,
-        readSoftReserveBytes: () => 8 * GIB,
-        readHardReserveBytes: () => 4 * GIB,
-        readRecoveryReserveBytes: () => 16 * GIB,
-        readPsiCalmConfig: () => ({ readmitAvg10: 0.05, windowMs: 600_000 }),
         emit: (entry: object) => emitted.push(entry),
-      };
+      });
 
       const actions = await patrolMemoryPressure(deps);
 
@@ -136,15 +149,11 @@ describe('memory-pressure-patrol', () => {
         trigger: { kind: 'soft-dip', readingBytes: 7 * GIB, thresholdBytes: 8 * GIB, at: triggerAt },
       };
 
-      await patrolMemoryPressure({
+      await patrolMemoryPressure(hermeticDeps({
         assess: async () => verdict,
         readWatchReserveBytes: () => 14 * GIB,
-        readSoftReserveBytes: () => 8 * GIB,
-        readHardReserveBytes: () => 4 * GIB,
-        readRecoveryReserveBytes: () => 16 * GIB,
-        readPsiCalmConfig: () => ({ readmitAvg10: 0.05, windowMs: 600_000 }),
         emit: (entry) => emitted.push(entry),
-      });
+      }));
 
       expect(emitted[0].message).toContain('14:22 UTC');
       expect(emitted[0].message).toContain('dipped to 7.0 GiB, under the 8.0 GiB soft reserve');
@@ -163,15 +172,10 @@ describe('memory-pressure-patrol', () => {
         thresholds: THRESHOLDS,
       };
 
-      const deps = {
+      const deps = hermeticDeps({
         assess: async () => mockVerdict,
-        readWatchReserveBytes: () => 12 * GIB,
-        readSoftReserveBytes: () => 8 * GIB,
-        readHardReserveBytes: () => 4 * GIB,
-        readRecoveryReserveBytes: () => 16 * GIB,
-        readPsiCalmConfig: () => ({ readmitAvg10: 0.05, windowMs: 600_000 }),
         emit: (entry: object) => emitted.push(entry),
-      };
+      });
 
       const actions = await patrolMemoryPressure(deps);
 
@@ -198,15 +202,11 @@ describe('memory-pressure-patrol', () => {
         },
       };
 
-      await patrolMemoryPressure({
+      await patrolMemoryPressure(hermeticDeps({
         assess: async () => verdict,
         readWatchReserveBytes: () => 14 * GIB,
-        readSoftReserveBytes: () => 8 * GIB,
-        readHardReserveBytes: () => 4 * GIB,
-        readRecoveryReserveBytes: () => 16 * GIB,
-        readPsiCalmConfig: () => ({ readmitAvg10: 0.05, windowMs: 600_000 }),
         emit: (entry) => emitted.push(entry),
-      });
+      }));
 
       expect(emitted[0].message).toContain('swap free fell to 1.0 GiB');
       expect(emitted[0].message).toContain('memory pressure stalls were active');
@@ -227,20 +227,15 @@ describe('memory-pressure-patrol', () => {
           for (const availableGib of [3, 6, 10, 20]) {
             __resetMemoryPressurePatrolState();
             const emitted: any[] = [];
-            await patrolMemoryPressure({
+            await patrolMemoryPressure(hermeticDeps({
               assess: async () => ({
                 band,
                 availableBytes: availableGib * GIB,
                 thresholds: THRESHOLDS,
                 trigger: { ...trigger, at: Date.UTC(2026, 0, 1, 14, 22) },
               }),
-              readWatchReserveBytes: () => 12 * GIB,
-              readSoftReserveBytes: () => 8 * GIB,
-              readHardReserveBytes: () => 4 * GIB,
-              readRecoveryReserveBytes: () => 16 * GIB,
-              readPsiCalmConfig: () => ({ readmitAvg10: 0.05, windowMs: 600_000 }),
               emit: (entry) => emitted.push(entry),
-            });
+            }));
 
             const message = emitted[0].message as string;
             for (const match of message.matchAll(/([\d.]+) GiB available, below the ([\d.]+) GiB/g)) {
@@ -266,15 +261,10 @@ describe('memory-pressure-patrol', () => {
         thresholds: THRESHOLDS,
       };
 
-      const deps = {
+      const deps = hermeticDeps({
         assess: async () => mockVerdict,
-        readWatchReserveBytes: () => 12 * GIB,
-        readSoftReserveBytes: () => 8 * GIB,
-        readHardReserveBytes: () => 4 * GIB,
-        readRecoveryReserveBytes: () => 16 * GIB,
-        readPsiCalmConfig: () => ({ readmitAvg10: 0.05, windowMs: 600_000 }),
         emit: (entry: object) => emitted.push(entry),
-      };
+      });
 
       // First call: enter watch
       await patrolMemoryPressure(deps);
@@ -312,15 +302,10 @@ describe('memory-pressure-patrol', () => {
         thresholds: THRESHOLDS,
       };
 
-      const deps = {
+      const deps = hermeticDeps({
         assess: async () => mockVerdict,
-        readWatchReserveBytes: () => 12 * GIB,
-        readSoftReserveBytes: () => 8 * GIB,
-        readHardReserveBytes: () => 4 * GIB,
-        readRecoveryReserveBytes: () => 16 * GIB,
-        readPsiCalmConfig: () => ({ readmitAvg10: 0.05, windowMs: 600_000 }),
         emit: (entry: object) => emitted.push(entry),
-      };
+      });
 
       await patrolMemoryPressure(deps);
 
@@ -333,7 +318,7 @@ describe('memory-pressure-patrol', () => {
 
     it('prints real swap and PSI readings in the details block', async () => {
       const emitted: any[] = [];
-      await patrolMemoryPressure({
+      await patrolMemoryPressure(hermeticDeps({
         assess: async () => ({
           band: 'ok',
           availableBytes: 20 * GIB,
@@ -343,13 +328,8 @@ describe('memory-pressure-patrol', () => {
           psiSomeAvg10: 0,
           psiFullAvg10: 0,
         }),
-        readWatchReserveBytes: () => 12 * GIB,
-        readSoftReserveBytes: () => 8 * GIB,
-        readHardReserveBytes: () => 4 * GIB,
-        readRecoveryReserveBytes: () => 16 * GIB,
-        readPsiCalmConfig: () => ({ readmitAvg10: 0.05, windowMs: 600_000 }),
         emit: (entry) => emitted.push(entry),
-      });
+      }));
 
       expect(emitted[0].details).toContain('Swap: 0.0 GiB free of 8.0 GiB');
       expect(emitted[0].details).toContain('PSI some avg10: 0.00 | full avg10: 0.00');
@@ -358,7 +338,7 @@ describe('memory-pressure-patrol', () => {
 
     it('labels only unreadable PSI values unavailable while preserving swap readings', async () => {
       const emitted: any[] = [];
-      await patrolMemoryPressure({
+      await patrolMemoryPressure(hermeticDeps({
         assess: async () => ({
           band: 'ok',
           availableBytes: 20 * GIB,
@@ -368,13 +348,8 @@ describe('memory-pressure-patrol', () => {
           psiSomeAvg10: 0.12,
           psiFullAvg10: null,
         }),
-        readWatchReserveBytes: () => 12 * GIB,
-        readSoftReserveBytes: () => 8 * GIB,
-        readHardReserveBytes: () => 4 * GIB,
-        readRecoveryReserveBytes: () => 16 * GIB,
-        readPsiCalmConfig: () => ({ readmitAvg10: 0.05, windowMs: 600_000 }),
         emit: (entry) => emitted.push(entry),
-      });
+      }));
 
       expect(emitted[0].details).toContain('Swap: 2.0 GiB free of 8.0 GiB');
       expect(emitted[0].details).toContain(
@@ -384,19 +359,14 @@ describe('memory-pressure-patrol', () => {
 
     it('states the governor scope in shedding text instead of claiming it admits nothing', async () => {
       const emitted: any[] = [];
-      await patrolMemoryPressure({
+      await patrolMemoryPressure(hermeticDeps({
         assess: async () => ({
           band: 'hard',
           availableBytes: 3 * GIB,
           thresholds: THRESHOLDS,
         }),
-        readWatchReserveBytes: () => 12 * GIB,
-        readSoftReserveBytes: () => 8 * GIB,
-        readHardReserveBytes: () => 4 * GIB,
-        readRecoveryReserveBytes: () => 16 * GIB,
-        readPsiCalmConfig: () => ({ readmitAvg10: 0.05, windowMs: 600_000 }),
         emit: (entry) => emitted.push(entry),
-      });
+      }));
 
       expect(emitted[0].message).not.toContain('admits nothing');
       expect(emitted[0].message).toContain('Conversations, operator pan start, and dashboard Start are never blocked');
@@ -504,7 +474,7 @@ describe('memory-pressure-patrol', () => {
 
     it('reports macOS critical memory pressure by name and in the details block', async () => {
       const emitted: any[] = [];
-      await patrolMemoryPressure({
+      await patrolMemoryPressure(hermeticDeps({
         assess: async () => ({
           band: 'hard',
           availableBytes: 10 * GIB,
@@ -517,13 +487,8 @@ describe('memory-pressure-patrol', () => {
             at: Date.UTC(2026, 0, 1, 14, 22),
           },
         }),
-        readWatchReserveBytes: () => 12 * GIB,
-        readSoftReserveBytes: () => 8 * GIB,
-        readHardReserveBytes: () => 4 * GIB,
-        readRecoveryReserveBytes: () => 16 * GIB,
-        readPsiCalmConfig: () => ({ readmitAvg10: 0.05, windowMs: 600_000 }),
         emit: (entry) => emitted.push(entry),
-      });
+      }));
 
       expect(emitted[0].message).toContain('macOS reported critical memory pressure');
       expect(emitted[0].details).toContain('macOS memory pressure: critical');
@@ -531,20 +496,15 @@ describe('memory-pressure-patrol', () => {
 
     it('darwin: uses the macOS pressure clause for the holding calm window, not PSI', async () => {
       const emitted: any[] = [];
-      await patrolMemoryPressure({
+      await patrolMemoryPressure(hermeticDeps({
         assess: async () => ({
           band: 'soft',
           availableBytes: 7 * GIB,
           thresholds: THRESHOLDS,
           macPressureLevel: 'normal',
         }),
-        readWatchReserveBytes: () => 12 * GIB,
-        readSoftReserveBytes: () => 8 * GIB,
-        readHardReserveBytes: () => 4 * GIB,
-        readRecoveryReserveBytes: () => 16 * GIB,
-        readPsiCalmConfig: () => ({ readmitAvg10: 0.05, windowMs: 600_000 }),
         emit: (entry) => emitted.push(entry),
-      });
+      }));
 
       expect(emitted[0].message).toContain('macOS memory pressure stays normal for 10 minutes');
       expect(emitted[0].message).not.toContain('PSI full avg10');
