@@ -66,6 +66,7 @@ vi.mock('../verification-worker-launcher.js', () => ({
 import { createRequestReviewPipeline, registerRequestReviewStarter } from '../request-review-pipeline.js';
 import { adoptSurvivingVerificationWorkers } from '../verification-boot-adoption.js';
 import { confirmResumedDispatch } from '../verification-resume-dispatch.js';
+import { recordReviewSkippedAsMerged } from '../review-merged-skip.js';
 import {
   clearVerificationDispatchOwed,
   listAdoptableVerificationWorkers,
@@ -476,10 +477,10 @@ describe('a review dispatch owed across a restart (PAN-4622)', () => {
   };
 
   /** A boot starter that runs the real pipeline the way the resumed door does. */
-  function resumingStarter() {
+  function resumingStarter(dispatch: () => void = () => clearVerificationDispatchOwed('PAN-1')) {
     const pipeline = createRequestReviewPipeline();
     const pushBranch = vi.fn(async () => undefined);
-    const dispatchReview = vi.fn(async () => clearVerificationDispatchOwed('PAN-1'));
+    const dispatchReview = vi.fn(async () => dispatch());
     const starter = vi.fn(async (issueId: string) => ({
       started: pipeline.start(issueId, {
         verify: review,
@@ -531,6 +532,32 @@ describe('a review dispatch owed across a restart (PAN-4622)', () => {
     expect(listAdoptableVerificationWorkers('request-review')).toEqual([]);
     await review();
     expect(mocks.launches).toHaveLength(1);
+  });
+
+  it('PAN-5851: a dispatch skipped as merged is journalled once and not re-adopted on the next boot', async () => {
+    registerFinishedWorker(commit('a'));
+    // The previous dashboard took the pass, then died before dispatching.
+    expect(await review()).toEqual({ outcome: 'passed' });
+    // The door's dispatch, when the merged-PR guard refuses it (review-pipeline.ts).
+    const { pipeline, dispatchReview, starter } = resumingStarter(
+      () => recordReviewSkippedAsMerged('PAN-1', mocks.workspace, 'GitHub PR #1 is merged'),
+    );
+    const skips = () => readFileSync(join(mocks.workspace, '.overdeck', 'pipeline.jsonl'), 'utf-8')
+      .trim().split('\n').filter((line) => JSON.parse(line).type === 'review.skipped-merged');
+
+    // First boot: the owed dispatch is adopted and refused as merged.
+    expect(await adoptSurvivingVerificationWorkers()).toEqual(['PAN-1']);
+    await vi.waitFor(() => expect(pipeline.isInFlight('PAN-1')).toBe(false));
+    expect(dispatchReview).toHaveBeenCalledTimes(1);
+    expect(journalTail()).toMatchObject({
+      type: 'review.skipped-merged', source: 'request-review', data: { reason: 'GitHub PR #1 is merged' },
+    });
+    expect(readVerificationWorkerState('PAN-1')?.dispatchOwed).toBeUndefined();
+
+    // Second boot: nothing is owed, so nothing is adopted and the skip is not journalled again.
+    expect(await adoptSurvivingVerificationWorkers()).toEqual([]);
+    expect(starter).toHaveBeenCalledTimes(1);
+    expect(skips()).toHaveLength(1);
   });
 
   it('a moved head clears the marker and re-verifies the new head', async () => {

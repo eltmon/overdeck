@@ -119,12 +119,35 @@ async function requireCompletePolyrepoMerge(
   }
 }
 
+/**
+ * PAN-5851: an open PR on the branch beside its merged one is a follow-up
+ * still owed a review — unless its head is the merged PR's head, which means
+ * it carries nothing the merge did not already land.
+ */
+function openFollowUpPr(
+  prs: ReadonlyArray<{ number: number; open: boolean; headSha?: string | null }>,
+  mergedHeadSha: string | null | undefined,
+): number | undefined {
+  return prs.find((pr) => pr.open && !(pr.headSha && mergedHeadSha && pr.headSha === mergedHeadSha))?.number;
+}
+
+/**
+ * The merge verdict for an issue branch. `merged` alone is the lifecycle
+ * answer. `followUpPr` is set beside a merged verdict when the same branch also
+ * carries an open follow-up PR (PAN-5851); only the dispatch guard reads it.
+ */
+export interface MergeVerdict {
+  merged: boolean;
+  reason: string;
+  followUpPr?: number;
+}
+
 export async function verifyMergedBeforeLifecycle(
   issueId: string,
   projectPath: string,
   sourceBranch?: string,
   options?: Pick<PostMergeLifecycleOptions, 'allowVerifiedNoPrMerge' | 'verifiedMergedRef' | 'verifiedMergedRepos'>,
-): Promise<{ merged: boolean; reason: string }> {
+): Promise<MergeVerdict> {
   // PAN-1531: GitHub PR state remains the authoritative merge oracle. A caller-
   // supplied merged ref is only accepted when git proves it is reachable from main.
   const branchName = sourceBranch?.trim() || `feature/${issueId.toLowerCase()}`;
@@ -180,10 +203,15 @@ export async function verifyMergedBeforeLifecycle(
       const prs = await listPullRequestsForHead(owner, repo, branchName, 'all');
       const mergedPr = prs.find((pr) => pr.merged === true || pr.mergedAt != null);
       if (mergedPr) {
-        return requireCompletePolyrepoMerge(issueId, {
+        const followUpPr = openFollowUpPr(
+          prs.map((pr) => ({ number: pr.number, open: pr.state === 'open' && !pr.merged, headSha: pr.headSha })),
+          mergedPr.headSha,
+        );
+        const verdict = await requireCompletePolyrepoMerge(issueId, {
           merged: true,
           reason: `GitHub PR #${mergedPr.number} is merged`,
         });
+        return followUpPr === undefined ? verdict : { ...verdict, followUpPr };
       }
 
       const verifiedMergedRef = options?.verifiedMergedRef?.trim();
@@ -206,16 +234,21 @@ export async function verifyMergedBeforeLifecycle(
     }
 
     const { stdout } = await execAsync(
-      `gh pr list --repo ${shellQuote(`${owner}/${repo}`)} --state all --head ${quotedBranch} --json number,state,mergedAt --limit 5`,
+      `gh pr list --repo ${shellQuote(`${owner}/${repo}`)} --state all --head ${quotedBranch} --json number,state,mergedAt,headRefOid --limit 5`,
       { cwd: projectPath },
     );
-    const prs = JSON.parse(stdout || '[]') as Array<{ number: number; state: 'open' | 'closed' | 'MERGED'; mergedAt: string | null }>;
+    const prs = JSON.parse(stdout || '[]') as Array<{ number: number; state: 'open' | 'closed' | 'MERGED'; mergedAt: string | null; headRefOid?: string }>;
     const mergedPr = prs.find((pr) => (pr.state === 'closed' || pr.state === 'MERGED') && pr.mergedAt != null);
     if (mergedPr) {
-      return requireCompletePolyrepoMerge(issueId, {
+      const followUpPr = openFollowUpPr(
+        prs.map((pr) => ({ number: pr.number, open: String(pr.state).toUpperCase() === 'OPEN', headSha: pr.headRefOid })),
+        mergedPr.headRefOid,
+      );
+      const verdict = await requireCompletePolyrepoMerge(issueId, {
         merged: true,
         reason: `GitHub PR #${mergedPr.number} is merged`,
       });
+      return followUpPr === undefined ? verdict : { ...verdict, followUpPr };
     }
 
     const verifiedMergedRef = options?.verifiedMergedRef?.trim();
@@ -247,7 +280,7 @@ export interface SkipDispatchAsMergedDeps {
     issueId: string,
     projectPath: string,
     sourceBranch?: string,
-  ) => Promise<{ merged: boolean; reason: string }>;
+  ) => Promise<MergeVerdict>;
 }
 
 /**
@@ -255,11 +288,15 @@ export interface SkipDispatchAsMergedDeps {
  * positively confirm the PR is already merged. Any failure to resolve the project
  * or read PR state fails open (`skip: false`) so a transient GitHub hiccup never
  * blocks a legitimate dispatch.
+ *
+ * PAN-5851: a merged PR does not end the branch. When the feature branch also
+ * carries an open follow-up PR, that PR is what the dispatch is for, so the
+ * guard does not skip. The same listing answers both questions.
  */
 export async function shouldSkipDispatchAsMerged(
   issueId: string,
   deps: SkipDispatchAsMergedDeps = {},
-): Promise<{ skip: boolean; reason: string }> {
+): Promise<{ skip: boolean; reason: string; followUpPr?: number }> {
   try {
     const resolveProject = deps.resolveProject ?? resolveProjectFromIssueSync;
     const project = resolveProject(issueId);
@@ -270,6 +307,13 @@ export async function shouldSkipDispatchAsMerged(
     const branch = `feature/${issueId.toLowerCase()}`;
     const verifyMerged = deps.verifyMerged ?? verifyMergedBeforeLifecycle;
     const result = await verifyMerged(issueId, project.projectPath, branch);
+    if (result.merged && result.followUpPr !== undefined) {
+      return {
+        skip: false,
+        reason: `${result.reason}, but follow-up PR #${result.followUpPr} on ${branch} is open`,
+        followUpPr: result.followUpPr,
+      };
+    }
     return { skip: result.merged, reason: result.reason };
   } catch (err: unknown) {
     const message = err instanceof Error ? err.message : String(err);
