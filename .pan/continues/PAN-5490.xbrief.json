@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-5490",
   "created": "2026-12-03T05:42:05.557Z",
-  "updated": "2026-12-03T06:11:57.132Z",
+  "updated": "2026-12-03T06:11:58.746Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -172,6 +172,11 @@
     "machine-client.ac4": {
       "status": "completed",
       "doneAt": "2026-12-03T06:11:57.131Z"
+    },
+    "account-docs": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-5490",
+      "claimedAt": "2026-12-03T06:11:58.746Z"
     }
   }
 }
