@@ -85,7 +85,7 @@ Every response carries `Cache-Control: no-store` and `X-Content-Type-Options: no
 | GET | `/v1/me` | Bearer (expired grant allowed) | → `{ userId, githubId, githubLogin, deviceId, entitlement, access: { status: "active" \| "grant_expired", expiresAt } }` |
 | GET | `/v1/devices` | Bearer | → `{ devices: [{ deviceId, label, platform, environmentId, createdAt, lastUsedAt, current }] }` (the caller's active devices, oldest first) |
 | PATCH | `/v1/devices/:id` | Bearer | JSON `{"label"}` → the device, 400 `invalid_label`, or 404 `not_found` |
-| DELETE | `/v1/devices/:id` | Bearer (expired grant allowed) | → 204; 404 when not the caller's or already revoked. Revoking the calling device is sign-out |
+| DELETE | `/v1/devices/:id` | Bearer (expired grant allowed) | Sign-out: → 204. 403 `forbidden` when `:id` is not the calling device; a device token revokes only itself (PAN-5888). The account page removes other devices |
 | DELETE | `/v1/account` | Bearer (expired grant allowed) | → 202 `{"deletionRequestedAt"}` |
 | GET | `/admin` | owner session | the admin screen, or the sign-in page |
 | POST | `/admin/login` | — | → 302 to GitHub (purpose `admin`) |

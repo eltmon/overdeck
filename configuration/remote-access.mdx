@@ -435,7 +435,8 @@ Tailscale. A machine that is not signed in opens no connection and nothing else 
   the route as `direct` (`rtc://…`). The secure channel runs over it, so only ciphertext
   crosses the network.
 - **The free account includes 3 machines.** A fourth machine is refused with "The free account
-  includes 3 machines". **Remove from directory** (or `pan machines forget`) frees a slot.
+  includes 3 machines". **Remove** on your account page at overdeck.ai frees a slot. A machine
+  can also remove itself with `pan machines forget <its label>`.
 - **The relay plan (invite-only).** Paid plans, the relay plan among them, are invite-only
   for now. When no direct path exists (for example strict firewalls on both sides),
   a relay plan connects the two machines through a Cloudflare TURN relay, still carrying the

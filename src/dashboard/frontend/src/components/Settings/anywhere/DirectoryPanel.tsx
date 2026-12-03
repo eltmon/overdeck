@@ -1,7 +1,8 @@
 /**
  * Settings → Anywhere → Directory (PAN-2356 WI-15, FR-20): the account's machines as the
- * overdeck.ai directory lists them, two-screen approvals in both directions, and removing a machine
- * from the directory. Polls `GET /api/directory` every 5 s while mounted, like MachinesPanel.
+ * overdeck.ai directory lists them and two-screen approvals in both directions. Another machine is
+ * removed on the overdeck.ai account page, so its row links there (PAN-5888). Polls
+ * `GET /api/directory` every 5 s while mounted, like MachinesPanel.
  *
  * Badge tones follow the style guide: an online machine uses the machine-working blue (`--info`),
  * never green; offline stays neutral.
@@ -11,7 +12,7 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { toast } from 'sonner';
 
 import { formatRelativeTime } from '../../../lib/dashboard-utils';
-import { useConfirm } from '../../DialogProvider';
+import { ACCOUNT_QUERY_KEY, loadAccount } from './accountApi';
 import { apiError, isOk } from './anywhereApi';
 import { ApprovalDialog } from './ApprovalDialog';
 import {
@@ -21,7 +22,6 @@ import {
   type DirectoryApprovalView,
   type DirectoryJoinView,
   type DirectoryMachineView,
-  forgetDirectoryMachine,
   joinDirectory,
   loadDirectory,
   openApproval,
@@ -33,7 +33,6 @@ import { loadMachines, MACHINES_QUERY_KEY } from './machinesApi';
 export const SIGNED_OUT_TEXT = 'to find your machines through overdeck.ai.';
 
 const buttonClass = 'shrink-0 rounded-md border border-border px-2.5 py-1 text-xs text-foreground hover:bg-muted/50 transition-colors disabled:opacity-50';
-const destructiveButtonClass = 'shrink-0 rounded-md border border-border px-2.5 py-1 text-xs text-destructive hover:bg-destructive/10 transition-colors disabled:opacity-50';
 const onlineBadge = 'inline-flex items-center rounded-md border px-1.5 py-0.5 text-[11px] font-medium bg-info/8 border-info/32 text-info-foreground';
 
 type Dialog =
@@ -44,13 +43,14 @@ function DirectoryMachineRow({
   machine,
   isSelf,
   onJoin,
-  onForget,
+  manageUrl,
   busy,
 }: {
   machine: DirectoryMachineView;
   isSelf: boolean;
   onJoin: () => void;
-  onForget: () => void;
+  /** The overdeck.ai account page, where another machine is removed; null when unknown. */
+  manageUrl: string | null;
   busy: boolean;
 }) {
   return (
@@ -75,9 +75,11 @@ function DirectoryMachineRow({
               Link
             </button>
           )}
-          <button type="button" disabled={busy} onClick={onForget} className={destructiveButtonClass}>
-            Remove from directory
-          </button>
+          {manageUrl !== null && (
+            <a href={manageUrl} target="_blank" rel="noreferrer" className={buttonClass}>
+              Remove on overdeck.ai
+            </a>
+          )}
         </div>
       )}
     </li>
@@ -86,7 +88,6 @@ function DirectoryMachineRow({
 
 export function DirectoryPanel() {
   const queryClient = useQueryClient();
-  const confirm = useConfirm();
   const [busy, setBusy] = useState(false);
   const [dialog, setDialog] = useState<Dialog | null>(null);
   const [dialogError, setDialogError] = useState<string | null>(null);
@@ -94,6 +95,8 @@ export function DirectoryPanel() {
   const { data, error, isLoading } = useQuery({ queryKey: DIRECTORY_QUERY_KEY, queryFn: loadDirectory, refetchInterval: 5000 });
   const { data: machines } = useQuery({ queryKey: MACHINES_QUERY_KEY, queryFn: loadMachines, refetchInterval: 5000 });
   const selfId = machines?.self.environmentId ?? null;
+  const { data: account } = useQuery({ queryKey: ACCOUNT_QUERY_KEY, queryFn: loadAccount });
+  const manageUrl = account?.manageUrl ?? null;
 
   const refresh = () => queryClient.invalidateQueries({ queryKey: DIRECTORY_QUERY_KEY });
 
@@ -113,17 +116,6 @@ export function DirectoryPanel() {
       setBusy(false);
       await refresh();
     }
-  };
-
-  const handleForget = async (machine: DirectoryMachineView) => {
-    const confirmed = await confirm({
-      title: `Remove ${machine.label} from the directory?`,
-      message: `${machine.label} leaves this account's overdeck.ai directory and frees its slot. Links that already exist keep working over their other routes.`,
-      confirmLabel: 'Remove',
-      variant: 'destructive',
-    });
-    if (!confirmed) return;
-    await run(() => forgetDirectoryMachine(machine.environmentId), `Could not remove ${machine.label}`);
   };
 
   const reviewApproval = async (approval: DirectoryApprovalView) => {
@@ -251,7 +243,7 @@ export function DirectoryPanel() {
                 isSelf={machine.environmentId === selfId}
                 busy={busy}
                 onJoin={() => void run(() => joinDirectory(machine.environmentId), `Could not ask ${machine.label}`)}
-                onForget={() => void handleForget(machine)}
+                manageUrl={manageUrl}
               />
             ))}
           </ul>
