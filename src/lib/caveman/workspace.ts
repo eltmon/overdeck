@@ -208,13 +208,23 @@ async function post(path, body, timeoutMs) {
   try {
     return await fetch(baseUrl + path, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json', 'x-overdeck-internal-token': internalToken() },
+      headers: { 'Content-Type': 'application/json', ...authHeaders() },
       body: JSON.stringify(body),
       signal: controller.signal,
     });
   } finally {
     clearTimeout(timer);
   }
+}
+// PAN-5754: an isolated agent sends its own token and never reads internal-token.
+function authHeaders() {
+  const tokenFile = process.env.OVERDECK_AGENT_TOKEN_FILE;
+  if (tokenFile) {
+    let token = '';
+    try { token = readFileSync(tokenFile, 'utf8').trim(); } catch {}
+    return { Authorization: 'Bearer ' + token };
+  }
+  return { 'x-overdeck-internal-token': internalToken() };
 }
 function internalToken() {
   const path = join(process.env.OVERDECK_HOME || join(homedir(), '.overdeck'), 'internal-token');
