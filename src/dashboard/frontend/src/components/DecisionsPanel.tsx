@@ -21,6 +21,7 @@ import { UnreachableMachineCard } from './UnreachableMachineCard';
 import { ConnectorNoticeCard } from './ConnectorNoticeCard';
 import { HarnessUpdateCard } from './HarnessUpdateCard';
 import { BackendRestartCard } from './BackendRestartCard';
+import { UsageLimitHoldCard } from './UsageLimitHoldCard';
 import { McpSignInCard } from './McpSignInCard';
 import { ConnectorRequestCard } from './ConnectorRequestCard';
 import { AwaitingInputIndicator } from './AwaitingInputIndicator';
@@ -159,6 +160,9 @@ function Group({ title, hint, decisions, onOpenSubject }: { title: string; hint:
           // PAN-5108 — a failed harness update has its own card: nothing to answer or open.
           : d.harnessUpdate
           ? <HarnessUpdateCard key={`harness-update:${d.id}`} decision={d} />
+          // PAN-5856: every session stopped at the usage-limit menu, with Resume all now.
+          : d.usageLimitHold
+          ? <UsageLimitHoldCard key="usage-limit-hold" decision={d} />
           // PAN-5091: conversations a terminal-backend restart stopped, with Resume all.
           : d.backendRestart
           ? <BackendRestartCard key="backend-restart" decision={d} />
