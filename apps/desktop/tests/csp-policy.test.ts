@@ -10,7 +10,10 @@ import { describe, expect, it } from "vitest";
 import { dashboardScriptPolicy, inlineScriptHashes, servedFileEtag } from "../src/csp-policy.js";
 
 const INDEX_HTML = Path.resolve(__dirname, "../../../src/dashboard/frontend/index.html");
-const html = FS.readFileSync(INDEX_HTML, "utf8");
+/** The file as checked out: CRLF on a Windows runner (core.autocrlf), LF elsewhere. */
+const rawHtml = FS.readFileSync(INDEX_HTML, "utf8");
+/** The same file with LF endings, which is what the HTML parser hashes. */
+const html = rawHtml.replace(/\r\n?/g, "\n");
 
 /** Cut each plain `<script>` body independently of the builder's regex. */
 function plainScriptBodies(source: string): string[] {
@@ -37,6 +40,10 @@ describe("inlineScriptHashes", () => {
 
   it("gives the same hashes for a CRLF copy of the file", () => {
     expect(inlineScriptHashes(html.replace(/\n/g, "\r\n"))).toEqual(inlineScriptHashes(html));
+  });
+
+  it("gives the same hashes for the file as checked out on this platform", () => {
+    expect(inlineScriptHashes(rawHtml)).toEqual(inlineScriptHashes(html));
   });
 
   it("skips a script with a src attribute but not one with data-src", () => {
