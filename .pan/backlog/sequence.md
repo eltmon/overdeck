@@ -1,6 +1,6 @@
 # Backlog Sequence
 
-_Last sequenced: 2026-12-03T18:55:14Z · model: claude-opus-5-5 · open: 728_
+_Last sequenced: 2026-12-03T19:29:24Z · model: claude-opus-5-5 · open: 728_
 
 
 | rank | issue | size | importance | condition | epic | depends-on | why |
@@ -20,6 +20,7 @@ _Last sequenced: 2026-12-03T18:55:14Z · model: claude-opus-5-5 · open: 728_
 | 11 | PAN-5925 | S | critical | ok |  |  | After a restart, review re-adoption declines a resumed dispatch when the only dirt is .pan/continues; the review never runs. |
 | 11 | PAN-5926 | M | critical | ok |  |  | UAT ready set drops a polyrepo feature whose pushed head is its reviewed head plus bookkeeping commits; it never joins a batch. |
 | 11 | PAN-5950 | M | critical | ok |  |  | Verification answers a stopped gate container with 'compose down -v', wiping workspace volumes (DB); start instead, keep volumes, lock. |
+| 11 | PAN-5956 | S | critical | ok |  |  | pan kill and dashboard Stop call stopWorkspaceDocker with 'compose down -v', wiping a kept workspace's volumes (MYN Postgres). Data loss. |
 | 12 | PAN-4733 | M | high | ok |  |  | Follow-up to closed PAN-4732: root-cause the title-bar spec, move 4 browser specs to a gating test-e2e lane, un-quarantine it. |
 | 13 | PAN-4710 | S | high | ok |  |  | Deferred plan hand-off retries omit the guardrail ack, so they're refused at 'agent count high' and give up silently; needs handoff |
 | 14 | PAN-4554 | S | high | ok |  |  | pan start --plan auto finalizes planning but never spawns the work agent; re-test now that likely root cause PAN-5526 merged. |
@@ -174,7 +175,6 @@ _Last sequenced: 2026-12-03T18:55:14Z · model: claude-opus-5-5 · open: 728_
 | 175 | PAN-4629 | M | high | ok |  |  | Fresh npx machine cannot pan start: no gh auth token fallback for the GitHub tracker, and registration derives the wrong issue prefix. |
 | 177 | PAN-4577 | M | high | ok |  |  | Operator's facts didn't follow them to a new Mac: no importer for Claude auto-memory. PAN-3957 merged, so W9-W11 are unblocked. |
 | 178 | PAN-3307 | XS | high | ok |  |  | commitlint scope-enum lists 11 scopes, 14 real ones are missing, and it still names the removed beads scope — trains everyone to ignore it. |
-| 179 | PAN-5687 | XL | high | ok |  |  | Audit fixes mostly merged (closing summary posted); left: #5698 shims, #5758, #5759, #5754 and operator decisions #5696/#5697. |
 | 180 | PAN-2642 | XL | high | ok | ✓ |  | Cost strategy: waste detection over budget policing |
 | 181 | PAN-1868 | XS | high | ok |  |  | Cost-bleed circuit breaker: progress-aware, always-on guard against runaway agent spend |
 | 182 | PAN-4847 | S | high | ok |  |  | Remote reap silently skips review request when a background writer dirties a tracked file; pipeline stalls at PR-open. |
@@ -796,6 +796,10 @@ New, split out of PAN-5814, which fixes only the per-issue merge door. pinReadyS
 
 New substrate bug found in the PAN-5809 review. Since idle_stop now stops idle stacks on purpose, any infra-unavailable gate escalates to a destructive rebuild that deletes named volumes (MYN workspace Postgres) and races stack reclaim without the lock. Data loss on a routine path makes it critical; it takes rank 11, the slot of the closed PAN-5932, and follows the merged PAN-5809 readiness path.
 
+### PAN-5956 (rank 11)
+
+New 2026-12-03, found reviewing PAN-5950's fix: the kill and Stop paths share the same 'down -v' wipe that PAN-5950 removes from verification. Ranked beside PAN-5950 as critical because every agent stop destroys workspace databases; the fix is small (stop without -v, keep -v on explicit teardown paths) with clear tests.
+
 ### PAN-4733 (rank 12)
 
 Rank held: parent PAN-4732 (move heavy e2e out of the default shards) closed as completed on 2026-11-01, so this follow-up is now unblocked and next in line.
@@ -1052,10 +1056,6 @@ Rank held at 63 but now unblocked: PAN-4559 closed, so the snapshot fallback thi
 
 New CodeRabbit follow-up on the just-merged PAN-5648 stack-lock fixes. Two Major findings are lock races in the shared file-lock and stack lock that guard container stop/restore, so it ranks beside its parent as high-importance substrate hardening.
 
-### PAN-5193 (rank 71)
-
-New planning bug placed in a freed high-tier slot. It blocks pan plan finalize for every epic child with a stub draft on main; the fix is a candidate-order change plus one test.
-
 
 <!-- machine-readable; do not hand-edit below this line -->
 
@@ -1063,7 +1063,7 @@ New planning bug placed in a freed high-tier slot. It blocks pan plan finalize f
 {
   "version": 1,
   "project": "overdeck",
-  "generatedAt": "2026-12-03T18:55:14Z",
+  "generatedAt": "2026-12-03T19:29:24Z",
   "model": "claude-opus-5-5",
   "pass": "incremental",
   "openCount": 728,
@@ -1260,6 +1260,19 @@ New planning bug placed in a freed high-tier slot. It blocks pan plan finalize f
       "dependsOn": [],
       "why": "Verification answers a stopped gate container with 'compose down -v', wiping workspace volumes (DB); start instead, keep volumes, lock.",
       "rationale": "New substrate bug found in the PAN-5809 review. Since idle_stop now stops idle stacks on purpose, any infra-unavailable gate escalates to a destructive rebuild that deletes named volumes (MYN workspace Postgres) and races stack reclaim without the lock. Data loss on a routine path makes it critical; it takes rank 11, the slot of the closed PAN-5932, and follows the merged PAN-5809 readiness path.",
+      "gate": "auto",
+      "planning": "auto"
+    },
+    {
+      "issue": "PAN-5956",
+      "rank": 11,
+      "size": "S",
+      "importance": "critical",
+      "score": 80,
+      "condition": "ok",
+      "dependsOn": [],
+      "why": "pan kill and dashboard Stop call stopWorkspaceDocker with 'compose down -v', wiping a kept workspace's volumes (MYN Postgres). Data loss.",
+      "rationale": "New 2026-12-03, found reviewing PAN-5950's fix: the kill and Stop paths share the same 'down -v' wipe that PAN-5950 removes from verification. Ranked beside PAN-5950 as critical because every agent stop destroys workspace databases; the fix is small (stop without -v, keep -v on explicit teardown paths) with clear tests.",
       "gate": "auto",
       "planning": "auto"
     },
@@ -3251,19 +3264,6 @@ New planning bug placed in a freed high-tier slot. It blocks pan plan finalize f
       "rationale": "Re-ranked up. It carries the substrate-improvement label, which the ranking rules floor at high importance regardless of how small the change reads. The substance is modest — a stale commitlint scope-enum — but it warns on the majority of legitimate commits and trains every agent to ignore commitlint output, which quietly disarms a gate.",
       "gate": "auto",
       "planning": "skip"
-    },
-    {
-      "issue": "PAN-5687",
-      "rank": 179,
-      "size": "XL",
-      "importance": "high",
-      "score": 70,
-      "condition": "ok",
-      "dependsOn": [],
-      "why": "Audit fixes mostly merged (closing summary posted); left: #5698 shims, #5758, #5759, #5754 and operator decisions #5696/#5697.",
-      "rationale": "Prompted by MIN-1157. Substrate-labelled and high value, but XL and audit-shaped: its real output is child issues and fixes, so it ranks below concrete substrate bugs until it is split. Rank unchanged on 2026-11-30: new comments only list more sweep targets and spawned children PAN-5704, PAN-5705 and PAN-5706. Rank unchanged on 2026-11-30 (second pass): PAN-5704 and PAN-5706 closed; new comments spawned children PAN-5720 (secret leaks) and PAN-5721 (activity-route path traversal). Rank unchanged on 2026-11-30 (third pass): PAN-5721 closed; new child PAN-5743 (launcher and home permissions) filed from the PR #5741 review. Rank unchanged on 2026-11-30 (fourth pass): a closing summary lists the merged fixes; open follow-ups are PAN-5698, PAN-5758, PAN-5759 (replacing closed PAN-5756) and PAN-5754, plus operator items.",
-      "gate": "auto",
-      "planning": "auto"
     },
     {
       "issue": "PAN-2642",
@@ -11001,34 +11001,6 @@ New planning bug placed in a freed high-tier slot. It blocks pan plan finalize f
       "confidence": 0.6
     },
     {
-      "from": "PAN-5687",
-      "to": "PAN-5705",
-      "type": "informs",
-      "source": "github-ref",
-      "confidence": 1
-    },
-    {
-      "from": "PAN-5687",
-      "to": "PAN-5754",
-      "type": "informs",
-      "source": "github-ref",
-      "confidence": 1
-    },
-    {
-      "from": "PAN-5687",
-      "to": "PAN-5758",
-      "type": "informs",
-      "source": "github-ref",
-      "confidence": 1
-    },
-    {
-      "from": "PAN-5687",
-      "to": "PAN-5759",
-      "type": "informs",
-      "source": "github-ref",
-      "confidence": 1
-    },
-    {
       "from": "PAN-5792",
       "to": "PAN-5819",
       "type": "informs",
@@ -11180,6 +11152,13 @@ New planning bug placed in a freed high-tier slot. It blocks pan plan finalize f
       "to": "PAN-5909",
       "type": "informs",
       "source": "ai-inferred",
+      "confidence": 0.9
+    },
+    {
+      "from": "PAN-5950",
+      "to": "PAN-5956",
+      "type": "informs",
+      "source": "github-ref",
       "confidence": 0.9
     },
     {
