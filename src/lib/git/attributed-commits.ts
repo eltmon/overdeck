@@ -37,6 +37,39 @@ export interface AttributedCommit {
 
 const DEFAULT_MAX_COUNT = 200;
 
+/**
+ * PAN-5812: a commit's file list is an immutable fact of its full sha, so it is
+ * cached without expiry; the trailer log is cached per `HEAD` sha, so an
+ * unchanged `HEAD` runs no `git log`. Both caches are bounded, oldest evicted.
+ */
+const COMMIT_FILES_CACHE_MAX = 4_096;
+const ATTRIBUTED_CACHE_MAX = 512;
+const FULL_SHA = /^[0-9a-f]{40}$/;
+const commitFilesCache = new Map<string, AttributedCommitFile[]>();
+const attributedCache = new Map<string, AttributedCommit[]>();
+
+function remember<V>(cache: Map<string, V>, max: number, key: string, value: V): void {
+  cache.delete(key);
+  cache.set(key, value);
+  if (cache.size > max) {
+    const oldest = cache.keys().next().value;
+    if (oldest !== undefined) cache.delete(oldest);
+  }
+}
+
+function copyFiles(files: readonly AttributedCommitFile[]): AttributedCommitFile[] {
+  return files.map((f) => ({ ...f }));
+}
+
+function copyCommits(commits: readonly AttributedCommit[]): AttributedCommit[] {
+  return commits.map((c) => ({ ...c, files: copyFiles(c.files) }));
+}
+
+export function __resetAttributedCommitCachesForTests(): void {
+  commitFilesCache.clear();
+  attributedCache.clear();
+}
+
 function escapeRegExp(value: string): string {
   return value.replace(/[\\^$.*+?()[\]{}|]/g, '\\$&');
 }
@@ -76,8 +109,9 @@ export async function listAttributedCommits(opts: {
     return stdout;
   };
 
+  let head: string;
   try {
-    await git(['rev-parse', '--verify', '--quiet', 'HEAD']);
+    head = (await git(['rev-parse', '--verify', '--quiet', 'HEAD'])).trim();
   } catch (error) {
     // No HEAD: an empty repository returns []; anything that is not a repository rejects.
     await git(['rev-parse', '--git-dir']).catch(() => {
@@ -85,6 +119,10 @@ export async function listAttributedCommits(opts: {
     });
     return [];
   }
+
+  const cacheKey = [repoPath, head, key, value, opts.since ?? '', opts.maxCount ?? DEFAULT_MAX_COUNT].join('\0');
+  const cached = attributedCache.get(cacheKey);
+  if (cached) return copyCommits(cached);
 
   // Filter in git, cap in JS: `--max-count` would apply before the trailer
   // check below, so a body-only match could take the only slot. Git's trailer
@@ -109,8 +147,9 @@ export async function listAttributedCommits(opts: {
 
   const commits: AttributedCommit[] = [];
   for (const { sha, subject, authoredAt } of matches) {
-    commits.push({ sha, subject, authoredAt, files: await listCommitFiles(git, sha) });
+    commits.push({ sha, subject, authoredAt, files: await listCommitFiles(git, repoPath, sha) });
   }
+  remember(attributedCache, ATTRIBUTED_CACHE_MAX, cacheKey, copyCommits(commits));
   return commits;
 }
 
@@ -118,10 +157,24 @@ export async function listAttributedCommits(opts: {
 export async function listCommitFilesAt(repoPath: string, sha: string): Promise<AttributedCommitFile[]> {
   const git = async (args: string[]): Promise<string> =>
     (await execFileAsync('git', ['-C', repoPath, ...args], { encoding: 'utf8', maxBuffer: 16 * 1024 * 1024 })).stdout;
-  return listCommitFiles(git, sha);
+  return listCommitFiles(git, repoPath, sha);
 }
 
-async function listCommitFiles(git: (args: string[]) => Promise<string>, sha: string): Promise<AttributedCommitFile[]> {
+/** Cached by `(repoPath, sha)` for a full 40-hex sha only; any other ref is read every time (PAN-5812). */
+async function listCommitFiles(
+  git: (args: string[]) => Promise<string>,
+  repoPath: string,
+  sha: string,
+): Promise<AttributedCommitFile[]> {
+  const cacheKey = FULL_SHA.test(sha) ? `${repoPath}\0${sha}` : null;
+  const cached = cacheKey ? commitFilesCache.get(cacheKey) : undefined;
+  if (cached) return copyFiles(cached);
+  const files = await readCommitFiles(git, sha);
+  if (cacheKey) remember(commitFilesCache, COMMIT_FILES_CACHE_MAX, cacheKey, copyFiles(files));
+  return files;
+}
+
+async function readCommitFiles(git: (args: string[]) => Promise<string>, sha: string): Promise<AttributedCommitFile[]> {
   const base = ['diff-tree', '--root', '-r', '-M', '-z', '--no-commit-id'];
 
   // numstat: "<add>\t<del>\t<path>", or for a rename "<add>\t<del>\t" then <old>, <new>.
