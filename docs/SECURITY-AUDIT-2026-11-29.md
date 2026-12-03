@@ -4,20 +4,23 @@ This audit looks for every way someone without authorization can read Overdeck
 data, send input to an agent, or run commands. The issue is
 [PAN-5687](https://github.com/eltmon/overdeck/issues/5687).
 
-**Outcome:**
-- The two critical findings (F-1, F-2) and the high ones (F-3, F-5, F-6,
-  F-16, F-17, F-18) are fixed and merged.
+**Outcome (2026-12-03):**
+- Every critical, high and medium code finding is fixed and merged: F-1 to
+  F-8, F-10 to F-13 and F-15 to F-22. F-14 is fixed except the rate-limit key,
+  which stays on the secret hash by decision.
 - F-1, F-2, F-3 and F-6 shipped to npm in `@overdeck/core` 0.92.1. Every
   other code fix in the table, F-16, F-4, F-7, F-8 and F-13 included, shipped
   in 0.93.0.
+- The remote-service fixes (F-10, F-11, F-12, F-14 and F-22) are deployed on
+  the account, connect and share Workers.
 - [#5707](https://github.com/eltmon/overdeck/pull/5707), merged, adds a
   permanent guard test over every dashboard route and raw Node listener.
-- The remote-service findings F-10 and F-12 are fixed and merged, and most of
-  F-14 is; the F-14 replay fix is in review. They take effect only when the
-  operator deploys the Workers: account first (after its read-only preflight),
-  then connect, then share.
-- Every other finding is filed as an issue. Two of them are operator
-  decisions.
+- F-9 is a threat-model limitation, not a separate boundary. Agent isolation
+  is designed in [#5754](https://github.com/eltmon/overdeck/issues/5754), which
+  also narrows F-4's auto-approval. The desktop follow-ups
+  [#5758](https://github.com/eltmon/overdeck/issues/5758) and
+  [#5759](https://github.com/eltmon/overdeck/issues/5759) and the service
+  follow-up [#5888](https://github.com/eltmon/overdeck/issues/5888) stay open.
 
 ## Severity scale
 
@@ -94,6 +97,7 @@ verification rather than fixed here.
 | F-19 | medium | `GET /api/command-deck/activity/:issueId` joins an unvalidated id into a read path (found by the #5694 review) | Fixed, [#5742](https://github.com/eltmon/overdeck/pull/5742) (merged) |
 | F-20 | medium | Secrets can reach logs, process lists and launcher files: js-yaml error excerpts, tmux `env` command lines, `export` launcher lines (found by the #5716 review) | Fixed, [#5741](https://github.com/eltmon/overdeck/pull/5741) (merged) |
 | F-21 | follow-up | Deep-wipe relies only on the gate; require the CSRF token on it and the other destructive routes (raised by the #5707 review) | Fixed, [#5748](https://github.com/eltmon/overdeck/pull/5748) (merged) |
+| F-22 | medium | Account: an approved sign-in could replace an existing machine's device (found while fixing F-11) | Fixed, [#5858](https://github.com/eltmon/overdeck/pull/5858) (released in 0.93.0) and [#5859](https://github.com/eltmon/overdeck/pull/5859) (account Worker deployed 2026-12-03). Advisory [GHSA-jprc-cmj5-5rvr](https://github.com/eltmon/overdeck/security/advisories/GHSA-jprc-cmj5-5rvr) |
 
 ### F-1 (critical): any web page can call unguarded mutating routes
 
