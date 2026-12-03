@@ -4,17 +4,17 @@
     "created": "2026-12-03T13:11:15Z",
     "author": "overdeck/0.0.0",
     "description": "Plan for PAN-5493: MCP relay (S-D): ACME TLS-ALPN-01 certificates on the machine",
-    "updated": "2026-12-03T13:17:37.864Z"
+    "updated": "2026-12-03T13:21:52.967Z"
   },
   "plan": {
     "id": "pan-5493",
     "title": "MCP relay (S-D): ACME TLS-ALPN-01 certificates on the machine",
-    "status": "proposed",
+    "status": "running",
     "uid": "468f7a45-9ca5-437f-b551-4fe4977019fd",
     "author": "agent:claude-opus-5-5",
-    "sequence": 2,
+    "sequence": 5,
     "created": "2026-12-03T13:11:15Z",
-    "updated": "2026-12-03T13:17:37.864Z",
+    "updated": "2026-12-03T13:21:52.967Z",
     "references": [
       {
         "uri": "https://github.com/eltmon/overdeck/issues/5493",
@@ -745,5 +745,5 @@
       }
     ]
   },
-  "status": "proposed"
+  "status": "active"
 }
