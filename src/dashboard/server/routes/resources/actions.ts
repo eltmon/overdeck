@@ -5,7 +5,8 @@
  * request and returns a single-use confirm token; `POST
  * /api/resources/actions/execute` runs exactly the previewed items of that
  * token. The logic lives in `action-door.ts`; this module builds the default
- * deps and the handler table.
+ * deps and the handler table; handler modules (`agent-actions.ts`, and the
+ * siblings' handlers) add catalog ids to it.
  *
  * D19: no per-route `validateOrigin()`. The CLI's internal-token
  * `callDashboard()` sends no Origin, and a cross-site page cannot read the
@@ -30,6 +31,7 @@ import {
   type ActionDoorDeps,
   type ResourceActionHandlers,
 } from './action-door.js';
+import { AGENT_ACTION_HANDLERS } from './agent-actions.js';
 import type { HeldResources } from './held-by-issue.js';
 import { getLatestHeldResources } from './snapshot.js';
 
@@ -63,7 +65,7 @@ export function resetResourceActionDepsForTests(): void {
 }
 
 /** FR-11: one handler per catalog id. */
-export const RESOURCE_ACTION_HANDLERS: ResourceActionHandlers = {};
+export const RESOURCE_ACTION_HANDLERS: ResourceActionHandlers = { ...AGENT_ACTION_HANDLERS };
 
 const readJsonBody = Effect.gen(function* () {
   const request = yield* HttpServerRequest.HttpServerRequest;
