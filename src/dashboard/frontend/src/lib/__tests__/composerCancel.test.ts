@@ -155,7 +155,7 @@ describe('composer cancel (PAN-5237)', () => {
 
   it('with an empty registered restore target the text goes to the composer and no outbox entry is added', async () => {
     const setText = vi.fn();
-    registerComposerRestoreTarget(CONV, { isEmpty: () => true, setText });
+    registerComposerRestoreTarget(CONV, { isEmpty: () => true, setText, getText: () => '', focusEnd: () => {} });
     state().addOptimistic(CONV, 'give it back', 0, { clientMessageId: 'c1', sendPhase: 'queued' });
     await state().cancelSend(bubble('c1')!.id);
     expect(setText).toHaveBeenCalledWith('give it back');
@@ -170,7 +170,7 @@ describe('composer cancel (PAN-5237)', () => {
 
   it('with a non-empty target the text goes to the outbox as Cancelled', async () => {
     const setText = vi.fn();
-    registerComposerRestoreTarget(CONV, { isEmpty: () => false, setText });
+    registerComposerRestoreTarget(CONV, { isEmpty: () => false, setText, getText: () => '', focusEnd: () => {} });
     state().addOptimistic(CONV, 'keep me', 0, { clientMessageId: 'c1', sendPhase: 'queued' });
     await state().cancelSend(bubble('c1')!.id);
     expect(setText).not.toHaveBeenCalled();
@@ -179,7 +179,7 @@ describe('composer cancel (PAN-5237)', () => {
 
   it('an unregistered restore target leaves later cancels to the outbox', async () => {
     const setText = vi.fn();
-    const unregister = registerComposerRestoreTarget(CONV, { isEmpty: () => true, setText });
+    const unregister = registerComposerRestoreTarget(CONV, { isEmpty: () => true, setText, getText: () => '', focusEnd: () => {} });
     unregister();
     state().addOptimistic(CONV, 'after unmount', 0, { clientMessageId: 'c1', sendPhase: 'queued' });
     await state().cancelSend(bubble('c1')!.id);

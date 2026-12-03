@@ -3,7 +3,8 @@
  * message's text goes back to. Text goes in through `editor.update` — the
  * editor writes its own draft on unmount, so writing the draft directly would
  * be overwritten. "Empty" means blank text, no pending attachments and no
- * pending citations (D5).
+ * pending citations (D5). PAN-5852 adds getText/focusEnd so Edit from here can
+ * append a rewound prompt to an existing draft.
  */
 import { useEffect, type RefObject } from 'react';
 import { $createParagraphNode, $createTextNode, $getRoot, type LexicalEditor } from 'lexical';
@@ -33,6 +34,19 @@ export function useComposerRestoreTarget(editorRef: RefObject<LexicalEditor | nu
           root.append(paragraph);
         }
       });
+      editor.focus();
+    },
+    getText: () => {
+      const editor = editorRef.current;
+      if (!editor) return '';
+      let text = '';
+      editor.read(() => { text = $getRoot().getChildren().map((node) => node.getTextContent()).join('\n'); });
+      return text;
+    },
+    focusEnd: () => {
+      const editor = editorRef.current;
+      if (!editor) return;
+      editor.update(() => { $getRoot().selectEnd(); });
       editor.focus();
     },
   }), [conversationName, editorRef]);

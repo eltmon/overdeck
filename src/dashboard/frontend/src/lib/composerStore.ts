@@ -123,6 +123,10 @@ const cancelledSendIds = new Set<string>();
 export interface ComposerRestoreTarget {
   isEmpty(): boolean;
   setText(text: string): void;
+  /** PAN-5852: the editor text, one line per paragraph (the inverse of setText). */
+  getText(): string;
+  /** PAN-5852: focus the editor with the cursor at the end. */
+  focusEnd(): void;
 }
 
 const restoreTargets = new Map<string, ComposerRestoreTarget>();
@@ -133,6 +137,11 @@ export function registerComposerRestoreTarget(conversationName: string, target: 
   return () => {
     if (restoreTargets.get(conversationName) === target) restoreTargets.delete(conversationName);
   };
+}
+
+/** PAN-5852: the conversation's mounted composer, if any (Edit from here appends to it). */
+export function getComposerRestoreTarget(conversationName: string): ComposerRestoreTarget | null {
+  return restoreTargets.get(conversationName) ?? null;
 }
 
 /** True once, when the send with this id was cancelled. */
