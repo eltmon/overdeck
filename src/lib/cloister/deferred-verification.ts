@@ -75,6 +75,21 @@ export interface VerificationDeferralInput {
   readonly reason: string;
   /** The PR head identity (`readPrHeadIdentity`), never the workspace head. */
   readonly head: string | undefined;
+  /**
+   * PAN-5950: whether this run rebuilds the stack after journaling the
+   * deferral. Journaled before the rebuild starts, so it is the decision, not
+   * the outcome. Absent on entries written before PAN-5950, which always rebuilt.
+   */
+  readonly stackRebuild?: StackRebuildDecision;
+}
+
+/** PAN-5950: `rebuilding` when the gate found its stack broken, `not-needed` otherwise. */
+export type StackRebuildDecision = 'rebuilding' | 'not-needed';
+
+/** PAN-5950: the operator's fix for a stack an automatic rebuild (which keeps volumes) cannot repair. */
+export function wipeVolumesHint(issueId: string): string {
+  return `If a damaged volume keeps the stack from starting, \`pan workspace rebuild ${issueId} --wipe-volumes\` rebuilds it clean; `
+    + "that deletes the workspace's volumes, including its database data.";
 }
 
 /**
@@ -89,7 +104,12 @@ export async function recordVerificationDeferral(input: VerificationDeferralInpu
     type: 'verification.deferred',
     issueId,
     source: input.source,
-    data: { failedCheck: input.failedCheck, reason: input.reason, ...(input.head ? { head: input.head } : {}) },
+    data: {
+      failedCheck: input.failedCheck,
+      reason: input.reason,
+      ...(input.head ? { head: input.head } : {}),
+      ...(input.stackRebuild ? { stackRebuild: input.stackRebuild } : {}),
+    },
   });
   return consecutiveVerificationDeferrals(readPipelineJournal(input.workspacePath));
 }
@@ -192,8 +212,9 @@ export function verificationDeferralNeedsYouReason(issueId: string, escalation: 
       + 'Fix what the route refused, then request review again.';
   }
   const count = typeof data['deferrals'] === 'number' ? data['deferrals'] : VERIFICATION_DEFERRAL_CAP;
+  const wipe = data['stackRebuild'] === 'rebuilding' ? ` ${wipeVolumesHint(issueId)}` : '';
   return `the stack for ${issueId} will not start: ${check} could not run ${count} times${head} (${reason}). `
-    + 'Verification is not retried until the stack is fixed and review is requested again.';
+    + `Verification is not retried until the stack is fixed and review is requested again.${wipe}`;
 }
 
 /** PAN-5762: deacon-lite's refused retries of one deferral, read from the journal. */

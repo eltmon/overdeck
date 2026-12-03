@@ -136,7 +136,7 @@ list --stale`.
 - `pan workspace add-repo` - add a repository to a progressive polyrepo workspace, see [Progressive polyrepo](/configuration/progressive-polyrepo)
 - `pan workspace update` - refresh skills, agents and rules in a workspace, see [Skills](/features/skills)
 - `pan workspace reap` - clean up orphaned Docker stacks, see [Troubleshooting](/reference/troubleshooting)
-- `pan workspace rebuild`, `render-devcontainer` - rebuild a workspace's Docker stack
+- `pan workspace rebuild`, `render-devcontainer` - rebuild a workspace's Docker stack. A rebuild keeps the stack's named volumes, such as its database data; add `--wipe-volumes` to delete them too
 - `pan workspace deep-clean` - interactive `git clean -fd` for a workspace
 - `pan workspace use-config` - apply a workspace config template
 - `pan workspace migrate`, `ssh`, `sync-auth`, `start`, `stop` - manage a remote Fly.io workspace

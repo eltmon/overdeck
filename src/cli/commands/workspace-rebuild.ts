@@ -13,13 +13,15 @@ import {
 // use it without pulling in the CLI command's spinner/exit handling.
 export { composeProjectNameForWorkspace };
 
-export async function workspaceRebuildCommand(issueId: string): Promise<void> {
+export async function workspaceRebuildCommand(issueId: string, opts: { wipeVolumes?: boolean } = {}): Promise<void> {
   const spinner = ora(`Rebuilding workspace stack for ${issueId.toUpperCase()}...`).start();
 
+  // PAN-5950: named volumes survive unless the operator passes --wipe-volumes.
   const result = await Effect.runPromise(rebuildWorkspaceStack(issueId, {
     onProgress: (message) => {
       spinner.text = message;
     },
+    wipeVolumes: opts.wipeVolumes === true,
   }));
 
   if (!result.success) {

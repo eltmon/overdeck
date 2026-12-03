@@ -10,6 +10,7 @@ import {
   parseComposePs,
   parseStatsMemory,
   readContainerMemoryBytes,
+  startComposeService,
   startContainer,
   stopContainer,
 } from '../stack-reclaim-docker.js';
@@ -83,6 +84,18 @@ describe('docker wrappers (PAN-5623)', () => {
     await expect(readContainerMemoryBytes(['x-api-1'])).resolves.toBeNull();
     await expect(stopContainer('abc123')).resolves.toMatchObject({ ok: false });
     await expect(startContainer('x-api-1')).resolves.toMatchObject({ ok: false });
+  });
+
+  it('marks a compose start killed at its timeout as timedOut, and a plain failure not (PAN-5950)', async () => {
+    mocks.execFile.mockImplementation((_cmd: string, _args: string[], _opts: unknown, cb: Callback) => {
+      cb(Object.assign(new Error('Command failed: docker compose -p x start api'), { killed: true, signal: 'SIGTERM', code: null }));
+    });
+    await expect(startComposeService('x-feature-x-1', 'api')).resolves.toMatchObject({ ok: false, timedOut: true });
+
+    dockerFails();
+    const plain = await startComposeService('x-feature-x-1', 'api');
+    expect(plain).toMatchObject({ ok: false, error: 'Cannot connect to the Docker daemon' });
+    expect(plain).not.toHaveProperty('timedOut');
   });
 
   it('returns null without spawning when docker is missing', async () => {
