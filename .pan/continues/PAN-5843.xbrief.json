@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-5843",
   "created": "2026-12-03T02:40:31.445Z",
-  "updated": "2026-12-03T03:50:02.744Z",
+  "updated": "2026-12-03T03:50:12.365Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -180,6 +180,11 @@
     "vitals-load-format.ac3": {
       "status": "completed",
       "doneAt": "2026-12-03T03:50:02.743Z"
+    },
+    "patrol-cpu-regression": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-5843",
+      "claimedAt": "2026-12-03T03:50:12.365Z"
     }
   }
 }
