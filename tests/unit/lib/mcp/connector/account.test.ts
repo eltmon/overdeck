@@ -5,7 +5,7 @@ import { join } from 'node:path';
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { runConnectorLogin, runConnectorStatus, type ConnectorIo } from '../../../../../src/lib/mcp/connector/account.js';
+import { CONNECTOR_ACCESS_DENIED_MESSAGE, runConnectorLogin, runConnectorStatus, type ConnectorIo } from '../../../../../src/lib/mcp/connector/account.js';
 import { ensureLocalToken, readAccount, readIdentity, writeAccount, writePairing } from '../../../../../src/lib/mcp/connector/home.js';
 
 const DEVICE_TOKEN = `odd_${'1'.repeat(64)}`;
@@ -183,6 +183,7 @@ describe('runConnectorLogin', () => {
     expect(await settle(done)).toBe(1);
     expect(existsSync(join(home, 'account.json'))).toBe(false);
     expect(io.lines.join('\n')).toContain('pan mcp connector login');
+    expect(io.lines.join('\n')).toContain(CONNECTOR_ACCESS_DENIED_MESSAGE);
   });
 });
 

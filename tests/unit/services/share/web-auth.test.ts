@@ -183,11 +183,13 @@ describe('browser sign-in (PAN-4481 share-web-session)', () => {
     expect(account.calls.redeem).toEqual([]);
   });
 
-  it('account errors map to the invite-only, cancelled, deleting, expired and unavailable pages', async () => {
+  it('account errors map to the invite-only, blocked, sign-up-paused, cancelled, deleting, expired and unavailable pages', async () => {
     const cases: Array<{ query: string; script?: AccountScript; status: number; text: string }> = [
       { query: 'error=access_denied&error_description=invite_only', status: 403, text: 'not on the overdeck.ai invite list yet' },
       { query: 'error=access_denied&error_description=github_denied', status: 400, text: 'GitHub sign-in was cancelled.' },
       { query: 'error=access_denied&error_description=account_deleting', status: 403, text: 'This overdeck.ai account is being deleted.' },
+      { query: 'error=access_denied&error_description=account_blocked', status: 403, text: 'This GitHub account cannot use overdeck.ai' },
+      { query: 'error=access_denied&error_description=signup_limited', status: 429, text: 'new sign-ups are paused' },
       { query: 'error=server_error', status: 400, text: 'expired or was already used' },
       { query: 'code=odc_x', script: { redeem: { ok: false, error: 'access_denied' } }, status: 403, text: 'Ask the person who shared this link to get you added' },
       { query: 'code=odc_x', script: { redeem: { ok: false, error: 'invalid_grant' } }, status: 400, text: 'expired or was already used' },

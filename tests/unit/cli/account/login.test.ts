@@ -165,7 +165,7 @@ describe('loginCommand (PAN-4330 W-4)', () => {
     expect(second?.accessToken).not.toBe(first?.accessToken);
   });
 
-  it('exits 1 with the invite-list message and writes no account.json for a non-allowlisted identity (ac2)', async () => {
+  it('exits 1 with the refusal message and writes no account.json for a non-allowlisted identity (ac2)', async () => {
     const { env, deps } = setup(STRANGER);
     const io = makeIo();
     const runPromise = runCli(() => loginCommand({ baseUrl: TEST_BASE_URL }, io, { fetch: serviceFetch(env, deps) }));
@@ -177,6 +177,7 @@ describe('loginCommand (PAN-4330 W-4)', () => {
 
     expect(await runPromise).toBe(1);
     expect(io.stderr).toContain(ACCESS_DENIED_MESSAGE);
+    expect(io.stderr.join('\n')).toContain('The browser page said which.');
     await expect(readAccount()).resolves.toBeNull();
   });
 
