@@ -248,6 +248,9 @@ export function toDirectoryMachines(machines: readonly MachineRow[], online: Rea
   }));
 }
 
+/** PAN-5888: the refusal of a `forget` that names another machine. */
+export const FORGET_SELF_ONLY_MESSAGE = 'A machine can only remove itself; remove another machine on your account page at overdeck.ai';
+
 export function errorFrame(code: ConnectErrorCode, message: string, extra?: { requestId?: string; session?: string }): DirectoryToMachineFrame {
   return { type: 'error', code, message, ...extra };
 }
@@ -439,31 +442,36 @@ function frame(state: DirectoryState, event: Extract<DirectoryEvent, { kind: 'fr
       };
     }
     case 'forget': {
-      const target = f.environmentId;
-      if (!state.machines.some((m) => m.environmentId === target)) {
-        return { state, effects: [{ kind: 'log', type: f.type, environmentId: target, outcome: 'unknown_machine' }] };
+      // PAN-5888: a machine removes only itself; the account page removes another machine (`remove-machine`).
+      if (f.environmentId !== self) {
+        return {
+          state,
+          effects: [
+            { kind: 'send', to: 'self', frame: errorFrame('bad_frame', FORGET_SELF_ONLY_MESSAGE) },
+            { kind: 'log', type: f.type, environmentId: self, outcome: 'not_self' },
+          ],
+        };
       }
-      const dropped = state.approvals.filter((r) => r.fromEnv === target || r.toEnv === target);
+      if (!state.machines.some((m) => m.environmentId === self)) {
+        return { state, effects: [{ kind: 'log', type: f.type, environmentId: self, outcome: 'unknown_machine' }] };
+      }
+      const dropped = state.approvals.filter((r) => r.fromEnv === self || r.toEnv === self);
       const next: DirectoryState = {
         ...state,
-        machines: state.machines.filter((m) => m.environmentId !== target),
+        machines: state.machines.filter((m) => m.environmentId !== self),
         approvals: state.approvals.filter((r) => !dropped.includes(r)),
-        activityReports: withoutMachineReports(state, target),
+        activityReports: withoutMachineReports(state, self),
       };
-      const online = withOnline(ctx.online, self === target ? null : self, target);
       return {
         state: next,
         effects: [
-          { kind: 'delete-machine', environmentId: target },
+          { kind: 'delete-machine', environmentId: self },
           ...dropped.map((r) => ({ kind: 'delete-approval', requestId: r.requestId }) as const),
-          { kind: 'inbox-forget', environmentId: target },
-          ...broadcastDirectory(toDirectoryMachines(next.machines, online)),
-          ...(self === target
-            ? []
-            : [{ kind: 'send', to: 'self', frame: { type: 'directory', machines: toDirectoryMachines(next.machines, online) } } as const]),
-          { kind: 'close', to: { environmentId: target }, code: CONNECT_CLOSE_CODES.forgotten, reason: 'forgotten' },
-          ...(self === target ? [{ kind: 'close', to: 'self', code: CONNECT_CLOSE_CODES.forgotten, reason: 'forgotten' } as const] : []),
-          { kind: 'log', type: f.type, environmentId: target, outcome: 'ok' },
+          { kind: 'inbox-forget', environmentId: self },
+          ...broadcastDirectory(toDirectoryMachines(next.machines, withOnline(ctx.online, null, self))),
+          { kind: 'close', to: { environmentId: self }, code: CONNECT_CLOSE_CODES.forgotten, reason: 'forgotten' },
+          { kind: 'close', to: 'self', code: CONNECT_CLOSE_CODES.forgotten, reason: 'forgotten' },
+          { kind: 'log', type: f.type, environmentId: self, outcome: 'ok' },
         ],
       };
     }

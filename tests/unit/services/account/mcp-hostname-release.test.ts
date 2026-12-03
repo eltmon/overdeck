@@ -3,6 +3,7 @@ import { mintDevice, revokeAllForUser, type MintedDevice } from '../../../../ser
 import type { RequestContext } from '../../../../services/account/src/env.ts';
 import { addGrant, revokeGrant } from '../../../../services/account/src/grants.ts';
 import { claimHostname } from '../../../../services/account/src/mcp-hostnames.ts';
+import { makeAccountClient } from './helpers/account.ts';
 import { call, dbOf, fakeCtx, makeDeps, makeEnv, makeRc } from './helpers/harness.ts';
 
 let nextEnv = 1;
@@ -41,7 +42,8 @@ async function releasedAt(rc: RequestContext, deviceId: string): Promise<number 
 describe('relay hostnames are released when devices are revoked (PAN-5490 W-7)', () => {
   it('DELETE /v1/devices/:id releases that device only, and a new device can claim again', async () => {
     const { env, deps, rc, alice, alice2, bob } = await setup();
-    const res = await call('DELETE', `/v1/devices/${alice.deviceId}`, { env, deps, headers: { Authorization: `Bearer ${alice2.token}` } });
+    // PAN-5888: a device token revokes only itself (sign-out).
+    const res = await call('DELETE', `/v1/devices/${alice.deviceId}`, { env, deps, headers: { Authorization: `Bearer ${alice.token}` } });
     expect(res.status).toBe(204);
     expect(await releasedAt(rc, alice.deviceId)).toBe(deps.now());
     expect(await releasedAt(rc, alice2.deviceId)).toBeNull();
@@ -70,10 +72,12 @@ describe('relay hostnames are released when devices are revoked (PAN-5490 W-7)',
     expect(await releasedAt(rc, bob.deviceId)).toBeNull();
   });
 
-  it('DELETE /v1/account releases every hostname of the account', async () => {
+  it('deleting the account on the account page releases every hostname of the account', async () => {
     const { env, deps, rc, alice, alice2, bob } = await setup();
-    const res = await call('DELETE', '/v1/account', { env, deps, ctx: fakeCtx(), headers: { Authorization: `Bearer ${alice.token}` } });
-    expect(res.status).toBeLessThan(300);
+    // PAN-5888: deletion runs only from the account page's web session.
+    const client = await makeAccountClient(env, deps, 'u-alice', { githubId: 100, login: 'alice' });
+    const res = await client.post('/account/delete/confirm', { confirm: 'alice' }, { ctx: fakeCtx() });
+    expect(res.status).toBe(200);
     expect(await releasedAt(rc, alice.deviceId)).toBe(deps.now());
     expect(await releasedAt(rc, alice2.deviceId)).toBe(deps.now());
     expect(await releasedAt(rc, bob.deviceId)).toBeNull();

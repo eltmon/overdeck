@@ -1,6 +1,7 @@
 /**
  * The operator's directory actions (PRD PAN-2356 WI-14): join, accept or reject a join, open,
- * approve or reject an incoming approval, and remove a machine from the directory.
+ * approve or reject an incoming approval, and remove this machine from the directory. Another
+ * machine is removed on the overdeck.ai account page, never from here (PAN-5888).
  *
  * Admin only and never from a channel, like the machine-link routes: no linked machine may link
  * or forget machines here.
@@ -8,6 +9,8 @@
 import { Effect, Layer } from 'effect';
 import { HttpRouter, HttpServerRequest } from 'effect/unstable/http';
 
+import { readAccount } from '../../../lib/account/store.js';
+import { ensureEnvironmentIdentity } from '../../../lib/environment-identity.js';
 import { channelOfRequest } from '../channel-peer.js';
 import { jsonResponse } from '../http-helpers.js';
 import { currentApprovalService, DirectoryApprovalError, type DirectoryApprovalService } from '../services/directory-approval.js';
@@ -156,7 +159,7 @@ const forgetRoute = HttpRouter.add(
   guarded((_service, request) =>
     Effect.gen(function* () {
       const body = parseBody(yield* Effect.orDie(request.text));
-      // `environmentId` from the panel; `machine` (a label or an environment id) from `pan machines forget`.
+      // `environmentId` or `machine` (a label or an environment id, from `pan machines forget`); it must name this machine.
       const target = body?.environmentId ?? body?.machine;
       if (typeof target !== 'string' || target.trim() === '') {
         return jsonResponse({ error: 'body must be { environmentId } or { machine }' }, { status: 400 });
@@ -164,10 +167,22 @@ const forgetRoute = HttpRouter.add(
       const client = currentDirectoryClient();
       if (!client?.isOnline()) return jsonResponse({ error: 'offline', message: 'Not connected to the overdeck.ai directory' }, { status: 503 });
       const machines = client.status().machines;
-      const machine = UUID_RE.test(target)
-        ? machines.find((m) => m.environmentId === target)
-        : machines.find((m) => m.label === target.trim());
+      const matches = UUID_RE.test(target)
+        ? machines.filter((m) => m.environmentId === target)
+        : machines.filter((m) => m.label === target.trim());
+      const self = yield* Effect.promise(() => ensureEnvironmentIdentity());
+      // Labels need not be unique: when this machine shares the label, it is the one meant (PAN-5888).
+      const machine = matches.find((m) => m.environmentId === self.environmentId) ?? matches[0];
       if (!machine) return jsonResponse({ error: 'unknown', message: `The directory does not list a machine "${target}"` }, { status: 404 });
+      if (machine.environmentId !== self.environmentId) {
+        const account = yield* Effect.promise(() => readAccount().catch(() => null));
+        const manageUrl = account ? `${account.baseUrl}/account` : null;
+        const where = manageUrl ?? 'your overdeck.ai account page';
+        return jsonResponse(
+          { error: 'not-self', message: `Remove ${machine.label} on ${where}. This machine can only remove itself.`, manageUrl },
+          { status: 403 },
+        );
+      }
       if (!client.send({ type: 'forget', environmentId: machine.environmentId })) {
         return jsonResponse({ error: 'offline', message: 'Not connected to the overdeck.ai directory' }, { status: 503 });
       }

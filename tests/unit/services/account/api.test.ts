@@ -62,36 +62,38 @@ describe('device API (PAN-4293 account-device-api)', () => {
     expect(after.devices).toHaveLength(1);
   });
 
-  it('PATCH /v1/devices/:id validates the label and renames only the caller’s device', async () => {
+  it('PATCH /v1/devices/:id validates the label and renames only the calling device (PAN-5888)', async () => {
     const { env, deps, alice, alice2, bob } = await setup();
     for (const label of ['', '   ', 'x'.repeat(65), 'bad\u0001label', 42, null]) {
-      const res = await api(env, deps, alice.token, 'PATCH', `/v1/devices/${alice2.deviceId}`, { label });
+      const res = await api(env, deps, alice.token, 'PATCH', `/v1/devices/${alice.deviceId}`, { label });
       expect(res.status, JSON.stringify(label)).toBe(400);
       expect(await res.json()).toEqual({ error: 'invalid_label' });
     }
-    const notJson = await call('PATCH', `/v1/devices/${alice2.deviceId}`, { env, deps, headers: { Authorization: `Bearer ${alice.token}` }, body: 'label=x' });
+    const notJson = await call('PATCH', `/v1/devices/${alice.deviceId}`, { env, deps, headers: { Authorization: `Bearer ${alice.token}` }, body: 'label=x' });
     expect(await notJson.json()).toEqual({ error: 'invalid_request' });
 
-    const foreign = await api(env, deps, alice.token, 'PATCH', `/v1/devices/${bob.deviceId}`, { label: 'mine now' });
-    expect(foreign.status).toBe(404);
-    expect(await foreign.json()).toEqual({ error: 'not_found' });
+    for (const id of [bob.deviceId, alice2.deviceId, 'nope']) {
+      const refused = await api(env, deps, alice.token, 'PATCH', `/v1/devices/${id}`, { label: 'mine now' });
+      expect(refused.status, id).toBe(403);
+      expect(await refused.json()).toEqual({ error: 'forbidden' });
+    }
 
-    const ok = await api(env, deps, alice.token, 'PATCH', `/v1/devices/${alice2.deviceId}`, { label: '  work laptop ' });
+    const ok = await api(env, deps, alice.token, 'PATCH', `/v1/devices/${alice.deviceId}`, { label: '  work laptop ' });
     expect(ok.status).toBe(200);
-    expect(await ok.json()).toMatchObject({ deviceId: alice2.deviceId, label: 'work laptop', current: false });
-    expect(await dbOf(env).prepare('SELECT label FROM devices WHERE device_id = ?').bind(bob.deviceId).first<string>('label')).toBe('Windows device');
+    expect(await ok.json()).toMatchObject({ deviceId: alice.deviceId, label: 'work laptop', current: true });
+    const labels = await dbOf(env).prepare('SELECT device_id, label FROM devices WHERE device_id IN (?, ?)').bind(bob.deviceId, alice2.deviceId).all<{ device_id: string; label: string }>();
+    expect(Object.fromEntries(labels.results.map((r) => [r.device_id, r.label]))).toEqual({ [bob.deviceId]: 'Windows device', [alice2.deviceId]: 'macOS device' });
   });
 
-  it('DELETE /v1/devices/:id revokes only the caller’s device; the revoked token then gets 401 device_revoked', async () => {
+  it('DELETE /v1/devices/:id revokes only the calling device (PAN-5888); the revoked token then gets 401 device_revoked', async () => {
     const { env, deps, alice, alice2, bob } = await setup();
-    expect((await api(env, deps, alice.token, 'DELETE', `/v1/devices/${bob.deviceId}`)).status).toBe(404);
-    expect((await api(env, deps, alice.token, 'DELETE', '/v1/devices/nope')).status).toBe(404);
-
-    const other = await api(env, deps, alice.token, 'DELETE', `/v1/devices/${alice2.deviceId}`);
-    expect(other.status).toBe(204);
-    const revokedOther = await api(env, deps, alice2.token, 'GET', '/v1/me');
-    expect(revokedOther.status).toBe(401);
-    expect(await revokedOther.json()).toEqual({ error: 'device_revoked' });
+    for (const id of [bob.deviceId, alice2.deviceId, 'nope']) {
+      const res = await api(env, deps, alice.token, 'DELETE', `/v1/devices/${id}`);
+      expect(res.status, id).toBe(403);
+      expect(await res.json()).toEqual({ error: 'forbidden' });
+    }
+    expect((await api(env, deps, alice2.token, 'GET', '/v1/me')).status).toBe(200);
+    expect((await api(env, deps, bob.token, 'GET', '/v1/me')).status).toBe(200);
 
     const self = await api(env, deps, alice.token, 'DELETE', `/v1/devices/${alice.deviceId}`);
     expect(self.status).toBe(204);
@@ -103,19 +105,49 @@ describe('device API (PAN-4293 account-device-api)', () => {
     expect(await dbOf(env).prepare('SELECT revoked_by FROM devices WHERE device_id = ?').bind(alice.deviceId).first<string>('revoked_by')).toBe('user');
   });
 
+  it('a refused DELETE changes no device row (PAN-5888)', async () => {
+    const { env, deps, rc, alice, alice2 } = await setup();
+    expect((await api(env, deps, alice2.token, 'DELETE', `/v1/devices/${alice.deviceId}`)).status).toBe(403);
+    const next = await mintDevice(rc, 'u-alice', 'linux-x64', ENV_A, '');
+    expect(next.ok).toBe(true);
+    const bound = await dbOf(env)
+      .prepare('SELECT device_id FROM devices WHERE environment_id = ? AND user_id = ? AND environment_bound = 1 AND revoked_at IS NULL')
+      .bind(ENV_A, 'u-alice')
+      .all<{ device_id: string }>();
+    expect(bound.results.map((r) => r.device_id)).toEqual([alice.deviceId]);
+  });
+
+  it('a refused DELETE changes no device row while a sign-in runs alongside it (PAN-5888)', async () => {
+    const { env, deps, rc, alice, alice2 } = await setup();
+    const [refused, minted] = await Promise.all([
+      api(env, deps, alice2.token, 'DELETE', `/v1/devices/${alice.deviceId}`),
+      mintDevice(rc, 'u-alice', 'linux-x64', ENV_A, ''),
+      api(env, deps, alice2.token, 'DELETE', `/v1/devices/${alice.deviceId}`),
+    ]);
+    expect(refused.status).toBe(403);
+    expect(minted.ok).toBe(true);
+    const rows = await dbOf(env)
+      .prepare('SELECT device_id, environment_bound, revoked_at FROM devices WHERE environment_id = ? AND user_id = ? ORDER BY created_at, device_id')
+      .bind(ENV_A, 'u-alice')
+      .all<{ device_id: string; environment_bound: number; revoked_at: number | null }>();
+    const active = rows.results.filter((r) => r.revoked_at === null);
+    expect(active.filter((r) => r.environment_bound === 1).map((r) => r.device_id)).toEqual([alice.deviceId]);
+    expect(active).toHaveLength(2);
+  });
+
   it('an expired grant gets 403 grant_expired on /v1/devices and PATCH but 200 on /v1/me and 204 on DELETE', async () => {
     const { env, deps, alice, alice2 } = await setup();
     deps.clock.advance(2 * HOUR);
     const devices = await api(env, deps, alice.token, 'GET', '/v1/devices');
     expect(devices.status).toBe(403);
     expect(await devices.json()).toEqual({ error: 'grant_expired' });
-    expect((await api(env, deps, alice.token, 'PATCH', `/v1/devices/${alice2.deviceId}`, { label: 'x' })).status).toBe(403);
+    expect(await (await api(env, deps, alice.token, 'PATCH', `/v1/devices/${alice.deviceId}`, { label: 'x' })).json()).toEqual({ error: 'grant_expired' });
 
     const me = await api(env, deps, alice.token, 'GET', '/v1/me');
     expect(me.status).toBe(200);
     expect(await me.json()).toMatchObject({ access: { status: 'grant_expired', expiresAt: deps.now() - HOUR - 1_000 }, entitlement: { storageBytesCap: 5368709120 } });
 
-    expect((await api(env, deps, alice.token, 'DELETE', `/v1/devices/${alice2.deviceId}`)).status).toBe(204);
+    expect((await api(env, deps, alice.token, 'DELETE', `/v1/devices/${alice.deviceId}`)).status).toBe(204);
   });
 
   it('the owner never expires and unauthenticated calls are 401 invalid_token', async () => {

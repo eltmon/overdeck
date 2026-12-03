@@ -242,11 +242,14 @@ WebView's own write runs. On the iOS Simulator, change the system appearance liv
 ## Account deletion
 
 Settings → Delete account (PAN-5107, `src/shell/accountDeletion.ts`) sends `DELETE /v1/account`
-with the device token, then runs the normal sign-out cleanup. A 202 or a 401 `account_deleted`
+with the device token, then runs the normal sign-out cleanup. Since PAN-5888 the account service
+answers a device token with 403 and deletes nothing, so every attempt ends in finish-on-web; the
+account is deleted on the account page. #5892 tracks making the button open the account page. A 202 or a 401 `account_deleted`
 answer maps to the deletion-started outcome; any other 401 or 403 maps to finish-on-web, telling
 the user to delete it at account.overdeck.ai instead; the sign-out that follows either outcome
 skips the revoke-device step. After a 202, the server has already revoked every device; after
-finish-on-web, this phone's token is already refused. The outcome
+finish-on-web, this phone's token stays active on the server until the account is deleted or the
+device is revoked on the account page. The outcome
 survives the sign-out reload as `overdeck.signedOutNotice` in `sessionStorage`, read once by
 `ShellApp` for the sign-in screen. Its two copy strings are pinned equal to the account service's
 by `tests/unit/services/account/phone-delete-copy.test.ts`.

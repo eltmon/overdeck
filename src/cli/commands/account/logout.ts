@@ -34,6 +34,6 @@ export async function logoutCommand(options: Record<string, never> = {}, io: Acc
   }
 
   await removeAccount();
-  io.err(`Signed out locally, but could not revoke the device on ${record.baseUrl}: ${result.detail}. Revoke it from another signed-in machine or ask the operator.`);
+  io.err(`Signed out locally, but could not revoke the device on ${record.baseUrl}: ${result.detail}. Revoke it on your account page at ${record.baseUrl}/account.`);
   return io.exit(1);
 }
