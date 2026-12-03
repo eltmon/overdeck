@@ -39,8 +39,7 @@ import type { AgentPaneRef, TerminalBackend, TerminalBackendName } from '../term
 import { normalizeHarnessName, type AgentRole } from '@overdeck/contracts';
 import { conversationStateDir, readConversationPaneRole, writeConversationPaneRole } from './conversation-pane-role.js';
 import { revokeAgentMcpTokens } from '../mcp/agent-token.js';
-import { conversationTokenRole, prepareCodexOverdeckMcp } from '../mcp/agent-injection.js';
-import { prepareAgentLaunchAccess } from '../agent-isolation/launch.js';
+import { conversationTokenRole, prepareCodexOverdeckMcp, prepareAgentLaunchAccess } from '../mcp/agent-injection.js';
 import { codexLaunchPermissions } from '../agent-isolation/codex.js';
 import { isAgentIsolationActive } from '../agent-isolation/config.js';
 import { validateCwdContainment } from './cwd-containment.js';

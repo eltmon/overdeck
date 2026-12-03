@@ -17,8 +17,7 @@ import { createConversation, getConversationByName, reactivateConversationForSpa
 import { startWork } from '../cv.js';
 import { generateFixedPointPrompt, checkHook, initHook } from '../hooks.js';
 import { generateLauncherScript } from '../launcher-generator.js';
-import { prepareCodexOverdeckMcp } from '../mcp/agent-injection.js';
-import { prepareAgentLaunchAccess } from '../agent-isolation/launch.js';
+import { prepareCodexOverdeckMcp, prepareAgentLaunchAccess } from '../mcp/agent-injection.js';
 import { getProviderForModel, setupCredentialFileAuth, clearCredentialFileAuth } from '../providers.js';
 import { resolveHarness } from '../harness-resolve.js';
 import { prepareHarnessLaunch } from '../harness-binary.js';

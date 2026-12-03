@@ -8,9 +8,10 @@
 import { join } from 'node:path';
 
 import type { YamlConfig } from '../config-yaml/schema.js';
+import type { AgentTokenRole } from '../mcp/agent-token.js';
+import type { RuntimeName } from '../runtimes/types.js';
 import { normalizeAgentId } from '../agents/identity.js';
 import { ensureIsolationToken } from '../mcp/agent-token.js';
-import { prepareClaudeOverdeckMcp, type OverdeckMcpLaunchOwner } from '../mcp/agent-injection.js';
 import { resolveHostTool } from '../host-tools.js';
 import { getHarnessBehavior } from '../runtimes/behavior.js';
 import { writeIsolationFiles } from './claude-settings.js';
@@ -19,6 +20,19 @@ import type { LaunchIsolation } from './launcher-lines.js';
 import { agentApiSocketPath, isolationRootsDir, OVERDECK_AGENT_TOKEN_FILE, OVERDECK_DASHBOARD_SOCKET, OVERDECK_ISOLATED } from './paths.js';
 import { buildIsolationPolicy } from './policy.js';
 import { resolveIsolationPolicyInput } from './policy-input.js';
+
+/**
+ * The launch an isolation is prepared for: the fields of `OverdeckMcpLaunchOwner` it reads.
+ * Declared here, not imported, so the runtime modules that use this file gain no import edge
+ * to `mcp/agent-injection.ts` (lint:circular).
+ */
+export interface IsolationLaunchOwner {
+  agentId: string;
+  agentKind: 'agent' | 'conversation';
+  role: AgentTokenRole;
+  harness: RuntimeName;
+  cwd: string;
+}
 
 /** Claude Code's sandbox needs both on Linux (D-12). */
 export const CLAUDE_SANDBOX_PREREQUISITES = ['bwrap', 'socat'] as const;
@@ -46,7 +60,7 @@ export function claudeSandboxUnavailableMessage(missing: readonly string[]): str
 }
 
 export async function prepareAgentIsolation(
-  owner: OverdeckMcpLaunchOwner,
+  owner: IsolationLaunchOwner,
   deps: AgentIsolationDeps = {},
 ): Promise<{ isolation?: LaunchIsolation }> {
   if (!isAgentIsolationActive(owner.role, deps.config)) return {};
@@ -79,14 +93,3 @@ export async function prepareAgentIsolation(
   };
 }
 
-/**
- * The launcher fields every managed agent launch site spreads: the overdeck MCP config
- * (`prepareClaudeOverdeckMcp`, never throws) and the isolation fields (`prepareAgentIsolation`,
- * throws to fail the launch closed). One call per site, so no site can wire one without the other.
- */
-export async function prepareAgentLaunchAccess(
-  owner: OverdeckMcpLaunchOwner,
-): Promise<Awaited<ReturnType<typeof prepareClaudeOverdeckMcp>> & { isolation?: LaunchIsolation }> {
-  const mcp = await prepareClaudeOverdeckMcp(owner);
-  return { ...mcp, ...(await prepareAgentIsolation(owner)) };
-}

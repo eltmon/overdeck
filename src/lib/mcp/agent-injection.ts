@@ -32,6 +32,8 @@ import { atlassianNeedsInteractiveAuth } from '../skill-packs/atlassian.js';
 import type { PackMcpServer } from '../skill-packs/adapters.js';
 import { CLAUDE_OVERDECK_MCP_CONFIG_FILE, OVERDECK_MCP_SERVER_NAME } from './overdeck-mcp-args.js';
 import { resolveSemgrepMcpServer, SEMGREP_MCP_SERVER_NAME, type SemgrepMcpServer } from '../semgrep/in-session.js';
+import { prepareAgentIsolation } from '../agent-isolation/launch.js';
+import type { LaunchIsolation } from '../agent-isolation/launcher-lines.js';
 
 export { harnessGetsOverdeckMcp, overdeckMcpEnabledFor } from './overdeck-mcp-gate.js';
 
@@ -286,4 +288,17 @@ export async function prepareCodexOverdeckMcp(owner: OverdeckMcpLaunchOwner): Pr
     console.warn(`[agent-injection] pack MCP skipped for ${owner.agentId}: ${(error as Error).message}`);
   }
   return servers;
+}
+
+/**
+ * PAN-5754 WI-7: the launcher fields every managed agent launch site spreads: the overdeck MCP
+ * config (`prepareClaudeOverdeckMcp`, never throws) and the isolation fields
+ * (`prepareAgentIsolation`, throws to fail the launch closed). One call per site, so no site can
+ * wire one without the other. Here, not in agent-isolation/, so the sites gain no import edge.
+ */
+export async function prepareAgentLaunchAccess(
+  owner: OverdeckMcpLaunchOwner,
+): Promise<Awaited<ReturnType<typeof prepareClaudeOverdeckMcp>> & { isolation?: LaunchIsolation }> {
+  const mcp = await prepareClaudeOverdeckMcp(owner);
+  return { ...mcp, ...(await prepareAgentIsolation(owner)) };
 }

@@ -13,7 +13,7 @@ import { workspaceContextFile } from '../../../../lib/context-layers/layers.js';
 import { extractPrefix } from '../../../../lib/issue-id.js';
 import { prepareHarnessLaunch } from '../../../../lib/harness-binary.js';
 import { generateLauncherScript } from '../../../../lib/launcher-generator.js';
-import { prepareAgentLaunchAccess } from '../../../../lib/agent-isolation/launch.js';
+import { prepareAgentLaunchAccess } from '../../../../lib/mcp/agent-injection.js';
 import { PAN_CONTINUE_FILENAME, PAN_DIRNAME } from '../../../../lib/pan-dir/types.js';
 import { getOverdeckHome } from '../../../../lib/paths.js';
 import { extractTeamPrefix, findProjectByTeam } from '../../../../lib/projects.js';
