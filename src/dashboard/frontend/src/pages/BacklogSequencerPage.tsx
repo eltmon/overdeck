@@ -178,7 +178,7 @@ export function BacklogSequencerPage({ onIssueAction }: BacklogSequencerPageProp
   }, [allNodes, importanceFilter, conditionFilter, inPipelineOnly, readyOnly, hasPrdOnly, searchQuery]);
 
   const [sort, setSort] = useState<BacklogSort>(DEFAULT_BACKLOG_SORT);
-  const sortedListNodes = useMemo(() => sortBacklogNodes(filteredNodes, sort), [filteredNodes, sort]);
+  const sortedListNodes = sortBacklogNodes(filteredNodes, sort);
   const [contextIssueId, setContextIssueId] = useState<string | null>(null);
 
   // For DAG view: top 10% by rank + neighbors + in-pipeline when too large
