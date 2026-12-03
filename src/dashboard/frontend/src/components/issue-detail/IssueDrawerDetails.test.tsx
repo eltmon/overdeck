@@ -8,6 +8,21 @@ const wsTransportMock = vi.hoisted(() => ({
   dashboardMutationJsonHeaders: vi.fn(async () => ({ 'Content-Type': 'application/json' })),
 }));
 
+// The current review run's sessions, as the server filters them (PAN-5939).
+const useReviewSessionsMock = vi.hoisted(() => vi.fn((): unknown[] => []));
+vi.mock('./useReviewSessions', () => ({
+  useReviewSessions: (...args: unknown[]) => useReviewSessionsMock(...args),
+}));
+const reviewSession = (type: 'review' | 'reviewer', role?: string) => ({
+  type,
+  ...(role ? { role } : {}),
+  sessionId: role ? `agent-pan-1-review-${role}` : 'agent-pan-1-review',
+  model: 'sonnet',
+  status: 'running',
+  presence: 'active',
+  startedAt: '2026-05-22T00:00:00.000Z',
+});
+
 vi.mock('../../lib/wsTransport', () => ({
   getTransport: () => wsTransportMock,
   dashboardMutationJsonHeaders: wsTransportMock.dashboardMutationJsonHeaders,
@@ -92,6 +107,7 @@ beforeEach(() => {
   useSharedTickMock.mockReturnValue(new Date('2026-05-22T00:00:00.000Z'));
   useIssueCostsQueryMock.mockReturnValue({ data: undefined });
   usePrQueryMock.mockReturnValue({ data: undefined });
+  useReviewSessionsMock.mockReturnValue([]);
 });
 
 afterEach(() => {
@@ -374,7 +390,23 @@ describe('IssueDrawerDetails', () => {
     expect(review.querySelectorAll('[data-reviewer]')).toHaveLength(0);
   });
 
+  it('a reviewer agent left over from an earlier convoy run is not listed as a convoy', () => {
+    // The server reports only the review agent for the current (quick) run.
+    useReviewSessionsMock.mockReturnValue([reviewSession('review')]);
+    renderDetails({
+      agents: [
+        agent({ id: 'agent-pan-1-review', role: 'review', status: 'running' }),
+        agent({ id: 'agent-pan-1-review-security', role: 'review', status: 'stopped' }),
+      ],
+    });
+    const review = screen.getByTestId('drawer-details-review');
+    const rows = review.querySelectorAll('[data-reviewer]');
+    expect(Array.from(rows).map((row) => row.getAttribute('data-reviewer'))).toEqual(['review']);
+    expect(review).not.toHaveTextContent('starts when the convoy slot frees');
+  });
+
   it('lists the four reviewers once review has started', () => {
+    useReviewSessionsMock.mockReturnValue([reviewSession('review'), reviewSession('reviewer', 'security')]);
     const { onOpenAgentConversation } = renderDetails({
       agents: [agent({ id: 'agent-pan-1-review-security', role: 'review', status: 'running' })],
     });

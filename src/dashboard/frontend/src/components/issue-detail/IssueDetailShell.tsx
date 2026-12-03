@@ -13,14 +13,15 @@ import type { Agent, WorkAgentLifecycle } from '../../types';
 import type { SessionNode } from '@overdeck/contracts';
 import IssuePhaseRail, { pickPhaseAgent } from './IssuePhaseRail';
 import { SpecialistStrip } from './SpecialistStrip';
-import { agentsToReviewerSessions, deriveSpecialistChips } from './deriveSpecialists';
+import { deriveSpecialistChips } from './deriveSpecialists';
 import type { Phase } from '../../lib/simple/phases';
 
 export interface IssueDetailShellProps {
   issueId?: string | null;
   agents: Agent[];
-  /** Reviewer sessions from the session tree (cockpit). When absent, chips
-   *  derive from the agents list (drawer). */
+  /** The current review run's sessions from the server (`useReviewSessions`).
+   *  When absent there are no specialist chips: chips are never built from
+   *  agent ids, which can name reviewers left over from an earlier run. */
   reviewerSessions?: SessionNode[];
   /** The currently selected agent — drives rail/strip active markers. */
   activeAgentId?: string | null;
@@ -43,8 +44,8 @@ export function IssueDetailShell({
   className,
 }: IssueDetailShellProps) {
   const chips = useMemo(
-    () => deriveSpecialistChips(reviewerSessions ?? agentsToReviewerSessions(agents)),
-    [reviewerSessions, agents],
+    () => deriveSpecialistChips(reviewerSessions ?? []),
+    [reviewerSessions],
   );
   const activePhase = useMemo<Phase | null>(() => {
     const agent = agents.find((candidate) => candidate.id === activeAgentId);
