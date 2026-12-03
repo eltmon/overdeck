@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-5844",
   "created": "2026-12-03T06:12:51.421Z",
-  "updated": "2026-12-03T06:32:43.220Z",
+  "updated": "2026-12-03T06:32:50.358Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -138,6 +138,11 @@
     "w7-playwright-resources.ac4": {
       "status": "completed",
       "doneAt": "2026-12-03T06:32:43.219Z"
+    },
+    "w8-docs-changelog": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-5844",
+      "claimedAt": "2026-12-03T06:32:50.358Z"
     }
   }
 }
