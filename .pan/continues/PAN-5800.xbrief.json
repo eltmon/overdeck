@@ -1,0 +1,18 @@
+{
+  "version": "1",
+  "issueId": "PAN-5800",
+  "created": "2026-12-03T03:51:39.771Z",
+  "updated": "2026-12-03T03:51:39.771Z",
+  "gitState": {},
+  "decisions": [],
+  "hazards": [],
+  "resumePoint": null,
+  "sessionHistory": [],
+  "items": {
+    "migration-0008": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-5800",
+      "claimedAt": "2026-12-03T03:51:39.771Z"
+    }
+  }
+}
