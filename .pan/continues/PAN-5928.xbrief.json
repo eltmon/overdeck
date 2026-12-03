@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-5928",
   "created": "2026-12-03T13:48:59.064Z",
-  "updated": "2026-12-03T14:01:57.758Z",
+  "updated": "2026-12-03T14:02:07.257Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -52,6 +52,11 @@
     "sequence-ready-from-classifier.ac3": {
       "status": "completed",
       "doneAt": "2026-12-03T14:01:57.757Z"
+    },
+    "issue-state-project-root": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-5928",
+      "claimedAt": "2026-12-03T14:02:07.256Z"
     }
   }
 }
