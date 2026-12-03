@@ -2784,6 +2784,12 @@ the differences below.
   no request ever carries `projectKey: '__all-projects__'`.
 - The doors are the project switcher's first item and the Conversations
   section's This project / All projects switch. Both call `selectProject`.
+- The way out is a grouped Inbox project header (PAN-5883). `ProjectGroupHeader`
+  (`conversationProjectGroups.tsx`) renders a button for a real project when
+  `ConversationList` gets `onOpenProject`; `ConversationsSection` supplies it and
+  calls `selectProject(projectDeckKey(project))`, because the header carries the
+  registry key (`panopticon-cli`) while the deck key is the project's name
+  (`overdeck`). The **No project** header has no button.
 
 ### Home-less decks in `panesStore`
 
