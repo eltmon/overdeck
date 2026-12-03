@@ -1,11 +1,13 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import type { ConversationSearchActivitySnapshot } from '@overdeck/contracts';
+import type { TranscriptDirectoryResolver } from '../../../../lib/conversation-search/transcript-directory.js';
 
 const mocks = vi.hoisted(() => ({ emitOnly: vi.fn() }));
 vi.mock('../../event-store.js', () => ({ getEventStore: () => ({ emitOnly: mocks.emitOnly }) }));
 
 import {
+  ACTIVITY_EMIT_THROTTLE_MS,
   conversationSearchActivity,
   createConversationSearchActivityTracker,
   republishConversationSearchActivity,
@@ -19,6 +21,39 @@ beforeEach(() => {
 afterEach(() => {
   vi.useRealTimers();
 });
+
+/** A controllable directory resolver double for PAN-5930 WI-3 tests. */
+function fakeDirectoryResolver(): TranscriptDirectoryResolver & {
+  resolveCalls: string[];
+  settle(path: string, directory: string): void;
+} {
+  const dirs = new Map<string, string>();
+  const pending = new Map<string, () => void>();
+  const resolveCalls: string[] = [];
+  return {
+    peek: (path) => dirs.get(path),
+    needsResolve: (path) => !dirs.has(path) && !pending.has(path),
+    resolve: (path) => {
+      resolveCalls.push(path);
+      return new Promise<void>((res) => {
+        pending.set(path, () => {
+          pending.delete(path);
+          res();
+        });
+      });
+    },
+    resolveCalls,
+    settle(path, directory) {
+      dirs.set(path, directory);
+      pending.get(path)?.();
+    },
+  };
+}
+
+async function flushMicrotasks(): Promise<void> {
+  await Promise.resolve();
+  await Promise.resolve();
+}
 
 describe('createConversationSearchActivityTracker (PAN-5609 WI-2)', () => {
   it('emits at once for beginBatch, then throttles rapid progress to one trailing emit with the latest counts', () => {
@@ -86,6 +121,7 @@ describe('createConversationSearchActivityTracker (PAN-5609 WI-2)', () => {
     tracker.setQueue(0, 1, '/x/a.jsonl')
     snapshot = tracker.getSnapshot()
     expect(snapshot.currentFile).toBe('a.jsonl')
+    expect(snapshot.currentDirectory).toBe('/x')
     expect(snapshot.filesScanned).toBe(snapshot.filesIndexed + snapshot.queued + snapshot.inFlight)
 
     tracker.recordIncrementalFile(4)
@@ -131,6 +167,75 @@ describe('createConversationSearchActivityTracker (PAN-5609 WI-2)', () => {
     expect(snapshot.kind).toBe('incremental')
     expect(snapshot.startedAt).not.toBe(batchStartedAt)
   })
+
+  it('derives currentDirectory from the directory resolver during a burst, once it settles, and emits it (PAN-5930)', async () => {
+    const emit = vi.fn()
+    const resolver = fakeDirectoryResolver()
+    const tracker = createConversationSearchActivityTracker({ emit, directoryResolver: resolver })
+    const path = '/r/projects/-home-u-app/s.jsonl'
+
+    tracker.setQueue(0, 1, path)
+    expect(tracker.getSnapshot().currentDirectory).toBeNull()
+
+    resolver.settle(path, '/home/u/app')
+    expect(tracker.getSnapshot().currentDirectory).toBe('/home/u/app')
+
+    await flushMicrotasks()
+    vi.advanceTimersByTime(ACTIVITY_EMIT_THROTTLE_MS)
+    expect(emit).toHaveBeenLastCalledWith(expect.objectContaining({ currentDirectory: '/home/u/app' }))
+  })
+
+  it('derives currentDirectory from the directory resolver during a batch, once it settles, and emits it (PAN-5930)', async () => {
+    const emit = vi.fn()
+    const resolver = fakeDirectoryResolver()
+    const tracker = createConversationSearchActivityTracker({ emit, directoryResolver: resolver })
+    const path = '/r/projects/-home-u-app/s.jsonl'
+    const handle = tracker.beginBatch('full-reindex')
+
+    handle.progress({ filesScanned: 1, filesIndexed: 0, chunksIndexed: 0, currentFile: 's.jsonl', currentPath: path })
+    expect(tracker.getSnapshot().currentDirectory).toBeNull()
+
+    resolver.settle(path, '/home/u/app')
+    expect(tracker.getSnapshot().currentDirectory).toBe('/home/u/app')
+
+    await flushMicrotasks()
+    vi.advanceTimersByTime(ACTIVITY_EMIT_THROTTLE_MS)
+    expect(emit).toHaveBeenLastCalledWith(expect.objectContaining({ currentDirectory: '/home/u/app' }))
+  })
+
+  it('starts at most one resolve at a time; once it settles, the next resolve targets the path that is current then (PAN-5930)', async () => {
+    const resolver = fakeDirectoryResolver()
+    const tracker = createConversationSearchActivityTracker({ emit: vi.fn(), directoryResolver: resolver })
+
+    tracker.setQueue(0, 1, '/r/projects/-a/s.jsonl')
+    tracker.setQueue(0, 1, '/r/projects/-b/s.jsonl')
+    tracker.setQueue(0, 1, '/r/projects/-c/s.jsonl')
+
+    expect(resolver.resolveCalls).toEqual(['/r/projects/-a/s.jsonl'])
+
+    resolver.settle('/r/projects/-a/s.jsonl', '/a')
+    await flushMicrotasks()
+
+    expect(resolver.resolveCalls).toEqual(['/r/projects/-a/s.jsonl', '/r/projects/-c/s.jsonl'])
+  })
+
+  it('a burst or batch that ends returns currentDirectory null (PAN-5930)', async () => {
+    const resolver = fakeDirectoryResolver()
+    const tracker = createConversationSearchActivityTracker({ emit: vi.fn(), directoryResolver: resolver })
+
+    tracker.setQueue(0, 1, '/r/projects/-a/s.jsonl')
+    resolver.settle('/r/projects/-a/s.jsonl', '/a')
+    expect(tracker.getSnapshot().currentDirectory).toBe('/a')
+    tracker.setQueue(0, 0)
+    expect(tracker.getSnapshot().currentDirectory).toBeNull()
+
+    const handle = tracker.beginBatch('full-reindex')
+    handle.progress({ filesScanned: 1, filesIndexed: 0, chunksIndexed: 0, currentFile: 's.jsonl', currentPath: '/r/projects/-b/s.jsonl' })
+    resolver.settle('/r/projects/-b/s.jsonl', '/b')
+    expect(tracker.getSnapshot().currentDirectory).toBe('/b')
+    handle.end()
+    expect(tracker.getSnapshot().currentDirectory).toBeNull()
+  })
 })
 
 describe('toLegacyReindexProgress (PAN-5609 D-6)', () => {
@@ -142,6 +247,7 @@ describe('toLegacyReindexProgress (PAN-5609 D-6)', () => {
       filesIndexed: 4,
       chunksIndexed: 12,
       currentFile: 'x.jsonl',
+      currentDirectory: null,
       queued: 0,
       inFlight: 0,
       startedAt: '2026-11-15T20:00:00.000Z',
@@ -167,6 +273,7 @@ describe('toLegacyReindexProgress (PAN-5609 D-6)', () => {
       filesIndexed: 0,
       chunksIndexed: 0,
       currentFile: null,
+      currentDirectory: null,
       queued: 0,
       inFlight: 0,
       startedAt: null,
@@ -185,6 +292,7 @@ describe('toLegacyReindexProgress (PAN-5609 D-6)', () => {
       filesIndexed: 2,
       chunksIndexed: 3,
       currentFile: 'y.jsonl',
+      currentDirectory: null,
       queued: 1,
       inFlight: 1,
       startedAt: '2026-11-15T20:00:00.000Z',
