@@ -1,0 +1,86 @@
+import { homedir } from 'node:os';
+import { join } from 'node:path';
+import { describe, expect, it, vi } from 'vitest';
+
+import { stripProjectSecurity } from '../../config-yaml/load.js';
+import type { AgentTokenRole } from '../../mcp/agent-token.js';
+import { isAgentIsolationActive, isIsolatedTokenRole, readAgentIsolationConfig } from '../config.js';
+
+describe('isIsolatedTokenRole (PAN-5754 D-1)', () => {
+  const isolated: AgentTokenRole[] = ['work', 'worker', 'plan', 'strike', 'sequencer', 'knowledge', 'review', 'test', 'ship'];
+
+  it.each(isolated)('isolates token role %s', (role) => {
+    expect(isIsolatedTokenRole(role)).toBe(true);
+  });
+
+  it.each(['conversation', 'flywheel'] as AgentTokenRole[])('does not isolate token role %s', (role) => {
+    expect(isIsolatedTokenRole(role)).toBe(false);
+  });
+});
+
+describe('readAgentIsolationConfig (PAN-5754 D-2, FR-14)', () => {
+  it('defaults to enabled with no docker and no extra writes', () => {
+    expect(readAgentIsolationConfig({})).toEqual({ enabled: true, allowDocker: false, allowWrite: [] });
+    expect(readAgentIsolationConfig(null)).toEqual({ enabled: true, allowDocker: false, allowWrite: [] });
+  });
+
+  it('reads enabled and allow_docker', () => {
+    expect(readAgentIsolationConfig({ agents: { isolation: { enabled: false, allow_docker: true } } })).toEqual({
+      enabled: false,
+      allowDocker: true,
+      allowWrite: [],
+    });
+  });
+
+  it('expands ~ and drops a relative allow_write path with exactly one warning', () => {
+    const warn = vi.fn();
+    const result = readAgentIsolationConfig({ agents: { isolation: { allow_write: ['~/x', 'rel/y'] } } }, warn);
+    expect(result.allowWrite).toEqual([join(homedir(), 'x')]);
+    expect(warn).toHaveBeenCalledTimes(1);
+    expect(warn.mock.calls[0]![0]).toContain('rel/y');
+  });
+
+  it('keeps an absolute allow_write path', () => {
+    const warn = vi.fn();
+    expect(readAgentIsolationConfig({ agents: { isolation: { allow_write: ['/srv/data'] } } }, warn).allowWrite).toEqual(['/srv/data']);
+    expect(warn).not.toHaveBeenCalled();
+  });
+
+  it('throws on a non-boolean enabled value', () => {
+    // @ts-expect-error — exercising runtime validation of bad input
+    expect(() => readAgentIsolationConfig({ agents: { isolation: { enabled: 'no' } } })).toThrow(
+      /agents\.isolation\.enabled must be true or false/,
+    );
+  });
+
+  it('throws when allow_write is not a list of strings', () => {
+    // @ts-expect-error — exercising runtime validation of bad input
+    expect(() => readAgentIsolationConfig({ agents: { isolation: { allow_write: '/srv' } } })).toThrow(
+      /allow_write must be a list/,
+    );
+  });
+});
+
+describe('isAgentIsolationActive', () => {
+  it('is false for an isolated role when the switch is off', () => {
+    expect(isAgentIsolationActive('work', { agents: { isolation: { enabled: false } } })).toBe(false);
+  });
+
+  it('is true for an isolated role by default and false for a conversation', () => {
+    expect(isAgentIsolationActive('work', {})).toBe(true);
+    expect(isAgentIsolationActive('conversation', {})).toBe(false);
+  });
+});
+
+describe('stripProjectSecurity drops agents.isolation (PAN-5754 D-2)', () => {
+  it('removes agents.isolation and keeps agents.rtk', () => {
+    const stripped = stripProjectSecurity({ agents: { isolation: { enabled: false }, rtk: { enabled: true } } });
+    expect(stripped?.agents).toEqual({ rtk: { enabled: true } });
+    expect(stripped?.agents && 'isolation' in stripped.agents).toBe(false);
+  });
+
+  it('leaves a config without agents.isolation untouched', () => {
+    const config = { agents: { caveman: { enabled: true } } };
+    expect(stripProjectSecurity(config)).toEqual(config);
+  });
+});

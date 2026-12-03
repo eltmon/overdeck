@@ -1,0 +1,79 @@
+/**
+ * PAN-5754: the `agents.isolation` switch and the one isolated-role predicate.
+ *
+ * D-1: an isolated agent is a launch whose token role is neither `conversation`
+ * nor `flywheel`. D-2: `agents.isolation.enabled` is read from the global
+ * config.yaml only and defaults to true.
+ */
+import { homedir } from 'node:os';
+import { isAbsolute, join } from 'node:path';
+import { loadGlobalConfig } from '../config-yaml/load.js';
+import type { YamlConfig } from '../config-yaml/schema.js';
+import type { AgentTokenRole } from '../mcp/agent-token.js';
+
+export interface ResolvedAgentIsolationConfig {
+  enabled: boolean;
+  allowDocker: boolean;
+  allowWrite: string[];
+}
+
+function readBoolean(value: unknown, key: string, fallback: boolean): boolean {
+  if (value === undefined) return fallback;
+  if (typeof value !== 'boolean') {
+    throw new Error(`config.yaml: agents.isolation.${key} must be true or false (got: ${String(value)})`);
+  }
+  return value;
+}
+
+function expandHome(path: string): string {
+  if (path === '~') return homedir();
+  return path.startsWith('~/') ? join(homedir(), path.slice(2)) : path;
+}
+
+/**
+ * Resolve `agents.isolation` from a raw config layer (the global config.yaml by default).
+ * A non-boolean switch or a non-list `allow_write` throws: a malformed security switch
+ * never silently turns isolation off. A relative `allow_write` entry is dropped with a warning.
+ */
+export function readAgentIsolationConfig(
+  config: YamlConfig | null = loadGlobalConfig(),
+  warn: (message: string) => void = (message) => console.warn(message),
+): ResolvedAgentIsolationConfig {
+  const raw: unknown = config?.agents?.isolation;
+  if (raw === undefined || raw === null) return { enabled: true, allowDocker: false, allowWrite: [] };
+  if (typeof raw !== 'object' || Array.isArray(raw)) {
+    throw new Error('config.yaml: agents.isolation must be a mapping');
+  }
+  const block = raw as Record<string, unknown>;
+  const allowWriteRaw = block.allow_write ?? [];
+  if (!Array.isArray(allowWriteRaw) || allowWriteRaw.some((entry) => typeof entry !== 'string')) {
+    throw new Error('config.yaml: agents.isolation.allow_write must be a list of paths');
+  }
+  const allowWrite: string[] = [];
+  for (const entry of allowWriteRaw as string[]) {
+    const expanded = expandHome(entry);
+    if (isAbsolute(expanded)) {
+      allowWrite.push(expanded);
+    } else {
+      warn(`[overdeck] agents.isolation.allow_write: ignoring relative path '${entry}' (use an absolute or ~/ path)`);
+    }
+  }
+  return {
+    enabled: readBoolean(block.enabled, 'enabled', true),
+    allowDocker: readBoolean(block.allow_docker, 'allow_docker', false),
+    allowWrite,
+  };
+}
+
+/** D-1: the one predicate. Operator conversations and the Flywheel keep the operator credential. */
+export function isIsolatedTokenRole(role: AgentTokenRole): boolean {
+  return role !== 'conversation' && role !== 'flywheel';
+}
+
+/** The config switch AND the role check. */
+export function isAgentIsolationActive(
+  role: AgentTokenRole,
+  config: YamlConfig | null = loadGlobalConfig(),
+): boolean {
+  return isIsolatedTokenRole(role) && readAgentIsolationConfig(config).enabled;
+}

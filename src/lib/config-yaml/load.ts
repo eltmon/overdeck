@@ -84,11 +84,19 @@ export function stripProjectTtsEndpoint(config: YamlConfig | null): YamlConfig |
 export function stripProjectSecurity(config: YamlConfig | null): YamlConfig | null {
   if (!config) return config;
   // PAN-5108: harness CLI auto-update is machine-wide; a project file never sets it.
-  const { security: _security, harnesses: _harnesses, computer_use: _computerUse, ...rest } = config;
+  const { security: _security, harnesses: _harnesses, computer_use: _computerUse, ...stripped } = config;
+  // PAN-5754 D-2: agent isolation is the operator's switch; an agent can commit a .pan.yaml.
+  const rest = stripAgentIsolation(stripped);
   // PAN-4947 D-2: public MCP (Tailscale Funnel) is operator-only too.
   if (rest.mcp?.public === undefined) return rest;
   const { public: _public, ...mcp } = rest.mcp;
   return { ...rest, mcp };
+}
+
+function stripAgentIsolation(config: YamlConfig): YamlConfig {
+  if (config.agents?.isolation === undefined) return config;
+  const { isolation: _isolation, ...agents } = config.agents;
+  return { ...config, agents };
 }
 
 /**
@@ -119,7 +127,7 @@ function loadProjectConfig(): YamlConfig | null {
 /**
  * Load global config (~/.overdeck/config.yaml)
  */
-function loadGlobalConfig(): YamlConfig | null {
+export function loadGlobalConfig(): YamlConfig | null {
   return loadYamlFile(GLOBAL_CONFIG_PATH);
 }
 

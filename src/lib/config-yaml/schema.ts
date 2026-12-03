@@ -620,6 +620,7 @@ export interface YamlConfig {
     caveman?: CavemanConfig;
     /** RTK Bash output compression configuration */
     rtk?: RtkConfig;
+    isolation?: import('./schema-agent-isolation.js').AgentIsolationConfig;
   };
 
   /** TTS configuration */
