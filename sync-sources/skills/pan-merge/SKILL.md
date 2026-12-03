@@ -30,6 +30,8 @@ pan merge PAN-123
 
 Posts `POST /api/issues/:id/merge` (the dashboard Merge button's route) with this machine's internal token. The route runs the merge gate and the post-merge lifecycle. A refusal prints the gate's reason and exits 1. Use this instead of curling the route: the route requires a credential, so a bare curl gets 401.
 
+The route runs the merge inside the request, so a busy dashboard can take longer to answer than the client waits. Only a refused connection prints `The dashboard is not reachable`; then nothing was merged. Any other lost answer (a timeout or a dropped connection) prints that the merge may still be running. The command then follows the merge on the dashboard (`GET /api/merge-queue`) for up to 20 minutes and prints `Merged <id>` or `Merge failed for <id>: <reason>`. If no merge shows up within 2 minutes, or the merge is still running at 20 minutes, it says so and exits 1. Check the issue on the dashboard before you run `pan merge` again.
+
 ## Cancel
 
 ```bash

@@ -10,7 +10,8 @@ vi.mock('../../../lib/internal-token.js', () => ({
   ensureInternalToken: mocks.ensureInternalToken,
 }));
 
-import { mergeCancelCommand, mergeIssueCommand, registerMergeCommands } from '../merge.js';
+import { DashboardUnreachableError, isConnectionRefused } from '../dashboard-call.js';
+import { MERGE_FOLLOW_LIMIT_MS, MERGE_FOLLOW_NO_RUN_LIMIT_MS, mergeCancelCommand, mergeIssueCommand, registerMergeCommands } from '../merge.js';
 
 describe('merge CLI', () => {
   let fetchImpl: ReturnType<typeof vi.fn>;
@@ -198,12 +199,135 @@ describe('merge CLI', () => {
       expect(process.exitCode).toBe(1);
     });
 
-    it('exits non-zero when the dashboard does not answer', async () => {
-      const { DashboardUnreachableError } = await import('../dashboard-call.js');
-      const call = vi.fn().mockRejectedValue(new DashboardUnreachableError('ECONNREFUSED'));
+    it('exits non-zero when the dashboard refuses the connection', async () => {
+      const call = vi.fn().mockRejectedValue(fetchFailure('ECONNREFUSED'));
       await mergeIssueCommand('PAN-123', call as never);
-      expect(errorSpy).toHaveBeenCalledWith('The dashboard is not reachable: ECONNREFUSED');
+      expect(errorSpy).toHaveBeenCalledWith('The dashboard is not reachable: fetch failed');
+      expect(call).toHaveBeenCalledTimes(1);
       expect(process.exitCode).toBe(1);
     });
   });
+
+  // PAN-5809: a live but slow dashboard is not "not reachable"; follow the merge run instead.
+  describe('pan merge <id> when the merge request gets no answer (PAN-5809)', () => {
+    const START = Date.parse('2026-12-03T12:00:00.000Z');
+    const response = (status: number, body: unknown) => ({ ok: status < 300, status, json: async () => body }) as unknown as Response;
+    const queue = (...runs: unknown[]) => response(200, { queues: [], runs });
+    const at = (offsetMs: number) => new Date(START + offsetMs).toISOString();
+
+    /** A call whose merge POST fails with `postError`, and whose merge-queue reads answer from `polls` in turn (the last repeats). */
+    function dashboard(postError: unknown, polls: Array<Response | Error>) {
+      let poll = 0;
+      return vi.fn(async (path: string) => {
+        if (path.endsWith('/merge')) throw postError;
+        const next = polls[Math.min(poll, polls.length - 1)]!;
+        poll += 1;
+        if (next instanceof Error) throw next;
+        return next;
+      });
+    }
+
+    beforeEach(() => {
+      vi.useFakeTimers();
+      vi.setSystemTime(START);
+    });
+
+    afterEach(() => {
+      vi.useRealTimers();
+    });
+
+    it('says the merge may still be running on a timeout, then reports the merged outcome', async () => {
+      const call = dashboard(fetchFailure('UND_ERR_HEADERS_TIMEOUT'), [
+        queue({ issueId: 'PAN-123', phase: 'merging', step: 'rebasing', updatedAt: at(1_000) }),
+        queue({ issueId: 'PAN-123', phase: 'merged', updatedAt: at(9_000) }),
+      ]);
+
+      const run = mergeIssueCommand('PAN-123', call as never);
+      await vi.runAllTimersAsync();
+      await run;
+
+      expect(logSpy).toHaveBeenCalledWith(expect.stringContaining('the merge may still be running on the dashboard'));
+      expect(errorSpy).not.toHaveBeenCalledWith(expect.stringContaining('not reachable'));
+      expect(call).toHaveBeenCalledWith('/api/merge-queue', expect.objectContaining({ method: 'GET' }));
+      expect(logSpy).toHaveBeenLastCalledWith('Merged PAN-123');
+      expect(process.exitCode).toBeUndefined();
+    });
+
+    it('reports the failed outcome with its reason after a dropped socket', async () => {
+      const call = dashboard(fetchFailure('UND_ERR_SOCKET'), [
+        queue({ issueId: 'PAN-123', phase: 'failed', notes: 'Polyrepo post-rebase verification failed for api at api-build', updatedAt: at(4_000) }),
+      ]);
+
+      const run = mergeIssueCommand('PAN-123', call as never);
+      await vi.runAllTimersAsync();
+      await run;
+
+      expect(errorSpy).toHaveBeenCalledWith('Merge failed for PAN-123: Polyrepo post-rebase verification failed for api at api-build');
+      expect(process.exitCode).toBe(1);
+    });
+
+    it('keeps polling through failed polls and ignores an earlier attempt\'s outcome', async () => {
+      const call = dashboard(fetchFailure('UND_ERR_HEADERS_TIMEOUT'), [
+        fetchFailure('UND_ERR_HEADERS_TIMEOUT'),
+        queue({ issueId: 'PAN-123', phase: 'failed', notes: 'an older attempt', updatedAt: at(-60_000) }),
+        queue({ issueId: 'PAN-123', phase: 'verifying', updatedAt: at(12_000) }),
+        queue({ issueId: 'PAN-123', phase: 'merged', updatedAt: at(19_000) }),
+      ]);
+
+      const run = mergeIssueCommand('PAN-123', call as never);
+      await vi.runAllTimersAsync();
+      await run;
+
+      expect(errorSpy).not.toHaveBeenCalledWith(expect.stringContaining('an older attempt'));
+      expect(logSpy).toHaveBeenLastCalledWith('Merged PAN-123');
+      expect(process.exitCode).toBeUndefined();
+    });
+
+    it('calls the outcome unknown when no run appears within the bound', async () => {
+      const call = dashboard(fetchFailure('UND_ERR_HEADERS_TIMEOUT'), [queue()]);
+
+      const run = mergeIssueCommand('PAN-123', call as never);
+      await vi.runAllTimersAsync();
+      await run;
+
+      expect(errorSpy).toHaveBeenCalledWith(expect.stringContaining('No merge run for PAN-123 is on the dashboard, so the outcome is unknown'));
+      expect(Date.now() - START).toBe(MERGE_FOLLOW_NO_RUN_LIMIT_MS);
+      expect(process.exitCode).toBe(1);
+    });
+
+    it('stops following a run that is still in flight at the limit', async () => {
+      const call = dashboard(fetchFailure('UND_ERR_HEADERS_TIMEOUT'), [
+        queue({ issueId: 'PAN-123', phase: 'queued', step: 'queued', updatedAt: at(1_000) }),
+      ]);
+
+      const run = mergeIssueCommand('PAN-123', call as never);
+      await vi.runAllTimersAsync();
+      await run;
+
+      expect(errorSpy).toHaveBeenCalledWith('The merge of PAN-123 is still queued (queued) after 20 minutes; follow it on the dashboard.');
+      expect(Date.now() - START).toBe(MERGE_FOLLOW_LIMIT_MS);
+      expect(process.exitCode).toBe(1);
+    });
+  });
+
+  describe('isConnectionRefused (PAN-5809)', () => {
+    it('is true only when no connection was made', () => {
+      expect(isConnectionRefused(fetchFailure('ECONNREFUSED'))).toBe(true);
+      expect(isConnectionRefused(fetchFailure('ENOTFOUND'))).toBe(true);
+      const aggregate = Object.assign(new Error('connect failed'), {
+        errors: [Object.assign(new Error('v6'), { code: 'ECONNREFUSED' })],
+      });
+      expect(isConnectionRefused(new DashboardUnreachableError('fetch failed', { cause: new TypeError('fetch failed', { cause: aggregate }) }))).toBe(true);
+      expect(isConnectionRefused(fetchFailure('UND_ERR_HEADERS_TIMEOUT'))).toBe(false);
+      expect(isConnectionRefused(fetchFailure('UND_ERR_SOCKET'))).toBe(false);
+      expect(isConnectionRefused(new DashboardUnreachableError('This operation was aborted'))).toBe(false);
+    });
+  });
 });
+
+/** The error `callDashboard` throws when Node's fetch fails with `code` as its cause. */
+function fetchFailure(code: string): DashboardUnreachableError {
+  return new DashboardUnreachableError('fetch failed', {
+    cause: new TypeError('fetch failed', { cause: Object.assign(new Error(code), { code }) }),
+  });
+}

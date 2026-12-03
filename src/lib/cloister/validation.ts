@@ -21,6 +21,7 @@ import {
 } from './quality-gate-admission.js';
 import { admittedAloneMessage, cpuBypassedMessage, describeMemoryWait, describeWait } from './gate-admission-run.js';
 import { startPeakRssSampler, type PeakRssSampler } from '../system-health/process-tree-rss.js';
+import { ensureGateContainerRunning } from './container-gate-readiness.js';
 
 const execAsync = promisify(exec);
 const DASHBOARD_RUNTIME_ENV_KEYS = ['API_PORT', 'PORT', 'DASHBOARD_URL'] as const;
@@ -391,32 +392,17 @@ export async function runQualityGates(
       }
       // PAN-2461: a missing container previously burned verification attempts as a
       // fake check failure ("frontend-lint failed" in 33ms because docker exec had
-      // no target). Pre-check and report infra-unavailable instead.
-      try {
-        const { stdout: liveCheck } = await execAsync(
-          `docker ps --filter "name=^${containerName}$" --format "{{.Names}}"`,
-          { timeout: 10_000 },
-        );
-        if (!liveCheck.split('\n').map(s => s.trim()).includes(containerName)) {
-          console.log(`[quality-gate] ⚠ "${name}" skipped: container ${containerName} is not running (infra-unavailable, does not count as a check failure)`);
-          results.push({
-            name, passed: false, required,
-            output: `container ${containerName} is not running`,
-            durationMs: Date.now() - startTime,
-            error: `container ${containerName} is not running`,
-            infraUnavailable: true,
-          });
-          opts.onGateResult?.(results[results.length - 1]!);
-          if (required) break;
-          continue;
-        }
-      } catch {
-        // docker itself unreachable — same treatment.
+      // no target). PAN-5809: a stopped container's stack is started first
+      // (`docker compose start`); one that still is not running reports
+      // infra-unavailable with the reason.
+      const readiness = await ensureGateContainerRunning(containerName, projectPath);
+      if (!readiness.ready) {
+        console.log(`[quality-gate] ⚠ "${name}" skipped: ${readiness.reason} (infra-unavailable, does not count as a check failure)`);
         results.push({
           name, passed: false, required,
-          output: 'docker daemon unreachable',
+          output: readiness.reason,
           durationMs: Date.now() - startTime,
-          error: 'docker daemon unreachable',
+          error: readiness.reason,
           infraUnavailable: true,
         });
         opts.onGateResult?.(results[results.length - 1]!);

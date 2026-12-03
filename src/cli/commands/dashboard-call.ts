@@ -21,12 +21,39 @@ export async function callDashboard(
       signal: init.signal,
     });
   } catch (error) {
-    throw new DashboardUnreachableError((error as Error).message);
+    throw new DashboardUnreachableError((error as Error).message, { cause: error });
   }
 }
 
 export function isDashboardUnreachable(error: unknown): boolean {
   return error instanceof DashboardUnreachableError;
+}
+
+/** Errors that mean the request never reached a server: no connection was made. */
+const CONNECTION_NEVER_MADE_CODES: ReadonlySet<string> = new Set([
+  'ECONNREFUSED', 'ENOTFOUND', 'EAI_AGAIN', 'EHOSTUNREACH', 'ENETUNREACH', 'UND_ERR_CONNECT_TIMEOUT',
+]);
+
+/**
+ * PAN-5809: true only when the call failed before any connection was made (a
+ * refused connection, an unknown host, a connect timeout), so the dashboard
+ * never received the request. A timeout or a dropped socket after connecting
+ * is false: the dashboard may have received the request and may still be
+ * acting on it. Walks the `cause` chain and AggregateError members.
+ */
+export function isConnectionRefused(error: unknown): boolean {
+  const seen = new Set<unknown>();
+  const pending: unknown[] = [error];
+  while (pending.length > 0) {
+    const current = pending.pop();
+    if (!current || typeof current !== 'object' || seen.has(current)) continue;
+    seen.add(current);
+    const { code, cause, errors } = current as { code?: unknown; cause?: unknown; errors?: unknown };
+    if (typeof code === 'string' && CONNECTION_NEVER_MADE_CODES.has(code)) return true;
+    pending.push(cause);
+    if (Array.isArray(errors)) pending.push(...errors);
+  }
+  return false;
 }
 
 /** The dashboard's `{ error }` body, else the HTTP status. */
