@@ -24,6 +24,7 @@ import { isPeerDashboardProcess } from '../boot-gates.js';
 import type { ProjectConfig } from '../projects.js';
 import { packageRoot, getOverdeckHome } from '../paths.js';
 import { sessionExists as tmuxSessionExists, killSession as tmuxKillSession, getAgentSessions } from '../tmux.js';
+import { CONVERSATION_STARTED_BY_BACKFILL_SQL } from './conversation-started-by.js';
 import { ensureCostIssueRollup } from './cost-issue-rollup.js';
 import { getOverdeckDatabasePath, OVERDECK_MIGRATION_PATH } from './paths.js';
 
@@ -183,6 +184,10 @@ function ensureRuntimeIndexesSync(db: SqliteDatabase): void {
   runSchemaTopUp(db, 'ALTER TABLE `conversations` ADD COLUMN `started_by_environment_id` text');
   // PAN-5673: when the operator stopped the conversation on purpose (epoch ms); null = not stopped on purpose.
   runSchemaTopUp(db, 'ALTER TABLE `conversations` ADD COLUMN `stopped_on_purpose_at` integer');
+  // PAN-5849: who started the row and the starter row (no REFERENCES: vacateConversationName deletes rows).
+  runSchemaTopUp(db, 'ALTER TABLE `conversations` ADD COLUMN `started_by` text');
+  runSchemaTopUp(db, 'ALTER TABLE `conversations` ADD COLUMN `started_by_conversation_id` text');
+  runSchemaTopUp(db, CONVERSATION_STARTED_BY_BACKFILL_SQL);
 }
 
 /** `app_settings` key recording that the pipeline-mirror drop already ran. */

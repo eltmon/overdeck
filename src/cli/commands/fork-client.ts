@@ -1,6 +1,7 @@
 import type { RuntimeName } from '../../lib/runtimes/types.js';
 import type { AgentRole } from '@overdeck/contracts';
 import { readAncestorAgentIds, verdictCallerFromEnv } from '../../lib/cloister/verdict-caller.js';
+import { senderFromEnv } from '../../lib/terminal-backends/prompt-guard.js';
 
 /**
  * Drive a conversation fork/handoff through the dashboard server.
@@ -160,7 +161,8 @@ export async function forkConversationViaServer(
       // The server enforces a same-origin CSRF check on mutating requests. Send
       // an Origin matching the loopback API base, which is always in the
       // server's trusted-origin set (see routes/origin-validation.ts).
-      headers: { 'content-type': 'application/json', origin: base },
+      // PAN-5849: who is asking, so the server records started_by (agent from a managed pane).
+      headers: { 'content-type': 'application/json', origin: base, 'x-overdeck-sender': senderFromEnv().id },
       body: JSON.stringify(body),
     });
   } catch (err) {

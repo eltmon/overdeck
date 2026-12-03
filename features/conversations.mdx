@@ -1414,6 +1414,20 @@ transcript belongs to an issue workspace, where it came from (a named conversati
 session, or a subagent), the date of the latest match, the role, the number of matching chunks when
 there is more than one, and `archived` for archived conversations.
 
+Each row also says who started the conversation. **You** marks a conversation you started from the
+dashboard, a paired device or your phone, or with `pan` in your own terminal. **Agent** marks one an
+agent started: a handoff or fork run from inside a conversation or agent pane (the Flywheel's
+included), an MCP `start_conversation` call, a gauntlet lane, a subagent transcript, or a session
+that has no Overdeck conversation. When Overdeck knows which conversation started it, the label also
+names that conversation, for example `Agent · from Flywheel`. **Pipeline** marks review, test and
+other pipeline agents. Conversations from before this change that Overdeck cannot attribute, and ones
+started by a script that does not identify itself, have no label.
+
+The **Mine**, **Agents** and **All** buttons in the palette footer filter the conversation results.
+**Mine** shows conversations you started plus unlabelled ones. **Agents** shows agent and pipeline
+conversations. **All** shows everything. All is the default, and your browser remembers the choice.
+The filter also applies to results from linked machines.
+
 Results rank in three tiers, in this order:
 
 1. **Title matches.** Every query term starts a word of the conversation's title.

@@ -5,13 +5,21 @@
  * search and turns each linked machine's hits into palette rows grouped
  * "On <label>". Hit names arrive as `@<env>/<name>`; choosing one opens
  * `/conv/@<env>/<name>`, which the linked-conversation proxy serves. A machine
- * that failed (timeout, older Overdeck) contributes no rows.
+ * that failed (timeout, older Overdeck) contributes no rows. The palette's
+ * Mine / Agents / All filter applies here in the browser, by each hit's
+ * `startedBy` (a missing field counts as unknown, PAN-5849).
  */
 import { useEffect, useMemo, useState } from 'react';
 import { MessageCircle } from 'lucide-react';
 
 import { buildConversationUrl } from '../App/routes';
-import { describeConversationHit, type PaletteConversationHit } from './palette-conversation-hits';
+import {
+  conversationOriginLabel,
+  describeConversationHit,
+  matchesConversationOriginFilter,
+  type ConversationOriginFilter,
+  type PaletteConversationHit,
+} from './palette-conversation-hits';
 
 export interface FleetSearchMachine {
   environmentId: string;
@@ -32,13 +40,19 @@ export async function fetchFleetSearch(query: string, signal: AbortSignal): Prom
 }
 
 /** Rows shaped like the palette's own conversation rows; `group` is "On <label>". */
-export function fleetHitActions(machines: ReadonlyArray<FleetSearchMachine>, open: (url: string) => void = defaultOpen) {
-  return machines.flatMap((machine) => (Array.isArray(machine.conversations) ? machine.conversations : []).map((hit) => {
+export function fleetHitActions(
+  machines: ReadonlyArray<FleetSearchMachine>,
+  open: (url: string) => void = defaultOpen,
+  filter: ConversationOriginFilter = 'all',
+) {
+  return machines.flatMap((machine) => (Array.isArray(machine.conversations) ? machine.conversations : [])
+    .filter((hit) => matchesConversationOriginFilter(hit.startedBy, filter))
+    .map((hit) => {
     const described = describeConversationHit(hit);
     return {
       id: `fleet-${hit.conversationId}-${hit.byteOffset ?? 'title'}`,
       label: described.label,
-      description: `${machine.label} · ${described.sourceLabel}`,
+      description: [machine.label, conversationOriginLabel(hit), described.sourceLabel].filter(Boolean).join(' · '),
       icon: MessageCircle,
       group: `On ${machine.label}`,
       rank: hit.rank,
@@ -57,7 +71,7 @@ function defaultOpen(url: string): void {
 }
 
 /** The fleet rows for the palette's debounced query (none below two characters or while closed). */
-export function useFleetSearchActions(isOpen: boolean, query: string) {
+export function useFleetSearchActions(isOpen: boolean, query: string, filter: ConversationOriginFilter = 'all') {
   const [machines, setMachines] = useState<FleetSearchMachine[]>([]);
   useEffect(() => {
     const trimmed = query.trim();
@@ -69,5 +83,5 @@ export function useFleetSearchActions(isOpen: boolean, query: string) {
     void fetchFleetSearch(trimmed, controller.signal).then((next) => { if (!controller.signal.aborted) setMachines(next); });
     return () => controller.abort();
   }, [isOpen, query]);
-  return useMemo(() => fleetHitActions(machines), [machines]);
+  return useMemo(() => fleetHitActions(machines, defaultOpen, filter), [machines, filter]);
 }

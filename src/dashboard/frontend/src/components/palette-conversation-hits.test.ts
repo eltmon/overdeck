@@ -1,6 +1,12 @@
 import { describe, expect, it } from 'vitest';
 
-import { describeConversationHit, formatHitDate, type PaletteConversationHit } from './palette-conversation-hits';
+import {
+  conversationOriginLabel,
+  describeConversationHit,
+  formatHitDate,
+  matchesConversationOriginFilter,
+  type PaletteConversationHit,
+} from './palette-conversation-hits';
 
 function hit(overrides: Partial<PaletteConversationHit> = {}): PaletteConversationHit {
   return {
@@ -76,5 +82,40 @@ describe('describeConversationHit', () => {
 
     const withoutLastMatchAt = describeConversationHit(hit({ ts: '2026-01-01T00:00:00.000Z' }));
     expect(withoutLastMatchAt.chips).toContainEqual({ kind: 'date', text: formatHitDate('2026-01-01T00:00:00.000Z') });
+  });
+});
+
+describe('conversation origin label (PAN-5849)', () => {
+  it('labels operator, agent and pipeline rows', () => {
+    expect(conversationOriginLabel({ startedBy: 'operator', startedFrom: null })).toBe('You');
+    expect(conversationOriginLabel({ startedBy: 'agent', startedFrom: 'Flywheel' })).toBe('Agent · from Flywheel');
+    expect(conversationOriginLabel({ startedBy: 'agent', startedFrom: null })).toBe('Agent');
+    expect(conversationOriginLabel({ startedBy: 'pipeline', startedFrom: null })).toBe('Pipeline');
+  });
+
+  it('cuts a long starter title to 40 characters plus an ellipsis', () => {
+    const long = 'x'.repeat(60);
+    expect(conversationOriginLabel({ startedBy: 'agent', startedFrom: long })).toBe(`Agent · from ${'x'.repeat(40)}…`);
+  });
+
+  it('puts the origin chip first, and adds none for unknown or a missing field', () => {
+    expect(describeConversationHit(hit({ startedBy: 'operator' })).chips[0]).toEqual({ kind: 'origin', text: 'You' });
+    expect(describeConversationHit(hit({ startedBy: 'unknown' })).chips.some((chip) => chip.kind === 'origin')).toBe(false);
+    expect(describeConversationHit(hit()).chips.some((chip) => chip.kind === 'origin')).toBe(false);
+  });
+
+  it('filters Mine, Agents and All', () => {
+    const cases: Array<[PaletteConversationHit['startedBy'], boolean, boolean]> = [
+      ['operator', true, false],
+      ['unknown', true, false],
+      [undefined, true, false],
+      ['agent', false, true],
+      ['pipeline', false, true],
+    ];
+    for (const [startedBy, mine, agents] of cases) {
+      expect(matchesConversationOriginFilter(startedBy, 'mine')).toBe(mine);
+      expect(matchesConversationOriginFilter(startedBy, 'agents')).toBe(agents);
+      expect(matchesConversationOriginFilter(startedBy, 'all')).toBe(true);
+    }
   });
 });

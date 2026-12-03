@@ -66,6 +66,7 @@ import { UnknownModelError } from '../providers.js';
 import { sessionFilePath } from '../runtimes/storage/claude-code.js';
 import { getHarnessBehavior } from '../runtimes/behavior.js';
 import type { RuntimeName } from '../runtimes/types.js';
+import type { ConversationStartOrigin } from './conversation-started-by.js';
 import { getAgentRuntimeStateSync as getAgentRuntimeStateSyncFromAgents } from '../agents.js';
 import { activeComposerRegion } from '../pane-composer.js';
 import { capturePane, capturePaneViewport, deliveryVerifyLine, sendKeysAsync, sessionExists } from '../tmux.js';
@@ -696,6 +697,7 @@ async function existingIssueWorkspace(issueId: string): Promise<string | undefin
 export async function handleConversationSummaryFork(
   name: string,
   requestBody: Record<string, unknown>,
+  startOrigin?: ConversationStartOrigin,
 ): Promise<ReturnType<typeof jsonResponse>> {
   try {
     const conv = getConversationByName(name);
@@ -901,6 +903,7 @@ export async function handleConversationSummaryFork(
           ? handoffTitleFromFocus(handoffFocus, conv.title || conv.name)
           : `Summary Fork: ${conv.title || conv.name}`;
     const newConv = createConversation({
+      ...(startOrigin ? { startOrigin } : {}),
       name: newName,
       tmuxSession: newTmux,
       cwd: effectiveCwd,

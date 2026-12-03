@@ -24,6 +24,7 @@ beforeEach(() => {
 
 afterEach(() => {
   globalThis.fetch = originalFetch;
+  vi.unstubAllEnvs();
 });
 
 function postBody(): Record<string, unknown> {
@@ -93,5 +94,25 @@ describe('forkConversationViaServer (PAN-4338)', () => {
   it('sends hold only when requested (PAN-4499)', async () => {
     await forkConversationViaServer('source', { forkMode: 'handoff', hold: true }, { pollMs: 0, timeoutMs: 50 });
     expect(postBody()).toMatchObject({ hold: true });
+  });
+});
+
+function postHeaders(): Record<string, string> {
+  const call = fetchMock.mock.calls.find(([url]: [string]) => url.includes('/summary-fork'));
+  return (call![1] as RequestInit).headers as Record<string, string>;
+}
+
+describe('forkConversationViaServer sender header (PAN-5849)', () => {
+  it('sends the managed pane id as x-overdeck-sender', async () => {
+    vi.stubEnv('OVERDECK_AGENT_ID', 'conv-flywheel');
+    await forkConversationViaServer('source', { forkMode: 'handoff' }, { pollMs: 0, timeoutMs: 50 });
+    expect(postHeaders()['x-overdeck-sender']).toBe('conv-flywheel');
+  });
+
+  it('sends an operator sender id from an operator shell', async () => {
+    vi.stubEnv('OVERDECK_AGENT_ID', '');
+    await forkConversationViaServer('source', { forkMode: 'handoff' }, { pollMs: 0, timeoutMs: 50 });
+    expect(postHeaders()['x-overdeck-sender']).toMatch(/^conv-operator-/);
+    expect(typeof postBody()['callerKind']).toBe('string');
   });
 });

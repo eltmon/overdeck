@@ -14,6 +14,7 @@ import { promisify } from 'node:util';
 import { validateOrigin, validateOriginHeaders, getHeaderFromMap, type HeaderMap } from './origin-validation.js';
 import * as self from './conversations.js';
 import { crossSiteWriteRefusal } from '../linked-conversation-proxy.js';
+import { conversationStartOriginForRequest } from '../conversation-start-origin.js';
 import { withConversationMessageReceipt } from '../services/conversation-message-receipts.js';
 import { resurfaceIdleSettleAfterMessage } from '../services/conversation-idle-resurface.js';
 import {
@@ -323,6 +324,7 @@ const postConversationRoute = HttpRouter.add(
     console.log(`[conversations] POST /api/conversations origin=${reqOrigin} referer=${reqReferer} ua=${reqUserAgent.slice(0, 80)} xff=${reqXff} ip=${reqIp}`);
     return yield* Effect.promise(async () => handleConversationCreate(body, {
       generateAiTitle: (name: string, message: string) => generateAiTitle(name, message, conversationReadDependencies),
+      startOrigin: conversationStartOriginForRequest(request),
     }));
   }),
 );
@@ -939,7 +941,7 @@ const postConversationSummaryForkRoute = HttpRouter.add(
     const params = yield* HttpRouter.params;
     const name = decodeURIComponent(params['name'] ?? '');
     const body = yield* readJsonBody;
-    return yield* Effect.promise(() => handleConversationSummaryFork(name, body));
+    return yield* Effect.promise(() => handleConversationSummaryFork(name, body, conversationStartOriginForRequest(request)));
   }),
 );
 const postConversationPlanActionRoute = HttpRouter.add(
