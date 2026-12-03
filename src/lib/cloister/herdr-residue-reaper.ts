@@ -118,16 +118,35 @@ async function defaultHerdrApi(): Promise<HerdrApiClient | null> {
 let previousSightings = new Set<string>();
 
 /**
+ * PAN-5842 D8: after a sweep first sights a restored pane, one confirm sweep
+ * runs this long after it, so restored shells close about a minute after the
+ * sweep that found them instead of at the next 10-minute sweep.
+ */
+export const RESTORED_CONFIRM_DELAY_MS = 60_000;
+let confirmTimer: ReturnType<typeof setTimeout> | null = null;
+let sweeping = false;
+
+/**
  * Sweep Herdr workspaces for residue panes and close the ones
  * sighted on a prior sweep too. Returns a human-readable action string per
  * closed pane, for the patrol log. Honors the global deacon pause. Any
  * thrown Herdr error returns `[]` and leaves the previous sighting set
- * unchanged, so a transient outage never skips a pane's second sighting.
+ * unchanged, so a transient outage never skips a pane's second sighting. A
+ * call made while another sweep runs returns `[]` at once.
  */
 export async function reapHerdrResiduePanes(deps: HerdrResidueReapDeps = {}): Promise<string[]> {
   const isPaused = deps.isPaused ?? isDeaconGloballyPaused;
   if (isPaused()) return [];
+  if (sweeping) return [];
+  sweeping = true;
+  try {
+    return await sweep(deps);
+  } finally {
+    sweeping = false;
+  }
+}
 
+async function sweep(deps: HerdrResidueReapDeps): Promise<string[]> {
   const api = await (deps.herdrApi ?? defaultHerdrApi)();
   if (!api) return [];
 
@@ -176,7 +195,18 @@ export async function reapHerdrResiduePanes(deps: HerdrResidueReapDeps = {}): Pr
       actions.push(`closed ${kind} pane ${pane.paneId} in workspace ${pane.workspaceId}`);
     }
 
+    const before = previousSightings;
     previousSightings = new Set([...sighted].filter((key) => !closedKeys.has(key)));
+    // Only a FIRST sighting arms the confirm sweep, so a pane whose close keeps failing never re-arms it.
+    const firstRestoredSighting = views.some((view) => isRestoredResidue(view)
+      && !before.has(residueKey(view)) && previousSightings.has(residueKey(view)));
+    if (firstRestoredSighting && confirmTimer === null) {
+      confirmTimer = setTimeout(() => {
+        confirmTimer = null;
+        void reapHerdrResiduePanes(deps);
+      }, RESTORED_CONFIRM_DELAY_MS);
+      confirmTimer.unref?.();
+    }
 
     if (actions.length > 0) {
       logDeaconEvent(`[herdr-residue-reaper] ${actions.join('; ')}`);
@@ -200,4 +230,7 @@ interface ResidueRawPane {
 /** Test seam: no production caller (PAN-3958 CH-8). */
 export function _resetHerdrResidueSightingsForTests(): void {
   previousSightings = new Set();
+  if (confirmTimer !== null) clearTimeout(confirmTimer);
+  confirmTimer = null;
+  sweeping = false;
 }

@@ -1,4 +1,4 @@
-import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 
 vi.mock('../../../../src/lib/overdeck/control-settings.js', () => ({ isDeaconGloballyPaused: vi.fn(() => false) }));
 vi.mock('../../../../src/lib/activity-logger.js', () => ({ emitActivityEntry: vi.fn() }));
@@ -6,6 +6,7 @@ vi.mock('../../../../src/lib/persistent-logger.js', () => ({ logDeaconEvent: vi.
 
 import {
   _resetHerdrResidueSightingsForTests,
+  RESTORED_CONFIRM_DELAY_MS,
   reapHerdrResiduePanes,
   selectHerdrResiduePanes,
   type HerdrResidueReapDeps,
@@ -315,5 +316,87 @@ describe('reapHerdrResiduePanes', () => {
     expect(closed).toEqual([]);
     expect(processLiveness).not.toHaveBeenCalled();
     expect(readOrigin).not.toHaveBeenCalled();
+  });
+});
+
+describe('reapHerdrResiduePanes confirm sweep (PAN-5842)', () => {
+  beforeEach(() => {
+    vi.useFakeTimers();
+    _resetHerdrResidueSightingsForTests();
+    vi.clearAllMocks();
+  });
+
+  afterEach(() => {
+    _resetHerdrResidueSightingsForTests();
+    vi.useRealTimers();
+  });
+
+  const restoredPane = [{ pane_id: 'w8G:p1', workspace_id: 'w2' }];
+
+  function herdr(panes: Array<{ pane_id: string; workspace_id: string }>, closeFails = false) {
+    const closed: string[] = [];
+    const { api } = fakeApi((call) => {
+      if (call.method === 'workspace.list') return { workspaces: [{ workspace_id: 'w2' }] };
+      if (call.method === 'session.snapshot') return { snapshot: { panes } };
+      if (call.method === 'pane.close') {
+        closed.push(call.params.pane_id as string);
+        if (closeFails) return new Error('pane.close failed');
+      }
+      return {};
+    });
+    return { api, closed };
+  }
+
+  const exited = async () => 'exited' as const;
+  const restored = async () => ({ restored: true, hasChildren: false });
+
+  it('runs one confirm sweep 60 s after it sights a restored pane and closes it then', async () => {
+    const { api, closed } = herdr(restoredPane);
+    const deps = { isPaused: () => false, herdrApi: async () => api, processLiveness: exited, readOrigin: restored };
+
+    expect(await reapHerdrResiduePanes(deps)).toEqual([]);
+    expect(vi.getTimerCount()).toBe(1);
+
+    await vi.advanceTimersByTimeAsync(RESTORED_CONFIRM_DELAY_MS - 1);
+    expect(closed).toEqual([]);
+
+    await vi.advanceTimersByTimeAsync(1);
+    expect(closed).toEqual(['w8G:p1']);
+    expect(vi.getTimerCount()).toBe(0);
+  });
+
+  it('schedules no confirm sweep when nothing restored was sighted', async () => {
+    const { api } = herdr(restoredPane);
+    const notRestored = async () => ({ restored: false, hasChildren: false });
+
+    await reapHerdrResiduePanes({ isPaused: () => false, herdrApi: async () => api, processLiveness: exited, readOrigin: notRestored });
+
+    expect(vi.getTimerCount()).toBe(0);
+  });
+
+  it('returns [] and makes no Herdr call while another sweep is in flight', async () => {
+    const { api } = herdr(restoredPane);
+    let release: (value: HerdrApiClient) => void = () => {};
+    const herdrApi = vi.fn(() => new Promise<HerdrApiClient>((resolve) => { release = resolve; }));
+    const deps = { isPaused: () => false, herdrApi, processLiveness: exited, readOrigin: restored };
+
+    const first = reapHerdrResiduePanes(deps);
+    expect(await reapHerdrResiduePanes(deps)).toEqual([]);
+    expect(herdrApi).toHaveBeenCalledTimes(1);
+
+    release(api);
+    await first;
+  });
+
+  it('does not re-arm the confirm timer when a restored pane\'s close keeps failing', async () => {
+    const { api, closed } = herdr(restoredPane, true);
+    const deps = { isPaused: () => false, herdrApi: async () => api, processLiveness: exited, readOrigin: restored };
+
+    await reapHerdrResiduePanes(deps);
+    expect(vi.getTimerCount()).toBe(1);
+
+    await vi.advanceTimersByTimeAsync(RESTORED_CONFIRM_DELAY_MS);
+    expect(closed).toEqual(['w8G:p1']);
+    expect(vi.getTimerCount()).toBe(0);
   });
 });
