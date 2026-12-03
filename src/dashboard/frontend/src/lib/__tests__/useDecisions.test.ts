@@ -3,12 +3,19 @@ import { renderHook, waitFor } from '@testing-library/react';
 import { createElement, type ReactNode } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-import type { BackendRestartRecoverySnapshot, DiskAlertSnapshot, HarnessAutoUpdateSnapshot } from '@overdeck/contracts';
+import type {
+  BackendRestartRecoverySnapshot,
+  DiskAlertSnapshot,
+  HarnessAutoUpdateSnapshot,
+  UsageLimitHoldEntry,
+  UsageLimitHoldSnapshot,
+} from '@overdeck/contracts';
 import { useDashboardStore } from '../store';
 import { describePendingInput } from '../pendingInput';
 import { DISK_ALERT_QUERY_KEY } from '../diskAlert';
 import { HARNESS_AUTO_UPDATE_QUERY_KEY } from '../harnessAutoUpdate';
 import { BACKEND_RESTART_RECOVERY_QUERY_KEY } from '../backendRestartRecovery';
+import { formatResetTime, heldSubjectKinds, USAGE_LIMIT_HOLD_QUERY_KEY } from '../usageLimitHold';
 import {
   type AgentRequestRow,
   backendRestartDecisions,
@@ -18,6 +25,7 @@ import {
   harnessUpdateDecisions,
   isBlockingDecision,
   useDecisions,
+  usageLimitHoldDecisions,
   usePendingAgentRequestDecisions,
   withPendingAgentRequests,
   withPendingPaneChoices,
@@ -41,6 +49,8 @@ interface RenderDecisionsOptions {
   harnessAutoUpdate?: HarnessAutoUpdateSnapshot | null;
   /** PAN-5091: the cached `/api/backend-restart-recovery` snapshot. */
   backendRestart?: BackendRestartRecoverySnapshot | null;
+  /** PAN-5856: the cached `/api/usage-limit-hold` snapshot. */
+  usageLimitHold?: UsageLimitHoldSnapshot | null;
 }
 
 function renderDecisions(
@@ -61,6 +71,7 @@ function renderDecisions(
   queryClient.setQueryData(DISK_ALERT_QUERY_KEY, options.diskAlert ?? null); // PAN-5093
   queryClient.setQueryData(HARNESS_AUTO_UPDATE_QUERY_KEY, options.harnessAutoUpdate ?? null); // PAN-5108
   queryClient.setQueryData(BACKEND_RESTART_RECOVERY_QUERY_KEY, options.backendRestart ?? null); // PAN-5091
+  queryClient.setQueryData(USAGE_LIMIT_HOLD_QUERY_KEY, options.usageLimitHold ?? null); // PAN-5856
 
   return renderHook(() => useDecisions(), {
     wrapper: ({ children }: { children: ReactNode }) =>
@@ -714,3 +725,133 @@ describe('connector access requests (PAN-5686 FR-12)', () => {
   });
 });
 
+
+describe('usage-limit hold in Needs-you (PAN-5856)', () => {
+  const RESET = '2026-12-07T01:00:00.000Z';
+
+  function holdEntry(id: string, overrides: Partial<UsageLimitHoldEntry> = {}): UsageLimitHoldEntry {
+    return {
+      id,
+      kind: 'agent',
+      session: id,
+      label: id,
+      issueId: null,
+      role: 'work',
+      resumeMode: 'auto',
+      window: 'weekly',
+      headline: "You've hit your weekly limit · resets Dec 6, 8pm (America/New_York)",
+      resetsAt: RESET,
+      resetsAtText: 'Dec 6, 8pm (America/New_York)',
+      resetSource: 'quota-limits',
+      since: '2026-12-02T21:00:00.000Z',
+      state: 'blocked',
+      lastError: null,
+      ...overrides,
+    };
+  }
+
+  function hold(entries: UsageLimitHoldEntry[], run: UsageLimitHoldSnapshot['run'] = null): UsageLimitHoldSnapshot {
+    return { entries, run, autoResumeEnabled: true };
+  }
+
+  it('shows nothing without a snapshot, entries or a running run', () => {
+    expect(usageLimitHoldDecisions(null)).toEqual([]);
+    expect(usageLimitHoldDecisions(hold([]))).toEqual([]);
+  });
+
+  it('folds 17 weekly entries with one reset into one blocking decision', () => {
+    const entries = Array.from({ length: 17 }, (_, index) => holdEntry(`agent-pan-${index + 1}`, {
+      since: `2026-12-02T21:${String(index).padStart(2, '0')}:00.000Z`,
+    }));
+    const decisions = usageLimitHoldDecisions(hold(entries));
+    expect(decisions).toHaveLength(1);
+    expect(decisions[0]).toMatchObject({
+      id: 'usage-limit-hold',
+      kinds: ['usageLimit'],
+      blocking: true,
+      since: '2026-12-02T21:00:00.000Z',
+    });
+    expect(decisions[0]!.label.startsWith('17 agents stopped on the weekly usage limit, resets ')).toBe(true);
+    expect(decisions[0]!.label).toBe(`17 agents stopped on the weekly usage limit, resets ${formatResetTime(RESET)}`);
+  });
+
+  it('names a usage limit when the windows differ', () => {
+    const label = usageLimitHoldDecisions(hold([holdEntry('a'), holdEntry('b', { window: 'session' })]))[0]!.label;
+    expect(label).toBe(`2 agents stopped on a usage limit, resets ${formatResetTime(RESET)}`);
+  });
+
+  it('names the session limit and the first of several resets', () => {
+    const later = '2026-12-07T05:00:00.000Z';
+    const label = usageLimitHoldDecisions(hold([
+      holdEntry('a', { window: 'session', resetsAt: later }),
+      holdEntry('b', { window: 'session' }),
+    ]))[0]!.label;
+    expect(label).toBe(`2 agents stopped on the session usage limit, first resets ${formatResetTime(RESET)}`);
+  });
+
+  it('says the reset time is unknown when no entry knows it', () => {
+    const label = usageLimitHoldDecisions(hold([holdEntry('a', { resetsAt: null, window: 'other' })]))[0]!.label;
+    expect(label).toBe('1 agent stopped on a usage limit, reset time unknown');
+  });
+
+  it('keeps the decision while a run resumes the last entries', () => {
+    const run = {
+      trigger: 'operator' as const,
+      state: 'running' as const,
+      startedAt: '2026-12-02T22:00:00.000Z',
+      finishedAt: null,
+      current: 'a',
+      waitingForPressure: false,
+      total: 1,
+      results: [],
+    };
+    expect(usageLimitHoldDecisions(hold([], run))[0]).toMatchObject({
+      label: 'Resuming agents after the usage limit',
+      since: '2026-12-02T22:00:00.000Z',
+    });
+  });
+
+  it('keeps only the kinds that carry their own payload for a held session', () => {
+    expect(heldSubjectKinds(['usageLimit', 'paneQuestion', 'permissionRequest', 'rateLimit', 'agentTurnEnded'])).toEqual([]);
+    expect(heldSubjectKinds(['usageLimit', 'askUserQuestion'])).toEqual(['askUserQuestion']);
+  });
+
+  it('shows one hold row and no separate row for a held agent or conversation', () => {
+    setDashboardState(
+      {
+        'agent-pan-1': { id: 'agent-pan-1', issueId: 'PAN-1', pendingInputKinds: ['paneQuestion'] },
+        'agent-pan-2': { id: 'agent-pan-2', issueId: 'PAN-2', pendingInputKinds: ['askUserQuestion'] },
+      },
+      [],
+    );
+    const { result } = renderDecisions(
+      [{ name: 'conv-flywheel', title: 'Flywheel', pendingPaneChoice: usageLimitChoice }],
+      [],
+      {
+        usageLimitHold: hold([
+          holdEntry('agent-pan-1'),
+          holdEntry('conv-flywheel', { kind: 'conversation', session: 'conv-flywheel', role: null }),
+        ]),
+      },
+    );
+
+    expect(result.current.map((d) => d.id).sort()).toEqual(['agent-pan-2', 'usage-limit-hold']);
+    expect(result.current.find((d) => d.id === 'usage-limit-hold')?.usageLimitHold?.entries).toHaveLength(2);
+  });
+
+  it('keeps a held session’s own question as a separate row without its pane menu', () => {
+    const { result } = renderDecisions(
+      [{
+        name: 'conv-x',
+        title: 'X',
+        pendingPaneChoice: usageLimitChoice,
+        pendingAskUserQuestion: { toolUseId: 't1', askedAt: '2026-12-02T21:00:00.000Z', questions: [] },
+      }],
+      [],
+      { usageLimitHold: hold([holdEntry('conv-x', { kind: 'conversation', session: 'conv-conv-x', role: null })]) },
+    );
+    const row = result.current.find((d) => d.id === 'conv-x');
+    expect(row?.kinds).toEqual(['askUserQuestion']);
+    expect(row?.pendingPaneChoice).toBeUndefined();
+  });
+});
