@@ -35,11 +35,12 @@ export async function confirmResumedDispatch(
   const owed = readVerificationDispatchOwed(issueId);
   const head = await snapshotWorkspaceHeads(issueId, workspacePath).catch(() => undefined);
   // Decline only on evidence: a marker whose head differs, or a dirty tree.
+  // PAN-5881: journal `dirtyError()`'s own message (which names the dirty or
+  // unreadable member repo) rather than a fixed "uncommitted changes" string
+  // that hid an unreadable-tree failure as if it were ordinary dirt.
   const reason = owed && head !== owed.head
     ? 'the head moved after verification passed'
-    : await dirtyError()
-      ? 'the working tree has uncommitted changes'
-      : null;
+    : await dirtyError();
   if (!reason) return true;
 
   const canonicalIssueId = issueId.toUpperCase();
