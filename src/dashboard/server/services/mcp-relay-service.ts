@@ -11,8 +11,10 @@
  * (`mcp.public.enabled`, `mcp.public.relay.enabled` and a valid hostname). It needs a
  * signed-in overdeck.ai account; the account is re-read for every ticket. `startAnywhere`
  * starts it on a primary dashboard and `stopAnywhere` stops it. S-E (PAN-5494) calls
- * `restartMcpRelayTunnel` after a config write and reads `getMcpRelayTunnelStatus`; S-D
- * (PAN-5493) fills `relayCertificateSlot`.
+ * `restartMcpRelayTunnel` after a config write (never a bare start, which would drop the
+ * certificate factory) and reads `getMcpRelayTunnelStatus` and `getMcpRelayCertificateStatus`.
+ * S-D (PAN-5493) fills `relayCertificateSlot` through the certificate manager that
+ * `startAnywhere` passes as `deps.certificates`; without it no certificate is ordered.
  *
  * Logs carry the state and an error code only: never a ticket, a token or key material.
  */
@@ -22,6 +24,11 @@ import type tls from 'node:tls';
 import { getMcpRelayTicket, type McpRelayTicketResult } from '../../../lib/account/client.js';
 import { readAccount, type AccountRecord } from '../../../lib/account/store.js';
 import { isPublicIngressOpen, publicMcpRelayHostname } from '../../../lib/mcp/public-mcp.js';
+import type {
+  RelayCertificates,
+  RelayCertificatesFactory,
+  RelayCertificateStatus,
+} from '../../../lib/mcp/relay/cert-manager.js';
 import { acceptRelayStream, createRelayCertificateSlot } from '../../../lib/mcp/relay/tls-ingress.js';
 import {
   defaultRelaySocketFactories,
@@ -43,7 +50,7 @@ export interface McpRelayTunnelStatus {
   hasCertificate: boolean;
 }
 
-/** Test seams only; production passes nothing. */
+/** Test seams, plus `certificates`, which only `startAnywhere` passes in production. */
 export interface McpRelayServiceDeps {
   readAccount: () => Promise<AccountRecord | null>;
   fetchTicket: (baseUrl: string, deviceToken: string) => Promise<McpRelayTicketResult>;
@@ -52,6 +59,8 @@ export interface McpRelayServiceDeps {
   deliverHttpSocket: (socket: Duplex) => boolean;
   env: NodeJS.ProcessEnv;
   random: () => number;
+  /** Creates the certificate manager; omitted, no certificate is ordered (D-12). */
+  certificates: RelayCertificatesFactory;
 }
 
 const MESSAGES = {
@@ -61,6 +70,7 @@ const MESSAGES = {
 } as const;
 
 let client: RelayTunnelClient | null = null;
+let certificates: RelayCertificates | null = null;
 /** The state when no client runs: off, or an error found before one could start. */
 let idle: Pick<McpRelayTunnelStatus, 'state' | 'error'> = { state: 'off', error: null };
 let lastDeps: Partial<McpRelayServiceDeps> = {};
@@ -132,6 +142,9 @@ export async function startMcpRelayTunnel(deps: Partial<McpRelayServiceDeps> = {
     ? { connect: deps.connect, openStream: deps.openStream }
     : defaultRelaySocketFactories();
 
+  certificates = deps.certificates
+    ? deps.certificates({ hostname, slot: relayCertificateSlot, isTunnelOnline: () => client?.status().state === 'online' })
+    : null;
   client = new RelayTunnelClient({
     controlUrl: control.url,
     hostname,
@@ -143,19 +156,33 @@ export async function startMcpRelayTunnel(deps: Partial<McpRelayServiceDeps> = {
     },
     ...factories,
     onStream: (stream, open) => acceptRelayStream(stream, open, { hostname, certs: relayCertificateSlot, deliver }),
-    onStatus: (status) => logState(status.state, status.error?.code ?? null),
+    onStatus: (status) => {
+      logState(status.state, status.error?.code ?? null);
+      // TLS-ALPN-01 reaches this machine only through the tunnel, so orders wait for online.
+      if (status.state === 'online') void certificates?.check();
+    },
     random: deps.random,
   });
   client.start();
+  void certificates?.start();
 }
 
 export function stopMcpRelayTunnel(): void {
   generation += 1;
   client?.stop();
   client = null;
+  certificates?.stop();
+  certificates = null;
   for (const socket of delivered) socket.destroy();
   delivered.clear();
   setIdle('off', null);
+}
+
+const NO_CERTIFICATE: RelayCertificateStatus = { state: 'none', expiresAt: null, nextAttemptAt: null, error: null };
+
+/** The certificate manager's status for S-E, or `none` when no manager runs. */
+export function getMcpRelayCertificateStatus(): RelayCertificateStatus {
+  return certificates?.status() ?? { ...NO_CERTIFICATE };
 }
 
 /** Stop, then start with the current config. S-E calls it after writing `mcp.public.relay`. */

@@ -20,16 +20,19 @@
  *
  * Log lines carry the hostname, state, expiry and error code, never key material.
  */
+import { join } from 'node:path';
 import tls from 'node:tls';
 
 import type { CertificateAuthority, CertificateAuthorityErrorCode, ChallengeResponder } from './acme.js';
-import { CertificateAuthorityError } from './acme.js';
+import { CertificateAuthorityError, loadAcmeCertificateAuthority, resolveAcmeDirectory } from './acme.js';
 import {
+  ACCOUNT_KEY_FILE,
   inspectCertificate,
   loadRelayCertificate,
   readAcmeState,
   readIssuedCertificates,
   recordIssuedCertificate,
+  relayCertDir,
   saveRelayCertificate,
   writeAcmeState,
   type StoredCertificate,
@@ -317,3 +320,31 @@ export class RelayCertificateManager {
 function errorMessage(error: unknown): string {
   return (error instanceof Error ? error.message : String(error)).slice(0, MAX_ERROR_CHARS);
 }
+
+/** What the relay service needs from a certificate manager (W-6). */
+export interface RelayCertificates {
+  start(): Promise<void>;
+  check(): Promise<void>;
+  stop(): void;
+  status(): RelayCertificateStatus;
+}
+
+export type RelayCertificatesFactory = (opts: {
+  hostname: string;
+  slot: RelayCertificateSlot;
+  isTunnelOnline: () => boolean;
+}) => RelayCertificates;
+
+/** The production factory `startAnywhere` passes; never pass it in a test (it orders from a real CA). */
+export const createDefaultRelayCertificates: RelayCertificatesFactory = ({ hostname, slot, isTunnelOnline }) => {
+  const dir = relayCertDir();
+  const directory = resolveAcmeDirectory(process.env);
+  return new RelayCertificateManager({
+    hostname,
+    slot,
+    isTunnelOnline,
+    dir,
+    authorityId: directory.ok ? directory.id : 'invalid-directory',
+    loadAuthority: () => loadAcmeCertificateAuthority({ env: process.env, accountKeyPath: join(dir, ACCOUNT_KEY_FILE) }),
+  });
+};

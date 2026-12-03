@@ -16,9 +16,12 @@ import { makeTestCa, type IssuedCert, type TestCa } from '../../../../services/m
 import type { McpRelayTicketResult } from '../../../lib/account/client.js';
 import type { AccountRecord } from '../../../lib/account/store.js';
 import { invalidatePublicMcpConfig, publicMcpRelayHostname } from '../../../lib/mcp/public-mcp.js';
+import type { RelayCertificatesFactory, RelayCertificateStatus } from '../../../lib/mcp/relay/cert-manager.js';
+import type { RelayCertificateSlot } from '../../../lib/mcp/relay/tls-ingress.js';
 import type { RelayControlSocket } from '../../../lib/mcp/relay/tunnel-client.js';
 import { isRelaySocket } from '../public-ingress.js';
 import {
+  getMcpRelayCertificateStatus,
   getMcpRelayTunnelStatus,
   type McpRelayServiceDeps,
   relayCertificateSlot,
@@ -223,5 +226,89 @@ describe('mcp-relay-service', () => {
     // A client still configured for the old hostname would stop with hostname_mismatch here.
     second.frame({ type: 'ready', hostname: HOST_B });
     expect(getMcpRelayTunnelStatus()).toEqual({ state: 'online', error: null, hostname: HOST_B, hasCertificate: false });
+  });
+
+  describe('certificate manager wiring (PAN-5493)', () => {
+    const FAKE_STATUS: RelayCertificateStatus = {
+      state: 'waiting', expiresAt: null, nextAttemptAt: '2026-12-03T14:00:00.000Z', error: { code: 'order_failed', message: 'dns' },
+    };
+    const NONE: RelayCertificateStatus = { state: 'none', expiresAt: null, nextAttemptAt: null, error: null };
+
+    interface FakeCertificates {
+      opts: { hostname: string; slot: RelayCertificateSlot; isTunnelOnline: () => boolean };
+      start: ReturnType<typeof vi.fn>;
+      check: ReturnType<typeof vi.fn>;
+      stop: ReturnType<typeof vi.fn>;
+    }
+
+    function fakeFactory(): { factory: RelayCertificatesFactory; made: FakeCertificates[] } {
+      const made: FakeCertificates[] = [];
+      const factory: RelayCertificatesFactory = (opts) => {
+        const fake = { opts, start: vi.fn(async () => {}), check: vi.fn(async () => {}), stop: vi.fn() };
+        made.push(fake);
+        return { start: fake.start, check: fake.check, stop: fake.stop, status: () => FAKE_STATUS };
+      };
+      return { factory, made };
+    }
+
+    it('creates the manager with the hostname and slot, and checks once the tunnel is online', async () => {
+      await setRelay(true);
+      const { factory, made } = fakeFactory();
+      await startMcpRelayTunnel(deps({ certificates: factory }));
+      await flush();
+
+      expect(made).toHaveLength(1);
+      const fake = made[0]!;
+      expect(fake.opts.hostname).toBe(HOST);
+      expect(fake.opts.slot).toBe(relayCertificateSlot);
+      expect(fake.start).toHaveBeenCalledTimes(1);
+      expect(fake.opts.isTunnelOnline()).toBe(false);
+      expect(fake.check).not.toHaveBeenCalled();
+
+      const socket = sockets.at(-1)!;
+      socket.emit('open');
+      socket.frame({ type: 'ready', hostname: HOST });
+      expect(fake.opts.isTunnelOnline()).toBe(true);
+      expect(fake.check).toHaveBeenCalledTimes(1);
+      expect(getMcpRelayCertificateStatus()).toEqual(FAKE_STATUS);
+    });
+
+    it('stops the manager on stop and reports none afterwards', async () => {
+      await setRelay(true);
+      const { factory, made } = fakeFactory();
+      await online(deps({ certificates: factory }));
+
+      stopMcpRelayTunnel();
+
+      expect(made[0]!.stop).toHaveBeenCalledTimes(1);
+      expect(getMcpRelayCertificateStatus()).toEqual(NONE);
+    });
+
+    it('stops the first manager and creates one for the new hostname on restart', async () => {
+      await setRelay(true);
+      const { factory, made } = fakeFactory();
+      const fetchTicket = vi.fn(async (): Promise<McpRelayTicketResult> => ({
+        ok: true, ticket: SECRET_TICKET, hostname: publicMcpRelayHostname() ?? '', expiresAt: Date.now() + 600_000,
+      }));
+      await online(deps({ fetchTicket, certificates: factory }));
+      await setRelay(true, HOST_B);
+
+      await restartMcpRelayTunnel();
+      await flush();
+
+      expect(made).toHaveLength(2);
+      expect(made[0]!.stop).toHaveBeenCalledTimes(1);
+      expect(made[1]!.opts.hostname).toBe(HOST_B);
+      expect(made[1]!.start).toHaveBeenCalledTimes(1);
+    });
+
+    it('orders nothing and reports none without a certificates factory', async () => {
+      await setRelay(true);
+      await online(deps());
+
+      expect(getMcpRelayTunnelStatus().state).toBe('online');
+      expect(relayCertificateSlot.serving()).toBeNull();
+      expect(getMcpRelayCertificateStatus()).toEqual(NONE);
+    });
   });
 });
