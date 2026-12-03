@@ -4,17 +4,17 @@
     "created": "2026-12-03T19:51:17Z",
     "author": "overdeck/0.0.0",
     "description": "Plan for PAN-5759: Desktop: content security policy for the dashboard window",
-    "updated": "2026-12-03T20:07:27.602Z"
+    "updated": "2026-12-03T21:39:23.540Z"
   },
   "plan": {
     "id": "pan-5759",
     "title": "Desktop: content security policy for the dashboard window",
-    "status": "proposed",
+    "status": "running",
     "uid": "bb488757-fd81-452e-9964-eb5d7ee458fd",
     "author": "agent:claude-opus-5-5",
-    "sequence": 2,
+    "sequence": 5,
     "created": "2026-12-03T19:51:17Z",
-    "updated": "2026-12-03T20:07:27.602Z",
+    "updated": "2026-12-03T21:39:23.540Z",
     "references": [
       {
         "uri": "https://github.com/eltmon/overdeck/issues/5759",
@@ -511,5 +511,5 @@
       "promotionIntent": "automatic"
     }
   },
-  "status": "proposed"
+  "status": "active"
 }
