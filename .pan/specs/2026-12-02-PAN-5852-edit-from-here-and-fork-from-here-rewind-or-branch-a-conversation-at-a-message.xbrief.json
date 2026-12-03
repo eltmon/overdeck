@@ -4,17 +4,17 @@
     "created": "2026-12-02T23:00:55Z",
     "author": "overdeck/0.0.0",
     "description": "Plan for PAN-5852: Edit from here and Fork from here: rewind or branch a conversation at a message",
-    "updated": "2026-12-02T23:01:20.426Z"
+    "updated": "2026-12-02T23:08:16.115Z"
   },
   "plan": {
     "id": "pan-5852",
     "title": "Edit from here and Fork from here: rewind or branch a conversation at a message",
-    "status": "proposed",
+    "status": "running",
     "uid": "06f1d600-e5a6-4730-8135-85448a9466f0",
     "author": "agent:claude-opus-5-5",
-    "sequence": 2,
+    "sequence": 5,
     "created": "2026-12-02T23:00:55Z",
-    "updated": "2026-12-02T23:01:20.426Z",
+    "updated": "2026-12-02T23:08:16.115Z",
     "references": [
       {
         "uri": "https://github.com/eltmon/overdeck/issues/5852",
@@ -2007,5 +2007,5 @@
       }
     ]
   },
-  "status": "proposed"
+  "status": "active"
 }
