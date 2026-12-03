@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-5849",
   "created": "2026-12-03T00:38:50.294Z",
-  "updated": "2026-12-03T01:45:45.888Z",
+  "updated": "2026-12-03T01:45:47.643Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -122,6 +122,11 @@
     "fleet-mcp-door.ac2": {
       "status": "completed",
       "doneAt": "2026-12-03T01:45:45.888Z"
+    },
+    "palette-api": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-5849",
+      "claimedAt": "2026-12-03T01:45:47.643Z"
     }
   }
 }
