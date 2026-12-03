@@ -326,6 +326,16 @@ Deacon child, because the delivery and resume doors live there (60 s, skips peer
 dashboards, a frozen Deacon and `OVERDECK_DISABLE_SCHEDULED_MESSAGES=1`). Reset
 times come from `conversation-usage-limit.ts` and `limit-reset-text.ts`.
 
+Usage-limit hold (PAN-5856): `services/usage-limit-hold.ts` (primary dashboard
+only, pure rules in `src/lib/usage-limit-hold.ts`) reads every live Claude Code
+agent and conversation pane every 30 s and holds the sessions stopped at the
+usage-limit menu. It answers "Stop and wait for limit to reset" and sends a
+continue message, automatically after the reset for agents, the Flywheel and
+lanes, and for everything on **Resume all now**; a conversation with a queued
+scheduled message gets it through `deliverScheduledHeadNow` in the tick module.
+Routes `GET /api/usage-limit-hold`, `POST /api/usage-limit-hold/resume-all|stop`;
+the frontend shows one Needs-you row (`UsageLimitHoldCard`).
+
 ## Conversation triage: settle and snooze (PAN-4639)
 
 `conversations.settled_at` / `settle_reason` (`manual` | `merge` | `idle`) /
