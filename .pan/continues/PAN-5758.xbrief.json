@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-5758",
   "created": "2026-12-03T19:57:37.390Z",
-  "updated": "2026-12-03T20:27:02.130Z",
+  "updated": "2026-12-03T20:27:44.738Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -52,6 +52,11 @@
     "endpoints-follow-bind-host.ac4": {
       "status": "completed",
       "doneAt": "2026-12-03T20:27:02.129Z"
+    },
+    "desktop-spawn-env-pin": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-5758",
+      "claimedAt": "2026-12-03T20:27:44.737Z"
     }
   }
 }
