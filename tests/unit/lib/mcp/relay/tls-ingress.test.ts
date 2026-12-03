@@ -131,6 +131,24 @@ describe('acceptRelayStream', () => {
     expect(result.deliver).not.toHaveBeenCalled();
   });
 
+  it('destroys a delivered TLS 1.2 socket whose client keeps renegotiating', async () => {
+    const [clientSide, relaySide] = duplexPair();
+    relaySide.once('close', () => clientSide.destroy());
+    let delivered!: (socket: tls.TLSSocket) => void;
+    const deliveredSocket = new Promise<tls.TLSSocket>((resolve) => { delivered = resolve; });
+    acceptRelayStream(relaySide, { clientIp: '198.51.100.7' }, { hostname: HOST, certs: slot({ serving: true }), deliver: (socket) => delivered(socket) });
+    const client = tls.connect({ socket: clientSide, servername: HOST, ca: ca.caPem, ALPNProtocols: ['http/1.1'], maxVersion: 'TLSv1.2' });
+    client.on('error', () => undefined);
+    client.once('secureConnect', () => {
+      // Node's server limit is 3 renegotiations in 10 minutes; past it only '_tlsError' fires.
+      const again = (): void => { client.renegotiate({}, (err) => { if (!err) again(); }); };
+      again();
+    });
+    const server = await deliveredSocket;
+    await new Promise<void>((resolve) => (server.destroyed ? resolve() : server.once('close', () => resolve())));
+    expect(server.destroyed).toBe(true);
+  });
+
   it('closes a stream that is not TLS', async () => {
     const [clientSide, relaySide] = duplexPair();
     const deliver = vi.fn();

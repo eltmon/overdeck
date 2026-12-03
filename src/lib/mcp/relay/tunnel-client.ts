@@ -41,6 +41,8 @@ export const REFRESH_RETRY_MS = 30_000;
 export const MAX_RELAY_STREAMS = 32;
 export const BACKOFF_BASE_MS = 1_000;
 export const BACKOFF_MAX_MS = 60_000;
+/** Longest wait for a control or data socket's TLS and WebSocket opening handshake. */
+export const RELAY_HANDSHAKE_TIMEOUT_MS = 10_000;
 
 export type RelayTunnelState = 'off' | 'connecting' | 'online' | 'error';
 
@@ -125,10 +127,13 @@ export function resolveRelayControlUrl(env: NodeJS.ProcessEnv): { ok: true; url:
 /**
  * D-10: the production `connect` and `openStream`, sharing one set of TLS options. The data
  * socket's duplex is created synchronously, so the relay's first message (the public
- * client's ClientHello) is never lost. `tls` is for tests only.
+ * client's ClientHello) is never lost. Both bound their opening handshake; `tls` is for tests.
  */
-export function defaultRelaySocketFactories(tls?: { ca?: string; servername?: string }): Pick<RelayTunnelDeps, 'connect' | 'openStream'> {
-  const options = { perMessageDeflate: false, ...tls };
+type RelaySocketOptions = { ca?: string; servername?: string; handshakeTimeoutMs?: number };
+export function defaultRelaySocketFactories(tls?: RelaySocketOptions): Pick<RelayTunnelDeps, 'connect' | 'openStream'> {
+  const { handshakeTimeoutMs = RELAY_HANDSHAKE_TIMEOUT_MS, ...tlsOptions } = tls ?? {};
+  // `ws` bounds the opening handshake only with handshakeTimeout; a stall then ends in 'close' and a reconnect.
+  const options = { perMessageDeflate: false, handshakeTimeout: handshakeTimeoutMs, ...tlsOptions };
   return {
     connect: (url) => new WebSocket(url, options),
     openStream: (url) => new Promise<Duplex>((resolve, reject) => {
@@ -229,9 +234,7 @@ export class RelayTunnelClient {
 
   private clearTimers(): void {
     for (const timer of [this.reconnectTimer, this.refreshTimer, this.pingTimer]) if (timer) clearTimeout(timer);
-    this.reconnectTimer = null;
-    this.refreshTimer = null;
-    this.pingTimer = null;
+    this.reconnectTimer = this.refreshTimer = this.pingTimer = null;
   }
 
   private scheduleReconnect(): void {

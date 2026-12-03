@@ -6,6 +6,7 @@
 import { randomBytes } from 'node:crypto';
 import http from 'node:http';
 import https from 'node:https';
+import net from 'node:net';
 import tls from 'node:tls';
 
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
@@ -118,5 +119,23 @@ describe('relay loopback wire (PAN-5492)', () => {
     expect(response).toEqual({ status: 200, body: 'served /through-the-relay' });
     expect(seen).toEqual([`GET /through-the-relay ${HOST}`]);
     expect(statuses).not.toContain('error');
+  });
+});
+
+describe('relay socket opening handshake (CodeRabbit 4784468003)', () => {
+  it('ends a control or data socket whose server accepts TCP and never answers', async () => {
+    const stalled = net.createServer(() => undefined);
+    await new Promise<void>((resolve) => stalled.listen(0, '127.0.0.1', resolve));
+    const port = (stalled.address() as net.AddressInfo).port;
+    try {
+      const factories = defaultRelaySocketFactories({ handshakeTimeoutMs: 50 });
+      const control = factories.connect(`ws://127.0.0.1:${port}/v1/tunnel`);
+      control.on('error', () => undefined);
+      const code = await new Promise<number>((resolve) => control.on('close', (closeCode) => resolve(closeCode)));
+      expect(code).toBe(1006);
+      await expect(factories.openStream(`ws://127.0.0.1:${port}/v1/stream/${'0'.repeat(32)}`)).rejects.toThrow('relay stream did not open');
+    } finally {
+      stalled.close();
+    }
   });
 });

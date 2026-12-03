@@ -111,6 +111,11 @@ function terminate(
   });
   const handshakeTimer = setTimeout(() => socket.destroy(), HANDSHAKE_TIMEOUT_MS);
   socket.on('error', () => socket.destroy());
+  // A TLSSocket built directly (not by tls.Server) never releases control, so Node reports
+  // some TLS-layer failures only as '_tlsError', never 'error'. The TLS 1.2 renegotiation
+  // limit is one: a client that keeps renegotiating would otherwise keep the socket alive.
+  // tls.Server listens to the same event for its 'tlsClientError'.
+  socket.on('_tlsError', () => socket.destroy());
   socket.once('close', () => {
     clearTimeout(handshakeTimer);
     raw.destroy();
