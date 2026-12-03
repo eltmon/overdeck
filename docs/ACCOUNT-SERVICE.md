@@ -340,11 +340,11 @@ A refund issued in the Creem dashboard does not end access by itself: also revok
 Sign-up stays invite-only until the operator does all of the following:
 
 1. Make sure `0007_open_signup.sql` is applied (`npx wrangler d1 migrations apply overdeck-account --remote`) and that this Worker was deployed after it, as the paragraph above says.
-2. Confirm that [PAN-5828](https://github.com/eltmon/overdeck/issues/5828) has shipped in the released dashboard and the deployed share Worker. It teaches the dashboard, the share page and the CLI the two new refusal reasons, `account_blocked` and `signup_limited`; before it, the dashboard shows a generic error and the share page its "expired" page for them.
+2. Confirm that [PAN-5828](https://github.com/eltmon/overdeck/issues/5828) has shipped in the released dashboard and CLI and in the deployed share Worker. It teaches the dashboard Account card, the share page, `pan account login`, `pan join` and the MCP connector the two new refusal reasons, `account_blocked` and `signup_limited`; before it, the dashboard shows a generic error and the share page its "expired" page for them. The phone app maps the reasons from its first store build that carries PAN-5828; an older phone build shows the raw reason code, as it already does for `invite_only`, and that does not block opening sign-up.
 3. Accept that free accounts can host Shared Sessions and that admitted viewers mint TURN credentials. Both are capped per GitHub id (`TURN_MINT_LIMIT` in the share Worker) and bounded by the 200-per-day sign-up cap.
 4. Add `"SIGNUP_MODE": "open"` to `vars` in `services/account/wrangler.jsonc`, commit it, and run `npx wrangler deploy`. A var set only in the Cloudflare dashboard is replaced by the committed `vars` at the next deploy, because `wrangler.jsonc` has no `keep_vars`.
 5. Open `/admin` and confirm the line "Sign-up: open."
-6. Update the user-facing pages that say sign-up or accounts are invite-only: `anywhere.mdx` (the intro, the plan table, "Availability" and the release notes near the end), `introduction.mdx`, `configuration/shared-sessions.mdx`, `configuration/remote-access.mdx` ("The relay plan") and `configuration/linked-machines.mdx`.
+6. Update the user-facing pages that say sign-up or accounts are invite-only: `anywhere.mdx` (the intro, the plan table, "Availability" and the release notes near the end), `introduction.mdx`, `configuration/shared-sessions.mdx`, `configuration/remote-access.mdx` ("The relay plan"), `configuration/linked-machines.mdx`, and `cli/share.mdx` (`pan join` step 1).
 
 To close sign-up again, remove the var and deploy. Existing accounts keep their access: open-signup grants stay valid, and only new sign-ups return to the pending-attempt flow.
 
