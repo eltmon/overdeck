@@ -1,6 +1,6 @@
 # Backlog Sequence
 
-_Last sequenced: 2026-12-03T04:11:01Z · model: claude-opus-5-5 · open: 717_
+_Last sequenced: 2026-12-03T05:19:29Z · model: claude-opus-5-5 · open: 718_
 
 
 | rank | issue | size | importance | condition | epic | depends-on | why |
@@ -113,6 +113,7 @@ _Last sequenced: 2026-12-03T04:11:01Z · model: claude-opus-5-5 · open: 717_
 | 101 | PAN-2758 | S | critical | needs-refinement |  |  | Provider capacity error silently zombies a spawned agent: willRetry=false, turn reported completed, state stays status=running forever |
 | 101 | PAN-5758 | S | medium | needs-refinement |  |  | Desktop dashboard server listens on 0.0.0.0; bind to loopback, but first check Docker workspaces that call back via host gateway. |
 | 102 | PAN-2817 | M | high | needs-refinement |  |  | Idle-at-prompt work/review agents are never redriven: gpt-5.6-sol sessions stop at the composer mid-task and sit for hours |
+| 103 | PAN-5888 | M | high | needs-refinement |  |  | Security follow-up to #5687: tighten device/machine management in account+directory Workers. Details private; deploy operator-only. |
 | 105 | PAN-2569 | XS | critical | ok |  |  | planning finalizes (issue→planned) but work agent does not auto-spawn |
 | 106 | PAN-4269 | M | high | ok |  |  | macOS conversations hang on 'Working…'/'waiting for transcript'; governor ruled out, root cause unknown (delivery or transcript find). |
 | 107 | PAN-3811 | M | high | ok |  |  | The PAN-3809 emergency strike prunes BuildKit unconditionally; inventory, bounded reclaim door and retention floor are still missing |
@@ -1052,10 +1053,10 @@ New this pass and the only supply-chain finding in the batch. A stale node_modul
 {
   "version": 1,
   "project": "overdeck",
-  "generatedAt": "2026-12-03T04:11:01Z",
+  "generatedAt": "2026-12-03T05:19:29Z",
   "model": "claude-opus-5-5",
   "pass": "incremental",
-  "openCount": 717,
+  "openCount": 718,
   "nodes": [
     {
       "issue": "PAN-5857",
@@ -2466,6 +2467,19 @@ New this pass and the only supply-chain finding in the batch. A stale node_modul
       "dependsOn": [],
       "why": "Idle-at-prompt work/review agents are never redriven: gpt-5.6-sol sessions stop at the composer mid-task and sit for hours",
       "rationale": "Triage: idle-at-prompt redrive is now deacon-lite's stuck-work-nudge routine; verify the composer-freeze detection gap against it. Rank held.",
+      "gate": "auto",
+      "planning": "auto"
+    },
+    {
+      "issue": "PAN-5888",
+      "rank": 103,
+      "size": "M",
+      "importance": "high",
+      "score": 55,
+      "condition": "needs-refinement",
+      "dependsOn": [],
+      "why": "Security follow-up to #5687: tighten device/machine management in account+directory Workers. Details private; deploy operator-only.",
+      "rationale": "New. Substrate-labelled security hardening from the PAN-5687 audit, so it sits at the high floor next to that audit's other open children (PAN-5759, PAN-5758). The public body defers scope to a private record and has no acceptance criteria, so it needs refinement before an agent can plan it; deploying the account and connect Workers stays the operator's call.",
       "gate": "auto",
       "planning": "auto"
     },
@@ -10966,6 +10980,13 @@ New this pass and the only supply-chain finding in the batch. A stale node_modul
     {
       "from": "PAN-5687",
       "to": "PAN-5759",
+      "type": "informs",
+      "source": "github-ref",
+      "confidence": 1
+    },
+    {
+      "from": "PAN-5687",
+      "to": "PAN-5888",
       "type": "informs",
       "source": "github-ref",
       "confidence": 1
