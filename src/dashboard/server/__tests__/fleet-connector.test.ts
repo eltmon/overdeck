@@ -77,7 +77,7 @@ describe('fleet spawn handlers with a connector caller', () => {
     const d = deps(SELF);
     const answer = readJsonResponse(await handleFleetConversation({ message: 'hi' }, CONNECTOR, d));
     expect(answer.status).toBe(201);
-    expect(d.createLocal).toHaveBeenCalledWith({ message: 'hi' });
+    expect(d.createLocal).toHaveBeenCalledWith({ message: 'hi' }, undefined);
   });
 
   it('refuses a conversation on another machine before any remote call', async () => {
