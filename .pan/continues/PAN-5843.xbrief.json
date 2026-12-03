@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-5843",
   "created": "2026-12-03T02:40:31.445Z",
-  "updated": "2026-12-03T03:26:08.684Z",
+  "updated": "2026-12-03T03:26:17.295Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -118,6 +118,11 @@
     "agent-idle-chip.ac4": {
       "status": "completed",
       "doneAt": "2026-12-03T03:26:08.684Z"
+    },
+    "core-services-usage": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-5843",
+      "claimedAt": "2026-12-03T03:26:17.295Z"
     }
   }
 }
