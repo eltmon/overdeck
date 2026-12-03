@@ -12,6 +12,7 @@
 import { Effect } from 'effect';
 import { HttpRouter } from 'effect/unstable/http';
 
+import { getSupervisedConversationByTmuxSession } from '../../../../lib/overdeck/conversations.js';
 import type { StoredEvent } from '../../event-store.js';
 import { jsonResponse } from '../../http-helpers.js';
 import { EventStoreService } from '../../services/domain-services.js';
@@ -45,12 +46,29 @@ const MAX_ANNOTATION_EVENTS = 500;
 const APPENDS_PER_COMPACTION = 288;
 const RANGE_ERROR = 'range must be 1h, 24h or 7d';
 
+/** PAN-5847: the structured owner of an annotation, resolved on the server. */
+export interface ResourceHistoryAnnotationTarget {
+  /** e.g. 'MIN-1169' */
+  issueId: string | null;
+  /** e.g. 'agent-min-1169', 'conv-20261126-5fcd' */
+  agentId: string | null;
+  /** e.g. '20261126-5fcd' */
+  conversationName: string | null;
+  /** e.g. 'java' */
+  processLabel: string | null;
+  pids: number[];
+}
+
 export interface ResourceHistoryAnnotation {
   ts: string;
   label: string;
   targetKind: string;
   targetId: string;
+  target: ResourceHistoryAnnotationTarget;
 }
+
+/** Looks up a conversation's name by its agent id (`conv-…`); null when unknown. */
+export type ConversationNameFor = (agentId: string) => string | null;
 
 export interface ResourceHistoryResponse {
   range: HistoryRange;
@@ -145,10 +163,69 @@ function asRecord(value: unknown): Record<string, unknown> | null {
   }
 }
 
+const AGENT_ID_RE = /^(?:conv|agent|planning|review|test|uat)-[a-z0-9][a-z0-9-]*$/i;
+const ISSUE_ID_RE = /^[A-Z][A-Z0-9]*-\d+$/;
+const ISSUE_FROM_AGENT_RE = /^(?:agent|planning|review|test|uat)-([a-z][a-z0-9]*-\d+)(?:-|$)/i;
+
+function defaultConversationNameFor(agentId: string): string | null {
+  try {
+    return getSupervisedConversationByTmuxSession(agentId)?.name ?? null;
+  } catch {
+    return null;
+  }
+}
+
+function nonEmptyString(value: unknown): string | null {
+  return typeof value === 'string' && value !== '' ? value : null;
+}
+
+function finiteNumbers(value: unknown): number[] {
+  return Array.isArray(value)
+    ? value.filter((entry): entry is number => typeof entry === 'number' && Number.isFinite(entry))
+    : [];
+}
+
+/** PAN-5847 §5.4: the first rule that yields a value wins, per field. */
+export function resolveAnnotationTarget(
+  details: Record<string, unknown>,
+  conversationNameFor: ConversationNameFor = defaultConversationNameFor,
+): ResourceHistoryAnnotationTarget {
+  const targetKind = details['targetKind'];
+  const targetId = nonEmptyString(details['targetId']);
+
+  let agentId = nonEmptyString(details['attributedAgentId']);
+  if (!agentId && targetKind === 'runaway-process' && targetId && AGENT_ID_RE.test(targetId)) agentId = targetId;
+
+  const attributedIssueId = nonEmptyString(details['attributedIssueId']);
+  let issueId: string | null = null;
+  if (attributedIssueId && ISSUE_ID_RE.test(attributedIssueId)) issueId = attributedIssueId;
+  else if (targetId && ISSUE_ID_RE.test(targetId)) issueId = targetId;
+  else if (agentId) issueId = ISSUE_FROM_AGENT_RE.exec(agentId)?.[1]?.toUpperCase() ?? null;
+
+  const conversationName = agentId?.startsWith('conv-')
+    ? conversationNameFor(agentId) ?? agentId.slice(5)
+    : null;
+
+  let processLabel: string | null = null;
+  let pids: number[] = [];
+  if (targetKind === 'host-process') {
+    const groups = details['processGroups'];
+    const top = Array.isArray(groups) ? asRecord(groups[0]) : null;
+    processLabel = nonEmptyString(top?.['label']);
+    pids = finiteNumbers(top?.['pids']);
+  } else if (targetKind === 'runaway-process') {
+    const pgid = details['pgid'];
+    if (typeof pgid === 'number' && Number.isFinite(pgid)) pids = [pgid];
+  }
+
+  return { issueId, agentId, conversationName, processLabel, pids };
+}
+
 function resourceAnnotationFromEvent(
   event: StoredEvent,
   range: HistoryRange,
   now: number,
+  conversationNameFor: ConversationNameFor,
 ): { tsMs: number; annotation: ResourceHistoryAnnotation } | null {
   const eventTs = new Date(event.timestamp).getTime();
   if (!Number.isFinite(eventTs) || eventTs <= now - RANGE_MS[range] || eventTs > now) return null;
@@ -169,6 +246,7 @@ function resourceAnnotationFromEvent(
       label: typeof message === 'string' ? message : event.type,
       targetKind,
       targetId,
+      target: resolveAnnotationTarget(details, conversationNameFor),
     },
   };
 }
@@ -177,6 +255,7 @@ export function buildResourceHistoryResponse(
   range: HistoryRange,
   activityEvents: readonly StoredEvent[],
   now: number = Date.now(),
+  conversationNameFor: ConversationNameFor = defaultConversationNameFor,
 ): ResourceHistoryResponse {
   const { resolutionMs, points } = store.series(range, now);
 
@@ -187,8 +266,15 @@ export function buildResourceHistoryResponse(
   }
   const bootedAt = store.bootedAt();
 
+  // One lookup per conversation per response.
+  const conversationNames = new Map<string, string | null>();
+  const memoizedConversationNameFor: ConversationNameFor = (agentId) => {
+    if (!conversationNames.has(agentId)) conversationNames.set(agentId, conversationNameFor(agentId));
+    return conversationNames.get(agentId) ?? null;
+  };
+
   const annotations = activityEvents
-    .map((event) => resourceAnnotationFromEvent(event, range, now))
+    .map((event) => resourceAnnotationFromEvent(event, range, now, memoizedConversationNameFor))
     .filter((entry): entry is { tsMs: number; annotation: ResourceHistoryAnnotation } => entry !== null)
     .sort((a, b) => a.tsMs - b.tsMs)
     .map((entry) => entry.annotation);

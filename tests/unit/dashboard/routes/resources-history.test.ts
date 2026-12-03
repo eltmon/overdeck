@@ -12,6 +12,7 @@ import {
   getResourceHistoryEffect,
   recordResourceHistorySample,
   resetResourceHistorySamples,
+  resolveAnnotationTarget,
   startResourceHistory,
 } from '../../../../src/dashboard/server/routes/resources/history.js';
 import { EventStoreService } from '../../../../src/dashboard/server/services/domain-services.js';
@@ -108,7 +109,7 @@ describe('PAN-2464 resources history', () => {
       }),
     ];
 
-    const response = buildResourceHistoryResponse('24h', events, Date.now());
+    const response = buildResourceHistoryResponse('24h', events, Date.now(), () => null);
 
     expect(response.annotations).toEqual([
       {
@@ -116,12 +117,14 @@ describe('PAN-2464 resources history', () => {
         label: 'Stack stopped',
         targetKind: 'stack',
         targetId: 'MIN-860',
+        target: { issueId: 'MIN-860', agentId: null, conversationName: null, processLabel: null, pids: [] },
       },
       {
         ts: '2026-07-07T11:50:00.000Z',
         label: 'Load 45 spike - vitest workers',
         targetKind: 'host-process',
         targetId: 'agent-pan-2341-test',
+        target: { issueId: null, agentId: null, conversationName: null, processLabel: null, pids: [] },
       },
     ]);
   });
@@ -246,6 +249,99 @@ describe('PAN-5847 resources history ranges', () => {
       limit: 500,
       payloadEquals: { path: '$.details.category', value: 'resources' },
     });
+  });
+});
+
+describe('PAN-5847 annotation targets', () => {
+  const noConversation = () => null;
+
+  it('a spike attributed to agent-min-1169 resolves issue MIN-1169', () => {
+    const target = resolveAnnotationTarget({
+      category: 'resources',
+      targetKind: 'host-process',
+      targetId: 'java',
+      attributedAgentId: 'agent-min-1169',
+      processGroups: [{ label: 'java', pids: [501] }],
+    }, noConversation);
+
+    expect(target).toEqual({
+      issueId: 'MIN-1169',
+      agentId: 'agent-min-1169',
+      conversationName: null,
+      processLabel: 'java',
+      pids: [501],
+    });
+  });
+
+  it('a runaway conversation target resolves the agent and the conversation name, no issue', () => {
+    const target = resolveAnnotationTarget({
+      category: 'resources',
+      targetKind: 'runaway-process',
+      targetId: 'conv-20261128-8041',
+      pgid: 4242,
+    }, noConversation);
+
+    expect(target).toEqual({
+      issueId: null,
+      agentId: 'conv-20261128-8041',
+      conversationName: '20261128-8041',
+      processLabel: null,
+      pids: [4242],
+    });
+  });
+
+  it('prefers the stored conversation name and looks each one up once per response', () => {
+    const lookup = vi.fn((agentId: string) => (agentId === 'conv-20261128-8041' ? 'release-notes' : null));
+    const event = (sequence: number) => activityEvent(sequence, new Date(Date.now() - 1000 * sequence).toISOString(), {
+      message: 'Runaway',
+      details: { category: 'resources', targetKind: 'runaway-process', targetId: 'conv-20261128-8041' },
+    });
+
+    const response = buildResourceHistoryResponse('24h', [event(1), event(2)], Date.now(), lookup);
+
+    expect(response.annotations.map((a) => a.target.conversationName)).toEqual(['release-notes', 'release-notes']);
+    expect(lookup).toHaveBeenCalledTimes(1);
+  });
+
+  it('an unattributed spike keeps issue, agent and conversation null and carries the top group pids', () => {
+    const target = resolveAnnotationTarget({
+      category: 'resources',
+      targetKind: 'host-process',
+      targetId: 'chrome-headless',
+      processGroups: [
+        { label: 'chrome-headless', pids: [11, 12, 'x'] },
+        { label: 'bash', pids: [99] },
+      ],
+    }, noConversation);
+
+    expect(target).toEqual({
+      issueId: null,
+      agentId: null,
+      conversationName: null,
+      processLabel: 'chrome-headless',
+      pids: [11, 12],
+    });
+  });
+
+  it('an agent id with a slot suffix still yields its issue', () => {
+    expect(resolveAnnotationTarget({
+      targetKind: 'host-process',
+      targetId: 'host',
+      attributedAgentId: 'agent-pan-5448-slot-1',
+    }, noConversation).issueId).toBe('PAN-5448');
+  });
+
+  it('an attributed issue id wins, and a non-agent runaway owner is not an agent', () => {
+    expect(resolveAnnotationTarget({
+      targetKind: 'host-process',
+      targetId: 'host',
+      attributedAgentId: 'agent-pan-1',
+      attributedIssueId: 'MIN-7',
+    }, noConversation).issueId).toBe('MIN-7');
+    expect(resolveAnnotationTarget({
+      targetKind: 'runaway-process',
+      targetId: 'chrome headless',
+    }, noConversation)).toMatchObject({ agentId: null, issueId: null });
   });
 });
 
