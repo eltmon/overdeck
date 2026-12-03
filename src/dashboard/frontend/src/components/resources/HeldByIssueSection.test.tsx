@@ -111,6 +111,24 @@ describe('HeldByIssueSection (PAN-5840)', () => {
     expect(onOpenTerminal).toHaveBeenCalledWith('w1:p1');
   });
 
+  // PAN-5845 WI-8: Stop on a live agent line opens the resource action dialog.
+  it('sends Stop on a live review agent line as agent-stop for its pane, and offers no Stop for a remote agent', () => {
+    const onAction = vi.fn();
+    const row = issue({
+      issueId: 'PAN-2',
+      liveAgents: [agent({ paneId: 'w2:p2', issueId: 'PAN-2', role: 'review', state: 'idle' })],
+      remoteAgents: [{ agentId: 'agent-pan-2', model: 'claude-opus-5', status: 'running' }],
+    });
+    render(<HeldByIssueSection held={held([row])} filter="" onAction={onAction} />);
+    fireEvent.click(screen.getByRole('button', { name: 'Show what PAN-2 holds' }));
+    const stops = screen.getAllByRole('button', { name: 'Stop' });
+    expect(stops).toHaveLength(1);
+    fireEvent.click(stops[0]!);
+    expect(onAction).toHaveBeenCalledWith([{ action: 'agent-stop', target: 'w2:p2' }]);
+    const remoteLine = screen.getByText('work (remote) · running').parentElement;
+    expect(remoteLine?.querySelector('button')).toBeNull();
+  });
+
   it('opens the issue from its id and filters rows by title', () => {
     const other = issue({ issueId: 'PAN-3', title: 'Other work' });
     render(<HeldByIssueSection held={held([pan1, other])} filter="paid band" />);

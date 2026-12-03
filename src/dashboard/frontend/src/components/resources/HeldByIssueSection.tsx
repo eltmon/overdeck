@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import type { ResourceActionRequestItem } from '@overdeck/contracts';
 import type { HeldIssue, HeldResources } from '../../types';
 import { navigateToIssue } from '../AgentPillPopoverRow';
 import { agentStateText, formatDecimalBytes } from './resourceFormat';
@@ -8,7 +9,9 @@ import { agentStateText, formatDecimalBytes } from './resourceFormat';
  * panes, a Docker stack or a Fly machine on this host, sorted by RAM, each
  * expandable to its live agents, stack and workspace. Finished agents show
  * only as a count; they are listed once, under Finished (D10). No row label
- * is a pane id. No action controls but navigation and disclosure (D2).
+ * is a pane id. Each live agent line of an expanded row has Stop, which
+ * opens the resource action dialog (PAN-5845); remote agents get no Stop
+ * (Fly actions are #5905).
  */
 const TOP_ROWS = 10;
 
@@ -16,9 +19,13 @@ interface HeldByIssueSectionProps {
   held?: HeldResources;
   filter: string;
   onOpenTerminal?: (paneId: string) => void;
+  /** PAN-5845: opens ResourceActionDialog for these items. */
+  onAction?: (items: ResourceActionRequestItem[]) => void;
 }
 
-export function HeldByIssueSection({ held, filter, onOpenTerminal }: HeldByIssueSectionProps) {
+type OnAction = HeldByIssueSectionProps['onAction'];
+
+export function HeldByIssueSection({ held, filter, onOpenTerminal, onAction }: HeldByIssueSectionProps) {
   const [showAll, setShowAll] = useState(false);
   const [expanded, setExpanded] = useState<ReadonlySet<string>>(() => new Set());
   if (!held) return null;
@@ -71,6 +78,7 @@ export function HeldByIssueSection({ held, filter, onOpenTerminal }: HeldByIssue
                   open={expanded.has(row.issueId)}
                   onToggle={() => toggle(row.issueId)}
                   onOpenTerminal={onOpenTerminal}
+                  onAction={onAction}
                 />
               ))}
             </tbody>
@@ -86,11 +94,12 @@ export function HeldByIssueSection({ held, filter, onOpenTerminal }: HeldByIssue
   );
 }
 
-function IssueRows({ row, open, onToggle, onOpenTerminal }: {
+function IssueRows({ row, open, onToggle, onOpenTerminal, onAction }: {
   row: HeldIssue;
   open: boolean;
   onToggle: () => void;
   onOpenTerminal?: (paneId: string) => void;
+  onAction: OnAction;
 }) {
   return (
     <>
@@ -133,7 +142,7 @@ function IssueRows({ row, open, onToggle, onOpenTerminal }: {
       {open && (
         <tr className="list-meta" data-row-id={`issue-detail:${row.issueId}`}>
           <td colSpan={8} className="px-6 py-3 text-sm">
-            <IssueDetail row={row} onOpenTerminal={onOpenTerminal} />
+            <IssueDetail row={row} onOpenTerminal={onOpenTerminal} onAction={onAction} />
           </td>
         </tr>
       )}
@@ -141,7 +150,7 @@ function IssueRows({ row, open, onToggle, onOpenTerminal }: {
   );
 }
 
-function IssueDetail({ row, onOpenTerminal }: { row: HeldIssue; onOpenTerminal?: (paneId: string) => void }) {
+function IssueDetail({ row, onOpenTerminal, onAction }: { row: HeldIssue; onOpenTerminal?: (paneId: string) => void; onAction: OnAction }) {
   return (
     <div className="grid gap-3">
       <div>
@@ -154,6 +163,9 @@ function IssueDetail({ row, onOpenTerminal }: { row: HeldIssue; onOpenTerminal?:
             <span className="font-mono-ui text-xs text-muted-foreground">{agent.memoryBytes === null ? 'not measured' : formatDecimalBytes(agent.memoryBytes)}</span>
             <button type="button" className="text-xs text-muted-foreground hover:text-foreground hover:underline" onClick={() => onOpenTerminal?.(agent.paneId)}>
               Terminal
+            </button>
+            <button type="button" data-action="agent-stop" className="text-xs text-muted-foreground hover:text-foreground hover:underline" onClick={() => onAction?.([{ action: 'agent-stop', target: agent.paneId }])}>
+              Stop
             </button>
           </div>
         ))}
