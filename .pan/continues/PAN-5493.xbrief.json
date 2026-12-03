@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-5493",
   "created": "2026-12-03T13:22:21.068Z",
-  "updated": "2026-12-03T13:35:26.178Z",
+  "updated": "2026-12-03T13:41:07.195Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -56,9 +56,10 @@
       "doneAt": "2026-12-03T13:35:26.178Z"
     },
     "cert-manager-order": {
-      "status": "in_progress",
+      "status": "completed",
       "claimedBy": "agent-pan-5493",
-      "claimedAt": "2026-12-03T13:34:48.368Z"
+      "claimedAt": "2026-12-03T13:34:48.368Z",
+      "doneAt": "2026-12-03T13:41:07.195Z"
     },
     "acme-authority.ac1": {
       "status": "completed",
@@ -79,6 +80,26 @@
     "acme-authority.ac5": {
       "status": "completed",
       "doneAt": "2026-12-03T13:35:26.178Z"
+    },
+    "cert-manager-order.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-03T13:41:07.195Z"
+    },
+    "cert-manager-order.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-03T13:41:07.195Z"
+    },
+    "cert-manager-order.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-03T13:41:07.195Z"
+    },
+    "cert-manager-order.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-03T13:41:07.195Z"
+    },
+    "cert-manager-order.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-03T13:41:07.195Z"
     }
   }
 }
