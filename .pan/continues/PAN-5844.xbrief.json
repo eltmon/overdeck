@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-5844",
   "created": "2026-12-03T06:12:51.421Z",
-  "updated": "2026-12-03T06:16:07.982Z",
+  "updated": "2026-12-03T06:16:15.838Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -26,6 +26,11 @@
     "w1-mono-ui-font.ac3": {
       "status": "completed",
       "doneAt": "2026-12-03T06:16:07.982Z"
+    },
+    "w2-resources-title": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-5844",
+      "claimedAt": "2026-12-03T06:16:15.837Z"
     }
   }
 }
