@@ -4,17 +4,17 @@
     "created": "2026-12-03T10:21:47Z",
     "author": "overdeck/0.0.0",
     "description": "Plan for PAN-5492: MCP relay (S-C): machine tunnel client and TLS listener for public /mcp",
-    "updated": "2026-12-03T10:28:36.995Z"
+    "updated": "2026-12-03T10:29:42.229Z"
   },
   "plan": {
     "id": "pan-5492",
     "title": "MCP relay (S-C): machine tunnel client and TLS listener for public /mcp",
-    "status": "proposed",
+    "status": "running",
     "uid": "551964bd-cc86-4405-a1bc-d4c4887d6ef0",
     "author": "agent:claude-opus-5-5",
-    "sequence": 2,
+    "sequence": 5,
     "created": "2026-12-03T10:21:47Z",
-    "updated": "2026-12-03T10:28:36.995Z",
+    "updated": "2026-12-03T10:29:42.229Z",
     "references": [
       {
         "uri": "https://github.com/eltmon/overdeck/issues/5492",
@@ -1307,5 +1307,5 @@
       }
     ]
   },
-  "status": "proposed"
+  "status": "active"
 }
