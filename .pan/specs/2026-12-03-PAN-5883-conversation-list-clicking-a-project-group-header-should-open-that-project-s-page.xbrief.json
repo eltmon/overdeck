@@ -4,17 +4,17 @@
     "created": "2026-12-03T04:01:13Z",
     "author": "overdeck/0.0.0",
     "description": "Plan for PAN-5883: Conversation list: clicking a project group header should open that project's page",
-    "updated": "2026-12-03T04:04:20.163Z"
+    "updated": "2026-12-03T04:08:16.244Z"
   },
   "plan": {
     "id": "pan-5883",
     "title": "Conversation list: clicking a project group header should open that project's page",
-    "status": "proposed",
+    "status": "running",
     "uid": "5e87805b-7918-4df0-94bc-6ddbcf89657a",
     "author": "agent:claude-opus-5-5",
-    "sequence": 2,
+    "sequence": 5,
     "created": "2026-12-03T04:01:13Z",
-    "updated": "2026-12-03T04:04:20.163Z",
+    "updated": "2026-12-03T04:08:16.244Z",
     "references": [
       {
         "uri": "https://github.com/eltmon/overdeck/issues/5883",
@@ -369,5 +369,5 @@
       "promotionIntent": "automatic"
     }
   },
-  "status": "proposed"
+  "status": "active"
 }
