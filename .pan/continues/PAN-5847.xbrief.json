@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-5847",
   "created": "2026-12-03T13:56:11.591Z",
-  "updated": "2026-12-03T14:13:38.627Z",
+  "updated": "2026-12-03T14:13:48.493Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -78,6 +78,11 @@
     "event-store-since.ac4": {
       "status": "completed",
       "doneAt": "2026-12-03T14:13:38.626Z"
+    },
+    "history-route": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-5847",
+      "claimedAt": "2026-12-03T14:13:48.493Z"
     }
   }
 }
