@@ -4,17 +4,17 @@
     "created": "2026-12-03T08:30:00Z",
     "author": "overdeck/0.0.0",
     "description": "Plan for PAN-5491: MCP relay (S-B): SNI passthrough relay service on Fly (services/mcp-relay)",
-    "updated": "2026-12-03T07:22:08.821Z"
+    "updated": "2026-12-03T07:23:18.431Z"
   },
   "plan": {
     "id": "pan-5491",
     "title": "MCP relay (S-B): SNI passthrough relay service on Fly (services/mcp-relay)",
-    "status": "proposed",
+    "status": "running",
     "uid": "c95bf283-78f7-4737-96b8-efe43d82d343",
     "author": "agent:claude-opus-5-5",
-    "sequence": 2,
+    "sequence": 5,
     "created": "2026-12-03T08:30:00Z",
-    "updated": "2026-12-03T07:22:08.821Z",
+    "updated": "2026-12-03T07:23:18.431Z",
     "references": [
       {
         "uri": "https://github.com/eltmon/overdeck/issues/5491",
@@ -1230,5 +1230,5 @@
       }
     ]
   },
-  "status": "proposed"
+  "status": "active"
 }
