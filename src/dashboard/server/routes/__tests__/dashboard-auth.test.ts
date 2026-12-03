@@ -19,7 +19,6 @@ import {
   dashboardCsrfToken,
   dashboardSessionCookieHeader,
   hasDashboardAuthHeaders,
-  isTailscaleFunnelRequest,
   peerIsLocalContainerNetwork,
   peerIsManagedTraefikForLocalClient,
   rejectUnauthorizedDashboardRequest,
@@ -169,8 +168,6 @@ describe('dashboard session mint auth gate', () => {
   it('refuses a loopback mint that Tailscale Funnel proxied from the internet (PAN-4648)', () => {
     const funneled = fakeRequest({ remoteAddress: '127.0.0.1', headers: { 'tailscale-funnel-request': '?1' } });
     expect(rejectUnauthorizedDashboardSessionMintRequest(funneled)?.status).toBe(401);
-    expect(isTailscaleFunnelRequest({ 'tailscale-funnel-request': '?1' })).toBe(true);
-    expect(isTailscaleFunnelRequest({ 'x-forwarded-for': '203.0.113.9' })).toBe(false);
   });
 
   it('refuses a loopback mint that arrived through the overdeck.ai relay (PAN-5492)', () => {

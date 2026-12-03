@@ -12,7 +12,7 @@ import { readRemoteAccessConfig } from '../../../lib/remote-access/config.js';
 import { type ChannelMarker, channelOfRequest } from '../channel-peer.js';
 import { jsonResponse } from '../http-helpers.js';
 import { dashboardRunsInContainer, ensureManagedTraefikIdentity, managedTraefikIdentity, type ManagedTraefikIdentity } from '../managed-traefik-identity.js';
-import { hasFunnelHeader, publicIngressOf, publicIngressOfIncoming } from '../public-ingress.js';
+import { publicIngressOf, publicIngressOfIncoming } from '../public-ingress.js';
 import { gatePathname, requiredScopeFor } from '../route-scopes.js';
 import { getHeaderFromMap, getTrustedOrigins, normalizeOrigin, type HeaderMap } from './origin-validation.js';
 
@@ -497,11 +497,6 @@ export function isTrustedLocalNodeRequest(request: { headers: IncomingHttpHeader
  */
 export function hasProxyForwardingHeader(headers: HeaderMap): boolean {
   return ['x-forwarded-for', 'x-forwarded-host', 'forwarded'].some((name) => getHeaderFromMap(headers, name) !== undefined);
-}
-
-/** True for a request Tailscale Funnel proxied from the public internet. tailscaled deletes any client-sent copy and sets `?1` (ipn/ipnlocal/serve.go). */
-export function isTailscaleFunnelRequest(headers: HeaderMap): boolean {
-  return hasFunnelHeader(headers);
 }
 
 export function rejectUnauthorizedDashboardSessionMintRequest(
