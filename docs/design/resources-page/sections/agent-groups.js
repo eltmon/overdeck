@@ -48,6 +48,9 @@
     '  .grp-row > :nth-child(5) { display: none; }',
     '  .grp-row > :nth-child(6) { grid-area: a; }',
     '  .grp-summary { display: none; }',
+    '  .grp-bar { flex-wrap: wrap; }',
+    '  .grp-bar .btn { margin-left: 34px; }',
+    '  .grp-toggle { min-height: 36px; }',
     '  .bulk-bar { left: 16px; right: 16px; transform: none; justify-content: space-between; }',
     '}',
   ].join('\n'));
@@ -83,6 +86,8 @@
   // A conversation's name is not in the payload; the mockup derives a stable
   // conv-<date>-<hex> style name from the agent id so the toast reads like the
   // real route.
+  var SAMPLE_NAME = { source: 'sample', value: '', note: 'derived from the agent id; the payload carries no conversation name' };
+
   function convName(a) {
     var h = 0;
     for (var i = 0; i < a.id.length; i++) h = (h * 31 + a.id.charCodeAt(i)) >>> 0;
@@ -104,8 +109,8 @@
   function convRow(fx, a) {
     var st = stat(fx, a.id);
     return '<li class="grp-row list-row" data-row-id="agent:' + M.esc(a.id) + '">' +
-      check('agent:' + a.id, 'conversation ' + a.id + ' · stop') +
-      '<span class="label"><span class="row-title">' + M.esc(a.role === 'conversation' ? 'Conversation' : a.role) + '</span> <span class="sub">' + M.esc(shortPath(a.workspace)) + '</span></span>' +
+      check('agent:' + a.id, 'conversation ' + convName(a) + ' · stop') +
+      '<span class="label"><span class="row-title mono">' + M.prov(SAMPLE_NAME, convName(a)) + '</span> <span class="sub">' + M.esc((a.role === 'conversation' ? '' : a.role + ' · ') + shortPath(a.workspace)) + '</span></span>' +
       '<span class="sub">' + stateDot(a) + ' · <span class="mono">' + M.esc(a.model) + '</span></span>' +
       '<span class="num">' + M.prov(fx.overlay.agentStats[a.id], M.fmt.bytes(st.memoryBytes)) + '</span>' +
       '<span class="num">' + M.esc(M.fmt.ago(a.lastActivity)) + '</span>' +
@@ -121,8 +126,10 @@
       ? '<button type="button" class="btn btn-quiet" data-action="agent-open-issue" data-issue="' + M.esc(issue) + '">Open issue</button>'
       : '<button type="button" class="btn btn-quiet" data-action="agent-open-conversation" data-agent="' + M.esc(a.id) + '">Open conversation</button>';
     return '<li class="grp-row list-row" data-row-id="agent:' + M.esc(a.id) + '">' +
-      check('agent:' + a.id, 'session ' + a.id + ' · release') +
-      '<span class="label"><span class="row-title">' + M.esc(a.role === 'conversation' ? 'Conversation' : a.role) + '</span> <span class="sub">' + M.esc(issue || shortPath(a.workspace)) + '</span></span>' +
+      check('agent:' + a.id, (issue ? issue + ' ' + a.role : convName(a)) + ' session · release') +
+      '<span class="label">' + (issue
+        ? '<span class="row-title">' + M.esc(a.role) + '</span> <span class="sub">' + M.esc(issue) + '</span>'
+        : '<span class="row-title mono">' + M.prov(SAMPLE_NAME, convName(a)) + '</span> <span class="sub">' + M.esc(shortPath(a.workspace)) + '</span>') + '</span>' +
       '<span class="sub">finished · <span class="mono">' + M.esc(a.model) + '</span></span>' +
       '<span class="num">' + M.prov(fx.overlay.agentStats[a.id], M.fmt.bytes(st.memoryBytes)) + '</span>' +
       '<span class="num">' + M.esc(M.fmt.ago(a.lastActivity)) + '</span>' +
@@ -171,8 +178,8 @@
     if (action === 'agent-stop') {
       return M.openConfirm({
         actionId: action,
-        title: 'Stop ' + (a.role === 'conversation' ? 'conversation' : a.role + ' agent') + ' ' + a.id,
-        targets: [a.id + '  ' + a.role + ' · ' + a.state + ' · ' + a.workspace],
+        title: 'Stop conversation ' + convName(a),
+        targets: [convName(a) + '  ' + a.state + ' · ' + a.model + ' · last active ' + M.fmt.ago(a.lastActivity) + '  (pane ' + a.id + ')', a.workspace],
         impact: ['Workspace and branch are kept (same as pan kill)', 'Frees ' + M.fmt.bytes(st.memoryBytes) + ' RAM'],
         confirmLabel: 'Stop',
       });
@@ -180,8 +187,8 @@
     if (action === 'agent-release') {
       return M.openConfirm({
         actionId: action,
-        title: 'Release finished session ' + a.id,
-        targets: [a.id + '  ' + a.role + (issueOf(a) ? ' · ' + issueOf(a) : '') + ' · finished ' + M.fmt.ago(a.lastActivity)],
+        title: 'Release finished session ' + (issueOf(a) ? issueOf(a) + ' ' + a.role : convName(a)),
+        targets: [(issueOf(a) ? issueOf(a) + ' ' + a.role + ' session' : convName(a)) + ' · finished ' + M.fmt.ago(a.lastActivity) + '  (pane ' + a.id + ')'],
         impact: ['Frees ' + M.fmt.bytes(st.memoryBytes) + ' RAM', 'The transcript is kept; the conversation can be resumed later'],
         confirmLabel: 'Release session',
       });
@@ -190,8 +197,8 @@
       var busy = st.processCount > 1;
       return M.openConfirm({
         actionId: action,
-        title: 'Close terminal pane ' + a.id,
-        targets: [a.id + '  ' + a.workspace],
+        title: 'Close the terminal pane in ' + shortPath(a.workspace),
+        targets: [a.workspace + '  (pane ' + a.id + ')'],
         impact: busy
           ? ['A command is still running in it (' + (st.processCount - 1) + ' processes); closing the pane ends it', 'Frees ' + M.fmt.bytes(st.memoryBytes) + ' RAM']
           : ['The shell has no child processes', 'Frees ' + M.fmt.bytes(st.memoryBytes) + ' RAM'],
@@ -202,7 +209,7 @@
       return M.openConfirm({
         actionId: action,
         title: 'Release all ' + g.finished.length + ' finished sessions',
-        targets: g.finished.map(function (x) { return x.id + '  ' + x.role + (issueOf(x) ? ' · ' + issueOf(x) : '') + ' · ' + M.fmt.bytes(stat(fx, x.id).memoryBytes); }),
+        targets: g.finished.map(function (x) { return (issueOf(x) ? issueOf(x) + ' ' + x.role + ' session' : convName(x)) + ' · ' + M.fmt.bytes(stat(fx, x.id).memoryBytes) + '  (pane ' + x.id + ')'; }),
         impact: ['Frees ' + M.fmt.bytes(sumRam(fx, g.finished)) + ' RAM', 'Transcripts are kept; conversations can be resumed later'],
         confirmLabel: 'Release ' + g.finished.length + ' sessions',
       });
@@ -217,7 +224,7 @@
       return M.openConfirm({
         actionId: action,
         title: 'Close ' + idle.length + ' panes with no agent',
-        targets: idle.map(function (x) { return x.id + '  ' + x.workspace; }),
+        targets: idle.map(function (x) { return x.workspace + '  (pane ' + x.id + ')'; }),
         impact: impact,
         confirmLabel: 'Close ' + idle.length + ' panes',
       });
@@ -277,7 +284,7 @@
     if (n) {
       bar.innerHTML = '<span class="count">' + n + ' selected</span>' +
         '<button type="button" class="btn btn-quiet" data-bulk-clear>Clear</button>' +
-        '<button type="button" class="btn btn-danger" data-action="bulk-action">Stop, release or close selected</button>';
+        '<button type="button" class="btn" data-action="bulk-action">Stop, release or close selected</button>';
     }
   }
   document.addEventListener('mock:selection', updateBulk);
@@ -295,6 +302,11 @@
     var fx = M.fixture();
     var g = groups(fx);
     var busyPanes = g.panes.filter(function (a) { return stat(fx, a.id).processCount > 1; }).length;
+    if (!g.conversations.length && !g.finished.length && !g.panes.length) {
+      el.innerHTML = '<p class="muted">No conversations, finished sessions or leftover terminal panes.</p>';
+      el.onclick = null;
+      return;
+    }
     el.innerHTML =
       groupHtml('conversations', 'Conversations', g.conversations,
         g.conversations.length ? 'Live conversations with no issue · ' + M.fmt.bytes(sumRam(fx, g.conversations)) + ' RAM' : '',

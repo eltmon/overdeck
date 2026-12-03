@@ -18,7 +18,7 @@
     // A runaway (peak CPU >= 90%, no owner) is the one red signal on its row.
     '.sys-runaway { color: var(--destructive-foreground); font-weight: 500; }',
     '.sys-proc { display: flex; flex-direction: column; gap: 1px; min-width: 0; max-width: 520px; }',
-    '.sys-proc .path { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-family: var(--font-mono); font-size: 11.5px; color: var(--muted-foreground); }',
+    '.sys-proc .path { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-family: var(--font-mono); font-size: 12px; color: var(--muted-foreground); }',
     '.sys-empty { padding: 10px 0; color: var(--muted-foreground); border-top: 1px solid var(--border); border-bottom: 1px solid var(--border); }',
     '@media (max-width: 900px) {',
     '  .sys-table thead { display: none; }',

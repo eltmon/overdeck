@@ -55,8 +55,11 @@
     var issues = fx.overlay.issues || [];
     var merging = {};
     issues.forEach(function (i) { if (v(i.mergeRunning)) merging[v(i.issueId)] = true; });
+    // While the Docker collector fails, its numbers are a stale last read:
+    // do not lead with a Docker prune.
+    var dockerDown = fx.overlay.collectors && v(fx.overlay.collectors.docker.ok) === false;
     var rows = (fx.overlay.diskBreakdown || []).filter(function (d) {
-      return v(d.actionId) && !v(d.protected) && !(d.issueId && merging[v(d.issueId)]);
+      return v(d.actionId) && !v(d.protected) && !(d.issueId && merging[v(d.issueId)]) && !(dockerDown && v(d.kind) === 'docker');
     });
     rows.sort(function (a, b) { return v(b.bytes) - v(a.bytes); });
     return rows[0] || null;
@@ -149,7 +152,7 @@
       kind: 'memory',
       severity: 'amber',
       rank: 11,
-      sentence: M.esc('Memory is low: ' + M.fmt.bytes(mem.availableBytes) + ' available, under the ' + M.fmt.bytes(MEMORY_RESERVE) + ' reserve.'),
+      sentence: M.esc('Memory is low: ' + M.fmt.bytes(mem.availableBytes) + ' available, under the 10 GiB reserve.'),
       detail: M.esc('New agents wait until memory frees. ' + finished.length + ' finished sessions still hold ' + M.fmt.bytes(freed) + '.'),
       button: 'Release finished sessions',
       run: function () {

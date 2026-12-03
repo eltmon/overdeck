@@ -25,7 +25,8 @@
   ];
   var RANGES = { '1h': HOUR, '24h': 24 * HOUR, '7d': 7 * 24 * HOUR };
 
-  var view = { range: '24h', on: { cpu: true, mem: true } };
+  var view = { range: '24h', on: { cpu: true, mem: true }, allNotes: false };
+  var FIRST_NOTES = 3;
   var lastEl = null;
 
   M.sectionStyle('capacity-history', [
@@ -45,7 +46,8 @@
     '.hist-svg .series { fill: none; stroke-width: 2; stroke-linejoin: round; stroke-linecap: round; }',
     '.hist-svg .rule { stroke: var(--foreground); stroke-width: 1; opacity: 0.45; }',
     '.hist-svg .nodata { fill: color-mix(in srgb, var(--muted) 70%, transparent); }',
-    '.hist-svg .nodata-text { fill: var(--faint-foreground); font-size: 11px; }',
+    '.hist-svg .nodata-text { fill: var(--muted-foreground); font-size: 12px; }',
+    '.hist-svg .marker.gap circle { stroke-dasharray: 2 2; }',
     '.hist-svg .marker { cursor: pointer; }',
     // Markers are neutral: an annotation is an event, not a request to act.
     '.hist-svg .marker line { stroke: var(--muted-foreground); stroke-width: 1; stroke-dasharray: 2 3; }',
@@ -63,6 +65,7 @@
     '.hist-annots .n { display: grid; place-items: center; width: 18px; height: 18px; border: 1.5px solid var(--foreground); border-radius: 50%; font-size: 10px; font-weight: 600; color: var(--foreground); }',
     '.hist-annots .when { color: var(--muted-foreground); font-variant-numeric: tabular-nums; }',
     '.hist-table { margin-top: 10px; }',
+    '.hist-more { margin-top: 6px; }',
     '.hist-table summary { cursor: pointer; font-size: 12px; color: var(--muted-foreground); }',
     '.hist-table table { margin-top: 8px; }',
     '@media (max-width: 480px) {',
@@ -136,8 +139,9 @@
   function hhmm(t) { var d = new Date(t); return pad2(d.getUTCHours()) + ':' + pad2(d.getUTCMinutes()); }
   function dayLabel(t) { var d = new Date(t); return DAYS[d.getUTCDay()] + ' ' + d.getUTCDate(); }
 
-  function ticksFor(range, t0, t1) {
+  function ticksFor(range, t0, t1, narrow) {
     var step = range === '1h' ? 15 * 60 * 1000 : range === '24h' ? 3 * HOUR : 24 * HOUR;
+    if (narrow) step *= 2;
     var out = [];
     for (var t = Math.ceil(t0 / step) * step; t <= t1; t += step) out.push(t);
     return out;
@@ -185,7 +189,10 @@
     var L = narrow ? 40 : 48;
     var R = narrow ? 12 : 128; // room for direct end labels
     var plotW = width - L - R;
-    var pctTop = 18;
+    // Rows from the top: axis title (y 12), annotation lane (y 30), then the plot.
+    var titleY = 12;
+    var laneY = 30;
+    var pctTop = 48;
     var pctH = narrow ? 150 : 190;
     var showCnt = view.on.agents || view.on.containers;
     var gap = 44;
@@ -207,7 +214,7 @@
       svg.appendChild(el('line', { class: 'grid', x1: L, x2: L + plotW, y1: yPct(g), y2: yPct(g) }));
       svg.appendChild(el('text', { class: 'axis-text', x: L - 8, y: yPct(g) + 4, 'text-anchor': 'end' }, g + '%'));
     });
-    svg.appendChild(el('text', { class: 'axis-title', x: L, y: pctTop - 6 }, 'Percent of capacity'));
+    svg.appendChild(el('text', { class: 'axis-title', x: L, y: titleY }, 'Percent of capacity' + (narrow ? ' · times UTC' : '')));
 
     if (showCnt) {
       [0, cntMax / 2, cntMax].forEach(function (g) {
@@ -218,12 +225,12 @@
     }
 
     // Time axis.
-    ticksFor(view.range, t0, t1).forEach(function (t) {
+    ticksFor(view.range, t0, t1, narrow).forEach(function (t) {
       var x = xOf(t);
       svg.appendChild(el('line', { class: 'grid', x1: x, x2: x, y1: axisY, y2: axisY + 4 }));
       svg.appendChild(el('text', { class: 'axis-text', x: x, y: axisY + 17, 'text-anchor': 'middle' }, view.range === '7d' ? dayLabel(t) : hhmm(t)));
     });
-    svg.appendChild(el('text', { class: 'axis-title', x: L + plotW, y: axisY + 17, 'text-anchor': 'end', dx: narrow ? 0 : 40 }, 'UTC'));
+    if (!narrow) svg.appendChild(el('text', { class: 'axis-title', x: L + plotW, y: axisY + 17, 'text-anchor': 'end', dx: 40 }, 'UTC'));
 
     // No-data band before the first point.
     var first = Infinity;
@@ -257,12 +264,19 @@
     }
 
     // Annotation markers.
+    // Markers that fall in the no-data gap come from the process log, not
+    // from samples: they draw dashed. Markers closer than 18 px step apart.
+    var placed = [];
     notes.forEach(function (a, i) {
       var x = xOf(a.t);
-      var g = el('g', { class: 'marker', tabindex: '0', role: 'button', 'data-annotation': String(i), 'data-target-row': a.rowId, 'aria-label': 'Annotation ' + (i + 1) + ': ' + a.label });
-      g.appendChild(el('line', { x1: x, x2: x, y1: pctTop + 9, y2: axisY }));
-      g.appendChild(el('circle', { cx: x, cy: pctTop, r: 8 }));
-      g.appendChild(el('text', { x: x, y: pctTop + 3.5 }, String(i + 1)));
+      var dx = 0;
+      placed.forEach(function (px) { if (Math.abs(px - (x + dx)) < 18) dx = px + 18 - x; });
+      placed.push(x + dx);
+      a.inGap = first !== Infinity && a.t < first;
+      var g = el('g', { class: 'marker' + (a.inGap ? ' gap' : ''), tabindex: '0', role: 'button', 'data-annotation': String(i), 'data-target-row': a.rowId, 'aria-label': 'Annotation ' + (i + 1) + ': ' + a.label });
+      g.appendChild(el('line', { x1: x, x2: x, y1: laneY + 9, y2: axisY }));
+      g.appendChild(el('circle', { cx: x + dx, cy: laneY, r: 8 }));
+      g.appendChild(el('text', { x: x + dx, y: laneY + 3.5 }, String(i + 1)));
       g.appendChild(el('title', {}, a.label));
       svg.appendChild(g);
     });
@@ -270,7 +284,7 @@
     // Hover layer.
     var rule = el('line', { class: 'rule', x1: 0, x2: 0, y1: pctTop, y2: axisY, visibility: 'hidden' });
     svg.appendChild(rule);
-    var hit = el('rect', { x: L, y: pctTop + 12, width: plotW, height: axisY - pctTop - 12, fill: 'transparent', 'data-hover-layer': '' });
+    var hit = el('rect', { x: L, y: pctTop, width: plotW, height: axisY - pctTop, fill: 'transparent', 'data-hover-layer': '' });
     svg.appendChild(hit);
 
     // ─── HTML around the chart ───────────────────────────────────────────
@@ -295,11 +309,13 @@
       '<div class="hist-ranges" role="group" aria-label="Time range">' + ranges + '</div></div>' +
       '<div class="hist-frame"></div>' +
       '<p class="hist-note">' + sampleNote + '</p>' +
-      (notes.length ? '<ol class="hist-annots">' + notes.map(function (a, i) {
+      (notes.length ? '<ol class="hist-annots">' + notes.slice(0, view.allNotes ? notes.length : FIRST_NOTES).map(function (a, i) {
         return '<li><span class="n" aria-hidden="true">' + (i + 1) + '</span><span class="when">' + M.esc(view.range === '7d' ? dayLabel(a.t) + ' ' + hhmm(a.t) : hhmm(a.t) + ' UTC') + '</span>' +
-          '<span>' + (a.sample ? M.prov({ source: 'sample', value: a.label }, a.label) : M.esc(a.label)) + '</span>' +
-          '<button type="button" class="btn btn-quiet" data-annotation="' + i + '" data-target-row="' + M.esc(a.rowId) + '">Show ' + M.esc(a.rowId.replace(/^(issue|process):/, '')) + '</button></li>';
-      }).join('') + '</ol>' : '') +
+          '<span>' + (a.sample ? M.prov({ source: 'sample', value: a.label }, a.label) : M.esc(a.label)) +
+          (a.inGap ? ' <span class="muted">· from the process log; no samples then</span>' : '') + '</span>' +
+          '<button type="button" class="btn btn-quiet" data-annotation="' + i + '" data-target-row="' + M.esc(a.rowId) + '">Show ' + M.esc(targetName(fx, a.rowId)) + '</button></li>';
+      }).join('') + '</ol>' +
+      (notes.length > FIRST_NOTES ? '<button type="button" class="btn btn-quiet hist-more" data-all-notes>' + (view.allNotes ? 'Show the first ' + FIRST_NOTES : 'Show all ' + notes.length + ' annotations') + '</button>' : '') : '') +
       tableHtml(data);
 
     var frame = host.querySelector('.hist-frame');
@@ -341,6 +357,15 @@
     });
   }
 
+  function targetName(fx, rowId) {
+    var m = /^process:(.+)$/.exec(rowId);
+    if (m) {
+      var hit = (fx.overlay.unownedProcesses || []).map(v).filter(function (p) { return p.id === m[1]; })[0];
+      return hit ? hit.label : 'process';
+    }
+    return rowId.replace(/^issue:/, '');
+  }
+
   function tableHtml(data) {
     var on = SERIES.filter(function (s) { return view.on[s.id]; });
     var base = (on.length && data[on[0].id].length ? data[on[0].id] : data.cpu).slice(-12);
@@ -363,6 +388,11 @@
       if (toggle) {
         var id = toggle.getAttribute('data-series-toggle');
         view.on[id] = !view.on[id];
+        draw(host);
+        return;
+      }
+      if (event.target.closest('[data-all-notes]')) {
+        view.allNotes = !view.allNotes;
         draw(host);
         return;
       }

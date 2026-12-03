@@ -17,9 +17,9 @@ html {
 body {
   margin: 0;
   min-height: 100vh;
-  background:
-    radial-gradient(130% 190% at 0% 0%, var(--wash) 0%, transparent 55%) no-repeat,
-    var(--background);
+  /* Flat --background: the dashboard's corner wash (--wash) darkens the
+     upper-left of the page enough to drop muted text to 3.9:1 (critique). */
+  background: var(--background);
   color: var(--foreground);
   font-family: var(--font-sans);
   font-size: var(--body-font-size);
@@ -87,7 +87,9 @@ button {
 }
 
 .faint {
-  color: var(--faint-foreground);
+  /* Data-bearing quiet values ("none", "$0", "unavailable") stay at muted
+     contrast; --faint-foreground is 2.4:1 in light and fails for text. */
+  color: var(--muted-foreground);
 }
 
 .visually-hidden {
@@ -219,7 +221,7 @@ button {
   padding: 16px;
   border: 1px dashed var(--border);
   border-radius: var(--radius);
-  color: var(--faint-foreground);
+  color: var(--muted-foreground);
   font-size: 12.5px;
 }
 
@@ -304,6 +306,8 @@ button {
 .btn-quiet:hover {
   color: var(--foreground);
 }
+/* Red outline only for irreversible deletion (Destroy, Tear down stack).
+   Stop, Kill, Release and Close are neutral; their confirmations carry red. */
 .btn-danger {
   color: var(--destructive-foreground);
   border-color: color-mix(in srgb, var(--destructive) 32%, transparent);
@@ -567,6 +571,17 @@ html[data-provenance="on"] [data-prov="sample"]:hover::after {
 @media (max-width: 480px) {
   .page {
     padding: 0 16px 120px;
+  }
+  /* Touch targets: buttons and checkboxes grow on a phone. */
+  .btn {
+    height: 36px;
+  }
+  .mock-seg {
+    height: 32px;
+  }
+  .row-check {
+    width: 20px;
+    height: 20px;
   }
   .mock-controls {
     margin: 12px 16px 0;

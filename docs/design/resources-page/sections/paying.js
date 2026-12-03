@@ -12,7 +12,7 @@
     '.pay-table td.money, .pay-table tfoot .money { font-weight: 500; }',
     '.pay-table tfoot td { border-bottom: 0; padding-top: 12px; font-weight: 500; }',
     '.pay-name { display: flex; flex-direction: column; gap: 1px; }',
-    '.pay-name .mono { color: var(--muted-foreground); font-size: 11.5px; }',
+    '.pay-name .mono { color: var(--muted-foreground); font-size: 12px; }',
     '.pay-state { white-space: nowrap; }',
     '.pay-note { display: block; font-size: 12px; color: var(--muted-foreground); }',
     // Neutral link: money is the one colored signal on these rows.
@@ -22,6 +22,7 @@
     '  .pay-table, .pay-table tbody, .pay-table tfoot, .pay-table tr, .pay-table td { display: block; width: 100%; }',
     '  .pay-table tr { padding: 12px 0; border-bottom: 1px solid var(--border); }',
     '  .pay-table td { padding: 2px 0; border: 0; text-align: left !important; }',
+    '  .pay-table td[data-label] { display: inline-block; width: auto; margin-right: 14px; }',
     '  .pay-table td[data-label]::before { content: attr(data-label) " "; color: var(--muted-foreground); }',
     '  .pay-table td.actions { padding-top: 8px; }',
     '  .pay-table tfoot tr { border-bottom: 0; }',
@@ -68,7 +69,7 @@
       '<td class="num money" data-label="Per hour">' + M.esc(M.fmt.usd(r.usdPerHour)) + '/h</td>' +
       '<td class="num money" data-label="This month">' + M.esc(M.fmt.usd(r.usdMonthToDate)) + '</td>' +
       '<td class="actions">' +
-        '<button type="button" class="btn btn-quiet" data-action="' + p + '-stop" data-machine-id="' + M.esc(r.id) + '">Stop</button>' +
+        '<button type="button" class="btn" data-action="' + p + '-stop" data-machine-id="' + M.esc(r.id) + '">Stop</button>' +
         '<button type="button" class="btn btn-danger" data-action="' + p + '-destroy" data-machine-id="' + M.esc(r.id) + '">Destroy</button>' +
       '</td>' +
     '</tr>';

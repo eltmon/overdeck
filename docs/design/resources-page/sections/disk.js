@@ -8,7 +8,7 @@
   'use strict';
   var M = window.Mock;
   var v = M.val;
-  var FIRST_ROWS = 25;
+  var FIRST_ROWS = 26;
 
   var view = { all: false, openWorkspaces: false };
   var host = null;
@@ -45,14 +45,14 @@
     '.disk-row .name { min-width: 0; }',
     '.disk-row .name .row-title { display: flex; align-items: center; gap: 8px; min-width: 0; }',
     '.disk-row .name .row-title > span:first-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }',
-    '.disk-row .path { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-family: var(--font-mono); font-size: 11.5px; color: var(--muted-foreground); }',
+    '.disk-row .path { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-family: var(--font-mono); font-size: 12px; color: var(--muted-foreground); }',
     '.disk-bar { height: 6px; border-radius: 3px; background: color-mix(in srgb, var(--muted-foreground) 14%, transparent); overflow: hidden; }',
     '.disk-bar > span { display: block; height: 100%; border-radius: 3px; background: color-mix(in srgb, var(--muted-foreground) 55%, transparent); }',
     '.disk-row .num { text-align: right; font-variant-numeric: tabular-nums; }',
     '.disk-row .when { text-align: right; font-size: 12.5px; color: var(--muted-foreground); }',
     '.disk-row .act { text-align: right; }',
     '.disk-protected { display: inline-flex; align-items: center; gap: 6px; font-size: 12.5px; color: var(--muted-foreground); cursor: help; }',
-    '.disk-noaction { font-size: 12.5px; color: var(--faint-foreground); }',
+    '.disk-noaction { font-size: 12.5px; color: var(--muted-foreground); }',
     '.disk-tag { height: 18px; font-size: 11px; color: var(--body-foreground); }',
     '.disk-sub { margin: 0; padding: 0 0 4px 16px; list-style: none; }',
     '.disk-sub .disk-row { padding: 6px 0; }',
@@ -65,6 +65,11 @@
     '}',
   ].join('\n'));
 
+  function lastRead() {
+    var t = new Date(M.now());
+    return (t.getUTCHours() < 10 ? '0' : '') + t.getUTCHours() + ':' + (t.getUTCMinutes() < 10 ? '0' : '') + t.getUTCMinutes();
+  }
+
   function mergingIssues(fx) {
     var out = {};
     (fx.overlay.issues || []).forEach(function (i) { if (v(i.mergeRunning)) out[v(i.issueId)] = true; });
@@ -75,13 +80,14 @@
     return v(d.kind) === 'workspace' && !v(d.closedIssue) && !v(d.actionId);
   }
 
-  function rowHtml(d, max, merging) {
+  function rowHtml(d, max, merging, dockerDown) {
     var bytes = v(d.bytes);
     var action = v(d.actionId);
     var path = v(d.path);
     var label = v(d.label);
     var tag = v(d.closedIssue) ? '<span class="badge badge-bg-muted badge-border-muted disk-tag">closed issue</span>'
-      : d.issueId && merging[v(d.issueId)] ? '<span class="badge badge-bg-muted badge-border-muted disk-tag">merging</span>' : '';
+      : d.issueId && merging[v(d.issueId)] ? '<span class="badge badge-bg-muted badge-border-muted disk-tag">merging</span>'
+        : dockerDown && v(d.kind) === 'docker' ? '<span class="badge badge-bg-muted badge-border-muted disk-tag" title="The Docker collector cannot read now; this is its last successful read">last read ' + M.esc(lastRead()) + '</span>' : '';
     var act;
     if (v(d.protected)) {
       act = '<span class="disk-protected" data-protected title="' + M.esc(PROTECTED_WHY[label] || 'Overdeck never deletes this.') + '">' +
@@ -136,11 +142,16 @@
     var openWs = all.filter(isOpenWorkspace);
     var ranked = all.filter(function (d) { return !isOpenWorkspace(d); });
     var wsBytes = openWs.reduce(function (s, d) { return s + v(d.bytes); }, 0);
-    var max = Math.max.apply(null, [1, wsBytes].concat(all.map(function (d) { return v(d.bytes); })));
+    var dockerDown = v(fx.overlay.collectors.docker.ok) === false;
+    var accounted = all.reduce(function (s, d) { return s + v(d.bytes); }, 0);
+    var unexplained = Math.max(0, used - accounted);
+    var max = Math.max.apply(null, [1, wsBytes, unexplained].concat(all.map(function (d) { return v(d.bytes); })));
 
     // Insert the folded workspaces row at its rank.
     var items = ranked.map(function (d) { return { d: d, bytes: v(d.bytes) }; });
     if (openWs.length) items.push({ ws: true, bytes: wsBytes });
+    // Say what the breakdown does not cover instead of letting the list look complete.
+    if (unexplained > used * 0.02) items.push({ rest: true, bytes: unexplained });
     items.sort(function (a, b) { return b.bytes - a.bytes; });
     var shown = view.all ? items : items.slice(0, FIRST_ROWS);
 
@@ -148,15 +159,22 @@
 
     el.innerHTML =
       '<p class="disk-top"><span class="big">Reclaimable now: ' + M.esc(M.fmt.bytes(reclaimable)) + ' of ' + M.prov(fx.overlay.disk.usedBytes, M.fmt.bytes(used)) + ' used</span>' +
-      '<span class="muted">' + all.length + ' entries measured with du and docker system df</span></p>' +
+      '<span class="muted">' + all.length + ' entries measured with du and docker system df cover ' + M.esc(M.fmt.bytes(accounted)) + '</span></p>' +
       '<ul class="disk-list">' + shown.map(function (it) {
-        if (!it.ws) return rowHtml(it.d, max, merging);
+        if (it.rest) {
+          return '<li class="disk-row" data-row-id="disk:not-broken-down">' +
+            '<div class="name"><span class="row-title"><span>Everything else on /</span></span><span class="path">Not broken down yet: system files, home directories, Docker overlay layers</span></div>' +
+            '<div class="disk-bar" aria-hidden="true"><span style="width:' + Math.round((unexplained / max) * 100) + '%"></span></div>' +
+            '<div class="num">' + M.esc(M.fmt.bytes(unexplained)) + '</div><div class="when"></div>' +
+            '<div class="act"><span class="disk-noaction">not measured</span></div></li>';
+        }
+        if (!it.ws) return rowHtml(it.d, max, merging, dockerDown);
         return '<li class="disk-row" data-row-id="disk:open-workspaces">' +
           '<div class="name"><button type="button" class="disk-toggle" data-toggle-ws aria-expanded="' + view.openWorkspaces + '">Workspaces of open issues (' + openWs.length + ')</button><span class="path">Release an issue from Held by issue first</span></div>' +
           '<div class="disk-bar" aria-hidden="true"><span style="width:' + Math.round((wsBytes / max) * 100) + '%"></span></div>' +
           '<div class="num">' + M.esc(M.fmt.bytes(wsBytes)) + '</div><div class="when"></div>' +
           '<div class="act"><span class="disk-noaction">open issues</span></div></li>' +
-          (view.openWorkspaces ? '<li><ul class="disk-sub">' + openWs.map(function (d) { return rowHtml(d, max, merging); }).join('') + '</ul></li>' : '');
+          (view.openWorkspaces ? '<li><ul class="disk-sub">' + openWs.map(function (d) { return rowHtml(d, max, merging, dockerDown); }).join('') + '</ul></li>' : '');
       }).join('') + '</ul>' +
       (items.length > FIRST_ROWS ? '<div class="disk-more"><button type="button" class="btn btn-quiet" data-show-all>' + (view.all ? 'Show the largest ' + FIRST_ROWS : 'Show all ' + items.length) + '</button></div>' : '');
 

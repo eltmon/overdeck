@@ -18,6 +18,8 @@
     '.mach-row { display: grid; grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr) minmax(0, 1fr) auto; align-items: center; gap: 14px; padding: 10px 0; border-bottom: 1px solid var(--border); }',
     '.mach-name { display: inline-flex; align-items: center; gap: 8px; font-weight: 500; }',
     '.mach-row .muted { font-size: 12.5px; }',
+    // Neutral link: the online dot is this row's one colored signal.
+    '.mach-row .btn-link { color: var(--foreground); text-decoration-color: var(--muted-foreground); }',
     '.mach-note { margin-top: 10px; font-size: 12.5px; color: var(--muted-foreground); max-width: 75ch; }',
     '.mach-switch { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; }',
     '.mach-switch-label { font-size: 12px; color: var(--muted-foreground); }',

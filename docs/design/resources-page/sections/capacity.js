@@ -20,7 +20,7 @@
     '.cap-value small { font-size: 13px; font-weight: 400; color: var(--muted-foreground); }',
     '.cap-tile[data-signal="red"] .cap-value { color: var(--destructive-foreground); }',
     '.cap-tile[data-signal="amber"] .cap-value { color: var(--warning-foreground); }',
-    '.cap-tile[data-signal="unavailable"] .cap-value { color: var(--faint-foreground); }',
+    '.cap-tile[data-signal="unavailable"] .cap-value { color: var(--muted-foreground); }',
     '.cap-meaning { margin-top: 4px; font-size: 12.5px; line-height: 1.45; color: var(--body-foreground); }',
     '.cap-meaning .muted { color: var(--muted-foreground); }',
     '.cap-tile[data-tip] { cursor: help; }',
@@ -68,7 +68,7 @@
       label: 'Memory',
       value: M.esc(M.fmt.bytes(mem.usedBytes)) + ' <small>of ' + M.esc(M.fmt.bytes(total)) + '</small>',
       signal: low ? 'amber' : null,
-      meaning: M.esc(M.fmt.bytes(mem.availableBytes) + ' available' + (low ? ', under the ' + M.fmt.bytes(MEMORY_RESERVE) + ' reserve.' : '.')) +
+      meaning: M.esc(M.fmt.bytes(mem.availableBytes) + ' available' + (low ? ', under the 10 GiB reserve.' : '.')) +
         ' <span class="muted">Swap ' + M.esc(mem.swapTotalBytes ? M.fmt.bytes(mem.swapUsedBytes) + ' of ' + M.fmt.bytes(mem.swapTotalBytes) + (swapFull ? ', full' : '') : 'off') + '.</span>',
     });
   }
@@ -85,15 +85,17 @@
     }
     var pct = v(d.usedPercent);
     var top = largestDiskEntry(fx);
-    var tip = top ? 'Largest on this disk: ' + v(top.label) + ', ' + M.fmt.bytes(v(top.bytes)) + (v(top.protected) ? ' (protected)' : '') + '.' : null;
+    var tip = top ? 'Largest single item: ' + v(top.label) + ', ' + M.fmt.bytes(v(top.bytes)) + (v(top.protected) ? ' (protected)' : '') + '.' : null;
+    var reserved = v(d.totalBytes) - v(d.usedBytes) - v(d.freeBytes);
     return tile({
       id: 'disk',
       label: 'Disk /',
       value: M.prov(d.usedPercent, M.fmt.percent(pct)) + ' <small>used</small>',
       signal: pct >= 95 ? 'red' : pct >= 85 ? 'amber' : null,
       tip: tip,
-      meaning: M.prov(d.freeBytes, M.fmt.bytes(v(d.freeBytes)) + ' free') + M.esc(' of ') + M.prov(d.totalBytes, M.fmt.bytes(v(d.totalBytes))) + '.' +
-        (top ? ' <span class="muted">Largest: ' + M.esc(v(top.label)) + '.</span>' : ''),
+      meaning: M.prov(d.freeBytes, M.fmt.bytes(v(d.freeBytes)) + ' free') + M.esc(' of ') + M.prov(d.totalBytes, M.fmt.bytes(v(d.totalBytes))) +
+        (reserved > v(d.totalBytes) * 0.01 ? M.esc(' (' + M.fmt.bytes(reserved) + ' reserved for root)') : '') + '.' +
+        (top ? ' <span class="muted">Largest single item: ' + M.esc(v(top.label)) + '.</span>' : ''),
     });
   }
 
@@ -130,13 +132,14 @@
     var g = fx.payload.spawnGate;
     var n = spawnCapacity(fx);
     var open = g.state === 'open';
+    // Lead with the answer: how many more agents fit, then the gate state.
     var meaning = open
-      ? 'This host can start ' + n + ' more agent' + (n === 1 ? '' : 's') + (n === 0 ? ': memory is at the reserve, so new agents will wait.' : ' before memory reaches the reserve.')
-      : 'Closed: ' + (g.reason || (g.reasons || []).join('; ') || 'no reason reported') + '.';
+      ? 'Gate open. This host can start ' + n + ' more agent' + (n === 1 ? '' : 's') + (n === 0 ? ': memory is at the 10 GiB reserve, so new agents wait.' : ' before memory reaches the 10 GiB reserve.')
+      : 'Gate ' + g.state + ': ' + (g.reason || (g.reasons || []).join('; ') || 'no reason reported') + '.';
     return tile({
       id: 'spawn',
       label: 'Spawn gate',
-      value: M.esc(open ? 'Open' : g.state.charAt(0).toUpperCase() + g.state.slice(1)),
+      value: M.esc(open ? n + ' more' : g.state.charAt(0).toUpperCase() + g.state.slice(1)) + (open ? ' <small>agent' + (n === 1 ? '' : 's') + '</small>' : ''),
       signal: open && n > 0 ? null : 'amber',
       tip: 'N = (available memory − the 10 GiB reserve) ÷ 1.5 GiB per agent. The 1.5 GiB per agent is a mockup assumption.',
       meaning: M.esc(meaning),
@@ -149,6 +152,9 @@
     var growth = v(d.growthBytesPerDay);
     if (!(growth > 0)) return '<p class="cap-forecast">Disk use is not growing.</p>';
     var daysLeft = v(d.freeBytes) / growth;
+    if (daysLeft > 90) {
+      return '<p class="cap-forecast">Disk is filling slowly: ' + M.prov(d.growthBytesPerDay, 'more than 3 months') + M.esc(' left at ' + M.fmt.bytes(growth) + ' a day.') + '</p>';
+    }
     var text = daysLeft < 1 ? 'less than a day' : 'about ' + Math.round(daysLeft).toLocaleString('en-US') + (Math.round(daysLeft) === 1 ? ' day' : ' days');
     return '<p class="cap-forecast">Disk full in ' + M.prov(d.growthBytesPerDay, text) + M.esc(' at the current rate (' + M.fmt.bytes(growth) + ' a day).') + '</p>';
   }

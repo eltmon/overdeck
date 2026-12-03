@@ -10,7 +10,7 @@
   var M = window.Mock;
   var v = M.val;
   var LIVE = { working: true, idle: true, blocked: true };
-  var FIRST_ROWS = 12;
+  var FIRST_ROWS = 10;
 
   var view = { expanded: {}, showAll: false };
   var host = null;
@@ -32,7 +32,7 @@
     '.held-expand[aria-expanded="true"] svg { transform: rotate(90deg); }',
     '.held-detail > td { padding: 0 0 14px 32px; background: transparent; }',
     '.held-detail .list-meta { padding: 10px 12px; border-radius: var(--radius-md); }',
-    '.held-detail h4 { margin: 0 0 6px; font-size: 12px; font-weight: 500; color: var(--muted-foreground); }',
+    '.held-detail h3 { margin: 0 0 6px; font-size: 12px; font-weight: 500; color: var(--muted-foreground); }',
     '.held-detail-grid { display: grid; grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr); gap: 16px 28px; }',
     '.held-sub { width: 100%; border-collapse: collapse; font-size: 12.5px; }',
     '.held-sub td { padding: 5px 8px 5px 0; border-bottom: 1px solid var(--border); vertical-align: middle; }',
@@ -80,7 +80,10 @@
       var finished = agents.filter(function (a) { return a.state === 'done'; });
       var stack = v(tag.stack);
       var machine = v(tag.flyMachineId) ? machines[v(tag.flyMachineId)] || null : null;
-      var ram = agents.concat(panes).reduce(function (s, a) { return s + stat(fx, a.id).memoryBytes; }, 0);
+      // Row RAM counts live agents and panes only. Finished sessions are
+      // counted once, in the Finished group, so the page never sums twice.
+      var ram = live.concat(panes).reduce(function (s, a) { return s + stat(fx, a.id).memoryBytes; }, 0);
+      var finishedRam = finished.reduce(function (s, a) { return s + stat(fx, a.id).memoryBytes; }, 0);
       return {
         tag: tag,
         id: id,
@@ -95,6 +98,7 @@
         machine: machine,
         wsBytes: v(tag.workspaceBytes) + (v(tag.venvBytes) || 0),
         ram: ram,
+        finishedRam: finishedRam,
         usd: machine && machine.state === 'started' ? machine.usdPerHour : 0,
       };
     }).sort(function (a, b) { return b.ram - a.ram || a.id.localeCompare(b.id); });
@@ -113,7 +117,7 @@
     var main = r.live.length
       ? rolesText(r.live) + (blocked ? ' · ' + blocked + ' waiting on you' : working ? ' · working' : ' · idle')
       : 'none live';
-    var sub = r.finished.length ? rolesText(r.finished) + ' finished' : '';
+    var sub = r.finished.length ? rolesText(r.finished) + ' finished · ' + M.fmt.bytes(r.finishedRam) + ' under Finished' : '';
     return '<span class="held-agents">' + M.esc(main) + (sub ? '<span class="muted">' + M.esc(sub) + '</span>' : '') + '</span>';
   }
 
@@ -124,14 +128,14 @@
   // ─── Confirmations ──────────────────────────────────────────────────────
   function confirmReleaseAll(fx, r) {
     var targets = []
-      .concat(r.live.map(function (a) { return 'agent ' + a.id + '  ' + a.role + ' · ' + a.state + ' · ' + M.fmt.bytes(stat(fx, a.id).memoryBytes); }))
-      .concat(r.finished.map(function (a) { return 'session ' + a.id + '  ' + a.role + ' · finished · ' + M.fmt.bytes(stat(fx, a.id).memoryBytes); }))
+      .concat(r.live.map(function (a) { return r.id + ' ' + a.role + ' agent · ' + a.state + ' · ' + M.fmt.bytes(stat(fx, a.id).memoryBytes) + '  (pane ' + a.id + ')'; }))
+      .concat(r.finished.map(function (a) { return r.id + ' ' + a.role + ' session · finished · ' + M.fmt.bytes(stat(fx, a.id).memoryBytes) + '  (pane ' + a.id + ')'; }))
       .concat(r.stack ? ['stack ' + r.stack.project + '  ' + r.stack.running + ' of ' + r.stack.total + ' containers running'] : [])
       .concat(r.panes.map(function (a) { return 'pane ' + a.id + '  ' + a.workspace; }))
       .concat(r.machine ? ['Fly Machine ' + r.machine.id + '  ' + r.machine.name] : []);
     var impact = [
       'Stops ' + r.live.length + ' live agent' + (r.live.length === 1 ? '' : 's') + ' and releases ' + r.finished.length + ' finished session' + (r.finished.length === 1 ? '' : 's') + ' (same as pan kill: workspace and branch are kept)',
-      'Frees ' + M.fmt.bytes(r.ram) + ' RAM',
+      'Frees ' + M.fmt.bytes(r.ram + r.finishedRam) + ' RAM' + (r.finishedRam ? ' (' + M.fmt.bytes(r.finishedRam) + ' of it from finished sessions)' : ''),
       'Disk freed: 0 B. The workspace (' + M.fmt.bytes(r.wsBytes) + ') stays; remove it from Disk breakdown',
     ];
     if (r.stack) impact.push('Stops the stack: ' + r.stack.running + ' running containers');
@@ -173,8 +177,8 @@
   function confirmAgentStop(fx, a) {
     M.openConfirm({
       actionId: 'agent-stop',
-      title: 'Stop ' + a.role + ' agent ' + a.id,
-      targets: [a.id + '  ' + a.role + ' · ' + a.state + (a.resourceStats.issueId ? ' · ' + a.resourceStats.issueId : '') + ' · ' + a.workspace],
+      title: 'Stop the ' + a.role + ' agent of ' + a.resourceStats.issueId,
+      targets: [a.resourceStats.issueId + ' ' + a.role + ' agent · ' + a.state + ' · ' + a.model + '  (pane ' + a.id + ')', a.workspace],
       impact: ['Workspace and branch are kept (same as pan kill)', 'Frees ' + M.fmt.bytes(stat(fx, a.id).memoryBytes) + ' RAM'],
       confirmLabel: 'Stop agent',
     });
@@ -212,15 +216,15 @@
       return '<tr data-row-id="agent:' + M.esc(a.id) + '"><td>' + M.esc(a.role) + ' · ' + M.esc(a.state) + '</td><td class="mono">' + M.esc(a.model) + '</td>' +
         '<td class="num">' + M.esc(M.fmt.bytes(st.memoryBytes)) + '</td><td class="actions">' +
         '<button type="button" class="btn btn-quiet" data-action="agent-open-issue" data-issue="' + M.esc(r.id) + '">Open issue</button>' +
-        '<button type="button" class="btn btn-danger" data-action="agent-stop" data-agent="' + M.esc(a.id) + '">Stop</button></td></tr>';
+        '<button type="button" class="btn" data-action="agent-stop" data-agent="' + M.esc(a.id) + '">Stop</button></td></tr>';
     }).join('');
-    var left = '<h4>Live agents</h4>' + (agentRows ? '<table class="held-sub"><tbody>' + agentRows + '</tbody></table>' : '<p class="muted">No live agents.' + (r.finished.length ? ' ' + r.finished.length + ' finished sessions are listed under Finished.' : '') + '</p>');
-    var right = '<h4>Docker stack</h4>' + (r.stack
+    var left = '<h3>Live agents</h3>' + (agentRows ? '<table class="held-sub"><tbody>' + agentRows + '</tbody></table>' : '<p class="muted">No live agents.' + (r.finished.length ? ' ' + r.finished.length + ' finished sessions are listed under Finished.' : '') + '</p>');
+    var right = '<h3>Docker stack</h3>' + (r.stack
       ? '<p><span class="mono">' + M.esc(r.stack.project) + '</span><br><span class="muted">' + r.stack.running + ' of ' + r.stack.total + ' containers running</span></p>' +
         '<div class="held-stack-actions"><button type="button" class="btn" data-action="stack-stop" data-issue="' + M.esc(r.id) + '">Stop stack</button>' +
         '<button type="button" class="btn btn-danger" data-action="stack-teardown" data-issue="' + M.esc(r.id) + '">Tear down stack</button></div>'
       : '<p class="muted">No stack.</p>');
-    right += '<h4 style="margin-top:12px">Workspace</h4><p class="mono" style="overflow-wrap:anywhere">' + M.esc(r.ws) + '</p>';
+    right += '<h3 style="margin-top:12px">Workspace</h3><p class="mono" style="overflow-wrap:anywhere">' + M.esc(r.ws) + '</p>';
     return '<div class="list-meta"><div class="held-detail-grid"><div>' + left + '</div><div>' + right + '</div></div></div>';
   }
 
@@ -234,7 +238,7 @@
     var ram = rows.reduce(function (s, r) { return s + r.ram; }, 0);
     var live = rows.reduce(function (s, r) { return s + r.live.length; }, 0);
     document.getElementById('held-summary').textContent =
-      rows.length + ' issues hold ' + M.fmt.bytes(ram) + ' of agent RAM and ' + live + ' live agents. Conversations, finished sessions and leftover panes follow below.';
+      rows.length + ' issues hold ' + live + ' live agents using ' + M.fmt.bytes(ram) + ' of RAM. Conversations, finished sessions and leftover panes follow below; each agent is counted once.';
     var shown = view.showAll ? rows : rows.slice(0, FIRST_ROWS);
     el.innerHTML =
       '<table class="data-table held-table"><thead><tr><th class="check"><span class="visually-hidden">Select</span></th><th>Issue</th><th>Agents</th>' +
