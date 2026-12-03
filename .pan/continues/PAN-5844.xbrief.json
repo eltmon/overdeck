@@ -1,0 +1,18 @@
+{
+  "version": "1",
+  "issueId": "PAN-5844",
+  "created": "2026-12-03T06:12:51.421Z",
+  "updated": "2026-12-03T06:12:51.421Z",
+  "gitState": {},
+  "decisions": [],
+  "hazards": [],
+  "resumePoint": null,
+  "sessionHistory": [],
+  "items": {
+    "w1-mono-ui-font": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-5844",
+      "claimedAt": "2026-12-03T06:12:51.421Z"
+    }
+  }
+}
