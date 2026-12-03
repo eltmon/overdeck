@@ -1,0 +1,867 @@
+{
+  "xBRIEFInfo": {
+    "version": "0.8",
+    "created": "2026-12-03T07:55:37Z",
+    "author": "overdeck/0.0.0",
+    "description": "Plan for PAN-5841: Track Fly.io compute costs (machine runtime) per issue alongside token costs",
+    "updated": "2026-12-03T08:07:56.122Z"
+  },
+  "plan": {
+    "id": "pan-5841",
+    "title": "Track Fly.io compute costs (machine runtime) per issue alongside token costs",
+    "status": "proposed",
+    "uid": "7b759a06-93c2-45a2-9165-09cf81a1e1fc",
+    "author": "agent:claude-opus-5-5",
+    "sequence": 2,
+    "created": "2026-12-03T07:55:37Z",
+    "updated": "2026-12-03T08:07:56.122Z",
+    "references": [
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/5841",
+        "label": "PAN-5841",
+        "type": "issue"
+      },
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/5894",
+        "label": "#5894 compute cost UI (sibling)",
+        "type": "issue"
+      },
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/5895",
+        "label": "#5895 unmanaged machines (sibling)",
+        "type": "issue"
+      },
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/5896",
+        "label": "#5896 Sprites (sibling)",
+        "type": "issue"
+      }
+    ],
+    "tags": [
+      "costs",
+      "fly",
+      "remote",
+      "compute"
+    ],
+    "narratives": {
+      "Problem": "Overdeck records only LLM token costs. A Fly machine that runs a work agent or a linked conversation costs money that no Overdeck surface shows, and a forgotten running machine is invisible. docs/fly-provider.md says Fly compute costs are not tracked.",
+      "Proposal": "Append a line to ~/.overdeck/costs/compute-events.jsonl for every successful create/start/stop/destroy through FlyApiClient, and for every state change that an observer sees and Overdeck did not cause. The observer runs before the Fly machine sweep and uses Fly's event timestamps. Record the owning issue when pan start --remote or a legacy VM is created. Price events on read from a shipped Fly price table (checked 2026-12-03, config-overridable; unknown guests stay unpriced). Charge each machine to its issue, CONVERSATIONS or UNATTRIBUTED. Serve GET /api/costs/compute and a computeCost field on GET /api/costs/by-issue, and document it. Full brief: .pan/drafts/pan-5841.md.",
+      "NonGoals": "- Any dashboard UI (Costs page compute card, issue drawer total, issue tree or kanban badge) — #5894; the Resources page band — #5840\n- pan cost issue, GET /api/costs/issue/:id and GET /api/issues/:id/costs showing compute — #5894\n- Listing the Fly app to find machines Overdeck did not start, or assigning legacy VMs that predate this change — #5895\n- Fly Sprites — #5896 (blocked by #5838)\n- Reconciling estimates against Fly's actual charges (Fly has no billing or usage API)\n- Fly volume and snapshot storage cost, including the durable tier's /workspace volume\n- Splitting one machine's cost across several owners, or charging a machine to FLYWHEEL\n- Changing what totalCost means, or writing compute into cost_events, events.jsonl, cost_issue_rollup or any overdeck.db table\n- Changing createMachine's hardcoded cpu_kind 'shared'\n- Adding preset price rows that were not read from Fly's pricing page\n- Any Fly API call from GET /api/costs/compute or the by-issue snapshot\n- Token-scoped (read:costs) access to GET /api/costs/compute\n- Rotating or compacting compute-events.jsonl"
+    },
+    "autoDecisions": [
+      {
+        "summary": "Split the issue: this issue ships recording, observing, pricing, attribution, GET /api/costs/compute, computeCost on by-issue, and docs; UI surfaces went to #5894, discovery of machines Overdeck did not start to #5895, Sprites to #5896.",
+        "rationale": "The full scope exceeds the plan lint's 25-file / 6-subsystem projected surface; the backend slice is independently shippable and the siblings each pass review on their own."
+      },
+      {
+        "summary": "No reconciliation against Fly's actual charges; figures stay labelled estimates.",
+        "rationale": "Fly offers no billing, usage or invoice API for Machines (docs.fly.io/about/billing); the issue marks reconciliation optional."
+      },
+      {
+        "summary": "Store lifecycle facts as lines of an append-only ~/.overdeck/costs/compute-events.jsonl and compute dollars on read; nothing touches overdeck.db.",
+        "rationale": "Lifecycle actions happen in the dashboard, the deacon child and the CLI, and the latter two must not open overdeck.db for writing (linked-conversations.ts readOnly note); the token archive events.jsonl is the same append-only pattern."
+      },
+      {
+        "summary": "Record at the FlyApiClient door plus a 60 s observer, instead of only action time or only polling.",
+        "rationale": "Seven call sites across three processes go through the client; watchdog self-stops and outside destroys are invisible to action-time recording."
+      },
+      {
+        "summary": "Ship only the six preset rows verified on the pricing page; unmatched guests are unpriced, never guessed.",
+        "rationale": "The rest of Fly's table is JavaScript-rendered and could not be verified; config overrides add rows."
+      },
+      {
+        "summary": "Convert monthly prices with a 30-day month, iad base pricing with optional region multipliers, and an assumed 8 GB stopped rootfs.",
+        "rationale": "Fly's page states none of these; each is a labelled estimate assumption the operator can override."
+      },
+      {
+        "summary": "Ownership: first assigned issue wins for the machine's whole life; unassigned overdeck-machine-* machines go to CONVERSATIONS, all others to UNATTRIBUTED.",
+        "rationale": "Only pan start --remote and legacy remote workspaces know the issue; linked machines exist to host conversations; splitting a machine's cost across owners is not needed for per-issue totals."
+      },
+      {
+        "summary": "totalCost keeps meaning token cost; computeCost is a new sibling field.",
+        "rationale": "Budgets, the Flywheel board and the kanban badge read totalCost as token cost."
+      },
+      {
+        "summary": "Run the observer before the sweep in one hygiene-scheduler entry and take transition times from Fly's machine events / updated_at.",
+        "rationale": "The sweep destroys stopped linked machines; separate entries start together, so an observer that runs after the destroy would charge a whole outage as running."
+      },
+      {
+        "summary": "GET /api/costs/compute keeps the default admin scope; no route-scopes.ts row.",
+        "rationale": "A read:costs row also needs telemetry contract and docs/TELEMETRY.md entries, beyond this plan's size limit; the dashboard session has admin, and #5894 can add the scope if a token consumer needs it."
+      }
+    ],
+    "metadata": {
+      "sizeNote": "files_scope totals 24 paths across 6 subsystems after the UI, discovery and Sprites work moved to #5894, #5895 and #5896.",
+      "canonicalFilename": "2026-12-03-PAN-5841-track-fly-io-compute-costs-machine-runtime-per-issue-alongside-token-costs.xbrief.json",
+      "promotionIntent": "automatic"
+    },
+    "items": [
+      {
+        "id": "compute-events-door",
+        "title": "Add the append-only compute event log door",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-03T07:55:37Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "backend",
+          "issueLabel": "pan-5841",
+          "requiresInspection": true,
+          "inspectionDepth": "deep",
+          "files_scope": [
+            "src/lib/costs/compute-events.ts",
+            "src/lib/costs/__tests__/compute-events.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/lib/costs/__tests__/compute-events.test.ts",
+            "npm run typecheck",
+            "npm run lint:circular"
+          ],
+          "expected_outputs": [
+            "compute-events.test.ts passes",
+            "typecheck completes without errors",
+            "lint:circular reports no new cycle"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "FR-2",
+            "FR-7",
+            "NFR-5"
+          ],
+          "foundationFor": [
+            "compute-pricing",
+            "fly-api-recorder",
+            "compute-cost",
+            "compute-observer",
+            "owner-work-agent",
+            "owner-legacy-vm"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD .pan/drafts/pan-5841.md WI-2. Create src/lib/costs/compute-events.ts importing only Node built-ins and getOverdeckHome from ../paths.js (never overdeck/ or remote/; the deacon child and CLI must not open overdeck.db for writing). Export the PRD's types (ComputeProvider, ComputeLifecycleKind, ComputeEventKind, ComputeEventSource, ComputeGuest, ComputeEvent, NewComputeEvent, FlyLifecycleAction) and computeEventsPath() = <OVERDECK_HOME>/costs/compute-events.jsonl, async appendComputeEvent (mkdir -p + one appendFile line with v:1 and recordedAt), synchronous readComputeEvents (ENOENT => [], invalid/unparsable lines skipped, id = 1-based line number, sorted by ts then id; header names its synchronous caller), async recordFlyLifecycleAction (provider fly-machine, source action, ts = action.at) and async recordComputeOwner (kind assigned, issueId upper-cased, unconditional append). Write src/lib/costs/__tests__/compute-events.test.ts with the PRD cases."
+        },
+        "items": [
+          {
+            "id": "compute-events-door.ac1",
+            "title": "Given no compute-events.jsonl under the temp OVERDECK_HOME, when readComputeEvents() runs, then it returns []",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "compute-events-door.ac2",
+            "title": "Given events appended out of ts order, when readComputeEvents() runs, then it returns every field unchanged (guest null kept null), sorted by ts with equal ts in file order and id equal to the 1-based line number",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "compute-events-door.ac3",
+            "title": "Given a file with one valid line, one line '{\"broken' and one line with kind 'exploded', when readComputeEvents() runs, then it returns exactly one event",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "compute-events-door.ac4",
+            "title": "Given recordFlyLifecycleAction({kind:'created', at:1000, ...}) and recordComputeOwner({issueId:'pan-1', ...}), when the log is read, then it holds a 'created' event with provider 'fly-machine', source 'action', ts 1000 and an 'assigned' event with issueId 'PAN-1'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "compute-events-door.ac5",
+            "title": "Given the change, when the import lines of src/lib/costs/compute-events.ts are read, then they reference only node: modules and ../paths.js",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "compute-pricing",
+        "title": "Ship the Fly price table with config overrides",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-03T07:55:37Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "backend",
+          "issueLabel": "pan-5841",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/costs/compute-pricing.ts",
+            "src/lib/config.ts",
+            "src/lib/costs/__tests__/compute-pricing.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/lib/costs/__tests__/compute-pricing.test.ts",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "compute-pricing.test.ts passes",
+            "typecheck completes without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-4",
+            "FR-5",
+            "FR-6"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-1. Create src/lib/costs/compute-pricing.ts with FlyPresetPrice, FlyPriceTable, FLY_PRICE_TABLE (checkedOn '2026-12-03', source https://fly.io/docs/about/pricing/, baseRegion iad, secondsPerMonth 30*86400, exactly the six verified preset rows from the PRD, additionalRamGbMonthUsd 6.00, rootfsGbMonthUsd 0.15, rootfsGb 8, regionMultipliers {}), resolveFlyPricing (copy on override, never mutates the constant, invalid entries skipped with a warning string, never throws) and priceFlyGuest (largest same-kind same-cpus row with memoryMb <= guest, plus $6/GB extra RAM, times region multiplier; no row or null guest => ok:false with a reason). Add RemoteFlyPricingConfig and RemoteFlyConfig.pricing to src/lib/config.ts as a type-only change. Do not add preset rows not read from Fly's pricing page. Write src/lib/costs/__tests__/compute-pricing.test.ts with the PRD's cases."
+        },
+        "items": [
+          {
+            "id": "compute-pricing.ac1",
+            "title": "Given guest shared 2 cpus 2048 MB in region iad and no overrides, when priceFlyGuest runs, then it returns ok true, monthlyRunningUsd 13.39, basis 'preset' and regionPriced true",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "compute-pricing.ac2",
+            "title": "Given guest shared 1 cpu 2048 MB, when priceFlyGuest runs, then it returns monthlyRunningUsd 12.70 and basis 'preset+ram'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "compute-pricing.ac3",
+            "title": "Given guest shared 4 cpus 1024 MB with no override row, when priceFlyGuest runs, then it returns ok false with a reason containing 'shared-cpu-4x' and stoppedUsdPerSecond equal to 8*0.15/2592000",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "compute-pricing.ac4",
+            "title": "Given an override preset {cpu_kind:'shared', cpus:4, memory_mb:1024, monthly_usd:9} and one with monthly_usd -1, when resolveFlyPricing runs, then shared 4x1024 prices at 9, warnings has exactly one entry, and FLY_PRICE_TABLE.presets still has 6 rows",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "compute-pricing.ac5",
+            "title": "Given region 'fra' with no multiplier, when priceFlyGuest runs, then it returns the iad price with regionPriced false; with region_multipliers {fra:1.154} it returns 13.39*1.154 with regionPriced true",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "fly-api-recorder",
+        "title": "Record Fly lifecycle actions at the FlyApiClient door",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-03T07:55:37Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "backend",
+          "issueLabel": "pan-5841",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/remote/fly-api.ts",
+            "src/lib/remote/__tests__/fly-api-compute-recorder.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/lib/remote/__tests__/fly-api-compute-recorder.test.ts tests/lib/remote/fly-api.test.ts",
+            "npm run typecheck",
+            "npm run lint:circular"
+          ],
+          "expected_outputs": [
+            "both test files pass",
+            "typecheck completes without errors",
+            "lint:circular reports no new cycle"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-2",
+            "NFR-1"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-3. In src/lib/remote/fly-api.ts add FlyApiClientOptions {recordLifecycle?: (action) => Promise<void> | void, now?}, an optional second constructor parameter, and a private async record() that awaits the recorder and catches errors with one console.warn line starting '[compute-events]'. After a successful createMachine await record('created') with the response guest (config.guest mapped to {cpuKind, cpus, memoryMb}) falling back to the requested guest, plus machine name and region; after successful startMachine/stopMachine/destroyMachine await record('started'/'stopped'/'destroyed') with name, region and guest null. A rejected request records nothing. createFlyApiClient(token?, options = { recordLifecycle: recordFlyLifecycleAction }) passes options to the client; call sites do not change. If lint:circular reports a cycle, stop and report it with pan tell instead of working around it. Write src/lib/remote/__tests__/fly-api-compute-recorder.test.ts with stubbed fetch."
+        },
+        "items": [
+          {
+            "id": "fly-api-recorder.ac1",
+            "title": "Given a client with a recorder and now() = 1000, when createMachine resolves with config.guest {cpu_kind:'shared', cpus:2, memory_mb:2048}, then the recorder receives exactly one action {kind:'created', guest:{cpuKind:'shared', cpus:2, memoryMb:2048}, at:1000}",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "fly-api-recorder.ac2",
+            "title": "Given 200 responses, when stopMachine, startMachine and destroyMachine resolve, then the recorder receives 'stopped', 'started' and 'destroyed' in that order",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "fly-api-recorder.ac3",
+            "title": "Given a 404 response, when destroyMachine is called, then it rejects with FlyApiError and the recorder is not called",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "fly-api-recorder.ac4",
+            "title": "Given a recorder that rejects, when stopMachine is called with a 200 response, then the call resolves and console.warn receives a line starting '[compute-events]'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "fly-api-recorder.ac5",
+            "title": "Given createFlyApiClient('tok') and a 200 destroyMachine, when readComputeEvents() runs, then it returns exactly one 'destroyed' event with source 'action'; a client from new FlyApiClient('tok') leaves readComputeEvents() returning []",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "compute-cost",
+        "title": "Derive per-machine compute cost and buckets from events",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-03T07:55:37Z",
+        "metadata": {
+          "difficulty": "complex",
+          "kind": "backend",
+          "issueLabel": "pan-5841",
+          "requiresInspection": true,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/costs/compute-cost.ts",
+            "src/lib/costs/__tests__/compute-cost.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/lib/costs/__tests__/compute-cost.test.ts",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "compute-cost.test.ts passes",
+            "typecheck completes without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-6",
+            "FR-8",
+            "FR-9",
+            "FR-10",
+            "NFR-2",
+            "NFR-4"
+          ],
+          "foundationFor": [
+            "compute-observer",
+            "costs-compute-route",
+            "by-issue-compute"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-5. Create src/lib/costs/compute-cost.ts with summarizeComputeMachines, deriveComputeCosts, computeCostByBucket, attachComputeCost and readComputeCostSnapshot exactly as specified (types ComputeState, ComputeMachineSummary, ComputeMachineCost, ComputeCostSnapshot). Segments run from each state event to the next (or now); segments after the first destroyed event are ignored; MTD clips to Date.UTC(year, month, 1). Bucket = first assigned issueId, else NO_ISSUE_BUCKETS.conversations for names starting 'overdeck-machine-', else NO_ISSUE_BUCKETS.unattributed. A machine that ran with an unpriced guest has costUsd/monthToDateUsd/hourlyRunningUsd null and priced false. readComputeCostSnapshot (synchronous) reads readComputeEvents(), loadConfigSync().remote?.fly?.pricing and resolveFlyPricing, and makes no Fly API call. Write src/lib/costs/__tests__/compute-cost.test.ts with hand-built events (no database)."
+        },
+        "items": [
+          {
+            "id": "compute-cost.ac1",
+            "title": "Given created t0, stopped t0+3600s, destroyed t0+7200s for guest shared 2x2048 in iad and now t0+10h, when deriveComputeCosts runs, then runningSeconds is 3600, stoppedSeconds is 3600, state is 'destroyed' and costUsd equals 3600*13.39/2592000 + 3600*8*0.15/2592000 within 1e-9",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "compute-cost.ac2",
+            "title": "Given a machine running from the 28th of the previous month to noon on the 2nd (now), when deriveComputeCosts runs, then mtdRunningSeconds counts only from day 1 00:00 UTC",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "compute-cost.ac3",
+            "title": "Given assigned PAN-1 then PAN-2, when deriveComputeCosts runs, then bucket is 'PAN-1'; an unassigned 'overdeck-machine-ab12cd34' returns bucket 'CONVERSATIONS' and an unassigned 'pan-pan-9-vm' returns 'UNATTRIBUTED'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "compute-cost.ac4",
+            "title": "Given a guest shared 4x1024 that ran, when deriveComputeCosts runs, then costUsd is null, priced is false and unpricedReason contains 'shared-cpu-4x'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "compute-cost.ac5",
+            "title": "Given rows [PAN-1 totalCost 2] and buckets {PAN-1:0.5, CONVERSATIONS:0.25}, when attachComputeCost runs, then PAN-1 keeps totalCost 2 with computeCost 0.5 and an appended CONVERSATIONS row has computeCost 0.25",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "compute-observer",
+        "title": "Observe Fly machine state before each sweep to close intervals Overdeck did not cause",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-03T07:55:37Z",
+        "metadata": {
+          "difficulty": "complex",
+          "kind": "backend",
+          "issueLabel": "pan-5841",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/remote/fly-compute-observer.ts",
+            "src/lib/cloister/hygiene-scheduler.ts",
+            "src/lib/remote/__tests__/fly-compute-observer.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/lib/remote/__tests__/fly-compute-observer.test.ts",
+            "npm run typecheck",
+            "npm run lint:circular"
+          ],
+          "expected_outputs": [
+            "fly-compute-observer.test.ts passes",
+            "typecheck completes without errors",
+            "lint:circular reports no new cycle"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-3",
+            "NFR-3",
+            "NFR-4"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-4. Create src/lib/remote/fly-compute-observer.ts with ComputeObserverDeps {readEvents, append, listRecords, api, now}, observeComputeMachines and observeThenSweepFlyMachines (observe in try/catch, then always sweep; returns observe lines then sweep lines). Observer: targets are non-destroyed summaries plus fly-machines.json records with no events; no targets => [] without calling deps.api(); 404 => destroyed (tracked only); auth error => one 'Fly token rejected' line and end the pass; other errors => indeterminate line; mapping started->started, stopped/failed->stopped, suspended->suspended, destroyed/destroying->destroyed, others skipped; transition ts = newest machine.events entry whose status equals machine.state, else Date.parse(updated_at), else now, each accepted only when finite, > last state event ts and <= now (read through a local ObservedMachine type; do not edit fly-api.ts); first sightings and one guest backfill as specified. In src/lib/cloister/hygiene-scheduler.ts replace the ['sweepFlyMachines', ...] entry (line 103) with ['observeAndSweepFlyMachines', () => observeThenSweepFlyMachines(), REMOTE_HEARTBEAT_INTERVAL_MS] and fix the line-24 import. Write src/lib/remote/__tests__/fly-compute-observer.test.ts with injected deps and now."
+        },
+        "items": [
+          {
+            "id": "compute-observer.ac1",
+            "title": "Given no compute events and no fly-machines.json records, when observeComputeMachines runs, then deps.api is never called and it returns []",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "compute-observer.ac2",
+            "title": "Given a tracked running machine (last state event 9_000_000) that getMachine reports 'stopped' with events [{status:'stopped', timestamp:9_500_000}], when the observer runs at now 10_000_000, then exactly one 'stopped' observed event with ts 9_500_000 is appended; with no events and updated_at '0001-01-01T00:00:00Z' the ts equals now",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "compute-observer.ac3",
+            "title": "Given a tracked machine whose getMachine rejects with a 404 FlyApiError, when the observer runs, then one 'destroyed' observed event is appended; given a fly-machines.json record with no events reporting 'started' with a guest, then one 'started' observed event carrying that guest is appended",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "compute-observer.ac4",
+            "title": "Given getMachine rejects with a 401 FlyApiError, when the observer runs, then the last returned line contains 'Fly token rejected', nothing is appended and later targets are not requested",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "compute-observer.ac5",
+            "title": "Given observeThenSweepFlyMachines with an observe that throws, when it runs, then sweep is still called once and its lines follow a 'compute observer failed' line; with both succeeding, observe is called before sweep",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "owner-work-agent",
+        "title": "Record the issue as compute owner when pan start --remote provisions a machine",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-03T07:55:37Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "backend",
+          "issueLabel": "pan-5841",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/server/services/fly-work-agent-service.ts",
+            "src/dashboard/server/services/__tests__/fly-work-agent-service.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/dashboard/server/services/__tests__/fly-work-agent-service.test.ts",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "fly-work-agent-service.test.ts passes",
+            "typecheck completes without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-7"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-6. In src/dashboard/server/services/fly-work-agent-service.ts add assignOwner: (input) => Promise<void> to FlyWorkAgentDeps with default (input) => recordComputeOwner({ provider: 'fly-machine', ...input }) and await it inside try/catch directly after the save({... flyMachineId: record.machineId }) line (line 246), logging 'Could not record the compute owner of <label>: <message>' through deps.log on failure. Extend src/dashboard/server/services/__tests__/fly-work-agent-service.test.ts."
+        },
+        "items": [
+          {
+            "id": "owner-work-agent.ac1",
+            "title": "Given a successful startFlyWorkAgent run with fake deps, when the machine record is saved, then assignOwner is called once with {appName: record.appName, machineId: record.machineId, issueId} for the started issue",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "owner-work-agent.ac2",
+            "title": "Given an assignOwner that rejects, when startFlyWorkAgent runs, then the saved state still reaches 'running' and deps.log receives a line containing 'Could not record the compute owner'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "owner-legacy-vm",
+        "title": "Record the issue as compute owner when a legacy remote workspace creates its VM",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-03T07:55:37Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "backend",
+          "issueLabel": "pan-5841",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/remote-workspace.ts",
+            "src/lib/__tests__/remote-workspace-compute-owner.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/lib/__tests__/remote-workspace-compute-owner.test.ts src/lib/__tests__/remote-workspace-push.test.ts",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "both test files pass",
+            "typecheck completes without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-7"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-7. In src/lib/remote-workspace.ts, directly after line 183 (const vmInfo = await Effect.runPromise(fly.createVm(vmName));), when vmInfo.machineId is set await recordComputeOwner({ provider: 'fly-machine', appName: remoteConfig.fly?.app ?? DEFAULT_FLY_APP, machineId: vmInfo.machineId, issueId }) in a try/catch that logs one '[compute-events]' console.warn line. Import recordComputeOwner from ./costs/compute-events.js and DEFAULT_FLY_APP from ./remote/fly-provider.js. Write src/lib/__tests__/remote-workspace-compute-owner.test.ts by copying the mocks of remote-workspace-push.test.ts and mocking ../costs/compute-events.js."
+        },
+        "items": [
+          {
+            "id": "owner-legacy-vm.ac1",
+            "title": "Given createVm resolves with machineId 'm-1' and a later provider step fails, when createRemoteWorkspace('PAN-9004') runs, then it rejects and recordComputeOwner was called with {provider:'fly-machine', appName:'pan-workspaces', machineId:'m-1', issueId:'PAN-9004'}",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "owner-legacy-vm.ac2",
+            "title": "Given recordComputeOwner rejects, when createRemoteWorkspace('PAN-9004') runs, then the rejection is the original provider failure, not the owner error",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "costs-compute-route",
+        "title": "Serve estimated compute cost at GET /api/costs/compute",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-03T07:55:37Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "api",
+          "issueLabel": "pan-5841",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/server/routes/costs.ts",
+            "tests/unit/lib/overdeck/no-loss-matrix.ts",
+            "src/dashboard/server/routes/__tests__/costs-compute.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/dashboard/server/routes/__tests__/costs-compute.test.ts tests/unit/lib/overdeck/no-loss-matrix.test.ts",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "both test files pass",
+            "typecheck completes without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-9",
+            "NFR-2"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-8. In src/dashboard/server/routes/costs.ts add getCostsComputeRoute (GET /api/costs/compute => jsonResponse(readComputeCostSnapshot(Date.now())) inside Effect.try), list it in the header comment and add it to costsRouteLayer. Add the no-loss row from the PRD to tests/unit/lib/overdeck/no-loss-matrix.ts after the GET /api/costs/by-model row. Add no route-scopes.ts row: the route keeps the default admin scope (D-12). Write src/dashboard/server/routes/__tests__/costs-compute.test.ts in the style of costs-experiments.test.ts, mocking compute-cost.js with importOriginal."
+        },
+        "items": [
+          {
+            "id": "costs-compute-route.ac1",
+            "title": "Given readComputeCostSnapshot returns a snapshot with estimate true, when the GET /api/costs/compute handler runs, then it returns status 200 with that JSON body including machines, totals and pricing.checkedOn",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "costs-compute-route.ac2",
+            "title": "Given readComputeCostSnapshot throws, when the handler runs, then it returns status 500",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "costs-compute-route.ac3",
+            "title": "Given the no-loss matrix, when no-loss-matrix.test.ts runs, then it passes with a READ row for 'GET /api/costs/compute'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "costs-compute-route.ac4",
+            "title": "Given src/dashboard/server/route-scopes.ts after the change, when it is searched for '/api/costs/compute', then it has no row, so the route falls back to the admin scope",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "by-issue-compute",
+        "title": "Add computeCost to every GET /api/costs/by-issue entry",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-03T07:55:37Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "backend",
+          "issueLabel": "pan-5841",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/server/services/dashboard-cost-snapshot.ts",
+            "src/dashboard/server/services/__tests__/dashboard-cost-snapshot.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/dashboard/server/services/__tests__/dashboard-cost-snapshot.test.ts",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "dashboard-cost-snapshot.test.ts passes",
+            "typecheck completes without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-10",
+            "NFR-2"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-9. In src/dashboard/server/services/dashboard-cost-snapshot.ts, keep getCostsByIssueSnapshot synchronous; after the existing sort, set withCompute = attachComputeCost(issues, computeCostByBucket(readComputeCostSnapshot(Date.now()).machines), emptyRow) inside try/catch (on failure every row gets computeCost 0 and one '[compute-events]' console.warn line); emptyRow builds a zero-token row typed as (typeof issues)[number] (no 'as any'); return eventCount = withCompute.length and issues = withCompute. totalCost is unchanged. In src/dashboard/server/services/__tests__/dashboard-cost-snapshot.test.ts mock compute-cost.js with importOriginal replacing only readComputeCostSnapshot, add computeCost: 0 to the two existing exact expectations, and add the three PRD cases."
+        },
+        "items": [
+          {
+            "id": "by-issue-compute.ac1",
+            "title": "Given compute events charging 0.5 to PAN-1, when getCostsByIssueSnapshot runs, then the PAN-1 entry has computeCost 0.5 and the same totalCost as the token rollup returns",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "by-issue-compute.ac2",
+            "title": "Given readComputeCostSnapshot throws, when getCostsByIssueSnapshot runs, then it still returns every token entry, each with computeCost 0",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "by-issue-compute.ac3",
+            "title": "Given a bucket with compute cost and no token events, when getCostsByIssueSnapshot runs, then the response includes an entry for that bucket with totalCost 0 and its computeCost",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "compute-docs",
+        "title": "Document Fly compute cost tracking, pricing overrides and the endpoint",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-03T07:55:37Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "docs",
+          "issueLabel": "pan-5841",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "docs/fly-provider.md",
+            "features/costs.mdx",
+            "changelog.d/pan-5841.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npm run lint:docs"
+          ],
+          "expected_outputs": [
+            "lint:docs completes without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-11"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-10. Replace the last paragraph of '## Cost Tracking' in docs/fly-provider.md (lines 441-442, 'Fly.io compute costs (machine uptime) are not tracked by Overdeck...') with a '### Compute cost (PAN-5841)' subsection covering recording to ~/.overdeck/costs/compute-events.jsonl, the observer that runs just before the 60 s sweep with Fly's own event times, the 2026-12-03 price table and 30-day month, [remote.fly.pricing] overrides, attribution (issue, CONVERSATIONS, UNATTRIBUTED), GET /api/costs/compute, and the limits (no volumes/snapshots, unknown machines #5895, no UI #5894, the default legacy VM shared 2x1024 is unpriced without an override row, an outside destroy while the dashboard is down is charged as running until seen, no reconciliation). Add '## Fly compute' to features/costs.mdx after '## How spend is attributed' with a [remote.fly.pricing] TOML example and the response fields, plus one sentence in '## API prices, not your plan bill'. Write &#36; for dollar signs outside code spans. Add changelog.d/pan-5841.md with the exact text in the PRD."
+        },
+        "items": [
+          {
+            "id": "compute-docs.ac1",
+            "title": "Given the change, when grep -c 'are not tracked by Overdeck' docs/fly-provider.md runs, then it prints 0, and the file contains a '### Compute cost (PAN-5841)' heading naming compute-events.jsonl and GET /api/costs/compute",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "compute-docs.ac2",
+            "title": "Given features/costs.mdx, when it is read, then it has a '## Fly compute' heading whose section contains '[remote.fly.pricing]', '/api/costs/compute' and the checked-on date 2026-12-03, and prints no price figure absent from FLY_PRICE_TABLE",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "compute-docs.ac3",
+            "title": "Given changelog.d/pan-5841.md, when npm run lint:docs runs, then it exits 0 and the file starts with '#### New' and writes the dollar sign as &#36;",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      }
+    ],
+    "edges": [
+      {
+        "from": "compute-events-door",
+        "to": "compute-pricing",
+        "type": "blocks"
+      },
+      {
+        "from": "compute-events-door",
+        "to": "fly-api-recorder",
+        "type": "blocks"
+      },
+      {
+        "from": "compute-events-door",
+        "to": "compute-cost",
+        "type": "blocks"
+      },
+      {
+        "from": "compute-pricing",
+        "to": "compute-cost",
+        "type": "blocks"
+      },
+      {
+        "from": "compute-events-door",
+        "to": "owner-work-agent",
+        "type": "blocks"
+      },
+      {
+        "from": "compute-events-door",
+        "to": "owner-legacy-vm",
+        "type": "blocks"
+      },
+      {
+        "from": "compute-cost",
+        "to": "compute-observer",
+        "type": "blocks"
+      },
+      {
+        "from": "compute-cost",
+        "to": "costs-compute-route",
+        "type": "blocks"
+      },
+      {
+        "from": "compute-cost",
+        "to": "by-issue-compute",
+        "type": "blocks"
+      },
+      {
+        "from": "costs-compute-route",
+        "to": "compute-docs",
+        "type": "informs"
+      },
+      {
+        "from": "compute-pricing",
+        "to": "compute-docs",
+        "type": "informs"
+      }
+    ]
+  },
+  "status": "proposed"
+}
