@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-5430",
   "created": "2026-12-02T23:08:55.346Z",
-  "updated": "2026-12-03T02:39:00.068Z",
+  "updated": "2026-12-03T02:39:07.496Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -102,6 +102,11 @@
     "wire-doc-html.ac4": {
       "status": "completed",
       "doneAt": "2026-12-03T02:39:00.068Z"
+    },
+    "docs-html-preview": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-5430",
+      "claimedAt": "2026-12-03T02:39:07.496Z"
     }
   },
   "agentModel": "claude-sonnet-5"
