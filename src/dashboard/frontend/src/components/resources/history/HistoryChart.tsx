@@ -358,8 +358,10 @@ export function HistoryChart({ history, range, visible, onMarkerActivate }: Hist
       {hoverT !== null && (
         <div
           data-testid="history-readout"
-          className="pointer-events-none absolute top-2 z-10 rounded-md border px-2.5 py-2 text-xs leading-relaxed"
+          className="pointer-events-none absolute z-10 rounded-md border px-2.5 py-2 text-xs leading-relaxed"
           style={{
+            // Below the marker lane, so the markers stay visible while hovering.
+            top: PCT_TOP + 4,
             left: readoutLeft,
             minWidth: 180,
             borderColor: 'var(--border-overlay)',
