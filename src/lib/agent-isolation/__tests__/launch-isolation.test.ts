@@ -1,0 +1,169 @@
+/**
+ * PAN-5754 WI-6: an isolated launch's launcher script (settings flag, env, unset, root
+ * registration, D-15 post-exit prefix) and prepareAgentIsolation's fail-closed paths.
+ */
+import { spawnSync } from 'node:child_process';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+
+vi.mock('../../mcp/agent-token.js', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('../../mcp/agent-token.js')>();
+  return { ...actual, ensureIsolationToken: vi.fn(actual.ensureIsolationToken) };
+});
+
+import { generateLauncherScript, type LauncherConfig } from '../../launcher-generator.js';
+import { ensureIsolationToken } from '../../mcp/agent-token.js';
+import type { OverdeckMcpLaunchOwner } from '../../mcp/agent-injection.js';
+import { prepareAgentIsolation } from '../launch.js';
+import { isolationLauncherLines, isolationSettingsArg, type LaunchIsolation } from '../launcher-lines.js';
+
+let home: string;
+const originalHome = process.env.OVERDECK_HOME;
+
+beforeEach(() => {
+  home = mkdtempSync(join(tmpdir(), 'pan-5754-launch-'));
+  process.env.OVERDECK_HOME = home;
+});
+
+afterEach(() => {
+  vi.mocked(ensureIsolationToken).mockReset();
+  if (originalHome === undefined) delete process.env.OVERDECK_HOME;
+  else process.env.OVERDECK_HOME = originalHome;
+  rmSync(home, { recursive: true, force: true });
+});
+
+const ISOLATION: LaunchIsolation = {
+  settingsFile: '/h/isolation/agent/agent-pan-1/claude-settings.json',
+  env: { OVERDECK_AGENT_TOKEN_FILE: '/h/agent-tokens/agent/agent-pan-1/mcp-token', OVERDECK_ISOLATED: '1' },
+  unsetEnv: ['OVERDECK_INTERNAL_TOKEN'],
+  mkdirs: ['/tmp/tmux-1000'],
+  rootFile: '/h/isolation/roots/agent-pan-1.json',
+};
+
+const WORK: LauncherConfig = { role: 'work', workingDir: '/workspace/project', baseCommand: 'claude', sessionId: 'sess-1' };
+
+describe('generateLauncherScript with isolation (PAN-5754 WI-6)', () => {
+  it('adds --settings, the exports, the unset and the root registration before cd', () => {
+    const script = generateLauncherScript({ ...WORK, isolation: ISOLATION });
+    expect(script).toContain(`PAN_ISO_SETTINGS='${ISOLATION.settingsFile}'`);
+    expect(script.split('\n').find((line) => line.includes('--session-id'))).toContain('--settings "$PAN_ISO_SETTINGS"');
+    expect(script).toContain(`export OVERDECK_AGENT_TOKEN_FILE='${ISOLATION.env.OVERDECK_AGENT_TOKEN_FILE}'`);
+    expect(script).toContain('unset OVERDECK_INTERNAL_TOKEN');
+    expect(script).toContain("mkdir -p -m 700 '/tmp/tmux-1000'");
+    expect(script).toContain(ISOLATION.rootFile);
+    expect(script.indexOf('unset OVERDECK_INTERNAL_TOKEN')).toBeLessThan(script.indexOf("cd -- '/workspace/project'"));
+  });
+
+  it('adds --settings to a conversation-mode claude command too', () => {
+    const script = generateLauncherScript({ ...WORK, spawnMode: 'conversation', isolation: ISOLATION });
+    expect(script).toContain('--settings "$PAN_ISO_SETTINGS"');
+  });
+
+  it('leaves a launch without isolation unchanged', () => {
+    const plain = generateLauncherScript(WORK);
+    expect(generateLauncherScript({ ...WORK, isolation: undefined })).toBe(plain);
+    expect(plain).not.toContain("--settings '");
+    expect(plain).not.toContain('OVERDECK_AGENT_TOKEN_FILE');
+    expect(plain).not.toContain('isolation/roots');
+  });
+
+  it('keeps the operator credential for the review sub-role post-exit pan calls (D-15)', () => {
+    const script = generateLauncherScript({
+      ...WORK,
+      role: 'review',
+      isolation: ISOLATION,
+      reviewSignal: {
+        agentId: 'agent-pan-1-review-security',
+        synthesisAgentId: 'agent-pan-1-review',
+        subRole: 'security',
+        outputPath: '/tmp/review.md',
+        signalMarkerPath: '/tmp/signaled',
+        launcherPidPath: '/tmp/pid',
+        timeoutSeconds: 1800,
+      },
+    });
+    const tellLines = script.split('\n').filter((line) => line.includes(" tell 'agent-pan-1-review'"));
+    expect(tellLines).toHaveLength(3);
+    for (const line of tellLines) expect(line.trimStart().startsWith('env -u OVERDECK_AGENT_TOKEN_FILE pan tell')).toBe(true);
+    expect(script).toContain('if env -u OVERDECK_AGENT_TOKEN_FILE pan admin agents exited');
+    expect(script).not.toMatch(/if pan admin agents exited/);
+  });
+});
+
+describe('skill settings merge (PAN-5754 WI-6)', () => {
+  function runLines(skillSettings: string): { stdout: string; merged: string } {
+    const dir = join(home, 'isolation', 'agent', 'agent-pan-1');
+    mkdirSync(dir, { recursive: true });
+    const settingsFile = join(dir, 'claude-settings.json');
+    writeFileSync(settingsFile, JSON.stringify({ sandbox: { enabled: true }, permissions: { deny: ['Read(//h/internal-token)'] } }));
+    const lines = isolationLauncherLines({ ...ISOLATION, settingsFile, mkdirs: [], rootFile: join(home, 'roots', 'a.json') });
+    const script = [...lines, `echo "ARG:${isolationSettingsArg({ ...ISOLATION, settingsFile })}" "SKILL:$PAN_SKILL_SETTINGS"`].join('\n');
+    const result = spawnSync('bash', ['-c', script], { env: { ...process.env, PAN_SKILL_SETTINGS: skillSettings }, encoding: 'utf8' });
+    const mergedFile = join(dir, 'claude-settings.merged.json');
+    return { stdout: result.stdout, merged: existsSync(mergedFile) ? readFileSync(mergedFile, 'utf8') : '' };
+  }
+
+  it('folds skill override settings into one settings file and keeps the sandbox', () => {
+    const { stdout, merged } = runLines(JSON.stringify({ skillOverrides: { x: 'off' }, permissions: { deny: ['Bash(rm:*)'] }, sandbox: { enabled: false } }));
+    expect(stdout).toContain('claude-settings.merged.json');
+    expect(stdout).toContain('SKILL:\n');
+    expect(JSON.parse(merged)).toEqual({
+      skillOverrides: { x: 'off' },
+      permissions: { deny: ['Bash(rm:*)', 'Read(//h/internal-token)'] },
+      sandbox: { enabled: true },
+    });
+  });
+
+  it('keeps the isolation settings alone when the skill JSON cannot merge', () => {
+    const { stdout } = runLines('{not json');
+    expect(stdout).toContain(`ARG: --settings ${join(home, 'isolation', 'agent', 'agent-pan-1', 'claude-settings.json')}`);
+  });
+});
+
+function owner(overrides: Partial<OverdeckMcpLaunchOwner> = {}): OverdeckMcpLaunchOwner {
+  return { agentId: 'agent-pan-1', agentKind: 'agent', role: 'work', harness: 'claude-code', cwd: home, ...overrides };
+}
+
+const allPresent = { platform: 'linux' as const, which: async (binary: string) => `/usr/bin/${binary}`, config: {} };
+
+describe('prepareAgentIsolation (PAN-5754 WI-6)', () => {
+  it('returns {} for a conversation, the Flywheel, and when the switch is off', async () => {
+    expect(await prepareAgentIsolation(owner({ role: 'conversation', agentKind: 'conversation', agentId: 'c1' }), allPresent)).toEqual({});
+    expect(await prepareAgentIsolation(owner({ role: 'flywheel' }), allPresent)).toEqual({});
+    expect(await prepareAgentIsolation(owner(), { ...allPresent, config: { agents: { isolation: { enabled: false } } } })).toEqual({});
+  });
+
+  it('refuses a Linux claude-code launch when socat is missing, before any mint', async () => {
+    await expect(prepareAgentIsolation(owner(), { ...allPresent, which: async (binary) => (binary === 'socat' ? null : '/usr/bin/bwrap') }))
+      .rejects.toThrow(/missing: socat\).*sudo apt-get install bubblewrap socat/);
+    expect(ensureIsolationToken).not.toHaveBeenCalled();
+  });
+
+  it('rejects when the token mint fails and writes no settings file', async () => {
+    vi.mocked(ensureIsolationToken).mockRejectedValueOnce(new Error('agent isolation: token mint failed for agent-pan-1: boom'));
+    await expect(prepareAgentIsolation(owner(), allPresent)).rejects.toThrow('agent isolation: token mint failed for agent-pan-1');
+    expect(existsSync(join(home, 'isolation', 'agent', 'agent-pan-1', 'claude-settings.json'))).toBe(false);
+  });
+
+  it('builds the launch isolation for a work agent', async () => {
+    const { isolation } = await prepareAgentIsolation(owner(), allPresent);
+    expect(isolation?.settingsFile).toBe(join(home, 'isolation', 'agent', 'agent-pan-1', 'claude-settings.json'));
+    expect(existsSync(isolation!.settingsFile!)).toBe(true);
+    expect(isolation?.env).toEqual({
+      OVERDECK_AGENT_TOKEN_FILE: join(home, 'agent-tokens', 'agent', 'agent-pan-1', 'mcp-token'),
+      OVERDECK_DASHBOARD_SOCKET: join(home, 'agent-api', 'dashboard.sock'),
+      OVERDECK_ISOLATED: '1',
+      NODE_USE_ENV_PROXY: '1',
+    });
+    expect(isolation?.unsetEnv).toEqual(['OVERDECK_INTERNAL_TOKEN']);
+    expect(isolation?.rootFile).toBe(join(home, 'isolation', 'roots', 'agent-pan-1.json'));
+  });
+
+  it('writes no settings file for a codex launch and skips the sandbox check', async () => {
+    const { isolation } = await prepareAgentIsolation(owner({ harness: 'codex' }), { ...allPresent, which: async () => null });
+    expect(isolation?.settingsFile).toBeUndefined();
+    expect(isolation?.env.OVERDECK_ISOLATED).toBe('1');
+  });
+});

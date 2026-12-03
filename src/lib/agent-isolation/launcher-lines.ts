@@ -1,0 +1,80 @@
+/**
+ * PAN-5754 WI-6: the launcher-script lines an isolated launch adds. Kept out of
+ * `launcher-generator.ts`, which is at its file-size cap.
+ */
+import { dirname, join } from 'node:path';
+
+import { shellQuote } from '../shell-quote.js';
+import { OVERDECK_AGENT_TOKEN_FILE } from './paths.js';
+
+/** What `prepareAgentIsolation` hands the launcher generator for one isolated launch. */
+export interface LaunchIsolation {
+  /** The Claude Code `--settings` file (claude-code launches only). */
+  settingsFile?: string;
+  /** Exported before the harness starts. */
+  env: Record<string, string>;
+  /** Unset before the harness starts (a long-lived terminal server may carry a stale value). */
+  unsetEnv: string[];
+  /** Socket directories to create (0700) so a server started later lands under the mask. */
+  mkdirs: string[];
+  /** `<home>/isolation/roots/<agentId>.json`: the launcher records its pid and start time there (D-10). */
+  rootFile: string;
+}
+
+/**
+ * D-10: record this launcher's pid and kernel start time (field 22 of /proc/$$/stat, read after
+ * the last `)` because the command name may hold spaces). `exec` keeps the pid, so the harness and
+ * everything it starts descend from it. Skipped where there is no /proc (macOS).
+ */
+export function rootRegistrationLauncherLine(rootFile: string): string {
+  const file = shellQuote(rootFile);
+  return [
+    `if [ -r /proc/$$/stat ]; then`,
+    `PAN_ISO_STAT=$(cat /proc/$$/stat); PAN_ISO_STAT=\${PAN_ISO_STAT##*) };`,
+    `PAN_ISO_START=$(printf '%s\\n' "$PAN_ISO_STAT" | awk '{print $20}');`,
+    `mkdir -p -m 700 "$(dirname ${file})" && printf '{"pid":%s,"startTime":%s}\\n' "$$" "$PAN_ISO_START" > ${file}.tmp.$$ && mv -f ${file}.tmp.$$ ${file};`,
+    `unset PAN_ISO_STAT PAN_ISO_START;`,
+    `fi`,
+  ].join(' ');
+}
+
+/**
+ * Skill overrides (PAN-3942) pass their own `--settings` JSON in `$PAN_SKILL_SETTINGS`, and
+ * Claude Code keeps one `--settings` value. So the launcher folds the skill JSON into a copy of
+ * the isolation settings (arrays concatenated, objects merged, isolation scalars win) and clears
+ * `$PAN_SKILL_SETTINGS`. A failed merge keeps the isolation file alone: the sandbox is never lost.
+ */
+const MERGE_SETTINGS_SCRIPT = 'const fs=require("fs");const [isoFile,skill,out]=process.argv.slice(1);'
+  + 'const m=(a,b)=>{if(Array.isArray(a)&&Array.isArray(b))return [...new Set([...a,...b].map(x=>JSON.stringify(x)))].map(x=>JSON.parse(x));'
+  + 'if(a&&b&&typeof a==="object"&&typeof b==="object"&&!Array.isArray(a)&&!Array.isArray(b)){const r={...a};for(const k of Object.keys(b))r[k]=k in a?m(a[k],b[k]):b[k];return r}return b===undefined?a:b};'
+  + 'const merged=m(JSON.parse(skill),JSON.parse(fs.readFileSync(isoFile,"utf8")));'
+  + 'const t=out+".tmp-"+process.pid;fs.writeFileSync(t,JSON.stringify(merged)+"\\n",{mode:384});fs.renameSync(t,out)';
+
+function settingsMergeLines(settingsFile: string): string[] {
+  const merged = join(dirname(settingsFile), 'claude-settings.merged.json');
+  return [
+    `PAN_ISO_SETTINGS=${shellQuote(settingsFile)}`,
+    `if [ -n "\${PAN_SKILL_SETTINGS:-}" ]; then if node -e ${shellQuote(MERGE_SETTINGS_SCRIPT)} "$PAN_ISO_SETTINGS" "$PAN_SKILL_SETTINGS" ${shellQuote(merged)}; then PAN_ISO_SETTINGS=${shellQuote(merged)}; else echo "[launcher] WARNING: skill overrides not applied (isolation settings merge failed)" >&2; fi; PAN_SKILL_SETTINGS=''; fi`,
+  ];
+}
+
+/** The mkdir, export, unset, settings-merge and root-registration lines, in that order. */
+export function isolationLauncherLines(isolation: LaunchIsolation): string[] {
+  const lines: string[] = [];
+  if (isolation.mkdirs.length > 0) lines.push(`mkdir -p -m 700 ${isolation.mkdirs.map(shellQuote).join(' ')} 2>/dev/null || true`);
+  for (const [key, value] of Object.entries(isolation.env)) lines.push(`export ${key}=${shellQuote(value)}`);
+  if (isolation.unsetEnv.length > 0) lines.push(`unset ${isolation.unsetEnv.join(' ')}`);
+  if (isolation.settingsFile) lines.push(...settingsMergeLines(isolation.settingsFile));
+  lines.push(rootRegistrationLauncherLine(isolation.rootFile));
+  return lines;
+}
+
+/** ` --settings "$PAN_ISO_SETTINGS"` for a claude-code command (set by `isolationLauncherLines`), or `''`. */
+export function isolationSettingsArg(isolation: LaunchIsolation | undefined): string {
+  return isolation?.settingsFile ? ' --settings "$PAN_ISO_SETTINGS"' : '';
+}
+
+/** D-15: the launcher's own post-exit `pan` calls keep the operator credential. */
+export function launcherOwnPanPrefix(isolation: LaunchIsolation | undefined): string {
+  return isolation ? `env -u ${OVERDECK_AGENT_TOKEN_FILE} ` : '';
+}
