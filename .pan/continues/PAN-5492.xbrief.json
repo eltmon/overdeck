@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-5492",
   "created": "2026-12-03T10:29:59.556Z",
-  "updated": "2026-12-03T10:50:40.990Z",
+  "updated": "2026-12-03T10:53:58.958Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -96,9 +96,22 @@
       "doneAt": "2026-12-03T10:50:39.703Z"
     },
     "funnel-middleware-relay": {
-      "status": "in_progress",
+      "status": "completed",
       "claimedBy": "agent-pan-5492",
-      "claimedAt": "2026-12-03T10:50:40.990Z"
+      "claimedAt": "2026-12-03T10:50:40.990Z",
+      "doneAt": "2026-12-03T10:53:58.958Z"
+    },
+    "funnel-middleware-relay.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-03T10:53:58.958Z"
+    },
+    "funnel-middleware-relay.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-03T10:53:58.958Z"
+    },
+    "funnel-middleware-relay.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-03T10:53:58.958Z"
     }
   }
 }
