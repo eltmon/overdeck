@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-5928",
   "created": "2026-12-03T13:48:59.064Z",
-  "updated": "2026-12-03T13:53:12.608Z",
+  "updated": "2026-12-03T13:54:26.234Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -34,6 +34,11 @@
     "planned-workspace-fallback.ac5": {
       "status": "completed",
       "doneAt": "2026-12-03T13:53:12.607Z"
+    },
+    "sequence-ready-from-classifier": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-5928",
+      "claimedAt": "2026-12-03T13:54:26.233Z"
     }
   }
 }
