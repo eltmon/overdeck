@@ -61,6 +61,7 @@ import { agentDirectoryRouteLayer } from './routes/agent-directory.js'
 import { workersRegisterRouteLayer } from './routes/workers-register.js'
 import { workersRouteLayer } from './routes/workers.js'
 import { selfJobsRouteLayer } from './routes/self-jobs.js'
+import { selfCliRouteLayer } from './routes/self-cli.js'
 import { selfLanesRouteLayer } from './routes/self-lanes.js'
 import { selfWorkersRouteLayer } from './routes/self-workers.js'
 import { selfWorkflowRouteLayer } from './routes/self-workflow.js'
@@ -441,6 +442,7 @@ export const makeRoutesLayer = Layer.mergeAll(
   workersRegisterRouteLayer,
   workersRouteLayer,
   selfJobsRouteLayer,
+  selfCliRouteLayer,
   selfWorkersRouteLayer,
   selfLanesRouteLayer,
   selfWorkflowRouteLayer,

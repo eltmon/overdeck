@@ -1,0 +1,134 @@
+/**
+ * PAN-5754 WI-16 (D-7): POST /api/self/cli runs a forwarded verb as a self job for the calling
+ * agent, refusing other roles, other issues, unknown flags and paths outside the workspace.
+ * Jobs use an injected runner; the caller comes from an injected credential.
+ */
+import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+
+import type { DashboardCredential } from '../routes/dashboard-auth.js';
+import { handleSelfCli, type SelfCliRouteDeps } from '../routes/self-cli.js';
+import { createSelfJobs, SELF_CLI_LONG_JOB_TIMEOUT_MS, type SelfJobRunInput, type SelfJobRunResult } from '../services/self-jobs.js';
+import type { SelfCliVerb } from '../services/self-cli-verbs/index.js';
+import { SELF_CLI_VERBS } from '../services/self-cli-verbs/index.js';
+
+let workspace: string;
+let overdeckHome: string;
+let runs: SelfJobRunInput[];
+let result: Partial<SelfJobRunResult>;
+
+function token(role: string, agentId = 'agent-pan-1'): DashboardCredential {
+  return { kind: 'token', tokenId: `tok-${agentId}`, scopes: ['read:state'], agentId, agentKind: 'agent', role };
+}
+
+function deps(extra: Partial<SelfCliRouteDeps> = {}): SelfCliRouteDeps {
+  return {
+    caller: { getAgentState: (id) => (id === 'agent-pan-1' ? { workspace, issueId: 'PAN-1' } : null), getConversationByName: () => null },
+    jobs: createSelfJobs({
+      runner: async (input) => {
+        runs.push(input);
+        return { exitCode: 0, signal: null, timedOut: false, stdout: '', stderr: '', error: null, ...result };
+      },
+    }),
+    overdeckHome,
+    ...extra,
+  };
+}
+
+/** The pan argv a job ran: from its first verb word on, after the prefix panCliInvocation adds. */
+function panArgv(input: SelfJobRunInput, firstWord: string): string[] {
+  return input.args.slice(input.args.indexOf(firstWord));
+}
+
+beforeEach(() => {
+  workspace = realpathSync(mkdtempSync(join(tmpdir(), 'pan-5754-cli-ws-')));
+  overdeckHome = realpathSync(mkdtempSync(join(tmpdir(), 'pan-5754-cli-home-')));
+  runs = [];
+  result = {};
+});
+
+afterEach(() => {
+  rmSync(workspace, { recursive: true, force: true });
+  rmSync(overdeckHome, { recursive: true, force: true });
+});
+
+describe('POST /api/self/cli (PAN-5754 D-7)', () => {
+  it('refuses a disallowed flag and another issue with 400', async () => {
+    expect(await handleSelfCli(token('work'), { argv: ['task', 'done', 'PAN-1', 'x', '--issue', 'PAN-9'] }, undefined, deps()))
+      .toMatchObject({ status: 400, body: { code: 'disallowed-flag' } });
+    expect(await handleSelfCli(token('work'), { argv: ['task', 'done', 'PAN-9', 'x'] }, undefined, deps()))
+      .toMatchObject({ status: 400, body: { code: 'issue-mismatch' } });
+    expect(runs).toEqual([]);
+  });
+
+  it('refuses a role the row does not list with 403 role-not-allowed', async () => {
+    expect(await handleSelfCli(token('review'), { argv: ['task', 'done', 'PAN-1', 'item-1'] }, undefined, deps()))
+      .toMatchObject({ status: 403, body: { code: 'role-not-allowed' } });
+    expect(await handleSelfCli(token('worker'), { argv: ['done', 'PAN-1'] }, undefined, deps()))
+      .toMatchObject({ status: 403, body: { code: 'role-not-allowed' } });
+  });
+
+  it('answers 404 verb-not-forwarded for an argv no row matches, and 403 for a non-agent credential', async () => {
+    expect(await handleSelfCli(token('work'), { argv: ['status'] }, undefined, deps()))
+      .toMatchObject({ status: 404, body: { code: 'verb-not-forwarded' } });
+    expect(await handleSelfCli({ kind: 'internal-token' }, { argv: ['task', 'done', 'PAN-1', 'x'] }, undefined, deps()))
+      .toMatchObject({ status: 403, body: { code: 'not-an-agent-token' } });
+  });
+
+  it("runs a valid task done as a self job with the caller's identity", async () => {
+    result = { exitCode: 3, stdout: 'closed\n' };
+    const answer = await handleSelfCli(token('work'), { argv: ['task', 'done', 'PAN-1', 'item-1', 'item-1.ac1', '--json'] }, undefined, deps());
+    expect(answer).toMatchObject({ status: 200, body: { status: 'done', exitCode: 3, stdout: 'closed\n', verb: 'cli' } });
+    expect(runs).toHaveLength(1);
+    expect(panArgv(runs[0]!, 'task')).toEqual(['task', 'done', 'PAN-1', 'item-1', 'item-1.ac1', '--json']);
+    expect(runs[0]!.cwd).toBe(workspace);
+    expect(runs[0]!.env.OVERDECK_AGENT_ID).toBe('agent-pan-1');
+    expect(runs[0]!.env.OVERDECK_ISSUE_ID).toBe('PAN-1');
+  });
+
+  it('refuses a worker report --file outside the workspace, and passes a stdin report exactly', async () => {
+    const worker = token('worker', 'agent-pan-1');
+    expect(await handleSelfCli(worker, { argv: ['worker', 'report', 'w1', '--file', '~/.overdeck/internal-token'] }, undefined, deps()))
+      .toMatchObject({ status: 400 });
+    expect(runs).toEqual([]);
+
+    const report = '# Report\nline two\n';
+    await handleSelfCli(worker, { argv: ['worker', 'report', 'w1', '--status', 'done'], stdin: report }, undefined, deps());
+    expect(runs[0]!.stdin).toBe(report);
+    expect(panArgv(runs[0]!, 'worker')).toEqual(['worker', 'report', 'w1', '--status=done', '--stdin']);
+  });
+
+  it('returns a job stdout over 16 KiB whole', async () => {
+    result = { stdout: 'x'.repeat(40_000) };
+    const answer = await handleSelfCli(token('work'), { argv: ['task', 'next', 'PAN-1'] }, undefined, deps());
+    expect((answer.body as { stdout: string }).stdout).toHaveLength(40_000);
+    expect(runs[0]!.stdoutTailBytes).toBeGreaterThan(16_384);
+    expect(runs[0]!.stderrTailBytes).toBeGreaterThan(16_384);
+  });
+
+  it('checks a workspacePath flag: inside the workspace passes as its real path, the secret set never does', async () => {
+    writeFileSync(join(workspace, 'body.md'), 'fact');
+    await handleSelfCli(token('work'), { argv: ['memory', 'add', 'my-fact', '--body-file', 'body.md'] }, undefined, deps());
+    expect(panArgv(runs[0]!, 'memory')).toEqual(['memory', 'add', 'my-fact', `--body-file=${join(workspace, 'body.md')}`]);
+
+    mkdirSync(join(workspace, 'link'), { recursive: true });
+    writeFileSync(join(overdeckHome, 'internal-token'), 'secret');
+    expect(await handleSelfCli(token('work'), { argv: ['memory', 'add', 'x', '--body-file', join(overdeckHome, 'internal-token')] }, undefined, deps()))
+      .toMatchObject({ status: 400, body: { code: 'path-outside-workspace' } });
+  });
+
+  it('gives a longRunning row the 24 h job timeout', async () => {
+    const verbs: SelfCliVerb[] = [...SELF_CLI_VERBS, { prefix: ['worker', 'wait'], roles: ['work'], positionals: 1, flags: {}, longRunning: true }];
+    await handleSelfCli(token('work'), { argv: ['worker', 'wait', 'w1'] }, undefined, deps({ verbs }));
+    expect(runs[0]!.timeoutMs).toBe(SELF_CLI_LONG_JOB_TIMEOUT_MS);
+  });
+
+  it('refuses an oversized or malformed argv', async () => {
+    expect(await handleSelfCli(token('work'), { argv: [] }, undefined, deps())).toMatchObject({ status: 400 });
+    expect(await handleSelfCli(token('work'), { argv: Array(65).fill('x') }, undefined, deps())).toMatchObject({ status: 400 });
+    expect(await handleSelfCli(token('work'), { argv: ['task', 'next', 'PAN-1'], stdin: 'x' }, undefined, deps()))
+      .toMatchObject({ status: 400, body: { code: 'stdin-not-accepted' } });
+  });
+});
