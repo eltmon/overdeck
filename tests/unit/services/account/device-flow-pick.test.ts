@@ -1,13 +1,21 @@
 /** PAN-5800: a bot sign-in that names no machine (pick_machine=1) picks the machine after GitHub. */
 import { describe, expect, it } from 'vitest';
-import { NAMES_ARE_CLAIMS_MESSAGE, PICK_ONLY_YOUR_SIGN_IN_MESSAGE, TOKEN_POWER_MESSAGE } from '../../../../services/account/src/device-flow.ts';
+import {
+  DEVICE_GRANT_TTL_MS,
+  machineChosenMessage,
+  NAMES_ARE_CLAIMS_MESSAGE,
+  PICK_EXPIRED_MESSAGE,
+  PICK_ONLY_YOUR_SIGN_IN_MESSAGE,
+  TOKEN_POWER_MESSAGE,
+} from '../../../../services/account/src/device-flow.ts';
+import { verifyDeviceToken } from '../../../../services/account/src/devices.ts';
 import type { DirectoryMachine, DirectoryView } from '../../../../services/account/src/directory-view.ts';
 import type { Env } from '../../../../services/account/src/env.ts';
 import type { GitHubIdentity } from '../../../../services/account/src/github.ts';
-import { MACHINES_UNAVAILABLE_MESSAGE, NO_MACHINES_MESSAGE } from '../../../../services/account/src/machine-picker.ts';
+import { MACHINE_NOT_IN_ACCOUNT_MESSAGE, MACHINES_UNAVAILABLE_MESSAGE, NO_MACHINES_MESSAGE } from '../../../../services/account/src/machine-picker.ts';
 import { escapeHtml } from '../../../../services/account/src/pages.ts';
 import { githubMock } from './helpers/github-mock.ts';
-import { call, dbOf, form, makeDeps, makeEnv, TEST_BASE_URL, TEST_OWNER_GITHUB_ID, type TestDeps } from './helpers/harness.ts';
+import { call, dbOf, form, makeDeps, makeEnv, makeRc, TEST_BASE_URL, TEST_OWNER_GITHUB_ID, type TestDeps } from './helpers/harness.ts';
 
 const ENV_ID = '11111111-2222-4333-8444-555555555555';
 const OWNER: GitHubIdentity = { githubId: TEST_OWNER_GITHUB_ID, login: 'owner' };
@@ -102,6 +110,11 @@ async function pickViaLink(env: Env, deps: TestDeps, userCode: string): Promise<
   const page = await res.text();
   const pickToken = /name="pick_token" value="([0-9a-f]{64})"/.exec(page)?.[1] ?? '';
   return { status: res.status, page, pickToken };
+}
+
+function choose(env: Env, deps: TestDeps, fields: Record<string, string>, origin = true) {
+  const body = form(fields);
+  return call('POST', '/activate/machine', { env, deps, ip: BROWSER_IP, ...(origin ? withOrigin(body) : body) });
 }
 
 function radios(page: string): string[] {
@@ -274,5 +287,115 @@ describe('a pick grant goes straight to GitHub and comes back to the machine pic
     const page = await openLink(env, deps, code.user_code);
     expect(page.status).toBe(200);
     expect(await page.text()).toContain('>Authorize</button>');
+  });
+});
+
+describe('POST /activate/machine approves the pick grant with the chosen machine (PAN-5800 FR-7, FR-8)', () => {
+  it('Connect approves once, and the next poll carries the machine beside a valid token', async () => {
+    const { env, deps } = setup({ view: viewOf([machine('env-1', 'desk'), machine('env-2', 'laptop', false)]) });
+    const code = await issuePick(env, deps);
+    const { pickToken } = await pickViaLink(env, deps, code.user_code);
+    const res = await choose(env, deps, { pick_token: pickToken, environment_id: 'env-2' });
+    expect(res.status).toBe(200);
+    const page = await res.text();
+    expect(page).toContain('Machine chosen');
+    expect(page).toContain(escapeHtml(machineChosenMessage('laptop')));
+    expect(await grantRow(env)).toMatchObject({ status: 'approved', target_environment_id: 'env-2', target_label: 'laptop', pick_token_hash: null });
+
+    const poll1 = await poll(env, deps, code.device_code);
+    expect(poll1.status).toBe(200);
+    const body = (await poll1.json()) as { access_token: string; device_id: string; target_environment_id: string; target_label: string };
+    expect(body).toMatchObject({ target_environment_id: 'env-2', target_label: 'laptop' });
+    expect(await verifyDeviceToken(makeRc({ env, deps }), body.access_token)).toMatchObject({ ok: true, deviceId: body.device_id });
+  });
+
+  it('a second post of the same form answers 400 expired and leaves the grant unchanged', async () => {
+    const { env, deps } = setup({ view: viewOf([machine('env-1', 'desk')]) });
+    const code = await issuePick(env, deps);
+    const { pickToken } = await pickViaLink(env, deps, code.user_code);
+    expect((await choose(env, deps, { pick_token: pickToken, environment_id: 'env-1' })).status).toBe(200);
+    const before = await grantRow(env);
+    const again = await choose(env, deps, { pick_token: pickToken, environment_id: 'env-1' });
+    expect(again.status).toBe(400);
+    expect(await again.text()).toContain(escapeHtml(PICK_EXPIRED_MESSAGE));
+    expect(await grantRow(env)).toEqual(before);
+  });
+
+  it('a post without a same-origin Origin answers 403, and a malformed pick token answers 400', async () => {
+    const { env, deps } = setup({ view: viewOf([machine('env-1', 'desk')]) });
+    const code = await issuePick(env, deps);
+    const { pickToken } = await pickViaLink(env, deps, code.user_code);
+    expect((await choose(env, deps, { pick_token: pickToken, environment_id: 'env-1' }, false)).status).toBe(403);
+    const short = await choose(env, deps, { pick_token: pickToken.slice(1), environment_id: 'env-1' });
+    expect(short.status).toBe(400);
+    expect(await short.text()).toContain(escapeHtml(PICK_EXPIRED_MESSAGE));
+    expect(await grantRow(env)).toMatchObject({ status: 'pending' });
+  });
+
+  it('a machine not in the directory answers 400 with the picker and its error; the grant stays pending', async () => {
+    const { env, deps } = setup({ view: viewOf([machine('env-1', 'desk')]) });
+    const code = await issuePick(env, deps);
+    const { pickToken } = await pickViaLink(env, deps, code.user_code);
+    const res = await choose(env, deps, { pick_token: pickToken, environment_id: 'env-9' });
+    expect(res.status).toBe(400);
+    const page = await res.text();
+    expect(page).toContain(escapeHtml(MACHINE_NOT_IN_ACCOUNT_MESSAGE));
+    expect(page).toContain(`name="pick_token" value="${pickToken}"`);
+    expect(await grantRow(env)).toMatchObject({ status: 'pending', target_environment_id: null });
+  });
+
+  it('an unreadable directory answers 503 with the picker and the unavailable message; the grant stays pending', async () => {
+    const { env, deps } = setup();
+    const code = await issuePick(env, deps);
+    const { pickToken } = await pickViaLink(env, deps, code.user_code);
+    const res = await choose(env, deps, { pick_token: pickToken, environment_id: 'env-1' });
+    expect(res.status).toBe(503);
+    const page = await res.text();
+    expect(page.split(escapeHtml(MACHINES_UNAVAILABLE_MESSAGE))).toHaveLength(2);
+    expect(page).not.toContain('>Connect</button>');
+    expect(await grantRow(env)).toMatchObject({ status: 'pending', target_environment_id: null });
+  });
+
+  it('Check again (no environment_id) renders the picker with the same pick token; the grant stays pending', async () => {
+    const { env, deps } = setup({ view: viewOf([machine('env-1', 'desk')]) });
+    const code = await issuePick(env, deps);
+    const { pickToken } = await pickViaLink(env, deps, code.user_code);
+    const res = await choose(env, deps, { pick_token: pickToken });
+    expect(res.status).toBe(200);
+    const page = await res.text();
+    expect(page).toContain(`name="pick_token" value="${pickToken}"`);
+    expect(radios(page)).toHaveLength(1);
+    expect(await grantRow(env)).toMatchObject({ status: 'pending' });
+  });
+
+  it('after the grant expires a post answers 400 expired', async () => {
+    const { env, deps } = setup({ view: viewOf([machine('env-1', 'desk')]) });
+    const code = await issuePick(env, deps);
+    const { pickToken } = await pickViaLink(env, deps, code.user_code);
+    deps.clock.advance(DEVICE_GRANT_TTL_MS);
+    const res = await choose(env, deps, { pick_token: pickToken, environment_id: 'env-1' });
+    expect(res.status).toBe(400);
+    expect(await res.text()).toContain(escapeHtml(PICK_EXPIRED_MESSAGE));
+  });
+
+  it('a second GitHub leg replaces the pick token: the first picker answers 400, the second approves', async () => {
+    const { env, deps } = setup({ view: viewOf([machine('env-1', 'desk')]) });
+    const code = await issuePick(env, deps);
+    const first = await pickViaLink(env, deps, code.user_code);
+    const second = await pickViaLink(env, deps, code.user_code);
+    expect(second.pickToken).not.toBe(first.pickToken);
+    expect((await choose(env, deps, { pick_token: first.pickToken, environment_id: 'env-1' })).status).toBe(400);
+    expect((await choose(env, deps, { pick_token: second.pickToken, environment_id: 'env-1' })).status).toBe(200);
+  });
+
+  it('a directory label with HTML is stored as given and escaped on the confirmation page', async () => {
+    const { env, deps } = setup({ view: viewOf([machine('env-1', '<b>desk</b>')]) });
+    const code = await issuePick(env, deps);
+    const { pickToken } = await pickViaLink(env, deps, code.user_code);
+    const res = await choose(env, deps, { pick_token: pickToken, environment_id: 'env-1' });
+    const page = await res.text();
+    expect(page).toContain('&lt;b&gt;desk&lt;/b&gt;');
+    expect(page).not.toContain('<b>desk</b>');
+    expect(await grantRow(env)).toMatchObject({ target_label: '<b>desk</b>' });
   });
 });

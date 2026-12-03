@@ -10,12 +10,12 @@
  */
 import { randomHex, sha256Hex, userCode } from './crypto.ts';
 import { CLIENT_UPDATE_REQUIRED_DESCRIPTION, currentTokenOf, defaultLabel, isValidEnvironmentId, isValidPlatform, mintDevice } from './devices.ts';
-import { readDirectoryView } from './directory-view.ts';
+import { readDirectoryView, type DirectoryView } from './directory-view.ts';
 import type { Handler, RequestContext } from './env.ts';
 import type { GitHubIdentity } from './github.ts';
 import { isAllowed } from './grants.ts';
 import { html, json, readForm } from './http.ts';
-import { machinePickerPage } from './machine-picker.ts';
+import { MACHINE_NOT_IN_ACCOUNT_MESSAGE, MACHINES_UNAVAILABLE_MESSAGE, machinePickerPage } from './machine-picker.ts';
 import { errorPage, escapeHtml, layout, messagePage, notAdmittedPage, rateLimitedPage } from './pages.ts';
 import { hit, peek } from './rate-limit.ts';
 import { resolveSignIn, startGitHubLeg, type Payload } from './sign-in.ts';
@@ -197,9 +197,8 @@ function pickSummary(grant: DeviceGrantRow, now: number): string {
 <p class="warn">${escapeHtml(PICK_ONLY_YOUR_SIGN_IN_MESSAGE)}</p>`;
 }
 
-/** The machine picker for a pick grant, listing the directory's machines for `userId` (PAN-5800 FR-5, FR-6). */
-async function pickerResponse(rc: RequestContext, grant: DeviceGrantRow, userId: string, pickToken: string, error: string | null, status = 200): Promise<Response> {
-  const view = await readDirectoryView(rc.env, userId);
+/** The machine picker for a pick grant, listing `view`'s machines; a null view renders the unreadable-directory form (PAN-5800 FR-5, FR-6). */
+function pickerResponse(rc: RequestContext, grant: DeviceGrantRow, view: DirectoryView | null, pickToken: string, error: string | null, status = 200): Response {
   return html(machinePickerPage({ summaryHtml: pickSummary(grant, rc.deps.now()), machines: view?.machines ?? null, pickToken, error }), status);
 }
 
@@ -319,11 +318,52 @@ export async function onGitHubIdentity(rc: RequestContext, payload: Payload, ide
     await rc.env.DB.prepare("UPDATE device_grants SET user_id = ?, pick_token_hash = ? WHERE device_code_hash = ? AND status = 'pending'")
       .bind(resolution.userId, await sha256Hex(pickToken), grant.device_code_hash)
       .run();
-    return pickerResponse(rc, grant, resolution.userId, pickToken, null);
+    return pickerResponse(rc, grant, await readDirectoryView(rc.env, resolution.userId), pickToken, null);
   }
   await setStatus(rc, grant.device_code_hash, 'approved', resolution.userId);
   return messagePage(200, 'Device connected', DEVICE_CONNECTED_MESSAGE);
 }
+
+export const PICK_EXPIRED_MESSAGE = 'This sign-in expired or was already finished. Ask the bot to connect again.';
+
+export function machineChosenMessage(label: string): string {
+  return `Done. ${label} now has to approve the bot: open Overdeck there and approve the request in Needs you if it shows the same code as your bot.`;
+}
+
+/**
+ * POST /activate/machine (PAN-5800 FR-7): the picker's Connect and Check again buttons. The pick token ties the post
+ * to the grant and to the GitHub identity that finished the leg; the label comes from the directory, never the form (D-8).
+ */
+export const activateMachine: Handler = async (req, rc) => {
+  if (!sameOrigin(req, rc)) return errorPage(403, REQUEST_REJECTED_MESSAGE, 'Request rejected');
+  const form = await readForm(req);
+  const pickToken = form?.get('pick_token') ?? '';
+  if (!/^[0-9a-f]{64}$/.test(pickToken)) return errorPage(400, PICK_EXPIRED_MESSAGE, 'Sign-in expired');
+  const tokenHash = await sha256Hex(pickToken);
+  const now = rc.deps.now();
+  const grant = await rc.env.DB.prepare(
+    "SELECT * FROM device_grants WHERE pick_token_hash = ? AND pick_machine = 1 AND status = 'pending' AND user_id IS NOT NULL AND expires_at > ?",
+  )
+    .bind(tokenHash, now)
+    .first<DeviceGrantRow>();
+  if (!grant || grant.user_id === null) return errorPage(400, PICK_EXPIRED_MESSAGE, 'Sign-in expired');
+  const view = await readDirectoryView(rc.env, grant.user_id);
+  const environmentId = (form?.get('environment_id') ?? '').trim();
+  if (environmentId === '') return pickerResponse(rc, grant, view, pickToken, null);
+  if (view === null) return pickerResponse(rc, grant, null, pickToken, MACHINES_UNAVAILABLE_MESSAGE, 503);
+  const machine = view.machines.find((m) => m.environmentId === environmentId);
+  if (!machine) return pickerResponse(rc, grant, view, pickToken, MACHINE_NOT_IN_ACCOUNT_MESSAGE, 400);
+  const label = deviceName(machine.label) ?? machine.environmentId;
+  // D-7: one conditional update approves once; a second submit of the same form finds no pending row with this token.
+  const approved = await rc.env.DB.prepare(
+    `UPDATE device_grants SET status = 'approved', target_environment_id = ?, target_label = ?, pick_token_hash = NULL
+     WHERE device_code_hash = ? AND pick_token_hash = ? AND status = 'pending' AND expires_at > ? RETURNING device_code_hash`,
+  )
+    .bind(machine.environmentId, label, grant.device_code_hash, tokenHash, now)
+    .first<{ device_code_hash: string }>();
+  if (!approved) return errorPage(400, PICK_EXPIRED_MESSAGE, 'Sign-in expired');
+  return messagePage(200, 'Machine chosen', machineChosenMessage(label));
+};
 
 /** The user cancelled on github.com: the CLI's next poll gets access_denied. */
 export async function onGitHubDenied(rc: RequestContext, payload: Payload): Promise<Response> {
