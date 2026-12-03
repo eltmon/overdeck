@@ -27,6 +27,7 @@ import {
 } from './sync-main-git.js';
 import { syncMainAcrossWorkspaceRepos, type SyncMainRepoResult, type SyncMainResult } from './sync-main-workspace.js';
 import { isProjectMemoryPath, PROJECT_MEMORY_PATH } from '../state-plane.js';
+import { nonBookkeepingChanges, reviewedRepoDirs } from './pre-sync-bookkeeping.js';
 export type { SyncMainRepoResult, SyncMainResult } from './sync-main-workspace.js';
 
 const execAsync = promisify(exec);
@@ -102,11 +103,14 @@ function parseStatusPath(line: string): string {
  * Auto-commit non-excluded workspace changes before a sync-main merge.
  * Respects .gitignore (no -f), unstages excluded paths, and leaves excluded
  * paths dirty so the sync can proceed. Returns success=false on git errors.
+ * In a `reviewed` repo (PAN-5814) it commits only bookkeeping and refuses,
+ * staging nothing, when any other change is uncommitted.
  */
 export async function autoCommitWorkspaceChangesBeforeSync(
   projectPath: string,
   issueId?: string,
   signal?: AbortSignal,
+  reviewed = false,
 ): Promise<{ success: boolean; committed: boolean; reason?: string }> {
   const run = (command: string, timeout = SYNC_GIT_STATUS_TIMEOUT_MS) =>
     runSyncGitCommand(command, { cwd: projectPath, timeout, signal });
@@ -129,6 +133,15 @@ export async function autoCommitWorkspaceChangesBeforeSync(
 
     const { stdout: statusOut } = await run('git status --porcelain');
     if (!statusOut.trim()) return { success: true, committed: false, reason: 'no uncommitted changes' };
+
+    if (reviewed) {
+      const code = nonBookkeepingChanges((await run('git status --porcelain -z --no-renames --untracked-files=all')).stdout, isAutoCommitExcludedPath);
+      if (code.length > 0) {
+        const listed = code.slice(0, 5).join(', ') + (code.length > 5 ? `, and ${code.length - 5} more` : '');
+        return { success: false, committed: false, reason: `Refusing to pre-sync commit in a reviewed workspace: ${listed} ${code.length === 1 ? 'is' : 'are'} not bookkeeping. `
+          + 'Commit them yourself (they need a new review) or discard them, then sync again' };
+      }
+    }
 
     await run('git add -A');
     const resetPaths = AUTO_COMMIT_EXCLUDED_PATHS.map((p) => p.endsWith('/') ? p.slice(0, -1) : p).join(' ');
@@ -768,6 +781,7 @@ async function syncMainIntoRepo(
   issueId: string,
   targetBranch: string,
   signal?: AbortSignal,
+  reviewed = false,
 ): Promise<Omit<SyncMainRepoResult, 'repoKey' | 'skipped'>> {
   const run = (command: string, timeout = SYNC_GIT_STATUS_TIMEOUT_MS) =>
     runSyncGitCommand(command, { cwd: repoDir, timeout, signal });
@@ -776,7 +790,7 @@ async function syncMainIntoRepo(
   try {
     console.log(`[sync-main] Checking for uncommitted changes...`);
     logActivity('sync_main_auto_commit', `Auto-committing uncommitted changes before sync`);
-    const autoCommit = await autoCommitWorkspaceChangesBeforeSync(repoDir, issueId, signal);
+    const autoCommit = await autoCommitWorkspaceChangesBeforeSync(repoDir, issueId, signal, reviewed);
     if (!autoCommit.success) {
       const message = autoCommit.reason || 'Failed to pre-sync commit uncommitted changes';
       console.error(`[sync-main] ${message}`);
@@ -881,5 +895,8 @@ export async function syncMainIntoWorkspace(
   issueId: string,
   signal?: AbortSignal,
 ): Promise<SyncMainResult> {
-  return syncMainAcrossWorkspaceRepos(projectPath, issueId, signal, syncMainIntoRepo, logActivity);
+  // PAN-5814: a repo with a recorded reviewed head takes only bookkeeping into its pre-sync commit.
+  const reviewed = await reviewedRepoDirs(issueId, projectPath);
+  return syncMainAcrossWorkspaceRepos(projectPath, issueId, signal,
+    (dir, id, target, sig) => syncMainIntoRepo(dir, id, target, sig, reviewed.has(dir)), logActivity);
 }

@@ -1,4 +1,5 @@
 import { execFileSync } from 'node:child_process';
+import { createHash } from 'node:crypto';
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -15,6 +16,9 @@ vi.mock('../../project-repos.js', async () => {
 });
 
 import { syncMainIntoWorkspace } from '../merge-agent.js';
+import { closeOverdeckDatabase } from '../../overdeck/infra.js';
+import { _resetLegacyReviewImportForTests } from '../review-records-legacy-import.js';
+import { appendReviewRunRecord, markLegacyReviewImportDone } from '../review-run-records.js';
 
 function git(root: string, ...args: string[]): string {
   return execFileSync('git', args, { cwd: root, encoding: 'utf8' }).trim();
@@ -204,5 +208,69 @@ describe('syncMainIntoWorkspace polyrepo support', () => {
     expect(result.repos?.[0]).toMatchObject({ repoKey: 'api', success: false });
     expect(result.repos?.[1]).toMatchObject({ repoKey: 'fe', success: false, skipped: true });
     expect(() => git(api.workspace, 'rev-parse', '-q', '--verify', 'MERGE_HEAD')).toThrow();
+  });
+
+  describe('in a repo the newest review approval recorded a head for (PAN-5814)', () => {
+    const originalHome = process.env.OVERDECK_HOME;
+
+    beforeEach(() => {
+      process.env.OVERDECK_HOME = mkdtempSync(join(tmpdir(), 'pan-5814-sync-main-home-'));
+      closeOverdeckDatabase();
+      _resetLegacyReviewImportForTests();
+    });
+
+    afterEach(() => {
+      closeOverdeckDatabase();
+      _resetLegacyReviewImportForTests();
+      rmSync(process.env.OVERDECK_HOME!, { recursive: true, force: true });
+      if (originalHome === undefined) delete process.env.OVERDECK_HOME;
+      else process.env.OVERDECK_HOME = originalHome;
+    });
+
+    /** The server's record of an approval of review run `agent-min-850-review-<digest>` at these heads. */
+    function approve(heads: Record<string, string>): void {
+      const anchor = Object.entries(heads).map(([repoKey, sha]) => `${repoKey}@${sha}`).join(' ');
+      const runId = `agent-min-850-review-${createHash('sha1').update(anchor).digest('hex').slice(0, 8)}`;
+      markLegacyReviewImportDone();
+      appendReviewRunRecord({ issueId: 'MIN-850', runId, kind: 'dispatched', mode: 'full', anchor, source: 'review-dispatch' });
+      appendReviewRunRecord({ issueId: 'MIN-850', runId, kind: 'verdict', verdict: 'APPROVED', anchor, source: 'verdict-route' });
+    }
+
+    it('refuses to pre-sync commit code in the reviewed repo, and commits it as before in a repo with no reviewed head', async () => {
+      const fe = createTestRepo(root, 'fe');
+      const api = createTestRepo(root, 'api');
+      const apiHead = git(api.workspace, 'rev-parse', 'HEAD');
+      approve({ api: apiHead });
+      writeFileSync(join(fe.workspace, 'value.txt'), 'fe edit\n');
+      writeFileSync(join(api.workspace, 'value.txt'), 'api edit\n');
+      repoRootsMock.mockReturnValue([
+        { repoKey: 'fe', dir: fe.workspace, sourceBranch: 'feature/min-850', targetBranch: 'main', isPolyrepo: true },
+        { repoKey: 'api', dir: api.workspace, sourceBranch: 'feature/min-850', targetBranch: 'main', isPolyrepo: true },
+      ]);
+
+      const result = await syncMainIntoWorkspace(join(root, 'workspace'), 'MIN-850');
+
+      expect(git(fe.workspace, 'log', '-1', '--format=%s')).toBe('chore: pre-sync commit before sync with main (MIN-850)');
+      expect(result).toMatchObject({ success: false, reason: expect.stringContaining('[api] Refusing to pre-sync commit in a reviewed workspace: value.txt is not bookkeeping') });
+      expect(git(api.workspace, 'rev-parse', 'HEAD')).toBe(apiHead);
+      expect(git(api.workspace, 'status', '--porcelain')).toBe('M value.txt');
+    });
+
+    it('commits only bookkeeping in the reviewed repo, then syncs', async () => {
+      const api = createTestRepo(root, 'api');
+      const apiHead = git(api.workspace, 'rev-parse', 'HEAD');
+      approve({ api: apiHead });
+      mkdirSync(join(api.workspace, '.pan', 'continues'), { recursive: true });
+      writeFileSync(join(api.workspace, '.pan', 'continues', 'MIN-850.xbrief.json'), '{}\n');
+      advanceMain(api, 'upstream');
+      repoRootsMock.mockReturnValue([
+        { repoKey: 'api', dir: api.workspace, sourceBranch: 'feature/min-850', targetBranch: 'main', isPolyrepo: true },
+      ]);
+
+      const result = await syncMainIntoWorkspace(join(root, 'workspace'), 'MIN-850');
+
+      expect(result).toMatchObject({ success: true });
+      expect(git(api.workspace, 'show', '--name-only', '--pretty=format:', 'HEAD^1')).toBe('.pan/continues/MIN-850.xbrief.json');
+    });
   });
 });

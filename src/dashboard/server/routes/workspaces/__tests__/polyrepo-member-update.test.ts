@@ -249,7 +249,7 @@ describe('doorMergeChainRefusal refuses anything but clean door merges (PAN-5815
     const extra = repo.commit(repo.work, 'fix: unreviewed', { 'feature.ts': 'export const z = 0;\n' });
     agentPush(repo);
 
-    await expect(chain(repo, extra)).resolves.toContain(`commit ${extra.slice(0, 12)} is not a merge of main, so it holds changes nobody reviewed`);
+    await expect(chain(repo, extra)).resolves.toContain(`commit ${extra.slice(0, 12)} changes feature.ts, which is not bookkeeping, so it holds changes nobody reviewed`);
     await expect(startCheck(repo)).resolves.toEqual({ refusal: expect.stringContaining(`api's pushed branch is at ${extra.slice(0, 12)}, not its reviewed head`) });
   });
 
@@ -295,7 +295,7 @@ describe('doorMergeChainRefusal refuses anything but clean door merges (PAN-5815
     repo.git('rebase', '-q', 'origin/main');
     const rebased = agentPush(repo);
 
-    await expect(chain(repo, rebased)).resolves.toContain('is not a merge of main');
+    await expect(chain(repo, rebased)).resolves.toContain('which is not bookkeeping');
   });
 
   it('says it could not check, rather than refusing as unreviewed, when git fails', async () => {
@@ -306,5 +306,158 @@ describe('doorMergeChainRefusal refuses anything but clean door merges (PAN-5815
 
     await expect(doorMergeChainRefusal(fetchFails, { repoKey: 'api', reviewedHead: repo.reviewedHead, head, targetBranch: 'main' }))
       .resolves.toBe(`Cannot merge: could not check api's branch at ${head.slice(0, 12)} against its reviewed head ${repo.reviewedHead.slice(0, 12)} (network down); merge again`);
+  });
+});
+
+/** A commit in `dir` that writes each file, creating its directories (bookkeeping lives under `.pan/`). */
+function commitFiles(repo: Repo, dir: string, message: string, files: Record<string, string>): string {
+  for (const file of Object.keys(files)) mkdirSync(join(dir, file, '..'), { recursive: true });
+  return repo.commit(dir, message, files);
+}
+
+const continueFile = (n = 1) => ({ '.pan/continues/PAN-1.xbrief.json': `{"session":${n}}\n` });
+
+describe('bookkeeping-only commits on top of a reviewed head (PAN-5814)', () => {
+  it('accepts a pushed continue-file commit and starts the door from it', async () => {
+    const repo = makeRepo('api');
+    const bookkeeping = commitFiles(repo, repo.work, 'chore(pan): record PAN-1 session state in continue file', continueFile());
+    repo.git('push', '-q', 'origin', BRANCH);
+
+    await expect(chain(repo, bookkeeping)).resolves.toBeNull();
+    await expect(startCheck(repo)).resolves.toEqual({ head: bookkeeping, reviewedHead: repo.reviewedHead, workspace: bookkeeping });
+    await expect(bring([repo], [member(repo, bookkeeping, bookkeeping)])).resolves.toEqual({ heads: new Map([['api', bookkeeping]]), merged: [] });
+  });
+
+  it('accepts .overdeck/memory/** curated facts as bookkeeping', async () => {
+    const repo = makeRepo('api');
+    const fact = commitFiles(repo, repo.work, 'chore: record a fact', { '.overdeck/memory/fact.md': 'fact\n' });
+
+    await expect(chain(repo, fact)).resolves.toBeNull();
+  });
+
+  it('refuses a code commit on top of the reviewed head', async () => {
+    const repo = makeRepo('api');
+    const code = repo.commit(repo.work, 'fix: after review', { 'feature.ts': 'export const a = 2;\n' });
+    repo.git('push', '-q', 'origin', BRANCH);
+
+    await expect(chain(repo, code)).resolves.toContain(`commit ${code.slice(0, 12)} changes feature.ts, which is not bookkeeping`);
+    await expect(startCheck(repo)).resolves.toEqual({ refusal: expect.stringContaining(`api's pushed branch is at ${code.slice(0, 12)}, not its reviewed head`) });
+  });
+
+  it('refuses a commit that mixes bookkeeping and code, naming only the code', async () => {
+    const repo = makeRepo('api');
+    const mixed = commitFiles(repo, repo.work, 'chore: state and a fix', { ...continueFile(), 'feature.ts': 'export const a = 2;\n' });
+
+    const refusal = await chain(repo, mixed);
+    expect(refusal).toContain(`commit ${mixed.slice(0, 12)} changes feature.ts, which is not bookkeeping`);
+    expect(refusal).not.toContain('.pan/continues');
+  });
+
+  it('refuses a code commit under a bookkeeping commit', async () => {
+    const repo = makeRepo('api');
+    const code = repo.commit(repo.work, 'fix: after review', { 'feature.ts': 'export const a = 2;\n' });
+    const bookkeeping = commitFiles(repo, repo.work, 'chore: state', continueFile());
+
+    await expect(chain(repo, bookkeeping)).resolves.toContain(`commit ${code.slice(0, 12)} changes feature.ts`);
+  });
+
+  it('judges each commit by its own change: a code edit and its revert still refuse', async () => {
+    const repo = makeRepo('api');
+    const edit = repo.commit(repo.work, 'fix: try something', { 'feature.ts': 'export const a = 2;\n' });
+    repo.git('revert', '--no-edit', edit);
+    const revert = repo.git('rev-parse', 'HEAD');
+    expect(repo.git('diff', '--name-only', repo.reviewedHead, revert)).toBe('');
+
+    await expect(chain(repo, revert)).resolves.toContain(`commit ${revert.slice(0, 12)} changes feature.ts, which is not bookkeeping`);
+  });
+
+  it('refuses moving a code file under .pan/, which rename detection would hide', async () => {
+    const repo = makeRepo('api');
+    mkdirSync(join(repo.work, '.pan'), { recursive: true });
+    repo.git('mv', 'feature.ts', '.pan/feature.ts');
+    repo.git('commit', '-q', '-m', 'chore: move');
+    const moved = repo.git('rev-parse', 'HEAD');
+
+    await expect(chain(repo, moved)).resolves.toContain(`commit ${moved.slice(0, 12)} changes feature.ts, which is not bookkeeping`);
+  });
+
+  it('accepts a bookkeeping commit followed by a door merge of main, and the door builds it', async () => {
+    const repo = makeRepo('api');
+    const bookkeeping = commitFiles(repo, repo.work, 'chore: state', continueFile());
+    repo.git('push', '-q', 'origin', BRANCH);
+    const mainHead = repo.advanceMain({ 'other.ts': lines({ 1: 'main one' }) });
+
+    const update = await bring([repo], [member(repo, bookkeeping, bookkeeping)]);
+    const head = (update as { heads: Map<string, string> }).heads.get('api')!;
+    expect(update).toEqual({ heads: new Map([['api', head]]), merged: ['api'] });
+    expect(repo.git('rev-list', '--parents', '-n', '1', head).split(' ').slice(1)).toEqual([bookkeeping, mainHead]);
+    expect(repo.originHead()).toBe(head);
+    await expect(chain(repo, head)).resolves.toBeNull();
+  });
+
+  it('accepts a door merge of main followed by a bookkeeping commit', async () => {
+    const repo = makeRepo('api');
+    repo.advanceMain({ 'other.ts': lines({ 1: 'main one' }) });
+    const doorHead = ((await bring([repo])) as { heads: Map<string, string> }).heads.get('api')!;
+    const bookkeeping = commitFiles(repo, repo.work, 'chore: state', continueFile());
+    repo.git('push', '-q', 'origin', BRANCH);
+
+    await expect(chain(repo, bookkeeping)).resolves.toBeNull();
+    await expect(startCheck(repo)).resolves.toEqual({ head: bookkeeping, reviewedHead: repo.reviewedHead, workspace: bookkeeping });
+    expect(repo.git('rev-parse', `${bookkeeping}^`)).toBe(doorHead);
+  });
+
+  it('accepts a workspace ahead of its pushed branch by a pre-sync commit and pushes it, never dropping it', async () => {
+    const repo = makeRepo('api');
+    const presync = commitFiles(repo, repo.work, 'chore: pre-sync commit before sync with main (PAN-1)', continueFile());
+
+    const start = await startCheck(repo);
+    expect(start).toEqual({ head: presync, reviewedHead: repo.reviewedHead, workspace: presync, unpushed: true });
+    const update = await bring([repo], [{ ...member(repo, presync, presync), unpushed: true }]);
+
+    expect(update).toEqual({ heads: new Map([['api', presync]]), merged: [] });
+    expect(repo.originHead()).toBe(presync);
+    expect(repo.git('rev-parse', 'HEAD')).toBe(presync);
+  });
+
+  it('merges main on top of an unpushed pre-sync commit and pushes both', async () => {
+    const repo = makeRepo('api');
+    const presync = commitFiles(repo, repo.work, 'chore: pre-sync commit before sync with main (PAN-1)', continueFile());
+    const mainHead = repo.advanceMain({ 'other.ts': lines({ 1: 'main one' }) });
+
+    const update = await bring([repo], [{ ...member(repo, presync, presync), unpushed: true }]);
+    const head = (update as { heads: Map<string, string> }).heads.get('api')!;
+
+    expect(repo.git('rev-list', '--parents', '-n', '1', head).split(' ').slice(1)).toEqual([presync, mainHead]);
+    expect(repo.originHead()).toBe(head);
+    expect(repo.git('rev-parse', 'HEAD')).toBe(head);
+  });
+
+  it('accepts a workspace ahead by a pre-sync commit and its own clean sync-main merge', async () => {
+    const repo = makeRepo('api');
+    commitFiles(repo, repo.work, 'chore: pre-sync commit before sync with main (PAN-1)', continueFile());
+    repo.advanceMain({ 'other.ts': lines({ 1: 'main one' }) });
+    repo.git('merge', '-q', '--no-edit', 'origin/main');
+    const synced = repo.git('rev-parse', 'HEAD');
+
+    await expect(startCheck(repo)).resolves.toEqual({ head: synced, reviewedHead: repo.reviewedHead, workspace: synced, unpushed: true });
+  });
+
+  it('refuses a workspace ahead of its pushed branch by a code commit', async () => {
+    const repo = makeRepo('api');
+    const code = repo.commit(repo.work, 'fix: local', { 'feature.ts': 'export const a = 2;\n' });
+
+    await expect(startCheck(repo)).resolves.toEqual({ refusal: expect.stringContaining(`api's workspace HEAD ${code.slice(0, 12)} is not its reviewed head`) });
+  });
+
+  it('refuses a workspace and pushed branch that each hold a bookkeeping commit the other lacks', async () => {
+    const repo = makeRepo('api');
+    const pushed = commitFiles(repo, repo.work, 'chore: state one', continueFile(1));
+    repo.git('push', '-q', 'origin', BRANCH);
+    repo.git('reset', '-q', '--hard', repo.reviewedHead);
+    const local = commitFiles(repo, repo.work, 'chore: state two', continueFile(2));
+
+    expect(repo.originHead()).toBe(pushed);
+    await expect(startCheck(repo)).resolves.toEqual({ refusal: expect.stringContaining(`api's workspace HEAD ${local.slice(0, 12)} is not its reviewed head`) });
   });
 });

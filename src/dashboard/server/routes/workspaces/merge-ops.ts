@@ -493,11 +493,11 @@ export async function triggerMerge(issueId: string, request: TriggerMergeRequest
           continue;
         }
 
-        // PAN-5780, PAN-5782, PAN-5815: every repo must be at its recorded reviewed head, or that head plus the door's own merges of the target.
+        // PAN-5780, PAN-5782, PAN-5815, PAN-5814: every repo must be at its recorded reviewed head, or that head plus clean merges of the target and bookkeeping-only commits.
         const start = await polyrepoMergeStart(repoGit(repo.repoKey), repo, issueId, reviewed.heads);
         if ('refusal' in start) return refuseMerge(`${repo.repoKey}: ${start.refusal}`);
         reviewedHeads.set(repo.repoKey, start.reviewedHead);
-        doorMembers.push({ repoKey: repo.repoKey, sourceBranch: repo.sourceBranch, targetBranch: repo.targetBranch, reviewedHead: start.reviewedHead, pushedHead: start.head, workspaceHead: start.workspace });
+        doorMembers.push({ repoKey: repo.repoKey, sourceBranch: repo.sourceBranch, targetBranch: repo.targetBranch, reviewedHead: start.reviewedHead, pushedHead: start.head, workspaceHead: start.workspace, unpushed: start.unpushed });
       }
 
       if (mergeResults.some(result => !result.success)) {
