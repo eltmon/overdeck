@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-5846",
   "created": "2026-12-03T11:58:44.746Z",
-  "updated": "2026-12-03T12:40:51.996Z",
+  "updated": "2026-12-03T12:45:19.636Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -210,9 +210,30 @@
       "doneAt": "2026-12-03T12:40:33.372Z"
     },
     "reclaim-venv": {
-      "status": "in_progress",
+      "status": "completed",
       "claimedBy": "agent-pan-5846",
-      "claimedAt": "2026-12-03T12:40:51.996Z"
+      "claimedAt": "2026-12-03T12:40:51.996Z",
+      "doneAt": "2026-12-03T12:45:19.636Z"
+    },
+    "reclaim-venv.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-03T12:45:19.636Z"
+    },
+    "reclaim-venv.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-03T12:45:19.636Z"
+    },
+    "reclaim-venv.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-03T12:45:19.636Z"
+    },
+    "reclaim-venv.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-03T12:45:19.636Z"
+    },
+    "reclaim-venv.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-03T12:45:19.636Z"
     }
   }
 }
