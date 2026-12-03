@@ -479,7 +479,7 @@ bypasses it.
      promote reads the same record ([MERGE-TRAIN.md](MERGE-TRAIN.md)). Then every repo's freshly
      fetched pushed branch must be its recorded reviewed head, or that head
      followed only by clean merges of the target branch (PAN-5815) and
-     bookkeeping-only commits (PAN-5814) (`polyrepoMergeStart` per repo). The
+     review-free bookkeeping commits (PAN-5814) (`polyrepoMergeStart` per repo). The
      workspace HEAD must be the pushed branch, the reviewed head, or an
      accepted commit between them; or it may be ahead of the pushed branch by
      accepted commits, such as the `pan sync-main` pre-sync commit of plan
@@ -520,11 +520,17 @@ bypasses it.
      first parent is the commit below, whose second parent is on the freshly
      fetched `origin/<target>`, and whose tree is exactly the clean merge of
      the two (`git merge-tree`), and (PAN-5814) one-parent commits whose own
-     change touches only bookkeeping paths (`.pan/**`, `.overdeck/memory/**`,
-     `bookkeeping-paths.ts`), such as a continue-file commit. Each commit is
-     judged on its own change, with rename detection off, never on the net
-     diff, so a code edit and its revert, a commit that mixes bookkeeping and
-     code, or a code file moved under `.pan/` refuses. A rebase, a merge that
+     change touches only review-free bookkeeping paths
+     (`pathsNeedingReview` in `bookkeeping-paths.ts`): `.pan/**` except
+     `.pan/skills/**`, such as a continue-file commit. `.pan/skills/**` and
+     `.overdeck/memory/**` need a review, because agents read them as
+     instructions. Each commit is judged on its own change, read with file
+     modes, without rename detection and with every submodule shown
+     (`--ignore-submodules=none`), never on the net diff. So a code edit and
+     its revert, a commit that mixes bookkeeping and code, a code file moved
+     under `.pan/`, any submodule pointer change, and a commit that shows no
+     change all refuse. The door's git runs with `GIT_NO_REPLACE_OBJECTS=1`,
+     so replace refs in the workspace cannot change what it reads. A rebase, a merge that
      changes anything beyond the clean merge (a hand conflict resolution
      included), or a merge of another branch refuses too. Each retry after
      the target moved again adds one merge, up to eight; bookkeeping commits
@@ -539,12 +545,15 @@ bypasses it.
 
      So that sync-main cannot silently turn a reviewed repo into one that
      needs a new review, its pre-sync commit (`autoCommitWorkspaceChangesBeforeSync`)
-     in a repo whose newest review approval recorded a reviewed head takes
-     only bookkeeping, and refuses, staging nothing, when any other change is
-     uncommitted (PAN-5814, `pre-sync-bookkeeping.ts`). The agent commits
-     those changes itself (they need a new review) or discards them.
-     Single-repo issues record no reviewed heads, so their pre-sync commit is
-     unchanged. The merge
+     in a reviewed polyrepo repo takes only review-free bookkeeping
+     (PAN-5814, `pre-sync-bookkeeping.ts`). It stages as usual, then judges
+     what is staged by the door's rule, every submodule shown; if anything
+     needs a review it unstages everything and refuses. The agent commits
+     those changes itself (they need a new review) or discards them. A
+     polyrepo workspace counts as reviewed unless the server's review record
+     shows no review run, or a newest run whose verdict asked for changes; a
+     record that cannot be read counts as reviewed. Single-repo issues record
+     no reviewed heads, so their pre-sync commit is unchanged. The merge
      checks every repo's workspace HEAD against its freshly
      fetched pushed branch before any gate runs (a failed fetch refuses with
      its own `could not read <repo>'s pushed branch` error), requires each

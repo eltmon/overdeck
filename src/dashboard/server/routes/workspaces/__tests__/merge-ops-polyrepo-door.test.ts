@@ -323,6 +323,15 @@ describe('polyrepo merge door (PAN-5815)', () => {
     expect(new Set(timeoutOf('git rev-parse HEAD'))).toEqual(new Set([30000]));
   });
 
+  // PAN-5814: the workspace is the agent's, so its refs/replace must not change what the door reads.
+  it("runs every door git step with replace refs ignored", async () => {
+    await triggerMerge('PAN-5815');
+
+    const doorCalls = mocks.exec.mock.calls.filter(([cmd, options]) => cmd.startsWith('git ') && /repo-[ab]$/.test(options?.cwd ?? ''));
+    expect(doorCalls.length).toBeGreaterThan(0);
+    for (const [, options] of doorCalls) expect(options?.env).toEqual(expect.objectContaining({ GIT_NO_REPLACE_OBJECTS: '1' }));
+  });
+
   it('fails cleanly on a conflict, changes no branch, and tells the work agent to use pan sync-main', async () => {
     mocks.bringMembersUpToDate.mockResolvedValue({ conflicts: [{ repoKey: 'repo-b', targetBranch: 'main', files: ['src/b.ts'] }] });
 

@@ -27,7 +27,8 @@ import {
 } from './sync-main-git.js';
 import { syncMainAcrossWorkspaceRepos, type SyncMainRepoResult, type SyncMainResult } from './sync-main-workspace.js';
 import { isProjectMemoryPath, PROJECT_MEMORY_PATH } from '../state-plane.js';
-import { nonBookkeepingChanges, reviewedRepoDirs } from './pre-sync-bookkeeping.js';
+import { reviewedRepoDirs } from './pre-sync-bookkeeping.js';
+import { parseRawDiffZ, pathsNeedingReview } from './bookkeeping-paths.js';
 export type { SyncMainRepoResult, SyncMainResult } from './sync-main-workspace.js';
 
 const execAsync = promisify(exec);
@@ -103,8 +104,9 @@ function parseStatusPath(line: string): string {
  * Auto-commit non-excluded workspace changes before a sync-main merge.
  * Respects .gitignore (no -f), unstages excluded paths, and leaves excluded
  * paths dirty so the sync can proceed. Returns success=false on git errors.
- * In a `reviewed` repo (PAN-5814) it commits only bookkeeping and refuses,
- * staging nothing, when any other change is uncommitted.
+ * In a `reviewed` repo (PAN-5814) it commits only review-free bookkeeping:
+ * it judges what `git add -A` staged, every submodule shown, and when any of
+ * it needs a review it unstages everything and refuses.
  */
 export async function autoCommitWorkspaceChangesBeforeSync(
   projectPath: string,
@@ -134,19 +136,20 @@ export async function autoCommitWorkspaceChangesBeforeSync(
     const { stdout: statusOut } = await run('git status --porcelain');
     if (!statusOut.trim()) return { success: true, committed: false, reason: 'no uncommitted changes' };
 
-    if (reviewed) {
-      const code = nonBookkeepingChanges((await run('git status --porcelain -z --no-renames --untracked-files=all')).stdout, isAutoCommitExcludedPath);
-      if (code.length > 0) {
-        const listed = code.slice(0, 5).join(', ') + (code.length > 5 ? `, and ${code.length - 5} more` : '');
-        return { success: false, committed: false, reason: `Refusing to pre-sync commit in a reviewed workspace: ${listed} ${code.length === 1 ? 'is' : 'are'} not bookkeeping. `
-          + 'Commit them yourself (they need a new review) or discard them, then sync again' };
-      }
-    }
-
     await run('git add -A');
     const resetPaths = AUTO_COMMIT_EXCLUDED_PATHS.map((p) => p.endsWith('/') ? p.slice(0, -1) : p).join(' ');
     // PAN-3957 D17: un-stage machine-local .overdeck/ files but keep curated facts staged.
     await run(`git reset HEAD -- ${resetPaths} ':(exclude)${PROJECT_MEMORY_PATH}'`);
+
+    if (reviewed) {
+      const code = pathsNeedingReview(parseRawDiffZ((await run('git diff --cached --raw -z --no-renames --ignore-submodules=none')).stdout));
+      if (code.length > 0) {
+        await run('git reset -q');
+        const listed = code.slice(0, 5).join(', ') + (code.length > 5 ? `, and ${code.length - 5} more` : '');
+        return { success: false, committed: false, reason: `Refusing to pre-sync commit in a reviewed workspace: ${listed} ${code.length === 1 ? 'needs' : 'need'} a new review. `
+          + 'Nothing was staged. Commit them yourself (they need a new review) or discard them, then sync again' };
+      }
+    }
 
     const { stdout: diffStat } = await run('git diff --cached --stat');
     if (!diffStat.trim()) return { success: true, committed: false, reason: 'only excluded/ignored changes remain' };
@@ -895,7 +898,7 @@ export async function syncMainIntoWorkspace(
   issueId: string,
   signal?: AbortSignal,
 ): Promise<SyncMainResult> {
-  // PAN-5814: a repo with a recorded reviewed head takes only bookkeeping into its pre-sync commit.
+  // PAN-5814: a reviewed polyrepo repo takes only review-free bookkeeping into its pre-sync commit.
   const reviewed = await reviewedRepoDirs(issueId, projectPath);
   return syncMainAcrossWorkspaceRepos(projectPath, issueId, signal,
     (dir, id, target, sig) => syncMainIntoRepo(dir, id, target, sig, reviewed.has(dir)), logActivity);

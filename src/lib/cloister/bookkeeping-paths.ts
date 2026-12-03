@@ -7,7 +7,9 @@
  * `.github/workflows/ci.yml` must equal it (YAML cannot import a constant, so
  * `tests/unit/lib/cloister/bookkeeping-paths.test.ts` fails when the two
  * drift), and the merge-train reconciler uses it to keep a batch whose base
- * moved only by bookkeeping commits.
+ * moved only by bookkeeping commits. The polyrepo merge door and the
+ * reviewed-repo pre-sync commit (PAN-5814) accept a narrower set:
+ * `isReviewFreeBookkeepingPath` and `pathsNeedingReview`.
  *
  * A leaf module: no imports, so any layer can share it.
  */
@@ -49,4 +51,48 @@ export function isBookkeepingOnlyMove(touchedPaths: readonly string[], batchFile
   if (!touchedPaths.every(isBookkeepingPath)) return false;
   const batch = new Set(batchFiles);
   return !touchedPaths.some((path) => batch.has(path));
+}
+
+/**
+ * PAN-5814: bookkeeping prefixes the merge door does not let past a review.
+ * Agents read these as instructions: `.pan/skills/**` is synced into harness
+ * skill directories and `.overdeck/memory/**` is rendered into every managed
+ * launch. A commit touching them above a reviewed head needs a new review.
+ */
+export const REVIEW_REQUIRED_BOOKKEEPING_PREFIXES = ['.pan/skills/', '.overdeck/memory/'] as const;
+
+/** True when a path may land above a reviewed head without a new review: bookkeeping that agents do not read as instructions. */
+export function isReviewFreeBookkeepingPath(path: string): boolean {
+  return isBookkeepingPath(path) && !REVIEW_REQUIRED_BOOKKEEPING_PREFIXES.some((prefix) => path.startsWith(prefix));
+}
+
+/** One entry of `git diff-tree|diff --raw -z --no-renames` output. */
+export interface RawDiffEntry {
+  path: string;
+  /** Either side is a submodule pointer (mode 160000). */
+  gitlink: boolean;
+}
+
+/**
+ * Parse `--raw -z --no-renames` output: `:<src mode> <dst mode> <src sha>
+ * <dst sha> <status>` then the path, each NUL-terminated. Paths are kept
+ * byte for byte (no trimming).
+ */
+export function parseRawDiffZ(stdout: string): RawDiffEntry[] {
+  const tokens = stdout.split('\0');
+  const entries: RawDiffEntry[] = [];
+  for (let i = 0; i < tokens.length - 1; i += 1) {
+    const meta = tokens[i];
+    if (!meta.startsWith(':')) continue;
+    const path = tokens[i + 1];
+    i += 1;
+    const [srcMode, dstMode] = meta.slice(1).split(' ');
+    entries.push({ path, gitlink: srcMode === '160000' || dstMode === '160000' });
+  }
+  return entries;
+}
+
+/** The paths of a change that need a new review above a reviewed head: any submodule pointer, and any path that is not review-free bookkeeping. */
+export function pathsNeedingReview(entries: readonly RawDiffEntry[]): string[] {
+  return entries.filter((entry) => entry.gitlink || !isReviewFreeBookkeepingPath(entry.path)).map((entry) => entry.path);
 }

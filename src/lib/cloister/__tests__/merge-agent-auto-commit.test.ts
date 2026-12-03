@@ -99,25 +99,68 @@ describe('sync-main pre-commit safety', () => {
       const result = await autoCommitWorkspaceChangesBeforeSync(root, 'PAN-1', undefined, true);
 
       expect(result).toMatchObject({ success: false, committed: false });
-      expect(result.reason).toContain('Refusing to pre-sync commit in a reviewed workspace: tracked.txt, code.ts are not bookkeeping');
+      expect(result.reason).toContain('Refusing to pre-sync commit in a reviewed workspace: code.ts, tracked.txt need a new review');
       expect(result.reason).not.toContain('.pan/');
       expect(git(root, 'rev-parse', 'HEAD')).toBe(headBefore);
       expect(git(root, 'diff', '--cached', '--name-only')).toBe('');
+      expect(readFileSync(join(root, 'tracked.txt'), 'utf8')).toBe('edited\n');
     });
 
-    it('refuses a code file moved under .pan/, and leaves the index as it was', async () => {
+    it('refuses a code file moved under .pan/, unstages it, and keeps the files', async () => {
       const headBefore = git(root, 'rev-parse', 'HEAD');
       mkdirSync(join(root, '.pan'), { recursive: true });
       git(root, 'mv', 'tracked.txt', '.pan/tracked.txt');
-      const staged = git(root, 'diff', '--cached', '--name-status');
 
       const result = await autoCommitWorkspaceChangesBeforeSync(root, 'PAN-1', undefined, true);
 
       expect(result).toMatchObject({ success: false, committed: false });
-      expect(result.reason).toContain('tracked.txt is not bookkeeping');
+      expect(result.reason).toContain(': tracked.txt needs a new review');
       expect(git(root, 'rev-parse', 'HEAD')).toBe(headBefore);
-      expect(git(root, 'diff', '--cached', '--name-status')).toBe(staged);
+      expect(git(root, 'diff', '--cached', '--name-only')).toBe('');
+      expect(readFileSync(join(root, '.pan', 'tracked.txt'), 'utf8')).toBe('base\n');
     });
+
+    it('refuses .pan/skills/** and .overdeck/memory/**, which agents read as instructions', async () => {
+      mkdirSync(join(root, '.pan', 'skills', 'x'), { recursive: true });
+      mkdirSync(join(root, '.overdeck', 'memory'), { recursive: true });
+      writeFileSync(join(root, '.pan', 'skills', 'x', 'SKILL.md'), 'do things\n');
+      writeFileSync(join(root, '.overdeck', 'memory', 'fact.md'), 'fact\n');
+
+      const result = await autoCommitWorkspaceChangesBeforeSync(root, 'PAN-1', undefined, true);
+
+      expect(result).toMatchObject({ success: false, committed: false });
+      expect(result.reason).toContain(': .overdeck/memory/fact.md, .pan/skills/x/SKILL.md need a new review');
+      expect(git(root, 'diff', '--cached', '--name-only')).toBe('');
+    });
+
+    for (const ignore of ['.gitmodules', '.git/config'] as const) {
+      it(`refuses a moved submodule checkout hidden by ignore = all in ${ignore}, staging nothing`, async () => {
+        const source = mkdtempSync(join(tmpdir(), 'pan-5814-submodule-'));
+        try {
+          git(source, 'init', '-q');
+          for (const message of ['one', 'two']) git(source, '-c', 'user.email=t@t', '-c', 'user.name=t', 'commit', '-q', '--allow-empty', '-m', message);
+          git(root, '-c', 'protocol.file.allow=always', 'submodule', 'add', '-q', source, 'sub');
+          if (ignore === '.gitmodules') git(root, 'config', '-f', '.gitmodules', 'submodule.sub.ignore', 'all');
+          else git(root, 'config', 'submodule.sub.ignore', 'all');
+          git(root, 'add', '.gitmodules');
+          git(root, 'commit', '-q', '-m', 'build: add a submodule');
+          const headBefore = git(root, 'rev-parse', 'HEAD');
+          git(join(root, 'sub'), 'checkout', '-q', 'HEAD~1');
+          mkdirSync(join(root, '.pan', 'continues'), { recursive: true });
+          writeFileSync(join(root, continueFile), '{}\n');
+          expect(git(root, 'status', '--porcelain')).toBe('?? .pan/');
+
+          const result = await autoCommitWorkspaceChangesBeforeSync(root, 'PAN-1', undefined, true);
+
+          expect(result).toMatchObject({ success: false, committed: false });
+          expect(result.reason).toContain(': sub needs a new review');
+          expect(git(root, 'rev-parse', 'HEAD')).toBe(headBefore);
+          expect(git(root, 'diff', '--cached', '--name-only', '--ignore-submodules=none')).toBe('');
+        } finally {
+          rmSync(source, { recursive: true, force: true });
+        }
+      });
+    }
 
     it('commits code as before in a workspace that is not reviewed', async () => {
       writeFileSync(join(root, 'code.ts'), 'export const x = 1;\n');

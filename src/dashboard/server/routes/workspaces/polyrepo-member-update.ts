@@ -18,8 +18,8 @@
  *    workspace (`git reset --keep`), where the gates run.
  * 3. {@link doorMergeChainRefusal} is the one check of what the door may
  *    merge: the reviewed head, or the reviewed head followed by clean merges
- *    of the target and (PAN-5814) commits that touch only bookkeeping paths,
- *    and nothing else. The merge start check runs it, so a retry after a
+ *    of the target and (PAN-5814) commits that touch only review-free
+ *    bookkeeping paths, and nothing else. The merge start check runs it, so a retry after a
  *    dashboard restart accepts the door's own earlier push. The door runs it
  *    again on the heads it is about to verify and merge.
  *
@@ -30,10 +30,20 @@
  * This module imports nothing from `merge-target.ts`, which imports it.
  */
 
-import { isBookkeepingOnlyMove, isBookkeepingPath } from '../../../../lib/cloister/bookkeeping-paths.js';
+import { parseRawDiffZ, pathsNeedingReview } from '../../../../lib/cloister/bookkeeping-paths.js';
 
-/** Runs `git <args>` in one repo's workspace; rejects on a nonzero exit, with the exit code as `code`. */
+/**
+ * Runs `git <args>` in one repo's workspace; rejects on a nonzero exit, with
+ * the exit code as `code`. The merge route runs it with {@link DOOR_GIT_ENV}.
+ */
 export type MemberGitRun = (args: string) => Promise<{ stdout: string }>;
+
+/**
+ * PAN-5814: the environment the door's git runs in. The workspace is the
+ * agent's, so `refs/replace/*` there must not change which commits, parents
+ * or trees the door reads.
+ */
+export const DOOR_GIT_ENV = { GIT_NO_REPLACE_OBJECTS: '1' } as const;
 
 /**
  * How many door merges may sit on top of a reviewed head. Each retry after
@@ -118,15 +128,18 @@ async function cleanMergeTree(git: MemberGitRun, ours: string, theirs: string): 
  * - merges the door could have made: each a two-parent merge whose first
  *   parent is the commit below it, whose second parent is on
  *   `origin/<targetBranch>`, and whose tree is the clean merge of the two;
- * - (PAN-5814) one-parent commits whose own change touches only bookkeeping
- *   paths (`isBookkeepingOnlyMove`), such as a continue-file commit or a
- *   pre-sync commit of plan state.
+ * - (PAN-5814) one-parent commits whose own change touches only review-free
+ *   bookkeeping paths (`pathsNeedingReview`: `.pan/**` except `.pan/skills/**`,
+ *   and no submodule pointer), such as a continue-file commit or a pre-sync
+ *   commit of plan state.
  * Otherwise the refusal.
  *
  * Each commit is judged by its own change, never by the net diff of the
  * range, so a code edit followed by its revert still refuses. Paths are read
- * NUL-separated and without rename detection, so moving a code file under
- * `.pan/` names the code path and refuses. Walking first parents down to `reviewedHead` proves
+ * NUL-separated, with their modes, without rename detection and with every
+ * submodule shown (`--ignore-submodules=none`), so moving a code file under
+ * `.pan/` or changing a submodule pointer refuses. A one-parent commit that
+ * shows no change refuses too: nothing proves it is bookkeeping. Walking first parents down to `reviewedHead` proves
  * it is an ancestor; a head that never reaches it refuses.
  *
  * This is stricter than the work-agent push check (`agentPushRefusal`), which
@@ -155,10 +168,11 @@ export async function doorMergeChainRefusal(
       const parents = (await git(`rev-list --parents -n 1 ${commit}`)).stdout.trim().split(/\s+/).slice(1);
       if (parents.length === 1) {
         const [parent] = parents;
-        // NUL-separated and untrimmed: a path like ` .pan/x` must not read as `.pan/x`.
-        const touched = (await git(`diff-tree -r -z --no-renames --name-only ${parent} ${commit}`)).stdout.split('\0').filter(Boolean);
-        if (!isBookkeepingOnlyMove(touched)) {
-          const code = touched.filter(path => !isBookkeepingPath(path));
+        // NUL-separated and untrimmed (` .pan/x` is not `.pan/x`), with modes, and with every submodule shown.
+        const touched = parseRawDiffZ((await git(`diff-tree -r -z --raw --no-renames --ignore-submodules=none ${parent} ${commit}`)).stdout);
+        if (touched.length === 0) return refuse(`commit ${short(commit)} shows no change, so nothing proves it holds only bookkeeping`);
+        const code = pathsNeedingReview(touched);
+        if (code.length > 0) {
           return refuse(`commit ${short(commit)} changes ${code.slice(0, 5).join(', ')}${code.length > 5 ? ` and ${code.length - 5} more` : ''}, `
             + 'which is not bookkeeping, so it holds changes nobody reviewed');
         }

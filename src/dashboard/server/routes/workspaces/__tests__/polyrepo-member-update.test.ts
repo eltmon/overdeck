@@ -13,7 +13,9 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { polyrepoMergeStart } from '../merge-target.js';
 import {
   bringMembersUpToDate,
+  DOOR_GIT_ENV,
   doorMergeChainRefusal,
+  MAX_BOOKKEEPING_COMMITS,
   planMemberUpdate,
   publishMemberUpdate,
   type MemberToUpdate,
@@ -328,11 +330,107 @@ describe('bookkeeping-only commits on top of a reviewed head (PAN-5814)', () => 
     await expect(bring([repo], [member(repo, bookkeeping, bookkeeping)])).resolves.toEqual({ heads: new Map([['api', bookkeeping]]), merged: [] });
   });
 
-  it('accepts .overdeck/memory/** curated facts as bookkeeping', async () => {
+  it('refuses .overdeck/memory/** and .pan/skills/**, which agents read as instructions', async () => {
     const repo = makeRepo('api');
     const fact = commitFiles(repo, repo.work, 'chore: record a fact', { '.overdeck/memory/fact.md': 'fact\n' });
+    await expect(chain(repo, fact)).resolves.toContain(`commit ${fact.slice(0, 12)} changes .overdeck/memory/fact.md, which is not bookkeeping`);
 
-    await expect(chain(repo, fact)).resolves.toBeNull();
+    repo.git('reset', '-q', '--hard', repo.reviewedHead);
+    const skill = commitFiles(repo, repo.work, 'chore: add a skill', { '.pan/skills/x/SKILL.md': 'do things\n' });
+    await expect(chain(repo, skill)).resolves.toContain(`commit ${skill.slice(0, 12)} changes .pan/skills/x/SKILL.md, which is not bookkeeping`);
+  });
+
+  it('refuses a commit that shows no change', async () => {
+    const repo = makeRepo('api');
+    repo.git('commit', '-q', '--allow-empty', '-m', 'chore: nothing');
+    const empty = repo.git('rev-parse', 'HEAD');
+
+    await expect(chain(repo, empty)).resolves.toContain(`commit ${empty.slice(0, 12)} shows no change`);
+  });
+
+  it(`accepts ${MAX_BOOKKEEPING_COMMITS} bookkeeping commits and refuses one more`, { timeout: 30_000 }, async () => {
+    const repo = makeRepo('api');
+    let head = repo.reviewedHead;
+    for (let n = 1; n <= MAX_BOOKKEEPING_COMMITS; n += 1) head = commitFiles(repo, repo.work, `chore: state ${n}`, continueFile(n));
+    await expect(chain(repo, head)).resolves.toBeNull();
+
+    head = commitFiles(repo, repo.work, 'chore: one more', continueFile(0));
+    await expect(chain(repo, head)).resolves.toContain(`more than ${MAX_BOOKKEEPING_COMMITS} bookkeeping commits`);
+  });
+
+  it('refuses an octopus merge, even of bookkeeping branches', async () => {
+    const repo = makeRepo('api');
+    for (const name of ['one', 'two']) {
+      repo.git('checkout', '-q', '-b', name, repo.reviewedHead);
+      commitFiles(repo, repo.work, `chore: state ${name}`, { [`.pan/continues/${name}.json`]: '{}\n' });
+    }
+    repo.git('checkout', '-q', BRANCH);
+    repo.git('merge', '-q', '--no-ff', '--no-edit', 'one', 'two');
+    const octopus = repo.git('rev-parse', 'HEAD');
+    expect(repo.git('rev-list', '--parents', '-n', '1', octopus).split(' ')).toHaveLength(4);
+
+    await expect(chain(repo, octopus)).resolves.toContain(`commit ${octopus.slice(0, 12)} is neither a bookkeeping-only commit nor a merge of main`);
+  });
+
+  it('refuses a root commit', async () => {
+    const repo = makeRepo('api');
+    repo.git('checkout', '-q', '--orphan', 'orphan');
+    repo.git('rm', '-q', '-r', '--cached', '.');
+    commitFiles(repo, repo.work, 'chore: root', continueFile());
+    const root = repo.git('rev-parse', 'HEAD');
+
+    await expect(chain(repo, root)).resolves.toContain(`commit ${root.slice(0, 12)} is neither a bookkeeping-only commit nor a merge of main`);
+  });
+
+  it('ignores refs/replace when run with the door git environment', async () => {
+    const repo = makeRepo('api');
+    const code = repo.commit(repo.work, 'fix: after review', { 'feature.ts': 'export const a = 2;\n' });
+    repo.git('checkout', '-q', '-b', 'decoy', repo.reviewedHead);
+    const decoy = commitFiles(repo, repo.work, 'chore: state', continueFile());
+    repo.git('checkout', '-q', BRANCH);
+    repo.git('replace', code, decoy);
+    const doorGit = (args: string) => execAsync(`git ${args}`, { cwd: repo.work, encoding: 'utf-8', env: { ...process.env, ...DOOR_GIT_ENV } });
+
+    // Plain git reads the replacement, which shows only bookkeeping.
+    await expect(chain(repo, code)).resolves.toBeNull();
+    await expect(doorMergeChainRefusal(doorGit, { repoKey: 'api', reviewedHead: repo.reviewedHead, head: code, targetBranch: 'main' }))
+      .resolves.toContain(`commit ${code.slice(0, 12)} changes feature.ts, which is not bookkeeping`);
+  });
+
+  /**
+   * A submodule `path` added on top of the reviewed head (the new base), then a
+   * commit that only moves its pointer. `ignore` says where `ignore = all` is set.
+   */
+  function submoduleBump(repo: Repo, ignore: '.gitmodules' | '.git/config', path = 'sub'): { base: string; bump: string } {
+    const [first, second] = [repo.git('rev-parse', `${repo.reviewedHead}~1`), repo.reviewedHead];
+    writeFileSync(join(repo.work, '.gitmodules'), `[submodule "${path}"]\n\tpath = ${path}\n\turl = ./${path}\n${ignore === '.gitmodules' ? '\tignore = all\n' : ''}`);
+    repo.git('add', '.gitmodules');
+    repo.git('update-index', '--add', '--cacheinfo', `160000,${first},${path}`);
+    repo.git('commit', '-q', '-m', 'build: add a submodule');
+    const base = repo.git('rev-parse', 'HEAD');
+    if (ignore === '.git/config') repo.git('config', `submodule.${path}.ignore`, 'all');
+    repo.git('update-index', '--cacheinfo', `160000,${second},${path}`);
+    repo.git('commit', '-q', '-m', 'chore: move the submodule');
+    return { base, bump: repo.git('rev-parse', 'HEAD') };
+  }
+
+  for (const ignore of ['.gitmodules', '.git/config'] as const) {
+    it(`refuses a submodule pointer change hidden by ignore = all in ${ignore}`, async () => {
+      const repo = makeRepo('api');
+      const { base, bump } = submoduleBump(repo, ignore);
+      expect(repo.git('diff-tree', '-r', '--name-only', base, bump)).toBe('');
+
+      await expect(doorMergeChainRefusal(repo.run, { repoKey: 'api', reviewedHead: base, head: bump, targetBranch: 'main' }))
+        .resolves.toContain(`commit ${bump.slice(0, 12)} changes sub, which is not bookkeeping`);
+    });
+  }
+
+  it('refuses a submodule pointer under .pan/', async () => {
+    const repo = makeRepo('api');
+    const { base, bump } = submoduleBump(repo, '.gitmodules', '.pan/vendor');
+
+    await expect(doorMergeChainRefusal(repo.run, { repoKey: 'api', reviewedHead: base, head: bump, targetBranch: 'main' }))
+      .resolves.toContain(`commit ${bump.slice(0, 12)} changes .pan/vendor, which is not bookkeeping`);
   });
 
   it('refuses a code commit on top of the reviewed head', async () => {
