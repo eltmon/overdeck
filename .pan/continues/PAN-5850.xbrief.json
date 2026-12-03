@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-5850",
   "created": "2026-12-02T23:53:42.282Z",
-  "updated": "2026-12-02T23:53:42.282Z",
+  "updated": "2026-12-03T00:42:13.581Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -10,9 +10,30 @@
   "sessionHistory": [],
   "items": {
     "wi1-chunker-origin": {
-      "status": "in_progress",
+      "status": "completed",
       "claimedBy": "agent-pan-5850",
-      "claimedAt": "2026-12-02T23:53:42.282Z"
+      "claimedAt": "2026-12-02T23:53:42.282Z",
+      "doneAt": "2026-12-03T00:42:13.581Z"
+    },
+    "wi1-chunker-origin.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-03T00:42:13.581Z"
+    },
+    "wi1-chunker-origin.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-03T00:42:13.581Z"
+    },
+    "wi1-chunker-origin.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-03T00:42:13.581Z"
+    },
+    "wi1-chunker-origin.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-03T00:42:13.581Z"
+    },
+    "wi1-chunker-origin.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-03T00:42:13.581Z"
     }
   }
 }
