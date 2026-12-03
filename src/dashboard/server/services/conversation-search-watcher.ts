@@ -11,8 +11,7 @@ import {
   recordConversationSearchWatcherStopped,
 } from '../../../lib/conversation-search/health.js';
 import { indexConversationFile, indexConversationSearch, sessionIdFromPath, type ConversationIndexProgress, type ConversationIndexResult } from '../../../lib/conversation-search/indexer.js';
-import type { EmbeddingsDbHandle } from '../../../lib/database/conversation-embeddings-db.js';
-import { dimensionsForModel, openEmbeddingsDb } from '../../../lib/overdeck/conversations-search.js';
+import { dimensionsForModel, openEmbeddingsDb, type EmbeddingsDbHandle } from '../../../lib/overdeck/conversations-search.js';
 import { ConversationDirectoryWatcher, isInterruptedPollError } from './conversation-directory-watcher.js';
 import { claudeProjectsRoot } from '../../../lib/runtimes/storage/claude-code.js';
 import { conversationSearchActivity, type ConversationSearchActivityTracker } from './conversation-search-activity.js';
