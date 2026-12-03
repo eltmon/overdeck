@@ -1,4 +1,4 @@
-import { exec } from 'node:child_process';
+import { exec, execFile } from 'node:child_process';
 import { existsSync } from 'node:fs';
 import { stat } from 'node:fs/promises';
 import { promisify } from 'node:util';
@@ -74,17 +74,42 @@ export function lookupConversation(name: string): Conversation | null {
   return getConversationByName(name) ?? (/^\d+$/.test(name) ? getConversationById(parseInt(name, 10)) : null);
 }
 
-/** The git top-level of `dir`, or null when `dir` is not inside a repository (PAN-4501). */
+const execFileAsync = promisify(execFile);
+
+const REPO_ROOT_TTL_MS = 60_000;
+const REPO_ROOT_CACHE_MAX = 512;
+const repoRootCache = new Map<string, { root: string | null; at: number }>();
+const repoRootInFlight = new Map<string, Promise<string | null>>();
+
+/**
+ * The git top-level of `dir`, or null when `dir` is not inside a repository (PAN-4501).
+ * Memoized per dir for 60 s (≤512 entries, oldest evicted); concurrent callers share
+ * one read, and git runs without a shell (PAN-5812).
+ */
 export async function repoRootForDir(dir: string): Promise<string | null> {
-  try {
-    const { stdout } = await promisify(exec)(
-      'git rev-parse --show-toplevel',
-      { cwd: dir, encoding: 'utf-8' },
-    );
-    return stdout.trim();
-  } catch {
-    return null;
-  }
+  const hit = repoRootCache.get(dir);
+  if (hit && Date.now() - hit.at < REPO_ROOT_TTL_MS) return hit.root;
+  const pending = repoRootInFlight.get(dir);
+  if (pending) return pending;
+  const read = execFileAsync('git', ['rev-parse', '--show-toplevel'], { cwd: dir, encoding: 'utf-8' })
+    .then(({ stdout }) => stdout.trim(), () => null)
+    .then((root) => {
+      repoRootCache.delete(dir);
+      repoRootCache.set(dir, { root, at: Date.now() });
+      if (repoRootCache.size > REPO_ROOT_CACHE_MAX) {
+        const oldest = repoRootCache.keys().next().value;
+        if (oldest !== undefined) repoRootCache.delete(oldest);
+      }
+      return root;
+    })
+    .finally(() => repoRootInFlight.delete(dir));
+  repoRootInFlight.set(dir, read);
+  return read;
+}
+
+export function __resetRepoRootCacheForTests(): void {
+  repoRootCache.clear();
+  repoRootInFlight.clear();
 }
 
 async function repoRootForFile(filePath: string, repoRootCache: Map<string, string | null>): Promise<string | null> {
