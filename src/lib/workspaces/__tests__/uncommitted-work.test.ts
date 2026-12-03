@@ -30,12 +30,16 @@ function repo(dir: string): void {
 }
 
 describe('uncommittedWorkPaths', () => {
-  it('ignores Overdeck pipeline state and runtime, but not the bookkeeping agents read', () => {
+  it('ignores only pipeline exhaust: the .pan state plane, .husky/_ and untracked .overdeck runtime', () => {
     const porcelain = [
       ' M .pan/continues/PAN-1.xbrief.json',
       '?? .pan/review/run-1/summary.md',
+      ' M .pan/specs/2026-12-03-PAN-1.xbrief.json',
       '?? .overdeck/pipeline.jsonl',
       '?? .husky/_/pre-rebase',
+      '?? .pan/drafts/pan-1.md',
+      '?? .pan/notes/idea.md',
+      ' M .overdeck/context/codebase/concerns.md',
       '?? .pan/skills/mine/SKILL.md',
       '?? .pan/skill-overrides/PAN-1.json',
       ' M .pan/context/project.md',
@@ -45,6 +49,9 @@ describe('uncommittedWorkPaths', () => {
     ].join('\n');
 
     expect(uncommittedWorkPaths(porcelain)).toEqual([
+      '.pan/drafts/pan-1.md',
+      '.pan/notes/idea.md',
+      '.overdeck/context/codebase/concerns.md',
       '.pan/skills/mine/SKILL.md',
       '.pan/skill-overrides/PAN-1.json',
       '.pan/context/project.md',
@@ -96,6 +103,19 @@ describe('checkWorkspaceUncommittedWork', () => {
     const verdict = await checkWorkspaceUncommittedWork(ws, 'PAN-1');
     expect(verdict.clean).toBe(false);
     expect(verdict.clean === false && verdict.reason).toContain('wip.ts');
+  });
+
+  it('judges each member of a git wrapper on its own, not as an untracked folder of the wrapper', async () => {
+    const ws = join(root, 'ws');
+    repo(ws);
+    repo(join(ws, 'fe'));
+    repo(join(ws, 'api'));
+
+    expect(await checkWorkspaceUncommittedWork(ws, 'PAN-1')).toMatchObject({ clean: true });
+
+    writeFileSync(join(ws, 'api', 'wip.ts'), 'wip\n');
+    const verdict = await checkWorkspaceUncommittedWork(ws, 'PAN-1');
+    expect(verdict.clean === false && verdict.reason).toContain(`${join(ws, 'api')}: wip.ts`);
   });
 
   it('fails closed when git status cannot run in a checkout', async () => {

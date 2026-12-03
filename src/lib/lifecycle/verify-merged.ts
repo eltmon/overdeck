@@ -247,10 +247,12 @@ async function judgePostMergeDelta(input: {
   // `.pan/skills/`, `.pan/skill-overrides/` and `.pan/context/` are content
   // (PAN-5814) and would be deleted with the branch.
   const isExhaustPath = strict ? isReviewFreeBookkeepingPath : (f: string) => f.startsWith('.pan/');
-  // An empty tree diff means the tip holds exactly the content of a merged
-  // commit. Strict mode accepts it, so a clean merge of the target back into
-  // the branch, which the merge-commit check above now sends here, still reaps.
-  const isCoveredDelta = (files: string[]): boolean => (strict || files.length > 0) && files.every(isExhaustPath);
+  // Set when every post-head non-merge commit is on the target and only merge
+  // commits are not: then an empty tree diff means a clean merge of the target
+  // back into the branch, which still reaps. An empty diff from a commit and
+  // its revert is not accepted.
+  let onlyMergesOffTarget = false;
+  const isCoveredDelta = (files: string[]): boolean => (files.length > 0 || onlyMergesOffTarget) && files.every(isExhaustPath);
 
   // A workspace may merge a newer target branch after its PR/MR head was pushed.
   // Ignore those merge commits and allow close-out when every post-merge commit
@@ -288,6 +290,7 @@ async function judgePostMergeDelta(input: {
           unmerged.push(merge);
         }
       }
+      onlyMergesOffTarget = unmerged.length > 0;
     }
     if (unmerged.length === 0) {
       return stepOk(step, [

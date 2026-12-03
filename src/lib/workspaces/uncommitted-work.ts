@@ -8,12 +8,16 @@
  * read, is reported as dirty with the reason. Callers never reap on doubt.
  *
  * What counts as work: any `git status` entry (modified, staged, conflicted, or
- * untracked and not ignored) except Overdeck-owned runtime paths — the same
- * paths the `pan done` gate ignores (`isOverdeckOwnedOnlyStatus`: the `.pan/`
- * state plane and runtime, `.overdeck/` runtime, generated `.husky/_`). The
+ * untracked and not ignored) except pipeline exhaust, which is narrower than
+ * the `pan done` gate's set because here the file is deleted, not left on disk:
+ * - the `.pan/` state plane (`isStatePlanePath`: continues, specs, test,
+ *   review, feedback, `.tasks/`), the pipeline's own records;
+ * - the generated `.husky/_/` hooks;
+ * - untracked files under `.overdeck/` (machine-local runtime). A change to a
+ *   tracked `.overdeck/` file, such as `.overdeck/context/`, is work.
+ * Everything else under `.pan/` (drafts, notes, …) is work, and so are the
  * bookkeeping folders agents read as instructions (`.pan/skills/`,
- * `.pan/skill-overrides/`, `.pan/context/`, `.overdeck/memory/`) always count
- * as work (PAN-5814).
+ * `.pan/skill-overrides/`, `.pan/context/`, `.overdeck/memory/`, PAN-5814).
  */
 import { execFile } from 'node:child_process';
 import type { Dirent } from 'node:fs';
@@ -28,6 +32,7 @@ import {
   isOverdeckWorkspaceRuntimePath,
   isStatePlanePath,
   parsePorcelainStatusEntries,
+  type PorcelainStatusEntry,
 } from '../state-plane.js';
 
 const execFileAsync = promisify(execFile);
@@ -40,17 +45,20 @@ export type UncommittedWorkVerdict =
   | { clean: true; checked: string[] }
   | { clean: false; reason: string };
 
-/** True when a `git status` path is Overdeck-owned runtime, never work product. */
-export function isIgnorableStatusPath(path: string): boolean {
+/** True when a `git status` entry is pipeline exhaust, never work product; see the module header. */
+export function isPipelineExhaustEntry(entry: PorcelainStatusEntry): boolean {
+  const { status, path } = entry;
   if (isReviewRequiredBookkeepingPath(path)) return false;
-  return isStatePlanePath(path) || isOverdeckWorkspaceRuntimePath(path) || isGeneratedGitHookPath(path);
+  if (isStatePlanePath(path) || isGeneratedGitHookPath(path)) return true;
+  const normalized = path.replace(/\\/g, '/');
+  return status === '??' && normalized.startsWith('.overdeck/') && isOverdeckWorkspaceRuntimePath(normalized);
 }
 
 /** The work paths in `git status --porcelain --untracked-files=all` output (empty when clean). */
 export function uncommittedWorkPaths(porcelain: string): string[] {
   return parsePorcelainStatusEntries(porcelain)
-    .map((entry) => entry.path)
-    .filter((path) => !isIgnorableStatusPath(path));
+    .filter((entry) => !isPipelineExhaustEntry(entry))
+    .map((entry) => entry.path);
 }
 
 function hasGit(dir: string): boolean {
@@ -124,7 +132,10 @@ export async function checkWorkspaceUncommittedWork(
       const message = err instanceof Error ? err.message.split('\n')[0] : String(err);
       return { clean: false, reason: `cannot read git status in ${dir}: ${message}` };
     }
-    const paths = uncommittedWorkPaths(porcelain);
+    // A wrapper repo that does not ignore its member folders lists them as
+    // untracked (`?? fe/`); each member is checked on its own instead.
+    const paths = uncommittedWorkPaths(porcelain)
+      .filter((path) => !checkouts.includes(join(dir, path.replace(/\/+$/, ''))));
     if (paths.length > 0) {
       const shown = paths.slice(0, 5).join(', ');
       const more = paths.length > 5 ? ` and ${paths.length - 5} more` : '';

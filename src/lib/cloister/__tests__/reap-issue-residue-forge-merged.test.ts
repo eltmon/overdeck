@@ -237,6 +237,12 @@ describe('reapIssueResidue when the forge reports a merged PR (PAN-5959)', () =>
       await expectNothingReaped('.pan/skills/mine/SKILL.md');
     });
 
+    it('reaps nothing when an uncommitted draft sits under .pan/drafts/', async () => {
+      mkdirSync(join(workspacePath, '.pan', 'drafts'), { recursive: true });
+      writeFileSync(join(workspacePath, '.pan', 'drafts', 'zzq-41.md'), '# PRD\n');
+      await expectNothingReaped('.pan/drafts/zzq-41.md');
+    });
+
     it('reaps nothing when a .swarm/ worker worktree has uncommitted work', async () => {
       const worker = join(workspacePath, '.swarm', 'worker-1');
       git(projectPath, 'worktree', 'add', '-q', '-b', `${BRANCH}-worker-1`, worker, BRANCH);
@@ -299,6 +305,12 @@ describe('reapIssueResidue when the forge reports a merged PR (PAN-5959)', () =>
 
       expect(mocks.teardownWorkspaceDockerByName).toHaveBeenCalledWith('zzq-41', { wipeVolumes: true });
       expect(existsSync(workspacePath)).toBe(false);
+    });
+
+    it('reaps nothing when a commit after the PR head is reverted (an empty diff is not proof)', async () => {
+      commitFile(workspacePath, 'more.txt', 'post-merge work\n', 'post-merge work');
+      git(workspacePath, 'revert', '--no-edit', 'HEAD');
+      await expectNothingReaped('merge not proven');
     });
 
     it('reaps nothing when a merge of main into the branch adds its own code', async () => {
