@@ -12,7 +12,6 @@ import { readFileSync } from 'node:fs';
 import { request as httpRequest } from 'node:http';
 
 import { OVERDECK_AGENT_TOKEN_FILE, OVERDECK_DASHBOARD_SOCKET } from '../agent-isolation/paths.js';
-import { getDashboardApiUrl } from '../config.js';
 import { ensureInternalToken, INTERNAL_TOKEN_HEADER } from '../internal-token.js';
 
 const AGENT_TOKEN_FORMAT = /^odk_[0-9a-f]{64}$/;
@@ -47,23 +46,28 @@ export function dashboardAuthHeaders(env: NodeJS.ProcessEnv = process.env): Reco
   return { [INTERNAL_TOKEN_HEADER]: ensureInternalToken() };
 }
 
-function withAuth(init: RequestInit, env: NodeJS.ProcessEnv): Headers {
-  const headers = new Headers(init.headers);
-  headers.delete(INTERNAL_TOKEN_HEADER);
-  headers.delete('authorization');
-  for (const [key, value] of Object.entries(dashboardAuthHeaders(env))) headers.set(key, value);
-  return headers;
+/** The caller's headers (casing kept) minus any credential header, plus this process's credential. */
+function withAuth(init: RequestInit, env: NodeJS.ProcessEnv): Record<string, string> {
+  const headers: Record<string, string> = {};
+  const add = (key: string, value: string): void => {
+    const lower = key.toLowerCase();
+    if (lower !== INTERNAL_TOKEN_HEADER && lower !== 'authorization') headers[key] = value;
+  };
+  const source = init.headers;
+  if (source instanceof Headers) source.forEach((value, key) => add(key, value));
+  else if (Array.isArray(source)) for (const [key, value] of source) add(key, value);
+  else if (source) for (const [key, value] of Object.entries(source)) add(key, value);
+  return { ...headers, ...dashboardAuthHeaders(env) };
 }
 
-async function requestOverSocket(socketPath: string, path: string, init: RequestInit, headers: Headers): Promise<Response> {
+async function requestOverSocket(socketPath: string, path: string, init: RequestInit, headers: Record<string, string>): Promise<Response> {
   const body = init.body == null ? undefined : Buffer.from(await new Response(init.body).arrayBuffer());
-  if (body !== undefined) headers.set('content-length', String(body.byteLength));
   return new Promise<Response>((resolve, reject) => {
     const req = httpRequest({
       socketPath,
       path,
       method: init.method ?? 'GET',
-      headers: Object.fromEntries(headers.entries()),
+      headers: body === undefined ? headers : { ...headers, 'content-length': String(body.byteLength) },
       ...(init.signal ? { signal: init.signal } : {}),
     }, (res) => {
       const chunks: Buffer[] = [];
@@ -100,5 +104,7 @@ export async function dashboardFetch(path: string, init: RequestInit = {}, env: 
       if (code === undefined || !SOCKET_FALLBACK_CODES.has(code)) throw error;
     }
   }
+  // Lazy: low-level clients import this module for dashboardAuthHeaders without loading config.
+  const { getDashboardApiUrl } = await import('../config.js');
   return fetch(`${getDashboardApiUrl()}${path}`, { ...init, headers });
 }

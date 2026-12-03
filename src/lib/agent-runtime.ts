@@ -18,7 +18,7 @@ import type {
   ChannelReplyKind,
   WaitingReason,
 } from '@overdeck/contracts'
-import { ensureInternalToken, INTERNAL_TOKEN_HEADER } from './internal-token.js'
+import { dashboardAuthHeaders } from './dashboard-client/agent-credential.js'
 
 // Use 127.0.0.1 explicitly: when /etc/hosts resolves `localhost` to ::1
 // (IPv6 first), Node's undici-based fetch() connects to [::1]:3011 and
@@ -89,17 +89,18 @@ export const emitAgentEvent = (
     // CLI process was silently 403'd — a codex slot agent's `pan done`
     // resolution never reached AgentStateService, so the swarm coordinator
     // classified finished slots as still running, forever. The bash hooks
-    // attach this same header; the lib emitter must too.
-    const token = yield* Effect.try({
-      try: (): string => ensureInternalToken(),
+    // attach this same header; the lib emitter must too. PAN-5754: an isolated
+    // agent sends its own agent token instead (the route accepts it for itself).
+    const auth = yield* Effect.try({
+      try: (): Record<string, string> => dashboardAuthHeaders(),
       catch: (cause) => new AgentRuntimeFetchError({ url, cause }),
-    }).pipe(Effect.orElseSucceed((): string | null => null))
-    if (!token) return false
+    }).pipe(Effect.orElseSucceed((): Record<string, string> | null => null))
+    if (!auth) return false
     const res = yield* Effect.tryPromise({
       try: () =>
         fetch(url, {
           method: 'POST',
-          headers: { 'Content-Type': 'application/json', [INTERNAL_TOKEN_HEADER]: token },
+          headers: { 'Content-Type': 'application/json', ...auth },
           body: JSON.stringify({ ...body, timestamp: new Date().toISOString() }),
           signal: abortSignal(DEFAULT_TIMEOUT_MS),
         }),
