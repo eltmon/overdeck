@@ -110,6 +110,16 @@ describe('registerResourceCommands (FR-11)', () => {
     registerResourceCommands(program);
     const resources = program.commands.find((command) => command.name() === 'resources');
     const verbs = (resources?.commands ?? []).map((command) => `resources ${command.name()}`).sort();
-    expect(verbs).toEqual(RESOURCE_ACTION_IDS.map((id) => RESOURCE_ACTION_CATALOG[id].panVerb).sort());
+    // PAN-5846: ids whose verbs land in a later plan item; each item removes its ids.
+    const verbPending = new Set<string>([
+      'reclaim-docker-volumes',
+      'reclaim-docker-images',
+      'reclaim-docker-build-cache',
+      'reclaim-venv',
+      'reclaim-cache-npm',
+      'reclaim-cache-bun',
+      'reclaim-cache-uv',
+    ]);
+    expect(verbs).toEqual(RESOURCE_ACTION_IDS.filter((id) => !verbPending.has(id)).map((id) => RESOURCE_ACTION_CATALOG[id].panVerb).sort());
   });
 });

@@ -221,6 +221,10 @@ describe('previewResourceActions', () => {
     expect(preview([{ action: 'agent-stop' }])).toMatchObject({ status: 400, body: { error: 'agent-stop needs a target' } });
   });
 
+  it('rejects a catalog reclaim id whose handler is not in the table (PAN-5846)', () => {
+    expect(preview([{ action: 'reclaim-docker-volumes' }])).toEqual({ status: 400, body: { error: 'Unknown resource action: reclaim-docker-volumes' } });
+  });
+
   it('returns 404 naming a target that is not on the page', () => {
     const result = preview([{ action: 'agent-stop', target: 'w9:p9' }]);
     expect(result.status).toBe(404);
