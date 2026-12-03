@@ -40,6 +40,7 @@ vi.mock('../../../../src/lib/tmux.js', () => ({
 }));
 vi.mock('../../../../src/lib/runtime-census.js', () => ({
   getRuntimeCensus: async () => ({ sessionNames: new Set(), processesByPid: new Map() }),
+  getRuntimeCensusSnapshot: () => null,
   panePidsForSession: () => [],
   descendantPidsForSession: () => new Set(),
 }));

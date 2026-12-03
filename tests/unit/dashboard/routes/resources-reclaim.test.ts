@@ -44,6 +44,7 @@ vi.mock('../../../../src/lib/terminal-backends/select.js', async (importOriginal
 }));
 vi.mock('../../../../src/lib/runtime-census.js', () => ({
   getRuntimeCensus: async () => ({ sessionNames: new Set(), processesByPid: new Map() }),
+  getRuntimeCensusSnapshot: () => null,
   panePidsForSession: () => [],
 }));
 

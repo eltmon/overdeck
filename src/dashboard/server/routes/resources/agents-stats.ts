@@ -1,4 +1,4 @@
-import { Effect } from 'effect';
+import { Data, Effect } from 'effect';
 import { isAgentPane, paneAgentKey } from '@overdeck/contracts';
 
 import { getBackendPanes } from '../../services/backend-inventory.js';
@@ -14,6 +14,11 @@ import type { TerminalBackendName } from '../../../../lib/terminal-backends/type
 const BURN_WINDOW_MS = 30 * 60 * 1000;
 /** Herdr root-pid probe concurrency (PAN-5843): bounded, not per-agent sequential. */
 const SHELL_PID_PROBE_CONCURRENCY = 4;
+
+/** A process-table read or shell-pid probe rejected; every caller recovers to a fallback, never propagating this. */
+class ProcessProbeError extends Data.TaggedError('ProcessProbeError')<{
+  readonly cause: unknown;
+}> {}
 
 export interface AgentProcessRecord {
   pid: number;
@@ -183,6 +188,7 @@ export function getAgentStatsSnapshotEffect(
     const nowMs = deps.nowMs ?? Date.now();
     const agents = (yield* Effect.promise(() => (deps.listAgents ?? listAgentPanes)()))
       .filter((agent) => agent.status !== 'exited');
+    pruneIdleAgeMemo(agents);
     if (agents.length === 0) {
       return buildAgentStatsSnapshot({ agents, sessionRoots: [], processes: [], nowMs });
     }
@@ -236,6 +242,14 @@ function readMemoizedIdleAgeMs(
   return age;
 }
 
+/** Drops a memo entry for an agent key no longer live, so the map stays bounded by agents currently running, not every one ever seen. */
+function pruneIdleAgeMemo(liveAgents: readonly MinimalAgentState[]): void {
+  const liveAgentKeys = new Set(liveAgents.map((agent) => agent.agentKey));
+  for (const agentKey of idleAgeMemo.keys()) {
+    if (!liveAgentKeys.has(agentKey)) idleAgeMemo.delete(agentKey);
+  }
+}
+
 /** paneId -> last-resolved shell pid, invalidated when terminalId changes or the pid drops out of the process table. */
 const shellPidCache = new Map<string, { terminalId: string | undefined; shellPid: number }>();
 
@@ -264,7 +278,10 @@ function resolveHerdrSessionRoots(
   deps: AgentStatsSnapshotDeps,
 ): Effect.Effect<{ sessionRoots: AgentSessionRoot[]; processes: AgentProcessRecord[] }, never, never> {
   return Effect.gen(function* () {
-    const processes = yield* Effect.promise(() => (deps.readProcessTable ?? readBatchedProcessTable)()).pipe(
+    const processes = yield* Effect.tryPromise({
+      try: () => (deps.readProcessTable ?? readBatchedProcessTable)(),
+      catch: (cause) => new ProcessProbeError({ cause }),
+    }).pipe(
       Effect.catch(() => Effect.succeed([] as AgentProcessRecord[])),
     );
     const livePids = new Set(processes.map((process) => process.pid));
@@ -288,7 +305,10 @@ function resolveHerdrSessionRoots(
 
     const probed = yield* Effect.forEach(
       needsProbe,
-      (agent) => Effect.tryPromise({ try: () => readShellPid(agent.id), catch: (error) => error }).pipe(
+      (agent) => Effect.tryPromise({
+        try: () => readShellPid(agent.id),
+        catch: (cause) => new ProcessProbeError({ cause }),
+      }).pipe(
         Effect.catch(() => Effect.succeed(null)),
       ),
       { concurrency: SHELL_PID_PROBE_CONCURRENCY },
@@ -298,10 +318,14 @@ function resolveHerdrSessionRoots(
       const shellPid = probed[index];
       if (shellPid === null) {
         shellPidCache.delete(agent.id);
-      } else {
-        shellPidCache.set(agent.id, { terminalId: agent.terminalId, shellPid });
-        resolved.push({ agentId: agent.id, rootPid: shellPid });
+        return;
       }
+      shellPidCache.set(agent.id, { terminalId: agent.terminalId, shellPid });
+      // A pid Herdr just reported can still be absent from this tick's
+      // process table (census timing); only count it as a root once a
+      // process record backs it, so the row never claims a rootPid it has
+      // no subtree to sum.
+      if (livePids.has(shellPid)) resolved.push({ agentId: agent.id, rootPid: shellPid });
     });
 
     return { sessionRoots: resolved, processes };
@@ -329,8 +353,11 @@ function resolveTmuxSessionRoots(
     }
 
     const processes = sessionRoots.length > 0
-      ? yield* Effect.promise(() => (deps.readProcessTable ?? readBatchedProcessTable)()).pipe(
-          Effect.catch(() => Effect.succeed([])),
+      ? yield* Effect.tryPromise({
+          try: () => (deps.readProcessTable ?? readBatchedProcessTable)(),
+          catch: (cause) => new ProcessProbeError({ cause }),
+        }).pipe(
+          Effect.catch(() => Effect.succeed([] as AgentProcessRecord[])),
         )
       : [];
 

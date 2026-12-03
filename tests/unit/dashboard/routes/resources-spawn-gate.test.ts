@@ -14,7 +14,14 @@ vi.mock('../../../../src/lib/terminal-backends/select.js', async (importOriginal
 }));
 vi.mock('../../../../src/lib/runtime-census.js', () => ({
   getRuntimeCensus: async () => ({ sessionNames: new Set(), processesByPid: new Map() }),
+  getRuntimeCensusSnapshot: () => null,
   panePidsForSession: () => [],
+}));
+// PAN-5843: cpu.load reads the real node:os loadavg(); pin it so this
+// full-payload test can assert an exact value.
+vi.mock('node:os', async (importOriginal) => ({
+  ...await importOriginal<typeof import('node:os')>(),
+  loadavg: () => [1.1, 2.2, 3.3],
 }));
 
 import {
@@ -114,10 +121,8 @@ describe('resources spawn gate payload', () => {
     const body = await readJsonBody(response);
 
     expect(evidenceReads).toBe(1);
-    // PAN-5843: cpu.load now reads the real node:os loadavg() (snapshot.ts
-    // never overrides it), so it is left unasserted here as nondeterministic.
     expect(body.hostVitals).toMatchObject({
-      cpu: { percent: 42.4 },
+      cpu: { percent: 42.4, load: [1.1, 2.2, 3.3] },
       mem: {
         usedBytes: 10 * GIB,
         availableBytes: 6 * GIB,
