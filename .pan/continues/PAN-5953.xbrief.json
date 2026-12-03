@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-5953",
   "created": "2026-12-03T21:40:31.981Z",
-  "updated": "2026-12-03T21:59:34.666Z",
+  "updated": "2026-12-03T21:59:41.849Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -102,6 +102,11 @@
     "palette-real-io-timeout.ac2": {
       "status": "completed",
       "doneAt": "2026-12-03T21:59:34.666Z"
+    },
+    "docs-testing-stall-guidance": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-5953",
+      "claimedAt": "2026-12-03T21:59:41.849Z"
     }
   }
 }
