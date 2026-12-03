@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-5493",
   "created": "2026-12-03T13:22:21.068Z",
-  "updated": "2026-12-03T13:53:39.893Z",
+  "updated": "2026-12-03T13:53:41.621Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -162,6 +162,11 @@
     "alpn-loopback-test.ac3": {
       "status": "completed",
       "doneAt": "2026-12-03T13:53:39.892Z"
+    },
+    "docs-machine-certs": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-5493",
+      "claimedAt": "2026-12-03T13:53:41.620Z"
     }
   }
 }
