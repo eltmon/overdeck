@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-5843",
   "created": "2026-12-03T02:40:31.445Z",
-  "updated": "2026-12-03T03:06:42.275Z",
+  "updated": "2026-12-03T03:06:59.677Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -52,6 +52,11 @@
     "agent-root-pid-herdr.ac5": {
       "status": "completed",
       "doneAt": "2026-12-03T03:06:42.274Z"
+    },
+    "agent-cost-key": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-5843",
+      "claimedAt": "2026-12-03T03:06:59.677Z"
     }
   }
 }
