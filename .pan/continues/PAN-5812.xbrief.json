@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-5812",
   "created": "2026-12-03T21:38:04.119Z",
-  "updated": "2026-12-03T22:13:36.310Z",
+  "updated": "2026-12-03T22:13:38.063Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -216,6 +216,11 @@
     "session-index-incremental.ac5": {
       "status": "completed",
       "doneAt": "2026-12-03T22:13:36.309Z"
+    },
+    "session-index-sync-reader": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-5812",
+      "claimedAt": "2026-12-03T22:13:38.063Z"
     }
   }
 }
