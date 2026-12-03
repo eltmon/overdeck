@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-5930",
   "created": "2026-12-03T13:42:01.536Z",
-  "updated": "2026-12-03T14:12:16.440Z",
+  "updated": "2026-12-03T14:12:30.287Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -82,6 +82,11 @@
     "wi3-tracker-wiring.ac5": {
       "status": "completed",
       "doneAt": "2026-12-03T14:12:16.440Z"
+    },
+    "wi4-popover-row": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-5930",
+      "claimedAt": "2026-12-03T14:12:30.287Z"
     }
   }
 }
