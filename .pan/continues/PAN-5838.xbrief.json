@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-5838",
   "created": "2026-12-03T10:23:08.596Z",
-  "updated": "2026-12-03T10:30:10.539Z",
+  "updated": "2026-12-03T13:19:40.967Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -10,9 +10,10 @@
   "sessionHistory": [],
   "items": {
     "spike-live-sprite": {
-      "status": "in_progress",
+      "status": "completed",
       "claimedBy": "agent-pan-5838",
-      "claimedAt": "2026-12-03T10:23:08.596Z"
+      "claimedAt": "2026-12-03T10:23:08.596Z",
+      "doneAt": "2026-12-03T13:19:40.966Z"
     },
     "extract-vm-setup": {
       "status": "completed",
@@ -49,6 +50,30 @@
     "sprite-machine-store.ac3": {
       "status": "completed",
       "doneAt": "2026-12-03T10:30:10.538Z"
+    },
+    "spike-live-sprite.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-03T13:19:40.966Z"
+    },
+    "spike-live-sprite.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-03T13:19:40.966Z"
+    },
+    "spike-live-sprite.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-03T13:19:40.966Z"
+    },
+    "spike-live-sprite.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-03T13:19:40.966Z"
+    },
+    "spike-live-sprite.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-03T13:19:40.966Z"
+    },
+    "spike-live-sprite.ac6": {
+      "status": "completed",
+      "doneAt": "2026-12-03T13:19:40.966Z"
     }
   }
 }
