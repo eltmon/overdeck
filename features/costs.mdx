@@ -41,6 +41,9 @@ entirely, and Pi, Grok and Muse record it with a cost of `0` and (for Pi) an `un
 session that reported its own cost for the message records that cost instead.
 Mis-priced models are tracked in [#4844](https://github.com/eltmon/overdeck/issues/4844).
 
+Fly compute figures are estimates too: Overdeck prices machine runtime from Fly's published
+prices, not from your Fly invoice (see [Fly compute](#fly-compute)).
+
 ## How spend is attributed
 
 Every cost event carries the issue id and agent id that Overdeck set when it launched the agent.
@@ -61,6 +64,51 @@ Spend is also grouped by **stage**, the role the session ran as, such as `implem
 the UTC day seven days ago, and **month** starts at the beginning of the UTC day 30 days ago. Project Home's weekly figure reads
 the archive for these windows, while the Costs page's issue list reads a separate rollup in the
 database; the two totals are not guaranteed to reconcile exactly.
+
+## Fly compute
+
+Overdeck also estimates what Fly machines cost while they run. Every create, start, stop and
+destroy that Overdeck makes is appended to `~/.overdeck/costs/compute-events.jsonl`. Every
+60 seconds, just before it sweeps stopped machines, Overdeck also asks Fly about each machine it
+knows and records changes it did not make, such as a machine that stopped itself, using Fly's
+own event times.
+
+Running time is priced from a table of Fly's published prices, checked on 2026-12-03 at iad
+prices, with a 30-day month. For example, a running shared-cpu-2x machine with 2 GB costs
+&#36;13.39 a month. Memory above a preset's amount adds &#36;6.00 per GB a month, and a stopped
+machine costs &#36;0.15 per GB a month for an assumed 8 GB root filesystem. A machine size with
+no row in the table is shown as unpriced rather than guessed; this includes the default legacy
+remote VM (shared, 2 CPUs, 1024 MB).
+
+Each machine's whole cost goes to the issue it was started for (`pan start --remote`, or a
+legacy remote workspace). A linked machine with no issue goes to **Conversations**, and any
+other machine to the unattributed bucket.
+
+Read the figures from the API. `GET /api/costs/compute` returns `estimate: true`, a `pricing`
+block (`checkedOn`, `source`, `baseRegion`, `secondsPerMonth`, `overridden`, `warnings`), one
+row per machine in `machines` (state, guest, region, running and stopped seconds,
+`hourlyRunningUsd`, `costUsd`, `monthToDateUsd`, `bucket`, `priced`, `unpricedReason`), and
+`totals`. Every `GET /api/costs/by-issue` entry also carries `computeCost`; its `totalCost`
+stays token cost only. The dashboard does not show these figures yet
+([#5894](https://github.com/eltmon/overdeck/issues/5894)).
+
+To correct or extend the table, add `[remote.fly.pricing]` to `~/.overdeck/config.toml`:
+
+```toml
+[remote.fly.pricing]
+rootfs_gb = 10
+region_multipliers = { fra = 1.15 }
+```
+
+To price a size the table lacks, add a `[[remote.fly.pricing.presets]]` row with `cpu_kind`
+(`shared` or `performance`), `cpus`, `memory_mb` and `monthly_usd`, copying the monthly price
+from [Fly's pricing page](https://fly.io/docs/about/pricing/). A row with the same CPU kind,
+count and memory replaces the built-in one. You can also set `additional_ram_gb_month_usd` and
+`rootfs_gb_month_usd`. An invalid entry is skipped and listed in `pricing.warnings`.
+
+Volumes and snapshots are not counted, machines Overdeck never started are not found yet
+([#5895](https://github.com/eltmon/overdeck/issues/5895)), and nothing reconciles the
+estimate with your Fly invoice, because Fly offers no billing API for Machines.
 
 ## Where to see spend
 
