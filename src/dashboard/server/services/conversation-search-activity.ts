@@ -10,6 +10,7 @@ import { basename } from 'node:path';
 
 import type { ConversationSearchActivityKind, ConversationSearchActivitySnapshot } from '@overdeck/contracts';
 import type { ConversationIndexProgress } from '../../../lib/conversation-search/indexer.js';
+import { transcriptDirectoryResolver, type TranscriptDirectoryResolver } from '../../../lib/conversation-search/transcript-directory.js';
 import { getEventStore } from '../event-store.js';
 
 export const ACTIVITY_EMIT_THROTTLE_MS = 500;
@@ -41,6 +42,7 @@ interface BatchState {
   filesIndexed: number;
   chunksIndexed: number;
   currentFile: string | null;
+  currentPath: string | null;
   startedAt: string;
   lastError: string | null;
   lastErrorAt: string | null;
@@ -50,6 +52,7 @@ interface BurstState {
   filesIndexed: number;
   chunksIndexed: number;
   currentFile: string | null;
+  currentPath: string | null;
   startedAt: string;
   lastError: string | null;
   lastErrorAt: string | null;
@@ -62,6 +65,7 @@ function emptyBurst(): BurstState {
     filesIndexed: 0,
     chunksIndexed: 0,
     currentFile: null,
+    currentPath: null,
     startedAt: '',
     lastError: null,
     lastErrorAt: null,
@@ -96,9 +100,11 @@ export function createConversationSearchActivityTracker(deps?: {
   emit?: (snapshot: ConversationSearchActivitySnapshot) => void;
   now?: () => number;
   throttleMs?: number;
+  directoryResolver?: TranscriptDirectoryResolver;
 }): ConversationSearchActivityTracker {
   const now = deps?.now ?? Date.now;
   const throttleMs = deps?.throttleMs ?? ACTIVITY_EMIT_THROTTLE_MS;
+  const resolver = deps?.directoryResolver ?? transcriptDirectoryResolver;
   const emit =
     deps?.emit ??
     ((activity: ConversationSearchActivitySnapshot) => {
@@ -126,6 +132,27 @@ export function createConversationSearchActivityTracker(deps?: {
   let lastEmittedKey: string | null = null;
   let lastEmittedActive = false;
   let trailingTimer: ReturnType<typeof setTimeout> | null = null;
+  let resolvingDirectory = false;
+
+  function currentPath(): string | null {
+    if (batch) return batch.currentPath;
+    return burst.active ? burst.currentPath : null;
+  }
+
+  function directoryFor(path: string | null): string | null {
+    return path === null ? null : (resolver.peek(path) ?? null);
+  }
+
+  function kickDirectoryResolution(): void {
+    const path = currentPath();
+    if (path === null || resolvingDirectory || !resolver.needsResolve(path)) return;
+    resolvingDirectory = true;
+    void resolver.resolve(path).finally(() => {
+      resolvingDirectory = false;
+      scheduleEmit();
+      kickDirectoryResolution();
+    });
+  }
 
   function getSnapshot(): ConversationSearchActivitySnapshot {
     if (batch) {
@@ -136,7 +163,7 @@ export function createConversationSearchActivityTracker(deps?: {
         filesIndexed: batch.filesIndexed,
         chunksIndexed: batch.chunksIndexed,
         currentFile: batch.currentFile,
-        currentDirectory: null,
+        currentDirectory: directoryFor(batch.currentPath),
         queued,
         inFlight,
         startedAt: batch.startedAt,
@@ -153,7 +180,7 @@ export function createConversationSearchActivityTracker(deps?: {
         filesIndexed: burst.filesIndexed,
         chunksIndexed: burst.chunksIndexed,
         currentFile: burst.currentFile,
-        currentDirectory: null,
+        currentDirectory: directoryFor(burst.currentPath),
         queued,
         inFlight,
         startedAt: burst.startedAt,
@@ -224,6 +251,7 @@ export function createConversationSearchActivityTracker(deps?: {
         filesIndexed: 0,
         chunksIndexed: 0,
         currentFile: null,
+        currentPath: null,
         startedAt: iso(now()),
         lastError: null,
         lastErrorAt: null,
@@ -243,6 +271,7 @@ export function createConversationSearchActivityTracker(deps?: {
       filesIndexed: 0,
       chunksIndexed: 0,
       currentFile: null,
+      currentPath: null,
       startedAt: iso(now()),
       lastError: null,
       lastErrorAt: null,
@@ -255,6 +284,8 @@ export function createConversationSearchActivityTracker(deps?: {
         batch.filesIndexed = progress.filesIndexed;
         batch.chunksIndexed = progress.chunksIndexed;
         batch.currentFile = progress.currentFile ?? null;
+        batch.currentPath = progress.currentPath ?? null;
+        kickDirectoryResolution();
         scheduleEmit();
       },
       recordError(reason: unknown) {
@@ -293,6 +324,8 @@ export function createConversationSearchActivityTracker(deps?: {
     maybeStartBurst();
     if (burst.active && startedFile !== undefined) {
       burst.currentFile = basename(startedFile);
+      burst.currentPath = startedFile;
+      kickDirectoryResolution();
     }
     if (burst.active && queued + inFlight === 0) {
       endBurst();

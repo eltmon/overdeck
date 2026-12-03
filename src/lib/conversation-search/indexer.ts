@@ -20,6 +20,8 @@ export interface ConversationIndexProgress {
   filesIndexed: number;
   chunksIndexed: number;
   currentFile?: string;
+  /** Absolute path of currentFile (PAN-5930). */
+  currentPath?: string;
 }
 
 export interface ConversationIndexerOptions {
@@ -105,7 +107,7 @@ export async function indexConversationSearch(
     let processed = 0;
     for (const filePath of files) {
       throwIfAborted(options.signal);
-      options.onProgress?.({ filesScanned: files.length, filesIndexed: processed, chunksIndexed: result.chunksIndexed, currentFile: basename(filePath) });
+      options.onProgress?.({ filesScanned: files.length, filesIndexed: processed, chunksIndexed: result.chunksIndexed, currentFile: basename(filePath), currentPath: filePath });
       const fileResult = await indexConversationFile({ ...options, config, db: owned.db, provider: owned.provider, filePath });
       result.filesIndexed += fileResult.filesIndexed;
       result.chunksIndexed += fileResult.chunksIndexed;
