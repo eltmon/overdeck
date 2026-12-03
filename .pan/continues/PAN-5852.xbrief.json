@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-5852",
   "created": "2026-12-02T23:09:02.954Z",
-  "updated": "2026-12-03T01:25:43.270Z",
+  "updated": "2026-12-03T01:25:56.473Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -402,6 +402,11 @@
     "fork-through-server.ac5": {
       "status": "completed",
       "doneAt": "2026-12-03T01:25:43.269Z"
+    },
+    "fork-from-here-ui": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-5852",
+      "claimedAt": "2026-12-03T01:25:56.473Z"
     }
   }
 }
