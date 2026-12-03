@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-5843",
   "created": "2026-12-03T02:40:31.445Z",
-  "updated": "2026-12-03T03:41:21.436Z",
+  "updated": "2026-12-03T03:41:38.213Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -162,6 +162,11 @@
     "vitals-agent-counts.ac4": {
       "status": "completed",
       "doneAt": "2026-12-03T03:41:21.436Z"
+    },
+    "vitals-load-format": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-5843",
+      "claimedAt": "2026-12-03T03:41:38.213Z"
     }
   }
 }
