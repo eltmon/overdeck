@@ -5,10 +5,12 @@ import { rmSync } from 'node:fs';
 import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { PassThrough } from 'node:stream';
 
 import { _resetAccessTokensForTests, _settleAccessTokenWritesForTests, createAccessToken } from '../../../../lib/access-tokens.js';
 import { _resetInternalTokenCacheForTests, INTERNAL_TOKEN_HEADER } from '../../../../lib/internal-token.js';
 import { getOverdeckHome } from '../../../../lib/paths.js';
+import { markRelaySocket } from '../../public-ingress.js';
 import type { NetworkInterfaceInfo } from 'node:os';
 
 import {
@@ -17,7 +19,6 @@ import {
   dashboardCsrfToken,
   dashboardSessionCookieHeader,
   hasDashboardAuthHeaders,
-  isTailscaleFunnelRequest,
   peerIsLocalContainerNetwork,
   peerIsManagedTraefikForLocalClient,
   rejectUnauthorizedDashboardRequest,
@@ -167,8 +168,14 @@ describe('dashboard session mint auth gate', () => {
   it('refuses a loopback mint that Tailscale Funnel proxied from the internet (PAN-4648)', () => {
     const funneled = fakeRequest({ remoteAddress: '127.0.0.1', headers: { 'tailscale-funnel-request': '?1' } });
     expect(rejectUnauthorizedDashboardSessionMintRequest(funneled)?.status).toBe(401);
-    expect(isTailscaleFunnelRequest({ 'tailscale-funnel-request': '?1' })).toBe(true);
-    expect(isTailscaleFunnelRequest({ 'x-forwarded-for': '203.0.113.9' })).toBe(false);
+  });
+
+  it('refuses a loopback mint that arrived through the overdeck.ai relay (PAN-5492)', () => {
+    const socket = new PassThrough();
+    markRelaySocket(socket, { clientIp: '198.51.100.7' });
+    const relayed = fakeRequest({ remoteAddress: '127.0.0.1' }) as unknown as { source: unknown };
+    relayed.source = { socket };
+    expect(rejectUnauthorizedDashboardSessionMintRequest(relayed as unknown as Parameters<typeof rejectUnauthorizedDashboardSessionMintRequest>[0])?.status).toBe(401);
   });
 });
 

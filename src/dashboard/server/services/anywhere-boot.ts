@@ -7,9 +7,10 @@
  * supervisor into the routes (status, presence) and into the link client before
  * it starts, so a link that comes online during boot finds them (PAN-5046
  * FR-9), then the unlink notification, then the SSH forward supervisor
- * (PAN-4404), which keeps one port forward per SSH machine. `main.ts` calls
+ * (PAN-4404), which keeps one port forward per SSH machine, and the MCP relay
+ * tunnel when the relay is switched on (PAN-5492). `main.ts` calls
  * `startAnywhere` once after the dashboard listens; `stopAnywhere` closes every
- * channel and forward.
+ * channel, forward and relay socket.
  */
 import { readAccount } from '../../../lib/account/store.js';
 import { readDirectoryUrl } from '../../../lib/anywhere/directory-config.js';
@@ -31,6 +32,7 @@ import { startDirectoryRtc, stopDirectoryRtc } from './directory-rtc.js';
 import { InboxDedupe } from '../../../lib/triggers/inbox.js';
 import { triggerDeliveryDependencies } from '../routes/trigger-hooks.js';
 import { InboxClient } from './inbox-client.js';
+import { startMcpRelayTunnel, stopMcpRelayTunnel } from './mcp-relay-service.js';
 import { RelayClient, setRelayClient } from './relay-client.js';
 import { setHeartbeatConversationsHashSource, setHeartbeatEndpointsHashSource, setHeartbeatMachineFactsSource } from './link-heartbeat.js';
 import { startTransferSweep } from './conversation-release-service.js';
@@ -74,6 +76,8 @@ export async function startAnywhere(options: { primary: boolean }): Promise<void
   await ensureMachineKey();
   startLinkStoreRefresh();
   if (!options.primary || supervisor) return;
+  // PAN-5492 D-14: the MCP relay tunnel, only while the operator has the relay switched on.
+  void startMcpRelayTunnel().catch((error: Error) => console.warn(`[mcp-relay] could not start: ${error.message}`));
 
   // WI-19: advertise this machine's endpoints (descriptor + heartbeat hash); refreshed every 10 min.
   const { environmentId } = await ensureEnvironmentIdentity();
@@ -206,6 +210,7 @@ export async function startAnywhere(options: { primary: boolean }): Promise<void
 }
 
 export function stopAnywhere(): void {
+  stopMcpRelayTunnel();
   if (reconcileTimer) clearInterval(reconcileTimer);
   reconcileTimer = null;
   stopTransferSweep?.();

@@ -19,13 +19,13 @@ import {
   type KnowledgeViewerStatus,
 } from '../services/knowledge-viewer.js';
 import { jsonResponse } from '../http-helpers.js';
+import { publicIngressOfIncoming } from '../public-ingress.js';
 import { httpHandler } from './http-handler.js';
 import {
   rejectUnauthorizedDashboardRequest,
   rejectUnsafeDashboardMutationRequest,
 } from './dashboard-auth.js';
-import { isTailscaleFunnelRequest } from './dashboard-auth.js';
-import { validateOriginHeaders, type HeaderMap } from './origin-validation.js';
+import { validateOriginHeaders } from './origin-validation.js';
 
 export interface KnowledgeViewerRouteDependencies {
   getStatus?: (projectKey: string) => Promise<KnowledgeViewerStatus>;
@@ -293,12 +293,14 @@ export const knowledgeViewerRouteLayer = Layer.mergeAll(
 );
 
 /**
- * The viewer project a raw Node request addresses, or null. A Tailscale Funnel
- * request never reaches a viewer: it falls through to the dashboard, whose
- * remote gate lets Funnel reach only `POST /hooks/*` (PAN-4648 FR-9).
+ * The viewer project a raw Node request addresses, or null. A public request
+ * (Tailscale Funnel, or the overdeck.ai relay, whose visitor chooses its Host
+ * header, PAN-5492) never reaches a viewer: it falls through to the dashboard,
+ * whose remote gate lets it reach only `POST /hooks/*` (Funnel, PAN-4648 FR-9)
+ * or the Public MCP surfaces.
  */
 function viewerProjectForRequest(request: http.IncomingMessage): string | null {
-  if (isTailscaleFunnelRequest(request.headers as HeaderMap)) return null;
+  if (publicIngressOfIncoming(request) !== null) return null;
   return projectFromKnowledgeViewerHost(request.headers.host);
 }
 

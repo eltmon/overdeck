@@ -12,6 +12,7 @@ import { readRemoteAccessConfig } from '../../../lib/remote-access/config.js';
 import { type ChannelMarker, channelOfRequest } from '../channel-peer.js';
 import { jsonResponse } from '../http-helpers.js';
 import { dashboardRunsInContainer, ensureManagedTraefikIdentity, managedTraefikIdentity, type ManagedTraefikIdentity } from '../managed-traefik-identity.js';
+import { publicIngressOf, publicIngressOfIncoming } from '../public-ingress.js';
 import { gatePathname, requiredScopeFor } from '../route-scopes.js';
 import { getHeaderFromMap, getTrustedOrigins, normalizeOrigin, type HeaderMap } from './origin-validation.js';
 
@@ -444,6 +445,8 @@ export function isLoopbackPeer(request: HttpServerRequest.HttpServerRequest): bo
  * (a peer on the attached networks of a dashboard that runs in a container).
  */
 function localPeerKind(request: HttpServerRequest.HttpServerRequest): 'loopback' | 'traefik' | 'container' | null {
+  // PAN-5492 NFR-1: a relay socket is a public visitor, whatever address it reports.
+  if (publicIngressOf(request) === 'relay') return null;
   const raw = requestPeerAddress(request);
   if (!raw) return null;
   // Node reports dual-stack IPv4 peers as IPv4-mapped IPv6 (::ffff:a.b.c.d).
@@ -467,12 +470,12 @@ function localPeerKind(request: HttpServerRequest.HttpServerRequest): 'loopback'
  *   - the managed Traefik container whose rightmost `X-Forwarded-For` is local
  *     (a browser on overdeck.localhost; Traefik strips client-sent forwarding
  *     headers and appends the peer it accepted).
- * A Tailscale Funnel request is a public visitor and is never local. No other
+ * A public request (Tailscale Funnel or the overdeck.ai relay, PAN-5492) is never local. No other
  * Docker container is local (PAN-5697): it needs a credential.
  */
 export function isTrustedLocalCaller(request: HttpServerRequest.HttpServerRequest): boolean {
   const headers = request.headers as HeaderMap;
-  if (isTailscaleFunnelRequest(headers)) return false;
+  if (publicIngressOf(request) !== null) return false;
   const kind = localPeerKind(request);
   if (kind === null) return false;
   if (!hasProxyForwardingHeader(headers)) return true;
@@ -481,7 +484,9 @@ export function isTrustedLocalCaller(request: HttpServerRequest.HttpServerReques
 }
 
 /** PAN-5649: isTrustedLocalCaller for a raw Node request (host-dispatched handlers that run before the Effect app). */
-export function isTrustedLocalNodeRequest(request: { headers: IncomingHttpHeaders; socket: { remoteAddress?: string } }): boolean {
+export function isTrustedLocalNodeRequest(request: { headers: IncomingHttpHeaders; socket: object & { remoteAddress?: string } }): boolean {
+  // PAN-5492: the substitute request below has no socket, so the relay tag is read here.
+  if (publicIngressOfIncoming(request) !== null) return false;
   return isTrustedLocalCaller({ headers: request.headers, remoteAddress: request.socket.remoteAddress ?? '' } as unknown as HttpServerRequest.HttpServerRequest);
 }
 
@@ -492,11 +497,6 @@ export function isTrustedLocalNodeRequest(request: { headers: IncomingHttpHeader
  */
 export function hasProxyForwardingHeader(headers: HeaderMap): boolean {
   return ['x-forwarded-for', 'x-forwarded-host', 'forwarded'].some((name) => getHeaderFromMap(headers, name) !== undefined);
-}
-
-/** True for a request Tailscale Funnel proxied from the public internet. tailscaled deletes any client-sent copy and sets `?1` (ipn/ipnlocal/serve.go). */
-export function isTailscaleFunnelRequest(headers: HeaderMap): boolean {
-  return getHeaderFromMap(headers, 'tailscale-funnel-request') !== undefined;
 }
 
 export function rejectUnauthorizedDashboardSessionMintRequest(

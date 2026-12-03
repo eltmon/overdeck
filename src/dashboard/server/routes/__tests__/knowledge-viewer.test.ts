@@ -1,6 +1,10 @@
+import { createServer, request as httpRequest, type Server } from 'node:http';
+import type { AddressInfo, Socket } from 'node:net';
+
 import { describe, expect, it, vi } from 'vitest';
 import { OpenKnowledgeSetupRequiredError } from '../../../../lib/installers/open-knowledge.js';
-import { createKnowledgeViewerRouteHandlers } from '../knowledge-viewer.js';
+import { markRelaySocket } from '../../public-ingress.js';
+import { createKnowledgeViewerRouteHandlers, setupKnowledgeViewerProxy, type KnowledgeViewerRouteHandlers } from '../knowledge-viewer.js';
 
 const installedStatus = {
   projectKey: 'overdeck',
@@ -53,5 +57,57 @@ describe('createKnowledgeViewerRouteHandlers', () => {
     });
 
     await expect(handlers.install('overdeck')).rejects.toThrow('nvm installer exited with code 7');
+  });
+});
+
+describe('setupKnowledgeViewerProxy and public requests (PAN-5492)', () => {
+  const viewerHost = `knowledge-${Buffer.from('overdeck').toString('hex')}.overdeck.localhost`;
+
+  /** A server with the viewer proxy and a dashboard listener; `relay` tags every connection. */
+  async function withServer(relay: boolean, run: (port: number, dashboard: ReturnType<typeof vi.fn>, resolveTarget: ReturnType<typeof vi.fn>) => Promise<void>) {
+    const dashboard = vi.fn();
+    const resolveTarget = vi.fn(async () => null);
+    const routeHandlers = { resolveTarget } as unknown as KnowledgeViewerRouteHandlers;
+    const server: Server = createServer();
+    if (relay) server.prependListener('connection', (socket: Socket) => markRelaySocket(socket, { clientIp: '198.51.100.7' }));
+    setupKnowledgeViewerProxy(server, routeHandlers);
+    server.on('request', (_req, res) => {
+      dashboard();
+      res.writeHead(200, { 'Content-Type': 'text/plain' });
+      res.end('dashboard');
+    });
+    await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
+    try {
+      await run((server.address() as AddressInfo).port, dashboard, resolveTarget);
+    } finally {
+      server.closeAllConnections();
+      await new Promise<void>((resolve) => server.close(() => resolve()));
+    }
+  }
+
+  function get(port: number): Promise<number> {
+    return new Promise((resolve, reject) => {
+      const req = httpRequest({ host: '127.0.0.1', port, path: '/', headers: { host: viewerHost, connection: 'close' } }, (res) => {
+        res.resume();
+        res.on('end', () => resolve(res.statusCode ?? 0));
+      });
+      req.on('error', reject);
+      req.end();
+    });
+  }
+
+  it('never proxies a relay request whose Host is a viewer host', async () => {
+    await withServer(true, async (port, dashboard) => {
+      expect(await get(port)).toBe(200);
+      expect(dashboard).toHaveBeenCalledTimes(1);
+    });
+  });
+
+  it('still proxies the same request on an untagged socket', async () => {
+    await withServer(false, async (port, dashboard) => {
+      // No viewer access token, so the viewer proxy answers 401 itself.
+      expect(await get(port)).toBe(401);
+      expect(dashboard).not.toHaveBeenCalled();
+    });
   });
 });

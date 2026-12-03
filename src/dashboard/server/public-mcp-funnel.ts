@@ -1,32 +1,38 @@
 /**
  * PAN-4947 (PAN-4927 W-FUN1): rate limit and audit every public MCP request
- * that arrives through Tailscale Funnel.
+ * that arrives through a public ingress: Tailscale Funnel, or the overdeck.ai
+ * relay (PAN-5492, `publicIngressOf`).
  *
  * D-5: one global middleware covers all nine surfaces. It acts only on the
- * requests the gate admits through rule 0 for public MCP (a Funnel request,
- * the switch on, an exact public surface), so it is correct in either order
- * against `remoteRequestGateLayer`. Every other request passes untouched.
+ * requests the gate admits through rule 0 for public MCP (a public ingress
+ * that `isPublicIngressOpen` admits, an exact public surface), so it is correct
+ * in either order against `remoteRequestGateLayer`. Every other request passes
+ * untouched.
  * D-6: keys are `token:<tokenId>` (60/min) for a `POST /mcp` with an OAuth
  * token, `poll:<ip>` (60/min) for the authorize page's status poll, and
- * `ip:<ip>` (20/min) for everything else; the IP is the first
- * `x-forwarded-for` entry, else `unknown`.
+ * `ip:<ip>` (20/min) for everything else. The IP is `publicClientIp`: the
+ * relay socket tag's client IP for a relay request (never `x-forwarded-for`,
+ * which a relay visitor controls), the first `x-forwarded-for` entry for a
+ * Funnel request, else `unknown`.
  * D-7: fixed windows from a key's first request (`public-mcp-rate-limit.ts`).
  * D-8: one activity entry per request while the switch is on, failures
  * included (status 500). It never reads a request body and never logs a token,
  * a code or a header value; the only identifier is the OAuth client id, and a
  * `client_id` query value that is not a minted client id is logged as null.
  * A `POST /mcp` entry also carries `authScheme` (`authSchemeOf`), the shape of
- * the authorization header without its value (PAN-5058).
+ * the authorization header without its value (PAN-5058). Every entry's
+ * details carry `ingress` (`funnel` or `relay`, PAN-5492 D-15).
  */
 import { Effect, Exit } from 'effect';
 import { HttpRouter, HttpServerRequest } from 'effect/unstable/http';
 
 import { emitActivityEntry, type EmitActivityOptions } from '../../lib/activity-logger.js';
 import { CLIENT_ID_PREFIX } from '../../lib/mcp/oauth-flow.js';
-import { isPublicMcpEnabled, publicMcpSurface } from '../../lib/mcp/public-mcp.js';
+import { isPublicIngressOpen, publicMcpSurface } from '../../lib/mcp/public-mcp.js';
 import { jsonResponse } from './http-helpers.js';
+import { publicClientIp, publicIngressOf } from './public-ingress.js';
 import { createFixedWindowLimiter, type FixedWindowLimiter } from './public-mcp-rate-limit.js';
-import { isTailscaleFunnelRequest, resolveDashboardCredential } from './routes/dashboard-auth.js';
+import { resolveDashboardCredential } from './routes/dashboard-auth.js';
 import { getHeaderFromMap, type HeaderMap } from './routes/origin-validation.js';
 
 const MCP_LIMIT = 60;
@@ -54,22 +60,18 @@ export function authSchemeOf(headers: HeaderMap): 'none' | 'bearer' | 'bare' | '
   return parts.length === 1 ? 'bare' : 'other';
 }
 
-function clientIp(headers: HeaderMap): string {
-  const first = getHeaderFromMap(headers, 'x-forwarded-for')?.split(',')[0]?.trim();
-  return first ? first : 'unknown';
-}
-
 export function makePublicMcpFunnelLayer(deps: PublicMcpFunnelDeps) {
   return HttpRouter.middleware(
     (httpEffect) =>
       Effect.gen(function* () {
         const request = yield* HttpServerRequest.HttpServerRequest;
         const headers = request.headers as HeaderMap;
-        if (!isTailscaleFunnelRequest(headers) || !isPublicMcpEnabled()) return yield* httpEffect;
+        const ingress = publicIngressOf(request);
+        if (ingress === null || !isPublicIngressOpen(ingress)) return yield* httpEffect;
         const surface = publicMcpSurface(request.method, request.url);
         if (surface === null) return yield* httpEffect;
 
-        const ip = clientIp(headers);
+        const ip = publicClientIp(request);
         const credential = surface === 'POST /mcp' ? resolveDashboardCredential(headers) : null;
         const oauthClientId = credential?.kind === 'token' ? credential.oauthClientId : undefined;
         const [key, limit] = credential?.kind === 'token' && oauthClientId
@@ -87,7 +89,7 @@ export function makePublicMcpFunnelLayer(deps: PublicMcpFunnelDeps) {
           source: 'dashboard',
           level: status === 429 ? 'warn' : 'info',
           message: `Public MCP ${surface} ${status}`,
-          details: JSON.stringify({ clientId, authScheme }),
+          details: JSON.stringify({ clientId, authScheme, ingress }),
         });
 
         const decision = deps.limiter.hit(key, limit);

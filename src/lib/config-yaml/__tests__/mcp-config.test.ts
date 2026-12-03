@@ -11,8 +11,8 @@ function merged(...layers: unknown[]) {
 
 describe('config-yaml mcp block (PAN-4932)', () => {
   it('defaults to agents on and public off', () => {
-    expect(defaultMcpConfig()).toEqual({ agents: true, public: { enabled: false } });
-    expect(merged(null, {})).toEqual({ agents: true, public: { enabled: false } });
+    expect(defaultMcpConfig()).toEqual({ agents: true, public: { enabled: false, relay: { enabled: false, hostname: null } } });
+    expect(merged(null, {})).toEqual({ agents: true, public: { enabled: false, relay: { enabled: false, hostname: null } } });
   });
 
   it('turns agent injection off', () => {
@@ -42,7 +42,34 @@ describe('config-yaml mcp block (PAN-4932)', () => {
   });
 
   it('flows through mergeConfigs', () => {
-    expect(mergeConfigs(null).config.mcp).toEqual({ agents: true, public: { enabled: false } });
+    expect(mergeConfigs(null).config.mcp).toEqual({ agents: true, public: { enabled: false, relay: { enabled: false, hostname: null } } });
     expect(mergeConfigs({ mcp: { agents: false } }).config.mcp.agents).toBe(false);
+  });
+
+  describe('public.relay (PAN-5492 W-1)', () => {
+    it('lowercases a valid relay hostname and copies a boolean enabled', () => {
+      const result = merged({ mcp: { public: { relay: { enabled: true, hostname: 'ABCDEFGHIJK2.mcp.overdeck.ai' } } } });
+      expect(result.public.relay).toEqual({ enabled: true, hostname: 'abcdefghijk2.mcp.overdeck.ai' });
+    });
+
+    it.each(['evil.example', 'abcdefghijk2.mcp.overdeck.ai.evil.example', 'mcp-relay.overdeck.ai', 42, true])(
+      'reads an invalid hostname %j as null',
+      (hostname) => {
+        expect(merged({ mcp: { public: { relay: { hostname } } } }).public.relay.hostname).toBeNull();
+      },
+    );
+
+    it('keeps an earlier hostname over a later invalid one and clears it on null', () => {
+      const valid = { mcp: { public: { relay: { hostname: 'abcdefghijk2.mcp.overdeck.ai' } } } };
+      expect(merged(valid, { mcp: { public: { relay: { hostname: 'evil.example' } } } }).public.relay.hostname).toBe(
+        'abcdefghijk2.mcp.overdeck.ai',
+      );
+      expect(merged(valid, { mcp: { public: { relay: { hostname: null } } } }).public.relay.hostname).toBeNull();
+    });
+
+    it('ignores a non-boolean enabled and a non-mapping relay block', () => {
+      expect(merged({ mcp: { public: { relay: { enabled: 'yes' } } } }).public.relay.enabled).toBe(false);
+      expect(merged({ mcp: { public: { relay: true } } }).public.relay).toEqual({ enabled: false, hostname: null });
+    });
   });
 });

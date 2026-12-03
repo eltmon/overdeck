@@ -6,6 +6,7 @@
 import { mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { PassThrough } from 'node:stream';
 
 import { Effect, Option } from 'effect';
 import { HttpRouter, HttpServerRequest } from 'effect/unstable/http';
@@ -32,6 +33,7 @@ const { _resetInternalTokenCacheForTests } = await import('../../../lib/internal
 const { invalidateRemoteAccessConfig } = await import('../../../lib/remote-access/config.js');
 const { _resetDashboardSessionTokenForTests, dashboardCsrfToken } = await import('../routes/dashboard-auth.js');
 const { accountRouteLayer } = await import('../routes/account.js');
+const { markRelaySocket } = await import('../public-ingress.js');
 
 const INTERNAL_TOKEN = 'account-routes-internal-token-0123';
 const SESSION_TOKEN = 'account-routes-session-token-0123';
@@ -40,10 +42,17 @@ const ENV_KEYS = ['OVERDECK_HOME', 'OVERDECK_INTERNAL_TOKEN', 'OVERDECK_DASHBOAR
 let savedEnv: Record<string, string | undefined>;
 let home: string;
 
-async function call(method: string, path: string, opts: { headers?: Record<string, string>; peer?: string; body?: unknown } = {}) {
+async function call(method: string, path: string, opts: { headers?: Record<string, string>; peer?: string; body?: unknown; relay?: boolean } = {}) {
   const init: RequestInit = { method, headers: opts.headers };
   if (opts.body !== undefined) init.body = JSON.stringify(opts.body);
-  const request = HttpServerRequest.fromWeb(new Request(`http://127.0.0.1:3999${path}`, init)).modify({
+  const base = HttpServerRequest.fromWeb(new Request(`http://127.0.0.1:3999${path}`, init));
+  if (opts.relay) {
+    // PAN-5492: a request on an overdeck.ai relay socket.
+    const socket = new PassThrough();
+    markRelaySocket(socket, { clientIp: '198.51.100.7' });
+    Object.defineProperty(base.source, 'socket', { value: socket });
+  }
+  const request = base.modify({
     remoteAddress: opts.peer ? Option.some(opts.peer) : Option.none(),
   });
   const response = await Effect.runPromise(Effect.scoped(Effect.flatMap(
@@ -209,6 +218,13 @@ describe('GET /oauth/account/callback (PAN-4960 WI-6)', () => {
     const forwarded = await call('GET', '/oauth/account/callback?state=s&code=c', { peer: '127.0.0.1', headers: { 'x-forwarded-for': '192.0.2.44' } });
     expect(forwarded.status).toBe(404);
     expect(forwarded.json).toEqual({ error: 'not found' });
+    expect(complete).not.toHaveBeenCalled();
+  });
+
+  it('answers 404 for a relay request that reports a loopback peer (PAN-5492)', async () => {
+    const relayed = await call('GET', '/oauth/account/callback?state=s&code=c', { peer: '127.0.0.1', relay: true });
+    expect(relayed.status).toBe(404);
+    expect(relayed.json).toEqual({ error: 'not found' });
     expect(complete).not.toHaveBeenCalled();
   });
 

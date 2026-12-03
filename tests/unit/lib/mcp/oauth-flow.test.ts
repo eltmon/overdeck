@@ -147,6 +147,14 @@ describe('resolveIssuer (D-2)', () => {
     expect(resolveIssuer({ funnel: true, hostHeaders: ['localhost:3011'], trustedOrigins, funnelBase: null })).toBeNull();
     expect(resolveIssuer({ funnel: false, hostHeaders: ['evil.example', undefined], trustedOrigins, funnelBase: null })).toBeNull();
   });
+
+  it('returns the configured relay base for a relay request whatever Host says (PAN-5492)', () => {
+    const relayBase = 'https://abcdefghijk2.mcp.overdeck.ai';
+    const input = { funnel: false, relay: true, hostHeaders: ['evil.example'], trustedOrigins: ['http://evil.example'], funnelBase: null };
+    expect(resolveIssuer({ ...input, relayBase })).toBe(relayBase);
+    expect(resolveIssuer({ ...input, relayBase: null })).toBeNull();
+    expect(resolveIssuer({ ...input, relay: false, relayBase })).toBe('http://evil.example');
+  });
 });
 
 describe('metadata bodies', () => {
