@@ -83,6 +83,23 @@ describe('pollForToken (D-5)', () => {
     }
   });
 
+  it('polls exactly <base>/oauth/token, refuses redirects, and redacts the held token from an unreachable detail', async () => {
+    const held = `odd_${'4'.repeat(64)}`;
+    const fetchMock = vi.fn().mockRejectedValue(new TypeError('fetch failed', { cause: { code: 'ECONNRESET', message: `sent ${held} and oddc_code` } }));
+    const promise = pollForToken(BASE_URL, makeCode({ interval: 5 }), { fetch: fetchMock, currentToken: held });
+    await vi.advanceTimersByTimeAsync(15_000);
+    const result = await promise;
+    expect(result).toMatchObject({ ok: false, reason: 'unreachable' });
+    const detail = (result as { detail: string }).detail;
+    expect(detail).toContain('ECONNRESET');
+    expect(detail).not.toContain(held);
+    expect(detail).not.toContain('oddc_code');
+    for (const [url, init] of fetchMock.mock.calls as Array<[string, RequestInit]>) {
+      expect(url).toBe(`${BASE_URL}/oauth/token`);
+      expect(init.redirect).toBe('error');
+    }
+  });
+
   it('sends no poll before 10 seconds elapse after a slow_down with interval 10 (ac1)', async () => {
     const fetchMock = vi
       .fn()
@@ -361,6 +378,13 @@ describe('describeError via revokeDevice (PAN-5068)', () => {
     expect((codeResult as { detail: string }).detail).toContain('[redacted]');
     expect((codeResult as { detail: string }).detail).not.toContain(input.code);
     expect((codeResult as { detail: string }).detail).not.toContain(input.codeVerifier);
+
+    const held = `odd_${'5'.repeat(64)}`;
+    const heldFetch = vi.fn().mockRejectedValueOnce(new TypeError('fetch failed', { cause: { message: `sent ${held}` } }));
+    const heldResult = await exchangeAuthorizationCode(BASE_URL, { ...input, currentToken: held }, { fetch: heldFetch });
+    expect((heldResult as { detail: string }).detail).toContain('[redacted]');
+    expect((heldResult as { detail: string }).detail).not.toContain(held);
+    expect((heldFetch.mock.calls[0] as [string, RequestInit])[1].redirect).toBe('error');
 
     const tokenFetch = vi.fn().mockRejectedValueOnce(new TypeError('fetch failed', { cause: { message: `rejected TOKEN ${TOKEN}` } }));
     const tokenResult = await revokeDevice(BASE_URL, TOKEN, 'device-1', { fetch: tokenFetch });

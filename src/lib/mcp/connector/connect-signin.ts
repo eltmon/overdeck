@@ -75,6 +75,8 @@ async function resumePendingSignIn(
   const secondsLeft = Math.floor((Date.parse(pending.expiresAt) - now()) / 1000);
   let outcome;
   try {
+    // No currentToken, so pollForToken sends current_token '': ensureSignedIn reaches a sign-in only when this
+    // connector home stores no account, so there is no token to prove.
     outcome = await pollForToken(
       baseUrl,
       {
