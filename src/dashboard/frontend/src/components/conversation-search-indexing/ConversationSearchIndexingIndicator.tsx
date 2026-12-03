@@ -137,6 +137,17 @@ export function ConversationSearchIndexingIndicator({ onOpenSettings }: { onOpen
                 {snapshot.currentFile ?? '—'}
               </dd>
             </div>
+            <div className="flex justify-between gap-2">
+              <dt className="shrink-0 text-muted-foreground">Current directory</dt>
+              <dd
+                dir="rtl"
+                data-testid="conversation-search-indexing-current-directory"
+                className="min-w-0 truncate"
+                title={snapshot.currentDirectory ?? undefined}
+              >
+                <bdi dir="ltr">{snapshot.currentDirectory ?? '—'}</bdi>
+              </dd>
+            </div>
             <div className="flex justify-between">
               <dt className="text-muted-foreground">Queued</dt>
               <dd>{snapshot.queued}</dd>

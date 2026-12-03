@@ -1,6 +1,6 @@
 # Backlog Sequence
 
-_Last sequenced: 2026-12-03T14:44:42Z · model: claude-opus-5-5 · open: 738_
+_Last sequenced: 2026-12-03T15:15:37Z · model: claude-opus-5-5 · open: 735_
 
 
 | rank | issue | size | importance | condition | epic | depends-on | why |
@@ -17,7 +17,6 @@ _Last sequenced: 2026-12-03T14:44:42Z · model: claude-opus-5-5 · open: 738_
 | 10 | PAN-5625 | M | critical | ok |  |  | Approved green PR for new standalone project BT-1 sits 'held'; train never batches and per-PR scheduler defers forever. |
 | 10 | PAN-5641 | M | critical | ok |  |  | Polyrepo UAT batch promote and train board read one PR from the non-git root, so no MYN batch can land; walk member repos. |
 | 10 | PAN-5663 | S | critical | ok |  |  | Close-out row 6 requires Overdeck's own CI job names from any project lacking main_verify_required_checks, so it never passes. |
-| 10 | PAN-5814 | M | critical | ok |  |  | Bookkeeping-only commits on a reviewed head make the PAN-5786 pin refuse polyrepo merges. PR #5927 open; 2 parts split out. |
 | 10 | PAN-5819 | M | critical | ok |  |  | GitLab blocked review verdict never reaches the work agent when the MR keeps an earlier approval; unapprove or read review_run_records. |
 | 10 | PAN-5864 | S | critical | ok |  |  | Stack restore poll restarts stacks for planning panes, fighting idle-stop; ~12 GB of vite held while gates queue on memory. |
 | 10 | PAN-5918 | S | critical | ok |  |  | Real MIN-1201 blocker: polyrepo door refuses a clean sync merge on the reviewed head as 'not its reviewed head'. |
@@ -197,11 +196,12 @@ _Last sequenced: 2026-12-03T14:44:42Z · model: claude-opus-5-5 · open: 738_
 | 199 | PAN-5488 | S | high | ok |  |  | Plan dialog header Stop completes planning while footer Stop aborts to Todo; same label, opposite outcomes. |
 | 199 | PAN-5544 | S | high | ok |  |  | Flywheel author/assignee rail hardcodes login eltmon in skill, role and vision; non-maintainer installs skip or ungate issues. |
 | 200 | PAN-5548 | XS | high | ok |  |  | CodeRabbit follow-up issues hard-code assignee eltmon; other operators' Flywheel gate never passes them. Sibling of PAN-5544. |
-| 200 | PAN-5839 | S | medium | ok |  |  | Resources page shows Disk 0% and Docker 0/0 on a 98%-full host: disk never wired in, Docker collector never started. |
 | 202 | PAN-4342 | M | medium | ok |  |  | Re-review rounds resume every lane on its own round-1 findings; give each round one fresh critic lane (Deft method) |
 | 203 | PAN-3174 | S | high | ok |  |  | Polyrepo UAT stacks 504: Traefik labels carry the old myn- prefix, Traefik isn't on the overdeck-* devnet, and the fe port is wrong. |
 | 204 | PAN-5674 | S | medium | ok |  |  | Chat renderer skips inlineCode, so backtick file paths never become chips; link inline code whose whole text is an existing path. |
 | 205 | PAN-4365 | S | medium | ok |  |  | Stale defaults: workhorses.expensive is Opus 4.8 and the flywheel role is a literal that ignores the slot; evals now unblocked |
+| 206 | PAN-5922 | M | medium | ok |  |  | Disk vital and Needs-you alert share 85%/95% thresholds and the Disk breakdown as one measurer; alert missed a 98%-full disk. |
+| 207 | PAN-5897 | M | medium | ok |  |  | Resources Capacity strip: five tiles, 'unavailable' not 0, spawn gate 'N more agents'; fixes gate never showing SOFT/BLOCKED. |
 | 210 | PAN-3629 | M | high | ok |  |  | No sanctioned door to re-scope a live agent; the operator must violate pan tell doctrine or let the rejected design land. |
 | 212 | PAN-3508 | S | high | ok |  |  | pan reload deletes the generation the global pan link points at, so the CLI vanishes mid-deploy for anyone invoking from elsewhere. |
 | 213 | PAN-3303 | S | high | ok |  |  | An empty registered-projects 200 is treated as authoritative, latching Command Deck at 'Unknown project' until a manual page reload. |
@@ -347,13 +347,11 @@ _Last sequenced: 2026-12-03T14:44:42Z · model: claude-opus-5-5 · open: 738_
 | 398 | PAN-5438 | L | medium | ok |  |  | React Compiler burn-down for Command Deck, Stage, frame, dock: 56 skips, 237 memo sites. PAN-4561 has merged. |
 | 399 | PAN-5366 | M | medium | ok |  |  | Conversation page cannot show whether per-turn memory injection reaches it; add a state route and a status-line part. |
 | 400 | PAN-3944 | S | medium | needs-refinement |  |  | Main fix landed (host-backed targets skip Herdr agent.prompt); remaining: buffer bracketed paste in the app-server host, placeholder guard |
-| 400 | PAN-5846 | L | medium | ok |  | PAN-5839, PAN-5857 | Resources disk breakdown (workspaces, Docker, caches) with safe one-click reclaim; protected transcripts never targets. |
 | 401 | PAN-3829 | L | medium | ok |  |  | Managed Claude launch home: overlay hooks/settings/plugins/auth without touching native ~/.claude (draft at handoff/20260909/main) |
 | 402 | PAN-2280 | M | medium | ok |  |  | Resumed conversations wedge without writing transcripts when dashboard is black-holed |
 | 403 | PAN-2197 | S | medium | ok |  |  | work agents skip `pan done` (manual push instead) |
 | 404 | PAN-2069 | XS | medium | ok |  |  | caveman: follow-up gaps |
-| 405 | PAN-5921 | M | medium | ok |  | PAN-5846 | Resources Disk: Remove workspace of a closed issue via the action door, refusing dirty, unpushed, nested or polyrepo worktrees. |
-| 406 | PAN-5922 | M | medium | ok |  | PAN-5839, PAN-5846 | Disk vital and Needs-you alert share 85%/95% thresholds and the Disk breakdown as one measurer; alert missed a 98%-full disk. |
+| 405 | PAN-5921 | M | medium | ok |  |  | Resources Disk: Remove workspace of a closed issue via the action door, refusing dirty, unpushed, nested or polyrepo worktrees. |
 | 407 | PAN-4208 | M | medium | ok |  |  | #4205 follow-ups: Effect-free config read for telemetry to hit <100ms pan --version; CI import test for lazy command targets |
 | 408 | PAN-1846 | S | medium | needs-refinement |  |  | unbounded log growth |
 | 409 | PAN-1830 | S | medium | ok |  |  | Reviewer stuck on gpt-5.5 rate-limit modal blocks REVIEWER_READY |
@@ -365,7 +363,6 @@ _Last sequenced: 2026-12-03T14:44:42Z · model: claude-opus-5-5 · open: 738_
 | 420 | PAN-5862 | M | medium | ok |  |  | Stamp started_by on the remaining conversation creation doors and make startOrigin required. PAN-5849 merged; unblocked. |
 | 420 | PAN-5919 | XS | medium | ok |  |  | Backlog page order-book membership reads a promotedIssues Set that only grows; derive it from /api/orders data. |
 | 421 | PAN-3890 | S | medium | ok |  |  | opencode provider stream errors (rate limit) are invisible in the feed and never retried; first message dies silently |
-| 422 | PAN-5897 | M | medium | ok |  | PAN-5839 | Resources Capacity strip: five tiles, 'unavailable' not 0, spawn gate 'N more agents'; fixes gate never showing SOFT/BLOCKED. |
 | 423 | PAN-5028 | M | medium | ok |  |  | list_pending_input loses a conversation's AskUserQuestion after the PAN-1520 deny hook, contrary to the existing test's contract. |
 | 424 | PAN-5386 | XS | medium | ok |  |  | CodeRabbit follow-up for PAN-5361 (PR #5373): 1 Major finding, baseline burst can hide an idle regression in bare-host smoke |
 | 425 | PAN-1673 | S | medium | ok |  |  | Regression: pi + gpt-5.5 fails with 'No API key for provider: openai-codex' (worked previously) |
@@ -435,7 +432,7 @@ _Last sequenced: 2026-12-03T14:44:42Z · model: claude-opus-5-5 · open: 738_
 | 488 | PAN-681 | S | medium | ok |  |  | Feedback routing: wrong issueId written to workspace when verification runs for co-active issues |
 | 489 | PAN-3732 | S | medium | ok |  |  | Codex handoff serializes a large rollout twice (~286MB peak RSS on 50MB); serialize once or stream. |
 | 490 | PAN-3700 | M | medium | ok |  |  | pan acp serve would let Zed and other ACP clients drive Overdeck conversations through canonical doors. PRD written. |
-| 490 | PAN-5907 | M | medium | ok |  | PAN-5903, PAN-5904, PAN-5905, PAN-5906, PAN-5839, PAN-5846, PAN-5897 | Resources Needs-attention section; each entry opens its action's confirmation. Last of the action children. |
+| 490 | PAN-5907 | M | medium | ok |  | PAN-5903, PAN-5904, PAN-5905, PAN-5906, PAN-5897 | Resources Needs-attention section; each entry opens its action's confirmation. Last of the action children. |
 | 492 | PAN-3132 | M | medium | ok |  |  | xBRIEF v0.9 agentic dispatch fields are half-adopted as a behavior accident; make difficulty/filesScope/verifyCommands a contract. |
 | 492 | PAN-3290 | XS | medium | ok |  |  | xBRIEF items can carry empty metadata.traces, so docs items sit unanchored in the requirement traceability graph. |
 | 493 | PAN-3909 | M | medium | needs-refinement |  |  | One agents read door (operator-directed); the cut deleted the agents table and made liveness.ts canonical — re-scope what remains |
@@ -794,10 +791,6 @@ New since the prior run. It is the last step before a polyrepo batch can merge: 
 
 New bug with a verified cause: DEFAULT_MAIN_VERIFY_REQUIRED_CHECKS in src/lib/lifecycle/dod-gate.ts holds Overdeck's job names, so pan close fails row 6 for every other project that has not set the list. It blocks the pipeline's final step for every newly registered project, with only a hand-edited projects.yaml workaround, so it ranks beside PAN-5625, which came out of the same BT-1 close-out.
 
-### PAN-5814 (rank 10)
-
-Rank unchanged. The scope narrowed: the review re-adoption symptom moved to PAN-5925 and the UAT ready-set symptom to PAN-5926, and PR #5927 implements the merge-door fix. It still unblocks every polyrepo merge that carries a continue-file or pre-sync commit, so it stays with the critical merge-path work at rank 10. TENET-10 means it needs a supervised handoff.
-
 ### PAN-5819 (rank 10)
 
 New substrate-improvement issue observed live on MIN-1161: a blocked verdict on a GitLab MR approved in an earlier round never opens the feedback gate, so the work agent stalls until the Flywheel forwards it by hand. That wedges the review loop for every GitLab project, so it sits in the critical tier beside PAN-5815 (polyrepo merge door). PAN-5792 (approval refresher blind to GitLab MRs) is the closest related fix.
@@ -1066,6 +1059,10 @@ New issue from the Deft adoption PRD. Its dependency PAN-3308 has closed. The ma
 
 New substrate-improvement bug with a clear root cause and fix: StatusNarrative.tsx derives needsYou from pipeline state only, so Flywheel needs-you items (already in the frontend as needsYouIssueIds) never reach the issue panel, and an unplanned idle issue reads as 'Planning what to build'. The label sets a high floor and it directly serves the operator's UI-discoverability priority, but it unblocks no other work, so it sits with the other high, small substrate bugs at rank 69.
 
+### PAN-5823 (rank 68)
+
+New bug found reviewing the PAN-5698 follow-up: the remote branch delete can drop unmerged commits. Destructive and small, so it takes the slot the closed PAN-5698 left at 68.
+
 
 <!-- machine-readable; do not hand-edit below this line -->
 
@@ -1073,10 +1070,10 @@ New substrate-improvement bug with a clear root cause and fix: StatusNarrative.t
 {
   "version": 1,
   "project": "overdeck",
-  "generatedAt": "2026-12-03T14:44:42Z",
+  "generatedAt": "2026-12-03T15:15:37Z",
   "model": "claude-opus-5-5",
   "pass": "incremental",
-  "openCount": 738,
+  "openCount": 735,
   "nodes": [
     {
       "issue": "PAN-5857",
@@ -1231,19 +1228,6 @@ New substrate-improvement bug with a clear root cause and fix: StatusNarrative.t
       "dependsOn": [],
       "why": "Close-out row 6 requires Overdeck's own CI job names from any project lacking main_verify_required_checks, so it never passes.",
       "rationale": "New bug with a verified cause: DEFAULT_MAIN_VERIFY_REQUIRED_CHECKS in src/lib/lifecycle/dod-gate.ts holds Overdeck's job names, so pan close fails row 6 for every other project that has not set the list. It blocks the pipeline's final step for every newly registered project, with only a hand-edited projects.yaml workaround, so it ranks beside PAN-5625, which came out of the same BT-1 close-out.",
-      "gate": "auto",
-      "planning": "auto"
-    },
-    {
-      "issue": "PAN-5814",
-      "rank": 10,
-      "size": "M",
-      "importance": "critical",
-      "score": 82,
-      "condition": "ok",
-      "dependsOn": [],
-      "why": "Bookkeeping-only commits on a reviewed head make the PAN-5786 pin refuse polyrepo merges. PR #5927 open; 2 parts split out.",
-      "rationale": "Rank unchanged. The scope narrowed: the review re-adoption symptom moved to PAN-5925 and the UAT ready-set symptom to PAN-5926, and PR #5927 implements the merge-door fix. It still unblocks every polyrepo merge that carries a continue-file or pre-sync commit, so it stays with the critical merge-path work at rank 10. TENET-10 means it needs a supervised handoff.",
       "gate": "auto",
       "planning": "auto"
     },
@@ -3558,19 +3542,6 @@ New substrate-improvement bug with a clear root cause and fix: StatusNarrative.t
       "planning": "auto"
     },
     {
-      "issue": "PAN-5839",
-      "rank": 200,
-      "size": "S",
-      "importance": "medium",
-      "score": 66,
-      "condition": "ok",
-      "dependsOn": [],
-      "why": "Resources page shows Disk 0% and Docker 0/0 on a 98%-full host: disk never wired in, Docker collector never started.",
-      "rationale": "New. Two verified root causes with a small fix. It blanks every disk and Docker section of the Resources page while the host disk is 98% full, and three Resources children (PAN-5840, PAN-5846, PAN-5847) depend on it, so it leads the Resources epic.",
-      "gate": "auto",
-      "planning": "auto"
-    },
-    {
       "issue": "PAN-4342",
       "rank": 202,
       "size": "M",
@@ -3616,6 +3587,32 @@ New substrate-improvement bug with a clear root cause and fix: StatusNarrative.t
       "condition": "ok",
       "dependsOn": [],
       "why": "Stale defaults: workhorses.expensive is Opus 4.8 and the flywheel role is a literal that ignores the slot; evals now unblocked",
+      "gate": "auto",
+      "planning": "auto"
+    },
+    {
+      "issue": "PAN-5922",
+      "rank": 206,
+      "size": "M",
+      "importance": "medium",
+      "score": 60,
+      "condition": "ok",
+      "dependsOn": [],
+      "why": "Disk vital and Needs-you alert share 85%/95% thresholds and the Disk breakdown as one measurer; alert missed a 98%-full disk.",
+      "rationale": "Both blockers (PAN-5839 disk vitals, PAN-5846 disk breakdown) merged 2026-12-03, so this alert fix for a missed 98%-full disk is now startable.",
+      "gate": "auto",
+      "planning": "auto"
+    },
+    {
+      "issue": "PAN-5897",
+      "rank": 207,
+      "size": "M",
+      "importance": "medium",
+      "score": 58,
+      "condition": "ok",
+      "dependsOn": [],
+      "why": "Resources Capacity strip: five tiles, 'unavailable' not 0, spawn gate 'N more agents'; fixes gate never showing SOFT/BLOCKED.",
+      "rationale": "Its only blocker PAN-5839 merged 2026-12-03; it also fixes the spawn gate never showing SOFT/BLOCKED, so it moves up.",
       "gate": "auto",
       "planning": "auto"
     },
@@ -5444,22 +5441,6 @@ New substrate-improvement bug with a clear root cause and fix: StatusNarrative.t
       "planning": "auto"
     },
     {
-      "issue": "PAN-5846",
-      "rank": 400,
-      "size": "L",
-      "importance": "medium",
-      "score": 54,
-      "condition": "ok",
-      "dependsOn": [
-        "PAN-5839",
-        "PAN-5857"
-      ],
-      "why": "Resources disk breakdown (workspaces, Docker, caches) with safe one-click reclaim; protected transcripts never targets.",
-      "rationale": "Rank unchanged; new mockup gate PAN-5857 must be approved first, so it is added as a dependency.",
-      "gate": "auto",
-      "planning": "auto"
-    },
-    {
       "issue": "PAN-3829",
       "rank": 401,
       "size": "L",
@@ -5515,27 +5496,9 @@ New substrate-improvement bug with a clear root cause and fix: StatusNarrative.t
       "importance": "medium",
       "score": 50,
       "condition": "ok",
-      "dependsOn": [
-        "PAN-5846"
-      ],
+      "dependsOn": [],
       "why": "Resources Disk: Remove workspace of a closed issue via the action door, refusing dirty, unpushed, nested or polyrepo worktrees.",
-      "rationale": "New child of epic PAN-5848, split from PAN-5846; it adds the one destructive disk action and needs PAN-5846's Disk section and non-pane door first.",
-      "gate": "auto",
-      "planning": "auto"
-    },
-    {
-      "issue": "PAN-5922",
-      "rank": 406,
-      "size": "M",
-      "importance": "medium",
-      "score": 50,
-      "condition": "ok",
-      "dependsOn": [
-        "PAN-5839",
-        "PAN-5846"
-      ],
-      "why": "Disk vital and Needs-you alert share 85%/95% thresholds and the Disk breakdown as one measurer; alert missed a 98%-full disk.",
-      "rationale": "New child of epic PAN-5848, split from PAN-5846; it fixes a real missed alert (98% full, no alert) but is blocked by PAN-5839 and PAN-5846.",
+      "rationale": "Blocker PAN-5846 merged 2026-12-03; now startable but still a routine Resources feature, so its rank holds.",
       "gate": "auto",
       "planning": "auto"
     },
@@ -5673,21 +5636,6 @@ New substrate-improvement bug with a clear root cause and fix: StatusNarrative.t
       "dependsOn": [],
       "why": "opencode provider stream errors (rate limit) are invisible in the feed and never retried; first message dies silently",
       "rationale": "New this run: medium/56 — opencode provider stream errors (rate limit) are invisible in the feed and never retried; first message dies silently.",
-      "gate": "auto",
-      "planning": "auto"
-    },
-    {
-      "issue": "PAN-5897",
-      "rank": 422,
-      "size": "M",
-      "importance": "medium",
-      "score": 53,
-      "condition": "ok",
-      "dependsOn": [
-        "PAN-5839"
-      ],
-      "why": "Resources Capacity strip: five tiles, 'unavailable' not 0, spawn gate 'N more agents'; fixes gate never showing SOFT/BLOCKED.",
-      "rationale": "New child of PAN-5848, split from PAN-5840. It carries a real correctness bug (the spawn-gate tile compares upper-case states, so every gate renders open) and waits only on PAN-5839 for real disk and Docker numbers, so it ranks just ahead of PAN-5840.",
       "gate": "auto",
       "planning": "auto"
     },
@@ -6564,8 +6512,6 @@ New substrate-improvement bug with a clear root cause and fix: StatusNarrative.t
         "PAN-5904",
         "PAN-5905",
         "PAN-5906",
-        "PAN-5839",
-        "PAN-5846",
         "PAN-5897"
       ],
       "why": "Resources Needs-attention section; each entry opens its action's confirmation. Last of the action children.",
@@ -11256,34 +11202,6 @@ New substrate-improvement bug with a clear root cause and fix: StatusNarrative.t
       "confidence": 0.8
     },
     {
-      "from": "PAN-5814",
-      "to": "PAN-5809",
-      "type": "informs",
-      "source": "ai-inferred",
-      "confidence": 0.3
-    },
-    {
-      "from": "PAN-5814",
-      "to": "PAN-5925",
-      "type": "informs",
-      "source": "ai-inferred",
-      "confidence": 0.5
-    },
-    {
-      "from": "PAN-5814",
-      "to": "PAN-5926",
-      "type": "informs",
-      "source": "ai-inferred",
-      "confidence": 0.7
-    },
-    {
-      "from": "PAN-5814",
-      "to": "PAN-5936",
-      "type": "informs",
-      "source": "ai-inferred",
-      "confidence": 0.8
-    },
-    {
       "from": "PAN-5824",
       "to": "PAN-5792",
       "type": "informs",
@@ -11319,78 +11237,8 @@ New substrate-improvement bug with a clear root cause and fix: StatusNarrative.t
       "confidence": 0.95
     },
     {
-      "from": "PAN-5839",
-      "to": "PAN-5846",
-      "type": "unblocks",
-      "source": "github-ref",
-      "confidence": 0.95
-    },
-    {
-      "from": "PAN-5839",
-      "to": "PAN-5847",
-      "type": "informs",
-      "source": "github-ref",
-      "confidence": 0.8
-    },
-    {
-      "from": "PAN-5839",
-      "to": "PAN-5897",
-      "type": "unblocks",
-      "source": "github-ref",
-      "confidence": 0.95
-    },
-    {
-      "from": "PAN-5839",
-      "to": "PAN-5907",
-      "type": "unblocks",
-      "source": "github-ref",
-      "confidence": 0.9
-    },
-    {
-      "from": "PAN-5839",
-      "to": "PAN-5922",
-      "type": "unblocks",
-      "source": "github-ref",
-      "confidence": 0.95
-    },
-    {
-      "from": "PAN-5846",
-      "to": "PAN-5907",
-      "type": "unblocks",
-      "source": "github-ref",
-      "confidence": 0.9
-    },
-    {
-      "from": "PAN-5846",
-      "to": "PAN-5921",
-      "type": "unblocks",
-      "source": "github-ref",
-      "confidence": 0.95
-    },
-    {
-      "from": "PAN-5846",
-      "to": "PAN-5922",
-      "type": "unblocks",
-      "source": "github-ref",
-      "confidence": 0.95
-    },
-    {
       "from": "PAN-5848",
       "to": "PAN-5838",
-      "type": "contains",
-      "source": "github-ref",
-      "confidence": 1
-    },
-    {
-      "from": "PAN-5848",
-      "to": "PAN-5839",
-      "type": "contains",
-      "source": "github-ref",
-      "confidence": 1
-    },
-    {
-      "from": "PAN-5848",
-      "to": "PAN-5846",
       "type": "contains",
       "source": "github-ref",
       "confidence": 1
@@ -11464,13 +11312,6 @@ New substrate-improvement bug with a clear root cause and fix: StatusNarrative.t
       "type": "contains",
       "source": "github-ref",
       "confidence": 1
-    },
-    {
-      "from": "PAN-5857",
-      "to": "PAN-5846",
-      "type": "unblocks",
-      "source": "github-ref",
-      "confidence": 0.95
     },
     {
       "from": "PAN-5857",
