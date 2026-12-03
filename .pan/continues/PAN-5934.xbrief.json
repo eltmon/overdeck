@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-5934",
   "created": "2026-12-03T14:15:48.825Z",
-  "updated": "2026-12-03T14:49:10.766Z",
+  "updated": "2026-12-03T14:57:11.298Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -90,9 +90,26 @@
       "doneAt": "2026-12-03T14:48:57.345Z"
     },
     "pipeline-row-verb": {
-      "status": "in_progress",
+      "status": "completed",
       "claimedBy": "agent-pan-5934",
-      "claimedAt": "2026-12-03T14:49:10.766Z"
+      "claimedAt": "2026-12-03T14:49:10.766Z",
+      "doneAt": "2026-12-03T14:57:11.297Z"
+    },
+    "pipeline-row-verb.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-03T14:57:11.297Z"
+    },
+    "pipeline-row-verb.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-03T14:57:11.297Z"
+    },
+    "pipeline-row-verb.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-03T14:57:11.297Z"
+    },
+    "pipeline-row-verb.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-03T14:57:11.297Z"
     }
   }
 }
