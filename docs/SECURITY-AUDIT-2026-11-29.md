@@ -75,7 +75,8 @@ an isolated throwaway dashboard (its own `HOME` and `OVERDECK_HOME`, its own
 tmux socket, no deacon, `127.0.0.1:3911`). **Read** means I traced the code
 path end to end myself. **Reviewer** means a parallel read-only review traced
 it. Every finding except the F-9 limitation was then fixed in its own pull
-request, and the table links each fix.
+request (F-14's rate-limit key was kept by decision), and the table links each
+fix.
 
 | ID | Severity | Finding | Status |
 | --- | --- | --- | --- |
@@ -94,7 +95,7 @@ request, and the table links each fix.
 | F-13 | medium | Electron 40 in the desktop app has unpatched advisories | Fixed, [#5755](https://github.com/eltmon/overdeck/pull/5755) (Electron 43.8.13) and window hardening [#5757](https://github.com/eltmon/overdeck/pull/5757) (merged; released in 0.93.0). Follow-ups [#5758](https://github.com/eltmon/overdeck/issues/5758), [#5759](https://github.com/eltmon/overdeck/issues/5759) |
 | F-14 | low | Remote-service hardening: revoked sockets live on, inbox replay, smee URL in diagnostics, inbox secret in error logs, inbox rate-limit bypass | Revoked sockets: [#5727](https://github.com/eltmon/overdeck/pull/5727) (merged). Secret in logs, smee URL and wrong-secret cost: [#5726](https://github.com/eltmon/overdeck/pull/5726) and [#5731](https://github.com/eltmon/overdeck/pull/5731) (merged). Replay: [#5733](https://github.com/eltmon/overdeck/pull/5733) and [#5734](https://github.com/eltmon/overdeck/pull/5734) (merged). Rate-limit key: kept on the secret hash by decision, see below |
 | F-15 | low | Smaller command-building and path issues (`JSON.stringify` as shell quoting, agent id path join) | Fixed, [#5740](https://github.com/eltmon/overdeck/pull/5740) and [#5744](https://github.com/eltmon/overdeck/pull/5744) (merged) |
-| F-16 | high | The stub-UI scan runs branch file names through a shell when a review starts (found by the #5703 review) | Fixed, [#5708](https://github.com/eltmon/overdeck/pull/5708) (merged); the remaining shell template strings were removed under [#5706](https://github.com/eltmon/overdeck/issues/5706) (closed) |
+| F-16 | high | The stub-UI scan runs branch file names through a shell when a review starts (found by the #5703 review) | Fixed, [#5708](https://github.com/eltmon/overdeck/pull/5708) (merged); [#5706](https://github.com/eltmon/overdeck/issues/5706), which tracked the remaining shell template strings, is closed |
 | F-17 | high | The AI status review logs the provider API key to `dashboard.log` (`routes/command-deck.ts` near line 983, found by the #5694 review) | Fixed, [#5716](https://github.com/eltmon/overdeck/pull/5716) (merged); existing `dashboard.log` files may still hold the key, so rotation is the operator's call |
 | F-18 | high | The dashboard supervisor (127.0.0.1:3012) accepted a cross-site `POST /restart-dashboard` and DNS-rebinding reads of `/status` (found by the #5707 review) | Fixed, [#5715](https://github.com/eltmon/overdeck/pull/5715) (merged) |
 | F-19 | medium | `GET /api/command-deck/activity/:issueId` joins an unvalidated id into a read path (found by the #5694 review) | Fixed, [#5742](https://github.com/eltmon/overdeck/pull/5742) (merged) |
