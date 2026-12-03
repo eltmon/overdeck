@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-5844",
   "created": "2026-12-03T06:12:51.421Z",
-  "updated": "2026-12-03T06:18:42.289Z",
+  "updated": "2026-12-03T06:22:05.271Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -46,9 +46,26 @@
       "doneAt": "2026-12-03T06:18:21.477Z"
     },
     "w3-remove-dead-agent-pause": {
-      "status": "in_progress",
+      "status": "completed",
       "claimedBy": "agent-pan-5844",
-      "claimedAt": "2026-12-03T06:18:42.288Z"
+      "claimedAt": "2026-12-03T06:18:42.288Z",
+      "doneAt": "2026-12-03T06:22:05.270Z"
+    },
+    "w3-remove-dead-agent-pause.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-03T06:22:05.270Z"
+    },
+    "w3-remove-dead-agent-pause.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-03T06:22:05.270Z"
+    },
+    "w3-remove-dead-agent-pause.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-03T06:22:05.270Z"
+    },
+    "w3-remove-dead-agent-pause.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-03T06:22:05.270Z"
     }
   }
 }
