@@ -1,3 +1,4 @@
+import { useNow } from '../../hooks/useNow';
 import type { PaidMachine, PaidResourcesSnapshot } from '../../types';
 import { navigateToIssue, relativeTime } from '../AgentPillPopoverRow';
 
@@ -12,7 +13,9 @@ interface PaidResourcesSectionProps {
   now?: number;
 }
 
-export function PaidResourcesSection({ paid, now = Date.now() }: PaidResourcesSectionProps) {
+export function PaidResourcesSection({ paid, now: nowOverride }: PaidResourcesSectionProps) {
+  const tick = useNow();
+  const now = nowOverride ?? tick.getTime();
   if (!paid || (paid.machines.length === 0 && paid.error === null)) return null;
 
   const priced = paid.machines.filter((machine) => machine.usdPerHour !== null);
