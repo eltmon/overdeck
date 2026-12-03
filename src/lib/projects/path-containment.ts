@@ -55,6 +55,31 @@ function expandHome(path: string): string {
   return path;
 }
 
+const ROOT_TTL_MS = 30_000;
+const ROOT_CACHE_MAX = 256;
+const rootCache = new Map<string, { canonical: string; at: number }>();
+
+/**
+ * `canonicalPath` for a projects.yaml root, memoized per root string for 30 s
+ * (PAN-5812): roots rarely move, and every lookup used to resolve all of them.
+ */
+function canonicalRoot(path: string): string {
+  const hit = rootCache.get(path);
+  if (hit && Date.now() - hit.at < ROOT_TTL_MS) return hit.canonical;
+  const canonical = canonicalPath(path);
+  rootCache.delete(path);
+  rootCache.set(path, { canonical, at: Date.now() });
+  if (rootCache.size > ROOT_CACHE_MAX) {
+    const oldest = rootCache.keys().next().value;
+    if (oldest !== undefined) rootCache.delete(oldest);
+  }
+  return canonical;
+}
+
+export function __resetCanonicalRootCacheForTests(): void {
+  rootCache.clear();
+}
+
 /** True when `target` is `root` or lies under it (platform separators, filesystem root included). */
 export function isWithin(root: string, target: string): boolean {
   const rel = relative(root, target);
@@ -65,7 +90,8 @@ export function isWithin(root: string, target: string): boolean {
 /**
  * The `[key, project]` entry whose root contains `path`, or null. The deepest
  * root wins, so a nested project beats its parent. Entries without a path are
- * skipped.
+ * skipped. Project roots are resolved through a 30 s memo; the target is
+ * resolved on every call.
  */
 export function findContainingProject<T extends { path?: string }>(
   projects: Record<string, T>,
@@ -75,7 +101,7 @@ export function findContainingProject<T extends { path?: string }>(
   let best: { entry: [string, T]; depth: number } | null = null;
   for (const [key, project] of Object.entries(projects)) {
     if (!project.path) continue;
-    const root = canonicalPath(project.path);
+    const root = canonicalRoot(project.path);
     if (!isWithin(root, target)) continue;
     if (!best || root.length > best.depth) best = { entry: [key, project], depth: root.length };
   }
