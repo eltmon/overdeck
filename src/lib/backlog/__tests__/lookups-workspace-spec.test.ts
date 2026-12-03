@@ -1,0 +1,105 @@
+/**
+ * PAN-5928: `isPlanned` falls back to an in-flight issue's own workspace when the
+ * main checkout's specs directory doesn't have it yet — finalize commits the spec
+ * on the feature branch, inside `workspaces/feature-<id>/`, before it merges.
+ */
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+
+vi.mock('../../projects.js', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('../../projects.js')>();
+  return { ...actual, findProjectByPath: (path: string) => findProject(path) };
+});
+
+type ProjectConfig = import('../../projects.js').ProjectConfig;
+
+let findProject: (path: string) => ProjectConfig | null = () => null;
+
+const { buildClassifyLookups } = await import('../lookups.js');
+const { classifyIssue, isAutoPickable, selectNeedsPlanning } = await import('../pickup.js');
+import type { SequenceNode } from '../types.js';
+
+function node(partial: Partial<SequenceNode> & { issue: string; rank: number }): SequenceNode {
+  return {
+    size: 'M', importance: 'medium', score: 50, condition: 'ok', dependsOn: [],
+    why: '', gate: 'auto', planning: 'auto', ...partial,
+  } as SequenceNode;
+}
+
+const roots: string[] = [];
+
+afterEach(() => {
+  for (const root of roots.splice(0)) rmSync(root, { recursive: true, force: true });
+  findProject = () => null;
+});
+
+function tempRoot(): string {
+  const root = mkdtempSync(join(tmpdir(), 'pan-5928-lookups-'));
+  roots.push(root);
+  return root;
+}
+
+describe('buildClassifyLookups isPlanned workspace fallback (PAN-5928)', () => {
+  it('reads a monorepo workspace-only spec, case-insensitively', () => {
+    const root = tempRoot();
+    mkdirSync(join(root, 'workspaces', 'feature-pan-7', '.pan', 'specs'), { recursive: true });
+    writeFileSync(
+      join(root, 'workspaces', 'feature-pan-7', '.pan', 'specs', '2026-12-03-PAN-7-x.xbrief.json'),
+      '{}',
+    );
+
+    const lk = buildClassifyLookups(root, { labels: () => [] });
+
+    expect(lk.isPlanned('PAN-7')).toBe(true);
+    expect(lk.isPlanned('pan-7')).toBe(true);
+  });
+
+  it('resolves a polyrepo workspace spec through its pan_records.repo sub-repo', () => {
+    const root = tempRoot();
+    findProject = () => ({
+      name: 'Mind Your Now',
+      path: root,
+      pan_records: { repo: 'infra' },
+      workspace: { repos: [{ name: 'infra', path: 'infra' }] },
+    } as ProjectConfig);
+    mkdirSync(join(root, 'workspaces', 'feature-min-1', 'infra', '.pan', 'specs'), { recursive: true });
+    writeFileSync(
+      join(root, 'workspaces', 'feature-min-1', 'infra', '.pan', 'specs', '2026-12-03-MIN-1-x.xbrief.json'),
+      '{}',
+    );
+
+    const lk = buildClassifyLookups(root, { labels: () => [] });
+
+    expect(lk.isPlanned('MIN-1')).toBe(true);
+  });
+
+  it('returns false for a workspace with no spec, and for no workspace at all', () => {
+    const root = tempRoot();
+    mkdirSync(join(root, 'workspaces', 'feature-pan-8', '.overdeck'), { recursive: true });
+
+    const lk = buildClassifyLookups(root, { labels: () => [] });
+
+    expect(lk.isPlanned('PAN-8')).toBe(false);
+    expect(lk.isPlanned('PAN-9')).toBe(false);
+  });
+
+  it('keeps a workspace-only-planned issue out of needs-planning and auto-pickup (still in-pipeline)', () => {
+    const root = tempRoot();
+    mkdirSync(join(root, 'workspaces', 'feature-pan-7', '.pan', 'specs'), { recursive: true });
+    writeFileSync(
+      join(root, 'workspaces', 'feature-pan-7', '.pan', 'specs', '2026-12-03-PAN-7-x.xbrief.json'),
+      '{}',
+    );
+
+    const lk = buildClassifyLookups(root, { labels: () => ['ready'] });
+    const n = node({ issue: 'PAN-7', rank: 1 });
+    const state = classifyIssue(n, lk);
+
+    expect(state.planned).toBe(true);
+    expect(state.inPipeline).toBe(true);
+    expect(isAutoPickable(state, true)).toBe(false);
+    expect(selectNeedsPlanning([n], lk)).toEqual([]);
+  });
+});

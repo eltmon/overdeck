@@ -3,6 +3,18 @@ import { join } from 'node:path';
 import { getProjectPanPaths } from '../pan-dir/paths.js';
 import type { ClassifyLookups } from './pickup.js';
 
+/** The issue ids (uppercased) whose spec filename lives directly in `specsDir`. */
+function specIssuesIn(specsDir: string): Set<string> {
+  const ids = new Set<string>();
+  if (existsSync(specsDir)) {
+    for (const f of readdirSync(specsDir)) {
+      const m = /^[\d-]+-([A-Z]+-\d+)-/i.exec(f);
+      if (m) ids.add(m[1]!.toUpperCase());
+    }
+  }
+  return ids;
+}
+
 /**
  * Build the {@link ClassifyLookups} the shared pickup module needs from live project
  * state: labels (in-memory issue service), planned (readable xBRIEF spec), and
@@ -10,6 +22,12 @@ import type { ClassifyLookups } from './pickup.js';
  * route and the Flywheel run-cohort snapshot so both classify issues identically
  * (PAN-2006 single source of truth). The issue service is lazy-required to avoid a
  * static lib → dashboard layering edge.
+ *
+ * `isPlanned` falls back to an in-flight issue's own workspace (PAN-5928): finalize
+ * commits the spec on the feature branch inside `workspaces/feature-<id>/`, so an
+ * issue reads unplanned from the main checkout's specs until its branch merges. When
+ * the main-checkout spec set misses an id, this checks that issue's workspace (its own
+ * plan home, polyrepo included) for the spec before concluding it is unplanned.
  */
 export function buildClassifyLookups(
   projectRoot: string,
@@ -36,20 +54,21 @@ export function buildClassifyLookups(
     } catch { /* issue service not ready — treat as no labels */ }
   }
 
-  const specsDir = getProjectPanPaths(projectRoot).specsDir;
-  const specIssues = new Set<string>();
-  if (existsSync(specsDir)) {
-    for (const f of readdirSync(specsDir)) {
-      const m = /^[\d-]+-([A-Z]+-\d+)-/i.exec(f);
-      if (m) specIssues.add(m[1]!.toUpperCase());
-    }
-  }
+  const specIssues = specIssuesIn(getProjectPanPaths(projectRoot).specsDir);
   const workspacesDir = join(projectRoot, 'workspaces');
+  const workspaceSpecIssues = new Map<string, boolean>();
   return {
     labels: opts?.labels ?? ((id) => labelsByIssue.get(id.toUpperCase()) ?? []),
     isPlanned: (id) => {
       const u = id.toUpperCase();
-      return specIssues.has(u);
+      if (specIssues.has(u)) return true;
+      let planned = workspaceSpecIssues.get(u);
+      if (planned === undefined) {
+        const workspaceRoot = join(workspacesDir, `feature-${id.toLowerCase()}`);
+        planned = existsSync(workspaceRoot) && specIssuesIn(getProjectPanPaths(workspaceRoot).specsDir).has(u);
+        workspaceSpecIssues.set(u, planned);
+      }
+      return planned;
     },
     // PAN-3917: an issue is in the pipeline when its workspace exists on disk.
     // Work, review, test and merge all run inside that workspace, so its
