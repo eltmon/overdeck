@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-5953",
   "created": "2026-12-03T21:40:31.981Z",
-  "updated": "2026-12-03T21:40:31.981Z",
+  "updated": "2026-12-03T21:47:26.447Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -10,9 +10,26 @@
   "sessionHistory": [],
   "items": {
     "patrol-hermetic-deps": {
-      "status": "in_progress",
+      "status": "completed",
       "claimedBy": "agent-pan-5953",
-      "claimedAt": "2026-12-03T21:40:31.981Z"
+      "claimedAt": "2026-12-03T21:40:31.981Z",
+      "doneAt": "2026-12-03T21:47:26.447Z"
+    },
+    "patrol-hermetic-deps.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-03T21:47:26.447Z"
+    },
+    "patrol-hermetic-deps.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-03T21:47:26.447Z"
+    },
+    "patrol-hermetic-deps.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-03T21:47:26.447Z"
+    },
+    "patrol-hermetic-deps.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-03T21:47:26.447Z"
     }
   }
 }
