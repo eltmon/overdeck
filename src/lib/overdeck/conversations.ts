@@ -27,6 +27,7 @@ import { resolveWorkspaceForCwd } from '../workspaces/resolver.js';
 import { getEventStore } from '../../dashboard/server/event-store.js';
 import { ensureDiscoveredSessionsSchema } from './discovered-sessions.js';
 import { localEnvironmentId } from './conversation-environment.js';
+import { defaultConversationStartOrigin, resolveStarterConversationId, type ConversationStartOrigin } from './conversation-started-by.js';
 import { readLatestIndexedSessionId } from '../session-history.js';
 import { notifyConversationSessionChanged } from './conversation-session-events.js';
 import { KNOWN_HARNESSES } from '@overdeck/contracts';
@@ -733,6 +734,8 @@ export function createConversation(opts: {
   remoteLaunch?: boolean;
   /** PAN-4638 D-4638-2: refuse an existing name instead of vacating it. */
   refuseExistingName?: boolean;
+  /** PAN-5849: who started this row; omitted = defaultConversationStartOrigin (pipeline names, lanes, the Flywheel). Written once. */
+  startOrigin?: ConversationStartOrigin;
 }): LegacyConversation {
   if (opts.name.startsWith('vault-')) throw new Error('conversation names starting with "vault-" are reserved for Session Vault browse copies');
   const db = overdeckDb();
@@ -757,6 +760,8 @@ export function createConversation(opts: {
     criticOfId = getConversationUuidByName(opts.lane.criticOfName);
     if (!criticOfId) throw new Error(`critic target ${opts.lane.criticOfName} not found`);
   }
+  const origin = opts.startOrigin ?? defaultConversationStartOrigin({ name: opts.name, lane: Boolean(opts.lane || opts.remoteLaunch), parentName: opts.parentName });
+  const starterId = origin.startedBy === 'agent' ? resolveStarterConversationId(db, origin.callerName) : null;
 
   db.transaction(() => {
     vacateConversationName(db, opts.name, now);
@@ -765,8 +770,8 @@ export function createConversation(opts: {
         (id, name, cwd, issue_id, harness, model, effort, title, title_source, created_at, archived_at,
          tmux_session, status, fork_status, fork_retry_count, delivery_method, spawn_error, workspace_id, project_key,
          bare_context, skip_claude_md, skill_overrides, parent_conversation_id, gauntlet_run, lane_key, lane_role, critic_of_conversation_id,
-         environment_id)
-      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NULL, ?, 'active', ?, 0, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+         environment_id, started_by, started_by_conversation_id)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NULL, ?, 'active', ?, 0, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
     `).run(
       id,
       opts.name,
@@ -793,6 +798,8 @@ export function createConversation(opts: {
       opts.lane?.role ?? null,
       criticOfId,
       localEnvironmentId(),
+      origin.startedBy,
+      starterId,
     );
     if (opts.claudeSessionId) {
       db.prepare(`

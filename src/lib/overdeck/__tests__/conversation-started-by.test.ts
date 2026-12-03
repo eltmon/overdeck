@@ -140,3 +140,32 @@ describe('resolveStarterConversationId', () => {
     expect(resolveStarterConversationId(db, null)).toBeNull();
   });
 });
+
+describe('createConversation stamps the start origin (PAN-5849 WI-2)', () => {
+  function stamp(name: string): { started_by: string | null; started_by_conversation_id: string | null } | undefined {
+    return getOverdeckDatabase()
+      .prepare('SELECT started_by, started_by_conversation_id FROM conversations WHERE name = ?')
+      .get<{ started_by: string | null; started_by_conversation_id: string | null }>(name);
+  }
+  const rootId = () => getOverdeckDatabase().prepare('SELECT id FROM conversations WHERE name = ?').get<{ id: string }>('root')?.id;
+
+  it('applies the default rule when no origin is given', () => {
+    conv('agent-pan-7');
+    conv('conv-flywheel');
+    conv('lane-7', { parentName: 'root', lane: { run: 'charlie', key: '7', role: 'builder' } });
+    conv('plain-7');
+    expect(stamp('agent-pan-7')).toEqual({ started_by: 'pipeline', started_by_conversation_id: null });
+    expect(stamp('conv-flywheel')).toEqual({ started_by: 'operator', started_by_conversation_id: null });
+    expect(stamp('lane-7')).toEqual({ started_by: 'agent', started_by_conversation_id: rootId() });
+    expect(stamp('plain-7')).toEqual({ started_by: 'unknown', started_by_conversation_id: null });
+  });
+
+  it('stores an explicit origin and resolves its caller to the starter row', () => {
+    conv('handoff-7', { startOrigin: { startedBy: 'agent', callerName: 'conv-root' } });
+    expect(stamp('handoff-7')).toEqual({ started_by: 'agent', started_by_conversation_id: rootId() });
+    expect(() => conv('handoff-8', { startOrigin: { startedBy: 'agent', callerName: 'missing' } })).not.toThrow();
+    expect(stamp('handoff-8')).toEqual({ started_by: 'agent', started_by_conversation_id: null });
+    conv('agent-x', { startOrigin: { startedBy: 'operator' } });
+    expect(stamp('agent-x')).toEqual({ started_by: 'operator', started_by_conversation_id: null });
+  });
+});
