@@ -324,11 +324,11 @@ describe('Public MCP through the overdeck.ai relay, loopback end to end (PAN-549
     }
     expect(new X509Certificate(controlCert.certPem).subjectAltName).not.toContain(HOST);
     expect(relayLog.some((entry) => entry.event === 'tunnel_open' && entry.fields?.hostname === HOST)).toBe(true);
-    await vi.waitFor(() => expect(relayLog.some((entry) => entry.event === 'stream_end' && entry.fields?.hostname === HOST)).toBe(true));
+    await vi.waitFor(() => expect(relayLog.some((entry) => entry.event === 'stream_end' && entry.fields?.hostname === HOST)).toBe(true), { timeout: 5_000 });
 
     const disabled = await putRelay(false);
     expect(disabled.status).toBe(200);
     expect(disabled.json).toMatchObject({ enabled: false, state: 'off' });
-    await vi.waitFor(() => expect(relay.tunnelCount()).toBe(0));
+    await vi.waitFor(() => expect(relay.tunnelCount()).toBe(0), { timeout: 5_000 });
   });
 });

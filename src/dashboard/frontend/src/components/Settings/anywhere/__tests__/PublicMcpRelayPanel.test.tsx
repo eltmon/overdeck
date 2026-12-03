@@ -2,6 +2,7 @@ import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { RELAY_ADDON_REQUIRED_MESSAGE } from '@overdeck/contracts';
 
 import type { McpRelayStatus } from '../anywhereApi';
 import { PublicMcpRelayPanel } from '../PublicMcpRelayPanel';
@@ -13,7 +14,6 @@ vi.mock('../../../../lib/wsTransport', () => ({
 
 const HOST = 'abcdefghijk2.mcp.overdeck.ai';
 const URL_ = `https://${HOST}/mcp`;
-const ADDON_MESSAGE = 'Public MCP through overdeck.ai needs the relay add-on. Add it on overdeck.ai/account.';
 const CT_WARNING = 'A certificate for this hostname that this machine did not request appeared in a public Certificate Transparency log. Turn the relay off and report it.';
 
 let state: McpRelayStatus;
@@ -81,11 +81,11 @@ describe('PublicMcpRelayPanel (PAN-5494)', () => {
   });
 
   it('keeps a refusal message on screen and leaves the switch off', async () => {
-    putAnswer = { status: 403, body: { error: 'relay_addon_required', message: ADDON_MESSAGE } };
+    putAnswer = { status: 403, body: { error: 'relay_addon_required', message: RELAY_ADDON_REQUIRED_MESSAGE } };
     const user = userEvent.setup();
     renderPanel();
     await user.click(await screen.findByRole('switch'));
-    expect(await screen.findByRole('alert')).toHaveTextContent(ADDON_MESSAGE);
+    expect(await screen.findByRole('alert')).toHaveTextContent(RELAY_ADDON_REQUIRED_MESSAGE);
     expect(screen.getByRole('switch')).toHaveAttribute('aria-checked', 'false');
     expect(screen.getByText('Off. The relay sends nothing to this machine.')).toBeInTheDocument();
   });
