@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-5758",
   "created": "2026-12-03T19:57:37.390Z",
-  "updated": "2026-12-03T20:18:11.866Z",
+  "updated": "2026-12-03T20:19:04.091Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -30,6 +30,11 @@
     "bind-host-resolver.ac4": {
       "status": "completed",
       "doneAt": "2026-12-03T20:18:11.866Z"
+    },
+    "endpoints-follow-bind-host": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-5758",
+      "claimedAt": "2026-12-03T20:19:04.091Z"
     }
   }
 }
