@@ -1,0 +1,598 @@
+/* Shell layout and shared primitives for the PAN-5857 Resources page mockup.
+   Tokens only: every color comes from tokens.css. Section files add their own
+   rules in a <style data-section="..."> element and never edit this file. */
+
+/* ─── Document ─── */
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+html {
+  -webkit-text-size-adjust: 100%;
+  scrollbar-color: var(--border) transparent;
+}
+
+body {
+  margin: 0;
+  min-height: 100vh;
+  /* Flat --background: the dashboard's corner wash (--wash) darkens the
+     upper-left of the page enough to drop muted text to 3.9:1 (critique). */
+  background: var(--background);
+  color: var(--foreground);
+  font-family: var(--font-sans);
+  font-size: var(--body-font-size);
+  line-height: var(--body-line-height);
+  -webkit-font-smoothing: var(--body-font-smoothing);
+  -moz-osx-font-smoothing: var(--body-font-smoothing-moz);
+  caret-color: var(--primary);
+}
+
+::selection {
+  background: color-mix(in srgb, var(--primary) 22%, transparent);
+  color: var(--foreground);
+}
+
+::-webkit-scrollbar {
+  width: 8px;
+  height: 8px;
+}
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+::-webkit-scrollbar-thumb {
+  background: var(--border);
+  border-radius: 4px;
+}
+
+:focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: 2px;
+}
+
+h1,
+h2,
+h3,
+p {
+  margin: 0;
+}
+
+a {
+  color: var(--primary-ink);
+  text-decoration: underline;
+  text-decoration-color: color-mix(in srgb, var(--primary-ink) 35%, transparent);
+  text-underline-offset: 3px;
+}
+a:hover {
+  text-decoration-color: currentColor;
+}
+
+button {
+  font: inherit;
+  color: inherit;
+}
+
+.mono {
+  font-family: var(--font-mono);
+  font-size: 12px;
+}
+
+.num {
+  font-variant-numeric: tabular-nums;
+}
+
+.muted {
+  color: var(--muted-foreground);
+}
+
+.faint {
+  /* Data-bearing quiet values ("none", "$0", "unavailable") stay at muted
+     contrast; --faint-foreground is 2.4:1 in light and fails for text. */
+  color: var(--muted-foreground);
+}
+
+.visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+}
+
+/* ─── Mockup control bar (not part of the proposed page) ─── */
+.mock-controls {
+  max-width: 1280px;
+  margin: 16px auto 0;
+  padding: 12px 16px;
+  border: 1px dashed var(--border-overlay);
+  border-radius: var(--radius);
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 20px;
+  background: color-mix(in srgb, var(--muted) 40%, transparent);
+}
+.mock-controls-label {
+  flex: 0 0 auto;
+}
+.mock-controls-groups {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 20px;
+}
+.mock-control {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+.mock-control-name {
+  margin-right: 4px;
+  font-size: 12px;
+  color: var(--muted-foreground);
+}
+.mock-seg {
+  height: 26px;
+  padding: 0 9px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  background: transparent;
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--body-foreground);
+  cursor: pointer;
+}
+.mock-seg:hover {
+  background: color-mix(in srgb, var(--muted) 60%, transparent);
+}
+.mock-seg[aria-pressed="true"] {
+  background: var(--muted);
+  border-color: color-mix(in srgb, var(--foreground) 40%, transparent);
+  color: var(--foreground);
+}
+.mock-controls-note {
+  flex-basis: 100%;
+  font-size: 12px;
+  color: var(--muted-foreground);
+}
+
+/* ─── Page ─── */
+.page {
+  max-width: 1280px;
+  margin: 0 auto;
+  padding: 0 24px 120px;
+}
+
+.page-head {
+  padding: 36px 0 24px;
+}
+.page-head-tools:empty {
+  display: none;
+}
+.page-head-tools {
+  margin-bottom: 16px;
+}
+.page-title {
+  margin-bottom: 10px;
+}
+.page-meta {
+  flex-wrap: wrap;
+}
+.page-meta > span {
+  white-space: nowrap;
+}
+
+.page-section {
+  padding: 32px 0 28px;
+  border-top: 1px solid var(--border);
+}
+.page-section[hidden] {
+  display: none;
+}
+
+.section-head {
+  margin-bottom: 16px;
+}
+.section-head .eyebrow {
+  margin-bottom: 6px;
+}
+.section-title {
+  font-size: var(--type-size-15);
+  font-weight: 600;
+  letter-spacing: var(--type-tracking-tight);
+  line-height: var(--type-leading-tight);
+}
+.section-summary {
+  margin-top: 4px;
+  max-width: 75ch;
+  color: var(--muted-foreground);
+}
+.section-summary:empty {
+  display: none;
+}
+
+[data-slot] + [data-slot] {
+  margin-top: 24px;
+}
+
+.slot-pending {
+  padding: 16px;
+  border: 1px dashed var(--border);
+  border-radius: var(--radius);
+  color: var(--muted-foreground);
+  font-size: 12.5px;
+}
+
+/* ─── Rows and tables ─── */
+.data-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-variant-numeric: tabular-nums;
+}
+.data-table th {
+  padding: 0 10px 8px;
+  border-bottom: 1px solid var(--border);
+  text-align: left;
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--muted-foreground);
+  white-space: nowrap;
+}
+.data-table td {
+  padding: 9px 10px;
+  border-bottom: 1px solid var(--border);
+  vertical-align: middle;
+}
+.data-table th:first-child,
+.data-table td:first-child {
+  padding-left: 0;
+}
+.data-table th:last-child,
+.data-table td:last-child {
+  padding-right: 0;
+}
+.data-table .num,
+.data-table th.num {
+  text-align: right;
+}
+.data-table td.actions {
+  text-align: right;
+  white-space: nowrap;
+}
+
+.row-title {
+  font-weight: 500;
+  color: var(--foreground);
+}
+.row-sub {
+  font-size: 12px;
+  color: var(--muted-foreground);
+}
+
+.row-flash {
+  animation: kf-row-flash 1.8s var(--ease-out);
+}
+
+/* ─── Buttons ─── */
+.btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 28px;
+  padding: 0 10px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  background: transparent;
+  font-size: 12.5px;
+  font-weight: 500;
+  line-height: 1;
+  color: var(--foreground);
+  white-space: nowrap;
+  cursor: pointer;
+  transition: background-color var(--duration-fast) var(--ease-out), border-color var(--duration-fast) var(--ease-out);
+}
+.btn:hover {
+  background: color-mix(in srgb, var(--muted) 70%, transparent);
+}
+.btn + .btn {
+  margin-left: 6px;
+}
+.btn-quiet {
+  border-color: transparent;
+  color: var(--body-foreground);
+}
+.btn-quiet:hover {
+  color: var(--foreground);
+}
+/* Red outline only for irreversible deletion (Destroy, Tear down stack).
+   Stop, Kill, Release and Close are neutral; their confirmations carry red. */
+.btn-danger {
+  color: var(--destructive-foreground);
+  border-color: color-mix(in srgb, var(--destructive) 32%, transparent);
+}
+.btn-danger:hover {
+  background: color-mix(in srgb, var(--destructive) 8%, transparent);
+}
+.btn-solid-danger {
+  border-color: color-mix(in srgb, var(--destructive) 45%, transparent);
+  background: color-mix(in srgb, var(--destructive) 14%, transparent);
+  color: var(--destructive-foreground);
+}
+.btn-solid-danger:hover {
+  background: color-mix(in srgb, var(--destructive) 22%, transparent);
+}
+.btn-link {
+  height: auto;
+  padding: 0;
+  border: 0;
+  color: var(--primary-ink);
+  text-decoration: underline;
+  text-decoration-color: color-mix(in srgb, var(--primary-ink) 35%, transparent);
+  text-underline-offset: 3px;
+}
+.btn-link:hover {
+  background: transparent;
+  text-decoration-color: currentColor;
+}
+
+/* ─── Badges and dots ─── */
+.badge {
+  display: inline-flex;
+  align-items: center;
+  height: 20px;
+  padding: 0 6px;
+  border: 1px solid;
+  font-size: 11.5px;
+  font-weight: 500;
+  line-height: 1;
+  white-space: nowrap;
+}
+
+.dot {
+  display: inline-block;
+  flex: 0 0 auto;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--faint-foreground);
+}
+.dot-live { background: var(--state-live); }
+.dot-needs-you { background: var(--state-needs-you); }
+.dot-stuck { background: var(--state-stuck); }
+.dot-waiting { background: var(--state-waiting); }
+.dot-done { background: var(--state-done); }
+.dot-success { background: var(--success); }
+.dot-warning { background: var(--warning); }
+.dot-destructive { background: var(--destructive); }
+
+.money {
+  color: var(--signal-cost-foreground);
+  font-variant-numeric: tabular-nums;
+}
+
+/* ─── Checkbox ─── */
+.row-check {
+  width: 14px;
+  height: 14px;
+  margin: 0;
+  accent-color: var(--foreground);
+  cursor: pointer;
+}
+
+/* ─── Provenance markers (sample values) ─── */
+html[data-provenance="on"] [data-prov="sample"] {
+  position: relative;
+  text-decoration: underline dotted;
+  text-decoration-color: var(--faint-foreground);
+  text-underline-offset: 3px;
+  text-decoration-thickness: 1px;
+}
+html[data-provenance="on"] [data-prov="sample"]:hover::after {
+  content: "sample";
+  position: absolute;
+  left: 0;
+  bottom: calc(100% + 4px);
+  padding: 2px 6px;
+  border: 1px solid var(--border-overlay);
+  border-radius: var(--radius-sm);
+  background: var(--surface-overlay);
+  box-shadow: var(--shadow-floating);
+  font-family: var(--eyebrow-family);
+  font-size: 10px;
+  font-weight: 500;
+  letter-spacing: var(--eyebrow-tracking);
+  text-transform: uppercase;
+  color: var(--muted-foreground);
+  white-space: nowrap;
+  pointer-events: none;
+  z-index: 20;
+}
+
+/* ─── Confirmation step (modeled on components/shared/Modal) ─── */
+.mock-scrim {
+  position: fixed;
+  inset: 0;
+  z-index: 100;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 24px 16px;
+  background: var(--overlay-scrim);
+  animation: mock-scrim-in 160ms var(--ease-out);
+}
+.mock-dialog {
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  max-width: 600px;
+  max-height: calc(100vh - 48px);
+  overflow: hidden;
+  border: 1px solid var(--border-overlay);
+  border-radius: 10px;
+  background: var(--surface-overlay);
+  color: var(--foreground);
+  box-shadow: var(--shadow-overlay);
+  animation: mock-rise 220ms var(--ease-out);
+  outline: none;
+}
+.mock-dialog-head {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  padding: 18px 20px 14px;
+}
+.mock-dialog-title {
+  flex: 1;
+  min-width: 0;
+  font-size: 16px;
+  font-weight: 600;
+  letter-spacing: -0.012em;
+  line-height: 1.3;
+}
+.mock-dialog-close {
+  display: grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  margin: -4px -6px 0 0;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--muted-foreground);
+  cursor: pointer;
+}
+.mock-dialog-close:hover {
+  background: var(--accent);
+  color: var(--foreground);
+}
+.mock-dialog-body {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  padding: 14px 20px 6px;
+  border-top: 1px solid var(--border-overlay);
+}
+.mock-dialog-body h3 {
+  margin: 4px 0 8px;
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--muted-foreground);
+}
+.mock-dialog-body h3 + * {
+  margin-bottom: 14px;
+}
+.confirm-targets {
+  max-height: 220px;
+  overflow-y: auto;
+  margin: 0;
+  padding: 6px 10px;
+  list-style: none;
+  border: 1px solid var(--border-overlay);
+  border-radius: var(--radius-md);
+  background: var(--surface-overlay-field);
+  font-family: var(--font-mono);
+  font-size: 12px;
+  line-height: 1.7;
+  overflow-wrap: anywhere;
+}
+.confirm-impact {
+  margin: 0;
+  padding-left: 18px;
+  line-height: 1.7;
+}
+.confirm-refusal {
+  margin: 2px 0 14px;
+  padding: 10px 12px;
+  border: 1px solid color-mix(in srgb, var(--warning) 32%, transparent);
+  border-radius: var(--radius-md);
+  background: color-mix(in srgb, var(--warning) 8%, transparent);
+  color: var(--warning-foreground);
+  font-weight: 500;
+}
+.mock-dialog-foot {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
+  padding: 12px 20px 16px;
+}
+.mock-dialog-foot .btn {
+  height: 32px;
+  padding: 0 14px;
+  font-size: 13px;
+}
+.mock-dialog-foot .btn + .btn {
+  margin-left: 0;
+}
+
+@keyframes mock-scrim-in {
+  from { opacity: 0; }
+}
+@keyframes mock-rise {
+  from { opacity: 0; transform: translateY(6px) scale(.985); }
+}
+
+/* ─── Toast ─── */
+.mock-toast-region {
+  position: fixed;
+  left: 50%;
+  bottom: 24px;
+  z-index: 120;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  transform: translateX(-50%);
+  pointer-events: none;
+}
+.mock-toast {
+  max-width: min(90vw, 520px);
+  padding: 10px 14px;
+  border: 1px solid var(--border-overlay);
+  border-radius: var(--radius);
+  background: var(--surface-overlay);
+  box-shadow: var(--shadow-floating);
+  font-size: 13px;
+  animation: mock-rise 200ms var(--ease-out);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .mock-scrim,
+  .mock-dialog,
+  .mock-toast,
+  .row-flash {
+    animation: none;
+  }
+}
+
+/* ─── Narrow viewport ─── */
+@media (max-width: 480px) {
+  .page {
+    padding: 0 16px 120px;
+  }
+  /* Touch targets: buttons and checkboxes grow on a phone. */
+  .btn {
+    height: 36px;
+  }
+  .mock-seg {
+    height: 32px;
+  }
+  .row-check {
+    width: 20px;
+    height: 20px;
+  }
+  .mock-controls {
+    margin: 12px 16px 0;
+  }
+  .page-head {
+    padding-top: 24px;
+  }
+  .mock-dialog-head,
+  .mock-dialog-body,
+  .mock-dialog-foot {
+    padding-left: 16px;
+    padding-right: 16px;
+  }
+}
