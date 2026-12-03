@@ -67,7 +67,7 @@ export function resetAgentActionDepsForTests(): void {
 // ─── Words (D10, D11) ────────────────────────────────────────────────────────
 
 /** A server-side copy of the frontend's `formatDecimalBytes` (resourceFormat.ts): decimal units. */
-function formatDecimalBytes(bytes: number): string {
+export function formatDecimalBytes(bytes: number): string {
   if (bytes >= 1e9) return `${(bytes / 1e9).toFixed(1)} GB`;
   if (bytes >= 1e6) return `${Math.round(bytes / 1e6)} MB`;
   if (bytes >= 1e3) return `${Math.round(bytes / 1e3)} kB`;

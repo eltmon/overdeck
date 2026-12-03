@@ -61,3 +61,19 @@ pan resources release-finished       # release every finished session
 - Release never touches a Docker stack. Transcripts are always kept.
 - Finished sessions are agents of merged or closed issues that wait at their prompt.
 - An agent of an issue whose merge run is in progress is refused, at the preview and again when it runs. If the merge queue or the issue's pipeline journal cannot be read, the agent is refused too.
+
+## Reclaim disk
+
+These verbs run the Resources page's disk reclaim buttons through the same confirmation door. Each one previews until you add `--yes`:
+
+```bash
+pan resources prune-volumes          # remove anonymous Docker volumes no container uses
+pan resources prune-images           # remove Docker images no container uses
+pan resources prune-build-cache      # remove Docker build cache no build uses
+```
+
+- The commands they run: `docker volume prune -f` (anonymous volumes only; named volumes are kept), `docker image prune -a -f` and `docker builder prune -a -f`.
+- The preview names the command, the bytes it frees and what is kept. The bytes are what the command frees, not the size `du` reports.
+- `--json` prints the preview, or with `--yes` an object with `preview` and `execute`.
+- A target must be on the Resources page's disk breakdown. Protected paths (harness transcripts, `~/.overdeck/agents`, the restic cache, each project's `.pan/`) are never targets.
+- A prune is refused while the dashboard cannot read Docker.

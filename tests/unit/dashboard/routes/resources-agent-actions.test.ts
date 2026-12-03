@@ -248,9 +248,6 @@ describe('finished-release-all', () => {
 
 // PAN-5846: catalog ids whose handlers land in a later plan item; each item removes its ids.
 const HANDLER_PENDING = new Set<string>([
-  'reclaim-docker-volumes',
-  'reclaim-docker-images',
-  'reclaim-docker-build-cache',
   'reclaim-venv',
   'reclaim-cache-npm',
   'reclaim-cache-bun',

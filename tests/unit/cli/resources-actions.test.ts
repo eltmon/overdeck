@@ -1,10 +1,21 @@
 import { Command } from 'commander';
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { RESOURCE_ACTION_CATALOG, RESOURCE_ACTION_IDS, type ResourceActionPreview } from '@overdeck/contracts';
 
 import { runResourceAction, type ResourceActionCliDeps } from '../../../src/cli/commands/resources-actions.js';
 import { registerResourceCommands } from '../../../src/cli/commands/resources.js';
 import { DashboardUnreachableError } from '../../../src/cli/commands/dashboard-call.js';
+
+// The registered verbs use the default deps; these stand in for the dashboard and process exit.
+const callDashboardMock = vi.hoisted(() => vi.fn());
+vi.mock('../../../src/cli/commands/dashboard-call.js', async (importOriginal) => ({
+  ...await importOriginal<typeof import('../../../src/cli/commands/dashboard-call.js')>(),
+  callDashboard: callDashboardMock,
+}));
+vi.mock('../../../src/cli/exit.js', async (importOriginal) => ({
+  ...await importOriginal<typeof import('../../../src/cli/exit.js')>(),
+  exitCli: vi.fn(async () => undefined),
+}));
 
 /**
  * PAN-5845 WI-10: `pan resources stop | release | release-finished` preview
@@ -112,14 +123,48 @@ describe('registerResourceCommands (FR-11)', () => {
     const verbs = (resources?.commands ?? []).map((command) => `resources ${command.name()}`).sort();
     // PAN-5846: ids whose verbs land in a later plan item; each item removes its ids.
     const verbPending = new Set<string>([
-      'reclaim-docker-volumes',
-      'reclaim-docker-images',
-      'reclaim-docker-build-cache',
       'reclaim-venv',
       'reclaim-cache-npm',
       'reclaim-cache-bun',
       'reclaim-cache-uv',
     ]);
     expect(verbs).toEqual(RESOURCE_ACTION_IDS.filter((id) => !verbPending.has(id)).map((id) => RESOURCE_ACTION_CATALOG[id].panVerb).sort());
+  });
+});
+
+describe('disk reclaim verbs (PAN-5846)', () => {
+  afterEach(() => {
+    callDashboardMock.mockReset();
+    vi.restoreAllMocks();
+  });
+
+  async function runVerb(...args: string[]): Promise<string[]> {
+    const lines: string[] = [];
+    vi.spyOn(console, 'log').mockImplementation((line: unknown) => { lines.push(String(line)); });
+    const program = new Command();
+    program.exitOverride();
+    registerResourceCommands(program);
+    await program.parseAsync(['node', 'pan', 'resources', ...args]);
+    return lines;
+  }
+
+  it('prune-volumes without --yes posts one preview and never executes', async () => {
+    callDashboardMock.mockResolvedValueOnce(json(preview({
+      title: 'Prune anonymous Docker volumes',
+      confirmLabel: 'Prune anonymous volumes',
+      items: [{ action: 'reclaim-docker-volumes', targetId: 'docker:volumes-anonymous', paneId: null, label: 'Docker anonymous volumes (3 volumes)', refusal: null, ramBytes: null, diskBytes: 1.9e9, lastActivity: null }],
+      whatHappens: ['Runs: docker volume prune -f'],
+      ramBytesFreed: 0,
+      diskBytesFreed: 1.9e9,
+    })));
+    const lines = await runVerb('prune-volumes');
+
+    expect(callDashboardMock).toHaveBeenCalledTimes(1);
+    expect(callDashboardMock).toHaveBeenCalledWith('/api/resources/actions/preview', {
+      method: 'POST',
+      body: { items: [{ action: 'reclaim-docker-volumes' }] },
+    });
+    expect(lines).toContain('Frees 1.9 GB on disk');
+    expect(lines.some((line) => line.startsWith('Nothing was changed.'))).toBe(true);
   });
 });

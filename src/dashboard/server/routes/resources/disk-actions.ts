@@ -1,0 +1,195 @@
+/**
+ * PAN-5846: the disk reclaim handlers of the resource action door.
+ *
+ * Every target comes from the disk breakdown the Resources page shows (D3);
+ * a target not there is HTTP 404. The door calls `recheckTarget` at execute
+ * for these non-pane items (D2), so a target that vanished is `gone` and one
+ * whose action is no longer offered is refused. A successful reclaim asks
+ * the collector to measure the touched sources again at once (D15).
+ *
+ * Commands run through `execFile` argument vectors, never a shell (NFR-1).
+ * Tests inject every effect through `setDiskActionDepsForTests()`.
+ */
+import { execFile as execFileCallback } from 'node:child_process';
+import { promisify } from 'node:util';
+
+import { Effect } from 'effect';
+import type { DiskBreakdownEntry, DiskBreakdownSnapshot, ResourceActionId, ResourceActionRequestItem } from '@overdeck/contracts';
+
+import {
+  TargetNotShownError,
+  type ResolvedActionItem,
+  type ResourceActionExecuteOutcome,
+  type ResourceActionHandler,
+  type ResourceActionHandlers,
+  type ResourceActionRecheck,
+} from './action-door.js';
+import { formatDecimalBytes } from './agent-actions.js';
+import { getLatestDiskBreakdown, requestDiskBreakdownResample } from './disk-breakdown-service.js';
+
+const DOCKER_PRUNE_TIMEOUT_MS = 300_000;
+const EXEC_MAX_BUFFER = 16 * 1024 * 1024;
+
+export interface DiskActionDeps {
+  breakdown: () => DiskBreakdownSnapshot | null;
+  execFile: (file: string, args: readonly string[], options: { timeout: number }) => Promise<{ stdout: string; stderr: string }>;
+  resample: (entryIds: readonly string[]) => void;
+}
+
+const execFileAsync = promisify(execFileCallback);
+
+const DEFAULT_DEPS: DiskActionDeps = {
+  breakdown: getLatestDiskBreakdown,
+  execFile: async (file, args, options) => {
+    const { stdout, stderr } = await execFileAsync(file, [...args], { ...options, encoding: 'utf8', maxBuffer: EXEC_MAX_BUFFER });
+    return { stdout, stderr };
+  },
+  resample: requestDiskBreakdownResample,
+};
+
+let deps: DiskActionDeps = DEFAULT_DEPS;
+
+export function setDiskActionDepsForTests(partial: Partial<DiskActionDeps>): void {
+  deps = { ...DEFAULT_DEPS, ...partial };
+}
+
+export function resetDiskActionDepsForTests(): void {
+  deps = DEFAULT_DEPS;
+}
+
+// ─── Shared ──────────────────────────────────────────────────────────────────
+
+function notShown(target: string): TargetNotShownError {
+  return new TargetNotShownError(`${target} is not shown on the Resources page`);
+}
+
+function findEntry(entryId: string): DiskBreakdownEntry | undefined {
+  return deps.breakdown()?.entries.find((entry) => entry.id === entryId);
+}
+
+function mountName(): string {
+  return deps.breakdown()?.filesystem?.mount ?? 'disk';
+}
+
+/** The bytes line, over the items that can run. */
+function freesLine(items: readonly ResolvedActionItem[], where: string): string[] {
+  const runnable = items.filter((item) => item.refusal === null);
+  if (runnable.length === 0) return [];
+  const bytes = runnable.reduce((sum, item) => sum + (item.diskBytes ?? 0), 0);
+  return [`Frees about ${formatDecimalBytes(bytes)} ${where}`];
+}
+
+/** The first line of a failed command's stderr, else its message. */
+function commandError(error: unknown): string {
+  const stderr = (error as { stderr?: unknown } | null)?.stderr;
+  const firstLine = typeof stderr === 'string' ? stderr.split('\n').map((line) => line.trim()).find((line) => line !== '') : undefined;
+  if (firstLine) return firstLine;
+  return error instanceof Error ? error.message : String(error);
+}
+
+function nonPaneItem(action: ResourceActionId, entry: DiskBreakdownEntry, label: string, refusal: string | null): ResolvedActionItem {
+  return {
+    action,
+    targetId: entry.id,
+    paneId: null,
+    agentId: null,
+    issueId: entry.issueId,
+    conversationName: null,
+    label,
+    ramBytes: null,
+    diskBytes: entry.reclaimBytes,
+    lastActivity: null,
+    targetClass: null,
+    refusal,
+  };
+}
+
+// ─── Docker prunes (D10) ─────────────────────────────────────────────────────
+
+const DOCKER_UNREADABLE = 'Refused: Docker cannot be read now, so nothing is pruned';
+
+interface DockerPruneSpec {
+  action: ResourceActionId;
+  entryId: string;
+  args: readonly string[];
+  /** What the count counts. */
+  noun: string;
+  title: string;
+  confirmLabel: string;
+  keeps: string;
+}
+
+/** Why a Docker entry offers no prune now, or null when it does. */
+function dockerRefusal(spec: DockerPruneSpec, entry: DiskBreakdownEntry): string | null {
+  if (entry.actionId === spec.action) return null;
+  if (entry.stale || deps.breakdown()?.collectors.docker.ok === false) return DOCKER_UNREADABLE;
+  if (entry.bytes === 0) return 'Refused: there is nothing to prune';
+  if (spec.action === 'reclaim-docker-volumes') {
+    return 'Refused: this Docker version also removes named volumes on volume prune (Docker 23 or later is needed)';
+  }
+  return DOCKER_UNREADABLE;
+}
+
+function dockerPrune(spec: DockerPruneSpec): ResourceActionHandler {
+  const command = `docker ${spec.args.join(' ')}`;
+  return {
+    resolve(_request: ResourceActionRequestItem) {
+      const entry = findEntry(spec.entryId);
+      if (!entry) throw notShown(spec.entryId);
+      const label = entry.count === null ? entry.label : `${entry.label} (${entry.count} ${spec.noun})`;
+      return [nonPaneItem(spec.action, entry, label, dockerRefusal(spec, entry))];
+    },
+    title: () => spec.title,
+    confirmLabel: () => spec.confirmLabel,
+    whatHappens: (items) => [`Runs: ${command}`, ...freesLine(items, `on ${mountName()}`), spec.keeps],
+    recheckTarget(item): Effect.Effect<ResourceActionRecheck> {
+      return Effect.sync(() => {
+        const entry = findEntry(item.targetId);
+        if (!entry) return 'gone';
+        const refusal = dockerRefusal(spec, entry);
+        return refusal === null ? 'ok' : { refusal };
+      });
+    },
+    execute(item): Effect.Effect<ResourceActionExecuteOutcome> {
+      return Effect.promise(async (): Promise<ResourceActionExecuteOutcome> => {
+        try {
+          await deps.execFile('docker', spec.args, { timeout: DOCKER_PRUNE_TIMEOUT_MS });
+        } catch (error) {
+          return { outcome: 'failed', error: commandError(error) };
+        }
+        deps.resample([item.targetId]);
+        return { outcome: 'done' };
+      });
+    },
+  };
+}
+
+export const DISK_ACTION_HANDLERS: ResourceActionHandlers = {
+  'reclaim-docker-volumes': dockerPrune({
+    action: 'reclaim-docker-volumes',
+    entryId: 'docker:volumes-anonymous',
+    args: ['volume', 'prune', '-f'],
+    noun: 'volumes',
+    title: 'Prune anonymous Docker volumes',
+    confirmLabel: 'Prune anonymous volumes',
+    keeps: 'Volumes attached to a container are kept',
+  }),
+  'reclaim-docker-images': dockerPrune({
+    action: 'reclaim-docker-images',
+    entryId: 'docker:images-unused',
+    args: ['image', 'prune', '-a', '-f'],
+    noun: 'images',
+    title: 'Prune unused Docker images',
+    confirmLabel: 'Prune unused images',
+    keeps: 'Images a container uses are kept',
+  }),
+  'reclaim-docker-build-cache': dockerPrune({
+    action: 'reclaim-docker-build-cache',
+    entryId: 'docker:build-cache',
+    args: ['builder', 'prune', '-a', '-f'],
+    noun: 'cache records',
+    title: 'Prune Docker build cache',
+    confirmLabel: 'Prune build cache',
+    keeps: 'The next image build is slower',
+  }),
+};
