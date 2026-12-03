@@ -6,7 +6,7 @@ import { useDashboardStore } from '../lib/store';
 import { useNewConversationDialogStore } from './newConversation/newConversationDialogStore';
 import { installStrictFetchMock } from '../test-utils/strictFetchMock';
 import type { Agent, Issue } from '../types';
-import { CommandPalette, PALETTE_CONVERSATIONS_NEWEST_FIRST_KEY } from './CommandPalette';
+import { CommandPalette, PALETTE_CONVERSATIONS_NEWEST_FIRST_KEY, PALETTE_CONVERSATIONS_ORIGIN_KEY } from './CommandPalette';
 import { useActiveDock } from './dock/activeDock';
 
 // PAN-5289: the Files scope asks the explorer RPC; stubbed here, never reached without a mounted dock.
@@ -81,6 +81,7 @@ let fetchControl: ReturnType<typeof installStrictFetchMock>;
 
 beforeEach(() => {
   localStorage.removeItem(PALETTE_CONVERSATIONS_NEWEST_FIRST_KEY);
+  localStorage.removeItem(PALETTE_CONVERSATIONS_ORIGIN_KEY);
   fetchControl = installPaletteFetchMock(({ method, url }) => {
     if (method === 'GET' && url === '/api/palette/commands') {
       return Response.json({ commands: [] });
@@ -533,6 +534,48 @@ describe('CommandPalette newest-first conversation toggle (PAN-3704)', () => {
     renderCommandPalette();
     await search();
     expect(optionLabels()).toEqual(['conv-stale-ts-but-recent-match-1', 'conv-fresh-ts-but-old-match-2']);
+  });
+
+  const lastSearchUrl = () => String(fetchControl.fetchMock.mock.calls
+    .filter((call) => String(call[0]).startsWith('/api/palette/search'))
+    .at(-1)?.[0]);
+
+  it('sends origin=all by default (PAN-5849)', async () => {
+    installConversationResults([conversation('only', 1, '2026-01-01T00:00:00Z')]);
+    renderCommandPalette();
+    await search();
+    expect(lastSearchUrl()).toContain('origin=all');
+  });
+
+  it('clicking Mine sends origin=mine, presses the button and stores the choice (PAN-5849)', async () => {
+    installConversationResults([conversation('only', 1, '2026-01-01T00:00:00Z')]);
+    renderCommandPalette();
+    await search();
+    fireEvent.click(screen.getByRole('button', { name: 'Show mine' }));
+    await act(async () => { await vi.advanceTimersByTimeAsync(120); });
+    expect(lastSearchUrl()).toContain('origin=mine');
+    expect(screen.getByRole('button', { name: 'Show mine' }).getAttribute('aria-pressed')).toBe('true');
+    expect(localStorage.getItem(PALETTE_CONVERSATIONS_ORIGIN_KEY)).toBe('mine');
+  });
+
+  it('honors a stored agents filter on the first request (PAN-5849)', async () => {
+    localStorage.setItem(PALETTE_CONVERSATIONS_ORIGIN_KEY, 'agents');
+    installConversationResults([conversation('only', 1, '2026-01-01T00:00:00Z')]);
+    renderCommandPalette();
+    await search();
+    const searchCalls = fetchControl.fetchMock.mock.calls.filter((call) => String(call[0]).startsWith('/api/palette/search'));
+    expect(String(searchCalls[0]?.[0])).toContain('origin=agents');
+  });
+
+  it('labels rows You and Agent · from <title> (PAN-5849)', async () => {
+    installConversationResults([
+      { ...conversation('mine-row', 1, '2026-01-01T00:00:00Z'), startedBy: 'operator' as const },
+      { ...conversation('agent-row', 2, '2026-01-02T00:00:00Z'), startedBy: 'agent' as const, startedFrom: 'Flywheel' },
+    ] as ReturnType<typeof conversation>[]);
+    renderCommandPalette();
+    await search();
+    expect(screen.getByText('You')).toBeTruthy();
+    expect(screen.getByText('Agent · from Flywheel')).toBeTruthy();
   });
 });
 

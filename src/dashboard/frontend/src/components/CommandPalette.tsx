@@ -8,7 +8,7 @@
  *   - Actions / Orchestration / Navigation  — built-in dashboard actions
  *   - Commands                              — curated `pan <verb>` catalog (click to copy)
  *   - Active Workspaces / Issues / Running Agents
- *   - Conversations                         — semantic search with a server-side newest-first sort (`sort=recent`), toggle persisted at `overdeck.ui.paletteConversationsNewestFirst` (PAN-5677)
+ *   - Conversations                         — semantic search with a server-side newest-first sort (`sort=recent`), toggle persisted at `overdeck.ui.paletteConversationsNewestFirst` (PAN-5677); a Mine / Agents / All filter (`origin=`), persisted at `overdeck.ui.paletteConversationsOrigin` (PAN-5849)
  *   - Memory / Observations                 — FTS over ~/.overdeck/memory
  */
 
@@ -55,8 +55,11 @@ import {
 } from './frame/workspaceRows';
 import type { Issue, Agent } from '../types';
 import {
+  CONVERSATION_ORIGIN_FILTER_LABELS,
+  CONVERSATION_ORIGIN_FILTERS,
   describeConversationHit,
   type ConversationHitChip,
+  type ConversationOriginFilter,
   type ConversationPaletteOpenRequest,
   type PaletteConversationHit,
 } from './palette-conversation-hits';
@@ -147,6 +150,16 @@ const EMPTY_AGENTS: Agent[] = [];
 const EMPTY_ISSUES: Issue[] = [];
 const EMPTY_SEARCH: PaletteSearchResponse = { memory: [], observations: [], summaries: [], conversations: [] };
 export const PALETTE_CONVERSATIONS_NEWEST_FIRST_KEY = 'overdeck.ui.paletteConversationsNewestFirst';
+export const PALETTE_CONVERSATIONS_ORIGIN_KEY = 'overdeck.ui.paletteConversationsOrigin';
+
+/** Footer toggle styling shared by the origin filter and Newest first. */
+function footerToggleClass(active: boolean): string {
+  return `text-[11px] px-2.5 py-1 rounded-full border whitespace-nowrap transition-colors ${
+    active
+      ? 'bg-primary/15 border-primary/40 text-primary font-medium'
+      : 'bg-card border-border text-muted-foreground hover:text-foreground hover:border-muted-foreground/40'
+  }`;
+}
 
 // ─── Display helpers ────────────────────────────────────────────────────────────
 
@@ -254,7 +267,7 @@ async function fetchWorkspaceRegistry(): Promise<WorkspaceRegistryRow[]> {
 const PALETTE_SEARCH_TIMEOUT_MS = 10_000;
 const SEARCH_TIMED_OUT = 'timed out';
 
-async function fetchPaletteSearch(query: string, signal: AbortSignal, newestFirst: boolean): Promise<PaletteSearchResponse> {
+async function fetchPaletteSearch(query: string, signal: AbortSignal, newestFirst: boolean, origin: ConversationOriginFilter): Promise<PaletteSearchResponse> {
   // Own controller: a supersede abort (signal) and our timeout must stay distinguishable (PAN-5447).
   const request = new AbortController();
   const onSupersede = () => request.abort();
@@ -263,7 +276,7 @@ async function fetchPaletteSearch(query: string, signal: AbortSignal, newestFirs
   const timer = setTimeout(() => { timedOut = true; request.abort(); }, PALETTE_SEARCH_TIMEOUT_MS);
   try {
     const sort = newestFirst ? 'recent' : 'relevance';
-    const res = await fetch(`/api/palette/search?q=${encodeURIComponent(query)}&limit=15&sort=${sort}`, { signal: request.signal });
+    const res = await fetch(`/api/palette/search?q=${encodeURIComponent(query)}&limit=15&sort=${sort}&origin=${origin}`, { signal: request.signal });
     // PAN-3975: non-OK statuses (401 expired session, 500, …) must surface as
     // an error, not collapse into "zero results".
     if (!res.ok) throw new Error(`HTTP ${res.status}`);
@@ -383,6 +396,14 @@ export function CommandPalette({ isOpen, onClose, onNavigate, onOpenConversation
       return next;
     });
   }, []);
+  const [conversationsOrigin, setConversationsOrigin] = useState<ConversationOriginFilter>(() => {
+    const stored = localStorage.getItem(PALETTE_CONVERSATIONS_ORIGIN_KEY);
+    return stored === 'mine' || stored === 'agents' ? stored : 'all';
+  });
+  const chooseConversationsOrigin = (next: ConversationOriginFilter) => {
+    setConversationsOrigin(next);
+    try { localStorage.setItem(PALETTE_CONVERSATIONS_ORIGIN_KEY, next); } catch { /* ignore */ }
+  };
 
   // Reset query when opened, and lazy-load the pan command catalog the first
   // time the palette is shown. Workspaces are re-fetched every open — most-
@@ -414,7 +435,7 @@ export function CommandPalette({ isOpen, onClose, onNavigate, onOpenConversation
     // A superseded request settles after the next effect has started its own
     // request; letting it write state cleared the loading flag and showed
     // "No results" while the live request was still in flight.
-    void fetchPaletteSearch(trimmed, controller.signal, conversationsNewestFirst)
+    void fetchPaletteSearch(trimmed, controller.signal, conversationsNewestFirst, conversationsOrigin)
       .then((data) => {
         if (controller.signal.aborted) return;
         setSearchResults(data);
@@ -431,7 +452,7 @@ export function CommandPalette({ isOpen, onClose, onNavigate, onOpenConversation
         if (!controller.signal.aborted) setIsSearchLoading(false);
       });
     return () => controller.abort();
-  }, [isOpen, debouncedQuery, conversationsNewestFirst]);
+  }, [isOpen, debouncedQuery, conversationsNewestFirst, conversationsOrigin]);
 
   // Keyboard: Escape to close
   useEffect(() => {
@@ -799,7 +820,7 @@ export function CommandPalette({ isOpen, onClose, onNavigate, onOpenConversation
 
   // ─── Filter + group ───────────────────────────────────────────────────────
 
-  const fleetActions = useFleetSearchActions(isOpen, debouncedQuery); // PAN-4651: hits from linked machines, "On <label>"
+  const fleetActions = useFleetSearchActions(isOpen, debouncedQuery, conversationsOrigin); // PAN-4651: hits from linked machines, "On <label>"
   const fileActions = useFileProviderActions(isOpen, debouncedQuery); // PAN-5289: files of the mounted work dock's root
   const allActions = useMemo<PaletteAction[]>(() => [
     ...staticActions,
@@ -1053,16 +1074,14 @@ export function CommandPalette({ isOpen, onClose, onNavigate, onOpenConversation
               <kbd className="px-1.5 py-0.5 bg-card border border-border rounded text-[9px]">Esc</kbd>
               close
             </span>
-            <button
-              type="button"
-              aria-pressed={conversationsNewestFirst}
-              onClick={toggleConversationsNewestFirst}
-              className={`ml-auto text-[11px] px-2.5 py-1 rounded-full border whitespace-nowrap transition-colors ${
-                conversationsNewestFirst
-                  ? 'bg-primary/15 border-primary/40 text-primary font-medium'
-                  : 'bg-card border-border text-muted-foreground hover:text-foreground hover:border-muted-foreground/40'
-              }`}
-            >
+            <div role="group" aria-label="Who started the conversation" className="ml-auto flex items-center gap-1">
+              {CONVERSATION_ORIGIN_FILTERS.map((filter) => (
+                <button key={filter} type="button" aria-label={`Show ${CONVERSATION_ORIGIN_FILTER_LABELS[filter].toLowerCase()}`} aria-pressed={conversationsOrigin === filter} onClick={() => chooseConversationsOrigin(filter)} className={footerToggleClass(conversationsOrigin === filter)}>
+                  {CONVERSATION_ORIGIN_FILTER_LABELS[filter]}
+                </button>
+              ))}
+            </div>
+            <button type="button" aria-pressed={conversationsNewestFirst} onClick={toggleConversationsNewestFirst} className={footerToggleClass(conversationsNewestFirst)}>
               Newest first
             </button>
           </div>
