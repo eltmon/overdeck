@@ -634,3 +634,4 @@ src/components/chat/__tests__/MessagesTimeline.test.tsx
 src/components/Settings/sections/__tests__/ComputerUseSection.test.tsx
 src/components/__tests__/palette-computer-use-actions.test.ts
 src/components/chat/__tests__/UsageLimitCard.test.tsx
+src/components/Settings/anywhere/__tests__/PublicMcpRelayPanel.test.tsx
