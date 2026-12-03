@@ -36,9 +36,11 @@ export function HostedAppSetup({ app, result }: HostedAppSetupProps) {
           </ol>
           <p className="text-xs text-muted-foreground">{info.note}</p>
           {info.docsUrl !== null && (
-            <a href={info.docsUrl} target="_blank" rel="noreferrer" className="text-xs underline text-muted-foreground">
-              Steps from {info.docsLabel}
-            </a>
+            <p className="text-xs">
+              <a href={info.docsUrl} target="_blank" rel="noreferrer" className="underline text-muted-foreground">
+                Steps from {info.docsLabel}
+              </a>
+            </p>
           )}
         </>
       )}
