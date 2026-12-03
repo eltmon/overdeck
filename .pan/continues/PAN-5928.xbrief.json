@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-5928",
   "created": "2026-12-03T13:48:59.064Z",
-  "updated": "2026-12-03T14:16:06.278Z",
+  "updated": "2026-12-03T14:16:16.120Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -100,6 +100,11 @@
     "tasks-badge-status-bucket.ac4": {
       "status": "completed",
       "doneAt": "2026-12-03T14:16:06.278Z"
+    },
+    "narrative-progress-bucket": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-5928",
+      "claimedAt": "2026-12-03T14:16:16.119Z"
     }
   }
 }
