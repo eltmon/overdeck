@@ -135,15 +135,21 @@ function parseNetIO(s: string): { in: number; out: number } {
   return { in: parseBytes(a ?? '0'), out: parseBytes(b ?? '0') };
 }
 
-// Run a docker subcommand and return its stdout as a string.
-// Returns "" on any failure (docker unavailable, timeout, non-zero exit) and
-// on a missing docker binary, where it also spawns nothing (PAN-5168).
-export function runDockerForOutput(
+/**
+ * A docker call's outcome. PAN-5839: `failed` (spawn error, timeout, hung
+ * daemon, non-zero exit) is kept apart from an empty `ok`, so "Docker did not
+ * answer" is never read as "zero containers".
+ */
+export type DockerCommandResult = { ok: true; stdout: string } | { ok: false };
+
+// Run a docker subcommand and return its stdout. A missing docker binary
+// spawns nothing (PAN-5168) and is an empty success: no Docker, no containers.
+export function runDockerCommand(
   args: readonly string[],
   timeoutMs = 10000,
-): Effect.Effect<string, never, ChildProcessSpawner> {
+): Effect.Effect<DockerCommandResult, never, ChildProcessSpawner> {
   const docker = resolveHostTool('docker');
-  if (docker === null) return Effect.succeed('');
+  if (docker === null) return Effect.succeed({ ok: true, stdout: '' });
   return Effect.gen(function* () {
     const handle = yield* ChildProcess.make(docker, [...args], { stderr: 'ignore' });
     const chunks: Uint8Array[] = [];
@@ -151,12 +157,16 @@ export function runDockerForOutput(
       handle.stdout,
       (chunk) => Effect.sync(() => { chunks.push(chunk); }),
     );
-    yield* handle.exitCode;
-    return Buffer.concat(chunks).toString('utf-8');
+    const exitCode = yield* handle.exitCode;
+    if (Number(exitCode) !== 0) return { ok: false } as const;
+    return { ok: true, stdout: Buffer.concat(chunks).toString('utf-8') } as const;
   }).pipe(
     Effect.scoped,
     Effect.timeout(Duration.millis(timeoutMs)),
-    Effect.catch((error) => Effect.sync(() => { noteHostToolSpawnFailed('docker', error); return ''; })),
+    Effect.catch((error) => Effect.sync((): DockerCommandResult => {
+      noteHostToolSpawnFailed('docker', error);
+      return { ok: false };
+    })),
   );
 }
 
@@ -165,93 +175,119 @@ export class DockerStatsCollector {
   private current = new Map<string, ContainerStats>();
   private containerStatuses = new Map<string, string>(); // name → status string
   private containerLabels = new Map<string, Record<string, string>>(); // name → labels
+  private stale = false;
 
-  /** One poll tick (public for the PAN-5168 spawn-count test). */
+  /**
+   * One poll tick (public for the PAN-5168 spawn-count test).
+   *
+   * PAN-5839: a successful `docker stats --no-stream` lists exactly the
+   * running containers, so it replaces the rows — a stopped or removed
+   * container drops out. A successful `docker ps -a` drops rows (and
+   * history) for containers that no longer exist. A failed call keeps the
+   * last rows and marks the collector stale instead of clearing anything.
+   */
   collect(): Effect.Effect<void, never, ChildProcessSpawner> {
     const self = this;
     return Effect.gen(function* () {
-      const [statsOut, psOut] = yield* Effect.all([
-        runDockerForOutput(['stats', '--no-stream', '--format', '{{json .}}'], 10000),
-        runDockerForOutput(['ps', '-a', '--format', '{{json .}}'], 5000),
+      const [statsResult, psResult] = yield* Effect.all([
+        runDockerCommand(['stats', '--no-stream', '--format', '{{json .}}'], 10000),
+        runDockerCommand(['ps', '-a', '--format', '{{json .}}'], 5000),
       ], { concurrency: 2 });
+      self.stale = !statsResult.ok || !psResult.ok;
 
-      const lifecycleContainers: DockerContainerLifecycle[] = [];
-      self.containerStatuses.clear();
-      self.containerLabels.clear();
-      for (const line of psOut.trim().split('\n')) {
-        if (!line.trim()) continue;
-        try {
-          const raw = JSON.parse(line) as DockerPsRaw;
-          const name = raw.Names ?? raw.Name;
-          if (!raw.ID || !name) continue;
-          const labels = parseDockerLabels(raw.Labels);
-          const composeProject = labels['com.docker.compose.project'];
-          const container: DockerContainerLifecycle = {
-            id: raw.ID,
-            name,
-            status: raw.Status ?? '',
-            state: raw.State,
-            createdAt: raw.CreatedAt,
-            ...(composeProject ? { composeProject } : {}),
-          };
-          lifecycleContainers.push(container);
-          self.containerStatuses.set(name, container.status.toLowerCase());
-          self.containerLabels.set(name, labels);
-        } catch {
-          // Skip malformed JSON lines.
-        }
-      }
-      recordDockerContainerLifecycleSnapshot(lifecycleContainers);
-
-      const now = Date.now();
-      for (const line of statsOut.trim().split('\n')) {
-        if (!line.trim()) continue;
-        try {
-          const raw: DockerStatsRaw = JSON.parse(line);
-          const mem = parseMemUsage(raw.MemUsage);
-          const net = parseNetIO(raw.NetIO);
-          const cpu = parsePercent(raw.CPUPerc);
-          const memPct = parsePercent(raw.MemPerc);
-
-          const psStatus = self.containerStatuses.get(raw.Name) ?? '';
-          let status: ContainerStats['status'] = 'running';
-          if (psStatus.includes('unhealthy')) status = 'unhealthy';
-          else if (psStatus.includes('restarting')) status = 'restarting';
-          else if (!psStatus.startsWith('up')) status = 'stopped';
-
-          const stats: ContainerStats = {
-            id: raw.ID,
-            name: raw.Name,
-            cpuPercent: cpu,
-            memoryUsage: mem.usage,
-            memoryLimit: mem.limit,
-            memoryPercent: memPct,
-            networkIn: net.in,
-            networkOut: net.out,
-            status,
-            labels: self.containerLabels.get(raw.Name) ?? {},
-          };
-          self.current.set(raw.ID, stats);
-
-          let hist = self.history.get(raw.ID);
-          if (!hist) {
-            hist = { timestamps: [], cpuPercent: [], memoryPercent: [] };
-            self.history.set(raw.ID, hist);
-          }
-          hist.timestamps.push(now);
-          hist.cpuPercent.push(cpu);
-          hist.memoryPercent.push(memPct);
-
-          if (hist.timestamps.length > HISTORY_MAX) {
-            hist.timestamps = hist.timestamps.slice(-HISTORY_MAX);
-            hist.cpuPercent = hist.cpuPercent.slice(-HISTORY_MAX);
-            hist.memoryPercent = hist.memoryPercent.slice(-HISTORY_MAX);
-          }
-        } catch {
-          // Skip malformed JSON lines
-        }
-      }
+      if (psResult.ok) self.recordPs(psResult.stdout);
+      if (statsResult.ok) self.recordStats(statsResult.stdout);
     });
+  }
+
+  private recordPs(psOut: string): void {
+    const lifecycleContainers: DockerContainerLifecycle[] = [];
+    this.containerStatuses.clear();
+    this.containerLabels.clear();
+    const existingIds = new Set<string>();
+    for (const line of psOut.trim().split('\n')) {
+      if (!line.trim()) continue;
+      try {
+        const raw = JSON.parse(line) as DockerPsRaw;
+        const name = raw.Names ?? raw.Name;
+        if (!raw.ID || !name) continue;
+        const labels = parseDockerLabels(raw.Labels);
+        const composeProject = labels['com.docker.compose.project'];
+        const container: DockerContainerLifecycle = {
+          id: raw.ID,
+          name,
+          status: raw.Status ?? '',
+          state: raw.State,
+          createdAt: raw.CreatedAt,
+          ...(composeProject ? { composeProject } : {}),
+        };
+        lifecycleContainers.push(container);
+        existingIds.add(raw.ID);
+        this.containerStatuses.set(name, container.status.toLowerCase());
+        this.containerLabels.set(name, labels);
+      } catch {
+        // Skip malformed JSON lines.
+      }
+    }
+    recordDockerContainerLifecycleSnapshot(lifecycleContainers);
+    for (const id of [...this.current.keys()]) {
+      if (!existingIds.has(id)) this.current.delete(id);
+    }
+    for (const id of [...this.history.keys()]) {
+      if (!existingIds.has(id)) this.history.delete(id);
+    }
+  }
+
+  private recordStats(statsOut: string): void {
+    const now = Date.now();
+    const next = new Map<string, ContainerStats>();
+    for (const line of statsOut.trim().split('\n')) {
+      if (!line.trim()) continue;
+      try {
+        const raw: DockerStatsRaw = JSON.parse(line);
+        const mem = parseMemUsage(raw.MemUsage);
+        const net = parseNetIO(raw.NetIO);
+        const cpu = parsePercent(raw.CPUPerc);
+        const memPct = parsePercent(raw.MemPerc);
+
+        const psStatus = this.containerStatuses.get(raw.Name) ?? '';
+        let status: ContainerStats['status'] = 'running';
+        if (psStatus.includes('unhealthy')) status = 'unhealthy';
+        else if (psStatus.includes('restarting')) status = 'restarting';
+        else if (!psStatus.startsWith('up')) status = 'stopped';
+
+        next.set(raw.ID, {
+          id: raw.ID,
+          name: raw.Name,
+          cpuPercent: cpu,
+          memoryUsage: mem.usage,
+          memoryLimit: mem.limit,
+          memoryPercent: memPct,
+          networkIn: net.in,
+          networkOut: net.out,
+          status,
+          labels: this.containerLabels.get(raw.Name) ?? {},
+        });
+
+        let hist = this.history.get(raw.ID);
+        if (!hist) {
+          hist = { timestamps: [], cpuPercent: [], memoryPercent: [] };
+          this.history.set(raw.ID, hist);
+        }
+        hist.timestamps.push(now);
+        hist.cpuPercent.push(cpu);
+        hist.memoryPercent.push(memPct);
+
+        if (hist.timestamps.length > HISTORY_MAX) {
+          hist.timestamps = hist.timestamps.slice(-HISTORY_MAX);
+          hist.cpuPercent = hist.cpuPercent.slice(-HISTORY_MAX);
+          hist.memoryPercent = hist.memoryPercent.slice(-HISTORY_MAX);
+        }
+      } catch {
+        // Skip malformed JSON lines
+      }
+    }
+    this.current = next;
   }
 
   start(intervalMs = 5000): Effect.Effect<void, never, ChildProcessSpawner> {
@@ -270,6 +306,11 @@ export class DockerStatsCollector {
 
   getStats(): ContainerStats[] {
     return Array.from(this.current.values());
+  }
+
+  /** PAN-5839: true when the last tick's `docker stats` or `docker ps` call failed; the rows are the last good ones. */
+  isStale(): boolean {
+    return this.stale;
   }
 
   getHistory(containerId: string): ContainerHistory {

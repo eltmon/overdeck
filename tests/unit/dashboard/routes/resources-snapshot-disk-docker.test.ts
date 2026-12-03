@@ -21,6 +21,7 @@ const containers = vi.hoisted(() => ['api', 'db'].map((service, index) => ({
   status: 'running',
   labels: { 'com.docker.compose.project': 'feature-pan-1', 'com.docker.compose.service': service },
 })));
+const dockerStale = vi.hoisted(() => vi.fn(() => false));
 const readHostDiskUsage = vi.hoisted(() => vi.fn(async () => ({ usedBytes: 770 * 1024 ** 3, freeBytes: 20 * 1024 ** 3 })));
 
 vi.mock('../../../../src/lib/docker-stats.js', () => ({
@@ -31,6 +32,10 @@ vi.mock('../../../../src/lib/docker-stats.js', () => ({
 
     getStats() {
       return containers;
+    }
+
+    isStale() {
+      return dockerStale();
     }
 
     getHistory() {
@@ -105,10 +110,24 @@ describe('resources snapshot disk and Docker (PAN-5839)', () => {
 
   it('leaves disk at zero for the tick when statfs fails, without failing the snapshot', async () => {
     readHostDiskUsage.mockRejectedValueOnce(new Error('EACCES'));
+    startResourcesSnapshotService();
     await refreshResourcesSnapshot();
 
     const snapshot = await readSnapshot();
     expect(snapshot.hostVitals.disk.usedBytes).toBe(0);
     expect(snapshot.hostVitals.docker.containers).toBe(2);
+  });
+
+  it('marks Docker stale when the collector\'s last poll failed', async () => {
+    dockerStale.mockReturnValue(true);
+    try {
+      startResourcesSnapshotService();
+      await refreshResourcesSnapshot();
+
+      const snapshot = await readSnapshot() as { hostVitals: { docker: { stale: boolean } } };
+      expect(snapshot.hostVitals.docker.stale).toBe(true);
+    } finally {
+      dockerStale.mockReturnValue(false);
+    }
   });
 });

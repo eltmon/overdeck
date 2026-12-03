@@ -356,3 +356,87 @@ describe('docker ps labels (PAN-5839)', () => {
     expect(row?.labels).toEqual({ 'com.docker.compose.project': 'feature-pan-1', 'com.docker.compose.service': 'api' });
   });
 });
+
+describe('collector rows follow Docker (PAN-5839)', () => {
+  afterEach(() => {
+    resetHostToolsForTests();
+  });
+
+  type Reply = string | 'fail';
+  const handle = (reply: Reply): ChildProcessSpawner.ChildProcessHandle => ChildProcessSpawner.makeHandle({
+    pid: ChildProcessSpawner.ProcessId(1),
+    exitCode: Effect.succeed(ChildProcessSpawner.ExitCode(reply === 'fail' ? 1 : 0)),
+    isRunning: Effect.succeed(false),
+    kill: () => Effect.void,
+    stdin: Sink.drain,
+    stdout: reply === 'fail' ? Stream.empty : Stream.make(new TextEncoder().encode(reply)),
+    stderr: Stream.empty,
+    all: Stream.empty,
+    getInputFd: () => Sink.drain,
+    getOutputFd: () => Stream.empty,
+    unref: Effect.succeed(Effect.void),
+  });
+  const psLine = (id: string, status: string) => JSON.stringify({ ID: id, Names: `c-${id}`, Status: status, State: status.startsWith('Up') ? 'running' : 'exited' });
+  const statsLine = (id: string) => JSON.stringify({ ID: id, Name: `c-${id}`, CPUPerc: '1.00%', MemUsage: '100MiB / 2GiB', MemPerc: '4.88%', NetIO: '1kB / 2kB' });
+  const tick = (collector: DockerStatsCollector, ps: Reply, stats: Reply) => Effect.runPromise(Effect.provide(
+    collector.collect(),
+    Layer.succeed(
+      ChildProcessSpawner.ChildProcessSpawner,
+      ChildProcessSpawner.make((command) => Effect.succeed(handle(
+        command._tag === 'StandardCommand' && command.args[0] === 'ps' ? ps : stats,
+      ))),
+    ),
+  ));
+
+  it('drops a removed container and a stopped one on the next successful poll', async () => {
+    setHostToolFinderForTests(() => '/fake/bin/docker');
+    const collector = new DockerStatsCollector();
+    await tick(collector, `${psLine('a', 'Up 1 hour')}\n${psLine('b', 'Up 1 hour')}\n${psLine('c', 'Up 1 hour')}\n`, `${statsLine('a')}\n${statsLine('b')}\n${statsLine('c')}\n`);
+    expect(collector.getStats().map((row) => row.id)).toEqual(['a', 'b', 'c']);
+
+    // b was removed; c was stopped (still in ps -a, gone from docker stats).
+    await tick(collector, `${psLine('a', 'Up 1 hour')}\n${psLine('c', 'Exited (0) 1 second ago')}\n`, `${statsLine('a')}\n`);
+
+    expect(collector.getStats().map((row) => row.id)).toEqual(['a']);
+    expect(collector.getHistory('b').timestamps).toEqual([]);
+    expect(collector.isStale()).toBe(false);
+  });
+
+  it('reads empty successful output as zero running containers', async () => {
+    setHostToolFinderForTests(() => '/fake/bin/docker');
+    const collector = new DockerStatsCollector();
+    await tick(collector, `${psLine('a', 'Up 1 hour')}\n`, `${statsLine('a')}\n`);
+
+    await tick(collector, `${psLine('a', 'Exited (0) 1 second ago')}\n`, '');
+
+    expect(collector.getStats()).toEqual([]);
+    expect(collector.isStale()).toBe(false);
+  });
+
+  it('keeps the last rows and marks stale when the daemon fails', async () => {
+    setHostToolFinderForTests(() => '/fake/bin/docker');
+    const collector = new DockerStatsCollector();
+    await tick(collector, `${psLine('a', 'Up 1 hour')}\n`, `${statsLine('a')}\n`);
+
+    await tick(collector, 'fail', 'fail');
+    expect(collector.getStats().map((row) => row.id)).toEqual(['a']);
+    expect(collector.isStale()).toBe(true);
+
+    await tick(collector, `${psLine('a', 'Up 1 hour')}\n`, `${statsLine('a')}\n`);
+    expect(collector.isStale()).toBe(false);
+  });
+
+  it('marks stale when a spawn fails, without clearing rows', async () => {
+    setHostToolFinderForTests(() => '/fake/bin/docker');
+    const collector = new DockerStatsCollector();
+    await tick(collector, `${psLine('a', 'Up 1 hour')}\n`, `${statsLine('a')}\n`);
+
+    await Effect.runPromise(Effect.provide(collector.collect(), Layer.succeed(
+      ChildProcessSpawner.ChildProcessSpawner,
+      ChildProcessSpawner.make(() => Effect.fail(systemError({ _tag: 'Unknown', module: 'ChildProcess', method: 'spawn', cause: new Error('daemon gone') }))),
+    )));
+
+    expect(collector.getStats().map((row) => row.id)).toEqual(['a']);
+    expect(collector.isStale()).toBe(true);
+  });
+});

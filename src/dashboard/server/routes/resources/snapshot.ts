@@ -26,7 +26,7 @@ import {
   stopPaidResourcesCollector,
 } from './paid-resources.js';
 import { buildReclaimPayload, listReclaimVenvIssueIds, loadClosedIssueIds } from './reclaim.js';
-import { getCurrentDockerStats, getDockerStatsCollector } from './shared.js';
+import { getCurrentDockerStats, getDockerStatsCollector, isDockerStatsStale } from './shared.js';
 import {
   getResourcesHealthEvidenceEffect,
   getSpawnGatePayloadEffect,
@@ -98,6 +98,7 @@ export function buildResourcesPayloadEffect() {
     const baseHostVitals = buildHostVitalsSnapshot({
       hostMetrics: healthEvidence.accepted?.host.metrics,
       containers,
+      dockerStale: isDockerStatsStale(),
       disk,
       agents: agents.map((agent) => ({ id: agent.id, state: agent.state })),
       agentFleet: agentStats.hostVitals.agents,

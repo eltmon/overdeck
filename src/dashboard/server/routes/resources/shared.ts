@@ -21,6 +21,12 @@ export function getCurrentDockerStats(): unknown[] {
   return dockerStatsCollector ? dockerStatsCollector.getStats() : [];
 }
 
+/** PAN-5839: the last Docker poll failed, so the container rows are the last good ones. */
+export function isDockerStatsStale(): boolean {
+  if (currentDockerStatsReader) return false;
+  return dockerStatsCollector?.isStale() ?? false;
+}
+
 export function setCurrentDockerStatsReaderForTests(reader: () => unknown[]): void {
   currentDockerStatsReader = reader;
 }
