@@ -152,23 +152,36 @@ describe('sync-main pre-commit safety', () => {
       return headBefore;
     }
 
+    /** The pointer `sub` holds in HEAD and in the index, read as stored (no ignore setting applies). */
+    const pointers = () => ({
+      head: git(root, 'ls-tree', 'HEAD', 'sub').split(/\s+/)[2],
+      index: git(root, 'ls-files', '-s', 'sub').split(/\s+/)[1],
+    });
+
     // Whether `git add -A` stages a submodule marked `ignore = all` depends on
-    // the git version (2.43 stages it, 2.56 skips one set in .gitmodules). The
-    // writer's rule holds either way: the pointer never lands in a commit.
+    // the git version: 2.43 stages it either way; 2.56 skips one set in
+    // .gitmodules and stages one set in .git/config. Either way the pointer
+    // must never land in a commit, and must be left unstaged.
     for (const ignore of ['.gitmodules', '.git/config'] as const) {
-      it(`never commits a moved submodule checkout hidden by ignore = all in ${ignore}`, async () => {
+      it(`never commits or leaves staged a moved submodule checkout hidden by ignore = all in ${ignore}`, async () => {
         const source = mkdtempSync(join(tmpdir(), 'pan-5814-submodule-'));
         try {
           const headBefore = movedSubmodule(source, ignore);
+          const before = pointers();
+          expect(git(join(root, 'sub'), 'rev-parse', 'HEAD')).not.toBe(before.head);
           expect(git(root, 'status', '--porcelain')).toBe('?? .pan/');
 
           const result = await autoCommitWorkspaceChangesBeforeSync(root, 'PAN-1', undefined, true);
 
-          const landed = git(root, 'diff-tree', '-r', '--name-only', '--ignore-submodules=none', headBefore, 'HEAD').split('\n').filter(Boolean);
-          expect(landed).not.toContain('sub');
-          expect(landed).toEqual(result.committed ? ['.pan/continues/PAN-1.xbrief.json'] : []);
-          expect(result.success || result.reason?.includes(': sub needs a new review')).toBe(true);
-          expect(git(root, 'diff', '--cached', '--name-only', '--ignore-submodules=none')).toBe('');
+          expect(pointers()).toEqual(before);
+          if (result.committed) {
+            expect(result.success).toBe(true);
+            expect(git(root, 'diff-tree', '-r', '--name-only', headBefore, 'HEAD')).toBe('.pan/continues/PAN-1.xbrief.json');
+          } else {
+            expect(result).toMatchObject({ success: false, reason: expect.stringContaining(': sub needs a new review') });
+            expect(git(root, 'rev-parse', 'HEAD')).toBe(headBefore);
+            expect(git(root, 'diff', '--cached', '--name-only')).toBe('');
+          }
         } finally {
           rmSync(source, { recursive: true, force: true });
         }
@@ -186,7 +199,8 @@ describe('sync-main pre-commit safety', () => {
         expect(result).toMatchObject({ success: false, committed: false });
         expect(result.reason).toContain(': sub needs a new review');
         expect(git(root, 'rev-parse', 'HEAD')).toBe(headBefore);
-        expect(git(root, 'diff', '--cached', '--name-only', '--ignore-submodules=none')).toBe('');
+        expect(pointers().index).toBe(pointers().head);
+        expect(git(root, 'diff', '--cached', '--name-only')).toBe('');
       } finally {
         rmSync(source, { recursive: true, force: true });
       }

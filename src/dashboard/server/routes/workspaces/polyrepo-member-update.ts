@@ -30,7 +30,7 @@
  * This module imports nothing from `merge-target.ts`, which imports it.
  */
 
-import { parseRawDiffZ, pathsNeedingReview } from '../../../../lib/cloister/bookkeeping-paths.js';
+import { changedGitlinks, parseGitlinks, parseRawDiffZ, pathsNeedingReview } from '../../../../lib/cloister/bookkeeping-paths.js';
 
 /**
  * Runs `git <args>` in one repo's workspace; rejects on a nonzero exit, with
@@ -138,7 +138,9 @@ async function cleanMergeTree(git: MemberGitRun, ours: string, theirs: string): 
  * range, so a code edit followed by its revert still refuses. Paths are read
  * NUL-separated, with their modes, without rename detection and with every
  * submodule shown (`--ignore-submodules=none`), so moving a code file under
- * `.pan/` or changing a submodule pointer refuses. A one-parent commit that
+ * `.pan/` refuses. Submodule pointers are also compared directly from both
+ * trees (`ls-tree`), which no ignore setting or git version can hide, so any
+ * pointer change refuses. A one-parent commit that
  * shows no change refuses too: nothing proves it is bookkeeping. Walking first parents down to `reviewedHead` proves
  * it is an ancestor; a head that never reaches it refuses.
  *
@@ -170,8 +172,9 @@ export async function doorMergeChainRefusal(
         const [parent] = parents;
         // NUL-separated and untrimmed (` .pan/x` is not `.pan/x`), with modes, and with every submodule shown.
         const touched = parseRawDiffZ((await git(`diff-tree -r -z --raw --no-renames --ignore-submodules=none ${parent} ${commit}`)).stdout);
-        if (touched.length === 0) return refuse(`commit ${short(commit)} shows no change, so nothing proves it holds only bookkeeping`);
-        const code = pathsNeedingReview(touched);
+        const pointers = changedGitlinks(parseGitlinks((await git(`ls-tree -r -z ${parent}`)).stdout), parseGitlinks((await git(`ls-tree -r -z ${commit}`)).stdout));
+        if (touched.length === 0 && pointers.length === 0) return refuse(`commit ${short(commit)} shows no change, so nothing proves it holds only bookkeeping`);
+        const code = [...new Set([...pointers, ...pathsNeedingReview(touched)])];
         if (code.length > 0) {
           return refuse(`commit ${short(commit)} changes ${code.slice(0, 5).join(', ')}${code.length > 5 ? ` and ${code.length - 5} more` : ''}, `
             + 'which is not bookkeeping, so it holds changes nobody reviewed');

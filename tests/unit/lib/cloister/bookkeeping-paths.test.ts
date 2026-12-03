@@ -14,6 +14,10 @@ import {
   isBookkeepingOnlyMove,
   isBookkeepingPath,
   parseGitPathList,
+  changedGitlinks,
+  parseGitlinks,
+  parseRawDiffZ,
+  pathsNeedingReview,
 } from '../../../../src/lib/cloister/bookkeeping-paths.js';
 import { buildUatGenerationGitDeps } from '../../../../src/lib/cloister/uat-generation-deps.js';
 
@@ -61,6 +65,28 @@ describe('isBookkeepingOnlyMove', () => {
 
   it('rejects a bookkeeping path the batch also changes', () => {
     expect(isBookkeepingOnlyMove(['.pan/backlog/sequence.md'], ['.pan/backlog/sequence.md'])).toBe(false);
+  });
+});
+
+describe('the merge door rule (PAN-5814)', () => {
+  it('needs a review for code, submodule pointers, .pan/skills and .overdeck/memory, and not for other plan state', () => {
+    const raw = [
+      ':000000 100644 0000000000000000000000000000000000000000 aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa A', '.pan/continues/PAN-1.json',
+      ':100644 100644 aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb M', '.pan/skills/x/SKILL.md',
+      ':000000 100644 0000000000000000000000000000000000000000 aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa A', '.overdeck/memory/fact.md',
+      ':160000 160000 aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb M', '.pan/vendor',
+      ':100644 100644 aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb M', ' .pan/x.ts',
+      '',
+    ].join('\0');
+    expect(pathsNeedingReview(parseRawDiffZ(raw))).toEqual(['.pan/skills/x/SKILL.md', '.overdeck/memory/fact.md', '.pan/vendor', ' .pan/x.ts']);
+  });
+
+  it('reads submodule pointers from ls-tree and ls-files output alike, and names every change', () => {
+    const tree = parseGitlinks(['100644 blob cccccccccccccccccccccccccccccccccccccccc\tf.ts', '160000 commit aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\tsub', '160000 commit aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\tgone', ''].join('\0'));
+    const index = parseGitlinks(['100644 cccccccccccccccccccccccccccccccccccccccc 0\tf.ts', '160000 bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb 0\tsub', '160000 aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa 0\tnew', ''].join('\0'));
+    expect(tree).toEqual(new Map([['sub', 'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa'], ['gone', 'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa']]));
+    expect(changedGitlinks(tree, index)).toEqual(['gone', 'new', 'sub']);
+    expect(changedGitlinks(tree, tree)).toEqual([]);
   });
 });
 

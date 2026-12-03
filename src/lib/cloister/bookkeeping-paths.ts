@@ -96,3 +96,29 @@ export function parseRawDiffZ(stdout: string): RawDiffEntry[] {
 export function pathsNeedingReview(entries: readonly RawDiffEntry[]): string[] {
   return entries.filter((entry) => entry.gitlink || !isReviewFreeBookkeepingPath(entry.path)).map((entry) => entry.path);
 }
+
+/**
+ * The submodule pointers (mode 160000) in `git ls-tree -r -z <tree>` or
+ * `git ls-files -s -z` output, path → commit. These commands read entries
+ * as stored, so no submodule ignore setting (in `.gitmodules` or
+ * `.git/config`) and no git version can hide a pointer from them, unlike
+ * `diff` output, whose submodule handling varies across git versions.
+ */
+export function parseGitlinks(stdout: string): Map<string, string> {
+  const links = new Map<string, string>();
+  for (const entry of stdout.split('\0')) {
+    const tab = entry.indexOf('\t');
+    if (tab < 0) continue;
+    const fields = entry.slice(0, tab).split(' ');
+    if (fields[0] !== '160000') continue;
+    const sha = fields.find((field) => /^[0-9a-f]{40,64}$/i.test(field));
+    if (sha) links.set(entry.slice(tab + 1), sha.toLowerCase());
+  }
+  return links;
+}
+
+/** The submodule paths whose pointer differs between two {@link parseGitlinks} maps, added or removed ones included. */
+export function changedGitlinks(from: ReadonlyMap<string, string>, to: ReadonlyMap<string, string>): string[] {
+  const paths = new Set([...from.keys(), ...to.keys()]);
+  return [...paths].filter((path) => from.get(path) !== to.get(path)).sort();
+}
