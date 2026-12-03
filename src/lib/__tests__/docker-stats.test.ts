@@ -413,6 +413,19 @@ describe('collector rows follow Docker (PAN-5839)', () => {
     expect(collector.isStale()).toBe(false);
   });
 
+  it('has polled only after a successful docker stats call (PAN-5847)', async () => {
+    setHostToolFinderForTests(() => '/fake/bin/docker');
+    const collector = new DockerStatsCollector();
+    expect(collector.hasPolled()).toBe(false);
+
+    await tick(collector, `${psLine('a', 'Up 1 hour')}\n`, 'fail');
+    expect(collector.hasPolled()).toBe(false);
+
+    await tick(collector, `${psLine('a', 'Up 1 hour')}\n`, '');
+    expect(collector.hasPolled()).toBe(true);
+    expect(collector.getStats()).toEqual([]);
+  });
+
   it('keeps the last rows and marks stale when the daemon fails', async () => {
     setHostToolFinderForTests(() => '/fake/bin/docker');
     const collector = new DockerStatsCollector();

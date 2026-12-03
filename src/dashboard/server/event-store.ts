@@ -90,6 +90,13 @@ export interface ReplayWindow {
 export type EventSubscriber = (event: StoredEvent) => void;
 export type Unsubscribe = () => void;
 
+/** PAN-5847: options for `EventStore.queryByTypeSince`. */
+export interface QueryByTypeSinceOptions {
+  limit?: number;
+  /** Match only events whose `json_extract(payload, path)` equals `value`. */
+  payloadEquals?: { path: string; value: string };
+}
+
 export interface EventStore {
   /** Append a domain event. Returns the assigned sequence number. */
   append(event: Omit<DomainEvent, 'sequence'>): number;
@@ -116,6 +123,13 @@ export interface EventStore {
   readFromBounded(fromSequence: number, limits?: ReplayLimits): ReplayWindow;
   /** Return events of a given type, most recent first, capped at limit. */
   queryByType(type: string, limit?: number): StoredEvent[];
+  /**
+   * PAN-5847: events of `type` with timestamp >= `sinceMs`, oldest first, at
+   * most `options.limit` (default 1000) of the newest matches. `payloadEquals`
+   * filters in SQL on `json_extract(payload, path) = value`, so the limit
+   * counts only matching rows.
+   */
+  queryByTypeSince(type: string, sinceMs: number, options?: QueryByTypeSinceOptions): StoredEvent[];
   /**
    * PAN-3092: append AT MOST ONCE for `idempotencyKey`, in one transaction.
    *
@@ -271,6 +285,13 @@ export function createEventStore(db: DbAdapter, options?: CreateEventStoreOption
   );
   const queryByTypeStmt = db.prepare<EventRow>(
     `SELECT sequence, type, timestamp, payload FROM events WHERE type = ? ORDER BY sequence DESC LIMIT ?`,
+  );
+  // PAN-5847: time-bounded type queries; both are served by events_type_ts_idx.
+  const queryByTypeSinceStmt = db.prepare<EventRow>(
+    `SELECT sequence, type, timestamp, payload FROM events WHERE type = ? AND timestamp >= ? ORDER BY sequence DESC LIMIT ?`,
+  );
+  const queryByTypeSincePayloadStmt = db.prepare<EventRow>(
+    `SELECT sequence, type, timestamp, payload FROM events WHERE type = ? AND timestamp >= ? AND json_extract(payload, ?) = ? ORDER BY sequence DESC LIMIT ?`,
   );
   const queryLatestPerIssueStmt = db.prepare<EventRow>(
     `SELECT e.sequence, e.type, e.timestamp, e.payload
@@ -499,6 +520,15 @@ export function createEventStore(db: DbAdapter, options?: CreateEventStoreOption
     return rows.map(rowToStored).reverse();
   }
 
+  function queryByTypeSince(type: string, sinceMs: number, options: QueryByTypeSinceOptions = {}): StoredEvent[] {
+    const limit = options.limit ?? 1000;
+    const rows = options.payloadEquals
+      ? queryByTypeSincePayloadStmt.all([type, sinceMs, options.payloadEquals.path, options.payloadEquals.value, limit])
+      : queryByTypeSinceStmt.all([type, sinceMs, limit]);
+    // Newest `limit` rows were read (ORDER BY sequence DESC); return them oldest first.
+    return rows.map(rowToStored).reverse();
+  }
+
   function queryLatestPerIssue(type: string): StoredEvent[] {
     return queryLatestPerIssueStmt.all([type]).map(rowToStored);
   }
@@ -589,6 +619,7 @@ export function createEventStore(db: DbAdapter, options?: CreateEventStoreOption
     readFrom,
     readFromBounded,
     queryByType,
+    queryByTypeSince,
     queryLatestPerIssue,
     appendOnce,
     queryByTypesSince,

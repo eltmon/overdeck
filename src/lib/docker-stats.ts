@@ -176,6 +176,7 @@ export class DockerStatsCollector {
   private containerStatuses = new Map<string, string>(); // name → status string
   private containerLabels = new Map<string, Record<string, string>>(); // name → labels
   private stale = false;
+  private polled = false;
 
   /**
    * One poll tick (public for the PAN-5168 spawn-count test).
@@ -196,7 +197,10 @@ export class DockerStatsCollector {
       self.stale = !statsResult.ok || !psResult.ok;
 
       if (psResult.ok) self.recordPs(psResult.stdout);
-      if (statsResult.ok) self.recordStats(statsResult.stdout);
+      if (statsResult.ok) {
+        self.recordStats(statsResult.stdout);
+        self.polled = true;
+      }
     });
   }
 
@@ -308,6 +312,11 @@ export class DockerStatsCollector {
 
   getStats(): ContainerStats[] {
     return Array.from(this.current.values());
+  }
+
+  /** PAN-5847: true once a `docker stats` call has succeeded, so an empty row list means no running container rather than not read yet. */
+  hasPolled(): boolean {
+    return this.polled;
   }
 
   /** PAN-5839: true when the last tick's `docker stats` or `docker ps` call failed; the rows are the last good ones. */

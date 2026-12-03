@@ -56,7 +56,7 @@ const RESOURCE_ROUTE_SURFACE_FILES = [
 
 const EXPECTED_RESOURCE_ROUTES = [
   'GET /api/resources',
-  'GET /api/resources/history/24h',
+  'GET /api/resources/history/:range',
   'GET /api/resources/:containerId/history',
   'GET /api/resources/:containerId/details',
   'GET /api/resources/docker/container/:id/logs',

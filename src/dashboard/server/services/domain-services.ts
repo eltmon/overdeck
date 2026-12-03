@@ -11,7 +11,7 @@
 
 import { Effect, Layer, Queue, Context, Stream } from 'effect';
 import { initEventStore } from '../event-store.js';
-import type { StoredEvent, ReplayWindow } from '../event-store.js';
+import type { QueryByTypeSinceOptions, StoredEvent, ReplayWindow } from '../event-store.js';
 import { ReadModelService } from '../read-model.js';
 import { startSessionContextWriter } from './session-context-writer.js';
 import { markEventStoreProjectionReady } from './project-ci-refill-startup.js';
@@ -33,6 +33,12 @@ export interface EventStoreServiceShape {
   readonly readFromBounded: (fromSequence: number) => Effect.Effect<ReplayWindow>;
   /** Return events of a given type, most recent first, capped at limit. */
   readonly queryByType: (type: string, limit?: number) => Effect.Effect<StoredEvent[]>;
+  /** PAN-5847: events of a type since `sinceMs`, oldest first; see EventStore.queryByTypeSince. */
+  readonly queryByTypeSince: (
+    type: string,
+    sinceMs: number,
+    options?: QueryByTypeSinceOptions,
+  ) => Effect.Effect<StoredEvent[]>;
   /** Return the latest sequence number (0 if empty). */
   readonly getLatestSequence: Effect.Effect<number>;
   /** Subscribe to live events as an Effect Stream. */
@@ -318,6 +324,7 @@ export const EventStoreServiceLive = Layer.effect(
       readFrom: (fromSequence) => Effect.sync(() => store.readFrom(fromSequence)),
       readFromBounded: (fromSequence) => Effect.sync(() => store.readFromBounded(fromSequence)),
       queryByType: (type, limit) => Effect.sync(() => store.queryByType(type, limit)),
+      queryByTypeSince: (type, sinceMs, options) => Effect.sync(() => store.queryByTypeSince(type, sinceMs, options)),
       getLatestSequence: Effect.sync(() => store.getLatestSequence()),
       streamEvents,
     };
