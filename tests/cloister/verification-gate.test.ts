@@ -50,6 +50,14 @@ vi.mock('child_process', () => {
   return { exec, execFile: vi.fn() };
 });
 
+// PAN-5809: container gates ask the readiness door (docker via execFile); here it reports running.
+const readinessMocks = vi.hoisted(() => ({
+  ensure: vi.fn(async (_name: string, _workspacePath: string) => ({ ready: true as const })),
+}));
+vi.mock('../../src/lib/cloister/container-gate-readiness.js', () => ({
+  ensureGateContainerRunning: readinessMocks.ensure,
+}));
+
 import { runQualityGates, DEFAULT_GATES } from '../../src/lib/cloister/validation.js';
 
 const workspacePath = '/tmp/test-workspace';
@@ -415,7 +423,6 @@ describe('runQualityGates — PAN-5062 gate.env placeholders', () => {
   });
 
   it('substitutes {{FEATURE_IDENT}} into a container gate\'s -e flags', async () => {
-    execMock.mockResolvedValueOnce({ stdout: 'proj-feature-pan-1-dbt\n', stderr: '' });
     const gates = {
       dbt: {
         command: 'dbt build',
@@ -426,7 +433,8 @@ describe('runQualityGates — PAN-5062 gate.env placeholders', () => {
     };
     await runQualityGates(gates, workspacePath, 'pre_push', { placeholders });
 
-    const cmd = execMock.mock.calls[1][0] as string;
+    expect(readinessMocks.ensure).toHaveBeenCalledWith('proj-feature-pan-1-dbt', workspacePath);
+    const cmd = execMock.mock.calls[0][0] as string;
     expect(cmd).toContain('-e DBT_SCHEMA="dev_pan_1"');
     expect(cmd).not.toContain('{{');
   });
@@ -467,7 +475,6 @@ describe('runQualityGates — PAN-5062 workspaceEnv merge', () => {
   });
 
   it('never passes workspaceEnv to a container gate\'s -e flags', async () => {
-    execMock.mockResolvedValueOnce({ stdout: 'proj-feature-pan-1-dbt\n', stderr: '' });
     const gates = {
       dbt: { command: 'dbt build', container: true, container_name: 'proj-feature-pan-1-dbt' },
     };
@@ -475,7 +482,7 @@ describe('runQualityGates — PAN-5062 workspaceEnv merge', () => {
       workspaceEnv: { DBT_TARGET: 'dev' },
     });
 
-    const cmd = execMock.mock.calls[1][0] as string;
+    const cmd = execMock.mock.calls[0][0] as string;
     expect(cmd).not.toContain('-e DBT_TARGET');
   });
 });
@@ -517,7 +524,6 @@ describe('runQualityGates — memory footprint (PAN-5248)', () => {
   });
 
   it('reserves a container gate fully and never samples it', async () => {
-    execMock.mockResolvedValueOnce({ stdout: 'proj-feature-pan-1-dbt\n', stderr: '' });
     await runQualityGates({
       dbt: { command: 'dbt build', container: true, container_name: 'proj-feature-pan-1-dbt' },
     }, workspacePath);
