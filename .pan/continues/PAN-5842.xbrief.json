@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-5842",
   "created": "2026-12-02T23:18:45.479Z",
-  "updated": "2026-12-03T00:11:48.159Z",
+  "updated": "2026-12-03T00:24:19.693Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -18,6 +18,11 @@
       "status": "in_progress",
       "claimedBy": "agent-pan-5842",
       "claimedAt": "2026-12-03T00:11:48.158Z"
+    },
+    "launch-workspace-retry": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-5842",
+      "claimedAt": "2026-12-03T00:24:19.693Z"
     }
   }
 }
