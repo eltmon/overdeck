@@ -591,7 +591,7 @@ if (!isPeerDashboard) {
   console.log('[overdeck] Operator memory sync service started (60 s after boot, then every 15 min, when synced)');
 }
 
-const conversationSearchWatcher = startConversationSearchWatcher();
+const conversationSearchWatcher = startConversationSearchWatcher({ startUpgrade: true });
 console.log(conversationSearchWatcher
   ? '[overdeck] Conversation search watcher started'
   : '[overdeck] Conversation search watcher skipped (conversationSearch.enabled=false)');
