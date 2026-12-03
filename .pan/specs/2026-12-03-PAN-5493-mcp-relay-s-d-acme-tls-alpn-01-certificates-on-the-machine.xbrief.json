@@ -1,0 +1,749 @@
+{
+  "xBRIEFInfo": {
+    "version": "0.8",
+    "created": "2026-12-03T13:11:15Z",
+    "author": "overdeck/0.0.0",
+    "description": "Plan for PAN-5493: MCP relay (S-D): ACME TLS-ALPN-01 certificates on the machine",
+    "updated": "2026-12-03T13:17:37.864Z"
+  },
+  "plan": {
+    "id": "pan-5493",
+    "title": "MCP relay (S-D): ACME TLS-ALPN-01 certificates on the machine",
+    "status": "proposed",
+    "uid": "468f7a45-9ca5-437f-b551-4fe4977019fd",
+    "author": "agent:claude-opus-5-5",
+    "sequence": 2,
+    "created": "2026-12-03T13:11:15Z",
+    "updated": "2026-12-03T13:17:37.864Z",
+    "references": [
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/5493",
+        "label": "PAN-5493",
+        "type": "issue"
+      },
+      {
+        "uri": ".pan/drafts/PAN-5493.md",
+        "label": "PRD PAN-5493",
+        "type": "prd"
+      },
+      {
+        "uri": ".pan/drafts/PAN-5058.md",
+        "label": "Parent PRD PAN-5058 (D-10, Sibling S-D)",
+        "type": "prd"
+      }
+    ],
+    "tags": [
+      "mcp-relay",
+      "acme",
+      "tls",
+      "certificates",
+      "public-mcp",
+      "anywhere"
+    ],
+    "metadata": {
+      "operatorConstraint": "Code, tests and docs only. Tests use the CertificateAuthority port and never reach a real CA. No agent requests a real Let's Encrypt certificate (production or staging), creates a Fly app, allocates an IP, changes DNS or deploys. Live steps are operator checkpoint CP-D (carried by #5602) with the W-8 loopback test as fallback.",
+      "canonicalFilename": "2026-12-03-PAN-5493-mcp-relay-s-d-acme-tls-alpn-01-certificates-on-the-machine.xbrief.json",
+      "promotionIntent": "automatic"
+    },
+    "narratives": {
+      "Problem": "The relay hostname <label>.mcp.overdeck.ai terminates TLS on the user's machine (S-C), but nothing obtains a certificate for it, so every non-ACME relay stream is closed. The machine must get and renew its own Let's Encrypt certificate with TLS-ALPN-01 through the passthrough relay, keeping the private key on the machine and never looping on orders against Let's Encrypt limits that have no override.",
+      "Proposal": "Add three modules under src/lib/mcp/relay/: cert-store.ts (0600/0700 files, certificate inspection, issued.json, persisted back-off state), acme.ts (CertificateAuthority port, CertificateAuthorityError, OVERDECK_ACME_DIRECTORY resolution, acme-client 5.4.0 adapter with local challenge verification on, a Vitest guard) and cert-manager.ts (RelayCertificateManager: orders only while the tunnel is online, due rule min(30 days, lifetime/3) plus a CA-id record check, one order per process, back-off 1 h doubling to 24 h persisted in acme-state.json, 15-minute order watchdog, hot swap into S-C's relayCertificateSlot). The relay service creates a manager only when its caller passes deps.certificates; anywhere-boot passes createDefaultRelayCertificates. getMcpRelayCertificateStatus() exposes state, expiry, next attempt and last error for S-E. docs/MCP-RELAY.md gains a Machine certificates section. A loopback test drives a real acme-tls/1 handshake through acceptRelayStream with a fake CA.",
+      "NonGoals": "- Requesting any real certificate or contacting Let's Encrypt production or staging from code, tests or verify commands\n- Creating a Fly app, allocating an IP address, changing DNS or deploying anything\n- A second CA (Google Trust Services, External Account Binding): S-F #5495\n- CT log watching and ctAlert: S-G #5496 (this issue only writes issued.json)\n- Settings UI, /api/mcp/relay routes, configuration/*.mdx user docs and a changelog entry: S-E #5494\n- ARI renewal information\n- Any change to tunnel-client.ts, client-hello.ts, the RelayCertificateSlot interface or services/mcp-relay/\n- Importing anything from services/mcp-relay/src/ into src/ (only tests may import services/mcp-relay/test-support/test-ca.ts)\n- Revoking certificates or deleting old ones when a hostname is released\n- Changing getMcpRelayTunnelStatus() or its hasCertificate field\n- A certificate manager created by default inside startMcpRelayTunnel when the caller passes no certificates factory"
+    },
+    "autoDecisions": [
+      {
+        "summary": "Use S-C's landed RelayCertificateSlot (setChallenge/setServing) instead of the parent PRD's ChallengeStore and getSecureContext() ports.",
+        "rationale": "S-C merged with the slot as the seam; the parent's port names describe the same responsibility. A ChallengeResponder passed to the CA port writes slot.setChallenge."
+      },
+      {
+        "summary": "Order only while the tunnel state is online; the service calls manager.check() from onStatus on every transition to online.",
+        "rationale": "TLS-ALPN-01 validation reaches the machine only through the tunnel; an order before the first ready frame would fail and cost an hour of back-off."
+      },
+      {
+        "summary": "Persist the back-off (failures, retryAt) in ~/.overdeck/mcp-relay/acme-state.json, keyed by hostname.",
+        "rationale": "The dashboard restarts on every pan reload and every relay config write; an in-memory back-off would retry immediately, and Let's Encrypt's 5 failed authorizations per identifier per hour has no override."
+      },
+      {
+        "summary": "Renew when remaining lifetime is below min(30 days, lifetime/3), and also when the stored certificate's serial has no issued.json entry for the current CA id.",
+        "rationale": "Equals the parent's 30-day rule for 90-day certificates, cannot loop on short-lived certificates, and replaces a staging certificate after the operator checkpoint switches back to production."
+      },
+      {
+        "summary": "Leave acme-client's local challenge verification on (do not set skipChallengeVerification).",
+        "rationale": "Unlike the Fly relay, the machine can reach its public hostname; a local failure deactivates the authorization before the CA validates, so DNS or tunnel problems never count as failed authorizations."
+      },
+      {
+        "summary": "The relay service creates no certificate manager unless deps.certificates is passed; only anywhere-boot passes createDefaultRelayCertificates; loadAcmeCertificateAuthority refuses under Vitest without an injected module.",
+        "rationale": "Existing service tests drive the service to online with no certificate dependency; a default manager would make them order from a real CA, violating the operator constraint."
+      },
+      {
+        "summary": "Expose certificate status through a new getMcpRelayCertificateStatus() rather than extending getMcpRelayTunnelStatus().",
+        "rationale": "Existing tests compare the tunnel status with exact toEqual objects; a separate getter gives S-E expiry and errors without breaking them."
+      },
+      {
+        "summary": "Map acme-client failures to CertificateAuthorityError codes rate_limited (message matches /too many|rate ?limit/i) or order_failed.",
+        "rationale": "acme-client discards the ACME problem type and keeps only the detail text; S-F needs a rate-limit signal to switch CA."
+      },
+      {
+        "summary": "Write a small secret-file writer in cert-store.ts instead of importing src/lib/mcp/connector/home.ts.",
+        "rationale": "The connector home module imports the Noise channel stack; the relay certificate code needs only mkdir/chmod/write/rename."
+      },
+      {
+        "summary": "No changelog entry in this issue.",
+        "rationale": "Same as S-C D-12: users have no switch until S-E, which adds changelog.d/pan-5494.md; developer docs ship here."
+      },
+      {
+        "summary": "Add a 15-minute order watchdog with token-based discarding of late results.",
+        "rationale": "acme-client sets no HTTP timeout; a hung order would hold the single-flight lock forever and let the certificate expire."
+      }
+    ],
+    "items": [
+      {
+        "id": "dep-acme-client",
+        "title": "Add acme-client 5.4.0 to the root runtime dependencies",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-03T13:11:15Z",
+        "metadata": {
+          "difficulty": "trivial",
+          "kind": "infra",
+          "issueLabel": "pan-5493",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "package.json",
+            "bun.lock"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "bun install --frozen-lockfile",
+            "node -e \"import('acme-client').then(m => console.log(typeof m.Client, typeof m.crypto.createAlpnCertificate))\""
+          ],
+          "expected_outputs": [
+            "bun install --frozen-lockfile exits 0",
+            "the node command prints 'function function'"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-3"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD W-1. Add \"acme-client\": \"5.4.0\" (exact, never a caret range) to the root package.json dependencies in alphabetical position, run bun install from the workspace root, and commit the regenerated bun.lock. Never edit bun.lock by hand. The dashboard bundle keeps acme-client external, so lint:dist-externals needs it as a runtime dependency."
+        },
+        "items": [
+          {
+            "id": "dep-acme-client.ac1",
+            "title": "package.json dependencies contains \"acme-client\": \"5.4.0\" with no range prefix",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "dep-acme-client.ac2",
+            "title": "bun install --frozen-lockfile exits 0 with the committed bun.lock",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "dep-acme-client.ac3",
+            "title": "When run from the workspace root, import('acme-client') resolves and prints 'function function' for Client and crypto.createAlpnCertificate",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "cert-store",
+        "title": "cert-store.ts: secret files, certificate inspection, issued.json and back-off state",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-03T13:11:15Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "backend",
+          "issueLabel": "pan-5493",
+          "requiresInspection": true,
+          "inspectionDepth": "fast",
+          "foundationFor": [
+            "acme-authority",
+            "cert-manager-order",
+            "cert-manager-backoff"
+          ],
+          "files_scope": [
+            "src/lib/mcp/relay/cert-store.ts",
+            "tests/unit/lib/mcp/relay/cert-store.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run tests/unit/lib/mcp/relay/cert-store.test.ts",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "cert-store.test.ts reports all tests passed",
+            "typecheck completes without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "FR-10",
+            "NFR-3",
+            "NFR-6",
+            "NFR-7",
+            "NFR-8"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD W-2 (D-4 validity, D-5 file, D-6 schema, D-8 writer). Create src/lib/mcp/relay/cert-store.ts with the exact API in W-2: relayCertDir (join(getOverdeckHome(), 'mcp-relay')), writeSecret (0700 dir, 0600 temp file, rename), inspectCertificate (X509Certificate checkHost, checkPrivateKey, validFrom/validTo, lowercase serialNumber, tls.createSecureContext; null on any failure), loadRelayCertificate (null when missing, invalid or expired), saveRelayCertificate (stage both temporaries, rename cert-key.pem then cert.pem), readIssuedCertificates/recordIssuedCertificate ({ v: 1, certificates: [...] } with hostname, serial, notBefore, notAfter, ca, obtainedAt), readAcmeState/writeAcmeState ({ v: 1, hostname, failures, retryAt }; null deletes). Async fs only; do not import src/lib/mcp/connector/home.ts. Tests use mkdtemp directories and makeTestCa() from services/mcp-relay/test-support/test-ca.ts."
+        },
+        "items": [
+          {
+            "id": "cert-store.ac1",
+            "title": "Given a saved key/cert pair, loadRelayCertificate returns it with serial equal to the lowercased X509Certificate.serialNumber, and the directory stats 0700 and each file 0600",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "cert-store.ac2",
+            "title": "loadRelayCertificate returns null for a key from another certificate, a certificate for another hostname, and a certificate whose notAfter has passed",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "cert-store.ac3",
+            "title": "After two recordIssuedCertificate calls, readIssuedCertificates returns two entries in order, and returns an empty array for an issued.json containing 'not json'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "cert-store.ac4",
+            "title": "writeAcmeState round-trips a state, writeAcmeState(dir, null) deletes the file without throwing when it is already gone, and a state with a non-integer failures field reads as null",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "acme-authority",
+        "title": "acme.ts: CertificateAuthority port, error codes, directory resolution and the acme-client adapter",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-03T13:11:15Z",
+        "metadata": {
+          "difficulty": "complex",
+          "kind": "backend",
+          "issueLabel": "pan-5493",
+          "requiresInspection": true,
+          "inspectionDepth": "deep",
+          "foundationFor": [
+            "cert-manager-order",
+            "cert-manager-backoff",
+            "service-wiring",
+            "alpn-loopback-test"
+          ],
+          "files_scope": [
+            "src/lib/mcp/relay/acme.ts",
+            "tests/unit/lib/mcp/relay/acme.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run tests/unit/lib/mcp/relay/acme.test.ts",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "acme.test.ts reports all tests passed",
+            "typecheck completes without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-2",
+            "FR-3",
+            "FR-5",
+            "NFR-1",
+            "NFR-2",
+            "NFR-5",
+            "NFR-7",
+            "NFR-8"
+          ],
+          "parallelSafeReason": "It touches only its own new files (acme.ts and acme.test.ts); no other item edits them, and its inputs (cert-store writeSecret, the acme-client dependency) arrive through blocks edges."
+        },
+        "narrative": {
+          "Action": "PRD W-3 (D-7, D-9, D-10, D-11). Create src/lib/mcp/relay/acme.ts exporting ChallengeResponder, IssuedPair, CertificateAuthority { id; issue(hostname, challenges) }, CertificateAuthorityErrorCode, CertificateAuthorityError, AcmeModule (type-only import of acme-client), LETS_ENCRYPT_DIRECTORY, resolveAcmeDirectory(env) (https, or http only for 127.0.0.1/localhost/[::1], no credentials; id = URL host), createAcmeCertificateAuthority({ acme, directoryUrl, accountKeyPath }) and loadAcmeCertificateAuthority({ env, accountKeyPath, importAcme? }). The adapter creates the P-256 account key once (writeSecret from cert-store.ts), a new P-256 cert key and a CSR for exactly [hostname] per order, and calls client.auto with challengePriority ['tls-alpn-01'], termsOfServiceAgreed true, no skipChallengeVerification and no email; challengeCreateFn accepts only tls-alpn-01 and sets the responder from createAlpnCertificate; challengeRemoveFn clears it. Errors map to rate_limited (/too many|rate ?limit/i) or order_failed with messages cut to 200 characters. loadAcmeCertificateAuthority throws bad_acme_directory for a bad OVERDECK_ACME_DIRECTORY and refuses under process.env.VITEST unless importAcme is injected. Tests use a fake AcmeModule object only."
+        },
+        "items": [
+          {
+            "id": "acme-authority.ac1",
+            "title": "Given a fake acme module, client.auto receives challengePriority ['tls-alpn-01'] and termsOfServiceAgreed true with no skipChallengeVerification and no email key, and createCsr receives commonName and altNames of exactly the hostname",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "acme-authority.ac2",
+            "title": "A missing account key file is created with mode 0600 and reused by the next issue call; challengeCreateFn rejects http-01 and passes the ALPN key and certificate to the responder for tls-alpn-01",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "acme-authority.ac3",
+            "title": "A fake auto that throws 'too many certificates (5) already issued…' rejects with code rate_limited, and a 500-character error rejects with code order_failed and a 200-character message",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "acme-authority.ac4",
+            "title": "resolveAcmeDirectory accepts the Let's Encrypt default, staging and http://127.0.0.1, and refuses http://example.com, ftp:// and URLs with credentials",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "acme-authority.ac5",
+            "title": "When run under Vitest without importAcme, loadAcmeCertificateAuthority rejects with 'Real ACME directories are disabled under Vitest.'; with an injected fake it returns an authority whose id is acme-v02.api.letsencrypt.org; a non-https override rejects with bad_acme_directory",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "cert-manager-order",
+        "title": "cert-manager.ts: due rule, single-flight order, challenge and serving slot, issued.json record",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-03T13:11:15Z",
+        "metadata": {
+          "difficulty": "complex",
+          "kind": "backend",
+          "issueLabel": "pan-5493",
+          "requiresInspection": true,
+          "inspectionDepth": "fast",
+          "foundationFor": [
+            "cert-manager-backoff",
+            "service-wiring",
+            "alpn-loopback-test"
+          ],
+          "files_scope": [
+            "src/lib/mcp/relay/cert-manager.ts",
+            "tests/unit/lib/mcp/relay/cert-manager.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run tests/unit/lib/mcp/relay/cert-manager.test.ts",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "cert-manager.test.ts reports all tests passed",
+            "typecheck completes without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-4",
+            "FR-5",
+            "FR-6",
+            "FR-8",
+            "FR-9",
+            "FR-10",
+            "FR-11",
+            "NFR-4",
+            "NFR-5",
+            "NFR-7",
+            "NFR-8"
+          ],
+          "parallelSafeReason": "It creates cert-manager.ts and its own test file; the two later items that edit cert-manager.ts are ordered after it by blocks edges."
+        },
+        "narrative": {
+          "Action": "PRD W-4 (D-3, D-4, D-13, D-14, D-16, D-17). Create src/lib/mcp/relay/cert-manager.ts with RENEWAL_CHECK_MS (12 h), RENEW_BEFORE_MS (30 days), renewalDue(cert, now) = remaining < min(30 days, lifetime/3), RelayCertificateStatus, RelayCertificateManager({ hostname, dir, slot, authorityId, loadAuthority, isTunnelOnline, log? }) with start/check/stop/status, and _resetRelayCertificateOrdersForTests. check() reloads the stored certificate and issued.json from disk, applies the serving context to the slot when the serial changed, treats the certificate as due when missing, past the renewal threshold, or not recorded in issued.json for authorityId, then orders only when no module-level activeOrder exists (claimed synchronously; otherwise subscribe once to its settle), no back-off timer is pending and the tunnel is online. The order sets the challenge context through a ChallengeResponder, validates the issued pair with inspectCertificate, records issued.json before saving the files, then swaps the serving context unless stopped; finally clears the challenge. stop() clears timers and the challenge; a late order still writes files but never the slot. Log lines carry no PEM. Tests: fake CertificateAuthority signing with makeTestCa(), temp dir, real slot, fake timers for setTimeout/clearTimeout/setInterval/clearInterval/Date only."
+        },
+        "items": [
+          {
+            "id": "cert-manager-order.ac1",
+            "title": "Given an empty dir and an online tunnel, start() calls issue once with the hostname, then slot.serving() is non-null, issued.json records the lowercase serial with ca 'test-ca', and status() returns state 'valid' with expiresAt",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "cert-manager-order.ac2",
+            "title": "Given an offline tunnel, start() makes no issue call; when the tunnel becomes online and check() runs, exactly one issue call follows",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "cert-manager-order.ac3",
+            "title": "A recorded 90-day certificate with 31 days left produces no order, one with 29 days left produces one order for the same hostname, and a certificate recorded only for the staging CA id is served and also replaced",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "cert-manager-order.ac4",
+            "title": "Two managers started together for one hostname, each with its own slot and a shared dir, produce one issue call, and the second manager's slot shows the serving certificate after the order resolves",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "cert-manager-order.ac5",
+            "title": "slot.challenge() is non-null only while issue runs and returns null after the order settles or after stop(); a log spy never receives a string containing BEGIN",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "cert-manager-backoff",
+        "title": "Back-off 1 h to 24 h persisted in acme-state.json, and the 15-minute order watchdog",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-03T13:11:15Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "backend",
+          "issueLabel": "pan-5493",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/mcp/relay/cert-manager.ts",
+            "tests/unit/lib/mcp/relay/cert-manager-backoff.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run tests/unit/lib/mcp/relay/cert-manager-backoff.test.ts tests/unit/lib/mcp/relay/cert-manager.test.ts",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "cert-manager-backoff.test.ts and cert-manager.test.ts report all tests passed",
+            "typecheck completes without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-7",
+            "NFR-4"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD W-5 (D-5, D-15). In cert-manager.ts export backoffMs(failures) = min(1 h * 2^(failures-1), 24 h) and ORDER_TIMEOUT_MS = 15 minutes. On a failed order increment failures, compute retryAt, write acme-state.json { v: 1, hostname, failures, retryAt } (write errors logged, not thrown), set status error from CertificateAuthorityError.code (else order_failed), log cert=failed, and unless stopped arm an unref'd retry timer that calls check(). On success reset failures, clear the error and delete acme-state.json. In start() restore failures for the same hostname and arm the retry timer when retryAt is in the future. Race issue() against a 15-minute watchdog that fails with order_timeout; tag each order with a token and discard results of stale orders. status() reports waiting with nextAttemptAt while the retry timer is armed. Tests in a new cert-manager-backoff.test.ts with fake timers."
+        },
+        "items": [
+          {
+            "id": "cert-manager-backoff.ac1",
+            "title": "Given a CA that always fails, attempts follow after 1, 2, 4, 8, 16 and 24 hours (no issue call 1 ms before each, one call 1 ms after) and the seventh wait is 24 hours",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "cert-manager-backoff.ac2",
+            "title": "After one failure acme-state.json stores failures 1 and retryAt; a fresh manager on the same dir makes no issue call before retryAt, one after it, and its next failure waits 2 hours; a state file for another hostname delays nothing",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "cert-manager-backoff.ac3",
+            "title": "A success after a failure deletes acme-state.json and status() returns error null; during a back-off status() returns state 'waiting' with nextAttemptAt equal to the ISO retryAt",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "cert-manager-backoff.ac4",
+            "title": "When issue never settles, after 15 minutes status() records error code order_timeout and slot.challenge() returns null, a new issue call starts after the 1-hour back-off, and resolving the stale promise afterwards writes no issued.json entry",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "service-wiring",
+        "title": "Wire the certificate manager into mcp-relay-service and anywhere-boot, and expose getMcpRelayCertificateStatus",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-03T13:11:15Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "backend",
+          "issueLabel": "pan-5493",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/mcp/relay/cert-manager.ts",
+            "src/dashboard/server/services/mcp-relay-service.ts",
+            "src/dashboard/server/services/anywhere-boot.ts",
+            "src/dashboard/server/__tests__/mcp-relay-service.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/dashboard/server/__tests__/mcp-relay-service.test.ts",
+            "npm run typecheck",
+            "wc -l src/dashboard/server/services/mcp-relay-service.ts"
+          ],
+          "expected_outputs": [
+            "mcp-relay-service.test.ts reports all tests passed, including the ten pre-existing tests",
+            "typecheck completes without errors",
+            "wc prints at most 230 lines for mcp-relay-service.ts"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-4",
+            "FR-11",
+            "NFR-1",
+            "NFR-6"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD W-6 (D-3, D-12, D-16). In cert-manager.ts add RelayCertificates, RelayCertificatesFactory and createDefaultRelayCertificates (relayCertDir(), authorityId from resolveAcmeDirectory(process.env), loadAuthority via loadAcmeCertificateAuthority with accountKeyPath join(dir, 'acme-account.pem')). In mcp-relay-service.ts add certificates: RelayCertificatesFactory to McpRelayServiceDeps; create the manager just before new RelayTunnelClient only when deps.certificates is passed, with isTunnelOnline = client?.status().state === 'online'; call certificates?.check() in onStatus when the state is online; call certificates?.start() after client.start(); stop and null it in stopMcpRelayTunnel; export getMcpRelayCertificateStatus() returning the manager status or { state: 'none', expiresAt: null, nextAttemptAt: null, error: null }; update the header comment. In anywhere-boot.ts pass { certificates: createDefaultRelayCertificates } to startMcpRelayTunnel. Append tests with a fake factory; the shared deps() helper keeps passing no certificates. Never pass createDefaultRelayCertificates in a test."
+        },
+        "items": [
+          {
+            "id": "service-wiring.ac1",
+            "title": "Given a fake certificates factory, the service passes hostname HOST and relayCertificateSlot, isTunnelOnline returns false before ready and true after, and check is called after the ready frame",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "service-wiring.ac2",
+            "title": "stopMcpRelayTunnel calls the fake's stop and getMcpRelayCertificateStatus then returns state 'none'; restartMcpRelayTunnel after a switch to HOST_B stops the first fake and creates a second with HOST_B",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "service-wiring.ac3",
+            "title": "Without deps.certificates, going online leaves relayCertificateSlot.serving() null and getMcpRelayCertificateStatus() returns state 'none', and the ten pre-existing service tests pass unchanged",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "service-wiring.ac4",
+            "title": "anywhere-boot.ts passes { certificates: createDefaultRelayCertificates } to startMcpRelayTunnel, and mcp-relay-service.ts stays at or under 230 lines",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "alpn-loopback-test",
+        "title": "Loopback test: acme-tls/1 handshake through the real TLS ingress during an order (CP-D fallback)",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-03T13:11:15Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "test",
+          "issueLabel": "pan-5493",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "tests/unit/lib/mcp/relay/cert-alpn-loopback.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run tests/unit/lib/mcp/relay/cert-alpn-loopback.test.ts"
+          ],
+          "expected_outputs": [
+            "cert-alpn-loopback.test.ts reports all tests passed"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-8",
+            "FR-9",
+            "NFR-1",
+            "NFR-2",
+            "NFR-7",
+            "NFR-8"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD W-8. Create tests/unit/lib/mcp/relay/cert-alpn-loopback.test.ts: a real createRelayCertificateSlot(), a real RelayCertificateManager with the tunnel online, and a fake CertificateAuthority whose issue() sets a challenge certificate from makeTestCa(), then acts as the validator by calling acceptRelayStream on one side of a duplexPair and tls.connect with servername = hostname, ALPN ['acme-tls/1'] and rejectUnauthorized false on the other, recording the peer fingerprint256, and finally returns a serving pair from the test CA. After start() settles, open a second acme-tls/1 connection and an http/1.1 connection with the test CA trusted. Real timers; waits are promises on socket events. No network and no real CA."
+        },
+        "items": [
+          {
+            "id": "alpn-loopback-test.ac1",
+            "title": "When the order runs, the acme-tls/1 handshake through acceptRelayStream presents a certificate whose fingerprint256 equals the challenge certificate's, and deliver is never called",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "alpn-loopback-test.ac2",
+            "title": "After the order settles, a second acme-tls/1 connection closes without secureConnect because the challenge slot returns null",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "alpn-loopback-test.ac3",
+            "title": "After the order settles, an http/1.1 connection trusting the test CA completes and receives the serving certificate the fake CA returned",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "docs-machine-certs",
+        "title": "docs/MCP-RELAY.md: Machine certificates section, module rows, CP-D step and troubleshooting",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-03T13:11:15Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "docs",
+          "issueLabel": "pan-5493",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "docs/MCP-RELAY.md",
+            "src/lib/mcp/relay/tls-ingress.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npm run lint:docs",
+            "grep -n '## Machine certificates (PAN-5493)' docs/MCP-RELAY.md",
+            "grep -c 'issued.json' docs/MCP-RELAY.md"
+          ],
+          "expected_outputs": [
+            "lint:docs exits 0",
+            "grep prints exactly one heading line",
+            "grep -c prints a number of at least 2"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "FR-7",
+            "FR-10",
+            "FR-11"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD W-7. In docs/MCP-RELAY.md: add rows for cert-store.ts, acme.ts and cert-manager.ts to the Machine side module table; replace 'S-D (#5493) fills it. Until then every non-ACME stream is closed.' with the sentence in W-7 step 2; add a '## Machine certificates (PAN-5493)' section after 'Machine side' covering the five files and modes, the due rule min(30 days, lifetime/3) plus the issued.json CA-id rule, same-identifier renewals, one order per process, back-off 1/2/4/8/16/24 h persisted in acme-state.json and how to retry at once, local challenge verification and why it differs from the relay, OVERDECK_ACME_DIRECTORY, the issued.json schema as the S-G contract, the getMcpRelayCertificateStatus() shape, the log lines, and that S-E must call restartMcpRelayTunnel() after a config write; add the CP-D staging-certificate step before CP-4 step 1; add a 'Machine certificate waiting' troubleshooting entry. In tls-ingress.ts change the header 'S-D (PAN-5493) fills it' to 'the certificate manager (cert-manager.ts, PAN-5493) fills it'. No changelog entry (D-18)."
+        },
+        "items": [
+          {
+            "id": "docs-machine-certs.ac1",
+            "title": "docs/MCP-RELAY.md contains a '## Machine certificates (PAN-5493)' heading whose section names cert-key.pem, cert.pem, acme-account.pem, issued.json and acme-state.json with modes 0600 in a 0700 directory",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs-machine-certs.ac2",
+            "title": "The section shows the issued.json schema with hostname, serial, notBefore, notAfter, ca and obtainedAt, the back-off sequence 1, 2, 4, 8, 16 and 24 hours, and the status states none, valid, ordering and waiting",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs-machine-certs.ac3",
+            "title": "The CP-4 section contains a staging-certificate operator step using OVERDECK_ACME_DIRECTORY with Let's Encrypt staging, and the module table contains rows for cert-store.ts, acme.ts and cert-manager.ts",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs-machine-certs.ac4",
+            "title": "npm run lint:docs passes, and docs/MCP-RELAY.md no longer contains the sentence 'Until then every non-ACME stream is closed.'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      }
+    ],
+    "edges": [
+      {
+        "from": "dep-acme-client",
+        "to": "acme-authority",
+        "type": "blocks"
+      },
+      {
+        "from": "cert-store",
+        "to": "acme-authority",
+        "type": "blocks"
+      },
+      {
+        "from": "cert-store",
+        "to": "cert-manager-order",
+        "type": "blocks"
+      },
+      {
+        "from": "acme-authority",
+        "to": "cert-manager-order",
+        "type": "blocks"
+      },
+      {
+        "from": "cert-manager-order",
+        "to": "cert-manager-backoff",
+        "type": "blocks"
+      },
+      {
+        "from": "cert-manager-backoff",
+        "to": "service-wiring",
+        "type": "blocks"
+      },
+      {
+        "from": "cert-manager-order",
+        "to": "alpn-loopback-test",
+        "type": "blocks"
+      },
+      {
+        "from": "service-wiring",
+        "to": "docs-machine-certs",
+        "type": "blocks"
+      },
+      {
+        "from": "cert-manager-order",
+        "to": "service-wiring",
+        "type": "blocks"
+      }
+    ]
+  },
+  "status": "proposed"
+}
