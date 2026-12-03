@@ -14,6 +14,7 @@ import { jsonResponse } from '../http-helpers.js';
 import { dashboardRunsInContainer, ensureManagedTraefikIdentity, managedTraefikIdentity, type ManagedTraefikIdentity } from '../managed-traefik-identity.js';
 import { publicIngressOf, publicIngressOfIncoming, socketOfRequest } from '../public-ingress.js';
 import { isIsolatedPeerSelfAuthRoute, isSocketMarkedIsolated, markIsolatedPeer, type PeerSocket } from '../isolated-peer.js';
+import { agentIsolationEnabled } from '../../../lib/agent-isolation/config.js';
 import { gatePathname, requiredScopeFor } from '../route-scopes.js';
 import { getHeaderFromMap, getTrustedOrigins, normalizeOrigin, type HeaderMap } from './origin-validation.js';
 
@@ -481,8 +482,25 @@ function localPeerKind(request: HttpServerRequest.HttpServerRequest): 'loopback'
   // PAN-5754 D-10: a connection owned by an isolated agent's process tree is not local.
   if (addr === '127.0.0.1' || addr === '::1') return isSocketMarkedIsolated(socketOfRequest(request)) && !isPeerRuleExempt(request) ? null : 'loopback';
   if (dashboardRunsInContainer()) return peerIsLocalContainerNetwork(addr, networkInterfaces()) ? 'container' : null;
-  return peerIsManagedTraefikForLocalClient(addr, request.headers as HeaderMap, managedTraefikIdentity()) ? 'traefik' : null;
+  if (!peerIsManagedTraefikForLocalClient(addr, request.headers as HeaderMap, managedTraefikIdentity())) return null;
+  // PAN-5754 D-11: an isolated agent reaches Traefik through the sandbox proxy at a bridge
+  // gateway, so while isolation is on an uncredentialed Traefik-forwarded request is not local.
+  return agentIsolationEnabled() ? null : 'traefik';
 }
+
+/** PAN-5754 D-11: a Traefik-forwarded local client that isolation no longer trusts without a credential. */
+function traefikTrustWithheld(request: HttpServerRequest.HttpServerRequest): boolean {
+  if (dashboardRunsInContainer() || publicIngressOf(request) !== null) return false;
+  const addr = stripMappedPrefix(requestPeerAddress(request));
+  return addr !== '127.0.0.1' && addr !== '::1'
+    && peerIsManagedTraefikForLocalClient(addr, request.headers as HeaderMap, managedTraefikIdentity())
+    && agentIsolationEnabled();
+}
+
+export const ISOLATION_SIGN_IN = {
+  error: 'sign in: open http://localhost:<port> on this machine, or use a #overdeck_token= link from `pan serve`',
+  code: 'isolation-sign-in',
+} as const;
 
 /**
  * THE answer to "is this a browser or process on this machine?" — used by the
@@ -548,7 +566,7 @@ export function rejectUnauthorizedDashboardSessionMintRequest(
   // a forwarded loopback request is not local: a local reverse proxy makes a
   // remote visitor look like one (PAN-3762 D-3762-9, PAN-5344).
   if (!hasDashboardInternalToken(request) && !isTrustedLocalCaller(request)) {
-    return jsonResponse({ error: 'unauthorized' }, { status: 401 });
+    return jsonResponse(traefikTrustWithheld(request) ? ISOLATION_SIGN_IN : { error: 'unauthorized' }, { status: 401 });
   }
   return null;
 }

@@ -5,8 +5,10 @@
  * nor `flywheel`. D-2: `agents.isolation.enabled` is read from the global
  * config.yaml only and defaults to true.
  */
+import { statSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { isAbsolute, join } from 'node:path';
+import { GLOBAL_CONFIG_PATH } from '../config-yaml/defaults.js';
 import { loadGlobalConfig } from '../config-yaml/load.js';
 import type { YamlConfig } from '../config-yaml/schema.js';
 import type { AgentTokenRole } from '../mcp/agent-token.js';
@@ -76,4 +78,37 @@ export function isAgentIsolationActive(
   config: YamlConfig | null = loadGlobalConfig(),
 ): boolean {
   return isIsolatedTokenRole(role) && readAgentIsolationConfig(config).enabled;
+}
+
+let enabledCache: { mtimeMs: number | null; enabled: boolean } | null = null;
+let enabledOverride: boolean | null = null;
+
+/**
+ * `agents.isolation.enabled` for per-request checks (the dashboard's Traefik trust, D-11):
+ * re-read only when config.yaml's mtime changes. A malformed block counts as enabled, so a
+ * broken file never silently restores the weaker trust.
+ */
+export function agentIsolationEnabled(): boolean {
+  if (enabledOverride !== null) return enabledOverride;
+  let mtimeMs: number | null;
+  try {
+    mtimeMs = statSync(GLOBAL_CONFIG_PATH).mtimeMs;
+  } catch {
+    mtimeMs = null;
+  }
+  if (enabledCache?.mtimeMs === mtimeMs) return enabledCache.enabled;
+  let enabled: boolean;
+  try {
+    enabled = readAgentIsolationConfig().enabled;
+  } catch {
+    enabled = true;
+  }
+  enabledCache = { mtimeMs, enabled };
+  return enabled;
+}
+
+/** Test hook: pin `agentIsolationEnabled()`; `null` restores the config read. */
+export function _setAgentIsolationEnabledForTests(value: boolean | null): void {
+  enabledOverride = value;
+  enabledCache = null;
 }
