@@ -11,11 +11,18 @@
  * Tests inject every effect through `setDiskActionDepsForTests()`.
  */
 import { execFile as execFileCallback } from 'node:child_process';
+import { lstat, realpath, rm } from 'node:fs/promises';
+import { homedir } from 'node:os';
+import { dirname, join } from 'node:path';
 import { promisify } from 'node:util';
 
 import { Effect } from 'effect';
 import type { DiskBreakdownEntry, DiskBreakdownSnapshot, ResourceActionId, ResourceActionRequestItem } from '@overdeck/contracts';
 
+import { isPathInside } from '../../../../lib/disk-breakdown/build.js';
+import { listProtectedRoots } from '../../../../lib/disk-breakdown/sources.js';
+import { getOverdeckHome } from '../../../../lib/paths.js';
+import { listProjectsAsync } from '../../../../lib/projects.js';
 import {
   TargetNotShownError,
   type ResolvedActionItem,
@@ -26,6 +33,7 @@ import {
 } from './action-door.js';
 import { formatDecimalBytes } from './agent-actions.js';
 import { getLatestDiskBreakdown, requestDiskBreakdownResample } from './disk-breakdown-service.js';
+import type { HeldResources } from './held-by-issue.js';
 
 const DOCKER_PRUNE_TIMEOUT_MS = 300_000;
 const EXEC_MAX_BUFFER = 16 * 1024 * 1024;
@@ -34,6 +42,18 @@ export interface DiskActionDeps {
   breakdown: () => DiskBreakdownSnapshot | null;
   execFile: (file: string, args: readonly string[], options: { timeout: number }) => Promise<{ stdout: string; stderr: string }>;
   resample: (entryIds: readonly string[]) => void;
+  /** Deletes a path; reclaim-venv only, after the live checks. */
+  rm: (path: string, options: { recursive: true; force: false }) => Promise<void>;
+  realpath: (path: string) => Promise<string>;
+  lstat: (path: string) => Promise<{ isDirectory(): boolean; isSymbolicLink(): boolean }>;
+  /** The protected roots (D12), as `listProtectedRoots()` lists them. */
+  protectedRoots: () => Promise<Array<{ path: string; reason: string }>>;
+}
+
+async function defaultProtectedRoots(): Promise<Array<{ path: string; reason: string }>> {
+  const projects = (await listProjectsAsync()).map(({ key, config }) => ({ key, path: config.path }));
+  return listProtectedRoots({ home: homedir(), env: process.env, overdeckHome: getOverdeckHome(), projects })
+    .map((root) => ({ path: root.path, reason: root.reason }));
 }
 
 const execFileAsync = promisify(execFileCallback);
@@ -45,6 +65,10 @@ const DEFAULT_DEPS: DiskActionDeps = {
     return { stdout, stderr };
   },
   resample: requestDiskBreakdownResample,
+  rm: (path, options) => rm(path, options),
+  realpath: (path) => realpath(path),
+  lstat: (path) => lstat(path),
+  protectedRoots: defaultProtectedRoots,
 };
 
 let deps: DiskActionDeps = DEFAULT_DEPS;
@@ -164,7 +188,123 @@ function dockerPrune(spec: DockerPruneSpec): ResourceActionHandler {
   };
 }
 
+// ─── Workspace .venv (D9, D12, D19) ──────────────────────────────────────────
+
+const VENV_PREFIX = 'venv:';
+
+/** `~` for the home directory, as the page shows paths. */
+function shortenHome(path: string): string {
+  return path.replace(/^\/(?:home|Users)\/[^/]+(?=\/|$)/, '~');
+}
+
+/** D3: entry id, then a venv entry's issue id, then the path. */
+function findVenvTarget(snapshot: DiskBreakdownSnapshot | null, target: string): DiskBreakdownEntry | undefined {
+  const entries = snapshot?.entries ?? [];
+  return entries.find((entry) => entry.id === target)
+    ?? entries.find((entry) => entry.kind === 'venv' && entry.issueId !== null && entry.issueId === target.toUpperCase())
+    ?? entries.find((entry) => entry.path === target);
+}
+
+function notWorkspaceVenv(path: string): string {
+  return `Refused: ${path} is not a workspace .venv`;
+}
+
+/** D19: the refusals the snapshot alone can decide, first that applies. */
+function venvSnapshotRefusal(entry: DiskBreakdownEntry, snapshot: DiskBreakdownSnapshot | null, held: HeldResources | null): string | null {
+  const path = entry.path ?? entry.id;
+  const issue = entry.issueId ?? 'This workspace';
+  if (entry.protected) return `Refused: ${path} is protected (${entry.protectedReason ?? 'Overdeck never deletes it'})`;
+  if (entry.kind !== 'venv' || entry.path === null || !entry.path.endsWith('/.venv')) return notWorkspaceVenv(path);
+  if (!entry.closedIssue) return `Refused: ${issue} is not merged or closed; its .venv may still be in use`;
+  const worktree = dirname(entry.path);
+  const inWorkspace = snapshot?.entries.some((candidate) => candidate.kind === 'workspace' && candidate.path === worktree) ?? false;
+  if (!inWorkspace) return notWorkspaceVenv(path);
+  const liveAgents = held?.issues.find((row) => row.issueId === entry.issueId)?.liveAgents.length ?? 0;
+  if (liveAgents > 0) return `Refused: ${issue} has a live agent that may be using this .venv`;
+  return null;
+}
+
+function errorCode(error: unknown): string | undefined {
+  const code = (error as { code?: unknown } | null)?.code;
+  return typeof code === 'string' ? code : undefined;
+}
+
+/** D12b, D19: realpath and lstat containment, just before deletion. */
+async function venvLiveRefusal(path: string): Promise<ResourceActionRecheck> {
+  let real: string;
+  let parentReal: string;
+  try {
+    real = await deps.realpath(path);
+    parentReal = await deps.realpath(dirname(path));
+  } catch (error) {
+    if (errorCode(error) === 'ENOENT') return 'gone';
+    throw error;
+  }
+  if (real !== join(parentReal, '.venv')) return { refusal: notWorkspaceVenv(path) };
+  const stat = await deps.lstat(path);
+  if (stat.isSymbolicLink() || !stat.isDirectory()) return { refusal: notWorkspaceVenv(path) };
+  for (const root of await deps.protectedRoots()) {
+    let rootReal = root.path;
+    try {
+      rootReal = await deps.realpath(root.path);
+    } catch {
+      // A missing root holds nothing; its literal path is still checked.
+    }
+    if (isPathInside(real, rootReal) || isPathInside(real, root.path)) return { refusal: `Refused: ${path} is protected (${root.reason})` };
+  }
+  return 'ok';
+}
+
+function venvPathOf(item: ResolvedActionItem): string {
+  return item.targetId.startsWith(VENV_PREFIX) ? item.targetId.slice(VENV_PREFIX.length) : item.targetId;
+}
+
+const venvHandler: ResourceActionHandler = {
+  resolve(request: ResourceActionRequestItem, held: HeldResources) {
+    const target = request.target ?? '';
+    const snapshot = deps.breakdown();
+    const entry = findVenvTarget(snapshot, target);
+    if (!entry) throw notShown(target);
+    const label = `${entry.issueId ?? entry.label} .venv  (${shortenHome(entry.path ?? entry.id)})`;
+    return [nonPaneItem('reclaim-venv', entry, label, venvSnapshotRefusal(entry, snapshot, held))];
+  },
+  title: (items) => (items.length === 1 && items[0]!.issueId ? `Delete ${items[0]!.issueId}'s .venv` : 'Delete workspace .venv'),
+  confirmLabel: () => 'Delete .venv',
+  whatHappens: (items) => [
+    ...items.filter((item) => item.refusal === null).map((item) => `Deletes ${venvPathOf(item)}`),
+    ...freesLine(items, `on ${mountName()}`),
+    'The next run that needs it recreates the .venv',
+  ],
+  recheckTarget(item, held): Effect.Effect<ResourceActionRecheck> {
+    return Effect.promise(async (): Promise<ResourceActionRecheck> => {
+      const snapshot = deps.breakdown();
+      const entry = snapshot?.entries.find((candidate) => candidate.id === item.targetId);
+      if (!entry || entry.path === null) return 'gone';
+      const refusal = venvSnapshotRefusal(entry, snapshot, held);
+      if (refusal !== null) return { refusal };
+      return venvLiveRefusal(entry.path);
+    });
+  },
+  execute(item): Effect.Effect<ResourceActionExecuteOutcome> {
+    return Effect.promise(async (): Promise<ResourceActionExecuteOutcome> => {
+      const path = venvPathOf(item);
+      try {
+        await deps.rm(path, { recursive: true, force: false });
+      } catch (error) {
+        const code = errorCode(error);
+        if (code === 'EACCES' || code === 'EPERM') {
+          return { outcome: 'failed', error: 'Permission denied: some files belong to another user (a container created them)' };
+        }
+        return { outcome: 'failed', error: error instanceof Error ? error.message : String(error) };
+      }
+      deps.resample([item.targetId, `workspace:${dirname(path)}`]);
+      return { outcome: 'done' };
+    });
+  },
+};
+
 export const DISK_ACTION_HANDLERS: ResourceActionHandlers = {
+  'reclaim-venv': venvHandler,
   'reclaim-docker-volumes': dockerPrune({
     action: 'reclaim-docker-volumes',
     entryId: 'docker:volumes-anonymous',

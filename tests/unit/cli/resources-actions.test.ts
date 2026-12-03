@@ -123,7 +123,6 @@ describe('registerResourceCommands (FR-11)', () => {
     const verbs = (resources?.commands ?? []).map((command) => `resources ${command.name()}`).sort();
     // PAN-5846: ids whose verbs land in a later plan item; each item removes its ids.
     const verbPending = new Set<string>([
-      'reclaim-venv',
       'reclaim-cache-npm',
       'reclaim-cache-bun',
       'reclaim-cache-uv',
@@ -165,6 +164,24 @@ describe('disk reclaim verbs (PAN-5846)', () => {
       body: { items: [{ action: 'reclaim-docker-volumes' }] },
     });
     expect(lines).toContain('Frees 1.9 GB on disk');
+    expect(lines.some((line) => line.startsWith('Nothing was changed.'))).toBe(true);
+  });
+
+  it('delete-venv <target> posts the target as given and never executes', async () => {
+    callDashboardMock.mockResolvedValueOnce(json(preview({
+      title: "Delete PAN-1's .venv",
+      confirmLabel: 'Delete .venv',
+      items: [{ action: 'reclaim-venv', targetId: 'venv:/w/feature-pan-1/.venv', paneId: null, label: 'PAN-1 .venv  (/w/feature-pan-1/.venv)', refusal: null, ramBytes: null, diskBytes: 1.1e9, lastActivity: null }],
+      ramBytesFreed: 0,
+      diskBytesFreed: 1.1e9,
+    })));
+    const lines = await runVerb('delete-venv', 'PAN-1');
+
+    expect(callDashboardMock).toHaveBeenCalledTimes(1);
+    expect(callDashboardMock).toHaveBeenCalledWith('/api/resources/actions/preview', {
+      method: 'POST',
+      body: { items: [{ action: 'reclaim-venv', target: 'PAN-1' }] },
+    });
     expect(lines.some((line) => line.startsWith('Nothing was changed.'))).toBe(true);
   });
 });

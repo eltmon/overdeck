@@ -151,6 +151,13 @@ export function registerResourceActionCommands(resources: Command): void {
     { action: 'reclaim-docker-images', description: 'Prune unused Docker images shown on the Resources page (preview; --yes to run)' },
     { action: 'reclaim-docker-build-cache', description: 'Prune Docker build cache shown on the Resources page (preview; --yes to run)' },
   ];
+  resources
+    .command(`${verbName(RESOURCE_ACTION_CATALOG['reclaim-venv'].panVerb)} <target>`)
+    .description("Delete a closed issue's workspace .venv shown on the Resources page; target is an entry id, issue id or path (preview; --yes to run)")
+    .option('--yes', 'Run the action after the preview')
+    .option('--json', 'Output as JSON')
+    .action((target: string, options: ResourceActionOptions) => run([{ action: 'reclaim-venv', target }], options));
+
   for (const { action, description } of untargeted) {
     resources
       .command(verbName(RESOURCE_ACTION_CATALOG[action].panVerb))

@@ -52,6 +52,9 @@ const anonymousVolumes = entry({
 let breakdown: DiskBreakdownSnapshot | null;
 let execFile: ReturnType<typeof vi.fn>;
 let resample: ReturnType<typeof vi.fn>;
+let rm: ReturnType<typeof vi.fn>;
+let realpaths: Record<string, string>;
+let symlinks: Set<string>;
 let held: HeldResources | null;
 let slotHolders: ReadonlySet<string> | null;
 
@@ -99,9 +102,23 @@ beforeEach(() => {
   breakdown = snapshot([anonymousVolumes]);
   execFile = vi.fn(async () => ({ stdout: 'Total reclaimed space: 1.9GB\n', stderr: '' }));
   resample = vi.fn();
+  rm = vi.fn(async () => undefined);
+  realpaths = {};
+  symlinks = new Set();
   held = { issues: [], conversations: [], finished: [], unmanagedPanes: [], liveAgentCount: 0 };
   slotHolders = new Set();
-  setDiskActionDepsForTests({ breakdown: () => breakdown, execFile, resample });
+  setDiskActionDepsForTests({
+    breakdown: () => breakdown,
+    execFile,
+    resample,
+    rm,
+    realpath: async (path) => realpaths[path] ?? path,
+    lstat: async (path) => ({ isDirectory: () => !symlinks.has(path), isSymbolicLink: () => symlinks.has(path) }),
+    protectedRoots: async () => [
+      { path: '/home/u/.claude/projects', reason: 'Conversation history. Overdeck never deletes it.' },
+      { path: '/home/u/Projects/overdeck/.pan', reason: 'Plans, specs and backlog state in the project repo.' },
+    ],
+  });
 });
 
 afterEach(() => {
@@ -179,5 +196,141 @@ describe('Docker prunes (WI-7)', () => {
   it('returns 404 when the breakdown does not show the entry', () => {
     breakdown = null;
     expect(preview([{ action: 'reclaim-docker-images' }])).toMatchObject({ status: 404, body: { error: 'docker:images-unused is not shown on the Resources page' } });
+  });
+});
+
+describe('reclaim-venv (WI-8)', () => {
+  const WORKTREE = '/home/u/Projects/overdeck/workspaces/feature-pan-1';
+  const VENV = `${WORKTREE}/.venv`;
+
+  function venvEntry(overrides: Partial<DiskBreakdownEntry> = {}): DiskBreakdownEntry {
+    return entry({
+      id: `venv:${VENV}`, kind: 'venv', label: 'PAN-1 .venv', path: VENV, bytes: 1.2e9,
+      issueId: 'PAN-1', closedIssue: true, actionId: 'reclaim-venv', reclaimBytes: 1.1e9, ...overrides,
+    });
+  }
+
+  function withVenv(overrides: Partial<DiskBreakdownEntry> = {}): DiskBreakdownSnapshot {
+    return snapshot([
+      entry({ id: `workspace:${WORKTREE}`, kind: 'workspace', path: WORKTREE, issueId: 'PAN-1', closedIssue: true, venvBytes: 1.2e9 }),
+      venvEntry(overrides),
+    ]);
+  }
+
+  function liveAgentOf(issueId: string): HeldResources {
+    return {
+      issues: [{
+        issueId, title: null, finishedCount: 0, finishedMemoryBytes: 0, paneCount: 1, stack: null, flyMachine: null,
+        workspacePath: WORKTREE, remoteAgents: [], memoryBytes: 0, usdPerHour: null,
+        liveAgents: [{
+          paneId: 'p1', agentId: 'agent-pan-1', issueId, role: 'work', state: 'idle', model: 'm', harness: 'claude-code',
+          workspace: null, lastActivity: null, memoryBytes: 1, conversation: null,
+        }],
+      }],
+      conversations: [], finished: [], unmanagedPanes: [], liveAgentCount: 1,
+    };
+  }
+
+  function refusalOf(result: ReturnType<typeof preview>): string | null | undefined {
+    return result.status === 200 ? result.body.items[0]?.refusal : undefined;
+  }
+
+  beforeEach(() => {
+    breakdown = withVenv();
+  });
+
+  it('refuses an open issue, a live agent, and a protected entry at preview, with no token', () => {
+    breakdown = withVenv({ closedIssue: false, actionId: null });
+    const open = preview([{ action: 'reclaim-venv', target: 'PAN-1' }]);
+    expect(refusalOf(open)).toBe('Refused: PAN-1 is not merged or closed; its .venv may still be in use');
+    expect(open.status === 200 && open.body.confirmToken).toBeNull();
+
+    breakdown = withVenv();
+    held = liveAgentOf('PAN-1');
+    expect(refusalOf(preview([{ action: 'reclaim-venv', target: 'PAN-1' }]))).toBe('Refused: PAN-1 has a live agent that may be using this .venv');
+
+    held = { issues: [], conversations: [], finished: [], unmanagedPanes: [], liveAgentCount: 0 };
+    breakdown = withVenv({ protected: true, protectedReason: 'Plans, specs and backlog state in the project repo.', actionId: null });
+    expect(refusalOf(preview([{ action: 'reclaim-venv', target: `venv:${VENV}` }])))
+      .toBe(`Refused: ${VENV} is protected (Plans, specs and backlog state in the project repo.)`);
+  });
+
+  it('refuses a .venv whose directory is not a listed workspace', () => {
+    breakdown = snapshot([venvEntry()]);
+    expect(refusalOf(preview([{ action: 'reclaim-venv', target: 'PAN-1' }]))).toBe(`Refused: ${VENV} is not a workspace .venv`);
+  });
+
+  it('lets the door refuse an issue that holds a merge slot', () => {
+    slotHolders = new Set(['PAN-1']);
+    const result = preview([{ action: 'reclaim-venv', target: 'PAN-1' }]);
+    expect(refusalOf(result)).toBe('Refused: a merge run is in progress for PAN-1 (#5834)');
+    expect(result.status === 200 && result.body.confirmToken).toBeNull();
+  });
+
+  it('refuses at execute, without deleting, when the real path now lies inside a protected root', async () => {
+    const token = tokenOf(preview([{ action: 'reclaim-venv', target: 'PAN-1' }]));
+    realpaths[VENV] = '/home/u/.claude/projects/-moved/.venv';
+    realpaths[WORKTREE] = '/home/u/.claude/projects/-moved';
+    const result = await execute(token);
+    expect(result).toMatchObject({ body: { ok: false, items: [{ outcome: 'refused', error: `Refused: ${VENV} is protected (Conversation history. Overdeck never deletes it.)` }] } });
+    expect(rm).not.toHaveBeenCalled();
+  });
+
+  it('refuses at execute, without deleting, when the .venv is a symlink', async () => {
+    const token = tokenOf(preview([{ action: 'reclaim-venv', target: 'PAN-1' }]));
+    symlinks.add(VENV);
+    realpaths[VENV] = '/srv/shared-venv';
+    const result = await execute(token);
+    expect(result).toMatchObject({ body: { items: [{ outcome: 'refused', error: `Refused: ${VENV} is not a workspace .venv` }] } });
+    expect(rm).not.toHaveBeenCalled();
+  });
+
+  it('refuses at execute when a live agent started after preview', async () => {
+    const token = tokenOf(preview([{ action: 'reclaim-venv', target: 'PAN-1' }]));
+    held = liveAgentOf('PAN-1');
+    const result = await execute(token);
+    expect(result).toMatchObject({ body: { items: [{ outcome: 'refused', error: 'Refused: PAN-1 has a live agent that may be using this .venv' }] } });
+    expect(rm).not.toHaveBeenCalled();
+  });
+
+  it('resolves by issue id, deletes through rm, and resamples the venv and its workspace', async () => {
+    const result = preview([{ action: 'reclaim-venv', target: 'pan-1' }]);
+    expect(result).toMatchObject({
+      status: 200,
+      body: {
+        title: "Delete PAN-1's .venv",
+        diskBytesFreed: 1.1e9,
+        items: [{ targetId: `venv:${VENV}`, label: 'PAN-1 .venv  (~/Projects/overdeck/workspaces/feature-pan-1/.venv)', refusal: null }],
+      },
+    });
+    expect(result.status === 200 && result.body.whatHappens).toEqual([
+      `Deletes ${VENV}`, 'Frees about 1.1 GB on /', 'The next run that needs it recreates the .venv',
+    ]);
+    const executed = await execute(tokenOf(result));
+    expect(executed).toMatchObject({ body: { ok: true, items: [{ outcome: 'done' }] } });
+    expect(rm).toHaveBeenCalledWith(VENV, { recursive: true, force: false });
+    expect(resample).toHaveBeenCalledWith([`venv:${VENV}`, `workspace:${WORKTREE}`]);
+  });
+
+  it('reports a permission failure from rm', async () => {
+    rm.mockRejectedValueOnce(Object.assign(new Error('EACCES: permission denied'), { code: 'EACCES' }));
+    const result = await execute(tokenOf(preview([{ action: 'reclaim-venv', target: `venv:${VENV}` }])));
+    expect(result).toMatchObject({
+      body: { ok: false, items: [{ outcome: 'failed', error: 'Permission denied: some files belong to another user (a container created them)' }] },
+    });
+    expect(resample).not.toHaveBeenCalled();
+  });
+
+  it('reports gone when the .venv vanished before execute', async () => {
+    const token = tokenOf(preview([{ action: 'reclaim-venv', target: VENV }]));
+    setDiskActionDepsForTests({
+      breakdown: () => breakdown, execFile, resample, rm,
+      realpath: async () => { throw Object.assign(new Error('ENOENT'), { code: 'ENOENT' }); },
+      lstat: async () => ({ isDirectory: () => true, isSymbolicLink: () => false }),
+      protectedRoots: async () => [],
+    });
+    const result = await execute(token);
+    expect(result).toMatchObject({ body: { items: [{ outcome: 'gone' }] } });
+    expect(rm).not.toHaveBeenCalled();
   });
 });

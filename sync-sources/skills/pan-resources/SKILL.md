@@ -70,6 +70,7 @@ These verbs run the Resources page's disk reclaim buttons through the same confi
 pan resources prune-volumes          # remove anonymous Docker volumes no container uses
 pan resources prune-images           # remove Docker images no container uses
 pan resources prune-build-cache      # remove Docker build cache no build uses
+pan resources delete-venv <target>   # delete a merged or closed issue's workspace .venv
 ```
 
 - The commands they run: `docker volume prune -f` (anonymous volumes only; named volumes are kept), `docker image prune -a -f` and `docker builder prune -a -f`.
@@ -77,3 +78,4 @@ pan resources prune-build-cache      # remove Docker build cache no build uses
 - `--json` prints the preview, or with `--yes` an object with `preview` and `execute`.
 - A target must be on the Resources page's disk breakdown. Protected paths (harness transcripts, `~/.overdeck/agents`, the restic cache, each project's `.pan/`) are never targets.
 - A prune is refused while the dashboard cannot read Docker.
+- `delete-venv` takes the breakdown entry id, the issue id or the `.venv` path. It deletes only `<workspace>/.venv` of a merged or closed issue, and it is refused while the issue has a live agent or a merge run, or when the path is a symlink or lies inside a protected root.
