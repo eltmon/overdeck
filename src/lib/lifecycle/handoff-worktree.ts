@@ -1,0 +1,141 @@
+/**
+ * PAN-5853 WI-6: remove the handoff worktree of an archived Flywheel successor
+ * only when nothing can be lost.
+ *
+ * A worktree is removed when it is a linked worktree (not a primary checkout),
+ * not an issue workspace, not the working directory of any unarchived
+ * conversation, not in use by any process, clean, and has no commit missing
+ * from every remote. Removal is `git worktree remove <path>` run from the main
+ * checkout: never `--force`, never `rm -rf`, and the branch is kept. Every
+ * outcome is one `close-out:remove-handoff-worktree` step, ok or skipped.
+ */
+import { execFile } from 'node:child_process';
+import { realpath, stat } from 'node:fs/promises';
+import { sep } from 'node:path';
+import { promisify } from 'node:util';
+
+import { getOverdeckDatabase } from '../overdeck/infra.js';
+import type { LegacyConversation } from '../overdeck/conversations.js';
+import { pidsWithCwdUnder } from '../process-cwd.js';
+import { stepOk, stepSkipped, type StepResult } from './types.js';
+
+const execFileAsync = promisify(execFile);
+const STEP = 'close-out:remove-handoff-worktree';
+const ISSUE_WORKSPACE = /\/workspaces\/feature-[^/]+$/;
+
+export interface HandoffWorktreeDeps {
+  git?: (args: string[], cwd: string) => Promise<string>;
+  pidsUnder?: (dir: string) => Promise<string[]>;
+  /** Every unarchived local conversation's cwd, read at call time. */
+  unarchivedCwds?: () => string[];
+  processCwd?: () => string;
+}
+
+/** The cwd of every unarchived local conversation row, including agent, planning and specialist rows. */
+export function listUnarchivedConversationCwds(): string[] {
+  const rows = getOverdeckDatabase()
+    .prepare(`SELECT cwd FROM conversations WHERE archived_at IS NULL AND origin <> 'vault'`)
+    .all() as Array<{ cwd: string | null }>;
+  return rows.flatMap((row) => (row.cwd ? [row.cwd] : []));
+}
+
+async function defaultGit(args: string[], cwd: string): Promise<string> {
+  const { stdout } = await execFileAsync('git', args, { cwd, timeout: 60_000 });
+  return stdout;
+}
+
+const defaultDeps: Required<HandoffWorktreeDeps> = {
+  git: defaultGit,
+  pidsUnder: pidsWithCwdUnder,
+  unarchivedCwds: listUnarchivedConversationCwds,
+  processCwd: () => process.cwd(),
+};
+
+async function realOrSelf(path: string): Promise<string> {
+  return realpath(path).catch(() => path);
+}
+
+async function exists(path: string): Promise<boolean> {
+  return stat(path).then(() => true, () => false);
+}
+
+function atOrInside(candidate: string, dir: string): boolean {
+  return candidate === dir || candidate.startsWith(`${dir}${sep}`);
+}
+
+function message(error: unknown): string {
+  const stderr = (error as { stderr?: unknown } | null)?.stderr;
+  if (typeof stderr === 'string' && stderr.trim()) return stderr.trim();
+  return error instanceof Error ? error.message : String(error);
+}
+
+/** Why the worktree at `path` must be kept, or null when it may be removed. */
+async function keepReason(path: string, deps: Required<HandoffWorktreeDeps>): Promise<string | null> {
+  const [gitDir, commonDir] = (await deps.git(['rev-parse', '--path-format=absolute', '--git-dir', '--git-common-dir'], path))
+    .split('\n').map((line) => line.trim()).filter(Boolean);
+  if (!gitDir || !commonDir || await realOrSelf(gitDir) === await realOrSelf(commonDir)) return 'the primary checkout of its repository';
+  if (ISSUE_WORKSPACE.test(path)) return 'an issue workspace; close-out teardown owns it';
+  for (const cwd of deps.unarchivedCwds()) {
+    if (atOrInside(await realOrSelf(cwd), path)) return 'also the working directory of an unarchived conversation';
+  }
+  const pids = await deps.pidsUnder(path);
+  const ownCwd = await realOrSelf(deps.processCwd());
+  if (pids.length > 0 || atOrInside(ownCwd, path)) return `in use by process ${pids.length > 0 ? pids.join(', ') : String(process.pid)}`;
+  const dirty = (await deps.git(['status', '--porcelain'], path)).split('\n').filter((line) => line.trim()).length;
+  if (dirty > 0) return `${dirty} uncommitted or untracked paths`;
+  const unpushed = Number.parseInt((await deps.git(['rev-list', '--count', 'HEAD', '--not', '--remotes'], path)).trim(), 10);
+  if (!Number.isFinite(unpushed)) return 'could not count commits missing from the remotes';
+  if (unpushed > 0) return `${unpushed} commits on no remote branch`;
+  return null;
+}
+
+/** Remove each archived successor's clean, pushed handoff worktree; keep and name every other one. */
+export async function removeHandoffWorktrees(
+  convs: ReadonlyArray<Pick<LegacyConversation, 'name' | 'cwd'>>,
+  overrides: HandoffWorktreeDeps = {},
+): Promise<StepResult[]> {
+  const deps: Required<HandoffWorktreeDeps> = { ...defaultDeps, ...overrides };
+  const steps: StepResult[] = [];
+  const seen = new Set<string>();
+
+  for (const conv of convs) {
+    if (!conv.cwd || !(await exists(conv.cwd))) {
+      steps.push(stepSkipped(STEP, [`Worktree ${conv.cwd} of ${conv.name} is already gone`]));
+      continue;
+    }
+    let path: string;
+    try {
+      path = await realOrSelf((await deps.git(['rev-parse', '--show-toplevel'], conv.cwd)).trim());
+    } catch {
+      steps.push(stepSkipped(STEP, [`Kept worktree ${conv.cwd} of ${conv.name}: not a git worktree`]));
+      continue;
+    }
+    if (seen.has(path)) continue;
+    seen.add(path);
+
+    const kept = (reason: string) => steps.push(stepSkipped(STEP, [`Kept worktree ${path} of ${conv.name}: ${reason}`]));
+    try {
+      const reason = await keepReason(path, deps);
+      if (reason !== null) {
+        kept(reason);
+        continue;
+      }
+      const firstLine = (await deps.git(['worktree', 'list', '--porcelain'], path)).split('\n')[0] ?? '';
+      const mainCheckout = firstLine.startsWith('worktree ') ? firstLine.slice('worktree '.length).trim() : '';
+      if (!mainCheckout) {
+        kept('could not find the main checkout');
+        continue;
+      }
+      try {
+        await deps.git(['worktree', 'remove', path], mainCheckout);
+      } catch (error) {
+        kept(`git worktree remove failed: ${message(error)}`);
+        continue;
+      }
+      steps.push(stepOk(STEP, [`Removed worktree ${path} (branch kept)`]));
+    } catch (error) {
+      kept(`git failed: ${message(error)}`);
+    }
+  }
+  return steps;
+}
