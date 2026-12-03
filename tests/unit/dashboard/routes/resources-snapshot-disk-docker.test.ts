@@ -52,7 +52,17 @@ vi.mock('../../../../src/lib/tmux.js', () => ({
 }));
 vi.mock('../../../../src/lib/runtime-census.js', () => ({
   getRuntimeCensus: async () => ({ sessionNames: new Set(), processesByPid: new Map() }),
+  getRuntimeCensusSnapshot: () => null,
   panePidsForSession: () => [],
+  descendantPidsForSession: () => new Set(),
+}));
+vi.mock('../../../../src/dashboard/server/services/issue-service-singleton.js', () => ({
+  getSharedIssueService: () => ({ getIssues: () => [] }),
+}));
+vi.mock('../../../../src/dashboard/server/routes/resources/paid-resources.js', async (importOriginal) => ({
+  ...await importOriginal<typeof import('../../../../src/dashboard/server/routes/resources/paid-resources.js')>(),
+  startPaidResourcesCollector: () => {},
+  stopPaidResourcesCollector: () => {},
 }));
 vi.mock('../../../../src/lib/system-health/cpu-psi.js', () => ({
   readCpuPsi: async () => ({ someAvg10: 0, someAvg60: 0 }),
