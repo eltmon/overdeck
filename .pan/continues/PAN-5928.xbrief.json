@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-5928",
   "created": "2026-12-03T13:48:59.064Z",
-  "updated": "2026-12-03T14:22:06.348Z",
+  "updated": "2026-12-03T14:22:12.270Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -118,6 +118,11 @@
     "narrative-progress-bucket.ac3": {
       "status": "completed",
       "doneAt": "2026-12-03T14:22:06.347Z"
+    },
+    "dag-planned-chip": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-5928",
+      "claimedAt": "2026-12-03T14:22:12.270Z"
     }
   }
 }
