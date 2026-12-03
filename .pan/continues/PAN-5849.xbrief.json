@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-5849",
   "created": "2026-12-03T00:38:50.294Z",
-  "updated": "2026-12-03T00:56:57.073Z",
+  "updated": "2026-12-03T00:57:06.483Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -90,6 +90,11 @@
     "cli-sender-header.ac2": {
       "status": "completed",
       "doneAt": "2026-12-03T00:56:57.073Z"
+    },
+    "dashboard-routes": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-5849",
+      "claimedAt": "2026-12-03T00:57:06.483Z"
     }
   }
 }
