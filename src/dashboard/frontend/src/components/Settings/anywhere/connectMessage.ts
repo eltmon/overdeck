@@ -5,7 +5,7 @@
  */
 import { parseConnectorPairLink } from '@overdeck/contracts';
 
-import { shellQuote, type BotPlatform } from './botSnippets';
+import { isHostedApp, shellQuote, type BotPlatform } from './botSnippets';
 
 /** Mirrors CONNECT_PLATFORMS in src/lib/mcp/connector/connect-output.ts (the `--platform` values). */
 export const CONNECT_PLATFORM_IDS = ['grok-bot', 'grok-build', 'hermes', 'openclaw', 'other'] as const;
@@ -18,9 +18,10 @@ export const CONNECT_PLATFORM_LABELS: Record<ConnectPlatformId, string> = {
   other: 'your bot',
 };
 
-/** The dialog's platform as a `--platform` id; xai-api (public reach only) maps to 'other'. */
+/** The dialog's platform as a `--platform` id; xai-api and the hosted apps (public reach only) map to 'other'. */
 export function connectPlatformFor(platform: BotPlatform): ConnectPlatformId {
-  return platform === 'xai-api' ? 'other' : platform;
+  if (platform === 'xai-api' || isHostedApp(platform)) return 'other';
+  return platform;
 }
 
 export function connectMessage(input: {
