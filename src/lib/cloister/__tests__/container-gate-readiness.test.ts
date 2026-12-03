@@ -66,6 +66,24 @@ describe('ensureGateContainerRunning (PAN-5809, PAN-5950 stackBroken)', () => {
     });
   });
 
+  it('does not call the stack broken when docker cannot read the container after a failed start (PAN-5950)', async () => {
+    const { d } = deps([false, null], { startService: vi.fn(async () => ({ ok: false as const, error: 'Cannot connect to the Docker daemon' })) });
+    await expect(ensureGateContainerRunning(NAME, WS, d)).resolves.toEqual({
+      ready: false,
+      reason: `workspace container ${NAME} is not running: docker could not read its state after docker compose start api for ${PROJECT}`,
+      stackBroken: false,
+    });
+  });
+
+  it('does not call the stack broken when the start is killed at its timeout (PAN-5950)', async () => {
+    const { d } = deps([false, false], { startService: vi.fn(async () => ({ ok: false as const, error: 'Command failed', timedOut: true })) });
+    await expect(ensureGateContainerRunning(NAME, WS, d)).resolves.toEqual({
+      ready: false,
+      reason: `workspace container ${NAME} is not running: docker compose start api for ${PROJECT} timed out; it is retried on the next verification`,
+      stackBroken: false,
+    });
+  });
+
   it('refuses to start a container from another compose project', async () => {
     const { d } = deps([false], { listContainers: vi.fn(async () => [api('exited', 'myn-feature-min-9999')]) });
     await expect(ensureGateContainerRunning(NAME, WS, d)).resolves.toEqual({

@@ -104,3 +104,27 @@ describe('spawn gate restores a reclaimed stack first (PAN-5623)', () => {
     expect(mocks.rebuildWorkspaceStack).toHaveBeenCalledOnce();
   });
 });
+
+describe('spawn gate exhausted rebuilds (PAN-5950)', () => {
+  it('tells the operator about --wipe-volumes once automatic rebuilds, which keep volumes, are exhausted', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    try {
+      vi.setSystemTime(Date.parse('2026-12-03T00:00:00.000Z'));
+      mocks.restoreReclaimedStackForSpawn.mockResolvedValue(undefined);
+      mocks.getWorkspaceStackHealth.mockReturnValue(Effect.succeed(UNHEALTHY));
+      mocks.rebuildWorkspaceStack.mockReturnValue(Effect.succeed({ success: false, error: 'compose up failed' }));
+
+      // Three rebuild attempts, each past the 15-minute cooldown, all fail.
+      for (let attempt = 0; attempt < 3; attempt += 1) {
+        await expect(assertWorkspaceStackHealthyForSpawn('MIN-5950', 'work', false, workspace)).rejects.toThrow();
+        vi.setSystemTime(Date.now() + 16 * 60_000);
+      }
+
+      await expect(assertWorkspaceStackHealthyForSpawn('MIN-5950', 'work', false, workspace))
+        .rejects.toThrow(/Automatic rebuilds failed 3 times\. .*`pan workspace rebuild MIN-5950 --wipe-volumes` rebuilds it clean; that deletes the workspace's volumes/);
+      expect(mocks.rebuildWorkspaceStack).toHaveBeenCalledTimes(3);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+});

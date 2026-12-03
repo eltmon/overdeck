@@ -46,7 +46,7 @@ import { postVerificationCheckRun } from './verification-check-run.js';
 import { writeFeedbackFile } from './feedback-writer.js';
 import { appendPipelineEntry } from './pipeline-journal.js';
 import { MERGE_VERIFY_SOURCE, recordVerificationDeferral, VERIFICATION_DEFERRAL_CAP } from './deferred-verification.js';
-import { rebuildStackAfterDeferral } from './deferred-stack-rebuild.js';
+import { rebuildStackAfterDeferral, stackRebuildDecision } from './deferred-stack-rebuild.js';
 import { restoreReclaimedStack } from '../workspace/stack-restore.js';
 import { resolveIssueFeedbackTarget } from './feedback-target.js';
 import { isAdoptedWorkspaceWithoutPlan, withAdoptedPlanChecklistSkip } from './adopted-plan-checklist.js';
@@ -593,6 +593,7 @@ export async function runVerificationForIssueInProcess(
       const deferHead = await readPrHeadIdentity(issueId, workspacePath);
       const deferrals = await recordVerificationDeferral({
         issueId, workspacePath, source: logPrefix, failedCheck: failedGate.name, reason: deferReason, head: deferHead,
+        stackRebuild: stackRebuildDecision(failedGate),
       });
       console.warn(`[${logPrefix}] ${issueId}: deferral ${deferrals} at this PR head (deacon-lite retries up to ${VERIFICATION_DEFERRAL_CAP})`);
       // PAN-5950: rebuild only a broken stack; a stopped container was already started by the gate.

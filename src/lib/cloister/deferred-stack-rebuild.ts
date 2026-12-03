@@ -16,6 +16,7 @@
 import { Effect } from 'effect';
 
 import type { RebuildWorkspaceStackResult } from '../workspace/rebuild-stack.js';
+import type { StackRebuildDecision } from './deferred-verification.js';
 
 export type DeferredStackRebuild = 'not-needed' | 'rebuilt' | 'rebuild-failed';
 
@@ -30,6 +31,11 @@ const defaultDeps: DeferredStackRebuildDeps = {
   },
 };
 
+/** Whether a deferral rebuilds: only a gate that found its stack broken does. Journaled before the rebuild runs. */
+export function stackRebuildDecision(gate: { stackBroken?: boolean }): StackRebuildDecision {
+  return gate.stackBroken === true ? 'rebuilding' : 'not-needed';
+}
+
 /** Rebuilds the issue's workspace stack only when the deferred gate reports it broken. Never throws. */
 export async function rebuildStackAfterDeferral(
   issueId: string,
@@ -37,7 +43,7 @@ export async function rebuildStackAfterDeferral(
   logPrefix: string,
   deps: Partial<DeferredStackRebuildDeps> = {},
 ): Promise<DeferredStackRebuild> {
-  if (!gate.stackBroken) {
+  if (stackRebuildDecision(gate) === 'not-needed') {
     console.warn(`[${logPrefix}] ${issueId}: gate "${gate.name}" could not run, but its stack is not broken; no stack rebuild`);
     return 'not-needed';
   }

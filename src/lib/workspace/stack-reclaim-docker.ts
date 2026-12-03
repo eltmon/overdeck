@@ -39,7 +39,8 @@ const LIST_TIMEOUT_MS = 10_000;
 const STATS_TIMEOUT_MS = 15_000;
 const STOP_START_TIMEOUT_MS = 60_000;
 
-type DockerResult = { ok: true } | { ok: false; error: string };
+/** `timedOut`: the command was killed at its timeout (PAN-5950), so its failure says nothing definite. */
+type DockerResult = { ok: true } | { ok: false; error: string; timedOut?: boolean };
 
 /** Parses `docker ps --format COMPOSE_PS_FORMAT` output; drops short rows and rows without a compose project. */
 export function parseComposePs(stdout: string): ComposeContainer[] {
@@ -66,7 +67,7 @@ export function parseStatsMemory(stdout: string): Map<string, number> {
   return memory;
 }
 
-async function runDocker(args: readonly string[], timeout: number): Promise<{ ok: true; stdout: string } | { ok: false; error: string }> {
+async function runDocker(args: readonly string[], timeout: number): Promise<{ ok: true; stdout: string } | { ok: false; error: string; timedOut?: boolean }> {
   const docker = resolveHostTool('docker');
   if (docker === null) return { ok: false, error: 'docker not found' };
   try {
@@ -74,7 +75,9 @@ async function runDocker(args: readonly string[], timeout: number): Promise<{ ok
     return { ok: true, stdout };
   } catch (error) {
     noteHostToolSpawnFailed('docker', error);
-    return { ok: false, error: error instanceof Error ? error.message : String(error) };
+    const failure = error as { killed?: boolean; signal?: string | null; code?: unknown } | null;
+    const timedOut = failure?.killed === true || failure?.signal === 'SIGTERM' || failure?.code === 'ETIMEDOUT';
+    return { ok: false, error: error instanceof Error ? error.message : String(error), ...(timedOut ? { timedOut } : {}) };
   }
 }
 

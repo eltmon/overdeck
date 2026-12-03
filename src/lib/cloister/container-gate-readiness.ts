@@ -24,10 +24,14 @@
  * whose compose project is the workspace's own. The door never throws.
  *
  * PAN-5950: a not-ready result says whether the stack is broken. It is broken
- * only when the container does not exist, or a start was attempted and the
- * container still is not running. A container the door just started, an
- * unreachable daemon, or a container Overdeck will not start is not broken,
- * so the verification runner does not rebuild the stack for it.
+ * only when the container does not exist, or a start definitely failed: it
+ * returned an error, or it reported success and the container still is not
+ * running. A container the door just started, an unreachable daemon, a docker
+ * read that failed after the start, a start killed at its timeout (compose
+ * can wait on a slow `depends_on` healthcheck), or a container Overdeck will
+ * not start is not broken. The verification runner does not rebuild the stack
+ * for those; the next deferral retries, and the deferral cap escalates a
+ * start that never settles.
  */
 import { basename } from 'node:path';
 
@@ -52,7 +56,7 @@ export type GateContainerReadiness =
 export interface GateContainerDeps {
   isRunning: (name: string) => Promise<boolean | null>;
   listContainers: () => Promise<ComposeContainer[] | null>;
-  startService: (project: string, service: string) => Promise<{ ok: true } | { ok: false; error: string }>;
+  startService: (project: string, service: string) => Promise<{ ok: true } | { ok: false; error: string; timedOut?: boolean }>;
   /** The workspace's own compose project; null when it cannot be resolved. */
   workspaceProject: (workspacePath: string) => string | null;
   withLock: <T>(workspacePath: string, fn: () => Promise<T>) => Promise<T>;
@@ -120,6 +124,10 @@ export async function ensureGateContainerRunning(
       // A failed start can still have started the container (a timeout, or a dependency that failed after it).
       const runningNow = await d.isRunning(containerName);
       if (runningNow) return startedNow;
+      if (runningNow === null) return notRunning(`docker could not read its state after docker compose start ${service} for ${project}`);
+      if (!started.ok && started.timedOut) {
+        return notRunning(`docker compose start ${service} for ${project} timed out; it is retried on the next verification`);
+      }
       if (!started.ok) return notRunning(`docker compose start ${service} for ${project} failed: ${started.error}`, true);
       return notRunning(`still not running after docker compose start ${service} for ${project}`, true);
     });
