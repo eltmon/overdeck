@@ -1,11 +1,14 @@
 # Backlog Sequence
 
-_Last sequenced: 2026-12-03T12:46:45Z · model: claude-opus-5-5 · open: 732_
+_Last sequenced: 2026-12-03T13:30:45Z · model: claude-opus-5-5 · open: 733_
 
 
 | rank | issue | size | importance | condition | epic | depends-on | why |
 |------|-------|------|------------|-----------|------|------------|-----|
 | 1 | PAN-5857 | S | medium | ok |  |  | In pipeline. Clickable .tmp/ mockup of the new Resources layout; operator approval gates #5840, #5845, #5846, #5847. |
+| 1 | PAN-5928 | S | high | ok |  |  | In pipeline. isPlanned reads only main's .pan/specs, so every in-flight issue shows 'Planned: no spec'; also check task count source. |
+| 1 | PAN-5929 | XS | low | ok |  |  | In pipeline. Resources page hardcodes Space Grotesk instead of the theme display font; swap to font-display, add a lint guard. |
+| 1 | PAN-5930 | S | low | ok |  |  | In pipeline. Conversation search indexing popover shows only a transcript UUID; add the project directory it belongs to. |
 | 5 | PAN-5567 | S | high | ok |  |  | Codex app-server threads hardcode on-request/workspace-write, so Read-only and Full access settings never apply. |
 | 7 | PAN-5566 | M | high | ok |  |  | UI/help text says Auto blocks destructive calls but the hook approves all; repo .pan.yaml can set bypass mode. |
 | 8 | PAN-5385 | S | critical | ok |  |  | Anywhere remote access is down for trickle clients: machine drops ICE candidates sent before session registers; small server fix |
@@ -196,7 +199,6 @@ _Last sequenced: 2026-12-03T12:46:45Z · model: claude-opus-5-5 · open: 732_
 | 203 | PAN-3174 | S | high | ok |  |  | Polyrepo UAT stacks 504: Traefik labels carry the old myn- prefix, Traefik isn't on the overdeck-* devnet, and the fe port is wrong. |
 | 204 | PAN-5674 | S | medium | ok |  |  | Chat renderer skips inlineCode, so backtick file paths never become chips; link inline code whose whole text is an existing path. |
 | 205 | PAN-4365 | S | medium | ok |  |  | Stale defaults: workhorses.expensive is Opus 4.8 and the flywheel role is a literal that ignores the slot; evals now unblocked |
-| 207 | PAN-5448 | S | medium | ok |  |  | Left column gains a Files item that toggles the Files dock; Ctrl+Shift+E has no always-visible button. Operator-raised, spec complete |
 | 210 | PAN-3629 | M | high | ok |  |  | No sanctioned door to re-scope a live agent; the operator must violate pan tell doctrine or let the rejected design land. |
 | 212 | PAN-3508 | S | high | ok |  |  | pan reload deletes the generation the global pan link points at, so the CLI vanishes mid-deploy for anyone invoking from elsewhere. |
 | 213 | PAN-3303 | S | high | ok |  |  | An empty registered-projects 200 is treated as authoritative, latching Command Deck at 'Unknown project' until a manual page reload. |
@@ -297,11 +299,10 @@ _Last sequenced: 2026-12-03T12:46:45Z · model: claude-opus-5-5 · open: 732_
 | 333 | PAN-5800 | M | medium | ok |  |  | overdeck.ai /activate gains pick_machine: list the account's machines after GitHub and approve in one click (part A of PAN-5686). |
 | 334 | PAN-5799 | M | medium | ok |  | PAN-5800 | connector connect without a pairing string: sign in, pick machine, machine approves via mode-04 channel (part C of PAN-5686). |
 | 335 | PAN-2720 | M | high | ok |  |  | File-size ratchet counts lines, so it rewards line-packing on the god files it means to improve |
-| 335 | PAN-5492 | L | medium | ok |  |  | MCP relay S-C: machine tunnel client and TLS listener for public /mcp; one public-ingress predicate. S-A (PAN-5490) closed. |
 | 336 | PAN-2650 | S | high | ok |  |  | Shed-stack half is moot (slot merges verify on host); remaining: pan swarm recover path for a stuck ready-to-merge slot. |
-| 336 | PAN-5493 | M | medium | ok |  | PAN-5492 | MCP relay S-D: ACME TLS-ALPN-01 certificates on the machine; key never leaves it. Needs S-C (PAN-5492). |
+| 336 | PAN-5493 | M | medium | ok |  |  | MCP relay S-D: ACME TLS-ALPN-01 certificates on the machine; key never leaves it. Needs S-C (PAN-5492). |
 | 337 | PAN-2358 | M | high | ok |  |  | PAN-2145 follow-up: restore PAN-1535 hardening in transformMessageForHarness (rewritten during conversations.ts decomposition) |
-| 337 | PAN-5494 | M | medium | ok |  | PAN-5492, PAN-5493 | MCP relay S-E: Settings switch, enable flow, loopback end-to-end test and user docs. Needs S-C and S-D. |
+| 337 | PAN-5494 | M | medium | ok |  | PAN-5493 | MCP relay S-E: Settings switch, enable flow, loopback end-to-end test and user docs. Needs S-C and S-D. |
 | 338 | PAN-2334 | XS | high | ok |  |  | write a Definition of Ready (DoR) |
 | 338 | PAN-5495 | S | medium | ok |  | PAN-5493 | MCP relay S-F: Google Trust Services fallback CA via EAB when Let's Encrypt rate-limits. Needs S-D (PAN-5493). |
 | 339 | PAN-2193 | S | high | ok |  |  | Held issues (objection/parked/vetoed/needs-handoff) are invisible in the Command Deck tree |
@@ -744,6 +745,18 @@ _Last sequenced: 2026-12-03T12:46:45Z · model: claude-opus-5-5 · open: 732_
 
 New and in pipeline, so it is pinned at rank 1. It ships no production code but gates four feature children of the Resources epic PAN-5848, which must share one approved layout.
 
+### PAN-5928 (rank 1)
+
+New and in pipeline, so it is pinned at rank 1. Substrate-labeled: the pickup controls misreport plan state for exactly the issues in flight, which misleads operators and any tooling that reads issue-state.
+
+### PAN-5929 (rank 1)
+
+New and in pipeline, so it is pinned at rank 1. Cosmetic typography fix on the Resources page; low impact but small and self-contained.
+
+### PAN-5930 (rank 1)
+
+New and in pipeline, so it is pinned at rank 1. Small operator-requested readability fix with a named server site and popover change.
+
 ### PAN-5567 (rank 5)
 
 New bug: on the default Codex transport the permission setting is silently ignored, so a Read-only choice still lets agents write. A safety setting that does nothing ranks with the top substrate fixes; the fix is small and well specified.
@@ -1048,18 +1061,6 @@ New bug found reviewing the PAN-5698 follow-up: the remote branch delete can dro
 
 Found cutting v0.65.0: CI was green but the local release check failed on two host-dependent tests. XS fix that removes false reds from the release verb, so it sits above routine medium work.
 
-### PAN-4566 (rank 70)
-
-Rank held at 63 but now unblocked: PAN-4559 closed, so the snapshot fallback this fix routes failures to is on main and work can start.
-
-### PAN-5653 (rank 70)
-
-New CodeRabbit follow-up on the just-merged PAN-5648 stack-lock fixes. Two Major findings are lock races in the shared file-lock and stack lock that guard container stop/restore, so it ranks beside its parent as high-importance substrate hardening.
-
-### PAN-5193 (rank 71)
-
-New planning bug placed in a freed high-tier slot. It blocks pan plan finalize for every epic child with a stub draft on main; the fix is a candidate-order change plus one test.
-
 
 <!-- machine-readable; do not hand-edit below this line -->
 
@@ -1067,10 +1068,10 @@ New planning bug placed in a freed high-tier slot. It blocks pan plan finalize f
 {
   "version": 1,
   "project": "overdeck",
-  "generatedAt": "2026-12-03T12:46:45Z",
+  "generatedAt": "2026-12-03T13:30:45Z",
   "model": "claude-opus-5-5",
   "pass": "incremental",
-  "openCount": 732,
+  "openCount": 733,
   "nodes": [
     {
       "issue": "PAN-5857",
@@ -1082,6 +1083,45 @@ New planning bug placed in a freed high-tier slot. It blocks pan plan finalize f
       "dependsOn": [],
       "why": "In pipeline. Clickable .tmp/ mockup of the new Resources layout; operator approval gates #5840, #5845, #5846, #5847.",
       "rationale": "New and in pipeline, so it is pinned at rank 1. It ships no production code but gates four feature children of the Resources epic PAN-5848, which must share one approved layout.",
+      "gate": "auto",
+      "planning": "auto"
+    },
+    {
+      "issue": "PAN-5928",
+      "rank": 1,
+      "size": "S",
+      "importance": "high",
+      "score": 66,
+      "condition": "ok",
+      "dependsOn": [],
+      "why": "In pipeline. isPlanned reads only main's .pan/specs, so every in-flight issue shows 'Planned: no spec'; also check task count source.",
+      "rationale": "New and in pipeline, so it is pinned at rank 1. Substrate-labeled: the pickup controls misreport plan state for exactly the issues in flight, which misleads operators and any tooling that reads issue-state.",
+      "gate": "auto",
+      "planning": "auto"
+    },
+    {
+      "issue": "PAN-5929",
+      "rank": 1,
+      "size": "XS",
+      "importance": "low",
+      "score": 34,
+      "condition": "ok",
+      "dependsOn": [],
+      "why": "In pipeline. Resources page hardcodes Space Grotesk instead of the theme display font; swap to font-display, add a lint guard.",
+      "rationale": "New and in pipeline, so it is pinned at rank 1. Cosmetic typography fix on the Resources page; low impact but small and self-contained.",
+      "gate": "auto",
+      "planning": "auto"
+    },
+    {
+      "issue": "PAN-5930",
+      "rank": 1,
+      "size": "S",
+      "importance": "low",
+      "score": 38,
+      "condition": "ok",
+      "dependsOn": [],
+      "why": "In pipeline. Conversation search indexing popover shows only a transcript UUID; add the project directory it belongs to.",
+      "rationale": "New and in pipeline, so it is pinned at rank 1. Small operator-requested readability fix with a named server site and popover change.",
       "gate": "auto",
       "planning": "auto"
     },
@@ -3536,19 +3576,6 @@ New planning bug placed in a freed high-tier slot. It blocks pan plan finalize f
       "planning": "auto"
     },
     {
-      "issue": "PAN-5448",
-      "rank": 207,
-      "size": "S",
-      "importance": "medium",
-      "score": 62,
-      "condition": "ok",
-      "dependsOn": [],
-      "why": "Left column gains a Files item that toggles the Files dock; Ctrl+Shift+E has no always-visible button. Operator-raised, spec complete",
-      "rationale": "New operator-raised discoverability fix (epic PAN-5284). The body names files, test cases, docs and acceptance, so it is ready to build; it ranks in the medium UI tier because UI discoverability is a stated operator priority.",
-      "gate": "auto",
-      "planning": "auto"
-    },
-    {
       "issue": "PAN-3629",
       "rank": 210,
       "size": "M",
@@ -4803,19 +4830,6 @@ New planning bug placed in a freed high-tier slot. It blocks pan plan finalize f
       "planning": "auto"
     },
     {
-      "issue": "PAN-5492",
-      "rank": 335,
-      "size": "L",
-      "importance": "medium",
-      "score": 54,
-      "condition": "ok",
-      "dependsOn": [],
-      "why": "MCP relay S-C: machine tunnel client and TLS listener for public /mcp; one public-ingress predicate. S-A (PAN-5490) closed.",
-      "rationale": "Its dependency S-A (PAN-5490) closed, so it is unblocked; rank stays directly behind S-B (PAN-5491) in the slice order.",
-      "gate": "auto",
-      "planning": "auto"
-    },
-    {
       "issue": "PAN-2650",
       "rank": 336,
       "size": "S",
@@ -4835,9 +4849,7 @@ New planning bug placed in a freed high-tier slot. It blocks pan plan finalize f
       "importance": "medium",
       "score": 52,
       "condition": "ok",
-      "dependsOn": [
-        "PAN-5492"
-      ],
+      "dependsOn": [],
       "why": "MCP relay S-D: ACME TLS-ALPN-01 certificates on the machine; key never leaves it. Needs S-C (PAN-5492).",
       "rationale": "New sibling slice of PAN-5058 (relay add-on). Its body says it cannot be planned until the PAN-5058 PRD is on main, so it ranks directly behind PAN-5058 in the slice build order (S-A, then S-B/S-C, S-D, S-E/S-F/S-G). Dependencies PAN-5058 closed, so they are dropped from dependsOn; the rank stays because it already reflects the unblocked work.",
       "gate": "auto",
@@ -4863,11 +4875,10 @@ New planning bug placed in a freed high-tier slot. It blocks pan plan finalize f
       "score": 52,
       "condition": "ok",
       "dependsOn": [
-        "PAN-5492",
         "PAN-5493"
       ],
       "why": "MCP relay S-E: Settings switch, enable flow, loopback end-to-end test and user docs. Needs S-C and S-D.",
-      "rationale": "S-B (PAN-5491) closed, so it is dropped from dependsOn; S-C (PAN-5492) and S-D (PAN-5493) still block it, so the rank stays.",
+      "rationale": "S-B (PAN-5491) closed, so it is dropped from dependsOn; S-C (PAN-5492) and S-D (PAN-5493) still block it, so the rank stays. Dependency PAN-5492 closed and is dropped from dependsOn; rank unchanged because PAN-5493 still blocks it.",
       "gate": "auto",
       "planning": "auto"
     },
@@ -11042,27 +11053,6 @@ New planning bug placed in a freed high-tier slot. It blocks pan plan finalize f
       "confidence": 1
     },
     {
-      "from": "PAN-5492",
-      "to": "PAN-5493",
-      "type": "unblocks",
-      "source": "github-ref",
-      "confidence": 1
-    },
-    {
-      "from": "PAN-5492",
-      "to": "PAN-5494",
-      "type": "unblocks",
-      "source": "github-ref",
-      "confidence": 1
-    },
-    {
-      "from": "PAN-5492",
-      "to": "PAN-5602",
-      "type": "informs",
-      "source": "ai-inferred",
-      "confidence": 0.7
-    },
-    {
       "from": "PAN-5493",
       "to": "PAN-5494",
       "type": "unblocks",
@@ -11418,6 +11408,13 @@ New planning bug placed in a freed high-tier slot. It blocks pan plan finalize f
       "type": "informs",
       "source": "github-ref",
       "confidence": 0.7
+    },
+    {
+      "from": "PAN-5857",
+      "to": "PAN-5929",
+      "type": "informs",
+      "source": "ai-inferred",
+      "confidence": 0.4
     },
     {
       "from": "PAN-5879",
