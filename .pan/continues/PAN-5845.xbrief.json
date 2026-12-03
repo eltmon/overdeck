@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-5845",
   "created": "2026-12-03T09:47:33.624Z",
-  "updated": "2026-12-03T10:17:41.997Z",
+  "updated": "2026-12-03T10:17:43.194Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -166,6 +166,11 @@
     "dialog.ac5": {
       "status": "completed",
       "doneAt": "2026-12-03T10:17:41.996Z"
+    },
+    "ui-groups": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-5845",
+      "claimedAt": "2026-12-03T10:17:43.194Z"
     }
   }
 }
