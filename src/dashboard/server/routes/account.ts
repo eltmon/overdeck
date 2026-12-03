@@ -18,12 +18,12 @@ import { HttpRouter, HttpServerRequest, HttpServerResponse } from 'effect/unstab
 import { escapeHtml } from '../../../lib/mcp/oauth-flow.js';
 import { channelOfRequest } from '../channel-peer.js';
 import { jsonResponse } from '../http-helpers.js';
+import { publicIngressOf } from '../public-ingress.js';
 import { accountSignInService, CALLBACK_PATH, type CallbackResult } from '../services/account-sign-in.js';
 import { accountViewService } from '../services/account-view.js';
 import {
   hasProxyForwardingHeader,
   isLoopbackPeer,
-  isTailscaleFunnelRequest,
   isTrustedLocalCaller,
   rejectUnauthorizedDashboardRequest,
   rejectUnsafeDashboardMutationRequest,
@@ -110,7 +110,8 @@ const callbackRoute = HttpRouter.add(
     const request = yield* HttpServerRequest.HttpServerRequest;
     const headers = request.headers as HeaderMap;
     // D-1: a real callback is a direct browser hit on 127.0.0.1 and never carries forwarding headers.
-    if (!isLoopbackPeer(request) || hasProxyForwardingHeader(headers) || isTailscaleFunnelRequest(headers)) {
+    // PAN-5492: and never a public request, Funnel or relay (a relay socket is never a loopback peer either).
+    if (!isLoopbackPeer(request) || hasProxyForwardingHeader(headers) || publicIngressOf(request) !== null) {
       return jsonResponse({ error: 'not found' }, { status: 404 });
     }
     const query = new URL(request.url, 'http://local').searchParams;
