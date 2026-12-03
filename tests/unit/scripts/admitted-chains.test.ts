@@ -15,6 +15,7 @@ const TYPECHECK_LANES = [
   'npm run typecheck:account',
   'npm run typecheck:share',
   'npm run typecheck:connect',
+  'npm run typecheck:mcp-relay', // PAN-5491
   'npm run typecheck:contracts',
   'npm run typecheck:anywhere-channel',
   'npm run typecheck:mobile',
@@ -25,7 +26,7 @@ describe('admitted chains (PAN-5617)', () => {
     expect(packageJson.scripts.typecheck).toBe('node scripts/gate-admitted.mjs chain:typecheck -- npm run typecheck:lanes');
   });
 
-  it('keeps the former 12-step typecheck chain under typecheck:lanes', () => {
+  it('keeps the typecheck chain under typecheck:lanes', () => {
     expect(packageJson.scripts['typecheck:lanes']!.split(' && ')).toEqual(TYPECHECK_LANES);
   });
 
