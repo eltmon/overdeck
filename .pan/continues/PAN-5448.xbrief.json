@@ -1,0 +1,114 @@
+{
+  "version": "1",
+  "issueId": "PAN-5448",
+  "created": "2026-12-02T23:02:16.626Z",
+  "updated": "2026-12-03T12:09:04.943Z",
+  "gitState": {},
+  "decisions": [],
+  "hazards": [],
+  "resumePoint": null,
+  "sessionHistory": [
+    {
+      "reason": "resume",
+      "agentModel": "claude-sonnet-5",
+      "timestamp": "2026-12-03T02:24:28.995Z"
+    }
+  ],
+  "items": {
+    "dock-toggle-shown": {
+      "status": "completed",
+      "claimedBy": "agent-pan-5448",
+      "claimedAt": "2026-12-02T23:02:16.626Z",
+      "doneAt": "2026-12-03T02:30:04.360Z"
+    },
+    "dock-toggle-shown.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-03T02:30:04.360Z"
+    },
+    "dock-toggle-shown.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-03T02:30:04.360Z"
+    },
+    "dock-toggle-shown.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-03T02:30:04.360Z"
+    },
+    "left-nav-files": {
+      "status": "completed",
+      "claimedBy": "agent-pan-5448",
+      "claimedAt": "2026-12-03T02:30:09.328Z",
+      "doneAt": "2026-12-03T02:37:55.359Z"
+    },
+    "left-nav-files.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-03T02:37:55.359Z"
+    },
+    "left-nav-files.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-03T02:37:55.359Z"
+    },
+    "left-nav-files.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-03T02:37:55.359Z"
+    },
+    "left-nav-files.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-03T02:37:55.359Z"
+    },
+    "left-nav-files.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-03T02:37:55.359Z"
+    },
+    "docs-user": {
+      "status": "completed",
+      "claimedBy": "agent-pan-5448",
+      "claimedAt": "2026-12-03T02:38:01.243Z",
+      "doneAt": "2026-12-03T02:39:12.055Z"
+    },
+    "docs-user.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-03T02:39:12.055Z"
+    },
+    "docs-user.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-03T02:39:12.055Z"
+    },
+    "docs-user.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-03T02:39:12.055Z"
+    },
+    "docs-dev": {
+      "status": "completed",
+      "claimedBy": "agent-pan-5448",
+      "claimedAt": "2026-12-03T02:39:21.184Z",
+      "doneAt": "2026-12-03T02:40:38.133Z"
+    },
+    "docs-dev.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-03T02:40:38.133Z"
+    },
+    "docs-dev.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-03T02:40:38.133Z"
+    },
+    "uat-left-nav-files": {
+      "status": "completed",
+      "claimedBy": "agent-pan-5448",
+      "claimedAt": "2026-12-03T02:40:44.727Z",
+      "doneAt": "2026-12-03T12:09:04.943Z"
+    },
+    "uat-left-nav-files.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-03T12:09:04.943Z"
+    },
+    "uat-left-nav-files.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-03T12:09:04.943Z"
+    },
+    "uat-left-nav-files.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-03T12:09:04.943Z"
+    }
+  },
+  "agentModel": "claude-sonnet-5"
+}

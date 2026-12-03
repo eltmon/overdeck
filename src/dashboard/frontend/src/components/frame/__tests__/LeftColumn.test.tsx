@@ -9,14 +9,29 @@ import {
   LEFT_COLUMN_COLLAPSED_KEY, LEFT_COLUMN_WIDTH_KEY, LeftColumn, OPEN_LEFT_COLUMN_EVENT,
 } from '../LeftColumn';
 import { DeckDialogsHost } from '../deck/DeckDialogsHost';
-import { TestDeckNavigationProvider } from '../deck/deckNavigation';
+import { TestDeckNavigationProvider, type DeckNavigationCall } from '../deck/deckNavigation';
 import { installShortcutListener, resetShortcutsForTests } from '../../../lib/shortcuts/registry';
+import { useWorkDockStore } from '../../dock/workDockStore';
 
 vi.mock('../ConversationsSection', () => ({ ConversationsSection: () => <div data-testid="stub-conversations" /> }));
 vi.mock('../IssuesSection', () => ({ IssuesSection: () => <div data-testid="stub-issues" /> }));
 vi.mock('../WorkspacesSection', () => ({ WorkspacesSection: () => <div data-testid="stub-workspaces" /> }));
 vi.mock('../LeftColumnFooter', () => ({ LeftColumnFooter: () => <div data-testid="stub-footer" /> }));
-vi.mock('../LeftNav', () => ({ LeftNav: () => <nav data-testid="stub-nav" /> }));
+vi.mock('../LeftNav', () => ({
+  LeftNav: ({ selectedProject, onOpenProjectDeck }: { selectedProject: string | null; onOpenProjectDeck: () => void }) => (
+    <nav data-testid="stub-nav">
+      <button
+        data-testid="left-nav-files"
+        onClick={() => {
+          if (selectedProject) useWorkDockStore.getState().openDock(selectedProject, { tab: 'files' });
+          onOpenProjectDeck();
+        }}
+      >
+        Files
+      </button>
+    </nav>
+  ),
+}));
 vi.mock('../NewConversationButton', () => ({ NewConversationButton: () => <button data-testid="stub-new-conversation">New conversation</button> }));
 vi.mock('../deck/DeckDataHost', () => ({ DeckDataHost: () => null }));
 vi.mock('../../CommandDeck/ForkModal', () => ({
@@ -34,10 +49,10 @@ function stubMatchMedia() {
   })));
 }
 
-function Shell({ selectedProject }: { selectedProject: string | null }) {
+function Shell({ selectedProject, calls }: { selectedProject: string | null; calls?: DeckNavigationCall[] }) {
   useEffect(() => installShortcutListener(), []);
   return (
-    <TestDeckNavigationProvider>
+    <TestDeckNavigationProvider calls={calls}>
       <LeftColumn
         activeTab="flywheel"
         selectedProject={selectedProject}
@@ -52,14 +67,14 @@ function Shell({ selectedProject }: { selectedProject: string | null }) {
   );
 }
 
-function renderShell(selectedProject: string | null = 'alpha') {
+function renderShell(selectedProject: string | null = 'alpha', calls?: DeckNavigationCall[]) {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false, staleTime: Infinity } } });
   client.setQueryData(['command-deck-projects'], []);
   client.setQueryData(['conversations'], []);
   client.setQueryData(['registered-projects'], []);
   return render(
     <QueryClientProvider client={client}>
-      <Shell selectedProject={selectedProject} />
+      <Shell selectedProject={selectedProject} calls={calls} />
     </QueryClientProvider>,
   );
 }
@@ -75,6 +90,7 @@ beforeEach(() => {
 afterEach(() => {
   cleanup();
   vi.unstubAllGlobals();
+  useWorkDockStore.setState({ byDeck: {} });
 });
 
 describe('LeftColumn (PAN-5293 F-D18)', () => {
@@ -146,6 +162,14 @@ describe('LeftColumn (PAN-5293 F-D18)', () => {
 
     fireEvent.click(screen.getByTestId('left-column-overlay'));
     expect(screen.getByTestId('left-column')).toHaveClass('hidden');
+  });
+
+  it('the Files item opens the selected deck through openInDeck (PAN-5448)', () => {
+    const calls: DeckNavigationCall[] = [];
+    renderShell('alpha', calls);
+    fireEvent.click(screen.getByTestId('left-nav-files'));
+    expect(calls).toContainEqual({ method: 'openInDeck', target: { projectKey: 'alpha' } });
+    expect(useWorkDockStore.getState().byDeck.alpha).toMatchObject({ open: true, tab: 'files' });
   });
 });
 

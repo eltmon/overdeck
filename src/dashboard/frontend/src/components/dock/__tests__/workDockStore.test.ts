@@ -145,6 +145,16 @@ describe('workDockStore', () => {
     expect(useWorkDockStore.getState().byDeck.alpha).toMatchObject({ open: true, tab: 'search' })
   })
 
+  it('toggleTab compares the shown tab when given one', () => {
+    const store = useWorkDockStore.getState()
+    store.openDock('alpha', { tab: 'live' })
+    store.toggleTab('alpha', 'files', 'files')
+    expect(useWorkDockStore.getState().byDeck.alpha.open).toBe(false)
+    store.openDock('alpha', { tab: 'live' })
+    store.toggleTab('alpha', 'files')
+    expect(useWorkDockStore.getState().byDeck.alpha).toMatchObject({ open: true, tab: 'files' })
+  })
+
   it('keeps quickOpen and openSeq out of the persisted JSON', () => {
     const store = useWorkDockStore.getState()
     store.openDock('alpha', { tab: 'files' })

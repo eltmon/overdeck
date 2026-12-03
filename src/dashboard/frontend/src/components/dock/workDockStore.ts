@@ -88,8 +88,12 @@ export interface WorkDockStore {
   clearReveal(deckKey: string): void
   /** The Files tab applied the filesFilter request: drop it, so a remount never re-applies it. */
   clearFilesFilter(deckKey: string): void
-  /** Closes the dock when it is open on `tab`; otherwise openDock({ tab }). */
-  toggleTab(deckKey: string, tab: DockTab): void
+  /**
+   * The Ctrl+Shift+E / Ctrl+Shift+G rule (B-D4): closes the dock when it shows `tab`,
+   * otherwise openDock({ tab }). `shownTab` is the tab on screen when the caller knows it
+   * (WorkDock: a stored 'live' tab with nothing live shows Files); without it the stored tab counts.
+   */
+  toggleTab(deckKey: string, tab: DockTab, shownTab?: DockTab): void
   setQuickOpen(deckKey: string, open: boolean): void
   /** Clamps to [260, 720] and rounds to an integer. */
   setWidth(deckKey: string, width: number): void
@@ -194,9 +198,9 @@ export const useWorkDockStore = create<WorkDockStore>((set, get) => {
       commit(deckKey, rest)
     },
 
-    toggleTab: (deckKey, tab) => {
+    toggleTab: (deckKey, tab, shownTab) => {
       const deck = current(deckKey)
-      if (deck.open && deck.tab === tab) get().closeDock(deckKey)
+      if (deck.open && (shownTab ?? deck.tab) === tab) get().closeDock(deckKey)
       else get().openDock(deckKey, { tab })
     },
 
