@@ -54,7 +54,7 @@ All paths are on `wss://mcp-relay.overdeck.ai`. Frames are JSON text messages of
 For each accepted TCP connection:
 
 1. **Client address.** With `MCP_RELAY_PROXY_PROTOCOL=v2` (Fly) the connection must start with a PROXY protocol v2 header; anything else is closed and logged `bad_proxy`. A `PROXY` command gives the client address; a `LOCAL` command (health checks) uses the socket's address. With `off` (a VPS, local runs, tests) no header is read and the socket's address is used.
-2. **ClientHello.** The relay reads the ClientHello, at most 16 KiB, within 10 s of the connection.
+2. **ClientHello.** The relay reads the ClientHello, at most 16 KiB in at most 64 TLS records, within 10 s of the connection.
 3. **Route by SNI.**
    - `mcp-relay.overdeck.ai` → TLS terminates in the relay (below).
    - A name matching `RELAY_HOSTNAME_RE` with a live tunnel → a stream on that tunnel.
@@ -70,6 +70,7 @@ For each accepted TCP connection:
 | `hello` after the tunnel upgrade | 10 s | `helloTimeoutMs` in `src/tunnels.ts` |
 | PROXY header and ClientHello read | 10 s | `clientHelloTimeoutMs` in `src/tunnels.ts` |
 | ClientHello size | 16 KiB | `MAX_CLIENT_HELLO_BYTES` in `src/client-hello.ts` |
+| TLS records one ClientHello may span (real clients use one or two) | 64 | `MAX_CLIENT_HELLO_RECORDS` in `src/client-hello.ts` |
 | PROXY v2 header | 16-byte header, an address block of at most 36 bytes, and at most 2,048 bytes of TLVs | `MAX_PROXY_V2_TLV_BYTES` in `src/proxy-v2.ts` |
 | Streams per hostname (pending plus active) | 32 | `maxStreamsPerHostname` in `src/tunnels.ts` |
 | Tunnels per process | 1,000 | `maxTunnels` in `src/tunnels.ts` |
