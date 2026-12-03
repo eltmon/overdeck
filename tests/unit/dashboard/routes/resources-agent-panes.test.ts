@@ -26,6 +26,11 @@ vi.mock('../../../../src/dashboard/server/services/backend-inventory.js', async 
   ...await importOriginal<typeof import('../../../../src/dashboard/server/services/backend-inventory.js')>(),
   getBackendPanes: async () => panes,
 }));
+// Cost stats run in a dashboard DB worker; this test reads only which panes are listed.
+vi.mock('../../../../src/dashboard/server/services/dashboard-poll-snapshots.js', async (importOriginal) => ({
+  ...await importOriginal<typeof import('../../../../src/dashboard/server/services/dashboard-poll-snapshots.js')>(),
+  getAgentCostStatsSnapshot: async () => [],
+}));
 vi.mock('../../../../src/lib/agents.js', () => ({ listAgentStates: () => [] }));
 vi.mock('../../../../src/lib/tmux.js', () => ({
   listSessionsSync: () => [],
