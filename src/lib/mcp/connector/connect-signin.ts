@@ -40,6 +40,8 @@ export interface SignInOptions {
   clientName?: string;
   /** The machine's name, shown on the activate page as a claim. */
   targetName?: string;
+  /** Ask overdeck.ai to let the user pick the machine; the stringless `connect` sets it (PAN-5799). */
+  pickMachine?: boolean;
   /** How long a run with a live pending sign-in polls for approval; 0 never polls. */
   waitSeconds: number;
 }
@@ -106,6 +108,7 @@ async function resumePendingSignIn(
         label: outcome.label,
         githubLogin: me.ok ? me.me.githubLogin : null,
         signedInAt: new Date(now()).toISOString(),
+        ...(outcome.target ? { target: outcome.target } : {}),
       };
       await writeAccount(opts.home, account);
       await removePendingSignIn(opts.home);
@@ -173,7 +176,13 @@ export async function ensureSignedIn(opts: SignInOptions, io: ConnectorIo, deps:
   try {
     code = await requestDeviceCode(
       baseUrl,
-      { platform, environmentId: clientId, clientName: opts.clientName, targetName: opts.targetName },
+      {
+        platform,
+        environmentId: clientId,
+        clientName: opts.clientName,
+        targetName: opts.targetName,
+        ...(opts.pickMachine ? { pickMachine: true } : {}),
+      },
       { fetch: deps.fetch },
     );
   } catch (error) {

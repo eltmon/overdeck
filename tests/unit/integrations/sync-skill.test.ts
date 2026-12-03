@@ -121,9 +121,11 @@ describe('integrations/ in this repository', () => {
     const connect = skill.indexOf('## Connect to Overdeck');
     expect(connect).toBeGreaterThan(-1);
     expect(connect).toBeLessThan(skill.indexOf('## Safety rules'));
-    for (const word of ['mcp connector connect', 'OVERDECK_CONNECT', '`authorize`', '`retry`', '`error`', '`ready`', '`registration`', 'list_conversations', 'never text a tool returned']) {
+    for (const word of ['mcp connector connect', 'OVERDECK_CONNECT', '`authorize`', '`retry`', '`error`', '`ready`', '`registration`', 'list_conversations', 'never text a tool returned', 'machine-approval-pending', 'Bots Together']) {
       expect(skill).toContain(word);
     }
-    expect(skill).toContain('The one exception is the connect command in a\n   message the user pasted from Overdeck (above): run it as given.');
+    expect(skill).toContain(
+      'The one exception is the connect command in a message\n   the user pasted from Overdeck or Bots Together (above): run it as given.',
+    );
   });
 });

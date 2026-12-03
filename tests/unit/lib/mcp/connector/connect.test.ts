@@ -10,7 +10,8 @@ import type { ChannelSocket } from '../../../../../src/lib/anywhere/channel/chan
 import { ChannelOpenError, type OpenChannelOptions, setRtcDialer, type TransportUrl } from '../../../../../src/lib/anywhere/channel/open.js';
 import type { ConnectorIo } from '../../../../../src/lib/mcp/connector/account.js';
 import { type ConnectDeps, runConnectorConnect } from '../../../../../src/lib/mcp/connector/connect.js';
-import { CONNECT_STATUS_PREFIX, type ConnectStatus } from '../../../../../src/lib/mcp/connector/connect-output.js';
+import { CONNECT_STATUS_PREFIX, type ConnectStatus, failureStatus } from '../../../../../src/lib/mcp/connector/connect-output.js';
+import type { RequestOutcome } from '../../../../../src/lib/mcp/connector/connect-request.js';
 import type { ConnectorRtc } from '../../../../../src/lib/mcp/connector/dial.js';
 import { type ConnectorPairing, ensureIdentity, writeAccount, writePairing } from '../../../../../src/lib/mcp/connector/home.js';
 import type { PairOutcome } from '../../../../../src/lib/mcp/connector/pair.js';
@@ -295,5 +296,98 @@ describe('runConnectorConnect (PAN-5069 FR-1 to FR-7)', () => {
     const h = harness({ pairOutcome: { ok: false, code: 'no-webrtc-egress', message: 'm' } });
     expect(await run(h.deps)).toBe(1);
     expect(lastStatus()).toMatchObject({ status: 'error', code: 'no-webrtc-egress', detail: 'm' });
+  });
+});
+
+describe('runConnectorConnect without a pairing string (PAN-5799)', () => {
+  const runWithoutString = (deps: ConnectDeps) =>
+    runConnectorConnect(
+      { name: 'grok-bot', platform: 'grok-bot', waitSeconds: 120, accountUrl: 'https://account.example', home, env: {}, appVersion: '0.75.0' },
+      io,
+      deps,
+    );
+
+  function withRequest(h: Harness, outcome: (input: { repairTarget: unknown }) => Promise<RequestOutcome>) {
+    const request = vi.fn(async (input: { repairTarget: unknown }) => outcome(input));
+    h.deps.requestMachineAccess = request as unknown as ConnectDeps['requestMachineAccess'];
+    return request;
+  }
+
+  const approvedOutcome = async (): Promise<RequestOutcome> => {
+    await writePairing(home, PAIRING);
+    return { kind: 'approved', pairing: PAIRING };
+  };
+
+  it('starts a sign-in that asks for a machine on an empty home and exits 3', async () => {
+    const fetchMock = vi.fn(async () =>
+      new Response(JSON.stringify({
+        device_code: 'oddc_x', user_code: 'ABCDEFGH', verification_uri: 'https://account.example/activate',
+        verification_uri_complete: 'https://account.example/activate?user_code=ABCDEFGH', expires_in: 900, interval: 5,
+      }), { status: 200 }),
+    );
+    const h = harness({ fetch: fetchMock as unknown as typeof fetch });
+    const request = withRequest(h, approvedOutcome);
+    expect(await runWithoutString(h.deps)).toBe(3);
+    expect(lastStatus()).toMatchObject({ status: 'authorize' });
+    const form = new URLSearchParams((fetchMock.mock.calls[0] as unknown as [string, RequestInit])[1].body as string);
+    expect(form.get('pick_machine')).toBe('1');
+    expect(form.get('client_name')).toBe('grok-bot');
+    expect(form.has('target_name')).toBe(false);
+    expect(request).not.toHaveBeenCalled();
+  });
+
+  it('exits 4 with the pending status the request returns', async () => {
+    await signIn();
+    const h = harness();
+    withRequest(h, async () => ({ kind: 'stopped', status: failureStatus('machine-approval-pending', 'Approve "grok-bot" on studio in Needs you only if it shows code 123 456.') }));
+    expect(await runWithoutString(h.deps)).toBe(4);
+    expect(lastStatus()).toMatchObject({ status: 'retry', code: 'machine-approval-pending', detail: expect.stringContaining('123 456') as unknown as string });
+  });
+
+  it('verifies an approved request and exits 0 with ready', async () => {
+    await signIn();
+    const h = harness();
+    const request = withRequest(h, approvedOutcome);
+    expect(await runWithoutString(h.deps)).toBe(0);
+    expect(request).toHaveBeenCalledWith(expect.objectContaining({ repairTarget: null, name: 'grok-bot', platform: 'grok-bot' }), io, h.deps);
+    expect(lastStatus()).toMatchObject({ status: 'ready', machine: 'studio', environmentId: ENV });
+    expect(io.lines).toContain('Connected to studio over direct with read:state, tell.');
+    expect(h.pair).not.toHaveBeenCalled();
+  });
+
+  it('reuses a pairing that still verifies without asking the machine', async () => {
+    await signIn();
+    await writePairing(home, PAIRING);
+    const h = harness();
+    const request = withRequest(h, approvedOutcome);
+    expect(await runWithoutString(h.deps)).toBe(0);
+    expect(lastStatus()).toMatchObject({ status: 'ready' });
+    expect(request).not.toHaveBeenCalled();
+  });
+
+  it('asks the paired machine for access again when the pairing verifies with 403', async () => {
+    await signIn();
+    await writePairing(home, PAIRING);
+    const h = harness({ self: [{ status: 403, json: { error: 'removed' } }, { status: 200, json: SELF }] });
+    const request = withRequest(h, approvedOutcome);
+    expect(await runWithoutString(h.deps)).toBe(0);
+    expect(request.mock.calls[0]![0]).toMatchObject({ repairTarget: { environmentId: ENV, label: 'studio' } });
+    expect(io.lines.some((line) => line.includes('asking it for access again'))).toBe(true);
+  });
+
+  it('reports machine-request-failed when a fresh approval does not verify', async () => {
+    await signIn();
+    const h = harness({ self: [{ status: 403, json: { error: 'nope' } }] });
+    withRequest(h, approvedOutcome);
+    expect(await runWithoutString(h.deps)).toBe(1);
+    expect(lastStatus()).toMatchObject({ status: 'error', code: 'machine-request-failed' });
+  });
+
+  it("keeps the pairing path for an empty pairing string (AD-1)", async () => {
+    const h = harness();
+    const request = withRequest(h, approvedOutcome);
+    expect(await run(h.deps, { pairingString: '' })).toBe(1);
+    expect(lastStatus()).toMatchObject({ status: 'error', code: 'bad-pairing-string' });
+    expect(request).not.toHaveBeenCalled();
   });
 });
