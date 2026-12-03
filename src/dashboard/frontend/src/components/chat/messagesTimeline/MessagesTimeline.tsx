@@ -96,6 +96,7 @@ export const MessagesTimeline = memo(function MessagesTimeline({
   onTargetMessageHandled,
   bookmarksEnabled = false,
   citationsEnabled = false,
+  editFromHereEnabled = false,
   history,
   onLoadOlder,
   onLoadOlderUntil,
@@ -621,6 +622,7 @@ export const MessagesTimeline = memo(function MessagesTimeline({
                       onPaneChoiceAnswered={onPaneChoiceAnswered}
                       bookmarkable={bookmarksEnabled}
                       citeConversationName={citationsEnabled ? conversationName : undefined}
+                      editFromHereConversationName={editFromHereEnabled ? conversationName : undefined}
                     />
                     {markersForRow?.map((marker) => (
                       <RoundDivider
@@ -667,6 +669,7 @@ export const MessagesTimeline = memo(function MessagesTimeline({
                 onPaneChoiceAnswered={onPaneChoiceAnswered}
                 bookmarkable={bookmarksEnabled}
                 citeConversationName={citationsEnabled ? conversationName : undefined}
+                editFromHereConversationName={editFromHereEnabled ? conversationName : undefined}
               />
               {markersForRow?.map((marker) => (
                 <RoundDivider

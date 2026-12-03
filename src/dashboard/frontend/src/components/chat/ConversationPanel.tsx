@@ -13,6 +13,7 @@ import { ConversationAboutDrawer } from './ConversationAboutDrawer';
 import type { Conversation } from '../CommandDeck/ConversationList';
 import { MessagesTimeline, type RoundMarker } from './MessagesTimeline';
 import { ComposerFooter } from './ComposerFooter';
+import { EditFromHereHost } from './EditFromHereDialog';
 import { ConversationResumeControls } from './ConversationResumeControls';
 import { useStableComposerProps } from './useStableComposerProps';
 import { useConversationPaneChoice } from '../../lib/useConversationPaneChoice';
@@ -851,12 +852,15 @@ function ConversationView({ conversation, onResume, onArchive, archivePending = 
           onTargetMessageHandled={onTargetMessageHandled}
           bookmarksEnabled
           citationsEnabled={!hideComposer && !onResume && !isForking && !conversation.clearedToConvId && acceptsInput(conversation)}
+          editFromHereEnabled={!hideComposer && !onResume && !isForking && !conversation.clearedToConvId && acceptsInput(conversation)
+            && getHarnessBehavior(conversation.harness ?? 'claude-code').capabilities.conversationRewind !== 'none'}
           history={olderHistory}
           onLoadOlder={olderHistory.loadOlder}
           onLoadOlderUntil={olderHistory.loadOlderUntil}
         />
         </ToolBodyLoaderContext.Provider>
       )}
+      <EditFromHereHost conversationName={conversation.name} />
       {/* PAN-1458: when this conversation was cleared via Claude Code's /clear, show a
           banner linking to the sibling that continues the work. The composer/resume bar
           is suppressed because the conversation is permanently ended — interacting here

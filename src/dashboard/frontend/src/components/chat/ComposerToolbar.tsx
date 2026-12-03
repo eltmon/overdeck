@@ -45,6 +45,8 @@ export interface ComposerToolbarProps {
   setIsVoiceWidgetOpen: Dispatch<SetStateAction<boolean>>;
   voiceState: { isListening: boolean; error: string | null };
   sendDisabled: boolean;
+  /** PAN-5852: the send button's title when it differs from the default (e.g. while rewinding). */
+  sendTitle?: string;
   onSend: () => void;
 }
 
@@ -74,6 +76,7 @@ export function ComposerToolbar({
   setIsVoiceWidgetOpen,
   voiceState,
   sendDisabled,
+  sendTitle,
   onSend,
 }: ComposerToolbarProps) {
   return (
@@ -158,7 +161,7 @@ export function ComposerToolbar({
         onClick={onSend}
         disabled={sendDisabled}
         type="button"
-        title="Send message (Enter)"
+        title={sendTitle ?? 'Send message (Enter)'}
       >
         <SendHorizontal size={16} />
       </button>

@@ -134,6 +134,24 @@ export async function postRewind(conversationName: string, body: RewindRequest):
   }
 }
 
+export interface EditFromHereTarget {
+  conversationName: string;
+  messageId: string;
+}
+
+interface EditFromHereState {
+  target: EditFromHereTarget | null;
+  open: (conversationName: string, messageId: string) => void;
+  close: () => void;
+}
+
+/** The message whose Edit from here dialog is open; rows open it, the conversation view mounts the dialog. */
+export const useEditFromHereStore = create<EditFromHereState>()((set) => ({
+  target: null,
+  open: (conversationName, messageId) => set({ target: { conversationName, messageId } }),
+  close: () => set({ target: null }),
+}));
+
 /** Appends `prompt` to the composer draft (one blank line between), adds `files` as new uploads, and focuses the end. */
 export function applyRewindToComposer(conversationName: string, prompt: string, files: readonly File[]): void {
   const target = getComposerRestoreTarget(conversationName);

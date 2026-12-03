@@ -17,6 +17,7 @@ import {
   fetchRewindOptions,
   postRewind,
   RewindRequestError,
+  useEditFromHereStore,
   type RewindOptions,
 } from '../../lib/conversationRewind';
 
@@ -32,6 +33,20 @@ export interface EditFromHereDialogProps {
 }
 
 type Pending = 'keep' | 'files' | null;
+
+/** Mounts the dialog when a row of this conversation asked for Edit from here (FR-1). */
+export function EditFromHereHost({ conversationName }: { conversationName: string }) {
+  const target = useEditFromHereStore((state) => state.target);
+  if (!target || target.conversationName !== conversationName) return null;
+  return (
+    <EditFromHereDialog
+      key={target.messageId}
+      conversationName={conversationName}
+      messageId={target.messageId}
+      onClose={() => useEditFromHereStore.getState().close()}
+    />
+  );
+}
 
 function errorMessage(error: unknown): string {
   return error instanceof Error ? error.message : String(error);

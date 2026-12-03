@@ -38,9 +38,11 @@ interface RowProps {
   bookmarkable?: boolean;
   /** PAN-4642 — main timeline only: selected message text can be cited into the composer. */
   citeConversationName?: string;
+  /** PAN-5852 — main timeline only: user rows offer Edit from here for this conversation. */
+  editFromHereConversationName?: string;
 }
 
-export const TimelineRowRenderer = memo(function TimelineRowRenderer({ row, isStreaming, conversationName, cwd, issueId, sendNowAvailable, agentId, subagentByToolUseId, onOpenSubagent, turnChanges, hideToolCalls, workingPhase, onConfirmCommand, onOpenTerminal, onPaneChoiceAnswered, bookmarkable, citeConversationName }: RowProps) {
+export const TimelineRowRenderer = memo(function TimelineRowRenderer({ row, isStreaming, conversationName, cwd, issueId, sendNowAvailable, agentId, subagentByToolUseId, onOpenSubagent, turnChanges, hideToolCalls, workingPhase, onConfirmCommand, onOpenTerminal, onPaneChoiceAnswered, bookmarkable, citeConversationName, editFromHereConversationName }: RowProps) {
   if (row.kind === 'working') {
     return <WorkingIndicator startedAt={row.createdAt} phase={workingPhase} />;
   }
@@ -86,6 +88,8 @@ export const TimelineRowRenderer = memo(function TimelineRowRenderer({ row, isSt
         citeConversationName={citeConversationName}
         sendNowConversationName={sendNowAvailable ? conversationName : undefined}
         sendNowAgentId={agentId}
+        editFromHereConversationName={editFromHereConversationName}
+        editFromHereDisabled={isStreaming}
       />
     );
   }

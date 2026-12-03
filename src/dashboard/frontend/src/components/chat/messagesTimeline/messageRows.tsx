@@ -1,5 +1,5 @@
 import { useMemo, useRef, useState, type ReactNode } from 'react';
-import { ChevronDown, ChevronRight, ClipboardList, GitBranchPlus } from 'lucide-react';
+import { ChevronDown, ChevronRight, ClipboardList, GitBranchPlus, Pencil } from 'lucide-react';
 import { isReviewerContextMessage, isSummaryForkMessage, parseSlashCommandMessage } from '@overdeck/contracts';
 import type { ChatMessage } from '../chat-types';
 import { ChatMarkdown } from '../ChatMarkdown';
@@ -8,6 +8,7 @@ import type { TurnChanges } from './turnChanges';
 import styles from '../../CommandDeck/styles/command-deck.module.css';
 import { useComposerStore } from '../../../lib/composerStore';
 import { sendNowQueued } from '../../../lib/composerSendNow';
+import { useEditFromHereStore } from '../../../lib/conversationRewind';
 import { openImageLightbox } from '../ImageLightbox';
 import { type AttachmentImageRef, extractAttachmentImageRefs, formatElapsed, formatTimestamp } from './helpers';
 import { SlashCommandDivider } from './dividers';
@@ -88,7 +89,7 @@ function AttachmentThumbnail({ attachment, onFailed }: { attachment: AttachmentI
   );
 }
 
-export function UserMessageRow({ message, cwd, issueId, bookmarkable, citeConversationName, sendNowConversationName, sendNowAgentId }: { message: ChatMessage; cwd?: string; issueId?: string | null; bookmarkable?: boolean; citeConversationName?: string; sendNowConversationName?: string; sendNowAgentId?: string }) {
+export function UserMessageRow({ message, cwd, issueId, bookmarkable, citeConversationName, sendNowConversationName, sendNowAgentId, editFromHereConversationName, editFromHereDisabled }: { message: ChatMessage; cwd?: string; issueId?: string | null; bookmarkable?: boolean; citeConversationName?: string; sendNowConversationName?: string; sendNowAgentId?: string; /** PAN-5852: the conversation whose Edit from here dialog this row opens; unset hides the button. */ editFromHereConversationName?: string; editFromHereDisabled?: boolean }) {
   const slashCommand = parseSlashCommandMessage(message.text);
   if (slashCommand) {
     return <SlashCommandDivider command={slashCommand.command} createdAt={message.createdAt} />;
@@ -197,6 +198,9 @@ export function UserMessageRow({ message, cwd, issueId, bookmarkable, citeConver
               </>
             ) : formatTimestamp(message.createdAt)
           )}
+          {editFromHereConversationName && !isOptimistic && !message.localCommand && (
+            <EditFromHereButton conversationName={editFromHereConversationName} messageId={message.id} disabled={!!editFromHereDisabled} />
+          )}
         </span>
       </div>
       <MessageRoleIcon
@@ -206,6 +210,22 @@ export function UserMessageRow({ message, cwd, issueId, bookmarkable, citeConver
         className="ml-2 mt-3 shrink-0 text-muted-foreground opacity-70"
       />
     </div>
+  );
+}
+
+/** PAN-5852 FR-1: the pencil that opens Edit from here for this user message. */
+function EditFromHereButton({ conversationName, messageId, disabled }: { conversationName: string; messageId: string; disabled: boolean }) {
+  return (
+    <button
+      type="button"
+      aria-label="Edit from here"
+      title={disabled ? 'Wait for the current turn to finish, or interrupt it, to edit from here' : 'Edit from here'}
+      disabled={disabled}
+      onClick={() => useEditFromHereStore.getState().open(conversationName, messageId)}
+      className="ml-1.5 inline-flex items-center border-0 bg-transparent p-0 align-middle text-muted-foreground hover:text-foreground disabled:cursor-default disabled:opacity-40"
+    >
+      <Pencil size={12} />
+    </button>
   );
 }
 
