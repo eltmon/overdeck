@@ -141,7 +141,7 @@ describe("HarnessCapabilities (PAN-4562)", () => {
     ["opencode", "fresh-replay"],
     ["grok", "fresh-replay"],
     ["antigravity", "fresh-replay"],
-    ["kimi-code", "fresh-replay"],
+    ["kimi-code", "none"],
     ["ohmypi", "none"],
     ["muse", "none"],
     ["prime-agent", "none"],

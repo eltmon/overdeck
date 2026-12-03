@@ -272,7 +272,9 @@ export const KIMI_CODE_CAPABILITIES: HarnessCapabilities = {
   reapsPrivateDaemonOnStop: false,
   attachmentDelivery: "inline-paths",
   nativeManualCompact: false,
-  conversationRewind: "fresh-replay",
+  // PAN-5852 F-1: a resume follows the kimi-session-id pointer, not the conversation locator, so a
+  // fresh-replay rewind would silently resume the discarded turns. Off until the pointer is moved.
+  conversationRewind: "none",
   paneInputGuard: false,
   transcriptDeliveryReceipt: false,
   hostEffortFlag: false,

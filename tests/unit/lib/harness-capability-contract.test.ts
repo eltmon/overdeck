@@ -213,7 +213,7 @@ describe('conversation rewind tier (PAN-5852 D-1)', () => {
     ['opencode', 'fresh-replay'],
     ['grok', 'fresh-replay'],
     ['antigravity', 'fresh-replay'],
-    ['kimi-code', 'fresh-replay'],
+    ['kimi-code', 'none'],
     ['ohmypi', 'none'],
     ['muse', 'none'],
     ['prime-agent', 'none'],
