@@ -381,6 +381,13 @@ describe('bookkeeping-only commits on top of a reviewed head (PAN-5814)', () => 
     await expect(chain(repo, moved)).resolves.toContain(`commit ${moved.slice(0, 12)} changes feature.ts, which is not bookkeeping`);
   });
 
+  it('refuses a path that only looks like bookkeeping once trimmed', async () => {
+    const repo = makeRepo('api');
+    const spaced = commitFiles(repo, repo.work, 'chore: not really state', { ' .pan/x.ts': 'export const x = 1;\n' });
+
+    await expect(chain(repo, spaced)).resolves.toContain(`commit ${spaced.slice(0, 12)} changes  .pan/x.ts, which is not bookkeeping`);
+  });
+
   it('accepts a bookkeeping commit followed by a door merge of main, and the door builds it', async () => {
     const repo = makeRepo('api');
     const bookkeeping = commitFiles(repo, repo.work, 'chore: state', continueFile());

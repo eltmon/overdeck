@@ -30,7 +30,7 @@
  * This module imports nothing from `merge-target.ts`, which imports it.
  */
 
-import { isBookkeepingOnlyMove, isBookkeepingPath, parseGitPathList } from '../../../../lib/cloister/bookkeeping-paths.js';
+import { isBookkeepingOnlyMove, isBookkeepingPath } from '../../../../lib/cloister/bookkeeping-paths.js';
 
 /** Runs `git <args>` in one repo's workspace; rejects on a nonzero exit, with the exit code as `code`. */
 export type MemberGitRun = (args: string) => Promise<{ stdout: string }>;
@@ -125,8 +125,8 @@ async function cleanMergeTree(git: MemberGitRun, ours: string, theirs: string): 
  *
  * Each commit is judged by its own change, never by the net diff of the
  * range, so a code edit followed by its revert still refuses. Paths are read
- * without rename detection, so moving a code file under `.pan/` names the
- * code path and refuses. Walking first parents down to `reviewedHead` proves
+ * NUL-separated and without rename detection, so moving a code file under
+ * `.pan/` names the code path and refuses. Walking first parents down to `reviewedHead` proves
  * it is an ancestor; a head that never reaches it refuses.
  *
  * This is stricter than the work-agent push check (`agentPushRefusal`), which
@@ -155,7 +155,8 @@ export async function doorMergeChainRefusal(
       const parents = (await git(`rev-list --parents -n 1 ${commit}`)).stdout.trim().split(/\s+/).slice(1);
       if (parents.length === 1) {
         const [parent] = parents;
-        const touched = parseGitPathList((await git(`diff-tree -r --no-renames --name-only ${parent} ${commit}`)).stdout);
+        // NUL-separated and untrimmed: a path like ` .pan/x` must not read as `.pan/x`.
+        const touched = (await git(`diff-tree -r -z --no-renames --name-only ${parent} ${commit}`)).stdout.split('\0').filter(Boolean);
         if (!isBookkeepingOnlyMove(touched)) {
           const code = touched.filter(path => !isBookkeepingPath(path));
           return refuse(`commit ${short(commit)} changes ${code.slice(0, 5).join(', ')}${code.length > 5 ? ` and ${code.length - 5} more` : ''}, `
