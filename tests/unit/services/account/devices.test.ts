@@ -212,6 +212,37 @@ describe('device records (PAN-4293 account-device-credentials)', () => {
     expect(await verifyDeviceToken(rc, holder.token)).toMatchObject({ ok: true, environmentId: ENV_A });
   });
 
+  it('when a proven rotation loses the bind race, the unique index refuses the bind and the device rotates unbound', async () => {
+    const { env, deps } = setup();
+    const rc = makeRc({ env, deps });
+    await seedUser(rc, 'u1', TEST_OWNER_GITHUB_ID);
+    const holder = await mint(rc, 'u1', 'linux-x64', ENV_A, '');
+    const stuck = await mint(rc, 'u1', 'linux-x64', ENV_A, '');
+    expect(await verifyDeviceToken(rc, stuck.token)).toMatchObject({ ok: true, environmentId: '' });
+    // The holder check reads "free" (as if the holder had just been revoked and a racing sign-in re-bound it), so the
+    // rotation tries to bind and the UPDATE hits UNIQUE.
+    const realDb = env.DB;
+    const racingDb = new Proxy(realDb, {
+      get(target, prop, receiver) {
+        if (prop !== 'prepare') return Reflect.get(target, prop, receiver);
+        return (sql: string) => {
+          const stmt = target.prepare(sql);
+          if (!sql.startsWith('SELECT 1 AS held')) return stmt;
+          return { bind: () => ({ first: async () => null }) } as unknown as typeof stmt;
+        };
+      },
+    });
+    const rotated = await mint(makeRc({ env: { ...env, DB: racingDb }, deps }), 'u1', 'linux-x64', ENV_A, stuck.token);
+    expect(rotated.deviceId).toBe(stuck.deviceId);
+    expect(rotated.token).not.toBe(stuck.token);
+    expect(await verifyDeviceToken(rc, rotated.token)).toMatchObject({ ok: true, deviceId: stuck.deviceId, environmentId: '' });
+    expect(await verifyDeviceToken(rc, stuck.token)).toMatchObject({ ok: false });
+    expect(await verifyDeviceToken(rc, holder.token)).toMatchObject({ ok: true, deviceId: holder.deviceId, environmentId: ENV_A });
+    expect((await listDevicesForUser(rc, 'u1')).map((d) => [d.device_id, d.environment_bound]).sort()).toEqual(
+      [[holder.deviceId, 1], [stuck.deviceId, 0]].sort(),
+    );
+  });
+
   it('an older client (no current_token field) signing in again on a desktop is refused with the update message; nothing changes', async () => {
     const { rc } = setup();
     await seedUser(rc, 'u1', TEST_OWNER_GITHUB_ID);

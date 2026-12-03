@@ -45,7 +45,7 @@ function deviceInsert(db: ReturnType<typeof createTestD1>, id: string, user: str
 describe('account service schema (PAN-4293 account-schema)', () => {
   it('applies the migrations on an empty database', () => {
     const { files } = migrated();
-    expect(files).toEqual(['0001_init.sql', '0002_account_page.sql', '0003_device_grant_names.sql', '0004_billing.sql', '0005_device_grant_place.sql', '0006_device_environment_bound.sql', '0007_open_signup.sql', '0008_device_grant_machine.sql', '0009_mcp_hostnames.sql']);
+    expect(files).toEqual(['0001_init.sql', '0002_account_page.sql', '0003_device_grant_names.sql', '0004_billing.sql', '0005_device_grant_place.sql', '0006_device_environment_bound.sql', '0007_open_signup.sql', '0008_device_grant_machine.sql', '0009_mcp_hostnames.sql', '0010_device_grant_removal_confirmed.sql']);
   });
 
   it('0006 keeps every existing device holding its environment, and its index refuses a second active holder', async () => {
@@ -116,6 +116,18 @@ describe('account service schema (PAN-4293 account-schema)', () => {
       .bind('dch1')
       .first();
     expect(row).toEqual({ pick_machine: 0, target_environment_id: null, target_label: null, pick_token_hash: null });
+  });
+
+  it('0010 adds step_token_hash and removal_confirmed_at; a row inserted without them reads two nulls (PAN-5888)', async () => {
+    const { db } = migrated();
+    await db
+      .prepare(
+        "INSERT INTO device_grants (device_code_hash, user_code_hash, platform, environment_id, status, created_at, expires_at) VALUES (?, ?, ?, ?, 'pending', ?, ?)",
+      )
+      .bind('dch1', 'uch1', 'linux-x64', '11111111-2222-4333-8444-555555555555', 1, 2)
+      .run();
+    const row = await db.prepare('SELECT step_token_hash, removal_confirmed_at FROM device_grants WHERE device_code_hash = ?').bind('dch1').first();
+    expect(row).toEqual({ step_token_hash: null, removal_confirmed_at: null });
   });
 
   it('creates the eleven account tables, the four billing tables, blocked_accounts (PAN-4294, PAN-5455) and mcp_hostnames (PAN-5490)', () => {

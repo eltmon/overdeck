@@ -52,6 +52,8 @@ interface DeviceGrantRow {
   target_environment_id: string | null;
   target_label: string | null;
   pick_token_hash: string | null;
+  step_token_hash: string | null;
+  removal_confirmed_at: number | null;
   status: GrantStatus;
   user_id: string | null;
   interval_s: number;
@@ -156,9 +158,57 @@ export function requestAge(createdAt: number, now: number): string {
 }
 
 export const TOKEN_POWER_MESSAGE =
-  'Authorizing gives that device a token that acts as your Overdeck account on overdeck.ai. It can do things such as list your machines, ask them for access (each machine still has to approve), add a machine to your account, open shared sessions, manage your devices and delete your account.';
+  'Authorizing gives that device a token that acts as your Overdeck account on overdeck.ai. It can do things such as list your machines and devices, ask your machines for access (each machine still has to approve), add a machine to your account and open shared sessions. Removing another device or deleting your account needs this website.';
 export const ONLY_YOUR_SIGN_IN_MESSAGE =
   'The place is where the device or bot that asked is running, which can differ from where you are. Authorize only if you just asked a device or bot to connect to your account. If you did not, close this tab.';
+
+/** How long after a device's removal a sign-in that names its environment shows the removal notice (PAN-5888). */
+export const RECENT_REMOVAL_WINDOW_MS = 30 * 24 * 60 * 60 * 1000;
+
+export const REMOVED_DURING_SIGN_IN_MESSAGE = 'This device was removed from your account while it was signing in. Sign in again.';
+
+/** The notice for a sign-in that names the environment of a recently removed device (PAN-5888); `removedAt` is epoch ms. */
+export function recentRemovalMessage(removedAt: number): string {
+  const day = new Date(removedAt).toISOString().slice(0, 10);
+  return `This sign-in is for a device that was removed from your account on ${day} (UTC). Connect it again only if you are signing that device in yourself. If you did not start this, close this tab and check your devices on your account page.`;
+}
+
+/**
+ * PAN-5888: the newest revoked_at of a device this user removed (by hand or by the operator) in `environmentId`
+ * within RECENT_REMOVAL_WINDOW_MS, or null. Null too while an active device holds the environment: a sign-in
+ * without proof then gets a device that does not hold it (mintDevice), so it cannot act as that machine.
+ */
+async function recentRemoval(rc: RequestContext, userId: string, environmentId: string, now: number): Promise<number | null> {
+  const db = rc.env.DB;
+  const held = await db
+    .prepare('SELECT 1 AS held FROM devices WHERE user_id = ? AND environment_id = ? AND environment_bound = 1 AND revoked_at IS NULL')
+    .bind(userId, environmentId)
+    .first<{ held: number }>();
+  if (held !== null) return null;
+  const row = await db
+    .prepare("SELECT MAX(revoked_at) AS at FROM devices WHERE user_id = ? AND environment_id = ? AND revoked_at > ? AND revoked_by IN ('user', 'operator')")
+    .bind(userId, environmentId, now - RECENT_REMOVAL_WINDOW_MS)
+    .first<{ at: number | null }>();
+  return row?.at ?? null;
+}
+
+/**
+ * PAN-5888: the step after GitHub for a grant whose environment lost its device recently, before a pick grant's
+ * picker. The one-time step token (stored hashed in step_token_hash) ties the Continue post to this grant and to the
+ * GitHub identity that finished the leg.
+ */
+function recentRemovalStep(grant: DeviceGrantRow, stepToken: string, removedAt: number, now: number): string {
+  return layout(
+    'Connect a device',
+    `<h1>Connect a device</h1>
+<p class="warn">${escapeHtml(recentRemovalMessage(removedAt))}</p>
+<p>${requestOrigin(grant, now)}</p>
+<form method="post" action="/activate/continue">
+  <input type="hidden" name="step_token" value="${stepToken}">
+  <button type="submit">Connect this device again</button>
+</form>`,
+  );
+}
 
 function activateForm(prefill: string, error: string | null): string {
   const notice = error ? `<p class="warn">${escapeHtml(error)}</p>` : '';
@@ -312,10 +362,25 @@ export async function onGitHubIdentity(rc: RequestContext, payload: Payload, ide
     if (resolution.reason === 'account_deleting') return errorPage(403, ACCOUNT_DELETING_MESSAGE, 'Account deletion in progress');
     return notAdmittedPage(resolution.reason);
   }
+  const now = rc.deps.now();
+  const removedAt = await recentRemoval(rc, resolution.userId, grant.environment_id, now);
+  if (removedAt !== null) {
+    // PAN-5888: every grant, pick grants included, stays pending until the Continue post. A new GitHub leg replaces
+    // the identity and the step token and voids an earlier pick token.
+    const stepToken = randomHex(32);
+    await rc.env.DB.prepare(
+      "UPDATE device_grants SET user_id = ?, step_token_hash = ?, pick_token_hash = NULL WHERE device_code_hash = ? AND status = 'pending'",
+    )
+      .bind(resolution.userId, await sha256Hex(stepToken), grant.device_code_hash)
+      .run();
+    return html(recentRemovalStep(grant, stepToken, removedAt, now));
+  }
   if (grant.pick_machine === 1) {
     // PAN-5800 D-6: each finished GitHub leg replaces the identity and the pick token; the grant stays pending.
     const pickToken = randomHex(32);
-    await rc.env.DB.prepare("UPDATE device_grants SET user_id = ?, pick_token_hash = ? WHERE device_code_hash = ? AND status = 'pending'")
+    await rc.env.DB.prepare(
+      "UPDATE device_grants SET user_id = ?, pick_token_hash = ?, step_token_hash = NULL WHERE device_code_hash = ? AND status = 'pending'",
+    )
       .bind(resolution.userId, await sha256Hex(pickToken), grant.device_code_hash)
       .run();
     return pickerResponse(rc, grant, await readDirectoryView(rc.env, resolution.userId), pickToken, null);
@@ -323,6 +388,31 @@ export async function onGitHubIdentity(rc: RequestContext, payload: Payload, ide
   await setStatus(rc, grant.device_code_hash, 'approved', resolution.userId);
   return messagePage(200, 'Device connected', DEVICE_CONNECTED_MESSAGE);
 }
+
+/**
+ * POST /activate/continue (PAN-5888): the Continue button of the recent-removal step. One conditional update uses the
+ * step token once and records the confirmation. A grant without pick_machine is approved by the same update; a pick
+ * grant gets a fresh pick token and its picker, where Connect approves it as before.
+ */
+export const activateContinue: Handler = async (req, rc) => {
+  if (!sameOrigin(req, rc)) return errorPage(403, REQUEST_REJECTED_MESSAGE, 'Request rejected');
+  const form = await readForm(req);
+  const stepToken = form?.get('step_token') ?? '';
+  if (!/^[0-9a-f]{64}$/.test(stepToken)) return errorPage(400, CODE_EXPIRED_MESSAGE, 'Code expired');
+  const now = rc.deps.now();
+  const pickToken = randomHex(32);
+  const grant = await rc.env.DB.prepare(
+    `UPDATE device_grants SET step_token_hash = NULL, removal_confirmed_at = ?,
+       status = CASE WHEN pick_machine = 1 THEN status ELSE 'approved' END,
+       pick_token_hash = CASE WHEN pick_machine = 1 THEN ? ELSE NULL END
+     WHERE step_token_hash = ? AND status = 'pending' AND user_id IS NOT NULL AND expires_at > ? RETURNING *`,
+  )
+    .bind(now, await sha256Hex(pickToken), await sha256Hex(stepToken), now)
+    .first<DeviceGrantRow>();
+  if (!grant || grant.user_id === null) return errorPage(400, CODE_EXPIRED_MESSAGE, 'Code expired');
+  if (grant.pick_machine === 1) return pickerResponse(rc, grant, await readDirectoryView(rc.env, grant.user_id), pickToken, null);
+  return messagePage(200, 'Device connected', DEVICE_CONNECTED_MESSAGE);
+};
 
 export const PICK_EXPIRED_MESSAGE = 'This sign-in expired or was already finished. Ask the bot to connect again.';
 
@@ -404,6 +494,13 @@ export async function exchangeDeviceCode(rc: RequestContext, form: URLSearchPara
   if (!consumed || consumed.user_id === null) return json({ error: 'invalid_grant' }, 400);
   const user = await db.prepare('SELECT github_id, deleted_at FROM users WHERE user_id = ?').bind(consumed.user_id).first<{ github_id: number; deleted_at: number | null }>();
   if (!user || user.deleted_at !== null || !(await isAllowed(rc, user.github_id))) return json({ error: 'access_denied' }, 400);
+  // PAN-5888: the environment binds here, so a removal after the callback, or after the person confirmed an earlier
+  // one, must not bind silently: the person signs in again and sees the recent-removal step. `== null` also covers a
+  // row read before migration 0010 (no column), so a Worker deployed too early refuses instead of binding.
+  const removedAt = await recentRemoval(rc, consumed.user_id, consumed.environment_id, now);
+  if (removedAt !== null && (consumed.removal_confirmed_at == null || removedAt > consumed.removal_confirmed_at)) {
+    return json({ error: 'access_denied', error_description: REMOVED_DURING_SIGN_IN_MESSAGE }, 400);
+  }
   const minted = await mintDevice(rc, consumed.user_id, consumed.platform, consumed.environment_id, currentTokenOf(form));
   if (!minted.ok) return json({ error: minted.error, error_description: CLIENT_UPDATE_REQUIRED_DESCRIPTION }, 400);
   // PAN-5800 FR-8: a grant whose person picked a machine names it; every other grant answers exactly as before.

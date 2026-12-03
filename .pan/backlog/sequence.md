@@ -1,10 +1,11 @@
 # Backlog Sequence
 
-_Last sequenced: 2026-12-03T17:47:10Z · model: claude-opus-5-5 · open: 728_
+_Last sequenced: 2026-12-03T18:24:30Z · model: claude-opus-5-5 · open: 729_
 
 
 | rank | issue | size | importance | condition | epic | depends-on | why |
 |------|-------|------|------------|-----------|------|------------|-----|
+| 1 | PAN-5953 | S | high | ok |  |  | Three test files fail together in main CI shard 4/4: shared state leaks across files; red main cancels deploys. Fix leak, no retries. |
 | 5 | PAN-5567 | S | high | ok |  |  | Codex app-server threads hardcode on-request/workspace-write, so Read-only and Full access settings never apply. |
 | 7 | PAN-5566 | M | high | ok |  |  | UI/help text says Auto blocks destructive calls but the hook approves all; repo .pan.yaml can set bypass mode. |
 | 8 | PAN-5385 | S | critical | ok |  |  | Anywhere remote access is down for trickle clients: machine drops ICE candidates sent before session registers; small server fix |
@@ -17,7 +18,7 @@ _Last sequenced: 2026-12-03T17:47:10Z · model: claude-opus-5-5 · open: 728_
 | 10 | PAN-5918 | S | critical | ok |  |  | Real MIN-1201 blocker: polyrepo door refuses a clean sync merge on the reviewed head as 'not its reviewed head'. |
 | 11 | PAN-5925 | S | critical | ok |  |  | After a restart, review re-adoption declines a resumed dispatch when the only dirt is .pan/continues; the review never runs. |
 | 11 | PAN-5926 | M | critical | ok |  |  | UAT ready set drops a polyrepo feature whose pushed head is its reviewed head plus bookkeeping commits; it never joins a batch. |
-| 11 | PAN-5932 | M | critical | ok |  |  | Verification ran in a metadata-only dir and read primary main HEAD; the fix merged and the issue closed on 2026-12-03. |
+| 11 | PAN-5950 | M | critical | ok |  | PAN-5809 | Verification answers a stopped gate container with 'compose down -v', wiping workspace volumes (DB); start instead, keep volumes, lock. |
 | 12 | PAN-4733 | M | high | ok |  |  | Follow-up to closed PAN-4732: root-cause the title-bar spec, move 4 browser specs to a gating test-e2e lane, un-quarantine it. |
 | 13 | PAN-4710 | S | high | ok |  |  | Deferred plan hand-off retries omit the guardrail ack, so they're refused at 'agent count high' and give up silently; needs handoff |
 | 14 | PAN-4554 | S | high | ok |  |  | pan start --plan auto finalizes planning but never spawns the work agent; re-test now that likely root cause PAN-5526 merged. |
@@ -736,6 +737,10 @@ _Last sequenced: 2026-12-03T17:47:10Z · model: claude-opus-5-5 · open: 728_
 
 ## Rationale detail
 
+### PAN-5953 (rank 1)
+
+New issue already in the pipeline, so it is pinned at rank 1 per the in-pipeline rule rather than ranked. Labeled substrate-improvement: a cross-file state leak that turns main CI red cancels post-merge deploys and costs reruns, so it is high importance with a small, well-scoped fix (bisect the shard order, remove the leak).
+
 ### PAN-5567 (rank 5)
 
 New bug: on the default Codex transport the permission setting is silently ignored, so a Read-only choice still lets agents write. A safety setting that does nothing ranks with the top substrate fixes; the fix is small and well specified.
@@ -784,9 +789,9 @@ New, split out of PAN-5814. Every dashboard restart can strand a PR in review be
 
 New, split out of PAN-5814, which fixes only the per-issue merge door. pinReadySetToReviewedHeads still demands an exact reviewed head, so any continue-file commit keeps an approved MYN feature out of every UAT batch until a new review. The fix reuses doorMergeChainRefusal, already on main, and needs a git runner in the ready-set deps. It ranks critical next to PAN-5814 because MYN ships only through the train.
 
-### PAN-5932 (rank 11)
+### PAN-5950 (rank 11)
 
-The fix merged and the issue closed after the manifest was taken (labels merged, verifying-on-main, closed-out); rank held, and it drops out on the next manifest refresh.
+New substrate bug found in the PAN-5809 review. Since idle_stop now stops idle stacks on purpose, any infra-unavailable gate escalates to a destructive rebuild that deletes named volumes (MYN workspace Postgres) and races stack reclaim without the lock. Data loss on a routine path makes it critical; it takes rank 11, the slot of the closed PAN-5932, and follows the merged PAN-5809 readiness path.
 
 ### PAN-4733 (rank 12)
 
@@ -1052,10 +1057,6 @@ New CodeRabbit follow-up on the just-merged PAN-5648 stack-lock fixes. Two Major
 
 New planning bug placed in a freed high-tier slot. It blocks pan plan finalize for every epic child with a stub draft on main; the fix is a candidate-order change plus one test.
 
-### PAN-2940 (rank 72)
-
-Three red-mains in one day from direct-push series bypassing PR CI — conversations need a pre-merge CI surface.
-
 
 <!-- machine-readable; do not hand-edit below this line -->
 
@@ -1063,11 +1064,24 @@ Three red-mains in one day from direct-push series bypassing PR CI — conversat
 {
   "version": 1,
   "project": "overdeck",
-  "generatedAt": "2026-12-03T17:47:10Z",
+  "generatedAt": "2026-12-03T18:24:30Z",
   "model": "claude-opus-5-5",
   "pass": "incremental",
-  "openCount": 728,
+  "openCount": 729,
   "nodes": [
+    {
+      "issue": "PAN-5953",
+      "rank": 1,
+      "size": "S",
+      "importance": "high",
+      "score": 72,
+      "condition": "ok",
+      "dependsOn": [],
+      "why": "Three test files fail together in main CI shard 4/4: shared state leaks across files; red main cancels deploys. Fix leak, no retries.",
+      "rationale": "New issue already in the pipeline, so it is pinned at rank 1 per the in-pipeline rule rather than ranked. Labeled substrate-improvement: a cross-file state leak that turns main CI red cancels post-merge deploys and costs reruns, so it is high importance with a small, well-scoped fix (bisect the shard order, remove the leak).",
+      "gate": "auto",
+      "planning": "auto"
+    },
     {
       "issue": "PAN-5567",
       "rank": 5,
@@ -1225,15 +1239,17 @@ Three red-mains in one day from direct-push series bypassing PR CI — conversat
       "planning": "auto"
     },
     {
-      "issue": "PAN-5932",
+      "issue": "PAN-5950",
       "rank": 11,
       "size": "M",
       "importance": "critical",
-      "score": 78,
+      "score": 80,
       "condition": "ok",
-      "dependsOn": [],
-      "why": "Verification ran in a metadata-only dir and read primary main HEAD; the fix merged and the issue closed on 2026-12-03.",
-      "rationale": "The fix merged and the issue closed after the manifest was taken (labels merged, verifying-on-main, closed-out); rank held, and it drops out on the next manifest refresh.",
+      "dependsOn": [
+        "PAN-5809"
+      ],
+      "why": "Verification answers a stopped gate container with 'compose down -v', wiping workspace volumes (DB); start instead, keep volumes, lock.",
+      "rationale": "New substrate bug found in the PAN-5809 review. Since idle_stop now stops idle stacks on purpose, any infra-unavailable gate escalates to a destructive rebuild that deletes named volumes (MYN workspace Postgres) and races stack reclaim without the lock. Data loss on a routine path makes it critical; it takes rank 11, the slot of the closed PAN-5932, and follows the merged PAN-5809 readiness path.",
       "gate": "auto",
       "planning": "auto"
     },
@@ -11050,6 +11066,13 @@ Three red-mains in one day from direct-push series bypassing PR CI — conversat
       "type": "unblocks",
       "source": "ai-inferred",
       "confidence": 0.8
+    },
+    {
+      "from": "PAN-5809",
+      "to": "PAN-5950",
+      "type": "informs",
+      "source": "github-ref",
+      "confidence": 0.9
     },
     {
       "from": "PAN-5824",
