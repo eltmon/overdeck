@@ -12,7 +12,9 @@
  *    conversation row, a run marker rewritten as an unclean end, and a recent
  *    `sessions.json`. The server seeds the offer by itself, and Resume selected
  *    resumes the conversation through a stub `claude` on `PATH` (fake `HOME`),
- *    on the home's own tmux socket, never the host's terminal backend.
+ *    on the home's own tmux socket, never the host's terminal backend, with
+ *    `OVERDECK_RESTART_RECOVERY_ADMIT_ALL=1`, so Resume all never waits for
+ *    the governor.
  *
  * Each test is a fresh browser context, so localStorage (the seen-incident
  * marker) starts empty.
@@ -192,10 +194,17 @@ test.describe('PAN-5803 unclean restart, end to end', () => {
   const markerPath = () => path.join(home, 'dashboard-run.json');
   const readMarker = (): RunMarker => JSON.parse(readFileSync(markerPath(), 'utf8')) as RunMarker;
   // The fixture runs a peer dashboard (no Deacon, no shared sidecars); the
-  // restart-recovery service and its run marker opt in to run there.
+  // restart-recovery service and its run marker opt in to run there, and its
+  // Resume all does not wait for the resource governor, so the test checks
+  // the dialog and the resume, not the runner's CPU (PAN-5836).
   const boot = () => startIsolatedDashboard({
     home,
-    env: { HOME: fakeHome, PATH: `${stubDir}:${process.env.PATH ?? ''}`, OVERDECK_RESTART_RECOVERY_IN_PEER: '1' },
+    env: {
+      HOME: fakeHome,
+      PATH: `${stubDir}:${process.env.PATH ?? ''}`,
+      OVERDECK_RESTART_RECOVERY_IN_PEER: '1',
+      OVERDECK_RESTART_RECOVERY_ADMIT_ALL: '1',
+    },
   });
   const offerOf = async (): Promise<BackendRestartRecoverySnapshot> => {
     const response = await fetch(`${server!.baseUrl}/api/backend-restart-recovery`);
@@ -299,7 +308,8 @@ test.describe('PAN-5803 unclean restart, end to end', () => {
 
     await expect.poll(async () => {
       const run = (await offerOf()).run;
-      return run?.state === 'done' ? run.results.map((result) => `${result.name}:${result.outcome}:${result.reason ?? ''}`) : [];
+      if (run?.state === 'done') return run.results.map((result) => `${result.name}:${result.outcome}:${result.reason ?? ''}`);
+      return [run ? `not done: state=${run.state} waitingForPressure=${run.waitingForPressure} current=${run.current ?? 'none'}` : 'not done: no run'];
     }, { timeout: 90_000, intervals: [1_000] }).toEqual([`${CONV}:resumed:`]);
     await expect(dialog.getByText('Resumed', { exact: true })).toBeVisible({ timeout: 15_000 });
   });
