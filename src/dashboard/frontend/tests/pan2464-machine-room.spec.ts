@@ -35,7 +35,7 @@ test.describe('PAN-2464 Machine Room visual verification', () => {
     await expect(page.getByText('Spawn gate')).toBeVisible();
     await expect(page.getByRole('heading', { name: 'Reclaim advisor' })).toBeVisible();
     await expect(page.getByTestId('stack-card')).toBeVisible();
-    await expect(page.getByRole('heading', { name: /Agents/ })).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'Held by issue' })).toBeVisible();
     await expect(page.getByRole('heading', { name: /Core services/ })).toBeVisible();
     await expect(page.getByRole('heading', { name: /Host processes/ })).toBeVisible();
     await expect(page.getByRole('heading', { name: 'Last 24h' })).toBeVisible();
@@ -98,6 +98,40 @@ function resourcesPayload() {
       container('c-api', 'feature-pan-2464-api', 'running', 2.4 * 1024 ** 3),
       container('c-worker', 'feature-pan-2464-worker', 'paused', 1.1 * 1024 ** 3),
     ],
+    held: {
+      issues: [
+      {
+        issueId: 'PAN-2464',
+        title: null,
+        liveAgents: [{
+          paneId: 'w1:p1',
+          agentId: 'agent-pan-2464-work',
+          issueId: 'PAN-2464',
+          role: 'work',
+          state: 'working' as const,
+          model: 'gpt-5',
+          harness: 'claude-code',
+          workspace: null,
+          lastActivity: null,
+          memoryBytes: 1.6 * 1024 ** 3,
+          conversation: null,
+        }],
+        finishedCount: 0,
+        finishedMemoryBytes: 0,
+        paneCount: 0,
+        stack: null,
+        flyMachine: null,
+        workspacePath: null,
+        remoteAgents: [],
+        memoryBytes: 1.6 * 1024 ** 3,
+        usdPerHour: null,
+      },
+      ],
+      conversations: [],
+      finished: [],
+      unmanagedPanes: [],
+      liveAgentCount: 1,
+    },
     agents: [{
       id: 'agent-pan-2464-work',
       issueId: 'PAN-2464',

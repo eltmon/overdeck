@@ -3,18 +3,27 @@ import { isAgentPane } from '@overdeck/contracts';
 import { HttpRouter } from 'effect/unstable/http';
 
 import { getRunawaySnapshot } from '../../../../lib/cloister/runaway-process-patrol.js';
+import { getSupervisedConversationByTmuxSession } from '../../../../lib/overdeck/conversations.js';
 import { getRuntimeCensusSnapshot } from '../../../../lib/runtime-census.js';
 import { readCpuPsi } from '../../../../lib/system-health/cpu-psi.js';
 import { getBackendPanes } from '../../services/backend-inventory.js';
+import { getSharedIssueService } from '../../services/issue-service-singleton.js';
 import { jsonResponse, jsonStringResponse } from '../../http-helpers.js';
 import { httpHandler } from '../http-handler.js';
 import { getAgentStatsSnapshotEffect } from './agents-stats.js';
 import { getCoreServicesSnapshot } from './core-services.js';
 import { buildCapacityForecast } from './forecast.js';
+import { buildHeldResources, markPaidOwnersLive } from './held-by-issue.js';
 import { getHostProcessesSnapshot } from './host-processes.js';
 import { recordResourceHistorySample } from './history.js';
 import { buildHostVitalsSnapshot, type HostVitalsSnapshot } from './host-vitals.js';
 import { enrichContainersWithLimits } from './limits.js';
+import {
+  getPaidResourcesSnapshot,
+  resetPaidResourcesForTests,
+  startPaidResourcesCollector,
+  stopPaidResourcesCollector,
+} from './paid-resources.js';
 import { buildReclaimPayload, listReclaimVenvIssueIds, loadClosedIssueIds } from './reclaim.js';
 import { getCurrentDockerStats } from './shared.js';
 import {
@@ -29,6 +38,31 @@ let resourcesSnapshotJson: string | null = null;
 let resourcesSnapshotRefresh: Promise<void> | null = null;
 let resourcesSnapshotTimer: ReturnType<typeof setInterval> | null = null;
 
+/** PAN-5840 D13: issue id (uppercased) → title from the server's issue cache. */
+function readIssueTitles(): Map<string, string> {
+  const titles = new Map<string, string>();
+  try {
+    for (const issue of getSharedIssueService().getIssues({ cycle: 'all', includeCompleted: true })) {
+      if (typeof issue?.identifier === 'string' && typeof issue.title === 'string') {
+        titles.set(issue.identifier.toUpperCase(), issue.title);
+      }
+    }
+  } catch {
+    // No issue cache yet: rows show the issue id alone.
+  }
+  return titles;
+}
+
+/** PAN-5840: the conversation a pane with no issue belongs to, by its terminal session name. */
+function readConversationForPane(agentId: string): { id: number; name: string; title: string | null } | null {
+  try {
+    const conversation = getSupervisedConversationByTmuxSession(agentId);
+    return conversation ? { id: conversation.id, name: conversation.name, title: conversation.title } : null;
+  } catch {
+    return null;
+  }
+}
+
 /** Build the resources payload from cached collectors and the live backend inventory. */
 export function buildResourcesPayloadEffect() {
   return Effect.gen(function* () {
@@ -42,8 +76,8 @@ export function buildResourcesPayloadEffect() {
     // live. There is no agents table and no tmux cross-check — a pane in the
     // inventory is the agent, and its state is the backend's answer.
     // PAN-5842: a shell Overdeck never stamped (a restored pane) is not an agent.
-    const panes = (yield* Effect.promise(() => getBackendPanes()))
-      .filter((pane) => pane.state !== 'exited' && isAgentPane(pane));
+    const allPanes = yield* Effect.promise(() => getBackendPanes());
+    const panes = allPanes.filter((pane) => pane.state !== 'exited' && isAgentPane(pane));
     const agents = panes.map((pane) => ({
       id: pane.id,
       issueId: pane.issue,
@@ -72,6 +106,20 @@ export function buildResourcesPayloadEffect() {
     // sample taken yet) just leaves these two rows at 0, same as before.
     const census = getRuntimeCensusSnapshot();
     const stacks = buildResourceStacks(containers, yield* Effect.promise(() => loadStackIssueStates(containers)));
+    // PAN-5840: the Fly read is the paid collector's 60 s cache, never a call on this path.
+    const paidSnapshot = getPaidResourcesSnapshot();
+    const titles = readIssueTitles();
+    const held = buildHeldResources({
+      panes: allPanes,
+      // A row with no process root measured nothing: its memory is "not measured", not 0.
+      memoryByPaneId: new Map(agentStats.agents.filter((row) => row.rootPid !== null).map((row) => [row.id, row.memoryBytes])),
+      stacks,
+      paidMachines: paidSnapshot?.machines ?? [],
+      remoteAgents: paidSnapshot?.remoteAgents ?? [],
+      issueTitle: (issueId) => titles.get(issueId) ?? null,
+      conversationFor: readConversationForPane,
+    });
+    const paid = paidSnapshot ? { ...paidSnapshot, machines: markPaidOwnersLive(paidSnapshot.machines, held) } : null;
     // Only the venv candidates need a derived read: a stack already carries
     // its own state.
     const closedIssueIds = yield* Effect.promise(() => loadClosedIssueIds(listReclaimVenvIssueIds()));
@@ -96,10 +144,12 @@ export function buildResourcesPayloadEffect() {
       coreServices: getCoreServicesSnapshot(census?.processesByPid),
       containers,
       forecast: buildCapacityForecast(stacks, { hostVitals }),
+      held,
       hostVitals,
       hostProcesses: getHostProcessesSnapshot(getRunawaySnapshot()),
       stoppedContainers,
       networks: [],
+      paid,
       reclaimCandidates: reclaim.reclaimCandidates,
       reclaimThresholdBytes: reclaim.reclaimThresholdBytes,
       reclaimTotals: reclaim.reclaimTotals,
@@ -156,6 +206,7 @@ export function getResourcesSnapshotEffect(): Effect.Effect<ReturnType<typeof js
 
 export function startResourcesSnapshotService(): () => void {
   if (resourcesSnapshotTimer) return stopResourcesSnapshotService;
+  startPaidResourcesCollector();
   void refreshResourcesSnapshot().catch((error) => {
     console.warn('[resources-snapshot] initial refresh failed:', error instanceof Error ? error.message : error);
   });
@@ -171,12 +222,14 @@ export function startResourcesSnapshotService(): () => void {
 export function stopResourcesSnapshotService(): void {
   if (resourcesSnapshotTimer) clearInterval(resourcesSnapshotTimer);
   resourcesSnapshotTimer = null;
+  stopPaidResourcesCollector();
 }
 
 export function resetResourcesSnapshotForTests(): void {
   stopResourcesSnapshotService();
   resourcesSnapshotJson = null;
   resourcesSnapshotRefresh = null;
+  resetPaidResourcesForTests();
 }
 
 export const getResourcesRoute = HttpRouter.add(

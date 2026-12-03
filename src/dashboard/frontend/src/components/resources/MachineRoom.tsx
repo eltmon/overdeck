@@ -1,10 +1,12 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import type { ContainerStats, ResourceStack, ResourcesSnapshot } from '../../types';
-import { agentMatchesFilter, AgentsSection } from './AgentsSection';
+import { AgentGroupsSection, heldAgentMatchesFilter, unmanagedPaneMatchesFilter } from './AgentGroupsSection';
 import { CoreServicesSection } from './CoreServicesSection';
+import { HeldByIssueSection, heldIssueMatchesFilter } from './HeldByIssueSection';
 import { HistorySection } from './HistorySection';
 import { HostProcessesSection } from './HostProcessesSection';
 import { MachineRoomTopbar, type MachineRoomGroupBy } from './MachineRoomTopbar';
+import { PaidResourcesSection } from './PaidResourcesSection';
 import { ReclaimAdvisor } from './ReclaimAdvisor';
 import { StacksSection } from './StacksSection';
 import { serviceBusyKey, stackBusyKey } from './StackCard';
@@ -37,7 +39,6 @@ export function MachineRoom({
   const [filter, setFilter] = useState('');
   const [groupBy, setGroupBy] = useState<MachineRoomGroupBy>('workspace');
   const [focusedRowId, setFocusedRowId] = useState<string | null>(null);
-  const [highlightedTarget, setHighlightedTarget] = useState<string | null>(null);
   const [busyKeys, setBusyKeys] = useState<Set<string>>(() => new Set());
   const [logsPanel, setLogsPanel] = useState<{ title: string; logs: string } | null>(null);
   const [teardownStack, setTeardownStack] = useState<ResourceStack | null>(null);
@@ -135,15 +136,12 @@ export function MachineRoom({
         onFilterChange={setFilter}
         onGroupByChange={setGroupBy}
       />
-      <VitalsStrip hostVitals={snapshot.hostVitals} spawnGate={snapshot.spawnGate} />
       <div className="flex-1 overflow-auto px-6 py-5">
-        <AgentsSection
-          agents={snapshot.agents}
-          filter={filter}
-          highlightedTarget={highlightedTarget}
-          onFocusRow={setFocusedRowId}
-          onOpenTerminal={(agent) => onNavigateToAgents?.(agent.id)}
-        />
+        <PaidResourcesSection paid={snapshot.paid} />
+        <VitalsStrip hostVitals={snapshot.hostVitals} spawnGate={snapshot.spawnGate} />
+        <HistorySection forecast={snapshot.forecast} />
+        <HeldByIssueSection held={snapshot.held} filter={filter} onOpenTerminal={(paneId) => onNavigateToAgents?.(paneId)} />
+        <AgentGroupsSection held={snapshot.held} filter={filter} onOpenTerminal={(paneId) => onNavigateToAgents?.(paneId)} />
         <ReclaimAdvisor
           candidates={snapshot.reclaimCandidates}
           totals={snapshot.reclaimTotals}
@@ -169,7 +167,6 @@ export function MachineRoom({
             <pre className="max-h-64 overflow-auto p-4 font-mono text-xs text-foreground">{logsPanel.logs}</pre>
           </section>
         )}
-        <HistorySection forecast={snapshot.forecast} onHighlightTarget={setHighlightedTarget} />
         <CoreServicesSection services={snapshot.coreServices ?? []} filter={filter} onFocusRow={setFocusedRowId} />
         <HostProcessesSection processes={snapshot.hostProcesses ?? []} filter={filter} onFocusRow={setFocusedRowId} />
         {groups.map((group) => (
@@ -194,7 +191,7 @@ export function MachineRoom({
             </div>
           </section>
         ))}
-        {filter.trim() !== '' && filteredRows.length === 0 && !snapshot.agents.some((agent) => agentMatchesFilter(agent, filter)) && (
+        {filter.trim() !== '' && filteredRows.length === 0 && !heldMatchesFilter(snapshot, filter) && (
           <div className="border border-border p-8 text-sm text-muted-foreground">No resources match the filter.</div>
         )}
       </div>
@@ -207,6 +204,16 @@ export function MachineRoom({
       )}
     </div>
   );
+}
+
+/** PAN-5840: any Held by issue, conversation, finished or no-agent pane row that matches. */
+function heldMatchesFilter(snapshot: ResourcesSnapshot, filter: string): boolean {
+  const held = snapshot.held;
+  if (!held) return false;
+  return held.issues.some((row) => heldIssueMatchesFilter(row, filter))
+    || held.conversations.some((agent) => heldAgentMatchesFilter(agent, filter))
+    || held.finished.some((agent) => heldAgentMatchesFilter(agent, filter))
+    || held.unmanagedPanes.some((pane) => unmanagedPaneMatchesFilter(pane, filter));
 }
 
 function buildRows(snapshot: ResourcesSnapshot): MachineRoomRow[] {

@@ -1,0 +1,728 @@
+{
+  "xBRIEFInfo": {
+    "version": "0.8",
+    "created": "2026-12-03T07:57:47Z",
+    "author": "overdeck/0.0.0",
+    "description": "Plan for PAN-5840: Resources page: show paid remote resources (Fly) at the top and list real agents, not raw Herdr panes",
+    "updated": "2026-12-03T08:05:17.965Z"
+  },
+  "plan": {
+    "id": "pan-5840",
+    "title": "Resources page: show paid remote resources (Fly) at the top and list real agents, not raw Herdr panes",
+    "status": "running",
+    "uid": "9f3a91e6-4558-4f9f-ba3b-fd6fc5c88ff9",
+    "author": "agent:claude-opus-5-5",
+    "sequence": 5,
+    "created": "2026-12-03T07:57:47Z",
+    "updated": "2026-12-03T08:05:17.965Z",
+    "references": [
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/5840",
+        "label": "PAN-5840",
+        "type": "issue"
+      },
+      {
+        "uri": "docs/design/resources-page/SPEC.md",
+        "label": "Approved Resources layout (PAN-5857)",
+        "type": "doc"
+      },
+      {
+        "uri": ".pan/drafts/PAN-5840.md",
+        "label": "PRD",
+        "type": "doc"
+      }
+    ],
+    "tags": [
+      "dashboard",
+      "resources",
+      "fly",
+      "frontend",
+      "herdr"
+    ],
+    "narratives": {
+      "Problem": "The Resources page shows no paid remote resources: nothing reads the Fly Machines API, so a forgotten running Fly machine costs money unseen. Its agent list is a flat list of panes that mixes live, finished and conversation agents, labels conversations by terminal session, and (since PAN-5842) hides panes with no agent entirely. An issue's agents, stack and remote machine are never shown together.",
+      "Proposal": "Add a 60 s background Fly collector (paid-resources.ts) listing only machines this host started, with owners and a null price seam for PAN-5841; add a pure buildHeldResources (held-by-issue.ts) that places every pane once into issue rows, Conversations, Finished or Terminal panes with no agent; serve both as new keys on GET /api/resources; render a 'What you're paying for' band above the vitals strip, a 'Held by issue' table and three groups per the approved PAN-5857 spec, with no action controls (PAN-5845 adds them); remove AgentsSection; document it.",
+      "NonGoals": "- Stop, Destroy, Close pane, Release session, Release everything, checkboxes, bulk bar or any confirmation dialog (PAN-5845)\n- Needs attention and System section changes (PAN-5845)\n- Capacity vitals tiles, 'unavailable' instead of 0, spawn gate N more agents and the spawn gate casing bug (PAN-5897)\n- History chart changes (PAN-5847); disk breakdown and workspace/.venv sizes (PAN-5846)\n- Fly prices, a price table, month-to-date computation, unattributed machines (PAN-5841); Fly Sprites (PAN-5838)\n- The Other linked machines strip (PAN-5848)\n- Measuring memory of terminal panes with no agent\n- Moving or removing StacksSection, ReclaimAdvisor, CoreServicesSection, HostProcessesSection or the container list\n- Changing the agents[] payload or adding/changing any HTTP route\n- Rewriting docs/fly-provider.md Cost Tracking (PAN-5841)\n- Any call to Fly stop/destroy or other destructive request during implementation or tests"
+    },
+    "autoDecisions": [
+      {
+        "summary": "The issue's mockup-first step is satisfied by PAN-5857's approved spec and mockup; no new mockup is built.",
+        "rationale": "SPEC.md records the operator's 2026-12-02 approval of the exact layout this issue implements, and the 2026-12-03 issue comment points to it."
+      },
+      {
+        "summary": "Scope follows SPEC.md's ownership table and the latest issue comment: sections 2 and 4 only, no action controls.",
+        "rationale": "The spec assigns every action and confirmation to PAN-5845 and later comments narrowed this issue to display; dead buttons were removed by PAN-5844 and must not return."
+      },
+      {
+        "summary": "Section 3 (Capacity vitals and spawn gate) was split to a new sibling issue PAN-5897 under epic PAN-5848.",
+        "rationale": "Sections 2, 3 and 4 together project to more than the 25-file plan limit; section 3 touches disjoint files and ships independently."
+      },
+      {
+        "summary": "Fly prices are null behind priceFlyMachine() and render 'not measured' until PAN-5841 lands; deviation: the operator's comment asks for PAN-5841 to land first, and this plan does not wait for it.",
+        "rationale": "The backlog ranks PAN-5841 after this issue without a dependency and no price table exists in src/. The operator's order still stands: if PAN-5841 has merged when work starts, the WI-1 checkpoint wires its prices into priceFlyMachine(); otherwise the band ships with null prices instead of an unverified second price table."
+      },
+      {
+        "summary": "Remote work agents (pan start --remote) count as live agents of their issue row.",
+        "rationale": "They run in a tmux session on the Fly VM and have no local backend pane, so without this every healthy remote machine would read 'Running · no live agent' and its issue row 'none live'."
+      },
+      {
+        "summary": "docs/fly-provider.md Cost Tracking is left to PAN-5841; new frontend tests are registered in scripts/frontend-test-subset.txt.",
+        "rationale": "PAN-5841 lists rewriting that section in its own scope, and dropping it keeps this plan within the 6-subsystem limit; CI runs only frontend tests named in the subset list."
+      },
+      {
+        "summary": "Only Fly machines named by this host's local stores are listed, with owner precedence remote agent state > legacy workspace metadata > linked machine record.",
+        "rationale": "SPEC says 'this host started'; machines on a shared Fly app that this host never started are PAN-5841's unattributed bucket."
+      },
+      {
+        "summary": "Keep the existing Terminal navigation on live agent and conversation rows.",
+        "rationale": "Removing AgentsSection would otherwise drop the only Resources-page route into an agent terminal; navigation needs no confirmation and is not a PAN-5845 action."
+      }
+    ],
+    "items": [
+      {
+        "id": "paid-collector",
+        "title": "Add the Fly paid-resources background collector (paid-resources.ts)",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-03T07:57:47Z",
+        "metadata": {
+          "difficulty": "complex",
+          "kind": "backend",
+          "issueLabel": "pan-5840",
+          "requiresInspection": true,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/server/routes/resources/paid-resources.ts",
+            "tests/unit/dashboard/routes/resources-paid.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run tests/unit/dashboard/routes/resources-paid.test.ts",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "resources-paid.test.ts passes all cases",
+            "typecheck completes without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "FR-2",
+            "FR-3",
+            "NFR-1",
+            "NFR-2"
+          ],
+          "foundationFor": [
+            "snapshot-wiring",
+            "paid-band-ui"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-1. Create src/dashboard/server/routes/resources/paid-resources.ts exporting PaidOwner, PaidMachine, PaidResourcesSnapshot, priceFlyMachine (returns nulls: the PAN-5841 seam), PaidResourcesDeps, collectPaidResources, PAID_RESOURCES_INTERVAL_MS=60_000, getPaidResourcesSnapshot, refreshPaidResources, startPaidResourcesCollector, stopPaidResourcesCollector, resetPaidResourcesForTests. List only machines named by fly-machines.json records, active RemoteAgentState (flyMachineId/vmName) or remote workspace metadata (machineId/vmName); owner precedence D5; apps per D6 (DEFAULT_FLY_APP from src/lib/remote/fly-provider.ts); token via process.env[config.remote?.fly?.api_token_env ?? 'FLY_API_TOKEN'] and createFlyApiClient. Empty stores => null with no API call. Failure keeps last machines and records error; a missing token with only legacy workspace YAML returns null (D7). The snapshot also returns every active RemoteAgentState as remoteAgents (D17). Checkpoint: if `git log origin/main --grep PAN-5841` prints a commit, call its Fly price function from priceFlyMachine(). Tests with injected fakes and fake timers."
+        },
+        "items": [
+          {
+            "id": "paid-collector.ac1",
+            "title": "Given all three local stores are empty, when collectPaidResources runs, then it returns null and the fake listMachines is never called",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "paid-collector.ac2",
+            "title": "Given a machine named by both an active RemoteAgentState and a linked FlyMachineRecord, when collected, then its owner is {kind:'issue'} with remoteAgentLive true; a record-only machine gets owner kind 'linked-machine' with the record label",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "paid-collector.ac3",
+            "title": "Given a machine on the app that no local store names, or one in state 'destroyed', when collected, then it is not in machines[]",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "paid-collector.ac4",
+            "title": "Given listMachines rejects with an error, when the collector refreshes after a good read, then machines keep the previous list and error holds the thrown message; given no token and only legacy workspace YAML, then collectPaidResources returns null",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "paid-collector.ac5",
+            "title": "Given fake timers, when startPaidResourcesCollector runs and time advances 60_000 ms, then listMachines is called once at start and once more after the advance",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "held-builder",
+        "title": "Add the pure held-by-issue builder (held-by-issue.ts)",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-03T07:57:47Z",
+        "metadata": {
+          "difficulty": "complex",
+          "kind": "backend",
+          "issueLabel": "pan-5840",
+          "requiresInspection": true,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/server/routes/resources/held-by-issue.ts",
+            "tests/unit/dashboard/routes/resources-held-by-issue.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run tests/unit/dashboard/routes/resources-held-by-issue.test.ts",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "resources-held-by-issue.test.ts passes",
+            "typecheck completes without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-4",
+            "FR-5",
+            "FR-10"
+          ],
+          "foundationFor": [
+            "snapshot-wiring",
+            "held-issues-ui",
+            "agent-groups-ui"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-2. Create held-by-issue.ts exporting HeldAgent, HeldIssue, UnmanagedPane, HeldResources, HeldInput, buildHeldResources, markPaidOwnersLive and ISSUE_WORKSPACE_PATTERN. Apply PRD rules 1-10 in order: drop exited panes; agent panes with issue -> issue liveAgents or finished (+finishedCount/finishedMemoryBytes); agent panes without issue -> conversations or finished with conversationFor(); non-agent panes -> unmanagedPanes, attributed to an issue by the workspaces/feature-<id> path (adds paneCount); stacks and owner-issue paid machines attach to rows; sort by memoryBytes desc then issueId. Remote agents (input remoteAgents from the paid snapshot) attach to their issue row and count as live (D17). Imports the PaidMachine and PaidResourcesSnapshot types from paid-resources.ts."
+        },
+        "items": [
+          {
+            "id": "held-builder.ac1",
+            "title": "Given panes in states working, unknown, done, exited and a conversation pane, when buildHeldResources runs, then every non-exited agent pane id appears exactly once across issues[].liveAgents, conversations and finished",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "held-builder.ac2",
+            "title": "Given a done work pane of PAN-1, when built, then PAN-1 has finishedCount 1 and the pane is listed in finished, not in liveAgents",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "held-builder.ac3",
+            "title": "Given a no-agent pane with cwd /home/u/p/workspaces/feature-pan-12/src, when built, then it is in unmanagedPanes with issueId 'PAN-12' and PAN-12's row has paneCount 1; a pane in /home/u gets issueId null and creates no row",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "held-builder.ac4",
+            "title": "Given an issue holding only a Docker stack, another only a Fly machine, and a remote agent for PAN-7 with no local pane, when built, then each gets an issue row, PAN-7's row has one remoteAgents entry and liveAgentCount includes it",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "held-builder.ac5",
+            "title": "Given an owner issue with only finished agents and remoteAgentLive false, when markPaidOwnersLive runs, then ownerHasLiveAgent is false; with one live local agent it returns true",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "snapshot-wiring",
+        "title": "Serve paid and held on GET /api/resources and type them in the frontend",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-03T07:57:47Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "api",
+          "issueLabel": "pan-5840",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/server/routes/resources/snapshot.ts",
+            "src/dashboard/frontend/src/types.ts",
+            "tests/unit/dashboard/routes/resources-snapshot-held.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run tests/unit/dashboard/routes/resources-snapshot-held.test.ts tests/unit/dashboard/routes/resources-agent-panes.test.ts",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "both test files pass",
+            "typecheck completes without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "FR-4"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-3. In snapshot.ts read getBackendPanes() once into allPanes, keep the existing agents[] filter, build held with buildHeldResources (memoryByPaneId from agentStats rows, stacks, paid machines from getPaidResourcesSnapshot, issue titles from getSharedIssueService().getIssues({cycle:'all',includeCompleted:true}) read once per build, conversations via getSupervisedConversationByTmuxSession), mark paid owners live, and add held and paid to the payload. Start/stop/reset the paid collector from startResourcesSnapshotService/stopResourcesSnapshotService/resetResourcesSnapshotForTests. Add matching interfaces and the optional paid/held keys to ResourcesSnapshot in types.ts. Checkpoint: if PAN-5839 merged first, keep its readHostDiskUsage lines."
+        },
+        "items": [
+          {
+            "id": "snapshot-wiring.ac1",
+            "title": "Given one agent pane and one pane with no agentId, when the snapshot builds, then agents[] has 1 entry and held.unmanagedPanes has 1 entry",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "snapshot-wiring.ac2",
+            "title": "Given the paid collector has no snapshot, when the snapshot builds, then the payload's paid is null",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "snapshot-wiring.ac3",
+            "title": "Given startResourcesSnapshotService is called, when it starts, then startPaidResourcesCollector is invoked once and stopResourcesSnapshotService stops it",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "snapshot-wiring.ac4",
+            "title": "Given the frontend types, when npm run typecheck runs, then ResourcesSnapshot exposes optional paid and held keys and typecheck exits 0",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "paid-band-ui",
+        "title": "Render the 'What you're paying for' band (PaidResourcesSection.tsx)",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-03T07:57:47Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "frontend",
+          "issueLabel": "pan-5840",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/components/resources/PaidResourcesSection.tsx",
+            "src/dashboard/frontend/src/components/resources/PaidResourcesSection.test.tsx"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/dashboard/frontend/src/components/resources/PaidResourcesSection.test.tsx",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "PaidResourcesSection.test.tsx passes",
+            "typecheck completes without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-6",
+            "FR-7",
+            "FR-11",
+            "NFR-4"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-4. New component: absent for paid null or no machines and no error; eyebrow/title/summary; error line; table Provider, Name+id, State (Running, 'Running · no live agent', Stopped, Suspended, other capitalized), Size, Region, Started, Owner (issue link via navigateToIssue, or 'Linked machine <id>'), Per hour, This month; null prices render 'not measured' muted, numbers render cyan tabular; total line over priced machines. No action buttons."
+        },
+        "items": [
+          {
+            "id": "paid-band-ui.ac1",
+            "title": "Given paid is null, or has no machines and no error, when rendered, then the component renders nothing",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "paid-band-ui.ac2",
+            "title": "Given a started machine whose owner issue has ownerHasLiveAgent false, when rendered, then its State cell reads 'Running · no live agent'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "paid-band-ui.ac3",
+            "title": "Given a machine with null prices and one priced at 0.02/h, when rendered, then the first shows 'not measured' and the second shows '$0.02/h' with the text-signal-cost-foreground class",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "paid-band-ui.ac4",
+            "title": "Given any machine, when rendered, then no button labeled Stop or Destroy exists and clicking the owner issue id calls navigateToIssue with that id",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "held-issues-ui",
+        "title": "Render the 'Held by issue' table (HeldByIssueSection.tsx)",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-03T07:57:47Z",
+        "metadata": {
+          "difficulty": "complex",
+          "kind": "frontend",
+          "issueLabel": "pan-5840",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/components/resources/HeldByIssueSection.tsx",
+            "src/dashboard/frontend/src/components/resources/HeldByIssueSection.test.tsx"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/dashboard/frontend/src/components/resources/HeldByIssueSection.test.tsx",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "HeldByIssueSection.test.tsx passes",
+            "typecheck completes without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-8",
+            "FR-10",
+            "FR-11",
+            "NFR-4"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-5. New component with props {held, filter, onOpenTerminal}: summary from liveAgentCount and summed memoryBytes; one row per issue (id link, title, agents cell by role and state with '<n> finished · <bytes> under Finished', panes, stack 'r of t', Fly, RAM, Per hour) with a disclosure revealing live agents (with a Terminal button), Docker stack and workspace path; 10 rows then 'Show all N'; filter matching; export heldIssueMatchesFilter. No checkbox or action button beyond navigation and disclosure."
+        },
+        "items": [
+          {
+            "id": "held-issues-ui.ac1",
+            "title": "Given an issue with one working work agent and two finished agents, when rendered, then its Agents cell reads 'work · working' and a second line starts '2 finished'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "held-issues-ui.ac2",
+            "title": "Given 12 issue rows, when rendered, then 10 rows show and after clicking 'Show all 12' all 12 show",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "held-issues-ui.ac3",
+            "title": "Given a fixture, when rendered, then no element's text equals any pane id from the fixture and no checkbox or 'Release everything' button exists",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "held-issues-ui.ac4",
+            "title": "Given a row is expanded and its live agent's Terminal button is clicked, when the click fires, then onOpenTerminal receives that agent's pane id and the detail shows the stack and workspace path",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "agent-groups-ui",
+        "title": "Render the Conversations, Finished and no-agent pane groups (AgentGroupsSection.tsx)",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-03T07:57:47Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "frontend",
+          "issueLabel": "pan-5840",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/components/resources/AgentGroupsSection.tsx",
+            "src/dashboard/frontend/src/components/resources/AgentGroupsSection.test.tsx"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/dashboard/frontend/src/components/resources/AgentGroupsSection.test.tsx",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "AgentGroupsSection.test.tsx passes",
+            "typecheck completes without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-9",
+            "FR-10",
+            "FR-11"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-6. New component with props {held, filter, onOpenTerminal}: three list-group-bar groups in order Conversations (open), Finished (collapsed), Terminal panes with no agent (collapsed); counts and one-line summaries; empty groups omitted; conversation rows labeled by title ?? name ?? agentId with Open conversation (openConversationRoute) and Terminal; finished rows with Open issue or Open conversation; pane rows labeled by cwd (~-shortened) with pane id secondary; 10 rows then 'Show all N'; export heldAgentMatchesFilter and unmanagedPaneMatchesFilter. No Stop/Release/Close buttons or checkboxes."
+        },
+        "items": [
+          {
+            "id": "agent-groups-ui.ac1",
+            "title": "Given conversations, finished and pane rows, when rendered, then Conversations is expanded and Finished and Terminal panes with no agent are collapsed (aria-expanded false)",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "agent-groups-ui.ac2",
+            "title": "Given no finished rows, when rendered, then no Finished header renders",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "agent-groups-ui.ac3",
+            "title": "Given a conversation with title 'Fix login', when rendered, then its row label is 'Fix login', and clicking Open conversation calls openConversationRoute with the conversation name",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "agent-groups-ui.ac4",
+            "title": "Given a no-agent pane, when the group is opened, then the row's first text is its cwd, the pane id appears as secondary text, and no Stop, Release session or Close pane button exists",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "machine-room-shell",
+        "title": "Reorder MachineRoom sections and remove AgentsSection",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-03T07:57:47Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "frontend",
+          "issueLabel": "pan-5840",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/components/resources/MachineRoom.tsx",
+            "src/dashboard/frontend/src/components/resources/MachineRoom.test.tsx",
+            "src/dashboard/frontend/src/components/resources/AgentsSection.tsx",
+            "src/dashboard/frontend/src/components/resources/Sections.test.tsx",
+            "scripts/frontend-test-subset.txt"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/dashboard/frontend/src/components/resources/",
+            "npm run typecheck",
+            "npm run lint",
+            "test ! -f src/dashboard/frontend/src/components/resources/AgentsSection.tsx",
+            "node scripts/run-frontend-test-subset.mjs --dry-run"
+          ],
+          "expected_outputs": [
+            "every test under components/resources passes",
+            "typecheck completes without errors",
+            "lint completes without errors",
+            "test exits 0",
+            "dry-run output lists PaidResourcesSection.test.tsx, HeldByIssueSection.test.tsx and AgentGroupsSection.test.tsx"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-6",
+            "FR-8",
+            "FR-9",
+            "FR-11"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-7. Move VitalsStrip into the scroll container; order PaidResourcesSection, VitalsStrip, HistorySection, HeldByIssueSection, AgentGroupsSection, then the existing ReclaimAdvisor, StacksSection, logs panel, CoreServicesSection, HostProcessesSection and container groups unchanged. Pass onNavigateToAgents through as onOpenTerminal. Remove the AgentsSection import/element, rebase the no-match check on held via the exported match helpers, delete AgentsSection.tsx, remove its tests from Sections.test.tsx (move the PAN-5844 mono-ui font test to HeldByIssueSection), replace the 'lists each agent once' MachineRoom test, and add the three new frontend test files to scripts/frontend-test-subset.txt in sorted position (CI runs only listed files)."
+        },
+        "items": [
+          {
+            "id": "machine-room-shell.ac1",
+            "title": "Given a snapshot with paid holding one machine, when MachineRoom renders, then the 'What you're paying for' heading precedes the vitals strip in DOM order; with paid null no such heading renders",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "machine-room-shell.ac2",
+            "title": "Given held with one issue row and one conversation, when MachineRoom renders, then the issue id appears once and the conversation title appears once",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "machine-room-shell.ac3",
+            "title": "Given the repository after this item, when `test ! -f` runs on components/resources/AgentsSection.tsx, then it exits 0 and typecheck passes with no import of it",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "machine-room-shell.ac4",
+            "title": "Given scripts/frontend-test-subset.txt, when run-frontend-test-subset.mjs --dry-run runs, then its output contains the three new test files and the existing stack Start/Stop/Teardown tests in MachineRoom.test.tsx pass",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "docs-changelog",
+        "title": "Document the paid band and Held by issue; add the changelog entry",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-03T07:57:47Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "docs",
+          "issueLabel": "pan-5840",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "features/dashboard-views.mdx",
+            "docs/DASHBOARD-ARCHITECTURE.md",
+            "changelog.d/pan-5840.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "grep -n \"What you're paying for\" features/dashboard-views.mdx",
+            "grep -n buildHeldResources docs/DASHBOARD-ARCHITECTURE.md",
+            "test -f changelog.d/pan-5840.md"
+          ],
+          "expected_outputs": [
+            "grep prints the matching line",
+            "grep prints the architecture paragraph",
+            "test exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-12"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-8. features/dashboard-views.mdx '## Resources': replace the Agents-section paragraphs with the What you're paying for, Held by issue, Conversations, Finished and Terminal panes with no agent sections, prices 'not measured' until #5841, actions with #5845; update the table rows at lines 42 and 246. docs/DASHBOARD-ARCHITECTURE.md: add the 'Resources paid band and Held by issue (PAN-5840)' paragraph next to the PAN-5843 paragraph. Do not edit docs/fly-provider.md (#5841 rewrites Cost Tracking). Add changelog.d/pan-5840.md per changelog.d/README.md."
+        },
+        "items": [
+          {
+            "id": "docs-changelog.ac1",
+            "title": "Given features/dashboard-views.mdx, when grep runs, then its Resources section contains What you're paying for, Held by issue, Conversations, Finished and Terminal panes with no agent, and no longer says each agent is listed in the Agents section",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs-changelog.ac2",
+            "title": "Given docs/DASHBOARD-ARCHITECTURE.md, when grep runs, then it contains paid-resources.ts as a 60 s background collector and buildHeldResources in held-by-issue.ts",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs-changelog.ac3",
+            "title": "Given changelog.d/pan-5840.md, when opened, then it contains one user-facing entry in the changelog.d/README.md format",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      }
+    ],
+    "edges": [
+      {
+        "from": "paid-collector",
+        "to": "held-builder",
+        "type": "blocks"
+      },
+      {
+        "from": "paid-collector",
+        "to": "snapshot-wiring",
+        "type": "blocks"
+      },
+      {
+        "from": "held-builder",
+        "to": "snapshot-wiring",
+        "type": "blocks"
+      },
+      {
+        "from": "snapshot-wiring",
+        "to": "paid-band-ui",
+        "type": "blocks"
+      },
+      {
+        "from": "snapshot-wiring",
+        "to": "held-issues-ui",
+        "type": "blocks"
+      },
+      {
+        "from": "snapshot-wiring",
+        "to": "agent-groups-ui",
+        "type": "blocks"
+      },
+      {
+        "from": "paid-band-ui",
+        "to": "machine-room-shell",
+        "type": "blocks"
+      },
+      {
+        "from": "held-issues-ui",
+        "to": "machine-room-shell",
+        "type": "blocks"
+      },
+      {
+        "from": "agent-groups-ui",
+        "to": "machine-room-shell",
+        "type": "blocks"
+      }
+    ],
+    "metadata": {
+      "canonicalFilename": "2026-12-03-PAN-5840-resources-page-show-paid-remote-resources-fly-at-the-top-and-list-real-agents-not-raw-herdr-panes.xbrief.json",
+      "promotionIntent": "automatic"
+    }
+  },
+  "status": "active"
+}

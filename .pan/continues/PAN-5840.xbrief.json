@@ -1,0 +1,193 @@
+{
+  "version": "1",
+  "issueId": "PAN-5840",
+  "created": "2026-12-03T08:05:43.612Z",
+  "updated": "2026-12-03T08:39:45.783Z",
+  "gitState": {},
+  "decisions": [],
+  "hazards": [],
+  "resumePoint": null,
+  "sessionHistory": [],
+  "items": {
+    "paid-collector": {
+      "status": "completed",
+      "claimedBy": "agent-pan-5840",
+      "claimedAt": "2026-12-03T08:05:43.612Z",
+      "doneAt": "2026-12-03T08:15:43.514Z"
+    },
+    "paid-collector.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-03T08:15:43.514Z"
+    },
+    "paid-collector.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-03T08:15:43.514Z"
+    },
+    "paid-collector.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-03T08:15:43.514Z"
+    },
+    "paid-collector.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-03T08:15:43.514Z"
+    },
+    "paid-collector.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-03T08:15:43.514Z"
+    },
+    "held-builder": {
+      "status": "completed",
+      "claimedBy": "agent-pan-5840",
+      "claimedAt": "2026-12-03T08:15:49.026Z",
+      "doneAt": "2026-12-03T08:19:37.931Z"
+    },
+    "held-builder.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-03T08:19:37.931Z"
+    },
+    "held-builder.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-03T08:19:37.931Z"
+    },
+    "held-builder.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-03T08:19:37.931Z"
+    },
+    "held-builder.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-03T08:19:37.931Z"
+    },
+    "held-builder.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-03T08:19:37.931Z"
+    },
+    "snapshot-wiring": {
+      "status": "completed",
+      "claimedBy": "agent-pan-5840",
+      "claimedAt": "2026-12-03T08:19:40.050Z",
+      "doneAt": "2026-12-03T08:25:10.601Z"
+    },
+    "snapshot-wiring.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-03T08:25:10.601Z"
+    },
+    "snapshot-wiring.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-03T08:25:10.601Z"
+    },
+    "snapshot-wiring.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-03T08:25:10.601Z"
+    },
+    "snapshot-wiring.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-03T08:25:10.601Z"
+    },
+    "paid-band-ui": {
+      "status": "completed",
+      "claimedBy": "agent-pan-5840",
+      "claimedAt": "2026-12-03T08:29:40.847Z",
+      "doneAt": "2026-12-03T08:30:01.987Z"
+    },
+    "paid-band-ui.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-03T08:30:01.987Z"
+    },
+    "paid-band-ui.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-03T08:30:01.987Z"
+    },
+    "paid-band-ui.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-03T08:30:01.987Z"
+    },
+    "paid-band-ui.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-03T08:30:01.987Z"
+    },
+    "held-issues-ui": {
+      "status": "completed",
+      "claimedBy": "agent-pan-5840",
+      "claimedAt": "2026-12-03T08:30:03.323Z",
+      "doneAt": "2026-12-03T08:33:03.172Z"
+    },
+    "held-issues-ui.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-03T08:33:03.172Z"
+    },
+    "held-issues-ui.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-03T08:33:03.172Z"
+    },
+    "held-issues-ui.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-03T08:33:03.172Z"
+    },
+    "held-issues-ui.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-03T08:33:03.172Z"
+    },
+    "agent-groups-ui": {
+      "status": "completed",
+      "claimedBy": "agent-pan-5840",
+      "claimedAt": "2026-12-03T08:33:04.383Z",
+      "doneAt": "2026-12-03T08:34:59.767Z"
+    },
+    "agent-groups-ui.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-03T08:34:59.767Z"
+    },
+    "agent-groups-ui.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-03T08:34:59.767Z"
+    },
+    "agent-groups-ui.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-03T08:34:59.767Z"
+    },
+    "agent-groups-ui.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-03T08:34:59.767Z"
+    },
+    "machine-room-shell": {
+      "status": "completed",
+      "claimedBy": "agent-pan-5840",
+      "claimedAt": "2026-12-03T08:35:01.061Z",
+      "doneAt": "2026-12-03T08:38:49.412Z"
+    },
+    "machine-room-shell.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-03T08:38:49.412Z"
+    },
+    "machine-room-shell.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-03T08:38:49.412Z"
+    },
+    "machine-room-shell.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-03T08:38:49.412Z"
+    },
+    "machine-room-shell.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-03T08:38:49.412Z"
+    },
+    "docs-changelog": {
+      "status": "completed",
+      "claimedBy": "agent-pan-5840",
+      "claimedAt": "2026-12-03T08:38:50.628Z",
+      "doneAt": "2026-12-03T08:39:45.783Z"
+    },
+    "docs-changelog.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-03T08:39:45.783Z"
+    },
+    "docs-changelog.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-03T08:39:45.783Z"
+    },
+    "docs-changelog.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-03T08:39:45.783Z"
+    }
+  }
+}

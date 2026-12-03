@@ -39,7 +39,7 @@ once [Experimental features](#experimental-features) is turned on.
 | Awaiting Merge | `/awaiting-merge` | Issues that are approved, green and ready to merge. |
 | Agents | `/agents` | Experimental. Running agents, what needs you, and the pipeline queue. |
 | AutoPreso | `/autopreso` | Experimental. A voice-driven drawing canvas with a live transcript. |
-| Resources | `/resources` | Experimental. Host vitals, agents, Docker stacks, core services and host processes. |
+| Resources | `/resources` | Experimental. Paid Fly machines, host vitals, what each issue holds, conversations, finished sessions, terminal panes, Docker stacks, core services and host processes. |
 | Activity | `/activity` | A live feed of agent and system activity. |
 | Sessions | `/sessions` | Experimental. A searchable index of past harness sessions. |
 | Metrics | `/metrics` | Experimental. The metrics dashboard. |
@@ -136,18 +136,28 @@ and checks.
 
 ## Resources
 
-Resources (`/resources`, Experimental) shows host vitals, agent rows, core services,
-containers and host processes for the current project's workspaces.
+Resources (`/resources`, Experimental) shows, top to bottom: what you're paying for, host vitals,
+the 24-hour chart, what each issue holds, the Conversations, Finished and Terminal panes with no
+agent groups, then Docker stacks, core services, host processes and containers.
+
+**What you're paying for** lists the Fly machines this host started: linked Fly Machines, the
+machines of remote work agents (`pan start --remote`) and legacy remote workspaces. Other machines
+on the same Fly app are not listed. The section appears only when this host started a Fly machine.
+Each row shows the provider, name and machine id, state, size and memory, region, when it started,
+its owner (an issue, or the linked machine's label), and the price per hour and this month, with a
+total line. A running machine whose owner issue has no live agent reads **Running · no live
+agent**. Prices read "not measured" until Fly cost tracking lands
+([#5841](https://github.com/eltmon/overdeck/issues/5841)). Overdeck reads the Fly Machines API in
+the background once a minute; when a read fails, the section keeps the last good list and says so.
 
 The **Vitals strip** shows CPU, Memory, Disk, Docker, Agents and the spawn gate. CPU reports the 1,
 5 and 15-minute load averages (`loadavg()`); any entry still unmeasured shows "—", never "0" or
 "null". The **Agents** cell shows the live pane count, then a working / blocked / idle / finished
 breakdown by each pane's own backend state — `done` counts as finished. This can disagree with an
-individual agent row's own working/idle chip, which reflects work activity (the last hook event or
-transcript write) within the last 5 minutes: an agent whose turn ended 2 minutes ago still shows a
-working chip on its row, while the Agents cell already counts it as finished.
+agent's work activity (the last hook event or transcript write): an agent whose turn ended 2 minutes
+ago is already counted as finished.
 
-Each **agent row**'s CPU and memory are summed over the process tree rooted at the agent's own
+An agent's CPU and memory are summed over the process tree rooted at the agent's own
 shell — on Herdr, the pid behind `pane.process_info`, cached and probed again only when the pane's
 terminal handle changes or the shell exits. CPU is `ps`'s own lifetime average for each process, not
 an instantaneous sample. Idle time comes from the same hook-event/transcript signal as the chip, not
@@ -160,8 +170,20 @@ processes inside an Overdeck agent's own cgroup, excluding the dashboard, Deacon
 own root process, and any Docker/containerd/kubepods cgroup process. A process's CPU reading needs
 two 30 s samples, so one younger than that reads 0%.
 
-Each agent is listed once, in the **Agents** section. Stopping or pausing an agent from this
-page is not available yet ([#5845](https://github.com/eltmon/overdeck/issues/5845)). The list at
+**Held by issue** has one row per issue that holds anything on this host: live agents, terminal
+panes, a Docker stack or a Fly machine. Each row shows the issue id and title, its live agents by
+role and state ("work, 2 review · working"), its terminal panes, stack, Fly machine, RAM and price
+per hour. Rows are sorted by RAM, ten at a time ("Show all N"). Expand a row to see its live agents
+(with a **Terminal** button), its Docker stack and its workspace path. Remote work agents count as
+live agents of their issue.
+
+Below it are three groups. **Conversations** (open) lists live agents with no issue, by
+conversation title. **Finished** (collapsed) lists finished sessions; an issue row only counts its
+finished agents ("2 finished · 781 MB under Finished"). **Terminal panes with no agent** (collapsed)
+lists shells and terminals that run no Overdeck agent, by working directory; a pane inside an issue
+workspace also counts toward that issue's panes. Their memory reads "not measured". Each agent
+appears in exactly one place on the page. Stopping, releasing and closing from this page come with
+[#5845](https://github.com/eltmon/overdeck/issues/5845). The list at
 the bottom groups containers by workspace, kind or flat. With a container row focused, `S` stops
 it, `P` pauses or unpauses it and `L` opens its logs; the keys do nothing while you type in a
 field. `/` focuses the filter. The capacity forecast under the 24-hour chart shows only when there
@@ -243,7 +265,7 @@ Turning it on reveals eight views in the More menu:
 | --- | --- | --- |
 | Agents | `/agents` | Running agents, what needs you, and the pipeline queue; `?view=history` opens the [Agents Directory](/reference/agents-directory). |
 | AutoPreso | `/autopreso` | A voice-driven drawing canvas with a live transcript. |
-| Resources | `/resources` | Host vitals, agents, Docker stacks, core services and host processes. |
+| Resources | `/resources` | Paid Fly machines, host vitals, what each issue holds, conversations, finished sessions, terminal panes, Docker stacks, core services and host processes. |
 | Sessions | `/sessions` | "Session History": a searchable index of past harness sessions. |
 | Metrics | `/metrics` | "Metrics Dashboard". |
 | [Costs](/features/costs) | `/costs` | "Cost Tracking": costs by issue, model and stage. |
