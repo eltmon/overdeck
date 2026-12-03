@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-5953",
   "created": "2026-12-03T21:40:31.981Z",
-  "updated": "2026-12-03T21:47:26.447Z",
+  "updated": "2026-12-03T21:48:17.872Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -30,6 +30,11 @@
     "patrol-hermetic-deps.ac4": {
       "status": "completed",
       "doneAt": "2026-12-03T21:47:26.447Z"
+    },
+    "patrol-spawn-guard": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-5953",
+      "claimedAt": "2026-12-03T21:48:17.871Z"
     }
   }
 }
