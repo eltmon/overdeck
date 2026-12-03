@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-5493",
   "created": "2026-12-03T13:22:21.068Z",
-  "updated": "2026-12-03T13:53:41.621Z",
+  "updated": "2026-12-03T13:55:03.586Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -164,9 +164,26 @@
       "doneAt": "2026-12-03T13:53:39.892Z"
     },
     "docs-machine-certs": {
-      "status": "in_progress",
+      "status": "completed",
       "claimedBy": "agent-pan-5493",
-      "claimedAt": "2026-12-03T13:53:41.620Z"
+      "claimedAt": "2026-12-03T13:53:41.620Z",
+      "doneAt": "2026-12-03T13:55:03.585Z"
+    },
+    "docs-machine-certs.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-03T13:55:03.585Z"
+    },
+    "docs-machine-certs.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-03T13:55:03.585Z"
+    },
+    "docs-machine-certs.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-03T13:55:03.585Z"
+    },
+    "docs-machine-certs.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-03T13:55:03.585Z"
     }
   }
 }
