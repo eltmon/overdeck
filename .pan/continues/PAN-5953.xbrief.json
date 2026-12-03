@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-5953",
   "created": "2026-12-03T21:40:31.981Z",
-  "updated": "2026-12-03T21:58:30.954Z",
+  "updated": "2026-12-03T21:59:34.666Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -90,9 +90,18 @@
       "doneAt": "2026-12-03T21:58:23.057Z"
     },
     "palette-real-io-timeout": {
-      "status": "in_progress",
+      "status": "completed",
       "claimedBy": "agent-pan-5953",
-      "claimedAt": "2026-12-03T21:58:30.954Z"
+      "claimedAt": "2026-12-03T21:58:30.954Z",
+      "doneAt": "2026-12-03T21:59:34.666Z"
+    },
+    "palette-real-io-timeout.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-03T21:59:34.666Z"
+    },
+    "palette-real-io-timeout.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-03T21:59:34.666Z"
     }
   }
 }
