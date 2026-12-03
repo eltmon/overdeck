@@ -1,4 +1,4 @@
-import type { NoAgentPrNotice as NoAgentPrNoticeData } from './noAgentPrNotice';
+import type { NoAgentPrNotice as NoAgentPrNoticeData } from './deriveNoAgentPrNotice';
 
 interface NoAgentPrNoticeProps {
   notice: NoAgentPrNoticeData;
