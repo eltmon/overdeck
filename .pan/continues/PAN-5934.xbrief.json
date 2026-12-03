@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-5934",
   "created": "2026-12-03T14:15:48.825Z",
-  "updated": "2026-12-03T15:10:05.152Z",
+  "updated": "2026-12-03T15:10:14.132Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -150,6 +150,11 @@
     "drawer-notice-helper.ac4": {
       "status": "completed",
       "doneAt": "2026-12-03T15:10:05.152Z"
+    },
+    "drawer-notice-wiring": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-5934",
+      "claimedAt": "2026-12-03T15:10:14.131Z"
     }
   }
 }
