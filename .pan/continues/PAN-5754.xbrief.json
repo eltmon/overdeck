@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-5754",
   "created": "2026-12-03T21:28:28.525Z",
-  "updated": "2026-12-03T23:53:19.545Z",
+  "updated": "2026-12-03T23:53:21.387Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -548,6 +548,11 @@
     "verb-coverage.ac2": {
       "status": "completed",
       "doneAt": "2026-12-03T23:53:19.545Z"
+    },
+    "docs": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-5754",
+      "claimedAt": "2026-12-03T23:53:21.386Z"
     }
   }
 }
