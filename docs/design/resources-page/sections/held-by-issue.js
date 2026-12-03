@@ -26,7 +26,7 @@
     '.held-issue .title { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 12.5px; color: var(--body-foreground); }',
     '.held-merging { height: 18px; font-size: 11px; color: var(--body-foreground); }',
     '.held-agents { font-size: 12.5px; }',
-    '.held-agents .muted { display: block; font-size: 12px; }',
+    '.held-agents .muted { display: block; font-size: 12px; white-space: normal; max-width: 220px; }',
     '.held-expand { width: 26px; height: 26px; padding: 0; justify-content: center; border-color: transparent; color: var(--muted-foreground); }',
     '.held-expand svg { transition: transform var(--duration-fast) var(--ease-out); }',
     '.held-expand[aria-expanded="true"] svg { transform: rotate(90deg); }',

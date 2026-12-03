@@ -153,6 +153,8 @@
   var chevron = '<svg width="12" height="12" viewBox="0 0 12 12" aria-hidden="true"><path d="M4.5 2.5L8 6l-3.5 3.5" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg>';
 
   function groupHtml(key, title, list, summary, headerAction, rowFn, emptyText) {
+    // A group with no rows says nothing useful: leave it out.
+    if (!list.length) return '';
     var open = Boolean(view.open[key]);
     var all = Boolean(view.all[key]);
     var shown = all ? list : list.slice(0, FIRST_ROWS);
@@ -278,6 +280,10 @@
   }
 
   function updateBulk() {
+    // Keep every checkbox on the page in step with the selection.
+    Array.prototype.forEach.call(document.querySelectorAll('[data-select]'), function (box) {
+      box.checked = M.selection.has(box.getAttribute('data-select'));
+    });
     var bar = bulkBar();
     var n = M.selection.ids().length;
     bar.hidden = n === 0;
