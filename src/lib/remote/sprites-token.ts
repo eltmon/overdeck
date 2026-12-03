@@ -20,7 +20,8 @@
  * A stored or minted token that the Sprites API rejects is replaced by one more
  * mint. Refresh state is process-wide, like `fly-token.ts`: concurrent
  * rejections share one in-flight mint, and a failed mint suppresses further
- * mints for {@link MINT_COOLDOWN_MS}. No token value ever appears in an error
+ * mints for {@link MINT_COOLDOWN_MS}, as does a rejection of a token minted less than
+ * that long ago. No token value ever appears in an error
  * message or a log line (NFR-2); the WI-1 spike showed the mint endpoint
  * answers 403 `billing_past_due` while a Fly bill is unpaid, so the API's own
  * error code and message are passed on instead.
@@ -85,7 +86,7 @@ interface SpriteTokenFile {
 }
 
 // Process-wide refresh state: one in-flight mint and one cooldown for every source.
-let minted: { org: string; token: string } | null = null;
+let minted: { org: string; token: string; at: number } | null = null;
 let inflight: Promise<string | null> | null = null;
 let failedAt: number | null = null;
 
@@ -210,7 +211,7 @@ async function mintSpriteToken(org: string, apiUrl: string, deps: SpriteTokenDep
 /** Mint, save and remember a token; shared by every source in this process. */
 async function performMint(org: string, apiUrl: string, deps: SpriteTokenDeps): Promise<string> {
   const token = await mintSpriteToken(org, apiUrl, deps);
-  minted = { org, token };
+  minted = { org, token, at: deps.now() };
   failedAt = null;
   await deps.save(token, org);
   return token;
@@ -231,6 +232,9 @@ function refreshingSource(
     async refresh(rejected: string): Promise<string | null> {
       if (minted !== null && minted.org === org && minted.token !== rejected) return minted.token;
       if (failedAt !== null && deps.now() - failedAt < MINT_COOLDOWN_MS) return null;
+      // A token minted moments ago and rejected again will not be fixed by another mint
+      // (an org permission problem, say): wait out the cooldown instead of minting per call.
+      if (minted !== null && minted.org === org && minted.token === rejected && deps.now() - minted.at < MINT_COOLDOWN_MS) return null;
       if (inflight) return inflight;
       inflight = performMint(org, apiUrl, deps)
         .catch(() => {

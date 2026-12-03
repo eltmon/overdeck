@@ -214,6 +214,33 @@ describe('refresh of a stored or minted token', () => {
   });
 });
 
+describe('a just-minted token rejected again (review PAN-5838 NB-1)', () => {
+  it('does not mint again within 60 s, and mints once the cooldown has passed', async () => {
+    vi.useFakeTimers();
+    const m = mintFetch([
+      { status: 201, body: { token: MINTED } },
+      { status: 201, body: { token: 'second-minted-token-value' } },
+    ]);
+    const { source: flySource } = staticFly();
+    const source = await mod.resolveSpriteTokenSource(undefined, {
+      env: {},
+      fetch: m.fetch,
+      flyTokenSource: () => flySource,
+      now: () => Date.now(),
+    });
+    expect(m.fn).toHaveBeenCalledTimes(1);
+
+    expect(await source.refresh!(MINTED)).toBeNull();
+    await vi.advanceTimersByTimeAsync(30_000);
+    expect(await source.refresh!(MINTED)).toBeNull();
+    expect(m.fn).toHaveBeenCalledTimes(1);
+
+    await vi.advanceTimersByTimeAsync(31_000);
+    expect(await source.refresh!(MINTED)).toBe('second-minted-token-value');
+    expect(m.fn).toHaveBeenCalledTimes(2);
+  });
+});
+
 describe('hasSpriteTokenSource', () => {
   it('is true for an env token, a token file for the org, or a Fly login, and false otherwise', async () => {
     expect(mod.hasSpriteTokenSource(undefined, {})).toBe(false);
