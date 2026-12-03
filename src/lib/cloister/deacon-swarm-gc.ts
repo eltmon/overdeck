@@ -37,7 +37,9 @@ export async function reapMergedSlotAgent(
  */
 export async function teardownSlotWorkspaceDocker(slotIssueLower: string): Promise<unknown> {
   const { teardownWorkspaceDockerByName } = await import('../workspace-manager/docker.js');
-  return teardownWorkspaceDockerByName(slotIssueLower);
+  // Called only right before the slot's worktree and branch are removed, so
+  // its volumes go too (PAN-5959).
+  return teardownWorkspaceDockerByName(slotIssueLower, { wipeVolumes: true });
 }
 
 export interface MergedSlotGcResult {

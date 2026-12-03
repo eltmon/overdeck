@@ -34,9 +34,22 @@ describe('teardownWorkspaceDockerByName', () => {
     return teardownWorkspaceDockerByName;
   }
 
-  it('runs docker compose down for the named project', async () => {
+  it('runs docker compose down for the named project and keeps its volumes by default (PAN-5959)', async () => {
     const teardown = await loadTeardown();
     await teardown('pan-9999');
+
+    const commands = mockExecAsync.mock.calls.map(([call]) =>
+      typeof call === 'string' ? call : call.cmd,
+    );
+    expect(commands).toContain(
+      'docker compose -p "overdeck-feature-pan-9999" down --remove-orphans',
+    );
+    expect(commands.some((command: string) => command.includes(' down -v'))).toBe(false);
+  });
+
+  it('wipes the named project volumes only with wipeVolumes (PAN-5959)', async () => {
+    const teardown = await loadTeardown();
+    await teardown('pan-9999', { wipeVolumes: true });
 
     const commands = mockExecAsync.mock.calls.map(([call]) =>
       typeof call === 'string' ? call : call.cmd,
@@ -165,7 +178,7 @@ describe('teardownWorkspaceDockerByName', () => {
       typeof call === 'string' ? call : call.cmd,
     );
     expect(commands).toContain(
-      'docker compose -p "myn-feature-min-9999" down -v --remove-orphans',
+      'docker compose -p "myn-feature-min-9999" down --remove-orphans',
     );
     expect(commands).toContain('docker network rm "myn-feature-min-9999_devnet"');
     expect(result.networkRemoved).toBe(true);

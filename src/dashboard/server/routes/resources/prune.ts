@@ -67,11 +67,32 @@ export const deleteDockerVolumeRoute = HttpRouter.add(
   })),
 );
 
+/**
+ * Why `docker volume prune` must not run now, or null when it may (PAN-5959).
+ * Before Docker 23 a volume prune also removes unused NAMED volumes, such as a
+ * stopped workspace's database, so an older or unreadable server is refused —
+ * the same rule the disk breakdown's prune action applies.
+ */
+export async function volumePruneRefusal(): Promise<string | null> {
+  let major = Number.NaN;
+  try {
+    const { stdout } = await execFileAsync('docker', ['version', '--format', '{{.Server.Version}}'], { encoding: 'utf-8', timeout: 10000 });
+    major = Number.parseInt(stdout.trim().split('.')[0] ?? '', 10);
+  } catch {
+    return 'Refused: the Docker server version cannot be read, so nothing is pruned';
+  }
+  if (!Number.isFinite(major)) return 'Refused: the Docker server version cannot be read, so nothing is pruned';
+  if (major < 23) return 'Refused: this Docker version also removes named volumes on volume prune (Docker 23 or later is needed)';
+  return null;
+}
+
 export const postPruneVolumesRoute = HttpRouter.add(
   'POST',
   '/api/resources/docker/prune-volumes',
   httpHandler(Effect.gen(function* () {
     const eventStore = yield* EventStoreService;
+    const refusal = yield* Effect.promise(() => volumePruneRefusal());
+    if (refusal !== null) return jsonResponse({ error: refusal }, { status: 409 });
     const { stdout } = yield* Effect.tryPromise({
       try: () => execFileAsync('docker', ['volume', 'prune', '-f'], { encoding: 'utf-8', timeout: 30000 }),
       catch: (err) => new Error(err instanceof Error ? err.message : String(err)),

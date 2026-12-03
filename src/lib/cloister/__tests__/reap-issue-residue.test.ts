@@ -16,6 +16,11 @@ const mocks = vi.hoisted(() => ({
   reapWorkerWorktrees: vi.fn(async () => [] as string[]),
   getWorkspaceForIssue: vi.fn((): { id: string; name: string } | null => null),
   archiveWorkspace: vi.fn(async () => {}),
+  removeWorkspaceDirectory: vi.fn(async (_path: string) => {}),
+}));
+
+vi.mock('../../workspace-manager/remove-directory.js', () => ({
+  removeWorkspaceDirectory: mocks.removeWorkspaceDirectory,
 }));
 
 vi.mock('../../workspaces/resolver.js', () => ({
@@ -72,6 +77,9 @@ describe('reapIssueResidue', () => {
     vi.clearAllMocks();
     mocks.listSessionNames.mockReturnValue(Effect.succeed([]));
     mocks.getWorkspaceForIssue.mockReturnValue(null);
+    mocks.removeWorkspaceDirectory.mockImplementation(async (path: string) => {
+      rmSync(path, { recursive: true, force: true });
+    });
     mocks.isBranchMerged.mockResolvedValue({ status: 'merged', message: 'merged' });
     mocks.teardownWorkspaceDockerByName.mockResolvedValue({
       networkRemoved: true,
@@ -90,6 +98,16 @@ describe('reapIssueResidue', () => {
   afterEach(() => {
     if (root) rmSync(root, { recursive: true, force: true });
   });
+
+  /** `git worktree remove` fails and leaves the directory, as root-owned files do. */
+  function failGitWorktreeRemove(): void {
+    mocks.exec.mockImplementation((command: string, opts: unknown, callback?: (error: Error | null, result?: { stdout: string; stderr: string }) => void) => {
+      const cb = typeof opts === 'function' ? opts : callback;
+      if (command.startsWith('git worktree remove')) cb?.(new Error('Permission denied'));
+      else cb?.(null, { stdout: '', stderr: '' });
+      return { on: vi.fn() };
+    });
+  }
 
   it('removes merged workspace, branches, sessions, and agent state', async () => {
     const workspacePath = join(projectPath, 'workspaces', 'feature-pan-2054');
@@ -162,13 +180,23 @@ describe('reapIssueResidue', () => {
     expect(first).toContain('removed Docker stack for feature-pan-2054');
   });
 
-  it('invokes name-based Docker teardown for a merged issue', async () => {
+  it('checks the merge first and wipes the stack volumes of a merged issue (PAN-5959)', async () => {
     mocks.isBranchMerged.mockResolvedValue({ status: 'merged', message: 'merged' });
 
     const actions = await reapIssueResidue(projectPath, 'PAN-2054');
 
-    expect(mocks.teardownWorkspaceDockerByName).toHaveBeenCalledWith('pan-2054');
+    expect(mocks.teardownWorkspaceDockerByName).toHaveBeenCalledWith('pan-2054', { wipeVolumes: true });
+    expect(mocks.isBranchMerged.mock.invocationCallOrder[0])
+      .toBeLessThan(mocks.teardownWorkspaceDockerByName.mock.invocationCallOrder[0]);
     expect(actions.some((action) => action.includes('removed Docker stack for feature-pan-2054'))).toBe(true);
+  });
+
+  it('wipes the volumes when the branch is already gone, as the folder goes too (PAN-5959)', async () => {
+    mocks.isBranchMerged.mockResolvedValue({ status: 'no-branch', message: 'gone' });
+
+    await reapIssueResidue(projectPath, 'PAN-2054');
+
+    expect(mocks.teardownWorkspaceDockerByName).toHaveBeenCalledWith('pan-2054', { wipeVolumes: true });
   });
 
   it('records a warning when the Docker network is still present', async () => {
@@ -183,17 +211,53 @@ describe('reapIssueResidue', () => {
     expect(actions.some((action) => action.includes('Docker network for feature-pan-2054 still present'))).toBe(true);
   });
 
-  it('invokes Docker teardown even when the branch is unmerged', async () => {
-    // Docker stacks/networks are disposable runtime state — teardown for a
-    // closed issue destroys no work, so it must not hide behind the merged
-    // gate that protects workspace and branch deletion.
+  it('stops the stack of an unmerged issue but keeps its volumes (PAN-5959)', async () => {
+    // Containers and networks still go, so leaked `_devnet` networks cannot
+    // exhaust Docker's address pools, but the named volumes (the workspace's
+    // database) stay with the unmerged work kept for recovery.
     mocks.isBranchMerged.mockResolvedValue({ status: 'unmerged', message: 'not merged' });
 
     const actions = await reapIssueResidue(projectPath, 'PAN-2054');
 
-    expect(mocks.teardownWorkspaceDockerByName).toHaveBeenCalledWith('pan-2054');
-    expect(actions.some((action) => action.includes('removed Docker stack for feature-pan-2054'))).toBe(true);
+    expect(mocks.teardownWorkspaceDockerByName).toHaveBeenCalledTimes(1);
+    expect(mocks.teardownWorkspaceDockerByName).toHaveBeenCalledWith('pan-2054', { wipeVolumes: false });
+    expect(actions).toContain('removed Docker stack for feature-pan-2054 (volumes kept)');
     expect(actions.some((action) => action.includes('skipped disk reap') && action.includes('unmerged'))).toBe(true);
+  });
+
+  it('keeps the volumes and rethrows when the merged check fails (PAN-5959)', async () => {
+    mocks.isBranchMerged.mockRejectedValue(new Error('git unavailable'));
+
+    await expect(reapIssueResidue(projectPath, 'PAN-2054')).rejects.toThrow('git unavailable');
+
+    expect(mocks.teardownWorkspaceDockerByName).toHaveBeenCalledWith('pan-2054', { wipeVolumes: false });
+  });
+
+  it('falls back to the removal door when git worktree remove fails (PAN-5959)', async () => {
+    const workspacePath = join(projectPath, 'workspaces', 'feature-pan-2054');
+    mkdirSync(workspacePath, { recursive: true });
+    failGitWorktreeRemove();
+
+    const actions = await reapIssueResidue(projectPath, 'PAN-2054');
+
+    expect(mocks.removeWorkspaceDirectory).toHaveBeenCalledWith(workspacePath);
+    expect(existsSync(workspacePath)).toBe(false);
+    expect(actions).toContain(`removed workspace ${workspacePath}`);
+  });
+
+  it('reports a workspace the removal door cannot remove and keeps its row (PAN-5959)', async () => {
+    const workspacePath = join(projectPath, 'workspaces', 'feature-pan-2054');
+    mkdirSync(workspacePath, { recursive: true });
+    mocks.getWorkspaceForIssue.mockReturnValue({ id: 'ws-1', name: 'feature-pan-2054' });
+    failGitWorktreeRemove();
+    mocks.removeWorkspaceDirectory.mockRejectedValue(new Error('Docker fallback also failed'));
+
+    const actions = await reapIssueResidue(projectPath, 'PAN-2054');
+
+    expect(existsSync(workspacePath)).toBe(true);
+    expect(actions).toContain(`failed to remove workspace ${workspacePath}: Docker fallback also failed`);
+    expect(actions).not.toContain(`removed workspace ${workspacePath}`);
+    expect(mocks.archiveWorkspace).not.toHaveBeenCalled();
   });
 
   it('PAN-3920: removes worker worktrees and branches of a merged issue, never of an unmerged one', async () => {

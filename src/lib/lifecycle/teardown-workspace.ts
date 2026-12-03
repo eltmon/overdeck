@@ -199,7 +199,8 @@ function teardownDockerByName(issueLower: string): Effect.Effect<StepResult> {
   return Effect.promise(async () => {
     try {
       const { teardownWorkspaceDockerByName } = await import('../workspace-manager/docker.js');
-      const result = await teardownWorkspaceDockerByName(issueLower);
+      // Only reached when the workspace is being deleted, so its volumes go too (PAN-5959).
+      const result = await teardownWorkspaceDockerByName(issueLower, { wipeVolumes: true });
       return stepOk('teardown:docker', result.steps);
     } catch {
       return stepSkipped('teardown:docker', ['Docker teardown by name skipped (not running or failed)']);

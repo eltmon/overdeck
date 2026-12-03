@@ -1,4 +1,4 @@
-import { existsSync, rmSync } from 'node:fs';
+import { existsSync } from 'node:fs';
 import { join } from 'node:path';
 import { exec } from 'node:child_process';
 import { promisify } from 'node:util';
@@ -8,6 +8,7 @@ import { isBranchMerged } from '../close-out.js';
 import { AGENTS_DIR } from '../paths.js';
 import { killSession, listSessionNames } from '../tmux.js';
 import { teardownWorkspaceDockerByName } from '../workspace-manager/docker.js';
+import { removeWorkspaceDirectory } from '../workspace-manager/remove-directory.js';
 import { pruneAgentStateDir } from '../agents/state-dir-removal.js';
 import { reapWorkerWorktrees } from '../workspaces/worker-worktrees.js';
 import { getWorkspaceForIssue } from '../workspaces/resolver.js';
@@ -56,15 +57,27 @@ export async function reapIssueResidue(projectPath: string, issueId: string): Pr
     // Backend unavailable — nothing more to close.
   }
 
-  // Remove Docker stack by name, independent of whether the workspace dir still
-  // exists — and independent of the merged check below. Containers and networks
-  // are disposable runtime state (rebuildWorkspaceStack no-ops for terminal
-  // issues), so tearing them down for a closed issue destroys no work, while
-  // leaked `_devnet` networks eventually exhaust Docker's address pools.
+  // Destructive cleanup is gated on the merged check: a closed but genuinely
+  // unmerged branch may hold work worth recovering, including the database in
+  // the stack's named volumes (PAN-5959). Volumes go exactly when the
+  // workspace folder goes.
+  let merged: Awaited<ReturnType<typeof isBranchMerged>> | null = null;
+  let mergedCheckError: unknown = null;
   try {
-    const teardownResult = await teardownWorkspaceDockerByName(issueLower);
+    merged = await isBranchMerged(branchName, projectPath);
+  } catch (err) {
+    mergedCheckError = err;
+  }
+  const reapDisk = merged !== null && merged.status !== 'unmerged';
+
+  // Stop the Docker stack by name whatever the merged check says, and whether
+  // or not the workspace dir still exists: leaked containers and `_devnet`
+  // networks eventually exhaust Docker's address pools. Only a reapable issue
+  // also loses its named volumes; an unmerged one keeps them for recovery.
+  try {
+    const teardownResult = await teardownWorkspaceDockerByName(issueLower, { wipeVolumes: reapDisk });
     if (teardownResult.networkRemoved) {
-      actions.push(`removed Docker stack for feature-${issueLower}`);
+      actions.push(`removed Docker stack for feature-${issueLower}${reapDisk ? '' : ' (volumes kept)'}`);
     } else {
       actions.push(`Docker network for feature-${issueLower} still present`);
     }
@@ -72,10 +85,8 @@ export async function reapIssueResidue(projectPath: string, issueId: string): Pr
     actions.push(`Docker teardown failed for ${issueId}: ${(err as Error).message}`);
   }
 
-  // Destructive disk/branch cleanup stays gated on the merged check: a closed
-  // but genuinely unmerged branch may hold work worth recovering.
-  const merged = await isBranchMerged(branchName, projectPath);
-  if (merged.status === 'unmerged') {
+  if (mergedCheckError !== null) throw mergedCheckError;
+  if (!reapDisk) {
     actions.push(`skipped disk reap for ${issueId} — branch unmerged`);
     return actions;
   }
@@ -102,11 +113,13 @@ export async function reapIssueResidue(projectPath: string, issueId: string): Pr
       await execAsync(`git worktree remove "${workspacePath}" --force`, { cwd: projectPath });
       actions.push(`removed workspace ${workspacePath}`);
     } catch {
+      // Root-owned files the containers wrote make a plain removal fail
+      // partway; the removal door retries them through Docker (PAN-5959).
       try {
-        rmSync(workspacePath, { recursive: true, force: true });
+        await removeWorkspaceDirectory(workspacePath);
         actions.push(`removed workspace ${workspacePath}`);
-      } catch {
-        // Already gone or inaccessible.
+      } catch (err) {
+        actions.push(`failed to remove workspace ${workspacePath}: ${err instanceof Error ? err.message : String(err)}`);
       }
     }
   }
