@@ -153,7 +153,7 @@ already holds that registration:
       "command": "npx",
       "args": [
         "-y",
-        "@overdeck/core@0.92.2",
+        "@overdeck/core@0.93.0",
         "mcp",
         "connector",
         "serve",
