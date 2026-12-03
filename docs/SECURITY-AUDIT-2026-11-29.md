@@ -7,8 +7,9 @@ data, send input to an agent, or run commands. The issue is
 **Outcome:**
 - The two critical findings (F-1, F-2) and the high ones (F-3, F-5, F-6,
   F-16, F-17, F-18) are fixed and merged.
-- F-1, F-2, F-3 and F-6 shipped to npm in `@overdeck/core` 0.92.1. F-16 merged
-  after that release and ships in the next one.
+- F-1, F-2, F-3 and F-6 shipped to npm in `@overdeck/core` 0.92.1. Every
+  other code fix in the table, F-16, F-4, F-7, F-8 and F-13 included, shipped
+  in 0.93.0.
 - [#5707](https://github.com/eltmon/overdeck/pull/5707), merged, adds a
   permanent guard test over every dashboard route and raw Node listener.
 - The remote-service findings F-10 and F-12 are fixed and merged, and most of
@@ -75,16 +76,16 @@ verification rather than fixed here.
 | F-1 | critical | Any web page can call unguarded mutating routes (CSRF) | Fixed, [#5689](https://github.com/eltmon/overdeck/pull/5689) (merged) |
 | F-2 | critical | DNS rebinding reads every GET route | Fixed, [#5691](https://github.com/eltmon/overdeck/pull/5691) (merged) |
 | F-3 | high | Shell injection through `:issueId` in the Command Deck planning routes | Fixed, [#5694](https://github.com/eltmon/overdeck/pull/5694) (merged) |
-| F-4 | high | Untrusted tracker text reaches agents that approve their own commands | Fixed, [#5806](https://github.com/eltmon/overdeck/pull/5806) (merged; ships in the next release): only owner, member and collaborator comments reach the prompt, and all tracker text is enveloped as untrusted. Narrowing auto-approval stays with [#5754](https://github.com/eltmon/overdeck/issues/5754) |
+| F-4 | high | Untrusted tracker text reaches agents that approve their own commands | Fixed, [#5806](https://github.com/eltmon/overdeck/pull/5806) (merged; released in 0.93.0): only owner, member and collaborator comments reach the prompt, and all tracker text is enveloped as untrusted. Narrowing auto-approval stays with [#5754](https://github.com/eltmon/overdeck/issues/5754) |
 | F-5 | high | `GET /api/settings` returns API keys and tracker tokens unmasked | Fixed, [#5737](https://github.com/eltmon/overdeck/pull/5737) (merged), with `/api/settings/resolved`, Compare settings and provider-env conflicts; follow-ups [#5738](https://github.com/eltmon/overdeck/issues/5738), [#5739](https://github.com/eltmon/overdeck/issues/5739) |
 | F-6 | high | Workspace file names reach a shell in the clean preview | Fixed, [#5703](https://github.com/eltmon/overdeck/pull/5703) (merged) |
-| F-7 | medium | Any Docker container on the host is a trusted local caller | Fixed, [#5811](https://github.com/eltmon/overdeck/pull/5811) (merged; ships in the next release): only the managed Traefik container is trusted |
-| F-8 | medium | The git and `gh` shims guard where an agent pushes from, not what it does | Fixed, [#5816](https://github.com/eltmon/overdeck/pull/5816) and [#5820](https://github.com/eltmon/overdeck/pull/5820) (merged; ships in the next release) |
+| F-7 | medium | Any Docker container on the host is a trusted local caller | Fixed, [#5811](https://github.com/eltmon/overdeck/pull/5811) (merged; released in 0.93.0): only the managed Traefik container is trusted |
+| F-8 | medium | The git and `gh` shims guard where an agent pushes from, not what it does | Fixed, [#5816](https://github.com/eltmon/overdeck/pull/5816) and [#5820](https://github.com/eltmon/overdeck/pull/5820) (merged; released in 0.93.0) |
 | F-9 | limitation | Any agent can type into another agent's Herdr pane. Not a separate boundary: agents run as the operator's user and can act as the operator (see F-9 below) | [#5754](https://github.com/eltmon/overdeck/issues/5754) (design; [#5699](https://github.com/eltmon/overdeck/issues/5699) closed as tracked there) |
 | F-10 | medium | Connect: any device on an account can take over another machine's directory entry | Fixed, [#5724](https://github.com/eltmon/overdeck/pull/5724) and [#5732](https://github.com/eltmon/overdeck/pull/5732) (merged); deployed 2026-12-01 (account, then connect Worker) |
 | F-11 | medium | Account: device-flow consent phishing yields a device token | Fixed, [#5854](https://github.com/eltmon/overdeck/pull/5854) (merged; account Worker deployed 2026-12-02): the Authorize step shows where and when the sign-in was requested and what the token can do |
 | F-12 | medium | Share and connect: TURN credentials can be minted without limit | Fixed, [#5731](https://github.com/eltmon/overdeck/pull/5731) (merged); deployed (connect Worker 2026-12-01, share Worker 2026-12-02) |
-| F-13 | medium | Electron 40 in the desktop app has unpatched advisories | Fixed, [#5755](https://github.com/eltmon/overdeck/pull/5755) (Electron 43.8.13) and window hardening [#5757](https://github.com/eltmon/overdeck/pull/5757) (merged; ship in the next release). Follow-ups [#5758](https://github.com/eltmon/overdeck/issues/5758), [#5759](https://github.com/eltmon/overdeck/issues/5759) |
+| F-13 | medium | Electron 40 in the desktop app has unpatched advisories | Fixed, [#5755](https://github.com/eltmon/overdeck/pull/5755) (Electron 43.8.13) and window hardening [#5757](https://github.com/eltmon/overdeck/pull/5757) (merged; released in 0.93.0). Follow-ups [#5758](https://github.com/eltmon/overdeck/issues/5758), [#5759](https://github.com/eltmon/overdeck/issues/5759) |
 | F-14 | low | Remote-service hardening: revoked sockets live on, inbox replay, smee URL in diagnostics, inbox secret in error logs, inbox rate-limit bypass | Revoked sockets: [#5727](https://github.com/eltmon/overdeck/pull/5727) (merged). Secret in logs, smee URL and wrong-secret cost: [#5726](https://github.com/eltmon/overdeck/pull/5726) and [#5731](https://github.com/eltmon/overdeck/pull/5731) (merged). Replay: [#5733](https://github.com/eltmon/overdeck/pull/5733) and [#5734](https://github.com/eltmon/overdeck/pull/5734) (merged). Rate-limit key: kept on the secret hash by decision, see below |
 | F-15 | low | Smaller command-building and path issues (`JSON.stringify` as shell quoting, agent id path join) | Fixed, [#5740](https://github.com/eltmon/overdeck/pull/5740) and [#5744](https://github.com/eltmon/overdeck/pull/5744) (merged) |
 | F-16 | high | The stub-UI scan runs branch file names through a shell when a review starts (found by the #5703 review) | Fixed, [#5708](https://github.com/eltmon/overdeck/pull/5708) (merged); [#5706](https://github.com/eltmon/overdeck/issues/5706) stays open for the remaining shell template strings |
@@ -333,6 +334,12 @@ The release workflow's npm job then failed: the 469 MB desktop package took
 longer than its 20-minute visibility wait. The version was not staged, and npm
 showed `@overdeck/desktop@0.92.1` with CI's integrity hash, so the failed job
 was re-run. Its script skips versions that are already published.
+
+`@overdeck/core` 0.93.0 shipped the rest of the code fixes, F-4, F-7, F-8
+and F-13 among them. A clean install (`npx @overdeck/core@0.93.0 --version`
+from an empty cache and global prefix) printed `0.93.0`. The account Worker
+was deployed from `main` after that release, with D1 migrations 0006 to 0008
+applied first.
 
 ## What was checked and found sound
 
