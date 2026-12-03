@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-5492",
   "created": "2026-12-03T10:29:59.556Z",
-  "updated": "2026-12-03T10:41:46.089Z",
+  "updated": "2026-12-03T10:47:19.438Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -52,6 +52,26 @@
     "ingress-seam.ac4": {
       "status": "completed",
       "doneAt": "2026-12-03T10:41:46.088Z"
+    },
+    "relay-ingress-guard": {
+      "status": "completed",
+      "doneAt": "2026-12-03T10:47:19.438Z"
+    },
+    "relay-ingress-guard.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-03T10:47:19.438Z"
+    },
+    "relay-ingress-guard.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-03T10:47:19.438Z"
+    },
+    "relay-ingress-guard.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-03T10:47:19.438Z"
+    },
+    "relay-ingress-guard.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-03T10:47:19.438Z"
     }
   }
 }
