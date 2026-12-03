@@ -39,7 +39,8 @@ import type { AgentPaneRef, TerminalBackend, TerminalBackendName } from '../term
 import { normalizeHarnessName, type AgentRole } from '@overdeck/contracts';
 import { conversationStateDir, readConversationPaneRole, writeConversationPaneRole } from './conversation-pane-role.js';
 import { revokeAgentMcpTokens } from '../mcp/agent-token.js';
-import { conversationTokenRole, prepareClaudeOverdeckMcp, prepareCodexOverdeckMcp } from '../mcp/agent-injection.js';
+import { conversationTokenRole, prepareCodexOverdeckMcp } from '../mcp/agent-injection.js';
+import { prepareAgentLaunchAccess } from '../agent-isolation/launch.js';
 import { codexLaunchPermissions } from '../agent-isolation/codex.js';
 import { isAgentIsolationActive } from '../agent-isolation/config.js';
 import { validateCwdContainment } from './cwd-containment.js';
@@ -802,8 +803,9 @@ export async function spawnConversationSession(
     writeBridgeToken(tmuxSession);
     await writeChannelsBridgeMcpConfig(channelsBridgeMcpConfig, tmuxSession);
   }
+  // PAN-5754: a lane conversation (token role worker) also gets the isolation fields; a plain one does not.
   const overdeckMcp = tokenRow
-    ? await prepareClaudeOverdeckMcp({ agentId: tokenRow.name, agentKind: 'conversation', role: conversationTokenRole(tokenRow, role, tmuxSession), harness, dir: stateDir, cwd, issueId, skillConversation: tmuxSession })
+    ? await prepareAgentLaunchAccess({ agentId: tokenRow.name, agentKind: 'conversation', role: conversationTokenRole(tokenRow, role, tmuxSession), harness, dir: stateDir, cwd, issueId, skillConversation: tmuxSession })
     : {};
   // PAN-1837 review fix: the tmux-create + session-capture sequence below is
   // wrapped per-bucket (withKimiSessionCaptureLock) for kimi-code conversations

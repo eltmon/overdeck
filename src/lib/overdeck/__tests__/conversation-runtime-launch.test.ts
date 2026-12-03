@@ -320,6 +320,8 @@ describe('conversations get the overdeck MCP server (PAN-4932)', () => {
 
     expect(launcherConfigs[0]!['overdeckMcpConfig']).toBe(join(overdeckHome, 'conversations', 'conv-op', 'overdeck-mcp.json'));
     expect(await tokenFor('op')).toEqual([expect.objectContaining({ agentKind: 'conversation', role: 'conversation' })]);
+    // PAN-5754 FR-11: an operator conversation is never isolated.
+    expect(launcherConfigs[0]!['isolation']).toBeUndefined();
   });
 
   it('passes no config for a bare conversation', async () => {
@@ -355,6 +357,10 @@ describe('conversations get the overdeck MCP server (PAN-4932)', () => {
     expect(launcherConfigs[0]!['overdeckMcpConfig']).toBe(join(overdeckHome, 'conversations', 'conv-lane-c1', 'overdeck-mcp.json'));
     expect(await tokenFor('lane-c1')).toEqual([expect.objectContaining({ agentKind: 'conversation', role: 'worker' })]);
     expect((await tokenFor('lane-c1'))[0]!.scopes).not.toContain('approve');
+    // PAN-5754 D-1: a lane conversation (token role worker) is isolated.
+    const isolation = launcherConfigs[0]!['isolation'] as { settingsFile?: string; env: Record<string, string> } | undefined;
+    expect(isolation?.settingsFile).toBe(join(overdeckHome, 'isolation', 'conversation', 'lane-c1', 'claude-settings.json'));
+    expect(isolation?.env.OVERDECK_AGENT_TOKEN_FILE).toBe(join(overdeckHome, 'agent-tokens', 'conversation', 'lane-c1', 'mcp-token'));
   });
 
   it('gives a Codex conversation the overdeck MCP server under its own [mcp_servers.overdeck] table (PAN-4933)', async () => {
