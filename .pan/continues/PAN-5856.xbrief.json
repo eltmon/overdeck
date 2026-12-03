@@ -2,12 +2,18 @@
   "version": "1",
   "issueId": "PAN-5856",
   "created": "2026-12-02T23:13:34.868Z",
-  "updated": "2026-12-03T00:19:27.389Z",
+  "updated": "2026-12-03T00:40:26.667Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
   "resumePoint": null,
-  "sessionHistory": [],
+  "sessionHistory": [
+    {
+      "reason": "resume",
+      "agentModel": "claude-opus-5-5",
+      "timestamp": "2026-12-03T00:38:44.663Z"
+    }
+  ],
   "items": {
     "wi2-hold-contract": {
       "status": "completed",
@@ -50,9 +56,31 @@
       "doneAt": "2026-12-03T00:19:17.562Z"
     },
     "wi3-hold-scan": {
-      "status": "in_progress",
+      "status": "completed",
       "claimedBy": "agent-pan-5856",
-      "claimedAt": "2026-12-03T00:19:27.389Z"
+      "claimedAt": "2026-12-03T00:19:27.389Z",
+      "doneAt": "2026-12-03T00:40:26.667Z"
+    },
+    "wi3-hold-scan.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-03T00:40:26.667Z"
+    },
+    "wi3-hold-scan.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-03T00:40:26.667Z"
+    },
+    "wi3-hold-scan.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-03T00:40:26.667Z"
+    },
+    "wi3-hold-scan.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-03T00:40:26.667Z"
+    },
+    "wi3-hold-scan.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-03T00:40:26.667Z"
     }
-  }
+  },
+  "agentModel": "claude-opus-5-5"
 }
