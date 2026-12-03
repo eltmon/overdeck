@@ -1,0 +1,1311 @@
+{
+  "xBRIEFInfo": {
+    "version": "0.8",
+    "created": "2026-12-03T10:21:47Z",
+    "author": "overdeck/0.0.0",
+    "description": "Plan for PAN-5492: MCP relay (S-C): machine tunnel client and TLS listener for public /mcp",
+    "updated": "2026-12-03T10:28:36.995Z"
+  },
+  "plan": {
+    "id": "pan-5492",
+    "title": "MCP relay (S-C): machine tunnel client and TLS listener for public /mcp",
+    "status": "proposed",
+    "uid": "551964bd-cc86-4405-a1bc-d4c4887d6ef0",
+    "author": "agent:claude-opus-5-5",
+    "sequence": 2,
+    "created": "2026-12-03T10:21:47Z",
+    "updated": "2026-12-03T10:28:36.995Z",
+    "references": [
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/5492",
+        "label": "PAN-5492",
+        "type": "issue"
+      },
+      {
+        "uri": ".pan/drafts/PAN-5492.md",
+        "label": "PRD PAN-5492",
+        "type": "prd"
+      },
+      {
+        "uri": ".pan/drafts/PAN-5058.md",
+        "label": "Parent design PAN-5058 (Sibling S-C)",
+        "type": "prd"
+      }
+    ],
+    "tags": [
+      "mcp",
+      "mcp-relay",
+      "security",
+      "tls",
+      "dashboard-server",
+      "anywhere"
+    ],
+    "metadata": {
+      "sizeJustification": "This issue is already the S-C slice of PAN-5058's eight-issue decomposition (D-1), and its parts are not separately shippable: the tunnel and TLS ingress must not deliver a single request before the public-ingress seam, the gate branch and the raw-handler guard refuse relay traffic everywhere else, so splitting would ship either dead code or an open door. About half the files are tests; the 22 source files are 16 small edits (the eight existing Funnel call sites, config, the delivery door and boot wiring) plus six new modules under 400 lines. Subsystems: src/dashboard, src/lib, tests/unit, two doc files and the codebase map.",
+      "canonicalFilename": "2026-12-03-PAN-5492-mcp-relay-s-c-machine-tunnel-client-and-tls-listener-for-public-mcp.xbrief.json",
+      "promotionIntent": "automatic"
+    },
+    "narratives": {
+      "Problem": "Hosted bots need a public HTTPS /mcp without Tailscale. S-A (tickets, contracts) and S-B (the passthrough relay on Fly) have merged, but the dashboard cannot yet hold a tunnel to the relay, terminate the relayed TLS itself, or tell a relay request from a local one. The only public-request rule today is a Funnel header check, which a relay visitor can forge, and the relay exposes every path and raw Node handler, which Funnel's path mounts never did.",
+      "Proposal": "Implement PRD .pan/drafts/PAN-5492.md: a public-ingress seam that tags relay sockets in a WeakMap and checks the tag before any header; one admission rule (isPublicIngressOpen) shared by the gate and the rate-limit/audit middleware; relay requests reach only the nine Public MCP surfaces, use the tag IP and get the configured hostname as OAuth issuer; a guard installed first among the raw Node handlers refuses every upgrade on a relay socket; a deliverHttpSocket door; a TLS ingress that picks the certificate from the parsed ClientHello (ALPN acme-tls/1 to a challenge slot S-D fills); a RelayTunnelClient with refresh, ping and back-off; a service wired into startAnywhere/stopAnywhere on primary dashboards; docs. Verified end to end against the real relay code on loopback, never against a deployed relay.",
+      "NonGoals": "- No Settings UI, no GET/PUT /api/mcp/relay route, no enable flow and no user docs in configuration/mcp.mdx (S-E #5494)\n- No certificate issuance, storage, renewal or ACME client code (S-D #5493); this issue only reads the certificate slot\n- No CT watch (S-G), no fallback CA (S-F), no metering of relay bytes\n- No /hooks/* triggers over the relay: relay POST /hooks/* must stay 404\n- No HTTP/2 on the relay: ALPN offers only http/1.1\n- No browser-origin MCP clients over the relay: /mcp keeps refusing an untrusted Origin\n- No change to authorizeDashboardUpgrade's signature or its six callers\n- No edits to services/mcp-relay/ or packages/contracts/src/mcp-relay.ts, and no import or copy of services/mcp-relay/src code into src/\n- No deploy, fly command, DNS change, IP allocation or request to a real ACME directory in any item, test or verify step (operator-only, NFR-9)\n- No edit to src/dashboard/server/main.ts (at the 1000-line ceiling)\n- No changelog entry (S-E adds it)\n- No watching of config.yaml for hand edits: changes apply through savePublicMcpRelay plus restartMcpRelayTunnel (S-E) or a restart"
+    },
+    "autoDecisions": [
+      {
+        "summary": "Refuse relay upgrades with one guard installed first in installRawNodeHandlers (wrapping server.on), instead of adding a socket parameter to authorizeDashboardUpgrade and its six callers.",
+        "rationale": "EventEmitter listeners cannot stop each other, and the relay exposes every raw handler (/ws/link, knowledge viewer, wake host) that Funnel's path mounts hid. A wrap-on guard installed first stops every later upgrade listener in one place, uses the codebase's existing pattern (setupWorkspaceWakeHost), and is proved by a test over installRawNodeHandlers."
+      },
+      {
+        "summary": "Choose the TLS certificate from the ClientHello's ALPN list, parsed before the TLSSocket is built, not from ALPNCallback/SNICallback order.",
+        "rationale": "A planning probe on Node 22.22 showed ALPNCallback runs before SNICallback under TLS 1.3 but after it under TLS 1.2, so callback order cannot pick the ACME challenge certificate reliably. The relay's dispatch.ts already selects by parsed ClientHello."
+      },
+      {
+        "summary": "Write a fresh MIT ClientHello parser in src/lib/mcp/relay/ instead of importing or copying services/mcp-relay/src/client-hello.ts.",
+        "rationale": "src/ is MIT and services/ is FSL-1.1-MIT; dashboard code must not bundle FSL code."
+      },
+      {
+        "summary": "Ticket failures relay_addon_required, unauthorized, and refused with status <500 other than 429 stop the tunnel; 429, 5xx and unreachable back off and retry.",
+        "rationale": "Fatal refusals only change when the operator acts, and retrying would spend the device's 30-per-minute mcp-relay bucket that S-E's Settings calls share."
+      },
+      {
+        "summary": "No changelog entry in this issue.",
+        "rationale": "Nothing a user can turn on works until S-D (certificates) and S-E (switch) ship; S-E adds the changelog. Docs still ship here (W-16) because gate and auth behavior change."
+      },
+      {
+        "summary": "Keep MCP usage label surface 'public_http' for both ingresses and add ingress to the audit details instead of a new label value.",
+        "rationale": "Smallest change that still lets an operator tell relay traffic from Funnel traffic in the Activity feed."
+      },
+      {
+        "summary": "Add the OVERDECK_MCP_RELAY_URL override (wss:, or ws: only on loopback) for the control URL.",
+        "rationale": "S-E's loopback test and a staging relay need a non-default control host; restricting ws: to loopback keeps tickets off plaintext links."
+      },
+      {
+        "summary": "Live relay verification (CP-4) stays an operator checkpoint under #5602; this issue's fallback is the loopback test against the real relay code (W-13).",
+        "rationale": "Operator constraint 2026-12-03 and PAN-5058 NFR-9: agents never deploy, allocate IPs, change DNS or request real certificates."
+      }
+    ],
+    "items": [
+      {
+        "id": "relay-config",
+        "title": "Normalize, read and write mcp.public.relay (PRD W-1)",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-03T10:21:47Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "backend",
+          "issueLabel": "pan-5492",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/config-yaml/mcp-config.ts",
+            "src/lib/mcp/public-mcp.ts",
+            "src/lib/mcp/public-mcp-write.ts",
+            "src/lib/config-yaml/__tests__/mcp-config.test.ts",
+            "tests/unit/lib/mcp/public-mcp.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/lib/config-yaml/__tests__/mcp-config.test.ts tests/unit/lib/mcp/public-mcp.test.ts",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "mcp-config.test.ts and public-mcp.test.ts pass",
+            "npm run typecheck completes without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow PRD W-1 exactly: extend McpYamlConfig/NormalizedMcpConfig with public.relay {enabled, hostname}, hostname lowercased and kept only when it matches RELAY_HOSTNAME_RE from @overdeck/contracts; cache the whole normalized public block in public-mcp.ts and add PublicIngress type, isPublicMcpRelayEnabled, publicMcpRelayHostname and isPublicIngressOpen (D-5); add savePublicMcpRelay({enabled, hostname?}) in public-mcp-write.ts (enabling also sets mcp.public.enabled true; disabling keeps the hostname; invalid hostname rejects before writing)."
+        },
+        "items": [
+          {
+            "id": "relay-config.ac1",
+            "title": "Given config.yaml with mcp.public.relay.hostname 'ABCDEFGHIJK2.mcp.overdeck.ai', when normalized, then publicMcpRelayHostname() returns 'abcdefghijk2.mcp.overdeck.ai'; with 'evil.example' it returns null",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "relay-config.ac2",
+            "title": "isPublicIngressOpen('relay') returns true only when mcp.public.enabled, mcp.public.relay.enabled and a valid hostname all hold, and isPublicIngressOpen('funnel') returns mcp.public.enabled",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "relay-config.ac3",
+            "title": "savePublicMcpRelay({ enabled: true, hostname }) persists relay.enabled, the hostname and mcp.public.enabled true while preserving an unrelated comment line; savePublicMcpRelay({ enabled: false }) preserves the hostname",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "relay-config.ac4",
+            "title": "savePublicMcpRelay with hostname 'evil.example' rejects with 'invalid relay hostname' and the file content is unchanged",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "ingress-seam",
+        "title": "Add public-ingress.ts tag and predicate; refuse relay requests as trusted local (PRD W-2)",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-03T10:21:47Z",
+        "metadata": {
+          "difficulty": "expert",
+          "kind": "backend",
+          "issueLabel": "pan-5492",
+          "requiresInspection": true,
+          "inspectionDepth": "deep",
+          "files_scope": [
+            "src/dashboard/server/public-ingress.ts",
+            "src/dashboard/server/routes/dashboard-auth.ts",
+            "src/dashboard/server/__tests__/public-ingress.test.ts",
+            "src/dashboard/server/routes/__tests__/dashboard-auth.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/dashboard/server/__tests__/public-ingress.test.ts src/dashboard/server/routes/__tests__/dashboard-auth.test.ts",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "public-ingress.test.ts and dashboard-auth.test.ts pass",
+            "npm run typecheck completes without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-2",
+            "FR-4",
+            "NFR-1"
+          ],
+          "foundationFor": [
+            "relay-ingress-guard",
+            "gate-relay-branch",
+            "funnel-middleware-relay",
+            "relay-issuer",
+            "mcp-route-relay",
+            "raw-request-call-sites",
+            "relay-service"
+          ],
+          "parallelSafeReason": "Its only shared file, routes/dashboard-auth.ts, is edited later by remove-funnel-predicate, which a blocks edge orders after it; public-ingress.ts and its test are new."
+        },
+        "narrative": {
+          "Action": "Follow PRD W-2 and D-3/D-4: create the leaf src/dashboard/server/public-ingress.ts (WeakMap tag: markRelaySocket, isRelaySocket, relayTagOf; publicIngressOf reading request.source.socket like channelOfRequest; publicIngressOfIncoming; publicClientIp; hasFunnelHeader). The tag is checked before any header. In dashboard-auth.ts keep isTailscaleFunnelRequest delegating to hasFunnelHeader (W-14 removes it), make isTrustedLocalCaller refuse any public ingress, make localPeerKind return null for relay, and make isTrustedLocalNodeRequest check publicIngressOfIncoming before building its substitute request (before/after snippet in the PRD). Include the relayRequest test helper described in W-2."
+        },
+        "items": [
+          {
+            "id": "ingress-seam.ac1",
+            "title": "Given a relay-tagged request carrying 'Tailscale-Funnel-Request: ?1', publicIngressOf returns 'relay'; an untagged request with that header returns 'funnel'; an untagged request without it returns null",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "ingress-seam.ac2",
+            "title": "publicClientIp returns the tag clientIp for a relay request carrying 'x-forwarded-for: 6.6.6.6', and the first x-forwarded-for entry for a Funnel request",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "ingress-seam.ac3",
+            "title": "Given a relay request whose remoteAddress is 127.0.0.1, isTrustedLocalCaller and isLoopbackPeer each return false",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "ingress-seam.ac4",
+            "title": "isTrustedLocalNodeRequest returns false for a tagged socket whose remoteAddress is '127.0.0.1'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "relay-ingress-guard",
+        "title": "Refuse every WebSocket upgrade on a relay socket before any raw handler (PRD W-3)",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-03T10:21:47Z",
+        "metadata": {
+          "difficulty": "complex",
+          "kind": "backend",
+          "issueLabel": "pan-5492",
+          "requiresInspection": true,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/server/relay-ingress-guard.ts",
+            "src/dashboard/server/server.ts",
+            "src/dashboard/server/route-auth-policy.ts",
+            "src/dashboard/server/__tests__/relay-ingress-guard.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/dashboard/server/__tests__/relay-ingress-guard.test.ts src/dashboard/server/__tests__/route-auth-policy.test.ts",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "relay-ingress-guard.test.ts and route-auth-policy.test.ts pass",
+            "npm run typecheck completes without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-7"
+          ],
+          "foundationFor": [
+            "remove-funnel-predicate",
+            "relay-docs"
+          ],
+          "parallelSafeReason": "Touches only the files in files_scope, which no other item edits; its DAG predecessors supply every input."
+        },
+        "narrative": {
+          "Action": "Follow PRD W-3 and D-6: write setupRelayIngressGuard(server) that replaces server.on so every later 'upgrade' listener is skipped for relay sockets, plus its own upgrade listener (via the original on) answering 'HTTP/1.1 403 Forbidden' and destroying the socket. Call it as the first line of installRawNodeHandlers in server.ts (before setupWorkspaceWakeHost) and add the first RAW_NODE_HANDLERS row in route-auth-policy.ts. Do not change authorizeDashboardUpgrade or its callers."
+        },
+        "items": [
+          {
+            "id": "relay-ingress-guard.ac1",
+            "title": "Given a server with installRawNodeHandlers and a spy upgrade listener, when a relay-tagged socket sends upgrades for /ws/terminal, /ws/link and /ws/rpc, then each receives a 403 status line and the spy is never called",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "relay-ingress-guard.ac2",
+            "title": "Given an untagged socket, when it sends the same upgrade, then the spy upgrade listener receives it",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "relay-ingress-guard.ac3",
+            "title": "Given a relay-tagged socket, when it sends a plain GET request, then a request listener registered after the guard receives it; when it sends GET / with the wake-router marker header, the wake host returns 404 and starts no workspace",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "relay-ingress-guard.ac4",
+            "title": "route-auth-policy.test.ts passes with setupRelayIngressGuard declared as listeners { upgrade: 1 } and wrapsOn true",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "gate-relay-branch",
+        "title": "Gate admits relay requests only to the Public MCP surfaces (PRD W-4)",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-03T10:21:47Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "backend",
+          "issueLabel": "pan-5492",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/server/remote-request-gate.ts",
+            "src/dashboard/server/__tests__/remote-request-gate-relay.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/dashboard/server/__tests__/remote-request-gate-relay.test.ts src/dashboard/server/__tests__/remote-request-gate-public-mcp.test.ts",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "both gate test files pass",
+            "npm run typecheck completes without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-3"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow PRD W-4: replace the isTailscaleFunnelRequest block at the top of remoteGateRejection with the publicIngressOf branch shown in the PRD (relay: isPublicIngressOpen('relay') and an exact publicMcpSurface, else 404, never /hooks/*; funnel: today's rule through isPublicIngressOpen('funnel'))."
+        },
+        "items": [
+          {
+            "id": "gate-relay-branch.ac1",
+            "title": "Given all three relay switches on, when each PUBLIC_MCP_SURFACES entry arrives on a relay socket, then the gate returns null (admits it)",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "gate-relay-branch.ac2",
+            "title": "A relay POST /hooks/x carrying 'Tailscale-Funnel-Request: ?1' and 'x-forwarded-for: 1.2.3.4' returns 404, and relay GET /api/health returns 404",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "gate-relay-branch.ac3",
+            "title": "With mcp.public.relay.enabled false, or no hostname, or mcp.public.enabled false, every relay request to a Public MCP surface returns 404",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "gate-relay-branch.ac4",
+            "title": "An untagged Funnel POST /hooks/x still passes the gate",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "funnel-middleware-relay",
+        "title": "Rate limit and audit relay requests on the tag IP (PRD W-5)",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-03T10:21:47Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "backend",
+          "issueLabel": "pan-5492",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/server/public-mcp-funnel.ts",
+            "src/dashboard/server/__tests__/public-mcp-funnel.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/dashboard/server/__tests__/public-mcp-funnel.test.ts",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "public-mcp-funnel.test.ts passes",
+            "npm run typecheck completes without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-5"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow PRD W-5: act when publicIngressOf(request) is non-null and isPublicIngressOpen(ingress) holds; key IPs with publicClientIp(request) and delete the local clientIp helper; audit details become JSON.stringify({ clientId, authScheme, ingress }); update the header comment."
+        },
+        "items": [
+          {
+            "id": "funnel-middleware-relay.ac1",
+            "title": "Given relay requests to POST /oauth/mcp/register with tag IP 5.5.5.5 and 'x-forwarded-for: 9.9.9.9', the first 20 pass and the 21st returns 429, and a request with tag IP 5.5.5.6 then passes",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "funnel-middleware-relay.ac2",
+            "title": "A relay request records an audit entry whose details contain \"ingress\":\"relay\", and a Funnel request records one that contains \"ingress\":\"funnel\"",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "funnel-middleware-relay.ac3",
+            "title": "With the relay switch off, a relay request emits no audit entry",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "relay-issuer",
+        "title": "OAuth issuer for relay requests is https://<configured hostname> (PRD W-6)",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-03T10:21:47Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "backend",
+          "issueLabel": "pan-5492",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/mcp/oauth-flow.ts",
+            "src/dashboard/server/routes/mcp-oauth.ts",
+            "tests/unit/lib/mcp/oauth-flow.test.ts",
+            "src/dashboard/server/__tests__/mcp-oauth.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run tests/unit/lib/mcp/oauth-flow.test.ts src/dashboard/server/__tests__/mcp-oauth.test.ts",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "oauth-flow.test.ts and mcp-oauth.test.ts pass",
+            "npm run typecheck completes without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-6"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow PRD W-6: resolveIssuer gains optional relay and relayBase (funnel first, then relay, then host match); issuerFor passes relay: publicIngressOf(request) === 'relay' and relayBase from publicMcpRelayHostname() as in the PRD snippet."
+        },
+        "items": [
+          {
+            "id": "relay-issuer.ac1",
+            "title": "resolveIssuer({ funnel: false, relay: true, relayBase: 'https://abcdefghijk2.mcp.overdeck.ai', hostHeaders: ['evil.example'], trustedOrigins: ['http://evil.example'], funnelBase: null }) returns the relay base, and returns null when relayBase is null",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "relay-issuer.ac2",
+            "title": "Given the configured relay hostname, a relay GET /.well-known/oauth-authorization-server with 'Host: evil.example' responds with metadata whose issuer is https://abcdefghijk2.mcp.overdeck.ai",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "relay-issuer.ac3",
+            "title": "Given resolveIssuer calls without relay fields, the existing oauth-flow.test.ts cases still return their previous issuers",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "mcp-route-relay",
+        "title": "POST /mcp over the relay accepts OAuth tokens only (PRD W-7)",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-03T10:21:47Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "backend",
+          "issueLabel": "pan-5492",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/server/routes/mcp.ts",
+            "src/dashboard/server/__tests__/mcp-route.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/dashboard/server/__tests__/mcp-route.test.ts",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "mcp-route.test.ts passes",
+            "npm run typecheck completes without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-6"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow PRD W-7: compute const ingress = publicIngressOf(request) once; ingress !== null and no oauthClientId returns the existing 403 PUBLIC_OAUTH_ONLY; the usage label surface is 'public_http' for any public ingress."
+        },
+        "items": [
+          {
+            "id": "mcp-route-relay.ac1",
+            "title": "A relay POST /mcp with a non-admin, non-OAuth odk_ token returns 403 with the PUBLIC_OAUTH_ONLY error",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "mcp-route-relay.ac2",
+            "title": "Given an OAuth-minted token, a relay POST /mcp routes to the MCP handler and returns its JSON-RPC response",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "mcp-route-relay.ac3",
+            "title": "A relay POST /mcp without a token returns 401 whose WWW-Authenticate names https://<relay hostname>/.well-known/oauth-protected-resource/mcp",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "raw-request-call-sites",
+        "title": "Knowledge viewer and account callback refuse relay requests (PRD W-8)",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-03T10:21:47Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "backend",
+          "issueLabel": "pan-5492",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/server/routes/knowledge-viewer.ts",
+            "src/dashboard/server/routes/account.ts",
+            "src/dashboard/server/routes/__tests__/knowledge-viewer.test.ts",
+            "src/dashboard/server/__tests__/account-routes.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/dashboard/server/routes/__tests__/knowledge-viewer.test.ts src/dashboard/server/__tests__/account-routes.test.ts",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "knowledge-viewer.test.ts and account-routes.test.ts pass",
+            "npm run typecheck completes without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-2",
+            "FR-7"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow PRD W-8: viewerProjectForRequest returns null when publicIngressOfIncoming(request) is non-null (update its comment); the account callback replaces isTailscaleFunnelRequest(headers) with publicIngressOf(request) !== null."
+        },
+        "items": [
+          {
+            "id": "raw-request-call-sites.ac1",
+            "title": "Given a raw request on a relay-tagged socket whose Host is a knowledge-viewer host, the viewer proxy handler is not called, while the same request on an untagged socket is proxied",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "raw-request-call-sites.ac2",
+            "title": "A relay request to the account sign-in callback path returns 404",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "deliver-http-socket",
+        "title": "Export deliverHttpSocket from channel-listener.ts (PRD W-9)",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-03T10:21:47Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "backend",
+          "issueLabel": "pan-5492",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/server/channel-listener.ts",
+            "src/dashboard/server/__tests__/channel-listener.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/dashboard/server/__tests__/channel-listener.test.ts",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "channel-listener.test.ts passes",
+            "npm run typecheck completes without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-8"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow PRD W-9: module variable deliverHttp set inside installChannelListener next to toHttp, cleared on the server close event and in _resetChannelListenerForTests; exported deliverHttpSocket(socket) returns false when unset, otherwise hands the socket to Node's original connection listeners and returns true. Document it in the header comment."
+        },
+        "items": [
+          {
+            "id": "deliver-http-socket.ac1",
+            "title": "deliverHttpSocket returns false and calls no listener before installChannelListener runs and when it ran with primary false",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "deliver-http-socket.ac2",
+            "title": "After installChannelListener with primary true, deliverHttpSocket returns true and the server's original connection listener receives the same socket object",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "deliver-http-socket.ac3",
+            "title": "After the server emits close, deliverHttpSocket returns false",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "client-hello",
+        "title": "Read SNI and ALPN from a TLS ClientHello (PRD W-10)",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-03T10:21:47Z",
+        "metadata": {
+          "difficulty": "complex",
+          "kind": "backend",
+          "issueLabel": "pan-5492",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/mcp/relay/client-hello.ts",
+            "tests/unit/lib/mcp/relay/client-hello.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run tests/unit/lib/mcp/relay/client-hello.test.ts",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "client-hello.test.ts passes",
+            "npm run typecheck completes without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-9",
+            "NFR-7",
+            "NFR-8"
+          ],
+          "parallelSafeReason": "Touches only the files in files_scope, which no other item edits; its DAG predecessors supply every input."
+        },
+        "narrative": {
+          "Action": "Follow PRD W-10: write readClientHello(buf) fresh (MIT; never copy services/mcp-relay/src/client-hello.ts, NFR-7) with MAX_CLIENT_HELLO_BYTES 16384 and MAX_CLIENT_HELLO_RECORDS 64, bounds-checked parsing of handshake records, ClientHello fields, server_name (ext 0) and ALPN (ext 16)."
+        },
+        "items": [
+          {
+            "id": "client-hello.ac1",
+            "title": "Given ClientHello bytes captured from tls.connect over stream.duplexPair with servername and ALPNProtocols ['acme-tls/1'], readClientHello returns status 'ok' with that serverName and alpn under default TLS 1.3 and under maxVersion 'TLSv1.2'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "client-hello.ac2",
+            "title": "A ClientHello without servername returns serverName null",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "client-hello.ac3",
+            "title": "The first 10 bytes return 'incomplete'; a buffer whose first byte is 23 returns 'invalid'; a 17 KiB buffer returns 'invalid'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "client-hello.ac4",
+            "title": "The same hello split across two handshake records returns the same serverName and alpn",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "tls-ingress",
+        "title": "Terminate TLS for one relayed stream with the certificate slot (PRD W-11)",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-03T10:21:47Z",
+        "metadata": {
+          "difficulty": "expert",
+          "kind": "backend",
+          "issueLabel": "pan-5492",
+          "requiresInspection": true,
+          "inspectionDepth": "deep",
+          "files_scope": [
+            "src/lib/mcp/relay/tls-ingress.ts",
+            "tests/unit/lib/mcp/relay/tls-ingress.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run tests/unit/lib/mcp/relay/tls-ingress.test.ts",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "tls-ingress.test.ts passes",
+            "npm run typecheck completes without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-9",
+            "NFR-8"
+          ],
+          "foundationFor": [
+            "relay-loopback-wire",
+            "relay-service"
+          ],
+          "parallelSafeReason": "Touches only the files in files_scope, which no other item edits; its DAG predecessors supply every input."
+        },
+        "narrative": {
+          "Action": "Follow PRD W-11 and D-7/D-8: createRelayCertificateSlot and acceptRelayStream(raw, { clientIp }, { hostname, certs, deliver }). Buffer until readClientHello answers (16 KiB, 10 s), refuse wrong/missing SNI, answer acme-tls/1 with the challenge context and never deliver it, otherwise serve with ALPNProtocols ['http/1.1'] and deliver on 'secure' after checking servername and alpnProtocol. No SNICallback/ALPNCallback. Re-insert the buffered bytes with raw.unshift; the PRD's implementation checkpoint names the prefixed-Duplex fallback."
+        },
+        "items": [
+          {
+            "id": "tls-ingress.ac1",
+            "title": "Given a serving context for the hostname, a client with that SNI and ALPN ['h2','http/1.1'] completes the handshake under TLS 1.3 and TLS 1.2 and deliver is called once with a socket whose servername is the hostname",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "tls-ingress.ac2",
+            "title": "A client with a wrong SNI or no SNI sees the connection close and deliver is never called; an empty serving slot also closes the stream without calling deliver",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "tls-ingress.ac3",
+            "title": "Given both slots set, a client offering only ['acme-tls/1'] receives a peer certificate whose fingerprint256 equals the challenge certificate and differs from the serving certificate, under TLS 1.3 and 1.2; with no challenge context it is closed; deliver is never called",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "tls-ingress.ac4",
+            "title": "With fake timers, a stream that sends 5 bytes and stops is destroyed after advanceTimersByTimeAsync(10_000)",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "tunnel-client",
+        "title": "RelayTunnelClient: hello, refresh, streams, ping, back-off (PRD W-12)",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-03T10:21:47Z",
+        "metadata": {
+          "difficulty": "complex",
+          "kind": "backend",
+          "issueLabel": "pan-5492",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/mcp/relay/tunnel-client.ts",
+            "tests/unit/lib/mcp/relay/tunnel-client.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run tests/unit/lib/mcp/relay/tunnel-client.test.ts",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "tunnel-client.test.ts passes",
+            "npm run typecheck completes without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-10",
+            "NFR-3"
+          ],
+          "parallelSafeReason": "Touches only the files in files_scope, which no other item edits; its DAG predecessors supply every input."
+        },
+        "narrative": {
+          "Action": "Follow PRD W-12 and D-9/D-10/D-11: RelayTunnelClient with injected connect/openStream/fetchTicket/onStream/onStatus/random, defaultRelaySocketFactories(tls?) returning both connect and openStream (perMessageDeflate false; tls is test-only and shared by both sockets), classifyTicketFailure and resolveRelayControlUrl. Generation counter drops events from replaced sockets. Unit tests use a fake EventEmitter socket and fake timers with random () => 0.5."
+        },
+        "items": [
+          {
+            "id": "tunnel-client.ac1",
+            "title": "Given a fake socket, start() sends one hello with the fetched ticket, a ready frame sets state online, and at 300000 ms one refresh frame with a new ticket is sent (a transient refresh failure retries at +30000 ms)",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "tunnel-client.ac2",
+            "title": "An open frame calls openStream with '<controlUrl>/v1/stream/<streamId>' and passes the duplex and clientIp to onStream; the 33rd concurrent open is ignored",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "tunnel-client.ac3",
+            "title": "Close code 1006 reconnects after 1000, 2000 then 4000 ms and a ready frame resets the attempt count; close 4011 stops with error 'replaced' and a close from an already replaced socket is ignored",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "tunnel-client.ac4",
+            "title": "Given ticket failure relay_addon_required or refused 404, the client stops and makes no further fetchTicket calls; given refused 429 or unreachable, it reconnects with back-off; given a ticket or ready hostname different from the configured one, it stops with error 'hostname_mismatch'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "tunnel-client.ac5",
+            "title": "With no pong between two pings the socket is terminated and a reconnect follows; stop() clears timers so no fetchTicket happens after advanceTimersByTimeAsync(600_000), and resolveRelayControlUrl rejects 'ws://relay.example'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "relay-loopback-wire",
+        "title": "Machine path end to end against startRelay on loopback (PRD W-13)",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-03T10:21:47Z",
+        "metadata": {
+          "difficulty": "complex",
+          "kind": "test",
+          "issueLabel": "pan-5492",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "tests/unit/lib/mcp/relay/relay-loopback.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run tests/unit/lib/mcp/relay/relay-loopback.test.ts"
+          ],
+          "expected_outputs": [
+            "relay-loopback.test.ts passes"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-9",
+            "FR-10",
+            "NFR-9"
+          ],
+          "parallelSafeReason": "A new test file only; it reads tls-ingress and tunnel-client after both land and edits no shared file."
+        },
+        "narrative": {
+          "Action": "Follow PRD W-13, modelled on tests/unit/services/mcp-relay/passthrough.test.ts: startRelay on 127.0.0.1 port 0 with proxyProtocol 'off' and fixedControlCert(keyPem, certPem) from makeTestCa; RelayTunnelClient with defaultRelaySocketFactories({ ca, servername: 'mcp-relay.overdeck.ai' }) and controlUrl wss://127.0.0.1:<port>; onStream feeds acceptRelayStream which delivers into a plain http.Server's connection listeners. Real timers; no step waits for a timeout. This is the fallback for the operator-only CP-4 live run; no deploy or real ACME."
+        },
+        "items": [
+          {
+            "id": "relay-loopback-wire.ac1",
+            "title": "Given the relay and tunnel client running on loopback with a signed ticket, the tunnel client reaches state online",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "relay-loopback-wire.ac2",
+            "title": "An https.request to the relay port with servername abcdefghijk2.mcp.overdeck.ai and the test CA trusted returns status 200 and the body written by the local http.Server",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "relay-loopback-wire.ac3",
+            "title": "afterEach stops the client and closes the relay, and relay.tunnelCount() returns 0 afterwards",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "remove-funnel-predicate",
+        "title": "Delete isTailscaleFunnelRequest; ws-auth uses hasFunnelHeader (PRD W-14)",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-03T10:21:47Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "refactor",
+          "issueLabel": "pan-5492",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/server/routes/dashboard-auth.ts",
+            "src/dashboard/server/ws-auth.ts",
+            "src/dashboard/server/routes/__tests__/dashboard-auth.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "! git grep -n isTailscaleFunnelRequest -- src",
+            "npx vitest run src/dashboard/server/routes/__tests__/dashboard-auth.test.ts src/dashboard/server/__tests__/ws-auth.test.ts",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "the negated git grep exits 0 because nothing is found",
+            "dashboard-auth.test.ts and ws-auth.test.ts pass",
+            "npm run typecheck completes without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-2"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow PRD W-14 and D-16: ws-auth.ts uses hasFunnelHeader(headers) with a header comment saying relay upgrades are refused earlier by setupRelayIngressGuard; delete isTailscaleFunnelRequest from dashboard-auth.ts; move or drop its test cases."
+        },
+        "items": [
+          {
+            "id": "remove-funnel-predicate.ac1",
+            "title": "Running ! git grep -n isTailscaleFunnelRequest -- src exits 0 because no source file contains the name",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "remove-funnel-predicate.ac2",
+            "title": "An upgrade carrying 'Tailscale-Funnel-Request: ?1' still returns 403 from authorizeDashboardUpgrade (ws-auth.test.ts passes)",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "relay-service",
+        "title": "mcp-relay-service: start, stop, status and boot wiring (PRD W-15)",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-03T10:21:47Z",
+        "metadata": {
+          "difficulty": "complex",
+          "kind": "backend",
+          "issueLabel": "pan-5492",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/server/services/mcp-relay-service.ts",
+            "src/dashboard/server/services/anywhere-boot.ts",
+            "src/dashboard/server/__tests__/mcp-relay-service.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/dashboard/server/__tests__/mcp-relay-service.test.ts",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "mcp-relay-service.test.ts passes",
+            "npm run typecheck completes without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-11",
+            "NFR-5"
+          ],
+          "parallelSafeReason": "Owns the new service file and the two anywhere-boot.ts lines; no other item edits either file."
+        },
+        "narrative": {
+          "Action": "Follow PRD W-15 and D-13/D-14: export relayCertificateSlot, startMcpRelayTunnel(deps?), stopMcpRelayTunnel, restartMcpRelayTunnel, getMcpRelayTunnelStatus; deliver marks the socket and calls deliverHttpSocket (destroy on false); track delivered sockets and destroy them on stop; log state and error code only. Wire start after 'if (!options.primary || supervisor) return;' in startAnywhere and stop first in stopAnywhere. Do not edit main.ts."
+        },
+        "items": [
+          {
+            "id": "relay-service.ac1",
+            "title": "Given the relay off in config, startMcpRelayTunnel returns with state 'off' and never calls fetchTicket; given the relay on and no account file, getMcpRelayTunnelStatus returns error code 'signed_out'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "relay-service.ac2",
+            "title": "With the relay on and an account, fetchTicket receives the account baseUrl and token, a ready frame yields state 'online' with hasCertificate false, and relayCertificateSlot.setServing(ctx) makes hasCertificate true",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "relay-service.ac3",
+            "title": "deliver marks the socket so isRelaySocket returns true and calls deliverHttpSocket; when deliverHttpSocket returns false the socket is destroyed",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "relay-service.ac4",
+            "title": "stopMcpRelayTunnel destroys a delivered socket and sets state 'off'; no status error message contains the ticket string",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "relay-docs",
+        "title": "Document the machine side and the public-ingress rules (PRD W-16)",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-03T10:21:47Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "docs",
+          "issueLabel": "pan-5492",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "docs/DASHBOARD-AUTH.md",
+            "docs/MCP-RELAY.md",
+            ".overdeck/context/codebase/architecture.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "grep -n 'Machine side (PAN-5492)' docs/MCP-RELAY.md",
+            "grep -n setupRelayIngressGuard docs/DASHBOARD-AUTH.md .overdeck/context/codebase/architecture.md",
+            "npm run lint:docs"
+          ],
+          "expected_outputs": [
+            "the MCP-RELAY.md heading is printed",
+            "both files print a setupRelayIngressGuard line",
+            "lint:docs exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-2",
+            "FR-3",
+            "FR-7",
+            "FR-10"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow PRD W-16: DASHBOARD-AUTH.md gate rule 0, the Public MCP section, the WebSocket gate section and the Funnel section (replace isTailscaleFunnelRequest with publicIngressOf/hasFunnelHeader); MCP-RELAY.md new 'Machine side (PAN-5492)' section after 'Wire protocol' with modules, tunnel behavior, TLS ingress rules and why ALPN is read from the ClientHello, certificate slot, OVERDECK_MCP_RELAY_URL and status codes, plus the CP-4 S-D/S-E label fix; architecture.md line 368 relay sentence with the last-verified line unchanged."
+        },
+        "items": [
+          {
+            "id": "relay-docs.ac1",
+            "title": "docs/MCP-RELAY.md contains a 'Machine side (PAN-5492)' section that states the 300 s refresh, the 1 s to 60 s back-off, stop on 4011 and the TLS 1.2 reason for reading ALPN from the ClientHello",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "relay-docs.ac2",
+            "title": "docs/DASHBOARD-AUTH.md rule 0 states that a relay request reaches only the nine Public MCP surfaces while all three switches hold, names setupRelayIngressGuard, and grep -c isTailscaleFunnelRequest docs/DASHBOARD-AUTH.md prints 0",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "relay-docs.ac3",
+            "title": ".overdeck/context/codebase/architecture.md names public-ingress.ts and setupRelayIngressGuard, keeps exactly one last-verified line, and npm run lint:docs exits 0",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      }
+    ],
+    "edges": [
+      {
+        "from": "relay-config",
+        "to": "ingress-seam",
+        "type": "blocks"
+      },
+      {
+        "from": "ingress-seam",
+        "to": "relay-ingress-guard",
+        "type": "blocks"
+      },
+      {
+        "from": "relay-config",
+        "to": "gate-relay-branch",
+        "type": "blocks"
+      },
+      {
+        "from": "ingress-seam",
+        "to": "gate-relay-branch",
+        "type": "blocks"
+      },
+      {
+        "from": "relay-config",
+        "to": "funnel-middleware-relay",
+        "type": "blocks"
+      },
+      {
+        "from": "ingress-seam",
+        "to": "funnel-middleware-relay",
+        "type": "blocks"
+      },
+      {
+        "from": "relay-config",
+        "to": "relay-issuer",
+        "type": "blocks"
+      },
+      {
+        "from": "ingress-seam",
+        "to": "relay-issuer",
+        "type": "blocks"
+      },
+      {
+        "from": "relay-issuer",
+        "to": "mcp-route-relay",
+        "type": "blocks"
+      },
+      {
+        "from": "ingress-seam",
+        "to": "raw-request-call-sites",
+        "type": "blocks"
+      },
+      {
+        "from": "client-hello",
+        "to": "tls-ingress",
+        "type": "blocks"
+      },
+      {
+        "from": "tls-ingress",
+        "to": "relay-loopback-wire",
+        "type": "blocks"
+      },
+      {
+        "from": "tunnel-client",
+        "to": "relay-loopback-wire",
+        "type": "blocks"
+      },
+      {
+        "from": "ingress-seam",
+        "to": "remove-funnel-predicate",
+        "type": "blocks"
+      },
+      {
+        "from": "gate-relay-branch",
+        "to": "remove-funnel-predicate",
+        "type": "blocks"
+      },
+      {
+        "from": "funnel-middleware-relay",
+        "to": "remove-funnel-predicate",
+        "type": "blocks"
+      },
+      {
+        "from": "relay-issuer",
+        "to": "remove-funnel-predicate",
+        "type": "blocks"
+      },
+      {
+        "from": "mcp-route-relay",
+        "to": "remove-funnel-predicate",
+        "type": "blocks"
+      },
+      {
+        "from": "raw-request-call-sites",
+        "to": "remove-funnel-predicate",
+        "type": "blocks"
+      },
+      {
+        "from": "relay-ingress-guard",
+        "to": "remove-funnel-predicate",
+        "type": "blocks"
+      },
+      {
+        "from": "relay-config",
+        "to": "relay-service",
+        "type": "blocks"
+      },
+      {
+        "from": "ingress-seam",
+        "to": "relay-service",
+        "type": "blocks"
+      },
+      {
+        "from": "deliver-http-socket",
+        "to": "relay-service",
+        "type": "blocks"
+      },
+      {
+        "from": "tls-ingress",
+        "to": "relay-service",
+        "type": "blocks"
+      },
+      {
+        "from": "tunnel-client",
+        "to": "relay-service",
+        "type": "blocks"
+      },
+      {
+        "from": "relay-ingress-guard",
+        "to": "relay-docs",
+        "type": "blocks"
+      },
+      {
+        "from": "gate-relay-branch",
+        "to": "relay-docs",
+        "type": "blocks"
+      },
+      {
+        "from": "funnel-middleware-relay",
+        "to": "relay-docs",
+        "type": "blocks"
+      },
+      {
+        "from": "remove-funnel-predicate",
+        "to": "relay-docs",
+        "type": "blocks"
+      },
+      {
+        "from": "relay-service",
+        "to": "relay-docs",
+        "type": "blocks"
+      }
+    ]
+  },
+  "status": "proposed"
+}
