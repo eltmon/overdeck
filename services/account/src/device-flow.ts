@@ -8,7 +8,7 @@
  * (the bot and the machine, PAN-5071 FR-19); they are stored as display-only claims and shown on the confirm step.
  */
 import { randomHex, sha256Hex, userCode } from './crypto.ts';
-import { defaultLabel, isValidEnvironmentId, isValidPlatform, mintDevice } from './devices.ts';
+import { CLIENT_UPDATE_REQUIRED_DESCRIPTION, currentTokenOf, defaultLabel, isValidEnvironmentId, isValidPlatform, mintDevice } from './devices.ts';
 import type { Handler, RequestContext } from './env.ts';
 import type { GitHubIdentity } from './github.ts';
 import { isAllowed } from './grants.ts';
@@ -312,6 +312,7 @@ export async function exchangeDeviceCode(rc: RequestContext, form: URLSearchPara
   if (!consumed || consumed.user_id === null) return json({ error: 'invalid_grant' }, 400);
   const user = await db.prepare('SELECT github_id, deleted_at FROM users WHERE user_id = ?').bind(consumed.user_id).first<{ github_id: number; deleted_at: number | null }>();
   if (!user || user.deleted_at !== null || !(await isAllowed(rc, user.github_id))) return json({ error: 'access_denied' }, 400);
-  const minted = await mintDevice(rc, consumed.user_id, consumed.platform, consumed.environment_id);
+  const minted = await mintDevice(rc, consumed.user_id, consumed.platform, consumed.environment_id, currentTokenOf(form));
+  if (!minted.ok) return json({ error: minted.error, error_description: CLIENT_UPDATE_REQUIRED_DESCRIPTION }, 400);
   return json({ access_token: minted.token, token_type: 'Bearer', device_id: minted.deviceId, label: minted.label });
 }

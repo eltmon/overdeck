@@ -148,6 +148,23 @@ describe('loginCommand (PAN-4330 W-4)', () => {
     expect(await sentToken(null)).toBe('');
   });
 
+  it('signing in again on a signed-in machine keeps the same device: the current token goes along as proof', async () => {
+    const { env, deps } = setup(OWNER);
+    const signIn = async () => {
+      const io = makeIo();
+      const loginPromise = loginCommand({ baseUrl: TEST_BASE_URL }, io, { fetch: serviceFetch(env, deps) });
+      await flushRealIo(() => io.stdout.some((line) => line.startsWith('Waiting')));
+      await approveInBrowser(env, deps, extractUserCode(io.stdout));
+      await vi.advanceTimersByTimeAsync(5000);
+      await loginPromise;
+      return readAccount();
+    };
+    const first = await signIn();
+    const second = await signIn();
+    expect(second?.deviceId).toBe(first?.deviceId);
+    expect(second?.accessToken).not.toBe(first?.accessToken);
+  });
+
   it('exits 1 with the invite-list message and writes no account.json for a non-allowlisted identity (ac2)', async () => {
     const { env, deps } = setup(STRANGER);
     const io = makeIo();
