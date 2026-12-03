@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-5934",
   "created": "2026-12-03T14:15:48.825Z",
-  "updated": "2026-12-03T14:35:11.971Z",
+  "updated": "2026-12-03T14:35:27.890Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -52,6 +52,11 @@
     "reviewer-pane-rule.ac4": {
       "status": "completed",
       "doneAt": "2026-12-03T14:35:11.970Z"
+    },
+    "review-verb-helpers": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-5934",
+      "claimedAt": "2026-12-03T14:35:27.889Z"
     }
   }
 }
