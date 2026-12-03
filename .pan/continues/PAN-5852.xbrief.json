@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-5852",
   "created": "2026-12-02T23:09:02.954Z",
-  "updated": "2026-12-03T01:06:52.646Z",
+  "updated": "2026-12-03T01:07:34.788Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -268,9 +268,10 @@
       "doneAt": "2026-12-03T00:57:36.983Z"
     },
     "rewind-transcript-dispatch": {
-      "status": "in_progress",
+      "status": "completed",
       "claimedBy": "agent-pan-5852",
-      "claimedAt": "2026-12-03T00:57:45.733Z"
+      "claimedAt": "2026-12-03T00:57:45.733Z",
+      "doneAt": "2026-12-03T01:07:34.787Z"
     },
     "checkpoint-restore": {
       "status": "completed",
@@ -293,6 +294,22 @@
     "checkpoint-restore.ac4": {
       "status": "completed",
       "doneAt": "2026-12-03T01:06:52.645Z"
+    },
+    "rewind-transcript-dispatch.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-03T01:07:34.787Z"
+    },
+    "rewind-transcript-dispatch.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-03T01:07:34.787Z"
+    },
+    "rewind-transcript-dispatch.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-03T01:07:34.787Z"
+    },
+    "rewind-transcript-dispatch.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-03T01:07:34.787Z"
     }
   }
 }
