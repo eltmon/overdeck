@@ -1,6 +1,6 @@
 # Backlog Sequence
 
-_Last sequenced: 2026-12-03T06:21:46Z · model: claude-opus-5-5 · open: 716_
+_Last sequenced: 2026-12-03T06:52:09Z · model: claude-opus-5-5 · open: 717_
 
 
 | rank | issue | size | importance | condition | epic | depends-on | why |
@@ -482,6 +482,7 @@ _Last sequenced: 2026-12-03T06:21:46Z · model: claude-opus-5-5 · open: 716_
 | 560 | PAN-5838 | XL | medium | needs-refinement |  |  | Add Fly Sprites as a pay-while-running remote provider; open questions (public HTTPS port, checkpoint cost, regions) remain. |
 | 561 | PAN-5314 | S | medium | ok |  |  | CodeRabbit follow-up on PR #5313 (CLIProxy pool): body-read timeout, cache-miss coalescing, reset timestamps. |
 | 562 | PAN-5267 | S | medium | ok |  |  | CodeRabbit follow-up on PR #5266: escalation limit and caching transient GraphQL errors as missing issues. |
+| 562 | PAN-5892 | S | medium | ok |  | PAN-5888 | Phone Delete account should open the web account page instead of calling DELETE /v1/account, which now 403s. Follows PR #5889. |
 | 563 | PAN-2004 | M | medium | ok |  |  | Resumable Planning node: double-click a planned issue's Planning to resume the planning agent |
 | 569 | PAN-1967 | M | medium | needs-refinement |  |  | Flywheel must re-validate (re-plan) pre-cutover plans before implementing them |
 | 570 | PAN-1965 | M | medium | ok |  |  | Project pipeline view: true-state buckets + lens reconciliation (pipeline as exception queue) |
@@ -1051,10 +1052,10 @@ New substrate bug placed in a freed high-tier slot. Under memory pressure the op
 {
   "version": 1,
   "project": "overdeck",
-  "generatedAt": "2026-12-03T06:21:46Z",
+  "generatedAt": "2026-12-03T06:52:09Z",
   "model": "claude-opus-5-5",
   "pass": "incremental",
-  "openCount": 716,
+  "openCount": 717,
   "nodes": [
     {
       "issue": "PAN-5857",
@@ -7108,6 +7109,21 @@ New substrate bug placed in a freed high-tier slot. Under memory pressure the op
       "planning": "auto"
     },
     {
+      "issue": "PAN-5892",
+      "rank": 562,
+      "size": "S",
+      "importance": "medium",
+      "score": 42,
+      "condition": "ok",
+      "dependsOn": [
+        "PAN-5888"
+      ],
+      "why": "Phone Delete account should open the web account page instead of calling DELETE /v1/account, which now 403s. Follows PR #5889.",
+      "rationale": "New follow-up to PAN-5888: once PR #5889 makes the account service refuse device-token deletion, the phone's path signs out and redirects the long way round. Small, well-specified cleanup with docs and tests named, so it sits with other small medium-value follow-ups after PAN-5888 lands.",
+      "gate": "auto",
+      "planning": "auto"
+    },
+    {
       "issue": "PAN-2004",
       "rank": 563,
       "size": "M",
@@ -11164,6 +11180,13 @@ New substrate bug placed in a freed high-tier slot. Under memory pressure the op
       "type": "informs",
       "source": "ai-inferred",
       "confidence": 0.5
+    },
+    {
+      "from": "PAN-5888",
+      "to": "PAN-5892",
+      "type": "unblocks",
+      "source": "github-ref",
+      "confidence": 0.9
     },
     {
       "from": "PAN-622",
