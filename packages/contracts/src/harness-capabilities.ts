@@ -22,6 +22,15 @@ export type HarnessConversationSkillApply = "hot-reload" | "restart"
 /** How a typed skill mention is written: slash = /<name> (the harness runs a typed /<skill>), dollar = $<name> (Codex skill mention). */
 export type HarnessSkillMention = "slash" | "dollar"
 
+/**
+ * How Edit from here / Fork from here truncate a harness's history (PAN-5852):
+ * transcript-copy = copy the transcript up to the cut into a new file and resume it;
+ * native-revert = the harness's own revert/fork call (Codex thread/revert, thread/fork);
+ * fresh-replay = resume a fresh session and deliver the kept history as a seed message;
+ * none = neither action is offered.
+ */
+export type ConversationRewindTier = "transcript-copy" | "native-revert" | "fresh-replay" | "none"
+
 export interface HarnessCapabilities {
   /** Channel the launcher delivers the context layer through. */
   readonly contextChannel: HarnessContextChannel
@@ -37,6 +46,8 @@ export interface HarnessCapabilities {
   readonly attachmentDelivery: HarnessAttachmentDelivery
   /** The harness has a native manual /compact command. */
   readonly nativeManualCompact: boolean
+  /** PAN-5852: how Edit from here / Fork from here truncate this harness's history. */
+  readonly conversationRewind: ConversationRewindTier
   /** Message sends check the pane for a pending input prompt before pasting. */
   readonly paneInputGuard: boolean
   /** Message delivery is confirmed by reading the transcript for the sent turn. */
@@ -94,6 +105,7 @@ export const HARNESS_CAPABILITY_KEYS = [
   "reapsPrivateDaemonOnStop",
   "attachmentDelivery",
   "nativeManualCompact",
+  "conversationRewind",
   "paneInputGuard",
   "transcriptDeliveryReceipt",
   "hostEffortFlag",
@@ -123,6 +135,7 @@ export const CLAUDE_CODE_CAPABILITIES: HarnessCapabilities = {
   reapsPrivateDaemonOnStop: false,
   attachmentDelivery: "native",
   nativeManualCompact: true,
+  conversationRewind: "transcript-copy",
   paneInputGuard: true,
   transcriptDeliveryReceipt: true,
   hostEffortFlag: false,
@@ -152,6 +165,7 @@ export const OHMYPI_CAPABILITIES: HarnessCapabilities = {
   reapsPrivateDaemonOnStop: false,
   attachmentDelivery: "inline-paths",
   nativeManualCompact: false,
+  conversationRewind: "none",
   paneInputGuard: false,
   transcriptDeliveryReceipt: false,
   hostEffortFlag: false,
@@ -184,6 +198,7 @@ export const PI_CAPABILITIES: HarnessCapabilities = {
   installHint: "npm install -g @earendil-works/pi-coding-agent",
   npmPackage: "@earendil-works/pi-coding-agent",
   askAnswerDelivery: "message",
+  conversationRewind: "transcript-copy",
 }
 
 export const CODEX_CAPABILITIES: HarnessCapabilities = {
@@ -194,6 +209,10 @@ export const CODEX_CAPABILITIES: HarnessCapabilities = {
   reapsPrivateDaemonOnStop: false,
   attachmentDelivery: "inline-paths",
   nativeManualCompact: false,
+  // PAN-5852 C-1/C-2: thread/revert writes a new rollout segment and a forked thread renders no
+  // inherited rows, so the timeline would show the wrong history; a fresh locator does not move a
+  // Codex resume either (it follows codex-thread-id). Both actions stay off until that is solved.
+  conversationRewind: "none",
   paneInputGuard: false,
   transcriptDeliveryReceipt: false,
   hostEffortFlag: false,
@@ -223,6 +242,7 @@ export const ACP_CAPABILITIES: HarnessCapabilities = {
   reapsPrivateDaemonOnStop: false,
   attachmentDelivery: "inline-paths",
   nativeManualCompact: false,
+  conversationRewind: "fresh-replay",
   paneInputGuard: false,
   transcriptDeliveryReceipt: false,
   hostEffortFlag: false,
@@ -252,6 +272,9 @@ export const KIMI_CODE_CAPABILITIES: HarnessCapabilities = {
   reapsPrivateDaemonOnStop: false,
   attachmentDelivery: "inline-paths",
   nativeManualCompact: false,
+  // PAN-5852 F-1: a resume follows the kimi-session-id pointer, not the conversation locator, so a
+  // fresh-replay rewind would silently resume the discarded turns. Off until the pointer is moved.
+  conversationRewind: "none",
   paneInputGuard: false,
   transcriptDeliveryReceipt: false,
   hostEffortFlag: false,
@@ -281,6 +304,7 @@ export const OPENCODE_CAPABILITIES: HarnessCapabilities = {
   reapsPrivateDaemonOnStop: false,
   attachmentDelivery: "inline-paths",
   nativeManualCompact: false,
+  conversationRewind: "fresh-replay",
   paneInputGuard: false,
   transcriptDeliveryReceipt: false,
   hostEffortFlag: true,
@@ -326,6 +350,7 @@ export const MUSE_CAPABILITIES: HarnessCapabilities = {
   reapsPrivateDaemonOnStop: false,
   attachmentDelivery: "inline-paths",
   nativeManualCompact: false,
+  conversationRewind: "none",
   paneInputGuard: false,
   transcriptDeliveryReceipt: false,
   hostEffortFlag: false,
@@ -355,6 +380,7 @@ export const PRIME_AGENT_CAPABILITIES: HarnessCapabilities = {
   reapsPrivateDaemonOnStop: true,
   attachmentDelivery: "inline-paths",
   nativeManualCompact: false,
+  conversationRewind: "none",
   paneInputGuard: false,
   transcriptDeliveryReceipt: false,
   hostEffortFlag: false,

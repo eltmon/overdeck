@@ -142,6 +142,7 @@ import { conversationCompanionTerminalRouteLayer } from './routes/conversation-c
 import { conversationPullRequestRoutes } from './routes/conversation-pull-requests.js';
 import { conversationPermissionRoutes } from './routes/conversation-permission.js';
 import { conversationAttachmentRoutes } from './routes/conversation-attachments.js';
+import { conversationRewindRouteLayer } from './routes/conversation-rewind.js';
 import { eventsRouteLayer } from './routes/events.js';
 import { projectsRouteLayer } from './routes/projects.js';
 import { projectsMergeTrainRouteLayer } from './routes/projects-merge-train.js';
@@ -469,6 +470,7 @@ export const makeRoutesLayer = Layer.mergeAll(
   conversationPullRequestRoutes,
   conversationPermissionRoutes,
   conversationAttachmentRoutes,
+  conversationRewindRouteLayer, // PAN-5852 Edit from here
   eventsRouteLayer,
   projectsRouteLayer,
   projectsMergeTrainRouteLayer,

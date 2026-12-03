@@ -40,6 +40,7 @@ import styles from '../../CommandDeck/styles/command-deck.module.css';
 import type { MessagesTimelineProps, RoundMarker } from './types';
 import { RoundDivider } from './dividers';
 import { TimelineRowRenderer } from './TimelineRowRenderer';
+import { forkAnchorsFor } from './forkAnchors';
 import { CiteSelectionLayer } from '../citations/CiteSelectionToolbar';
 import { CitationTargetContext } from '../../../lib/composerCitations';
 import { useConnectionPhase } from '../../../lib/connectionState';
@@ -96,11 +97,15 @@ export const MessagesTimeline = memo(function MessagesTimeline({
   onTargetMessageHandled,
   bookmarksEnabled = false,
   citationsEnabled = false,
+  editFromHereEnabled = false,
+  forkFromHereEnabled = false,
   history,
   onLoadOlder,
   onLoadOlderUntil,
 }: MessagesTimelineProps) {
   const connectionPhase = useConnectionPhase();
+  // PAN-5852 D-23: finished turns' last assistant rows offer Fork from this response.
+  const { anchorIds: forkAnchorIds, lastRowId: forkLastRowId } = forkAnchorsFor(messages, streaming, forkFromHereEnabled && !!conversationName);
   const scrollContainerRef = useRef<HTMLDivElement>(null);
   const innerRef = useRef<HTMLDivElement>(null);
   // Width of the rows themselves (`.messagesTimelineInner` caps it at 760px),
@@ -621,6 +626,9 @@ export const MessagesTimeline = memo(function MessagesTimeline({
                       onPaneChoiceAnswered={onPaneChoiceAnswered}
                       bookmarkable={bookmarksEnabled}
                       citeConversationName={citationsEnabled ? conversationName : undefined}
+                      editFromHereConversationName={editFromHereEnabled ? conversationName : undefined}
+                      forkFromHereConversationName={row.kind === 'message' && forkAnchorIds.has(row.message.id) ? conversationName : undefined}
+                      forkFromHereLastRowId={row.kind === 'message' && forkAnchorIds.has(row.message.id) ? forkLastRowId : undefined}
                     />
                     {markersForRow?.map((marker) => (
                       <RoundDivider
@@ -667,6 +675,9 @@ export const MessagesTimeline = memo(function MessagesTimeline({
                 onPaneChoiceAnswered={onPaneChoiceAnswered}
                 bookmarkable={bookmarksEnabled}
                 citeConversationName={citationsEnabled ? conversationName : undefined}
+                editFromHereConversationName={editFromHereEnabled ? conversationName : undefined}
+                forkFromHereConversationName={row.kind === 'message' && forkAnchorIds.has(row.message.id) ? conversationName : undefined}
+                forkFromHereLastRowId={row.kind === 'message' && forkAnchorIds.has(row.message.id) ? forkLastRowId : undefined}
               />
               {markersForRow?.map((marker) => (
                 <RoundDivider

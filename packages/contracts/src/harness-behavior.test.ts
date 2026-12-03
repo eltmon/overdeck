@@ -133,6 +133,22 @@ describe("HarnessCapabilities (PAN-4562)", () => {
     expect(opencode.contextChannel).toBe("acp-initial-context")
   })
 
+  it.each([
+    ["claude-code", "transcript-copy"],
+    ["pi", "transcript-copy"],
+    ["codex", "none"],
+    ["acp", "fresh-replay"],
+    ["opencode", "fresh-replay"],
+    ["grok", "fresh-replay"],
+    ["antigravity", "fresh-replay"],
+    ["kimi-code", "none"],
+    ["ohmypi", "none"],
+    ["muse", "none"],
+    ["prime-agent", "none"],
+  ] as const)("%s declares conversationRewind=%s (PAN-5852 D-1)", (runtime, tier) => {
+    expect(getHarnessBehavior(runtime).capabilities.conversationRewind).toBe(tier)
+  })
+
   it("declares startupMenuStallSignal only for Claude Code (PAN-4242)", () => {
     for (const runtime of RUNTIMES) {
       expect(getHarnessBehavior(runtime).capabilities.startupMenuStallSignal).toBe(runtime === "claude-code")

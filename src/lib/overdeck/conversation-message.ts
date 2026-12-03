@@ -51,6 +51,9 @@ import {
   type LegacyConversation as Conversation,
 } from './conversations.js';
 import { derivePromptTitle } from '../conversations/transcript-summary.js';
+import { captureRewindSnapshot, pruneRewindSnapshots } from '../conversations/rewind-snapshots.js';
+import { isRewinding } from '../conversations/rewind-lock.js';
+import { ALLOWED_ATTACHMENT_EXTENSIONS, IMAGE_ATTACHMENT_EXTENSIONS } from './attachment-extensions.js';
 import {
   deliverConversationViaControlChannel,
   isPiControlChannelHarness,
@@ -95,38 +98,8 @@ const ALLOWED_UPLOAD_MIME_TYPES = new Map<string, string>([
   ['image/webp', '.webp'],
 ]);
 
-export const IMAGE_ATTACHMENT_EXTENSIONS = ['.png', '.jpg', '.jpeg', '.gif', '.webp'] as const;
-
-export const ALLOWED_ATTACHMENT_EXTENSIONS = [
-  '.txt',
-  '.md',
-  '.markdown',
-  '.json',
-  '.jsonl',
-  '.log',
-  '.csv',
-  '.tsv',
-  '.yaml',
-  '.yml',
-  '.toml',
-  '.xml',
-  '.html',
-  '.css',
-  '.js',
-  '.jsx',
-  '.ts',
-  '.tsx',
-  '.py',
-  '.sh',
-  '.bash',
-  '.sql',
-  '.diff',
-  '.patch',
-  '.ini',
-  '.conf',
-  '.cfg',
-  '.pdf',
-] as const;
+// PAN-5852: the lists live in a leaf so the attachment GET route's resolver can read them without a cycle.
+export { ALLOWED_ATTACHMENT_EXTENSIONS, IMAGE_ATTACHMENT_EXTENSIONS };
 
 export function isImageAttachmentPath(path: string): boolean {
   return IMAGE_ATTACHMENT_EXTENSIONS.includes(extname(path).toLowerCase() as typeof IMAGE_ATTACHMENT_EXTENSIONS[number]);
@@ -469,6 +442,7 @@ async function deliverConversationMessage(
   if (!conv) return jsonResponse({ error: 'Conversation not found' }, { status: 404 });
   const refusal = conversationWriteRefusal(conv); if (refusal) return refusal;
   const draining = shutdownDrainingRefusal(); if (draining) return draining; // PAN-5342
+  if (isRewinding(conv.name)) return jsonResponse({ error: 'Rewinding conversation', code: 'rewinding', retryable: true }, { status: 409 }); // PAN-5852 D-17
   if (conv.status === 'ended') {
     return jsonResponse({ error: 'Session has ended — start a new run to interact' }, { status: 422 });
   }
@@ -609,6 +583,10 @@ async function deliverConversationMessage(
     );
   }
 
+  // PAN-5852: the "before this message" snapshot for Edit from here → Revert files too.
+  if (await captureRewindSnapshot(conv)) {
+    void pruneRewindSnapshots(conv.cwd, conv.tmuxSession).catch((error: unknown) => console.warn(`[conversations] rewind snapshot prune failed for ${conv.name}:`, error));
+  }
   const transformForHarness = deps.transformMessageForHarness ?? transformMessageForHarness;
   let deliveredMessage = transformForHarness(outboundMessage, harness, effectiveAttachmentPaths);
   if (behavior.injectsPromptTimeMemory) {

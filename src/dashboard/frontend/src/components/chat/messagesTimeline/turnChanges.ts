@@ -6,7 +6,7 @@
 // so the turn card aggregates every change keyed to any assistant id of the
 // turn and renders once, under the turn's last assistant message. Pure.
 
-import type { ChangeCommit, ChangedFile, ConversationChanges, UncommittedFile } from '@overdeck/contracts';
+import { userTurns, type ChangeCommit, type ChangedFile, type ConversationChanges, type UncommittedFile } from '@overdeck/contracts';
 import type { ChatMessage } from '../chat-types';
 
 export interface TurnFileRow {
@@ -31,28 +31,8 @@ export interface TurnChanges {
 
 type TurnMessage = Pick<ChatMessage, 'id' | 'role' | 'createdAt'>;
 
-function timeOf(message: TurnMessage): number {
-  const time = Date.parse(message.createdAt);
-  return Number.isNaN(time) ? 0 : time;
-}
-
-/** User turns of `messages` (sorted by createdAt; 'user' starts a turn, 'system' does not end one). */
-export function userTurns(messages: ReadonlyArray<TurnMessage>): Array<{ anchorId: string; assistantIds: string[] }> {
-  // Array.prototype.sort is stable, so messages with equal times keep their order.
-  const sorted = [...messages].sort((a, b) => timeOf(a) - timeOf(b));
-  const turns: Array<{ anchorId: string; assistantIds: string[] }> = [];
-  let current: string[] = [];
-  const close = (): void => {
-    if (current.length > 0) turns.push({ anchorId: current[current.length - 1], assistantIds: current });
-    current = [];
-  };
-  for (const message of sorted) {
-    if (message.role === 'user') close();
-    else if (message.role === 'assistant') current.push(message.id);
-  }
-  close();
-  return turns;
-}
+// PAN-5852: userTurns moved to @overdeck/contracts so the server's fork eligibility uses it too.
+export { userTurns };
 
 /** Cards keyed by anchor id; turns with no matching changes are absent. */
 export function turnChangesByAnchor(messages: ReadonlyArray<TurnMessage>, changes: ConversationChanges | null): Map<string, TurnChanges> {
