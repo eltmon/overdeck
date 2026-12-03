@@ -274,7 +274,9 @@ describe('account service on real workerd (PAN-4293 account-miniflare-integratio
     const back = new URL((await githubCallback(stateFrom(await pkceStart()))).headers.get('Location') ?? '');
     const token = await req(
       '/oauth/token',
-      formBody({ grant_type: 'authorization_code', code: back.searchParams.get('code') ?? '', code_verifier: VERIFIER, redirect_uri: 'http://127.0.0.1:4567/cb' }),
+      // A current client sends current_token ('' with no token held): this second sign-in for the same environment
+      // then adds a device instead of being refused as an older client.
+      formBody({ grant_type: 'authorization_code', code: back.searchParams.get('code') ?? '', code_verifier: VERIFIER, redirect_uri: 'http://127.0.0.1:4567/cb', current_token: '' }),
     );
     const { access_token: accessToken } = (await token.json()) as { access_token: string };
     const db = await mf.getD1Database('DB');

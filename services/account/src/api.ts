@@ -12,6 +12,8 @@ function deviceJson(row: DeviceRow, currentDeviceId: string) {
     label: row.label,
     platform: row.platform,
     environmentId: row.environment_id,
+    // Whether this device holds its environment, so the directory accepts it as that machine.
+    environmentBound: row.environment_bound === 1,
     createdAt: row.created_at,
     lastUsedAt: row.last_used_at,
     current: row.device_id === currentDeviceId,

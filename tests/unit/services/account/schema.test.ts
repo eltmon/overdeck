@@ -1,5 +1,7 @@
+import { readFileSync, readdirSync } from 'node:fs';
+import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { applyMigrations, createTestD1, dumpAllTables, listTables } from './helpers/d1.ts';
+import { applyMigrations, createTestD1, dumpAllTables, listTables, MIGRATIONS_DIR } from './helpers/d1.ts';
 
 const TABLES = [
   'admin_sessions',
@@ -41,7 +43,30 @@ function deviceInsert(db: ReturnType<typeof createTestD1>, id: string, user: str
 describe('account service schema (PAN-4293 account-schema)', () => {
   it('applies the migrations on an empty database', () => {
     const { files } = migrated();
-    expect(files).toEqual(['0001_init.sql', '0002_account_page.sql', '0003_device_grant_names.sql', '0004_billing.sql', '0005_device_grant_place.sql']);
+    expect(files).toEqual(['0001_init.sql', '0002_account_page.sql', '0003_device_grant_names.sql', '0004_billing.sql', '0005_device_grant_place.sql', '0006_device_environment_bound.sql']);
+  });
+
+  it('0006 keeps every existing device holding its environment, and its index refuses a second active holder', async () => {
+    const db = createTestD1();
+    const files = readdirSync(MIGRATIONS_DIR).filter((f) => f.endsWith('.sql')).sort();
+    const before = files.filter((f) => f < '0006');
+    for (const file of before) db.raw.exec(readFileSync(join(MIGRATIONS_DIR, file), 'utf8'));
+    await seedUser(db, 'u1', 1);
+    await deviceInsert(db, 'd-old', 'u1', 'env-a', null);
+    db.raw.exec(readFileSync(join(MIGRATIONS_DIR, '0006_device_environment_bound.sql'), 'utf8'));
+
+    expect(await db.prepare('SELECT environment_bound FROM devices WHERE device_id = ?').bind('d-old').first<number>('environment_bound')).toBe(1);
+    const insert = (id: string, bound: number, revokedAt: number | null) =>
+      db
+        .prepare(
+          'INSERT INTO devices (device_id, user_id, token_hash, platform, label, environment_id, environment_bound, created_at, revoked_at, revoked_by) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
+        )
+        .bind(id, 'u1', `hash-${id}`, 'linux-x64', 'Linux device', 'env-a', bound, 2, revokedAt, revokedAt === null ? null : 'user')
+        .run();
+    await expect(insert('d-second-holder', 1, null)).rejects.toThrow(/UNIQUE/);
+    await insert('d-unbound', 0, null);
+    await insert('d-revoked-holder', 1, 3);
+    expect(await db.prepare("SELECT COUNT(*) AS n FROM devices WHERE environment_id = 'env-a'").first<number>('n')).toBe(3);
   });
 
   it('device_grants rows inserted without client_name/target_name read both as null (PAN-5071)', async () => {
