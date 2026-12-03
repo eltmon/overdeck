@@ -17,7 +17,7 @@ import { evaluateIssueMergeGate } from '../../../../lib/cloister/merge-gate.js';
 import { raiseDeftDriftDecision } from '../../../../lib/deft/merge-guard.js';
 import { getIssueWorkspacePath } from '../../../../lib/overdeck/issue-projects.js';
 import { appendPipelineEntry } from '../../../../lib/cloister/pipeline-journal.js';
-import type { ChecksVerdict, MergeReadiness } from '../../../../lib/cloister/pr-facts.js';
+import { CI_PENDING_REASON, type ChecksVerdict, type MergeReadiness } from '../../../../lib/cloister/pr-facts.js';
 import type { VerificationRunnerOptions } from '../../../../lib/cloister/verification-types.js';
 import type { DerivedIssueState } from '@overdeck/contracts';
 import { rebaseFeatureBranch } from '../../../../lib/cloister/merge-rebase.js';
@@ -187,8 +187,6 @@ export interface MergeQueueAdvanceDeps {
   dropped?: (issueId: string, reason: string, merged: boolean) => void;
   log: (message: string) => void;
   warn: (message: string) => void;
-  /** PAN-5876: how long, and how often, a head whose CI is still running is re-read. */
-  checksWait?: { timeoutMs: number; pollMs: number };
 }
 
 /** What `evaluateIssueMergeGate` answers, narrowed to what the merge doors read. */
@@ -242,9 +240,18 @@ export async function advanceMergeQueue(
     if (verdict && checksStillRunning(verdict)) {
       waitingQueues.add(projectKey);
       try {
-        ({ verdict, waited } = await awaitQueuedChecks(issueId, verdict, checkMergeGate, deps));
+        verdict = await awaitQueuedChecks(issueId, verdict, checkMergeGate, deps);
       } finally {
         waitingQueues.delete(projectKey);
+      }
+      waited = true;
+      // The entry may have left the queue during the wait (an auto-merge
+      // cancel, an operator): then it is neither started nor dropped here.
+      const head = deps.dequeue(projectKey);
+      if (head !== issueId) {
+        deps.log(`[merge] ${issueId} left the ${projectKey} merge queue while it waited for CI`);
+        nextIssueId = head;
+        continue;
       }
     }
     const unstartable = ineligible ?? (verdict ? mergeGateRefusal(verdict) : null);
@@ -257,7 +264,7 @@ export async function advanceMergeQueue(
     }
     // PAN-5876: a wait that ran out names its bound, so the journal says why it stopped.
     const reason = waited && verdict && checksStillRunning(verdict)
-      ? `Cannot merge: after ${(deps.checksWait?.timeoutMs ?? POLYREPO_READY_TIMEOUT_MS) / 60000} minutes, ${verdict.reason}`
+      ? `Cannot merge: after ${POLYREPO_READY_TIMEOUT_MS / 60000} minutes, ${verdict.reason}`
       : unstartable.error;
     deps.warn(`[merge] Dropped ${issueId} from the ${projectKey} merge queue: ${reason}`);
     deps.dropped?.(issueId, reason, ineligible?.state === 'merged' || verdict?.facts?.merged === true);
@@ -271,7 +278,7 @@ const waitingQueues = new Set<string>();
 
 /** PAN-5876: the gate refuses only because CI on the head is still running. */
 function checksStillRunning(verdict: MergeGateVerdict): boolean {
-  return !verdict.ready && verdict.facts?.checks === 'pending' && /^CI checks still pending\b/.test(verdict.reason ?? '');
+  return !verdict.ready && verdict.facts?.checks === 'pending' && (verdict.reason ?? '').startsWith(CI_PENDING_REASON);
 }
 
 /**
@@ -286,16 +293,15 @@ async function awaitQueuedChecks(
   first: MergeGateVerdict,
   checkMergeGate: NonNullable<MergeQueueAdvanceDeps['checkMergeGate']>,
   deps: MergeQueueAdvanceDeps,
-): Promise<{ verdict: MergeGateVerdict; waited: true }> {
-  const { timeoutMs, pollMs } = deps.checksWait ?? { timeoutMs: POLYREPO_READY_TIMEOUT_MS, pollMs: POLYREPO_READY_POLL_MS };
-  deps.log(`[merge] ${issueId}: ${first.reason}; waiting up to ${timeoutMs / 60000} minutes for it before starting the merge`);
-  const deadline = Date.now() + timeoutMs;
+): Promise<MergeGateVerdict> {
+  deps.log(`[merge] ${issueId}: ${first.reason}; waiting up to ${POLYREPO_READY_TIMEOUT_MS / 60000} minutes for it before starting the merge`);
+  const deadline = Date.now() + POLYREPO_READY_TIMEOUT_MS;
   let verdict = first;
   while (checksStillRunning(verdict) && Date.now() < deadline) {
-    await new Promise<void>((resolve) => setTimeout(resolve, pollMs));
+    await new Promise<void>((resolve) => setTimeout(resolve, POLYREPO_READY_POLL_MS));
     verdict = await checkMergeGate(issueId, { fresh: true });
   }
-  return { verdict, waited: true };
+  return verdict;
 }
 
 /**

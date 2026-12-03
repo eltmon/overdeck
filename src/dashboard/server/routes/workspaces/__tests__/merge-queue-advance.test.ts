@@ -40,6 +40,7 @@ const {
   mergeTargetRefusal,
 } = await import('../merge-strike.js');
 const { readPipelineJournal } = await import('../../../../../lib/cloister/pipeline-journal.js');
+const { evaluateMergeReadiness } = await import('../../../../../lib/cloister/pr-facts.js');
 type MergeQueueAdvanceDeps = Parameters<typeof advanceMergeQueue>[0];
 type MergeGateVerdict = Awaited<ReturnType<MergeQueueAdvanceDeps['checkMergeGate']>>;
 
@@ -216,11 +217,14 @@ describe('advanceMergeQueue', () => {
  */
 describe('advanceMergeQueue: CI still running on the head (PAN-5876)', () => {
   const head = 'f40c4ea766f2b8be53573d339d055a99198a89a1';
+  // The reason is the readiness check's own, so a rewording cannot silently stop the wait.
   const pending: MergeGateVerdict = {
-    ready: false,
-    reason: `CI checks still pending on PR HEAD ${head}`,
+    ...evaluateMergeReadiness({ exists: true, approved: true, checks: 'pending', headSha: head } as Parameters<typeof evaluateMergeReadiness>[0]),
     facts: { headBranch: 'feature/min-1201', headSha: head, checks: 'pending' },
   };
+  it('reads a running pipeline with the reason the wait matches', () => {
+    expect(pending).toMatchObject({ ready: false, reason: `CI checks still pending on PR HEAD ${head}` });
+  });
   const green: MergeGateVerdict = { ready: true, facts: { headBranch: 'feature/min-1201', headSha: head, checks: 'green' } };
 
   beforeEach(() => { vi.useFakeTimers(); });
@@ -274,6 +278,40 @@ describe('advanceMergeQueue: CI still running on the head (PAN-5876)', () => {
     // The walk goes on to the next entry.
     expect(triggered).toEqual([['MIN-1300', undefined]]);
     expect(queue).toEqual(['MIN-1300']);
+  });
+
+  it('neither starts nor drops an entry that left the queue while it waited', async () => {
+    const { deps, queue, triggered, drops } = pendingHarness([pending, pending, green]);
+
+    const walk = advanceMergeQueue(deps, 'min');
+    await vi.advanceTimersByTimeAsync(0);
+    queue.splice(queue.indexOf('MIN-1201'), 1); // an auto-merge cancel removes the waiting entry
+    await vi.advanceTimersByTimeAsync(20_000);
+    await walk;
+
+    expect(drops).toEqual([]);
+    expect(triggered).toEqual([['MIN-1300', undefined]]);
+  });
+
+  it('journals merge.failed with the bound when the wait runs out', async () => {
+    const workspace = mkdtempSync(join(tmpdir(), 'pan-5876-'));
+    try {
+      const { deps } = pendingHarness([pending]);
+      const walk = advanceMergeQueue({
+        ...deps,
+        dropped: (issueId, reason, merged) => journalQueueDrop(issueId, reason, merged, () => workspace),
+      }, 'min');
+      await vi.advanceTimersByTimeAsync(15 * 60 * 1000);
+      await walk;
+
+      expect(readPipelineJournal(workspace)).toEqual([expect.objectContaining({
+        type: 'merge.failed',
+        issueId: 'MIN-1201',
+        data: { reason: `Cannot merge: after 15 minutes, CI checks still pending on PR HEAD ${head}` },
+      })]);
+    } finally {
+      rmSync(workspace, { recursive: true, force: true });
+    }
   });
 
   it('stops waiting and drops at once when the checks fail', async () => {
