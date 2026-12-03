@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useState, type CSSProperties } from 'react';
+import { BacklogIssueActions } from './BacklogIssueActions';
 import { PickupGateControls } from './PickupGateControls';
 import { useQuery } from '@tanstack/react-query';
 import ReactFlow, {
@@ -328,6 +329,14 @@ export function RationaleSidePanel({
           <button style={NAV_BTN} onClick={() => onIssueAction(node.issueId, 'browser')} title="Open the issue on GitHub in a new tab">↗ GitHub</button>
         </div>
       )}
+
+      {/* PAN-5882: full issue action list, same registry as every other surface */}
+      <div style={{ borderTop: '1px solid var(--border)', paddingTop: 10, marginBottom: 12 }}>
+        <div style={{ fontSize: 10, textTransform: 'uppercase', letterSpacing: '0.08em', color: 'var(--muted-foreground)', marginBottom: 4 }}>
+          Actions
+        </div>
+        <BacklogIssueActions key={node.issueId} issueId={node.issueId} />
+      </div>
 
       {/* Metrics — importance + impact score */}
       <div style={{ ...META_GRID, marginTop: node.title ? 0 : 12 }}>
