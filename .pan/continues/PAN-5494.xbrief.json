@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-5494",
   "created": "2026-12-03T15:32:35.144Z",
-  "updated": "2026-12-03T16:03:54.732Z",
+  "updated": "2026-12-03T16:03:56.080Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -114,6 +114,11 @@
     "public-panel-refreshes-relay.ac2": {
       "status": "completed",
       "doneAt": "2026-12-03T16:03:54.731Z"
+    },
+    "connect-bot-relay-url": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-5494",
+      "claimedAt": "2026-12-03T16:03:56.080Z"
     }
   }
 }
