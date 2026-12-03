@@ -1,6 +1,6 @@
 # Backlog Sequence
 
-_Last sequenced: 2026-12-03T16:51:12Z · model: claude-opus-5-5 · open: 732_
+_Last sequenced: 2026-12-03T17:15:52Z · model: claude-opus-5-5 · open: 732_
 
 
 | rank | issue | size | importance | condition | epic | depends-on | why |
@@ -29,7 +29,7 @@ _Last sequenced: 2026-12-03T16:51:12Z · model: claude-opus-5-5 · open: 732_
 | 15 | PAN-5791 | M | high | ok |  |  | GitHub twin of PAN-5789: auto-merge scheduler and 7 other PR listings run gh at the polyrepo wrapper root; botland never schedules. |
 | 15 | PAN-5792 | S | high | ok |  |  | Approval refresher never selects GitLab MRs: list endpoint lacks approval/pipeline, so held-for-UAT gate answers decay (PAN-4597 gap). |
 | 15 | PAN-5794 | XS | high | ok |  |  | CodeRabbit Major on merged PR #5793: approval refresher still cannot refresh polyrepo member PRs, the gap PAN-5789 meant to close. |
-| 15 | PAN-5809 | M | high | ok |  |  | pan merge calls a slow merge "dashboard not reachable"; container gates fail unclearly when the workspace stack is stopped. |
+| 15 | PAN-5809 | L | high | ok |  |  | pan merge calls a slow merge "dashboard not reachable"; container gates fail unclearly when the workspace stack is stopped. |
 | 15 | PAN-5824 | L | high | ok |  |  | GitLab free-plan 100/min limit exhausted by MR polling; merge door fails on HTTP 429. Measure, share cache, back off on Retry-After. |
 | 15 | PAN-5863 | S | high | ok |  |  | pan close refuses a merged polyrepo issue with no primary-repo MR; use the member-repo forge-merge evidence it already has. |
 | 15 | PAN-5868 | S | high | ok |  |  | Follow-up PRs on a branch other than feature/<issue> still cannot be reviewed after #5861; make the convention explicit. |
@@ -119,6 +119,7 @@ _Last sequenced: 2026-12-03T16:51:12Z · model: claude-opus-5-5 · open: 732_
 | 101 | PAN-5758 | S | medium | needs-refinement |  |  | Desktop dashboard server listens on 0.0.0.0; bind to loopback, but first check Docker workspaces that call back via host gateway. |
 | 102 | PAN-2817 | M | high | needs-refinement |  |  | Idle-at-prompt work/review agents are never redriven: gpt-5.6-sol sessions stop at the composer mid-task and sit for hours |
 | 103 | PAN-5888 | S | high | needs-refinement |  |  | Security follow-up to #5687: device/machine changes merged (#5889); left: notice on sign-ins after a recent device removal. |
+| 103 | PAN-5943 | S | high | ok |  |  | Sprites exec puts base64 credentials in the WebSocket URL, now on main; move secrets to exec stdin. Needs live stdin-frame check. |
 | 104 | PAN-5936 | S | high | ok |  |  | Hardening follow-up to PAN-5814: swap the review-free .pan/ blocklist for an allowlist in the merge door and pre-sync writer. |
 | 105 | PAN-2569 | XS | critical | ok |  |  | planning finalizes (issue→planned) but work agent does not auto-spawn |
 | 106 | PAN-4269 | M | high | ok |  |  | macOS conversations hang on 'Working…'/'waiting for transcript'; governor ruled out, root cause unknown (delivery or transcript find). |
@@ -307,7 +308,7 @@ _Last sequenced: 2026-12-03T16:51:12Z · model: claude-opus-5-5 · open: 732_
 | 339 | PAN-2193 | S | high | ok |  |  | Held issues (objection/parked/vetoed/needs-handoff) are invisible in the Command Deck tree |
 | 339 | PAN-5496 | S | medium | ok |  |  | MCP relay S-G: daily Certificate Transparency watch for the relay hostname; ships with S-E. S-D (PAN-5493) closed; unblocked. |
 | 340 | PAN-1984 | XS | high | ok |  |  | Migrate or delete the 18 dead panopticon.db modules referenced by ~30 test files (#1983 follow-up) |
-| 340 | PAN-5602 | M | medium | ok |  | PAN-5494 | Live Grok Bot and Muse checkpoints over the MCP relay, moved from PAN-5058. Blocked by relay S-E (PAN-5494); needs operator sign-ins. |
+| 340 | PAN-5602 | M | medium | ok |  |  | Live Grok Bot and Muse checkpoints over the MCP relay, moved from PAN-5058. Relay S-E merged; needs operator sign-ins. |
 | 341 | PAN-1913 | XS | high | ok |  |  | Project description: show on click, edit in dashboard, mirror into the project layer (and document what's in .pan and ~/.panopticon) |
 | 341 | PAN-5828 | S | medium | ok |  | PAN-5455 | Show account_blocked/signup_limited refusals in dashboard, share page and CLI; must land before SIGNUP_MODE=open (PAN-5455). |
 | 344 | PAN-955 | S | high | ok |  |  | Workspace devcontainer template versioning + re-render on demand |
@@ -487,15 +488,14 @@ _Last sequenced: 2026-12-03T16:51:12Z · model: claude-opus-5-5 · open: 732_
 | 555 | PAN-2288 | L | medium | ok |  |  | tmux managed-server: lossless auto-migration of dirty-founded servers + boot-time ensure call |
 | 556 | PAN-2065 | M | medium | ok |  |  | unified usage & headroom panel across all provider plans (z.ai, Anthropic, Codex, OpenRouter) |
 | 560 | PAN-4366 | M | medium | ok |  |  | Plan the Haiku 4.5 successor and give workhorse:cheap a consumer or drop it; gated on E4 summary-faithfulness |
-| 560 | PAN-5838 | XL | medium | ok |  |  | Add Fly Sprites as a pay-while-running remote provider; open questions (public HTTPS port, checkpoint cost, regions) remain. |
+| 560 | PAN-5838 | XL | medium | ok |  |  | Fly Sprites remote provider; PR #5942 merged 2026-12-03 and the issue closed. Unblocks the Sprites follow-ups. |
 | 561 | PAN-5314 | S | medium | ok |  |  | CodeRabbit follow-up on PR #5313 (CLIProxy pool): body-read timeout, cache-miss coalescing, reset timestamps. |
 | 562 | PAN-5267 | S | medium | ok |  |  | CodeRabbit follow-up on PR #5266: escalation limit and caching transient GraphQL errors as missing issues. |
 | 562 | PAN-5892 | S | medium | ok |  | PAN-5888 | Phone Delete account should open the web account page instead of calling DELETE /v1/account, which now 403s. Follows PR #5889. |
 | 563 | PAN-2004 | M | medium | ok |  |  | Resumable Planning node: double-click a planned issue's Planning to resume the planning agent |
-| 564 | PAN-5896 | S | low | ok |  | PAN-5838 | Record Fly Sprite runtime as compute cost events; blocked by PAN-5838 (Sprites provider, in pipeline). |
-| 565 | PAN-5910 | L | medium | ok |  | PAN-5838 | Run work agents on Fly Sprites (pan start --remote --machine sprites); split from PAN-5838 and blocked by it. |
-| 566 | PAN-5943 | S | medium | ok |  | PAN-5838 | Sprites exec puts base64 credentials in the WebSocket URL; move secrets to exec stdin. Needs live stdin-frame check; after PAN-5838. |
-| 568 | PAN-5912 | M | medium | ok |  | PAN-5838 | Dashboard and doctor surfaces for Sprites: add-Sprite dialog, machine picker option, paid band, doctor token row. |
+| 564 | PAN-5896 | S | low | ok |  |  | Record Fly Sprite runtime as compute cost events; the Sprites provider (PAN-5838) has merged. |
+| 565 | PAN-5910 | L | medium | ok |  |  | Run work agents on Fly Sprites (pan start --remote --machine sprites); split from PAN-5838, which has merged. |
+| 568 | PAN-5912 | M | medium | ok |  |  | Dashboard and doctor surfaces for Sprites: add-Sprite dialog, machine picker option, paid band, doctor token row. |
 | 569 | PAN-1967 | M | medium | needs-refinement |  |  | Flywheel must re-validate (re-plan) pre-cutover plans before implementing them |
 | 570 | PAN-1965 | M | medium | ok |  |  | Project pipeline view: true-state buckets + lens reconciliation (pipeline as exception queue) |
 | 571 | PAN-1937 | M | medium | ok |  |  | feat: data export |
@@ -536,7 +536,7 @@ _Last sequenced: 2026-12-03T16:51:12Z · model: claude-opus-5-5 · open: 732_
 | 618 | PAN-1165 | M | medium | ok |  |  | Lightweight review path for small/trivial PRs |
 | 619 | PAN-1151 | XS | medium | ok |  |  | Anthropic Enterprise auth: distinguish from consumer subscription for Pi+Anthropic harness gating |
 | 620 | PAN-4360 | S | medium | ok |  |  | Add pan claude upgrade and offer the Claude Code upgrade in pan install / pan sync; PAN-4359 has closed |
-| 620 | PAN-5911 | M | medium | needs-refinement |  | PAN-5838 | Park idle Sprite links so Sprites pause instead of being destroyed; several design decisions still open in the body. |
+| 620 | PAN-5911 | M | medium | needs-refinement |  |  | Park idle Sprite links so Sprites pause instead of being destroyed; several design decisions still open in the body. |
 | 621 | PAN-1060 | M | medium | ok |  |  | Self-modify permission handling: stop the interrupt loop without weakening the safety guard |
 | 623 | PAN-1037 | M | medium | ok |  |  | Retire 'planning-' tmux prefix |
 | 624 | PAN-958 | M | medium | ok |  |  | Implement vBRIEF issue sync: migrate and reconcile GitHub issues into specification |
@@ -746,7 +746,7 @@ New and in pipeline, so it is pinned at rank 1. It ships no production code but 
 
 ### PAN-5934 (rank 1)
 
-New and in pipeline, so it is pinned at rank 1. Verified cause in deriveState and verbBadgeForPhase: the review verb and KPI misreport live reviewers, which misleads the operator about pipeline state.
+In pipeline, rank pinned. PR #5945 merged on 2026-12-03 and the issue closed; it leaves the backlog on the next manifest refresh.
 
 ### PAN-5567 (rank 5)
 
@@ -1067,7 +1067,7 @@ New CodeRabbit follow-up on the just-merged PAN-5648 stack-lock fixes. Two Major
 {
   "version": 1,
   "project": "overdeck",
-  "generatedAt": "2026-12-03T16:51:12Z",
+  "generatedAt": "2026-12-03T17:15:52Z",
   "model": "claude-opus-5-5",
   "pass": "incremental",
   "openCount": 732,
@@ -1094,7 +1094,7 @@ New CodeRabbit follow-up on the just-merged PAN-5648 stack-lock fixes. Two Major
       "condition": "ok",
       "dependsOn": [],
       "why": "In pipeline. Pipeline page shows REVIEW RUNNING for any open PR, even a draft outside the pipeline with no agent; label what is true.",
-      "rationale": "New and in pipeline, so it is pinned at rank 1. Verified cause in deriveState and verbBadgeForPhase: the review verb and KPI misreport live reviewers, which misleads the operator about pipeline state.",
+      "rationale": "In pipeline, rank pinned. PR #5945 merged on 2026-12-03 and the issue closed; it leaves the backlog on the next manifest refresh.",
       "gate": "auto",
       "planning": "auto"
     },
@@ -1387,7 +1387,7 @@ New CodeRabbit follow-up on the just-merged PAN-5648 stack-lock fixes. Two Major
     {
       "issue": "PAN-5809",
       "rank": 15,
-      "size": "M",
+      "size": "L",
       "importance": "high",
       "score": 74,
       "condition": "ok",
@@ -2557,6 +2557,19 @@ New CodeRabbit follow-up on the just-merged PAN-5648 stack-lock fixes. Two Major
       "dependsOn": [],
       "why": "Security follow-up to #5687: device/machine changes merged (#5889); left: notice on sign-ins after a recent device removal.",
       "rationale": "PR #5889 merged the device and machine management half, so the size drops to S; the remaining sign-in notice still lacks acceptance criteria, so the condition stays needs-refinement and the rank holds.",
+      "gate": "auto",
+      "planning": "auto"
+    },
+    {
+      "issue": "PAN-5943",
+      "rank": 103,
+      "size": "S",
+      "importance": "high",
+      "score": 55,
+      "condition": "ok",
+      "dependsOn": [],
+      "why": "Sprites exec puts base64 credentials in the WebSocket URL, now on main; move secrets to exec stdin. Needs live stdin-frame check.",
+      "rationale": "The Sprites provider (PAN-5838) merged, so credentials in the exec WebSocket URL now ship on main where proxies and logs can capture them. That makes it a live security fix, so it rises to high importance and ranks with the other security work at 103.",
       "gate": "auto",
       "planning": "auto"
     },
@@ -4862,7 +4875,7 @@ New CodeRabbit follow-up on the just-merged PAN-5648 stack-lock fixes. Two Major
       "condition": "ok",
       "dependsOn": [],
       "why": "MCP relay S-E: Settings switch, enable flow, loopback end-to-end test and user docs. Needs S-C and S-D.",
-      "rationale": "S-B (PAN-5491) closed, so it is dropped from dependsOn; S-C (PAN-5492) and S-D (PAN-5493) still block it, so the rank stays. Dependency PAN-5492 closed and is dropped from dependsOn; rank unchanged because PAN-5493 still blocks it.",
+      "rationale": "In pipeline, rank pinned. S-D (PAN-5493) has closed and PR #5947 merged on 2026-12-03, so no dependency remains; it leaves the backlog on the next manifest refresh.",
       "gate": "auto",
       "planning": "auto"
     },
@@ -4936,11 +4949,9 @@ New CodeRabbit follow-up on the just-merged PAN-5648 stack-lock fixes. Two Major
       "importance": "medium",
       "score": 46,
       "condition": "ok",
-      "dependsOn": [
-        "PAN-5494"
-      ],
-      "why": "Live Grok Bot and Muse checkpoints over the MCP relay, moved from PAN-5058. Blocked by relay S-E (PAN-5494); needs operator sign-ins.",
-      "rationale": "New issue carved out of PAN-5058; it is the last step of the relay chain, so it ranks right after the relay slices it depends on. Dependencies PAN-5058 closed, so they are dropped from dependsOn; the rank stays because it already reflects the unblocked work.",
+      "dependsOn": [],
+      "why": "Live Grok Bot and Muse checkpoints over the MCP relay, moved from PAN-5058. Relay S-E merged; needs operator sign-ins.",
+      "rationale": "Relay S-E (PAN-5494) merged, so the last dependency is dropped; rank stays because the remaining gate is operator sign-ins, not code.",
       "gate": "auto",
       "planning": "auto"
     },
@@ -7184,7 +7195,8 @@ New CodeRabbit follow-up on the just-merged PAN-5648 stack-lock fixes. Two Major
       "score": 42,
       "condition": "ok",
       "dependsOn": [],
-      "why": "Add Fly Sprites as a pay-while-running remote provider; open questions (public HTTPS port, checkpoint cost, regions) remain.",
+      "why": "Fly Sprites remote provider; PR #5942 merged 2026-12-03 and the issue closed. Unblocks the Sprites follow-ups.",
+      "rationale": "PR #5942 merged and the issue closed after the manifest was taken; rank unchanged, it drops out on the next manifest refresh.",
       "gate": "auto",
       "planning": "auto"
     },
@@ -7246,11 +7258,9 @@ New CodeRabbit follow-up on the just-merged PAN-5648 stack-lock fixes. Two Major
       "importance": "low",
       "score": 36,
       "condition": "ok",
-      "dependsOn": [
-        "PAN-5838"
-      ],
-      "why": "Record Fly Sprite runtime as compute cost events; blocked by PAN-5838 (Sprites provider, in pipeline).",
-      "rationale": "PAN-5841 closed and is dropped from dependsOn; it still waits on the Sprites provider PAN-5838, so the rank stays.",
+      "dependsOn": [],
+      "why": "Record Fly Sprite runtime as compute cost events; the Sprites provider (PAN-5838) has merged.",
+      "rationale": "The Sprites provider PAN-5838 merged on 2026-12-03, so it is dropped from dependsOn; rank stays among the medium/low Sprites follow-ups.",
       "gate": "auto",
       "planning": "auto"
     },
@@ -7261,26 +7271,9 @@ New CodeRabbit follow-up on the just-merged PAN-5648 stack-lock fixes. Two Major
       "importance": "medium",
       "score": 40,
       "condition": "ok",
-      "dependsOn": [
-        "PAN-5838"
-      ],
-      "why": "Run work agents on Fly Sprites (pan start --remote --machine sprites); split from PAN-5838 and blocked by it.",
-      "rationale": "New split from in-pipeline PAN-5838; ranked just behind it since it cannot start until the provider lands.",
-      "gate": "auto",
-      "planning": "auto"
-    },
-    {
-      "issue": "PAN-5943",
-      "rank": 566,
-      "size": "S",
-      "importance": "medium",
-      "score": 40,
-      "condition": "ok",
-      "dependsOn": [
-        "PAN-5838"
-      ],
-      "why": "Sprites exec puts base64 credentials in the WebSocket URL; move secrets to exec stdin. Needs live stdin-frame check; after PAN-5838.",
-      "rationale": "New issue: security hardening for the Sprites provider (PAN-5838, in pipeline); it touches code that PR introduces, so it sits with the other Sprites follow-ups.",
+      "dependsOn": [],
+      "why": "Run work agents on Fly Sprites (pan start --remote --machine sprites); split from PAN-5838, which has merged.",
+      "rationale": "The Sprites provider PAN-5838 merged on 2026-12-03, so it is dropped from dependsOn; rank stays among the medium/low Sprites follow-ups.",
       "gate": "auto",
       "planning": "auto"
     },
@@ -7291,11 +7284,9 @@ New CodeRabbit follow-up on the just-merged PAN-5648 stack-lock fixes. Two Major
       "importance": "medium",
       "score": 38,
       "condition": "ok",
-      "dependsOn": [
-        "PAN-5838"
-      ],
+      "dependsOn": [],
       "why": "Dashboard and doctor surfaces for Sprites: add-Sprite dialog, machine picker option, paid band, doctor token row.",
-      "rationale": "New split from PAN-5838; operator surfaces for the Sprites provider, blocked by it.",
+      "rationale": "The Sprites provider PAN-5838 merged on 2026-12-03, so it is dropped from dependsOn; rank stays among the medium/low Sprites follow-ups.",
       "gate": "auto",
       "planning": "auto"
     },
@@ -7799,11 +7790,9 @@ New CodeRabbit follow-up on the just-merged PAN-5648 stack-lock fixes. Two Major
       "importance": "medium",
       "score": 34,
       "condition": "needs-refinement",
-      "dependsOn": [
-        "PAN-5838"
-      ],
+      "dependsOn": [],
       "why": "Park idle Sprite links so Sprites pause instead of being destroyed; several design decisions still open in the body.",
-      "rationale": "New split from PAN-5838 with open design questions (cold wake, destroy policy, checkpoints), so it is needs-refinement and ranks after the other Sprites children.",
+      "rationale": "The Sprites provider PAN-5838 merged on 2026-12-03, so it is dropped from dependsOn; rank stays among the medium/low Sprites follow-ups.",
       "gate": "auto",
       "planning": "auto"
     },
