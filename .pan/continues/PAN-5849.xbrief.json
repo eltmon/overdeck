@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-5849",
   "created": "2026-12-03T00:38:50.294Z",
-  "updated": "2026-12-03T01:48:30.370Z",
+  "updated": "2026-12-03T01:48:52.991Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -150,9 +150,22 @@
       "doneAt": "2026-12-03T01:46:12.347Z"
     },
     "palette-origin-chip": {
-      "status": "in_progress",
+      "status": "completed",
       "claimedBy": "agent-pan-5849",
-      "claimedAt": "2026-12-03T01:48:30.370Z"
+      "claimedAt": "2026-12-03T01:48:30.370Z",
+      "doneAt": "2026-12-03T01:48:52.990Z"
+    },
+    "palette-origin-chip.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-03T01:48:52.990Z"
+    },
+    "palette-origin-chip.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-03T01:48:52.990Z"
+    },
+    "palette-origin-chip.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-03T01:48:52.990Z"
     }
   }
 }
