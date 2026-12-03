@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-5828",
   "created": "2026-12-03T03:57:22.316Z",
-  "updated": "2026-12-03T04:01:39.700Z",
+  "updated": "2026-12-03T04:01:41.621Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -70,6 +70,11 @@
     "cli-login-refusal-message.ac3": {
       "status": "completed",
       "doneAt": "2026-12-03T04:01:39.699Z"
+    },
+    "connector-refusal-text": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-5828",
+      "claimedAt": "2026-12-03T04:01:41.621Z"
     }
   }
 }
