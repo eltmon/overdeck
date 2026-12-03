@@ -8,16 +8,21 @@
  *
  * Restored from PAN-1778 after PAN-3917 dropped its patrol and PAN-4014
  * deleted it as dead code. PAN-4652 (FR-15): Fly machines (linked VMs running
- * `pan serve`) are refreshed the same way, by machine name.
+ * `pan serve`) are refreshed the same way, by machine name. PAN-5838 WI-13:
+ * Sprites too, by Sprite name, through the Sprites exec API and the shared VM
+ * setup; with no Sprite record no Sprites client is built.
  */
 
 import { existsSync, statSync } from 'fs';
 import { homedir } from 'os';
 import { join } from 'path';
 import { listFlyMachines } from '../anywhere/fly/machine-store.js';
-import { loadConfigSync } from '../config.js';
+import { listSpriteMachines } from '../anywhere/sprites/machine-store.js';
+import { loadConfigSync, type RemoteConfig } from '../config.js';
 import { createFlyProviderFromConfig } from './index.js';
 import { listActiveRemoteAgentStates } from './remote-agents.js';
+import { createSpritesApiClient, type SpritesApiClient } from './sprites-api.js';
+import { syncClaudeCredentials } from './vm-setup.js';
 
 const REMOTE_CLAUDE_CREDENTIAL_REFRESH_INTERVAL_MS = 15 * 60 * 1000;
 
@@ -35,10 +40,30 @@ interface RemoteClaudeCredentialRefreshDeps {
   loadConfig?: typeof loadConfigSync;
   createFlyProvider?: typeof createFlyProviderFromConfig;
   listFlyMachineNames?: () => Promise<string[]>;
+  listSpriteMachineNames?: () => Promise<string[]>;
+  /** Copy home's Claude credentials to one Sprite; true when copied. */
+  syncSpriteCredentials?: (spriteName: string) => Promise<boolean>;
 }
 
 async function listFlyMachineNames(): Promise<string[]> {
   return (await listFlyMachines()).map((record) => record.machineName);
+}
+
+async function listSpriteMachineNames(): Promise<string[]> {
+  return (await listSpriteMachines()).map((record) => record.spriteName);
+}
+
+/** The default Sprite sync: one Sprites client per patrol, built on first use. */
+function spriteCredentialSyncer(remote: RemoteConfig | undefined): (spriteName: string) => Promise<boolean> {
+  let client: Promise<SpritesApiClient> | null = null;
+  return async (spriteName) => {
+    client ??= createSpritesApiClient(remote);
+    const api = await client;
+    return syncClaudeCredentials(async (command) => {
+      const result = await api.exec(spriteName, ['/bin/sh', '-c', command], 60);
+      return { stdout: result.stdout, stderr: result.stderr, exitCode: result.exit_code };
+    });
+  };
 }
 
 function getHostClaudeCredentialFingerprint(): string | null {
@@ -83,12 +108,20 @@ export async function refreshClaudeCredentialsForActiveRemoteAgents(
     // A corrupt fly-machines.json must not stop the refresh for remote agents.
     actions.push(`Fly machine credentials refresh skipped: ${err instanceof Error ? err.message : String(err)}`);
   }
-  const targets = [
+  let spriteNames: string[] = [];
+  try {
+    spriteNames = await (deps.listSpriteMachineNames ?? listSpriteMachineNames)();
+  } catch (err) {
+    // A corrupt sprite-machines.json must not stop the refresh for the rest.
+    actions.push(`Sprite credentials refresh skipped: ${err instanceof Error ? err.message : String(err)}`);
+  }
+  const targets: Array<{ vmName: string; who: string; kind: 'fly' | 'sprite' }> = [
     // A linked work agent's VM is a Fly machine and is listed below (PAN-4734 FR-10).
     ...activeStates
       .filter((state) => state.linked !== true)
-      .map((state) => ({ vmName: state.vmName, who: state.issueId.toUpperCase() })),
-    ...flyMachineNames.map((vmName) => ({ vmName, who: 'Fly machine' })),
+      .map((state) => ({ vmName: state.vmName, who: state.issueId.toUpperCase(), kind: 'fly' as const })),
+    ...flyMachineNames.map((vmName) => ({ vmName, who: 'Fly machine', kind: 'fly' as const })),
+    ...spriteNames.map((vmName) => ({ vmName, who: 'Sprite', kind: 'sprite' as const })),
   ];
   const activeVmNames = new Set(targets.map((target) => target.vmName));
 
@@ -106,7 +139,11 @@ export async function refreshClaudeCredentialsForActiveRemoteAgents(
   const nowMs = (deps.nowMs ?? Date.now)();
   const currentFingerprint = (deps.credentialFingerprint ?? getHostClaudeCredentialFingerprint)();
   const config = (deps.loadConfig ?? loadConfigSync)();
-  const fly = (deps.createFlyProvider ?? createFlyProviderFromConfig)(config.remote, 'ephemeral');
+  // Each provider is built only when a target of its kind is due (NFR-1).
+  let fly: ReturnType<typeof createFlyProviderFromConfig> | null = null;
+  const flyProvider = (): ReturnType<typeof createFlyProviderFromConfig> =>
+    (fly ??= (deps.createFlyProvider ?? createFlyProviderFromConfig)(config.remote, 'ephemeral'));
+  const syncSprite = deps.syncSpriteCredentials ?? spriteCredentialSyncer(config.remote);
 
   for (const state of targets) {
     const last = perVmCredentialRefreshState.get(state.vmName);
@@ -116,7 +153,9 @@ export async function refreshClaudeCredentialsForActiveRemoteAgents(
     if (!credentialChanged && !refreshDue) continue;
 
     try {
-      const synced = await fly.syncClaudeCredentials(state.vmName);
+      const synced = state.kind === 'sprite'
+        ? await syncSprite(state.vmName)
+        : await flyProvider().syncClaudeCredentials(state.vmName);
       if (synced) {
         // Only advance this VM's watermark on a successful sync. A failure
         // leaves its last watermark intact so the next patrol retries it.
