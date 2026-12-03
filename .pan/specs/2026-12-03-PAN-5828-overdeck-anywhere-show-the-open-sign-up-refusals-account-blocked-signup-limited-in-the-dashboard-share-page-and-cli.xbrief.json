@@ -1,0 +1,486 @@
+{
+  "xBRIEFInfo": {
+    "version": "0.8",
+    "created": "2026-12-03T03:49:28Z",
+    "author": "overdeck/0.0.0",
+    "description": "Plan for PAN-5828: Overdeck Anywhere: show the open sign-up refusals (account_blocked, signup_limited) in the dashboard, share page and CLI",
+    "updated": "2026-12-03T03:54:38.706Z"
+  },
+  "plan": {
+    "id": "pan-5828",
+    "title": "Overdeck Anywhere: show the open sign-up refusals (account_blocked, signup_limited) in the dashboard, share page and CLI",
+    "status": "proposed",
+    "uid": "f767e981-27ca-4e71-98ba-0b0743e4c5a2",
+    "author": "agent:claude-opus-5-5",
+    "sequence": 2,
+    "created": "2026-12-03T03:49:28Z",
+    "updated": "2026-12-03T03:54:38.706Z",
+    "references": [
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/5828",
+        "label": "PAN-5828",
+        "type": "issue"
+      },
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/5455",
+        "label": "PAN-5455",
+        "type": "issue"
+      },
+      {
+        "uri": ".pan/drafts/PAN-5828.md",
+        "label": "PRD",
+        "type": "prd"
+      }
+    ],
+    "tags": [
+      "anywhere",
+      "account",
+      "sign-in",
+      "shared-sessions",
+      "cli",
+      "mobile",
+      "docs"
+    ],
+    "metadata": {
+      "sizeJustification": "Every item is a few lines of string mapping plus its test and the doc that quotes it (17 files, under the 25-file cap). The subsystem count is above 6 only because the projected-surface lint counts each root-level doc file (cli/account.mdx, cli/mcp.mdx, docs/SHARED-SESSIONS.md, docs/ACCOUNT-SERVICE.md, configuration/shared-sessions.mdx, changelog.d/pan-5828.md) as its own subsystem. The six items share no file and have no edges, so they already parallelize; splitting them into sibling issues would only add review cycles. The operator runbook (docs/ACCOUNT-SERVICE.md 'Opening sign-up' step 2) needs the dashboard, share page, CLI and connector changes released together before SIGNUP_MODE=open; the phone slice rides along but does not gate the opening (D-10).",
+      "canonicalFilename": "2026-12-03-PAN-5828-overdeck-anywhere-show-the-open-sign-up-refusals-account-blocked-signup-limited-in-the-dashboard-share-page-and-cli.xbrief.json",
+      "promotionIntent": "automatic"
+    },
+    "narratives": {
+      "Problem": "PAN-5455 added two sign-in refusal reasons to the overdeck.ai account service, account_blocked and signup_limited, sent only in open sign-up mode. The clients that read refusals do not know them: the dashboard Account card shows a generic 'did not complete the sign-in (access_denied)', the share web page shows its 'Sign-in expired' page, the CLI and MCP connector device-flow messages mention only the invite list and cancelling, and the phone app shows the raw reason code. docs/SHARED-SESSIONS.md OD-2 says viewers must be allowlisted, which stops being true in open mode. The operator must not open sign-up until this ships.",
+      "Proposal": "One small vertical slice per client, each owning its code, its test and the doc that quotes its text: (1) dashboard callbackErrorMessage gains ACCOUNT_BLOCKED_MESSAGE and SIGNUP_PAUSED_MESSAGE; (2) share webCallback gains a 403 'Account blocked' and a 429 'Sign-up paused' page, with docs/SHARED-SESSIONS.md and configuration/shared-sessions.mdx; (3) pan account login's ACCESS_DENIED_MESSAGE covers every refusal, with cli/account.mdx; (4) the MCP connector's login message and signin-denied hint do the same, with cli/mcp.mdx; (5) the phone app maps the five known reasons to readable text; (6) the docs/ACCOUNT-SERVICE.md runbook step 2 and changelog.d/pan-5828.md. Wording follows the account service's own BLOCKED_TEXT and SIGNUP_PAUSED_TEXT. Exact strings are fixed in the PRD.",
+      "NonGoals": "- Must not change anything under services/account/ or which reasons the account service sends.\n- Must not change invite_only, account_deleting or github_denied texts in any client (only the device-flow catch-all messages are replaced).\n- Must not change invite-only wording in user pages (anywhere.mdx, introduction.mdx, configuration/shared-sessions.mdx sentences 'overdeck.ai accounts are invite-only…' and '…a GitHub account that is on the overdeck.ai allowlist.', cli/share.mdx 'You must be on the overdeck.ai invite list.', configuration/remote-access.mdx, configuration/linked-machines.mdx); runbook step 6 owns that when sign-up opens.\n- Must not change exchange-time access_denied handling (dashboard INVITE_ONLY_MESSAGE at account-sign-in.ts:157-158, share inviteOnlyPage at web-auth.ts:243, phone HTTP-status error).\n- Must not change unknown-reason fallbacks (dashboard generic message, share expired page, phone raw description).\n- Must not add source-reading tests that compare .md/.mdx files to code strings.\n- Must not add a Retry-After header to the share 429 page.\n- No phone app release or store submission."
+    },
+    "autoDecisions": [
+      {
+        "summary": "Include the MCP connector (pan mcp connector login message and the signin-denied next-step hint) although the issue names only pan account login.",
+        "rationale": "The connector reads the same RFC 8628 access_denied and carries the same narrow 'not on the invite list, or cancelled' text; the issue's stated intent is to update every client that reads the refusals."
+      },
+      {
+        "summary": "Include the phone app (apps/mobile/src/shell/signIn.ts) in this issue.",
+        "rationale": "The issue comment asks to check the phone app's PKCE error handling; it lives in this repo, not its own, and today it shows the raw reason code to the user."
+      },
+      {
+        "summary": "Client wording for the new reasons follows the account service's BLOCKED_TEXT and SIGNUP_PAUSED_TEXT.",
+        "rationale": "The user then reads the same words on the account page and in the client; the exact strings are fixed in the PRD so no executor rewords them."
+      },
+      {
+        "summary": "Share page uses 403 for account_blocked and 429 for signup_limited.",
+        "rationale": "Mirrors notAdmittedPage in services/account/src/pages.ts:77-81."
+      },
+      {
+        "summary": "Keep exchange-time access_denied and unknown-reason fallbacks unchanged.",
+        "rationale": "The token exchange carries no reason and the case is a five-minute race; existing tests pin the fallbacks; the issue asks only for the two named reasons."
+      },
+      {
+        "summary": "Write new docs text true in both invite and open mode; leave invite-only statements in user pages alone.",
+        "rationale": "This lands before SIGNUP_MODE=open, and the runbook step 6 assigns invite-only page updates to the operator at opening time."
+      },
+      {
+        "summary": "shared-sessions.mdx has no Troubleshooting section, so the two new messages go in a paragraph right after the existing invite-only paragraph in 'Join in a browser'.",
+        "rationale": "That paragraph is where a browser viewer reads about sign-in refusals today."
+      },
+      {
+        "summary": "Set plan.metadata.sizeJustification instead of splitting into sibling issues.",
+        "rationale": "17 small files; the subsystem count is inflated by root-level doc files; the runbook needs all clients shipped together."
+      }
+    ],
+    "items": [
+      {
+        "id": "dashboard-refusal-messages",
+        "title": "Dashboard Account card: messages for account_blocked and signup_limited",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-03T03:49:28Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "backend",
+          "issueLabel": "pan-5828",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/server/services/account-sign-in.ts",
+            "src/dashboard/server/services/__tests__/account-sign-in.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/dashboard/server/services/__tests__/account-sign-in.test.ts",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "account-sign-in.test.ts passes including the new 'maps %s to its PAN-5828 message without a token request' cases",
+            "typecheck completes without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "NFR-1",
+            "NFR-2"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow PRD WI-1 exactly. In src/dashboard/server/services/account-sign-in.ts add exported constants ACCOUNT_BLOCKED_MESSAGE = 'This GitHub account cannot use overdeck.ai. Everything local keeps working.' and SIGNUP_PAUSED_MESSAGE = 'Too many overdeck.ai accounts were created recently, so new sign-ups are paused. Try again tomorrow. Everything local keeps working.' next to INVITE_ONLY_MESSAGE, and add case 'account_blocked' and case 'signup_limited' to callbackErrorMessage (line 78) before 'github_denied'. Leave the exchange-time access_denied mapping at lines 157-158 and the default branch unchanged. Add the it.each test from the PRD after the invite_only test at line 234, asserting the message, fetchMock not called, no writes, and the failed view."
+        },
+        "items": [
+          {
+            "id": "dashboard-refusal-messages.ac1",
+            "title": "Given a pending sign-in, when the callback carries error=access_denied&error_description=account_blocked, complete() returns { kind: 'failed', message: ACCOUNT_BLOCKED_MESSAGE } and makes no fetch call",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "dashboard-refusal-messages.ac2",
+            "title": "Given a pending sign-in, when the callback carries error_description=signup_limited, complete() returns SIGNUP_PAUSED_MESSAGE, writes no account.json, and view(true) shows state 'failed' with that message",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "dashboard-refusal-messages.ac3",
+            "title": "The existing invite_only test and the D-16 table (server_error falls back to 'overdeck.ai did not complete the sign-in (server_error).') still pass unchanged",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "share-refusal-pages",
+        "title": "Share web page: Account blocked and Sign-up paused pages, with share docs",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-03T03:49:28Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "backend",
+          "issueLabel": "pan-5828",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "services/share/src/web-auth.ts",
+            "tests/unit/services/share/web-auth.test.ts",
+            "docs/SHARED-SESSIONS.md",
+            "configuration/shared-sessions.mdx"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run tests/unit/services/share/web-auth.test.ts",
+            "npm run typecheck:share",
+            "grep -c account_blocked docs/SHARED-SESSIONS.md",
+            "grep -c 'Sign-up paused' configuration/shared-sessions.mdx"
+          ],
+          "expected_outputs": [
+            "web-auth.test.ts passes with the account_blocked (403) and signup_limited (429) rows",
+            "typecheck:share completes without errors",
+            "docs/SHARED-SESSIONS.md has at least 2 lines containing account_blocked",
+            "configuration/shared-sessions.mdx has exactly 1 line containing Sign-up paused"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-2",
+            "FR-6",
+            "NFR-1",
+            "NFR-2"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow PRD WI-2 exactly. In services/share/src/web-auth.ts add blockedPage (403, title 'Account blocked', text 'This GitHub account cannot use overdeck.ai, so it cannot join shared conversations.') and signupPausedPage (429, title 'Sign-up paused', text 'Too many overdeck.ai accounts were created recently, so new sign-ups are paused. Try again tomorrow, then sign in again.') built with outcomePage, and route error_description account_blocked and signup_limited to them in webCallback before the expired fallback, clearing the sign-in cookie. Leave line 243 unchanged. Add the two rows to the existing table test at web-auth.test.ts:186 and rename it as the PRD says. Apply the PRD's four edits to docs/SHARED-SESSIONS.md (lines 65, 102, 106, 306) and add the PRD's paragraph to configuration/shared-sessions.mdx after lines 106-107, leaving the sentences 'overdeck.ai accounts are invite-only. A viewer must be on the allowlist before they can sign in.' and 'You need a browser and a GitHub account that is on the overdeck.ai allowlist.' untouched. The line-106 replacement text in docs/SHARED-SESSIONS.md names the reason codes `account_blocked` and `signup_limited`."
+        },
+        "items": [
+          {
+            "id": "share-refusal-pages.ac1",
+            "title": "GET /auth/callback?error=access_denied&error_description=account_blocked returns 403 and renders 'This GitHub account cannot use overdeck.ai' with the href=\"/s/<CODE>\" back link and no session cookie",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "share-refusal-pages.ac2",
+            "title": "GET /auth/callback?error=access_denied&error_description=signup_limited returns 429 and renders 'new sign-ups are paused' with the back link and no session cookie",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "share-refusal-pages.ac3",
+            "title": "error=server_error still returns 400 with 'expired or was already used', and a redeem access_denied still returns the 403 invite-only page",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "share-refusal-pages.ac4",
+            "title": "docs/SHARED-SESSIONS.md contains, at line 102, that invite mode needs an allowlisted account and open mode admits any GitHub account that is not blocked, both behind host admission, and its /auth/callback route row contains 403 account_blocked and 429 signup_limited",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "share-refusal-pages.ac5",
+            "title": "configuration/shared-sessions.mdx contains '**Account blocked**' and '**Sign-up paused**' in the paragraph after the invite-only paragraph, and its existing invite-only lines are unchanged",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "cli-login-refusal-message",
+        "title": "pan account login: device-flow access_denied message covers every refusal",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-03T03:49:28Z",
+        "metadata": {
+          "difficulty": "trivial",
+          "kind": "backend",
+          "issueLabel": "pan-5828",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/cli/commands/account/login.ts",
+            "tests/unit/cli/account/login.test.ts",
+            "cli/account.mdx"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run tests/unit/cli/account/login.test.ts",
+            "grep -F 'The browser page said which. To try again, run: pan account login' cli/account.mdx"
+          ],
+          "expected_outputs": [
+            "login.test.ts passes, including the renamed refusal-message test",
+            "grep prints one line from cli/account.mdx"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-3",
+            "FR-6"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow PRD WI-3 exactly. Replace ACCESS_DENIED_MESSAGE in src/cli/commands/account/login.ts with 'overdeck.ai refused this sign-in: this GitHub account is not allowed to sign in or is blocked, new sign-ups are paused, or the sign-in was cancelled. The browser page said which. To try again, run: pan account login'. In tests/unit/cli/account/login.test.ts rename the test at line 168 and add an assertion that stderr contains 'The browser page said which.'. In cli/account.mdx lines 64-67 replace the lead sentence and the fenced message verbatim, and add 'The page that opened in your browser names the reason.' after the fence."
+        },
+        "items": [
+          {
+            "id": "cli-login-refusal-message.ac1",
+            "title": "Given a device-flow poll that answers access_denied, pan account login prints the new ACCESS_DENIED_MESSAGE containing 'blocked', 'new sign-ups are paused', 'cancelled' and 'The browser page said which.', and exits 1",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "cli-login-refusal-message.ac2",
+            "title": "After the refused login no account.json exists (the existing assertion still passes)",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "cli-login-refusal-message.ac3",
+            "title": "cli/account.mdx contains the new message verbatim in a fenced block and no longer contains 'Ask the operator to allow it, then run: pan account login'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "connector-refusal-text",
+        "title": "MCP connector: login message and signin-denied hint cover every refusal",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-03T03:49:28Z",
+        "metadata": {
+          "difficulty": "trivial",
+          "kind": "backend",
+          "issueLabel": "pan-5828",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/mcp/connector/account.ts",
+            "src/lib/mcp/connector/connect-output.ts",
+            "tests/unit/lib/mcp/connector/account.test.ts",
+            "cli/mcp.mdx"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run tests/unit/lib/mcp/connector/account.test.ts tests/unit/lib/mcp/connector/connect-signin.test.ts tests/unit/lib/mcp/connector/connect-output.test.ts",
+            "grep -F 'The sign-in page told the user which.' cli/mcp.mdx"
+          ],
+          "expected_outputs": [
+            "the three connector test files pass",
+            "grep prints the signin-denied row from cli/mcp.mdx"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-4",
+            "FR-6"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow PRD WI-4 exactly. Replace CONNECTOR_ACCESS_DENIED_MESSAGE in src/lib/mcp/connector/account.ts and CONNECT_NEXT['signin-denied'] in src/lib/mcp/connector/connect-output.ts with the PRD's strings. In tests/unit/lib/mcp/connector/account.test.ts, test 'returns 1 and writes no account on access_denied' (line 177), import CONNECTOR_ACCESS_DENIED_MESSAGE and assert the output contains it. Replace the Next-step cell of the signin-denied row in cli/mcp.mdx (line 303) with the new hint verbatim."
+        },
+        "items": [
+          {
+            "id": "connector-refusal-text.ac1",
+            "title": "Given a device-flow poll that answers access_denied, runConnectorLogin returns 1, prints CONNECTOR_ACCESS_DENIED_MESSAGE (contains 'new sign-ups are paused' and 'pan mcp connector login') and writes no account.json",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "connector-refusal-text.ac2",
+            "title": "CONNECT_NEXT['signin-denied'] contains 'is blocked', 'new sign-ups are paused' and 'The sign-in page told the user which.', and connect-signin still returns code signin-denied on access_denied",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "connector-refusal-text.ac3",
+            "title": "The signin-denied row in cli/mcp.mdx contains the new CONNECT_NEXT['signin-denied'] text verbatim",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "phone-refusal-messages",
+        "title": "Phone app: readable messages for PKCE refusal reasons",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-03T03:49:28Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "frontend",
+          "issueLabel": "pan-5828",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "apps/mobile/src/shell/signIn.ts",
+            "apps/mobile/src/shell/__tests__/signIn.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "cd apps/mobile && npx vitest run --config vitest.config.ts src/shell/__tests__/signIn.test.ts",
+            "npm run typecheck:mobile"
+          ],
+          "expected_outputs": [
+            "signIn.test.ts passes, including the per-reason cases and the unchanged free-text case",
+            "typecheck:mobile completes without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-5",
+            "NFR-2"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow PRD WI-5 exactly. In apps/mobile/src/shell/signIn.ts add the exported REFUSAL_MESSAGES map (invite_only, account_deleting, account_blocked, signup_limited, github_denied with the PRD's strings) and the exported refusalMessage(description) helper using Object.hasOwn, and make completeSignIn throw refusalMessage(url.searchParams.get('error_description')) on an error callback. Keep the existing free-text test at signIn.test.ts:78 unchanged; add an it.each over the five reasons asserting the rejection message and that PKCE_KEY is cleared, plus a case with no error_description."
+        },
+        "items": [
+          {
+            "id": "phone-refusal-messages.ac1",
+            "title": "Given a callback with error=access_denied and error_description in {invite_only, account_deleting, account_blocked, signup_limited, github_denied}, completeSignIn rejects with REFUSAL_MESSAGES[reason] and clears PKCE_KEY",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "phone-refusal-messages.ac2",
+            "title": "An unknown error_description ('You declined the sign-in.') still rejects with that text unchanged, and a description of '__proto__' falls back to the raw text",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "phone-refusal-messages.ac3",
+            "title": "A callback with error but no error_description rejects with 'overdeck.ai did not complete the sign-in.'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "runbook-and-changelog",
+        "title": "Account-service runbook step 2 and changelog entry",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-03T03:49:28Z",
+        "metadata": {
+          "difficulty": "trivial",
+          "kind": "docs",
+          "issueLabel": "pan-5828",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "docs/ACCOUNT-SERVICE.md",
+            "changelog.d/pan-5828.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npm run lint:docs",
+            "grep -n 'MCP connector' docs/ACCOUNT-SERVICE.md"
+          ],
+          "expected_outputs": [
+            "lint:docs exits 0",
+            "grep prints the runbook step 2 line naming the MCP connector and the phone app"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-6"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow PRD WI-6 exactly. Replace step 2 of 'Opening sign-up' in docs/ACCOUNT-SERVICE.md (line 343) with the PRD's text, which names the dashboard Account card, the share page, pan account login, pan join, the MCP connector and the phone app, and says an older phone build shows raw reason codes without blocking the opening. Create changelog.d/pan-5828.md with the PRD's '#### Improved' bullet. In the same section's step 6 list of user-facing invite-only pages, add cli/share.mdx (pan join step 1) after configuration/linked-machines.mdx; do not edit cli/share.mdx itself."
+        },
+        "items": [
+          {
+            "id": "runbook-and-changelog.ac1",
+            "title": "docs/ACCOUNT-SERVICE.md runbook step 2 names the dashboard, share page, pan account login, pan join, MCP connector and phone app, and states that an older phone build shows the raw reason code without blocking the opening",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "runbook-and-changelog.ac2",
+            "title": "changelog.d/pan-5828.md contains one '#### Improved' heading with one bullet linking #5828, and npm run lint:docs exits 0",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "runbook-and-changelog.ac3",
+            "title": "docs/ACCOUNT-SERVICE.md 'Opening sign-up' step 6 contains cli/share.mdx in its list of invite-only pages, and cli/share.mdx itself is unchanged",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      }
+    ],
+    "edges": []
+  },
+  "status": "proposed"
+}
