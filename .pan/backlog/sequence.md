@@ -1,12 +1,10 @@
 # Backlog Sequence
 
-_Last sequenced: 2026-12-03T17:15:52Z · model: claude-opus-5-5 · open: 732_
+_Last sequenced: 2026-12-03T17:47:10Z · model: claude-opus-5-5 · open: 728_
 
 
 | rank | issue | size | importance | condition | epic | depends-on | why |
 |------|-------|------|------------|-----------|------|------------|-----|
-| 1 | PAN-5857 | S | medium | ok |  |  | In pipeline. Clickable .tmp/ mockup of the new Resources layout; operator approval gates #5840, #5845, #5846, #5847. |
-| 1 | PAN-5934 | S | medium | ok |  |  | In pipeline. Pipeline page shows REVIEW RUNNING for any open PR, even a draft outside the pipeline with no agent; label what is true. |
 | 5 | PAN-5567 | S | high | ok |  |  | Codex app-server threads hardcode on-request/workspace-write, so Read-only and Full access settings never apply. |
 | 7 | PAN-5566 | M | high | ok |  |  | UI/help text says Auto blocks destructive calls but the hook approves all; repo .pan.yaml can set bypass mode. |
 | 8 | PAN-5385 | S | critical | ok |  |  | Anywhere remote access is down for trickle clients: machine drops ICE candidates sent before session registers; small server fix |
@@ -19,7 +17,7 @@ _Last sequenced: 2026-12-03T17:15:52Z · model: claude-opus-5-5 · open: 732_
 | 10 | PAN-5918 | S | critical | ok |  |  | Real MIN-1201 blocker: polyrepo door refuses a clean sync merge on the reviewed head as 'not its reviewed head'. |
 | 11 | PAN-5925 | S | critical | ok |  |  | After a restart, review re-adoption declines a resumed dispatch when the only dirt is .pan/continues; the review never runs. |
 | 11 | PAN-5926 | M | critical | ok |  |  | UAT ready set drops a polyrepo feature whose pushed head is its reviewed head plus bookkeeping commits; it never joins a batch. |
-| 11 | PAN-5932 | M | critical | ok |  |  | Verification runs in a metadata-only dir, reads primary main HEAD, and sends phantom typecheck failures to the work agent. |
+| 11 | PAN-5932 | M | critical | ok |  |  | Verification ran in a metadata-only dir and read primary main HEAD; the fix merged and the issue closed on 2026-12-03. |
 | 12 | PAN-4733 | M | high | ok |  |  | Follow-up to closed PAN-4732: root-cause the title-bar spec, move 4 browser specs to a gating test-e2e lane, un-quarantine it. |
 | 13 | PAN-4710 | S | high | ok |  |  | Deferred plan hand-off retries omit the guardrail ack, so they're refused at 'agent count high' and give up silently; needs handoff |
 | 14 | PAN-4554 | S | high | ok |  |  | pan start --plan auto finalizes planning but never spawns the work agent; re-test now that likely root cause PAN-5526 merged. |
@@ -302,7 +300,6 @@ _Last sequenced: 2026-12-03T17:15:52Z · model: claude-opus-5-5 · open: 732_
 | 335 | PAN-2720 | M | high | ok |  |  | File-size ratchet counts lines, so it rewards line-packing on the god files it means to improve |
 | 336 | PAN-2650 | S | high | ok |  |  | Shed-stack half is moot (slot merges verify on host); remaining: pan swarm recover path for a stuck ready-to-merge slot. |
 | 337 | PAN-2358 | M | high | ok |  |  | PAN-2145 follow-up: restore PAN-1535 hardening in transformMessageForHarness (rewritten during conversations.ts decomposition) |
-| 337 | PAN-5494 | M | medium | ok |  |  | MCP relay S-E: Settings switch, enable flow, loopback end-to-end test and user docs. Needs S-C and S-D. |
 | 338 | PAN-2334 | XS | high | ok |  |  | write a Definition of Ready (DoR) |
 | 338 | PAN-5495 | S | medium | ok |  |  | MCP relay S-F: Google Trust Services fallback CA via EAB when Let's Encrypt rate-limits. S-D (PAN-5493) closed; unblocked. |
 | 339 | PAN-2193 | S | high | ok |  |  | Held issues (objection/parked/vetoed/needs-handoff) are invisible in the Command Deck tree |
@@ -488,7 +485,6 @@ _Last sequenced: 2026-12-03T17:15:52Z · model: claude-opus-5-5 · open: 732_
 | 555 | PAN-2288 | L | medium | ok |  |  | tmux managed-server: lossless auto-migration of dirty-founded servers + boot-time ensure call |
 | 556 | PAN-2065 | M | medium | ok |  |  | unified usage & headroom panel across all provider plans (z.ai, Anthropic, Codex, OpenRouter) |
 | 560 | PAN-4366 | M | medium | ok |  |  | Plan the Haiku 4.5 successor and give workhorse:cheap a consumer or drop it; gated on E4 summary-faithfulness |
-| 560 | PAN-5838 | XL | medium | ok |  |  | Fly Sprites remote provider; PR #5942 merged 2026-12-03 and the issue closed. Unblocks the Sprites follow-ups. |
 | 561 | PAN-5314 | S | medium | ok |  |  | CodeRabbit follow-up on PR #5313 (CLIProxy pool): body-read timeout, cache-miss coalescing, reset timestamps. |
 | 562 | PAN-5267 | S | medium | ok |  |  | CodeRabbit follow-up on PR #5266: escalation limit and caching transient GraphQL errors as missing issues. |
 | 562 | PAN-5892 | S | medium | ok |  | PAN-5888 | Phone Delete account should open the web account page instead of calling DELETE /v1/account, which now 403s. Follows PR #5889. |
@@ -740,14 +736,6 @@ _Last sequenced: 2026-12-03T17:15:52Z · model: claude-opus-5-5 · open: 732_
 
 ## Rationale detail
 
-### PAN-5857 (rank 1)
-
-New and in pipeline, so it is pinned at rank 1. It ships no production code but gates four feature children of the Resources epic PAN-5848, which must share one approved layout.
-
-### PAN-5934 (rank 1)
-
-In pipeline, rank pinned. PR #5945 merged on 2026-12-03 and the issue closed; it leaves the backlog on the next manifest refresh.
-
 ### PAN-5567 (rank 5)
 
 New bug: on the default Codex transport the permission setting is silently ignored, so a Read-only choice still lets agents write. A safety setting that does nothing ranks with the top substrate fixes; the fix is small and well specified.
@@ -798,7 +786,7 @@ New, split out of PAN-5814, which fixes only the per-issue merge door. pinReadyS
 
 ### PAN-5932 (rank 11)
 
-New and substrate-labeled. The verification gate runs against a directory that is not a worktree, so it reads the primary checkout's HEAD and routes a false failure to the work agent; a second gap drops the no-plan exemption for handoff PRs. It corrupts gate verdicts for any PR that hits an adoption refusal, so it ranks with the other review re-adoption blockers (PAN-5925, PAN-5926).
+The fix merged and the issue closed after the manifest was taken (labels merged, verifying-on-main, closed-out); rank held, and it drops out on the next manifest refresh.
 
 ### PAN-4733 (rank 12)
 
@@ -1060,6 +1048,14 @@ Rank held at 63 but now unblocked: PAN-4559 closed, so the snapshot fallback thi
 
 New CodeRabbit follow-up on the just-merged PAN-5648 stack-lock fixes. Two Major findings are lock races in the shared file-lock and stack lock that guard container stop/restore, so it ranks beside its parent as high-importance substrate hardening.
 
+### PAN-5193 (rank 71)
+
+New planning bug placed in a freed high-tier slot. It blocks pan plan finalize for every epic child with a stub draft on main; the fix is a candidate-order change plus one test.
+
+### PAN-2940 (rank 72)
+
+Three red-mains in one day from direct-push series bypassing PR CI — conversations need a pre-merge CI surface.
+
 
 <!-- machine-readable; do not hand-edit below this line -->
 
@@ -1067,37 +1063,11 @@ New CodeRabbit follow-up on the just-merged PAN-5648 stack-lock fixes. Two Major
 {
   "version": 1,
   "project": "overdeck",
-  "generatedAt": "2026-12-03T17:15:52Z",
+  "generatedAt": "2026-12-03T17:47:10Z",
   "model": "claude-opus-5-5",
   "pass": "incremental",
-  "openCount": 732,
+  "openCount": 728,
   "nodes": [
-    {
-      "issue": "PAN-5857",
-      "rank": 1,
-      "size": "S",
-      "importance": "medium",
-      "score": 62,
-      "condition": "ok",
-      "dependsOn": [],
-      "why": "In pipeline. Clickable .tmp/ mockup of the new Resources layout; operator approval gates #5840, #5845, #5846, #5847.",
-      "rationale": "New and in pipeline, so it is pinned at rank 1. It ships no production code but gates four feature children of the Resources epic PAN-5848, which must share one approved layout.",
-      "gate": "auto",
-      "planning": "auto"
-    },
-    {
-      "issue": "PAN-5934",
-      "rank": 1,
-      "size": "S",
-      "importance": "medium",
-      "score": 56,
-      "condition": "ok",
-      "dependsOn": [],
-      "why": "In pipeline. Pipeline page shows REVIEW RUNNING for any open PR, even a draft outside the pipeline with no agent; label what is true.",
-      "rationale": "In pipeline, rank pinned. PR #5945 merged on 2026-12-03 and the issue closed; it leaves the backlog on the next manifest refresh.",
-      "gate": "auto",
-      "planning": "auto"
-    },
     {
       "issue": "PAN-5567",
       "rank": 5,
@@ -1262,8 +1232,8 @@ New CodeRabbit follow-up on the just-merged PAN-5648 stack-lock fixes. Two Major
       "score": 78,
       "condition": "ok",
       "dependsOn": [],
-      "why": "Verification runs in a metadata-only dir, reads primary main HEAD, and sends phantom typecheck failures to the work agent.",
-      "rationale": "New and substrate-labeled. The verification gate runs against a directory that is not a worktree, so it reads the primary checkout's HEAD and routes a false failure to the work agent; a second gap drops the no-plan exemption for handoff PRs. It corrupts gate verdicts for any PR that hits an adoption refusal, so it ranks with the other review re-adoption blockers (PAN-5925, PAN-5926).",
+      "why": "Verification ran in a metadata-only dir and read primary main HEAD; the fix merged and the issue closed on 2026-12-03.",
+      "rationale": "The fix merged and the issue closed after the manifest was taken (labels merged, verifying-on-main, closed-out); rank held, and it drops out on the next manifest refresh.",
       "gate": "auto",
       "planning": "auto"
     },
@@ -4867,19 +4837,6 @@ New CodeRabbit follow-up on the just-merged PAN-5648 stack-lock fixes. Two Major
       "planning": "auto"
     },
     {
-      "issue": "PAN-5494",
-      "rank": 337,
-      "size": "M",
-      "importance": "medium",
-      "score": 52,
-      "condition": "ok",
-      "dependsOn": [],
-      "why": "MCP relay S-E: Settings switch, enable flow, loopback end-to-end test and user docs. Needs S-C and S-D.",
-      "rationale": "In pipeline, rank pinned. S-D (PAN-5493) has closed and PR #5947 merged on 2026-12-03, so no dependency remains; it leaves the backlog on the next manifest refresh.",
-      "gate": "auto",
-      "planning": "auto"
-    },
-    {
       "issue": "PAN-2334",
       "rank": 338,
       "size": "XS",
@@ -7184,19 +7141,6 @@ New CodeRabbit follow-up on the just-merged PAN-5648 stack-lock fixes. Two Major
       "condition": "ok",
       "dependsOn": [],
       "why": "Plan the Haiku 4.5 successor and give workhorse:cheap a consumer or drop it; gated on E4 summary-faithfulness",
-      "gate": "auto",
-      "planning": "auto"
-    },
-    {
-      "issue": "PAN-5838",
-      "rank": 560,
-      "size": "XL",
-      "importance": "medium",
-      "score": 42,
-      "condition": "ok",
-      "dependsOn": [],
-      "why": "Fly Sprites remote provider; PR #5942 merged 2026-12-03 and the issue closed. Unblocks the Sprites follow-ups.",
-      "rationale": "PR #5942 merged and the issue closed after the manifest was taken; rank unchanged, it drops out on the next manifest refresh.",
       "gate": "auto",
       "planning": "auto"
     },
@@ -10940,13 +10884,6 @@ New CodeRabbit follow-up on the just-merged PAN-5648 stack-lock fixes. Two Major
       "confidence": 0.5
     },
     {
-      "from": "PAN-5241",
-      "to": "PAN-5838",
-      "type": "informs",
-      "source": "github-ref",
-      "confidence": 0.6
-    },
-    {
       "from": "PAN-5263",
       "to": "PAN-5264",
       "type": "informs",
@@ -11005,13 +10942,6 @@ New CodeRabbit follow-up on the just-merged PAN-5648 stack-lock fixes. Two Major
     {
       "from": "PAN-5455",
       "to": "PAN-5828",
-      "type": "unblocks",
-      "source": "github-ref",
-      "confidence": 1
-    },
-    {
-      "from": "PAN-5494",
-      "to": "PAN-5602",
       "type": "unblocks",
       "source": "github-ref",
       "confidence": 1
@@ -11129,55 +11059,6 @@ New CodeRabbit follow-up on the just-merged PAN-5648 stack-lock fixes. Two Major
       "confidence": 0.6
     },
     {
-      "from": "PAN-5838",
-      "to": "PAN-5896",
-      "type": "unblocks",
-      "source": "github-ref",
-      "confidence": 0.95
-    },
-    {
-      "from": "PAN-5838",
-      "to": "PAN-5910",
-      "type": "unblocks",
-      "source": "github-ref",
-      "confidence": 0.95
-    },
-    {
-      "from": "PAN-5838",
-      "to": "PAN-5911",
-      "type": "unblocks",
-      "source": "github-ref",
-      "confidence": 0.95
-    },
-    {
-      "from": "PAN-5838",
-      "to": "PAN-5912",
-      "type": "unblocks",
-      "source": "github-ref",
-      "confidence": 0.95
-    },
-    {
-      "from": "PAN-5838",
-      "to": "PAN-5943",
-      "type": "unblocks",
-      "source": "ai-inferred",
-      "confidence": 0.85
-    },
-    {
-      "from": "PAN-5848",
-      "to": "PAN-5838",
-      "type": "contains",
-      "source": "github-ref",
-      "confidence": 1
-    },
-    {
-      "from": "PAN-5848",
-      "to": "PAN-5857",
-      "type": "contains",
-      "source": "github-ref",
-      "confidence": 1
-    },
-    {
       "from": "PAN-5848",
       "to": "PAN-5897",
       "type": "contains",
@@ -11232,13 +11113,6 @@ New CodeRabbit follow-up on the just-merged PAN-5648 stack-lock fixes. Two Major
       "type": "contains",
       "source": "github-ref",
       "confidence": 1
-    },
-    {
-      "from": "PAN-5857",
-      "to": "PAN-5897",
-      "type": "informs",
-      "source": "github-ref",
-      "confidence": 0.7
     },
     {
       "from": "PAN-5879",
@@ -11323,13 +11197,6 @@ New CodeRabbit follow-up on the just-merged PAN-5648 stack-lock fixes. Two Major
       "type": "informs",
       "source": "ai-inferred",
       "confidence": 0.9
-    },
-    {
-      "from": "PAN-5932",
-      "to": "PAN-5934",
-      "type": "informs",
-      "source": "ai-inferred",
-      "confidence": 0.4
     },
     {
       "from": "PAN-622",
