@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-5930",
   "created": "2026-12-03T13:42:01.536Z",
-  "updated": "2026-12-03T13:59:57.444Z",
+  "updated": "2026-12-03T14:12:16.440Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -58,9 +58,30 @@
       "doneAt": "2026-12-03T13:59:43.347Z"
     },
     "wi3-tracker-wiring": {
-      "status": "in_progress",
+      "status": "completed",
       "claimedBy": "agent-pan-5930",
-      "claimedAt": "2026-12-03T13:59:57.444Z"
+      "claimedAt": "2026-12-03T13:59:57.444Z",
+      "doneAt": "2026-12-03T14:12:16.440Z"
+    },
+    "wi3-tracker-wiring.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-03T14:12:16.440Z"
+    },
+    "wi3-tracker-wiring.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-03T14:12:16.440Z"
+    },
+    "wi3-tracker-wiring.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-03T14:12:16.440Z"
+    },
+    "wi3-tracker-wiring.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-03T14:12:16.440Z"
+    },
+    "wi3-tracker-wiring.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-03T14:12:16.440Z"
     }
   }
 }
