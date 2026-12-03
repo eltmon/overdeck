@@ -1872,7 +1872,9 @@ Auto-resume is intentionally suppressible:
   `watchFlywheelLoop` (PAN-5667) does not resume the Flywheel after a host
   reboot, and no autonomous backlog sequencer pass runs. Nothing else
   auto-resumes a stopped agent: the orphan recovery and stopped-agent auto-resume this flag used to
-  disable were deleted in PAN-3917.
+  disable were deleted in PAN-3917. The usage-limit resume below does not
+  restart anything: its sessions are alive and blocked at a menu, not
+  stopped, so this flag does not suppress it.
 - **Manual pause:** `pan pause <id> [--reason <text>]` persists `paused`
   fields in `~/.overdeck/agents/<agent-id>/state.json` and stops the agent
   if it is running. `pan unpause <id>` clears the gate without spawning.
@@ -2094,6 +2096,30 @@ Auto-resume is intentionally suppressible:
   the dashboard dies mid-request, `handoff.requested` stays last, and
   deacon-lite resumes the start `HANDOFF_REQUEST_RESUME_DELAY_MS` (10 minutes)
   after the request, with `reason: 'interrupted'`.
+- **Usage-limit resume (PAN-5856):** when the Claude Code account hits its
+  usage limit, each session stops at a menu ("Stop and wait for limit to
+  reset" / "Wait here, then continue automatically at …" / "Switch to usage
+  credits"). The primary dashboard's `services/usage-limit-hold.ts` reads every
+  live Claude Code agent and conversation pane every 30 s (Herdr or tmux) and
+  holds the sessions at that menu, with the reset time from the transcript
+  (else from the menu text) and the window. Needs you shows them as one
+  **Usage limit** row. Agents, `conv-flywheel` and lane conversations resume
+  automatically 60 s after the stated reset; every other conversation waits
+  for **Resume all now**, which resumes every held session after an early
+  usage reset. A resume selects only "Stop and wait for limit to reset" (by
+  label, signature-checked), never "Switch to usage credits", waits 2 s for the
+  dialog to close, and sends `The usage limit has reset; continue where you
+  stopped.` (a conversation with a queued scheduled message gets that message
+  instead). Automatic resumes are suppressed in a peer dashboard, while the
+  Deacon is frozen, with `OVERDECK_DISABLE_USAGE_LIMIT_AUTO_RESUME=1`, and for an
+  agent whose issue is paused; each session gets one automatic attempt per
+  reset instant, so a limit that did not really reset waits for the operator.
+  Before each resume the run waits while the memory governor is not at `ok`
+  (re-checked every 15 s), one session at a time. A continue message refused
+  before any text was typed stays `message-owed` and is retried every 60 s, at
+  most 3 deliveries; a delivery that may have reached the session is marked
+  failed and never sent again. The hold set lives in memory, so a dashboard
+  restart drops a `message-owed` session, which then sits idle at its prompt.
 - **Preemptive scheduler** (opt-in via `[concurrency] preemption = true`,
   PAN-2507) may **yield** an idle work agent — pause it to free capacity for
   a blocked review/test dispatch. A yield reuses the same `paused: true`

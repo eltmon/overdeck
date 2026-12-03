@@ -222,6 +222,19 @@ choice to the session. No choice is pre-selected, because switching to usage
 credits spends money. While the menu is up, the conversation row and Needs you
 show **Blocked on usage limit**, and the row sorts into Needs you.
 
+When the limit stops several sessions at once, Needs you shows one **Usage
+limit** row for all of them, agents and conversations, with when the limit
+resets (for example "17 agents stopped on the weekly usage limit, resets Sat,
+Dec 6, 8:00 PM"). Each session in the row says what happens next. Agents, the
+Flywheel and lanes resume by themselves a minute after the reset: Overdeck
+picks **Stop and wait for limit to reset** in the menu, then tells the session
+to continue. Your own conversations wait for you. If you reset usage early,
+press **Resume all now** to continue every stopped session at once; **Stop**
+ends a run before its next session. Overdeck never picks **Switch to usage
+credits**. To turn off the automatic resumes on a machine, start the dashboard
+with `OVERDECK_DISABLE_USAGE_LIMIT_AUTO_RESUME=1`; the row and **Resume all
+now** still work.
+
 ### Changing effort while a conversation runs
 
 Pick a level in the composer's effort picker while the session runs. For Claude

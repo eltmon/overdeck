@@ -15,7 +15,8 @@ export const BackendPane = Schema.Struct({
   agentId: Schema.optional(Schema.String),
   /** Issue the pane belongs to; absent for operator conversations. */
   issue: Schema.optional(Schema.String),
-  role: Schema.Literals(["work", "worker", "review", "test", "uat", "strike", "plan", "conversation"]),
+  /** Pane role token; absent on a pane Overdeck never stamped (a restored shell, a workspace root shell). */
+  role: Schema.optional(Schema.Literals(["work", "worker", "review", "test", "uat", "strike", "plan", "conversation"])),
   harness: Schema.String,
   model: Schema.String,
   state: Schema.Literals(["idle", "working", "blocked", "done", "exited", "unknown"]),
@@ -27,6 +28,15 @@ export const BackendPane = Schema.Struct({
   workspace: Schema.optional(Schema.String),
 })
 export type BackendPane = typeof BackendPane.Type
+
+/**
+ * An Overdeck agent pane: one that answers for an agent id (PAN-4320). A
+ * Herdr shell Overdeck never stamped — a restored pane, a workspace's root
+ * shell — has none and is not an agent (PAN-5842).
+ */
+export function isAgentPane(pane: Pick<BackendPane, "agentId">): boolean {
+  return Boolean(pane.agentId)
+}
 
 /**
  * The agent id a pane answers for (PAN-4320). On Herdr `id` (`w1:p1`) and

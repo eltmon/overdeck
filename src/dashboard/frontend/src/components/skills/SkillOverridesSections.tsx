@@ -40,7 +40,7 @@ export function IssueSkillsSection({ issueId }: { issueId: string }) {
   const [open, setOpen] = useState(false);
   const [hidden, setHidden] = useState(false);
   const panes = useBackendPanes(issueId);
-  const liveAgents = panes.filter(pane => LIVE_PANE_STATES.has(pane.state)).map(pane => `${pane.role} agent`);
+  const liveAgents = panes.filter(pane => LIVE_PANE_STATES.has(pane.state)).map(pane => `${pane.role ?? 'terminal'} agent`);
   const hide = useCallback(() => setHidden(true), []);
   if (hidden) return null;
   return (
@@ -55,7 +55,7 @@ export function IssueSkillsSection({ issueId }: { issueId: string }) {
 /** The issue drawer's Skills tab (PAN-5244): the panel, open, not inside a disclosure. */
 export function IssueSkillsTabPanel({ issueId, onUnavailable }: { issueId: string; onUnavailable: () => void }) {
   const panes = useBackendPanes(issueId);
-  const liveAgents = panes.filter(pane => LIVE_PANE_STATES.has(pane.state)).map(pane => `${pane.role} agent`);
+  const liveAgents = panes.filter(pane => LIVE_PANE_STATES.has(pane.state)).map(pane => `${pane.role ?? 'terminal'} agent`);
   return (
     <div data-section="SkillOverrides" data-testid="drawer-tab-panel-skills">
       <SkillOverridesPanel level="issue" issueId={issueId} enabled onUnavailable={onUnavailable} liveAgents={liveAgents} />

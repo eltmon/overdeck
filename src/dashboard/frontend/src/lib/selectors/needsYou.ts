@@ -239,11 +239,14 @@ export function buildNeedsYouItems(sources: NeedsYouSources, opts?: { projectKey
       title: decision.label,
       ask: request ? agentRequestAsk(request) : decision.permissionSummary ?? decision.pendingQuestionPrompt ?? describePendingInput(decision.kinds),
       // PAN-5803: the restart-recovery offer has no page; Open shows its dialog.
+      // PAN-5856: the usage-limit hold has no subject page; its card lives in Activity.
       open: request
         ? () => openAgentRequestDialog(request.id)
         : decision.backendRestart
           ? () => useRestartRecoveryDialogStore.getState().openDialog()
-          : () => navigateToDecisionSubject(decision),
+          : decision.usageLimitHold
+            ? openActivityFeed
+            : () => navigateToDecisionSubject(decision),
       decision,
       ...(decision.since ? { since: decision.since } : {}),
       ...(projectKey ? { projectKey } : {}),
@@ -271,6 +274,12 @@ export function useFlywheelNeedsYouRows(opts: { poll?: boolean } = {}): NeedsYou
     const tick = needsYouTick({ lastTick, previousRun })
     return tick ? needsYouRows(tick) : []
   }, [lastTick, previousRun])
+}
+
+/** PAN-5856: the Activity page, whose Needs you list holds the usage-limit hold card. */
+function openActivityFeed(): void {
+  if (window.location.pathname !== '/activity') window.history.pushState({}, '', '/activity')
+  window.dispatchEvent(new PopStateEvent('popstate'))
 }
 
 /** The needs-you items from the shared pending-input, store, flywheel and decision sources. */

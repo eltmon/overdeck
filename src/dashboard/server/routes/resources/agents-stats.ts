@@ -1,4 +1,5 @@
 import { Effect } from 'effect';
+import { isAgentPane } from '@overdeck/contracts';
 
 import { getBackendPanes } from '../../services/backend-inventory.js';
 import type { CostEvent } from '../../../../lib/costs/events.js';
@@ -57,17 +58,17 @@ export interface MinimalAgentState {
   lastActivity?: string;
 }
 
-/** The live inventory, in the shape the stats snapshot reads. */
+/** The live inventory's agent panes, in the shape the stats snapshot reads (PAN-5842: no bare shells). */
 export async function listAgentPanes(): Promise<MinimalAgentState[]> {
   return (await getBackendPanes())
-    .filter((pane) => pane.state !== 'exited')
+    .filter((pane) => pane.state !== 'exited' && isAgentPane(pane))
     .map((pane) => {
       const since = pane.stateSince === undefined ? undefined : new Date(pane.stateSince).toISOString();
       return {
         id: pane.id,
         issueId: pane.issue ?? '',
         status: pane.state,
-        role: pane.role,
+        role: pane.role ?? 'terminal',
         model: pane.model,
         ...(since ? { startedAt: since, lastActivity: since } : {}),
       };

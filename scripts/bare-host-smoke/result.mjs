@@ -13,6 +13,7 @@
  *                       per idle window (an entry may be missing or empty
  *                       until WI-3 lands, or for a non-Linux OS).
  *   R_IDLE_SPAWNER_MS   --idle-spawner-ms value, or empty.
+ *   R_WATCH             Linux watch line, or empty (PAN-5836).
  *   R_SETUP_ERROR, R_PANUP_RC, R_PANUP_HEALTHY, R_PANUP_PASS, R_IDLE_BOOTED,
  *   R_IDLE_STAYED_UP, R_ENOENT_PASS, R_OS, R_SUBJECT, R_BUDGET, R_WINDOW,
  *   R_OUT, R_FORBIDDEN_FILE, R_ENOENT_FILE, R_TRACE_FILE, R_PATH_ENTRIES: as
@@ -146,6 +147,16 @@ export function decideIdle({ os, budget, booted, stayedUp, baselineWindows, idle
     attribution,
     injectedSpawnerMs: injectedSpawnerMs ?? null,
   };
+}
+
+/**
+ * PAN-5836: a passing Linux pid-net above the watch line is a finding, not a
+ * failure. Returns the GitHub annotation line, or null.
+ */
+export function watchNotice(idle, watch) {
+  if (idle.rule !== 'pid-net' || !idle.pass || watch === null || watch === undefined) return null;
+  if (!(idle.value > watch)) return null;
+  return `::warning title=bare-host idle near budget::pid-net ${idle.value} is above the watch line ${watch} (budget ${idle.budget}); investigate untraced idle growth before it reaches the budget (PAN-5836)`;
 }
 
 const show = (value) => (value === null || value === undefined ? 'n/a' : String(value));
@@ -294,6 +305,8 @@ if (isMain) {
   const lines = renderLines(result);
   lines.push(`  result:  ${e.R_OUT || 'not written'}`);
   console.log(lines.join('\n'));
+  const notice = watchNotice(idle, num(e.R_WATCH));
+  if (notice) console.log(notice);
   if (e.GITHUB_STEP_SUMMARY) {
     appendFileSync(e.GITHUB_STEP_SUMMARY, `${renderStepSummary(result).join('\n')}\n`);
   }

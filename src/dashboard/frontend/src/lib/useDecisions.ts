@@ -27,7 +27,14 @@ import { fetchWithTimeout } from './apiFetch';
 import { DISK_ALERT_QUERY_KEY, fetchDiskAlert } from './diskAlert';
 import { fetchHarnessAutoUpdate, HARNESS_AUTO_UPDATE_QUERY_KEY } from './harnessAutoUpdate';
 import { BACKEND_RESTART_RECOVERY_QUERY_KEY, fetchBackendRestartRecovery } from './backendRestartRecovery';
-import type { BackendRestartRecoverySnapshot, DiskAlertSnapshot, HarnessAutoUpdateFailure, HarnessAutoUpdateSnapshot } from '@overdeck/contracts';
+import { fetchUsageLimitHold, heldSubjectKinds, USAGE_LIMIT_HOLD_QUERY_KEY, usageLimitHoldLabel } from './usageLimitHold';
+import type {
+  BackendRestartRecoverySnapshot,
+  DiskAlertSnapshot,
+  HarnessAutoUpdateFailure,
+  HarnessAutoUpdateSnapshot,
+  UsageLimitHoldSnapshot,
+} from '@overdeck/contracts';
 import { formatIssueRef } from './issueLabel';
 import type { PendingPaneChoice } from './paneChoice';
 import type { TerminalPendingPermission } from '../components/TerminalPermissionDialog';
@@ -160,6 +167,8 @@ export interface Decision {
   harnessUpdate?: HarnessAutoUpdateFailure;
   /** PAN-5091: set on the terminal-backend restart recovery offer; the card ignores `source`. */
   backendRestart?: BackendRestartRecoverySnapshot;
+  /** PAN-5856: set on the one usage-limit hold decision; UsageLimitHoldCard renders it. */
+  usageLimitHold?: UsageLimitHoldSnapshot;
   /** PAN-5070 — set on a connector-paired notice; the card ignores `source`. */
   connectorNotice?: ConnectorNoticeRow;
   /** PAN-5686 — set on a bot's access request waiting for root's decision. */
@@ -467,6 +476,26 @@ export function backendRestartDecisions(snapshot: BackendRestartRecoverySnapshot
   }];
 }
 
+/**
+ * PAN-5856: every session stopped at the usage-limit menu as one blocking
+ * Needs-you item, shown while something is held or a resume run is in progress.
+ */
+export function usageLimitHoldDecisions(snapshot: UsageLimitHoldSnapshot | null): Decision[] {
+  if (!snapshot || !Array.isArray(snapshot.entries)) return [];
+  const running = snapshot.run?.state === 'running';
+  if (snapshot.entries.length === 0 && !running) return [];
+  const since = snapshot.entries.map((entry) => entry.since).sort()[0] ?? snapshot.run?.startedAt ?? '';
+  return [{
+    id: 'usage-limit-hold',
+    source: 'agent',
+    label: usageLimitHoldLabel(snapshot),
+    kinds: ['usageLimit'],
+    since,
+    blocking: true,
+    usageLimitHold: snapshot,
+  }];
+}
+
 /** PAN-4651 D-4651-15 — `GET /api/fleet/needs-you`: what waits on the operator on each online linked machine. */
 export interface FleetNeedsYouMachine {
   environmentId: string;
@@ -660,6 +689,14 @@ export function useDecisions(): Decision[] {
     retry: false,
   });
 
+  // PAN-5856: like the restart offer, a rejected refetch keeps the last snapshot.
+  const { data: usageLimitHold } = useQuery({
+    queryKey: USAGE_LIMIT_HOLD_QUERY_KEY,
+    queryFn: ({ signal }) => fetchUsageLimitHold(signal),
+    refetchInterval: 5000,
+    retry: false,
+  });
+
   // PAN-4946 — only a root viewer (this machine's own session or the internal
   // token) can decide an MCP sign-in; a paired device never polls for one.
   const { data: anywhereStatus } = useQuery({
@@ -692,8 +729,15 @@ export function useDecisions(): Decision[] {
 
   return useMemo(() => {
     const out: Decision[] = [...fleetDecisions(fleet.machines), ...unreachableMachineDecisions(fleet.unreachable)];
+    // PAN-5856 D9: a held session keeps only the kinds with their own payload;
+    // the usage-limit hold row stands for the menu.
+    const heldIds = new Set((Array.isArray(usageLimitHold?.entries) ? usageLimitHold.entries : []).map((entry) => entry.id));
+    const ownKinds = (id: string, kinds: ReadonlyArray<string>): ReadonlyArray<string> =>
+      (heldIds.has(id) ? heldSubjectKinds(kinds) : kinds);
 
     for (const s of agentSubjects) {
+      const kinds = ownKinds(s.agentId, s.kinds);
+      if (kinds.length === 0) continue;
       const issueTitle = s.issueId ? titleByIssueId.get(s.issueId) : undefined;
       out.push({
         id: s.agentId,
@@ -701,11 +745,11 @@ export function useDecisions(): Decision[] {
         label: formatIssueRef(s.issueId, issueTitle) ?? s.agentId,
         issueId: s.issueId,
         issueTitle,
-        kinds: s.kinds,
+        kinds,
         pendingAskUserQuestion: s.pendingAskUserQuestion,
         pendingProposedPlan: s.pendingProposedPlan,
         since: s.since,
-        blocking: isBlockingDecision(s.kinds),
+        blocking: isBlockingDecision(kinds),
         pendingQuestionPrompt: s.pendingQuestionPrompt,
         pendingQuestionReason: s.pendingQuestionReason,
         turnEndAssessment: s.turnEndAssessment,
@@ -715,7 +759,7 @@ export function useDecisions(): Decision[] {
     for (const c of convRows) {
       // The REST door may report a payload without spelling out its kind; derive
       // the kind so a conversation is never dropped for lacking one.
-      const kinds = conversationKinds(c);
+      const kinds = ownKinds(c.name, conversationKinds(c));
       if (kinds.length === 0) continue;
       const issueTitle = c.issueId ? titleByIssueId.get(c.issueId) : undefined;
       out.push({
@@ -728,7 +772,7 @@ export function useDecisions(): Decision[] {
         harness: c.harness ?? null,
         pendingAskUserQuestion: c.pendingAskUserQuestion,
         pendingProposedPlan: c.pendingProposedPlan,
-        pendingPaneChoice: c.pendingPaneChoice,
+        pendingPaneChoice: heldIds.has(c.name) ? undefined : c.pendingPaneChoice,
         permissionSummary: permissionSummary(c),
         permissionCommand: permissionCommand(c),
         since: conversationSince(c),
@@ -741,6 +785,7 @@ export function useDecisions(): Decision[] {
     out.push(...diskAlertDecisions(diskAlert ?? null));
     out.push(...harnessUpdateDecisions(harnessAutoUpdate ?? null));
     out.push(...backendRestartDecisions(backendRestart ?? null));
+    out.push(...usageLimitHoldDecisions(usageLimitHold ?? null));
     // PAN-4946 review — a disabled query still returns its last cached rows
     // (`enabled: false` only stops refetching), so a viewer that just dropped
     // from root to device could otherwise still see a stale approval's detail.
@@ -758,5 +803,5 @@ export function useDecisions(): Decision[] {
       return a.since.localeCompare(b.since);
     });
     return out;
-  }, [agentSubjects, convRows, fleet, agentRequestRows, mcpSignInApprovals, connectorAccessRequests, connectorNotices, canSeeMcpSignIns, titleByIssueId, diskAlert, harnessAutoUpdate, backendRestart]);
+  }, [agentSubjects, convRows, fleet, agentRequestRows, mcpSignInApprovals, connectorAccessRequests, connectorNotices, canSeeMcpSignIns, titleByIssueId, diskAlert, harnessAutoUpdate, backendRestart, usageLimitHold]);
 }

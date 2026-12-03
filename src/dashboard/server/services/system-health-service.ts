@@ -13,7 +13,7 @@ import {
 import { Effect } from 'effect';
 import { layer as nodeServicesLayer } from '@effect/platform-node/NodeServices';
 
-import type { BackendPane } from '@overdeck/contracts';
+import { isAgentPane, type BackendPane } from '@overdeck/contracts';
 import { getBackendPanes } from './backend-inventory.js';
 import { getDerivedIssueState } from './derived-issue-state.js';
 import { classifyAgentHealth } from '../../../lib/agents/health.js';
@@ -451,7 +451,7 @@ async function specialistLifecycles(
   const specialistRoles = new Set(['review', 'test', 'uat']);
   const issueIds = [...new Set(
     panes
-      .filter((pane) => specialistRoles.has(pane.role) && pane.issue)
+      .filter((pane) => pane.role !== undefined && specialistRoles.has(pane.role) && pane.issue)
       .map((pane) => pane.issue as string),
   )];
   const finished = new Set<string>();
@@ -465,23 +465,13 @@ async function specialistLifecycles(
 
   const lifecycles = new Map<string, SpecialistLifecycle>();
   for (const pane of panes) {
-    if (!specialistRoles.has(pane.role) || !pane.issue) {
+    if (pane.role === undefined || !specialistRoles.has(pane.role) || !pane.issue) {
       lifecycles.set(pane.id, 'unknown');
       continue;
     }
     lifecycles.set(pane.id, finished.has(pane.issue.toUpperCase()) ? 'orphaned' : 'warm');
   }
   return lifecycles;
-}
-
-/**
- * An Overdeck-launched agent pane: one carrying an agent id. A plain Herdr
- * shell (a workspace's first pane, an operator's terminal) has no Overdeck
- * tokens, and `paneFromBackendSnapshot` defaults its role to `work` — counting
- * it would hold every spawn at the work-agent ceiling.
- */
-export function isOverdeckAgentPane(pane: Pick<BackendPane, 'agentId'>): boolean {
-  return Boolean(pane.agentId);
 }
 
 /** The live inventory, in the shape this service's helpers read. */
@@ -501,7 +491,7 @@ function paneAsAgent(pane: BackendPane) {
 
 /** The work-agent ceiling's count over the live inventory: Overdeck agent panes only. */
 export function countAdmittedWorkAgentPanes(panes: readonly BackendPane[], nowMs = Date.now()): number {
-  return countAdmittedWorkAgents(panes.filter(isOverdeckAgentPane).map(paneAsAgent), nowMs);
+  return countAdmittedWorkAgents(panes.filter(isAgentPane).map(paneAsAgent), nowMs);
 }
 
 async function collectAgentProcesses(): Promise<{
@@ -509,7 +499,7 @@ async function collectAgentProcesses(): Promise<{
   healthAgents: AgentHealthSnapshot[];
   admittedWorkAgentCount: number;
 }> {
-  const panes = (await getBackendPanes()).filter(isOverdeckAgentPane);
+  const panes = (await getBackendPanes()).filter(isAgentPane);
   const registeredAgents = panes.map(paneAsAgent);
   const nowMs = Date.now();
   const admittedWorkAgentCount = countAdmittedWorkAgentPanes(panes, nowMs);
