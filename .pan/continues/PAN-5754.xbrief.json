@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-5754",
   "created": "2026-12-03T21:28:28.525Z",
-  "updated": "2026-12-03T23:31:07.160Z",
+  "updated": "2026-12-03T23:41:22.468Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -452,9 +452,30 @@
       "doneAt": "2026-12-03T23:31:05.720Z"
     },
     "self-cli-route": {
-      "status": "in_progress",
+      "status": "completed",
       "claimedBy": "agent-pan-5754",
-      "claimedAt": "2026-12-03T23:31:07.160Z"
+      "claimedAt": "2026-12-03T23:31:07.160Z",
+      "doneAt": "2026-12-03T23:41:22.467Z"
+    },
+    "self-cli-route.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-03T23:41:22.467Z"
+    },
+    "self-cli-route.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-03T23:41:22.467Z"
+    },
+    "self-cli-route.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-03T23:41:22.467Z"
+    },
+    "self-cli-route.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-03T23:41:22.467Z"
+    },
+    "self-cli-route.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-03T23:41:22.467Z"
     }
   }
 }
