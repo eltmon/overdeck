@@ -10,7 +10,7 @@
  */
 import { realpath } from 'node:fs/promises';
 import { homedir } from 'node:os';
-import { join, resolve, sep } from 'node:path';
+import { basename, dirname, join, resolve, sep } from 'node:path';
 
 import { OVERDECK_HOME_SECRET_ENTRIES } from '../../../lib/agent-isolation/policy.js';
 import { getOverdeckHome } from '../../../lib/paths.js';
@@ -35,17 +35,37 @@ function under(path: string, root: string): boolean {
   return path === root || path.startsWith(root.endsWith(sep) ? root : `${root}${sep}`);
 }
 
+/**
+ * The real path of `path`; for a path the verb will create (a reviewer's output), the real path of
+ * its deepest existing ancestor with the missing remainder appended.
+ */
+async function realExisting(path: string, real: (path: string) => Promise<string>): Promise<string> {
+  const missing: string[] = [];
+  let current = path;
+  for (;;) {
+    try {
+      return join(await real(current), ...missing);
+    } catch (error) {
+      const parent = dirname(current);
+      if ((error as NodeJS.ErrnoException).code !== 'ENOENT' || parent === current) throw error;
+      missing.unshift(basename(current));
+      current = parent;
+    }
+  }
+}
+
 /** The resolved real path of `value`, if it lies in the caller's workspace and outside the secret set. */
 async function workspacePath(value: string, caller: SelfCaller, deps: SelfCliArgvDeps): Promise<string> {
   const real = deps.realpath ?? ((path: string) => realpath(path));
   const expanded = value === '~' ? homedir() : value.startsWith('~/') ? join(homedir(), value.slice(2)) : value;
+  const absolute = resolve(caller.cwd, expanded);
   let resolved: string;
   let workspace: string;
   try {
-    resolved = await real(resolve(caller.cwd, expanded));
     workspace = await real(caller.cwd);
+    resolved = await realExisting(absolute, real);
   } catch {
-    throw bad('path-outside-workspace', `${value} does not resolve to a file in your workspace`);
+    throw bad('path-outside-workspace', `${value} does not resolve to a path in your workspace`);
   }
   const home = deps.overdeckHome ?? getOverdeckHome();
   const secret = OVERDECK_HOME_SECRET_ENTRIES.some((entry) => under(resolved, join(home, entry)));

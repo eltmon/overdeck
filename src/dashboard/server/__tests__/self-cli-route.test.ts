@@ -163,3 +163,29 @@ describe('forwarded messaging verbs (PAN-5754 WI-17)', () => {
     expect(panArgv(runs[1]!, 'review')).toEqual(['review', 'request', 'PAN-1', '--message=fixed it']);
   });
 });
+
+describe('forwarded planning and review verbs (PAN-5754 WI-18)', () => {
+  it('never lets a work token record a specialist verdict', async () => {
+    expect(await handleSelfCli(token('work'), { argv: ['admin', 'specialists', 'done', 'review', 'PAN-1', '--status', 'passed'] }, undefined, deps()))
+      .toMatchObject({ status: 403, body: { code: 'role-not-allowed' } });
+    expect(await handleSelfCli(token('test'), { argv: ['admin', 'specialists', 'done', 'review', 'PAN-1', '--status', 'passed'] }, undefined, deps()))
+      .toMatchObject({ status: 403, body: { code: 'role-not-allowed' } });
+  });
+
+  it("appends the planner's own issue to plan finalize", async () => {
+    await handleSelfCli(token('plan'), { argv: ['plan', 'finalize'] }, undefined, deps());
+    expect(panArgv(runs[0]!, 'plan')).toEqual(['plan', 'finalize', 'PAN-1']);
+    expect(await handleSelfCli(token('plan'), { argv: ['plan', 'finalize', '--no-quality-lint'] }, undefined, deps()))
+      .toMatchObject({ status: 400, body: { code: 'disallowed-flag' } });
+  });
+
+  it("starts a review agent's spawn-reviewer for its own issue, with an output path that does not exist yet", async () => {
+    const answer = await handleSelfCli(token('review'), {
+      argv: ['review', 'spawn-reviewer', 'PAN-1', '--sub-role', 'security', '--run-id', 'r1', '--output', '.pan/review/r1/security.md'],
+    }, undefined, deps());
+    expect(answer.status).toBe(200);
+    expect(panArgv(runs[0]!, 'review')).toEqual(['review', 'spawn-reviewer', 'PAN-1', '--sub-role=security', '--run-id=r1', `--output=${join(workspace, '.pan', 'review', 'r1', 'security.md')}`]);
+    expect(await handleSelfCli(token('review'), { argv: ['review', 'spawn-reviewer', 'PAN-2', '--sub-role', 'security'] }, undefined, deps()))
+      .toMatchObject({ status: 400, body: { code: 'issue-mismatch' } });
+  });
+});
