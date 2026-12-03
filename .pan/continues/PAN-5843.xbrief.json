@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-5843",
   "created": "2026-12-03T02:40:31.445Z",
-  "updated": "2026-12-03T02:40:31.445Z",
+  "updated": "2026-12-03T02:42:07.820Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -10,9 +10,22 @@
   "sessionHistory": [],
   "items": {
     "herdr-shell-pid": {
-      "status": "in_progress",
+      "status": "completed",
       "claimedBy": "agent-pan-5843",
-      "claimedAt": "2026-12-03T02:40:31.445Z"
+      "claimedAt": "2026-12-03T02:40:31.445Z",
+      "doneAt": "2026-12-03T02:42:07.820Z"
+    },
+    "herdr-shell-pid.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-03T02:42:07.820Z"
+    },
+    "herdr-shell-pid.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-03T02:42:07.820Z"
+    },
+    "herdr-shell-pid.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-03T02:42:07.820Z"
     }
   }
 }
