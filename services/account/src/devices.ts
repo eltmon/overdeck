@@ -104,6 +104,9 @@ export type MintResult = ({ ok: true } & MintedDevice) | { ok: false; error: typ
  * clients sent one. For a desktop platform whose environment is already held, that sign-in is refused with
  * CLIENT_UPDATE_REQUIRED instead of minting an unbound device the client would store and then be refused by
  * the directory. Phones, browsers and current clients (an empty field means "no token") are never refused.
+ *
+ * `opts.bind` false (a pick grant's bot connector, PAN-5888) never gives the device the environment: a rotation keeps
+ * the device's current state and a new device is unbound. Such a sign-in is never refused as an older client.
  */
 export async function mintDevice(
   rc: DeviceContext,
@@ -111,7 +114,9 @@ export async function mintDevice(
   platform: string,
   environmentId: string,
   currentToken?: string | null,
+  opts: { bind?: boolean } = {},
 ): Promise<MintResult> {
+  const bindable = opts.bind ?? true;
   if (!isValidPlatform(platform)) throw new Error(`mintDevice: invalid platform ${JSON.stringify(platform)}`);
   if (!isValidEnvironmentId(environmentId)) throw new Error('mintDevice: invalid environmentId');
   const token = `odd_${randomHex(32)}`;
@@ -136,7 +141,7 @@ export async function mintDevice(
     if (proven) {
       // A proven device that does not hold its environment takes it when no other active device does: the same
       // freshly approved sign-in that binds a free environment without proof, so no extra power.
-      const bind = proven.environment_bound !== 1 && !(await heldByAnother(proven.device_id));
+      const bind = bindable && proven.environment_bound !== 1 && !(await heldByAnother(proven.device_id));
       // Compare-and-swap on the old hash: two rotations with one proof cannot both win.
       const rotate = (withBind: boolean) =>
         db
@@ -166,6 +171,10 @@ export async function mintDevice(
       )
       .bind(deviceId, userId, tokenHash, platform, label, environmentId, bound, rc.deps.now())
       .run();
+  if (!bindable) {
+    await insert(0);
+    return { ok: true, token, deviceId, label };
+  }
   if (await heldByAnother(null)) {
     if (currentToken === undefined && DESKTOP_PLATFORM_RE.test(platform)) return { ok: false, error: CLIENT_UPDATE_REQUIRED };
     await insert(0);

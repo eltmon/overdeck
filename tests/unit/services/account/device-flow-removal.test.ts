@@ -3,14 +3,18 @@ import { describe, expect, it } from 'vitest';
 import {
   CODE_EXPIRED_MESSAGE,
   DEVICE_CONNECTED_MESSAGE,
+  DEVICE_GRANT_TTL_MS,
   RECENT_REMOVAL_WINDOW_MS,
   recentRemovalMessage,
+  REMOVED_DURING_SIGN_IN_MESSAGE,
 } from '../../../../services/account/src/device-flow.ts';
+import { verifyDeviceToken } from '../../../../services/account/src/devices.ts';
+import type { DirectoryView } from '../../../../services/account/src/directory-view.ts';
 import type { Env } from '../../../../services/account/src/env.ts';
 import type { GitHubIdentity } from '../../../../services/account/src/github.ts';
 import { escapeHtml } from '../../../../services/account/src/pages.ts';
 import { githubMock } from './helpers/github-mock.ts';
-import { call, dbOf, form, makeDeps, makeEnv, TEST_BASE_URL, TEST_OWNER_GITHUB_ID, type TestDeps } from './helpers/harness.ts';
+import { call, dbOf, form, makeDeps, makeEnv, makeRc, TEST_BASE_URL, TEST_OWNER_GITHUB_ID, type TestDeps } from './helpers/harness.ts';
 
 const ENV_ID = '11111111-2222-4333-8444-555555555555';
 const OTHER_ENV_ID = '66666666-7777-4888-9999-aaaaaaaaaaaa';
@@ -25,8 +29,29 @@ interface CodeResponse {
   user_code: string;
 }
 
+/** A fake DIRECTORY namespace answering every fetch with `view` (as in device-flow-pick.test.ts). */
+function fakeDirectory(view: DirectoryView): DurableObjectNamespace {
+  return {
+    idFromName(name: string) {
+      return { name } as unknown as DurableObjectId;
+    },
+    get() {
+      return {
+        async fetch() {
+          return Response.json(view);
+        },
+      } as unknown as DurableObjectStub;
+    },
+  } as unknown as DurableObjectNamespace;
+}
+
+const VIEW: DirectoryView = {
+  machines: [{ environmentId: ENV_ID, label: 'desk', online: true, lastSeenAt: '2026-12-01T00:00:00.000Z', serverVersion: '0.93.0', deviceId: 'd-1' }],
+  relay: { month: '2026-12', bytesUsed: 0, capBytes: 50_000_000_000, stopped: false },
+};
+
 function setup() {
-  const env = makeEnv();
+  const env = makeEnv({ DIRECTORY: fakeDirectory(VIEW) });
   const deps = makeDeps({ now: Date.UTC(2026, 11, 3, 12), fetch: githubMock({ identity: OWNER }).fetch });
   return { env, deps };
 }
@@ -173,17 +198,90 @@ describe('the recent-removal step (PAN-5888)', () => {
     await signIn(env, deps);
   });
 
-  it('adds the notice to the machine picker of a pick grant', async () => {
+  it('refuses to bind at exchange when the device was removed after the callback approved the grant', async () => {
     const { env, deps } = setup();
-    const removedAt = await signOut(env, deps, await signIn(env, deps));
-    const code = await issue(env, deps, { pick_machine: '1', client_name: 'Grok Bot' });
-    const link = await call('GET', `/activate?user_code=${code.user_code.replace('-', '')}`, { env, deps, ip: BROWSER_IP });
+    const holder = await signIn(env, deps);
+    // The environment is held at the callback, so the grant is approved with no step.
+    const code = await issue(env, deps);
+    const done = await authorize(env, deps, code.user_code);
+    expect(done.page).not.toContain('step_token');
+    await signOut(env, deps, holder);
+    const token = await poll(env, deps, code.device_code);
+    expect(token.status).toBe(400);
+    expect(token.body).toEqual({ error: 'access_denied', error_description: REMOVED_DURING_SIGN_IN_MESSAGE });
+    // Signing in again shows the step.
+    const again = await issue(env, deps);
+    expect(stepTokenOf((await authorize(env, deps, again.user_code)).page)).toMatch(/^[0-9a-f]{64}$/);
+  });
+
+  it('refuses to bind at exchange when another removal follows the confirmed one', async () => {
+    const { env, deps } = setup();
+    await signOut(env, deps, await signIn(env, deps));
+    deps.clock.advance(60_000);
+    const confirmed = await issue(env, deps);
+    expect((await continueStep(env, deps, stepTokenOf((await authorize(env, deps, confirmed.user_code)).page))).status).toBe(200);
+    // A second device takes the environment through its own confirmed step, then is removed.
+    deps.clock.advance(60_000);
+    const other = await issue(env, deps);
+    expect((await continueStep(env, deps, stepTokenOf((await authorize(env, deps, other.user_code)).page))).status).toBe(200);
+    const otherToken = await poll(env, deps, other.device_code);
+    expect(otherToken.status).toBe(200);
+    deps.clock.advance(60_000);
+    await signOut(env, deps, otherToken.body['access_token'] as string);
+
+    const token = await poll(env, deps, confirmed.device_code);
+    expect(token.status).toBe(400);
+    expect(token.body['error']).toBe('access_denied');
+  });
+
+  it('a confirmed step binds the environment at exchange', async () => {
+    const { env, deps } = setup();
+    await signOut(env, deps, await signIn(env, deps));
+    deps.clock.advance(60_000);
+    const code = await issue(env, deps);
+    expect((await continueStep(env, deps, stepTokenOf((await authorize(env, deps, code.user_code)).page))).status).toBe(200);
+    const token = await poll(env, deps, code.device_code);
+    expect(token.status).toBe(200);
+    expect(await verifyDeviceToken(makeRc({ env, deps }), token.body['access_token'] as string)).toMatchObject({ ok: true, environmentId: ENV_ID });
+  });
+
+  it('Continue on an expired grant answers 400', async () => {
+    const { env, deps } = setup();
+    await signOut(env, deps, await signIn(env, deps));
+    const code = await issue(env, deps);
+    const stepToken = stepTokenOf((await authorize(env, deps, code.user_code)).page);
+    deps.clock.advance(DEVICE_GRANT_TTL_MS + 1);
+    const res = await continueStep(env, deps, stepToken);
+    expect(res.status).toBe(400);
+    expect(await res.text()).toContain(escapeHtml(CODE_EXPIRED_MESSAGE));
+  });
+
+  it('a pick grant shows no step, its token does not work on Continue, and a step token does not work on the picker', async () => {
+    const { env, deps } = setup();
+    await signOut(env, deps, await signIn(env, deps));
+    // A step token from a grant without pick_machine.
+    const plain = await issue(env, deps);
+    const stepToken = stepTokenOf((await authorize(env, deps, plain.user_code)).page);
+    expect(stepToken).toMatch(/^[0-9a-f]{64}$/);
+
+    const pickCode = await issue(env, deps, { pick_machine: '1', client_name: 'Grok Bot' });
+    const link = await call('GET', `/activate?user_code=${pickCode.user_code.replace('-', '')}`, { env, deps, ip: BROWSER_IP });
     expect(link.status).toBe(302);
     const state = stateOf(link);
-    const res = await call('GET', `/auth/github/callback?code=gh&state=${state}`, { env, deps, ip: BROWSER_IP, headers: { Cookie: `__Host-od_state=${state}` } });
-    const page = await res.text();
-    expect(page).toContain(escapeHtml(recentRemovalMessage(removedAt)));
-    expect(page).toContain('name="pick_token"');
-    expect(page).not.toContain('step_token');
+    const picker = await (await call('GET', `/auth/github/callback?code=gh&state=${state}`, { env, deps, ip: BROWSER_IP, headers: { Cookie: `__Host-od_state=${state}` } })).text();
+    expect(picker).not.toContain('step_token');
+    const pickToken = /name="pick_token" value="([0-9a-f]{64})"/.exec(picker)?.[1] ?? '';
+    expect(pickToken).toMatch(/^[0-9a-f]{64}$/);
+
+    expect((await continueStep(env, deps, pickToken)).status).toBe(400);
+    const wrongPicker = await call('POST', '/activate/machine', { env, deps, ip: BROWSER_IP, ...withOrigin(form({ pick_token: stepToken, environment_id: ENV_ID })) });
+    expect(wrongPicker.status).toBe(400);
+
+    // The pick grant still works, and its device does not take the environment.
+    const chosen = await call('POST', '/activate/machine', { env, deps, ip: BROWSER_IP, ...withOrigin(form({ pick_token: pickToken, environment_id: ENV_ID })) });
+    expect(chosen.status).toBe(200);
+    const token = await poll(env, deps, pickCode.device_code);
+    expect(token.status).toBe(200);
+    expect(await verifyDeviceToken(makeRc({ env, deps }), token.body['access_token'] as string)).toMatchObject({ ok: true, environmentId: '' });
   });
 });
