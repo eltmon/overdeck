@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-5846",
   "created": "2026-12-03T11:58:44.746Z",
-  "updated": "2026-12-03T12:05:05.881Z",
+  "updated": "2026-12-03T12:08:08.621Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -36,9 +36,22 @@
       "doneAt": "2026-12-03T12:04:56.171Z"
     },
     "reclaim-catalog": {
-      "status": "in_progress",
+      "status": "completed",
       "claimedBy": "agent-pan-5846",
-      "claimedAt": "2026-12-03T12:05:05.881Z"
+      "claimedAt": "2026-12-03T12:05:05.881Z",
+      "doneAt": "2026-12-03T12:08:08.621Z"
+    },
+    "reclaim-catalog.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-03T12:08:08.621Z"
+    },
+    "reclaim-catalog.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-03T12:08:08.621Z"
+    },
+    "reclaim-catalog.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-03T12:08:08.621Z"
     }
   }
 }
