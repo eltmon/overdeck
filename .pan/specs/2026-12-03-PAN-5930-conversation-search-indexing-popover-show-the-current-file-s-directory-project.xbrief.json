@@ -4,17 +4,17 @@
     "created": "2026-12-03T13:28:22Z",
     "author": "overdeck/0.0.0",
     "description": "Plan for PAN-5930: Conversation search indexing popover: show the current file's directory/project",
-    "updated": "2026-12-03T13:36:41.386Z"
+    "updated": "2026-12-03T13:41:34.739Z"
   },
   "plan": {
     "id": "pan-5930",
     "title": "Conversation search indexing popover: show the current file's directory/project",
-    "status": "proposed",
+    "status": "running",
     "uid": "e607c613-fe1b-46e5-97cd-078108f0061d",
     "author": "agent:claude-opus-5-5",
-    "sequence": 2,
+    "sequence": 5,
     "created": "2026-12-03T13:28:22Z",
-    "updated": "2026-12-03T13:36:41.386Z",
+    "updated": "2026-12-03T13:41:34.739Z",
     "references": [
       {
         "uri": "https://github.com/eltmon/overdeck/issues/5930",
@@ -461,5 +461,5 @@
       "promotionIntent": "automatic"
     }
   },
-  "status": "proposed"
+  "status": "active"
 }
