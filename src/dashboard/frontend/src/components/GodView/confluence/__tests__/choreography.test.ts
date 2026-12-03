@@ -99,6 +99,31 @@ describe('Confluence choreography dispatch table', () => {
     });
   });
 
+  it('retires an orb first seen already merged without spawning it', () => {
+    expect(resolveMergeReconciliation('active', false, false, false, 'merged')).toEqual({
+      retired: true,
+      cancelMerge: false,
+      shouldSpawn: false,
+    });
+    // Seen before it merged: the orb exists, so the dwell plays the real merge.
+    expect(resolveMergeReconciliation('active', true, false, false, 'merged')).toEqual({
+      retired: false,
+      cancelMerge: false,
+      shouldSpawn: false,
+    });
+    // An operator hold on a merged issue still sits on the shelf.
+    expect(resolveMergeReconciliation('shelf', false, false, false, 'merged')).toEqual({
+      retired: false,
+      cancelMerge: false,
+      shouldSpawn: true,
+    });
+    expect(resolveMergeReconciliation('active', false, false, false, 'ready')).toEqual({
+      retired: false,
+      cancelMerge: false,
+      shouldSpawn: true,
+    });
+  });
+
   it('maps hook, stage, yield, resume, thaw, and dispatch changes to exact effects', () => {
     expect(HOOK_HEAT_BUMP).toBe(0.06);
     expect(HOOK_RATE_BUMP).toBe(0.13);
