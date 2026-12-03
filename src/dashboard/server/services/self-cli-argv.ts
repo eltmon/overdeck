@@ -27,6 +27,13 @@ export class SelfCliError extends Error {
 export interface SelfCliArgvDeps {
   realpath?: (path: string) => Promise<string>;
   overdeckHome?: string;
+  /** The agent or conversation that spawned a worker, or null. */
+  workerParentOf?: (workerId: string) => Promise<string | null>;
+}
+
+async function defaultWorkerParentOf(workerId: string): Promise<string | null> {
+  const { readWorkerFacts } = await import('../../../lib/agents/worker/facts.js');
+  return (await readWorkerFacts(workerId).catch(() => null))?.parentId ?? null;
 }
 
 const bad = (code: string, message: string) => new SelfCliError(400, code, message);
@@ -148,6 +155,11 @@ export async function buildSelfCliArgv(row: SelfCliVerb, argv: readonly string[]
   for (const [index, allowed] of Object.entries(row.positionalValues ?? {})) {
     const value = fixed[Number(index)];
     if (value !== undefined && !allowed.includes(value)) throw bad('disallowed-argument', `${value} is not allowed here (only ${allowed.join(', ')})`);
+  }
+  if (row.ownWorkerPositional !== undefined && fixed[row.ownWorkerPositional] !== undefined) {
+    const parent = await (deps.workerParentOf ?? defaultWorkerParentOf)(fixed[row.ownWorkerPositional]!);
+    const self = [caller.agentId, caller.tmuxSession].filter((id): id is string => id !== null);
+    if (parent === null || !self.includes(parent)) throw new SelfCliError(403, 'not-own-worker', `${fixed[row.ownWorkerPositional]} is not a worker you started`);
   }
   for (const index of row.pathPositionals ?? []) {
     if (fixed[index] !== undefined) fixed[index] = await workspacePath(fixed[index]!, caller, deps);

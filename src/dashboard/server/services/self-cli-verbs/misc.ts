@@ -14,6 +14,8 @@ export const VERBS: readonly SelfCliVerb[] = [
     },
   },
   { prefix: ['worker', 'wait'], roles: ['work', 'plan'], positionals: 1, longRunning: true, flags: { after: 'value', timeout: 'value' } },
+  // The pan-worker skill stops a worker with pan kill; only a worker this caller spawned.
+  { prefix: ['kill'], roles: ['work', 'plan'], positionals: 1, ownWorkerPositional: 0, flags: {} },
   { prefix: ['backlog', 'write-sequence'], roles: ['sequencer'], positionals: 1, pathPositionals: [0], flags: { 'project-root': 'workspacePath' } },
   { prefix: ['knowledge'], roles: ['knowledge'], positionals: 1, issuePositional: 0, flags: { focus: 'value', retro: 'switch', effort: 'value' } },
 ];

@@ -229,3 +229,16 @@ describe('path positionals', () => {
       .toMatchObject({ status: 400, body: { code: 'path-outside-workspace' } });
   });
 });
+
+describe('pan kill', () => {
+  it('forwards kill only for a worker this caller spawned', async () => {
+    const parents: Record<string, string> = { 'worker-a': 'agent-pan-1', 'worker-b': 'agent-pan-2' };
+    const withWorkers = deps({ workerParentOf: async (id) => parents[id] ?? null });
+    expect((await handleSelfCli(token('work'), { argv: ['kill', 'worker-a'] }, undefined, withWorkers)).status).toBe(200);
+    expect(panArgv(runs[0]!, 'kill')).toEqual(['kill', 'worker-a']);
+    expect(await handleSelfCli(token('work'), { argv: ['kill', 'worker-b'] }, undefined, withWorkers))
+      .toMatchObject({ status: 403, body: { code: 'not-own-worker' } });
+    expect(await handleSelfCli(token('work'), { argv: ['kill', 'agent-pan-9'] }, undefined, withWorkers))
+      .toMatchObject({ status: 403, body: { code: 'not-own-worker' } });
+  });
+});
