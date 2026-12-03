@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-5491",
   "created": "2026-12-03T07:23:31.405Z",
-  "updated": "2026-12-03T07:26:37.327Z",
+  "updated": "2026-12-03T07:27:29.109Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -54,9 +54,26 @@
       "doneAt": "2026-12-03T07:26:32.385Z"
     },
     "proxy-v2": {
-      "status": "in_progress",
+      "status": "completed",
       "claimedBy": "agent-pan-5491",
-      "claimedAt": "2026-12-03T07:26:37.326Z"
+      "claimedAt": "2026-12-03T07:26:37.326Z",
+      "doneAt": "2026-12-03T07:27:29.109Z"
+    },
+    "proxy-v2.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-03T07:27:29.109Z"
+    },
+    "proxy-v2.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-03T07:27:29.109Z"
+    },
+    "proxy-v2.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-03T07:27:29.109Z"
+    },
+    "proxy-v2.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-03T07:27:29.109Z"
     }
   }
 }
