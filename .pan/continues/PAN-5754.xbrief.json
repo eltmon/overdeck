@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-5754",
   "created": "2026-12-03T21:28:28.525Z",
-  "updated": "2026-12-03T22:29:38.175Z",
+  "updated": "2026-12-03T22:29:39.381Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -244,6 +244,11 @@
     "cli-callers.ac3": {
       "status": "completed",
       "doneAt": "2026-12-03T22:29:38.175Z"
+    },
+    "hooks-token": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-5754",
+      "claimedAt": "2026-12-03T22:29:39.381Z"
     }
   }
 }
