@@ -14,11 +14,11 @@ vi.mock('../../../../../src/lib/cloister/transcript-deletion-door.js', async (im
 
 import { ensureEnvironmentIdentity } from '../../../../../src/lib/environment-identity.js';
 import { VAULT_CONFIG_DEFAULTS, writeVaultConfig, type VaultConfig } from '../../../../../src/lib/vault/config.js';
-import { writeEvictionBatch, type EvictionBatch } from '../../../../../src/lib/vault/evict.js';
+import { readEvictionBatch, scanEligible as scanEligibleReal, writeEvictionBatch, type EvictionBatch } from '../../../../../src/lib/vault/evict.js';
 import { HEADER_REF_NAME, encryptRef, newVaultHeader } from '../../../../../src/lib/vault/format.js';
 import { createVaultKey, deriveSubkeys, saveVaultKey } from '../../../../../src/lib/vault/identity.js';
 import { settle } from '../../../../../src/lib/vault/settle.js';
-import type { SyncReport } from '../../../../../src/lib/vault/sync.js';
+import { createSyncLoop as createSyncLoopReal, type SyncReport } from '../../../../../src/lib/vault/sync.js';
 import { DirVaultStore } from '../../../../../src/lib/vault/store/dir.js';
 import type { OpenVault, VaultOpenResult } from '../../../../../src/lib/vault/open.js';
 import {
@@ -46,6 +46,43 @@ function offReport(): SyncReport {
   return { offline: false, settled: [], records: 0, skipped: 0, machines: [], retired: 0, unreadable: 0, errors: [] };
 }
 
+/** Captured at import, before `beforeEach` installs fake timers, so it always waits on the real clock. */
+const realSetTimeout = globalThis.setTimeout;
+
+/** Bumped by beforeEach; a helper loop left running by a timed-out attempt sees the change and stops. */
+let attempt = 0;
+
+/**
+ * Await `promise` while its real I/O completes. Each turn waits 5 ms of real time, then advances the fake
+ * clock by the same 5 ms, so the fake clock keeps step with real time and a faked sleep inside the awaited
+ * work still fires.
+ */
+async function settleWithRealIo<T>(promise: Promise<T>): Promise<T> {
+  const mine = attempt;
+  let done = false;
+  const tracked = promise.finally(() => {
+    done = true;
+  });
+  while (!done) {
+    await new Promise<void>((resolve) => realSetTimeout(resolve, 5));
+    if (attempt !== mine) throw new Error('[PAN-5953] stopped a helper left running by a timed-out attempt');
+    await vi.advanceTimersByTimeAsync(5);
+  }
+  return tracked;
+}
+
+/**
+ * Stop the service and wait until every queued vault operation has really finished. `stopVaultService`
+ * gives up on the queue after its 10 s budget; draining here keeps a slow in-flight cycle from
+ * outliving the test and running against the next test's environment and service state (PAN-5953).
+ */
+async function stopAndDrainVaultService(): Promise<void> {
+  const stopped = stopVaultService();
+  await vi.advanceTimersByTimeAsync(10_000);
+  await stopped;
+  await settleWithRealIo(enqueueVaultOperation('test-drain', async () => undefined));
+}
+
 /** These tests exercise the sync cycle and eviction ops only; the poller has its own test file. */
 const noopPoller = () => ({ start: () => undefined, stop: () => undefined, flush: async () => undefined });
 
@@ -54,6 +91,7 @@ describe('vault-service (PAN-4307 WI-4)', () => {
   let originalHome: string | undefined;
 
   beforeEach(() => {
+    attempt++;
     vi.useFakeTimers();
     root = mkdtempSync(join(tmpdir(), 'pan-vault-service-'));
     originalHome = process.env.OVERDECK_HOME;
@@ -62,11 +100,23 @@ describe('vault-service (PAN-4307 WI-4)', () => {
   });
 
   afterEach(async () => {
-    await stopVaultService();
+    await stopAndDrainVaultService();
     vi.useRealTimers();
     if (originalHome === undefined) delete process.env.OVERDECK_HOME;
     else process.env.OVERDECK_HOME = originalHome;
     rmSync(root, { recursive: true, force: true });
+  }, 20_000);
+
+  it('teardown waits for an in-flight queued operation that outlives the shutdown budget', async () => {
+    startVaultService({ readVaultConfig: vi.fn().mockResolvedValue({ ...VAULT_CONFIG_DEFAULTS, exclude: { paths: [], origins: [], sessions: [] } }), createVaultSettlePoller: noopPoller });
+    let finished = false;
+    enqueueVaultOperation('slow-cycle', async () => {
+      await new Promise<void>((resolve) => realSetTimeout(resolve, 50)); // real time: outlives the faked 10 s budget
+      await new Promise<void>((resolve) => setTimeout(resolve, 20)); // faked: fires only if the drain advances the clock
+      finished = true;
+    });
+    await stopAndDrainVaultService();
+    expect(finished).toBe(true);
   });
 
   it('the first cycle runs 5s after start and not before; subsequent cycles run at the configured interval', async () => {
@@ -329,8 +379,11 @@ describe('vault-service (PAN-4307 WI-4)', () => {
     expect(response).toEqual({ evict: true, fingerprint: expect.any(String), entries: [], declined: [], totalBytes: 0, deletableCount: 0, deletableBytes: 0 });
   });
 
-  it('integration: boot + 3 intervals with evict true and an eligible fixture never reaches the deletion door', async () => {
-    const backendDir = join(root, 'backend');
+  // PAN-5953: real crypto and filesystem I/O through four sync cycles, per docs/TESTING.md
+  // § "Real-I/O tests over the 5 s default".
+  it('integration: boot + 3 intervals with evict true and an eligible fixture never reaches the deletion door', { timeout: 20_000 }, async () => {
+    const fixtureRoot = root; // PAN-5953: an abandoned retry body never writes into the next attempt's fixture.
+    const backendDir = join(fixtureRoot, 'backend');
     const key = createVaultKey();
     const keys = deriveSubkeys(key);
     const store = await DirVaultStore.open(backendDir);
@@ -340,19 +393,52 @@ describe('vault-service (PAN-4307 WI-4)', () => {
     const config: VaultConfig = { ...VAULT_CONFIG_DEFAULTS, exclude: { paths: [], origins: [], sessions: [] }, backend, evict: true, syncIntervalSec: 10 };
     await writeVaultConfig(config);
 
-    const cwd = join(root, 'repo');
+    const cwd = join(fixtureRoot, 'repo');
     mkdirSync(cwd, { recursive: true });
-    const nativePath = join(root, 'aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee.jsonl');
+    const nativePath = join(fixtureRoot, 'aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee.jsonl');
     writeFileSync(nativePath, `${JSON.stringify({ type: 'user', sessionId: 'aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee', cwd, message: { role: 'user', content: 'hi' } })}\n`);
     expect((await settle({ nativePath, harness: 'claude-code', store, keys, config })).verdict).toBe('append');
     const HOUR = 60 * 60 * 1000;
     utimesSync(nativePath, new Date(Date.now() - HOUR), new Date(Date.now() - HOUR));
 
-    startVaultService({ createVaultSettlePoller: noopPoller });
-    await vi.advanceTimersByTimeAsync(5000); // boot cycle
-    await vi.advanceTimersByTimeAsync(10000); // interval 1
-    await vi.advanceTimersByTimeAsync(10000); // interval 2
-    await vi.advanceTimersByTimeAsync(10000); // interval 3
+    // PAN-5953: advancing the fake clock never waits for real I/O. Run the real sync loop, record each run()
+    // promise, and await each cycle's real completion before advancing to the next scheduled tick, so the
+    // assertions below cover cycles that the loop really scheduled and nothing is in flight at the end.
+    const runs: Array<Promise<{ offline: boolean }>> = [];
+    let runStarted: () => void = () => undefined;
+    const nextRun = () => new Promise<void>((resolve) => { runStarted = resolve; });
+    const createSyncLoop: NonNullable<VaultServiceDeps['createSyncLoop']> = (options) => createSyncLoopReal({
+      ...options,
+      run: () => {
+        const result = options.run();
+        runs.push(result);
+        runStarted();
+        return result;
+      },
+    });
+    const scanEligible = vi.fn(scanEligibleReal);
+    startVaultService({
+      createSyncLoop,
+      scanEligible,
+      // Not live means eligible; the default would open overdeck.db and probe processes.
+      isLive: async () => false,
+      createVaultSettlePoller: noopPoller,
+    });
+
+    const bootStarted = nextRun();
+    await vi.advanceTimersByTimeAsync(5000); // the boot timer; its config read is real I/O, then start() runs the boot cycle
+    await settleWithRealIo(bootStarted);
+    expect(await settleWithRealIo(runs[0]!)).toEqual({ offline: false });
+    for (let interval = 1; interval <= 3; interval++) {
+      await vi.advanceTimersByTimeAsync(10_000); // the loop schedules its next tick only after a cycle ends (syncIntervalSec: 10)
+      expect(runs).toHaveLength(interval + 1); // so the tick fired inside this advance
+      expect(await settleWithRealIo(runs[interval]!)).toEqual({ offline: false });
+    }
+
+    expect(runs).toHaveLength(4);
+    expect(scanEligible).toHaveBeenCalledTimes(4);
+    // The fixture is eligible and verified, yet the sync cycles never delete it (NFR-3 of PAN-4307).
+    expect((await readEvictionBatch()).entries).toEqual([expect.objectContaining({ nativePath, verification: 'verified' })]);
 
     expect(doorMocks.removeTranscriptFile).not.toHaveBeenCalled();
     expect(doorMocks.removeTranscriptTree).not.toHaveBeenCalled();
