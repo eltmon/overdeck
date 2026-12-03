@@ -2,7 +2,8 @@
  * PAN-5954: the "Connect a bot" setup output for a hosted app (ChatGPT, Claude, Other MCP app) on
  * Public MCP — the public URL, the app's numbered steps ending with the approval step, the plan
  * note and the vendor page the steps come from. When the public URL is unknown it shows no URL and
- * no steps (D-2), so no placeholder ever reaches the user.
+ * no steps (D-2), so no placeholder ever reaches the user. Claude connects only on port 443, so it
+ * gets the URL and steps only through the overdeck.ai relay, never the port-8443 Funnel URL.
  */
 import { HOSTED_APPS, HOSTED_APP_DEFAULT_NAME, hostedAppSteps, type HostedApp } from './botSnippets';
 import { CopyField } from './McpUrlDialog';
@@ -18,7 +19,14 @@ export function HostedAppSetup({ app, result }: HostedAppSetupProps) {
   return (
     <>
       <p className="text-xs text-muted-foreground">{info.liveStatus}</p>
-      {result.urlUnknown ? (
+      {app === 'claude' && !result.viaRelay ? (
+        <>
+          <p className="text-xs text-muted-foreground">
+            Claude connects only on port 443, and Tailscale Funnel serves Public MCP on port 8443, so Claude needs the overdeck.ai relay URL.
+          </p>
+          <p className="text-xs text-muted-foreground">Turn on the overdeck.ai relay, then open Connect a bot again.</p>
+        </>
+      ) : result.urlUnknown ? (
         <>
           <p className="text-xs text-muted-foreground">Tailscale is not set up, so the public URL is unknown.</p>
           <p className="text-xs text-muted-foreground">Set up Tailscale Funnel or the overdeck.ai relay, then open Connect a bot again.</p>

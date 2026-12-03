@@ -496,16 +496,44 @@ describe('hosted apps (PAN-5954)', () => {
     expectNoTokenOrGrokOutput();
   });
 
-  it('keeps the Funnel URL for Claude while the relay is still getting a certificate', async () => {
+  it('keeps the Funnel URL for ChatGPT while the relay is still getting a certificate', async () => {
     mockServer({ relay: relayBody('certificate') });
     const { user, queryClient } = await renderDialog({ publicMcp: publicMcpBody(true, FUNNEL_URL) });
 
-    await showHostedSetup(user, queryClient, 'Claude');
+    await showHostedSetup(user, queryClient, 'ChatGPT');
 
     expect(screen.getByLabelText('Public MCP URL')).toHaveValue(FUNNEL_URL);
     expect(stepsText()).toContain(FUNNEL_URL);
     expect(screen.queryByText(RELAY_LINE)).toBeNull();
     expectNoTokenOrGrokOutput();
+  });
+
+  it('shows Claude no URL and no steps, only the relay remedy, while the relay is not online (port 443)', async () => {
+    mockServer({ relay: relayBody('certificate') });
+    const { user, queryClient } = await renderDialog({ publicMcp: publicMcpBody(true, FUNNEL_URL) });
+
+    await showHostedSetup(user, queryClient, 'Claude');
+
+    expect(screen.getByText(HOSTED_APPS.claude.liveStatus)).toBeInTheDocument();
+    expect(screen.getByText(/Claude connects only on port 443/)).toBeInTheDocument();
+    expect(screen.getByText('Turn on the overdeck.ai relay, then open Connect a bot again.')).toBeInTheDocument();
+    expect(screen.queryByLabelText('Public MCP URL')).toBeNull();
+    expect(document.querySelector('[role="dialog"] ol')).toBeNull();
+    expect(document.querySelector('[role="dialog"]')?.textContent).not.toContain(FUNNEL_URL);
+    expectNoTokenOrGrokOutput();
+  });
+
+  it('shows Claude the relay URL inside its steps while the relay is online', async () => {
+    mockServer({ relay: relayBody('online') });
+    const { user, queryClient } = await renderDialog({ publicMcp: publicMcpBody(true, FUNNEL_URL) });
+
+    await showHostedSetup(user, queryClient, 'Claude');
+
+    expect(screen.getByLabelText('Public MCP URL')).toHaveValue(RELAY_URL);
+    expect(stepsText()).toContain(RELAY_URL);
+    expect(stepsText()).not.toContain(FUNNEL_URL);
+    expect(screen.getByText(RELAY_LINE)).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: /^Steps from / })).toHaveAttribute('href', HOSTED_APPS.claude.docsUrl);
   });
 
   it('shows no URL and no steps for Other MCP app while the public URL is unknown', async () => {

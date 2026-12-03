@@ -136,7 +136,8 @@ Each reach produces a different setup:
   `pan mcp oauth issue` command that mints its token. For ChatGPT, Claude and
   Other MCP app, the dialog shows the URL and the numbered steps to add it in
   that app, ending with the approval step; while the public URL is unknown it
-  shows no URL and no steps. For these apps the Access section has no
+  shows no URL and no steps. Claude gets the URL and steps only while the
+  overdeck.ai relay is online, because it cannot use the Funnel URL's port 8443. For these apps the Access section has no
   checkboxes: you choose the access level when you approve the sign-in.
   Public MCP must be on
   first; while it is off the dialog shows **Show Public MCP settings** instead.
@@ -317,8 +318,10 @@ only on the standard HTTPS port 443
 so use the
 [overdeck.ai relay](/configuration/mcp#public-mcp-through-overdeckai) URL,
 `https://<label>.mcp.overdeck.ai/mcp`: a Tailscale Funnel URL on port 8443
-does not connect. Pick **Claude** in Connect a bot and click **Show setup**;
-the dialog fills the URL and name into these steps:
+does not connect. Until the relay is online, the dialog shows no URL and no
+steps for Claude, only "Turn on the overdeck.ai relay, then open Connect a bot
+again." With the relay online, pick **Claude** in Connect a bot and click
+**Show setup**; the dialog fills the relay URL and the name into these steps:
 
 1. Open Claude and go to **Customize > Connectors**
    (claude.ai/customize/connectors).
