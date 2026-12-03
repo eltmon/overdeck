@@ -14,6 +14,7 @@ function snapshot(overrides: Partial<ConversationSearchActivitySnapshot> = {}): 
     filesIndexed: 3,
     chunksIndexed: 42,
     currentFile: 'session-abc.jsonl',
+    currentDirectory: null,
     queued: 2,
     inFlight: 1,
     startedAt: new Date(Date.now() - 5_000).toISOString(),

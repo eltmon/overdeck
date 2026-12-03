@@ -17,6 +17,14 @@ export const ConversationSearchActivitySnapshot = Schema.Struct({
   chunksIndexed: Schema.Number,
   /** Basename of the file being indexed; null when none. */
   currentFile: Schema.NullOr(Schema.String),
+  /**
+   * PAN-5930 — the project directory of the file being indexed: the transcript's
+   * validated launch cwd, or the folder that holds the transcript when that cwd is
+   * unknown. Null when there is no current file or its directory is still being read.
+   * Optional so a newer client still decodes an older server's snapshot; read it as
+   * `currentDirectory ?? null`.
+   */
+  currentDirectory: Schema.optional(Schema.NullOr(Schema.String)),
   /** Watcher queue: files waiting, and files being indexed now. */
   queued: Schema.Number,
   inFlight: Schema.Number,

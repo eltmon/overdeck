@@ -12,6 +12,7 @@ const idle: ConversationSearchActivitySnapshot = {
   filesIndexed: 0,
   chunksIndexed: 0,
   currentFile: null,
+  currentDirectory: null,
   queued: 0,
   inFlight: 0,
   startedAt: null,
@@ -27,6 +28,7 @@ const running: ConversationSearchActivitySnapshot = {
   filesIndexed: 4,
   chunksIndexed: 37,
   currentFile: 'session-abc.jsonl',
+  currentDirectory: '/home/u/Projects/app',
   queued: 6,
   inFlight: 1,
   startedAt: '2026-11-15T20:00:00Z',
@@ -68,6 +70,12 @@ describe('conversation_search.activity_changed (PAN-5609 WI-1)', () => {
       timestamp: 't',
     } as never)
     expect(synced.conversationSearchActivity).toEqual(running)
+  })
+
+  it('decodes an activity that omits currentDirectory (an older server) with currentDirectory undefined', () => {
+    const { currentDirectory: _currentDirectory, ...withoutDirectory } = running
+    const state = applyEvent(INITIAL_READ_MODEL_STATE, activityChanged(1, withoutDirectory))
+    expect(state.conversationSearchActivity?.currentDirectory).toBeUndefined()
   })
 
   it.each(['startup', 'catch-up', 'incremental', 'full-reindex'] as ConversationSearchActivityKind[])(

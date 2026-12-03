@@ -18,6 +18,7 @@ function snapshot(overrides: Partial<ConversationSearchActivitySnapshot> = {}): 
     filesIndexed: 0,
     chunksIndexed: 0,
     currentFile: null,
+    currentDirectory: null,
     queued: 0,
     inFlight: 0,
     startedAt: '2026-11-15T20:00:00.000Z',
