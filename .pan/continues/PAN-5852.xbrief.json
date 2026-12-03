@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-5852",
   "created": "2026-12-02T23:09:02.954Z",
-  "updated": "2026-12-03T01:18:59.199Z",
+  "updated": "2026-12-03T01:22:50.562Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -338,9 +338,10 @@
       "doneAt": "2026-12-03T01:08:29.972Z"
     },
     "codex-fork-from-handshake": {
-      "status": "in_progress",
+      "status": "completed",
       "claimedBy": "agent-pan-5852",
-      "claimedAt": "2026-12-03T01:12:31.154Z"
+      "claimedAt": "2026-12-03T01:12:31.154Z",
+      "doneAt": "2026-12-03T01:22:50.561Z"
     },
     "fork-through-server": {
       "status": "in_progress",
@@ -368,6 +369,18 @@
     "edit-from-here-row-wiring.ac4": {
       "status": "completed",
       "doneAt": "2026-12-03T01:18:59.199Z"
+    },
+    "codex-fork-from-handshake.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-03T01:22:50.561Z"
+    },
+    "codex-fork-from-handshake.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-03T01:22:50.561Z"
+    },
+    "codex-fork-from-handshake.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-03T01:22:50.561Z"
     }
   }
 }
