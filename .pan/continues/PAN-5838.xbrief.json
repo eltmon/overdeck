@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-5838",
   "created": "2026-12-03T10:23:08.596Z",
-  "updated": "2026-12-03T14:19:33.596Z",
+  "updated": "2026-12-03T14:30:06.294Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -229,9 +229,22 @@
       "doneAt": "2026-12-03T14:19:25.751Z"
     },
     "sprite-credential-refresh": {
-      "status": "in_progress",
+      "status": "completed",
       "claimedBy": "agent-pan-5838",
-      "claimedAt": "2026-12-03T14:19:33.596Z"
+      "claimedAt": "2026-12-03T14:19:33.596Z",
+      "doneAt": "2026-12-03T14:30:06.294Z"
+    },
+    "sprite-credential-refresh.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-03T14:30:06.294Z"
+    },
+    "sprite-credential-refresh.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-03T14:30:06.294Z"
+    },
+    "sprite-credential-refresh.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-03T14:30:06.294Z"
     }
   }
 }
