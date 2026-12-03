@@ -4,17 +4,17 @@
     "created": "2026-12-03T18:45:24Z",
     "author": "overdeck/0.0.0",
     "description": "Plan for PAN-5953: Flaky: palette, vault-service and memory-pressure-patrol tests fail together in test-shard 4/4",
-    "updated": "2026-12-03T20:41:26.815Z"
+    "updated": "2026-12-03T21:40:05.272Z"
   },
   "plan": {
     "id": "pan-5953",
     "title": "Flaky: palette, vault-service and memory-pressure-patrol tests fail together in test-shard 4/4",
-    "status": "proposed",
+    "status": "running",
     "uid": "d71cffc8-52a9-4761-a331-2f5319828eb7",
     "author": "agent:claude-opus-5-5",
-    "sequence": 2,
+    "sequence": 5,
     "created": "2026-12-03T18:45:24Z",
-    "updated": "2026-12-03T20:41:26.815Z",
+    "updated": "2026-12-03T21:40:05.272Z",
     "references": [
       {
         "uri": "https://github.com/eltmon/overdeck/issues/5953",
@@ -449,5 +449,5 @@
       }
     ]
   },
-  "status": "proposed"
+  "status": "active"
 }
