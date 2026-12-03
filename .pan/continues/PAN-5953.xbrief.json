@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-5953",
   "created": "2026-12-03T21:40:31.981Z",
-  "updated": "2026-12-03T21:48:17.872Z",
+  "updated": "2026-12-03T21:51:10.995Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -32,9 +32,22 @@
       "doneAt": "2026-12-03T21:47:26.447Z"
     },
     "patrol-spawn-guard": {
-      "status": "in_progress",
+      "status": "completed",
       "claimedBy": "agent-pan-5953",
-      "claimedAt": "2026-12-03T21:48:17.871Z"
+      "claimedAt": "2026-12-03T21:48:17.871Z",
+      "doneAt": "2026-12-03T21:51:10.994Z"
+    },
+    "patrol-spawn-guard.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-03T21:51:10.994Z"
+    },
+    "patrol-spawn-guard.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-03T21:51:10.994Z"
+    },
+    "patrol-spawn-guard.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-03T21:51:10.994Z"
     }
   }
 }
