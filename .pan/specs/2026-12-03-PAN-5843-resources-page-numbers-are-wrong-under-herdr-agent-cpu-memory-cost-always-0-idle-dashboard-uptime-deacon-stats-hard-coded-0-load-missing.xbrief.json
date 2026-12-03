@@ -4,17 +4,17 @@
     "created": "2026-12-03T02:30:57Z",
     "author": "overdeck/0.0.0",
     "description": "Plan for PAN-5843: Resources page numbers are wrong under Herdr: agent CPU/memory/cost always 0, idle = dashboard uptime, Deacon stats hard-coded 0, load missing",
-    "updated": "2026-12-03T02:38:06.930Z"
+    "updated": "2026-12-03T02:39:55.923Z"
   },
   "plan": {
     "id": "pan-5843",
     "title": "Resources page numbers are wrong under Herdr: agent CPU/memory/cost always 0, idle = dashboard uptime, Deacon stats hard-coded 0, load missing",
-    "status": "proposed",
+    "status": "running",
     "uid": "26de9602-33b6-4d20-92e7-f0979b0b01b8",
     "author": "agent:claude-opus-5-5",
-    "sequence": 2,
+    "sequence": 5,
     "created": "2026-12-03T02:30:57Z",
-    "updated": "2026-12-03T02:38:06.930Z",
+    "updated": "2026-12-03T02:39:55.923Z",
     "references": [
       {
         "uri": "https://github.com/eltmon/overdeck/issues/5843",
@@ -850,5 +850,5 @@
       }
     ]
   },
-  "status": "proposed"
+  "status": "active"
 }
