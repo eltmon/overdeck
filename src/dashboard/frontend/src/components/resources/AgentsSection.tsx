@@ -28,7 +28,7 @@ export function AgentsSection({ agents, filter, highlightedTarget, onFocusRow, o
               className={`grid w-full grid-cols-[1fr_120px_120px_120px_120px_140px] items-center gap-3 bg-background px-4 py-3 text-sm hover:bg-muted/40 ${chip?.state === 'idle' ? 'opacity-60' : ''} ${highlightedTarget === `agent:${agent.id}` ? 'resource-row-highlight ring-2 ring-primary' : ''}`}
             >
               <button type="button" className="text-left focus:outline-none" onFocus={() => onFocusRow(`agent:${agent.id}`)}>
-                <span className="block font-medium text-foreground">{agent.id}</span>
+                <span className="block font-medium text-foreground">{stats?.agentId ?? agent.id}</span>
                 <span className="block font-['DM_Mono'] text-xs text-muted-foreground">{agent.issueId ?? 'unassigned'} · {agent.role ?? 'agent'} · {agent.model}</span>
               </button>
               <span className="text-xs text-muted-foreground">
@@ -54,7 +54,7 @@ export function AgentsSection({ agents, filter, highlightedTarget, onFocusRow, o
 function matches(agent: Agent, filter: string) {
   const query = filter.trim().toLowerCase();
   if (!query) return true;
-  return [agent.id, agent.issueId, agent.role, agent.model, agent.status]
+  return [agent.id, agent.resourceStats?.agentId, agent.issueId, agent.role, agent.model, agent.status]
     .filter(Boolean)
     .some((value) => String(value).toLowerCase().includes(query));
 }

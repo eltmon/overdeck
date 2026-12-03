@@ -1,5 +1,5 @@
 import { Effect } from 'effect';
-import { isAgentPane } from '@overdeck/contracts';
+import { isAgentPane, paneAgentKey } from '@overdeck/contracts';
 
 import { getBackendPanes } from '../../services/backend-inventory.js';
 import type { CostEvent } from '../../../../lib/costs/events.js';
@@ -58,6 +58,8 @@ export interface AgentStatsSnapshotDeps {
  */
 export interface MinimalAgentState {
   id: string;
+  /** PAN-5843: the id cost events and cost stats are keyed by (@overdeck/contracts paneAgentKey). */
+  agentKey: string;
   issueId: string;
   status: string;
   role: string;
@@ -76,6 +78,7 @@ export async function listAgentPanes(): Promise<MinimalAgentState[]> {
       const since = pane.stateSince === undefined ? undefined : new Date(pane.stateSince).toISOString();
       return {
         id: pane.id,
+        agentKey: paneAgentKey(pane),
         issueId: pane.issue ?? '',
         status: pane.state,
         role: pane.role ?? 'terminal',
@@ -88,6 +91,8 @@ export async function listAgentPanes(): Promise<MinimalAgentState[]> {
 
 export interface AgentResourceRow {
   id: string;
+  /** PAN-5843: the agent key cost events/stats are keyed by; equals MinimalAgentState.agentKey. */
+  agentId: string;
   issueId: string;
   role: string;
   model: string;
@@ -127,14 +132,15 @@ export function buildAgentStatsSnapshot(options: AgentStatsOptions): AgentStatsS
     .map((agent): AgentResourceRow => {
       const root = options.sessionRoots.find((sessionRoot) => sessionRoot.agentId === agent.id);
       const processTotals = root ? processTotalsByRoot.get(root.rootPid) : undefined;
-      const costStats = options.costStatsByAgent?.get(agent.id) ?? computeAgentCostStats(
-        options.costEventsByAgent?.get(agent.id) ?? [],
+      const costStats = options.costStatsByAgent?.get(agent.agentKey) ?? computeAgentCostStats(
+        options.costEventsByAgent?.get(agent.agentKey) ?? [],
         nowMs,
       );
       const idleMinutes = getIdleMinutes(agent.lastActivity ?? agent.startedAt, nowMs);
 
       return {
         id: agent.id,
+        agentId: agent.agentKey,
         issueId: agent.issueId,
         role: agent.role,
         model: agent.model,
@@ -190,8 +196,8 @@ export function getAgentStatsSnapshotEffect(
     // totals from the worker, never a synchronous event list for each agent.
     const queryCostEvents = deps.queryCostEvents;
     const costStatsByAgent = queryCostEvents
-      ? new Map(agents.map(agent => [agent.id, computeAgentCostStats(queryCostEvents({ agentId: agent.id }), nowMs)]))
-      : new Map(yield* Effect.promise(() => (deps.readCostStats ?? getAgentCostStatsSnapshot)(agents.map(agent => agent.id))));
+      ? new Map(agents.map(agent => [agent.agentKey, computeAgentCostStats(queryCostEvents({ agentId: agent.agentKey }), nowMs)]))
+      : new Map(yield* Effect.promise(() => (deps.readCostStats ?? getAgentCostStatsSnapshot)(agents.map(agent => agent.agentKey))));
 
     return buildAgentStatsSnapshot({
       agents,

@@ -173,6 +173,8 @@ export interface Agent {
 
 export interface AgentResourceStats {
   id: string;
+  /** PAN-5843: the agent key cost is tracked by; shown as the row's name instead of the pane id. */
+  agentId?: string;
   issueId: string;
   role: string;
   model: string;

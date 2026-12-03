@@ -50,6 +50,23 @@ describe('agent resource stats payload', () => {
     expect(snapshot.hostVitals.agents).toEqual({ burnUsdPerHour: 2, hypotheticalUsdPerHour: 0.5, totalUsd: 10 });
   });
 
+  it('looks cost up by agent key, not pane id, and renders the agent key as agentId on the row', async () => {
+    const readCostStats = vi.fn(async () => [['agent-pan-1', {
+      burnUsdPerHour: 0, hypotheticalUsdPerHour: 0, totalUsd: 4,
+    }]] as Array<[string, { burnUsdPerHour: number; hypotheticalUsdPerHour: number; totalUsd: number }]>);
+    const snapshot = await Effect.runPromise(getAgentStatsSnapshotEffect({
+      nowMs: NOW_MS,
+      listAgents: async () => [{ ...agent('w1:p1'), agentKey: 'agent-pan-1' }],
+      backendName: async () => 'tmux',
+      listSessionNames: () => Effect.succeed([]),
+      readCostStats,
+    }));
+
+    expect(readCostStats).toHaveBeenCalledExactlyOnceWith(['agent-pan-1']);
+    expect(readCostStats).not.toHaveBeenCalledWith(['w1:p1']);
+    expect(snapshot.agents[0]).toMatchObject({ id: 'w1:p1', agentId: 'agent-pan-1', totalUsd: 4 });
+  });
+
   it('extrapolates recent agent cost events into burn dollars per hour', () => {
     const snapshot = buildAgentStatsSnapshot({
       nowMs: NOW_MS,
@@ -222,6 +239,7 @@ describe('Herdr agent rows (PAN-5843)', () => {
 function agent(id: string): MinimalAgentState {
   return {
     id,
+    agentKey: id,
     issueId: 'PAN-2464',
     role: 'work',
     model: 'codex-test',
