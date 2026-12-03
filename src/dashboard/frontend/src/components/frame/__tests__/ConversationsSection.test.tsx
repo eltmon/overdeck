@@ -55,12 +55,20 @@ const rows = [
 
 let calls: DeckNavigationCall[] = [];
 
-function renderSection(selectedProject = 'alpha', commandDeckProjects: Array<{ name: string }> = []) {
+function renderSection(
+  selectedProject = 'alpha',
+  commandDeckProjects: Array<{ name: string }> = [],
+  opts?: {
+    extraRegisteredProjects?: Array<{ key: string; name: string; path: string }>;
+    extraRows?: Array<ReturnType<typeof conv>>;
+  },
+) {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false, staleTime: Infinity } } });
-  client.setQueryData(['conversations'], rows);
+  client.setQueryData(['conversations'], [...rows, ...(opts?.extraRows ?? [])]);
   client.setQueryData(['registered-projects'], [
     { key: 'alpha', name: 'alpha', path: '/p/alpha' },
     { key: 'beta', name: 'beta', path: '/p/beta' },
+    ...(opts?.extraRegisteredProjects ?? []),
   ]);
   client.setQueryData(['command-deck-projects'], commandDeckProjects);
   return render(
@@ -161,6 +169,20 @@ describe('ConversationsSection deck switch (PAN-5343 H-D2)', () => {
     expect(screen.getByTitle('elsewhere')).toBeInTheDocument();
     expect(screen.getByTitle('inbox-a')).toBeInTheDocument();
     expect(screen.getByTestId('conversation-scope-all')).toHaveTextContent('All 5');
+  });
+
+  it('a project header opens the project by its deck key, not its registry key (PAN-5883)', () => {
+    renderSection('__all-projects__', [], {
+      extraRegisteredProjects: [{ key: 'gamma-key', name: 'gamma', path: '/p/gamma' }],
+      extraRows: [conv(6, 'gamma-1', { cwd: '/p/gamma' })],
+    });
+    fireEvent.click(screen.getByRole('button', { name: 'Open gamma project' }));
+    expect(calls).toEqual([{ method: 'selectProject', projectName: 'gamma', opts: undefined }]);
+  });
+
+  it('the This project deck renders no project header buttons', () => {
+    renderSection('alpha');
+    expect(screen.queryByRole('button', { name: /^Open .* project$/ })).toBeNull();
   });
 });
 
