@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-5490",
   "created": "2026-12-03T05:42:05.557Z",
-  "updated": "2026-12-03T05:53:03.024Z",
+  "updated": "2026-12-03T05:53:19.849Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -34,6 +34,11 @@
     "contracts-relay-module.ac5": {
       "status": "completed",
       "doneAt": "2026-12-03T05:53:03.023Z"
+    },
+    "hostnames-migration": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-5490",
+      "claimedAt": "2026-12-03T05:53:19.849Z"
     }
   }
 }
