@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-5838",
   "created": "2026-12-03T10:23:08.596Z",
-  "updated": "2026-12-03T13:20:22.830Z",
+  "updated": "2026-12-03T13:31:35.825Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -79,9 +79,30 @@
       "status": "cancelled"
     },
     "sprites-token-and-config": {
-      "status": "in_progress",
+      "status": "completed",
       "claimedBy": "agent-pan-5838",
-      "claimedAt": "2026-12-03T13:20:22.830Z"
+      "claimedAt": "2026-12-03T13:20:22.830Z",
+      "doneAt": "2026-12-03T13:31:35.825Z"
+    },
+    "sprites-token-and-config.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-03T13:31:35.825Z"
+    },
+    "sprites-token-and-config.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-03T13:31:35.825Z"
+    },
+    "sprites-token-and-config.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-03T13:31:35.825Z"
+    },
+    "sprites-token-and-config.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-03T13:31:35.825Z"
+    },
+    "sprites-token-and-config.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-03T13:31:35.825Z"
     }
   }
 }
