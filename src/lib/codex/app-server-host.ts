@@ -20,6 +20,7 @@ import {
 } from './app-server-manager.js';
 import { CODEX_NATIVE_ENDPOINT_FILE, codexNativeSocketPath } from './native-endpoint.js';
 import { SubAgentSpawns } from './sub-agent-spawns.js';
+import { parseArgs } from './app-server-host-args.js';
 import { BRIDGE_TOKEN_HEADER } from '../bridge-token.js';
 import { waitForCodexRollout } from '../runtimes/codex.js';
 import { codexHome } from '../runtimes/storage/codex.js';
@@ -885,32 +886,7 @@ async function waitForPath(path: string, timeoutMs: number): Promise<boolean> {
   }
 }
 
-interface HostArgs {
-  resumeThreadId?: string;
-  model?: string;
-  effort?: string;
-  developerInstructionFiles: string[];
-  nativeEndpoint: boolean;
-}
-
-export function parseArgs(argv: string[]): HostArgs {
-  const parsed: HostArgs = {
-    developerInstructionFiles: [],
-    nativeEndpoint: false,
-  };
-  for (let index = 0; index < argv.length; index += 1) {
-    const arg = argv[index];
-    if (arg === '--native-endpoint') parsed.nativeEndpoint = true;
-    else if (arg === '--resume') parsed.resumeThreadId = argv[++index];
-    else if (arg === '--model') parsed.model = argv[++index];
-    else if (arg === '--developer-instructions-file') {
-      const file = argv[++index];
-      if (file) parsed.developerInstructionFiles.push(file);
-    }
-    else if (arg === '--effort') parsed.effort = argv[++index];
-  }
-  return parsed;
-}
+export { parseArgs } from './app-server-host-args.js';
 
 /** Default companion close for an app-server that died under a live pane (loaded lazily). */
 async function closeCompanionForOwner(ownerSession: string): Promise<void> {
