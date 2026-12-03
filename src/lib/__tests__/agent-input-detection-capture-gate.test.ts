@@ -52,6 +52,17 @@ describe('detectAwaitingInputForAgent capture gate (PAN-5812)', () => {
     expect(mocks.capturePane).toHaveBeenCalledTimes(1)
   })
 
+  it('shares one capture between two concurrent cached calls for a present agent', async () => {
+    mocks.snapshot.add('agent-concurrent')
+    const [a, b] = await Promise.all([
+      detectAwaitingInputForAgent('agent-concurrent'),
+      detectAwaitingInputForAgent('agent-concurrent'),
+    ])
+    expect(a).toMatchObject({ reason: 'tool_permission' })
+    expect(b).toEqual(a)
+    expect(mocks.capturePane).toHaveBeenCalledTimes(1)
+  })
+
   it('captures with cache: false even when the snapshot lacks the agent (ac3)', async () => {
     const detection = await detectAwaitingInputForAgent('agent-uncached', { cache: false })
     expect(detection).toMatchObject({ reason: 'tool_permission' })

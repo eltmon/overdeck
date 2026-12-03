@@ -364,25 +364,28 @@ export async function detectAwaitingInputForAgent(
 
     const inFlight = paneDetectionInFlight.get(cacheKey)
     if (inFlight) return inFlight
+  }
 
+  // Created and registered in-flight synchronously, so concurrent cached
+  // callers share it even while the snapshot gate below is pending.
+  const detectionPromise = (async (): Promise<AwaitingInputDetection | null> => {
     // PAN-5812 FR-8: no tmux session, nothing to capture. The shared 2 s
     // snapshot answers for every agent; the null is not cached. `cache: false`
     // callers (delivery, the destructive-recovery guard) always capture.
-    if (!(await tmuxSessionNameSnapshot()).has(agentId)) return null
-  }
-
-  const detectionPromise = withPaneDetectionSlot(async () => {
-    const pane = await capturePane(agentId, options.lines ?? 90)
-    const detection = detectAwaitingInputFromPane(pane, options)
-    if (cacheEnabled) {
-      paneDetectionCache.set(cacheKey, {
-        expiresAt: Date.now() + PANE_DETECTION_CACHE_TTL_MS,
-        detection,
-      })
-      sweepPaneDetectionCache()
-    }
-    return detection
-  })
+    if (cacheEnabled && !(await tmuxSessionNameSnapshot()).has(agentId)) return null
+    return withPaneDetectionSlot(async () => {
+      const pane = await capturePane(agentId, options.lines ?? 90)
+      const detection = detectAwaitingInputFromPane(pane, options)
+      if (cacheEnabled) {
+        paneDetectionCache.set(cacheKey, {
+          expiresAt: Date.now() + PANE_DETECTION_CACHE_TTL_MS,
+          detection,
+        })
+        sweepPaneDetectionCache()
+      }
+      return detection
+    })
+  })()
 
   if (!cacheEnabled) return detectionPromise
 
