@@ -2,6 +2,7 @@ import { expect, test, type Page } from '@playwright/test';
 
 const DASHBOARD_URL = process.env['DASHBOARD_URL'] ?? 'http://127.0.0.1:3013';
 const SCREENSHOT_PATH = 'test-results/pan2464-machine-room-1440.png';
+const DISK_SCREENSHOT_PATH = 'test-results/pan5846-disk-section.png';
 
 test.describe('PAN-2464 Machine Room visual verification', () => {
   test.use({ viewport: { width: 1440, height: 900 } });
@@ -12,6 +13,9 @@ test.describe('PAN-2464 Machine Room visual verification', () => {
     page.on('console', (message) => {
       if (message.type() === 'error') pageErrors.push(message.text());
     });
+    // PAN-5846 D18: record every request; the test must never reach the execute door.
+    const requests: string[] = [];
+    page.on('request', (request) => requests.push(request.url()));
     await mockResourcesApi(page);
     await page.goto(`${DASHBOARD_URL}/resources`);
     await page.evaluate(() => {
@@ -33,7 +37,11 @@ test.describe('PAN-2464 Machine Room visual verification', () => {
     await expect(page.getByText('CPU').first()).toBeVisible();
     await expect(page.getByText('Memory').first()).toBeVisible();
     await expect(page.getByText('Spawn gate')).toBeVisible();
-    await expect(page.getByRole('heading', { name: 'Reclaim advisor' })).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'Disk breakdown and reclaim' })).toBeVisible();
+    await expect(page.getByText(/Reclaimable now:/)).toBeVisible();
+    const protectedRow = page.locator('[data-row-id="disk:protected:claude-projects"]');
+    await expect(protectedRow.getByText('Protected')).toBeVisible();
+    await expect(protectedRow.locator('button')).toHaveCount(0);
     await expect(page.getByTestId('stack-card')).toBeVisible();
     await expect(page.getByRole('heading', { name: 'Held by issue' })).toBeVisible();
     await expect(page.getByRole('heading', { name: /Core services/ })).toBeVisible();
@@ -42,6 +50,18 @@ test.describe('PAN-2464 Machine Room visual verification', () => {
     await expect(page.getByRole('img', { name: 'Resource history chart' })).toBeVisible();
 
     await page.screenshot({ path: SCREENSHOT_PATH, fullPage: true });
+
+    // PAN-5846: a reclaim button opens the confirmation; Cancel sends nothing to the execute door.
+    await page.locator('#disk').scrollIntoViewIfNeeded();
+    await page.locator('#disk').screenshot({ path: DISK_SCREENSHOT_PATH });
+    await page.getByRole('button', { name: 'Prune anonymous volumes' }).click();
+    const dialog = page.getByRole('dialog');
+    await expect(dialog.getByText('docker volume prune -f', { exact: false })).toBeVisible();
+    await dialog.screenshot({ path: 'test-results/pan5846-disk-confirm.png' });
+    await dialog.getByRole('button', { name: 'Cancel' }).click();
+    await expect(dialog).toHaveCount(0);
+    expect(requests.some((url) => url.includes('/api/resources/actions/preview'))).toBe(true);
+    expect(requests.some((url) => url.includes('/api/resources/actions/execute'))).toBe(false);
   });
 });
 
@@ -85,6 +105,9 @@ async function mockResourcesApi(page: Page) {
   });
   await page.route('**/api/resources', async (route) => {
     await route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(resourcesPayload()) });
+  });
+  await page.route('**/api/resources/actions/preview', async (route) => {
+    await route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(volumePrunePreview()) });
   });
   await page.route('**/api/resources/history/24h', async (route) => {
     await route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(historyPayload()) });
@@ -192,6 +215,7 @@ function resourcesPayload() {
     }],
     reclaimTotals: { ramBytes: 3.5 * 1024 ** 3, diskBytes: 5 * 1024 ** 3 },
     reclaimThresholdBytes: 1,
+    diskBreakdown: diskBreakdownPayload(),
     forecast: {
       stacks: [{
         stackId: 'PAN-2464',
@@ -222,6 +246,65 @@ function resourcesPayload() {
       retainedUntil: '2026-07-07T13:00:00.000Z',
       note: 'caused spike: Load 45',
     }],
+  };
+}
+
+function diskEntry(overrides: Record<string, unknown>) {
+  return {
+    path: null,
+    newestChange: null,
+    measuredAt: '2026-07-07T12:00:00.000Z',
+    stale: false,
+    protected: false,
+    protectedReason: null,
+    actionId: null,
+    issueId: null,
+    closedIssue: false,
+    reclaimBytes: null,
+    count: null,
+    nodeModulesBytes: null,
+    venvBytes: null,
+    ...overrides,
+  };
+}
+
+function diskBreakdownPayload() {
+  return {
+    filesystem: { path: '/home/u/.overdeck', mount: '/', totalBytes: 832e9, usedBytes: 770e9, freeBytes: 20e9, usedPercent: 97, measuredAt: '2026-07-07T12:00:00.000Z' },
+    entries: [
+      diskEntry({
+        id: 'protected:claude-projects', kind: 'protected', label: 'Claude Code conversations', path: '/home/u/.claude/projects', bytes: 210e9,
+        protected: true, protectedReason: 'Conversation history. Overdeck never deletes it.',
+      }),
+      diskEntry({
+        id: 'docker:volumes-anonymous', kind: 'docker', label: 'Docker anonymous volumes', bytes: 43e9,
+        actionId: 'reclaim-docker-volumes', reclaimBytes: 43e9, count: 12,
+      }),
+    ],
+    measuredBytes: 253e9,
+    reclaimableBytes: 43e9,
+    collectors: {
+      filesystem: { ok: true, error: null, lastReadAt: '2026-07-07T12:00:00.000Z' },
+      docker: { ok: true, error: null, lastReadAt: '2026-07-07T12:00:00.000Z' },
+    },
+    updatedAt: '2026-07-07T12:00:00.000Z',
+  };
+}
+
+function volumePrunePreview() {
+  return {
+    title: 'Prune anonymous Docker volumes',
+    confirmLabel: 'Prune volumes',
+    items: [{
+      action: 'reclaim-docker-volumes', targetId: 'docker:volumes-anonymous', paneId: null, label: '12 anonymous volumes',
+      refusal: null, ramBytes: null, diskBytes: 43e9, lastActivity: null,
+    }],
+    whatHappens: ['Runs: docker volume prune -f', 'Frees about 43.0 GB', 'Named volumes and volumes a container uses are kept'],
+    ramBytesFreed: 0,
+    unmeasuredCount: 0,
+    diskBytesFreed: 43e9,
+    confirmToken: 'tok-test',
+    expiresAt: '2026-07-07T12:05:00.000Z',
   };
 }
 
