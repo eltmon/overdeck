@@ -4,17 +4,17 @@
     "created": "2026-12-03T11:48:02Z",
     "author": "overdeck/0.0.0",
     "description": "Plan for PAN-5846: Resources page disk breakdown and reclaim: what is using disk (workspaces, Docker, caches) with safe one-click cleanup",
-    "updated": "2026-12-03T11:57:17.658Z"
+    "updated": "2026-12-03T11:58:23.815Z"
   },
   "plan": {
     "id": "pan-5846",
     "title": "Resources page disk breakdown and reclaim: what is using disk (workspaces, Docker, caches) with safe one-click cleanup",
-    "status": "proposed",
+    "status": "running",
     "uid": "06dd1688-5738-4696-a064-b18049a55ace",
     "author": "agent:claude-opus-5-5",
-    "sequence": 2,
+    "sequence": 5,
     "created": "2026-12-03T11:48:02Z",
-    "updated": "2026-12-03T11:57:17.658Z",
+    "updated": "2026-12-03T11:58:23.815Z",
     "references": [
       {
         "uri": "https://github.com/eltmon/overdeck/issues/5846",
@@ -1039,5 +1039,5 @@
       }
     ]
   },
-  "status": "proposed"
+  "status": "active"
 }
