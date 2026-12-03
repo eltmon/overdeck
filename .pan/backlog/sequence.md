@@ -1,6 +1,6 @@
 # Backlog Sequence
 
-_Last sequenced: 2026-12-03T09:13:35Z · model: claude-opus-5-5 · open: 719_
+_Last sequenced: 2026-12-03T09:31:50Z · model: claude-opus-5-5 · open: 718_
 
 
 | rank | issue | size | importance | condition | epic | depends-on | why |
@@ -362,7 +362,6 @@ _Last sequenced: 2026-12-03T09:13:35Z · model: claude-opus-5-5 · open: 719_
 | 427 | PAN-5439 | L | medium | ok |  |  | React Compiler burn-down for explorer, God View, conversations, workspace, project: 40 skips, 132 memo sites. |
 | 428 | PAN-1669 | S | medium | ok |  |  | restart-with-model doesn't emit a live event |
 | 430 | PAN-1627 | M | medium | ok |  |  | Substrate: Claude Code's native .claude/** settings-edit protection wedges in-scope work agents (un-overridable by PreToolUse auto-appr… |
-| 430 | PAN-5840 | L | medium | ok |  | PAN-5839, PAN-5857 | Resources: "What you're paying for" band (Fly machines $/h) and an Agents list of real agents, not raw Herdr panes. Mockup first. |
 | 431 | PAN-1624 | S | medium | ok |  |  | pan handoff --author external: authored doc is socket_write-ten but never submitted |
 | 432 | PAN-3901 | S | medium | ok |  |  | test-skip gate has no audited exemption for opt-in live suites (skipIf on env/binary); allowlist row with justification |
 | 434 | PAN-5437 | M | medium | ok |  |  | React Compiler burn-down for components/Settings: 60 skips in 31 files, 27 memo sites. PAN-4561 has merged. |
@@ -1054,10 +1053,10 @@ New substrate bug placed in a freed high-tier slot. Under memory pressure the op
 {
   "version": 1,
   "project": "overdeck",
-  "generatedAt": "2026-12-03T09:13:35Z",
+  "generatedAt": "2026-12-03T09:31:50Z",
   "model": "claude-opus-5-5",
   "pass": "incremental",
-  "openCount": 719,
+  "openCount": 718,
   "nodes": [
     {
       "issue": "PAN-5857",
@@ -5615,22 +5614,6 @@ New substrate bug placed in a freed high-tier slot. Under memory pressure the op
       "why": "Substrate: Claude Code's native .claude/** settings-edit protection wedges in-scope work agents (un-overridable by PreToolUse auto-appr…",
       "gate": "auto",
       "planning": "auto"
-    },
-    {
-      "issue": "PAN-5840",
-      "rank": 430,
-      "size": "L",
-      "importance": "medium",
-      "score": 52,
-      "condition": "ok",
-      "dependsOn": [
-        "PAN-5839",
-        "PAN-5857"
-      ],
-      "why": "Resources: \"What you're paying for\" band (Fly machines $/h) and an Agents list of real agents, not raw Herdr panes. Mockup first.",
-      "rationale": "Rank unchanged; new mockup gate PAN-5857 must be approved first, so it is added as a dependency.",
-      "gate": "auto",
-      "planning": "interactive"
     },
     {
       "issue": "PAN-1624",
@@ -11033,13 +11016,6 @@ New substrate bug placed in a freed high-tier slot. Under memory pressure the op
     },
     {
       "from": "PAN-5838",
-      "to": "PAN-5840",
-      "type": "informs",
-      "source": "github-ref",
-      "confidence": 0.6
-    },
-    {
-      "from": "PAN-5838",
       "to": "PAN-5841",
       "type": "informs",
       "source": "github-ref",
@@ -11048,13 +11024,6 @@ New substrate bug placed in a freed high-tier slot. Under memory pressure the op
     {
       "from": "PAN-5838",
       "to": "PAN-5896",
-      "type": "unblocks",
-      "source": "github-ref",
-      "confidence": 0.95
-    },
-    {
-      "from": "PAN-5839",
-      "to": "PAN-5840",
       "type": "unblocks",
       "source": "github-ref",
       "confidence": 0.95
@@ -11079,27 +11048,6 @@ New substrate bug placed in a freed high-tier slot. Under memory pressure the op
       "type": "unblocks",
       "source": "github-ref",
       "confidence": 0.95
-    },
-    {
-      "from": "PAN-5840",
-      "to": "PAN-5894",
-      "type": "informs",
-      "source": "github-ref",
-      "confidence": 0.6
-    },
-    {
-      "from": "PAN-5840",
-      "to": "PAN-5897",
-      "type": "informs",
-      "source": "ai-inferred",
-      "confidence": 0.5
-    },
-    {
-      "from": "PAN-5841",
-      "to": "PAN-5840",
-      "type": "informs",
-      "source": "github-ref",
-      "confidence": 0.8
     },
     {
       "from": "PAN-5841",
@@ -11145,13 +11093,6 @@ New substrate bug placed in a freed high-tier slot. Under memory pressure the op
     },
     {
       "from": "PAN-5848",
-      "to": "PAN-5840",
-      "type": "contains",
-      "source": "github-ref",
-      "confidence": 1
-    },
-    {
-      "from": "PAN-5848",
       "to": "PAN-5841",
       "type": "contains",
       "source": "github-ref",
@@ -11191,13 +11132,6 @@ New substrate bug placed in a freed high-tier slot. Under memory pressure the op
       "type": "contains",
       "source": "github-ref",
       "confidence": 1
-    },
-    {
-      "from": "PAN-5857",
-      "to": "PAN-5840",
-      "type": "unblocks",
-      "source": "github-ref",
-      "confidence": 0.95
     },
     {
       "from": "PAN-5857",
