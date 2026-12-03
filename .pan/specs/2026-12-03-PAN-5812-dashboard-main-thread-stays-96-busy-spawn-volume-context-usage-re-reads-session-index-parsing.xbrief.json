@@ -4,17 +4,17 @@
     "created": "2026-12-03T20:36:35Z",
     "author": "overdeck/0.0.0",
     "description": "Plan for PAN-5812: Dashboard main thread stays ~96% busy: spawn volume, context-usage re-reads, session index parsing",
-    "updated": "2026-12-03T20:54:34.491Z"
+    "updated": "2026-12-03T21:22:24.405Z"
   },
   "plan": {
     "id": "pan-5812",
     "title": "Dashboard main thread stays ~96% busy: spawn volume, context-usage re-reads, session index parsing",
-    "status": "proposed",
+    "status": "running",
     "uid": "7bff5bad-ca88-401b-a959-654dd6969f10",
     "author": "agent:claude-opus-5-5",
-    "sequence": 2,
+    "sequence": 5,
     "created": "2026-12-03T20:36:35Z",
-    "updated": "2026-12-03T20:54:34.491Z",
+    "updated": "2026-12-03T21:22:24.405Z",
     "references": [
       {
         "uri": "https://github.com/eltmon/overdeck/issues/5812",
@@ -1135,5 +1135,5 @@
       }
     ]
   },
-  "status": "proposed"
+  "status": "active"
 }
