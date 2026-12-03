@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-5754",
   "created": "2026-12-03T21:28:28.525Z",
-  "updated": "2026-12-03T21:54:16.764Z",
+  "updated": "2026-12-03T21:54:59.964Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -98,9 +98,22 @@
       "doneAt": "2026-12-03T21:54:15.430Z"
     },
     "write-guard-hook": {
-      "status": "in_progress",
+      "status": "completed",
       "claimedBy": "agent-pan-5754",
-      "claimedAt": "2026-12-03T21:54:16.764Z"
+      "claimedAt": "2026-12-03T21:54:16.764Z",
+      "doneAt": "2026-12-03T21:54:59.963Z"
+    },
+    "write-guard-hook.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-03T21:54:59.963Z"
+    },
+    "write-guard-hook.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-03T21:54:59.963Z"
+    },
+    "write-guard-hook.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-03T21:54:59.963Z"
     }
   }
 }
