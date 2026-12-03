@@ -82,6 +82,23 @@ describe('MachineRoom shell', () => {
     expect(onLogs).toHaveBeenCalledTimes(1);
   });
 
+  it('ignores S/P/L typed into the filter box and with modifier keys (PAN-5844)', () => {
+    const onStop = vi.fn();
+    const onPause = vi.fn();
+    const onLogs = vi.fn();
+    render(<MachineRoom snapshot={fixtureSnapshot()} onStop={onStop} onPause={onPause} onLogs={onLogs} />);
+
+    const row = screen.getByText('feature-pan-2464-api').closest('button');
+    fireEvent.focus(row!);
+
+    fireEvent.keyDown(screen.getByLabelText('Filter resources'), { key: 's' });
+    fireEvent.keyDown(window, { key: 's', ctrlKey: true });
+    expect(onStop).not.toHaveBeenCalled();
+
+    fireEvent.keyDown(window, { key: 'S' });
+    expect(onStop).toHaveBeenCalledTimes(1);
+  });
+
   it("renders a stale badge when the snapshot is stale", () => {
     render(<MachineRoom snapshot={{ ...fixtureSnapshot(), stale: true }} />);
 

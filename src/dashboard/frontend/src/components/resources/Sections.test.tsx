@@ -28,6 +28,13 @@ describe('Machine Room sections', () => {
     expect(screen.getByText('idle-30m')).toBeTruthy();
   });
 
+  it('renders no Pause button on agent rows (PAN-5844)', () => {
+    render(<AgentsSection agents={[agentFixture()]} filter="" onFocusRow={() => undefined} />);
+
+    expect(screen.queryByRole('button', { name: 'Pause' })).toBeNull();
+    expect(screen.getByRole('button', { name: 'Terminal' })).toBeTruthy();
+  });
+
   it('renders core services and expands support fleet members', () => {
     render(<CoreServicesSection services={coreServicesFixture()} filter="" onFocusRow={() => undefined} />);
 

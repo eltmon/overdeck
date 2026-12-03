@@ -46,7 +46,6 @@ export function MachineRoom({
   const rows = useMemo(() => buildRows(snapshot), [snapshot]);
   const filteredRows = rows.filter((row) => matchesFilter(row, filter));
   const focusedRow = filteredRows.find((row) => row.id === focusedRowId) ?? null;
-  const rowById = useMemo(() => new Map(rows.map((row) => [row.id, row])), [rows]);
 
   useEffect(() => {
     function onKeyDown(event: KeyboardEvent) {
@@ -56,6 +55,8 @@ export function MachineRoom({
         filterRef.current?.focus();
         return;
       }
+      if (event.ctrlKey || event.metaKey || event.altKey) return;
+      if (target instanceof HTMLElement && (['INPUT', 'TEXTAREA', 'SELECT'].includes(target.tagName) || target.isContentEditable)) return;
       if (!focusedRow) return;
       const key = event.key.toLowerCase();
       if (key === 's') handleRowStop(focusedRow);
@@ -143,10 +144,6 @@ export function MachineRoom({
           highlightedTarget={highlightedTarget}
           onFocusRow={setFocusedRowId}
           onOpenTerminal={(agent) => onNavigateToAgents?.(agent.id)}
-          onPause={(agent) => {
-            const row = rowById.get(`agent:${agent.id}`);
-            if (row) onPause?.(row);
-          }}
         />
         <ReclaimAdvisor
           candidates={snapshot.reclaimCandidates}

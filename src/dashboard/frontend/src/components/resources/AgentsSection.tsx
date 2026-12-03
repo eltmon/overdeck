@@ -6,10 +6,9 @@ interface AgentsSectionProps {
   onFocusRow: (id: string) => void;
   highlightedTarget?: string | null;
   onOpenTerminal?: (agent: Agent) => void;
-  onPause?: (agent: Agent) => void;
 }
 
-export function AgentsSection({ agents, filter, highlightedTarget, onFocusRow, onOpenTerminal, onPause }: AgentsSectionProps) {
+export function AgentsSection({ agents, filter, highlightedTarget, onFocusRow, onOpenTerminal }: AgentsSectionProps) {
   const rows = agents.filter((agent) => matches(agent, filter));
   if (rows.length === 0) return null;
 
@@ -41,7 +40,6 @@ export function AgentsSection({ agents, filter, highlightedTarget, onFocusRow, o
               </span>
               <span className="flex justify-end gap-2">
                 <button type="button" className="text-xs text-primary hover:underline" onClick={() => onOpenTerminal?.(agent)} onFocus={() => onFocusRow(`agent:${agent.id}`)}>Terminal</button>
-                <button type="button" className="text-xs text-muted-foreground hover:text-foreground" onClick={() => onPause?.(agent)} onFocus={() => onFocusRow(`agent:${agent.id}`)}>Pause</button>
               </span>
             </div>
           );
