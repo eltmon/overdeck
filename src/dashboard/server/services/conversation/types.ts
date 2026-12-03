@@ -105,6 +105,11 @@ export interface ConversationActivitySummary {
   messages: ChatMessage[];
   streaming: boolean;
   isWorking: boolean;
+  /**
+   * PAN-5853: the transcript affirmatively shows the last turn ended — never inferred
+   * from staleness. False while a turn is open, however old the file is.
+   */
+  turnEnded: boolean;
   /** Tool name of the most recently pending tool call, if any (e.g. "Bash", "Read"). */
   currentTool: string | null;
   /** Transcript mtime when an ACP turn has remained open without activity past the stall threshold. */
