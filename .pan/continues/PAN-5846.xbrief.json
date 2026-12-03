@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-5846",
   "created": "2026-12-03T11:58:44.746Z",
-  "updated": "2026-12-03T12:33:33.290Z",
+  "updated": "2026-12-03T12:33:39.273Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -182,6 +182,11 @@
     "disk-section-ui.ac6": {
       "status": "completed",
       "doneAt": "2026-12-03T12:33:33.290Z"
+    },
+    "reclaim-docker": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-5846",
+      "claimedAt": "2026-12-03T12:33:39.273Z"
     }
   }
 }
