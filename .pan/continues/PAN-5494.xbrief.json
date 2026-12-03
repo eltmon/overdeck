@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-5494",
   "created": "2026-12-03T15:32:35.144Z",
-  "updated": "2026-12-03T15:42:33.243Z",
+  "updated": "2026-12-03T15:42:49.115Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -26,6 +26,11 @@
     "relay-apply-config.ac3": {
       "status": "completed",
       "doneAt": "2026-12-03T15:42:33.243Z"
+    },
+    "relay-route": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-5494",
+      "claimedAt": "2026-12-03T15:42:49.115Z"
     }
   }
 }
