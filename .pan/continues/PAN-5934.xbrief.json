@@ -1,0 +1,18 @@
+{
+  "version": "1",
+  "issueId": "PAN-5934",
+  "created": "2026-12-03T14:15:48.825Z",
+  "updated": "2026-12-03T14:15:48.825Z",
+  "gitState": {},
+  "decisions": [],
+  "hazards": [],
+  "resumePoint": null,
+  "sessionHistory": [],
+  "items": {
+    "pr-isdraft": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-5934",
+      "claimedAt": "2026-12-03T14:15:48.825Z"
+    }
+  }
+}
