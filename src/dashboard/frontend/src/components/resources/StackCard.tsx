@@ -61,7 +61,7 @@ export function StackCard({
         >
           <div>
             <div className="flex flex-wrap items-center gap-2">
-              <h2 className="font-['Space_Grotesk'] text-lg font-semibold text-foreground">{stack.issueId ?? 'unassigned'}</h2>
+              <h2 className="font-display text-lg font-semibold text-foreground">{stack.issueId ?? 'unassigned'}</h2>
               <span className={`inline-flex items-center gap-1 border px-2 py-0.5 font-mono-ui text-[11px] uppercase ${chip.ringClass} ${chip.bgClass} ${chip.textClass}`}>
                 <span className={`h-1.5 w-1.5 rounded-full ${chip.dotClass} ${chip.animate ? 'animate-pulse' : ''}`} />
                 {chip.label}

@@ -77,7 +77,7 @@ export function ReclaimAdvisor({ candidates = [], totals, thresholdBytes = 0 }: 
     <section className="mb-6 border border-border bg-background" aria-label="Reclaim advisor">
       <div className="flex items-center justify-between border-b border-border px-4 py-3">
         <div>
-          <h2 className="font-['Space_Grotesk'] text-lg font-semibold text-foreground">Reclaim advisor</h2>
+          <h2 className="font-display text-lg font-semibold text-foreground">Reclaim advisor</h2>
           <p className="text-sm text-muted-foreground">
             {formatBytes(totals?.ramBytes ?? 0)} RAM · {formatBytes(totals?.diskBytes ?? 0)} disk safe to free
           </p>

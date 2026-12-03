@@ -55,6 +55,16 @@ describe('MachineRoom shell', () => {
     expect(screen.getByLabelText('CPU sparkline')).toBeTruthy();
   });
 
+  it('renders the title and vitals values in the theme display font, with no hardcoded family (PAN-5929)', () => {
+    const { container } = render(<MachineRoom snapshot={fixtureSnapshot()} />);
+
+    expect(screen.getByRole('heading', { level: 1, name: 'Resources' })).toHaveClass('font-display');
+    expect(screen.getByText('Spawn gate').nextElementSibling).toHaveClass('font-display');
+    expect((container.firstElementChild as HTMLElement).className).not.toContain('DM_Sans');
+    const hardcodedFontToken = 'font-' + "['";
+    expect(container.innerHTML).not.toContain(hardcodedFontToken);
+  });
+
   it("focuses filter on '/' and filters rows by issue/container/process substring", () => {
     render(<MachineRoom snapshot={fixtureSnapshot()} />);
 

@@ -130,7 +130,7 @@ export function MachineRoom({
   const groups = groupRows(filteredRows, groupBy);
 
   return (
-    <div className="flex h-full flex-col overflow-hidden bg-background font-['DM_Sans']">
+    <div className="flex h-full flex-col overflow-hidden bg-background">
       <MachineRoomTopbar
         filter={filter}
         filterRef={filterRef}
@@ -165,7 +165,7 @@ export function MachineRoom({
         {logsPanel && (
           <section className="mb-6 border border-border bg-background" aria-label="Container logs">
             <div className="flex items-center justify-between border-b border-border px-4 py-3">
-              <h2 className="font-['Space_Grotesk'] text-lg font-semibold text-foreground">Logs · {logsPanel.title}</h2>
+              <h2 className="font-display text-lg font-semibold text-foreground">Logs · {logsPanel.title}</h2>
               <button type="button" className="border border-border px-2 py-1 text-xs uppercase" onClick={() => setLogsPanel(null)}>Close</button>
             </div>
             <pre className="max-h-64 overflow-auto p-4 font-mono text-xs text-foreground">{logsPanel.logs}</pre>

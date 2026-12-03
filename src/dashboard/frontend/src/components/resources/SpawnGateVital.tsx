@@ -21,7 +21,7 @@ export function SpawnGateVital({ spawnGate }: SpawnGateVitalProps) {
   return (
     <div className={`min-h-24 border-l-2 bg-background px-4 py-3 ${tone}`} aria-label="Spawn gate">
       <div className="font-mono-ui text-[11px] uppercase text-muted-foreground">Spawn gate</div>
-      <div className="mt-1 font-['Space_Grotesk'] text-2xl font-semibold">{gate.state}</div>
+      <div className="mt-1 font-display text-2xl font-semibold">{gate.state}</div>
       <div className="truncate text-xs text-muted-foreground" title={gate.reason || 'ready for work'}>
         {gate.reason || 'ready for work'}
       </div>
