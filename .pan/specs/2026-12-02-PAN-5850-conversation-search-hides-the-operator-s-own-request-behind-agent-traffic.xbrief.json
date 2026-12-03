@@ -4,17 +4,17 @@
     "created": "2026-12-02T23:30:32Z",
     "author": "overdeck/0.0.0",
     "description": "Plan for PAN-5850: Conversation search hides the operator's own request behind agent traffic",
-    "updated": "2026-12-02T23:51:26.305Z"
+    "updated": "2026-12-02T23:53:23.139Z"
   },
   "plan": {
     "id": "pan-5850",
     "title": "Conversation search hides the operator's own request behind agent traffic",
-    "status": "proposed",
+    "status": "running",
     "uid": "83fe3905-f533-46c3-a500-ffa9ba0647d7",
     "author": "agent:claude-opus-5-5",
-    "sequence": 2,
+    "sequence": 5,
     "created": "2026-12-02T23:30:32Z",
-    "updated": "2026-12-02T23:51:26.305Z",
+    "updated": "2026-12-02T23:53:23.139Z",
     "references": [
       {
         "uri": "https://github.com/eltmon/overdeck/issues/5850",
@@ -945,5 +945,5 @@
       "promotionIntent": "automatic"
     }
   },
-  "status": "proposed"
+  "status": "active"
 }
