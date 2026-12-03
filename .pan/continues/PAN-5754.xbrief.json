@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-5754",
   "created": "2026-12-03T21:28:28.525Z",
-  "updated": "2026-12-03T22:18:17.799Z",
+  "updated": "2026-12-03T22:20:20.918Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -162,9 +162,10 @@
       "doneAt": "2026-12-03T22:18:17.798Z"
     },
     "launch-sites-planning-conv": {
-      "status": "in_progress",
+      "status": "completed",
       "claimedBy": "agent-pan-5754",
-      "claimedAt": "2026-12-03T22:15:55.429Z"
+      "claimedAt": "2026-12-03T22:15:55.429Z",
+      "doneAt": "2026-12-03T22:20:20.918Z"
     },
     "launch-sites-agents.ac1": {
       "status": "completed",
@@ -177,6 +178,18 @@
     "launch-sites-agents.ac3": {
       "status": "completed",
       "doneAt": "2026-12-03T22:18:17.798Z"
+    },
+    "launch-sites-planning-conv.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-03T22:20:20.918Z"
+    },
+    "launch-sites-planning-conv.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-03T22:20:20.918Z"
+    },
+    "launch-sites-planning-conv.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-03T22:20:20.918Z"
     }
   }
 }
