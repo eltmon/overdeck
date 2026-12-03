@@ -11,7 +11,7 @@ import {
   type McpRelayStatus,
   type PublicMcpStatus,
 } from '../anywhereApi';
-import type { BotPlatform } from '../botSnippets';
+import { HOSTED_APPS, type BotPlatform, type HostedApp } from '../botSnippets';
 import { ConnectBotDialog } from '../ConnectBotDialog';
 
 vi.mock('../../../../lib/wsTransport', () => ({
@@ -434,6 +434,41 @@ describe('ConnectBotDialog (PAN-4951 WI-3, WI-4)', () => {
 
     const getToken = await screen.findByLabelText('Get a token');
     expect((getToken as HTMLInputElement).value).toContain('--level operate');
+    expect(postedTo('/api/access-tokens')).toBe(false);
+    expect(postedTo('/api/connectors/pairing')).toBe(false);
+  });
+});
+
+describe('hosted apps (PAN-5954)', () => {
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  const HOSTED: ReadonlyArray<[HostedApp, string]> = [['chatgpt', 'ChatGPT'], ['claude', 'Claude'], ['other-mcp', 'Other MCP app']];
+
+  it.each(HOSTED)('offers only Public MCP for %s, names it Overdeck, and shows the status and OAuth access sentences', async (app, label) => {
+    mockServer();
+    const { user } = await renderDialog({ publicMcp: publicMcpBody(true, FUNNEL_URL) });
+
+    await user.click(screen.getByLabelText(label));
+
+    const reachRadios = document.querySelectorAll<HTMLInputElement>('input[name="connect-bot-reach"]');
+    expect(reachRadios).toHaveLength(1);
+    expect(screen.getByLabelText('Public MCP')).toBeChecked();
+    expect(screen.getByLabelText('Name')).toHaveValue('Overdeck');
+    expect(screen.getByText(HOSTED_APPS[app].liveStatus)).toBeInTheDocument();
+    expect(screen.getByText('You choose the access level when you approve the sign-in in this dashboard.')).toBeInTheDocument();
+    expect(screen.queryByLabelText('Send messages')).not.toBeInTheDocument();
+  });
+
+  it('renders "Public MCP is off" for ChatGPT and sends no POST when the switch is off', async () => {
+    mockServer();
+    const { user } = await renderDialog({ publicMcp: publicMcpBody(false, null) });
+
+    await user.click(screen.getByLabelText('ChatGPT'));
+
+    expect(screen.getByText(/Public MCP is off/)).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Show Public MCP settings' })).toBeInTheDocument();
     expect(postedTo('/api/access-tokens')).toBe(false);
     expect(postedTo('/api/connectors/pairing')).toBe(false);
   });
