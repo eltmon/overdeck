@@ -8,11 +8,20 @@
  */
 import { randomUUID } from 'node:crypto';
 import { createReadStream } from 'node:fs';
-import { mkdir, writeFile } from 'node:fs/promises';
+import { mkdir, rename, rm, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { createInterface } from 'node:readline';
 
-import { sanitizeEntryForPlainFork, type JsonlEntry } from './session-fork.js';
+import { getHarnessBehavior, type ChatMessage, type WorkLogEntry } from '@overdeck/contracts';
+
+import { getAgentDir } from '../agents/agent-state-read.js';
+import { postCodexHostOp, type HostOpOutcome } from '../codex/app-server-client.js';
+import type { LegacyConversation } from '../overdeck/conversations.js';
+import { getOverdeckHome } from '../paths.js';
+import { acpTranscriptPath } from '../runtimes/storage/acp.js';
+import { piSessionsRoot } from '../runtimes/storage/pi.js';
+import { renderKeptHistorySeed } from './kept-history-seed.js';
+import { reserveForkSession, sanitizeEntryForPlainFork, type JsonlEntry } from './session-fork.js';
 
 type JsonRecord = Record<string, unknown>;
 
@@ -125,4 +134,155 @@ export async function copyPiSessionBefore(
   const lines = [JSON.stringify({ ...header, id: sessionId, timestamp: now }), ...kept];
   await writeFile(sessionFile, `${lines.join('\n')}\n`, { encoding: 'utf-8', flag: 'wx' });
   return { sessionId, sessionFile, keptConversational };
+}
+
+// ─── Per-tier rewind (PAN-5852 D-8 to D-11, D-29) ────────────────────────────
+
+export type RewindTranscriptErrorCode = 'harness-refused' | 'resume-failed' | 'seed-failed' | 'host-unreachable';
+
+/** A tier step failed; the service maps the code to the response. */
+export class RewindTranscriptError extends Error {
+  constructor(readonly code: RewindTranscriptErrorCode, message: string, readonly status: number) {
+    super(message);
+    this.name = 'RewindTranscriptError';
+  }
+}
+
+export interface RewindTranscriptDeps {
+  setLocator: (conversationName: string, locator: string) => void;
+  stopRuntime: (conv: LegacyConversation) => Promise<void>;
+  /** Restart the runtime on the current locator; resolves to the resume route's HTTP status. */
+  resume: (conv: LegacyConversation) => Promise<{ status: number; error?: string }>;
+  postHostOp: (agentId: string, body: Record<string, unknown>) => Promise<HostOpOutcome>;
+  waitReady: (agentId: string, timeoutSeconds: number) => Promise<boolean>;
+  deliver: (conv: LegacyConversation, message: string) => Promise<{ ok: boolean; failure?: string }>;
+  now: () => number;
+}
+
+/** The `error` field of a jsonResponse body (an Effect Text body holding JSON), if any. */
+function responseError(body: unknown): { error?: string } {
+  const raw = (body as { body?: unknown } | null)?.body;
+  const text = raw instanceof Uint8Array ? new TextDecoder().decode(raw) : typeof raw === 'string' ? raw : '';
+  if (!text) return {};
+  try {
+    const parsed = JSON.parse(text) as { error?: unknown };
+    return typeof parsed.error === 'string' ? { error: parsed.error } : {};
+  } catch {
+    return {};
+  }
+}
+
+/** Production wiring, loaded lazily so this module does not pull the runtime launch graph into every importer. */
+export async function defaultRewindTranscriptDeps(): Promise<RewindTranscriptDeps> {
+  const [{ setConversationClaudeSessionId }, runtime, reads, identity, delivery, conversationDelivery] = await Promise.all([
+    import('../overdeck/conversations.js'),
+    import('../overdeck/conversation-runtime.js'),
+    import('../overdeck/conversation-reads.js'),
+    import('../agents/identity.js'),
+    import('../agents/delivery.js'),
+    import('../overdeck/conversation-delivery.js'),
+  ]);
+  return {
+    setLocator: setConversationClaudeSessionId,
+    stopRuntime: (conv) => runtime.stopConversationRuntime(conv, conv.name),
+    resume: async (conv) => {
+      const response = await runtime.handleConversationResume(conv.name, { sendResumeContract: false }, {
+        resolveSessionFile: reads.resolveSessionFile,
+        resumeCause: 'system',
+      });
+      return { status: response.status, ...responseError(response.body) };
+    },
+    postHostOp: (agentId, body) => postCodexHostOp(agentId, body, { overdeckHome: getOverdeckHome() }),
+    waitReady: identity.waitForReadySignal,
+    deliver: (conv, message) => delivery.deliverAgentMessage(conv.tmuxSession, message, 'rewind', conversationDelivery.resolveConversationDeliveryMethod(conv)),
+    now: Date.now,
+  };
+}
+
+/**
+ * D-29: delivers the kept-history seed to a freshly resumed session. Never writes
+ * `forkStatus`, so later rewinds and forks of this conversation stay eligible.
+ */
+export async function deliverRewindSeed(conv: LegacyConversation, seed: string, deps: Pick<RewindTranscriptDeps, 'waitReady' | 'deliver'>): Promise<void> {
+  const fail = (reason: string) => new RewindTranscriptError(
+    'seed-failed',
+    `The conversation was rewound, but its history could not be delivered: ${reason}. Open the Terminal tab to check it.`,
+    500,
+  );
+  if (!(await deps.waitReady(conv.tmuxSession, 60))) throw fail('the agent did not become ready within 60 seconds');
+  const result = await deps.deliver(conv, seed);
+  if (!result.ok) throw fail(result.failure ?? 'delivery was not confirmed');
+}
+
+async function restartOnLocator(conv: LegacyConversation, locator: string, deps: RewindTranscriptDeps): Promise<void> {
+  deps.setLocator(conv.name, locator);
+  await deps.stopRuntime(conv);
+  const resumed = await deps.resume(conv);
+  if (resumed.status !== 200) {
+    throw new RewindTranscriptError(
+      'resume-failed',
+      `The conversation now ends before the selected message, but its agent did not restart (HTTP ${resumed.status}${resumed.error ? `: ${resumed.error}` : ''}). Resume the conversation to continue.`,
+      500,
+    );
+  }
+}
+
+export interface RewindTranscriptInput {
+  /** The transcript the cut was resolved in (`readConversationRows`). */
+  sessionFile: string;
+  /** The cut row and its 1-based position among the parse's user rows. */
+  cut: { rowId: string; userOrdinal: number };
+  /** The rows before the cut, for a fresh-replay seed. */
+  kept: { messages: readonly ChatMessage[]; workLog: readonly WorkLogEntry[] };
+}
+
+/**
+ * FR-3: rewinds the conversation's history to just before the cut row through its
+ * harness tier. No existing transcript file is modified: transcript-copy writes a new
+ * file, native-revert uses the harness's own call, and fresh-replay renames the ACP
+ * transcript aside before starting fresh.
+ */
+export async function rewindConversationTranscript(
+  conv: LegacyConversation,
+  input: RewindTranscriptInput,
+  deps: RewindTranscriptDeps,
+): Promise<void> {
+  const harness = conv.harness ?? 'claude-code';
+  const behavior = getHarnessBehavior(harness);
+  const tier = behavior.capabilities.conversationRewind;
+  if (tier === 'none') throw new RewindTranscriptError('harness-refused', 'This conversation’s agent cannot rewind its history.', 422);
+
+  if (tier === 'transcript-copy' && behavior.transcriptKind === 'claude-jsonl') {
+    const reserved = await reserveForkSession(conv.cwd);
+    const { keptConversational } = await copyClaudeSessionBefore(input.sessionFile, reserved.sessionFile, input.cut.rowId);
+    if (keptConversational > 0) return restartOnLocator(conv, reserved.sessionId, deps);
+    // The cut is the first message: resume fresh. The stub holds no conversation, so it is not kept.
+    await rm(reserved.sessionFile, { force: true });
+    return restartOnLocator(conv, randomUUID(), deps);
+  }
+
+  if (tier === 'transcript-copy') {
+    const copied = await copyPiSessionBefore(input.sessionFile, piSessionsRoot(getAgentDir(conv.tmuxSession)), input.cut.rowId);
+    return restartOnLocator(conv, copied.sessionId, deps);
+  }
+
+  if (tier === 'native-revert') {
+    const outcome = await deps.postHostOp(conv.tmuxSession, { op: 'revert', userOrdinal: input.cut.userOrdinal });
+    if (!outcome.ok) throw new RewindTranscriptError('host-unreachable', `The Codex host did not answer: ${outcome.message}`, 500);
+    const { status, body } = outcome.response;
+    if (status === 200) return;
+    const message = typeof body['error'] === 'string' ? body['error'] : `Codex refused the rewind (HTTP ${status})`;
+    throw new RewindTranscriptError(status === 409 ? 'harness-refused' : 'host-unreachable', message, status === 409 ? 409 : 500);
+  }
+
+  // fresh-replay: the ACP family reads one fixed transcript name, so move it aside (never delete it).
+  if (behavior.transcriptKind === 'acp-jsonl') {
+    const current = acpTranscriptPath(conv.tmuxSession);
+    const aside = current.replace(/acp-session\.jsonl$/, `acp-session.rewound-${deps.now()}.jsonl`);
+    await rename(current, aside).catch((error: NodeJS.ErrnoException) => {
+      if (error.code !== 'ENOENT') throw error;
+    });
+  }
+  await restartOnLocator(conv, randomUUID(), deps);
+  await deliverRewindSeed(conv, renderKeptHistorySeed(input.kept.messages, undefined, input.kept.workLog), deps);
 }
