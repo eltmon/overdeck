@@ -1,0 +1,20 @@
+{
+  "name": "@overdeck/mcp-relay-service",
+  "version": "0.0.0",
+  "private": true,
+  "license": "FSL-1.1-MIT",
+  "type": "module",
+  "description": "overdeck.ai MCP relay: TLS passthrough by SNI for <label>.mcp.overdeck.ai, on Fly.io (PAN-5491)",
+  "scripts": {
+    "start": "node --disable-warning=ExperimentalWarning src/main.ts"
+  },
+  "dependencies": {
+    "acme-client": "5.4.0",
+    "ws": "8.21.3"
+  },
+  "devDependencies": {
+    "@peculiar/x509": "1.14.3",
+    "@types/node": "^20.19.43",
+    "@types/ws": "^8.18.1"
+  }
+}
