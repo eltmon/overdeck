@@ -1,15 +1,20 @@
 import { Effect } from 'effect';
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import {
   buildAgentStatsSnapshot,
   getAgentStatsSnapshotEffect,
+  resetAgentStatsCachesForTests,
   type AgentCostEvent,
   type AgentProcessRecord,
   type MinimalAgentState,
 } from '../../../../src/dashboard/server/routes/resources.js';
 
 const NOW_MS = Date.parse('2026-07-07T12:00:00.000Z');
+
+afterEach(() => {
+  resetAgentStatsCachesForTests();
+});
 
 describe('agent resource stats payload', () => {
   // PAN-3917 FR-12: an agent row is a live backend pane, so the state that
@@ -95,15 +100,18 @@ describe('agent resource stats payload', () => {
       process(999, 1, 99, 900_000),
     ]);
 
+    const listSessionNames = vi.fn(() => Effect.succeed(['agent-pan-2464-tree']));
     const snapshot = await Effect.runPromise(getAgentStatsSnapshotEffect({
       nowMs: NOW_MS,
       listAgents: async () => [agent('agent-pan-2464-tree')],
-      listSessionNames: () => Effect.succeed(['agent-pan-2464-tree']),
+      backendName: async () => 'tmux',
+      listSessionNames,
       listPanePids: () => Effect.succeed([100]),
       readProcessTable,
       queryCostEvents: () => [],
     }));
 
+    expect(listSessionNames).toHaveBeenCalledTimes(1);
     expect(readProcessTable).toHaveBeenCalledTimes(1);
     expect(snapshot.agents[0]).toMatchObject({
       id: 'agent-pan-2464-tree',
@@ -130,6 +138,84 @@ describe('agent resource stats payload', () => {
     });
 
     expect(snapshot.hostVitals.agents.burnUsdPerHour).toBe(1.5);
+  });
+});
+
+describe('Herdr agent rows (PAN-5843)', () => {
+  it('resolves a root pid from the probed shell pid and sums its process subtree, never touching tmux', async () => {
+    const readShellPid = vi.fn(async () => 500);
+    const readProcessTable = vi.fn(async (): Promise<AgentProcessRecord[]> => [
+      process(500, 1, 1.5, 10_000),
+      process(510, 500, 20, 200_000),
+      process(520, 510, 3, 30_000),
+      process(999, 1, 99, 900_000),
+    ]);
+    const listSessionNames = vi.fn(() => Effect.succeed([]));
+
+    const snapshot = await Effect.runPromise(getAgentStatsSnapshotEffect({
+      nowMs: NOW_MS,
+      listAgents: async () => [{ ...agent('w1:p1'), terminalId: 'term_a' }],
+      backendName: async () => 'herdr',
+      readShellPid,
+      readProcessTable,
+      listSessionNames,
+      queryCostEvents: () => [],
+    }));
+
+    expect(listSessionNames).not.toHaveBeenCalled();
+    expect(readShellPid).toHaveBeenCalledExactlyOnceWith('w1:p1');
+    expect(snapshot.agents[0]).toMatchObject({
+      id: 'w1:p1',
+      rootPid: 500,
+      processCount: 3,
+      cpuPercent: 24.5,
+      memoryBytes: 240_000,
+    });
+  });
+
+  it('reuses a cached root pid while it stays in the process table, and reprobes once it leaves', async () => {
+    const readShellPid = vi.fn(async () => 500);
+    const listAgents = async () => [{ ...agent('w1:p1'), terminalId: 'term_a' }];
+    const tableWithPid = async (): Promise<AgentProcessRecord[]> => [process(500, 1, 1, 10_000)];
+    const tableWithoutPid = async (): Promise<AgentProcessRecord[]> => [process(600, 1, 1, 10_000)];
+
+    await Effect.runPromise(getAgentStatsSnapshotEffect({
+      nowMs: NOW_MS, listAgents, backendName: async () => 'herdr',
+      readShellPid, readProcessTable: tableWithPid, queryCostEvents: () => [],
+    }));
+    await Effect.runPromise(getAgentStatsSnapshotEffect({
+      nowMs: NOW_MS, listAgents, backendName: async () => 'herdr',
+      readShellPid, readProcessTable: tableWithPid, queryCostEvents: () => [],
+    }));
+    expect(readShellPid).toHaveBeenCalledTimes(1);
+
+    await Effect.runPromise(getAgentStatsSnapshotEffect({
+      nowMs: NOW_MS, listAgents, backendName: async () => 'herdr',
+      readShellPid, readProcessTable: tableWithoutPid, queryCostEvents: () => [],
+    }));
+    expect(readShellPid).toHaveBeenCalledTimes(2);
+  });
+
+  it('leaves one pane\'s root pid null on a failed probe without blocking another pane\'s row', async () => {
+    const readShellPid = vi.fn(async (paneId: string) => {
+      if (paneId === 'w1:p1') throw new Error('pane_not_found');
+      return 700;
+    });
+
+    const snapshot = await Effect.runPromise(getAgentStatsSnapshotEffect({
+      nowMs: NOW_MS,
+      listAgents: async () => [
+        { ...agent('w1:p1'), terminalId: 'term_a' },
+        { ...agent('w2:p1'), terminalId: 'term_b' },
+      ],
+      backendName: async () => 'herdr',
+      readShellPid,
+      readProcessTable: async () => [process(700, 1, 2, 20_000)],
+      queryCostEvents: () => [],
+    }));
+
+    expect(snapshot.agents.find((row) => row.id === 'w1:p1')).toMatchObject({ rootPid: null, processCount: 0 });
+    expect(snapshot.agents.find((row) => row.id === 'w2:p1')).toMatchObject({ rootPid: 700, processCount: 1 });
   });
 });
 

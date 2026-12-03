@@ -6,7 +6,13 @@ import type { CostEvent } from '../../../../lib/costs/events.js';
 import type { AgentCostStats } from '../../../../lib/overdeck/cost-sync.js';
 import { getAgentCostStatsSnapshot } from '../../services/dashboard-poll-snapshots.js';
 import { getRuntimeCensus, panePidsForSession } from '../../../../lib/runtime-census.js';
+import { getHerdrApiClient } from '../../../../lib/terminal-backends/herdr-api.js';
+import { readPaneShellPid } from '../../../../lib/terminal-backends/herdr-pane-shell.js';
+import { hostTerminalBackendName } from '../../../../lib/terminal-backends/select.js';
+import type { TerminalBackendName } from '../../../../lib/terminal-backends/types.js';
 const BURN_WINDOW_MS = 30 * 60 * 1000;
+/** Herdr root-pid probe concurrency (PAN-5843): bounded, not per-agent sequential. */
+const SHELL_PID_PROBE_CONCURRENCY = 4;
 
 export interface AgentProcessRecord {
   pid: number;
@@ -36,6 +42,8 @@ export interface AgentStatsOptions {
 
 export interface AgentStatsSnapshotDeps {
   listAgents?: () => Promise<MinimalAgentState[]>;
+  backendName?: () => Promise<TerminalBackendName>;
+  readShellPid?: (paneId: string) => Promise<number | null>;
   listSessionNames?: () => Effect.Effect<readonly string[], unknown, never>;
   listPanePids?: (sessionName: string) => Effect.Effect<readonly number[], unknown, never>;
   readProcessTable?: () => Promise<AgentProcessRecord[]>;
@@ -54,6 +62,8 @@ export interface MinimalAgentState {
   status: string;
   role: string;
   model: string;
+  /** Herdr terminal handle (PAN-5843): invalidates a cached root pid across a pane restart. */
+  terminalId?: string;
   startedAt?: string;
   lastActivity?: string;
 }
@@ -70,6 +80,7 @@ export async function listAgentPanes(): Promise<MinimalAgentState[]> {
         status: pane.state,
         role: pane.role ?? 'terminal',
         model: pane.model,
+        ...(pane.terminalId !== undefined ? { terminalId: pane.terminalId } : {}),
         ...(since ? { startedAt: since, lastActivity: since } : {}),
       };
     });
@@ -169,6 +180,105 @@ export function getAgentStatsSnapshotEffect(
     if (agents.length === 0) {
       return buildAgentStatsSnapshot({ agents, sessionRoots: [], processes: [], nowMs });
     }
+
+    const backend = yield* Effect.promise(() => (deps.backendName ?? hostTerminalBackendName)());
+    const { sessionRoots, processes } = backend === 'herdr'
+      ? yield* resolveHerdrSessionRoots(agents, deps)
+      : yield* resolveTmuxSessionRoots(agents, deps);
+
+    // Keep injected event readers compatible; production reads only grouped
+    // totals from the worker, never a synchronous event list for each agent.
+    const queryCostEvents = deps.queryCostEvents;
+    const costStatsByAgent = queryCostEvents
+      ? new Map(agents.map(agent => [agent.id, computeAgentCostStats(queryCostEvents({ agentId: agent.id }), nowMs)]))
+      : new Map(yield* Effect.promise(() => (deps.readCostStats ?? getAgentCostStatsSnapshot)(agents.map(agent => agent.id))));
+
+    return buildAgentStatsSnapshot({
+      agents,
+      sessionRoots,
+      processes,
+      costStatsByAgent,
+      nowMs,
+    });
+  });
+}
+
+/** paneId -> last-resolved shell pid, invalidated when terminalId changes or the pid drops out of the process table. */
+const shellPidCache = new Map<string, { terminalId: string | undefined; shellPid: number }>();
+
+/** Tests only: drop the Herdr root-pid cache between runs. */
+export function resetAgentStatsCachesForTests(): void {
+  shellPidCache.clear();
+}
+
+function defaultReadShellPid(paneId: string): Promise<number | null> {
+  return readPaneShellPid(paneId, getHerdrApiClient());
+}
+
+/**
+ * Herdr root pid resolution (PAN-5843): tmux's `pane.process_info` call is per
+ * pane, so a cached pid is reused across polls instead of probing every live
+ * agent every time. A cached pid is trusted only while its pane's
+ * `terminalId` is unchanged (a Herdr restart recreates the pane with a new
+ * terminal) and it still appears in the current process table (the shell
+ * exited otherwise). Everything else is probed, bounded to
+ * SHELL_PID_PROBE_CONCURRENCY at a time; a probe that rejects or resolves
+ * null leaves that row's root pid null — it never fails the whole snapshot.
+ */
+function resolveHerdrSessionRoots(
+  agents: MinimalAgentState[],
+  deps: AgentStatsSnapshotDeps,
+): Effect.Effect<{ sessionRoots: AgentSessionRoot[]; processes: AgentProcessRecord[] }, never, never> {
+  return Effect.gen(function* () {
+    const processes = yield* Effect.promise(() => (deps.readProcessTable ?? readBatchedProcessTable)()).pipe(
+      Effect.catch(() => Effect.succeed([] as AgentProcessRecord[])),
+    );
+    const livePids = new Set(processes.map((process) => process.pid));
+    const liveAgentIds = new Set(agents.map((agent) => agent.id));
+    for (const paneId of shellPidCache.keys()) {
+      if (!liveAgentIds.has(paneId)) shellPidCache.delete(paneId);
+    }
+
+    const readShellPid = deps.readShellPid ?? defaultReadShellPid;
+    const resolved: AgentSessionRoot[] = [];
+    const needsProbe: MinimalAgentState[] = [];
+
+    for (const agent of agents) {
+      const cached = shellPidCache.get(agent.id);
+      if (cached && cached.terminalId === agent.terminalId && livePids.has(cached.shellPid)) {
+        resolved.push({ agentId: agent.id, rootPid: cached.shellPid });
+      } else {
+        needsProbe.push(agent);
+      }
+    }
+
+    const probed = yield* Effect.forEach(
+      needsProbe,
+      (agent) => Effect.tryPromise({ try: () => readShellPid(agent.id), catch: (error) => error }).pipe(
+        Effect.catch(() => Effect.succeed(null)),
+      ),
+      { concurrency: SHELL_PID_PROBE_CONCURRENCY },
+    );
+
+    needsProbe.forEach((agent, index) => {
+      const shellPid = probed[index];
+      if (shellPid === null) {
+        shellPidCache.delete(agent.id);
+      } else {
+        shellPidCache.set(agent.id, { terminalId: agent.terminalId, shellPid });
+        resolved.push({ agentId: agent.id, rootPid: shellPid });
+      }
+    });
+
+    return { sessionRoots: resolved, processes };
+  });
+}
+
+function resolveTmuxSessionRoots(
+  agents: MinimalAgentState[],
+  deps: AgentStatsSnapshotDeps,
+): Effect.Effect<{ sessionRoots: AgentSessionRoot[]; processes: AgentProcessRecord[] }, never, never> {
+  return Effect.gen(function* () {
     const sessionNames = yield* (deps.listSessionNames ?? defaultListSessionNames)().pipe(
       Effect.catch(() => Effect.succeed([] as readonly string[])),
     );
@@ -189,20 +299,8 @@ export function getAgentStatsSnapshotEffect(
           Effect.catch(() => Effect.succeed([])),
         )
       : [];
-    // Keep injected event readers compatible; production reads only grouped
-    // totals from the worker, never a synchronous event list for each agent.
-    const queryCostEvents = deps.queryCostEvents;
-    const costStatsByAgent = queryCostEvents
-      ? new Map(agents.map(agent => [agent.id, computeAgentCostStats(queryCostEvents({ agentId: agent.id }), nowMs)]))
-      : new Map(yield* Effect.promise(() => (deps.readCostStats ?? getAgentCostStatsSnapshot)(agents.map(agent => agent.id))));
 
-    return buildAgentStatsSnapshot({
-      agents,
-      sessionRoots,
-      processes,
-      costStatsByAgent,
-      nowMs,
-    });
+    return { sessionRoots, processes };
   });
 }
 

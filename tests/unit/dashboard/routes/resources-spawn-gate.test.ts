@@ -6,6 +6,17 @@ vi.mock('../../../../src/dashboard/server/services/dashboard-poll-snapshots.js',
   getAgentCostStatsSnapshot: async () => [],
 }));
 
+// PAN-5843: building the whole payload resolves a backend and may probe a
+// Herdr root pid; keep this test on the tmux path and off the real census.
+vi.mock('../../../../src/lib/terminal-backends/select.js', async (importOriginal) => ({
+  ...await importOriginal<typeof import('../../../../src/lib/terminal-backends/select.js')>(),
+  hostTerminalBackendName: async () => 'tmux',
+}));
+vi.mock('../../../../src/lib/runtime-census.js', () => ({
+  getRuntimeCensus: async () => ({ sessionNames: new Set(), processesByPid: new Map() }),
+  panePidsForSession: () => [],
+}));
+
 import {
   getResourcesEffect,
   mapSpawnGateDecision,
