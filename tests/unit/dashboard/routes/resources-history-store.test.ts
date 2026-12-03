@@ -1,5 +1,14 @@
+import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
+import {
+  createHistoryPersister,
+  loadPersistedBuckets,
+  resourceHistoryPath,
+} from '../../../../src/dashboard/server/routes/resources/history-persist.js';
 import {
   createResourceHistoryStore,
   HISTORY_METRICS,
@@ -208,5 +217,118 @@ describe('PAN-5847 resource history store', () => {
     expect(store.series('24h', T0).points.cpu).toEqual([]);
     store.record({ cpuPercent: 1, memoryPercent: 1 }, T0 - HOUR_MS);
     expect(store.series('1h', T0 - HOUR_MS).points.cpu).toHaveLength(1);
+  });
+});
+
+describe('PAN-5847 resource history persistence', () => {
+  let dir: string;
+
+  beforeEach(async () => {
+    dir = await mkdtemp(join(tmpdir(), 'pan-5847-history-'));
+  });
+
+  afterEach(async () => {
+    vi.restoreAllMocks();
+    await rm(dir, { recursive: true, force: true });
+  });
+
+  function line(bucket: Record<string, unknown>): string {
+    return JSON.stringify(bucket);
+  }
+
+  it('resolves the default path under OVERDECK_HOME/metrics', () => {
+    expect(resourceHistoryPath()).toMatch(/[\\/]metrics[\\/]resources-history\.jsonl$/);
+  });
+
+  it('skips bad lines, drops buckets older than 7 days, keeps the later duplicate and sorts ascending', async () => {
+    const filePath = join(dir, 'history.jsonl');
+    const now = T0 + 8 * DAY_MS;
+    await writeFile(filePath, [
+      line({ v: 1, t: now - 10 * MINUTE_MS, n: 2, avg: { cpu: 1 }, max: { cpu: 2 } }),
+      '{not json',
+      line({ v: 1, t: now - 8 * DAY_MS, n: 1, avg: { cpu: 9 }, max: { cpu: 9 } }),
+      line({ v: 1, t: now - 20 * MINUTE_MS, n: 1, avg: { cpu: 3 }, max: { cpu: 3 } }),
+      line({ v: 1, t: now - 10 * MINUTE_MS, n: 4, avg: { cpu: 5, bogus: 1 }, max: { cpu: 6 } }),
+      line({ v: 2, t: now - 30 * MINUTE_MS, n: 1, avg: {}, max: {} }),
+      line({ v: 1, t: 'soon', n: 1, avg: {}, max: {} }),
+      '',
+    ].join('\n'));
+
+    const load = await loadPersistedBuckets(now, filePath);
+
+    expect(load.ok).toBe(true);
+    expect(load.needsCompaction).toBe(true);
+    expect(load.buckets).toEqual([
+      { t: now - 20 * MINUTE_MS, n: 1, avg: { cpu: 3 }, max: { cpu: 3 } },
+      { t: now - 10 * MINUTE_MS, n: 4, avg: { cpu: 5 }, max: { cpu: 6 } },
+    ]);
+  });
+
+  it('a clean file needs no compaction', async () => {
+    const filePath = join(dir, 'history.jsonl');
+    await writeFile(filePath, `${line({ v: 1, t: T0, n: 1, avg: { cpu: 1 }, max: { cpu: 1 } })}\n`);
+
+    const load = await loadPersistedBuckets(T0, filePath);
+
+    expect(load).toEqual({ buckets: [{ t: T0, n: 1, avg: { cpu: 1 }, max: { cpu: 1 } }], ok: true, needsCompaction: false });
+  });
+
+  it('a missing file loads as ok and empty without a warning; an unreadable path is not ok and warns', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+
+    expect(await loadPersistedBuckets(T0, join(dir, 'missing.jsonl'))).toEqual({ buckets: [], ok: true, needsCompaction: false });
+    expect(warn).not.toHaveBeenCalled();
+
+    const asDirectory = join(dir, 'is-a-dir.jsonl');
+    await mkdir(asDirectory);
+    const load = await loadPersistedBuckets(T0, asDirectory);
+
+    expect(load.ok).toBe(false);
+    expect(load.buckets).toEqual([]);
+    expect(warn).toHaveBeenCalledWith(expect.stringMatching(/^\[resources-history\]/), expect.any(String));
+  });
+
+  it('append then flush writes one JSON line per bucket, creating the directory', async () => {
+    const filePath = join(dir, 'metrics', 'history.jsonl');
+    const persister = createHistoryPersister(filePath);
+
+    persister.append({ t: T0, n: 3, avg: { cpu: 20, mem: 45 }, max: { cpu: 30, mem: 50 } });
+    persister.append({ t: T0 + 5 * MINUTE_MS, n: 1, avg: { cpu: 5 }, max: { cpu: 5 } });
+    await persister.flush();
+
+    const lines = (await readFile(filePath, 'utf8')).split('\n').filter(Boolean).map((l) => JSON.parse(l) as Record<string, unknown>);
+    expect(lines).toHaveLength(2);
+    expect(lines.map((l) => [l.v, l.t])).toEqual([[1, T0], [1, T0 + 5 * MINUTE_MS]]);
+    expect(lines[1]).toEqual({ v: 1, t: T0 + 5 * MINUTE_MS, n: 1, avg: { cpu: 5 }, max: { cpu: 5 } });
+    expect(await loadPersistedBuckets(T0 + 10 * MINUTE_MS, filePath)).toMatchObject({ ok: true, needsCompaction: false });
+  });
+
+  it('compact rewrites the file with exactly the given buckets', async () => {
+    const filePath = join(dir, 'history.jsonl');
+    const persister = createHistoryPersister(filePath);
+    persister.append({ t: T0, n: 1, avg: { cpu: 1 }, max: { cpu: 1 } });
+    persister.append({ t: T0, n: 2, avg: { cpu: 2 }, max: { cpu: 2 } });
+
+    persister.compact([{ t: T0, n: 2, avg: { cpu: 2 }, max: { cpu: 2 } }]);
+    await persister.flush();
+
+    expect(await readFile(filePath, 'utf8')).toBe(`${line({ v: 1, t: T0, n: 2, avg: { cpu: 2 }, max: { cpu: 2 } })}\n`);
+  });
+
+  it('a write into an unwritable directory warns with [resources-history] and flush does not throw', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+    // A regular file where the directory should be: mkdir and appendFile fail even as root.
+    const blocker = join(dir, 'blocker');
+    await writeFile(blocker, 'x');
+    const persister = createHistoryPersister(join(blocker, 'metrics', 'history.jsonl'));
+
+    persister.append({ t: T0, n: 1, avg: { cpu: 1 }, max: { cpu: 1 } });
+    persister.compact([]);
+    await expect(persister.flush()).resolves.toBeUndefined();
+
+    // The compact still ran after the failed append: the chain survives a failure.
+    expect(warn).toHaveBeenCalledTimes(2);
+    expect(warn.mock.calls.every(([message]) => String(message).startsWith('[resources-history]'))).toBe(true);
+
   });
 });
