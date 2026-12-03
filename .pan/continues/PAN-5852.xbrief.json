@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-5852",
   "created": "2026-12-02T23:09:02.954Z",
-  "updated": "2026-12-03T01:07:34.788Z",
+  "updated": "2026-12-03T01:07:52.160Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -310,6 +310,11 @@
     "rewind-transcript-dispatch.ac4": {
       "status": "completed",
       "doneAt": "2026-12-03T01:07:34.787Z"
+    },
+    "rewind-service-routes": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-5852",
+      "claimedAt": "2026-12-03T01:07:52.159Z"
     }
   }
 }
