@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-5954",
   "created": "2026-12-03T18:43:14.702Z",
-  "updated": "2026-12-03T18:58:39.717Z",
+  "updated": "2026-12-03T18:58:46.458Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -74,6 +74,11 @@
     "dialog-output.ac4": {
       "status": "completed",
       "doneAt": "2026-12-03T18:58:39.716Z"
+    },
+    "deep-link-test": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-5954",
+      "claimedAt": "2026-12-03T18:58:46.458Z"
     }
   }
 }
