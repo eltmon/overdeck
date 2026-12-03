@@ -1,0 +1,104 @@
+/**
+ * PAN-5754 D-3/D-6: how the CLI (and in-pane helpers) authenticate to the dashboard.
+ *
+ * In an isolated context (`OVERDECK_AGENT_TOKEN_FILE` set by the launcher) the only
+ * credential is the agent's own token, sent as `Authorization: Bearer`, and the transport is
+ * the agent socket (`OVERDECK_DASHBOARD_SOCKET`), falling back to loopback TCP only when the
+ * socket is missing, refused or blocked (the Codex sandbox). The internal token is never
+ * read, created or sent there: no fallback to it exists. Outside an isolated context the
+ * behaviour is unchanged: the internal-token header over TCP.
+ */
+import { readFileSync } from 'node:fs';
+import { request as httpRequest } from 'node:http';
+
+import { OVERDECK_AGENT_TOKEN_FILE, OVERDECK_DASHBOARD_SOCKET } from '../agent-isolation/paths.js';
+import { getDashboardApiUrl } from '../config.js';
+import { ensureInternalToken, INTERNAL_TOKEN_HEADER } from '../internal-token.js';
+
+const AGENT_TOKEN_FORMAT = /^odk_[0-9a-f]{64}$/;
+/** Socket errors that mean "no agent socket here": retry once over TCP. */
+const SOCKET_FALLBACK_CODES: ReadonlySet<string> = new Set(['ENOENT', 'ECONNREFUSED', 'EPERM']);
+
+export class AgentCredentialError extends Error {
+  override readonly name = 'AgentCredentialError';
+}
+
+export function isIsolatedAgentContext(env: NodeJS.ProcessEnv = process.env): boolean {
+  return (env[OVERDECK_AGENT_TOKEN_FILE] ?? '') !== '';
+}
+
+/** The agent token, read fresh on each call. Throws `AgentCredentialError` when unreadable or malformed. */
+export function readAgentToken(env: NodeJS.ProcessEnv = process.env): string {
+  const file = env[OVERDECK_AGENT_TOKEN_FILE];
+  if (!file) throw new AgentCredentialError(`${OVERDECK_AGENT_TOKEN_FILE} is not set`);
+  let token: string;
+  try {
+    token = readFileSync(file, 'utf8').trim();
+  } catch (error) {
+    throw new AgentCredentialError(`cannot read the agent token at ${file}: ${(error as Error).message}`);
+  }
+  if (!AGENT_TOKEN_FORMAT.test(token)) throw new AgentCredentialError(`the agent token at ${file} is malformed`);
+  return token;
+}
+
+/** The auth header for a dashboard call from this process. */
+export function dashboardAuthHeaders(env: NodeJS.ProcessEnv = process.env): Record<string, string> {
+  if (isIsolatedAgentContext(env)) return { authorization: `Bearer ${readAgentToken(env)}` };
+  return { [INTERNAL_TOKEN_HEADER]: ensureInternalToken() };
+}
+
+function withAuth(init: RequestInit, env: NodeJS.ProcessEnv): Headers {
+  const headers = new Headers(init.headers);
+  headers.delete(INTERNAL_TOKEN_HEADER);
+  headers.delete('authorization');
+  for (const [key, value] of Object.entries(dashboardAuthHeaders(env))) headers.set(key, value);
+  return headers;
+}
+
+async function requestOverSocket(socketPath: string, path: string, init: RequestInit, headers: Headers): Promise<Response> {
+  const body = init.body == null ? undefined : Buffer.from(await new Response(init.body).arrayBuffer());
+  if (body !== undefined) headers.set('content-length', String(body.byteLength));
+  return new Promise<Response>((resolve, reject) => {
+    const req = httpRequest({
+      socketPath,
+      path,
+      method: init.method ?? 'GET',
+      headers: Object.fromEntries(headers.entries()),
+      ...(init.signal ? { signal: init.signal } : {}),
+    }, (res) => {
+      const chunks: Buffer[] = [];
+      res.on('data', (chunk: Buffer) => chunks.push(chunk));
+      res.on('error', reject);
+      res.on('end', () => {
+        const status = res.statusCode ?? 502;
+        const responseHeaders = new Headers();
+        for (const [key, value] of Object.entries(res.headers)) {
+          if (value === undefined) continue;
+          for (const item of Array.isArray(value) ? value : [value]) responseHeaders.append(key, item);
+        }
+        const nullBody = status === 204 || status === 205 || status === 304;
+        resolve(new Response(nullBody ? null : Buffer.concat(chunks), { status, statusText: res.statusMessage ?? '', headers: responseHeaders }));
+      });
+    });
+    req.on('error', reject);
+    req.end(body);
+  });
+}
+
+/**
+ * `fetch` against the dashboard with this process's credential. `path` starts with `/api/…`.
+ * Any caller-set internal-token or authorization header is replaced.
+ */
+export async function dashboardFetch(path: string, init: RequestInit = {}, env: NodeJS.ProcessEnv = process.env): Promise<Response> {
+  const headers = withAuth(init, env);
+  const socketPath = isIsolatedAgentContext(env) ? env[OVERDECK_DASHBOARD_SOCKET] : undefined;
+  if (socketPath) {
+    try {
+      return await requestOverSocket(socketPath, path, init, headers);
+    } catch (error) {
+      const code = (error as NodeJS.ErrnoException).code;
+      if (code === undefined || !SOCKET_FALLBACK_CODES.has(code)) throw error;
+    }
+  }
+  return fetch(`${getDashboardApiUrl()}${path}`, { ...init, headers });
+}
