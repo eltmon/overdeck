@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-5812",
   "created": "2026-12-03T21:38:04.119Z",
-  "updated": "2026-12-03T21:57:43.833Z",
+  "updated": "2026-12-03T21:57:45.642Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -120,6 +120,11 @@
     "commit-lookups-memo.ac4": {
       "status": "completed",
       "doneAt": "2026-12-03T21:57:43.833Z"
+    },
+    "tmux-session-snapshot": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-5812",
+      "claimedAt": "2026-12-03T21:57:45.641Z"
     }
   }
 }
