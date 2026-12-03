@@ -42,9 +42,11 @@ export function HistorySection({ forecast, history, onHighlightTarget }: History
           <h2 className="font-mono-ui text-xs uppercase text-muted-foreground">Last 24h</h2>
         </div>
         <ResourceHistoryChart history={data} />
-        <div className="border-t border-border p-4">
-          <ForecastBar forecast={forecast} />
-        </div>
+        {(forecast?.stacks.length ?? 0) > 0 && (
+          <div className="border-t border-border p-4">
+            <ForecastBar forecast={forecast} />
+          </div>
+        )}
       </div>
       <div className="border border-border bg-background">
         <div className="border-b border-border px-4 py-3 font-mono-ui text-xs uppercase text-muted-foreground">Annotations</div>
