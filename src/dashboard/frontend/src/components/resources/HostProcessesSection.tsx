@@ -20,6 +20,7 @@ export function HostProcessesSection({ processes, filter, onFocusRow }: HostProc
             <button
               key={process.id}
               type="button"
+              data-row-id={`process:${process.id}`}
               className={`grid w-full grid-cols-[1fr_140px_140px_1fr] items-center gap-3 bg-background px-4 py-3 text-left text-sm hover:bg-muted/40 focus:bg-muted focus:outline-none ${retained ? 'opacity-60' : ''}`}
               onFocus={() => onFocusRow(`process:${process.id}`)}
             >

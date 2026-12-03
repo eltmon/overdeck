@@ -1,3 +1,5 @@
+import { cleanup, render } from '@testing-library/react';
+import { createElement } from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import type {
@@ -8,6 +10,7 @@ import type {
   ResourceHistoryAnnotation,
   ResourceHistoryAnnotationTarget,
 } from '../../../types';
+import { HostProcessesSection } from '../HostProcessesSection';
 import {
   annotationLink,
   highlightRow,
@@ -129,5 +132,41 @@ describe('highlightRow', () => {
 
   it('returns false for a row that is not on the page', () => {
     expect(highlightRow('process:"gone"')).toBe(false);
+  });
+});
+
+describe('Host processes row ids (PAN-5847)', () => {
+  afterEach(() => {
+    cleanup();
+  });
+
+  function hostProcess(id: string, pids: number[]): HostProcessResource {
+    return {
+      id,
+      family: id,
+      label: id,
+      owner: { label: 'host' },
+      pidCount: pids.length,
+      pids,
+      cpuPercent: 10,
+      memoryBytes: 1024,
+      peakCpuPercent: 10,
+      peakMemoryBytes: 1024,
+    };
+  }
+
+  it('gives every row process:<id> and highlightRow flashes it', () => {
+    const { container } = render(createElement(HostProcessesSection, {
+      processes: [hostProcess('chrome-headless', [11, 12]), hostProcess('java', [40])],
+      filter: '',
+      onFocusRow: () => undefined,
+    }));
+    const rows = Array.from(container.querySelectorAll<HTMLElement>('button[data-row-id]'));
+    expect(rows.map((row) => row.dataset['rowId'])).toEqual(['process:chrome-headless', 'process:java']);
+    for (const row of rows) row.scrollIntoView = vi.fn();
+
+    expect(highlightRow('process:java')).toBe(true);
+    expect(rows[1]!.classList.contains('anim-row-flash')).toBe(true);
+    expect(rows[0]!.classList.contains('anim-row-flash')).toBe(false);
   });
 });
