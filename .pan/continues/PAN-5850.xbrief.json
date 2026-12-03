@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-5850",
   "created": "2026-12-02T23:53:42.282Z",
-  "updated": "2026-12-03T01:19:43.287Z",
+  "updated": "2026-12-03T01:20:17.610Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -140,6 +140,11 @@
     "wi4-upgrade-steps.ac4": {
       "status": "completed",
       "doneAt": "2026-12-03T01:19:43.287Z"
+    },
+    "wi5-upgrade-scan": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-5850",
+      "claimedAt": "2026-12-03T01:20:17.610Z"
     }
   }
 }
