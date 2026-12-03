@@ -4,17 +4,17 @@
     "created": "2026-12-03T15:21:48Z",
     "author": "overdeck/0.0.0",
     "description": "Plan for PAN-5494: MCP relay (S-E): Settings switch, enable flow, end-to-end test and user docs",
-    "updated": "2026-12-03T15:29:05.751Z"
+    "updated": "2026-12-03T15:32:30.031Z"
   },
   "plan": {
     "id": "pan-5494",
     "title": "MCP relay (S-E): Settings switch, enable flow, end-to-end test and user docs",
-    "status": "proposed",
+    "status": "running",
     "uid": "13d5ab4a-546f-4393-abfc-2780b8ff03cd",
     "author": "agent:claude-opus-5-5",
-    "sequence": 2,
+    "sequence": 5,
     "created": "2026-12-03T15:21:48Z",
-    "updated": "2026-12-03T15:29:05.751Z",
+    "updated": "2026-12-03T15:32:30.031Z",
     "references": [
       {
         "uri": "https://github.com/eltmon/overdeck/issues/5494",
@@ -825,5 +825,5 @@
       }
     ]
   },
-  "status": "proposed"
+  "status": "active"
 }
