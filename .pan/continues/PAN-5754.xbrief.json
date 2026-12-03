@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-5754",
   "created": "2026-12-03T21:28:28.525Z",
-  "updated": "2026-12-03T23:49:21.009Z",
+  "updated": "2026-12-03T23:53:19.545Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -536,9 +536,18 @@
       "doneAt": "2026-12-03T23:49:18.971Z"
     },
     "verb-coverage": {
-      "status": "in_progress",
+      "status": "completed",
       "claimedBy": "agent-pan-5754",
-      "claimedAt": "2026-12-03T23:49:21.009Z"
+      "claimedAt": "2026-12-03T23:49:21.009Z",
+      "doneAt": "2026-12-03T23:53:19.545Z"
+    },
+    "verb-coverage.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-03T23:53:19.545Z"
+    },
+    "verb-coverage.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-03T23:53:19.545Z"
     }
   }
 }
