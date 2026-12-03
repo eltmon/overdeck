@@ -170,7 +170,7 @@ function fixtureSnapshot(overrides: Partial<ResourcesSnapshot> = {}): ResourcesS
       mem: { usedBytes: 6 * 1024 ** 3, availableBytes: 2 * 1024 ** 3, swapUsedBytes: 1, swapTotalBytes: 2 },
       disk: { usedBytes: 70, freeBytes: 30, reclaimableBytes: 0 },
       docker: { containers: 2, running: 1, stacks: 2, networks: 4, networkPool: { used: 4, total: 31 }, stale: false },
-      agents: { sessions: 1, active: 1, idleOver15m: 0, burnUsdPerHour: 1, hypotheticalUsdPerHour: 0, totalUsd: 2 },
+      agents: { live: 1, working: 1, blocked: 0, idle: 0, finished: 0, burnUsdPerHour: 1, hypotheticalUsdPerHour: 0, totalUsd: 2 },
     },
     ...overrides,
   };

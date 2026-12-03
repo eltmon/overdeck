@@ -42,7 +42,7 @@ const mockSnapshot: ResourcesSnapshot = {
     mem: { usedBytes: 6, availableBytes: 2, swapUsedBytes: 0, swapTotalBytes: 0 },
     disk: { usedBytes: 7, freeBytes: 3, reclaimableBytes: 0 },
     docker: { containers: 1, running: 1, stacks: 1, networks: 2, networkPool: { used: 2, total: 31 }, stale: false },
-    agents: { sessions: 1, active: 1, idleOver15m: 0, burnUsdPerHour: 0, hypotheticalUsdPerHour: 0, totalUsd: 0 },
+    agents: { live: 1, working: 1, blocked: 0, idle: 0, finished: 0, burnUsdPerHour: 0, hypotheticalUsdPerHour: 0, totalUsd: 0 },
   },
   updatedAt: new Date().toISOString(),
 };

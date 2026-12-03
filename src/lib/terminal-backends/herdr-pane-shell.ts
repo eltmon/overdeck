@@ -68,6 +68,27 @@ async function readRestored(
   }
 }
 
+/** The shell pid behind a Herdr pane, via pane.process_info; null on any failure or non-positive-integer value. */
+export async function readPaneShellPid(
+  paneId: string,
+  api: Pick<HerdrApiClient, 'call'>,
+  timeoutMs = PROBE_TIMEOUT_MS,
+): Promise<number | null> {
+  let shellPid: number | null | undefined;
+  try {
+    const result = await api.call<{ process_info?: { shell_pid?: number | null } }>(
+      'pane.process_info',
+      { pane_id: paneId },
+      { timeoutMs },
+    );
+    shellPid = result.process_info?.shell_pid;
+  } catch {
+    return null;
+  }
+  if (typeof shellPid !== 'number' || !Number.isInteger(shellPid) || shellPid <= 0) return null;
+  return shellPid;
+}
+
 /** Probe whether a Herdr pane's shell was restored and whether it has children. */
 export async function readPaneShellOrigin(
   paneId: string,
@@ -75,18 +96,8 @@ export async function readPaneShellOrigin(
   deps: PaneShellDeps = {},
 ): Promise<PaneShellOrigin> {
   const readText = deps.readText ?? ((path: string) => readFile(path, 'utf-8'));
-  let shellPid: number | null | undefined;
-  try {
-    const result = await api.call<{ process_info?: { shell_pid?: number | null } }>(
-      'pane.process_info',
-      { pane_id: paneId },
-      { timeoutMs: PROBE_TIMEOUT_MS },
-    );
-    shellPid = result.process_info?.shell_pid;
-  } catch {
-    return UNKNOWN;
-  }
-  if (typeof shellPid !== 'number' || !Number.isInteger(shellPid) || shellPid <= 0) return UNKNOWN;
+  const shellPid = await readPaneShellPid(paneId, api, PROBE_TIMEOUT_MS);
+  if (shellPid === null) return UNKNOWN;
   const [restored, hasChildren] = await Promise.all([
     readRestored(shellPid, readText),
     readHasChildren(shellPid, readText),

@@ -130,7 +130,7 @@ function resourcesPayload() {
       mem: { usedBytes: 11 * 1024 ** 3, availableBytes: 5 * 1024 ** 3, swapUsedBytes: 512 * 1024 ** 2, swapTotalBytes: 8 * 1024 ** 3 },
       disk: { usedBytes: 420 * 1024 ** 3, freeBytes: 160 * 1024 ** 3, reclaimableBytes: 5 * 1024 ** 3 },
       docker: { containers: 7, running: 5, stacks: 2, networks: 6, networkPool: { used: 6, total: 31 }, stale: false },
-      agents: { sessions: 3, active: 2, idleOver15m: 1, burnUsdPerHour: 0, hypotheticalUsdPerHour: 2.2, totalUsd: 8.75 },
+      agents: { live: 2, working: 1, blocked: 0, idle: 1, finished: 0, burnUsdPerHour: 0, hypotheticalUsdPerHour: 2.2, totalUsd: 8.75 },
     },
     spawnGate: { state: 'OPEN', reason: 'capacity available', pressure: 0.42, warnings: [] },
     stacks: [{

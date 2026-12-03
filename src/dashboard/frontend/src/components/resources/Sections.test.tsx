@@ -14,6 +14,20 @@ describe('Machine Room sections', () => {
     expect(screen.getByText('$0.00/h · $3.50')).toHaveAttribute('title', 'Hypothetical $1.80/h');
   });
 
+  it('renders the resource stats agent key as the row name, not the Herdr pane id (PAN-5843)', () => {
+    render(<AgentsSection agents={[herdrAgentFixture()]} filter="" onFocusRow={() => undefined} />);
+
+    expect(screen.getByText('agent-pan-1')).toBeTruthy();
+    expect(screen.queryByText('w1:p1')).toBeNull();
+  });
+
+  it('renders an idle chip with no suffix when idleMinutes is null, and "-30m" when it is 30 (PAN-5843)', () => {
+    render(<AgentsSection agents={[idleAgentFixture('agent-idle-null', null), idleAgentFixture('agent-idle-30', 30)]} filter="" onFocusRow={() => undefined} />);
+
+    expect(screen.getByText('idle')).toBeTruthy();
+    expect(screen.getByText('idle-30m')).toBeTruthy();
+  });
+
   it('renders core services and expands support fleet members', () => {
     render(<CoreServicesSection services={coreServicesFixture()} filter="" onFocusRow={() => undefined} />);
 
@@ -57,6 +71,63 @@ function agentFixture(): Agent {
       burnUsdPerHour: 0,
       hypotheticalUsdPerHour: 1.8,
       totalUsd: 3.5,
+    },
+  };
+}
+
+function herdrAgentFixture(): Agent {
+  return {
+    id: 'w1:p1',
+    issueId: 'PAN-1',
+    runtime: 'claude-code',
+    model: 'claude-opus-5',
+    status: 'running',
+    startedAt: '2026-07-07T11:00:00.000Z',
+    consecutiveFailures: 0,
+    killCount: 0,
+    role: 'work',
+    resourceStats: {
+      id: 'w1:p1',
+      agentId: 'agent-pan-1',
+      issueId: 'PAN-1',
+      role: 'work',
+      model: 'claude-opus-5',
+      status: 'working',
+      statusChip: { state: 'working', idleMinutes: 0, fanOut: false },
+      rootPid: 500,
+      processCount: 1,
+      cpuPercent: 1,
+      memoryBytes: 1024,
+      burnUsdPerHour: 0,
+      totalUsd: 0,
+    },
+  };
+}
+
+function idleAgentFixture(id: string, idleMinutes: number | null): Agent {
+  return {
+    id,
+    issueId: 'PAN-1',
+    runtime: 'claude-code',
+    model: 'claude-opus-5',
+    status: 'running',
+    startedAt: '2026-07-07T11:00:00.000Z',
+    consecutiveFailures: 0,
+    killCount: 0,
+    role: 'work',
+    resourceStats: {
+      id,
+      issueId: 'PAN-1',
+      role: 'work',
+      model: 'claude-opus-5',
+      status: 'done',
+      statusChip: { state: 'idle', idleMinutes, fanOut: false },
+      rootPid: null,
+      processCount: 0,
+      cpuPercent: 0,
+      memoryBytes: 0,
+      burnUsdPerHour: 0,
+      totalUsd: 0,
     },
   };
 }
