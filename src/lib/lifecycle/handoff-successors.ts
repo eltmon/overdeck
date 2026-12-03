@@ -6,10 +6,16 @@
  * only when its ancestry reaches a Flywheel conversation and its transcript
  * affirmatively shows the last turn ended; the runtime mirror can only keep a
  * row. Session liveness is never read: a failed probe looks like "not running".
+ * Only Claude Code transcripts prove a turn ended (an end_turn tail with no
+ * pending tool): the Codex and Kimi parsers mark completion on any trailing
+ * agent message, so successors on other harnesses are kept.
  * Operator-rooted successors, the Flywheel itself and the conversation running
  * close-out are kept. Every outcome is a `stepOk` or `stepSkipped`, so this
  * never fails close-out.
  */
+import { constants } from 'node:fs';
+import { access } from 'node:fs/promises';
+
 import { Effect } from 'effect';
 
 import { getAgentRuntimeState, type AgentRuntimeState } from '../agents/runtime-state.js';
@@ -30,6 +36,8 @@ const LIST_STEP = 'close-out:handoff-successors';
 const ARCHIVE_STEP = 'close-out:archive-handoff-successor';
 const MAX_ANCESTRY_HOPS = 32;
 const ISSUE_ID_IN_TITLE = /\b([A-Za-z]+-\d+)\b/;
+/** Harnesses whose transcript turnEnded is affirmative evidence; a null harness reads as claude-code. */
+const TURN_END_PROVABLE_HARNESSES: ReadonlySet<string> = new Set(['claude-code']);
 
 export interface HandoffSuccessorDeps {
   /** Names of successor rows for the issue (D2 + D3 SQL prefilter), archived or not. */
@@ -83,6 +91,9 @@ async function defaultRuntimeState(tmuxSession: string): Promise<AgentRuntimeSta
 }
 
 async function defaultTranscriptWaiting(file: string): Promise<boolean> {
+  // scanPendingInputs answers "nothing pending" when it cannot read the file;
+  // throw first so an unreadable transcript keeps the row as "activity unknown".
+  await access(file, constants.R_OK);
   const scan = await scanPendingInputs(file);
   return scan.askUserQuestions.length > 0 || scan.exitPlanModePending;
 }
@@ -125,6 +136,8 @@ function rootName(conv: LegacyConversation, getById: (id: number) => LegacyConve
 
 /** Why an unarchived Flywheel successor must be kept, or null when its last turn ended. */
 async function keepReason(conv: LegacyConversation, deps: Required<HandoffSuccessorDeps>): Promise<string | null> {
+  const harness = conv.harness ?? 'claude-code';
+  if (!TURN_END_PROVABLE_HARNESSES.has(harness)) return `turn end not provable from ${harness} transcripts; archive it by hand`;
   const mirror = await deps.runtimeState(conv.tmuxSession).catch(() => null);
   if (mirror?.state === 'active') return 'mid-turn';
   if (mirror?.state === 'waiting-on-human') return 'waiting for an operator answer';

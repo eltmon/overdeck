@@ -125,6 +125,22 @@ describe('archiveIssueHandoffSuccessors (PAN-5853 WI-5)', () => {
     ]);
   });
 
+  it('keeps a successor on a harness whose transcript cannot prove the turn ended, without reading it', async () => {
+    const codex = conv('codex', flywheel, { harness: 'codex' } as Partial<LegacyConversation>);
+    const legacy = conv('legacy', flywheel, { harness: null } as Partial<LegacyConversation>);
+    const deps = harness({ rows: [flywheel, codex, legacy], candidates: ['codex', 'legacy'] });
+
+    const result = await archiveIssueHandoffSuccessors('PAN-1', deps);
+
+    expect(details(result)).toEqual([
+      'Kept codex: turn end not provable from codex transcripts; archive it by hand',
+      'Archived legacy "PAN-1 work legacy"',
+    ]);
+    expect(deps.archive).toHaveBeenCalledTimes(1);
+    expect(deps.archive).toHaveBeenCalledWith('legacy');
+    expect(deps.sessionFile).toHaveBeenCalledTimes(1);
+  });
+
   it('keeps a successor whose transcript read throws as activity unknown', async () => {
     const broken = conv('broken', flywheel);
     const deps = harness({ rows: [flywheel, broken], candidates: ['broken'] });

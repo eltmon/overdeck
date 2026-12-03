@@ -4,8 +4,10 @@
  *
  * A worktree is removed when it is a linked worktree (not a primary checkout),
  * not an issue workspace, not the working directory of any unarchived
- * conversation, not in use by any process, clean, and has no commit missing
- * from every remote. Removal is `git worktree remove <path>` run from the main
+ * conversation, not in use by any process, clean, has no commit missing
+ * from every remote, and holds no gitignored file outside the rebuildable
+ * build and cache directories (`git worktree remove` deletes ignored files,
+ * and plain `git status` does not list them). Removal is `git worktree remove <path>` run from the main
  * checkout: never `--force`, never `rm -rf`, and the branch is kept. Every
  * outcome is one `close-out:remove-handoff-worktree` step, ok or skipped.
  */
@@ -22,6 +24,9 @@ import { stepOk, stepSkipped, type StepResult } from './types.js';
 const execFileAsync = promisify(execFile);
 const STEP = 'close-out:remove-handoff-worktree';
 const ISSUE_WORKSPACE = /\/workspaces\/feature-[^/]+$/;
+/** Ignored paths that a build or install recreates; anything else ignored keeps the worktree. */
+const REBUILDABLE_IGNORED = /(^|\/)(node_modules|dist|\.cache|target|coverage|\.wrangler|\.turbo)(\/|$)|(^|\/)\.husky\/_(\/|$)/;
+const LISTED_IGNORED_PATHS = 3;
 
 export interface HandoffWorktreeDeps {
   git?: (args: string[], cwd: string) => Promise<string>;
@@ -83,6 +88,15 @@ async function keepReason(path: string, deps: Required<HandoffWorktreeDeps>): Pr
   if (pids.length > 0 || atOrInside(ownCwd, path)) return `in use by process ${pids.length > 0 ? pids.join(', ') : String(process.pid)}`;
   const dirty = (await deps.git(['status', '--porcelain'], path)).split('\n').filter((line) => line.trim()).length;
   if (dirty > 0) return `${dirty} uncommitted or untracked paths`;
+  const ignored = (await deps.git(['status', '--porcelain=v1', '-z', '--ignored=matching'], path))
+    .split('\0')
+    .filter((entry) => entry.startsWith('!! '))
+    .map((entry) => entry.slice(3))
+    .filter((entry) => !REBUILDABLE_IGNORED.test(entry));
+  if (ignored.length > 0) {
+    const more = ignored.length > LISTED_IGNORED_PATHS ? ` (+${ignored.length - LISTED_IGNORED_PATHS} more)` : '';
+    return `ignored files would be deleted: ${ignored.slice(0, LISTED_IGNORED_PATHS).join(', ')}${more}`;
+  }
   const unpushed = Number.parseInt((await deps.git(['rev-list', '--count', 'HEAD', '--not', '--remotes'], path)).trim(), 10);
   if (!Number.isFinite(unpushed)) return 'could not count commits missing from the remotes';
   if (unpushed > 0) return `${unpushed} commits on no remote branch`;

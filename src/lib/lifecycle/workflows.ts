@@ -676,9 +676,6 @@ async function resetIssueToTodoImpl(ctx: LifecycleContext): Promise<StepResult> 
   }
 }
 
-/**
- * Clear review status for an issue.
- */
 /** PAN-5853: archive the issue's Flywheel handoff successors, then remove their clean worktrees. Never fails close-out. */
 async function cleanUpHandoffSuccessors(issueId: string): Promise<StepResult[]> {
   try {
@@ -692,6 +689,9 @@ async function cleanUpHandoffSuccessors(issueId: string): Promise<StepResult[]> 
   }
 }
 
+/**
+ * Clear review status for an issue.
+ */
 async function resetPostMergeStateForIssue(issueId: string): Promise<void> {
   try {
     const { resetPostMergeState } = await import('../cloister/merge-agent.js');

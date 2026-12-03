@@ -41,7 +41,8 @@ beforeEach(() => {
   git(['init', '--bare', '-q', '-b', 'main', origin], root);
   git(['clone', '-q', origin, clone], root);
   writeFileSync(join(clone, 'README.md'), 'hello\n');
-  git(['add', 'README.md'], clone);
+  writeFileSync(join(clone, '.gitignore'), '.tmp/\nnode_modules/\n');
+  git(['add', 'README.md', '.gitignore'], clone);
   git(['commit', '-q', '-m', 'init'], clone);
   git(['push', '-q', 'origin', 'HEAD:main'], clone);
 });
@@ -89,6 +90,29 @@ describe('removeHandoffWorktrees (PAN-5853 WI-6)', () => {
     expect(lines(steps)).toEqual([`Kept worktree ${path} of dirty: 1 uncommitted or untracked paths`]);
     expect(steps[0]).toMatchObject({ success: true, skipped: true });
     expect(existsSync(join(path, 'notes.txt'))).toBe(true);
+  });
+
+  it('keeps a worktree holding an ignored file that git status --porcelain does not list', async () => {
+    const path = addWorktree('hoff-notes');
+    mkdirSync(join(path, '.tmp'));
+    writeFileSync(join(path, '.tmp', 'note.md'), 'evidence\n');
+    expect(git(['status', '--porcelain'], path)).toBe('');
+
+    const steps = await removeHandoffWorktrees([{ name: 'notes', cwd: path }], quiet);
+
+    expect(lines(steps)).toEqual([`Kept worktree ${path} of notes: ignored files would be deleted: .tmp/`]);
+    expect(existsSync(join(path, '.tmp', 'note.md'))).toBe(true);
+  });
+
+  it('removes a worktree whose only ignored content is a rebuildable node_modules', async () => {
+    const path = addWorktree('hoff-deps');
+    mkdirSync(join(path, 'node_modules', 'left-pad'), { recursive: true });
+    writeFileSync(join(path, 'node_modules', 'left-pad', 'index.js'), 'module.exports = 1;\n');
+
+    const steps = await removeHandoffWorktrees([{ name: 'deps', cwd: path }], quiet);
+
+    expect(lines(steps)).toEqual([`Removed worktree ${path} (branch kept)`]);
+    expect(existsSync(path)).toBe(false);
   });
 
   it('keeps a clean worktree with a commit on no remote ref', async () => {

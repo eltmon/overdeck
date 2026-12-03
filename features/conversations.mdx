@@ -662,12 +662,14 @@ somewhere else.
 
 When an issue is closed out, Overdeck archives the Flywheel's handoff
 successors for that issue: the conversations `pan handoff` created from the
-Flywheel to work on it. It archives one only when its transcript shows the last
-turn ended, so a successor that is mid-turn or waiting for an answer is kept
-and named in the close-out output. Each archived successor's handoff worktree
-is removed only when it is clean and every commit is on a remote; otherwise it
-is kept and the reason is printed. Handoffs you start yourself are never
-archived.
+Flywheel to work on it. It archives one only when its Claude Code transcript
+shows the last turn ended, so a successor that is mid-turn, waiting for an
+answer, or running on another harness is kept and named in the close-out
+output. Each archived successor's handoff worktree is removed only when it is
+clean, every commit is on a remote, and its only gitignored content is
+rebuildable (`node_modules`, `dist`, `.cache` and similar). A worktree with
+ignored notes, such as a `.tmp/` folder, is kept and the reason is printed.
+Handoffs you start yourself are never archived.
 
 <Note>
 **Fast summary** is an advanced toggle under *Fresh summary* that skips the LLM

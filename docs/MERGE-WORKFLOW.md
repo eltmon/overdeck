@@ -963,7 +963,8 @@ verifies the network is gone, completes the xBRIEF, archives planning
 artifacts, and closes the tracker issue per `close_out` config. It then
 archives the issue's Flywheel handoff successors whose last turn ended
 (`close-out:archive-handoff-successor`) and removes their clean, pushed handoff
-worktrees (`close-out:remove-handoff-worktree`); both only report what they
+worktrees that hold no ignored files beyond rebuildable build and dependency
+folders (`close-out:remove-handoff-worktree`); both only report what they
 kept and never fail the close-out (PAN-5853). Host
 hygiene (orphaned Docker networks/containers, stale worktrees, disk
 pressure) also runs from a plain interval scheduler independent of any
