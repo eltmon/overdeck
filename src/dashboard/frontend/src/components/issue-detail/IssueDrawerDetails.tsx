@@ -95,7 +95,7 @@ function formatDuration(seconds: number | null): string | null {
 
 /** The first pane for `phase`, preferring one that is still active (D-13). */
 function pickPhasePane(panes: readonly BackendPane[], phase: Phase): BackendPane | undefined {
-  const candidates = panes.filter((pane) => ROLE_TO_PHASE[pane.role] === phase && presenceForPaneState(pane.state) !== 'ended');
+  const candidates = panes.filter((pane) => pane.role !== undefined && ROLE_TO_PHASE[pane.role] === phase && presenceForPaneState(pane.state) !== 'ended');
   return candidates.find((pane) => presenceForPaneState(pane.state) === 'active') ?? candidates[0];
 }
 

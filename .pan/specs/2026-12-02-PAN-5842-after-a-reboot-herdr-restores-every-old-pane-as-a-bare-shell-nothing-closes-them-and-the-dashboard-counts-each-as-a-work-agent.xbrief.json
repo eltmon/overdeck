@@ -1,0 +1,606 @@
+{
+  "xBRIEFInfo": {
+    "version": "0.8",
+    "created": "2026-12-02T23:11:29Z",
+    "author": "overdeck/0.0.0",
+    "description": "Plan for PAN-5842: After a reboot Herdr restores every old pane as a bare shell; nothing closes them and the dashboard counts each as a work agent",
+    "updated": "2026-12-02T23:18:23.747Z"
+  },
+  "plan": {
+    "id": "pan-5842",
+    "title": "After a reboot Herdr restores every old pane as a bare shell; nothing closes them and the dashboard counts each as a work agent",
+    "status": "running",
+    "uid": "193af6c0-c9db-47c4-b018-31309285b129",
+    "author": "agent:claude-opus-5-5",
+    "sequence": 5,
+    "created": "2026-12-02T23:11:29Z",
+    "updated": "2026-12-02T23:18:23.747Z",
+    "references": [
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/5842",
+        "label": "PAN-5842",
+        "type": "issue"
+      }
+    ],
+    "tags": [
+      "herdr",
+      "terminal-backend",
+      "residue-reaper",
+      "backend-inventory",
+      "resources"
+    ],
+    "metadata": {
+      "sizeJustification": "The role change is one contract edit whose typecheck fallout must land in the same commit; the reaper, inventory and launch halves of the issue are each small and are kept in one plan because the issue's two required tests and its docs cover both halves.",
+      "canonicalFilename": "2026-12-02-PAN-5842-after-a-reboot-herdr-restores-every-old-pane-as-a-bare-shell-nothing-closes-them-and-the-dashboard-counts-each-as-a-work-agent.xbrief.json",
+      "promotionIntent": "automatic"
+    },
+    "narratives": {
+      "Problem": "After a reboot Herdr recreates every saved pane as a bare shell with no tokens. The PAN-4582 residue reaper never closes them because it only considers workspaces with an issue token (a restore drops it) and always keeps a workspace's last pane; 49 of the 53 bare panes on 2026-12-02 were the only pane of a token-less workspace. The backend inventory gives every token-less pane role 'work', so /api/resources lists them as work agents.",
+      "Proposal": "Keep Herdr's restore (herdr 0.9.1 has no setting to skip it) and extend the existing residue reaper: a pane is restored when its shell started within 120 s of the Herdr session server (read from /proc); a restored pane with no tokens, no detected agent, its shell at the prompt and no child process closes on its second sighting in any workspace, its workspace's last pane included, with a confirm sweep 60 s after the first sighting. BackendPane.role becomes optional so the inventory never invents 'work', and the Resources agent lists keep only panes with an agentId (isAgentPane). launchAgentPane retries once when its workspace was closed under it (workspace_not_found).",
+      "NonGoals": "- No pan doctor change and no edit of Herdr's session.json or systemd unit\n- No Resources UI rework: the 'Unmanaged terminal panes' group, its Close button and the paid-resources band belong to PAN-5840\n- No new dashboard sweep service and no new backend connection listener; the Deacon hygiene scheduler stays the only runner\n- No change to how runtime-created workspace root shells (not restored) are reaped\n- No workspace_not_found retry outside launchAgentPane (pan spawn CLI, companion terminals)\n- No restored-pane rule on hosts without /proc (macOS); the old rule still runs there\n- No tagging of New Terminal sessions: they are tmux sessions, not Herdr panes\n- Never close a pane whose shell has a child process"
+    },
+    "autoDecisions": [
+      {
+        "summary": "Root fix: restore, then close (issue option 2), not 'Herdr does not restore panes'",
+        "rationale": "herdr --default-config for 0.9.1 has only resume_agents_on_restore under [session]; skipping restore would mean deleting Herdr's private session.json, losing operator layouts and breaking on upgrades."
+      },
+      {
+        "summary": "No pan doctor check is added",
+        "rationale": "There is no Herdr setting to enforce for the chosen fix; the existing resume_agents_on_restore row stays and the docs explain why."
+      },
+      {
+        "summary": "Extend the PAN-4582 residue reaper instead of adding a boot/restore sweep service",
+        "rationale": "One mechanism that already runs at Deacon startup and every 10 minutes, honors the Deacon pause, and uses the two-sighting guard; a 60 s confirm sweep gives prompt cleanup after boot."
+      },
+      {
+        "summary": "'Restored' = shell started within 120 s of its parent Herdr server, read from /proc",
+        "rationale": "Derivable with no stored state; verified live: restored shells started in the same second as the server, Overdeck and operator panes start later."
+      },
+      {
+        "summary": "New Terminal panes need no tag",
+        "rationale": "The New Terminal drawer creates tmux sessions, not Herdr panes; companion terminals carry tokens; operator panes opened after a restore are not restored by the start-time rule."
+      },
+      {
+        "summary": "BackendPane.role becomes optional; agent = pane with agentId (isAgentPane in contracts)",
+        "rationale": "The issue asks for role undefined; agentId is the existing PAN-4320 agent key already used by the work-agent ceiling."
+      },
+      {
+        "summary": "Add a one-shot workspace_not_found retry to launchAgentPane",
+        "rationale": "Closing a restored workspace's last pane closes the workspace (verified live); a launch that adopted it by label must not fail."
+      }
+    ],
+    "items": [
+      {
+        "id": "shell-origin-probe",
+        "title": "Add readPaneShellOrigin: restored and has-children facts for a Herdr pane shell",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-02T23:11:29Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "backend",
+          "issueLabel": "pan-5842",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "readiness": "ready",
+          "files_scope_confidence": "high",
+          "files_scope": [
+            "src/lib/terminal-backends/herdr-pane-shell.ts",
+            "tests/unit/lib/terminal-backends/herdr-pane-shell.test.ts"
+          ],
+          "verify_commands": [
+            "npx vitest run tests/unit/lib/terminal-backends/herdr-pane-shell.test.ts",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "herdr-pane-shell.test.ts passes",
+            "typecheck completes without errors"
+          ],
+          "traces": [
+            "FR-1",
+            "FR-2",
+            "NFR-1",
+            "NFR-2",
+            "NFR-3"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-1. Create src/lib/terminal-backends/herdr-pane-shell.ts exporting RESTORE_WINDOW_MS = 120_000, PaneShellOrigin { restored: boolean|null; hasChildren: boolean|null }, PaneShellDeps { readText? }, parseProcStat(text) (parse after the LAST ')': fields[1]=ppid, fields[19]=starttime ticks) and readPaneShellOrigin(paneId, api, deps). It calls api.call('pane.process_info', { pane_id }, { timeoutMs: 2_000 }) for shell_pid; hasChildren = /proc/<shell>/task/<shell>/children is non-empty; restored = 0 <= (shellStart - parentStart) * 1000 / 100 <= RESTORE_WINDOW_MS, using /proc/<shell>/stat and /proc/<ppid>/stat. Every failure answers null for that fact. readText defaults to fs/promises readFile (async only). Do not edit herdr.ts (at its file-size cap). Tests use a fake api and a fake readText keyed by path; no live Herdr or real /proc."
+        },
+        "items": [
+          {
+            "id": "shell-origin-probe.ac1",
+            "title": "Given a fake shell whose /proc starttime is 800 ticks after its parent's and an empty children file, readPaneShellOrigin returns { restored: true, hasChildren: false }",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "shell-origin-probe.ac2",
+            "title": "Given a shell that started 600 s after its parent, readPaneShellOrigin returns restored false",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "shell-origin-probe.ac3",
+            "title": "Given a children file listing a pid, readPaneShellOrigin returns hasChildren true",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "shell-origin-probe.ac4",
+            "title": "When process_info has no shell_pid or every readText call rejects, readPaneShellOrigin returns { restored: null, hasChildren: null } and does not throw",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "shell-origin-probe.ac5",
+            "title": "parseProcStat returns the right ppid and starttime for a stat line whose comm field contains ') ('",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "reaper-restored-rule",
+        "title": "Residue reaper closes restored bare panes in any workspace, including a workspace's last pane",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-02T23:11:29Z",
+        "metadata": {
+          "difficulty": "complex",
+          "kind": "backend",
+          "issueLabel": "pan-5842",
+          "requiresInspection": true,
+          "inspectionDepth": "deep",
+          "readiness": "ready",
+          "files_scope_confidence": "high",
+          "foundationFor": [
+            "reaper-confirm-sweep",
+            "docs-restored-panes"
+          ],
+          "files_scope": [
+            "src/lib/cloister/herdr-residue-reaper.ts",
+            "tests/unit/lib/cloister/herdr-residue-reaper.test.ts"
+          ],
+          "verify_commands": [
+            "npx vitest run tests/unit/lib/cloister/herdr-residue-reaper.test.ts",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "herdr-residue-reaper.test.ts passes, including the new restored-pane cases",
+            "typecheck completes without errors"
+          ],
+          "traces": [
+            "FR-1",
+            "FR-2",
+            "NFR-2",
+            "NFR-3"
+          ],
+          "parallelSafeReason": "Touches only herdr-residue-reaper.ts and its test; its only file-overlap sibling (reaper-confirm-sweep) is ordered after it by a blocks edge."
+        },
+        "narrative": {
+          "Action": "PRD WI-2. In src/lib/cloister/herdr-residue-reaper.ts: add bare, restored, hasChildren to ResiduePaneView; export isResiduePane (no agentId, not detected, process exited, hasChildren !== true) and isRestoredResidue (isResiduePane && bare && restored === true && hasChildren === false). Rewrite selectHerdrResiduePanes exactly as the PRD's 'After' snippet: group ALL panes by workspace; candidates = restored residue in any workspace plus residue in owned workspaces; if candidates are fewer than the workspace's panes or all are restored, every candidate is selected (a restored-only workspace closes whole); otherwise keep the first non-restored candidate. In reapHerdrResiduePanes build a view for every snapshot pane, probe liveness only for panes with no agentId and no detected agent that are owned or bare (bare = no tokens at all and no detected agent), call deps.readOrigin (default readPaneShellOrigin) only when process === 'exited', and log 'closed restored shell pane <id> in workspace <ws>' for restored closes. Keep the two-sighting rule, the Deacon pause check and pane.close. The test helper view() defaults bare false, restored null, hasChildren null so existing cases keep their outcome; reap tests inject readOrigin."
+        },
+        "items": [
+          {
+            "id": "reaper-restored-rule.ac1",
+            "title": "Given two restored bare panes in one workspace where one shell has a child process, after two sweeps pane.close is called once and only for the pane without children",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "reaper-restored-rule.ac2",
+            "title": "Given a token-less workspace whose only pane is restored and bare, the second sweep calls pane.close on that pane",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "reaper-restored-rule.ac3",
+            "title": "A restored pane whose origin probe returns null, a pane carrying only companion tokens, and a Herdr-detected agent pane are never passed to pane.close",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "reaper-restored-rule.ac4",
+            "title": "Given an owned workspace whose every pane is residue with one restored and one later shell, the selection keeps the later shell and closes the restored one",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "reaper-restored-rule.ac5",
+            "title": "Every test case that existed before this change passes with only the view() helper defaults added",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "reaper-confirm-sweep",
+        "title": "Run one confirm sweep 60 s after the reaper first sights a restored pane",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-02T23:11:29Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "backend",
+          "issueLabel": "pan-5842",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "readiness": "ready",
+          "files_scope_confidence": "high",
+          "files_scope": [
+            "src/lib/cloister/herdr-residue-reaper.ts",
+            "tests/unit/lib/cloister/herdr-residue-reaper.test.ts"
+          ],
+          "verify_commands": [
+            "npx vitest run tests/unit/lib/cloister/herdr-residue-reaper.test.ts"
+          ],
+          "expected_outputs": [
+            "herdr-residue-reaper.test.ts passes, including the fake-timer confirm-sweep cases"
+          ],
+          "traces": [
+            "FR-3",
+            "NFR-2"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-3. Add export const RESTORED_CONFIRM_DELAY_MS = 60_000, module-level confirmTimer and sweeping flags. reapHerdrResiduePanes returns [] at once while another sweep runs (sweeping set in try/finally). After previousSightings is updated, if any view is isRestoredResidue, was NOT in the sighting set from before this sweep, and is in the new previousSightings (a first sighting only, so a pane whose close keeps failing never re-arms the timer), and no confirmTimer is pending, schedule one setTimeout(() => { confirmTimer = null; void reapHerdrResiduePanes(deps) }, RESTORED_CONFIRM_DELAY_MS) and unref it. _resetHerdrResidueSightingsForTests clears both. Tests use vi.useFakeTimers() and vi.advanceTimersByTimeAsync(); never real delays."
+        },
+        "items": [
+          {
+            "id": "reaper-confirm-sweep.ac1",
+            "title": "Given one sweep that sights a restored bare pane, pane.close is not called before 60 s of fake time pass and is called once after vi.advanceTimersByTimeAsync(60_000)",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "reaper-confirm-sweep.ac2",
+            "title": "Given a sweep that sights no restored pane, no timer is scheduled (vi.getTimerCount() returns 0)",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "reaper-confirm-sweep.ac3",
+            "title": "A reapHerdrResiduePanes call made while another sweep is in flight returns [] and makes no Herdr call",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "reaper-confirm-sweep.ac4",
+            "title": "Given a restored pane whose pane.close keeps rejecting, the confirm sweep that fails to close it schedules no further timer (vi.getTimerCount() returns 0 after it)",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "inventory-role-optional",
+        "title": "Make BackendPane.role optional so the inventory never invents role 'work'",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-02T23:11:29Z",
+        "metadata": {
+          "difficulty": "complex",
+          "kind": "backend",
+          "issueLabel": "pan-5842",
+          "requiresInspection": true,
+          "inspectionDepth": "fast",
+          "readiness": "ready",
+          "files_scope_confidence": "medium",
+          "foundationFor": [
+            "resources-agents-only",
+            "docs-restored-panes"
+          ],
+          "acJustification": "The contract change and its typecheck fallout must land in one commit to keep the tree green.",
+          "files_scope": [
+            "packages/contracts/src/backend-pane.ts",
+            "packages/contracts/src/types.test.ts",
+            "src/lib/overdeck/derived-issue-state.ts",
+            "src/dashboard/server/services/backend-inventory.ts",
+            "src/dashboard/server/services/__tests__/backend-inventory.test.ts",
+            "src/lib/workspace/stack-idle-stop.ts",
+            "src/lib/flywheel/board.ts",
+            "src/lib/flywheel/derive-status.ts",
+            "src/dashboard/server/services/system-health-service.ts",
+            "src/dashboard/server/services/agent-directory.ts",
+            "src/dashboard/server/routes/resources/agents-stats.ts",
+            "src/dashboard/server/routes/parked.ts",
+            "src/dashboard/frontend/src/components/issue-detail/IssueDrawerDetails.tsx",
+            "src/dashboard/frontend/src/components/issue-view/IssuePipelineStrip.tsx"
+          ],
+          "verify_commands": [
+            "npm run typecheck",
+            "npx vitest run src/dashboard/server/services/__tests__/backend-inventory.test.ts packages/contracts/src/types.test.ts"
+          ],
+          "expected_outputs": [
+            "typecheck completes without errors (frontend lane included)",
+            "backend-inventory.test.ts and types.test.ts pass"
+          ],
+          "traces": [
+            "FR-4"
+          ],
+          "parallelSafeReason": "Its files overlap only resources-agents-only, which a blocks edge orders after it; the reaper and launch items touch disjoint files."
+        },
+        "narrative": {
+          "Action": "PRD WI-4. packages/contracts/src/backend-pane.ts: role becomes Schema.optional(Schema.Literals([...same 8 roles])). paneFromBackendSnapshot (src/lib/overdeck/derived-issue-state.ts, search \"role: tokens.role ?? 'work'\"): drop the defaulted field and add `if (tokens.role) pane.role = tokens.role;`. BackendPaneCache.apply case 'pane-created' (backend-inventory.ts): delete `role: 'work',`. Run npm run typecheck (it includes the frontend) and fix each error by exactly one rule: set/record lookups get a `pane.role !== undefined &&` guard; string|null payload fields use `pane.role ?? null`; human-read string fields use `pane.role ?? 'terminal'`; sort keys use `(x.role ?? '')`. No other edits. Tests: backend-inventory.test.ts adds 'gives a restored pane with no metadata no role and no agentId' for both listBackendPanes (Herdr snapshot with tokens {}) and apply('pane-created'); types.test.ts adds 'decodes a pane without a role'."
+        },
+        "items": [
+          {
+            "id": "inventory-role-optional.ac1",
+            "title": "Given a Herdr snapshot pane with tokens {}, listBackendPanes returns a pane whose role and agentId are undefined, not role 'work'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "inventory-role-optional.ac2",
+            "title": "Given a pane-created event with no metadata event after it, BackendPaneCache.get returns a pane whose role is undefined",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "inventory-role-optional.ac3",
+            "title": "Given the object { id, harness, model, state } with no role, decoding it with the BackendPane schema returns a pane whose role is undefined instead of throwing",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "inventory-role-optional.ac4",
+            "title": "npm run typecheck exits 0, and git grep for \"role: 'work',\" in backend-inventory.ts and \"tokens.role ?? 'work'\" in derived-issue-state.ts prints nothing",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "resources-agents-only",
+        "title": "Resources agent list and agent stats include only panes with an agentId",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-02T23:11:29Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "backend",
+          "issueLabel": "pan-5842",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "readiness": "ready",
+          "files_scope_confidence": "high",
+          "files_scope": [
+            "packages/contracts/src/backend-pane.ts",
+            "src/dashboard/server/services/system-health-service.ts",
+            "src/dashboard/server/routes/resources/snapshot.ts",
+            "src/dashboard/server/routes/resources/agents-stats.ts",
+            "tests/unit/dashboard/routes/resources-agent-panes.test.ts"
+          ],
+          "verify_commands": [
+            "npx vitest run tests/unit/dashboard/routes/resources-agent-panes.test.ts src/dashboard/server/routes/__tests__/agents-guardrails.test.ts",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "resources-agent-panes.test.ts and agents-guardrails.test.ts pass",
+            "typecheck completes without errors"
+          ],
+          "traces": [
+            "FR-5"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-5. Add `export function isAgentPane(pane: Pick<BackendPane, \"agentId\">): boolean { return Boolean(pane.agentId) }` with its doc comment to packages/contracts/src/backend-pane.ts. Delete isOverdeckAgentPane from system-health-service.ts and use isAgentPane (imported from @overdeck/contracts) at its two call sites. buildResourcesPayloadEffect (routes/resources/snapshot.ts) and listAgentPanes (routes/resources/agents-stats.ts) filter `pane.state !== 'exited' && isAgentPane(pane)`. New test tests/unit/dashboard/routes/resources-agent-panes.test.ts mocks services/backend-inventory.js getBackendPanes (one pane with agentId 'agent-pan-1', one bare pane with no agentId and no role) plus the mocks used in resources-snapshot-history.test.ts. Do not build the 'Unmanaged terminal panes' UI group (PAN-5840)."
+        },
+        "items": [
+          {
+            "id": "resources-agents-only.ac1",
+            "title": "Given getBackendPanes returns one agent pane and one bare pane, buildResourcesPayloadEffect returns agents with exactly one entry whose id is the agent pane's id",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "resources-agents-only.ac2",
+            "title": "Given the same panes, listAgentPanes returns exactly one row",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "resources-agents-only.ac3",
+            "title": "git grep -n isOverdeckAgentPane src prints nothing, and countAdmittedWorkAgentPanes still excludes panes without an agentId (agents-guardrails.test.ts passes)",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "launch-workspace-retry",
+        "title": "launchAgentPane places an agent again once when Herdr reports workspace_not_found",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-02T23:11:29Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "backend",
+          "issueLabel": "pan-5842",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "readiness": "ready",
+          "files_scope_confidence": "high",
+          "files_scope": [
+            "src/lib/terminal-backends/launch.ts",
+            "tests/unit/lib/terminal-backends/launch-workspace-retry.test.ts"
+          ],
+          "verify_commands": [
+            "npx vitest run tests/unit/lib/terminal-backends/launch-workspace-retry.test.ts tests/unit/lib/terminal-backends/launch-cpu-class.test.ts",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "launch-workspace-retry.test.ts and launch-cpu-class.test.ts pass",
+            "typecheck completes without errors"
+          ],
+          "traces": [
+            "FR-6"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-6. In src/lib/terminal-backends/launch.ts add `export function isWorkspaceGone(error: unknown): boolean` beside nameTakenDetail, walking the cause chain (depth <= 5) for code === 'workspace_not_found' or a message containing workspace_not_found. In launchAgentPane, move the workspaceFor + startAgent pair into a local place() function; when it throws and isWorkspaceGone(error) is true, log '[launch] workspace closed under <agentId>; placing again' and call place() once more. A second failure propagates. Keep the AgentNameTakenError mapping and the unsupported checks on both attempts. Test with a fake TerminalBackend like launch-cpu-class.test.ts."
+        },
+        "items": [
+          {
+            "id": "launch-workspace-retry.ac1",
+            "title": "Given a fake backend whose first startAgent fails with an error carrying code 'workspace_not_found', launchAgentPane calls workspaceFor twice and startAgent twice and returns the second pane",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "launch-workspace-retry.ac2",
+            "title": "Given a first startAgent failure with any other code, launchAgentPane rejects with that error and calls startAgent once",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "launch-workspace-retry.ac3",
+            "title": "Given two workspace_not_found failures in a row, launchAgentPane rejects after exactly two startAgent calls",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "docs-restored-panes",
+        "title": "Document the restored-pane rule, role-less panes and the launch retry",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-02T23:11:29Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "docs",
+          "issueLabel": "pan-5842",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "readiness": "ready",
+          "files_scope_confidence": "high",
+          "files_scope": [
+            "docs/TERMINAL-BACKENDS.md",
+            "changelog.d/pan-5842.md"
+          ],
+          "verify_commands": [
+            "npm run lint:docs",
+            "grep -n 'herdr-pane-shell.ts' docs/TERMINAL-BACKENDS.md",
+            "grep -n 'isAgentPane' docs/TERMINAL-BACKENDS.md"
+          ],
+          "expected_outputs": [
+            "lint:docs completes without errors",
+            "both greps print at least one line"
+          ],
+          "traces": [
+            "FR-7"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-7. docs/TERMINAL-BACKENDS.md: rewrite the paragraph starting 'A restore also strands the panes it dropped tokens from' to state the restored rule (shell started within 120 s of the Herdr session server, readPaneShellOrigin in herdr-pane-shell.ts), that a restored bare pane with no child process closes on its second sighting in any workspace and a restored-only workspace closes whole, the 60 s confirm sweep, the launchAgentPane retry on workspace_not_found, and that herdr 0.9.1 has no setting to skip layout restore so pan doctor checks only resume_agents_on_restore; keep the two-sighting and Deacon-pause sentences. In 'Pane metadata (FR-5)' add that a pane with no role token has no BackendPane role (UI text shows 'terminal'), isAgentPane is false for it, and it is left out of agent counts and the Resources agent list. Add changelog.d/pan-5842.md with the PRD's #### Fixed bullet."
+        },
+        "items": [
+          {
+            "id": "docs-restored-panes.ac1",
+            "title": "Given the updated docs/TERMINAL-BACKENDS.md, grep returns lines for herdr-pane-shell.ts, the 120 s restore window, workspace_not_found and isAgentPane, and the restore paragraph states that herdr 0.9.1 has no setting that skips the layout restore",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs-restored-panes.ac2",
+            "title": "changelog.d/pan-5842.md contains one '#### Fixed' bullet linking issue #5842 and npm run lint:docs exits 0",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      }
+    ],
+    "edges": [
+      {
+        "from": "shell-origin-probe",
+        "to": "reaper-restored-rule",
+        "type": "blocks"
+      },
+      {
+        "from": "reaper-restored-rule",
+        "to": "reaper-confirm-sweep",
+        "type": "blocks"
+      },
+      {
+        "from": "inventory-role-optional",
+        "to": "resources-agents-only",
+        "type": "blocks"
+      },
+      {
+        "from": "reaper-confirm-sweep",
+        "to": "docs-restored-panes",
+        "type": "blocks"
+      },
+      {
+        "from": "inventory-role-optional",
+        "to": "docs-restored-panes",
+        "type": "blocks"
+      },
+      {
+        "from": "resources-agents-only",
+        "to": "docs-restored-panes",
+        "type": "blocks"
+      },
+      {
+        "from": "launch-workspace-retry",
+        "to": "docs-restored-panes",
+        "type": "blocks"
+      }
+    ]
+  },
+  "status": "active"
+}

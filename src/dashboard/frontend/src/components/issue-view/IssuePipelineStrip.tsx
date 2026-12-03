@@ -208,7 +208,7 @@ export function IssuePipelineStrip({ issueId, agents, activeAgentId, onOpenAgent
   const livePhases = useMemo(() => {
     const out = new Set<Phase>();
     for (const pane of panes) {
-      const phase = ROLE_TO_PHASE[pane.role];
+      const phase = pane.role ? ROLE_TO_PHASE[pane.role] : undefined;
       if (phase && presenceForPaneState(pane.state) === 'active') out.add(phase);
     }
     return out;

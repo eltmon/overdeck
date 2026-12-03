@@ -473,6 +473,11 @@ the Overdeck agent id. `role` is one of
 carries role `conversation` and **no** `issue` token — that absence is also how the prompt guard
 recognizes an operator sender. Overdeck's own `ship` role maps to the `uat` token role (`toPaneRole`).
 
+A pane with no `role` token (a restored shell, a workspace's root shell) has no `role` in
+`BackendPane`; UI text shows `terminal` for it. It is not an agent: `isAgentPane` (a pane with an
+`agentId`, `packages/contracts/src/backend-pane.ts`) is false for it, so it is left out of agent
+counts, the work-agent ceiling and the Resources agent list (PAN-5842).
+
 **Conversations and handoffs (PAN-3921).** Every conversation — dashboard, `pan fork`,
 `pan handoff`, `pan flywheel start` — launches through `launchAgentPane` with the live agent name
 `conv-<name>` and role `conversation` by default; an issue-scoped conversation also carries the
@@ -497,15 +502,33 @@ token first, then the label of a workspace that carries no `issue` token, and re
 the workspace it re-adopts (`herdr-workspaces.ts`, #4096). A token-only lookup created a duplicate
 workspace on every launch after a restore.
 
-A restore also strands the panes it dropped tokens from: with no `agentId` token and never
-detected, they come back as plain shells nothing else closes. The hygiene scheduler's residue
-reaper (`herdr-residue-reaper.ts`, PAN-4582) closes them: a candidate (no `agentId` token, not
-detected, process back at its shell prompt) is closed only once it has been seen on two
-consecutive sweeps — a pane mid-launch looks identical to a residue shell for the few seconds
-before Overdeck stamps its tokens, and a single sweep cannot tell them apart. The workspace's last
-pane is never closed even if it is residue, since it is the workspace's root shell and closing it
-would close the workspace. The reaper runs from `hygiene-scheduler.ts` every 10 minutes and honors
-the global Deacon pause/freeze like every other hygiene routine.
+A restore also strands the panes it dropped tokens from. Herdr recreates every saved pane as a
+fresh shell with no tokens, a few seconds after its session server starts, and nothing else closes
+them. The hygiene scheduler's residue reaper (`herdr-residue-reaper.ts`, PAN-4582, PAN-5842) closes
+them. A candidate (no `agentId` token, not detected, process back at its shell prompt) is closed
+only once it has been seen on two consecutive sweeps — a pane mid-launch looks identical to a
+residue shell for the few seconds before Overdeck stamps its tokens, and a single sweep cannot tell
+them apart. A pane whose shell has a child process is never a candidate.
+
+The reaper treats a pane as **restored** when its shell started within 120 s
+(`RESTORE_WINDOW_MS`) of its parent, the Herdr session server. `readPaneShellOrigin`
+(`herdr-pane-shell.ts`) reads both start times from `/proc/<pid>/stat`, and the shell's children
+from `/proc/<pid>/task/<pid>/children`; any read failure answers "unknown", and an unknown pane is
+never closed by this rule (so the rule does nothing on macOS). A restored pane with no tokens at
+all, no detected agent, its shell at the prompt and no child process is closed in **any**
+workspace, and a workspace of only such panes closes whole — a restore also drops the workspace's
+`issue` token. Any other residue pane is closed only in an owned workspace (one with an `issue`
+token), and that workspace's last pane is kept as its root shell, since closing it would close the
+workspace. When a sweep first sights a restored pane, it schedules one confirm sweep 60 s later, so
+the restored shells close about a minute after the sweep that found them. The reaper runs from
+`hygiene-scheduler.ts` at Deacon startup and every 10 minutes, and honors the global Deacon
+pause/freeze like every other hygiene routine.
+
+Because the reaper can close a restored workspace between `workspaceFor` adopting it by label and
+the agent starting, `launchAgentPane` places an agent again once when Herdr answers
+`workspace_not_found`. herdr 0.9.1 has no setting that skips the layout restore (its only
+`[session]` key is `resume_agents_on_restore`), so Overdeck restores and then closes, and
+`pan doctor` checks only `resume_agents_on_restore`.
 
 `BackendPane.agentId` (PAN-3920) carries the Overdeck agent id into the dashboard's pane
 inventory: on Herdr it is the pane's `agentId` token, else Herdr's live agent name — but only on
