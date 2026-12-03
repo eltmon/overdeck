@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-5754",
   "created": "2026-12-03T21:28:28.525Z",
-  "updated": "2026-12-03T23:49:18.971Z",
+  "updated": "2026-12-03T23:49:21.009Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -534,6 +534,11 @@
     "forward-swarm-misc.ac4": {
       "status": "completed",
       "doneAt": "2026-12-03T23:49:18.971Z"
+    },
+    "verb-coverage": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-5754",
+      "claimedAt": "2026-12-03T23:49:21.009Z"
     }
   }
 }
