@@ -91,7 +91,7 @@ describe('listOpenPullRequestsForProject — GitHub (PAN-4597)', () => {
     const open = await listOpenPullRequestsForProject(PROJECT);
 
     expect(open).toEqual([
-      { issueId: 'PAN-10', pr: expect.objectContaining({ number: 10, headSha: 'a'.repeat(40) }) },
+      expect.objectContaining({ issueId: 'PAN-10', pr: expect.objectContaining({ number: 10, headSha: 'a'.repeat(40) }) }),
     ]);
     // PAN-5042: this reads only the open listing, never the closed one.
     expect(mocks.runGh).toHaveBeenCalledTimes(1);
@@ -139,8 +139,11 @@ describe('listOpenPullRequestsForProject — GitLab (PAN-4597)', () => {
     const open = await listOpenPullRequestsForProject(PROJECT);
 
     expect(open).toEqual([
-      { issueId: 'PAN-20', pr: expect.objectContaining({ number: 20, headSha: 'e'.repeat(40) }) },
+      expect.objectContaining({ issueId: 'PAN-20', pr: expect.objectContaining({ number: 20, headSha: 'e'.repeat(40) }) }),
     ]);
+    // #5792: a GitLab MR carries its listing row, which its own facts read needs.
+    expect(open[0]!.glabRow).toMatchObject({ iid: 20 });
+    expect(open[0]!.repo.forge).toBe('gitlab');
     // The gitlab path never touches gh — the merge request listing is read instead.
     expect(mocks.runGh).not.toHaveBeenCalled();
     expect(mocks.execFileAsync.mock.calls.filter(([file]) => file === 'glab').map(([, args]) => (args as string[])[1])).toEqual([
@@ -214,8 +217,8 @@ describe('listOpenPullRequestsForProject — polyrepo members (PAN-5789)', () =>
     const open = await listOpenPullRequestsForProject(PROJECT);
 
     expect(open).toEqual(expect.arrayContaining([
-      { issueId: 'MIN-1', pr: expect.objectContaining({ number: 1 }) },
-      { issueId: 'MIN-2', pr: expect.objectContaining({ number: 2 }) },
+      expect.objectContaining({ issueId: 'MIN-1', pr: expect.objectContaining({ number: 1 }) }),
+      expect.objectContaining({ issueId: 'MIN-2', pr: expect.objectContaining({ number: 2 }) }),
     ]));
     expect(open).toHaveLength(2);
     expect(mocks.runGh).toHaveBeenCalledWith(expect.anything(), expect.objectContaining({ cwd: `${PROJECT}/myn-skills` }));
@@ -240,7 +243,7 @@ describe('listOpenPullRequestsForProject — polyrepo members (PAN-5789)', () =>
 
     const open = await listOpenPullRequestsForProject(PROJECT, deps);
 
-    expect(open).toEqual([{ issueId: 'MIN-3', pr: expect.objectContaining({ number: 3 }) }]);
+    expect(open).toEqual([expect.objectContaining({ issueId: 'MIN-3', pr: expect.objectContaining({ number: 3 }) })]);
   });
 
   it('an issue with an open row in two member repos returns both, the GitLab MR before the GitHub PR (ac3)', async () => {
@@ -267,8 +270,8 @@ describe('listOpenPullRequestsForProject — polyrepo members (PAN-5789)', () =>
     const open = await listOpenPullRequestsForProject(PROJECT, deps);
 
     expect(open).toEqual([
-      { issueId: 'MIN-5', pr: expect.objectContaining({ number: 5 }) },
-      { issueId: 'MIN-5', pr: expect.objectContaining({ number: 6 }) },
+      expect.objectContaining({ issueId: 'MIN-5', pr: expect.objectContaining({ number: 5 }) }),
+      expect.objectContaining({ issueId: 'MIN-5', pr: expect.objectContaining({ number: 6 }) }),
     ]);
   });
 });

@@ -16,7 +16,8 @@
  *     `head_pipeline`), so each open, non-draft, conflict-free MR is judged by
  *     its own facts: `glab mr view` for the pipeline and mergeability, and the
  *     approvals endpoint for a named approver (`readGitLabMrFacts`), cached
- *     per MR head for a minute.
+ *     per MR head for a minute in the cache the derived state's MR read
+ *     shares (`gitlab-mr-facts-cache.ts`, #5792).
  *   - **Polyrepo**: every writable member repo, each with its own forge and
  *     branch prefix. An issue is ready when every open PR/MR for it, across
  *     the member repos, is ready. A GitHub member row is judged on its
@@ -47,6 +48,11 @@ import {
   type GlabMrRow,
 } from './derived-issue-state.js';
 import { type GhPrRow, readOpenRepoPullRequests, readRepoPullRequests } from './pr-listing.js';
+import {
+  _resetGitLabMrFactsCacheForTests,
+  defaultGitLabMrFactsReader,
+  readCachedGitLabMrFacts,
+} from './gitlab-mr-facts-cache.js';
 
 export { issueIdFromBranch };
 
@@ -105,12 +111,6 @@ interface IssueRow {
 }
 
 const MEMBER_FACTS_TTL_MS = 60_000;
-/** Keyed `<repoPath>|<iid>|<sha>`: a push re-reads. A failed read is not kept. */
-const gitlabMrFactsCache = createSettledTtlPromiseCache<string, PrFacts>(
-  MEMBER_FACTS_TTL_MS,
-  () => Date.now(),
-  (facts) => (facts.error ? 0 : MEMBER_FACTS_TTL_MS),
-);
 
 /** Keyed `<repoPath>|<number>|<headRefOid>`: a push re-reads. A failed read is not kept. */
 const githubPrFactsCache = createSettledTtlPromiseCache<string, PrFacts>(
@@ -121,7 +121,7 @@ const githubPrFactsCache = createSettledTtlPromiseCache<string, PrFacts>(
 
 /** Test seam. */
 export function _resetReadySetCacheForTests(): void {
-  gitlabMrFactsCache.invalidate(undefined, { includeInFlight: true });
+  _resetGitLabMrFactsCacheForTests();
   githubPrFactsCache.invalidate(undefined, { includeInFlight: true });
 }
 
@@ -145,11 +145,6 @@ export function memberReposForProject(projectPath: string, config: ProjectConfig
       branchPrefix: repo.sourceBranch.slice(0, -BRANCH_SENTINEL.length),
       ...(repo.ciNone ? { ciNone: true } : {}),
     }));
-}
-
-async function defaultGitlabMrFacts(issueId: string, row: GlabMrRow): Promise<PrFacts> {
-  const { readGitLabMrFacts } = await import('../cloister/pr-facts.js');
-  return readGitLabMrFacts(issueId, { ...row, source_branch: row.source_branch ?? '' });
 }
 
 async function defaultGithubPrFacts(issueId: string, row: GhPrRow): Promise<PrFacts> {
@@ -194,7 +189,7 @@ async function githubRows(repo: ReadySetRepo, deps: ReadySetDeps, scope: 'open' 
 async function gitlabRows(repo: ReadySetRepo, deps: ReadySetDeps): Promise<IssueRow[]> {
   const rows = await (deps.readMergeRequests ?? readRepoMergeRequests)(repo.repoPath);
   if (rows === null) throw new ReadySetUnavailableError(repo.repoPath, 'the GitLab MR listing could not be read');
-  const readFacts = deps.gitlabMrFacts ?? defaultGitlabMrFacts;
+  const readFacts = deps.gitlabMrFacts ?? defaultGitLabMrFactsReader;
   return rows.flatMap((row) => {
     const issueId = issueIdForBranch(row.source_branch, repo.branchPrefix);
     const state = (row.state ?? '').toLowerCase();
@@ -202,8 +197,8 @@ async function gitlabRows(repo: ReadySetRepo, deps: ReadySetDeps): Promise<Issue
     const ready = async (): Promise<boolean> => {
       // The listing says enough to rule a row out, never to rule it in.
       if (state !== 'opened' || row.draft === true || row.has_conflicts === true) return false;
-      const key = `${repo.repoPath}|${row.iid}|${row.sha ?? ''}`;
-      const facts = await gitlabMrFactsCache(key, () => readFacts(issueId, row));
+      // Shared with the derived state's MR read (#5792), keyed by MR head.
+      const facts = await readCachedGitLabMrFacts(repo.repoPath, issueId, row, readFacts);
       // An unread approval is never an approval (C3): the set is unknown.
       if (facts.error) throw new ReadySetUnavailableError(repo.repoPath, facts.error);
       return facts.open && !facts.draft && facts.approved

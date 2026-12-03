@@ -24,6 +24,17 @@ export interface ProjectPrRow {
   readonly branch: string | undefined;
   readonly draft: boolean;
   readonly pr: LoadedPr;
+  /** #5792: a GitLab member's raw listing row, which its own facts read needs. */
+  readonly glabRow?: GlabMrRow;
+}
+
+/** One open, non-draft PR/MR by issue, with the member repo it came from. */
+export interface OpenProjectPr {
+  readonly issueId: string;
+  readonly pr: LoadedPr;
+  readonly repo: ReadySetRepo;
+  /** Set for a GitLab MR: its listing row carries no approval or pipeline (#5792). */
+  readonly glabRow?: GlabMrRow;
 }
 
 export interface ProjectPrListingDeps {
@@ -87,7 +98,7 @@ export async function listProjectPullRequests(
       for (const row of rows) {
         const pr = mrFromGlabRow(row);
         if (!pr || (scope === 'open' && pr.merged)) continue;
-        out.push({ repo, branch: row.source_branch, draft: row.draft === true, pr });
+        out.push({ repo, branch: row.source_branch, draft: row.draft === true, pr, glabRow: row });
       }
     } else {
       const read = scope === 'open'
@@ -116,13 +127,13 @@ export async function listOpenPullRequestsForProject(
   projectPath: string,
   deps: ProjectPrListingDeps = {},
   options: ProjectPrListingOptions = {},
-): Promise<Array<{ readonly issueId: string; readonly pr: LoadedPr }>> {
+): Promise<OpenProjectPr[]> {
   const rows = await listProjectPullRequests(projectPath, 'open', deps, options);
-  const open: Array<{ issueId: string; pr: LoadedPr }> = [];
+  const open: OpenProjectPr[] = [];
   for (const row of rows) {
     if (row.draft) continue;
     const issueId = issueIdForBranch(row.branch, row.repo.branchPrefix);
-    if (issueId) open.push({ issueId, pr: row.pr });
+    if (issueId) open.push({ issueId, pr: row.pr, repo: row.repo, ...(row.glabRow ? { glabRow: row.glabRow } : {}) });
   }
   return open;
 }

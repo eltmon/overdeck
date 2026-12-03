@@ -8,39 +8,15 @@
  * quick review showed four "queued · starts when the convoy slot frees"
  * cards that could never start (the server-side twin is PAN-3675/PAN-4123 in
  * `reviewer-tree.ts`).
+ *
+ * The sessions come from the server (`useReviewSessions`), which keeps only
+ * the current run's lanes. Never build them from agent ids: a per-role agent
+ * record can be left over from an earlier convoy run.
  */
 import type { SessionNode } from '@overdeck/contracts';
 import type { SpecialistChip, SpecialistStatus, SpecialistVerdict } from './SpecialistStrip';
 
 export const REVIEW_SPECIALIST_ROLES = ['security', 'correctness', 'performance', 'requirements'] as const;
-
-const REVIEWER_ID_ROLE = /-review-([a-z]+)$/i;
-
-/**
- * Adapt legacy Agent records (drawer) to reviewer SessionNodes: specialists
- * register as agents named agent-<issue>-review-<role>. Supervisors and the
- * bare coordinator agent don't get chips — they aren't verdict reviewers.
- */
-export function agentsToReviewerSessions(agents: readonly { id: string; status: string; model?: string; startedAt?: string }[]): SessionNode[] {
-  const out: SessionNode[] = [];
-  for (const agent of agents) {
-    const match = REVIEWER_ID_ROLE.exec(agent.id);
-    if (!match) continue;
-    const role = match[1].toLowerCase();
-    if (role === 'supervisor') continue;
-    const live = agent.status === 'running' || agent.status === 'starting' || agent.status === 'healthy';
-    out.push({
-      type: 'reviewer',
-      role,
-      sessionId: agent.id,
-      model: agent.model ?? '',
-      status: agent.status === 'error' || agent.status === 'failed' ? 'error' : live ? 'running' : 'stopped',
-      presence: live ? 'active' : 'ended',
-      startedAt: agent.startedAt ?? '',
-    } as SessionNode);
-  }
-  return out;
-}
 
 function verdictOf(session: SessionNode | undefined): SpecialistVerdict | null {
   const result = session?.roundMetadata?.latestReviewResult;
@@ -65,10 +41,12 @@ function lastLineOf(session: SessionNode): string {
 
 /**
  * One chip per known specialist role, ordered canonically — but only for a
- * convoy run, proven by at least one per-role reviewer session. Roles of that
- * run with no session yet are queued. No reviewer session means no convoy
- * ran (quick mode), so there are no chips: the review agent's own
- * conversation carries the verdict.
+ * convoy run, proven by at least one per-role reviewer session. A role of
+ * that run with no session yet is queued only while the review agent
+ * (`type: 'review'`) is live; once it has ended, that lane will never start,
+ * so it gets no chip. No reviewer session means no convoy ran (quick mode),
+ * so there are no chips: the review agent's own conversation carries the
+ * verdict.
  */
 export function deriveSpecialistChips(reviewerSessions: SessionNode[]): SpecialistChip[] {
   const byRole = new Map<string, SessionNode>();
@@ -76,7 +54,9 @@ export function deriveSpecialistChips(reviewerSessions: SessionNode[]): Speciali
     if (session.type === 'reviewer' && session.role) byRole.set(session.role, session);
   }
   if (byRole.size === 0) return [];
-  const roles = new Set<string>([...REVIEW_SPECIALIST_ROLES, ...byRole.keys()]);
+  const reviewLive = reviewerSessions.some((session) =>
+    session.type === 'review' && (session.presence === 'active' || session.presence === 'idle'));
+  const roles = new Set<string>(reviewLive ? [...REVIEW_SPECIALIST_ROLES, ...byRole.keys()] : byRole.keys());
   return [...roles].map((role): SpecialistChip => {
     const session = byRole.get(role);
     if (!session) {

@@ -11,7 +11,8 @@ import {
   recordApprovalAtHead,
   resetApprovalAtHeadCache,
 } from '../../../../lib/cloister/approval-at-head.js';
-import { loadIssueStatesForProject, prFromGhRow, type GhPrRow, type LoadedPr } from '../../../../lib/overdeck/derived-issue-state.js';
+import { loadIssueStatesForProject, mrFromGlabRow, prFromGhRow, type GhPrRow, type GlabMrRow, type LoadedPr } from '../../../../lib/overdeck/derived-issue-state.js';
+import type { PrFacts } from '../../../../lib/cloister/pr-facts.js';
 import { resetApprovalAtHeadRefresh, runApprovalAtHeadRefreshTick } from '../approval-at-head-refresh.js';
 
 const PROJECT = '/nonexistent/pan-4597-project';
@@ -202,5 +203,81 @@ describe('approval-at-head refresher (PAN-4597)', () => {
     });
     expect(refreshed).toEqual(['PAN-2']);
     expect(log.mock.calls.map(([m]) => m).join('\n')).toMatch(/listing for \/broken failed[\s\S]*gate for PAN-1 failed/);
+  });
+});
+
+describe('GitLab MRs as refresh candidates (#5792)', () => {
+  const MR_HEAD = 'ab12cd34'.padEnd(40, '0');
+
+  /** A GitLab list row: no `approved`, no `head_pipeline`. */
+  function mrRow(iid: number, overrides: Partial<GlabMrRow> = {}): GlabMrRow {
+    return {
+      iid, web_url: `https://gitlab.com/me/api/-/merge_requests/${iid}`, state: 'opened',
+      source_branch: `feature/min-${iid}`, detailed_merge_status: 'mergeable', sha: MR_HEAD, ...overrides,
+    };
+  }
+
+  function openMrs(rows: GlabMrRow[], ciNone = false) {
+    return rows.map((r) => ({
+      issueId: `MIN-${r.iid}`, pr: mrFromGlabRow(r)!, glabRow: r,
+      repo: { repoPath: '/myn/api', ...(ciNone ? { ciNone: true } : {}) },
+    }));
+  }
+
+  function facts(overrides: Partial<PrFacts>): PrFacts {
+    return {
+      issueId: 'MIN-1', forge: 'gitlab', url: null, number: null, exists: true, open: true, merged: false, closed: false,
+      draft: false, headSha: MR_HEAD, headBranch: null, reviewDecision: 'APPROVED', approved: true,
+      changesRequested: false, mergeable: true, mergeableState: 'mergeable', checks: 'green', testChecks: 'none',
+      ...overrides,
+    } as PrFacts;
+  }
+
+  it('asks the gate for a GitLab MR whose own facts are approved, green and mergeable, though its list row shows neither', async () => {
+    const rows = [mrRow(1), mrRow(2), mrRow(3), mrRow(4), mrRow(5, { has_conflicts: true }), mrRow(6, { draft: true })];
+    expect(mrFromGlabRow(rows[0]!)).toMatchObject({ reviewState: 'none', checks: 'pending' });
+    const byIid: Record<number, Partial<PrFacts>> = {
+      1: {},
+      2: { approved: false },
+      3: { checks: 'pending' },
+      4: { error: 'GitLab MR view failed for !4: HTTP 429' },
+    };
+    const gitlabMrFacts = vi.fn(async (_repoPath: string, _issueId: string, r: GlabMrRow) => facts(byIid[r.iid!] ?? {}));
+    const evaluateGate = vi.fn(async () => undefined);
+
+    const refreshed = await runApprovalAtHeadRefreshTick({
+      listProjectPaths: () => [PROJECT], listOpenPullRequests: async () => openMrs(rows), evaluateGate, gitlabMrFacts,
+    });
+
+    expect(refreshed).toEqual(['MIN-1']);
+    // A conflicted or draft MR is ruled out by its row, before any facts read.
+    expect(gitlabMrFacts.mock.calls.map(([, , r]) => r.iid)).toEqual([1, 2, 3, 4]);
+  });
+
+  it('a member that declares ci: none is a candidate with no pipeline', async () => {
+    const gitlabMrFacts = vi.fn(async () => facts({ checks: 'none' }));
+    const evaluateGate = vi.fn(async () => undefined);
+
+    const refreshed = await runApprovalAtHeadRefreshTick({
+      listProjectPaths: () => [PROJECT], listOpenPullRequests: async () => openMrs([mrRow(7)], true), evaluateGate, gitlabMrFacts,
+    });
+
+    expect(refreshed).toEqual(['MIN-7']);
+  });
+
+  it('a fresh gate answer for the head skips the facts read entirely', async () => {
+    recordApprovalAtHead({
+      issueId: 'MIN-8', headSha: MR_HEAD, open: true, draft: false, exists: true,
+      forge: 'gitlab', approved: true, changesRequested: false,
+    });
+    const gitlabMrFacts = vi.fn(async () => facts({}));
+    const evaluateGate = vi.fn(async () => undefined);
+
+    await runApprovalAtHeadRefreshTick({
+      listProjectPaths: () => [PROJECT], listOpenPullRequests: async () => openMrs([mrRow(8)]), evaluateGate, gitlabMrFacts,
+    });
+
+    expect(gitlabMrFacts).not.toHaveBeenCalled();
+    expect(evaluateGate).not.toHaveBeenCalled();
   });
 });

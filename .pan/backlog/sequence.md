@@ -1,12 +1,13 @@
 # Backlog Sequence
 
-_Last sequenced: 2026-12-03T20:05:39Z · model: claude-opus-5-5 · open: 728_
+_Last sequenced: 2026-12-03T20:38:53Z · model: claude-opus-5-5 · open: 728_
 
 
 | rank | issue | size | importance | condition | epic | depends-on | why |
 |------|-------|------|------------|-----------|------|------------|-----|
 | 1 | PAN-5953 | S | high | ok |  |  | Three test files fail together in main CI shard 4/4: shared state leaks across files; red main cancels deploys. Fix leak, no retries. |
 | 1 | PAN-5954 | M | medium | ok |  |  | Connect a bot gains ChatGPT, Claude and Other MCP app entries over Public MCP, with checked steps, OAuth registration test and docs. |
+| 1 | PAN-5960 | XS | low | ok |  |  | Fly remote smoke test: add a short Remote workspaces (Fly.io) subsection to concepts.mdx, run with pan start --remote. |
 | 5 | PAN-5567 | S | high | ok |  |  | Codex app-server threads hardcode on-request/workspace-write, so Read-only and Full access settings never apply. |
 | 7 | PAN-5566 | M | high | ok |  |  | UI/help text says Auto blocks destructive calls but the hook approves all; repo .pan.yaml can set bypass mode. |
 | 8 | PAN-5385 | S | critical | ok |  |  | Anywhere remote access is down for trickle clients: machine drops ICE candidates sent before session registers; small server fix |
@@ -19,7 +20,6 @@ _Last sequenced: 2026-12-03T20:05:39Z · model: claude-opus-5-5 · open: 728_
 | 10 | PAN-5918 | S | critical | ok |  |  | Real MIN-1201 blocker: polyrepo door refuses a clean sync merge on the reviewed head as 'not its reviewed head'. |
 | 11 | PAN-5925 | S | critical | ok |  |  | After a restart, review re-adoption declines a resumed dispatch when the only dirt is .pan/continues; the review never runs. |
 | 11 | PAN-5926 | M | critical | ok |  |  | UAT ready set drops a polyrepo feature whose pushed head is its reviewed head plus bookkeeping commits; it never joins a batch. |
-| 11 | PAN-5956 | S | critical | ok |  |  | pan kill and dashboard Stop call stopWorkspaceDocker with 'compose down -v', wiping a kept workspace's volumes (MYN Postgres). Data loss. |
 | 11 | PAN-5959 | M | critical | ok |  |  | Reaper runs 'compose down -v' before its merged check, wiping DB volumes of closed-unmerged work; removals skip root-owned sweep. |
 | 12 | PAN-4733 | M | high | ok |  |  | Follow-up to closed PAN-4732: root-cause the title-bar spec, move 4 browser specs to a gating test-e2e lane, un-quarantine it. |
 | 13 | PAN-4710 | S | high | ok |  |  | Deferred plan hand-off retries omit the guardrail ack, so they're refused at 'agent count high' and give up silently; needs handoff |
@@ -395,6 +395,7 @@ _Last sequenced: 2026-12-03T20:05:39Z · model: claude-opus-5-5 · open: 728_
 | 458 | PAN-2469 | S | medium | ok |  |  | Assembly landed (mergeReadySlots + finalization); remaining: alarm when all slots merged but no review requested. Swarm dormant. |
 | 458 | PAN-5905 | S | medium | ok |  |  | Resources paid band: Stop and Destroy a Fly Machine through the existing Fly door; merge-run refusal applies. |
 | 459 | PAN-1433 | S | medium | ok |  |  | Conversation agents can leave host main repo in abandoned git rebase state for hours |
+| 459 | PAN-5906 | L | medium | ok |  | PAN-5903, PAN-5905 | Resources: per-issue Release everything, merge-guarded stack actions, bulk select; also deletes duplicate Stacks and dead row list. |
 | 460 | PAN-1416 | S | medium | ok |  |  | Workspace-spawned dashboards must never claim the canonical dashboard port |
 | 460 | PAN-5582 | S | medium | ok |  |  | 11 CodeRabbit doc findings on merged PAN-5500 PR #5581; 1 Major: push-notifications must enable token sign-in before manual Serve. |
 | 460 | PAN-5904 | M | medium | ok |  |  | Resources System section plus operator-confirmed Kill / Kill tree for unowned host processes, pid bound to start time. |
@@ -407,7 +408,6 @@ _Last sequenced: 2026-12-03T20:05:39Z · model: claude-opus-5-5 · open: 728_
 | 469 | PAN-3178 | XL | medium | ok |  |  | Make worktrees and diffs first class: +/- badge, dedicated Changes surface, conversation worktrees. PRD and mockup exist. |
 | 469 | PAN-5571 | XS | medium | ok |  |  | Archived (N) expander never renders: list fetch omits includeArchived, so archived workspaces vanish with no UI way back. |
 | 470 | PAN-3017 | S | medium | ok |  |  | The issue-page UAT panel renders only inline actions, so restart/rebuild/stop are unreachable outside the rail's context menu. |
-| 470 | PAN-5906 | L | medium | ok |  | PAN-5903, PAN-5905 | Resources: per-issue Release everything, stack actions with merge guard, bulk select bar. Composes PAN-5903/5905. |
 | 471 | PAN-5174 | XS | medium | ok |  |  | Flaky CI test: share/rate-limit.test.ts flips 201/429 under CI timing; quarantine or make deterministic. |
 | 472 | PAN-3873 | M | medium | ok |  |  | GitHub event delivery: support gh webhook forward alongside smee with guided setup, settings exposure, and docs |
 | 473 | PAN-5346 | S | medium | ok |  |  | Auth docs misstate #overdeck_token delivery, the Origin rule and 401 troubleshooting; PAN-5344 fix has landed. |
@@ -744,6 +744,10 @@ New issue already in the pipeline, so it is pinned at rank 1 per the in-pipeline
 
 New issue already in the pipeline, so it is pinned at rank 1 per the in-pipeline rule. It is a well-specified PRD-style body (FRs, work items, acceptance criteria) that opens Public MCP to hosted apps beyond xAI; its live checkpoint falls back to PAN-5602 when the relay is not deployed.
 
+### PAN-5960 (rank 1)
+
+New issue already in the pipeline, so it is pinned at rank 1 like the other in-flight work; its own value is a small docs change plus a live check of the Resources page paid band.
+
 ### PAN-5567 (rank 5)
 
 New bug: on the default Codex transport the permission setting is silently ignored, so a Read-only choice still lets agents write. A safety setting that does nothing ranks with the top substrate fixes; the fix is small and well specified.
@@ -791,10 +795,6 @@ New, split out of PAN-5814. Every dashboard restart can strand a PR in review be
 ### PAN-5926 (rank 11)
 
 New, split out of PAN-5814, which fixes only the per-issue merge door. pinReadySetToReviewedHeads still demands an exact reviewed head, so any continue-file commit keeps an approved MYN feature out of every UAT batch until a new review. The fix reuses doorMergeChainRefusal, already on main, and needs a git runner in the ready-set deps. It ranks critical next to PAN-5814 because MYN ships only through the train.
-
-### PAN-5956 (rank 11)
-
-New 2026-12-03, found reviewing PAN-5950's fix: the kill and Stop paths share the same 'down -v' wipe that PAN-5950 removes from verification. Ranked beside PAN-5950 as critical because every agent stop destroys workspace databases; the fix is small (stop without -v, keep -v on explicit teardown paths) with clear tests.
 
 ### PAN-5959 (rank 11)
 
@@ -1063,7 +1063,7 @@ New CodeRabbit follow-up on the just-merged PAN-5648 stack-lock fixes. Two Major
 {
   "version": 1,
   "project": "overdeck",
-  "generatedAt": "2026-12-03T20:05:39Z",
+  "generatedAt": "2026-12-03T20:38:53Z",
   "model": "claude-opus-5-5",
   "pass": "incremental",
   "openCount": 728,
@@ -1091,6 +1091,19 @@ New CodeRabbit follow-up on the just-merged PAN-5648 stack-lock fixes. Two Major
       "dependsOn": [],
       "why": "Connect a bot gains ChatGPT, Claude and Other MCP app entries over Public MCP, with checked steps, OAuth registration test and docs.",
       "rationale": "New issue already in the pipeline, so it is pinned at rank 1 per the in-pipeline rule. It is a well-specified PRD-style body (FRs, work items, acceptance criteria) that opens Public MCP to hosted apps beyond xAI; its live checkpoint falls back to PAN-5602 when the relay is not deployed.",
+      "gate": "auto",
+      "planning": "auto"
+    },
+    {
+      "issue": "PAN-5960",
+      "rank": 1,
+      "size": "XS",
+      "importance": "low",
+      "score": 30,
+      "condition": "ok",
+      "dependsOn": [],
+      "why": "Fly remote smoke test: add a short Remote workspaces (Fly.io) subsection to concepts.mdx, run with pan start --remote.",
+      "rationale": "New issue already in the pipeline, so it is pinned at rank 1 like the other in-flight work; its own value is a small docs change plus a live check of the Resources page paid band.",
       "gate": "auto",
       "planning": "auto"
     },
@@ -1247,19 +1260,6 @@ New CodeRabbit follow-up on the just-merged PAN-5648 stack-lock fixes. Two Major
       "dependsOn": [],
       "why": "UAT ready set drops a polyrepo feature whose pushed head is its reviewed head plus bookkeeping commits; it never joins a batch.",
       "rationale": "New, split out of PAN-5814, which fixes only the per-issue merge door. pinReadySetToReviewedHeads still demands an exact reviewed head, so any continue-file commit keeps an approved MYN feature out of every UAT batch until a new review. The fix reuses doorMergeChainRefusal, already on main, and needs a git runner in the ready-set deps. It ranks critical next to PAN-5814 because MYN ships only through the train.",
-      "gate": "auto",
-      "planning": "auto"
-    },
-    {
-      "issue": "PAN-5956",
-      "rank": 11,
-      "size": "S",
-      "importance": "critical",
-      "score": 80,
-      "condition": "ok",
-      "dependsOn": [],
-      "why": "pan kill and dashboard Stop call stopWorkspaceDocker with 'compose down -v', wiping a kept workspace's volumes (MYN Postgres). Data loss.",
-      "rationale": "New 2026-12-03, found reviewing PAN-5950's fix: the kill and Stop paths share the same 'down -v' wipe that PAN-5950 removes from verification. Ranked beside PAN-5950 as critical because every agent stop destroys workspace databases; the fix is small (stop without -v, keep -v on explicit teardown paths) with clear tests.",
       "gate": "auto",
       "planning": "auto"
     },
@@ -6020,6 +6020,22 @@ New CodeRabbit follow-up on the just-merged PAN-5648 stack-lock fixes. Two Major
       "planning": "auto"
     },
     {
+      "issue": "PAN-5906",
+      "rank": 459,
+      "size": "L",
+      "importance": "medium",
+      "score": 50,
+      "condition": "ok",
+      "dependsOn": [
+        "PAN-5903",
+        "PAN-5905"
+      ],
+      "why": "Resources: per-issue Release everything, merge-guarded stack actions, bulk select; also deletes duplicate Stacks and dead row list.",
+      "rationale": "Moved up from 470 to 459, right after its last dependency PAN-5905: the 2026-12-03 body adds an operator-reported fix, deleting the duplicate Stacks section and the dead ungrouped container rows that repeat each issue's holdings.",
+      "gate": "auto",
+      "planning": "auto"
+    },
+    {
       "issue": "PAN-1416",
       "rank": 460,
       "size": "S",
@@ -6167,22 +6183,6 @@ New CodeRabbit follow-up on the just-merged PAN-5648 stack-lock fixes. Two Major
       "condition": "ok",
       "dependsOn": [],
       "why": "The issue-page UAT panel renders only inline actions, so restart/rebuild/stop are unreachable outside the rail's context menu.",
-      "gate": "auto",
-      "planning": "auto"
-    },
-    {
-      "issue": "PAN-5906",
-      "rank": 470,
-      "size": "L",
-      "importance": "medium",
-      "score": 45,
-      "condition": "ok",
-      "dependsOn": [
-        "PAN-5903",
-        "PAN-5905"
-      ],
-      "why": "Resources: per-issue Release everything, stack actions with merge guard, bulk select bar. Composes PAN-5903/5905.",
-      "rationale": "Rank unchanged: dependency PAN-5845 (the Resources action door) merged as #5920 and is dropped.",
       "gate": "auto",
       "planning": "auto"
     },
@@ -11160,13 +11160,6 @@ New CodeRabbit follow-up on the just-merged PAN-5648 stack-lock fixes. Two Major
       "type": "informs",
       "source": "github-ref",
       "confidence": 0.9
-    },
-    {
-      "from": "PAN-5956",
-      "to": "PAN-5959",
-      "type": "informs",
-      "source": "ai-inferred",
-      "confidence": 0.8
     },
     {
       "from": "PAN-622",
