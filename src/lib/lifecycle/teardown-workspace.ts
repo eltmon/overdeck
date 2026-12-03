@@ -184,7 +184,8 @@ async function stopDockerImpl(
   const step = 'teardown:docker';
   try {
     const { stopWorkspaceDocker } = await import('../workspace-manager.js');
-    await stopWorkspaceDocker(workspacePath, issueLower);
+    // Only reached when the workspace is being deleted, so its volumes go too (PAN-5956).
+    await stopWorkspaceDocker(workspacePath, issueLower, { wipeVolumes: true });
     return stepOk(step, ['Stopped Docker containers']);
   } catch {
     return stepSkipped(step, ['Docker cleanup skipped (not running or failed)']);

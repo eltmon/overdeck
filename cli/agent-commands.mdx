@@ -159,7 +159,8 @@ pan kill conv/2972
 ```
 
 Stops the agent, and stops the workspace's Docker stack unless another agent of the
-issue is still live. The workspace, branch, and any uncommitted work remain intact.
+issue is still live. The workspace, branch, and any uncommitted work remain intact, and so do
+the stack's named volumes, such as its database data: only removing the workspace deletes them.
 
 ## pan reset-session
 

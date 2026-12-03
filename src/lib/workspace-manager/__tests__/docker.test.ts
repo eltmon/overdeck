@@ -1,4 +1,7 @@
-import { describe, it, expect, beforeEach, vi } from 'vitest';
+import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'fs';
+import { tmpdir } from 'os';
+import { join } from 'path';
 
 const { mockExecAsync } = vi.hoisted(() => ({
   mockExecAsync: vi.fn().mockResolvedValue({ stdout: '', stderr: '' }),
@@ -360,5 +363,99 @@ describe('teardownWorkspaceDockerByName removes labeled non-devnet networks (PAN
 
     expect(argvCommands()).toContain('docker network rm overdeck-feature-pan-9999_default');
     expect(result.networkRemoved).toBe(true);
+  });
+});
+
+describe('stopWorkspaceDocker keeps volumes unless wipeVolumes is set (PAN-5956)', () => {
+  let workspacePath: string;
+
+  beforeEach(() => {
+    mockExecAsync.mockReset();
+    mockExecAsync.mockResolvedValue({ stdout: '', stderr: '' });
+    vi.resetModules();
+    workspacePath = join(mkdtempSync(join(tmpdir(), 'pan-5956-')), 'feature-pan-9999');
+  });
+
+  afterEach(() => {
+    rmSync(join(workspacePath, '..'), { recursive: true, force: true });
+  });
+
+  function withComposeFile(): void {
+    mkdirSync(join(workspacePath, '.devcontainer'), { recursive: true });
+    writeFileSync(
+      join(workspacePath, '.devcontainer', 'docker-compose.devcontainer.yml'),
+      'name: overdeck-feature-pan-9999\nservices:\n  app:\n    image: alpine\n',
+    );
+  }
+
+  function withOrphanedContainer(): void {
+    mkdirSync(workspacePath, { recursive: true });
+    const configFiles = join(workspacePath, '.devcontainer', 'docker-compose.devcontainer.yml');
+    mockExecAsync.mockImplementation(async (command: string) => (
+      command.startsWith('docker ps -a --format')
+        ? { stdout: `abc123|${configFiles}\n`, stderr: '' }
+        : { stdout: '', stderr: '' }
+    ));
+  }
+
+  async function loadStop() {
+    const { stopWorkspaceDocker } = await import('../docker.js');
+    return stopWorkspaceDocker;
+  }
+
+  /** The argv of every `docker compose ... down` call. */
+  function composeDownCalls(): string[][] {
+    return mockExecAsync.mock.calls
+      .filter(([first, second]) => first === 'docker' && Array.isArray(second) && second[0] === 'compose' && second.includes('down'))
+      .map(([, second]) => second as string[]);
+  }
+
+  function rootFileSweeps(): string[] {
+    return mockExecAsync.mock.calls
+      .map(([first]) => String(first))
+      .filter((command) => command.includes('find /workspace -user root -delete'));
+  }
+
+  it('compose files present, default: runs down without -v and keeps the workspace files', async () => {
+    withComposeFile();
+    const stop = await loadStop();
+    await stop(workspacePath, 'pan-9999');
+
+    const calls = composeDownCalls();
+    expect(calls).toHaveLength(1);
+    expect(calls[0]).toContain('--remove-orphans');
+    expect(calls[0]).not.toContain('-v');
+    expect(calls[0]).not.toContain('--volumes');
+    expect(rootFileSweeps()).toEqual([]);
+  });
+
+  it('compose files present, wipeVolumes: runs down -v and sweeps root-owned files', async () => {
+    withComposeFile();
+    const stop = await loadStop();
+    await stop(workspacePath, 'pan-9999', { wipeVolumes: true });
+
+    const calls = composeDownCalls();
+    expect(calls).toHaveLength(1);
+    expect(calls[0]).toEqual(expect.arrayContaining(['down', '-v', '--remove-orphans']));
+    expect(rootFileSweeps()).toHaveLength(1);
+  });
+
+  it('orphaned containers, default: runs down by project name without -v', async () => {
+    withOrphanedContainer();
+    const stop = await loadStop();
+    const result = await stop(workspacePath, 'pan-9999');
+
+    expect(result.containersFound).toBe(true);
+    const calls = composeDownCalls();
+    expect(calls).toEqual([['compose', '-p', 'overdeck-feature-pan-9999', 'down', '--remove-orphans']]);
+    expect(rootFileSweeps()).toEqual([]);
+  });
+
+  it('orphaned containers, wipeVolumes: runs down -v by project name', async () => {
+    withOrphanedContainer();
+    const stop = await loadStop();
+    await stop(workspacePath, 'pan-9999', { wipeVolumes: true });
+
+    expect(composeDownCalls()).toEqual([['compose', '-p', 'overdeck-feature-pan-9999', 'down', '-v', '--remove-orphans']]);
   });
 });
