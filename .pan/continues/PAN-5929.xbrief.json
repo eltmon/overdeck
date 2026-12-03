@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-5929",
   "created": "2026-12-03T13:37:46.118Z",
-  "updated": "2026-12-03T13:51:03.181Z",
+  "updated": "2026-12-03T13:51:17.972Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -62,6 +62,11 @@
     "resources-control-labels.ac3": {
       "status": "completed",
       "doneAt": "2026-12-03T13:51:03.180Z"
+    },
+    "cockpit-font-literals": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-5929",
+      "claimedAt": "2026-12-03T13:51:17.972Z"
     }
   }
 }
