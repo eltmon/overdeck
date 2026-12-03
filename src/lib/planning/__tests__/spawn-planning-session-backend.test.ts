@@ -175,7 +175,7 @@ describe('spawnPlanningSession launches through the host backend (PAN-3960)', ()
     // PAN-4932: the planner gets the overdeck MCP server with its own token file.
     expect(launcher).toContain(`--mcp-config='${join(tempHome, '.overdeck', 'agents', sessionName, 'overdeck-mcp.json')}'`);
     expect(launcher).not.toContain('odk_');
-    expect(statSync(join(tempHome, '.overdeck', 'agents', sessionName, 'mcp-token')).mode & 0o777).toBe(0o600);
+    expect(statSync(join(tempHome, '.overdeck', 'agent-tokens', 'agent', sessionName, 'mcp-token')).mode & 0o777).toBe(0o600);
   });
 
   it('keeps the tmux-only server hygiene on tmux and skips it on Herdr', async () => {

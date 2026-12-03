@@ -651,7 +651,7 @@ describe('spawnAgent PTY supervisor wiring', () => {
     const call = initCodexHomeMock.mock.calls.find(([, opts]) => (opts as { mcpServers?: Record<string, unknown> })?.mcpServers?.overdeck);
     expect(call).toBeDefined();
     const overdeck = (call![1] as { mcpServers: Record<string, { env: Record<string, string>; defaultToolsApprovalMode: string }> }).mcpServers.overdeck;
-    expect(overdeck.env.OVERDECK_MCP_TOKEN_FILE).toBe(join(tmpHome, 'agents', state.id, 'mcp-token'));
+    expect(overdeck.env.OVERDECK_MCP_TOKEN_FILE).toBe(join(tmpHome, 'agent-tokens', 'agent', state.id, 'mcp-token'));
     expect(overdeck.defaultToolsApprovalMode).toBe('approve');
 
     const tokens = await listAccessTokens();
@@ -667,7 +667,7 @@ describe('spawnAgent PTY supervisor wiring', () => {
     const call = initCodexHomeMock.mock.calls.find(([, opts]) => (opts as { mcpServers?: Record<string, unknown> })?.mcpServers?.overdeck);
     expect(call).toBeDefined();
     const overdeck = (call![1] as { mcpServers: Record<string, { env: Record<string, string> }> }).mcpServers.overdeck;
-    expect(overdeck.env.OVERDECK_MCP_TOKEN_FILE).toBe(join(tmpHome, 'agents', state.id, 'mcp-token'));
+    expect(overdeck.env.OVERDECK_MCP_TOKEN_FILE).toBe(join(tmpHome, 'agent-tokens', 'agent', state.id, 'mcp-token'));
 
     const tokens = await listAccessTokens();
     expect(tokens.filter((t) => t.agentId === state.id && t.role === 'review' && !t.revokedAt)).toHaveLength(1);

@@ -370,7 +370,7 @@ describe('conversations get the overdeck MCP server (PAN-4932)', () => {
     const opts = initCodexHomeMock.mock.calls[0]![1] as {
       mcpServers?: Record<string, { env: Record<string, string>; defaultToolsApprovalMode?: string }>;
     };
-    expect(opts.mcpServers?.overdeck?.env.OVERDECK_MCP_TOKEN_FILE).toBe(join(overdeckHome, 'conversations', 'conv-cx', 'mcp-token'));
+    expect(opts.mcpServers?.overdeck?.env.OVERDECK_MCP_TOKEN_FILE).toBe(join(overdeckHome, 'agent-tokens', 'conversation', 'cx', 'mcp-token'));
     expect(opts.mcpServers?.overdeck?.defaultToolsApprovalMode).toBe('approve');
     expect(await tokenFor('cx')).toEqual([expect.objectContaining({ agentKind: 'conversation', role: 'conversation' })]);
 

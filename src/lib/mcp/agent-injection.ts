@@ -4,8 +4,8 @@
  *
  * Every launch site spreads `await prepareClaudeOverdeckMcp(owner)` into its
  * `generateLauncherScript` config. The helper mints (or reuses) the owner's agent
- * token, writes `<dir>/overdeck-mcp.json` next to `<dir>/mcp-token`, and returns
- * its path. The config names only the token file; the token never leaves `mcp-token`.
+ * token (in `<home>/agent-tokens/<kind>/<id>/mcp-token`, PAN-5754 D-4), writes
+ * `<dir>/overdeck-mcp.json`, and returns its path. The config names only the token file; the token never leaves `mcp-token`.
  * It returns `{}` when injection is off and never throws: a failed mint starts the
  * agent without the server and logs one warning.
  * The file is Claude Code's `--mcp-config` format; the ACP host reads the same file and converts it (PAN-4934).
@@ -141,7 +141,7 @@ async function mintOverdeckTokenFile(owner: OverdeckMcpLaunchOwner): Promise<{ d
   if (!(await overdeckMcpEnabledFor(owner.harness))) return null;
   const dir = launchDir(owner);
   if (dir === undefined) throw new Error('a conversation launch needs its state dir');
-  const { tokenFile } = await ensureAgentMcpToken({ agentId: owner.agentId, agentKind: owner.agentKind, role: owner.role, dir });
+  const { tokenFile } = await ensureAgentMcpToken({ agentId: owner.agentId, agentKind: owner.agentKind, role: owner.role });
   return { dir, tokenFile };
 }
 
