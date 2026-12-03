@@ -1020,4 +1020,7 @@ Live landmines a change in this repo can step on. Verified 2026-09-26 (Fly, link
   `~/.overdeck/costs/events.jsonl` and then fails its `cost_events` insert silently, so every database
   reader (Resources, `getAgentCostStats`, `cost_issue_rollup`) reads $0 for Claude Code work. Before
   trusting a $0 from the table, compare with the JSONL.
+- **The desktop window enforces a script policy that hashes `index.html`'s inline scripts** (PAN-5759,
+  `apps/desktop/src/csp-policy.ts`). `eval` or `new Function` in main-thread or `blob:`-worker code
+  breaks the desktop window; `src/dashboard/frontend/tests/pan-5759-desktop-csp.spec.ts` catches it.
 <!-- last-verified: 2026-11-04 -->
