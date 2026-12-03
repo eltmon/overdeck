@@ -62,7 +62,7 @@
 2 src/dashboard/frontend/src/components/KanbanBoard/cards/KanbanCards.tsx
 3 src/dashboard/frontend/src/components/KanbanBoard/hooks/useDragDrop.ts
 1 src/dashboard/frontend/src/components/PanOpenInPicker.tsx
-5 src/dashboard/frontend/src/components/Pipeline/PipelineView.tsx
+4 src/dashboard/frontend/src/components/Pipeline/PipelineView.tsx
 1 src/dashboard/frontend/src/components/PlanDialog.tsx
 1 src/dashboard/frontend/src/components/SensitiveText.tsx
 2 src/dashboard/frontend/src/components/Settings/DesktopSettingsSection.tsx

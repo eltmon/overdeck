@@ -397,26 +397,30 @@ export function PipelineView({ onSearchOpen, onTabChange, keyboardShortcutsDisab
     return () => document.removeEventListener('keydown', handleKeyDown);
   }, [keyboardShortcutsDisabled, openIssue, pipelineIssueIds, selectedIssueId]);
 
-  const metricTiles = useMemo(() => {
-    const activeIssues = issues.filter((issue) => {
-      if (isOutsidePipeline(issue)) return false;
-      // Active issues = the pipeline set (the rendered lanes), NOT all open
-      // issues — raw backlog ('todo') is excluded so the header matches the
-      // Definition-of-Ready lanes below (PAN-1966).
-      return getPipelineIssuePhase(derivedForIssue(derivedByIssueId, issue), issue) !== 'todo';
-    }).length;
-    const workRunning = agents.filter((agent) => agent.role === 'work' && isRunningAgent(agent)).length;
-    const readyToShip = Object.values(derivedByIssueId).filter((derived) => derived.state === 'ready').length;
-    const spend = costEventsTotal(eventsByIssue);
+  // PAN-5934: a plain computation, not useMemo — adding liveReviewerCount (a
+  // plain-const number derived from a fresh Set every render) to a
+  // hand-written useMemo's dependency array breaks the React Compiler's
+  // manual-memo preservation check (PreserveManualMemo: "this dependency may
+  // be modified later"), skipping the whole component's auto-memoization.
+  // The compiler memoizes this itself.
+  const metricTilesActiveIssues = issues.filter((issue) => {
+    if (isOutsidePipeline(issue)) return false;
+    // Active issues = the pipeline set (the rendered lanes), NOT all open
+    // issues — raw backlog ('todo') is excluded so the header matches the
+    // Definition-of-Ready lanes below (PAN-1966).
+    return getPipelineIssuePhase(derivedForIssue(derivedByIssueId, issue), issue) !== 'todo';
+  }).length;
+  const metricTilesWorkRunning = agents.filter((agent) => agent.role === 'work' && isRunningAgent(agent)).length;
+  const metricTilesReadyToShip = Object.values(derivedByIssueId).filter((derived) => derived.state === 'ready').length;
+  const metricTilesSpend = costEventsTotal(eventsByIssue);
 
-    return [
-      { id: 'active', eyebrow: 'Active issues', value: activeIssues, sub: 'open pipeline', icon: <MetricIcon label="●" />, signal: 'info' as const },
-      { id: 'work', eyebrow: 'Work running', value: workRunning, sub: 'work agents', icon: <MetricIcon label="▶" />, signal: 'info' as const },
-      { id: 'review', eyebrow: 'Review running', value: liveReviewerCount, sub: 'active reviewers', icon: <MetricIcon label="◆" />, signal: 'review' as const },
-      { id: 'ship', eyebrow: 'Ship', value: readyToShip, sub: 'ready to merge', icon: <MetricIcon label="↑" />, signal: 'success' as const },
-      { id: 'spend', eyebrow: 'Spend', value: formatCost(spend), sub: '24h spend', icon: <MetricIcon label="$" />, signal: 'cost' as const },
-    ];
-  }, [agents, eventsByIssue, issues, derivedByIssueId, liveReviewerCount]);
+  const metricTiles = [
+    { id: 'active', eyebrow: 'Active issues', value: metricTilesActiveIssues, sub: 'open pipeline', icon: <MetricIcon label="●" />, signal: 'info' as const },
+    { id: 'work', eyebrow: 'Work running', value: metricTilesWorkRunning, sub: 'work agents', icon: <MetricIcon label="▶" />, signal: 'info' as const },
+    { id: 'review', eyebrow: 'Review running', value: liveReviewerCount, sub: 'active reviewers', icon: <MetricIcon label="◆" />, signal: 'review' as const },
+    { id: 'ship', eyebrow: 'Ship', value: metricTilesReadyToShip, sub: 'ready to merge', icon: <MetricIcon label="↑" />, signal: 'success' as const },
+    { id: 'spend', eyebrow: 'Spend', value: formatCost(metricTilesSpend), sub: '24h spend', icon: <MetricIcon label="$" />, signal: 'cost' as const },
+  ];
 
   function updateFilter(next: PipelineFilterState, scrollToPhase?: PipelineIssuePhase) {
     setFilter(next);

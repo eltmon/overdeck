@@ -249,6 +249,7 @@ describe('DrawerAgentSession view selector', () => {
     );
 
     expect(screen.getByText('PR #9 is a draft')).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'Open PR #9' })).toHaveAttribute('href', 'https://github.com/o/r/pull/9');
     expect(screen.queryByText('Nothing here yet — no agent has started on this issue.')).not.toBeInTheDocument();
   });
 
