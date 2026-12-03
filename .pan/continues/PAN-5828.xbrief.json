@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-5828",
   "created": "2026-12-03T03:57:22.316Z",
-  "updated": "2026-12-03T04:02:44.916Z",
+  "updated": "2026-12-03T04:03:26.683Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -72,14 +72,27 @@
       "doneAt": "2026-12-03T04:01:39.699Z"
     },
     "connector-refusal-text": {
-      "status": "in_progress",
+      "status": "completed",
       "claimedBy": "agent-pan-5828",
-      "claimedAt": "2026-12-03T04:01:41.621Z"
+      "claimedAt": "2026-12-03T04:01:41.621Z",
+      "doneAt": "2026-12-03T04:03:26.682Z"
     },
     "phone-refusal-messages": {
       "status": "in_progress",
       "claimedBy": "agent-pan-5828",
       "claimedAt": "2026-12-03T04:02:44.915Z"
+    },
+    "connector-refusal-text.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-03T04:03:26.682Z"
+    },
+    "connector-refusal-text.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-03T04:03:26.682Z"
+    },
+    "connector-refusal-text.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-03T04:03:26.682Z"
     }
   }
 }
