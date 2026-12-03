@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-5853",
   "created": "2026-12-02T22:18:25.594Z",
-  "updated": "2026-12-03T00:54:18.693Z",
+  "updated": "2026-12-03T01:47:35.507Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -12,6 +12,11 @@
       "reason": "resume",
       "agentModel": "claude-opus-5-5",
       "timestamp": "2026-12-03T00:42:27.870Z"
+    },
+    {
+      "reason": "feedback",
+      "note": "[2026-12-03T01:47Z] ci-monitor → FAILED — seq 1",
+      "timestamp": "2026-12-03T01:47:35.507Z"
     }
   ],
   "items": {
@@ -222,5 +227,14 @@
       "doneAt": "2026-12-03T00:54:18.692Z"
     }
   },
-  "agentModel": "claude-opus-5-5"
+  "agentModel": "claude-opus-5-5",
+  "feedback": [
+    {
+      "seq": 1,
+      "specialist": "ci-monitor",
+      "outcome": "failed",
+      "timestamp": "2026-12-03T01:47:35Z",
+      "markdownBody": "# CI Failure Feedback for PAN-5853\n\nPull request: https://github.com/eltmon/overdeck/pull/5874 (head `35fdcebf`)\n\nSource: check_run:test-shard (4/4)\n\nFailed check: test — this project runs its tests on CI (`verification.tests: ci`), so the CI test job is the verification test gate. Reproduce with the project's test runner scoped to the failing test files; do not run the full suite locally.\n\n## Failing checks (1)\n\n### test-shard (4/4)\n\nJob log: `gh api repos/eltmon/overdeck/actions/jobs/143937462576/logs`  \nCheck: https://github.com/eltmon/overdeck/actions/runs/47013619686/job/143937462576  \n```\n\u001b[41m\u001b[1m FAIL \u001b[22m\u001b[49m \u001b[30m\u001b[42m root \u001b[49m\u001b[39m src/dashboard/server/__tests__/route-scopes-phone.test.ts\u001b[2m > \u001b[22mphone surface inventory (PAN-4835 WI-6)\u001b[2m > \u001b[22mevery inventory-B admin-only row still requires admin and is not satisfied by PHONE_TOKEN_SCOPES\n\u001b[41m\u001b[1m FAIL \u001b[22m\u001b[49m \u001b[30m\u001b[42m root \u001b[49m\u001b[39m src/dashboard/server/__tests__/route-scopes-phone.test.ts\u001b[2m > \u001b[22mphone surface inventory (PAN-4835 WI-6)\u001b[2m > \u001b[22mevery inventory-B admin-only row still requires admin and is not satisfied by PHONE_TOKEN_SCOPES\n\u001b[31m\u001b[1mAssertionError\u001b[22m: POST /api/conversations/c1/archive: expected 'operate' to be 'admin' // Object.is equality\u001b[39m\n\nExpected: \u001b[32m\"admin\"\u001b[39m\nReceived: \u001b[31m\"operate\"\u001b[39m\n\n\u001b[36m \u001b[2m❯\u001b[22m src/dashboard/server/__tests__/route-scopes-phone.test.ts:\u001b[2m86:67\u001b[22m\u001b[39m\n    \u001b[90m 84|\u001b[39m   it('every inventory-B admin-only row still requires admin and is not…\n    \u001b[90m 85|\u001b[39m     \u001b[35mfor\u001b[39m (\u001b[35mconst\u001b[39m [method\u001b[33m,\u001b[39m path] \u001b[35mof\u001b[39m \u001b[33mADMIN_ONLY_HTTP\u001b[39m) {\n    \u001b[90m 86|\u001b[39m       expect(requiredScopeFor(method, path), `${method} ${path}`).toBe…\n    \u001b[90m   |\u001b[39m                                                                   \u001b[31m^\u001b[39m\n    \u001b[90m 87|\u001b[39m       expect(scopeSatisfies(PHONE_TOKEN_SCOPES, requiredScopeFor(metho…\n    \u001b[90m 88|\u001b[39m     }\n\n\u001b[31m\u001b[2m⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/2]⎯\u001b[22m\u001b[39m\n\n\n\u001b[2m Test Files \u001b[22m \u001b[1m\u001b[31m1 failed\u001b[39m\u001b[22m\u001b[2m | \u001b[22m\u001b[1m\u001b[32m741 passed\u001b[39m\u001b[22m\u001b[90m (742)\u001b[39m\n```\n\n## Required action\n\nFix the failing checks, commit the fixes, and push an update. If a failure is marked [INHERITED FROM MAIN], it is not caused by your PR and does not need to be fixed in this branch.\n"
+    }
+  ]
 }
