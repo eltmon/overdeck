@@ -144,7 +144,7 @@ export function ResourceActionDialog({ items, onClose, onDone }: ResourceActionD
               {preview.items.map((item) => {
                 const time = timeText(item, previewAt);
                 return (
-                  <li key={`${item.action}:${item.paneId}`} data-pane-id={item.paneId}>
+                  <li key={`${item.action}:${item.targetId}`} data-target-id={item.targetId} data-pane-id={item.paneId ?? undefined}>
                     <span>{item.label}</span>
                     {time && <span className="text-muted-foreground"> · {time}</span>}
                     {item.refusal && <div className="text-destructive">{item.refusal}</div>}
@@ -167,7 +167,7 @@ export function ResourceActionDialog({ items, onClose, onDone }: ResourceActionD
         <div className={formStyles.form}>
           <div className={formStyles.label}>Not everything was done</div>
           <ul className="space-y-1 text-sm">
-            {notDone.map((item) => <li key={`${item.action}:${item.paneId}`}>{outcomeText(item)}</li>)}
+            {notDone.map((item) => <li key={`${item.action}:${item.targetId}`}>{outcomeText(item)}</li>)}
           </ul>
         </div>
       )}

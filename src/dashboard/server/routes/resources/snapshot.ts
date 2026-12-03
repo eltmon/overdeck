@@ -12,6 +12,7 @@ import { jsonResponse, jsonStringResponse } from '../../http-helpers.js';
 import { httpHandler } from '../http-handler.js';
 import { getAgentStatsSnapshotEffect } from './agents-stats.js';
 import { getCoreServicesSnapshot } from './core-services.js';
+import { getLatestDiskBreakdown, startDiskBreakdownCollector, stopDiskBreakdownCollector } from './disk-breakdown-service.js';
 import { buildCapacityForecast } from './forecast.js';
 import { buildHeldResources, markPaidOwnersLive, type HeldResources } from './held-by-issue.js';
 import { getHostProcessesSnapshot } from './host-processes.js';
@@ -148,6 +149,7 @@ export function buildResourcesPayloadEffect() {
       })),
       coreServices: getCoreServicesSnapshot(census?.processesByPid),
       containers,
+      diskBreakdown: getLatestDiskBreakdown(),
       forecast: buildCapacityForecast(stacks, { hostVitals }),
       held,
       hostVitals,
@@ -215,9 +217,14 @@ export function getResourcesSnapshotEffect(): Effect.Effect<ReturnType<typeof js
     : jsonResponse({ error: 'Resources snapshot is warming' }, 503));
 }
 
-export function startResourcesSnapshotService(): () => void {
+/**
+ * `measureDisk` starts the disk breakdown collector (PAN-5846). Only the primary
+ * dashboard measures disk (D14); a peer's payload carries `diskBreakdown: null`.
+ */
+export function startResourcesSnapshotService(options: { measureDisk?: boolean } = {}): () => void {
   if (resourcesSnapshotTimer) return stopResourcesSnapshotService;
   startPaidResourcesCollector();
+  if (options.measureDisk) startDiskBreakdownCollector();
   void refreshResourcesSnapshot().catch((error) => {
     console.warn('[resources-snapshot] initial refresh failed:', error instanceof Error ? error.message : error);
   });
@@ -234,6 +241,7 @@ export function stopResourcesSnapshotService(): void {
   if (resourcesSnapshotTimer) clearInterval(resourcesSnapshotTimer);
   resourcesSnapshotTimer = null;
   stopPaidResourcesCollector();
+  stopDiskBreakdownCollector();
 }
 
 export function resetResourcesSnapshotForTests(): void {
