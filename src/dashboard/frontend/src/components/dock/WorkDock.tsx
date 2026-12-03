@@ -132,11 +132,7 @@ export function WorkDock({ deckKey, activePane, layoutLeafIds, panesById, conver
   const shownRef = useRef({ open, tab })
   shownRef.current = { open, tab }
   const toggleShown = useCallback(
-    (target: DockTab) => {
-      const store = useWorkDockStore.getState()
-      if (shownRef.current.open && shownRef.current.tab === target) store.closeDock(deckKey)
-      else store.openDock(deckKey, { tab: target })
-    },
+    (target: DockTab) => useWorkDockStore.getState().toggleTab(deckKey, target, shownRef.current.tab),
     [deckKey],
   )
   const setQuickOpen = useCallback((value: boolean) => useWorkDockStore.getState().setQuickOpen(deckKey, value), [deckKey])
