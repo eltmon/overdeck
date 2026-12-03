@@ -190,10 +190,14 @@ export function IssueDrawerDetails({
   const now = useSharedTick();
   const chips = deriveSpecialistChips(agentsToReviewerSessions(agents));
   const reviewStarted = chips.some((chip) => chip.status !== 'queued');
-  // A quick-mode review is one `agent-<issue>-review` agent with no convoy lanes.
-  const quickReviewer = chips.length === 0
+  // No convoy lanes: the review is the one `agent-<issue>-review` agent (quick
+  // mode), or, once that agent is gone, only the PR's own verdict is left.
+  const singleReviewer = chips.length === 0
     ? agents.find((candidate) => candidate.role === 'review' && /-review$/i.test(candidate.id)) ?? null
     : null;
+  const prReviewVerdict = derived?.pr?.reviewState === 'approved'
+    ? 'Review approved.'
+    : derived?.pr?.reviewState === 'changes-requested' ? 'Review requested changes.' : null;
   const hasPlan = useIssueActions(issueId).state.hasPlan;
   // `StatusNarrative` is Stage-owned and used unedited (D-14/D-15), so a
   // pane-only work phase (D-13: a live backend pane with no agent record)
@@ -279,22 +283,24 @@ export function IssueDrawerDetails({
 
         <section data-section="DrawerReviewSpecialists" data-testid="drawer-details-review">
           <h3 className={HEADING_CLASS}>Review</h3>
-          {quickReviewer ? (
+          {singleReviewer ? (
             <div
               data-reviewer="review"
               className="flex items-center gap-[10px] border-t border-border py-[7px] text-[13px]"
             >
               <span className="font-mono-ui text-[12px]">review</span>
-              <span className="min-w-0 flex-1 truncate text-muted-foreground">quick review · one reviewer</span>
+              <span className="min-w-0 flex-1 truncate text-muted-foreground">{prReviewVerdict ?? 'one review agent'}</span>
               <button
                 type="button"
                 data-testid="drawer-details-open-reviewer-review"
                 className={OPEN_BUTTON_CLASS}
-                onClick={() => onOpenAgentConversation(quickReviewer.id)}
+                onClick={() => onOpenAgentConversation(singleReviewer.id)}
               >
                 Open conversation
               </button>
             </div>
+          ) : !reviewStarted && prReviewVerdict ? (
+            <p className="text-[12px] text-muted-foreground">{prReviewVerdict}</p>
           ) : !reviewStarted ? (
             <p className="text-[12px] text-muted-foreground">Review has not started.</p>
           ) : (

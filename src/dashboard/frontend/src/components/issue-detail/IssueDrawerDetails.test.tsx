@@ -361,6 +361,19 @@ describe('IssueDrawerDetails', () => {
     expect(onOpenAgentConversation).toHaveBeenCalledWith('agent-pan-1-review');
   });
 
+  it("with no reviewer agent left, shows the PR's own review verdict", () => {
+    useDashboardStore.setState({
+      derivedIssueStateByIssueId: {
+        'PAN-1': { issueId: 'PAN-1', state: 'ready', pr: { url: 'https://example.test/pr/1', number: 1, reviewState: 'approved', checks: 'green', mergeable: true } },
+      },
+    } as Parameters<typeof useDashboardStore.setState>[0]);
+    renderDetails();
+    const review = screen.getByTestId('drawer-details-review');
+    expect(review).toHaveTextContent('Review approved.');
+    expect(review).not.toHaveTextContent('Review has not started.');
+    expect(review.querySelectorAll('[data-reviewer]')).toHaveLength(0);
+  });
+
   it('lists the four reviewers once review has started', () => {
     const { onOpenAgentConversation } = renderDetails({
       agents: [agent({ id: 'agent-pan-1-review-security', role: 'review', status: 'running' })],
