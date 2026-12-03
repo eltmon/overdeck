@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-5954",
   "created": "2026-12-03T18:43:14.702Z",
-  "updated": "2026-12-03T19:03:31.899Z",
+  "updated": "2026-12-03T19:04:13.671Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -132,6 +132,22 @@
     "docs-bots-mdx.ac4": {
       "status": "completed",
       "doneAt": "2026-12-03T19:03:31.899Z"
+    },
+    "docs-mcp-and-changelog": {
+      "status": "completed",
+      "doneAt": "2026-12-03T19:04:13.670Z"
+    },
+    "docs-mcp-and-changelog.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-03T19:04:13.670Z"
+    },
+    "docs-mcp-and-changelog.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-03T19:04:13.670Z"
+    },
+    "docs-mcp-and-changelog.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-03T19:04:13.670Z"
     }
   }
 }
