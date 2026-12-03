@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-5800",
   "created": "2026-12-03T03:51:39.771Z",
-  "updated": "2026-12-03T03:55:57.209Z",
+  "updated": "2026-12-03T03:57:31.472Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -86,9 +86,30 @@
       "doneAt": "2026-12-03T03:55:55.488Z"
     },
     "pick-grant-github-picker": {
-      "status": "in_progress",
+      "status": "completed",
       "claimedBy": "agent-pan-5800",
-      "claimedAt": "2026-12-03T03:55:57.209Z"
+      "claimedAt": "2026-12-03T03:55:57.209Z",
+      "doneAt": "2026-12-03T03:57:31.471Z"
+    },
+    "pick-grant-github-picker.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-03T03:57:31.471Z"
+    },
+    "pick-grant-github-picker.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-03T03:57:31.471Z"
+    },
+    "pick-grant-github-picker.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-03T03:57:31.471Z"
+    },
+    "pick-grant-github-picker.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-03T03:57:31.471Z"
+    },
+    "pick-grant-github-picker.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-03T03:57:31.471Z"
     }
   }
 }
