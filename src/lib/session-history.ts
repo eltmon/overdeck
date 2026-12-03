@@ -17,9 +17,14 @@
  * - src/dashboard/server/services/agent-state-service.ts:74 (`observeSessionIndexEvent`, called from
  *   the event store's synchronous subscriber so lines land in event order).
  * Do not add new synchronous callers elsewhere; other server-reachable code uses the async variant.
+ *
+ * Sync reader: `readSessionIndex` (async: `readSessionIndexFile`) stays for
+ * src/lib/runtimes/claude-code.ts:139 (`getSessionPath`, sync). Both share one
+ * per-path incremental fold, so either reads only the bytes appended since the
+ * last read of that file (PAN-5812).
  */
 import { randomUUID } from 'crypto';
-import { appendFileSync, existsSync, mkdirSync, readFileSync, unlinkSync, writeFileSync } from 'fs';
+import { appendFileSync, closeSync, existsSync, mkdirSync, openSync, readFileSync, readSync, statSync, unlinkSync, writeFileSync } from 'fs';
 import { appendFile, mkdir, open, readFile, stat } from 'node:fs/promises';
 import { join } from 'path';
 import { isEffortLevel, type EffortLevel, type HarnessTranscriptKind } from '@overdeck/contracts';
@@ -360,12 +365,36 @@ export function __resetSessionIndexCacheForTests(): void {
   sessionIndexCache.clear();
 }
 
+/**
+ * The agent's session entries. Sync for `getSessionPath`; parses only the
+ * bytes appended since the last read of the file, on the same fold as
+ * `readSessionIndexFile` (PAN-5812). A missing or unreadable file reads as [].
+ */
 export function readSessionIndex(agentId: string): SessionIndexEntry[] {
+  const file = join(getOverdeckHome(), 'agents', agentId, 'sessions.json');
   try {
-    const file = join(getOverdeckHome(), 'agents', agentId, 'sessions.json');
-    if (!existsSync(file)) return [];
-    return parseSessionIndex(readFileSync(file, 'utf8'));
+    const st = statSync(file);
+    const plan = planSessionIndexRead(file, st);
+    if ('hit' in plan) return sessionIndexResult(plan.hit).entries;
+    const length = Math.max(0, st.size - plan.from);
+    const bytes = Buffer.alloc(length);
+    let filled = 0;
+    if (length > 0) {
+      const fd = openSync(file, 'r');
+      try {
+        while (filled < length) {
+          const bytesRead = readSync(fd, bytes, filled, length - filled, plan.from + filled);
+          if (bytesRead === 0) break;
+          filled += bytesRead;
+        }
+      } finally {
+        closeSync(fd);
+      }
+    }
+    const readStat = { ino: st.ino, size: plan.from + filled, mtimeMs: st.mtimeMs };
+    return sessionIndexResult(completeSessionIndexRead(file, readStat, plan.from, plan.state, bytes.subarray(0, filled))).entries;
   } catch {
+    sessionIndexCache.delete(file);
     return [];
   }
 }

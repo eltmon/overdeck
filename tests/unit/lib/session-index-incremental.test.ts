@@ -6,7 +6,7 @@
  * `node:fs/promises` `open` is wrapped to count the bytes every
  * FileHandle.read asks for, and can be made to reject once.
  */
-import { appendFileSync, mkdtempSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
+import { appendFileSync, mkdirSync, mkdtempSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
@@ -37,10 +37,12 @@ import {
   __resetSessionIndexCacheForTests,
   latestSessionResetTime,
   parseSessionIndex,
+  readSessionIndex,
   readSessionIndexFile,
 } from '../../../src/lib/session-history.js';
 
 let dir: string;
+let savedHome: string | undefined;
 
 function rng(seed: number): () => number {
   let state = seed >>> 0;
@@ -71,9 +73,13 @@ function expected(path: string) {
 
 beforeAll(() => {
   dir = mkdtempSync(join(tmpdir(), 'pan-5812-session-index-'));
+  savedHome = process.env.OVERDECK_HOME;
+  process.env.OVERDECK_HOME = join(dir, 'home');
 });
 
 afterAll(() => {
+  if (savedHome === undefined) delete process.env.OVERDECK_HOME;
+  else process.env.OVERDECK_HOME = savedHome;
   rmSync(dir, { recursive: true, force: true });
 });
 
@@ -166,5 +172,51 @@ describe('readSessionIndexFile (PAN-5812)', () => {
     first.entries.push({ sessionId: 'extra', at: '', source: 'x' });
 
     expect(await readSessionIndexFile(path)).toEqual(expected(path));
+  });
+});
+
+describe('readSessionIndex (sync)', () => {
+  function agentIndex(agentId: string): string {
+    const agentDir = join(dir, 'home', 'agents', agentId);
+    mkdirSync(agentDir, { recursive: true });
+    return join(agentDir, 'sessions.json');
+  }
+
+  it('equals parseSessionIndex of the whole file after every random append (ac1)', () => {
+    for (let seq = 0; seq < 10; seq += 1) {
+      const next = rng(seq + 501);
+      const agentId = `agent-sync-${seq}`;
+      const path = agentIndex(agentId);
+      writeFileSync(path, '');
+      for (let step = 0; step < 15; step += 1) {
+        const lines = Array.from({ length: 1 + Math.floor(next() * 5) }, () => randomLine(next));
+        const terminate = next() < 0.8;
+        appendFileSync(path, `${lines.join('\n')}${terminate ? '\n' : ''}`);
+        expect(readSessionIndex(agentId), `sequence ${seq} step ${step}`).toEqual(parseSessionIndex(readFileSync(path, 'utf8')));
+        if (!terminate) appendFileSync(path, '\n');
+      }
+    }
+  });
+
+  it('returns [] for an agent without an index', () => {
+    expect(readSessionIndex('agent-sync-absent')).toEqual([]);
+  });
+
+  it('stays equal to a fresh parse when sync and async reads interleave on one file (ac2)', async () => {
+    const next = rng(777);
+    const agentId = 'agent-sync-interleaved';
+    const path = agentIndex(agentId);
+    writeFileSync(path, '');
+    for (let step = 0; step < 40; step += 1) {
+      const lines = Array.from({ length: 1 + Math.floor(next() * 3) }, () => randomLine(next));
+      appendFileSync(path, `${lines.join('\n')}\n`);
+      if (step % 2 === 0) {
+        expect(readSessionIndex(agentId), `step ${step} sync`).toEqual(parseSessionIndex(readFileSync(path, 'utf8')));
+        expect(await readSessionIndexFile(path), `step ${step} async`).toEqual(expected(path));
+      } else {
+        expect(await readSessionIndexFile(path), `step ${step} async`).toEqual(expected(path));
+        expect(readSessionIndex(agentId), `step ${step} sync`).toEqual(parseSessionIndex(readFileSync(path, 'utf8')));
+      }
+    }
   });
 });
