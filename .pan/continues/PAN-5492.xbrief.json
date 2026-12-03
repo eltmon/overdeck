@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-5492",
   "created": "2026-12-03T10:29:59.556Z",
-  "updated": "2026-12-03T11:27:21.816Z",
+  "updated": "2026-12-03T11:27:26.715Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -268,6 +268,11 @@
     "relay-loopback-wire.ac3": {
       "status": "completed",
       "doneAt": "2026-12-03T11:27:21.815Z"
+    },
+    "remove-funnel-predicate": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-5492",
+      "claimedAt": "2026-12-03T11:27:26.715Z"
     }
   }
 }
