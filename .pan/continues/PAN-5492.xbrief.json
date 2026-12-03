@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-5492",
   "created": "2026-12-03T10:29:59.556Z",
-  "updated": "2026-12-03T11:26:15.099Z",
+  "updated": "2026-12-03T11:27:21.816Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -252,9 +252,22 @@
       "doneAt": "2026-12-03T11:26:14.132Z"
     },
     "relay-loopback-wire": {
-      "status": "in_progress",
+      "status": "completed",
       "claimedBy": "agent-pan-5492",
-      "claimedAt": "2026-12-03T11:26:15.099Z"
+      "claimedAt": "2026-12-03T11:26:15.099Z",
+      "doneAt": "2026-12-03T11:27:21.815Z"
+    },
+    "relay-loopback-wire.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-03T11:27:21.815Z"
+    },
+    "relay-loopback-wire.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-03T11:27:21.815Z"
+    },
+    "relay-loopback-wire.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-03T11:27:21.815Z"
     }
   }
 }
