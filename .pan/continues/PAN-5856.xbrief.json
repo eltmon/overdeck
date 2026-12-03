@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-5856",
   "created": "2026-12-02T23:13:34.868Z",
-  "updated": "2026-12-03T00:19:17.563Z",
+  "updated": "2026-12-03T00:19:27.389Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -48,6 +48,11 @@
     "wi1-hold-rules.ac5": {
       "status": "completed",
       "doneAt": "2026-12-03T00:19:17.562Z"
+    },
+    "wi3-hold-scan": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-5856",
+      "claimedAt": "2026-12-03T00:19:27.389Z"
     }
   }
 }
