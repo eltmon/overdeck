@@ -6,7 +6,7 @@
  */
 
 import { execFileSync } from 'node:child_process';
-import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { Effect } from 'effect';
@@ -794,5 +794,41 @@ describe('startRequestReviewPipeline — resumed by boot adoption (PAN-4622)', (
     expect(vi.mocked(appendPipelineEntry).mock.calls.filter(([, entry]) => entry.type === 'review.skipped-merged'))
       .toEqual([[dirtyWorkspace, { type: 'review.skipped-merged', issueId: 'PAN-3340', source: 'request-review', data: { reason: message } }]]);
     expect(routeMocks.completePendingOperation).toHaveBeenCalledWith('PAN-3340', message);
+  });
+});
+
+// PAN-5932: a metadata-only dir (`.overdeck/`, `.pan/`, no worktree) is not a
+// workspace. git there reads the primary checkout, so the door answers
+// no-workspace and the route sends the request to adoption instead of verifying.
+describe('review door — metadata-only workspace dir (PAN-5932)', () => {
+  let metadataOnly: string;
+
+  beforeEach(() => {
+    metadataOnly = mkdtempSync(join(tmpdir(), 'review-door-metadata-only-'));
+    mkdirSync(join(metadataOnly, '.overdeck'));
+    mkdirSync(join(metadataOnly, '.pan'));
+    routeMocks.getWorkspaceInfoForIssue.mockReturnValue({ exists: true, isRemote: false, localPath: metadataOnly });
+  });
+
+  afterEach(() => {
+    rmSync(metadataOnly, { recursive: true, force: true });
+  });
+
+  it('startRequestReviewPipeline answers no-workspace and starts no verification', async () => {
+    const { appendPipelineEntry } = await import('../../../../../lib/cloister/pipeline-journal.js');
+    vi.mocked(appendPipelineEntry).mockClear();
+
+    expect(await startRequestReviewPipeline('PAN-3340')).toEqual({ started: false, reason: 'no-workspace' });
+    expect(routeMocks.runVerificationForIssue).not.toHaveBeenCalled();
+    expect(vi.mocked(appendPipelineEntry).mock.calls.filter(([, entry]) => entry.type === 'review.requested')).toEqual([]);
+  });
+
+  it('the request route treats it as missing, so adoption can stage it', async () => {
+    routeMocks.answerMissingWorkspace.mockResolvedValue({ status: 202, body: { success: true, queued: true, adopting: true, message: 'adopting PR #7' } });
+
+    const result = await post('/api/review/PAN-3340/request', { method: 'POST', headers: authHeaders, body: '{}' });
+
+    expect(result.status).toBe(202);
+    expect(routeMocks.answerMissingWorkspace).toHaveBeenCalledWith('PAN-3340', 'api', { derivedState: expect.any(String), workspaceExists: false });
   });
 });

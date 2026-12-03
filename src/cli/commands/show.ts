@@ -131,6 +131,8 @@ export function summarizePipelineEntry(entry: PipelineJournalEntry): string {
       return data.settled === true
         ? `retry not needed${data.refusal ? ` (${data.refusal})` : ''}`
         : `retry refused ${data.refusals ?? '?'}x${data.refusal ? ` (${data.refusal})` : ''}`;
+    case 'verification.refused':
+      return `${data.detail ?? 'not a worktree'}${data.fix ? ` — ${data.fix}` : ''}`;
     case 'verification.deferral-escalated':
       return data.cause === 'retry-refused'
         ? `needs you — the retry was refused${data.refusal ? ` (${data.refusal})` : ''}`

@@ -43,6 +43,7 @@ import { readApprovalStandsAtHead } from '../../../../lib/cloister/merge-gate.js
 import { shouldSkipDispatchAsMerged } from '../../../../lib/cloister/merge-verification.js';
 import { transitionIssueToInReview } from '../../../../lib/agents.js';
 import { runVerificationForIssue } from '../../../../lib/cloister/verification-runner.js';
+import { isMetadataOnlyWorkspaceDir } from '../../../../lib/cloister/workspace-worktree-check.js';
 import { pushLocalReviewBranches } from '../../../../lib/cloister/review-branch-push.js';
 import {
   registerGuardedReviewRequester,
@@ -213,7 +214,8 @@ export async function startRequestReviewPipeline(
     ? workspaceInfo.remotePath!
     : workspaceInfo.localPath || join(projectPath, 'workspaces', `feature-${issueLower}`);
 
-  if (!workspaceInfo.exists) return { started: false, reason: 'no-workspace' };
+  // PAN-5932: a metadata-only dir is no workspace; adoption or `pan workspace create` stages it.
+  if (!workspaceInfo.exists || isMetadataOnlyWorkspaceDir(workspaceInfo.localPath)) return { started: false, reason: 'no-workspace' };
 
   // PAN-4622: a resumed request was accepted already; its tree is checked at dispatch.
   const dirtyWorkspaceError = options.resume ? null : await getDirtyWorkspaceErrorForReviewRequest(issueId, workspacePath, treeStatusReader(workspaceInfo));
@@ -754,9 +756,10 @@ const postWorkspaceRequestReviewRoute = HttpRouter.add(
     if (adopting) return jsonResponse(adopting.body, { status: adopting.status });
     // PAN-4605: no workspace ⇒ adopt the open pipeline-branch PR before the
     // approved-head, nudge and circuit-breaker shortcuts below can answer.
+    const requestedWorkspace = getWorkspaceInfoForIssue(canonicalIssueId);
     const missingWorkspace = yield* Effect.promise(() => answerMissingWorkspace(canonicalIssueId, requestSource, {
       derivedState: derived.state,
-      workspaceExists: getWorkspaceInfoForIssue(canonicalIssueId).exists,
+      workspaceExists: requestedWorkspace.exists && !isMetadataOnlyWorkspaceDir(requestedWorkspace.localPath),
     }));
     if (missingWorkspace) return jsonResponse(missingWorkspace.body, { status: missingWorkspace.status });
 

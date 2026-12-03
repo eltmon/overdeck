@@ -1,6 +1,7 @@
 import { existsSync, mkdirSync, rmSync, writeFileSync } from 'fs';
 import { join } from 'path';
 import { WORKSPACE_RUNTIME_DIRNAME } from '../pan-dir/types.js';
+import { isPreWorktreeMetadataOnlyDir } from './worktree-ops.js';
 
 /**
  * PAN-4171: marks a worktree whose `createWorkspace` setup has not finished.
@@ -36,10 +37,20 @@ export function isWorkspaceSetupIncomplete(workspacePath: string): boolean {
 
 /**
  * The one existence check every `createWorkspace` caller uses: true when the
- * workspace directory is missing or its setup never finished. Callers call
- * `createWorkspace` when this is true; `createWorkspace` resumes the setup of
- * an existing, unfinished worktree.
+ * workspace directory is missing, its setup never finished, or it holds only
+ * pre-worktree metadata (PAN-5932: e.g. a refused adoption's journal).
+ * Callers call `createWorkspace` when this is true; `createWorkspace` resumes
+ * the setup of an existing, unfinished worktree and stages a metadata-only
+ * directory around the new worktree.
  */
 export function workspaceNeedsSetup(workspacePath: string): boolean {
-  return !existsSync(workspacePath) || isWorkspaceSetupIncomplete(workspacePath);
+  return !existsSync(workspacePath) || isWorkspaceSetupIncomplete(workspacePath) || holdsOnlyPreWorktreeMetadata(workspacePath);
+}
+
+function holdsOnlyPreWorktreeMetadata(workspacePath: string): boolean {
+  try {
+    return isPreWorktreeMetadataOnlyDir(workspacePath);
+  } catch {
+    return false;
+  }
 }

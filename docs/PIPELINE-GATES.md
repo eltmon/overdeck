@@ -2369,6 +2369,7 @@ One piece of stored pipeline state came back, and it is not a status.
 | Type | Written by |
 | --- | --- |
 | `verification.started` / `.passed` / `.failed` | `cloister/verification-runner.ts`, at the start and at every outcome return. `.failed` carries `failedCheck`, `cycleCount`, `summary`, and `stuck` / `undelivered` when set (PAN-5766); deacon-lite announces it |
+| `verification.refused` (`reason: 'not-a-worktree'`, `detail`, `fix`) | `cloister/workspace-worktree-check.ts` `refuseVerificationOutsideWorktree`, called by `runVerificationForIssue` before any sync, gate or head read when a repo root of the workspace is not its own worktree on the expected branch (PAN-5932). No gate ran and no head was recorded; the refusal is announced, and deacon-lite does not retry it |
 | `verification.deferred` (`failedCheck`, `reason`, `head`) | `cloister/deferred-verification.ts` `recordVerificationDeferral`, called by the runner when a required gate could not run because its container was down (`infraUnavailable`, PAN-5760); not a failure and not an attempt. `head` is the PR head identity, not the workspace head. The third review-door deferral in a row at one PR head stops the retries, and deacon-lite escalates it |
 | `verification.deferral-escalated` (`cause`, `deferrals`, `deferredAt`, `failedCheck`, `reason`, `head`, `refusal`); counts only for the deferral its `deferredAt` names | deacon-lite (PAN-5762): `surfaceVerificationDeferrals` at the cap (`cause: 'cap'`), and `recoverStalledReviews` when the review route refused the retry `DEFERRAL_RETRY_REFUSAL_CAP` times (`cause: 'retry-refused'`, with the route's `refusal`). While no newer verification run or abort follows it, the issue's derived attention is `needs-you`; it is a phone-push edge |
 | `verification.retry-refused` (`deferredAt`, `refusals` or `settled`, `refusal`) | deacon-lite's `recoverStalledReviews` (PAN-5762), when the review route refused its retry of the open deferral, or answered "already running" for a run that has not started (or for the deferring run still rebuilding past its grace, PAN-5766); `settled: true` when the route said no review is needed. Counts refusals across deacon restarts and is the durable retry cooldown |
@@ -2405,7 +2406,7 @@ One piece of stored pipeline state came back, and it is not a status.
 | `stack.reclaimed` | `services/stack-reclaim-service.ts`, just before it stops a parked issue's containers for a starved gate queue (source `stack-reclaim`; `data.containers`, `containerIds`, `services`, `composeProject`, `memoryBytes`, `reason: 'gate-starvation'`, `episodeSince`, `head { gateName, issueId? }`) (PAN-5623) |
 | `stack.restored` | `workspace/stack-restore.ts` `restoreReclaimedStack`, after it starts the reclaimed containers again (source `stack-restore:<trigger>`; trigger `turn` from the reclaim service, `spawn` from `workspace-stack-spawn-gate.ts` and the spawn route, `verification` from `verification-runner.ts`; `data.containers`, `started`, `alreadyRunning`, `missing`, `refused`, `trigger`, `reclaimedAt`) (PAN-5623) |
 | `workspace.adopted` | `cloister/pr-workspace-adoption.ts` `adoptPrWorkspace`, after it creates the pipeline workspace on an outside PR's head (`data.prNumber`, `headSha`, `repo`) |
-| `workspace.adoption-failed` | the same function, when a failure leaves a workspace behind; also `cloister/pr-adoption-review.ts` when the review does not start after a successful adoption (`data.reason`, `detail`, `fix`) |
+| `workspace.adoption-failed` | the same function and `preflightPrAdoption`, at the moment of every refusal once the owning project is known (PAN-5932), in the canonical workspace path, creating a metadata-only directory there when no workspace exists; also `cloister/pr-adoption-review.ts` when the review does not start after a successful adoption (`data.reason`, `detail`, `fix`) |
 | `workspace.synced-to-pr-head` | `cloister/workspace-pr-head-sync.ts` `syncWorkspaceRootsToPrHead`, at the start of a verification run that moved a repo root to its PR head (`data.branch`, `from`, `to`, `mode` `fast-forward` or `reset`, and `repo` for a polyrepo root) |
 
 `pan show <id>` prints the last six entries under the derived state; `--json`
@@ -2537,9 +2538,23 @@ a pipeline workspace … Run `pan review request <ID>` to adopt the branch into
 a workspace and start verification." Each refusal is also announced once on
 the activity stream, and (PAN-4785) commented on the PR once per reason and
 head in a process, under the marker
-`<!-- overdeck-adoption-refused reason=<reason> sha=<head> -->`. A refusal
-that leaves no workspace is not journaled: the journal lives in the workspace
-and is never recreated for a refusal, so the PR comment is its durable record. The webhook calls `refreshIssuePullRequestStateNow` on
+`<!-- overdeck-adoption-refused reason=<reason> sha=<head> -->`.
+
+PAN-5932: every refusal once the owning project is known is also journaled as
+`workspace.adoption-failed`, at the moment of the refusal, in the canonical
+`workspaces/feature-<issue>` path. When no workspace exists, the entry creates
+a metadata-only directory (`.overdeck/` only) to hold it. Nothing treats that
+directory as a workspace: the review door answers `no-workspace`, the request
+route sends it to adoption, and `workspaceNeedsSetup` answers true, so
+adoption, `pan workspace create` and `pan start` all call `createWorkspace`,
+which stages the metadata around the new worktree. The entry survives, so a
+workspace created later by any of them still gets the PAN-4786 no-plan
+exemption. Refusals before a project is known (`not-feature-branch`,
+`head-unknown`, `no-project`) have nowhere to journal; the PR comment is their
+durable record. Verification itself refuses any workspace whose repo roots are
+not their own worktrees on the expected branch (`verification.refused`), so a
+metadata-only directory can never be verified against the primary checkout's
+HEAD. The webhook calls `refreshIssuePullRequestStateNow` on
 `opened`, `reopened`, `ready_for_review` and `closed`, so the cached PR
 listing does not hide a just-opened PR for five minutes.
 

@@ -49,6 +49,7 @@ import { MERGE_VERIFY_SOURCE, recordVerificationDeferral, VERIFICATION_DEFERRAL_
 import { restoreReclaimedStack } from '../workspace/stack-restore.js';
 import { resolveIssueFeedbackTarget } from './feedback-target.js';
 import { isAdoptedWorkspaceWithoutPlan, withAdoptedPlanChecklistSkip } from './adopted-plan-checklist.js';
+import { checkWorkspaceIsWorktree, refuseVerificationOutsideWorktree } from './workspace-worktree-check.js';
 import { readPrHeadIdentity, syncSingleRepo, syncWorkspaceRootsToPrHead, type SyncResult } from './workspace-pr-head-sync.js';
 import { buildSyncFailureFeedback, getSyncTargetBranch } from './verification-sync.js';
 import { messageAgent } from '../agents.js';
@@ -940,6 +941,9 @@ export function runVerificationForIssue(
   options: VerificationRunnerOptions = {},
 ): Effect.Effect<VerificationRunnerOutcome> {
   return Effect.promise(async () => {
+    // PAN-5932: before any sync, gate or head read — git in a metadata-only dir reads the primary checkout.
+    const notWorktree = workspaceInfo.isRemote ? null : await checkWorkspaceIsWorktree(issueId, workspacePath);
+    if (notWorktree) return refuseVerificationOutsideWorktree(issueId, workspacePath, logPrefix, notWorktree);
     const resolved = await withAdoptedPlanChecklistSkip(workspacePath, options);
     return process.env.OVERDECK_VERIFICATION_WORKER === '1'
       ? runVerificationForIssueInProcess(issueId, workspacePath, workspaceInfo, logPrefix, resolved)
