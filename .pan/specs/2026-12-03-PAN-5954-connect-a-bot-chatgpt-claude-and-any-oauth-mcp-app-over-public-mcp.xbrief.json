@@ -4,17 +4,17 @@
     "created": "2026-12-03T18:39:17Z",
     "author": "overdeck/0.0.0",
     "description": "Plan for PAN-5954: Connect a bot: ChatGPT, Claude and any OAuth MCP app over Public MCP",
-    "updated": "2026-12-03T18:41:28.599Z"
+    "updated": "2026-12-03T18:43:03.658Z"
   },
   "plan": {
     "id": "pan-5954",
     "title": "Connect a bot: ChatGPT, Claude and any OAuth MCP app over Public MCP",
-    "status": "proposed",
+    "status": "running",
     "uid": "631a10f5-f614-4be5-8d6f-035f5e4a8be6",
     "author": "agent:claude-opus-5-5",
-    "sequence": 2,
+    "sequence": 5,
     "created": "2026-12-03T18:39:17Z",
-    "updated": "2026-12-03T18:41:28.599Z",
+    "updated": "2026-12-03T18:43:03.658Z",
     "references": [
       {
         "uri": "https://github.com/eltmon/overdeck/issues/5954",
@@ -581,5 +581,5 @@
       }
     ]
   },
-  "status": "proposed"
+  "status": "active"
 }
