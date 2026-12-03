@@ -312,7 +312,9 @@ tracked on [#5602](https://github.com/eltmon/overdeck/issues/5602).
 
 Claude adds Overdeck as a custom connector and signs in with OAuth through
 [Public MCP](/configuration/mcp#public-mcp-for-hosted-bots). Claude connects
-only on the standard HTTPS port 443, so use the
+only on the standard HTTPS port 443
+([Anthropic: network requirements](https://support.claude.com/en/articles/11175166-getting-started-with-custom-connectors-using-remote-mcp)),
+so use the
 [overdeck.ai relay](/configuration/mcp#public-mcp-through-overdeckai) URL,
 `https://<label>.mcp.overdeck.ai/mcp`: a Tailscale Funnel URL on port 8443
 does not connect. Pick **Claude** in Connect a bot and click **Show setup**;
