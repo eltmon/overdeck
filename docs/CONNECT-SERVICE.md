@@ -32,6 +32,8 @@ The wire protocol is `packages/contracts/src/connect.ts` (runtime-import-free so
 
 `connect.ts` also carries the phone app's frames (PAN-4823): `ClientToDirectoryFrame`, `DirectoryToClientFrame`, the machine's `push` and the directory's `push-result`, with `CLIENT_LIMIT`, `CONNECTOR_LIMIT`, `PUSH_RATE_PER_MINUTE` and `PUSH_SEALED_MAX_CHARS`. The directory serves the client role (PAN-4829, "Clients: phones and connectors" below). The directory forwards sealed push to APNs and FCM (PAN-4830, "Phone push" below).
 
+The MCP relay is a separate service, `services/mcp-relay` on Fly.io, not part of this Worker. It forwards still-encrypted TLS for `<label>.mcp.overdeck.ai` to the owning machine and never decrypts it. See [MCP-RELAY.md](MCP-RELAY.md).
+
 ## Clients: phones and connectors (PAN-4829, PAN-4927)
 
 - **Role.** A socket's first valid hello fixes its role: `hello` makes it a machine, `hello-client` a client. The decoder then accepts only that role's frames; a cross-role frame is `bad_frame`. A client's `platform` is `ios` or `android` (a phone) or `node` (an Overdeck connector, `pan mcp connector`, PAN-4927 D-18).
@@ -111,7 +113,7 @@ Any other plan answers 503 `account_service_outdated`.
 - **Machines:** a `free` account holds at most 3 (`hello` for a fourth environment id → `error machine_limit` "The free account includes 3 machines", close 4009). `tester`, `anywhere` and `anywhere_relay` have no limit. When a subscription lapses the plan becomes `free`: machines already registered keep their rows, and only new machines past 3 are refused.
 - **Phones (clients):** at most 5 per account on every plan (`hello-client` for a sixth `clientId` → `error client_limit` "This account already has 5 phones. Remove one in the app or on a machine.", close 4013). Phones never count against the machine limit. One socket per phone (a newer one closes the older with 4011); `forget-client` deletes the phone and closes with 4012.
 - **Connectors (clients):** at most 10 per account on every plan (`hello-client` with `platform: node` for an eleventh `clientId` → `error client_limit` "This account already has 10 Overdeck connectors. Remove one in Settings → Anywhere → Bots.", close 4013). Connectors never count against the machine or phone limit.
-- **Sockets:** one per machine; a newer socket for the same machine closes the older with 4011. `forget` closes with 4012. `ping`/`pong` is a runtime auto-response, so an idle socket never wakes the object.
+- **Sockets:** one per machine; a newer socket for the same machine closes the older with 4011. `forget` removes only the sending machine and closes it with 4012; a `forget` naming another machine gets a `bad_frame` error and changes nothing (PAN-5888). The account page's **Remove** removes another machine. `ping`/`pong` is a runtime auto-response, so an idle socket never wakes the object.
 - **Approvals:** 1 pending request per requesting machine, 5 per account, 10-minute expiry.
 - **Relay:** 50 GB (`RELAY_MONTHLY_CAP_BYTES`) per account per UTC calendar month; each `relay-usage` report (from a machine or a phone) broadcasts the month's `relay-status` to every machine and phone, the report that reaches the cap broadcasts `relay-status { stopped: true }`, and later credential requests answer `relay_cap_reached`.
 - **Inbox:** bodies up to 256 KiB, 200 pending events per inbox, 64 MiB of sealed bytes per account, 120 events per minute per inbox (`INBOX_LIMIT`), 24-hour hold.

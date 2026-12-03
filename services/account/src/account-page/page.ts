@@ -1,7 +1,7 @@
 /**
  * The account page (PRD PAN-4959 WI-6; FR-3 to FR-9, FR-12; NFR-2).
  *
- * Server-rendered, no JavaScript; every value passes through escapeHtml(). The plan comes from D1
+ * Server-rendered, no JavaScript; the Devices section lists every active device with Revoke (PAN-5888); every value passes through escapeHtml(). The plan comes from D1
  * (entitlementFor of the grant row, expired or not, and the subscription rows), never from the Directory DO. Machines and relay use
  * come from the Directory DO; when it cannot answer, both sections say so and no Remove form is shown.
  * When billing is configured, the Billing section and the paid-plan lines come from billing/page-sections.ts
@@ -13,6 +13,7 @@ import { billingStateFor, loadSubscriptions, type BillingState } from '../billin
 import { parseBillingConfig } from '../billing/catalog.ts';
 import { foundingAvailability } from '../billing/founding.ts';
 import { billingSection, paidPlanLines, planLabel, RELAY_NOT_IN_PLAN_MESSAGE } from '../billing/page-sections.ts';
+import { defaultLabel, listDevicesForUser, type DeviceRow } from '../devices.ts';
 import { readDirectoryView, type DirectoryMachine, type DirectoryView } from '../directory-view.ts';
 import { entitlementFor, FREE_PLAN_MAX_MACHINES, type Entitlement } from '../entitlement.ts';
 import type { Handler, RequestContext } from '../env.ts';
@@ -28,6 +29,8 @@ export const BILLING_MESSAGE = 'Billing is not available yet. Paid plans are inv
 export const PAID_PLANS_NOT_AVAILABLE_MESSAGE = 'Paid plans are not available yet.';
 export const BILLING_NOT_AVAILABLE_MESSAGE = 'Billing is not available yet.';
 export const REMOVE_NOTE = 'Remove signs that machine out of overdeck.ai and frees its place. Sign in on it again to add it back.';
+export const REVOKE_NOTE = 'Revoke signs that device out of overdeck.ai. A revoked machine stays listed under Machines until you remove it there.';
+export const NO_DEVICES_MESSAGE = 'No device is signed in.';
 export const DELETE_STATEMENT =
   'Deleting your account signs out every device, removes your machines from the directory and deletes all of your hosted data within 24 hours.';
 
@@ -119,6 +122,29 @@ ${view.machines.map((m) => machineRow(m, csrf)).join('\n')}
 <p class="muted">${escapeHtml(REMOVE_NOTE)}</p>`;
 }
 
+function deviceRow(d: DeviceRow, csrf: string): string {
+  return `<tr>
+<td>${escapeHtml(d.label)}</td>
+<td>${escapeHtml(defaultLabel(d.platform))}</td>
+<td>${escapeHtml(formatDateTime(d.created_at))}</td>
+<td>${d.last_used_at === null ? '—' : escapeHtml(formatDateTime(d.last_used_at))}</td>
+<td><form class="inline" method="post" action="/account/devices/${escapeHtml(encodeURIComponent(d.device_id))}/revoke"><input type="hidden" name="csrf" value="${escapeHtml(csrf)}"><button type="submit">Revoke</button></form></td>
+</tr>`;
+}
+
+/** PAN-5888: every active device of the account, each with a Revoke form; a device token revokes only itself. */
+function devicesSection(devices: DeviceRow[], csrf: string): string {
+  if (devices.length === 0) return `<h2>Devices</h2>\n<p>${escapeHtml(NO_DEVICES_MESSAGE)}</p>`;
+  return `<h2>Devices</h2>
+<table>
+<thead><tr><th>Label</th><th>Type</th><th>Signed in</th><th>Last used</th><th></th></tr></thead>
+<tbody>
+${devices.map((d) => deviceRow(d, csrf)).join('\n')}
+</tbody>
+</table>
+<p class="muted">${escapeHtml(REVOKE_NOTE)}</p>`;
+}
+
 function deleteSection(csrf: string): string {
   return `<h2>Delete account</h2>
 <p>${escapeHtml(DELETE_STATEMENT)}</p>
@@ -134,6 +160,7 @@ export async function renderAccountPage(rc: RequestContext, session: UserSession
   const cfg = parseBillingConfig(rc.env);
   const founding = cfg !== null && billing.paid === null ? await foundingAvailability(rc, cfg) : null;
   const view = await readDirectoryView(rc.env, session.userId);
+  const devices = await listDevicesForUser(rc, session.userId);
   const error = notice.error ? `<p class="warn">${escapeHtml(notice.error)}</p>\n` : '';
   const paidText = paidPlansText(rc);
   const billingHtml =
@@ -145,6 +172,7 @@ export async function renderAccountPage(rc: RequestContext, session: UserSession
     error + planSection(entitlement, grant, now, billing, cfg !== null, paidText),
     relaySection(entitlement, view, now, cfg !== null && rc.config.signupMode === 'open' ? null : paidText),
     machinesSection(entitlement, view, session.csrfToken),
+    devicesSection(devices, session.csrfToken),
     billingHtml,
     deleteSection(session.csrfToken),
   ].join('\n');

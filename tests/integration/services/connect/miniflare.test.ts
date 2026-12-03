@@ -374,9 +374,14 @@ describe('connect service on real workerd (PAN-2356 WI-3)', () => {
     const replacement = await register(freeToken(1), 1);
     expect((await peers[0]!.waitClose()).code).toBe(4011);
 
-    // forget frees a slot: the forgotten machine is closed with 4012 and the fourth machine fits.
-    const before = peers[1]!.frames.length;
+    // PAN-5888: a machine cannot forget another machine; the directory answers an error and keeps it.
+    const refusedAt = replacement.frames.length;
     replacement.send({ type: 'forget', environmentId: envId(3) });
+    expect(await replacement.waitFor(isType('error'), refusedAt)).toMatchObject({ type: 'error', code: 'bad_frame' });
+
+    // A machine forgetting itself frees a slot: it is closed with 4012 and the fourth machine fits.
+    const before = peers[1]!.frames.length;
+    peers[2]!.send({ type: 'forget', environmentId: envId(3) });
     expect((await peers[2]!.waitClose()).code).toBe(4012);
     const directory = (await peers[1]!.waitFor(isType('directory'), before)) as { machines: Array<{ environmentId: string }> };
     expect(directory.machines.map((m) => m.environmentId)).toEqual([envId(1), envId(2)]);

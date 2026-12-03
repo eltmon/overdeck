@@ -2,7 +2,7 @@ import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-li
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { MachineRoom } from './MachineRoom';
 import { installStrictFetchMock } from '../../test-utils/strictFetchMock';
-import type { ResourceStack, ResourcesSnapshot } from '../../types';
+import type { HeldAgent, HeldResources, PaidResourcesSnapshot, ResourceStack, ResourcesSnapshot } from '../../types';
 
 let fetchControl: ReturnType<typeof installStrictFetchMock>;
 
@@ -43,12 +43,14 @@ describe('MachineRoom shell', () => {
   it('renders six vitals cells from hostVitals including sparkline and pressure bars', () => {
     render(<MachineRoom snapshot={fixtureSnapshot()} />);
 
-    expect(screen.getByText('Machine Room')).toBeTruthy();
+    expect(screen.getByRole('heading', { level: 1, name: 'Resources' })).toBeTruthy();
+    expect(screen.queryByText('Machine Room')).toBeNull();
     expect(screen.getByText('CPU')).toBeTruthy();
     expect(screen.getByText('Memory')).toBeTruthy();
     expect(screen.getByText('Disk')).toBeTruthy();
     expect(screen.getByText('Docker')).toBeTruthy();
-    expect(screen.getByText('Agents')).toBeTruthy();
+    // Held by issue also has an "Agents" column header; the vitals cell is the other one.
+    expect(screen.getAllByText('Agents').filter((el) => el.tagName !== 'TH')).toHaveLength(1);
     expect(screen.getByText('Spawn gate')).toBeTruthy();
     expect(screen.getByLabelText('CPU sparkline')).toBeTruthy();
   });
@@ -79,6 +81,56 @@ describe('MachineRoom shell', () => {
     expect(onStop).toHaveBeenCalledTimes(1);
     expect(onPause).toHaveBeenCalledTimes(1);
     expect(onLogs).toHaveBeenCalledTimes(1);
+  });
+
+  it('ignores S/P/L typed into the filter box and with modifier keys (PAN-5844)', () => {
+    const onStop = vi.fn();
+    const onPause = vi.fn();
+    const onLogs = vi.fn();
+    render(<MachineRoom snapshot={fixtureSnapshot()} onStop={onStop} onPause={onPause} onLogs={onLogs} />);
+
+    const row = screen.getByText('feature-pan-2464-api').closest('button');
+    fireEvent.focus(row!);
+
+    fireEvent.keyDown(screen.getByLabelText('Filter resources'), { key: 's' });
+    fireEvent.keyDown(window, { key: 's', ctrlKey: true });
+    expect(onStop).not.toHaveBeenCalled();
+
+    fireEvent.keyDown(window, { key: 'S' });
+    expect(onStop).toHaveBeenCalledTimes(1);
+  });
+
+  it('shows each issue and conversation once, in Held by issue and its groups (PAN-5840)', () => {
+    render(<MachineRoom snapshot={fixtureSnapshot({ containers: [] })} />);
+
+    expect(screen.getAllByText('PAN-2464')).toHaveLength(1);
+    expect(screen.getAllByText('Fix login')).toHaveLength(1);
+    expect(screen.queryByText('agent-pan-2464')).toBeNull();
+    expect(screen.queryByText('w1:p1')).toBeNull();
+  });
+
+  it("puts What you're paying for above the vitals strip, and omits it when paid is null (PAN-5840)", () => {
+    const { unmount } = render(<MachineRoom snapshot={fixtureSnapshot({ paid: paidFixture() })} />);
+
+    const heading = screen.getByRole('heading', { name: "What you're paying for" });
+    const vitals = screen.getByRole('img', { name: 'CPU sparkline' });
+    expect(heading.compareDocumentPosition(vitals) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    unmount();
+
+    render(<MachineRoom snapshot={fixtureSnapshot({ paid: null })} />);
+    expect(screen.queryByRole('heading', { name: "What you're paying for" })).toBeNull();
+  });
+
+  it('shows the no-match message only for a filter that matches nothing (PAN-5844)', () => {
+    render(<MachineRoom snapshot={fixtureSnapshot({ containers: [] })} />);
+
+    expect(screen.queryByText('No resources match the filter.')).toBeNull();
+
+    fireEvent.change(screen.getByLabelText('Filter resources'), { target: { value: 'PAN-2464' } });
+    expect(screen.queryByText('No resources match the filter.')).toBeNull();
+
+    fireEvent.change(screen.getByLabelText('Filter resources'), { target: { value: 'zzz-nothing' } });
+    expect(screen.getByText('No resources match the filter.')).toBeTruthy();
   });
 
   it("renders a stale badge when the snapshot is stale", () => {
@@ -172,7 +224,78 @@ function fixtureSnapshot(overrides: Partial<ResourcesSnapshot> = {}): ResourcesS
       docker: { containers: 2, running: 1, stacks: 2, networks: 4, networkPool: { used: 4, total: 31 }, stale: false },
       agents: { live: 1, working: 1, blocked: 0, idle: 0, finished: 0, burnUsdPerHour: 1, hypotheticalUsdPerHour: 0, totalUsd: 2 },
     },
+    held: heldFixture(),
     ...overrides,
+  };
+}
+
+function heldAgent(overrides: Partial<HeldAgent> & { paneId: string }): HeldAgent {
+  return {
+    agentId: 'agent-pan-2464',
+    issueId: 'PAN-2464',
+    role: 'work',
+    state: 'working',
+    model: 'codex-test',
+    harness: 'codex',
+    workspace: null,
+    lastActivity: null,
+    memoryBytes: null,
+    conversation: null,
+    ...overrides,
+  };
+}
+
+function heldFixture(): HeldResources {
+  return {
+    issues: [{
+      issueId: 'PAN-2464',
+      title: null,
+      liveAgents: [heldAgent({ paneId: 'w1:p1' })],
+      finishedCount: 0,
+      finishedMemoryBytes: 0,
+      paneCount: 0,
+      stack: null,
+      flyMachine: null,
+      workspacePath: null,
+      remoteAgents: [],
+      memoryBytes: 0,
+      usdPerHour: null,
+    }],
+    conversations: [heldAgent({
+      paneId: 'w2:p1',
+      agentId: 'conv-fix-login',
+      issueId: null,
+      role: 'conversation',
+      conversation: { id: 7, name: 'fix-login', title: 'Fix login' },
+    })],
+    finished: [],
+    unmanagedPanes: [],
+    liveAgentCount: 2,
+  };
+}
+
+function paidFixture(): PaidResourcesSnapshot {
+  return {
+    machines: [{
+      provider: 'fly-machine',
+      id: 'm1',
+      name: 'pan-2464-vm',
+      appName: 'pan-workspaces',
+      state: 'started',
+      size: 'shared-cpu-2x',
+      memoryMb: 2048,
+      region: 'iad',
+      createdAt: null,
+      owner: { kind: 'linked-machine', id: 'fly-m1' },
+      remoteAgentLive: false,
+      ownerHasLiveAgent: false,
+      usdPerHour: null,
+      usdMonthToDate: null,
+    }],
+    priceSource: null,
+    error: null,
+    refreshedAt: null,
+    remoteAgents: [],
   };
 }
 

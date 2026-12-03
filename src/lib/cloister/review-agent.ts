@@ -250,9 +250,16 @@ function buildSelfReviewPrompt(opts: {
   console.log(`[review-agent] Self-review prompt for ${opts.issueId}: ${sizeBytes} bytes`);
   return prompt;
 }
+/**
+ * What a review dispatch did. `skippedAsMerged` (PAN-5851) marks a dispatch the
+ * merged-PR guard refused: nothing will review this head, so a caller that owes
+ * the dispatch records the skip once instead of retrying it.
+ */
+export type ReviewDispatchResult = { success: boolean; message: string; error?: string; gated?: boolean; skippedAsMerged?: boolean };
+
 async function spawnReviewRoleForIssueBody(
   opts: { issueId: string; workspace: string; branch: string; prUrl?: string; model?: string; harness?: RuntimeName; force?: boolean; allowHost?: boolean; reviewMode?: ReviewMode; operatorRequested?: boolean; reviewKind?: 'feature' | 'strike' },
-): Promise<{ success: boolean; message: string; error?: string; gated?: boolean }> {
+): Promise<ReviewDispatchResult> {
   const dispatchStartedAtMs = Date.now();
   const reviewSessionName = `agent-${opts.issueId.toLowerCase()}-review`;
   // A mode chosen for this request (the dashboard's Full/Quick/None menu) wins
@@ -267,7 +274,7 @@ async function spawnReviewRoleForIssueBody(
     const message = `[review-agent] Skipping review dispatch for ${opts.issueId} — ${mergedGuard.reason}`;
     console.log(message);
     emitActivityEntry({ source: 'cloister', level: 'info', message, issueId: opts.issueId });
-    return { success: false, message };
+    return { success: false, message, skippedAsMerged: true };
   }
 
   // PAN-1862 (FR-14): review mode 'none' — skip the AI review entirely. This sits at
@@ -892,11 +899,11 @@ export async function killAllReviewSessions(): Promise<{ killed: string[]; faile
 // takes the PAN-1862 resume path against a parent that is still booting, and
 // kills it with the synthesis kickoff undelivered. Coalesce per issue: a
 // concurrent caller awaits the in-flight dispatch's result instead of re-entering.
-const reviewDispatchCoalescer = createPromiseCoalescer<{ success: boolean; message: string; error?: string; gated?: boolean }>();
+const reviewDispatchCoalescer = createPromiseCoalescer<ReviewDispatchResult>();
 
 export const spawnReviewRoleForIssue = (
   opts: { issueId: string; workspace: string; branch: string; prUrl?: string; model?: string; harness?: RuntimeName; force?: boolean; allowHost?: boolean; reviewMode?: ReviewMode; operatorRequested?: boolean; reviewKind?: 'feature' | 'strike' },
-): Effect.Effect<{ success: boolean; message: string; error?: string; gated?: boolean }> =>
+): Effect.Effect<ReviewDispatchResult> =>
   Effect.promise(() => {
     const key = opts.issueId.toUpperCase();
     if (reviewDispatchCoalescer.isInFlight(key)) {

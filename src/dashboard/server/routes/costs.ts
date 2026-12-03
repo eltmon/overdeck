@@ -6,6 +6,7 @@ import { jsonResponse } from "../http-helpers.js";
  * Implements all /api/costs/* endpoints from the Express server:
  *   GET  /api/costs/summary
  *   GET  /api/costs/by-issue
+ *   GET  /api/costs/compute
  *   POST /api/costs/rebuild
  *   POST /api/costs/deduplicate
  *   GET  /api/costs/stream
@@ -17,7 +18,7 @@ import { jsonResponse } from "../http-helpers.js";
  *   POST /api/costs/reconcile
  */
 
-import { Effect, Layer, Option } from 'effect';
+import { Data, Effect, Layer, Option } from 'effect';
 import { HttpRouter, HttpServerRequest } from 'effect/unstable/http';
 
 import {
@@ -40,6 +41,7 @@ import {
   getBackgroundCostBySource,
 } from '../../../lib/overdeck/cost-sync.js';
 import { syncWalFromAllProjects } from '../../../lib/costs/sync-wal.js';
+import { readComputeCostSnapshot } from '../../../lib/costs/compute-cost.js';
 import { usageWindowStarts } from '../../../lib/costs/request-digest.js';
 import { listArchivedConversations, listConversations } from '../../../lib/overdeck/conversations.js';
 import { listProjectsAsync } from '../../../lib/projects.js';
@@ -423,6 +425,21 @@ const getCostsBackgroundRoute = HttpRouter.add(
   ),
 );
 
+// ─── Route: GET /api/costs/compute ───────────────────────────────────────────
+// PAN-5841: estimated Fly compute cost per machine, from the compute event log and the price table. No Fly API call.
+
+class ComputeCostReadError extends Data.TaggedError('ComputeCostReadError')<{
+  readonly message: string;
+  readonly cause: unknown;
+}> {}
+
+export const getCostsComputeHandler = Effect.try({
+  try: () => jsonResponse(readComputeCostSnapshot(Date.now())),
+  catch: (cause) => new ComputeCostReadError({ message: cause instanceof Error ? cause.message : String(cause), cause }),
+});
+
+const getCostsComputeRoute = HttpRouter.add('GET', '/api/costs/compute', httpHandler(getCostsComputeHandler));
+
 // ─── Compose all routes into a single Layer ───────────────────────────────────
 
 export const costsRouteLayer = Layer.mergeAll(
@@ -439,6 +456,7 @@ export const costsRouteLayer = Layer.mergeAll(
   postCostsSyncWalRoute,
   postCostsReconcileRoute,
   getCostsExperimentsRoute,
+  getCostsComputeRoute,
 );
 
 export default costsRouteLayer;

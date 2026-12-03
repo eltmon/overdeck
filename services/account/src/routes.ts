@@ -7,6 +7,7 @@
  *
  * Each work item adds its rows here and its handlers in its own module.
  */
+import { decodeRelayTicketKey } from '../../../packages/contracts/src/mcp-relay.ts';
 import type { Deps, Env, Handler, RequestContext } from './env.ts';
 import { parseConfig } from './env.ts';
 import { guardBody, json } from './http.ts';
@@ -18,6 +19,7 @@ import * as tokenEndpoint from './token-endpoint.ts';
 import * as deviceFlow from './device-flow.ts';
 import * as api from './api.ts';
 import * as deletion from './deletion.ts';
+import * as mcpRelayApi from './mcp-relay-api.ts';
 import * as adminScreen from './admin/screen.ts';
 import * as adminSession from './admin/session.ts';
 import * as adminBlocks from './admin/blocks.ts';
@@ -38,9 +40,12 @@ interface Route {
   maxBodyBytes?: number;
 }
 
-/** GET /healthz: liveness plus whether the required configuration is present; reveals no value (FR-14). */
+/**
+ * GET /healthz: liveness plus whether the required configuration is present, and whether MCP relay
+ * tickets can be signed (MCP_RELAY_TICKET_KEY decodes to 32 bytes, PAN-5490 FR-11); reveals no value (FR-14).
+ */
 function healthz(env: Env): Response {
-  return json({ ok: true, configured: parseConfig(env).ok });
+  return json({ ok: true, configured: parseConfig(env).ok, mcpRelay: decodeRelayTicketKey(env.MCP_RELAY_TICKET_KEY) !== null });
 }
 
 const ROUTES: Route[] = [
@@ -58,6 +63,10 @@ const ROUTES: Route[] = [
   { method: 'PATCH', pattern: '/v1/devices/:id', handler: api.renameDevice },
   { method: 'DELETE', pattern: '/v1/devices/:id', handler: api.revokeDevice },
   { method: 'DELETE', pattern: '/v1/account', handler: deletion.requestDeletionHandler },
+  // No bucket: the MCP relay routes count per device inside the handler, after authentication (PAN-5490 D-3).
+  { method: 'POST', pattern: '/v1/mcp-hostname', handler: mcpRelayApi.claimHostnameHandler },
+  { method: 'DELETE', pattern: '/v1/mcp-hostname', handler: mcpRelayApi.releaseHostnameHandler },
+  { method: 'POST', pattern: '/v1/mcp-relay/ticket', handler: mcpRelayApi.issueTicketHandler },
   { method: 'GET', pattern: '/admin', handler: adminScreen.page },
   { method: 'POST', pattern: '/admin/login', handler: adminSession.login, bucket: 'admin-login' },
   { method: 'POST', pattern: '/admin/logout', handler: adminSession.logout },
@@ -70,6 +79,7 @@ const ROUTES: Route[] = [
   { method: 'POST', pattern: '/account/login', handler: accountSession.login, bucket: 'account-login' },
   { method: 'POST', pattern: '/account/logout', handler: accountSession.logout, bucket: 'account-action' },
   { method: 'POST', pattern: '/account/machines/:environmentId/remove', handler: accountActions.removeMachine, bucket: 'account-action' },
+  { method: 'POST', pattern: '/account/devices/:deviceId/revoke', handler: accountActions.revokeAccountDevice, bucket: 'account-action' },
   { method: 'POST', pattern: '/account/delete', handler: accountActions.deleteAccount, bucket: 'account-action' },
   { method: 'POST', pattern: '/account/delete/confirm', handler: accountActions.confirmDeleteAccount, bucket: 'account-action' },
   { method: 'POST', pattern: '/account/billing/checkout', handler: billingActions.checkout, bucket: 'billing-action' },

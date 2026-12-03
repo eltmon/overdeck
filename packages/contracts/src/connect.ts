@@ -171,6 +171,7 @@ export type MachineToDirectoryFrame =
     readonly endpoints: readonly DirectoryEndpoint[]
   }
   | { readonly type: "endpoints"; readonly endpoints: readonly DirectoryEndpoint[] }
+  /** Removes the sending machine; `environmentId` must be its own (PAN-5888). The account page removes others. */
   | { readonly type: "forget"; readonly environmentId: string }
   /** `requestId` is 32 lowercase hex; `to: null` asks every other machine of the account. */
   | { readonly type: "approval-request"; readonly requestId: string; readonly to: string | null }

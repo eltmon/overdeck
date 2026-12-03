@@ -46,7 +46,8 @@
       "apps/mobile",
       "services/account",
       "services/share",
-      "services/connect"
+      "services/connect",
+      "services/mcp-relay"
     ],
     "catalog": {
       "effect": "4.0.0-beta.73",
@@ -116,13 +117,14 @@
     "build:desktop:win": "cd apps/desktop && bun run build && bun run dist:win",
     "pretypecheck": "npm run build:contracts",
     "typecheck": "node scripts/gate-admitted.mjs chain:typecheck -- npm run typecheck:lanes",
-    "typecheck:lanes": "node scripts/tsc-admitted.mjs --noEmit && npm run typecheck:hooks && npm run typecheck:evals && npm run typecheck:dashboard && npm run typecheck:frontend && npm run typecheck:acp && npm run typecheck:account && npm run typecheck:share && npm run typecheck:connect && npm run typecheck:contracts && npm run typecheck:anywhere-channel && npm run typecheck:mobile",
+    "typecheck:lanes": "node scripts/tsc-admitted.mjs --noEmit && npm run typecheck:hooks && npm run typecheck:evals && npm run typecheck:dashboard && npm run typecheck:frontend && npm run typecheck:acp && npm run typecheck:account && npm run typecheck:share && npm run typecheck:connect && npm run typecheck:mcp-relay && npm run typecheck:contracts && npm run typecheck:anywhere-channel && npm run typecheck:mobile",
     "typecheck:acp": "node scripts/tsc-admitted.mjs --noEmit -p packages/effect-acp/tsconfig.json",
     "typecheck:anywhere-channel": "node scripts/tsc-admitted.mjs --noEmit -p packages/anywhere-channel/tsconfig.json",
     "typecheck:mobile": "node scripts/tsc-admitted.mjs --noEmit -p apps/mobile/tsconfig.json",
     "typecheck:account": "node scripts/tsc-admitted.mjs --noEmit -p services/account/tsconfig.json",
     "typecheck:share": "node scripts/tsc-admitted.mjs --noEmit -p services/share/tsconfig.json && node scripts/tsc-admitted.mjs --noEmit -p services/share/web/tsconfig.json",
     "typecheck:connect": "node scripts/tsc-admitted.mjs --noEmit -p services/connect/tsconfig.json",
+    "typecheck:mcp-relay": "node scripts/tsc-admitted.mjs --noEmit -p services/mcp-relay/tsconfig.json",
     "typecheck:contracts": "node scripts/tsc-admitted.mjs --noEmit -p packages/contracts/tsconfig.json",
     "typecheck:hooks": "node scripts/tsc-admitted.mjs --noEmit -p tsconfig.hooks.json",
     "typecheck:evals": "node scripts/tsc-admitted.mjs --noEmit -p tsconfig.evals.json",

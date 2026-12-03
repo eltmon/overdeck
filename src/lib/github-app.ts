@@ -94,6 +94,8 @@ export interface GitHubPullRequestForHead {
   mergeCommit: string | null;
   updatedAt: string | null;
   url?: string;
+  /** PAN-5851: the PR's head commit, so a follow-up PR can be told from the merged one. */
+  headSha?: string | null;
 }
 
 export interface GitHubIssueState {
@@ -500,6 +502,7 @@ export async function listPullRequestsForHead(
     merged_at?: string | null;
     merge_commit_sha?: string | null;
     updated_at?: string | null;
+    head?: { sha?: string };
   }>>(`/repos/${owner}/${repo}/pulls?${params.toString()}`);
 
   return pulls.map((pull) => ({
@@ -510,6 +513,7 @@ export async function listPullRequestsForHead(
     mergeCommit: pull.merge_commit_sha ?? null,
     updatedAt: pull.updated_at ?? null,
     url: pull.html_url,
+    headSha: pull.head?.sha ?? null,
   }));
 }
 

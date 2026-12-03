@@ -1812,7 +1812,7 @@ describe('dispatch failure reviewStatus regression', () => {
     expect(requestReviewMatch).not.toBeNull();
     const requestReviewBlock = requestReviewMatch![0];
 
-    const dirtyIdx = requestReviewBlock.indexOf('getDirtyWorkspaceErrorForReviewRequest(workspacePath, workspaceInfo)');
+    const dirtyIdx = requestReviewBlock.indexOf('getDirtyWorkspaceErrorForReviewRequest(issueId, workspacePath, treeStatusReader(workspaceInfo))');
     const verifyIdx = requestReviewBlock.indexOf('runVerificationForIssue(');
     expect(dirtyIdx).toBeGreaterThanOrEqual(0);
     expect(verifyIdx).toBeGreaterThanOrEqual(0);

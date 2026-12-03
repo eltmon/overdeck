@@ -23,7 +23,8 @@ import {
 import { escapeHtml } from '../../../../services/account/src/pages.ts';
 import { makeAccountClient, type AccountUser } from './helpers/account.ts';
 import { billingEnv, seedSubscription } from './helpers/billing.ts';
-import { dbOf, fakeCtx, makeDeps, makeEnv } from './helpers/harness.ts';
+import { mintDevice } from '../../../../services/account/src/devices.ts';
+import { call, dbOf, fakeCtx, makeDeps, makeEnv, makeRc, TEST_BASE_URL } from './helpers/harness.ts';
 
 const NOW = Date.UTC(2026, 10, 15, 12);
 const TESS: AccountUser = { githubId: 500, login: 'tess' };
@@ -257,6 +258,75 @@ describe('removing a machine from the account page (PAN-4959 WI-7)', () => {
     const res = await client.post('/account/machines/env-1/remove');
     expect(res.status).toBe(503);
     expect(await res.text()).toContain('Machines and relay use are unavailable right now.');
+  });
+});
+
+describe('revoking a device from the account page (PAN-5888)', () => {
+  /** A tester with a machine, a phone and another user's device; tokens are real so a bearer can be tried. */
+  async function withDevices() {
+    const env = makeEnv();
+    const deps = makeDeps({ now: NOW });
+    await seedGrant(env, TESS, 'tester');
+    const client = await makeAccountClient(env, deps, 'u-tess', TESS);
+    const rc = makeRc({ env, deps });
+    const desk = await mintDevice(rc, 'u-tess', 'linux-x64', '11111111-2222-4333-8444-555555555555');
+    const phone = await mintDevice(rc, 'u-tess', 'ios-arm64', '66666666-7777-4888-9999-aaaaaaaaaaaa');
+    await dbOf(env).prepare('INSERT INTO users (user_id, github_id, github_login, created_at) VALUES (?, ?, ?, ?)').bind('u-other', 777, 'other', NOW).run();
+    const other = await mintDevice(rc, 'u-other', 'linux-x64', '11111111-2222-4333-8444-555555555555');
+    if (!desk.ok || !phone.ok || !other.ok) throw new Error('mint failed');
+    const revoked = async () =>
+      (await dbOf(env).prepare('SELECT device_id FROM devices WHERE revoked_at IS NOT NULL ORDER BY device_id').all<{ device_id: string }>()).results.map((r) => r.device_id);
+    return { env, deps, client, desk, phone, other, revoked };
+  }
+
+  it('lists every active device with a Revoke form carrying the csrf field', async () => {
+    const { client, desk, phone } = await withDevices();
+    const body = await (await client.get()).text();
+    expect(body).toContain('<h2>Devices</h2>');
+    for (const d of [desk, phone]) {
+      expect(body).toContain(`action="/account/devices/${d.deviceId}/revoke"><input type="hidden" name="csrf" value="${client.csrf}">`);
+    }
+    expect(body).toContain('<td>iPhone</td>');
+  });
+
+  it('revokes another device of the user through the session and answers 303 to /account', async () => {
+    const { client, phone, revoked } = await withDevices();
+    const res = await client.post(`/account/devices/${phone.deviceId}/revoke`);
+    expect(res.status).toBe(303);
+    expect(res.headers.get('Location')).toBe('/account');
+    expect(await revoked()).toEqual([phone.deviceId]);
+    expect(await (await client.get()).text()).not.toContain(`/account/devices/${phone.deviceId}/revoke`);
+  });
+
+  it('refuses a post without csrf, with a wrong csrf or from another origin, revoking nothing', async () => {
+    const { client, phone, revoked } = await withDevices();
+    expect((await client.post(`/account/devices/${phone.deviceId}/revoke`, {}, { csrf: null })).status).toBe(403);
+    expect((await client.post(`/account/devices/${phone.deviceId}/revoke`, {}, { csrf: 'ff'.repeat(16) })).status).toBe(403);
+    expect((await client.post(`/account/devices/${phone.deviceId}/revoke`, {}, { origin: 'https://evil.example' })).status).toBe(403);
+    expect(await revoked()).toEqual([]);
+  });
+
+  it('refuses a device bearer token on the session route, revoking nothing', async () => {
+    const { env, deps, desk, phone, revoked } = await withDevices();
+    const res = await call('POST', `/account/devices/${phone.deviceId}/revoke`, {
+      env,
+      deps,
+      headers: { Authorization: `Bearer ${desk.token}`, Origin: TEST_BASE_URL, 'Content-Type': 'application/x-www-form-urlencoded' },
+      body: '',
+    });
+    expect(res.status).not.toBe(303);
+    expect(await res.text()).toContain('Sign in with GitHub');
+    expect(await revoked()).toEqual([]);
+  });
+
+  it('answers 404 with the page for another user\'s device or one already revoked', async () => {
+    const { client, other, phone, revoked } = await withDevices();
+    const foreign = await client.post(`/account/devices/${other.deviceId}/revoke`);
+    expect(foreign.status).toBe(404);
+    expect(await foreign.text()).toContain('That device is already signed out.');
+    expect(await revoked()).toEqual([]);
+    expect((await client.post(`/account/devices/${phone.deviceId}/revoke`)).status).toBe(303);
+    expect((await client.post(`/account/devices/${phone.deviceId}/revoke`)).status).toBe(404);
   });
 });
 

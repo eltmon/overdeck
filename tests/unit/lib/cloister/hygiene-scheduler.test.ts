@@ -17,6 +17,7 @@ const mocks = vi.hoisted(() => ({
   refreshClaudeCredentialsForActiveRemoteAgents: vi.fn(async () => [] as string[]),
   heartbeatFlyMachines: vi.fn(async () => [] as string[]),
   sweepFlyMachines: vi.fn(async () => [] as string[]),
+  observeThenSweepFlyMachines: vi.fn(async () => [] as string[]),
   syncFlyCodexAuth: vi.fn(async () => [] as string[]),
   loadCloisterConfigSync: vi.fn(() => ({ retention: { transcript_days: 30 } })),
 }));
@@ -68,6 +69,10 @@ vi.mock('../../../../src/lib/remote/fly-machine-loops.js', () => ({
   sweepFlyMachines: mocks.sweepFlyMachines,
   syncFlyCodexAuth: mocks.syncFlyCodexAuth,
 }));
+// PAN-5841: the sweep runs inside observeThenSweepFlyMachines, after the compute observer.
+vi.mock('../../../../src/lib/remote/fly-compute-observer.js', () => ({
+  observeThenSweepFlyMachines: mocks.observeThenSweepFlyMachines,
+}));
 vi.mock('../../../../src/lib/cloister/config.js', () => ({
   loadCloisterConfigSync: mocks.loadCloisterConfigSync,
 }));
@@ -114,7 +119,7 @@ describe('hygiene-scheduler', () => {
     expect(mocks.refreshHostHeartbeatForEphemeralVms).toHaveBeenCalledTimes(1);
     expect(mocks.refreshClaudeCredentialsForActiveRemoteAgents).toHaveBeenCalledTimes(1);
     expect(mocks.heartbeatFlyMachines).toHaveBeenCalledTimes(1);
-    expect(mocks.sweepFlyMachines).toHaveBeenCalledTimes(1);
+    expect(mocks.observeThenSweepFlyMachines).toHaveBeenCalledTimes(1);
     expect(mocks.syncFlyCodexAuth).toHaveBeenCalledTimes(1);
   });
 
@@ -139,11 +144,12 @@ describe('hygiene-scheduler', () => {
     expect(mocks.refreshHostHeartbeatForEphemeralVms).toHaveBeenCalledWith();
     expect(mocks.refreshClaudeCredentialsForActiveRemoteAgents).toHaveBeenCalledTimes(1);
     expect(mocks.refreshClaudeCredentialsForActiveRemoteAgents).toHaveBeenCalledWith();
-    // PAN-4652: the Fly machine heartbeat and sweep, also every 60 s.
+    // PAN-4652: the Fly machine heartbeat and sweep, also every 60 s. PAN-5841: the
+    // sweep runs after the compute observer, in one entry.
     expect(mocks.heartbeatFlyMachines).toHaveBeenCalledTimes(1);
     expect(mocks.heartbeatFlyMachines).toHaveBeenCalledWith();
-    expect(mocks.sweepFlyMachines).toHaveBeenCalledTimes(1);
-    expect(mocks.sweepFlyMachines).toHaveBeenCalledWith();
+    expect(mocks.observeThenSweepFlyMachines).toHaveBeenCalledTimes(1);
+    expect(mocks.observeThenSweepFlyMachines).toHaveBeenCalledWith();
     // PAN-4296: the Codex sign-in sync, every 60 s with no argument.
     expect(mocks.syncFlyCodexAuth).toHaveBeenCalledTimes(1);
     expect(mocks.syncFlyCodexAuth).toHaveBeenCalledWith();

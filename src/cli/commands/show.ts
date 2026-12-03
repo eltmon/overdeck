@@ -166,6 +166,8 @@ export function summarizePipelineEntry(entry: PipelineJournalEntry): string {
       return `${data.reviewer ?? 'reviewer'} never started — ${data.error ?? 'kickoff failed'}; request review again once fixed`;
     case 'review.resume-declined':
       return `${data.reason ?? 'resume declined'}${typeof data.head === 'string' ? ` head=${shortSha(data.head)}` : ''}; deacon-lite re-requests review`;
+    case 'review.skipped-merged':
+      return `${data.reason ?? 'not dispatched: the PR is merged'}; open a follow-up PR on the branch to review new work`;
     case 'review.approval-carried':
       return `approval carried ${shortSha(data.from)} → ${shortSha(data.to)} (patch unchanged by the merge-train rebase)`;
     case 'uat.verdict':

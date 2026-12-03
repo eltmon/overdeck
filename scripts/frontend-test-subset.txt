@@ -503,6 +503,11 @@ src/components/project/new/__tests__/AddProjectFolderStep.test.tsx
 src/components/project/new/__tests__/AddProjectNestedStep.test.tsx
 src/components/project/new/__tests__/AddProjectSuggestions.test.tsx
 src/components/push/__tests__/TurnOnNotificationsButton.test.tsx
+src/components/resources/AgentGroupsSection.test.tsx
+src/components/resources/HeldByIssueSection.test.tsx
+src/components/resources/HistorySection.test.tsx
+src/components/resources/MachineRoom.test.tsx
+src/components/resources/PaidResourcesSection.test.tsx
 src/components/resources/Sections.test.tsx
 src/components/resources/VitalsStrip.test.tsx
 src/components/search/SearchModal.test.tsx

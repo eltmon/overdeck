@@ -28,6 +28,7 @@ import { isOperatorStartedBy } from '../../../lib/agents/provenance.js';
 import { InvalidEffortError, resolveEffort } from '../../../lib/agents/resolve-effort.js';
 import { buildWorkAgentPrompt } from '../../../lib/cloister/work-agent-prompt.js';
 import { loadConfig, type RemoteConfig } from '../../../lib/config.js';
+import { recordComputeOwner } from '../../../lib/costs/compute-events.js';
 import { type AcceptAutoSpawnConsent, withAutoSpawnConsentClaim } from '../../../lib/planning/auto-spawn-consent.js';
 import { resolveProjectFromIssueSync } from '../../../lib/projects.js';
 import { getProviderForModel, UnknownModelError } from '../../../lib/providers.js';
@@ -111,6 +112,8 @@ export interface FlyWorkAgentDeps {
   withConsent: typeof withAutoSpawnConsentClaim;
   /** List the new conversation at home now instead of on the next sync. */
   refreshLinked: (linkId: string) => Promise<void>;
+  /** PAN-5841: record the issue as the Fly machine's compute owner. */
+  assignOwner: (input: { appName: string; machineId: string; issueId: string }) => Promise<void>;
   now: () => Date;
   log: (message: string) => void;
 }
@@ -136,6 +139,7 @@ const defaultDeps: Omit<FlyWorkAgentDeps, 'notifyLinksChanged' | 'unlink'> = {
     const link = await getLink(linkId);
     if (link) await currentLinkedConversationsSync()?.onConnect(link);
   },
+  assignOwner: (input) => recordComputeOwner({ provider: 'fly-machine', ...input }),
   now: () => new Date(),
   log: (message) => console.warn(`[fly-work] ${message}`),
 };
@@ -244,6 +248,11 @@ async function launchWorkAgent(
     const { record } = await deps.addFlyMachine({ projectKey: project.projectKey, harness: 'claude-code' }, { notifyLinksChanged: deps.notifyLinksChanged });
     linkId = record.linkId;
     save({ vmName: record.machineName, environmentId: record.environmentId ?? undefined, linkId: record.linkId ?? undefined, flyMachineId: record.machineId });
+    try {
+      await deps.assignOwner({ appName: record.appName, machineId: record.machineId, issueId });
+    } catch (error) {
+      deps.log(`Could not record the compute owner of ${record.label}: ${(error as Error).message}`);
+    }
     if (!record.environmentId || !record.linkId) throw new Error(`Fly machine ${record.label} has no link after provisioning.`);
 
     const workdir = await deps.ensureWorkspace(record, project.projectKey, issueId);

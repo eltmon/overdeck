@@ -424,8 +424,10 @@ incoming approval request or this machine's own join request.
 pan machines forget <label|environment-id>
 ```
 
-Removes a machine from the directory and frees its slot on the free account. Links that already
-exist keep working over their other routes.
+Removes this machine from the directory and frees its slot on the free account. Links that
+already exist keep working over their other routes. The argument must name this machine. To remove
+another machine, use **Remove** on your account page at overdeck.ai; `forget` with another
+machine's label exits 1 and prints where to go.
 
 ```
 Removed vps from the directory.
