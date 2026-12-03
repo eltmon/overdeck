@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-5852",
   "created": "2026-12-02T23:09:02.954Z",
-  "updated": "2026-12-03T00:49:48.365Z",
+  "updated": "2026-12-03T00:49:58.897Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -191,6 +191,11 @@
     "rewind-client-lib.ac4": {
       "status": "completed",
       "doneAt": "2026-12-03T00:49:48.365Z"
+    },
+    "edit-from-here-dialog": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-5852",
+      "claimedAt": "2026-12-03T00:49:58.897Z"
     }
   }
 }
