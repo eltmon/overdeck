@@ -43,3 +43,21 @@ pan resources --json
 - **Orphaned processes** (red warning) mean a Claude process is running but not tracked by any conversation or workspace agent. This indicates a bug in lifecycle management.
 - **Archival recommendation** shows how many conversations are older than today and how much RAM archiving them would free.
 - The 3-4 agent ceiling on 64 GB RAM means you should keep workspace agents + conversations below ~15 GB total.
+
+## Act on agents
+
+Three verbs stop or release what the dashboard's Resources page shows. They go through the same confirmation door as the page's buttons:
+
+```bash
+pan resources stop <target>          # stop a live agent or conversation
+pan resources release <target>       # release one finished session
+pan resources release-finished       # release every finished session
+```
+
+- `<target>` is a pane id, an agent id or a conversation name. A target the Resources page does not show is refused.
+- Without `--yes` a verb prints what would happen (targets, refusals, the memory it frees) and changes nothing. Add `--yes` to run it.
+- `--json` prints the preview, or with `--yes` an object with `preview` and `execute`.
+- Stop keeps the workspace and branch, like `pan kill`. It stops the issue's Docker stack only when no other agent of the issue still has a pane.
+- Release never touches a Docker stack. Transcripts are always kept.
+- Finished sessions are agents of merged or closed issues that wait at their prompt.
+- An agent of an issue whose merge run is in progress is refused, at the preview and again when it runs. If the merge queue or the issue's pipeline journal cannot be read, the agent is refused too.

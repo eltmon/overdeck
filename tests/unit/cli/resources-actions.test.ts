@@ -1,0 +1,114 @@
+import { Command } from 'commander';
+import { describe, expect, it, vi } from 'vitest';
+import { RESOURCE_ACTION_CATALOG, RESOURCE_ACTION_IDS, type ResourceActionPreview } from '@overdeck/contracts';
+
+import { runResourceAction, type ResourceActionCliDeps } from '../../../src/cli/commands/resources-actions.js';
+import { registerResourceCommands } from '../../../src/cli/commands/resources.js';
+import { DashboardUnreachableError } from '../../../src/cli/commands/dashboard-call.js';
+
+/**
+ * PAN-5845 WI-10: `pan resources stop | release | release-finished` preview
+ * through the resource action door and execute only with --yes. A fake
+ * callDashboard; no dashboard is called.
+ */
+
+function preview(overrides: Partial<ResourceActionPreview> = {}): ResourceActionPreview {
+  return {
+    title: 'Stop the review agent of PAN-1',
+    confirmLabel: 'Stop agent',
+    items: [{ action: 'agent-stop', paneId: 'w1:p2', label: 'PAN-1 review agent · idle · m  (pane w1:p2)', refusal: null, ramBytes: 1, lastActivity: null }],
+    whatHappens: ['Workspace and branch are kept (same as pan kill)'],
+    ramBytesFreed: 1,
+    unmeasuredCount: 0,
+    confirmToken: 'tok-1',
+    expiresAt: '2026-12-03T12:05:00.000Z',
+    ...overrides,
+  };
+}
+
+function json(body: unknown, status = 200): Response {
+  return new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } });
+}
+
+function fakeDeps(responses: Response[]) {
+  const out: string[] = [];
+  const err: string[] = [];
+  const call = vi.fn(async () => {
+    const next = responses.shift();
+    if (!next) throw new Error('unexpected dashboard call');
+    return next;
+  });
+  const deps: ResourceActionCliDeps = { callDashboard: call, out: (line) => out.push(line), err: (line) => err.push(line) };
+  return { deps, call, out, err };
+}
+
+describe('runResourceAction', () => {
+  it('previews without --yes, never executes, and says nothing was changed', async () => {
+    const { deps, call, out } = fakeDeps([json(preview())]);
+    const code = await runResourceAction([{ action: 'agent-stop', target: 'agent-pan-1-review' }], {}, deps);
+
+    expect(code).toBe(0);
+    expect(call).toHaveBeenCalledTimes(1);
+    expect(call).toHaveBeenCalledWith('/api/resources/actions/preview', {
+      method: 'POST',
+      body: { items: [{ action: 'agent-stop', target: 'agent-pan-1-review' }] },
+    });
+    expect(out).toContain('Nothing was changed. Run again with --yes to stop agent.');
+  });
+
+  it('executes the preview token with --yes and exits 0 when ok', async () => {
+    const { deps, call, out } = fakeDeps([
+      json(preview()),
+      json({ ok: true, items: [{ action: 'agent-stop', paneId: 'w1:p2', label: 'PAN-1 review agent', outcome: 'done' }] }),
+    ]);
+    const code = await runResourceAction([{ action: 'agent-stop', target: 'agent-pan-1-review' }], { yes: true }, deps);
+
+    expect(code).toBe(0);
+    expect(call).toHaveBeenNthCalledWith(2, '/api/resources/actions/execute', { method: 'POST', body: { confirmToken: 'tok-1' } });
+    expect(out).toContain('done  PAN-1 review agent');
+  });
+
+  it('exits 1 with --yes when every target is refused, without executing', async () => {
+    const { deps, call, err } = fakeDeps([json(preview({ confirmToken: null, expiresAt: null }))]);
+    const code = await runResourceAction([{ action: 'agent-stop', target: 'agent-pan-1-review' }], { yes: true }, deps);
+
+    expect(code).toBe(1);
+    expect(call).toHaveBeenCalledTimes(1);
+    expect(err).toContain('Nothing to do: every target was refused.');
+  });
+
+  it('exits 1 when an executed item fails', async () => {
+    const { deps } = fakeDeps([
+      json(preview()),
+      json({ ok: false, items: [{ action: 'agent-stop', paneId: 'w1:p2', label: 'x', outcome: 'failed', error: 'boom' }] }),
+    ]);
+    expect(await runResourceAction([{ action: 'agent-stop', target: 'w1:p2' }], { yes: true }, deps)).toBe(1);
+  });
+
+  it('prints the door error for a target not on the page', async () => {
+    const { deps, err } = fakeDeps([json({ error: 'w9:p9 is not shown on the Resources page' }, 404)]);
+    expect(await runResourceAction([{ action: 'agent-release', target: 'w9:p9' }], {}, deps)).toBe(1);
+    expect(err).toEqual(['w9:p9 is not shown on the Resources page']);
+  });
+
+  it('tells the operator to start the dashboard when nothing answers', async () => {
+    const err: string[] = [];
+    const code = await runResourceAction([{ action: 'finished-release-all' }], {}, {
+      callDashboard: async () => { throw new DashboardUnreachableError('ECONNREFUSED'); },
+      out: () => {},
+      err: (line) => err.push(line),
+    });
+    expect(code).toBe(1);
+    expect(err).toEqual(['The dashboard is not running. Start it with pan up.']);
+  });
+});
+
+describe('registerResourceCommands (FR-11)', () => {
+  it('registers one resources subcommand per catalog pan verb', () => {
+    const program = new Command();
+    registerResourceCommands(program);
+    const resources = program.commands.find((command) => command.name() === 'resources');
+    const verbs = (resources?.commands ?? []).map((command) => `resources ${command.name()}`).sort();
+    expect(verbs).toEqual(RESOURCE_ACTION_IDS.map((id) => RESOURCE_ACTION_CATALOG[id].panVerb).sort());
+  });
+});
