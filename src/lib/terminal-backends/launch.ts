@@ -188,32 +188,60 @@ export async function launchAgentPane(
 ): Promise<AgentPaneRef> {
   assertNotShuttingDown(); // PAN-5342: a drain refuses every pane launch
   const resolved = backend ?? (await resolveLaunchBackend());
-  const workspace = await Effect.runPromise(
-    resolved.workspaceFor(request.issueId ?? CONVERSATIONS_WORKSPACE, request.cwd),
-  );
-  if (isUnsupported(workspace)) {
-    throw new Error(`${resolved.name} cannot host an issue workspace: ${workspace.reason}`);
+
+  const place = async (): Promise<AgentPaneRef> => {
+    const workspace = await Effect.runPromise(
+      resolved.workspaceFor(request.issueId ?? CONVERSATIONS_WORKSPACE, request.cwd),
+    );
+    if (isUnsupported(workspace)) {
+      throw new Error(`${resolved.name} cannot host an issue workspace: ${workspace.reason}`);
+    }
+    await preTrustClaudeCodeCwd(request);
+    const argv = await applyCpuClass(request);
+    const pane = await Effect.runPromise(
+      resolved.startAgent(workspace, {
+        kind: request.tokens.harness,
+        argv,
+        env: { ...(await projectEnvForLaunch(request)), ...request.env },
+        tokens: request.tokens,
+        name: request.agentId,
+        cwd: request.cwd,
+        detection: detectionPolicyFor(request.tokens.harness),
+      }),
+    ).catch((error: unknown) => {
+      const taken = nameTakenDetail(error); // PAN-5243: the name belongs to another live pane
+      throw taken === null ? error : new AgentNameTakenError(request.agentId, taken);
+    });
+    if (isUnsupported(pane)) {
+      throw new Error(`${resolved.name} could not start ${request.agentId}: ${pane.reason}`);
+    }
+    return pane;
+  };
+
+  try {
+    return await place();
+  } catch (error) {
+    // PAN-5842 D12: the residue reaper can close a restored workspace between
+    // workspaceFor adopting it and startAgent; resolve the workspace once more.
+    if (!isWorkspaceGone(error)) throw error;
+    console.warn(`[launch] workspace closed under ${request.agentId}; placing again`);
+    return await place();
   }
-  await preTrustClaudeCodeCwd(request);
-  const argv = await applyCpuClass(request);
-  const pane = await Effect.runPromise(
-    resolved.startAgent(workspace, {
-      kind: request.tokens.harness,
-      argv,
-      env: { ...(await projectEnvForLaunch(request)), ...request.env },
-      tokens: request.tokens,
-      name: request.agentId,
-      cwd: request.cwd,
-      detection: detectionPolicyFor(request.tokens.harness),
-    }),
-  ).catch((error: unknown) => {
-    const taken = nameTakenDetail(error); // PAN-5243: the name belongs to another live pane
-    throw taken === null ? error : new AgentNameTakenError(request.agentId, taken);
-  });
-  if (isUnsupported(pane)) {
-    throw new Error(`${resolved.name} could not start ${request.agentId}: ${pane.reason}`);
+}
+
+/**
+ * True when a backend failure says the workspace no longer exists (PAN-5842):
+ * Herdr answers with the `workspace_not_found` code. Walks the `cause` chain
+ * the same way as `nameTakenDetail`.
+ */
+export function isWorkspaceGone(error: unknown): boolean {
+  for (let current: unknown = error, depth = 0; current && depth < 5; depth++) {
+    const record = current as { code?: unknown; message?: unknown; cause?: unknown };
+    const message = typeof record.message === 'string' ? record.message : '';
+    if (record.code === 'workspace_not_found' || message.includes('workspace_not_found')) return true;
+    current = record.cause;
   }
-  return pane;
+  return false;
 }
 
 /**
