@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-5856",
   "created": "2026-12-02T23:13:34.868Z",
-  "updated": "2026-12-03T00:15:14.327Z",
+  "updated": "2026-12-03T00:15:22.716Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -22,6 +22,11 @@
     "wi2-hold-contract.ac2": {
       "status": "completed",
       "doneAt": "2026-12-03T00:15:14.327Z"
+    },
+    "wi1-hold-rules": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-5856",
+      "claimedAt": "2026-12-03T00:15:22.716Z"
     }
   }
 }
