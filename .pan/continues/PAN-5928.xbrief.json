@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-5928",
   "created": "2026-12-03T13:48:59.064Z",
-  "updated": "2026-12-03T13:48:59.064Z",
+  "updated": "2026-12-03T13:53:12.608Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -10,9 +10,30 @@
   "sessionHistory": [],
   "items": {
     "planned-workspace-fallback": {
-      "status": "in_progress",
+      "status": "completed",
       "claimedBy": "agent-pan-5928",
-      "claimedAt": "2026-12-03T13:48:59.064Z"
+      "claimedAt": "2026-12-03T13:48:59.064Z",
+      "doneAt": "2026-12-03T13:53:12.607Z"
+    },
+    "planned-workspace-fallback.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-03T13:53:12.607Z"
+    },
+    "planned-workspace-fallback.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-03T13:53:12.607Z"
+    },
+    "planned-workspace-fallback.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-03T13:53:12.607Z"
+    },
+    "planned-workspace-fallback.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-03T13:53:12.607Z"
+    },
+    "planned-workspace-fallback.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-03T13:53:12.607Z"
     }
   }
 }
