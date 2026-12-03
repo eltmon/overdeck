@@ -194,7 +194,7 @@ describe('reapIssueResidue', () => {
 
     const actions = await reapIssueResidue(projectPath, 'PAN-2054');
 
-    expect(mocks.verifyBranchMergedImpl).toHaveBeenCalledWith({ issueId: 'PAN-2054', projectPath });
+    expect(mocks.verifyBranchMergedImpl).toHaveBeenCalledWith({ issueId: 'PAN-2054', projectPath }, { requireBranchCovered: true });
     expect(mocks.teardownWorkspaceDockerByName).toHaveBeenCalledWith('pan-2054', { wipeVolumes: true });
     expect(mocks.verifyBranchMergedImpl.mock.invocationCallOrder[0])
       .toBeLessThan(mocks.teardownWorkspaceDockerByName.mock.invocationCallOrder[0]);

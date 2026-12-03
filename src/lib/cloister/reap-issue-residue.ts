@@ -63,13 +63,16 @@ export async function reapIssueResidue(projectPath: string, issueId: string): Pr
   // but unmerged branch may hold work worth recovering, including the
   // database in the stack's named volumes (PAN-5959). The close-out's own
   // verifier asks the forge first, then checks every member repo of a
-  // polyrepo project. A skipped result ("issue already closed") or an absent
-  // branch is no proof: an `ls-remote` that fails reads as absent too, and a
-  // polyrepo root never holds the branch. Volumes go only with the folder.
+  // polyrepo project. A merged PR alone is not proof: the branch may carry
+  // code pushed after it, so the feature branch tips must be covered by the
+  // merge (`requireBranchCovered`). A skipped result ("issue already closed")
+  // or an absent branch is no proof either: an `ls-remote` that fails reads as
+  // absent too, and a polyrepo root never holds the branch. Volumes go only
+  // with the folder.
   let mergeProof: string;
   let reapDisk: boolean;
   try {
-    const verdict = await verifyBranchMergedImpl({ issueId: issueId.toUpperCase(), projectPath });
+    const verdict = await verifyBranchMergedImpl({ issueId: issueId.toUpperCase(), projectPath }, { requireBranchCovered: true });
     reapDisk = verdict.success && !verdict.skipped;
     mergeProof = verdict.success
       ? (verdict.skipped ? 'merge check skipped' : 'merged')

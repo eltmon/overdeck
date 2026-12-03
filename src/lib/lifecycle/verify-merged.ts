@@ -14,7 +14,32 @@ const execAsync = promisify(exec);
  */
 const GIT_REMOTE_TIMEOUT_MS = 30_000;
 
-export interface MergeVerificationRoot { repoKey: string; dir: string; sourceBranch: string; targetBranch: string; forge: 'github' | 'gitlab'; comparison?: TargetComparison }
+export interface MergeVerificationRoot {
+  repoKey: string;
+  dir: string;
+  sourceBranch: string;
+  targetBranch: string;
+  forge: 'github' | 'gitlab';
+  comparison?: TargetComparison;
+  /**
+   * The forge's merged PR for this root's source branch (PAN-5959). The
+   * squash-merge check judges the branch tips against its head instead of
+   * looking a PR up, so it works without `ctx.github`.
+   */
+  mergedPr?: { number?: number; headRefOid: string };
+}
+
+export interface VerifyBranchMergedOptions {
+  /**
+   * PAN-5959: a merged PR alone is not enough; every repo's `feature/<id>` tip
+   * (local and remote) must also be covered by the merge, as
+   * `judgePostMergeDelta` decides. The closed-issue reaper sets this because
+   * it force-removes the worktree and deletes both branches. No strike-branch
+   * fallback: the reaper deletes the feature branch, so that is what must be
+   * covered.
+   */
+  requireBranchCovered?: boolean;
+}
 
 /** The ref the merged check compares against, and why when it is not origin/<target>. */
 export type TargetComparison =
@@ -85,10 +110,15 @@ async function verifyRootConventionBranches(ctx: LifecycleContext, root: MergeVe
   return featureResult;
 }
 
-export async function verifyBranchMergedImpl(ctx: LifecycleContext): Promise<StepResult> {
+export async function verifyBranchMergedImpl(
+  ctx: LifecycleContext,
+  options: VerifyBranchMergedOptions = {},
+): Promise<StepResult> {
   const step = 'close-out:verify-merged';
   const issueLower = ctx.issueId.toLowerCase();
   const defaultRoot: MergeVerificationRoot = { repoKey: issueLower, dir: ctx.projectPath, sourceBranch: `feature/${issueLower}`, targetBranch: 'main', forge: 'github' };
+  const requireBranchCovered = options.requireBranchCovered === true;
+  let forgeMergedPr: { number?: number; headRefOid: string; headRefName: string } | null = null;
 
   try {
     // The forge owns "merged": ask it before falling back to git ancestry.
@@ -96,7 +126,12 @@ export async function verifyBranchMergedImpl(ctx: LifecycleContext): Promise<Ste
       const { fetchIssuePullRequest } = await import('../overdeck/pull-requests.js');
       const response = await fetchIssuePullRequest(ctx.issueId);
       if (response.pr?.mergedAt) {
-        return stepOk(step, [`Pull request #${response.pr.number} merged at ${response.pr.mergedAt}`]);
+        if (!requireBranchCovered) {
+          return stepOk(step, [`Pull request #${response.pr.number} merged at ${response.pr.mergedAt}`]);
+        }
+        if (response.pr.headRefOid) {
+          forgeMergedPr = { number: response.pr.number, headRefOid: response.pr.headRefOid, headRefName: response.pr.headRefName };
+        }
       }
     } catch {
       // Forge unreachable — continue with the local git ancestry checks below.
@@ -112,14 +147,28 @@ export async function verifyBranchMergedImpl(ctx: LifecycleContext): Promise<Ste
         forge: repo.forge,
       }));
     const roots = resolvedRoots?.length ? resolvedRoots : [defaultRoot];
+    if (requireBranchCovered && roots.length === 1 && forgeMergedPr?.headRefName === roots[0].sourceBranch) {
+      // The merged PR's head is a commit of this one repo, so the tips are
+      // judged against it. A multi-repo project gets no such head: each member
+      // must prove its own merge through git (or its GitLab MR) below.
+      roots[0] = { ...roots[0], mergedPr: { number: forgeMergedPr.number, headRefOid: forgeMergedPr.headRefOid } };
+    }
+    const verifyRoot = (root: MergeVerificationRoot) => (requireBranchCovered
+      ? verifyConventionBranchMerged(ctx, root)
+      : verifyRootConventionBranches(ctx, root, issueLower));
     if (roots.length === 1) {
-      return await verifyRootConventionBranches(ctx, roots[0], issueLower)
+      return await verifyRoot(roots[0])
         ?? stepFailed(step, BRANCH_ABSENT_MERGE_ERROR);
     }
 
+    // A member with no branch (null) is read as "not part of this issue" and
+    // does not block the others' success. `branch --list` and `ls-remote`
+    // end in `|| true`, so a failed probe also reads as absent; a member with
+    // real work keeps its branch checked out in the live nested worktree, so
+    // its local branch is found and judged.
     const results = await Promise.all(roots.map(async (root) => ({
       root,
-      result: await verifyRootConventionBranches(ctx, root, issueLower),
+      result: await verifyRoot(root),
     })));
     const failures = results.filter(({ result }) => result && !result.success);
     if (failures.length > 0) {
@@ -466,26 +515,32 @@ async function verifySquashMergedPrByBranch(
   branchRef: string,
   comparison: { ref: string },
 ): Promise<StepResult | null> {
-  if (!ctx.github) return null;
+  if (!ctx.github && !root.mergedPr) return null;
 
   const step = 'close-out:verify-merged';
-  const { owner, repo } = ctx.github;
   const remoteTargetRef = comparison.ref;
 
   try {
-    const { stdout: prJson } = await execAsync(
-      `gh pr list --repo ${owner}/${repo} --state merged --head ${JSON.stringify(root.sourceBranch)} --json number,mergedAt,headRefOid,url`,
-      { cwd: root.dir, encoding: 'utf-8' },
-    );
-    const prs = JSON.parse(prJson) as GitHubMergedPr[];
-    const mergedPr = prs
-      .filter((pr) => (
-        typeof pr.mergedAt === 'string'
-        && pr.mergedAt.length > 0
-        && typeof pr.headRefOid === 'string'
-        && pr.headRefOid.length > 0
-      ))
-      .sort((a, b) => Date.parse(String(b.mergedAt)) - Date.parse(String(a.mergedAt)))[0];
+    let mergedPr: GitHubMergedPr | undefined;
+    if (root.mergedPr) {
+      // PAN-5959: the forge already answered; judge the tip against its head.
+      mergedPr = { number: root.mergedPr.number, headRefOid: root.mergedPr.headRefOid };
+    } else if (ctx.github) {
+      const { owner, repo } = ctx.github;
+      const { stdout: prJson } = await execAsync(
+        `gh pr list --repo ${owner}/${repo} --state merged --head ${JSON.stringify(root.sourceBranch)} --json number,mergedAt,headRefOid,url`,
+        { cwd: root.dir, encoding: 'utf-8' },
+      );
+      const prs = JSON.parse(prJson) as GitHubMergedPr[];
+      mergedPr = prs
+        .filter((pr) => (
+          typeof pr.mergedAt === 'string'
+          && pr.mergedAt.length > 0
+          && typeof pr.headRefOid === 'string'
+          && pr.headRefOid.length > 0
+        ))
+        .sort((a, b) => Date.parse(String(b.mergedAt)) - Date.parse(String(a.mergedAt)))[0];
+    }
     if (!mergedPr?.headRefOid) return null;
 
     const { stdout: tipShaRaw } = await execAsync(
