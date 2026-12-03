@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-5494",
   "created": "2026-12-03T15:32:35.144Z",
-  "updated": "2026-12-03T15:53:12.132Z",
+  "updated": "2026-12-03T15:53:13.460Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -56,6 +56,11 @@
     "relay-route.ac6": {
       "status": "completed",
       "doneAt": "2026-12-03T15:53:12.131Z"
+    },
+    "public-switch-applies-relay": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-5494",
+      "claimedAt": "2026-12-03T15:53:13.460Z"
     }
   }
 }
