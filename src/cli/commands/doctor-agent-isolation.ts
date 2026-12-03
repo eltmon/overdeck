@@ -1,0 +1,111 @@
+/**
+ * Agent isolation doctor checks (PAN-5754 WI-24, FR-13).
+ *
+ * Reports the `agents.isolation` switch, Claude Code's sandbox prerequisites on Linux (an
+ * isolated Claude Code launch is refused without them, D-12), whether the dashboard peer rule
+ * can run (it needs /proc), Docker access, and one row per configured harness that cannot
+ * fully isolate an agent (D-14).
+ */
+import { getHarnessBehavior, type HarnessAgentIsolation } from '@overdeck/contracts';
+
+import { claudeSandboxUnavailableMessage, missingClaudeSandboxPrerequisites, type AgentIsolationDeps } from '../../lib/agent-isolation/launch.js';
+import { readAgentIsolationConfig } from '../../lib/agent-isolation/config.js';
+import { loadGlobalConfig } from '../../lib/config-yaml/load.js';
+import type { YamlConfig } from '../../lib/config-yaml/schema.js';
+import type { RuntimeName } from '../../lib/runtimes/types.js';
+
+// CheckResult re-declared locally (doctor.ts import would create a cycle — see doctor-hooks-drift.ts).
+interface CheckResult {
+  name: string;
+  status: 'ok' | 'warn' | 'error';
+  message: string;
+  fix?: string;
+}
+
+export interface AgentIsolationDoctorDeps extends AgentIsolationDeps {
+  /** The harnesses the configuration can launch; defaults to claude-code plus every configured `harness`. */
+  harnesses?: readonly string[];
+}
+
+/** claude-code, plus every `harness:` value under `roles` and `models.providers` in the config. */
+export function configuredHarnesses(config: YamlConfig | null): string[] {
+  const found = new Set<string>(['claude-code']);
+  const visit = (value: unknown): void => {
+    if (!value || typeof value !== 'object') return;
+    for (const [key, child] of Object.entries(value as Record<string, unknown>)) {
+      if (key === 'harness' && typeof child === 'string' && child) found.add(child);
+      else visit(child);
+    }
+  };
+  visit(config?.roles);
+  visit(config?.models?.providers);
+  return [...found];
+}
+
+const HARNESS_CLASS_MESSAGE: Record<Exclude<HarnessAgentIsolation, 'os-sandbox'>, string> = {
+  'write-sandbox': 'writes are sandboxed and the agent token is used, but the agent can read operator secrets',
+  'harness-default': "runs in the harness's own default sandbox, which Overdeck does not configure; the agent token is used",
+  none: 'no sandbox — the agent token is used, but the agent can read operator secrets',
+};
+
+function isolationClass(harness: string): HarnessAgentIsolation | null {
+  try {
+    return getHarnessBehavior(harness as RuntimeName).capabilities.agentIsolation;
+  } catch {
+    return null;
+  }
+}
+
+export async function checkAgentIsolation(deps: AgentIsolationDoctorDeps = {}): Promise<CheckResult[]> {
+  const config = deps.config === undefined ? loadGlobalConfig() : deps.config;
+  let resolved: ReturnType<typeof readAgentIsolationConfig>;
+  try {
+    resolved = readAgentIsolationConfig(config, () => undefined);
+  } catch (error) {
+    return [{ name: 'Agent isolation', status: 'error', message: (error as Error).message, fix: 'Fix agents.isolation in ~/.overdeck/config.yaml' }];
+  }
+  if (!resolved.enabled) {
+    return [{
+      name: 'Agent isolation',
+      status: 'warn',
+      message: 'off (agents.isolation.enabled: false) — pipeline agents can act as the operator on the dashboard',
+      fix: 'Remove agents.isolation.enabled: false from ~/.overdeck/config.yaml',
+    }];
+  }
+
+  const checks: CheckResult[] = [{ name: 'Agent isolation', status: 'ok', message: 'on' }];
+  const platform = deps.platform ?? process.platform;
+  const harnesses = deps.harnesses ?? configuredHarnesses(config);
+
+  if (platform === 'linux' && harnesses.includes('claude-code')) {
+    const missing = await missingClaudeSandboxPrerequisites({ ...deps, platform });
+    checks.push(missing.length === 0
+      ? { name: 'Claude Code sandbox', status: 'ok', message: 'bwrap and socat found' }
+      : {
+          name: 'Claude Code sandbox',
+          status: 'error',
+          message: `${claudeSandboxUnavailableMessage(missing)} — isolated Claude Code agents will not start`,
+          fix: 'sudo apt-get install bubblewrap socat',
+        });
+  }
+  if (platform !== 'linux') {
+    checks.push({
+      name: 'Dashboard peer rule',
+      status: 'warn',
+      message: 'off on this platform (needs /proc): a local process of an isolated agent can still mint a dashboard session',
+    });
+  }
+  for (const harness of harnesses) {
+    const cls = isolationClass(harness);
+    if (cls === null || cls === 'os-sandbox') continue;
+    checks.push({ name: `Agent isolation: ${harness}`, status: 'warn', message: `${harness}: ${HARNESS_CLASS_MESSAGE[cls]}` });
+  }
+  if (resolved.allowDocker) {
+    checks.push({
+      name: 'Docker access',
+      status: 'warn',
+      message: 'agents.isolation.allow_docker is true: isolated agents can reach the Docker socket (root-equivalent on most hosts)',
+    });
+  }
+  return checks;
+}
