@@ -239,6 +239,7 @@ src/components/__tests__/PanOpenInPicker.remote.test.tsx
 src/components/__tests__/UsageLimitHoldCard.test.tsx
 src/components/__tests__/palette-anywhere-actions.test.ts
 src/components/__tests__/palette-fleet-hits.test.tsx
+src/components/backlog/__tests__/BacklogReadyCell.test.tsx
 src/components/backlog/__tests__/PickupGateControls.test.tsx
 src/components/backlog/__tests__/backlogTableSort.test.ts
 src/components/chat/SubagentRail.test.tsx
@@ -608,6 +609,7 @@ src/lib/uiCommands/leaderTab.test.ts
 src/lib/uiCommands/openPathInDeck.test.ts
 src/lib/uiCommands/useUiCommands.test.tsx
 src/pages/HomePage.test.tsx
+src/pages/__tests__/BacklogSequencerPage.test.tsx
 src/pages/__tests__/FlywheelPage.test.tsx
 src/pages/__tests__/NewProjectPage.no-loss.test.tsx
 src/pages/__tests__/NewWorkspacePage.test.tsx

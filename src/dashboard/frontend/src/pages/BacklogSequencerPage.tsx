@@ -4,6 +4,7 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { ListOrdered, GitFork, RefreshCw, Filter, Play, Trash2 } from 'lucide-react';
 import { BacklogDAG, RationaleSidePanel, type SequenceNode } from '../components/backlog/BacklogDAG';
 import { BacklogForecast } from '../components/backlog/BacklogForecast';
+import { BacklogReadyCell } from '../components/backlog/BacklogReadyCell';
 import { dashboardMutationJsonHeaders } from '../lib/wsTransport';
 
 interface SequenceEdge {
@@ -618,6 +619,7 @@ export function BacklogSequencerPage({ onIssueAction }: BacklogSequencerPageProp
                     <th className="text-center px-2 py-2 font-medium w-24 cursor-help" title="AI condition: ok · needs-refinement (vague spec) · stale (likely close)">Condition</th>
                     <th className="text-center px-2 py-2 font-medium w-20 cursor-help" title="Operator pickup gate: auto (normal) · promote (jump queue) · vetoed (never pick)">Gate</th>
                     <th className="text-center px-2 py-2 font-medium w-14 cursor-help" title="Impact score (0–100) the sequencer assigned">Score</th>
+                    <th className="text-center px-2 py-2 font-medium w-40 cursor-help" title="Pickup readiness: the ready label, plus planned · released or order book · parked · vetoed">Ready</th>
                     <th className="px-2 py-2 font-medium w-28"><span className="sr-only">Order book</span></th>
                   </tr>
                 </thead>
@@ -684,6 +686,12 @@ export function BacklogSequencerPage({ onIssueAction }: BacklogSequencerPageProp
                         </td>
                         <td className="px-2 py-2 text-center text-muted-foreground tabular-nums">
                           {node.score}
+                        </td>
+                        <td className="px-2 py-2 text-center">
+                          <BacklogReadyCell
+                            state={node.state}
+                            bookMember={bookByIssue.has(node.issueId.toUpperCase()) || promotedIssues.has(node.issueId.toUpperCase())}
+                          />
                         </td>
                         <td className="relative px-2 py-2 text-right" onClick={(event) => event.stopPropagation()}>
                           {bookByIssue.has(node.issueId.toUpperCase()) || promotedIssues.has(node.issueId.toUpperCase()) ? (

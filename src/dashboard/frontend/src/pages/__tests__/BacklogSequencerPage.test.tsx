@@ -80,3 +80,23 @@ describe('BacklogSequencerPage order-book promotion', () => {
     expect(await screen.findByRole('link', { name: 'Open order book' })).toHaveAttribute('href', '/orders');
   });
 });
+
+describe('BacklogSequencerPage Ready column', () => {
+  it('renders a Ready header and one backlog-ready-cell per row', async () => {
+    const otherNode = { ...node, issueId: 'PAN-3002', ready: false, hasPrd: false };
+    const fetchMock = vi.fn(async (input: RequestInfo | URL) => {
+      const url = String(input);
+      if (url === '/api/backlog/sequence') return Response.json({ nodes: [node, otherNode], edges: [] });
+      if (url === '/api/backlog/sequencer-status') return Response.json({ running: false, total: 0, processed: 0, startedAt: null });
+      if (url === '/api/orders') return Response.json({ books: [] });
+      return Response.json({});
+    });
+    vi.stubGlobal('fetch', fetchMock);
+    renderPage();
+
+    fireEvent.click(await screen.findByRole('button', { name: 'List' }));
+
+    expect(await screen.findByRole('columnheader', { name: 'Ready' })).toBeInTheDocument();
+    expect(await screen.findAllByTestId('backlog-ready-cell')).toHaveLength(2);
+  });
+});
