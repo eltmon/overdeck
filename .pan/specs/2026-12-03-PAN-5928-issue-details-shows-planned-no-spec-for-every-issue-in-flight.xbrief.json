@@ -4,17 +4,17 @@
     "created": "2026-12-03T13:24:20Z",
     "author": "overdeck/0.0.0",
     "description": "Plan for PAN-5928: Issue details shows 'Planned: ✗ no spec' for every issue in flight",
-    "updated": "2026-12-03T13:41:58.217Z"
+    "updated": "2026-12-03T13:47:39.844Z"
   },
   "plan": {
     "id": "pan-5928",
     "title": "Issue details shows 'Planned: ✗ no spec' for every issue in flight",
-    "status": "proposed",
+    "status": "running",
     "uid": "c44883c0-b34b-46a2-87b4-d700881084b2",
     "author": "agent:claude-opus-5-5",
-    "sequence": 2,
+    "sequence": 5,
     "created": "2026-12-03T13:24:20Z",
-    "updated": "2026-12-03T13:41:58.217Z",
+    "updated": "2026-12-03T13:47:39.844Z",
     "references": [
       {
         "uri": "https://github.com/eltmon/overdeck/issues/5928",
@@ -572,5 +572,5 @@
       "promotionIntent": "automatic"
     }
   },
-  "status": "proposed"
+  "status": "active"
 }
