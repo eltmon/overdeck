@@ -13,7 +13,7 @@ import { httpHandler } from '../http-handler.js';
 import { getAgentStatsSnapshotEffect } from './agents-stats.js';
 import { getCoreServicesSnapshot } from './core-services.js';
 import { buildCapacityForecast } from './forecast.js';
-import { buildHeldResources, markPaidOwnersLive } from './held-by-issue.js';
+import { buildHeldResources, markPaidOwnersLive, type HeldResources } from './held-by-issue.js';
 import { getHostProcessesSnapshot } from './host-processes.js';
 import { recordResourceHistorySample } from './history.js';
 import { buildHostVitalsSnapshot, type HostVitalsSnapshot } from './host-vitals.js';
@@ -35,6 +35,8 @@ import { buildResourceStacks, loadStackIssueStates } from './stacks.js';
 export const RESOURCES_SNAPSHOT_INTERVAL_MS = 3_000;
 
 let resourcesSnapshotJson: string | null = null;
+/** PAN-5845 D2: the held object of the latest built snapshot — what the page shows. */
+let latestHeld: HeldResources | null = null;
 let resourcesSnapshotRefresh: Promise<void> | null = null;
 let resourcesSnapshotTimer: ReturnType<typeof setInterval> | null = null;
 
@@ -174,6 +176,7 @@ export function refreshResourcesSnapshot(): Promise<void> {
   resourcesSnapshotRefresh = Effect.runPromise(buildResourcesPayloadEffect())
     .then(async (payload) => {
       resourcesSnapshotJson = JSON.stringify(payload);
+      latestHeld = payload.held;
       await recordHistorySample(payload.hostVitals);
     })
     .finally(() => {
@@ -199,6 +202,11 @@ async function recordHistorySample(hostVitals: HostVitalsSnapshot): Promise<void
     psiCpuSomeAvg10: psi.someAvg10,
     psiCpuSomeAvg60: psi.someAvg60,
   });
+}
+
+/** PAN-5845 D2: the resource action door resolves targets only from this. */
+export function getLatestHeldResources(): HeldResources | null {
+  return latestHeld;
 }
 
 export function getResourcesSnapshotEffect(): Effect.Effect<ReturnType<typeof jsonResponse>, never, never> {
@@ -231,6 +239,7 @@ export function stopResourcesSnapshotService(): void {
 export function resetResourcesSnapshotForTests(): void {
   stopResourcesSnapshotService();
   resourcesSnapshotJson = null;
+  latestHeld = null;
   resourcesSnapshotRefresh = null;
   resetPaidResourcesForTests();
 }

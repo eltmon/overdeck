@@ -1,6 +1,10 @@
 import { Layer } from 'effect';
 
 import {
+  postResourceActionExecuteRoute,
+  postResourceActionPreviewRoute,
+} from './actions.js';
+import {
   getContainerHistoryRoute,
   getContainerDetailsRoute,
   deleteDockerContainerRoute,
@@ -52,6 +56,8 @@ export const resourcesRouteLayer = Layer.mergeAll(
   postPauseStackRoute,
   getStackTeardownEstimateRoute,
   postStackTeardownRoute,
+  postResourceActionPreviewRoute,
+  postResourceActionExecuteRoute,
 );
 
 export default resourcesRouteLayer;
