@@ -1235,6 +1235,20 @@ per process identity. Its latest sample feeds `/api/resources`
 pauses or messages anything (see "Runaway processes" in
 [PIPELINE-GATES.md](PIPELINE-GATES.md)).
 
+**Resources paid band and Held by issue (PAN-5840).** The Fly read is
+`src/dashboard/server/routes/resources/paid-resources.ts`, a 60 s background collector
+(`PAID_RESOURCES_INTERVAL_MS`) that `startResourcesSnapshotService()` starts and
+`stopResourcesSnapshotService()` stops; the 3 s snapshot only reads its cached value, never the
+Fly API. It lists only machines named by a local store: `~/.overdeck/fly-machines.json`, an active
+`RemoteAgentState`, or a remote workspace YAML. Owner precedence is the remote agent's issue, then
+the workspace's issue, then the linked machine's label. With all three stores empty it makes no API
+call and `paid` is `null`; a failed read keeps the last machines and records `error`. Prices go
+through the single `priceFlyMachine()` seam, which returns null until PAN-5841. `buildHeldResources`
+in `held-by-issue.ts` is pure: it places every non-exited backend pane exactly once (an issue row's
+live agents, Conversations, Finished, or terminal panes with no agent), attributes a no-agent pane
+to an issue by its `workspaces/feature-<issue>` cwd, and adds stacks, paid machines and remote
+agents to issue rows. The snapshot serves it as `held` beside an unchanged `agents[]`.
+
 **Resources agent stats (PAN-5843).** On Herdr, an agent row's root pid comes from
 `readPaneShellPid` (`pane.process_info`), not a tmux session lookup. `agents-stats.ts` caches
 each pane's resolved shell pid, keyed by pane id, and reuses it across polls; a cached pid is

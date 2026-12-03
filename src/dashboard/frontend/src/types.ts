@@ -1,4 +1,4 @@
-import type { IssuePipelineMembership, IssueState as DerivedIssueStateName } from '@overdeck/contracts';
+import type { AgentState as BackendPaneStateName, IssuePipelineMembership, IssueState as DerivedIssueStateName } from '@overdeck/contracts';
 
 export type {
   AgentHealthSnapshot as AgentHealth,
@@ -432,6 +432,88 @@ export interface ResourcesSnapshot {
   stacks?: ResourceStack[];
   coreServices?: CoreServiceResource[];
   hostProcesses?: HostProcessResource[];
+  /** PAN-5840: Fly machines this host started; null when it started none. */
+  paid?: PaidResourcesSnapshot | null;
+  /** PAN-5840: issue rows and the Conversations / Finished / no-agent pane groups. */
+  held?: HeldResources;
+}
+
+// PAN-5840: copies of the server's paid-resources.ts and held-by-issue.ts shapes.
+export type PaidOwner =
+  | { kind: 'issue'; id: string }
+  | { kind: 'linked-machine'; id: string };
+
+export interface PaidMachine {
+  provider: 'fly-machine';
+  id: string;
+  name: string;
+  appName: string;
+  /** Fly's own state: 'started', 'stopped', 'suspended', 'created', … */
+  state: string;
+  /** e.g. 'shared-cpu-2x'; null when Fly sent no guest. */
+  size: string | null;
+  memoryMb: number | null;
+  region: string;
+  createdAt: string | null;
+  owner: PaidOwner;
+  remoteAgentLive: boolean;
+  ownerHasLiveAgent: boolean;
+  usdPerHour: number | null;
+  usdMonthToDate: number | null;
+}
+
+export interface PaidResourcesSnapshot {
+  machines: PaidMachine[];
+  /** Where prices came from; null while prices are not measured (PAN-5841). */
+  priceSource: string | null;
+  error: string | null;
+  refreshedAt: string | null;
+  remoteAgents: Array<{ agentId: string; issueId: string; model: string; status: 'starting' | 'running'; flyMachineId: string | null }>;
+}
+
+export interface HeldAgent {
+  paneId: string;
+  agentId: string;
+  issueId: string | null;
+  role: string;
+  state: BackendPaneStateName;
+  model: string;
+  harness: string;
+  workspace: string | null;
+  lastActivity: string | null;
+  memoryBytes: number | null;
+  conversation: { id: number; name: string; title: string | null } | null;
+}
+
+export interface HeldIssue {
+  issueId: string;
+  title: string | null;
+  liveAgents: HeldAgent[];
+  finishedCount: number;
+  finishedMemoryBytes: number;
+  paneCount: number;
+  stack: { composeProject: string; running: number; total: number } | null;
+  flyMachine: { id: string; region: string; state: string; usdPerHour: number | null } | null;
+  workspacePath: string | null;
+  remoteAgents: Array<{ agentId: string; model: string; status: 'starting' | 'running' }>;
+  memoryBytes: number;
+  usdPerHour: number | null;
+}
+
+export interface UnmanagedPane {
+  paneId: string;
+  terminalId: string | null;
+  cwd: string | null;
+  state: BackendPaneStateName;
+  issueId: string | null;
+}
+
+export interface HeldResources {
+  issues: HeldIssue[];
+  conversations: HeldAgent[];
+  finished: HeldAgent[];
+  unmanagedPanes: UnmanagedPane[];
+  liveAgentCount: number;
 }
 
 export interface CoreServiceResource {
