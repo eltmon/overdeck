@@ -5,9 +5,10 @@
  * `GET *` stub standing in for the SPA so a missing route would answer HTML.
  * Real access-token registry and store under a temporary OVERDECK_HOME.
  */
-import { mkdtempSync, rmSync } from 'node:fs';
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { PassThrough } from 'node:stream';
 
 import { Effect, Layer, Option } from 'effect';
 import { HttpRouter, HttpServerRequest, HttpServerResponse } from 'effect/unstable/http';
@@ -30,6 +31,8 @@ const { _resetAccessTokensForTests, _settleAccessTokenWritesForTests } = await i
 const { _resetMcpOAuthStoreForTests } = await import('../../../lib/mcp/oauth-store.js');
 const { createMcpOAuthService } = await import('../../../lib/mcp/oauth-service.js');
 const { _resetTrustedOriginsForTests } = await import('../routes/origin-validation.js');
+const { invalidatePublicMcpConfig } = await import('../../../lib/mcp/public-mcp.js');
+const { markRelaySocket } = await import('../public-ingress.js');
 const { remoteRequestGateLayer } = await import('../remote-request-gate.js');
 const { issuerFor, makeMcpOAuthRouteLayer } = await import('../routes/mcp-oauth.js');
 
@@ -132,6 +135,40 @@ describe('discovery and registration (PAN-4945)', () => {
     const response = await send('GET', '/.well-known/oauth-authorization-server', { 'tailscale-funnel-request': '?1' });
     expect(response.status).toBe(404);
     expect(response.text).not.toContain('issuer');
+  });
+});
+
+describe('relay requests (PAN-5492)', () => {
+  const HOST = 'abcdefghijk2.mcp.overdeck.ai';
+
+  beforeEach(() => {
+    writeFileSync(
+      join(home, 'config.yaml'),
+      `mcp:\n  public:\n    enabled: true\n    relay:\n      enabled: true\n      hostname: ${HOST}\n`,
+    );
+    invalidatePublicMcpConfig();
+  });
+
+  afterEach(() => {
+    rmSync(join(home, 'config.yaml'), { force: true });
+    invalidatePublicMcpConfig();
+  });
+
+  it('answers metadata whose issuer is the configured relay hostname, not the Host header', async () => {
+    const socket = new PassThrough();
+    markRelaySocket(socket, { clientIp: '198.51.100.7' });
+    const base = HttpServerRequest.fromWeb(new Request('http://evil.example/.well-known/oauth-authorization-server', { headers: { host: 'evil.example' } }));
+    Object.defineProperty(base.source, 'socket', { value: socket });
+    const request = base.modify({ remoteAddress: Option.some(LOOPBACK) });
+    const response = await Effect.runPromise(Effect.scoped(Effect.flatMap(
+      HttpRouter.toHttpEffect(app),
+      (handler) => Effect.provideService(handler, HttpServerRequest.HttpServerRequest, request),
+    )));
+    const raw = response as unknown as { status: number; body: { body?: Uint8Array } };
+    expect(raw.status).toBe(200);
+    const json = JSON.parse(new TextDecoder().decode(raw.body.body)) as { issuer: string; token_endpoint: string };
+    expect(json.issuer).toBe(`https://${HOST}`);
+    expect(json.token_endpoint).toBe(`https://${HOST}/oauth/mcp/token`);
   });
 });
 
