@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-5930",
   "created": "2026-12-03T13:42:01.536Z",
-  "updated": "2026-12-03T13:51:27.885Z",
+  "updated": "2026-12-03T13:59:43.348Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -32,9 +32,30 @@
       "doneAt": "2026-12-03T13:51:13.242Z"
     },
     "wi2-directory-resolver": {
-      "status": "in_progress",
+      "status": "completed",
       "claimedBy": "agent-pan-5930",
-      "claimedAt": "2026-12-03T13:51:27.885Z"
+      "claimedAt": "2026-12-03T13:51:27.885Z",
+      "doneAt": "2026-12-03T13:59:43.347Z"
+    },
+    "wi2-directory-resolver.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-03T13:59:43.347Z"
+    },
+    "wi2-directory-resolver.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-03T13:59:43.347Z"
+    },
+    "wi2-directory-resolver.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-03T13:59:43.347Z"
+    },
+    "wi2-directory-resolver.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-03T13:59:43.347Z"
+    },
+    "wi2-directory-resolver.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-03T13:59:43.347Z"
     }
   }
 }
