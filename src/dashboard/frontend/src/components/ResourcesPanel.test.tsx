@@ -60,10 +60,10 @@ describe('ResourcesPanel', () => {
     } as Response);
   });
 
-  it('renders the Machine Room shell when data loads', async () => {
+  it('renders the Resources shell when data loads', async () => {
     renderWithQuery(<ResourcesPanel onNavigateToAgents={vi.fn()} />);
 
-    await waitFor(() => expect(screen.getByText('Machine Room')).toBeTruthy());
+    await waitFor(() => expect(screen.getByRole('heading', { level: 1, name: 'Resources' })).toBeTruthy());
     expect(screen.getByText('feature-pan-100-api')).toBeTruthy();
     expect(screen.getAllByText('agent-pan-100').length).toBeGreaterThan(0);
   });

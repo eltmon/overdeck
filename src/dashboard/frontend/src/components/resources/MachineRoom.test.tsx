@@ -43,7 +43,8 @@ describe('MachineRoom shell', () => {
   it('renders six vitals cells from hostVitals including sparkline and pressure bars', () => {
     render(<MachineRoom snapshot={fixtureSnapshot()} />);
 
-    expect(screen.getByText('Machine Room')).toBeTruthy();
+    expect(screen.getByRole('heading', { level: 1, name: 'Resources' })).toBeTruthy();
+    expect(screen.queryByText('Machine Room')).toBeNull();
     expect(screen.getByText('CPU')).toBeTruthy();
     expect(screen.getByText('Memory')).toBeTruthy();
     expect(screen.getByText('Disk')).toBeTruthy();
