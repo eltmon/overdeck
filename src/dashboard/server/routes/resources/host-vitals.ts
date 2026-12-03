@@ -1,3 +1,4 @@
+import { statfs } from 'node:fs/promises';
 import { loadavg } from 'node:os';
 
 import { isPaneStateLive, type BackendPane, type SystemHealthSnapshot } from '@overdeck/contracts';
@@ -107,6 +108,19 @@ export function resetHostVitalsForTests(): void {
     stacks: 0,
     networks: 0,
     networkPool: { used: 0, total: 31 },
+  };
+}
+
+/**
+ * PAN-5839: used and free bytes of the filesystem holding `path` (the
+ * Overdeck home, as the disk alert service reads). Free is what an
+ * unprivileged writer can use, so used + free can be less than the size.
+ */
+export async function readHostDiskUsage(path: string): Promise<{ usedBytes: number; freeBytes: number }> {
+  const stats = await statfs(path);
+  return {
+    usedBytes: (stats.blocks - stats.bfree) * stats.bsize,
+    freeBytes: stats.bavail * stats.bsize,
   };
 }
 

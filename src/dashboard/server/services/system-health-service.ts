@@ -10,9 +10,6 @@ import {
   type SystemHealthSnapshot as SharedSystemHealthSnapshot,
 } from '@overdeck/contracts';
 
-import { Effect } from 'effect';
-import { layer as nodeServicesLayer } from '@effect/platform-node/NodeServices';
-
 import { isAgentPane, type BackendPane } from '@overdeck/contracts';
 import { getBackendPanes } from './backend-inventory.js';
 import { getDerivedIssueState } from './derived-issue-state.js';
@@ -20,7 +17,9 @@ import { classifyAgentHealth } from '../../../lib/agents/health.js';
 import { resolveProjectFromIssueSync } from '../../../lib/projects.js';
 import { isSmeeConfigured, isSmeeProcessRunning } from '../../../lib/smee.js';
 import { descendantPidsForSession, getRuntimeCensus } from '../../../lib/runtime-census.js';
-import { DockerStatsCollector, type ContainerStats } from '../../../lib/docker-stats.js';
+import type { ContainerStats } from '../../../lib/docker-stats.js';
+// PAN-5839: one Docker collector process-wide, shared with the Resources page.
+import { getDockerStatsCollector } from '../routes/resources/shared.js';
 import { getBuildInfo } from '../../../lib/deploy/build-info.js';
 import {
   SYSTEM_HEALTH_DEFAULTS,
@@ -188,7 +187,6 @@ export interface SystemHealthEvidenceSnapshot {
   compatibility: SystemHealthSnapshot;
 }
 
-let dockerStatsCollector: DockerStatsCollector | null = null;
 let previousCpuSample: CpuSample | null = null;
 let previousCpuSampleAt = 0;
 const hostHealthCollector = createHostHealthCollector();
@@ -201,16 +199,6 @@ let resourceConfigInflight: Promise<void> | null = null;
 
 export async function getDeployStaleness(): Promise<BuildStaleness | null> {
   return null;
-}
-
-function getDockerStatsCollector(): DockerStatsCollector {
-  if (!dockerStatsCollector) {
-    dockerStatsCollector = new DockerStatsCollector();
-    Effect.runFork(
-      dockerStatsCollector.start().pipe(Effect.provide(nodeServicesLayer)),
-    );
-  }
-  return dockerStatsCollector;
 }
 
 function bytesToGb(bytes: number): number {

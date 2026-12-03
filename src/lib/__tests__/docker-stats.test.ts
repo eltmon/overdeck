@@ -17,7 +17,7 @@ import { systemError } from 'effect/PlatformError';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { resetHostToolsForTests, setHostToolFinderForTests } from '../host-tools.js';
-import { DockerStatsCollector } from '../docker-stats.js';
+import { DockerStatsCollector, parseDockerLabels } from '../docker-stats.js';
 
 describe('DockerStatsCollector', () => {
   // Test parsing logic by testing the exported class through mock exec calls
@@ -305,5 +305,54 @@ describe('DockerStatsCollector.collect() host-tools gate (PAN-5168)', () => {
       vi.unstubAllEnvs();
       rmSync(dir, { recursive: true, force: true });
     }
+  });
+});
+
+describe('docker ps labels (PAN-5839)', () => {
+  afterEach(() => {
+    resetHostToolsForTests();
+  });
+
+  it('parses k=v pairs and keeps a comma inside a value', () => {
+    expect(parseDockerLabels('com.docker.compose.project=feature-pan-1,com.docker.compose.project.config_files=/a/x.yml,/a/y.yml,com.docker.compose.service=api'))
+      .toEqual({
+        'com.docker.compose.project': 'feature-pan-1',
+        'com.docker.compose.project.config_files': '/a/x.yml,/a/y.yml',
+        'com.docker.compose.service': 'api',
+      });
+    expect(parseDockerLabels('')).toEqual({});
+    expect(parseDockerLabels(undefined)).toEqual({});
+  });
+
+  it('collect() attaches each container\'s labels to its stats row', async () => {
+    setHostToolFinderForTests(() => '/fake/bin/docker');
+    const out = (text: string): ChildProcessSpawner.ChildProcessHandle => ChildProcessSpawner.makeHandle({
+      pid: ChildProcessSpawner.ProcessId(1),
+      exitCode: Effect.succeed(ChildProcessSpawner.ExitCode(0)),
+      isRunning: Effect.succeed(false),
+      kill: () => Effect.void,
+      stdin: Sink.drain,
+      stdout: Stream.make(new TextEncoder().encode(text)),
+      stderr: Stream.empty,
+      all: Stream.empty,
+      getInputFd: () => Sink.drain,
+      getOutputFd: () => Stream.empty,
+      unref: Effect.succeed(Effect.void),
+    });
+    const psLine = JSON.stringify({ ID: 'a1', Names: 'feature-pan-1-api-1', Status: 'Up 2 hours', State: 'running', Labels: 'com.docker.compose.project=feature-pan-1,com.docker.compose.service=api' });
+    const statsLine = JSON.stringify({ ID: 'a1', Name: 'feature-pan-1-api-1', CPUPerc: '1.00%', MemUsage: '100MiB / 2GiB', MemPerc: '4.88%', NetIO: '1kB / 2kB' });
+    const layer = Layer.succeed(
+      ChildProcessSpawner.ChildProcessSpawner,
+      ChildProcessSpawner.make((command) => Effect.succeed(out(
+        command._tag === 'StandardCommand' && command.args[0] === 'ps' ? `${psLine}\n` : `${statsLine}\n`,
+      ))),
+    );
+    const collector = new DockerStatsCollector();
+
+    await Effect.runPromise(Effect.provide(collector.collect(), layer));
+
+    const [row] = collector.getStats();
+    expect(row?.status).toBe('running');
+    expect(row?.labels).toEqual({ 'com.docker.compose.project': 'feature-pan-1', 'com.docker.compose.service': 'api' });
   });
 });

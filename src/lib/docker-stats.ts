@@ -19,6 +19,8 @@ export interface ContainerStats {
   networkIn: number;      // bytes
   networkOut: number;     // bytes
   status: 'running' | 'stopped' | 'unhealthy' | 'restarting';
+  /** Container labels from `docker ps` (PAN-5839): stacks group by `com.docker.compose.project`. */
+  labels?: Record<string, string>;
 }
 
 export interface DockerContainerLifecycle {
@@ -53,6 +55,7 @@ interface DockerPsRaw {
   Status?: string;
   State?: string;
   CreatedAt?: string;
+  Labels?: string;
 }
 
 const HISTORY_MAX = 60; // 5 min at 5s intervals
@@ -78,6 +81,28 @@ export function recordDockerContainerLifecycleSnapshot(
 ): void {
   cachedContainerLifecycleSnapshot = containers.map(container => ({ ...container }));
   cachedContainerLifecycleObservedAt = observedAt;
+}
+
+/**
+ * PAN-5839: `docker ps --format '{{json .}}'` gives labels as one
+ * `k=v,k=v` string. A value may itself contain a comma (a compose
+ * `config_files` list does), so a fragment without `=` joins the value
+ * before it.
+ */
+export function parseDockerLabels(raw: string | undefined): Record<string, string> {
+  const labels: Record<string, string> = {};
+  if (!raw) return labels;
+  let lastKey: string | null = null;
+  for (const part of raw.split(',')) {
+    const eq = part.indexOf('=');
+    if (eq > 0) {
+      lastKey = part.slice(0, eq);
+      labels[lastKey] = part.slice(eq + 1);
+    } else if (lastKey !== null) {
+      labels[lastKey] += `,${part}`;
+    }
+  }
+  return labels;
 }
 
 function parsePercent(s: string): number {
@@ -139,6 +164,7 @@ export class DockerStatsCollector {
   private history = new Map<string, ContainerHistory>();
   private current = new Map<string, ContainerStats>();
   private containerStatuses = new Map<string, string>(); // name → status string
+  private containerLabels = new Map<string, Record<string, string>>(); // name → labels
 
   /** One poll tick (public for the PAN-5168 spawn-count test). */
   collect(): Effect.Effect<void, never, ChildProcessSpawner> {
@@ -151,21 +177,26 @@ export class DockerStatsCollector {
 
       const lifecycleContainers: DockerContainerLifecycle[] = [];
       self.containerStatuses.clear();
+      self.containerLabels.clear();
       for (const line of psOut.trim().split('\n')) {
         if (!line.trim()) continue;
         try {
           const raw = JSON.parse(line) as DockerPsRaw;
           const name = raw.Names ?? raw.Name;
           if (!raw.ID || !name) continue;
+          const labels = parseDockerLabels(raw.Labels);
+          const composeProject = labels['com.docker.compose.project'];
           const container: DockerContainerLifecycle = {
             id: raw.ID,
             name,
             status: raw.Status ?? '',
             state: raw.State,
             createdAt: raw.CreatedAt,
+            ...(composeProject ? { composeProject } : {}),
           };
           lifecycleContainers.push(container);
           self.containerStatuses.set(name, container.status.toLowerCase());
+          self.containerLabels.set(name, labels);
         } catch {
           // Skip malformed JSON lines.
         }
@@ -198,6 +229,7 @@ export class DockerStatsCollector {
             networkIn: net.in,
             networkOut: net.out,
             status,
+            labels: self.containerLabels.get(raw.Name) ?? {},
           };
           self.current.set(raw.ID, stats);
 
