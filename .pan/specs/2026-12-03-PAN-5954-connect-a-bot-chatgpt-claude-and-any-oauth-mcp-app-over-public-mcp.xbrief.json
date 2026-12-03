@@ -1,0 +1,585 @@
+{
+  "xBRIEFInfo": {
+    "version": "0.8",
+    "created": "2026-12-03T18:39:17Z",
+    "author": "overdeck/0.0.0",
+    "description": "Plan for PAN-5954: Connect a bot: ChatGPT, Claude and any OAuth MCP app over Public MCP",
+    "updated": "2026-12-03T18:41:28.599Z"
+  },
+  "plan": {
+    "id": "pan-5954",
+    "title": "Connect a bot: ChatGPT, Claude and any OAuth MCP app over Public MCP",
+    "status": "proposed",
+    "uid": "631a10f5-f614-4be5-8d6f-035f5e4a8be6",
+    "author": "agent:claude-opus-5-5",
+    "sequence": 2,
+    "created": "2026-12-03T18:39:17Z",
+    "updated": "2026-12-03T18:41:28.599Z",
+    "references": [
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/5954",
+        "label": "PAN-5954",
+        "type": "issue"
+      },
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/5602",
+        "label": "PAN-5602 (live checks)",
+        "type": "issue"
+      }
+    ],
+    "tags": [
+      "dashboard",
+      "frontend",
+      "mcp",
+      "oauth",
+      "bots",
+      "public-mcp",
+      "docs"
+    ],
+    "narratives": {
+      "Problem": "Overdeck serves its MCP server to hosted apps through Public MCP (OAuth sign-in, relay or Funnel URL), but the Connect a bot dialog offers it only to xAI (Grok Bot, xAI API). A ChatGPT or Claude user has no entry to pick, and configuration/bots.mdx has the same gap.",
+      "Proposal": "Add three Public-MCP-only platforms (chatgpt, claude, other-mcp) to BOT_PLATFORMS with pure step data in botSnippets.ts (HOSTED_APPS, hostedAppSteps, isHostedApp, default name 'Overdeck'). The dialog form shows an honest 'not verified live' status and the OAuth access sentence; a new HostedAppSetup component renders the public URL (relay when online, else Funnel), numbered vendor steps with URL and name filled in, the approval step, a plan note and a vendor docs link, and no URL or steps when the URL is unknown. A server test proves registration, authorize (with resource) and token exchange succeed for Claude's and ChatGPT's documented redirect URIs without any OAuth validation change. Docs (bots.mdx, mcp.mdx, changelog.d) name the three entries with vendor links and a #5602 status line. Full detail: .pan/drafts/PAN-5954.md.",
+      "NonGoals": "- Deploying the overdeck.ai relay (operator steps in docs/MCP-RELAY.md).\n- Running or recording live ChatGPT/Claude connections; the live check stays open on #5602 (D-8).\n- Any change to OAuth validation in src/lib/mcp/oauth-flow.ts or src/lib/mcp/oauth-service.ts (no loosening of token_endpoint_auth_method, no RFC 9207 iss, no CIMD).\n- Any new server route or new Public MCP surface; src/lib/mcp/public-mcp.ts and src/dashboard/server/public-ingress.ts are not modified.\n- Serving GET /mcp or DELETE /mcp over Public MCP.\n- Changing the Grok Bot or xAI API entries' existing output, including Grok Bot's placeholder URL when the URL is unknown.\n- Listing the Grok Bot plugin in xAI's catalog.\n- Bots Together recipes for these apps (eltmon/botstogether).\n- Adding hosted apps to the connector CONNECT_PLATFORMS list or to integrations/ packages.\n- Any text that claims a ChatGPT, Claude or other-app live result."
+    },
+    "autoDecisions": [
+      {
+        "summary": "Ship with 'not verified live' status lines and leave the live ChatGPT/Claude checkpoint (issue WI-5) open on #5602 instead of making it a plan item.",
+        "rationale": "The issue names this exact fallback; the relay is not deployed and a live run needs the operator's vendor accounts, so a checklist item could never complete."
+      },
+      {
+        "summary": "When the public URL is unknown, hosted-app entries show the existing 'URL unknown' note plus a set-up sentence, and no copyable URL and no steps.",
+        "rationale": "FR-3 and the operator's standing rule forbid placeholder text in copied or followed instructions; FR-2's 'same URL unknown note' is kept. Grok Bot's existing behaviour is untouched."
+      },
+      {
+        "summary": "Default bot name for the three hosted apps is 'Overdeck'; the Name field stays and its value is written into the steps where the vendor form asks for a name.",
+        "rationale": "defaultBotName would otherwise produce 'Other MCP app bot'; using the name in the steps makes the field meaningful and the steps complete."
+      },
+      {
+        "summary": "No change to OAuth registration validation; FR-7 is satisfied by a server round-trip test over the four documented redirect URIs.",
+        "rationale": "All documented URIs are https and pass redirectUriProblem; neither vendor publishes its DCR body, so loosening token_endpoint_auth_method would be speculative. NFR-2 forbids unneeded server changes."
+      },
+      {
+        "summary": "Vendor step text was researched at planning time (2026-12-03) and is written into the PRD, with an implementation checkpoint to re-read the vendor pages before writing the strings.",
+        "rationale": "FR-4 requires current vendor docs; giving the executor concrete text plus a re-read rule avoids menu names written from memory either way."
+      },
+      {
+        "summary": "Hosted apps map to 'other' in connectPlatformFor, like xai-api.",
+        "rationale": "They have no connector reach; the mapping keeps the function total after BotPlatform widens and matches the issue's instruction."
+      }
+    ],
+    "metadata": {
+      "sizeJustification": "Seven small items across one frontend directory, one server test file and three doc files; well under the files and subsystem limits.",
+      "canonicalFilename": "2026-12-03-PAN-5954-connect-a-bot-chatgpt-claude-and-any-oauth-mcp-app-over-public-mcp.xbrief.json",
+      "promotionIntent": "automatic"
+    },
+    "items": [
+      {
+        "id": "platforms-and-snippets",
+        "title": "Add chatgpt, claude and other-mcp platforms with hosted-app step data in botSnippets.ts",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-03T18:39:17Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "frontend",
+          "issueLabel": "pan-5954",
+          "requiresInspection": true,
+          "inspectionDepth": "fast",
+          "foundationFor": [
+            "dialog-form",
+            "dialog-output",
+            "deep-link-test",
+            "docs-bots-mdx"
+          ],
+          "files_scope": [
+            "src/dashboard/frontend/src/components/Settings/anywhere/botSnippets.ts",
+            "src/dashboard/frontend/src/components/Settings/anywhere/connectMessage.ts",
+            "src/dashboard/frontend/src/components/Settings/anywhere/__tests__/botSnippets.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npm run typecheck",
+            "cd src/dashboard/frontend && npx vitest run src/components/Settings/anywhere/__tests__/botSnippets.test.ts"
+          ],
+          "expected_outputs": [
+            "typecheck completes without errors",
+            "botSnippets.test.ts passes, including the new 'hosted apps (PAN-5954)' describe block"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "FR-3",
+            "FR-4",
+            "FR-5",
+            "FR-6"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow PRD WI-1 exactly. In botSnippets.ts: add `export type HostedApp = 'chatgpt' | 'claude' | 'other-mcp'`, widen BotPlatform with it, append three BOT_PLATFORMS entries ({id:'chatgpt',label:'ChatGPT'}, {id:'claude',label:'Claude'}, {id:'other-mcp',label:'Other MCP app'}, each reaches ['public']), add HOSTED_APP_DEFAULT_NAME='Overdeck', HostedAppInfo, HOSTED_APPS (docsUrl, docsLabel, liveStatus, note — texts from PRD 'Step text' and D-6), isHostedApp type guard, HOSTED_APP_APPROVAL_STEP and hostedAppSteps({app,url,name}) returning the numbered steps with url and name filled in and the approval step last. defaultBotName returns 'Overdeck' for hosted apps. In connectMessage.ts: connectPlatformFor returns 'other' for xai-api and hosted apps (import isHostedApp). Before writing step strings, run implementation checkpoint C-1 (re-read the four vendor URLs in the PRD; use the page's current wording; note differences in the PR description). Extend botSnippets.test.ts as listed in WI-1."
+        },
+        "items": [
+          {
+            "id": "platforms-and-snippets.ac1",
+            "title": "Given BOT_PLATFORMS, then it contains chatgpt, claude and other-mcp, each with reaches exactly ['public'], and isBotPlatform accepts all three ids (asserted in botSnippets.test.ts)",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "platforms-and-snippets.ac2",
+            "title": "When defaultBotName is called with chatgpt, claude or other-mcp, then it returns 'Overdeck'; for the five existing ids it returns the same values as before",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "platforms-and-snippets.ac3",
+            "title": "When hostedAppSteps is called for each app with url 'https://abcdefghijk2.mcp.overdeck.ai/mcp' and name 'Desk MCP', then it returns steps that contain that URL and name, the last step equals HOSTED_APP_APPROVAL_STEP, and no step matches /YOUR-|<url>|<name>/i",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "platforms-and-snippets.ac4",
+            "title": "HOSTED_APPS returns an https docsUrl on an OpenAI domain for chatgpt and an Anthropic (claude.com or support.claude.com) domain for claude, null for other-mcp; the chatgpt and claude liveStatus strings contain 'has not been verified live with Overdeck' and the other-mcp one starts with 'No other MCP app has been verified live'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "platforms-and-snippets.ac5",
+            "title": "connectPlatformFor returns 'other' for chatgpt, claude, other-mcp and xai-api, and returns the input for hermes, openclaw, grok-build and grok-bot; npm run typecheck exits 0",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "dialog-form",
+        "title": "Show the live-status hint and OAuth access sentence for hosted apps in the Connect a bot form",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-03T18:39:17Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "frontend",
+          "issueLabel": "pan-5954",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/components/Settings/anywhere/ConnectBotDialog.tsx",
+            "src/dashboard/frontend/src/components/Settings/anywhere/__tests__/ConnectBotDialog.test.tsx"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npm run typecheck",
+            "cd src/dashboard/frontend && npx vitest run src/components/Settings/anywhere/__tests__/ConnectBotDialog.test.tsx"
+          ],
+          "expected_outputs": [
+            "typecheck completes without errors",
+            "ConnectBotDialog.test.tsx passes, all pre-existing tests unchanged"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "FR-5",
+            "NFR-3",
+            "NFR-4"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow PRD WI-2. In ConnectBotDialog.tsx, below the existing Grok Bot hint, render `{isHostedApp(platform) && <p className={formStyles.hint}>{HOSTED_APPS[platform].liveStatus}</p>}`, and change the Access section condition from `platform === 'grok-bot' && reach === 'public'` to `reach === 'public' && (platform === 'grok-bot' || isHostedApp(platform))`. No other form change. Add the WI-2 tests in a new describe('hosted apps (PAN-5954)') block; use getByLabelText with exact labels (hazard H-4)."
+        },
+        "items": [
+          {
+            "id": "dialog-form.ac1",
+            "title": "Given the dialog, when the user clicks ChatGPT, Claude or Other MCP app, then the Public MCP reach radio is the only reach radio and is checked, and the Name field shows 'Overdeck'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "dialog-form.ac2",
+            "title": "When a hosted app is selected, then the form renders that app's HOSTED_APPS liveStatus sentence and the sentence 'You choose the access level when you approve the sign-in in this dashboard.', and renders no 'Send messages' checkbox",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "dialog-form.ac3",
+            "title": "Given Public MCP is off, when ChatGPT is selected, then the form shows 'Public MCP is off' and the 'Show Public MCP settings' button and sends no POST to /api/access-tokens or /api/connectors/pairing",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "dialog-output",
+        "title": "Render hosted-app setup output (URL, steps, note, vendor link) through a new HostedAppSetup component",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-03T18:39:17Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "frontend",
+          "issueLabel": "pan-5954",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/components/Settings/anywhere/HostedAppSetup.tsx",
+            "src/dashboard/frontend/src/components/Settings/anywhere/ConnectBotOutput.tsx",
+            "src/dashboard/frontend/src/components/Settings/anywhere/__tests__/ConnectBotDialog.test.tsx"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npm run typecheck",
+            "cd src/dashboard/frontend && npx vitest run src/components/Settings/anywhere/__tests__/ConnectBotDialog.test.tsx"
+          ],
+          "expected_outputs": [
+            "typecheck completes without errors",
+            "ConnectBotDialog.test.tsx passes, including the relay-online, relay-offline and URL-unknown hosted-app cases"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-2",
+            "FR-3",
+            "FR-4",
+            "FR-5",
+            "NFR-3",
+            "NFR-4"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow PRD WI-3. Create HostedAppSetup.tsx (props app: HostedApp, result: Extract<ConnectBotResult,{kind:'public'}>) rendering: the liveStatus line; if result.urlUnknown only the sentences 'Tailscale is not set up, so the public URL is unknown.' and 'Set up Tailscale Funnel or the overdeck.ai relay, then open Connect a bot again.'; otherwise a CopyField labelled 'Public MCP URL', the relay sentence when viaRelay, an <ol className=\"list-decimal space-y-1 pl-5 text-xs text-foreground\"> of hostedAppSteps({app,url:result.url,name:result.name || HOSTED_APP_DEFAULT_NAME}), the HOSTED_APPS note, and when docsUrl is non-null an <a target=\"_blank\" rel=\"noreferrer\" className=\"text-xs underline text-muted-foreground\"> reading 'Steps from <docsLabel>'. In ConnectBotOutput.tsx, wrap the public block so isHostedApp(platform) renders <HostedAppSetup> and every other platform keeps the existing JSX unchanged. No new memo hooks, no new colors or badges. Add the WI-3 tests. After tests pass, take a Playwright screenshot in an isolated browser profile of ChatGPT -> Show setup with Public MCP on and inspect it yourself."
+        },
+        "items": [
+          {
+            "id": "dialog-output.ac1",
+            "title": "Given Public MCP on and the relay online, when ChatGPT -> Show setup is clicked, then the 'Public MCP URL' field value equals the relay URL, the numbered steps contain the relay URL and 'Overdeck', the relay sentence is shown, and the 'Steps from' link href equals HOSTED_APPS.chatgpt.docsUrl",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "dialog-output.ac2",
+            "title": "Given the relay state is 'certificate' and a Funnel URL is set, when Claude -> Show setup is clicked, then the URL field and the steps contain the Funnel URL and the relay sentence is absent",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "dialog-output.ac3",
+            "title": "Given Public MCP on with mcpUrl null and no relay, when Other MCP app -> Show setup is clicked, then the URL-unknown sentence renders, no 'Public MCP URL' field and no <ol> render, and the dialog text does not contain 'YOUR-MACHINE'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "dialog-output.ac4",
+            "title": "For every hosted app the setup output renders no 'Get a token', 'xAI API example' or 'Grok Bot mcp.json' field, and the existing Grok Bot and xAI API output tests pass unchanged",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "deep-link-test",
+        "title": "Prove /settings?connect-bot=chatgpt|claude|other-mcp opens the dialog on that entry",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-03T18:39:17Z",
+        "metadata": {
+          "difficulty": "trivial",
+          "kind": "test",
+          "issueLabel": "pan-5954",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/components/Settings/anywhere/__tests__/AnywhereDialogHost.test.tsx"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "cd src/dashboard/frontend && npx vitest run src/components/Settings/anywhere/__tests__/AnywhereDialogHost.test.tsx"
+          ],
+          "expected_outputs": [
+            "AnywhereDialogHost.test.tsx passes, including three new connect-bot link cases"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-6"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow PRD WI-4. In the existing describe('the /settings?connect-bot=<platform> link (PAN-5801)') add an it.each over [['chatgpt','ChatGPT'],['claude','Claude'],['other-mcp','Other MCP app']] mirroring the Grok Bot case: replaceState to /settings?connect-bot=<id>, renderHost(), expect one dialog, the labelled radio checked, and window.location.search === ''. No source change: readConnectBotLink already uses isBotPlatform."
+        },
+        "items": [
+          {
+            "id": "deep-link-test.ac1",
+            "title": "When the page loads /settings?connect-bot=chatgpt, =claude or =other-mcp, then exactly one Connect a bot dialog renders with the ChatGPT, Claude or Other MCP app radio checked respectively",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "deep-link-test.ac2",
+            "title": "After the dialog opens from each of the three links, window.location.search is '' (the connect-bot parameter is removed)",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "oauth-registration-test",
+        "title": "Server test: register, authorize and exchange a code for Claude's and ChatGPT's documented redirect URIs",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-03T18:39:17Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "test",
+          "issueLabel": "pan-5954",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/server/__tests__/mcp-oauth.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/dashboard/server/__tests__/mcp-oauth.test.ts",
+            "git diff --name-only origin/main -- src/lib/mcp src/dashboard/server/routes"
+          ],
+          "expected_outputs": [
+            "mcp-oauth.test.ts passes, including the 'hosted app registration (PAN-5954)' cases",
+            "the git diff command prints nothing (no OAuth source or route changed)"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-7",
+            "NFR-1",
+            "NFR-2"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow PRD WI-5. Add describe('hosted app registration (PAN-5954)') to src/dashboard/server/__tests__/mcp-oauth.test.ts with an it.each over the four redirect URIs (claude.ai and claude.com auth_callback, chatgpt.com/connector_platform_oauth_redirect, chatgpt.com/connector/oauth/abc123def456). Each case registers with a public-client body (grant_types authorization_code+refresh_token, response_types code, token_endpoint_auth_method none) and expects 201; authorizes with resource=http://localhost:3011/mcp and expects the 200 approval page; approves via service.decideApproval(id,'approve','read'); reads the status redirect (origin+pathname equals the URI, carries code and state); exchanges the code at /oauth/mcp/token with resource in the form and expects 200 Bearer scope read. Add one case with token_endpoint_auth_method omitted -> 201. Use the audit hook to assert no 'MCP client registration refused' entry. Do not change any source file."
+        },
+        "items": [
+          {
+            "id": "oauth-registration-test.ac1",
+            "title": "For each of the four vendor redirect URIs, POST /oauth/mcp/register with a public-client body returns 201 with token_endpoint_auth_method 'none' and redirect_uris equal to [uri], and the audit hook records no 'MCP client registration refused' entry",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "oauth-registration-test.ac2",
+            "title": "For each URI, GET /oauth/mcp/authorize with a resource parameter returns the 200 approval page, and after approval the status redirect points at that exact URI with code and state=s1",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "oauth-registration-test.ac3",
+            "title": "For each URI, POST /oauth/mcp/token with the code, PKCE verifier and a resource form field returns 200 with token_type 'Bearer' and scope 'read'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "oauth-registration-test.ac4",
+            "title": "git diff --name-only origin/main -- src/lib/mcp src/dashboard/server/routes produces no output on the branch (no OAuth validation or route change)",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "docs-bots-mdx",
+        "title": "Document ChatGPT, Claude and Other MCP app in configuration/bots.mdx and record the open live check on #5602",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-03T18:39:17Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "docs",
+          "issueLabel": "pan-5954",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "configuration/bots.mdx"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npm run lint:docs",
+            "grep -n '^### ChatGPT$\\|^### Claude$\\|^### Other MCP app$' configuration/bots.mdx",
+            "gh issue view 5602 --comments"
+          ],
+          "expected_outputs": [
+            "lint:docs completes without errors",
+            "grep prints three heading lines",
+            "issue 5602 shows a comment listing the ChatGPT and Claude live checks"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-4",
+            "FR-5",
+            "FR-6"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow PRD WI-6 for configuration/bots.mdx: update the frontmatter description, the intro (lines ~9-13), the hosted-bot bullet (lines ~22-30), the dialog intro (line ~101), the reach table (add 'ChatGPT, Claude, Other MCP app | Public MCP (through Tailscale Funnel or the overdeck.ai relay)'), the Public MCP bullet, and the id list under 'Open Connect a bot directly' (add chatgpt, claude, other-mcp). Add '### ChatGPT', '### Claude' and '### Other MCP app' after '### xAI API', each with the same steps as hostedAppSteps (URL written as the relay or Funnel form), the approval step (dashboard card or `pan mcp oauth approve <code> --level read`), the plan note, a link to the vendor page (ChatGPT, Claude), the 'Sign-in returns to' redirect URI note (ChatGPT, Claude) or the redirect-scheme note (Other MCP app), and the sentence '<App> has not been verified live with Overdeck yet; the live check is tracked on [#5602](https://github.com/eltmon/overdeck/issues/5602).' Then post one comment on #5602 with `gh issue comment 5602` listing the ChatGPT and Claude live checks (connect to the relay URL, approve the sign-in, record the dated result under the platform section of configuration/bots.mdx)."
+        },
+        "items": [
+          {
+            "id": "docs-bots-mdx.ac1",
+            "title": "configuration/bots.mdx contains '### ChatGPT', '### Claude' and '### Other MCP app' under '## Platforms', and the ChatGPT and Claude sections each link to the vendor docs URL used in HOSTED_APPS",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs-bots-mdx.ac2",
+            "title": "The id list under 'Open Connect a bot directly' contains chatgpt, claude and other-mcp, and the reach table contains a row for ChatGPT, Claude and Other MCP app with Public MCP only",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs-bots-mdx.ac3",
+            "title": "Each of the three sections contains the sentence that the app has not been verified live with Overdeck and a link to #5602; grep 'verified live' configuration/bots.mdx shows no line that claims a ChatGPT, Claude or other-app live result",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs-bots-mdx.ac4",
+            "title": "gh issue view 5602 --comments shows a new comment listing the ChatGPT and Claude live checks and where to record their dated results",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "docs-mcp-and-changelog",
+        "title": "Name ChatGPT and Claude under Public MCP in configuration/mcp.mdx and add changelog.d/pan-5954.md",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-03T18:39:17Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "docs",
+          "issueLabel": "pan-5954",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "configuration/mcp.mdx",
+            "changelog.d/pan-5954.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npm run lint:docs",
+            "grep -n 'ChatGPT' configuration/mcp.mdx"
+          ],
+          "expected_outputs": [
+            "lint:docs completes without errors",
+            "grep prints lines in the 'Public MCP for hosted bots' and 'Bots' sections"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-4",
+            "FR-5"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow PRD WI-6 for configuration/mcp.mdx: add ChatGPT and Claude to the first paragraph of '## Public MCP for hosted bots' (line ~391); add a '**ChatGPT, Claude and other MCP apps.**' paragraph after the Grok Bot/xAI paragraph (line ~436) saying they add the public URL as a remote MCP server, sign in with OAuth with no client ID or secret, the owner approves the sign-in, they are not verified live yet, only POST /mcp (Streamable HTTP) is served, and steps are in [Connect a bot](/configuration/bots#chatgpt); name them in '## Bots' (line ~829). Create changelog.d/pan-5954.md with the '#### New' entry from the PRD."
+        },
+        "items": [
+          {
+            "id": "docs-mcp-and-changelog.ac1",
+            "title": "configuration/mcp.mdx 'Public MCP for hosted bots' names ChatGPT and Claude and contains a paragraph linking /configuration/bots#chatgpt that says they are not verified live yet",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs-mcp-and-changelog.ac2",
+            "title": "configuration/mcp.mdx '## Bots' contains ChatGPT, Claude and other MCP apps as Public MCP users, and the nine-surface list under 'What is reachable' preserves exactly its current nine entries",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs-mcp-and-changelog.ac3",
+            "title": "changelog.d/pan-5954.md exists with a single '#### New' heading and one bullet linking #5954, and npm run lint:docs exits 0",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      }
+    ],
+    "edges": [
+      {
+        "from": "platforms-and-snippets",
+        "to": "dialog-form",
+        "type": "blocks"
+      },
+      {
+        "from": "platforms-and-snippets",
+        "to": "dialog-output",
+        "type": "blocks"
+      },
+      {
+        "from": "platforms-and-snippets",
+        "to": "deep-link-test",
+        "type": "blocks"
+      },
+      {
+        "from": "platforms-and-snippets",
+        "to": "docs-bots-mdx",
+        "type": "blocks"
+      },
+      {
+        "from": "dialog-form",
+        "to": "dialog-output",
+        "type": "blocks"
+      },
+      {
+        "from": "docs-bots-mdx",
+        "to": "docs-mcp-and-changelog",
+        "type": "blocks"
+      }
+    ]
+  },
+  "status": "proposed"
+}
