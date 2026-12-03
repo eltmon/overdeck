@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-5812",
   "created": "2026-12-03T21:38:04.119Z",
-  "updated": "2026-12-03T21:53:01.762Z",
+  "updated": "2026-12-03T21:53:11.647Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -76,6 +76,11 @@
     "repo-state-snapshot.ac5": {
       "status": "completed",
       "doneAt": "2026-12-03T21:53:01.762Z"
+    },
+    "uncommitted-from-repo-state": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-5812",
+      "claimedAt": "2026-12-03T21:53:11.647Z"
     }
   }
 }
