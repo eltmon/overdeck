@@ -82,7 +82,9 @@ function jsonlMessage(role: string, text: string, timestamp = '2026-06-02T01:00:
   })}\n`;
 }
 
-describe('palette conversation search', () => {
+// PAN-5953: these tests build and search a real SQLite index (docs/TESTING.md, "Real-I/O tests over the
+// 5 s default"). They take ~90 ms locally; a stalled CI runner needed ~9 s for one of them.
+describe('palette conversation search', { timeout: 20_000 }, () => {
   it('no longer offers the deleted reset-to-planned verb (PAN-3917)', () => {
     expect(PAN_COMMANDS.some((c) => c.name.startsWith('pan reset-to-planned'))).toBe(false);
   });
