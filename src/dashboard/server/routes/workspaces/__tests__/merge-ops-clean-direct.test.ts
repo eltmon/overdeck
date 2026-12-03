@@ -29,6 +29,7 @@ const mocks = vi.hoisted(() => ({
   markMergeProcessing: vi.fn(),
   clearManualQueueRun: vi.fn(),
   advanceMergeQueue: vi.fn(async () => {}),
+  journalQueueDrop: vi.fn(),
   validateStrikeMergeRequest: vi.fn(async (..._args: unknown[]): Promise<string | null> => null),
   ciGreen: true,
   reportCommitStatus: vi.fn(async (..._args: unknown[]) => undefined),
@@ -190,6 +191,7 @@ vi.mock('../merge-strike.js', async (importOriginal) => {
   busyMergeRefusal: actual.busyMergeRefusal,
   activeStrikeMerge: vi.fn(() => false),
   advanceMergeQueue: (...args: unknown[]) => mocks.advanceMergeQueue(...args),
+  journalQueueDrop: (...args: unknown[]) => mocks.journalQueueDrop(...args),
   ensureAgentReadyForMerge: mocks.ensureAgentReadyForMerge,
   mergeVerificationOptions: vi.fn(() => ({})),
   rebaseWithAgentFallback: vi.fn(async () => {
@@ -850,9 +852,11 @@ describe('triggerMerge leaves no merge run in flight once it stops (PAN-5774)', 
   it('the queue drop hook clears the run that waited on a dropped entry', async () => {
     await triggerMerge('PAN-3110');
 
-    const advanceDeps = mocks.advanceMergeQueue.mock.calls[0]?.[0] as { dropped?: (issueId: string) => void };
-    advanceDeps.dropped?.('PAN-9');
+    const advanceDeps = mocks.advanceMergeQueue.mock.calls[0]?.[0] as { dropped?: (issueId: string, reason: string, merged: boolean) => void };
+    advanceDeps.dropped?.('PAN-9', 'Cannot merge: CI checks failing on PR HEAD abc', false);
     expect(mocks.clearManualQueueRun).toHaveBeenCalledWith('PAN-9');
+    // PAN-5876: the drop ends the merge request, so it is journaled.
+    expect(mocks.journalQueueDrop).toHaveBeenCalledWith('PAN-9', 'Cannot merge: CI checks failing on PR HEAD abc', false);
   });
 
   it('a transient merge error the forge confirms did not merge ends the run failed', async () => {

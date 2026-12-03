@@ -53,7 +53,7 @@ import { bringMembersUpToDate, DOOR_PUSH_TIMEOUT_MS, doorMergeChainRefusal, memb
 import { awaitPolyrepoMergeReady, disarmPolyrepoMembers, type PolyrepoMember } from './polyrepo-merge-readiness.js';
 import { postInternalPipelineNotifyRoute } from './internal-pipeline-notify.js';
 import { dirtyTreeRefusal, guardedHeadPin, manualMergeStart, polyrepoHeadMoved, polyrepoMergeHeads, polyrepoMergeStart, readRepoHeads, readWorkspaceHead, resolveMergeTarget, verifiedHeadMoved, verifiedTreeRefusal, type GitRun } from './merge-target.js';
-import { activeStrikeMerge, advanceMergeQueue, ensureAgentReadyForMerge, automaticMergeHead, automaticMergeStartRefusal, busyMergeRefusal, forgeMergeGate, manualMergeHeadMoved, mergeHeadPin, mergeTargetRefusal, mergeVerificationOptions, normalMergeEligibility, rebaseWithAgentFallback, validateStrikeMergeRequest, type TriggerMergeRequest, type TriggerMergeResult } from './merge-strike.js';
+import { activeStrikeMerge, advanceMergeQueue, ensureAgentReadyForMerge, automaticMergeHead, automaticMergeStartRefusal, busyMergeRefusal, forgeMergeGate, journalQueueDrop, manualMergeHeadMoved, mergeHeadPin, mergeTargetRefusal, mergeVerificationOptions, normalMergeEligibility, rebaseWithAgentFallback, validateStrikeMergeRequest, type TriggerMergeRequest, type TriggerMergeResult } from './merge-strike.js';
 const execAsync = promisify(exec);
 const execFileAsync = promisify(execFile);
 
@@ -201,7 +201,7 @@ function dequeueNextMerge(projectKey: string, completedIssueId?: string): void {
     dequeue: dequeueMerge,
     getDerivedState: (issueId) => getDerivedIssueState(issueId),
     triggerMerge: (issueId) => triggerMerge(issueId),
-    dropped: (issueId) => { clearManualQueueRun(issueId); },
+    dropped: (issueId, reason, merged) => { clearManualQueueRun(issueId); journalQueueDrop(issueId, reason, merged); },
     log: (message) => console.log(message),
     warn: (message) => console.warn(message),
   }, projectKey, completedIssueId).catch((err: unknown) =>

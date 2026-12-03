@@ -879,6 +879,9 @@ export async function withForgeApprovalAtHead(
   return proven === true ? { ...facts, approvedAtHead: true } : facts;
 }
 
+/** PAN-5876: the readiness reason for CI still running on the head; the merge queue waits on it. */
+export const CI_PENDING_REASON = 'CI checks still pending on PR HEAD';
+
 export interface MergeReadiness {
   ready: boolean;
   /** Present when `ready` is false: the single reason that blocks the merge. */
@@ -949,7 +952,7 @@ export function evaluateMergeReadiness(facts: PrFacts, policy: MergeReadinessPol
   // absence of evidence, not evidence of readiness. Merging on either is how a
   // red or conflicting branch reaches main. PAN-5637: `none` passes only for a `ci: none` member (`checksPass`).
   if (facts.checks === 'red') return { ready: false, reason: `CI checks failing on PR HEAD ${head}` };
-  if (facts.checks === 'pending') return { ready: false, reason: `CI checks still pending on PR HEAD ${head}` };
+  if (facts.checks === 'pending') return { ready: false, reason: `${CI_PENDING_REASON} ${head}` };
   if (!checksPass(facts)) return { ready: false, reason: `no CI checks reported on PR HEAD ${head}` };
   // #4021: with tests on CI, "every present check is green" is not enough. A
   // workflow change that renames or drops the test job, or a path filter or
