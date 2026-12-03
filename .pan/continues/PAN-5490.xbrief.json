@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-5490",
   "created": "2026-12-03T05:42:05.557Z",
-  "updated": "2026-12-03T05:54:44.633Z",
+  "updated": "2026-12-03T05:54:51.801Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -48,6 +48,11 @@
     "hostnames-migration.ac2": {
       "status": "completed",
       "doneAt": "2026-12-03T05:54:44.632Z"
+    },
+    "hostname-store": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-5490",
+      "claimedAt": "2026-12-03T05:54:51.801Z"
     }
   }
 }
