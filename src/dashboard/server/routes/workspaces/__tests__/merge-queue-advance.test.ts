@@ -1,4 +1,7 @@
-import { describe, expect, it, vi } from 'vitest';
+import { mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { DerivedIssueState, IssueState } from '@overdeck/contracts';
 
 // merge-strike pulls in lib/agents for the rebase-escalation path, which still
@@ -27,6 +30,7 @@ vi.mock('../../../../../lib/work-agent-lifecycle.js', () => ({
 
 const {
   advanceMergeQueue,
+  journalQueueDrop,
   automaticMergePin,
   manualMergeHeadMoved,
   mergeHeadPin,
@@ -35,6 +39,7 @@ const {
   mergeGateRefusal,
   mergeTargetRefusal,
 } = await import('../merge-strike.js');
+const { readPipelineJournal } = await import('../../../../../lib/cloister/pipeline-journal.js');
 type MergeQueueAdvanceDeps = Parameters<typeof advanceMergeQueue>[0];
 type MergeGateVerdict = Awaited<ReturnType<MergeQueueAdvanceDeps['checkMergeGate']>>;
 
@@ -201,6 +206,141 @@ describe('advanceMergeQueue', () => {
     );
 
     expect(dequeue).toHaveBeenCalledTimes(2);
+  });
+});
+
+/**
+ * PAN-5876: a queued head whose CI is still running (the merge door's own
+ * sync just pushed it) is waited for, bounded, instead of dropped; and every
+ * drop journals `merge.failed` so no run looks alive after it ended (MIN-1201).
+ */
+describe('advanceMergeQueue: CI still running on the head (PAN-5876)', () => {
+  const head = 'f40c4ea766f2b8be53573d339d055a99198a89a1';
+  const pending: MergeGateVerdict = {
+    ready: false,
+    reason: `CI checks still pending on PR HEAD ${head}`,
+    facts: { headBranch: 'feature/min-1201', headSha: head, checks: 'pending' },
+  };
+  const green: MergeGateVerdict = { ready: true, facts: { headBranch: 'feature/min-1201', headSha: head, checks: 'green' } };
+
+  beforeEach(() => { vi.useFakeTimers(); });
+  afterEach(() => { vi.useRealTimers(); });
+
+  function pendingHarness(verdicts: MergeGateVerdict[]) {
+    const { deps, queue, triggered, warnings } = harness(['MIN-1201', 'MIN-1300'], { 'MIN-1201': 'in-review', 'MIN-1300': 'ready' });
+    const reads: Array<{ fresh?: boolean } | undefined> = [];
+    const drops: Array<[string, string, boolean]> = [];
+    let next = 0;
+    const checkMergeGate = vi.fn(async (issueId: string, options?: { fresh?: boolean }) => {
+      if (issueId !== 'MIN-1201') return { ready: true } as MergeGateVerdict;
+      reads.push(options);
+      return verdicts[Math.min(next++, verdicts.length - 1)];
+    });
+    return {
+      deps: { ...deps, checkMergeGate, dropped: (issueId: string, reason: string, merged: boolean) => drops.push([issueId, reason, merged]) },
+      queue, triggered, warnings, reads, drops,
+    };
+  }
+
+  it('after the sync push, waits while CI on the head is pending, then starts the merge', async () => {
+    const { deps, queue, triggered, reads, drops } = pendingHarness([pending, pending, pending, green]);
+
+    const walk = advanceMergeQueue(deps, 'min');
+    await vi.advanceTimersByTimeAsync(0);
+    expect(triggered).toEqual([]);
+
+    await vi.advanceTimersByTimeAsync(30_000);
+    await walk;
+
+    expect(triggered).toEqual([['MIN-1201', undefined]]);
+    expect(drops).toEqual([]);
+    expect(queue).toEqual(['MIN-1201', 'MIN-1300']);
+    // The first read may come from the cache; every re-read is fresh.
+    expect(reads.slice(1)).toEqual([{ fresh: true }, { fresh: true }, { fresh: true }]);
+  });
+
+  it('drops the entry with the bound in its reason when CI is still pending after 15 minutes', async () => {
+    const { deps, queue, triggered, warnings, drops } = pendingHarness([pending]);
+
+    const walk = advanceMergeQueue(deps, 'min');
+    await vi.advanceTimersByTimeAsync(15 * 60 * 1000 - 10_000);
+    expect(drops).toEqual([]);
+    await vi.advanceTimersByTimeAsync(10_000);
+    await walk;
+
+    const reason = `Cannot merge: after 15 minutes, CI checks still pending on PR HEAD ${head}`;
+    expect(drops).toEqual([['MIN-1201', reason, false]]);
+    expect(warnings).toContain(`[merge] Dropped MIN-1201 from the min merge queue: ${reason}`);
+    // The walk goes on to the next entry.
+    expect(triggered).toEqual([['MIN-1300', undefined]]);
+    expect(queue).toEqual(['MIN-1300']);
+  });
+
+  it('stops waiting and drops at once when the checks fail', async () => {
+    const red: MergeGateVerdict = { ready: false, reason: `CI checks failing on PR HEAD ${head}`, facts: { headBranch: 'feature/min-1201', headSha: head, checks: 'red' } };
+    const { deps, drops } = pendingHarness([pending, red]);
+
+    const walk = advanceMergeQueue(deps, 'min');
+    await vi.advanceTimersByTimeAsync(10_000);
+    await walk;
+
+    expect(drops).toEqual([['MIN-1201', `Cannot merge: CI checks failing on PR HEAD ${head}`, false]]);
+  });
+
+  it('does not wait when pending checks are not what refuses the merge', async () => {
+    const closed: MergeGateVerdict = { ready: false, reason: 'PR is closed', facts: { headBranch: 'feature/min-1201', headSha: head, checks: 'pending' } };
+    const { deps, drops } = pendingHarness([closed]);
+
+    await advanceMergeQueue(deps, 'min');
+
+    expect(drops).toEqual([['MIN-1201', 'Cannot merge: PR is closed', false]]);
+  });
+
+  it('marks a drop of an already merged issue as merged', async () => {
+    const { deps, drops } = pendingHarness([{ ready: false, reason: 'PR is already merged', facts: { headBranch: 'feature/min-1201', merged: true } }]);
+
+    await advanceMergeQueue(deps, 'min');
+
+    expect(drops).toEqual([['MIN-1201', 'Cannot merge: PR is already merged', true]]);
+  });
+
+  it('while one walk waits, another call for the project only removes the entry that completed', async () => {
+    const { deps, queue, triggered } = pendingHarness([pending, green]);
+    queue.unshift('MIN-1100');
+
+    const walk = advanceMergeQueue(deps, 'min', 'MIN-1100');
+    await vi.advanceTimersByTimeAsync(0);
+    queue.push('MIN-1400');
+    await advanceMergeQueue(deps, 'min', 'MIN-1400');
+    expect(queue).toEqual(['MIN-1201', 'MIN-1300']);
+
+    await vi.advanceTimersByTimeAsync(10_000);
+    await walk;
+    expect(triggered).toEqual([['MIN-1201', undefined]]);
+  });
+});
+
+describe('journalQueueDrop (PAN-5876)', () => {
+  let workspace: string;
+  beforeEach(() => { workspace = mkdtempSync(join(tmpdir(), 'pan-5876-')); });
+  afterEach(() => { rmSync(workspace, { recursive: true, force: true }); });
+
+  it('journals merge.failed with the reason the queue dropped the entry', () => {
+    journalQueueDrop('min-1201', 'Cannot merge: after 15 minutes, CI checks still pending on PR HEAD f40c4ea', false, () => workspace);
+
+    expect(readPipelineJournal(workspace)).toEqual([expect.objectContaining({
+      type: 'merge.failed',
+      issueId: 'MIN-1201',
+      source: 'merge-queue',
+      data: { reason: 'Cannot merge: after 15 minutes, CI checks still pending on PR HEAD f40c4ea' },
+    })]);
+  });
+
+  it('journals nothing for an issue already merged, or one with no workspace', () => {
+    journalQueueDrop('MIN-1201', 'Cannot merge: PR is already merged', true, () => workspace);
+    journalQueueDrop('MIN-1201', 'Cannot merge: no pull request for this issue', false, () => null);
+
+    expect(readPipelineJournal(workspace)).toEqual([]);
   });
 });
 
