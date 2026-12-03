@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-5954",
   "created": "2026-12-03T18:43:14.702Z",
-  "updated": "2026-12-03T18:59:49.748Z",
+  "updated": "2026-12-03T18:59:51.025Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -88,6 +88,11 @@
     "deep-link-test.ac2": {
       "status": "completed",
       "doneAt": "2026-12-03T18:59:49.747Z"
+    },
+    "oauth-registration-test": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-5954",
+      "claimedAt": "2026-12-03T18:59:51.025Z"
     }
   }
 }
