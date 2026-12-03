@@ -3,6 +3,7 @@ import { isAgentPane } from '@overdeck/contracts';
 import { HttpRouter } from 'effect/unstable/http';
 
 import { getRunawaySnapshot } from '../../../../lib/cloister/runaway-process-patrol.js';
+import { getRuntimeCensus } from '../../../../lib/runtime-census.js';
 import { readCpuPsi } from '../../../../lib/system-health/cpu-psi.js';
 import { getBackendPanes } from '../../services/backend-inventory.js';
 import { jsonResponse, jsonStringResponse } from '../../http-helpers.js';
@@ -65,6 +66,9 @@ export function buildResourcesPayloadEffect() {
       })),
       agentFleet: agentStats.hostVitals.agents,
     });
+    // PAN-5843: the Deacon and dashboard core-service rows' CPU/memory come
+    // from this same host census, not a hardcoded zero.
+    const census = yield* Effect.promise(() => getRuntimeCensus());
     const stacks = buildResourceStacks(containers, yield* Effect.promise(() => loadStackIssueStates(containers)));
     // Only the venv candidates need a derived read: a stack already carries
     // its own state.
@@ -87,7 +91,7 @@ export function buildResourcesPayloadEffect() {
         ...agent,
         resourceStats: agentStatsById.get(agent.id) ?? null,
       })),
-      coreServices: getCoreServicesSnapshot(),
+      coreServices: getCoreServicesSnapshot(census.processesByPid),
       containers,
       forecast: buildCapacityForecast(stacks, { hostVitals }),
       hostVitals,
