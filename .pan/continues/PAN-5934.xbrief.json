@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-5934",
   "created": "2026-12-03T14:15:48.825Z",
-  "updated": "2026-12-03T14:43:05.777Z",
+  "updated": "2026-12-03T14:43:14.772Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -74,6 +74,11 @@
     "review-verb-helpers.ac4": {
       "status": "completed",
       "doneAt": "2026-12-03T14:43:05.777Z"
+    },
+    "verb-badge-variants": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-5934",
+      "claimedAt": "2026-12-03T14:43:14.772Z"
     }
   }
 }
