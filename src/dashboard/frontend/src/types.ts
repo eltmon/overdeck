@@ -308,8 +308,8 @@ export type ResourceGroupBy = 'issue' | 'type' | 'status';
 export interface HostVitalsSnapshot {
   stale: boolean;
   cpu: {
-    percent: number;
-    load: [number, number, number];
+    percent: number | null;
+    load: [number | null, number | null, number | null];
     spark: number[];
   };
   mem: {

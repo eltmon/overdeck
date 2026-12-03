@@ -12,7 +12,28 @@ describe('VitalsStrip agents cell (PAN-5843)', () => {
   });
 });
 
-function hostVitalsFixture(): HostVitalsSnapshot {
+describe('VitalsStrip CPU cell (PAN-5843)', () => {
+  it('renders all three load entries, formatted to 2 decimals', () => {
+    render(<VitalsStrip hostVitals={hostVitalsFixture({ cpu: { percent: 10, load: [4.03, 9.85, 13.5], spark: [10] } })} />);
+
+    expect(screen.getByText('load 4.03 / 9.85 / 13.50')).toBeTruthy();
+  });
+
+  it('renders a dash for a null load entry', () => {
+    render(<VitalsStrip hostVitals={hostVitalsFixture({ cpu: { percent: 10, load: [4.03, null, null], spark: [10] } })} />);
+
+    expect(screen.getByText('load 4.03 / — / —')).toBeTruthy();
+  });
+
+  it('renders a dash, never "null%", for a null CPU percent', () => {
+    render(<VitalsStrip hostVitals={hostVitalsFixture({ cpu: { percent: null, load: [null, null, null], spark: [] } })} />);
+
+    expect(screen.getByText('—')).toBeTruthy();
+    expect(screen.queryByText('null%')).toBeNull();
+  });
+});
+
+function hostVitalsFixture(overrides: Partial<HostVitalsSnapshot> = {}): HostVitalsSnapshot {
   return {
     stale: false,
     cpu: { percent: 10, load: [0.5, 0.4, 0.3], spark: [10] },
@@ -29,5 +50,6 @@ function hostVitalsFixture(): HostVitalsSnapshot {
       hypotheticalUsdPerHour: 0,
       totalUsd: 0,
     },
+    ...overrides,
   };
 }

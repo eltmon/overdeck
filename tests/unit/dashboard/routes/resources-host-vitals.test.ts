@@ -18,12 +18,12 @@ describe('host vitals resources payload', () => {
       nowMs: NOW_MS,
       hostMetrics: hostMetrics({
         cpuPercent: 42.4,
-        loadAverage1m: 1.1,
         usedMemoryBytes: 8,
         availableMemoryBytes: 4,
         swapUsedBytes: 1,
         swapTotalBytes: 2,
       }),
+      loadAverage: [1.1, 2.2, 3.3],
       disk: {
         usedBytes: 100,
         freeBytes: 50,
@@ -47,7 +47,7 @@ describe('host vitals resources payload', () => {
     expect(snapshot).toMatchObject({
       cpu: {
         percent: 42.4,
-        load: [1.1, null, null],
+        load: [1.1, 2.2, 3.3],
       },
       mem: {
         usedBytes: 8,
@@ -95,17 +95,25 @@ describe('host vitals resources payload', () => {
     expect(snapshot.agents).toMatchObject({ live: 8, working: 2, blocked: 1, idle: 2, finished: 3 });
   });
 
+  it('rounds each load-average entry to 2 decimals, and nulls a non-finite one (PAN-5843)', () => {
+    const rounded = buildHostVitalsSnapshot({ nowMs: NOW_MS, loadAverage: [4.031, 9.85, 13.5] });
+    expect(rounded.cpu.load).toEqual([4.03, 9.85, 13.5]);
+
+    const partial = buildHostVitalsSnapshot({ nowMs: NOW_MS, loadAverage: [NaN, 1, 2] });
+    expect(partial.cpu.load).toEqual([null, 1, 2]);
+  });
+
   it('preserves unavailable accepted metrics instead of fabricating measured zeroes', () => {
     const snapshot = buildHostVitalsSnapshot({
       nowMs: NOW_MS,
       hostMetrics: hostMetrics({
         cpuPercent: null,
-        loadAverage1m: null,
         usedMemoryBytes: null,
         availableMemoryBytes: null,
         swapUsedBytes: null,
         swapTotalBytes: null,
       }),
+      loadAverage: [NaN, NaN, NaN],
     });
 
     expect(snapshot.cpu).toMatchObject({

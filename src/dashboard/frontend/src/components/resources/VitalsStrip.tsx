@@ -15,7 +15,7 @@ export function VitalsStrip({ hostVitals, spawnGate }: VitalsStripProps) {
 
   return (
     <div className="grid grid-cols-2 gap-px border-b border-border bg-border md:grid-cols-3 xl:grid-cols-6">
-      <VitalsCell label="CPU" value={`${vitals.cpu.percent}%`} sub={`load ${vitals.cpu.load.join(' / ')}`}>
+      <VitalsCell label="CPU" value={vitals.cpu.percent === null ? '—' : `${vitals.cpu.percent}%`} sub={`load ${vitals.cpu.load.map(formatLoadEntry).join(' / ')}`}>
         <Sparkline values={vitals.cpu.spark} />
       </VitalsCell>
       <VitalsCell label="Memory" value={`${memPct}%`} sub={`${formatBytes(vitals.mem.availableBytes)} free`}>
@@ -76,6 +76,10 @@ function formatBytes(bytes: number) {
   if (bytes >= 1024 ** 3) return `${Math.round(bytes / 1024 ** 3)} GB`;
   if (bytes >= 1024 ** 2) return `${Math.round(bytes / 1024 ** 2)} MB`;
   return `${bytes} B`;
+}
+
+function formatLoadEntry(value: number | null) {
+  return value === null ? '—' : value.toFixed(2);
 }
 
 function emptyHostVitals(): HostVitalsSnapshot {

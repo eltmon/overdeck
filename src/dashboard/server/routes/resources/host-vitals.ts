@@ -1,3 +1,5 @@
+import { loadavg } from 'node:os';
+
 import { isPaneStateLive, type BackendPane, type SystemHealthSnapshot } from '@overdeck/contracts';
 
 export interface HostVitalsContainer {
@@ -20,6 +22,8 @@ export interface HostVitalsAgentFleet {
 export interface HostVitalsOptions {
   nowMs?: number;
   hostMetrics?: SystemHealthSnapshot['host']['metrics'];
+  /** PAN-5843: all three load-average entries; defaults to node:os loadavg(). */
+  loadAverage?: readonly number[];
   containers?: HostVitalsContainer[];
   dockerStale?: boolean;
   agents?: HostVitalsAgent[];
@@ -132,7 +136,7 @@ export function buildHostVitalsSnapshot(options: HostVitalsOptions = {}): HostVi
     stale: options.dockerStale === true,
     cpu: {
       percent: cpuPercent,
-      load: [metrics?.loadAverage1m ?? null, null, null],
+      load: formatLoadAverage(options.loadAverage ?? loadavg()),
       spark: [...cpuSpark],
     },
     mem: memory,
@@ -147,6 +151,13 @@ export function buildHostVitalsSnapshot(options: HostVitalsOptions = {}): HostVi
     },
     agents: agentCounts,
   };
+}
+
+/** PAN-5843: all three load-average entries, each rounded to 2 decimals; a missing or non-finite entry is null, never a fabricated 0. */
+function formatLoadAverage(loadAverage: readonly number[]): [number | null, number | null, number | null] {
+  const format = (value: number | undefined): number | null =>
+    typeof value === 'number' && Number.isFinite(value) ? Math.round(value * 100) / 100 : null;
+  return [format(loadAverage[0]), format(loadAverage[1]), format(loadAverage[2])];
 }
 
 function computeDockerCounts(
