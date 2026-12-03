@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { noAgentPrNotice } from './noAgentPrNotice';
+import { noAgentPrNotice } from './deriveNoAgentPrNotice';
 import type { DerivedIssueState } from '../../types';
 
 function derived(over: Partial<DerivedIssueState> = {}): DerivedIssueState {

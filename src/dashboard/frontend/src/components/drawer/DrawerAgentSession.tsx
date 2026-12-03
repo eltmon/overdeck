@@ -39,7 +39,7 @@ import { SESSION_ENDED_FALLBACK } from '../../lib/sessionOutcome';
 import { ViewToggle } from '../shared/ViewToggle';
 import { MenuItemButton, MenuOverlay, MenuSurface } from '../shared/ContextMenu';
 import { NoAgentPrNotice } from './NoAgentPrNotice';
-import { noAgentPrNotice } from './noAgentPrNotice';
+import { noAgentPrNotice } from './deriveNoAgentPrNotice';
 import styles from '../CommandDeck/styles/command-deck.module.css';
 
 // Re-exported so existing importers (IssueDrawer, dock, tests) keep working —
