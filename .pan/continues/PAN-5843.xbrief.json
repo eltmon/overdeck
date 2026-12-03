@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-5843",
   "created": "2026-12-03T02:40:31.445Z",
-  "updated": "2026-12-03T02:42:41.592Z",
+  "updated": "2026-12-03T03:06:42.275Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -28,9 +28,30 @@
       "doneAt": "2026-12-03T02:42:07.820Z"
     },
     "agent-root-pid-herdr": {
-      "status": "in_progress",
+      "status": "completed",
       "claimedBy": "agent-pan-5843",
-      "claimedAt": "2026-12-03T02:42:41.592Z"
+      "claimedAt": "2026-12-03T02:42:41.592Z",
+      "doneAt": "2026-12-03T03:06:42.274Z"
+    },
+    "agent-root-pid-herdr.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-03T03:06:42.274Z"
+    },
+    "agent-root-pid-herdr.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-03T03:06:42.274Z"
+    },
+    "agent-root-pid-herdr.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-03T03:06:42.274Z"
+    },
+    "agent-root-pid-herdr.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-03T03:06:42.274Z"
+    },
+    "agent-root-pid-herdr.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-03T03:06:42.274Z"
     }
   }
 }
