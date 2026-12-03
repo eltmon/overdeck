@@ -637,6 +637,15 @@ the merge on:
   operator merges the strike again.
   When the queue drops an entry as unstartable (`advanceMergeQueue`), or an
   auto-merge cancel removes it, the waiting run is cleared too.
+  A queue drop also journals `merge.failed` with the reason, unless the
+  issue is already merged (PAN-5876). This also closes a `merge.attempted`
+  left open by a run that a dashboard restart killed. Before it drops an
+  entry whose only refusal is CI still running on the PR head (often a head
+  that a sync just pushed), the queue re-reads the merge gate, uncached,
+  every 10 seconds for up to 15 minutes. The entry holds no merge slot while
+  the queue waits, and another advance of the same project only removes its
+  completed entry. A wait that runs out drops the entry with the 15-minute
+  bound in the reason.
 - **The auto-merge executor, for an automatic merge.** The run is `queued`
   with the step it reached, never step `queued`. This applies to a retryable
   stop (a missing workspace, an unreadable start check, a verification
