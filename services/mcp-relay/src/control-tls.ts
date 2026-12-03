@@ -62,15 +62,33 @@ export function prefixedDuplex(initial: Buffer, socket: net.Socket | Duplex): Du
   return duplex;
 }
 
-/** Writes a secret: directory 0700, file 0600, through a `.tmp` sibling and a rename. */
-export async function writeSecretFile(path: string, data: string): Promise<void> {
+/** Writes `<path>.tmp` (file 0600 in a 0700 directory) and returns its path; the caller renames it into place. */
+async function stageSecretFile(path: string, data: string): Promise<string> {
   const dir = dirname(path);
   await mkdir(dir, { recursive: true, mode: 0o700 });
   await chmod(dir, 0o700);
   const tmp = `${path}.tmp`;
   await writeFile(tmp, data, { mode: 0o600 });
   await chmod(tmp, 0o600);
-  await rename(tmp, path);
+  return tmp;
+}
+
+/** Writes a secret: directory 0700, file 0600, through a `.tmp` sibling and a rename. */
+export async function writeSecretFile(path: string, data: string): Promise<void> {
+  await rename(await stageSecretFile(path, data), path);
+}
+
+/**
+ * Replaces a key and certificate as one generation: both new files are fully
+ * written before either is renamed into place, so a failed write leaves the old
+ * pair intact. Only a crash between the two renames can leave a mismatched
+ * pair, which loads as missing and costs one new order.
+ */
+async function writeSecretPair(keyPath: string, keyPem: string, certPath: string, certPem: string): Promise<void> {
+  const keyTmp = await stageSecretFile(keyPath, keyPem);
+  const certTmp = await stageSecretFile(certPath, certPem);
+  await rename(keyTmp, keyPath);
+  await rename(certTmp, certPath);
 }
 
 export interface ChallengeStore {
@@ -210,8 +228,7 @@ export class ControlTls implements ControlCertSource {
       const issued = await this.issuer.issue(this.hostname, store);
       const loaded = loadPair(issued.keyPem, issued.certPem, this.hostname);
       if (loaded === null) throw new Error(`issued certificate does not cover ${this.hostname}`);
-      await writeSecretFile(join(this.dir, 'key.pem'), issued.keyPem);
-      await writeSecretFile(join(this.dir, 'cert.pem'), issued.certPem);
+      await writeSecretPair(join(this.dir, 'key.pem'), issued.keyPem, join(this.dir, 'cert.pem'), issued.certPem);
       this.current = loaded;
       this.failures = 0;
       this.log('cert_issued', { hostname: this.hostname, expiresAt: new Date(loaded.expiresAt).toISOString() });

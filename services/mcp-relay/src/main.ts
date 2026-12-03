@@ -44,11 +44,17 @@ const relay = await startRelay({
 
 let stopping = false;
 async function shutdown(): Promise<void> {
-  if (stopping) return;
+  // A second signal while close() is pending forces an exit.
+  if (stopping) process.exit(1);
   stopping = true;
   log('shutdown', { tunnels: relay.tunnelCount() });
-  await relay.close();
-  process.exit(0);
+  let code = 0;
+  try {
+    await relay.close();
+  } catch {
+    code = 1;
+  }
+  process.exit(code);
 }
 
 process.on('SIGTERM', () => void shutdown());

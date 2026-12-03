@@ -19,7 +19,8 @@ afterEach(async () => {
 function startMain(env: Record<string, string>) {
   const guard = new AbortController();
   const timer = setTimeout(() => guard.abort(), GUARD_MS);
-  const child = spawn(process.execPath, ['--disable-warning=ExperimentalWarning', MAIN], {
+  // The flag keeps the test working on Node 22.16-22.17 (engines >=22.16), where type stripping is off by default.
+  const child = spawn(process.execPath, ['--experimental-strip-types', '--disable-warning=ExperimentalWarning', MAIN], {
     env: { PATH: process.env.PATH ?? '', ...env },
     signal: guard.signal,
     stdio: ['ignore', 'pipe', 'pipe'],

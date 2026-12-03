@@ -67,7 +67,7 @@ export function loadRelayConfig(env: Readonly<Record<string, string | undefined>
   let acmeEmail: string | null = null;
   const emailText = nonEmpty(env.MCP_RELAY_ACME_EMAIL);
   if (emailText !== undefined) {
-    if (emailText.includes('@')) acmeEmail = emailText;
+    if (/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(emailText)) acmeEmail = emailText;
     else problems.push('MCP_RELAY_ACME_EMAIL must be an email address');
   }
 

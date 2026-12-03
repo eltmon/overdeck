@@ -32,6 +32,8 @@ interface TestRelay {
   relay: RunningRelay;
   ticketKey: Uint8Array;
   logs: Array<{ event: LogEvent } & LogFields>;
+  /** Resolves once a line with this event has been logged (at once if one already was). */
+  logged(event: LogEvent): Promise<void>;
 }
 
 async function relayWith(
@@ -40,16 +42,27 @@ async function relayWith(
 ): Promise<TestRelay> {
   const ticketKey = new Uint8Array(randomBytes(32));
   const logs: TestRelay['logs'] = [];
+  const waiters: Array<{ event: LogEvent; resolve: () => void }> = [];
   const relay = await startRelay({
     host: '127.0.0.1',
     port: 0,
     proxyProtocol,
     ticketKey,
     certs,
-    log: (event, fields) => logs.push({ event, ...fields }),
+    log: (event, fields) => {
+      logs.push({ event, ...fields });
+      for (const waiter of waiters.splice(0)) {
+        if (waiter.event === event) waiter.resolve();
+        else waiters.push(waiter);
+      }
+    },
   });
   cleanups.push(() => relay.close());
-  return { relay, ticketKey, logs };
+  const logged = (event: LogEvent) =>
+    logs.some((line) => line.event === event)
+      ? Promise.resolve()
+      : new Promise<void>((resolve) => waiters.push({ event, resolve }));
+  return { relay, ticketKey, logs, logged };
 }
 
 interface OpenFrame {
@@ -230,10 +243,7 @@ describe('relay passthrough (PAN-5491 W-10)', () => {
     client.socket.end(payload);
     await ended;
     expect(Buffer.concat(received).equals(payload)).toBe(true);
-    await new Promise<void>((resolve) => {
-      const poll = () => (t.logs.some((l) => l.event === 'stream_end') ? resolve() : setImmediate(poll));
-      poll();
-    });
+    await t.logged('stream_end');
     expect(t.logs.find((l) => l.event === 'stream_end')).toMatchObject({ hostname: HOST_A, outcome: 'closed' });
   });
 

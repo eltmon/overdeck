@@ -74,6 +74,13 @@ describe('loadRelayConfig (PAN-5491 W-2)', () => {
     expect(result.problems[0]).toContain('MCP_RELAY_LISTEN_PORT');
   });
 
+  it('refuses an ACME email that is not an address', () => {
+    for (const email of ['@', 'a@', '@example.com', 'ops@example', 'two words@example.com']) {
+      const result = loadRelayConfig({ MCP_RELAY_TICKET_KEY: validKey(), MCP_RELAY_ACME_EMAIL: email });
+      expect(result.ok, email).toBe(false);
+    }
+  });
+
   it('collects every problem and never echoes the supplied values', () => {
     const badKey = randomBytes(16).toString('base64');
     const result = loadRelayConfig({
