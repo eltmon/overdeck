@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-5845",
   "created": "2026-12-03T09:47:33.624Z",
-  "updated": "2026-12-03T10:35:53.083Z",
+  "updated": "2026-12-03T10:35:54.471Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -242,6 +242,11 @@
     "cli.ac4": {
       "status": "completed",
       "doneAt": "2026-12-03T10:35:53.082Z"
+    },
+    "docs": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-5845",
+      "claimedAt": "2026-12-03T10:35:54.471Z"
     }
   }
 }
