@@ -32,6 +32,8 @@ The wire protocol is `packages/contracts/src/connect.ts` (runtime-import-free so
 
 `connect.ts` also carries the phone app's frames (PAN-4823): `ClientToDirectoryFrame`, `DirectoryToClientFrame`, the machine's `push` and the directory's `push-result`, with `CLIENT_LIMIT`, `CONNECTOR_LIMIT`, `PUSH_RATE_PER_MINUTE` and `PUSH_SEALED_MAX_CHARS`. The directory serves the client role (PAN-4829, "Clients: phones and connectors" below). The directory forwards sealed push to APNs and FCM (PAN-4830, "Phone push" below).
 
+The MCP relay is a separate service, `services/mcp-relay` on Fly.io, not part of this Worker. It forwards still-encrypted TLS for `<label>.mcp.overdeck.ai` to the owning machine and never decrypts it. See [MCP-RELAY.md](MCP-RELAY.md).
+
 ## Clients: phones and connectors (PAN-4829, PAN-4927)
 
 - **Role.** A socket's first valid hello fixes its role: `hello` makes it a machine, `hello-client` a client. The decoder then accepts only that role's frames; a cross-role frame is `bad_frame`. A client's `platform` is `ios` or `android` (a phone) or `node` (an Overdeck connector, `pan mcp connector`, PAN-4927 D-18).
