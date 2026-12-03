@@ -24,6 +24,7 @@ import { promisify } from 'node:util';
 import type { UncommittedFile, WorkLogEntry } from '@overdeck/contracts';
 
 import { turnIdAt } from './conversation-change-commits.js';
+import type { RepoState } from './conversation-change-repo-state.js';
 import type { ConversationDiffParseResult } from './conversation-diffs.js';
 
 const execFileAsync = promisify(execFile);
@@ -275,6 +276,8 @@ export async function listUncommittedFiles(input: {
   cwd: string;
   parsed: ConversationDiffParseResult;
   others: () => Promise<Array<{ name: string; title: string; parsed: ConversationDiffParseResult }>>;
+  /** The caller's shared repository state (PAN-5812 FR-3). */
+  repoState?: RepoState;
 }): Promise<UncommittedFile[]> {
   const { repoRoot, cwd, parsed } = input;
   const realRoot = await realpath(repoRoot).catch(() => repoRoot);

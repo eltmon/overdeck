@@ -20,6 +20,7 @@ import { promisify } from 'node:util';
 import type { ChangeCommit, WorkLogEntry } from '@overdeck/contracts';
 
 import { listAttributedCommits, listCommitFilesAt } from '../git/attributed-commits.js';
+import type { RepoState } from './conversation-change-repo-state.js';
 import type { ConversationDiffParseResult } from './conversation-diffs.js';
 
 const execFileAsync = promisify(execFile);
@@ -135,6 +136,8 @@ export async function listConversationCommits(input: {
   sessionName: string;
   since: string;
   parsed: ConversationDiffParseResult | null;
+  /** The caller's shared repository state (PAN-5812 FR-3). */
+  repoState?: RepoState;
 }): Promise<{ commits: ChangeCommit[]; toolOutputOnly: Set<string> }> {
   const { repoRoot, sessionName, since, parsed } = input;
   const trailerCommits = await listAttributedCommits({
