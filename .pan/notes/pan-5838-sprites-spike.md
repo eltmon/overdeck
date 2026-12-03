@@ -21,7 +21,7 @@ stock image `sudo -n npm --version` prints `sudo: npm: command not found`: root'
 (`/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin:/snap/bin`) does not include `/.sprite/bin`.
 As the `sprite` user, `npm install -g is-number@7.0.0` exited 0 and `npm ls -g` listed it; `test -w` on
 `$(npm config get prefix)/lib/node_modules` reported writable. So WI-6 runs `npm install -g` **without
-sudo**; `sudo -n` stays valid for `apt-get` and for `mkdir`/`chown /workspace` (D-10). `tmux` and `gh` are
+sudo**, into `--prefix "$HOME/.local"` (run 4: the default prefix's `bin` is not on PATH); `sudo -n` stays valid for `apt-get` and for `mkdir`/`chown /workspace` (D-10). `tmux` and `gh` are
 already present, so the apt step installs nothing on today's image.
 
 ## Run 0: mint blocked by billing (10:26 UTC)
@@ -163,6 +163,24 @@ Settles the step-4 502, runs the hold on the proxy, and checks the npm install p
 An open WebSocket through the Sprite URL keeps the Sprite `running`, which bears out D-7's statement that
 a linked Sprite keeps billing while linked (parking it is #5911).
 
+## Run 4: Sprite `overdeck-spike-2561dd48` (13:39 UTC): where global npm commands land
+
+Run during WI-6, because the run 2 deviation left one question open: do commands from `npm install -g`
+land on PATH?
+
+- `npm install -g cowsay@1.6.0` as `sprite` → exit 0, but `command -v cowsay` → **not on PATH**. The link
+  lands in `$(npm config get prefix)/bin` (`/.sprite/languages/node/nvm/versions/node/v24.22.1/bin`), which
+  is not in PATH. `/.sprite/bin` holds fixed language shims only.
+- `sudo -n apt-get --version` → `apt 3.2.1`; `sudo -n -l` → `(ALL) NOPASSWD: ALL` with
+  `secure_path=/usr/local/sbin:…:/snap/bin` (why `sudo npm` is not found).
+- A Service (`/bin/sh -c 'env | sort …'`) runs as `sprite` in `/home/sprite` with `HOME=/home/sprite` and
+  the same PATH as exec: `/home/sprite/.local/bin:/.sprite/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin`.
+- `DELETE` → **204**; `GET` → **404**; the run's token revoke → **204**.
+
+**Decision for WI-6:** install with `npm install -g --prefix "$HOME/.local" @overdeck/core@<version>` (the
+PRD's no-sudo form). `$HOME/.local/bin` is first on PATH for both exec and Services, so `pan` resolves with
+no PATH prefix. `sudo -n` stays for `apt-get` and `/workspace`.
+
 ## Token revocation (ac6)
 
 `DELETE https://api.sprites.dev/v1/organizations/personal/tokens` body `{"token":"…"}`, header
@@ -175,6 +193,7 @@ a linked Sprite keeps billing while linked (parking it is #5911).
 | Run 1 probe token (per-tool exec) | **204** |
 | Run 2 token | first attempt **401** `{"error":"unauthorized"}`; retried about 1 min later → **204**; afterwards a `GET /v1/sprites` with that token → 401 |
 | Run 3 token | **204** |
+| Run 4 token | **204** |
 
 Every minted token is revoked; no Sprite remains (each `GET` answered 404). WI-3 should retry a revoke
 that answers 401 once, as the run 2 first attempt shows a transient refusal.
