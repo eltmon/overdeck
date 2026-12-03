@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-5840",
   "created": "2026-12-03T08:05:43.612Z",
-  "updated": "2026-12-03T08:25:10.602Z",
+  "updated": "2026-12-03T08:29:40.847Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -82,6 +82,11 @@
     "snapshot-wiring.ac4": {
       "status": "completed",
       "doneAt": "2026-12-03T08:25:10.601Z"
+    },
+    "paid-band-ui": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-5840",
+      "claimedAt": "2026-12-03T08:29:40.847Z"
     }
   }
 }
