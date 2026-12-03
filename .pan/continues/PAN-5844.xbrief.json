@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-5844",
   "created": "2026-12-03T06:12:51.421Z",
-  "updated": "2026-12-03T06:26:12.556Z",
+  "updated": "2026-12-03T06:26:26.428Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -102,6 +102,11 @@
     "w5-hide-empty-forecast.ac3": {
       "status": "completed",
       "doneAt": "2026-12-03T06:26:12.555Z"
+    },
+    "w6-ci-subset": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-5844",
+      "claimedAt": "2026-12-03T06:26:26.428Z"
     }
   }
 }
