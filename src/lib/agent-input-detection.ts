@@ -1,4 +1,5 @@
 import { capturePane } from './tmux.js'
+import { tmuxSessionNameSnapshot } from './tmux-session-snapshot.js'
 import { parsePaneChoiceMenu, usageLimitOfMenu } from './pane-choice-menu.js'
 
 export type AwaitingInputReason = 'tool_permission' | 'user_question' | 'disambiguation' | 'confirmation' | 'planning_done' | 'session_resume' | 'rate_limit' | 'usage_limit' | 'startup_blocked' | 'other'
@@ -339,7 +340,9 @@ export function detectAwaitingInputFromPane(
 /**
  * Detect whether an agent's pane is waiting for input (question, menu, rate
  * limit, …). Concurrent calls for the same pane share one detection unless
- * `cache: false`. Rejects when the pane capture fails outside the cache path.
+ * `cache: false`. With caching on, an agent with no tmux session in the shared
+ * snapshot returns null without a capture (PAN-5812). Rejects when the pane
+ * capture fails outside the cache path.
  */
 export async function detectAwaitingInputForAgent(
   agentId: string,
@@ -361,6 +364,11 @@ export async function detectAwaitingInputForAgent(
 
     const inFlight = paneDetectionInFlight.get(cacheKey)
     if (inFlight) return inFlight
+
+    // PAN-5812 FR-8: no tmux session, nothing to capture. The shared 2 s
+    // snapshot answers for every agent; the null is not cached. `cache: false`
+    // callers (delivery, the destructive-recovery guard) always capture.
+    if (!(await tmuxSessionNameSnapshot()).has(agentId)) return null
   }
 
   const detectionPromise = withPaneDetectionSlot(async () => {
