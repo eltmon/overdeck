@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-5846",
   "created": "2026-12-03T11:58:44.746Z",
-  "updated": "2026-12-03T12:08:08.621Z",
+  "updated": "2026-12-03T12:08:13.535Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -52,6 +52,11 @@
     "reclaim-catalog.ac3": {
       "status": "completed",
       "doneAt": "2026-12-03T12:08:08.621Z"
+    },
+    "breakdown-contract-builder": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-5846",
+      "claimedAt": "2026-12-03T12:08:13.535Z"
     }
   }
 }
