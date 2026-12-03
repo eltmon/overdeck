@@ -363,7 +363,7 @@ describe('directory reducer: machine changes reach phones (PAN-4829 WI-5)', () =
     expectOneDirectoryToClients(endpoints.effects);
     expectNoClientIn(endpoints.effects);
 
-    const forget = reduce(withPhone(), { kind: 'frame', registeredAs: env(1), frame: { type: 'forget', environmentId: env(3) } }, ctx());
+    const forget = reduce(withPhone(), { kind: 'frame', registeredAs: env(3), frame: { type: 'forget', environmentId: env(3) } }, ctx());
     expectOneDirectoryToClients(forget.effects);
     expectNoClientIn(forget.effects);
 

@@ -102,7 +102,7 @@ describe('device API (PAN-4293 account-device-api)', () => {
     expect(await dbOf(env).prepare('SELECT revoked_by FROM devices WHERE device_id = ?').bind(alice.deviceId).first<string>('revoked_by')).toBe('user');
   });
 
-  it('a refused DELETE keeps the environment with its device, so a later sign-in for it is unbound (PAN-5888)', async () => {
+  it('a refused DELETE changes no device row (PAN-5888)', async () => {
     const { env, deps, rc, alice, alice2 } = await setup();
     expect((await api(env, deps, alice2.token, 'DELETE', `/v1/devices/${alice.deviceId}`)).status).toBe(403);
     const next = await mintDevice(rc, 'u-alice', 'linux-x64', ENV_A, '');
@@ -114,7 +114,7 @@ describe('device API (PAN-4293 account-device-api)', () => {
     expect(bound.results.map((r) => r.device_id)).toEqual([alice.deviceId]);
   });
 
-  it('a DELETE of another device racing a sign-in for its environment never moves the binding (PAN-5888)', async () => {
+  it('a refused DELETE changes no device row while a sign-in runs alongside it (PAN-5888)', async () => {
     const { env, deps, rc, alice, alice2 } = await setup();
     const [refused, minted] = await Promise.all([
       api(env, deps, alice2.token, 'DELETE', `/v1/devices/${alice.deviceId}`),
