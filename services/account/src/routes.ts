@@ -61,6 +61,7 @@ const ROUTES: Route[] = [
   { method: 'DELETE', pattern: '/v1/account', handler: deletion.requestDeletionHandler },
   // No bucket: the MCP relay routes count per device inside the handler, after authentication (PAN-5490 D-3).
   { method: 'POST', pattern: '/v1/mcp-hostname', handler: mcpRelayApi.claimHostnameHandler },
+  { method: 'DELETE', pattern: '/v1/mcp-hostname', handler: mcpRelayApi.releaseHostnameHandler },
   { method: 'GET', pattern: '/admin', handler: adminScreen.page },
   { method: 'POST', pattern: '/admin/login', handler: adminSession.login, bucket: 'admin-login' },
   { method: 'POST', pattern: '/admin/logout', handler: adminSession.logout },

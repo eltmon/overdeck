@@ -1,5 +1,5 @@
 /**
- * MCP relay routes (PAN-5490; PRD PAN-5058 D-2, D-4, D-14): claim a relay hostname for the calling device.
+ * MCP relay routes (PAN-5490; PRD PAN-5058 D-2, D-4, D-14): claim and release the calling device's relay hostname.
  *
  * Guard order (D-3): device token (401, or 403 grant_expired) → per-device rate limit (429, bucket
  * 'mcp-relay', keyed on the device, never the IP) → relay add-on (403 relay_addon_required) → route work.
@@ -13,8 +13,8 @@ import {
 import { sha256Hex } from './crypto.ts';
 import { authenticateRequest, type DeviceAuth } from './devices.ts';
 import type { Handler, RequestContext } from './env.ts';
-import { json } from './http.ts';
-import { claimHostname } from './mcp-hostnames.ts';
+import { json, noContent } from './http.ts';
+import { claimHostname, releaseHostnamesForDevice } from './mcp-hostnames.ts';
 import { hit } from './rate-limit.ts';
 
 type GuardResult = { ok: true; auth: DeviceAuth } | { ok: false; response: Response };
@@ -42,4 +42,12 @@ export const claimHostnameHandler: Handler = async (req, rc) => {
   const result = await claimHostname(rc, guard.auth.userId, guard.auth.deviceId);
   if (!result.ok) return json({ error: 'hostname_limit', message: RELAY_HOSTNAME_LIMIT_MESSAGE }, 409);
   return json({ hostname: result.hostname.hostname }, result.created ? 201 : 200);
+};
+
+/** DELETE /v1/mcp-hostname: releases the device's active hostname; 204 also when none was active (D-4, D-5). */
+export const releaseHostnameHandler: Handler = async (req, rc) => {
+  const guard = await relayGuard(req, rc);
+  if (!guard.ok) return guard.response;
+  await releaseHostnamesForDevice(rc, guard.auth.deviceId).run();
+  return noContent();
 };

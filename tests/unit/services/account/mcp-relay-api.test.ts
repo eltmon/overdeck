@@ -112,3 +112,51 @@ describe('POST /v1/mcp-hostname (PAN-5490 W-4)', () => {
     expect(await res.json()).toEqual({ error: 'hostname_limit', message: RELAY_HOSTNAME_LIMIT_MESSAGE });
   });
 });
+
+describe('DELETE /v1/mcp-hostname (PAN-5490 W-5)', () => {
+  it('releases the active hostname with 204 and keeps the row', async () => {
+    const { env, deps, db, alice } = await setup();
+    const claimed = (await (await relay(env, deps, alice.token, 'POST', '/v1/mcp-hostname')).json()) as { hostname: string };
+    const res = await relay(env, deps, alice.token, 'DELETE', '/v1/mcp-hostname');
+    expect(res.status).toBe(204);
+    const row = await db
+      .prepare('SELECT label, released_at FROM mcp_hostnames WHERE device_id = ?')
+      .bind(alice.deviceId)
+      .first<{ label: string; released_at: number | null }>();
+    expect(row).toEqual({ label: claimed.hostname.split('.')[0], released_at: deps.now() });
+  });
+
+  it('answers 204 when the device has no active hostname', async () => {
+    const { env, deps, alice } = await setup();
+    expect((await relay(env, deps, alice.token, 'DELETE', '/v1/mcp-hostname')).status).toBe(204);
+  });
+
+  it('allocates a different hostname after a release', async () => {
+    const { env, deps, alice } = await setup();
+    const first = (await (await relay(env, deps, alice.token, 'POST', '/v1/mcp-hostname')).json()) as { hostname: string };
+    await relay(env, deps, alice.token, 'DELETE', '/v1/mcp-hostname');
+    const again = await relay(env, deps, alice.token, 'POST', '/v1/mcp-hostname');
+    expect(again.status).toBe(201);
+    const second = (await again.json()) as { hostname: string };
+    expect(second.hostname).toMatch(RELAY_HOSTNAME_RE);
+    expect(second.hostname).not.toBe(first.hostname);
+  });
+
+  it('leaves another device of the same user active', async () => {
+    const { env, deps, db, alice, alice2 } = await setup();
+    await relay(env, deps, alice.token, 'POST', '/v1/mcp-hostname');
+    await relay(env, deps, alice2.token, 'POST', '/v1/mcp-hostname');
+    await relay(env, deps, alice.token, 'DELETE', '/v1/mcp-hostname');
+    const active = await db
+      .prepare('SELECT device_id FROM mcp_hostnames WHERE released_at IS NULL')
+      .all<{ device_id: string }>();
+    expect(active.results).toEqual([{ device_id: alice2.deviceId }]);
+  });
+
+  it('refuses an account without the relay add-on', async () => {
+    const { env, deps, carol } = await setup();
+    const res = await relay(env, deps, carol.token, 'DELETE', '/v1/mcp-hostname');
+    expect(res.status).toBe(403);
+    expect(await res.json()).toEqual({ error: 'relay_addon_required', message: RELAY_ADDON_REQUIRED_MESSAGE });
+  });
+});
