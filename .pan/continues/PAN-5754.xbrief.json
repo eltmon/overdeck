@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-5754",
   "created": "2026-12-03T21:28:28.525Z",
-  "updated": "2026-12-03T21:54:15.430Z",
+  "updated": "2026-12-03T21:54:16.764Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -96,6 +96,11 @@
     "claude-settings.ac3": {
       "status": "completed",
       "doneAt": "2026-12-03T21:54:15.430Z"
+    },
+    "write-guard-hook": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-5754",
+      "claimedAt": "2026-12-03T21:54:16.764Z"
     }
   }
 }
