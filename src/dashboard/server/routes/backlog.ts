@@ -23,6 +23,7 @@ import {
 } from '../../../lib/backlog/pickup.js';
 import { buildClassifyLookups } from '../../../lib/backlog/lookups.js';
 import { getProjectPanPaths } from '../../../lib/pan-dir/paths.js';
+import { resolveProjectFromIssue } from '../../../lib/projects.js';
 import { isFlywheelAutoPickupBacklog } from '../../../lib/overdeck/control-settings.js';
 import { SEQUENCER_AGENT_ID } from '../../../lib/backlog/sequencer-agent.js';
 import { resolvePiSessionPath } from './jsonl-resolver.js';
@@ -400,7 +401,10 @@ const postBacklogLabelsRoute = HttpRouter.add(
 // don't pull the whole 549-node sequence. Same classifier as /sequence (single
 // source of truth). Works even when the issue isn't in sequence.md: state is
 // label-derived; gate/planning then return defaults with inSequence=false (the UI
-// hides the sequence-only gate/planning controls in that case).
+// hides the sequence-only gate/planning controls in that case). PAN-5928: the
+// classifier runs against the issue's own project root (via resolveProjectFromIssue)
+// when it resolves to a path on disk, so a polyrepo issue's workspace-only spec is
+// reachable — sequence.md itself still comes from this dashboard's cwd.
 
 const getBacklogIssueStateRoute = HttpRouter.add(
   'GET',
@@ -410,17 +414,20 @@ const getBacklogIssueStateRoute = HttpRouter.add(
     const url = new URL(request.url, 'http://localhost');
     const issueId = (url.searchParams.get('issueId') ?? '').trim();
     if (!issueId) return yield* Effect.fail(new Error('issueId is required') as never);
+    const project = yield* resolveProjectFromIssue(issueId).pipe(Effect.catch(() => Effect.succeed(null)));
     return yield* Effect.try({
       try: () => {
-        const projectRoot = process.cwd();
-        const lookups = buildClassifyLookups(projectRoot);
+        const cwdRoot = process.cwd();
+        const resolved = project?.projectPath;
+        const classifyRoot = resolved && existsSync(resolved) ? resolved : cwdRoot;
+        const lookups = buildClassifyLookups(classifyRoot);
 
         // Pull the operator gate + planning mode from sequence.md when the issue is
         // ranked there; otherwise leave them at defaults and flag inSequence=false.
         let gate = 'auto';
         let planning: string | null = null;
         let inSequence = false;
-        const seqPath = join(projectRoot, '.pan', 'backlog', 'sequence.md');
+        const seqPath = join(cwdRoot, '.pan', 'backlog', 'sequence.md');
         if (existsSync(seqPath)) {
           const parsed = parseSequenceMd(readFileSync(seqPath, 'utf-8'));
           if (parsed.ok) {
