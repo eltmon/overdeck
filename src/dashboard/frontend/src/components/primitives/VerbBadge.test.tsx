@@ -16,6 +16,9 @@ const STATIC_VARIANTS = [
   'MERGE BLOCKED',
   'CI BLOCKED',
   'QUEUED FOR PLAN',
+  'AWAITING REVIEW',
+  'DRAFT PR',
+  'PR OUTSIDE PIPELINE',
 ] satisfies Exclude<VerbBadgeVariant, 'STUCK · Nh'>[];
 
 const PULSING_VARIANTS = new Set<VerbBadgeVariant>([
@@ -170,6 +173,33 @@ describe('VerbBadge', () => {
         >
           <span>
             QUEUED FOR PLAN
+          </span>
+        </span>
+        <span
+          class="inline-flex items-center gap-[5px] rounded-[var(--radius-sm)] border px-[6px] py-[2px] text-[10px] font-medium uppercase leading-none tracking-[0.05em] bg-transparent border-border text-muted-foreground"
+          data-component="verb-badge"
+          data-variant="AWAITING REVIEW"
+        >
+          <span>
+            AWAITING REVIEW
+          </span>
+        </span>
+        <span
+          class="inline-flex items-center gap-[5px] rounded-[var(--radius-sm)] border px-[6px] py-[2px] text-[10px] font-medium uppercase leading-none tracking-[0.05em] bg-transparent border-border text-muted-foreground"
+          data-component="verb-badge"
+          data-variant="DRAFT PR"
+        >
+          <span>
+            DRAFT PR
+          </span>
+        </span>
+        <span
+          class="inline-flex items-center gap-[5px] rounded-[var(--radius-sm)] border px-[6px] py-[2px] text-[10px] font-medium uppercase leading-none tracking-[0.05em] badge-bg-warning badge-border-warning text-warning-foreground"
+          data-component="verb-badge"
+          data-variant="PR OUTSIDE PIPELINE"
+        >
+          <span>
+            PR OUTSIDE PIPELINE
           </span>
         </span>
         <span

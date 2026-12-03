@@ -128,6 +128,32 @@ describe('the tracker owns closed', () => {
     });
     expect(derived.pr).not.toHaveProperty('merged');
   });
+
+  it('a draft PR carries pr.isDraft true (PAN-5934)', async () => {
+    const derived = await getDerivedIssueState('PAN-3917', {
+      ...offline,
+      readIssue: async () => ({ open: true, labels: [] }),
+      readPr: async () => ({
+        url: 'https://example.test/pr/1', number: 1, reviewState: 'review-requested' as const,
+        checks: 'pending' as const, mergeable: null, merged: false, isDraft: true,
+      }),
+    });
+    expect(derived.pr?.isDraft).toBe(true);
+    expect(derived.state).toBe('in-review');
+    expect(derived.attention).toBeUndefined();
+  });
+
+  it('a non-draft PR carries no isDraft key (PAN-5934)', async () => {
+    const derived = await getDerivedIssueState('PAN-3917', {
+      ...offline,
+      readIssue: async () => ({ open: true, labels: [] }),
+      readPr: async () => ({
+        url: 'https://example.test/pr/1', number: 1, reviewState: 'review-requested' as const,
+        checks: 'pending' as const, mergeable: null, merged: false,
+      }),
+    });
+    expect(derived.pr).not.toHaveProperty('isDraft');
+  });
 });
 
 describe('the plan home owns the spec', () => {

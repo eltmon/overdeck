@@ -90,6 +90,9 @@ describe('PipelineView', () => {
       } satisfies Record<string, DerivedIssueState>,
       backendPanesById: {
         'pane-pan-2': { id: 'pane-pan-2', issue: 'PAN-2', role: 'work', harness: 'claude-code', model: 'opus', state: 'working' },
+        // PAN-5934: the one running reviewer pane in the default fixture — PAN-4
+        // reads REVIEW RUNNING; PAN-5 (an open PR with no pane) reads AWAITING REVIEW.
+        'pane-review-pan-4': { id: 'pane-review-pan-4', issue: 'PAN-4', role: 'review', harness: 'claude-code', model: 'opus', state: 'working' },
       },
       agentsById: {
         'agent-pan-2': {
@@ -263,15 +266,30 @@ describe('PipelineView', () => {
     const tiles = Array.from(strip.querySelectorAll('[data-component="metric-tile"]'));
     expect(tiles.map((tile) => tile.getAttribute('data-signal'))).toEqual(['info', 'info', 'review', 'success', 'cost']);
     expect(tiles.map((tile) => tile.querySelector('[data-component="metric-tile-value"]')?.textContent)).toEqual([
-      // 7 issues in a non-todo derived state, 1 live work pane, 2 issues in
-      // review (PAN-4 and PAN-5 both have an open PR), 1 ready to merge.
+      // 7 issues in a non-todo derived state, 1 live work pane, 1 running
+      // reviewer pane (PAN-4's; PAN-5 has an open PR but no pane), 1 ready to merge.
       '7',
       '1',
-      '2',
+      '1',
       '1',
       '$1.75',
     ]);
     expect(fetch).toHaveBeenCalledWith('/api/costs/stream?limit=500');
+  });
+
+  it('a review pane in state done contributes 0 to the Review running tile (PAN-5934)', () => {
+    useDashboardStore.setState({
+      backendPanesById: {
+        'pane-review-pan-4': { id: 'pane-review-pan-4', issue: 'PAN-4', role: 'review', harness: 'claude-code', model: 'opus', state: 'done' },
+      },
+    });
+
+    renderPipelineView();
+
+    const strip = screen.getByText('Active issues').closest('[data-component="metric-strip"]') as HTMLElement;
+    const tiles = Array.from(strip.querySelectorAll('[data-component="metric-tile"]'));
+
+    expect(tiles.map((tile) => tile.querySelector('[data-component="metric-tile-value"]')?.textContent)[2]).toBe('0');
   });
 
   it('derives the lane from the issue state, never from agent status', () => {
@@ -319,6 +337,59 @@ describe('PipelineView', () => {
     expect(within(workPhase).queryByText('Unknown agent work')).toBeNull();
     expect(within(planPhase).getByText('Errored agent work')).toBeInTheDocument();
     expect(within(planPhase).getByText('Unknown agent work')).toBeInTheDocument();
+  });
+
+  describe('the review-lane verb (PAN-5934 FR-3)', () => {
+    it('renders REVIEW RUNNING only for the issue with a working review pane', () => {
+      const { container } = renderPipelineView();
+      const pan4 = container.querySelector('[data-component="issue-row"][data-issue-id="PAN-4"]') as HTMLElement;
+      const pan5 = container.querySelector('[data-component="issue-row"][data-issue-id="PAN-5"]') as HTMLElement;
+
+      expect(pan4.querySelector('[data-component="verb-badge"]')).toHaveAttribute('data-variant', 'REVIEW RUNNING');
+      expect(pan5.querySelector('[data-component="verb-badge"]')).toHaveAttribute('data-variant', 'AWAITING REVIEW');
+    });
+
+    it('falls back to AWAITING REVIEW once the review pane is done', () => {
+      useDashboardStore.setState({
+        backendPanesById: {
+          'pane-review-pan-4': { id: 'pane-review-pan-4', issue: 'PAN-4', role: 'review', harness: 'claude-code', model: 'opus', state: 'done' },
+        },
+      });
+
+      const { container } = renderPipelineView();
+      const pan4 = container.querySelector('[data-component="issue-row"][data-issue-id="PAN-4"]') as HTMLElement;
+
+      expect(pan4.querySelector('[data-component="verb-badge"]')).toHaveAttribute('data-variant', 'AWAITING REVIEW');
+    });
+
+    it('renders DRAFT PR, PR OUTSIDE PIPELINE and CHANGES REQUESTED from the derived state', () => {
+      useDashboardStore.setState({
+        backendPanesById: {},
+        derivedIssueStateByIssueId: {
+          'PAN-4': {
+            issueId: 'PAN-4',
+            state: 'in-review',
+            pr: { url: 'https://example.com/pr/4', number: 4, reviewState: 'none', checks: 'pending', mergeable: null, isDraft: true },
+          },
+          'PAN-5': {
+            issueId: 'PAN-5',
+            state: 'in-review',
+            pr: { url: 'https://example.com/pr/5', number: 5, reviewState: 'none', checks: 'pending', mergeable: null },
+            prOutsidePipeline: { prNumber: 5, fix: 'Run `pan review request PAN-5`.' },
+          },
+          'PAN-6': { issueId: 'PAN-6', state: 'changes-requested' },
+        },
+      } as Parameters<typeof useDashboardStore.setState>[0]);
+
+      const { container } = renderPipelineView();
+      const pan4 = container.querySelector('[data-component="issue-row"][data-issue-id="PAN-4"]') as HTMLElement;
+      const pan5 = container.querySelector('[data-component="issue-row"][data-issue-id="PAN-5"]') as HTMLElement;
+      const pan6 = container.querySelector('[data-component="issue-row"][data-issue-id="PAN-6"]') as HTMLElement;
+
+      expect(pan4.querySelector('[data-component="verb-badge"]')).toHaveAttribute('data-variant', 'DRAFT PR');
+      expect(pan5.querySelector('[data-component="verb-badge"]')).toHaveAttribute('data-variant', 'PR OUTSIDE PIPELINE');
+      expect(pan6.querySelector('[data-component="verb-badge"]')).toHaveAttribute('data-variant', 'CHANGES REQUESTED');
+    });
   });
 
   it('opens an overflow action menu from a Pipeline row trailing slot', () => {

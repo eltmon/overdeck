@@ -2572,6 +2572,16 @@ Command Deck groups the attention into Needs you with the subline
 whose tooltip is the fix. `pan show <id>` prints the fix on a `fix` line, and
 `--json` carries `prOutsidePipeline`.
 
+On the Pipeline page, a review-lane row with an outside PR reads `PR OUTSIDE
+PIPELINE`; with no agent, the issue drawer's Conversation tab shows the fix
+(PAN-5934). A draft PR never qualifies for `pr-outside-pipeline`: widening it
+to drafts would push every draft into Needs you, and the fix text
+(`pan review request`) fails on a draft anyway. Instead a draft's row reads
+`DRAFT PR`, and the drawer tells the operator to mark it ready for review
+(`gh pr ready <n>` on GitHub) and then run `pan review request <ID>`.
+`DerivedPrState.isDraft` is present only when the forge reports the PR as a
+draft.
+
 ## Operator decisions (PAN-4383)
 
 A work agent that cannot continue without an operator decision runs

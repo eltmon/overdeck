@@ -1,4 +1,6 @@
-import type { Agent, DerivedIssueState, DerivedIssueStateName, Issue } from '../types';
+import { isActiveReviewerPane } from '@overdeck/contracts';
+
+import type { Agent, BackendPane, DerivedIssueState, DerivedIssueStateName, Issue } from '../types';
 
 /**
  * Pipeline lanes. PAN-3917: every lane is now fed by one derived issue state —
@@ -160,4 +162,24 @@ export function groupPipelineIssues(
   }
   for (const phase of PIPELINE_BOARD_PHASES) groups[phase].sort(comparePipelineIssues);
   return groups;
+}
+
+/** PAN-5934: upper-cased ids of issues with a running review, test or UAT pane. */
+export function issueIdsWithLiveReviewer(panes: Iterable<BackendPane>): Set<string> {
+  const ids = new Set<string>();
+  for (const pane of panes) {
+    if (pane.issue && isActiveReviewerPane(pane)) ids.add(pane.issue.toUpperCase());
+  }
+  return ids;
+}
+
+export type ReviewPhaseVerb = 'REVIEW RUNNING' | 'CHANGES REQUESTED' | 'DRAFT PR' | 'PR OUTSIDE PIPELINE' | 'AWAITING REVIEW';
+
+/** PAN-5934: what a review-lane row truthfully says (FR-3 steps 2-6). */
+export function reviewPhaseVerb(derived: DerivedIssueState | undefined, reviewerLive: boolean): ReviewPhaseVerb {
+  if (reviewerLive) return 'REVIEW RUNNING';
+  if (derived?.state === 'changes-requested') return 'CHANGES REQUESTED';
+  if (derived?.pr?.isDraft === true) return 'DRAFT PR';
+  if (derived?.prOutsidePipeline) return 'PR OUTSIDE PIPELINE';
+  return 'AWAITING REVIEW';
 }

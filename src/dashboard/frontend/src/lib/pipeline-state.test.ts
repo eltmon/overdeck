@@ -9,9 +9,11 @@ import {
   groupPipelineIssues,
   isIssueStuck,
   isPipelineReady,
+  issueIdsWithLiveReviewer,
   issueNeedsYou,
+  reviewPhaseVerb,
 } from './pipeline-state';
-import type { Agent, DerivedIssueState, DerivedIssueStateName, Issue } from '../types';
+import type { Agent, BackendPane, DerivedIssueState, DerivedIssueStateName, Issue } from '../types';
 
 const issue = (over: { labels?: string[]; stateType?: string } = {}) => ({
   labels: over.labels ?? [],
@@ -185,5 +187,56 @@ describe('pipeline board grouping', () => {
     const map = firstAgentByIssueId([first, second]);
     expect(map.get('pan-60')).toBe(first);
     expect(map.size).toBe(1);
+  });
+});
+
+function pane(over: Partial<BackendPane> = {}): BackendPane {
+  return {
+    id: 'w1:p1',
+    harness: 'claude-code',
+    model: 'claude-sonnet-5',
+    state: 'working',
+    ...over,
+  };
+}
+
+describe('reviewPhaseVerb (PAN-5934 FR-3)', () => {
+  it('REVIEW RUNNING beats changes-requested and a draft PR when a reviewer is live', () => {
+    expect(reviewPhaseVerb(derived('changes-requested', { pr: { url: 'https://x', number: 1, reviewState: 'none', checks: 'green', mergeable: true, isDraft: true } }), true)).toBe('REVIEW RUNNING');
+  });
+
+  it('CHANGES REQUESTED beats a draft PR when no reviewer is running', () => {
+    expect(reviewPhaseVerb(derived('changes-requested', { pr: { url: 'https://x', number: 1, reviewState: 'none', checks: 'green', mergeable: true, isDraft: true } }), false)).toBe('CHANGES REQUESTED');
+  });
+
+  it('DRAFT PR for a draft PR with no reviewer and not changes-requested', () => {
+    expect(reviewPhaseVerb(derived('in-review', { pr: { url: 'https://x', number: 1, reviewState: 'none', checks: 'green', mergeable: true, isDraft: true } }), false)).toBe('DRAFT PR');
+  });
+
+  it('PR OUTSIDE PIPELINE when prOutsidePipeline is present', () => {
+    expect(reviewPhaseVerb(derived('in-review', { prOutsidePipeline: { prNumber: 5, fix: 'Run `pan review request PAN-1`.' } }), false)).toBe('PR OUTSIDE PIPELINE');
+  });
+
+  it('AWAITING REVIEW for a plain open PR or an undefined derived state', () => {
+    expect(reviewPhaseVerb(derived('in-review', { pr: { url: 'https://x', number: 1, reviewState: 'none', checks: 'green', mergeable: true } }), false)).toBe('AWAITING REVIEW');
+    expect(reviewPhaseVerb(undefined, false)).toBe('AWAITING REVIEW');
+  });
+});
+
+describe('issueIdsWithLiveReviewer (PAN-5934)', () => {
+  it('upper-cases a working review pane\'s issue id', () => {
+    const ids = issueIdsWithLiveReviewer([pane({ issue: 'pan-4', role: 'review', state: 'working' })]);
+    expect(ids).toEqual(new Set(['PAN-4']));
+  });
+
+  it('excludes done, idle and exited review panes, work panes and panes without an issue', () => {
+    const ids = issueIdsWithLiveReviewer([
+      pane({ issue: 'pan-5', role: 'review', state: 'done' }),
+      pane({ issue: 'pan-6', role: 'review', state: 'idle' }),
+      pane({ issue: 'pan-7', role: 'review', state: 'exited' }),
+      pane({ issue: 'pan-8', role: 'work', state: 'working' }),
+      pane({ issue: undefined, role: 'review', state: 'working' }),
+    ]);
+    expect(ids.size).toBe(0);
   });
 });

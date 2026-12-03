@@ -33,11 +33,13 @@ import { XTerminal } from '../XTerminal';
 import { useConversationUiState } from '../../hooks/useConversationUiState';
 import { agentDisplayName, agentToConversation, isEndedAgent, sortIssueAgents, type SessionAgent } from '../../lib/agentConversation';
 import { getFriendlyModelName } from '../../lib/dashboard-utils';
-import { selectAgentById, useDashboardStore } from '../../lib/store';
+import { selectAgentById, useDashboardStore, useDerivedIssueState } from '../../lib/store';
 import { useAgentSessionOutcome } from '../../lib/useSessionOutcome';
 import { SESSION_ENDED_FALLBACK } from '../../lib/sessionOutcome';
 import { ViewToggle } from '../shared/ViewToggle';
 import { MenuItemButton, MenuOverlay, MenuSurface } from '../shared/ContextMenu';
+import { NoAgentPrNotice } from './NoAgentPrNotice';
+import { noAgentPrNotice } from './noAgentPrNotice';
 import styles from '../CommandDeck/styles/command-deck.module.css';
 
 // Re-exported so existing importers (IssueDrawer, dock, tests) keep working —
@@ -143,6 +145,12 @@ export function DrawerAgentSession({ view, agents, agentId, onSelectAgent, onCha
   const pickerRef = useRef<HTMLButtonElement>(null);
   const snapshot = useDashboardStore(selectAgentById(agent?.id ?? ''));
 
+  // PAN-5934: what the empty Conversation state says about an open PR, or
+  // null — computed before the early return below, since both empty-state
+  // layouts need it.
+  const derived = useDerivedIssueState(issueId ? issueId.toUpperCase() : null);
+  const prNotice = issueId ? noAgentPrNotice(derived, issueId) : null;
+
   const terminalDisabledReason = !agent
     ? 'No agent selected — start work to attach a terminal'
     : isEndedAgent(agent)
@@ -170,12 +178,18 @@ export function DrawerAgentSession({ view, agents, agentId, onSelectAgent, onCha
       return (
         <div data-testid={testId} className="flex min-h-0 flex-1 flex-col">
           <div data-section="StartAgentCta" data-testid="drawer-start-surface" className="m-auto w-full max-w-[440px] px-[20px] py-[32px]">
-            <div className="mb-[4px] text-[15px] font-semibold text-foreground">No agent has run on this issue yet</div>
-            <p className="mb-[16px] text-[13px] leading-[1.6] text-body-foreground">
-              {view === 'conversation'
-                ? "Plan it first, or start work directly. Overdeck creates the workspace, and each agent's conversation appears here while it works."
-                : "Plan it first, or start work directly. Overdeck creates the workspace, and the agent's live terminal appears here while it works."}
-            </p>
+            {prNotice ? (
+              <NoAgentPrNotice notice={prNotice} density="console" />
+            ) : (
+              <>
+                <div className="mb-[4px] text-[15px] font-semibold text-foreground">No agent has run on this issue yet</div>
+                <p className="mb-[16px] text-[13px] leading-[1.6] text-body-foreground">
+                  {view === 'conversation'
+                    ? "Plan it first, or start work directly. Overdeck creates the workspace, and each agent's conversation appears here while it works."
+                    : "Plan it first, or start work directly. Overdeck creates the workspace, and the agent's live terminal appears here while it works."}
+                </p>
+              </>
+            )}
             {issueId && <StartAgentCta issueId={issueId} density="console" />}
           </div>
         </div>
@@ -190,12 +204,18 @@ export function DrawerAgentSession({ view, agents, agentId, onSelectAgent, onCha
         <div className="mb-[8px] text-[10px] font-medium uppercase tracking-[0.08em] text-muted-foreground">
           {view === 'conversation' ? 'Conversation' : 'Terminal'}
         </div>
-        <p className="text-[12px] font-medium text-foreground">
-          Nothing here yet — no agent has started on this issue.
-        </p>
-        <p className="mt-[4px] text-[12px] leading-5 text-muted-foreground">
-          Start work and the live {view === 'conversation' ? 'conversation' : 'terminal'} appears here. Everything else about the issue is one tab away (Overview).
-        </p>
+        {prNotice ? (
+          <NoAgentPrNotice notice={prNotice} density="card" />
+        ) : (
+          <>
+            <p className="text-[12px] font-medium text-foreground">
+              Nothing here yet — no agent has started on this issue.
+            </p>
+            <p className="mt-[4px] text-[12px] leading-5 text-muted-foreground">
+              Start work and the live {view === 'conversation' ? 'conversation' : 'terminal'} appears here. Everything else about the issue is one tab away (Overview).
+            </p>
+          </>
+        )}
         {issueId && (
           <div className="mt-[12px]">
             <StartAgentCta issueId={issueId} density="console" />

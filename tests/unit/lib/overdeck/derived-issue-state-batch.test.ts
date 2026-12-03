@@ -263,6 +263,15 @@ describe('the batch door derives an outside PR', () => {
       expect(states.get('PAN-1')?.attention).toBeUndefined();
     }
   });
+
+  it('carries pr.isDraft true for a draft PR and no prOutsidePipeline or attention (PAN-5934)', async () => {
+    const read = vi.fn(async () => ({ prNumber: 7, fix: 'x' }));
+    const states = await load(row({ isDraft: true }), read);
+
+    expect(states.get('PAN-1')?.pr?.isDraft).toBe(true);
+    expect(states.get('PAN-1')?.prOutsidePipeline).toBeUndefined();
+    expect(states.get('PAN-1')?.attention).toBeUndefined();
+  });
 });
 
 describe('the batch door lists worktrees once (PAN-4605)', () => {

@@ -10,7 +10,9 @@ import {
   hasActualPendingQuestion,
   isAgentRunningStatus,
   isOutsidePipeline,
+  issueIdsWithLiveReviewer,
   PIPELINE_BOARD_PHASES,
+  reviewPhaseVerb,
   type PipelineIssuePhase,
 } from '../../lib/pipeline-state';
 import { useSharedTick } from '../../lib/useSharedTick';
@@ -165,9 +167,9 @@ function MetricIcon({ label }: { label: string }) {
   return <span aria-hidden="true">{label}</span>;
 }
 
-function verbBadgeForPhase(phase: PipelineIssuePhase) {
+function verbBadgeForPhase(phase: PipelineIssuePhase, derived: DerivedIssueState | undefined, reviewerLive: boolean) {
   if (phase === 'ship') return <VerbBadge variant="READY TO MERGE" />;
-  if (phase === 'review') return <VerbBadge variant="REVIEW RUNNING" />;
+  if (phase === 'review') return <VerbBadge variant={reviewPhaseVerb(derived, reviewerLive)} />;
   if (phase === 'work') return <VerbBadge variant="WORK RUNNING" />;
   if (phase === 'plan') return <VerbBadge variant="PLANNING" />;
   if (phase === 'ready') return <VerbBadge variant="READY" />;
@@ -190,9 +192,11 @@ type PipelineIssueRowProps = {
   onOpen: (issueId: string) => void;
   /** PAN-1234: keyboard navigation focus indicator. */
   focused?: boolean;
+  derived?: DerivedIssueState;
+  reviewerLive: boolean;
 };
 
-function PipelineIssueRow({ issue, phase, agent, costEvents, now, onOpen, focused = false }: PipelineIssueRowProps) {
+function PipelineIssueRow({ issue, phase, agent, costEvents, now, onOpen, focused = false, derived, reviewerLive }: PipelineIssueRowProps) {
   const [openSignal, setOpenSignal] = useState(0);
   const costSum = costEvents?.reduce((sum, event) => sum + event.cost, 0) ?? 0;
   const ledger = {
@@ -203,7 +207,7 @@ function PipelineIssueRow({ issue, phase, agent, costEvents, now, onOpen, focuse
   };
   // PAN-1234: override the phase verb with INPUT when the agent has an actual
   // pending operator question (hasActualPendingQuestion covers count/prompt).
-  const verbBadge = hasActualPendingQuestion(agent) ? <VerbBadge variant="INPUT" /> : verbBadgeForPhase(phase);
+  const verbBadge = hasActualPendingQuestion(agent) ? <VerbBadge variant="INPUT" /> : verbBadgeForPhase(phase, derived, reviewerLive);
 
   return (
     <IssueRow
@@ -231,6 +235,13 @@ export function PipelineView({ onSearchOpen, onTabChange, keyboardShortcutsDisab
   const issues = useDashboardStore(selectIssues) as Issue[];
   const derivedByIssueId = useDashboardStore((state) => state.derivedIssueStateByIssueId);
   const agents = useDashboardStore(selectAgents) as unknown as Agent[];
+  const backendPanesById = useDashboardStore((state) => state.backendPanesById);
+  // PAN-5934: a plain const, not useMemo — scripts/lint-manual-memo.sh ratchets
+  // new useMemo/useCallback/memo call sites (React Compiler owns memoization).
+  const liveReviewerIssueIds = issueIdsWithLiveReviewer(Object.values(backendPanesById));
+  // A number, never the Set itself — the Set is a new object every render and
+  // would recompute metricTiles on every render if used as a memo dependency.
+  const liveReviewerCount = liveReviewerIssueIds.size;
   const openIssue = useDashboardStore((state) => state.openIssue);
   const drawerIssueId = useDashboardStore((state) => state.drawer.issueId);
   const [filter, setFilter] = useState(readFilterState);
@@ -386,40 +397,30 @@ export function PipelineView({ onSearchOpen, onTabChange, keyboardShortcutsDisab
     return () => document.removeEventListener('keydown', handleKeyDown);
   }, [keyboardShortcutsDisabled, openIssue, pipelineIssueIds, selectedIssueId]);
 
-  const metricTiles = useMemo(() => {
-    const activeIssues = issues.filter((issue) => {
-      if (isOutsidePipeline(issue)) return false;
-      // Active issues = the pipeline set (the rendered lanes), NOT all open
-      // issues — raw backlog ('todo') is excluded so the header matches the
-      // Definition-of-Ready lanes below (PAN-1966).
-      return getPipelineIssuePhase(derivedForIssue(derivedByIssueId, issue), issue) !== 'todo';
-    }).length;
-    const workRunning = agents.filter((agent) => agent.role === 'work' && isRunningAgent(agent)).length;
-    const reviewIssueIds = new Set<string>();
+  // PAN-5934: a plain computation, not useMemo — adding liveReviewerCount (a
+  // plain-const number derived from a fresh Set every render) to a
+  // hand-written useMemo's dependency array breaks the React Compiler's
+  // manual-memo preservation check (PreserveManualMemo: "this dependency may
+  // be modified later"), skipping the whole component's auto-memoization.
+  // The compiler memoizes this itself.
+  const metricTilesActiveIssues = issues.filter((issue) => {
+    if (isOutsidePipeline(issue)) return false;
+    // Active issues = the pipeline set (the rendered lanes), NOT all open
+    // issues — raw backlog ('todo') is excluded so the header matches the
+    // Definition-of-Ready lanes below (PAN-1966).
+    return getPipelineIssuePhase(derivedForIssue(derivedByIssueId, issue), issue) !== 'todo';
+  }).length;
+  const metricTilesWorkRunning = agents.filter((agent) => agent.role === 'work' && isRunningAgent(agent)).length;
+  const metricTilesReadyToShip = Object.values(derivedByIssueId).filter((derived) => derived.state === 'ready').length;
+  const metricTilesSpend = costEventsTotal(eventsByIssue);
 
-    for (const agent of agents) {
-      if ((agent.role === 'review' || agent.role === 'test') && isRunningAgent(agent) && agent.issueId) {
-        reviewIssueIds.add(agent.issueId);
-      }
-    }
-
-    for (const derived of Object.values(derivedByIssueId)) {
-      if (derived.state === 'in-review' || derived.state === 'changes-requested') {
-        reviewIssueIds.add(derived.issueId);
-      }
-    }
-
-    const readyToShip = Object.values(derivedByIssueId).filter((derived) => derived.state === 'ready').length;
-    const spend = costEventsTotal(eventsByIssue);
-
-    return [
-      { id: 'active', eyebrow: 'Active issues', value: activeIssues, sub: 'open pipeline', icon: <MetricIcon label="●" />, signal: 'info' as const },
-      { id: 'work', eyebrow: 'Work running', value: workRunning, sub: 'work agents', icon: <MetricIcon label="▶" />, signal: 'info' as const },
-      { id: 'review', eyebrow: 'Review running', value: reviewIssueIds.size, sub: 'review gates', icon: <MetricIcon label="◆" />, signal: 'review' as const },
-      { id: 'ship', eyebrow: 'Ship', value: readyToShip, sub: 'ready to merge', icon: <MetricIcon label="↑" />, signal: 'success' as const },
-      { id: 'spend', eyebrow: 'Spend', value: formatCost(spend), sub: '24h spend', icon: <MetricIcon label="$" />, signal: 'cost' as const },
-    ];
-  }, [agents, eventsByIssue, issues, derivedByIssueId]);
+  const metricTiles = [
+    { id: 'active', eyebrow: 'Active issues', value: metricTilesActiveIssues, sub: 'open pipeline', icon: <MetricIcon label="●" />, signal: 'info' as const },
+    { id: 'work', eyebrow: 'Work running', value: metricTilesWorkRunning, sub: 'work agents', icon: <MetricIcon label="▶" />, signal: 'info' as const },
+    { id: 'review', eyebrow: 'Review running', value: liveReviewerCount, sub: 'active reviewers', icon: <MetricIcon label="◆" />, signal: 'review' as const },
+    { id: 'ship', eyebrow: 'Ship', value: metricTilesReadyToShip, sub: 'ready to merge', icon: <MetricIcon label="↑" />, signal: 'success' as const },
+    { id: 'spend', eyebrow: 'Spend', value: formatCost(metricTilesSpend), sub: '24h spend', icon: <MetricIcon label="$" />, signal: 'cost' as const },
+  ];
 
   function updateFilter(next: PipelineFilterState, scrollToPhase?: PipelineIssuePhase) {
     setFilter(next);
@@ -594,6 +595,8 @@ export function PipelineView({ onSearchOpen, onTabChange, keyboardShortcutsDisab
                 now={now}
                 focused={selectedIssueId === issue.identifier}
                 onOpen={(id) => { savedScrollTop.current = scrollContainerRef.current?.scrollTop ?? 0; openIssue(id); }}
+                derived={derivedForIssue(derivedByIssueId, issue)}
+                reviewerLive={liveReviewerIssueIds.has(issue.identifier.toUpperCase())}
               />
             ))}
           </section>

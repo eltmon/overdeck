@@ -458,6 +458,16 @@ branch checked out, remove that worktree once its session is finished, then
 run `pan review request <id>`. Overdeck then adopts the branch into a
 workspace and starts verification.
 
+### Pipeline row reads "DRAFT PR" or "AWAITING REVIEW"
+
+**DRAFT PR:** the issue's pull request is a draft. The pipeline never
+verifies or reviews a draft PR, so nothing is running. Mark it ready for
+review (`gh pr ready <n>` on GitHub), then run `pan review request <id>`.
+
+**AWAITING REVIEW:** the PR is open but no reviewer is currently running — a
+finished reviewer's pane does not count as running. If nothing starts on its
+own, run `pan review request <id>`.
+
 ### Command Deck shows "Unknown project"
 
 A URL such as `/command-deck/<slug>` shows an **Unknown project** state when
