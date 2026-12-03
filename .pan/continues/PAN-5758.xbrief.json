@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-5758",
   "created": "2026-12-03T19:57:37.390Z",
-  "updated": "2026-12-03T20:32:55.119Z",
+  "updated": "2026-12-03T20:33:06.630Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -66,6 +66,11 @@
     "desktop-spawn-env-pin.ac2": {
       "status": "completed",
       "doneAt": "2026-12-03T20:32:55.118Z"
+    },
+    "docs-loopback-default": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-5758",
+      "claimedAt": "2026-12-03T20:33:06.630Z"
     }
   }
 }
