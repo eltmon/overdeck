@@ -1,0 +1,138 @@
+/**
+ * PAN-5754 D-16 (FR-8): the routes hooks and in-pane helpers call accept either the internal
+ * token or an agent token that speaks only for itself.
+ *
+ * An isolated agent holds no internal token, so its hooks send its own agent token. Such a
+ * token passes only when its agent (or conversation) is the route's subject:
+ * - path-keyed routes (`/api/agents/:id/...`): the subject is `:id` — an agent id, or a
+ *   conversation's name or tmux session;
+ * - session-keyed hook routes (`session_id` in the body): the server resolves the session's
+ *   owner and compares it with the token. A session with no owner is refused for agent tokens.
+ * A token speaking for anyone else gets 403 `{ code: 'not-self' }`; every other credential,
+ * including none, gets 401. The internal token still passes everywhere it did.
+ */
+import type { HttpServerRequest, HttpServerResponse } from 'effect/unstable/http';
+
+import { normalizeAgentId } from '../../../lib/agents/identity.js';
+import { getConversationByClaudeSessionId, getConversationByName } from '../../../lib/overdeck/conversations.js';
+import { jsonResponse } from '../http-helpers.js';
+import { selfCallerFromCredential, type SelfCallerDeps } from '../self-caller.js';
+import { credentialScopes, hasDashboardInternalToken, resolveRequestCredential, type DashboardCredential } from './dashboard-auth.js';
+
+export const NOT_SELF = { error: 'an agent token can act only for its own agent', code: 'not-self' } as const;
+
+export type SelfAuthResult = { ok: true } | { ok: false; response: HttpServerResponse.HttpServerResponse };
+
+export interface AgentTokenIdentity {
+  agentId: string;
+  agentKind: 'agent' | 'conversation';
+}
+
+export interface SelfSubjectDeps {
+  conversationTmuxSession: (name: string) => string | null;
+  conversationNameForSession: (sessionId: string) => string | null;
+}
+
+const defaultDeps: SelfSubjectDeps = {
+  conversationTmuxSession: (name) => getConversationByName(name)?.tmuxSession ?? null,
+  conversationNameForSession: (sessionId) => getConversationByClaudeSessionId(sessionId)?.name ?? null,
+};
+
+const ok: SelfAuthResult = { ok: true };
+const unauthorized = (): SelfAuthResult => ({ ok: false, response: jsonResponse({ error: 'unauthorized' }, { status: 401 }) });
+const notSelf = (): SelfAuthResult => ({ ok: false, response: jsonResponse(NOT_SELF, { status: 403 }) });
+
+/** The agent or conversation an agent token names, or null for any other credential. */
+export function agentTokenIdentity(credential: DashboardCredential | null): AgentTokenIdentity | null {
+  if (credential?.kind !== 'token' || typeof credential.agentId !== 'string' || credential.agentId === '') return null;
+  if (credential.agentKind !== 'agent' && credential.agentKind !== 'conversation') return null;
+  return { agentId: credential.agentId, agentKind: credential.agentKind };
+}
+
+function normalizedAgentId(id: string): string | null {
+  try {
+    return normalizeAgentId(id);
+  } catch {
+    return null;
+  }
+}
+
+/** True when `subject` (an agent id, or a conversation name or tmux session) is the token's own owner. */
+export function tokenSpeaksFor(token: AgentTokenIdentity, subject: string, deps: SelfSubjectDeps = defaultDeps): boolean {
+  if (!subject) return false;
+  if (token.agentKind === 'agent') return normalizedAgentId(subject) === token.agentId;
+  return subject === token.agentId || subject === deps.conversationTmuxSession(token.agentId);
+}
+
+/** Path-keyed routes: the internal token, or an agent token for `subjectAgentId` itself. */
+export function authorizeInternalOrSelfAgent(
+  request: HttpServerRequest.HttpServerRequest,
+  subjectAgentId: string | null,
+  deps: SelfSubjectDeps = defaultDeps,
+): SelfAuthResult {
+  if (hasDashboardInternalToken(request)) return ok;
+  const token = agentTokenIdentity(resolveRequestCredential(request));
+  if (token === null) return unauthorized();
+  return subjectAgentId !== null && tokenSpeaksFor(token, subjectAgentId, deps) ? ok : notSelf();
+}
+
+/**
+ * Session-keyed hook routes: the internal token, or an agent token whose agent or conversation
+ * owns `sessionId`. `claimedAgentId` (a body's own agent id field, when it has one) must also be
+ * the token's own.
+ */
+export async function authorizeInternalOrSessionOwner(
+  request: HttpServerRequest.HttpServerRequest,
+  sessionId: string | null,
+  resolveAgentIdBySessionId: (sessionId: string) => Promise<string | null>,
+  claimedAgentId: string | null = null,
+  deps: SelfSubjectDeps = defaultDeps,
+): Promise<SelfAuthResult> {
+  if (hasDashboardInternalToken(request)) return ok;
+  const token = agentTokenIdentity(resolveRequestCredential(request));
+  if (token === null) return unauthorized();
+  if (!sessionId) return notSelf();
+  if (claimedAgentId && !tokenSpeaksFor(token, claimedAgentId, deps)) return notSelf();
+  const owner = token.agentKind === 'agent'
+    ? await resolveAgentIdBySessionId(sessionId)
+    : deps.conversationNameForSession(sessionId);
+  if (!owner) return notSelf();
+  return (token.agentKind === 'agent' ? normalizedAgentId(owner) : owner) === token.agentId ? ok : notSelf();
+}
+
+/** A body's string field, or null. */
+export function bodyString(body: Record<string, unknown>, ...keys: string[]): string | null {
+  for (const key of keys) {
+    const value = body[key];
+    if (typeof value === 'string' && value !== '') return value;
+  }
+  return null;
+}
+
+/** Cheap pre-check before reading a body: the internal token or some agent token. */
+export function hasInternalOrAgentToken(request: HttpServerRequest.HttpServerRequest): boolean {
+  return hasDashboardInternalToken(request) || agentTokenIdentity(resolveRequestCredential(request)) !== null;
+}
+
+/**
+ * PAN-5754 WI-14: `POST /api/issues/:id/complete-planning`. Its `operate` scope row admits agent
+ * tokens through the gate (an isolated planner's stop hook), so the handler keeps everything else
+ * from widening: an agent token passes only as the `plan` agent of that issue; any other credential
+ * must hold `admin`; an uncredentialed request is one the gate already trusted as local, as today.
+ * Returns a refusal response, or null to proceed.
+ */
+export function refuseCompletePlanning(
+  request: HttpServerRequest.HttpServerRequest,
+  issueId: string,
+  callerDeps?: SelfCallerDeps,
+): HttpServerResponse.HttpServerResponse | null {
+  const credential = resolveRequestCredential(request);
+  if (credential === null) return null;
+  if (agentTokenIdentity(credential) !== null) {
+    const caller = selfCallerFromCredential(credential, callerDeps);
+    if (caller.ok && caller.caller.role === 'plan' && caller.caller.issueId?.toLowerCase() === issueId.toLowerCase()) return null;
+    return jsonResponse({ error: 'only the issue\'s own planner may complete its planning', code: 'not-self' }, { status: 403 });
+  }
+  if (credentialScopes(credential).includes('admin')) return null;
+  return jsonResponse({ error: 'completing planning needs an admin credential', code: 'admin-required' }, { status: 403 });
+}
