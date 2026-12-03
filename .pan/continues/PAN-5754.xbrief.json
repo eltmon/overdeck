@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-5754",
   "created": "2026-12-03T21:28:28.525Z",
-  "updated": "2026-12-03T22:48:19.150Z",
+  "updated": "2026-12-03T22:55:35.478Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -350,9 +350,22 @@
       "doneAt": "2026-12-03T22:48:17.742Z"
     },
     "admission-pidns": {
-      "status": "in_progress",
+      "status": "completed",
       "claimedBy": "agent-pan-5754",
-      "claimedAt": "2026-12-03T22:48:19.149Z"
+      "claimedAt": "2026-12-03T22:48:19.149Z",
+      "doneAt": "2026-12-03T22:55:35.478Z"
+    },
+    "admission-pidns.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-03T22:55:35.478Z"
+    },
+    "admission-pidns.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-03T22:55:35.478Z"
+    },
+    "admission-pidns.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-03T22:55:35.478Z"
     }
   }
 }
