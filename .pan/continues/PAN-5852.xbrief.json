@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-5852",
   "created": "2026-12-02T23:09:02.954Z",
-  "updated": "2026-12-03T01:22:50.562Z",
+  "updated": "2026-12-03T01:25:43.270Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -344,9 +344,10 @@
       "doneAt": "2026-12-03T01:22:50.561Z"
     },
     "fork-through-server": {
-      "status": "in_progress",
+      "status": "completed",
       "claimedBy": "agent-pan-5852",
-      "claimedAt": "2026-12-03T01:17:20.944Z"
+      "claimedAt": "2026-12-03T01:17:20.944Z",
+      "doneAt": "2026-12-03T01:25:43.269Z"
     },
     "edit-from-here-row-wiring": {
       "status": "completed",
@@ -381,6 +382,26 @@
     "codex-fork-from-handshake.ac3": {
       "status": "completed",
       "doneAt": "2026-12-03T01:22:50.561Z"
+    },
+    "fork-through-server.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-03T01:25:43.269Z"
+    },
+    "fork-through-server.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-03T01:25:43.269Z"
+    },
+    "fork-through-server.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-03T01:25:43.269Z"
+    },
+    "fork-through-server.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-03T01:25:43.269Z"
+    },
+    "fork-through-server.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-03T01:25:43.269Z"
     }
   }
 }
