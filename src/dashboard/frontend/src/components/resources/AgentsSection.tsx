@@ -15,7 +15,7 @@ export function AgentsSection({ agents, filter, highlightedTarget, onFocusRow, o
 
   return (
     <section className="mb-6" aria-label="Agents">
-      <h2 className="mb-2 font-['DM_Mono'] text-xs uppercase text-muted-foreground">Agents · {rows.length}</h2>
+      <h2 className="mb-2 font-mono-ui text-xs uppercase text-muted-foreground">Agents · {rows.length}</h2>
       <div className="divide-y divide-border border border-border">
         {rows.map((agent) => {
           const stats = agent.resourceStats;
@@ -29,14 +29,14 @@ export function AgentsSection({ agents, filter, highlightedTarget, onFocusRow, o
             >
               <button type="button" className="text-left focus:outline-none" onFocus={() => onFocusRow(`agent:${agent.id}`)}>
                 <span className="block font-medium text-foreground">{stats?.agentId ?? agent.id}</span>
-                <span className="block font-['DM_Mono'] text-xs text-muted-foreground">{agent.issueId ?? 'unassigned'} · {agent.role ?? 'agent'} · {agent.model}</span>
+                <span className="block font-mono-ui text-xs text-muted-foreground">{agent.issueId ?? 'unassigned'} · {agent.role ?? 'agent'} · {agent.model}</span>
               </button>
               <span className="text-xs text-muted-foreground">
                 {chip ? `${chip.state}${chip.state === 'idle' && chip.idleMinutes !== null ? `-${chip.idleMinutes}m` : ''}${chip.fanOut ? ' · fan-out' : ''}` : agent.status}
               </span>
-              <span className="font-['DM_Mono'] text-xs text-muted-foreground">{stats?.cpuPercent ?? 0}% CPU</span>
-              <span className="font-['DM_Mono'] text-xs text-muted-foreground">{formatBytes(stats?.memoryBytes ?? 0)}</span>
-              <span className="font-['DM_Mono'] text-xs text-muted-foreground" title={subscriptionCovered ? `Hypothetical ${formatUsd(stats?.hypotheticalUsdPerHour ?? 0)}/h` : undefined}>
+              <span className="font-mono-ui text-xs text-muted-foreground">{stats?.cpuPercent ?? 0}% CPU</span>
+              <span className="font-mono-ui text-xs text-muted-foreground">{formatBytes(stats?.memoryBytes ?? 0)}</span>
+              <span className="font-mono-ui text-xs text-muted-foreground" title={subscriptionCovered ? `Hypothetical ${formatUsd(stats?.hypotheticalUsdPerHour ?? 0)}/h` : undefined}>
                 {formatUsd(stats?.burnUsdPerHour ?? 0)}/h · {formatUsd(stats?.totalUsd ?? agent.costSoFar ?? 0)}
               </span>
               <span className="flex justify-end gap-2">

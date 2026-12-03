@@ -67,7 +67,7 @@ export function MachineRoomTopbar({
           </div>
         </div>
       </div>
-      <div className="mt-2 font-['DM_Mono'] text-[11px] text-muted-foreground">
+      <div className="mt-2 font-mono-ui text-[11px] text-muted-foreground">
         / filter · S stop · P pause · L logs
       </div>
     </div>

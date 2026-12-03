@@ -170,7 +170,7 @@ export function MachineRoom({
               <h2 className="font-['Space_Grotesk'] text-lg font-semibold text-foreground">Logs · {logsPanel.title}</h2>
               <button type="button" className="border border-border px-2 py-1 text-xs uppercase" onClick={() => setLogsPanel(null)}>Close</button>
             </div>
-            <pre className="max-h-64 overflow-auto p-4 font-['DM_Mono'] text-xs text-foreground">{logsPanel.logs}</pre>
+            <pre className="max-h-64 overflow-auto p-4 font-mono text-xs text-foreground">{logsPanel.logs}</pre>
           </section>
         )}
         <HistorySection forecast={snapshot.forecast} onHighlightTarget={setHighlightedTarget} />
@@ -178,7 +178,7 @@ export function MachineRoom({
         <HostProcessesSection processes={snapshot.hostProcesses ?? []} filter={filter} onFocusRow={setFocusedRowId} />
         {groups.map((group) => (
           <section key={group.key} className="mb-6">
-            <h2 className="mb-2 font-['DM_Mono'] text-xs uppercase text-muted-foreground">
+            <h2 className="mb-2 font-mono-ui text-xs uppercase text-muted-foreground">
               {group.label} · {group.rows.length}
             </h2>
             <div className="divide-y divide-border border border-border">
@@ -190,9 +190,9 @@ export function MachineRoom({
                   onFocus={() => setFocusedRowId(row.id)}
                   onDoubleClick={() => row.kind === 'agent' && onNavigateToAgents?.(row.agent.id)}
                 >
-                  <span className="font-['DM_Mono'] text-xs uppercase text-muted-foreground">{row.kind}</span>
+                  <span className="font-mono-ui text-xs uppercase text-muted-foreground">{row.kind}</span>
                   <span className="truncate font-medium text-foreground">{row.label}</span>
-                  <span className="font-['DM_Mono'] text-xs text-muted-foreground">{row.issue}</span>
+                  <span className="font-mono-ui text-xs text-muted-foreground">{row.issue}</span>
                   <span className="text-xs text-muted-foreground">{row.status}</span>
                 </button>
               ))}

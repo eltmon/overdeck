@@ -39,7 +39,7 @@ export function HistorySection({ forecast, history, onHighlightTarget }: History
     <section className="mb-6 grid gap-4 xl:grid-cols-[1fr_320px]" aria-label="Last 24h">
       <div className="border border-border bg-background">
         <div className="border-b border-border px-4 py-3">
-          <h2 className="font-['DM_Mono'] text-xs uppercase text-muted-foreground">Last 24h</h2>
+          <h2 className="font-mono-ui text-xs uppercase text-muted-foreground">Last 24h</h2>
         </div>
         <ResourceHistoryChart history={data} />
         <div className="border-t border-border p-4">
@@ -47,7 +47,7 @@ export function HistorySection({ forecast, history, onHighlightTarget }: History
         </div>
       </div>
       <div className="border border-border bg-background">
-        <div className="border-b border-border px-4 py-3 font-['DM_Mono'] text-xs uppercase text-muted-foreground">Annotations</div>
+        <div className="border-b border-border px-4 py-3 font-mono-ui text-xs uppercase text-muted-foreground">Annotations</div>
         <div className="divide-y divide-border">
           {data.annotations.map((annotation) => (
             <button
@@ -57,7 +57,7 @@ export function HistorySection({ forecast, history, onHighlightTarget }: History
               onClick={() => activateAnnotation(annotation, onHighlightTarget)}
             >
               <span className="block font-medium text-foreground">{annotation.label}</span>
-              <span className="font-['DM_Mono'] text-xs text-muted-foreground">{annotation.targetKind}:{annotation.targetId}</span>
+              <span className="font-mono-ui text-xs text-muted-foreground">{annotation.targetKind}:{annotation.targetId}</span>
             </button>
           ))}
           {data.annotations.length === 0 && <div className="px-4 py-3 text-sm text-muted-foreground">No annotations</div>}
