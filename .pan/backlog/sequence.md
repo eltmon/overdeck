@@ -1,6 +1,6 @@
 # Backlog Sequence
 
-_Last sequenced: 2026-12-03T14:01:47Z · model: claude-opus-5-5 · open: 735_
+_Last sequenced: 2026-12-03T14:32:23Z · model: claude-opus-5-5 · open: 737_
 
 
 | rank | issue | size | importance | condition | epic | depends-on | why |
@@ -123,6 +123,7 @@ _Last sequenced: 2026-12-03T14:01:47Z · model: claude-opus-5-5 · open: 735_
 | 101 | PAN-5758 | S | medium | needs-refinement |  |  | Desktop dashboard server listens on 0.0.0.0; bind to loopback, but first check Docker workspaces that call back via host gateway. |
 | 102 | PAN-2817 | M | high | needs-refinement |  |  | Idle-at-prompt work/review agents are never redriven: gpt-5.6-sol sessions stop at the composer mid-task and sit for hours |
 | 103 | PAN-5888 | S | high | needs-refinement |  |  | Security follow-up to #5687: device/machine changes merged (#5889); left: notice on sign-ins after a recent device removal. |
+| 104 | PAN-5936 | S | high | ok |  |  | Hardening follow-up to PAN-5814: swap the review-free .pan/ blocklist for an allowlist in the merge door and pre-sync writer. |
 | 105 | PAN-2569 | XS | critical | ok |  |  | planning finalizes (issue→planned) but work agent does not auto-spawn |
 | 106 | PAN-4269 | M | high | ok |  |  | macOS conversations hang on 'Working…'/'waiting for transcript'; governor ruled out, root cause unknown (delivery or transcript find). |
 | 107 | PAN-3811 | M | high | ok |  |  | The PAN-3809 emergency strike prunes BuildKit unconditionally; inventory, bounded reclaim door and retention floor are still missing |
@@ -740,6 +741,7 @@ _Last sequenced: 2026-12-03T14:01:47Z · model: claude-opus-5-5 · open: 735_
 | 903 | PAN-5405 | S | medium | ok |  |  | CodeRabbit follow-up on PR #5403: changes-query refetch after turns, Send menu keyboard/scheduling guard, tab-menu focus. |
 | 904 | PAN-2423 | XS | low | stale |  |  | Likely fixed: rebuild now uses the PAN-3049 resolver (docker.ts:181) and reap has no hardcoded prefix; confirm and close. |
 | 907 | PAN-5467 | XL | low | needs-refinement | ✓ |  | Docs epic: all 23 referenced child issues are closed and no open child remains; confirm the overhaul is done and close. |
+| 908 | PAN-5935 | XS | low | ok |  |  | God View replayed merge animations on page load; fix already landed on main (8bed3ce7962). Only close-out remains. |
 
 ## Rationale detail
 
@@ -1070,10 +1072,10 @@ New substrate-improvement bug with a clear root cause and fix: StatusNarrative.t
 {
   "version": 1,
   "project": "overdeck",
-  "generatedAt": "2026-12-03T14:01:47Z",
+  "generatedAt": "2026-12-03T14:32:23Z",
   "model": "claude-opus-5-5",
   "pass": "incremental",
-  "openCount": 735,
+  "openCount": 737,
   "nodes": [
     {
       "issue": "PAN-5857",
@@ -2612,6 +2614,19 @@ New substrate-improvement bug with a clear root cause and fix: StatusNarrative.t
       "dependsOn": [],
       "why": "Security follow-up to #5687: device/machine changes merged (#5889); left: notice on sign-ins after a recent device removal.",
       "rationale": "PR #5889 merged the device and machine management half, so the size drops to S; the remaining sign-in notice still lacks acceptance criteria, so the condition stays needs-refinement and the rank holds.",
+      "gate": "auto",
+      "planning": "auto"
+    },
+    {
+      "issue": "PAN-5936",
+      "rank": 104,
+      "size": "S",
+      "importance": "high",
+      "score": 56,
+      "condition": "ok",
+      "dependsOn": [],
+      "why": "Hardening follow-up to PAN-5814: swap the review-free .pan/ blocklist for an allowlist in the merge door and pre-sync writer.",
+      "rationale": "New substrate-improvement issue, so it gets the high-importance floor. It closes a look-alike folder-name gap that could let a .pan/ path skip review, but the body calls it low-priority hardening, so it sits beside similar small security follow-ups (PAN-5888, PAN-5909) rather than above the pipeline-blocking substrate work.",
       "gate": "auto",
       "planning": "auto"
     },
@@ -10342,6 +10357,19 @@ New substrate-improvement bug with a clear root cause and fix: StatusNarrative.t
       "gate": "auto",
       "planning": "auto",
       "isEpic": true
+    },
+    {
+      "issue": "PAN-5935",
+      "rank": 908,
+      "size": "XS",
+      "importance": "low",
+      "score": 20,
+      "condition": "ok",
+      "dependsOn": [],
+      "why": "God View replayed merge animations on page load; fix already landed on main (8bed3ce7962). Only close-out remains.",
+      "rationale": "New issue whose fix is already on main, so it ranks at the bottom: nothing is left to build.",
+      "gate": "auto",
+      "planning": "auto"
     }
   ],
   "edges": [
@@ -11233,6 +11261,13 @@ New substrate-improvement bug with a clear root cause and fix: StatusNarrative.t
       "type": "informs",
       "source": "ai-inferred",
       "confidence": 0.7
+    },
+    {
+      "from": "PAN-5814",
+      "to": "PAN-5936",
+      "type": "informs",
+      "source": "ai-inferred",
+      "confidence": 0.8
     },
     {
       "from": "PAN-5824",
