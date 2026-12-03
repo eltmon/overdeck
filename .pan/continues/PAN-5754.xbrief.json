@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-5754",
   "created": "2026-12-03T21:28:28.525Z",
-  "updated": "2026-12-03T22:34:54.245Z",
+  "updated": "2026-12-03T22:41:36.099Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -278,9 +278,26 @@
       "doneAt": "2026-12-03T22:34:52.764Z"
     },
     "self-auth-routes": {
-      "status": "in_progress",
+      "status": "completed",
       "claimedBy": "agent-pan-5754",
-      "claimedAt": "2026-12-03T22:34:54.245Z"
+      "claimedAt": "2026-12-03T22:34:54.245Z",
+      "doneAt": "2026-12-03T22:41:36.098Z"
+    },
+    "self-auth-routes.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-03T22:41:36.098Z"
+    },
+    "self-auth-routes.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-03T22:41:36.098Z"
+    },
+    "self-auth-routes.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-03T22:41:36.098Z"
+    },
+    "self-auth-routes.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-03T22:41:36.098Z"
     }
   }
 }
