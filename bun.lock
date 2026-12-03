@@ -296,6 +296,7 @@
         "react-rnd": "^10.5.3",
         "react-router-dom": "^7.18.4",
         "reactflow": "^11.11.4",
+        "rehype-raw": "^7.0.0",
         "rehype-sanitize": "^6.0.0",
         "remark-gfm": "^4.0.1",
         "saxes": "6.0.0",

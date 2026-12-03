@@ -242,6 +242,7 @@ src/components/__tests__/palette-fleet-hits.test.tsx
 src/components/backlog/__tests__/PickupGateControls.test.tsx
 src/components/chat/SubagentRail.test.tsx
 src/components/chat/__tests__/ChatMarkdown.conversation-links.test.tsx
+src/components/chat/__tests__/ChatMarkdown.doc-html.test.tsx
 src/components/chat/__tests__/ChatMarkdown.issue-links.test.tsx
 src/components/chat/__tests__/ChatMarkdown.pull-request-links.test.tsx
 src/components/chat/__tests__/ChatMarkdown.relative-links.test.tsx
@@ -268,6 +269,7 @@ src/components/chat/__tests__/EffortPicker.test.tsx
 src/components/chat/__tests__/HandoffNotice.test.tsx
 src/components/chat/__tests__/HeldHandoffView.test.tsx
 src/components/chat/__tests__/ImageLightbox.test.tsx
+src/components/chat/__tests__/MarkdownDocAssets.test.tsx
 src/components/chat/__tests__/MarkdownDocLink.test.tsx
 src/components/chat/__tests__/MarkdownFileLink.test.tsx
 src/components/chat/__tests__/ModelPicker.test.tsx
@@ -559,7 +561,9 @@ src/lib/__tests__/issueActions.test.ts
 src/lib/__tests__/issueLinks.test.ts
 src/lib/__tests__/lastProject.test.ts
 src/lib/__tests__/linkedConversation.test.ts
+src/lib/__tests__/markdownDocAssets.test.ts
 src/lib/__tests__/markdownDocLinks.test.ts
+src/lib/__tests__/markdownDocSanitize.test.ts
 src/lib/__tests__/monaco-setup.test.ts
 src/lib/__tests__/nativeQuietReads.test.tsx
 src/lib/__tests__/needsYouTarget.test.ts
