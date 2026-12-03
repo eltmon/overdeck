@@ -7,11 +7,13 @@ import { describe, expect, it, vi } from 'vitest';
 import { s256 } from '../../../../lib/account/pkce.js';
 import type { AccountRecord } from '../../../../lib/account/store.js';
 import {
+  ACCOUNT_BLOCKED_MESSAGE,
   AccountSignInService,
   INVITE_ONLY_MESSAGE,
   NOT_LOOPBACK_BIND_MESSAGE,
   PENDING_SIGN_IN_TTL_MS,
   SIGN_IN_EXPIRED_MESSAGE,
+  SIGNUP_PAUSED_MESSAGE,
   type AccountSignInDeps,
 } from '../account-sign-in.js';
 
@@ -238,6 +240,19 @@ describe('AccountSignInService.complete (PAN-4960 WI-5)', () => {
     expect(result).toEqual({ kind: 'failed', message: INVITE_ONLY_MESSAGE });
     expect(h.fetchMock).not.toHaveBeenCalled();
     expect(h.service.view(true)).toEqual({ state: 'failed', authorizeUrl: null, message: INVITE_ONLY_MESSAGE });
+  });
+
+  it.each([
+    ['account_blocked', ACCOUNT_BLOCKED_MESSAGE],
+    ['signup_limited', SIGNUP_PAUSED_MESSAGE],
+  ] as const)('maps %s to its PAN-5828 message without a token request', async (reason, message) => {
+    const h = harness();
+    const { state } = await begin(h);
+    const result = await h.service.complete(callback({ state, error: 'access_denied', error_description: reason }));
+    expect(result).toEqual({ kind: 'failed', message });
+    expect(h.fetchMock).not.toHaveBeenCalled();
+    expect(h.writes).toEqual([]);
+    expect(h.service.view(true)).toEqual({ state: 'failed', authorizeUrl: null, message });
   });
 
   it('maps the other callback and exchange failures to the D-16 messages', async () => {
