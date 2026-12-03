@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-5928",
   "created": "2026-12-03T13:48:59.064Z",
-  "updated": "2026-12-03T14:11:46.701Z",
+  "updated": "2026-12-03T14:16:06.278Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -80,9 +80,26 @@
       "doneAt": "2026-12-03T14:11:39.256Z"
     },
     "tasks-badge-status-bucket": {
-      "status": "in_progress",
+      "status": "completed",
       "claimedBy": "agent-pan-5928",
-      "claimedAt": "2026-12-03T14:11:46.701Z"
+      "claimedAt": "2026-12-03T14:11:46.701Z",
+      "doneAt": "2026-12-03T14:16:06.278Z"
+    },
+    "tasks-badge-status-bucket.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-03T14:16:06.278Z"
+    },
+    "tasks-badge-status-bucket.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-03T14:16:06.278Z"
+    },
+    "tasks-badge-status-bucket.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-03T14:16:06.278Z"
+    },
+    "tasks-badge-status-bucket.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-03T14:16:06.278Z"
     }
   }
 }
