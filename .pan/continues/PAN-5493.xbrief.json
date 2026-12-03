@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-5493",
   "created": "2026-12-03T13:22:21.068Z",
-  "updated": "2026-12-03T13:41:10.032Z",
+  "updated": "2026-12-03T13:47:06.083Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -102,9 +102,26 @@
       "doneAt": "2026-12-03T13:41:07.195Z"
     },
     "cert-manager-backoff": {
-      "status": "in_progress",
+      "status": "completed",
       "claimedBy": "agent-pan-5493",
-      "claimedAt": "2026-12-03T13:41:10.032Z"
+      "claimedAt": "2026-12-03T13:41:10.032Z",
+      "doneAt": "2026-12-03T13:47:06.083Z"
+    },
+    "cert-manager-backoff.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-03T13:47:06.083Z"
+    },
+    "cert-manager-backoff.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-03T13:47:06.083Z"
+    },
+    "cert-manager-backoff.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-03T13:47:06.083Z"
+    },
+    "cert-manager-backoff.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-03T13:47:06.083Z"
     }
   }
 }
