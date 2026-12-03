@@ -4,17 +4,17 @@
     "created": "2026-12-03T06:03:03Z",
     "author": "overdeck/0.0.0",
     "description": "Plan for PAN-5844: Resources page UI defects: serif fallback font, 'Machine Room' title, dead Pause/S/P/L actions, every agent listed twice",
-    "updated": "2026-12-03T06:10:31.898Z"
+    "updated": "2026-12-03T06:12:30.102Z"
   },
   "plan": {
     "id": "pan-5844",
     "title": "Resources page UI defects: serif fallback font, 'Machine Room' title, dead Pause/S/P/L actions, every agent listed twice",
-    "status": "proposed",
+    "status": "running",
     "uid": "eb8110d8-0eaa-429a-b855-367bdb66f2e7",
     "author": "agent:claude-opus-5-5",
-    "sequence": 2,
+    "sequence": 5,
     "created": "2026-12-03T06:03:03Z",
-    "updated": "2026-12-03T06:10:31.898Z",
+    "updated": "2026-12-03T06:12:30.102Z",
     "references": [
       {
         "uri": "https://github.com/eltmon/overdeck/issues/5844",
@@ -654,5 +654,5 @@
       }
     ]
   },
-  "status": "proposed"
+  "status": "active"
 }
