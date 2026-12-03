@@ -1,0 +1,47 @@
+# MCP relay on Fly.io (PAN-5491). Operator-only: see docs/MCP-RELAY.md "Deploy".
+# Exactly one machine: tunnels live in process memory and the volume pins the machine.
+app = "overdeck-mcp-relay"
+primary_region = "iad"
+kill_signal = "SIGTERM"
+kill_timeout = 10
+
+[env]
+  MCP_RELAY_LISTEN_HOST = "0.0.0.0"
+  MCP_RELAY_LISTEN_PORT = "8443"
+  MCP_RELAY_PROXY_PROTOCOL = "v2"
+  MCP_RELAY_DATA_DIR = "/data"
+
+[[mounts]]
+  source = "mcp_relay_data"
+  destination = "/data"
+
+# Raw TCP only: Fly must not terminate TLS, so no HTTP service section and no
+# TLS or HTTP handler. The handler below prepends a PROXY v2 header with the
+# client address to every connection.
+[[services]]
+  protocol = "tcp"
+  internal_port = 8443
+  auto_stop_machines = "off"
+  auto_start_machines = false
+  min_machines_running = 1
+
+  [[services.ports]]
+    port = 443
+    handlers = ["proxy_proto"]
+    proxy_proto_options = { version = "v2" }
+
+  [services.concurrency]
+    type = "connections"
+    hard_limit = 20000
+    soft_limit = 15000
+
+  # Fly's checks reach the internal port without TLS or a PROXY header, so only
+  # a TCP check works; the operator checks /healthz from outside.
+  [[services.tcp_checks]]
+    interval = "15s"
+    timeout = "2s"
+    grace_period = "10s"
+
+[[vm]]
+  size = "shared-cpu-1x"
+  memory = "512mb"
