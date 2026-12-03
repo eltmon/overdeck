@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-5759",
   "created": "2026-12-03T21:39:58.446Z",
-  "updated": "2026-12-03T21:42:06.110Z",
+  "updated": "2026-12-03T21:42:28.677Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -38,6 +38,11 @@
     "policy-builder.ac6": {
       "status": "completed",
       "doneAt": "2026-12-03T21:42:06.110Z"
+    },
+    "csp-listener": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-5759",
+      "claimedAt": "2026-12-03T21:42:28.676Z"
     }
   }
 }
