@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-5853",
   "created": "2026-12-02T22:18:25.594Z",
-  "updated": "2026-12-03T00:52:03.667Z",
+  "updated": "2026-12-03T00:52:15.953Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -146,6 +146,11 @@
     "successor-archive.ac5": {
       "status": "completed",
       "doneAt": "2026-12-03T00:52:03.666Z"
+    },
+    "worktree-removal": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-5853",
+      "claimedAt": "2026-12-03T00:52:15.953Z"
     }
   },
   "agentModel": "claude-opus-5-5"
