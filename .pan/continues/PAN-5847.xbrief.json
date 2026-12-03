@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-5847",
   "created": "2026-12-03T13:56:11.591Z",
-  "updated": "2026-12-03T14:50:01.863Z",
+  "updated": "2026-12-03T14:50:11.926Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -220,6 +220,11 @@
     "reveal-listeners.ac3": {
       "status": "completed",
       "doneAt": "2026-12-03T14:50:01.863Z"
+    },
+    "history-chart": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-5847",
+      "claimedAt": "2026-12-03T14:50:11.926Z"
     }
   }
 }
