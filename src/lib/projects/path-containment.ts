@@ -60,15 +60,18 @@ const ROOT_CACHE_MAX = 256;
 const rootCache = new Map<string, { canonical: string; at: number }>();
 
 /**
- * `canonicalPath` for a projects.yaml root, memoized per root string for 30 s
- * (PAN-5812): roots rarely move, and every lookup used to resolve all of them.
+ * `canonicalPath` for a projects.yaml root, memoized for 30 s (PAN-5812):
+ * roots rarely move, and every lookup used to resolve all of them. The key is
+ * the `~`-expanded absolute path, so a `~` root follows the current home
+ * directory; only the symlink resolution is cached.
  */
 function canonicalRoot(path: string): string {
-  const hit = rootCache.get(path);
+  const key = resolve(expandHome(path));
+  const hit = rootCache.get(key);
   if (hit && Date.now() - hit.at < ROOT_TTL_MS) return hit.canonical;
   const canonical = canonicalPath(path);
-  rootCache.delete(path);
-  rootCache.set(path, { canonical, at: Date.now() });
+  rootCache.delete(key);
+  rootCache.set(key, { canonical, at: Date.now() });
   if (rootCache.size > ROOT_CACHE_MAX) {
     const oldest = rootCache.keys().next().value;
     if (oldest !== undefined) rootCache.delete(oldest);
