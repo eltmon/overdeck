@@ -12,7 +12,8 @@ import { readRemoteAccessConfig } from '../../../lib/remote-access/config.js';
 import { type ChannelMarker, channelOfRequest } from '../channel-peer.js';
 import { jsonResponse } from '../http-helpers.js';
 import { dashboardRunsInContainer, ensureManagedTraefikIdentity, managedTraefikIdentity, type ManagedTraefikIdentity } from '../managed-traefik-identity.js';
-import { publicIngressOf, publicIngressOfIncoming } from '../public-ingress.js';
+import { publicIngressOf, publicIngressOfIncoming, socketOfRequest } from '../public-ingress.js';
+import { isIsolatedPeerSelfAuthRoute, isSocketMarkedIsolated, markIsolatedPeer, type PeerSocket } from '../isolated-peer.js';
 import { gatePathname, requiredScopeFor } from '../route-scopes.js';
 import { getHeaderFromMap, getTrustedOrigins, normalizeOrigin, type HeaderMap } from './origin-validation.js';
 
@@ -414,7 +415,33 @@ function requestPeerAddress(request: HttpServerRequest.HttpServerRequest): strin
  * path that runs ahead of the remote request gate middleware (which awaits it).
  */
 export function ensurePeerIdentityFresh(request: HttpServerRequest.HttpServerRequest): Promise<void> {
-  return ensureManagedTraefikIdentity(requestPeerAddress(request));
+  return Promise.all([ensureManagedTraefikIdentity(requestPeerAddress(request)), resolveIsolatedLoopbackPeer(request)]).then(() => undefined);
+}
+
+function requestPathname(request: { url?: string }): string {
+  try {
+    return new URL(request.url ?? '/', 'http://local').pathname;
+  } catch {
+    return '';
+  }
+}
+
+/** PAN-5754 D-10: a peer-rule exception route (its handler checks its own non-dashboard secret). */
+function isPeerRuleExempt(request: HttpServerRequest.HttpServerRequest): boolean {
+  return isIsolatedPeerSelfAuthRoute(request.method, requestPathname(request), request.headers as HeaderMap);
+}
+
+/**
+ * PAN-5754 D-10: for a literal-loopback peer with no credential, resolve (once per connection)
+ * whether an isolated agent's process tree owns the connection; localPeerKind reads the mark.
+ */
+async function resolveIsolatedLoopbackPeer(request: HttpServerRequest.HttpServerRequest): Promise<void> {
+  const socket = socketOfRequest(request);
+  if (typeof socket !== 'object' || socket === null) return;
+  const addr = stripMappedPrefix(requestPeerAddress(request));
+  if (addr !== '127.0.0.1' && addr !== '::1') return;
+  if (isPeerRuleExempt(request) || resolveRequestCredential(request) !== null) return;
+  await markIsolatedPeer(socket as object & PeerSocket);
 }
 
 /**
@@ -451,7 +478,8 @@ function localPeerKind(request: HttpServerRequest.HttpServerRequest): 'loopback'
   if (!raw) return null;
   // Node reports dual-stack IPv4 peers as IPv4-mapped IPv6 (::ffff:a.b.c.d).
   const addr = stripMappedPrefix(raw);
-  if (addr === '127.0.0.1' || addr === '::1') return 'loopback';
+  // PAN-5754 D-10: a connection owned by an isolated agent's process tree is not local.
+  if (addr === '127.0.0.1' || addr === '::1') return isSocketMarkedIsolated(socketOfRequest(request)) && !isPeerRuleExempt(request) ? null : 'loopback';
   if (dashboardRunsInContainer()) return peerIsLocalContainerNetwork(addr, networkInterfaces()) ? 'container' : null;
   return peerIsManagedTraefikForLocalClient(addr, request.headers as HeaderMap, managedTraefikIdentity()) ? 'traefik' : null;
 }
@@ -487,7 +515,13 @@ export function isTrustedLocalCaller(request: HttpServerRequest.HttpServerReques
 export function isTrustedLocalNodeRequest(request: { headers: IncomingHttpHeaders; socket: object & { remoteAddress?: string } }): boolean {
   // PAN-5492: the substitute request below has no socket, so the relay tag is read here.
   if (publicIngressOfIncoming(request) !== null) return false;
-  return isTrustedLocalCaller({ headers: request.headers, remoteAddress: request.socket.remoteAddress ?? '' } as unknown as HttpServerRequest.HttpServerRequest);
+  return isTrustedLocalCaller({ headers: request.headers, remoteAddress: request.socket.remoteAddress ?? '', source: { socket: request.socket } } as unknown as HttpServerRequest.HttpServerRequest);
+}
+
+/** PAN-5754: {@link isTrustedLocalNodeRequest} after resolving the peer rule for the raw request's connection. */
+export async function isTrustedLocalNodeRequestAsync(request: { headers: IncomingHttpHeaders; socket: object & { remoteAddress?: string }; method?: string; url?: string }): Promise<boolean> {
+  await resolveIsolatedLoopbackPeer({ headers: request.headers, remoteAddress: request.socket.remoteAddress ?? '', source: { socket: request.socket }, method: request.method ?? 'GET', url: request.url ?? '/' } as unknown as HttpServerRequest.HttpServerRequest);
+  return isTrustedLocalNodeRequest(request);
 }
 
 /**
