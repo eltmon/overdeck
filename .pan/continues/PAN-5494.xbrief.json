@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-5494",
   "created": "2026-12-03T15:32:35.144Z",
-  "updated": "2026-12-03T16:14:08.261Z",
+  "updated": "2026-12-03T16:14:09.787Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -176,6 +176,11 @@
     "docs-mcp-relay-section.ac3": {
       "status": "completed",
       "doneAt": "2026-12-03T16:14:08.261Z"
+    },
+    "docs-hosted-bot-pages": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-5494",
+      "claimedAt": "2026-12-03T16:14:09.787Z"
     }
   }
 }
