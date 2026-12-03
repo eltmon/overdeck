@@ -213,6 +213,45 @@ describe('DrawerAgentSession view selector', () => {
     expect(screen.getByRole('tab', { name: 'Conversation' })).toBeEnabled();
   });
 
+  it('shows "Nothing here yet" in the toolbar layout when the issue has no agent and no PR (PAN-5934)', () => {
+    render(
+      <DrawerAgentSession
+        view="conversation"
+        agents={[]}
+        agentId={null}
+        issueId="PAN-1"
+        onSelectAgent={vi.fn()}
+      />,
+    );
+
+    expect(screen.getByText('Nothing here yet — no agent has started on this issue.')).toBeInTheDocument();
+  });
+
+  it('shows the PR notice instead of "Nothing here yet" for a draft PR with no agent (PAN-5934)', () => {
+    useDashboardStore.setState({
+      derivedIssueStateByIssueId: {
+        'PAN-1': {
+          issueId: 'PAN-1',
+          state: 'in-review',
+          pr: { url: 'https://github.com/o/r/pull/9', number: 9, reviewState: 'none', checks: 'green', mergeable: true, isDraft: true },
+        },
+      },
+    } as Parameters<typeof useDashboardStore.setState>[0]);
+
+    render(
+      <DrawerAgentSession
+        view="conversation"
+        agents={[]}
+        agentId={null}
+        issueId="PAN-1"
+        onSelectAgent={vi.fn()}
+      />,
+    );
+
+    expect(screen.getByText('PR #9 is a draft')).toBeInTheDocument();
+    expect(screen.queryByText('Nothing here yet — no agent has started on this issue.')).not.toBeInTheDocument();
+  });
+
   it('emits view changes without changing the selected agent', () => {
     const agents = [
       agent({ id: 'agent-work', role: 'work' }),
@@ -271,7 +310,7 @@ describe('DrawerAgentSession view selector', () => {
 
 describe('DrawerAgentSession conversation-header layout', () => {
   afterEach(() => {
-    useDashboardStore.setState({ agentsById: {} } as Parameters<typeof useDashboardStore.setState>[0]);
+    useDashboardStore.setState({ agentsById: {}, derivedIssueStateByIssueId: {} } as Parameters<typeof useDashboardStore.setState>[0]);
     useQueryMock.mockReturnValue({ data: null });
   });
 
@@ -361,6 +400,33 @@ describe('DrawerAgentSession conversation-header layout', () => {
     const surface = screen.getByTestId('drawer-start-surface');
     expect(surface).toHaveAttribute('data-section', 'StartAgentCta');
     expect(within(surface).getByRole('button', { name: 'Start agent' })).toBeInTheDocument();
+  });
+
+  it('shows the PR notice instead of the start surface for a draft PR with no agent (PAN-5934)', () => {
+    useDashboardStore.setState({
+      derivedIssueStateByIssueId: {
+        'PAN-1': {
+          issueId: 'PAN-1',
+          state: 'in-review',
+          pr: { url: 'https://github.com/o/r/pull/9', number: 9, reviewState: 'none', checks: 'green', mergeable: true, isDraft: true },
+        },
+      },
+    } as Parameters<typeof useDashboardStore.setState>[0]);
+
+    render(
+      <DrawerAgentSession
+        view="conversation"
+        layout="conversation-header"
+        agents={[]}
+        agentId={null}
+        issueId="PAN-1"
+        onSelectAgent={vi.fn()}
+      />,
+    );
+
+    expect(screen.getByText('PR #9 is a draft')).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'Open PR #9' })).toHaveAttribute('href', 'https://github.com/o/r/pull/9');
+    expect(screen.queryByText('No agent has run on this issue yet')).not.toBeInTheDocument();
   });
 
   it('shows the start or resume row under the meta row for an ended agent', () => {
