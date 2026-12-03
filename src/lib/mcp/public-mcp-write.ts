@@ -2,9 +2,11 @@
  * Write door for `mcp.public.enabled` (PAN-4947 D-3); mirrors color-themes/selection-write.ts.
  * Only that one node is edited with `setIn`, so every other node in config.yaml (comments,
  * unrelated keys) keeps its text. The gate sees the new value on its next request.
+ * PAN-5492 W-1 adds `savePublicMcpRelay` for the `mcp.public.relay` block.
  */
 import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
+import { RELAY_HOSTNAME_RE } from '@overdeck/contracts';
 import { isMap, parseDocument, type Document } from 'yaml';
 
 import { clearConfigCache } from '../config-yaml/load.js';
@@ -21,22 +23,54 @@ function ensureMapAt(doc: Document, path: readonly string[]): void {
   }
 }
 
+/** Read config.yaml as text; a missing file reads as empty. */
+async function readConfigText(path: string): Promise<string> {
+  try {
+    return await readFile(path, 'utf8');
+  } catch (err) {
+    if ((err as NodeJS.ErrnoException).code !== 'ENOENT') throw err;
+    return '';
+  }
+}
+
+async function commitConfig(path: string, doc: Document): Promise<void> {
+  await writeFileAtomic(path, doc.toString({ lineWidth: 120 }), 0o600);
+  clearConfigCache();
+  invalidatePublicMcpConfig();
+}
+
 export function savePublicMcpEnabled(enabled: boolean): Promise<void> {
   const path = join(getOverdeckHome(), 'config.yaml');
   return runSettingsWriteSerialized(async () => {
-    let text: string;
-    try {
-      text = await readFile(path, 'utf8');
-    } catch (err) {
-      if ((err as NodeJS.ErrnoException).code !== 'ENOENT') throw err;
-      text = '';
-    }
-    const doc = parseDocument(text);
+    const doc = parseDocument(await readConfigText(path));
     ensureMapAt(doc, ['mcp']);
     ensureMapAt(doc, ['mcp', 'public']);
     doc.setIn(['mcp', 'public', 'enabled'], enabled);
-    await writeFileAtomic(path, doc.toString({ lineWidth: 120 }), 0o600);
-    clearConfigCache();
-    invalidatePublicMcpConfig();
+    await commitConfig(path, doc);
+  });
+}
+
+/**
+ * PAN-5492 W-1: write `mcp.public.relay`. Enabling the relay also turns `mcp.public.enabled`
+ * on (PAN-5058 D-9); disabling leaves `mcp.public.enabled` and the hostname as they were.
+ * The hostname is written only when given, lowercased, and an invalid one rejects before
+ * anything is read or written.
+ */
+export function savePublicMcpRelay(patch: { enabled: boolean; hostname?: string }): Promise<void> {
+  let hostname: string | undefined;
+  if (patch.hostname !== undefined) {
+    hostname = patch.hostname.toLowerCase();
+    if (!RELAY_HOSTNAME_RE.test(hostname)) return Promise.reject(new Error('invalid relay hostname'));
+  }
+  const path = join(getOverdeckHome(), 'config.yaml');
+  return runSettingsWriteSerialized(async () => {
+    const doc = parseDocument(await readConfigText(path));
+    ensureMapAt(doc, ['mcp']);
+    ensureMapAt(doc, ['mcp', 'public']);
+    ensureMapAt(doc, ['mcp', 'public', 'relay']);
+    if (patch.enabled) doc.setIn(['mcp', 'public', 'enabled'], true);
+    doc.setIn(['mcp', 'public', 'relay', 'enabled'], patch.enabled);
+    if (hostname !== undefined) doc.setIn(['mcp', 'public', 'relay', 'hostname'], hostname);
+    await commitConfig(path, doc);
   });
 }
