@@ -136,3 +136,34 @@ export function refuseCompletePlanning(
   if (credentialScopes(credential).includes('admin')) return null;
   return jsonResponse({ error: 'completing planning needs an admin credential', code: 'admin-required' }, { status: 403 });
 }
+
+/**
+ * PAN-5754 WI-27: `POST /api/conversations/:name/control-ack` (the pi extension acks a control
+ * message). Its `tell` row admits any tell-scoped token, so a request with a credential must be
+ * the internal token, an admin credential, or an agent token for `:name` itself. An uncredentialed
+ * request is one the gate already trusted as local, as today.
+ */
+export function authorizeControlAck(request: HttpServerRequest.HttpServerRequest, name: string): SelfAuthResult {
+  const credential = resolveRequestCredential(request);
+  if (credential === null || credentialScopes(credential).includes('admin')) return ok;
+  return authorizeInternalOrSelfAgent(request, name);
+}
+
+/**
+ * PAN-5754 WI-27: `POST /api/specialists/:name/auto-complete`. An agent token passes only as a
+ * `review` or `test` agent whose own issue is the body's issue; other credentials keep today's
+ * internal-token check (the caller runs it when this returns null).
+ */
+export function refuseAgentAutoComplete(
+  request: HttpServerRequest.HttpServerRequest,
+  bodyIssueId: unknown,
+  callerDeps?: SelfCallerDeps,
+): HttpServerResponse.HttpServerResponse | 'not-an-agent-token' | null {
+  const credential = resolveRequestCredential(request);
+  if (agentTokenIdentity(credential) === null) return 'not-an-agent-token';
+  const caller = selfCallerFromCredential(credential, callerDeps);
+  const role = caller.ok ? caller.caller.role : null;
+  const issue = caller.ok ? caller.caller.issueId : null;
+  if ((role === 'review' || role === 'test') && typeof bodyIssueId === 'string' && issue !== null && issue.toLowerCase() === bodyIssueId.toLowerCase()) return null;
+  return jsonResponse({ error: 'only a review or test agent of this issue may auto-complete it', code: 'not-self' }, { status: 403 });
+}

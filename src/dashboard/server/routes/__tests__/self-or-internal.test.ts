@@ -18,7 +18,7 @@ const INTERNAL = 'a1'.repeat(32);
 const { _resetAccessTokensForTests, _settleAccessTokenWritesForTests, createAccessToken } = await import('../../../../lib/access-tokens.js');
 const { _resetInternalTokenCacheForTests } = await import('../../../../lib/internal-token.js');
 const { validateAgentRuntimeEventAuth } = await import('../agents/shared.js');
-const { authorizeInternalOrSessionOwner, refuseCompletePlanning } = await import('../self-or-internal.js');
+const { authorizeControlAck, authorizeInternalOrSessionOwner, refuseAgentAutoComplete, refuseCompletePlanning } = await import('../self-or-internal.js');
 
 function request(headers: Record<string, string> = {}) {
   return HttpServerRequest.fromWeb(new Request('http://dashboard.test/api/x', { method: 'POST', headers }));
@@ -138,5 +138,34 @@ describe('complete-planning credential check (WI-14)', () => {
   it('keeps the internal token and an uncredentialed (gate-trusted local) request', () => {
     expect(refuseCompletePlanning(request({ 'x-overdeck-internal-token': INTERNAL }), 'PAN-1', callerDeps)).toBeNull();
     expect(refuseCompletePlanning(request(), 'PAN-1', callerDeps)).toBeNull();
+  });
+});
+
+describe('pi extension routes (WI-27)', () => {
+  const callerDeps = {
+    getAgentState: (id: string) => ({ 'agent-pan-1-review': { workspace: '/w', issueId: 'PAN-1' }, 'agent-pan-1': { workspace: '/w', issueId: 'PAN-1' } } as Record<string, { workspace: string; issueId: string }>)[id] ?? null,
+    getConversationByName: () => null,
+  };
+
+  it("control-ack: the agent's own token passes, another agent's token gets 403 not-self", async () => {
+    const headers = await agentToken('agent-pan-1', 'work');
+    expect(await status(authorizeControlAck(request(headers), 'agent-pan-1'))).toBe('ok');
+    expect(await status(authorizeControlAck(request(headers), 'agent-pan-2'))).toMatchObject({ status: 403, body: { code: 'not-self' } });
+  });
+
+  it('control-ack: no credential (gate-trusted local) and the internal token pass; a plain tell token does not', async () => {
+    expect(await status(authorizeControlAck(request(), 'agent-pan-2'))).toBe('ok');
+    expect(await status(authorizeControlAck(request({ 'x-overdeck-internal-token': INTERNAL }), 'agent-pan-2'))).toBe('ok');
+    const { token } = await createAccessToken({ name: 'phone-ish', kind: 'token', scopes: ['tell'] });
+    expect(await status(authorizeControlAck(request({ authorization: `Bearer ${token}` }), 'agent-pan-2'))).toMatchObject({ status: 401 });
+  });
+
+  it('auto-complete: a work token gets 403; a review token for its own issue passes; non-agent credentials fall through', async () => {
+    const work = refuseAgentAutoComplete(request(await agentToken('agent-pan-1', 'work')), 'PAN-1', callerDeps);
+    expect((work as { status: number }).status).toBe(403);
+    const reviewHeaders = await agentToken('agent-pan-1-review', 'review', 'agent', ['tell']);
+    expect(refuseAgentAutoComplete(request(reviewHeaders), 'PAN-1', callerDeps)).toBeNull();
+    expect((refuseAgentAutoComplete(request(reviewHeaders), 'PAN-2', callerDeps) as { status: number }).status).toBe(403);
+    expect(refuseAgentAutoComplete(request({ 'x-overdeck-internal-token': INTERNAL }), 'PAN-1', callerDeps)).toBe('not-an-agent-token');
   });
 });

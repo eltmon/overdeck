@@ -14,6 +14,7 @@ import { jsonResponse } from '../../http-helpers.js';
 import { getDerivedIssueState } from '../../services/derived-issue-state.js';
 import { EventStoreService } from '../../services/domain-services.js';
 import { validateAgentRuntimeEventAuth } from '../agents.js';
+import { refuseAgentAutoComplete } from '../self-or-internal.js';
 import { httpHandler } from '../http-handler.js';
 import { killSession } from '../../../../lib/tmux.js';
 import {
@@ -601,12 +602,17 @@ const postSpecialistAutoCompleteRoute = HttpRouter.add(
   '/api/specialists/:name/auto-complete',
   httpHandler(Effect.gen(function* () {
     const request = yield* HttpServerRequest.HttpServerRequest;
-    const auth = yield* Effect.promise(() => validateAgentRuntimeEventAuth(request));
-    if (!auth.ok) return auth.response;
-
     const params = yield* HttpRouter.params;
     const name = params['name'] as string;
     const body = (yield* readJsonBody) as SpecialistAutoCompleteBody;
+    // PAN-5754 WI-27: a review/test agent's own token for its own issue, else the internal token.
+    const agentRefusal = refuseAgentAutoComplete(request, body.issueId);
+    if (agentRefusal === 'not-an-agent-token') {
+      const auth = yield* Effect.promise(() => validateAgentRuntimeEventAuth(request));
+      if (!auth.ok) return auth.response;
+    } else if (agentRefusal !== null) {
+      return agentRefusal;
+    }
     const eventStore = yield* EventStoreService;
     const { issueId: requestIssueId, status: requestStatus, agentId } = body;
 
