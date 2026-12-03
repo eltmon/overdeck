@@ -4,12 +4,17 @@
 
 import { describe, expect, it, vi } from "vitest";
 
+import { dashboardScriptPolicy } from "../src/csp-policy.js";
 import {
   allowPermission,
   guardNavigation,
+  installDashboardCsp,
   installPermissionHandlers,
   isDashboardUrl,
   isTrustedSender,
+  shouldApplyDashboardCsp,
+  type DashboardCspOptions,
+  type HeadersReceivedLike,
 } from "../src/window-security.js";
 
 const LOCAL = "http://127.0.0.1:7825";
@@ -132,5 +137,111 @@ describe("permissions", () => {
 
     expect(check(null, "clipboard-read", LOCAL, { requestingUrl: `${LOCAL}/`, isMainFrame: true })).toBe(true);
     expect(check(null, "clipboard-read", "https://evil.example", { isMainFrame: true })).toBe(false);
+  });
+});
+
+describe("shouldApplyDashboardCsp", () => {
+  const html = { "content-type": ["text/html; charset=utf-8"] };
+  const details = (overrides: Partial<HeadersReceivedLike> = {}): HeadersReceivedLike => ({
+    url: `${LOCAL}/`,
+    resourceType: "mainFrame",
+    responseHeaders: html,
+    ...overrides,
+  });
+
+  it("applies to the local dashboard's own HTML main-frame document", () => {
+    expect(shouldApplyDashboardCsp(details(), LOCAL)).toBe(true);
+    expect(shouldApplyDashboardCsp(details({ responseHeaders: { "Content-Type": "text/html" } }), LOCAL)).toBe(true);
+  });
+
+  it("skips anything that is not a main frame", () => {
+    for (const resourceType of ["subFrame", "script", "xhr"]) {
+      expect(shouldApplyDashboardCsp(details({ resourceType }), LOCAL), resourceType).toBe(false);
+    }
+  });
+
+  it("skips other origins, loopback aliases included", () => {
+    for (const url of ["http://127.0.0.1:7826/", "http://localhost:7825/", "http://[::1]:7825/"]) {
+      expect(shouldApplyDashboardCsp(details({ url }), LOCAL), url).toBe(false);
+    }
+  });
+
+  it("skips the API, non-HTML responses and responses with their own CSP", () => {
+    expect(shouldApplyDashboardCsp(details({ url: `${LOCAL}/api/health` }), LOCAL)).toBe(false);
+    expect(shouldApplyDashboardCsp(details({ url: `${LOCAL}/api` }), LOCAL)).toBe(false);
+    const javascript = { "content-type": ["application/javascript"] };
+    expect(shouldApplyDashboardCsp(details({ responseHeaders: javascript }), LOCAL)).toBe(false);
+    for (const key of ["content-security-policy", "Content-Security-Policy"]) {
+      const responseHeaders = { ...html, [key]: ["default-src 'none'"] };
+      expect(shouldApplyDashboardCsp(details({ responseHeaders }), LOCAL), key).toBe(false);
+    }
+  });
+
+  it("skips when there is no local dashboard", () => {
+    expect(shouldApplyDashboardCsp(details(), null)).toBe(false);
+    expect(shouldApplyDashboardCsp(details(), "")).toBe(false);
+  });
+});
+
+describe("installDashboardCsp", () => {
+  const INDEX = "<script>boot()</script>";
+  type Listener = (details: HeadersReceivedLike, callback: (response: object) => void) => void;
+
+  function install(readIndexHtml: DashboardCspOptions["readIndexHtml"]) {
+    const onHeadersReceived = vi.fn();
+    const log = vi.fn();
+    installDashboardCsp({ webRequest: { onHeadersReceived } } as never, {
+      localDashboardUrl: () => LOCAL,
+      readIndexHtml,
+      log,
+    });
+    expect(onHeadersReceived).toHaveBeenCalledTimes(1);
+    expect(onHeadersReceived.mock.calls[0]).toHaveLength(1);
+    const listener = onHeadersReceived.mock.calls[0]![0] as Listener;
+    const respond = (responseHeaders: Record<string, string[] | string>, url = `${LOCAL}/`) =>
+      new Promise<object>((resolve) => listener({ url, resourceType: "mainFrame", responseHeaders }, resolve));
+    return { respond, log };
+  }
+
+  it("adds the policy when the response's ETag is the hashed file's", async () => {
+    const readIndexHtml = vi.fn(async () => ({ html: INDEX, etag: '"a-1"' }));
+    const { respond, log } = install(readIndexHtml);
+    for (const headers of [
+      { "content-type": ["text/html"], etag: ['"a-1"'] },
+      { "Content-Type": ["text/html"], ETag: ['"a-1"'] },
+      { "content-type": ["text/html"], etag: ['W/"a-1"'] },
+    ]) {
+      expect(await respond(headers)).toEqual({
+        responseHeaders: { ...headers, "Content-Security-Policy": [dashboardScriptPolicy(INDEX)] },
+      });
+    }
+    expect(log).not.toHaveBeenCalled();
+  });
+
+  it("fails open when the ETag differs or is missing", async () => {
+    const { respond, log } = install(async () => ({ html: INDEX, etag: '"a-1"' }));
+    expect(await respond({ "content-type": ["text/html"], etag: ['"a-2"'] })).toEqual({});
+    expect(await respond({ "content-type": ["text/html"] })).toEqual({});
+    expect(log.mock.calls).toEqual([["[desktop] content security policy skipped: index.html changed since it was served"]]);
+  });
+
+  it("passes non-matching responses through without reading index.html", async () => {
+    const readIndexHtml = vi.fn(async () => ({ html: INDEX, etag: '"a-1"' }));
+    const { respond } = install(readIndexHtml);
+    expect(await respond({ "content-type": ["application/javascript"], etag: ['"a-1"'] }, `${LOCAL}/assets/a.js`)).toEqual({});
+    expect(readIndexHtml).not.toHaveBeenCalled();
+  });
+
+  it("fails open with one log line when index.html is unreadable", async () => {
+    const readIndexHtml = vi
+      .fn<DashboardCspOptions["readIndexHtml"]>()
+      .mockResolvedValueOnce(null)
+      .mockRejectedValueOnce(new Error("EACCES"));
+    const { respond, log } = install(readIndexHtml);
+    const headers = { "content-type": ["text/html"], etag: ['"a-1"'] };
+    expect(await respond(headers)).toEqual({});
+    expect(await respond(headers)).toEqual({});
+    expect(readIndexHtml).toHaveBeenCalledTimes(2);
+    expect(log.mock.calls).toEqual([["[desktop] content security policy skipped: index.html unreadable"]]);
   });
 });
