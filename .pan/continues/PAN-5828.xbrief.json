@@ -1,0 +1,18 @@
+{
+  "version": "1",
+  "issueId": "PAN-5828",
+  "created": "2026-12-03T03:57:22.316Z",
+  "updated": "2026-12-03T03:57:22.316Z",
+  "gitState": {},
+  "decisions": [],
+  "hazards": [],
+  "resumePoint": null,
+  "sessionHistory": [],
+  "items": {
+    "dashboard-refusal-messages": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-5828",
+      "claimedAt": "2026-12-03T03:57:22.316Z"
+    }
+  }
+}
