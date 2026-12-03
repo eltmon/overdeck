@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-5492",
   "created": "2026-12-03T10:29:59.556Z",
-  "updated": "2026-12-03T10:58:53.255Z",
+  "updated": "2026-12-03T11:02:06.323Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -132,9 +132,22 @@
       "doneAt": "2026-12-03T10:58:52.043Z"
     },
     "mcp-route-relay": {
-      "status": "in_progress",
+      "status": "completed",
       "claimedBy": "agent-pan-5492",
-      "claimedAt": "2026-12-03T10:58:53.255Z"
+      "claimedAt": "2026-12-03T10:58:53.255Z",
+      "doneAt": "2026-12-03T11:02:06.323Z"
+    },
+    "mcp-route-relay.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-03T11:02:06.323Z"
+    },
+    "mcp-route-relay.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-03T11:02:06.323Z"
+    },
+    "mcp-route-relay.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-03T11:02:06.323Z"
     }
   }
 }
