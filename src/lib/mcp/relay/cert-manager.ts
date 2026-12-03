@@ -101,6 +101,8 @@ export class RelayCertificateManager {
   private readonly deps: RelayCertificateManagerDeps;
   private readonly log: (line: string) => void;
   private stopped = false;
+  /** False until start() has restored acme-state.json, so an early check cannot skip a persisted wait. */
+  private restored = false;
   /** Serial of the context last written to the slot; undefined until the first check. */
   private servingSerial: string | null | undefined = undefined;
   private serving: StoredCertificate | null = null;
@@ -127,12 +129,13 @@ export class RelayCertificateManager {
       this.failures = state.failures;
       if (state.retryAt > Date.now()) this.armRetry(state.retryAt);
     }
+    this.restored = true;
     this.armCheckTimer();
     await this.check();
   }
 
   async check(): Promise<void> {
-    if (this.stopped) return;
+    if (this.stopped || !this.restored) return;
     const { dir, hostname, authorityId } = this.deps;
     const stored = await loadRelayCertificate(dir, hostname, Date.now());
     const issued = await readIssuedCertificates(dir);

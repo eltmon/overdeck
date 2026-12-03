@@ -169,6 +169,20 @@ describe('RelayCertificateManager back-off', () => {
     expect(await readAcmeState(dir)).toEqual({ hostname: HOST, failures: 2, retryAt: Date.now() + 2 * HOUR_MS });
   });
 
+  it('orders nothing from a check that runs before start has restored the back-off', async () => {
+    await writeAcmeState(dir, { hostname: HOST, failures: 2, retryAt: Date.now() + 2 * HOUR_MS });
+    const ca = authority(succeeding);
+    const { manager: m } = manager(ca);
+
+    // The tunnel can report online before start() has read acme-state.json.
+    await m.check();
+    expect(ca.calls).toBe(0);
+    await m.start();
+
+    expect(ca.calls).toBe(0);
+    expect(m.status().state).toBe('waiting');
+  });
+
   it('ignores a back-off state written for another hostname', async () => {
     await writeAcmeState(dir, { hostname: HOST_B, failures: 3, retryAt: Date.now() + 4 * HOUR_MS });
     const ca = authority(succeeding);

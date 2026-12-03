@@ -132,7 +132,7 @@ Every order asks for exactly one identifier, the relay hostname (common name and
 
 An order running is `ordering`; otherwise a pending back-off is `waiting`; otherwise a serving certificate is `valid`; otherwise `none`. `error` keeps the last failure until the next success. With no manager running the status is `none`.
 
-**Logs.** One line per transition, never a key, certificate or key authorization: `[mcp-relay] cert=loaded expiresAt=<iso>`, `cert=ordering`, `cert=issued expiresAt=<iso>`, and `cert=failed code=<code> retryAt=<iso> message=<first 200 characters of the CA's error>`.
+**Logs.** One line per transition, never a key, certificate or key authorization: `[mcp-relay] cert=loaded expiresAt=<iso>`, `cert=ordering`, `cert=issued expiresAt=<iso>`, and `cert=failed code=<code> retryAt=<iso> message=<first 200 characters of the CA's error>`. A failed write of `acme-state.json` logs `cert=state-write-failed message=<first 200 characters>` and does not stop the manager.
 
 **Wiring.** `startAnywhere` passes `createDefaultRelayCertificates` to `startMcpRelayTunnel` as `deps.certificates`; without it the service orders nothing. `restartMcpRelayTunnel()` reuses the last deps, so S-E must call it, never a bare `startMcpRelayTunnel()`, after a config write.
 
