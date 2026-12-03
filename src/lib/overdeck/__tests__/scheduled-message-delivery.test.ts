@@ -414,3 +414,51 @@ describe('decodeDoorResponse', () => {
     expect(decodeDoorResponse(jsonResponse({ code: 'x' }, { status: 409 }))).toEqual({ status: 409, body: { code: 'x' } });
   });
 });
+
+describe('deliverScheduledHeadNow (PAN-5856)', () => {
+  it('sends a pending head now although the transcript still names a future reset', async () => {
+    const { tick, store } = await setup();
+    const h = harness();
+    h.setLimit(limitedState);
+    await schedule('continue');
+
+    expect(await tick.deliverScheduledHeadNow('conv-a', h.deps)).toBe('sent');
+    expect(h.delivered).toEqual(['continue']);
+    expect(store.headScheduledMessage('conv-a')).toMatchObject({ status: 'sent' });
+  });
+
+  it('refuses a head the tick has already claimed', async () => {
+    const { tick, store } = await setup();
+    const h = harness();
+    const message = await schedule('continue');
+    expect(store.claimScheduledMessage(message.id, Date.now())).toBe(true);
+
+    expect(await tick.deliverScheduledHeadNow('conv-a', h.deps)).toBe('not-claimed');
+    expect(h.delivered).toEqual([]);
+    expect(store.headScheduledMessage('conv-a')).toMatchObject({ status: 'sending' });
+  });
+
+  it('answers not-claimed when there is no conversation or no queued message', async () => {
+    const { tick } = await setup();
+    const h = harness();
+    expect(await tick.deliverScheduledHeadNow('conv-a', h.deps)).toBe('not-claimed');
+    expect(await tick.deliverScheduledHeadNow('no-such-conversation', h.deps)).toBe('not-claimed');
+    expect(h.delivered).toEqual([]);
+  });
+
+  it('marks a 503 unknown and never pastes the row again', async () => {
+    const { tick, store } = await setup();
+    const h = harness();
+    await schedule('continue');
+    h.setDeliver({ status: 503, body: { error: 'delivery not confirmed' } });
+
+    expect(await tick.deliverScheduledHeadNow('conv-a', h.deps)).toBe('unknown');
+    expect(store.headScheduledMessage('conv-a')).toMatchObject({ status: 'unknown' });
+
+    h.setDeliver({ status: 200, body: { ok: true } });
+    expect(await tick.deliverScheduledHeadNow('conv-a', h.deps)).toBe('not-claimed');
+    await advanceTo(DUE_AT);
+    await tick.tickScheduledMessages(h.deps);
+    expect(h.delivered).toEqual(['continue']);
+  });
+});

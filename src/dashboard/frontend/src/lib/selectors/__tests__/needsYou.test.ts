@@ -320,3 +320,14 @@ describe('buildNeedsYouItems restart recovery (PAN-5803)', () => {
     expect(navigateToDecisionSubject).not.toHaveBeenCalled()
   })
 })
+
+describe('buildNeedsYouItems usage-limit hold (PAN-5856)', () => {
+  it('opens the Activity page, where the hold card lives, instead of a subject', () => {
+    window.history.pushState({}, '', '/')
+    const snapshot = { entries: [], run: null, autoResumeEnabled: true }
+    const [item] = buildNeedsYouItems(sources({ decisions: [decision('usage-limit-hold', { kinds: ['usageLimit'], usageLimitHold: snapshot })] }))
+    item!.open()
+    expect(window.location.pathname).toBe('/activity')
+    expect(navigateToDecisionSubject).not.toHaveBeenCalled()
+  })
+})
