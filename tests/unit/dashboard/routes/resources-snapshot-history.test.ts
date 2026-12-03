@@ -28,6 +28,17 @@ vi.mock('../../../../src/lib/system-health/cpu-psi.js', () => ({
   readCpuPsi: async () => ({ someAvg10: 12, someAvg60: 40 }),
 }));
 vi.mock('../../../../src/lib/costs/compute-cost.js', () => ({ readComputeCostSnapshot }));
+// A collector that never polls: no real `docker` runs, and its rows stay "not read yet".
+vi.mock('../../../../src/lib/docker-stats.js', async (importOriginal) => ({
+  ...await importOriginal<typeof import('../../../../src/lib/docker-stats.js')>(),
+  DockerStatsCollector: class {
+    start() { return Effect.void; }
+    getStats() { return []; }
+    isStale() { return false; }
+    hasPolled() { return false; }
+    getHistory() { return { timestamps: [], cpuPercent: [], memoryPercent: [] }; }
+  },
+}));
 vi.mock('../../../../src/dashboard/server/routes/resources/host-vitals.js', async (importOriginal) => {
   const actual = await importOriginal<typeof import('../../../../src/dashboard/server/routes/resources/host-vitals.js')>();
   return {
@@ -139,7 +150,7 @@ describe('resources snapshot history wiring (PAN-4311, PAN-5847)', () => {
     expect(recordResourceHistorySample).toHaveBeenCalledWith(expect.objectContaining({ costUsdPerHour: null }));
   });
 
-  it('records containers as null when the Docker collector never started or its stats are stale', async () => {
+  it('records containers as null until Docker stats have been read, and while they are stale', async () => {
     await refreshResourcesSnapshot();
     expect(recordResourceHistorySample).toHaveBeenLastCalledWith(expect.objectContaining({ dockerContainers: null }));
 

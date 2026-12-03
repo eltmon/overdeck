@@ -21,9 +21,14 @@ export function getCurrentDockerStats(): unknown[] {
   return dockerStatsCollector ? dockerStatsCollector.getStats() : [];
 }
 
-/** PAN-5847: false until the Docker stats collector (or a test reader) exists, so a container count of 0 means unknown. */
-export function isDockerStatsCollectorStarted(): boolean {
-  return dockerStatsCollector !== null || currentDockerStatsReader !== null;
+/**
+ * PAN-5847: true once the container rows have been read at least once (or a
+ * test reader supplies them). Before that, a container count of 0 means
+ * "not read yet", and resource history records it as unknown.
+ */
+export function isDockerStatsKnown(): boolean {
+  if (currentDockerStatsReader) return true;
+  return dockerStatsCollector?.hasPolled() ?? false;
 }
 
 /** PAN-5839: the last Docker poll failed, so the container rows are the last good ones. */

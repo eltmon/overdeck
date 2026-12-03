@@ -28,7 +28,7 @@ import {
   stopPaidResourcesCollector,
 } from './paid-resources.js';
 import { buildReclaimPayload, listReclaimVenvIssueIds, loadClosedIssueIds } from './reclaim.js';
-import { getCurrentDockerStats, getDockerStatsCollector, isDockerStatsCollectorStarted, isDockerStatsStale } from './shared.js';
+import { getCurrentDockerStats, getDockerStatsCollector, isDockerStatsKnown, isDockerStatsStale } from './shared.js';
 import {
   getResourcesHealthEvidenceEffect,
   getSpawnGatePayloadEffect,
@@ -235,7 +235,7 @@ async function recordHistorySample(hostVitals: HostVitalsSnapshot): Promise<void
     swapPercent: swapUsedBytes != null && swapTotalBytes ? (swapUsedBytes / swapTotalBytes) * 100 : null,
     diskPercent: diskSeen > 0 ? (disk.usedBytes / diskSeen) * 100 : null,
     runningAgents: hostVitals.agents.live,
-    dockerContainers: isDockerStatsCollectorStarted() && !hostVitals.docker.stale ? hostVitals.docker.running : null,
+    dockerContainers: isDockerStatsKnown() && !hostVitals.docker.stale ? hostVitals.docker.running : null,
     psiCpuSomeAvg10: psi.someAvg10,
     psiCpuSomeAvg60: psi.someAvg60,
     costUsdPerHour: computeUsd === null
