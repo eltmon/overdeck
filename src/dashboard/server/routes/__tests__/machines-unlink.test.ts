@@ -34,6 +34,12 @@ vi.mock('../../../../lib/anywhere/fly/provision.js', async (importOriginal) => (
   ...(await importOriginal<typeof import('../../../../lib/anywhere/fly/provision.js')>()),
   destroyFlyVm: flyMocks.destroyFlyVm,
 }));
+// PAN-5838 WI-7: the Sprite itself is never touched; these tests see only the delete call.
+const spriteMocks = vi.hoisted(() => ({ destroySprite: vi.fn(async () => undefined) }));
+vi.mock('../../../../lib/anywhere/sprites/provision.js', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../../../../lib/anywhere/sprites/provision.js')>()),
+  destroySprite: spriteMocks.destroySprite,
+}));
 vi.mock('../dashboard-auth.js', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../dashboard-auth.js')>()),
   rejectUnauthorizedDashboardRequest: () => null,
@@ -47,6 +53,7 @@ const { _resetChannelListenerForTests, installChannelListener, liveChannelCount 
 const { buildMachinesResponse, handleAddRoute, handleInboundRevoke, handleMachinesSelfRevoke, handleMachinesUnlink, machinesRouteLayer } = await import('../machines.js');
 const { resolveDashboardCredential } = await import('../dashboard-auth.js');
 const { _resetFlyMachineStoreForTests, _settleFlyMachineWritesForTests, listFlyMachines, upsertFlyMachine } = await import('../../../../lib/anywhere/fly/machine-store.js');
+const { _resetSpriteMachineStoreForTests, _settleSpriteMachineWritesForTests, listSpriteMachines, upsertSpriteMachine } = await import('../../../../lib/anywhere/sprites/machine-store.js');
 type MachineKeyPair = import('../../../../lib/anywhere/machine-key.js').MachineKeyPair;
 
 const _require = createRequire(import.meta.url);
@@ -121,7 +128,7 @@ describe('machine link routes (PAN-4645 WI-13)', () => {
     });
     const { status, json } = await read(await handleMachinesUnlink(link.id, async () => { throw new Error('ECONNREFUSED'); }));
     expect(status).toBe(200);
-    expect(json).toEqual({ ok: true, peerNotified: false, ssh: null, fly: null });
+    expect(json).toEqual({ ok: true, peerNotified: false, ssh: null, fly: null, sprite: null });
     expect(await listLinks()).toEqual([]);
     expect(verifyAccessToken(reverse)).toEqual({ ok: false });
 
@@ -130,7 +137,7 @@ describe('machine link routes (PAN-4645 WI-13)', () => {
     // By label, with a peer that answers.
     await upsertLink({ environmentId: 'env-lab', label: 'lab', machineKey: 'c3'.repeat(32), token: `odk_${'8'.repeat(64)}`, access: 'agent-fenced', reverseTokenId: null, routes: [] });
     const byLabel = await read(await handleMachinesUnlink('lab', async () => true));
-    expect(byLabel.json).toEqual({ ok: true, peerNotified: true, ssh: null, fly: null });
+    expect(byLabel.json).toEqual({ ok: true, peerNotified: true, ssh: null, fly: null, sprite: null });
     expect(await listLinks()).toEqual([]);
   });
 
@@ -237,7 +244,7 @@ describe('SSH-backed links (PAN-4404 WI-9)', () => {
     });
     const { status, json } = await read(await handleMachinesUnlink(link.id, async () => true));
     expect(status).toBe(200);
-    expect(json).toEqual({ ok: true, peerNotified: true, ssh: { stopped: true, reason: 'stopped' }, fly: null });
+    expect(json).toEqual({ ok: true, peerNotified: true, ssh: { stopped: true, reason: 'stopped' }, fly: null, sprite: null });
     expect(sshMocks.removeSshMachineForLink).toHaveBeenCalledWith(expect.objectContaining({ id: link.id }), { keepServer: false });
     expect(await listLinks()).toEqual([]);
   });
@@ -319,6 +326,67 @@ describe('Fly machine unlink (PAN-4652 WI-8)', () => {
     expect(status).toBe(502);
     expect(json).toMatchObject({ error: 'unreachable' });
     expect(await listFlyMachines()).toHaveLength(1);
+    expect((await listLinks()).map((l) => l.id)).toEqual([link.id]);
+  });
+});
+
+describe('Sprite unlink (PAN-5838 WI-7)', () => {
+  async function route(method: string, path: string): Promise<{ status: number; json: Record<string, unknown> }> {
+    const req = HttpServerRequest.fromWeb(new Request(`http://localhost${path}`, { method }));
+    const response = await Effect.runPromise(
+      Effect.scoped(Effect.flatMap(HttpRouter.toHttpEffect(machinesRouteLayer), (app) => Effect.provideService(app, HttpServerRequest.HttpServerRequest, req))),
+    );
+    return read(response);
+  }
+
+  async function spriteLink() {
+    const { link } = await upsertLink({
+      environmentId: '7a1b2c3d-9a4d-4c2b-8e1f-0a1b2c3d4e5f', label: 'sprite-1a2b3c4d', machineKey: 'a7'.repeat(32), token: `odk_${'7'.repeat(64)}`,
+      access: 'operator', reverseTokenId: null,
+      routes: [{ url: 'wss://overdeck-sprite-1a2b3c4d-bo7au.sprites.app/ws/link', kind: 'public', source: 'pairing', addedAt: '2026-12-03T00:00:00.000Z' }],
+    });
+    await upsertSpriteMachine({
+      id: 'sprite-rec-1', linkId: link.id, environmentId: link.environmentId, spriteName: 'overdeck-sprite-1a2b3c4d', spriteId: 'sprite-5ee4925a',
+      org: 'eltmon-eltmon', url: 'https://overdeck-sprite-1a2b3c4d-bo7au.sprites.app', label: 'sprite-1a2b3c4d', projectKey: null, createdAt: '2026-12-03T00:00:00.000Z',
+    });
+    return link;
+  }
+
+  beforeEach(() => {
+    spriteMocks.destroySprite.mockReset().mockResolvedValue(undefined);
+    _resetSpriteMachineStoreForTests();
+  });
+
+  afterEach(async () => {
+    await _settleSpriteMachineWritesForTests();
+  });
+
+  it('DELETE /api/machines/:id deletes the Sprite and its record', async () => {
+    const link = await spriteLink();
+    const { status, json } = await route('DELETE', `/api/machines/${link.id}`);
+    expect(status).toBe(200);
+    expect(json).toMatchObject({ ok: true, ssh: null, fly: null, sprite: { destroyed: true } });
+    expect(spriteMocks.destroySprite).toHaveBeenCalledWith('overdeck-sprite-1a2b3c4d', { ref: { org: 'eltmon-eltmon', spriteId: 'sprite-5ee4925a' } });
+    expect(await listSpriteMachines()).toEqual([]);
+    expect(await listLinks()).toEqual([]);
+  });
+
+  it('DELETE /api/machines/:id?keepServer=1 keeps the Sprite, sends no delete, and still deletes the record', async () => {
+    const link = await spriteLink();
+    const { status, json } = await route('DELETE', `/api/machines/${link.id}?keepServer=1`);
+    expect(status).toBe(200);
+    expect(json).toMatchObject({ ok: true, sprite: { destroyed: false } });
+    expect(spriteMocks.destroySprite).not.toHaveBeenCalled();
+    expect(await listSpriteMachines()).toEqual([]);
+  });
+
+  it('keeps the link and record and answers 502 when the delete fails', async () => {
+    const link = await spriteLink();
+    spriteMocks.destroySprite.mockRejectedValue(new Error('Sprites API error 500'));
+    const { status, json } = await route('DELETE', `/api/machines/${link.id}`);
+    expect(status).toBe(502);
+    expect(json).toMatchObject({ error: 'unreachable' });
+    expect(await listSpriteMachines()).toHaveLength(1);
     expect((await listLinks()).map((l) => l.id)).toEqual([link.id]);
   });
 });

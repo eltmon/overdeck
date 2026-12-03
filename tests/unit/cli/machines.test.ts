@@ -148,6 +148,16 @@ describe('pan machines (PAN-4645 WI-14)', () => {
     expect(stdout[0]).toContain('the other machine was told');
   });
 
+  it('unlink says whether it deleted the Sprite behind the link (PAN-5838)', async () => {
+    answer(200, { ok: true, peerNotified: true, ssh: null, fly: null, sprite: { destroyed: true } });
+    await runMachinesUnlink('sprite-1a2b3c4d', {});
+    expect(stdout[1]).toBe('Deleted the Sprite behind sprite-1a2b3c4d.');
+    stdout = [];
+    answer(200, { ok: true, peerNotified: true, ssh: null, fly: null, sprite: { destroyed: false } });
+    await runMachinesUnlink('sprite-1a2b3c4d', { keepServer: true });
+    expect(stdout[1]).toContain('Left the Sprite behind sprite-1a2b3c4d running (--keep-server)');
+  });
+
   it('ac4: with the dashboard unreachable every verb exits 1 and says to start the dashboard with pan up', async () => {
     fetchMock.mockRejectedValue(new TypeError('fetch failed'));
     await expect(runMachinesLink('http://100.101.1.2:3011/#pair=odp_abc', {})).rejects.toThrow('exit 1');

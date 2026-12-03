@@ -280,4 +280,76 @@ describe('remote Claude credential proactive refresh', () => {
       expect(actions[1]).toBe('Remote credentials refreshed for PAN-1778 on vm-one');
     });
   });
+
+  describe('Sprites (PAN-5838 WI-13)', () => {
+    it('syncs a Sprite on a changed fingerprint without building a Fly provider', async () => {
+      const syncSpriteCredentials = vi.fn().mockResolvedValue(true);
+      const createFlyProvider = vi.fn();
+      let fingerprint = '100:12';
+      const deps = {
+        listActiveRemoteAgentStates: () => [],
+        listFlyMachineNames: async () => [],
+        listSpriteMachineNames: async () => ['overdeck-sprite-1a2b3c4d'],
+        syncSpriteCredentials,
+        credentialFingerprint: () => fingerprint,
+        loadConfig: () => ({ remote: { enabled: true } }) as any,
+        createFlyProvider: createFlyProvider as any,
+      };
+
+      expect(await refreshClaudeCredentialsForActiveRemoteAgents(deps)).toEqual(['Remote credentials refreshed for Sprite on overdeck-sprite-1a2b3c4d']);
+      expect(syncSpriteCredentials).toHaveBeenCalledWith('overdeck-sprite-1a2b3c4d');
+      expect(createFlyProvider).not.toHaveBeenCalled();
+
+      await vi.advanceTimersByTimeAsync(60_000);
+      expect(await refreshClaudeCredentialsForActiveRemoteAgents(deps)).toEqual([]);
+      fingerprint = '200:12';
+      expect(await refreshClaudeCredentialsForActiveRemoteAgents(deps)).toEqual(['Remote credentials refreshed for Sprite on overdeck-sprite-1a2b3c4d']);
+      expect(syncSpriteCredentials).toHaveBeenCalledTimes(2);
+    });
+
+    it('builds no Sprites client with zero Sprite records', async () => {
+      const syncSpriteCredentials = vi.fn();
+      const syncClaudeCredentials = vi.fn().mockResolvedValue(true);
+      const actions = await refreshClaudeCredentialsForActiveRemoteAgents({
+        listActiveRemoteAgentStates: () => [],
+        listFlyMachineNames: async () => ['overdeck-machine-1a2b3c4d'],
+        listSpriteMachineNames: async () => [],
+        syncSpriteCredentials,
+        credentialFingerprint: () => '100:12',
+        loadConfig: () => ({ remote: { provider: 'fly' } }) as any,
+        createFlyProvider: (() => ({ syncClaudeCredentials })) as any,
+      });
+      expect(actions).toEqual(['Remote credentials refreshed for Fly machine on overdeck-machine-1a2b3c4d']);
+      expect(syncSpriteCredentials).not.toHaveBeenCalled();
+    });
+
+    it('skips Sprites on a corrupt store and still refreshes Fly machines', async () => {
+      const syncClaudeCredentials = vi.fn().mockResolvedValue(true);
+      const actions = await refreshClaudeCredentialsForActiveRemoteAgents({
+        listActiveRemoteAgentStates: () => [],
+        listFlyMachineNames: async () => ['overdeck-machine-1a2b3c4d'],
+        listSpriteMachineNames: async () => { throw new Error('Sprite machine store /x/sprite-machines.json has an unexpected shape'); },
+        credentialFingerprint: () => '100:12',
+        loadConfig: () => ({ remote: { provider: 'fly' } }) as any,
+        createFlyProvider: (() => ({ syncClaudeCredentials })) as any,
+      });
+      expect(actions[0]).toMatch(/^Sprite credentials refresh skipped: .*unexpected shape/);
+      expect(actions[1]).toBe('Remote credentials refreshed for Fly machine on overdeck-machine-1a2b3c4d');
+    });
+
+    it('reports a failed Sprite sync and retries it on the next tick', async () => {
+      const syncSpriteCredentials = vi.fn().mockRejectedValueOnce(new Error('exec on Sprite refused: 502')).mockResolvedValue(true);
+      const deps = {
+        listActiveRemoteAgentStates: () => [],
+        listFlyMachineNames: async () => [],
+        listSpriteMachineNames: async () => ['overdeck-sprite-1a2b3c4d'],
+        syncSpriteCredentials,
+        credentialFingerprint: () => '100:12',
+        loadConfig: () => ({ remote: { enabled: true } }) as any,
+      };
+      expect((await refreshClaudeCredentialsForActiveRemoteAgents(deps))[0]).toMatch(/^Remote credentials refresh failed for Sprite on overdeck-sprite-1a2b3c4d: exec on Sprite refused: 502/);
+      await vi.advanceTimersByTimeAsync(60_000);
+      expect(await refreshClaudeCredentialsForActiveRemoteAgents(deps)).toEqual(['Remote credentials refreshed for Sprite on overdeck-sprite-1a2b3c4d']);
+    });
+  });
 });

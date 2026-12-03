@@ -290,6 +290,79 @@ it. It runs Claude Code and Codex lanes only. A run with long waits between repo
 longer than `machine_idle_minutes`, so raise it for that run. See
 [Lanes on other machines](/reference/lanes#lanes-on-other-machines).
 
+## Fly Sprites
+
+A Sprite is a [Fly.io Sprite](https://sprites.dev): a persistent VM that Fly bills only for the
+CPU and memory it actually uses while it runs, and nothing while it is paused. Overdeck can start
+one as a linked machine: it runs Overdeck (`pan serve`) there and links to it one way over the
+Sprite's public HTTPS URL, inside the same end-to-end encrypted channel as any other link.
+
+```bash
+pan machines add-sprite --project overdeck --message "Fix the flaky retry test"
+```
+
+This one command, which takes a few minutes:
+
+1. Creates a Sprite from Fly's stock image (Node, Claude Code, `gh` and `tmux` come with it) and
+   installs this machine's `pan` version on it.
+2. Copies your Claude and GitHub credentials to it.
+3. Runs Overdeck there as a Sprite Service on port 3011 and links to it. Its chip reads
+   `sprite-<8 hex>`.
+4. With `--project`, clones that project into `/workspace/<key>` (GitHub projects only).
+5. With `--message` (which needs `--project`), starts a Claude Code conversation there and prints its
+   URL.
+
+See [`pan machines add-sprite`](/cli/machines#add-sprite) for every flag and error.
+
+### Setup
+
+- `enabled = true` under `[remote]` in `~/.overdeck/config.toml`, as for Fly machines.
+- A Sprites API token. A Fly.io token does not work against the Sprites API. Overdeck uses the
+  first of these it finds:
+  1. `SPRITE_TOKEN` (or the variable `[remote.sprites] api_token_env` names);
+  2. a token stored with `pan machines sprite-token --stdin`:
+
+     ```bash
+     printf %s "$TOKEN" | pan machines sprite-token --stdin
+     ```
+
+     It is saved to `~/.overdeck/sprite-token.json` with mode 600 and never printed. Create a
+     token at `https://fly.io/dashboard/<org>/sprites/tokens`;
+  3. your Fly login (`fly auth login`, or `FLY_API_TOKEN`): Overdeck mints a Sprites token from it
+     and stores it as in 2.
+
+Optional settings:
+
+```toml
+[remote.sprites]
+org = "personal"              # Sprites organization (default "personal")
+machine_idle_minutes = 30     # 0 turns the idle check off
+```
+
+### Lifetime and cost
+
+No heartbeat and no watchdog run on a Sprite: a Sprite pauses by itself when nothing runs on it
+and Fly stops billing its compute. While it is linked, this machine's channel keeps it running, so
+Overdeck deletes a linked Sprite when:
+
+- you unlink it (`pan machines unlink sprite-<8 hex>`). With `--keep-server` the Sprite stays and
+  Overdeck forgets it; delete it later with `fly sprites destroy`;
+- no linked conversation on it has been active for `remote.sprites.machine_idle_minutes`
+  (default 30; 0 turns the idle check off);
+- Fly reports it gone, or its setup never finished within 30 minutes.
+
+Its conversations go with it. [Pull here](#pull-here) first to keep one. Sprites count toward
+`remote.max_concurrent_agents`, together with Fly machines and remote work agents.
+
+### Limits
+
+- A Sprite runs Claude Code conversations only. `add-sprite` refuses any other harness.
+- No region or size choice: every Sprite has 8 vCPU and a 100 GB disk.
+- No Docker.
+- `pan start --remote` does not start work agents on Sprites yet.
+
+How it works, and what was checked on a live Sprite: [Fly Sprites provider](https://github.com/eltmon/overdeck/blob/main/docs/sprites-provider.md).
+
 ## Access levels
 
 | Level | What this machine may do on the other | Flag |

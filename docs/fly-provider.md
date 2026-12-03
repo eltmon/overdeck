@@ -220,6 +220,8 @@ else `registry.fly.io/<app>:latest`.
 
 ## Fly machines (linked)
 
+Fly **Sprites** (PAN-5838) are a second linked-machine provider with usage-based billing; see [sprites-provider.md](sprites-provider.md).
+
 A **Fly machine** (PAN-4652) is a Fly VM that runs `pan serve` and is linked one way
 from home, so its conversations stream into home's dashboard like any linked machine's.
 Since PAN-4734 it also hosts `pan start --remote` work agents, as a conversation each. A

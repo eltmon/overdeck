@@ -42,7 +42,7 @@ import { generateEphemeralWatchdogScript, REMOTE_HOST_HEARTBEAT_PATH, writeRemot
 import { REMOTE_PAN_DIR, shellQuote } from '../../remote/remote-tmux.js';
 import { INSTALL_KIND_FILENAME } from '../../telemetry/install-kind.js';
 import { type HomeCodexState, prepareFlyCodex, readHomeCodexState } from './codex-auth.js';
-import { detached, FlyMachineError, INSTALL_POLL, pollUntil } from './provision-shared.js';
+import { detached, FlyMachineError, INSTALL_POLL, parsePairingCredential, pollUntil } from './provision-shared.js';
 
 export { detached, FLY_MACHINE_ERROR_STATUS, FlyMachineError, type FlyMachineErrorCode, pollUntil } from './provision-shared.js';
 
@@ -61,7 +61,6 @@ const WATCHDOG_SCRIPT = `${REMOTE_PAN_DIR}/fly-machine-watchdog.js`;
 const WATCHDOG_LOG = `${REMOTE_PAN_DIR}/fly-machine-watchdog.log`;
 const EXEC_TIMEOUT_SECONDS = 60;
 const MIN_MEMORY_MB = 2048;
-const PAIRING_CODE_RE = /^odp_[0-9a-f]{64}$/;
 
 // The same defaults as FlyProvider's constructor.
 const DEFAULT_APP = DEFAULT_FLY_APP;
@@ -308,19 +307,4 @@ async function prepareMachine(
   // 11. Route.
   const routeUrl = `wss://${appName}.fly.dev/ws/link?${FLY_INSTANCE_PARAM}=${machineId}` as const;
   return { machineId, machineName, appName, region: vm.region, label, environmentId, docker, pairingCode, routeUrl, codexAuthPath };
-}
-
-/** The `credential` of the last JSON line `pan pair --json` printed, or null. */
-function parsePairingCredential(result: FlyExecResult): string | null {
-  if (result.exit_code !== 0) return null;
-  for (const line of result.stdout.split(/\r?\n/).reverse()) {
-    if (!line.trim().startsWith('{')) continue;
-    try {
-      const credential = (JSON.parse(line) as { credential?: unknown }).credential;
-      return typeof credential === 'string' && PAIRING_CODE_RE.test(credential) ? credential : null;
-    } catch {
-      return null;
-    }
-  }
-  return null;
 }

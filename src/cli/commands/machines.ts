@@ -46,6 +46,7 @@ import { registerMachinesAddProjectCommand } from './machines-add-project.js';
 import { registerMachinesWhoCommand } from './machines-who.js';
 import { registerMachinesSshCommands } from './machines-ssh.js';
 import { registerMachinesFlyCommands } from './machines-fly.js';
+import { registerMachinesSpritesCommands } from './machines-sprites.js';
 
 export { NOT_RUNNING } from './machines-call.js';
 
@@ -157,7 +158,7 @@ export async function runMachinesUnlink(target: string, options: { json?: boolea
   if (response.status === 404) return fail(`No machine link matches "${target}" (by label, environment id or link id). \`pan machines list\` shows the links.`);
   if (response.status === 401) return fail(NEEDS_PAN_UP);
   if (!response.ok) return fail(`pan machines unlink failed: ${await errorText(response)}`);
-  const result = await response.json() as { ok: boolean; peerNotified: boolean; ssh?: { stopped: boolean; reason: string } | null; fly?: { destroyed: boolean } | null };
+  const result = await response.json() as { ok: boolean; peerNotified: boolean; ssh?: { stopped: boolean; reason: string } | null; fly?: { destroyed: boolean } | null; sprite?: { destroyed: boolean } | null };
   if (options.json) {
     console.log(JSON.stringify(result));
     return;
@@ -174,6 +175,11 @@ export async function runMachinesUnlink(target: string, options: { json?: boolea
     console.log(result.fly.destroyed
       ? `Destroyed the Fly machine behind ${target}.`
       : `Left the Fly machine behind ${target} running (--keep-server). Nothing here heartbeats it any more, so it stops itself within about 5 minutes and loses its disk.`);
+  }
+  if (result.sprite) {
+    console.log(result.sprite.destroyed
+      ? `Deleted the Sprite behind ${target}.`
+      : `Left the Sprite behind ${target} running (--keep-server). Overdeck no longer tracks it; delete it with \`fly sprites destroy\` when you are done.`);
   }
 }
 
@@ -515,4 +521,5 @@ export function registerMachinesCommands(program: Command): void {
   registerMachinesAddProjectCommand(machines);
   registerMachinesWhoCommand(machines);
   registerMachinesFlyCommands(machines);
+  registerMachinesSpritesCommands(machines);
 }

@@ -82,6 +82,7 @@ import { anywhereRouteLayer } from './routes/anywhere.js'
 import { machinesRouteLayer } from './routes/machines.js'
 import { machinesSshRouteLayer } from './routes/machines-ssh.js'
 import { machinesFlyRouteLayer, machinesFlyEnableRemoteRouteLayer } from './routes/machines-fly.js'
+import { machinesSpritesRouteLayer } from './routes/machines-sprites.js'
 import { remoteWorkAgentsRouteLayer } from './routes/remote-work-agents.js'
 import { versionsSelfRouteLayer } from './routes/versions-self.js'
 import { machinesFleetRouteLayer } from './routes/machines-fleet.js'
@@ -527,6 +528,7 @@ export const makeRoutesLayer = Layer.mergeAll(
   machinesSshRouteLayer,
   machinesFlyRouteLayer,
   machinesFlyEnableRemoteRouteLayer,
+  machinesSpritesRouteLayer,
   remoteWorkAgentsRouteLayer,
   versionsSelfRouteLayer,
   machinesFleetRouteLayer,

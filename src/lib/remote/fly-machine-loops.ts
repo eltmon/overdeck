@@ -128,6 +128,23 @@ export async function heartbeatFlyMachines(overrides: Partial<FlyMachineLoopDeps
 }
 
 /**
+ * Whether `environmentId` has a linked conversation that is not released and is
+ * active or saw activity within `idleMs` of `now`. Shared with the Sprite sweep
+ * (PAN-5838).
+ */
+export function hasActiveLinkedConversation(
+  environmentId: string | null,
+  conversations: LinkedConversationActivity[],
+  now: number,
+  idleMs: number,
+): boolean {
+  return conversations.some((row) =>
+    row.environmentId === environmentId
+    && row.releasedTo === null
+    && (row.status === 'active' || (row.lastActivityAt !== null && now - Date.parse(row.lastActivityAt) < idleMs)));
+}
+
+/**
  * Why a linked record should go now, or null to keep it. Throws only a
  * rejected Fly token (PAN-4748); any other indeterminate API answer keeps it.
  */
@@ -155,11 +172,7 @@ async function reasonToRemove(
   }
   if (idleMs <= 0) return null;
   const now = deps.now();
-  const active = conversations.some((row) =>
-    row.environmentId === record.environmentId
-    && row.releasedTo === null
-    && (row.status === 'active' || (row.lastActivityAt !== null && now - Date.parse(row.lastActivityAt) < idleMs)));
-  if (active) {
+  if (hasActiveLinkedConversation(record.environmentId, conversations, now, idleMs)) {
     idleSince.delete(record.id);
     return null;
   }
