@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-5882",
   "created": "2026-12-03T04:08:52.108Z",
-  "updated": "2026-12-03T06:16:00.722Z",
+  "updated": "2026-12-03T06:16:02.349Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -202,7 +202,7 @@
       "doneAt": "2026-12-03T05:26:45.724Z"
     },
     "browser-verify.ac3": {
-      "status": "completed",
+      "status": "pending",
       "doneAt": "2026-12-03T05:26:45.724Z"
     }
   },
