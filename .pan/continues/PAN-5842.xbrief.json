@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-5842",
   "created": "2026-12-02T23:18:45.479Z",
-  "updated": "2026-12-03T00:54:12.725Z",
+  "updated": "2026-12-03T00:54:38.099Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -57,6 +57,11 @@
     "launch-workspace-retry.ac3": {
       "status": "completed",
       "doneAt": "2026-12-03T00:54:12.724Z"
+    },
+    "reaper-restored-rule": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-5842",
+      "claimedAt": "2026-12-03T00:54:38.098Z"
     }
   }
 }
