@@ -35,9 +35,8 @@ describe('host vitals resources payload', () => {
       ],
       networkCount: 7,
       agents: [
-        agent('agent-active', 1, true),
-        agent('agent-idle', 20, true),
-        agent('agent-offline', 30, false),
+        agent('agent-working', 'working'),
+        agent('agent-done', 'done'),
       ],
       agentFleet: {
         burnUsdPerHour: 1.5,
@@ -68,13 +67,32 @@ describe('host vitals resources payload', () => {
         networkPool: { used: 7, total: 31 },
       },
       agents: {
-        sessions: 3,
-        active: 2,
-        idleOver15m: 2,
+        live: 2,
+        working: 1,
+        finished: 1,
         burnUsdPerHour: 1.5,
       },
     });
     expect(snapshot.cpu.spark).toHaveLength(1);
+  });
+
+  it('breaks live agents down into working/blocked/idle/finished, folding unknown into idle (PAN-5843)', () => {
+    const snapshot = buildHostVitalsSnapshot({
+      nowMs: NOW_MS,
+      agents: [
+        agent('a1', 'working'),
+        agent('a2', 'working'),
+        agent('a3', 'blocked'),
+        agent('a4', 'idle'),
+        agent('a5', 'unknown'),
+        agent('a6', 'done'),
+        agent('a7', 'done'),
+        agent('a8', 'done'),
+        agent('a9', 'exited'),
+      ],
+    });
+
+    expect(snapshot.agents).toMatchObject({ live: 8, working: 2, blocked: 1, idle: 2, finished: 3 });
   });
 
   it('preserves unavailable accepted metrics instead of fabricating measured zeroes', () => {
@@ -186,10 +204,6 @@ function container(id: string, status: string, project: string) {
   };
 }
 
-function agent(id: string, idleMinutes: number, hasLiveTmuxSession: boolean) {
-  return {
-    id,
-    hasLiveTmuxSession,
-    lastActivity: new Date(NOW_MS - idleMinutes * 60_000).toISOString(),
-  };
+function agent(id: string, state: 'working' | 'blocked' | 'idle' | 'done' | 'exited' | 'unknown') {
+  return { id, state };
 }

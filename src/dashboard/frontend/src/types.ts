@@ -332,9 +332,11 @@ export interface HostVitalsSnapshot {
     stale: boolean;
   };
   agents: {
-    sessions: number;
-    active: number;
-    idleOver15m: number;
+    live: number;
+    working: number;
+    blocked: number;
+    idle: number;
+    finished: number;
     burnUsdPerHour: number;
     hypotheticalUsdPerHour: number;
     totalUsd: number;

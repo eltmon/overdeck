@@ -59,11 +59,7 @@ export function buildResourcesPayloadEffect() {
     const baseHostVitals = buildHostVitalsSnapshot({
       hostMetrics: healthEvidence.accepted?.host.metrics,
       containers,
-      agents: agents.map((agent) => ({
-        id: agent.id,
-        lastActivity: agent.lastActivity,
-        hasLiveTmuxSession: true,
-      })),
+      agents: agents.map((agent) => ({ id: agent.id, state: agent.state })),
       agentFleet: agentStats.hostVitals.agents,
     });
     // PAN-5843: the Deacon and dashboard core-service rows' CPU/memory come

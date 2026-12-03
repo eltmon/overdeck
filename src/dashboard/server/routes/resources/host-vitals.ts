@@ -1,4 +1,4 @@
-import type { SystemHealthSnapshot } from '@overdeck/contracts';
+import { isPaneStateLive, type BackendPane, type SystemHealthSnapshot } from '@overdeck/contracts';
 
 export interface HostVitalsContainer {
   id?: string;
@@ -8,8 +8,7 @@ export interface HostVitalsContainer {
 
 export interface HostVitalsAgent {
   id: string;
-  lastActivity?: string;
-  hasLiveTmuxSession?: boolean;
+  state: BackendPane['state'];
 }
 
 export interface HostVitalsAgentFleet {
@@ -64,9 +63,11 @@ export interface HostVitalsSnapshot {
     stale: boolean;
   };
   agents: {
-    sessions: number;
-    active: number;
-    idleOver15m: number;
+    live: number;
+    working: number;
+    blocked: number;
+    idle: number;
+    finished: number;
     burnUsdPerHour: number;
     hypotheticalUsdPerHour: number;
     totalUsd: number;
@@ -125,7 +126,7 @@ export function buildHostVitalsSnapshot(options: HostVitalsOptions = {}): HostVi
     swapTotalBytes: metrics?.swapTotalBytes ?? null,
   };
   const disk = options.disk ?? { usedBytes: 0, freeBytes: 0, reclaimableBytes: 0 };
-  const agentCounts = computeAgentCounts(options.agents ?? [], options.agentFleet ?? {}, options.nowMs ?? Date.now());
+  const agentCounts = computeAgentCounts(options.agents ?? [], options.agentFleet ?? {});
 
   return {
     stale: options.dockerStale === true,
@@ -171,18 +172,25 @@ function computeDockerCounts(
   };
 }
 
+/**
+ * PAN-5843: counted straight off the pane's own backend state via
+ * isPaneStateLive — no hasLiveTmuxSession literal, no lastActivity heuristic.
+ * idle folds in `unknown` (not evidence of death, just no signal); finished
+ * is Herdr's `done` (a finished turn, harness still at its prompt).
+ */
 function computeAgentCounts(
   agents: HostVitalsAgent[],
   fleet: HostVitalsAgentFleet,
-  nowMs: number,
 ): HostVitalsSnapshot['agents'] {
+  const live = agents.filter((agent) => isPaneStateLive(agent.state));
+  const countState = (state: BackendPane['state']) => live.filter((agent) => agent.state === state).length;
+
   return {
-    sessions: agents.length,
-    active: agents.filter((agent) => agent.hasLiveTmuxSession).length,
-    idleOver15m: agents.filter((agent) => {
-      const lastActivityMs = Date.parse(agent.lastActivity ?? '');
-      return Number.isFinite(lastActivityMs) && nowMs - lastActivityMs > 15 * 60 * 1000;
-    }).length,
+    live: live.length,
+    working: countState('working'),
+    blocked: countState('blocked'),
+    idle: countState('idle') + countState('unknown'),
+    finished: countState('done'),
     burnUsdPerHour: fleet.burnUsdPerHour ?? 0,
     hypotheticalUsdPerHour: fleet.hypotheticalUsdPerHour ?? 0,
     totalUsd: fleet.totalUsd ?? 0,

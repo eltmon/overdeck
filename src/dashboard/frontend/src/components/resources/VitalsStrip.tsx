@@ -25,7 +25,11 @@ export function VitalsStrip({ hostVitals, spawnGate }: VitalsStripProps) {
         <PressureBar value={diskPct} />
       </VitalsCell>
       <VitalsCell label="Docker" value={`${vitals.docker.running}/${vitals.docker.containers}`} sub={`${vitals.docker.stacks} stacks`} />
-      <VitalsCell label="Agents" value={`${vitals.agents.active}/${vitals.agents.sessions}`} sub={`${vitals.agents.idleOver15m} idle`} />
+      <VitalsCell
+        label="Agents"
+        value={`${vitals.agents.live}`}
+        sub={`${vitals.agents.working} working · ${vitals.agents.blocked} blocked · ${vitals.agents.idle} idle · ${vitals.agents.finished} finished`}
+      />
       <SpawnGateVital spawnGate={spawnGate} />
     </div>
   );
@@ -81,6 +85,6 @@ function emptyHostVitals(): HostVitalsSnapshot {
     mem: { usedBytes: 0, availableBytes: 0, swapUsedBytes: 0, swapTotalBytes: 0 },
     disk: { usedBytes: 0, freeBytes: 0, reclaimableBytes: 0 },
     docker: { containers: 0, running: 0, stacks: 0, networks: 0, networkPool: { used: 0, total: 31 }, stale: false },
-    agents: { sessions: 0, active: 0, idleOver15m: 0, burnUsdPerHour: 0, hypotheticalUsdPerHour: 0, totalUsd: 0 },
+    agents: { live: 0, working: 0, blocked: 0, idle: 0, finished: 0, burnUsdPerHour: 0, hypotheticalUsdPerHour: 0, totalUsd: 0 },
   };
 }
