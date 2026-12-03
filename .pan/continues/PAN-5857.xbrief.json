@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-5857",
   "created": "2026-12-02T23:28:44.323Z",
-  "updated": "2026-12-03T00:02:50.969Z",
+  "updated": "2026-12-03T00:22:19.615Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -252,9 +252,26 @@
       "doneAt": "2026-12-03T00:02:41.316Z"
     },
     "impeccable-pass": {
-      "status": "in_progress",
+      "status": "completed",
       "claimedBy": "agent-pan-5857",
-      "claimedAt": "2026-12-03T00:02:50.968Z"
+      "claimedAt": "2026-12-03T00:02:50.968Z",
+      "doneAt": "2026-12-03T00:22:19.615Z"
+    },
+    "impeccable-pass.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-03T00:22:19.615Z"
+    },
+    "impeccable-pass.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-03T00:22:19.615Z"
+    },
+    "impeccable-pass.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-03T00:22:19.615Z"
+    },
+    "impeccable-pass.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-03T00:22:19.615Z"
     }
   }
 }
