@@ -1,0 +1,466 @@
+{
+  "xBRIEFInfo": {
+    "version": "0.8",
+    "created": "2026-12-02T22:40:00Z",
+    "author": "overdeck/0.0.0",
+    "description": "Plan for PAN-5836: Flaky main CI: bare-host idle pid-net budget at 30 and the PAN-5803 e2e resume waits on runner pressure",
+    "updated": "2026-12-02T22:46:54.177Z"
+  },
+  "plan": {
+    "id": "pan-5836",
+    "title": "Flaky main CI: bare-host idle pid-net budget at 30 and the PAN-5803 e2e resume waits on runner pressure",
+    "status": "running",
+    "uid": "2d92e124-9d69-4511-af97-e0a74abcb675",
+    "author": "agent:claude-opus-5-5",
+    "sequence": 5,
+    "created": "2026-12-02T22:40:00Z",
+    "updated": "2026-12-02T22:46:54.177Z",
+    "references": [
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/5836",
+        "label": "PAN-5836",
+        "type": "issue"
+      },
+      {
+        "uri": ".pan/drafts/PAN-5836.md",
+        "label": "PRD",
+        "type": "prd"
+      }
+    ],
+    "tags": [
+      "ci",
+      "flake",
+      "bare-host-smoke",
+      "restart-recovery",
+      "playwright"
+    ],
+    "narratives": {
+      "Problem": "Two CI checks fail main intermittently on green changes (main CI run 46826927369, a6678d2). (1) bare-host-linux: main's pid-net is bimodal over 60 runs (3-17 in 45 runs, 22-31 in 15 runs) because idle windows 3 and 5 carry Overdeck's ~26-45 new-ID steady idle cost (none of it traced; likely the Herdr session server, which starts in window 2 — the one run where Herdr never started scored 10-11 there) and decide whenever idle window 1 is also elevated; the D14 budget of 30 was calibrated on the low mode only, so main hits 29-31 against it. (2) The PAN-5803 end-to-end Playwright spec polls 90 s for Resume all to finish, but Resume all waits before each resume while the resource governor (assessMemoryPressure) is not 'ok', which a loaded CI runner may never reach; its poll returns [] for any unfinished run, so the failure does not say why.",
+      "Proposal": "Slice A (bare host): set IDLE_BUDGET_LINUX=50 by a recorded rule, floor5((highest single-burst fallback 39 + lowest canary net 62) / 2) = 50, which stays above main's highest net (31) and the single-burst fallback (39) and below the 500 ms spawner canary (62-83); correct the script and docs claims that windows 0/2/4 are steady; add decideIdle replay tests of the calibration rows; document the sensitivity cost and file a follow-up for a Linux traced-cost assertion. Keep pid-net as the verdict (attribution sees only ~6 of ~31 excess IDs). macOS unchanged. Slice B (e2e): add a peer-only env switch OVERDECK_RESTART_RECOVERY_ADMIT_ALL=1, read inside backend-restart-recovery.ts (main.ts is at 999/1000 lines), that replaces deps.pressureBand with an always-'ok' answer; a primary dashboard ignores it with a warning. The PAN-5803 spec sets it, and its resume poll reports the run's state on timeout. The existing fake-timer pressure-wait unit test (line 371) stays. Docs: RELEASING.md, TERMINAL-BACKENDS.md, TESTING.md, codebase-map conventions.md. Full design and evidence: .pan/drafts/PAN-5836.md.",
+      "NonGoals": "- Changing any dashboard idle poller, the PAN-5804 boot repair's fresh census, or any runtime code to lower the idle cost.\n- Finding the cause of idle window 1's bimodality or of the ~25 untraced new IDs per steady window.\n- Changing result.mjs decision logic or attribution heuristic, WINDOW_SECS, SETTLE_SECS, WINDOWS_PER_SIDE_LINUX, WINDOWS_PER_SIDE_MACOS.\n- Changing anything about macOS; IDLE_BUDGET_MACOS stays 30.\n- Adding a Linux traced-cost assertion (only a follow-up issue is filed).\n- Editing .github/workflows/*.\n- Editing src/dashboard/server/main.ts (999/1000 lines).\n- Making the governor admit in any production path, or honoring the switch in a primary (non-peer) dashboard.\n- Changing the PAN-5803 spec's other tests, its 90 s timeouts, or its expected values.\n- Changing or duplicating the existing fake-timer pressure-wait unit test at backend-restart-recovery.test.ts line 371.\n- A changelog.d entry (no user-visible behavior changes).",
+      "Verification": "On the PR (checked by review/test roles): bare-host-linux succeeds; bare-host-linux-spawner-canary runs because scripts/bare-host-smoke.sh changed, and succeeds (its net stays above budget 50 and is attributed to the dashboard tree); bare-host-macos succeeds; test-e2e succeeds including pan-5803-restart-recovery-dialog.spec.ts."
+    },
+    "autoDecisions": [
+      {
+        "summary": "Fix the bare-host flake by raising IDLE_BUDGET_LINUX from 30 to 50 (the issue's first option), not by deciding on attributed PIDs (the second option).",
+        "rationale": "Attribution counts only ~6 of the ~31 excess IDs per window; the rest is the dashboard's own untraced thread activity, steady across all 60 main runs, which is the regression class traced-call counting cannot see. Deciding on attribution would blind the check; a budget with headroom keeps the PID-counter measure."
+      },
+      {
+        "summary": "New Linux budget rule: floor5((highest single-burst fallback on main + lowest canary net) / 2) = floor5((39 + 62) / 2) = 50; it supersedes PAN-5176 D14's 'never above 30' for Linux only.",
+        "rationale": "The issue (filed under the operator's account on 2026-12-02) authorizes 'set the budget with headroom over main's p99', a newer input than D14. D14's own formula (3 x 31 = 93) would exceed the canary net and blind the canary. 50 keeps the three constraints: above main's max net 31, above the single-burst fallback 39 (PAN-5361 immunity), below the lowest canary net 62."
+      },
+      {
+        "summary": "Accept the sensitivity loss at budget 50 and file a follow-up issue for a Linux traced-cost assertion instead of adding it here.",
+        "rationale": "The issue asks for a flake fix; a second assertion changes result.json's shape and the canary's assertions in ci.yml. Budget 30 already missed a +0.5/s spawner (nets 18-19) while flaking, so 50 loses little real detection; the follow-up records how to regain it."
+      },
+      {
+        "summary": "The e2e governor seam is a test env switch OVERDECK_RESTART_RECOVERY_ADMIT_ALL=1 honored only in a peer dashboard, read inside backend-restart-recovery.ts, not governor thresholds in the isolated home's config.yaml.",
+        "rationale": "The spec's server is a separate dist process, so in-process DI is unreachable. The governor has five hold triggers with hysteresis and clamps; neutralizing them through config is fragile. The deps.pressureBand seam admits by construction; peer-only gating keeps a primary dashboard from ever skipping the governor; reading it in the service keeps main.ts (999/1000 lines) untouched."
+      },
+      {
+        "summary": "The PAN-5804 fresh-census ps calls that appeared on 2026-12-02 are not treated as a regression to fix here.",
+        "rationale": "Per-window spawn-trace comparison (run 46800518056 vs 46826927369) shows identical traced calls in the steady windows 3 and 5; the only change is extra ps in windows 1-2 from PAN-5804's intended boot repair, which stops once the repair runs. It is not a D9 missing-tool spawn and does not explain window 5's rise."
+      },
+      {
+        "summary": "No changelog.d entry.",
+        "rationale": "The issue says to add one only for a user-visible change; the budget is CI-internal and the switch is a peer-only test env var."
+      }
+    ],
+    "items": [
+      {
+        "id": "bh-linux-budget",
+        "title": "Set IDLE_BUDGET_LINUX to 50 with the recorded PAN-5836 rule, a watch-line warning and replay tests",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-02T22:40:00Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "infra",
+          "issueLabel": "pan-5836",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "scripts/bare-host-smoke.sh",
+            "scripts/bare-host-smoke/result.mjs",
+            "tests/unit/scripts/bare-host-smoke-result.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "grep -n '^IDLE_BUDGET_LINUX=50$' scripts/bare-host-smoke.sh",
+            "grep -n '^IDLE_BUDGET_MACOS=30$' scripts/bare-host-smoke.sh",
+            "! grep -q 'genuinely' scripts/bare-host-smoke.sh",
+            "bash scripts/bare-host-smoke.sh --help",
+            "npx vitest run tests/unit/scripts/bare-host-smoke-result.test.ts",
+            "grep -n '^IDLE_WATCH_LINUX=40$' scripts/bare-host-smoke.sh",
+            "! grep -q 'genuinely' tests/unit/scripts/bare-host-smoke-result.test.ts"
+          ],
+          "expected_outputs": [
+            "one line IDLE_BUDGET_LINUX=50",
+            "one line IDLE_BUDGET_MACOS=30",
+            "the negated grep exits 0",
+            "help text contains 'default 30 on macOS, 50 on Linux'",
+            "bare-host-smoke-result.test.ts passes including the PAN-5836 calibration replay block",
+            "one line IDLE_WATCH_LINUX=40",
+            "the negated grep exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "FR-2",
+            "FR-3",
+            "FR-4",
+            "FR-5",
+            "FR-11",
+            "NFR-1"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow PRD WI-1 steps 1-8 (.pan/drafts/PAN-5836.md) exactly. scripts/bare-host-smoke.sh: IDLE_BUDGET_LINUX=30 -> 50 (IDLE_BUDGET_MACOS stays 30); add IDLE_WATCH_LINUX=40 after it; append the PAN-5836 calibration paragraph (rule floor5((39 + 62) / 2) = 50, the three constraints, the watch line, 'a finding, not a reason to raise'); rewrite header step 2 (lines 9-30) and the WINDOWS_PER_SIDE_LINUX comment (lines 78-92) so they no longer claim windows 0/2/4 are steady and say steady windows read 26-45 new IDs, about 25 of them not accounted for by traced calls (no word 'genuinely' remains); add WATCH='' next to BUDGET='', set WATCH=\"$IDLE_WATCH_LINUX\" in the Linux) case branch only, pass R_WATCH=\"$WATCH\" in write_result; usage() says 'default 30 on macOS, 50 on Linux'. Do not change WINDOW_SECS, SETTLE_SECS, WINDOWS_PER_SIDE_*. scripts/bare-host-smoke/result.mjs: document R_WATCH in the env-contract header; add exported watchNotice(idle, watch) per the PRD snippet (returns the '::warning title=bare-host idle near budget::...' line only for a passing pid-net above the watch line, else null); in the isMain block print it after the summary lines. Do not change decideIdle, renderLines or renderStepSummary. tests/unit/scripts/bare-host-smoke-result.test.ts: add the 'PAN-5836 calibration replay' block (high-mode rows 31/30/29 pass at budget 50, single-burst row 38 passes, canary rows 62/83/66 fail) and a 'PAN-5836 watchNotice' block (41 passing with watch 40 -> warning string; 40 -> null; failed 51 -> null; traced-cost -> null; watch null -> null); make the one comment-only correction above the existing '5 windows absorb a burst...' test (lines 53-58) so 'genuinely' no longer appears; do not change any existing test data or assertion; no source-reading test of the shell script."
+        },
+        "items": [
+          {
+            "id": "bh-linux-budget.ac1",
+            "title": "Given scripts/bare-host-smoke.sh, when grepped, then it contains exactly one line each of IDLE_BUDGET_LINUX=50, IDLE_BUDGET_MACOS=30 and IDLE_WATCH_LINUX=40",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "bh-linux-budget.ac2",
+            "title": "Given the script, then a PAN-5836 comment paragraph states the rule floor5((39 + 62) / 2) = 50 with its three constraints, and \"! grep -q genuinely scripts/bare-host-smoke.sh\" exits 0",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "bh-linux-budget.ac3",
+            "title": "When 'bash scripts/bare-host-smoke.sh --help' runs, then it prints 'default 30 on macOS, 50 on Linux' and exits 0",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "bh-linux-budget.ac4",
+            "title": "When vitest runs bare-host-smoke-result.test.ts, then decideIdle at budget 50 returns pass=true for the high-mode rows (nets 31, 30, 29) and the single-burst row (net 38), and pass=false for the canary rows (nets 62, 83, 66)",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "bh-linux-budget.ac5",
+            "title": "Given a passing Linux pid-net of 41 with budget 50 and watch line 40, when watchNotice runs, then it returns a line starting '::warning title=bare-host idle near budget::' that contains 41; and it returns null for 40, for a failed run, for the traced-cost (macOS) rule and for no watch line",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "bh-budget-docs",
+        "title": "Document the Linux budget rule in RELEASING.md and the codebase map, and file the traced-cost follow-up issue",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-02T22:40:00Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "docs",
+          "issueLabel": "pan-5836",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "docs/RELEASING.md",
+            ".overdeck/context/codebase/conventions.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "grep -n 'IDLE_BUDGET_LINUX=50' docs/RELEASING.md",
+            "grep -n 'PAN-5836' docs/RELEASING.md",
+            "! grep -q 'genuinely steady' docs/RELEASING.md",
+            "grep -n 'budget 50' .overdeck/context/codebase/conventions.md",
+            "gh issue view <number from the PAN-5836 paragraph in docs/RELEASING.md> --json title,state",
+            "npm run lint:docs",
+            "npm run lint:last-verified"
+          ],
+          "expected_outputs": [
+            "RELEASING.md names IDLE_BUDGET_LINUX=50",
+            "a PAN-5836 paragraph exists",
+            "the negated grep exits 0",
+            "conventions.md Bare-host CI bullet names budget 50",
+            "gh returns the follow-up title with state OPEN",
+            "lint:docs passes",
+            "lint:last-verified passes"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-10"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow PRD WI-2. docs/RELEASING.md: correct step 2 (line 191) so it no longer says windows 0, 2 and 4 are 'genuinely steady' (windows 2 and 4 structurally high; 3 and 5 carry Overdeck's ~26-45 steady idle cost once the Herdr session server runs; window 1 bimodal); in the Budgets paragraph (line 195) set IDLE_BUDGET_LINUX=50 and say D14 now applies to macOS only; after the PAN-5763 paragraph add a 'PAN-5836 (2026-12-02)' paragraph with the bimodal evidence (3-17 vs 22-31, 15 of 60 runs), the rule floor5((39 + 62) / 2) = 50 and its three constraints, what budget 50 no longer catches (a steady +1 new ID per second in low mode), the follow-up issue number, and 'a high-mode net above 40 is a finding; investigate untraced idle growth, do not raise the budget'. .overdeck/context/codebase/conventions.md: rewrite the Bare-host CI bullet's parenthetical per the PRD (budget 50 by the PAN-5836 rule, macOS 30); keep the single last-verified line unchanged. File the follow-up with gh issue create, title 'bare-host-linux: add a traced-cost assertion beside pid-net to keep sensitivity at budget 50', body citing the PRD, Evidence A (5-9 traced calls per steady window), D3, and the Herdr lead (run 46647712682 never started Herdr and its steady windows read 10-11) as the first thing to confirm; put its number in the RELEASING.md paragraph."
+        },
+        "items": [
+          {
+            "id": "bh-budget-docs.ac1",
+            "title": "Given docs/RELEASING.md, then it states IDLE_BUDGET_LINUX=50, contains a PAN-5836 paragraph with the rule floor5((39 + 62) / 2) = 50 and the instruction that a high-mode net above 40 is a finding, and \"! grep -q 'genuinely steady' docs/RELEASING.md\" exits 0",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "bh-budget-docs.ac2",
+            "title": "Given .overdeck/context/codebase/conventions.md, then its Bare-host CI bullet names Linux budget 50 and macOS 30, and the file still has exactly one last-verified line with its original date",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "bh-budget-docs.ac3",
+            "title": "Given the issue number written in docs/RELEASING.md's PAN-5836 paragraph, when 'gh issue view <n> --json title,state' runs, then it returns the title 'bare-host-linux: add a traced-cost assertion beside pid-net to keep sensitivity at budget 50' and state OPEN, and the issue body contains the Herdr lead",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "bh-budget-docs.ac4",
+            "title": "When npm run lint:docs and npm run lint:last-verified run, then both exit 0",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "rr-admit-switch",
+        "title": "Add the peer-only OVERDECK_RESTART_RECOVERY_ADMIT_ALL switch to restart recovery with unit tests",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-02T22:40:00Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "backend",
+          "issueLabel": "pan-5836",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/server/services/backend-restart-recovery.ts",
+            "src/dashboard/server/services/__tests__/backend-restart-recovery.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/dashboard/server/services/__tests__/backend-restart-recovery.test.ts",
+            "npm run typecheck",
+            "git diff origin/main --stat -- src/dashboard/server/main.ts",
+            "npm run lint:file-size",
+            "npm run lint:circular"
+          ],
+          "expected_outputs": [
+            "backend-restart-recovery.test.ts passes, including the six PAN-5836 tests and the unchanged 'waits while memory pressure is high before each resume' test",
+            "typecheck completes without errors",
+            "empty diff for main.ts",
+            "lint:file-size passes",
+            "lint:circular passes"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-6",
+            "FR-7",
+            "NFR-2",
+            "NFR-3",
+            "NFR-4"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow PRD WI-3. In backend-restart-recovery.ts: import isPeerDashboardProcess from '../../../lib/boot-gates.js'; after defaultDeps add exported ADMIT_ALL_ENV = 'OVERDECK_RESTART_RECOVERY_ADMIT_ALL' and exported restartRecoveryEnvOverrides(env = process.env): Partial<BackendRestartRecoveryDeps> that returns {} when env[ADMIT_ALL_ENV] !== '1'; returns {} and console.warn('[backend-restart-recovery] ignoring OVERDECK_RESTART_RECOVERY_ADMIT_ALL: not a peer dashboard') when !isPeerDashboardProcess(env); otherwise console.log the FR-7 line and returns { pressureBand: async () => 'ok' }. In startBackendRestartRecovery change 'deps = { ...defaultDeps, ...overrides };' to 'deps = { ...defaultDeps, ...restartRecoveryEnvOverrides(), ...overrides };'. Add one sentence to header comment step 4. Do not touch main.ts or _resetBackendRestartRecoveryForTests. Add a top-level vi.mock of '../../../../lib/cloister/memory-governor.js' that keeps the original exports (importOriginal) and makes assessMemoryPressure answer { band: 'hard' }, so the real governor never reads the host and a forgotten merge is caught (existing tests pass their own pressureBand via w.deps and are unaffected). Add a describe('PAN-5836 admit-all switch') block with the PRD's six tests using vi.stubEnv / vi.unstubAllEnvs (fake timers are already installed by the file's beforeEach): no switch -> {}; primary -> {} plus warn containing 'not a peer dashboard'; peer -> pressureBand resolves 'ok'; with both env vars and w.deps minus pressureBand and bands all 'hard', Resume all resumes ['a','b'] after advanceTimersByTimeAsync(0) with state 'done' and waitingForPressure false; control: only OVERDECK_DISABLE_DEACON=1 and w.deps minus pressureBand -> the mocked default governor holds: nothing resumed, waitingForPressure true; an explicit pressureBand override (bands ['hard','ok','ok']) still wins: nothing resumed, waitingForPressure true. Leave the line-371 test unchanged."
+        },
+        "items": [
+          {
+            "id": "rr-admit-switch.ac1",
+            "title": "Given env with OVERDECK_DISABLE_DEACON=1 and OVERDECK_RESTART_RECOVERY_ADMIT_ALL=1, when startBackendRestartRecovery runs without a pressureBand override and the governor stub would answer 'hard', then Resume all resumes every offered conversation without advancing PRESSURE_WAIT_MS and the run reports state 'done' and waitingForPressure false",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "rr-admit-switch.ac5",
+            "title": "Given only OVERDECK_DISABLE_DEACON=1 (no switch) and no pressureBand override, when Resume all starts with assessMemoryPressure mocked to answer 'hard', then nothing resumes and the run reports waitingForPressure true",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "rr-admit-switch.ac2",
+            "title": "Given OVERDECK_RESTART_RECOVERY_ADMIT_ALL=1 without OVERDECK_DISABLE_DEACON, when restartRecoveryEnvOverrides runs, then it returns {} and emits a console.warn containing 'not a peer dashboard'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "rr-admit-switch.ac3",
+            "title": "Given the switch is set and a test passes an explicit pressureBand override answering 'hard', when Resume all starts, then the override wins: nothing resumes and the run reports waitingForPressure true",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "rr-admit-switch.ac4",
+            "title": "When vitest runs backend-restart-recovery.test.ts, then the pre-existing fake-timer test 'waits while memory pressure is high before each resume' passes unchanged, and 'git diff origin/main -- src/dashboard/server/main.ts' is empty",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "rr-e2e-spec",
+        "title": "Boot the PAN-5803 end-to-end server with the admit-all switch and report the run state on resume-poll timeout",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-02T22:40:00Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "test",
+          "issueLabel": "pan-5836",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/tests/pan-5803-restart-recovery-dialog.spec.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "grep -n \"OVERDECK_RESTART_RECOVERY_ADMIT_ALL: '1'\" src/dashboard/frontend/tests/pan-5803-restart-recovery-dialog.spec.ts",
+            "grep -n 'not done:' src/dashboard/frontend/tests/pan-5803-restart-recovery-dialog.spec.ts",
+            "npm run typecheck",
+            "npm run build && cd src/dashboard/frontend && npx playwright test tests/pan-5803-restart-recovery-dialog.spec.ts"
+          ],
+          "expected_outputs": [
+            "the boot env line includes the switch",
+            "the poll predicate returns a 'not done:' string for an unfinished run",
+            "typecheck completes without errors",
+            "all 7 tests in pan-5803-restart-recovery-dialog.spec.ts pass (or, on a host without tmux, the CI test-e2e job passes them)"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-8",
+            "FR-9"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow PRD WI-4. In pan-5803-restart-recovery-dialog.spec.ts: in boot() (lines 196-199) add OVERDECK_RESTART_RECOVERY_ADMIT_ALL: '1' next to OVERDECK_RESTART_RECOVERY_IN_PEER: '1' and extend the comment ('so the test checks the dialog and the resume, not the runner's CPU (PAN-5836)'); replace the resume poll predicate at lines 300-303 with the PRD snippet that returns the done results, or ['not done: state=<state> waitingForPressure=<bool> current=<id|none>'], or ['not done: no run']; keep timeout 90_000, intervals [1_000] and the expected [`${CONV}:resumed:`]. Field names are verified against packages/contracts/src/backend-restart-recovery.ts BackendRestartResumeRun (state, current, waitingForPressure, results). Add one clause to the header comment's End-to-end paragraph. Change no other test in the file."
+        },
+        "items": [
+          {
+            "id": "rr-e2e-spec.ac1",
+            "title": "Given the spec's boot() helper, then the env it passes to startIsolatedDashboard contains OVERDECK_RESTART_RECOVERY_ADMIT_ALL: '1' alongside OVERDECK_RESTART_RECOVERY_IN_PEER: '1'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "rr-e2e-spec.ac2",
+            "title": "Given an unfinished Resume all run, when the resume poll times out, then Playwright's failure shows a received value starting with 'not done:' that names state, waitingForPressure and current (or 'no run'), instead of []",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "rr-e2e-spec.ac3",
+            "title": "When the CI test-e2e job (or a local run after npm run build on a host with tmux) runs pan-5803-restart-recovery-dialog.spec.ts, then all 7 tests pass with the expected value [`uat-restart:resumed:`] unchanged",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "rr-switch-docs",
+        "title": "Document the admit-all switch in TERMINAL-BACKENDS.md and TESTING.md",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-02T22:40:00Z",
+        "metadata": {
+          "difficulty": "trivial",
+          "kind": "docs",
+          "issueLabel": "pan-5836",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "docs/TERMINAL-BACKENDS.md",
+            "docs/TESTING.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "grep -n 'OVERDECK_RESTART_RECOVERY_ADMIT_ALL' docs/TERMINAL-BACKENDS.md docs/TESTING.md",
+            "npm run lint:docs"
+          ],
+          "expected_outputs": [
+            "both files name the switch and say a primary dashboard ignores it or that it works only in a peer dashboard",
+            "lint:docs passes"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-10"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow PRD WI-5. docs/TERMINAL-BACKENDS.md, section 'After a session-server restart (PAN-5091)', step 4: after the sentence about PRESSURE_WAIT_MS and the skip rules, add that a peer test server started with OVERDECK_RESTART_RECOVERY_ADMIT_ALL=1 (and OVERDECK_DISABLE_DEACON=1) skips that wait so its Playwright test does not depend on runner load, and that a primary dashboard ignores the switch and logs a warning (PAN-5836). docs/TESTING.md, Dashboard UI Testing list, right after the isolated-dashboard fixture bullet (line 286): add the PRD's bullet (pass OVERDECK_RESTART_RECOVERY_ADMIT_ALL: '1' in env for specs that run Resume all; peer-only; the governor wait is covered by the fake-timer unit test in backend-restart-recovery.test.ts)."
+        },
+        "items": [
+          {
+            "id": "rr-switch-docs.ac1",
+            "title": "Given docs/TERMINAL-BACKENDS.md, then restart-recovery step 4 names OVERDECK_RESTART_RECOVERY_ADMIT_ALL=1, says it applies to a peer test server only, and says a primary dashboard ignores it with a warning",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "rr-switch-docs.ac2",
+            "title": "Given docs/TESTING.md, then the Dashboard UI Testing list contains a bullet telling specs that run Resume all to pass OVERDECK_RESTART_RECOVERY_ADMIT_ALL: '1' and pointing to the fake-timer unit test in backend-restart-recovery.test.ts",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "rr-switch-docs.ac3",
+            "title": "When npm run lint:docs runs, then it exits 0",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      }
+    ],
+    "edges": [
+      {
+        "from": "rr-admit-switch",
+        "to": "rr-e2e-spec",
+        "type": "blocks"
+      }
+    ],
+    "metadata": {
+      "sizeJustification": "The issue bundles two small CI-flake fixes, filed together because they failed the same main run. The plan touches 9 files in total. It crosses 7 directory-level subsystems only because each fix carries its own test and docs (scripts/, tests/unit/scripts, docs/, .overdeck/context, src/dashboard/server, src/dashboard/frontend/tests). The two slices share no file and have no edge between them, so the work agent can run them in parallel. Splitting them into sibling issues would add two pipeline cycles for about 150 changed lines without making review easier.",
+      "canonicalFilename": "2026-12-02-PAN-5836-flaky-main-ci-bare-host-idle-pid-net-budget-at-30-and-the-pan-5803-e2e-resume-waits-on-runner-pressure.xbrief.json",
+      "promotionIntent": "automatic"
+    }
+  },
+  "status": "active"
+}

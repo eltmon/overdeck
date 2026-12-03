@@ -1,0 +1,13 @@
+plan-digest: e44d2780f0ac8a5d614be3c664406f3df98b9eb02128c8206b6d55c24b18d795
+
+## blocks-the-design: warning can appear on a failed smoke
+
+[The PRD](/home/eltmon/Projects/overdeck/workspaces/feature-pan-5836/.pan/drafts/PAN-5836.md), lines 231–235, says a failed run prints no watch warning. Its prescribed `watchNotice` checks only `idle.pass` (lines 317–324). [result.mjs](/home/eltmon/Projects/overdeck/workspaces/feature-pan-5836/scripts/bare-host-smoke/result.mjs), lines 278–288, computes the run's `result.pass` separately from `panUp.pass`, `idle.pass`, and `enoent.pass`. Thus a Linux idle value of 41 with a failed `pan up` or ENOENT check would still print the warning, contrary to FR-11; the prescribed tests cover only an idle failure (PRD lines 341–345). Pass the overall result to the warning decision and test an idle pass with an overall failure, or explicitly narrow FR-11 to failed idle checks if that is the intended boundary.
+
+## sharpens-framing: untraced count mixes raw and net IDs
+
+[The PRD](/home/eltmon/Projects/overdeck/workspaces/feature-pan-5836/.pan/drafts/PAN-5836.md), lines 90–95, says the failed run's window 5 had 37 new IDs and 6 traced calls, leaving “about 25 IDs per window” unaccounted for. That subtraction yields 31 raw IDs; 25 is the *net* 31 after subtracting 6 traced IDs. [result.mjs](/home/eltmon/Projects/overdeck/workspaces/feature-pan-5836/scripts/bare-host-smoke/result.mjs), lines 93 and 122–129, likewise separates raw `window.new` from baseline-subtracted `excess`. The prescribed script comment repeats “26–45 new IDs, about 25 of which no traced call accounts for” (PRD lines 275–279), and the draft xBRIEF says none of that cost is traced. State the raw and net quantities separately in the PRD, prescribed comments, and xBRIEF; for the cited window, use “37 new IDs, roughly 31 beyond the 6 traced calls; net excess 31, of which 25 is unattributed.”
+
+## sharpens-framing: old tests still state the former budget
+
+[The existing tests](/home/eltmon/Projects/overdeck/workspaces/feature-pan-5836/tests/unit/scripts/bare-host-smoke-result.test.ts), lines 72–89, say a steady net of 40 fails. They use `linuxArgs`, whose default budget is 30 (lines 14–18), so they continue passing after the smoke's Linux budget becomes 50. The PRD explicitly leaves existing test data and assertions unchanged ([PRD](/home/eltmon/Projects/overdeck/workspaces/feature-pan-5836/.pan/drafts/PAN-5836.md), lines 341–352). Name those tests as budget-30 cases and add one budget-50 assertion showing net 40 passes; that makes the accepted sensitivity change explicit without losing the old `decideIdle` coverage.
