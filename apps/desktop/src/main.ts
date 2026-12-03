@@ -9,6 +9,7 @@ import {
   type IpcMainEvent,
   type IpcMainInvokeEvent,
   protocol,
+  session,
   shell,
 } from "electron";
 
@@ -21,7 +22,8 @@ import { handleAutoStartNag } from "./autostart.js";
 import { registerDesktopProtocol } from "./protocol.js";
 import { initializeAutoUpdater, checkForUpdates, downloadUpdate, quitAndInstall, getUpdateStatus, onUpdateStatusChange } from "./updater.js";
 import { planBoot } from "./boot.js";
-import { guardNavigation, installPermissionHandlers, isTrustedSender } from "./window-security.js";
+import { guardNavigation, installDashboardCsp, installPermissionHandlers, isTrustedSender } from "./window-security.js";
+import { servedFileEtag } from "./csp-policy.js";
 import {
   type MachineRecord,
   deleteMachineRecord,
@@ -172,6 +174,29 @@ export function resolveServerStaticDir(): string | null {
     }
   }
   return null;
+}
+
+/** PAN-5759: the local dashboard origin the script policy protects; null in remote mode or before the server is up. */
+function localDashboardUrlForCsp(): string | null {
+  const active = getActiveDashboard();
+  return active.kind === "local" && active.baseUrl ? active.baseUrl : null;
+}
+
+/** PAN-5759 FR-3: the served index.html and its ETag, read from one handle so they describe the same bytes. */
+async function readServedIndexHtml(): Promise<{ html: string; etag: string } | null> {
+  const dir = resolveServerStaticDir();
+  if (!dir) return null;
+  const handle = await FS.promises.open(Path.join(dir, "index.html"), "r").catch(() => null);
+  if (!handle) return null;
+  try {
+    const stat = await handle.stat();
+    const html = await handle.readFile("utf8");
+    return { html, etag: servedFileEtag(stat.size, stat.mtime.getTime()) };
+  } catch {
+    return null;
+  } finally {
+    await handle.close().catch(() => undefined);
+  }
 }
 
 export function resolveWindowUrl(): string {
@@ -663,6 +688,14 @@ app.on("ready", () => {
   initializeNotifications();
   configureApplicationMenu();
   registerDesktopProtocol();
+  // PAN-5759: local windows use the default session; remote windows have their own partition.
+  if (!isDevelopment) {
+    installDashboardCsp(session.defaultSession, {
+      localDashboardUrl: localDashboardUrlForCsp,
+      readIndexHtml: readServedIndexHtml,
+      log: (message) => console.warn(message),
+    });
+  }
   const updateChannel = app.getVersion().includes("-canary") ? "beta" : "latest";
   initializeAutoUpdater(updateChannel);
 

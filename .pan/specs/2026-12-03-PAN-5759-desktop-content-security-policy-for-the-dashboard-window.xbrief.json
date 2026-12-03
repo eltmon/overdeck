@@ -1,0 +1,515 @@
+{
+  "xBRIEFInfo": {
+    "version": "0.8",
+    "created": "2026-12-03T19:51:17Z",
+    "author": "overdeck/0.0.0",
+    "description": "Plan for PAN-5759: Desktop: content security policy for the dashboard window",
+    "updated": "2026-12-03T21:39:23.540Z"
+  },
+  "plan": {
+    "id": "pan-5759",
+    "title": "Desktop: content security policy for the dashboard window",
+    "status": "running",
+    "uid": "bb488757-fd81-452e-9964-eb5d7ee458fd",
+    "author": "agent:claude-opus-5-5",
+    "sequence": 5,
+    "created": "2026-12-03T19:51:17Z",
+    "updated": "2026-12-03T21:39:23.540Z",
+    "references": [
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/5759",
+        "label": "PAN-5759",
+        "type": "issue"
+      },
+      {
+        "uri": "https://github.com/eltmon/overdeck/pull/5757",
+        "label": "#5757 window hardening",
+        "type": "pr"
+      },
+      {
+        "uri": ".pan/drafts/PAN-5759.md",
+        "label": "PRD",
+        "type": "prd"
+      }
+    ],
+    "tags": [
+      "desktop",
+      "electron",
+      "security",
+      "csp",
+      "playwright"
+    ],
+    "narratives": {
+      "Problem": "The desktop dashboard window has no content security policy. #5757 shipped the other hardening (sandbox, navigation guards, IPC sender checks, permissions) but split the CSP out, because index.html has three inline boot scripts, the bundles use WebAssembly and blob: workers, and nothing in CI opens a desktop window. A wrong policy would ship as a blank window for every desktop user.",
+      "Proposal": "A pure builder (apps/desktop/src/csp-policy.ts) turns the served index.html into the policy: script-src 'self' plus SHA-256 hashes of the inline scripts (newline-normalised) plus 'wasm-unsafe-eval'; worker-src 'self' blob:; object-src 'none'; base-uri 'self'. window-security.ts gains shouldApplyDashboardCsp and installDashboardCsp. These add the header from one onHeadersReceived listener on the default session, only for the local dashboard origin's main-frame HTML documents that carry no CSP of their own, reading <resolveServerStaticDir()>/index.html and fstat-ing it through one file handle on each match. The policy is applied only when that file's ETag (servedFileEtag, the same \"<size hex>-<mtime ms hex>\" format the Effect server sends) equals the response's ETag, so the hashed bytes are the served bytes. Every other case fails open with one log line. A test-e2e Playwright spec applies the same builder to an isolated built dashboard, visits /, the terminal-window URL, /context (Monaco) and /autopreso (Excalidraw), probes WebAssembly and blob workers, and fails on any document violation, report-uri report or CSP console message. Negative controls prove each detector fires. main.ts installs the listener at app ready, outside development mode. Docs, a changelog fragment and the stale protocol.ts comment are updated.",
+      "NonGoals": "- No CSP for the browser dashboard (pan up / Traefik) or the mobile app\n- No default-src, style-src, connect-src, img-src, font-src or frame-src directives\n- No nonce, no Report-Only stage, and no report-uri in the production policy\n- No CSP header on workers, subframes, remote-mode windows, the overdeck:// fallback page, or in development mode (VITE_DEV_SERVER_URL)\n- No CSP added to a response that already carries its own Content-Security-Policy header (MCP OAuth, account, workspace-wake, artifacts pages)\n- No changes to index.html's inline scripts and no moving them to external files\n- Never add 'unsafe-eval', 'unsafe-inline' or blob: to script-src"
+    },
+    "autoDecisions": [
+      {
+        "summary": "script-src includes 'self' even though the issue lists only the hashes and 'wasm-unsafe-eval'",
+        "rationale": "Without 'self' the entry module /assets/index-*.js and every chunk are blocked and the window is blank. The planning probe against the built dashboard ran with 'self' and showed zero violations."
+      },
+      {
+        "summary": "Hashes are computed from <resolveServerStaticDir()>/index.html read on each matching navigation, and applied only when its ETag equals the response's ETag",
+        "rationale": "Electron's onHeadersReceived exposes no body. The embedded server serves that exact file unchanged with an ETag of \"<size hex>-<mtime ms hex>\" (effect/unstable/http/Etag.ts, verified live). Reading and fstat-ing through one handle and comparing ETags proves the hashed bytes are this response's bytes, which answers the plan critique's replacement race. A mismatch fails open."
+      },
+      {
+        "summary": "Hashing normalises CRLF and lone CR to LF before SHA-256",
+        "rationale": "The HTML parser normalises newlines before a script's text is hashed. .gitattributes sets no eol, and desktop-build.yml builds on windows-latest (autocrlf), so raw-byte hashes could mismatch and block the boot scripts on Windows."
+      },
+      {
+        "summary": "Fail open, logging once, when index.html cannot be read",
+        "rationale": "A policy without hashes would only block the boot scripts (theme and watchdog), and an unreadable file means the server cannot serve the page either; a missing header is the safer degradation."
+      },
+      {
+        "summary": "Skip responses that already carry a Content-Security-Policy header, /api paths and non-HTML responses",
+        "rationale": "Same-origin pages such as the MCP OAuth authorize page use their own nonce CSP. A second policy would block their nonce script, because CSP policies combine and both must pass."
+      },
+      {
+        "summary": "Install one onHeadersReceived listener on session.defaultSession at app ready, with no URL filter",
+        "rationale": "Electron keeps one listener per session. Local windows use the default session and remote windows their own partition, so remote mode is excluded structurally. Deciding inside the listener avoids depending on Electron's match-pattern port handling."
+      },
+      {
+        "summary": "Browser proof and enforcement ship in one PR, with the spec item ordered before the main.ts wiring",
+        "rationale": "CI's test-e2e job gates the merge, so enforcement cannot reach users unless the proof is green. That satisfies 'proof before enforcing' without a Report-Only release cycle."
+      },
+      {
+        "summary": "The spec detects worker-scope violations through report-uri, not only DOM events and console",
+        "rationale": "In the planning probe a blob-worker eval produced no document securitypolicyviolation and no Playwright console message, but did produce a report-uri report. The spec adds report-uri to its own copy of the policy only."
+      },
+      {
+        "summary": "/autopreso is reached by routing GET /api/settings to set experimental.experimentalFeatures true",
+        "rationale": "AutoPreso is an experimental tab (experimentalFeatures.ts). pan-5844-resources-page.spec.ts uses the same technique, and the probe confirmed Excalidraw mounts this way."
+      },
+      {
+        "summary": "If the spec finds a violation, the policy is never widened ('unsafe-eval', 'unsafe-inline' and blob: in script-src are all forbidden); the work agent stops and tells the flywheel",
+        "rationale": "blob: in script-src would let <script src=blob:...> run in the main window (plan critique). The planning probe found no violation, so a violation found in the spec means the plan is wrong and needs an operator decision."
+      }
+    ],
+    "items": [
+      {
+        "id": "policy-builder",
+        "title": "Add the pure CSP policy builder and served-file ETag helper apps/desktop/src/csp-policy.ts with unit tests",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-03T19:51:17Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "backend",
+          "issueLabel": "pan-5759",
+          "requiresInspection": true,
+          "inspectionDepth": "fast",
+          "foundationFor": [
+            "csp-listener",
+            "browser-proof",
+            "enforce-in-main"
+          ],
+          "files_scope": [
+            "apps/desktop/src/csp-policy.ts",
+            "apps/desktop/tests/csp-policy.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "cd apps/desktop && npx vitest run --configLoader runner tests/csp-policy.test.ts",
+            "cd apps/desktop && npx tsc --noEmit"
+          ],
+          "expected_outputs": [
+            "tests/csp-policy.test.ts passes, including the 3-hash, CRLF and src/data-src cases",
+            "desktop tsc completes without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "FR-2",
+            "NFR-1",
+            "NFR-4"
+          ],
+          "acJustification": "Six criteria: the builder's four behaviours plus the ETag helper plus the no-runtime-import constraint the spec depends on; each is one mechanical check."
+        },
+        "narrative": {
+          "Action": "Create apps/desktop/src/csp-policy.ts exactly as PRD WI-1 specifies. The only import is node:crypto. Export inlineScriptHashes(html): string[] and dashboardScriptPolicy(html): string. Scan /<script\\b([^>]*)>([\\s\\S]*?)<\\/script\\s*>/gi left to right with a fresh regex per call. Skip elements whose attributes match /(?:^|\\s)src\\s*=/i. Normalise \\r\\n then \\r to \\n before hashing, then emit 'sha256-<base64 of SHA-256 of UTF-8 text>' in document order. The policy is: script-src 'self' <hashes> 'wasm-unsafe-eval'; worker-src 'self' blob:; object-src 'none'; base-uri 'self'. Add apps/desktop/tests/csp-policy.test.ts with the four cases in PRD WI-1, reading the real src/dashboard/frontend/index.html. Also export servedFileEtag(size, mtimeMs): string, returning `\"${size.toString(16)}-${mtimeMs.toString(16)}\"` (double quotes included). This matches effect/src/unstable/http/Etag.ts. Callers pass stat.mtime.getTime()."
+        },
+        "items": [
+          {
+            "id": "policy-builder.ac1",
+            "title": "Given the real src/dashboard/frontend/index.html, inlineScriptHashes returns exactly 3 'sha256-' sources, each equal to the SHA-256 of a body cut independently between '<script>' and '</script>'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "policy-builder.ac2",
+            "title": "Given the same file with every \\n replaced by \\r\\n, inlineScriptHashes returns the same 3 hashes",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "policy-builder.ac3",
+            "title": "Given '<script type=\"module\" src=\"/a.js\"></script>' it returns no hash, and given '<script data-src=\"x\">a</script>' it returns one hash",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "policy-builder.ac4",
+            "title": "dashboardScriptPolicy('') returns exactly \"script-src 'self' 'wasm-unsafe-eval'; worker-src 'self' blob:; object-src 'none'; base-uri 'self'\", and for the real file it returns the same string with the 3 hashes between 'self' and 'wasm-unsafe-eval'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "policy-builder.ac5",
+            "title": "apps/desktop/src/csp-policy.ts contains no import other than node:crypto (no electron, no ./main.js), so Vitest and the Playwright spec load the real function",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "policy-builder.ac6",
+            "title": "servedFileEtag(9959, 1796324158465) returns '\"26e7-1a23d436c01\"', the ETag the live dashboard served for a 9959-byte index.html on 2026-12-03",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "csp-listener",
+        "title": "Add shouldApplyDashboardCsp and installDashboardCsp to window-security.ts with unit tests",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-03T19:51:17Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "backend",
+          "issueLabel": "pan-5759",
+          "requiresInspection": true,
+          "inspectionDepth": "fast",
+          "foundationFor": [
+            "enforce-in-main"
+          ],
+          "files_scope": [
+            "apps/desktop/src/window-security.ts",
+            "apps/desktop/tests/window-security.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "cd apps/desktop && npx vitest run --configLoader runner tests/window-security.test.ts",
+            "cd apps/desktop && npx tsc --noEmit"
+          ],
+          "expected_outputs": [
+            "tests/window-security.test.ts passes, including the new FR-4 table and listener cases",
+            "desktop tsc completes without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-3",
+            "FR-4",
+            "FR-5",
+            "FR-6"
+          ],
+          "acJustification": "Five criteria: the decision's true cases, its false cases, the applied header, the ETag identity check (the plan critique's race), and the shared once-only warning."
+        },
+        "narrative": {
+          "Action": "In apps/desktop/src/window-security.ts, import dashboardScriptPolicy from ./csp-policy.js; electron stays a type-only import. Add a private case-insensitive headerValue(headers, name) helper, which returns the first value for a string[]. Add HeadersReceivedLike, shouldApplyDashboardCsp(details, localDashboardUrl), and installDashboardCsp(session, { localDashboardUrl, readIndexHtml: () => Promise<{ html, etag } | null>, log }) as in PRD WI-2.\nshouldApplyDashboardCsp returns true only when all hold:\n- resourceType === 'mainFrame';\n- localDashboardUrl is non-empty;\n- isDashboardUrl(url, localDashboardUrl) is true;\n- the pathname is not /api and does not start with /api/;\n- the content-type header contains text/html;\n- there is no content-security-policy header.\ninstallDashboardCsp registers one session.webRequest.onHeadersReceived listener with no filter, and routes every fail-open path through one skip(reason, callback) helper that logs '[desktop] content security policy skipped: <reason>' the first time only.\n- Non-matching response: callback({}) without reading the file.\n- Matching response, readIndexHtml resolves null or rejects: skip('index.html unreadable').\n- Matching response, the response's ETag (W/ prefix stripped) is missing or differs from served.etag: skip('index.html changed since it was served').\n- Otherwise: callback({ responseHeaders: { ...details.responseHeaders, 'Content-Security-Policy': [dashboardScriptPolicy(served.html)] } }).\nExtend tests/window-security.test.ts with the table and fake-session cases in PRD WI-2."
+        },
+        "items": [
+          {
+            "id": "csp-listener.ac1",
+            "title": "shouldApplyDashboardCsp returns true for mainFrame, http://127.0.0.1:7825/, content-type text/html; charset=utf-8, with the header key in either case",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "csp-listener.ac2",
+            "title": "shouldApplyDashboardCsp returns false for each of: subFrame, script, another port, http://localhost:7825/, /api/health, application/javascript, an existing content-security-policy header (either case), and a null or empty localDashboardUrl",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "csp-listener.ac3",
+            "title": "With a fake session, a matching response whose ETag (either key case, or W/-prefixed) equals readIndexHtml's etag receives the original headers plus 'Content-Security-Policy': [dashboardScriptPolicy(html)], and a non-matching response receives {} without readIndexHtml being called",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "csp-listener.ac4",
+            "title": "When readIndexHtml resolves null on one matching response and rejects on the next, both callbacks receive {} and the log function records exactly one line, '[desktop] content security policy skipped: index.html unreadable'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "csp-listener.ac5",
+            "title": "Given a matching response whose ETag differs from readIndexHtml's etag (a file replaced during the navigation), or that has no ETag, the callback receives {} and the log records '[desktop] content security policy skipped: index.html changed since it was served'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "browser-proof",
+        "title": "Add the test-e2e Playwright spec pan-5759-desktop-csp.spec.ts that applies the policy and fails on any violation",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-03T19:51:17Z",
+        "metadata": {
+          "difficulty": "complex",
+          "kind": "test",
+          "issueLabel": "pan-5759",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/tests/pan-5759-desktop-csp.spec.ts",
+            "src/dashboard/frontend/package.json"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npm run build",
+            "cd src/dashboard/frontend && npx playwright test tests/pan-5759-desktop-csp.spec.ts"
+          ],
+          "expected_outputs": [
+            "build completes and dist/dashboard/public/index.html exists",
+            "all 7 tests in pan-5759-desktop-csp.spec.ts pass"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-7",
+            "FR-8",
+            "NFR-3"
+          ],
+          "readinessReason": "Touches only its own new spec file and one line of the frontend package.json; no other item edits either."
+        },
+        "narrative": {
+          "Action": "Create src/dashboard/frontend/tests/pan-5759-desktop-csp.spec.ts as in PRD WI-3, modelled on pan-5844-resources-page.spec.ts: startIsolatedDashboard() in beforeAll, stop in afterAll, its own browser context per test. Import dashboardScriptPolicy from '../../../../apps/desktop/src/csp-policy' (the planning probe verified this loads). Helper applyDesktopPolicy:\n1. Register the catch-all context.route('**/*') FIRST. For a top-level document (resourceType 'document' and frame().parentFrame() === null) that is text/html with no CSP, fetch it and fulfil with the header buildPolicy(body) + '; report-uri /__pan-5759-csp-report'. Everything else falls back.\n2. Route **/__pan-5759-csp-report to record request bodies (respond 204).\n3. addInitScript records document securitypolicyviolation events.\n4. Record page and worker console messages matching /Content Security Policy/i.\nTests:\n1. '/' boots: the header has 'wasm-unsafe-eval' and 3 sha256 sources; window.__panMounted becomes true; zero violations, reports and console hits. The document response's etag header equals servedFileEtag(st.size, st.mtime.getTime()) for st = statSync(<repo>/dist/dashboard/public/index.html). This guards the desktop's ETag identity check against an Effect format change.\n2. '/?terminal=pan-5759&title=probe' boots the same way.\n3. '/context': .monaco-editor is visible and a worker URL contains 'editor.worker'.\n4. '/autopreso': with GET **/api/settings routed to set experimental.experimentalFeatures=true, .excalidraw is visible; draw one rectangle.\n5. In-page main-thread WebAssembly.compile of [0,97,115,109,1,0,0,0] resolves, and a blob: worker compiling the same bytes posts 'ok'.\n6. Real WebAssembly: following pan-5219-mobile-issue-sheet.spec.ts (seed localStorage 'pan-snapshot-cache-v1' with addInitScript; the /ws/rpc pattern from pan-4523-river-bands.spec.ts), seed an issue whose description contains a fenced ```ts code block. Open /m/pipeline?issue=<id>&event=stopped&at=<Date.now()>, and assert the code block inside [data-testid=\"mobile-issue-description\"] renders Shiki-highlighted (token spans with inline color styles; ChatMarkdown's plain-text fallback fails the test). This runs the app's own main-thread Shiki WebAssembly.\n7. Negative controls: main-thread eval gives a script-src document violation; blob-worker eval gives at least one report; appending <script src=\"blob:...\"> (from URL.createObjectURL(new Blob(['window.__pan5759Blob=1']))) gives a script-src-elem violation and window.__pan5759Blob stays undefined; a policy from dashboardScriptPolicy('') gives at least 3 script-src-elem violations on '/'.\nFor tests 1-6, wait 1.5 s after the feature is visible, then assert all three detector lists are empty. Append ' tests/pan-5759-desktop-csp.spec.ts' to the test:playwright script in src/dashboard/frontend/package.json. IMPLEMENTATION CHECKPOINT: if tests 1-6 find a violation, do not change the policy. 'unsafe-eval', 'unsafe-inline' and blob: in script-src are all forbidden. Never delete or weaken a negative control. Stop and run pan tell conv-flywheel with the directive, blocked URI and route. The page and worker console detector is best-effort: in the planning probe it never fired, even for a main-thread eval. The document listener and the report-uri collector are the load-bearing detectors. Never delete or weaken a negative control to get the spec green."
+        },
+        "items": [
+          {
+            "id": "browser-proof.ac1",
+            "title": "Given an isolated built dashboard with the policy applied to main-frame documents, visiting '/', '/?terminal=pan-5759&title=probe', '/context' (.monaco-editor visible, an editor.worker started) and '/autopreso' (.excalidraw visible) records zero document violations and zero report-uri reports",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "browser-proof.ac2",
+            "title": "On '/', the document response's Content-Security-Policy header contains 'wasm-unsafe-eval' and exactly three 'sha256-' sources, its etag header equals servedFileEtag of the built dist/dashboard/public/index.html, and window.__panMounted becomes true",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "browser-proof.ac3",
+            "title": "Under the policy, a main-thread WebAssembly.compile of an empty module resolves, a blob: worker compiling it posts 'ok', and a seeded issue description's fenced code block on the /m issue sheet renders Shiki-highlighted, with zero violations or reports recorded",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "browser-proof.ac4",
+            "title": "Negative controls: a main-thread eval records a script-src document violation, a blob-worker eval records at least one report-uri report, a <script src=blob:...> records a script-src-elem violation without running, and the hash-less policy records at least 3 script-src-elem violations on '/'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "browser-proof.ac5",
+            "title": "The test:playwright script in src/dashboard/frontend/package.json contains tests/pan-5759-desktop-csp.spec.ts, so CI's test-e2e job runs it",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "enforce-in-main",
+        "title": "Install the dashboard CSP listener on the default session in main.ts",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-03T19:51:17Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "backend",
+          "issueLabel": "pan-5759",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "apps/desktop/src/main.ts",
+            "apps/desktop/tests/main-switch.test.ts",
+            "apps/desktop/tests/main-restart.test.ts",
+            "apps/desktop/tests/main-open.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "cd apps/desktop && npx vitest run --configLoader runner",
+            "cd apps/desktop && npx tsc --noEmit"
+          ],
+          "expected_outputs": [
+            "the full desktop Vitest suite passes, including the new main-switch CSP test",
+            "desktop tsc completes without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-3",
+            "FR-4",
+            "FR-5",
+            "FR-6",
+            "NFR-2"
+          ]
+        },
+        "narrative": {
+          "Action": "In apps/desktop/src/main.ts:\n- Add `session` to the electron import.\n- Add installDashboardCsp to the ./window-security.js import.\n- Add localDashboardUrlForCsp(): returns getActiveDashboard().baseUrl when kind === 'local' and baseUrl is non-empty, else null.\n- Import servedFileEtag from ./csp-policy.js.\n- Add readServedIndexHtml(): Promise<{ html, etag } | null>, as in PRD WI-4. When resolveServerStaticDir() is null, return null. Otherwise open <dir>/index.html with FS.promises.open; on the same handle take stat() and readFile('utf8'); return { html, etag: servedFileEtag(stat.size, stat.mtime.getTime()) }. Return null on any error, and always close the handle.\n- In app.on('ready') after registerDesktopProtocol(), add: if (!isDevelopment) installDashboardCsp(session.defaultSession, { localDashboardUrl: localDashboardUrlForCsp, readIndexHtml: readServedIndexHtml, log: (m) => console.warn(m) }). Keep main.ts growth to about 25 lines.\nIn tests/main-switch.test.ts, tests/main-restart.test.ts and tests/main-open.test.ts, add defaultSession: { webRequest: { onHeadersReceived: vi.fn() } } to the mocked electron session; each fires 'ready'. Add the main-switch test from PRD WI-4."
+        },
+        "items": [
+          {
+            "id": "enforce-in-main.ac1",
+            "title": "When the mocked app fires 'ready', session.defaultSession.webRequest.onHeadersReceived records exactly one call, with a single listener argument and no URL filter",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "enforce-in-main.ac2",
+            "title": "The captured listener returns callback({}) for a subFrame response, and returns callback({}) for a mainFrame response while the active dashboard is remote",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "enforce-in-main.ac3",
+            "title": "In local mode, a mainFrame text/html response for the current serverUrl whose etag equals servedFileEtag of <resolveServerStaticDir()>/index.html receives Content-Security-Policy: [dashboardScriptPolicy(that file)]; the same response with etag '\"0-0\"' receives {}; and it receives {} when resolveServerStaticDir() returns null",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "enforce-in-main.ac4",
+            "title": "main.ts calls installDashboardCsp only inside an `if (!isDevelopment)` guard in the app 'ready' handler, and the full desktop Vitest suite passes with the extended electron mock in main-switch, main-restart and main-open tests",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "docs-and-changelog",
+        "title": "Document the dashboard CSP in DESKTOP-APP.md, protocol.ts, changelog.d and the codebase map",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-03T19:51:17Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "docs",
+          "issueLabel": "pan-5759",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "docs/DESKTOP-APP.md",
+            "apps/desktop/src/protocol.ts",
+            "changelog.d/pan-5759.md",
+            ".overdeck/context/codebase/concerns.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npm run lint:docs",
+            "grep -n \"worker-src 'self' blob:\" docs/DESKTOP-APP.md",
+            "grep -c 'vite.config.ts' apps/desktop/src/protocol.ts"
+          ],
+          "expected_outputs": [
+            "lint:docs completes without errors",
+            "DESKTOP-APP.md shows the FR-1 directive string in the Window security section",
+            "protocol.ts has zero mentions of vite.config.ts"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "FR-4",
+            "FR-5",
+            "FR-7"
+          ]
+        },
+        "narrative": {
+          "Action": "Make these edits, as in PRD WI-5:\n- docs/DESKTOP-APP.md, '### Window security': add a 'Content security policy' bullet after 'Permissions'. It gives the exact directive string that apps/desktop/src/csp-policy.ts returns. It says the policy is applied only when the served index.html's ETag matches the file the desktop hashed, and gives the two fail-open log lines; says hashes come from the served index.html on every navigation, with CRLF normalised; gives the scope (local main-frame dashboard HTML only, no workers, subframes, remote mode or dev mode, and no response with its own CSP);  says src/dashboard/frontend/tests/pan-5759-desktop-csp.spec.ts in test-e2e proves the policy; and says eval/new Function in main-thread or blob:-worker code breaks the desktop window.\n- apps/desktop/src/protocol.ts lines 20-22: replace the stale 'Renderer CSP is configured via vite.config.ts' note. Say that installDashboardCsp in window-security.ts adds the script policy as a response header for the embedded server's HTTP origin, and that this protocol's fallback page gets none.\n- Create changelog.d/pan-5759.md with the '#### Fixed' bullet from the PRD.\n- Append one bullet to .overdeck/context/codebase/concerns.md about the hashed inline scripts and the eval hazard. Do not change its last-verified line."
+        },
+        "items": [
+          {
+            "id": "docs-and-changelog.ac1",
+            "title": "docs/DESKTOP-APP.md's Window security section contains \"'wasm-unsafe-eval'; worker-src 'self' blob:; object-src 'none'; base-uri 'self'\", names pan-5759-desktop-csp.spec.ts, and states the ETag identity check and both fail-open log lines",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs-and-changelog.ac2",
+            "title": "apps/desktop/src/protocol.ts contains no mention of vite.config.ts, and its CSP note names installDashboardCsp in window-security.ts",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs-and-changelog.ac3",
+            "title": "changelog.d/pan-5759.md exists with a single '#### Fixed' heading and a bullet linking #5759, and npm run lint:docs exits 0",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      }
+    ],
+    "edges": [
+      {
+        "from": "policy-builder",
+        "to": "csp-listener",
+        "type": "blocks"
+      },
+      {
+        "from": "policy-builder",
+        "to": "browser-proof",
+        "type": "blocks"
+      },
+      {
+        "from": "csp-listener",
+        "to": "enforce-in-main",
+        "type": "blocks"
+      },
+      {
+        "from": "browser-proof",
+        "to": "enforce-in-main",
+        "type": "blocks"
+      }
+    ],
+    "metadata": {
+      "canonicalFilename": "2026-12-03-PAN-5759-desktop-content-security-policy-for-the-dashboard-window.xbrief.json",
+      "promotionIntent": "automatic"
+    }
+  },
+  "status": "active"
+}
