@@ -16,7 +16,10 @@ export type VerbBadgeVariant =
   | 'UNREACHABLE'
   | 'QUEUED FOR PLAN'
   | 'READY'
-  | 'STOPPED';
+  | 'STOPPED'
+  | 'AWAITING REVIEW'
+  | 'DRAFT PR'
+  | 'PR OUTSIDE PIPELINE';
 
 type StaticVerbBadgeVariant = Exclude<VerbBadgeVariant, 'STUCK · Nh'>;
 
@@ -105,6 +108,21 @@ const STATIC_VARIANTS = {
     // PAN-1985: distinct neutral tone so a stopped-but-resumable agent
     // reads differently from WORK RUNNING (which would be misleading).
     className: 'bg-transparent border-muted-foreground/40 text-muted-foreground',
+    pulse: false,
+  },
+  'AWAITING REVIEW': {
+    label: 'AWAITING REVIEW',
+    className: 'bg-transparent border-border text-muted-foreground',
+    pulse: false,
+  },
+  'DRAFT PR': {
+    label: 'DRAFT PR',
+    className: 'bg-transparent border-border text-muted-foreground',
+    pulse: false,
+  },
+  'PR OUTSIDE PIPELINE': {
+    label: 'PR OUTSIDE PIPELINE',
+    className: 'badge-bg-warning badge-border-warning text-warning-foreground',
     pulse: false,
   },
 } satisfies Record<StaticVerbBadgeVariant, VerbBadgeConfig>;
