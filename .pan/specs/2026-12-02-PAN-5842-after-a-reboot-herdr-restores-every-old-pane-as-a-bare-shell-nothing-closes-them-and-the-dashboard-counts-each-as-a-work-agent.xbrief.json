@@ -4,17 +4,17 @@
     "created": "2026-12-02T23:11:29Z",
     "author": "overdeck/0.0.0",
     "description": "Plan for PAN-5842: After a reboot Herdr restores every old pane as a bare shell; nothing closes them and the dashboard counts each as a work agent",
-    "updated": "2026-12-02T23:14:14.665Z"
+    "updated": "2026-12-02T23:18:23.747Z"
   },
   "plan": {
     "id": "pan-5842",
     "title": "After a reboot Herdr restores every old pane as a bare shell; nothing closes them and the dashboard counts each as a work agent",
-    "status": "proposed",
+    "status": "running",
     "uid": "193af6c0-c9db-47c4-b018-31309285b129",
     "author": "agent:claude-opus-5-5",
-    "sequence": 2,
+    "sequence": 5,
     "created": "2026-12-02T23:11:29Z",
-    "updated": "2026-12-02T23:14:14.665Z",
+    "updated": "2026-12-02T23:18:23.747Z",
     "references": [
       {
         "uri": "https://github.com/eltmon/overdeck/issues/5842",
@@ -602,5 +602,5 @@
       }
     ]
   },
-  "status": "proposed"
+  "status": "active"
 }
