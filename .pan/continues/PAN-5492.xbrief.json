@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-5492",
   "created": "2026-12-03T10:29:59.556Z",
-  "updated": "2026-12-03T10:50:39.704Z",
+  "updated": "2026-12-03T10:50:40.990Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -94,6 +94,11 @@
     "gate-relay-branch.ac4": {
       "status": "completed",
       "doneAt": "2026-12-03T10:50:39.703Z"
+    },
+    "funnel-middleware-relay": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-5492",
+      "claimedAt": "2026-12-03T10:50:40.990Z"
     }
   }
 }
