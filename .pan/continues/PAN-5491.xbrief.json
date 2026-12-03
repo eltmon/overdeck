@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-5491",
   "created": "2026-12-03T07:23:31.405Z",
-  "updated": "2026-12-03T07:28:49.705Z",
+  "updated": "2026-12-03T07:28:55.663Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -96,6 +96,11 @@
     "client-hello.ac4": {
       "status": "completed",
       "doneAt": "2026-12-03T07:28:49.704Z"
+    },
+    "tunnels": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-5491",
+      "claimedAt": "2026-12-03T07:28:55.663Z"
     }
   }
 }
