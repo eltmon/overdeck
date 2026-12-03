@@ -1,6 +1,6 @@
 # Backlog Sequence
 
-_Last sequenced: 2026-12-03T05:19:29Z · model: claude-opus-5-5 · open: 718_
+_Last sequenced: 2026-12-03T05:50:10Z · model: claude-opus-5-5 · open: 718_
 
 
 | rank | issue | size | importance | condition | epic | depends-on | why |
@@ -776,7 +776,7 @@ New substrate-improvement issue observed live on MIN-1161: a blocked verdict on 
 
 ### PAN-5851 (rank 10)
 
-New. Two issues (PAN-5805, PAN-5698) hit it on 2026-12-02, so it is a class: a follow-up PR on a merged issue passes verification but review dispatch is skipped forever and boot adoption loops. The Flywheel had to review and merge by hand. It blocks the pipeline for every follow-up PR, so it sits in the rank-10 critical pipeline cluster. A 2026-12-02 comment adds the same class at close-out: pan close reads the unreviewed follow-up PR and refuses, so rank holds at the critical tier.
+New. Two issues (PAN-5805, PAN-5698) hit it on 2026-12-02, so it is a class: a follow-up PR on a merged issue passes verification but review dispatch is skipped forever and boot adoption loops. The Flywheel had to review and merge by hand. It blocks the pipeline for every follow-up PR, so it sits in the rank-10 critical pipeline cluster. A 2026-12-02 comment adds the same class at close-out: pan close reads the unreviewed follow-up PR and refuses, so rank holds at the critical tier. A 2026-12-03 comment adds a related adoption gap (review adoption finds only feature/<id> branches, so a fix/ branch PR is missed); same fix area, rank unchanged.
 
 ### PAN-5864 (rank 10)
 
@@ -1053,7 +1053,7 @@ New this pass and the only supply-chain finding in the batch. A stale node_modul
 {
   "version": 1,
   "project": "overdeck",
-  "generatedAt": "2026-12-03T05:19:29Z",
+  "generatedAt": "2026-12-03T05:50:10Z",
   "model": "claude-opus-5-5",
   "pass": "incremental",
   "openCount": 718,
@@ -1223,7 +1223,7 @@ New this pass and the only supply-chain finding in the batch. A stale node_modul
       "condition": "ok",
       "dependsOn": [],
       "why": "Follow-up PRs on a merged issue never get reviewed (dispatch skips on the merged PR); also breaks pan close DoD row 1.",
-      "rationale": "New. Two issues (PAN-5805, PAN-5698) hit it on 2026-12-02, so it is a class: a follow-up PR on a merged issue passes verification but review dispatch is skipped forever and boot adoption loops. The Flywheel had to review and merge by hand. It blocks the pipeline for every follow-up PR, so it sits in the rank-10 critical pipeline cluster. A 2026-12-02 comment adds the same class at close-out: pan close reads the unreviewed follow-up PR and refuses, so rank holds at the critical tier.",
+      "rationale": "New. Two issues (PAN-5805, PAN-5698) hit it on 2026-12-02, so it is a class: a follow-up PR on a merged issue passes verification but review dispatch is skipped forever and boot adoption loops. The Flywheel had to review and merge by hand. It blocks the pipeline for every follow-up PR, so it sits in the rank-10 critical pipeline cluster. A 2026-12-02 comment adds the same class at close-out: pan close reads the unreviewed follow-up PR and refuses, so rank holds at the critical tier. A 2026-12-03 comment adds a related adoption gap (review adoption finds only feature/<id> branches, so a fix/ branch PR is missed); same fix area, rank unchanged.",
       "gate": "auto",
       "planning": "auto"
     },
@@ -3868,7 +3868,7 @@ New this pass and the only supply-chain finding in the batch. A stale node_modul
       "condition": "ok",
       "dependsOn": [],
       "why": "Resources numbers wrong under Herdr: agent CPU/mem/cost 0 (tmux-only census), idle = dashboard uptime, Deacon 0, load missing.",
-      "rationale": "New. Verified causes: the census reads tmux only, so Herdr agents get no root pid; idleness reads pane stateSince instead of liveness.ts. It is a prerequisite for the Resources actions work (PAN-5845).",
+      "rationale": "New. Verified causes: the census reads tmux only, so Herdr agents get no root pid; idleness reads pane stateSince instead of liveness.ts. It is a prerequisite for the Resources actions work (PAN-5845). Its PR merged and it is verifying on main; pinned at its prior rank.",
       "gate": "auto",
       "planning": "auto"
     },
