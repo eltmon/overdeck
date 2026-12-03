@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-5953",
   "created": "2026-12-03T21:40:31.981Z",
-  "updated": "2026-12-03T21:51:10.995Z",
+  "updated": "2026-12-03T21:51:25.998Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -48,6 +48,11 @@
     "patrol-spawn-guard.ac3": {
       "status": "completed",
       "doneAt": "2026-12-03T21:51:10.994Z"
+    },
+    "vault-bounded-teardown": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-5953",
+      "claimedAt": "2026-12-03T21:51:25.997Z"
     }
   }
 }
