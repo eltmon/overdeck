@@ -137,7 +137,7 @@ and checks.
 ## Resources
 
 Resources (`/resources`, Experimental) shows, top to bottom: what you're paying for, host vitals,
-the 24-hour chart, what each issue holds, the Conversations, Finished and Terminal panes with no
+the history chart, what each issue holds, the Conversations, Finished and Terminal panes with no
 agent groups, the disk breakdown and reclaim, then Docker stacks, core services, host processes and
 containers.
 
@@ -157,6 +157,25 @@ The **Vitals strip** shows CPU, Memory, Disk, Docker, Agents and the spawn gate.
 breakdown by each pane's own backend state — `done` counts as finished. This can disagree with an
 agent's work activity (the last hook event or transcript write): an agent whose turn ended 2 minutes
 ago is already counted as finished.
+
+The **history chart** shows the last hour, 24 hours or 7 days: the **1h**, **24h** and **7d**
+buttons pick the range, at one point per minute, per 5 minutes or per hour. The legend toggles seven
+series: CPU, memory used, swap used, disk used, running agents, Docker containers and cost. CPU and
+memory are on by default. Percentages share the top panel. A **Count** panel appears when running
+agents or Docker containers is on, and a **Dollars per hour** panel appears when cost is on, so no
+panel mixes units. Times are UTC. A value Overdeck could not read is a gap in the line, never 0, and
+a shaded band labels each stretch with no data ("No data: the dashboard restarted at 14:36"). Disk
+shows no data until [#5839](https://github.com/eltmon/overdeck/issues/5839). Hover the plot to read
+every visible series at that time, with the peak inside the point when it is higher than the
+average. Numbered markers above the plot show resource events such as CPU spikes and runaway
+processes; markers less than 16 px apart merge into one. The list under the chart shows the newest
+three ("Show all N annotations"). Click a marker, or **Show on page** in the list, to scroll to and
+flash the row the event names in Held by issue, the agent groups or Host processes; the entry says
+"Not on this page now" when that row is gone. **Open PAN-5448** opens the issue, and **Open
+conversation** opens the conversation. The history survives a dashboard restart: Overdeck keeps each
+closed 5-minute point for 7 days in `~/.overdeck/metrics/resources-history.jsonl`. Cost is billable
+token spend plus Fly compute per hour, and reads &#36;0 for Claude Code work until
+[#5879](https://github.com/eltmon/overdeck/issues/5879).
 
 An agent's CPU and memory are summed over the process tree rooted at the agent's own
 shell — on Herdr, the pid behind `pane.process_info`, cached and probed again only when the pane's
@@ -203,7 +222,7 @@ comes with [#5903](https://github.com/eltmon/overdeck/issues/5903), host process
 [#5906](https://github.com/eltmon/overdeck/issues/5906). The list at
 the bottom groups containers by workspace, kind or flat. With a container row focused, `S` stops
 it, `P` pauses or unpauses it and `L` opens its logs; the keys do nothing while you type in a
-field. `/` focuses the filter. The capacity forecast under the 24-hour chart shows only when there
+field. `/` focuses the filter. The capacity forecast under the history chart shows only when there
 are stopped stacks to start.
 
 **Disk breakdown and reclaim** ranks what fills the filesystem that holds `~/.overdeck`, largest
