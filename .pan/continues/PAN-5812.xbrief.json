@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-5812",
   "created": "2026-12-03T21:38:04.119Z",
-  "updated": "2026-12-03T22:00:31.896Z",
+  "updated": "2026-12-03T22:03:24.173Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -148,9 +148,26 @@
       "doneAt": "2026-12-03T22:00:23.011Z"
     },
     "pane-capture-gate": {
-      "status": "in_progress",
+      "status": "completed",
       "claimedBy": "agent-pan-5812",
-      "claimedAt": "2026-12-03T22:00:31.896Z"
+      "claimedAt": "2026-12-03T22:00:31.896Z",
+      "doneAt": "2026-12-03T22:03:24.173Z"
+    },
+    "pane-capture-gate.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-03T22:03:24.173Z"
+    },
+    "pane-capture-gate.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-03T22:03:24.173Z"
+    },
+    "pane-capture-gate.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-03T22:03:24.173Z"
+    },
+    "pane-capture-gate.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-03T22:03:24.173Z"
     }
   }
 }
