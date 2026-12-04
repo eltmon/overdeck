@@ -182,8 +182,12 @@ describe('forwarded messaging verbs (PAN-5754 WI-17)', () => {
       .toMatchObject({ status: 400, body: { code: 'issue-mismatch' } });
   });
 
-  it('refuses ask for a review token with 403 role-not-allowed', async () => {
-    expect(await handleSelfCli(token('review'), { argv: ['ask', 'PAN-1', 'which one?', '--option', 'A'] }, undefined, deps()))
+  it('forwards ask for every pipeline role that escalates with it, and refuses a worker with 403 role-not-allowed', async () => {
+    for (const role of ['plan', 'review', 'test']) {
+      await handleSelfCli(token(role), { argv: ['ask', 'PAN-1', 'which one?', '--option', 'A'] }, undefined, deps());
+    }
+    expect(runs).toHaveLength(3);
+    expect(await handleSelfCli(token('worker'), { argv: ['ask', 'PAN-1', 'which one?', '--option', 'A'] }, undefined, deps()))
       .toMatchObject({ status: 403, body: { code: 'role-not-allowed' } });
   });
 
