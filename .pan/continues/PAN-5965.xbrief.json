@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-5965",
   "created": "2026-12-04T00:46:36.479Z",
-  "updated": "2026-12-04T01:33:28.738Z",
+  "updated": "2026-12-04T01:33:37.496Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -114,6 +114,11 @@
     "off-banners.ac5": {
       "status": "completed",
       "doneAt": "2026-12-04T01:33:28.738Z"
+    },
+    "intro-line": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-5965",
+      "claimedAt": "2026-12-04T01:33:37.496Z"
     }
   }
 }
