@@ -1,6 +1,6 @@
 # Backlog Sequence
 
-_Last sequenced: 2026-12-04T01:33:51Z · model: claude-opus-5-5 · open: 690_
+_Last sequenced: 2026-12-04T01:49:06Z · model: claude-opus-5-5 · open: 690_
 
 
 | rank | issue | size | importance | condition | epic | depends-on | why |
@@ -17,7 +17,6 @@ _Last sequenced: 2026-12-04T01:33:51Z · model: claude-opus-5-5 · open: 690_
 | 10 | PAN-5663 | S | critical | ok |  |  | Close-out row 6 requires Overdeck's own CI job names from any project lacking main_verify_required_checks, so it never passes. |
 | 10 | PAN-5819 | M | critical | ok |  |  | GitLab blocked review verdict never reaches the work agent when the MR keeps an earlier approval; unapprove or read review_run_records. |
 | 10 | PAN-5864 | S | critical | ok |  |  | Stack restore poll restarts stacks for planning panes, fighting idle-stop; ~12 GB of vite held while gates queue on memory. |
-| 10 | PAN-5963 | S | critical | ok |  |  | Polyrepo merge door reads a stale stored merge set, so a repo added later is reviewed but never merged and close-out says complete. |
 | 10 | PAN-5964 | M | critical | ok |  |  | GitLab deletes source branches on merge, so merge verification reads no-changes and refuses every MYN post-merge lifecycle. |
 | 10 | PAN-5987 | S | critical | ok |  |  | Watchdog follow-ups from PAN-5974 review: exponential restart backoff, grace only after a real successor, count flapping refusals. |
 | 11 | PAN-5925 | S | critical | ok |  |  | After a restart, review re-adoption declines a resumed dispatch when the only dirt is .pan/continues; the review never runs. |
@@ -42,6 +41,7 @@ _Last sequenced: 2026-12-04T01:33:51Z · model: claude-opus-5-5 · open: 690_
 | 15 | PAN-5917 | S | high | ok |  |  | triggerMerge can run the same issue twice when calls overlap; add a synchronous same-issue in-flight guard. |
 | 15 | PAN-5966 | M | high | ok |  |  | With the merge train off, UAT generations never invalidate or clean up and stay promotable after members merged elsewhere. |
 | 16 | PAN-4511 | S | high | ok |  |  | pan spawn starts its worker pane with argv '--model <m>' and no harness binary, so foreman item workers never launch |
+| 16 | PAN-5995 | M | high | ok |  | PAN-5966 | UAT train follow-ups: a restart mid-promote can reap a half-landed batch's uat/* branches; also evidence order and cleanup backoff. |
 | 17 | PAN-5833 | M | high | ok |  |  | 18 unsettled CodeRabbit findings (6 major) on the merged boot resume dialog: stop-during-startup block, incident overwrite. |
 | 18 | PAN-5381 | S | high | ok |  |  | Dashboard main thread: findProjectByPath runs realpathSync on every project root per call (10.8% of profile); cache roots once. |
 | 18 | PAN-5899 | S | high | ok |  |  | Merged-PR guard gaps after #5861: /trigger route still refuses follow-ups, ancestor heads count as follow-ups, journal prefix. |
@@ -746,10 +746,6 @@ New substrate-improvement issue observed live on MIN-1161: a blocked verdict on 
 
 New substrate issue: the restore poll treats planning panes as stack users, so idle-stop and restore fight while MemAvailable sits below the soft reserve and quality gates queue. It stalls the whole pipeline under memory pressure and has a precise root cause and fix, so it ranks with the other critical pipeline blockers. A 2026-12-02 workaround (docker stop of 13 frontends) freed 7 GB and unblocked the gate queue, confirming the cost; rank holds.
 
-### PAN-5963 (rank 10)
-
-New substrate bug that silently loses approved work: MIN-1169 had an approved member MR that the door never merged while the lifecycle declared success. The fix is small and local to ensureMergeSetForIssue plus a door backstop, so it ranks with the other critical polyrepo merge blockers.
-
 ### PAN-5964 (rank 10)
 
 New substrate bug that blocks the post-merge lifecycle for every MYN GitLab merge (no merge.completed, no verifying-on-main, agents left running), seen on three issues today. It also unblocks PAN-5967, so it ranks in the critical tier.
@@ -845,6 +841,10 @@ New substrate bug: a stale MYN generation still offers Merge batch to main after
 ### PAN-4511 (rank 16)
 
 pan spawn is the foreman's pane-only item worker, so parallel waves cannot run any item through it on either backend. The test suite never asserts argv, so it stayed green. Small fix with a clear expected behavior.
+
+### PAN-5995 (rank 16)
+
+New substrate follow-up from the PAN-5966 re-review. Its first item is a data-integrity gap (a dashboard restart mid-promote lets the reconciler void a partially promoted generation and delete its remaining uat/* branches), so it ranks just behind PAN-5966, whose reconciler code it extends.
 
 ### PAN-5833 (rank 17)
 
@@ -1025,7 +1025,7 @@ New issue. Worker delegation is the supported path for sub-tasks, and it fails o
 {
   "version": 1,
   "project": "overdeck",
-  "generatedAt": "2026-12-04T01:33:51Z",
+  "generatedAt": "2026-12-04T01:49:06Z",
   "model": "claude-opus-5-5",
   "pass": "incremental",
   "openCount": 690,
@@ -1183,19 +1183,6 @@ New issue. Worker delegation is the supported path for sub-tasks, and it fails o
       "dependsOn": [],
       "why": "Stack restore poll restarts stacks for planning panes, fighting idle-stop; ~12 GB of vite held while gates queue on memory.",
       "rationale": "New substrate issue: the restore poll treats planning panes as stack users, so idle-stop and restore fight while MemAvailable sits below the soft reserve and quality gates queue. It stalls the whole pipeline under memory pressure and has a precise root cause and fix, so it ranks with the other critical pipeline blockers. A 2026-12-02 workaround (docker stop of 13 frontends) freed 7 GB and unblocked the gate queue, confirming the cost; rank holds.",
-      "gate": "auto",
-      "planning": "auto"
-    },
-    {
-      "issue": "PAN-5963",
-      "rank": 10,
-      "size": "S",
-      "importance": "critical",
-      "score": 80,
-      "condition": "ok",
-      "dependsOn": [],
-      "why": "Polyrepo merge door reads a stale stored merge set, so a repo added later is reviewed but never merged and close-out says complete.",
-      "rationale": "New substrate bug that silently loses approved work: MIN-1169 had an approved member MR that the door never merged while the lifecycle declared success. The fix is small and local to ensureMergeSetForIssue plus a door backstop, so it ranks with the other critical polyrepo merge blockers.",
       "gate": "auto",
       "planning": "auto"
     },
@@ -1510,6 +1497,21 @@ New issue. Worker delegation is the supported path for sub-tasks, and it fails o
       "dependsOn": [],
       "why": "pan spawn starts its worker pane with argv '--model <m>' and no harness binary, so foreman item workers never launch",
       "rationale": "pan spawn is the foreman's pane-only item worker, so parallel waves cannot run any item through it on either backend. The test suite never asserts argv, so it stayed green. Small fix with a clear expected behavior.",
+      "gate": "auto",
+      "planning": "auto"
+    },
+    {
+      "issue": "PAN-5995",
+      "rank": 16,
+      "size": "M",
+      "importance": "high",
+      "score": 74,
+      "condition": "ok",
+      "dependsOn": [
+        "PAN-5966"
+      ],
+      "why": "UAT train follow-ups: a restart mid-promote can reap a half-landed batch's uat/* branches; also evidence order and cleanup backoff.",
+      "rationale": "New substrate follow-up from the PAN-5966 re-review. Its first item is a data-integrity gap (a dashboard restart mid-promote lets the reconciler void a partially promoted generation and delete its remaining uat/* branches), so it ranks just behind PAN-5966, whose reconciler code it extends.",
       "gate": "auto",
       "planning": "auto"
     },
@@ -10590,13 +10592,6 @@ New issue. Worker delegation is the supported path for sub-tasks, and it fails o
       "confidence": 0.9
     },
     {
-      "from": "PAN-5963",
-      "to": "PAN-5964",
-      "type": "informs",
-      "source": "ai-inferred",
-      "confidence": 0.5
-    },
-    {
       "from": "PAN-5964",
       "to": "PAN-5967",
       "type": "unblocks",
@@ -10609,6 +10604,13 @@ New issue. Worker delegation is the supported path for sub-tasks, and it fails o
       "type": "informs",
       "source": "ai-inferred",
       "confidence": 0.7
+    },
+    {
+      "from": "PAN-5966",
+      "to": "PAN-5995",
+      "type": "unblocks",
+      "source": "ai-inferred",
+      "confidence": 0.8
     },
     {
       "from": "PAN-5981",
