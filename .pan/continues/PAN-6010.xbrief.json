@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6010",
   "created": "2026-12-04T15:23:47.473Z",
-  "updated": "2026-12-04T17:21:42.803Z",
+  "updated": "2026-12-04T17:22:13.939Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -332,6 +332,11 @@
     "sweep-deck-activity.ac3": {
       "status": "completed",
       "doneAt": "2026-12-04T17:21:42.803Z"
+    },
+    "sweep-board-pipeline": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6010",
+      "claimedAt": "2026-12-04T17:22:13.938Z"
     }
   }
 }
