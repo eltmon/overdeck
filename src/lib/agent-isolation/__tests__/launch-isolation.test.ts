@@ -172,6 +172,9 @@ describe('files created before launch (PAN-5754)', () => {
     expect(spawnSync('bash', ['-c', lines.join('\n')], { encoding: 'utf8' }).status).toBe(0);
     expect(readFileSync(join(repo, '.git', 'commondir'), 'utf8')).toBe('.');
     expect(existsSync(join(repo, '.git', 'shallow'))).toBe(false);
+    // Nothing is created for rerere: a repo without rr-cache stays without one.
+    expect(policy.mkdirBeforeLaunch.some((dir) => dir.startsWith(repo))).toBe(false);
+    expect(existsSync(join(repo, '.git', 'rr-cache'))).toBe(false);
 
     for (const cwd of [repo, join(home, 'wt-a')]) {
       for (const args of [['status', '--short'], ['branch'], ['worktree', 'list'], ['log', '--all', '--oneline']]) {
@@ -229,6 +232,13 @@ describe('prepareAgentIsolation (PAN-5754 WI-6)', () => {
     });
     // Package managers in the sandbox write a private cache; the shared ones are read-only there.
     const sourced = spawnSync('bash', ['-c', `. '${bashEnvFile}'; env`], { encoding: 'utf8', env: { PATH: process.env.PATH } }).stdout;
+    // The agent's git runs with rerere off (it never writes rr-cache), after the entries already set,
+    // and sourcing the file again adds nothing.
+    const gitConfig = spawnSync('bash', ['-c', `. '${bashEnvFile}'; . '${bashEnvFile}'; echo "$GIT_CONFIG_COUNT"; git config --get rerere.enabled; git config --get safe.directory`], {
+      encoding: 'utf8',
+      env: { PATH: process.env.PATH, GIT_CONFIG_NOSYSTEM: '1', GIT_CONFIG_GLOBAL: '/dev/null', GIT_CONFIG_COUNT: '1', GIT_CONFIG_KEY_0: 'safe.directory', GIT_CONFIG_VALUE_0: '/x' },
+    }).stdout;
+    expect(gitConfig.split('\n').slice(0, 3)).toEqual(['2', 'false', '/x']);
     for (const [key, sub] of [
       ['XDG_CACHE_HOME', 'xdg'], ['BUN_INSTALL_CACHE_DIR', 'bun'], ['npm_config_cache', 'npm'], ['npm_config_store_dir', 'pnpm-store'],
       ['YARN_CACHE_FOLDER', 'yarn'], ['GRADLE_USER_HOME', 'gradle'], ['CARGO_HOME', 'cargo'], ['GOPATH', 'go'], ['GOCACHE', 'go-build'],

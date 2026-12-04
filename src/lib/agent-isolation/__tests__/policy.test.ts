@@ -19,7 +19,7 @@ function input(overrides: Partial<IsolationPolicyInput> = {}): IsolationPolicyIn
     gitDirs: [{
       commonDir: '/r/.git',
       gitDir: '/r/.git/worktrees/feature-pan-1',
-      commonEntries: ['HEAD', 'config', 'description', 'hooks', 'index', 'info', 'logs', 'objects', 'packed-refs', 'refs', 'worktrees'],
+      commonEntries: ['HEAD', 'config', 'description', 'hooks', 'index', 'info', 'logs', 'objects', 'packed-refs', 'refs', 'rr-cache', 'worktrees'],
       worktreeNames: ['feature-pan-1', 'feature-pan-2'],
     }],
     owner: { kind: 'agent', id: 'agent-pan-1' },
@@ -90,6 +90,10 @@ describe('buildIsolationPolicy (PAN-5754 D-8)', () => {
       expect(policy.denyWrite, denied).toContain(denied);
     }
     expect(policy.denyWrite).not.toContain('/r/.git/worktrees/feature-pan-1');
+    // An existing rr-cache is denied like any other entry, and none is ever created.
+    expect(writable(policy, '/r/.git/rr-cache/abc/preimage')).toBe(false);
+    expect(policy.denyWrite).toContain('/r/.git/rr-cache');
+    expect(policy.mkdirBeforeLaunch.some((dir) => dir.startsWith('/r/'))).toBe(false);
     expect(policy.denyWrite).not.toContain('/r/.git/objects');
     // commondir is denied once its `.` placeholder exists; shallow gets none (an empty one marks the
     // repository shallow) and stays undenied, since git reads it.

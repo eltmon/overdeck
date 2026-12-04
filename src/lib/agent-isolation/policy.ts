@@ -136,7 +136,7 @@ export const HOME_SECRET_ENTRIES: readonly string[] = [
 export const HOME_ALLOW_READ_ENTRIES: readonly string[] = [join('.ssh', 'known_hosts'), join('.ssh', 'config')];
 
 /**
- * Inside a shared git common dir only object, ref, reflog and rerere data, and the agent's own
+ * Inside a shared git common dir only object, ref and reflog data, and the agent's own
  * worktree dir, stay writable. Claude Code mounts the whole common dir writable when it runs in a
  * linked worktree (P29), so every other top-level entry present at launch (config, HEAD, index,
  * packed-refs, hooks/, info/, …) and every other worktree's dir is denied by name. The shared
@@ -145,7 +145,7 @@ export const HOME_ALLOW_READ_ENTRIES: readonly string[] = [join('.ssh', 'known_h
  * `commondir` gets a `.` placeholder (identity) and is then denied, and no other missing name is
  * denied: a new top-level file stays possible (R-13).
  */
-export const GIT_COMMON_WRITABLE_ENTRIES: readonly string[] = ['objects', 'refs', 'logs', 'rr-cache'];
+export const GIT_COMMON_WRITABLE_ENTRIES: readonly string[] = ['objects', 'refs', 'logs'];
 const GIT_WORKTREE_DENIED_ENTRIES: readonly string[] = ['config.worktree', 'commondir', 'gitdir'];
 
 function unique(paths: string[]): string[] {
@@ -208,7 +208,9 @@ export function buildIsolationPolicy(input: IsolationPolicyInput): IsolationPoli
     allowWrite,
     denyWrite,
     maskedSocketDirs,
-    mkdirBeforeLaunch: unique([input.herdrSessionsDir, input.tmuxSocketDir, inHome('sockets'), input.agentCacheDir, ...commonDirs.map((dir) => join(dir, 'rr-cache'))]),
+    // rr-cache is never created; where it exists it is denied like any other entry, and the agent's
+    // git runs with rerere.enabled=false (`SANDBOX_GIT_CONFIG`), so it never tries to write it.
+    mkdirBeforeLaunch: unique([input.herdrSessionsDir, input.tmuxSocketDir, inHome('sockets'), input.agentCacheDir]),
     createBeforeLaunch: [
       ...unique([...commonDirs, ...ownWorktreeDirs]).map((dir) => ({ path: join(dir, 'config.worktree'), content: '' })),
       // `commondir` containing `.` names the git dir itself, so git reads exactly what it would
