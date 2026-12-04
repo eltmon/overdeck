@@ -1,6 +1,6 @@
 # Backlog Sequence
 
-_Last sequenced: 2026-12-04T03:48:07Z · model: claude-opus-5-5 · open: 695_
+_Last sequenced: 2026-12-04T03:57:23Z · model: claude-opus-5-5 · open: 696_
 
 
 | rank | issue | size | importance | condition | epic | depends-on | why |
@@ -42,6 +42,7 @@ _Last sequenced: 2026-12-04T03:48:07Z · model: claude-opus-5-5 · open: 695_
 | 16 | PAN-5995 | M | high | ok |  |  | UAT train follow-ups: a restart mid-promote can reap a half-landed batch's uat/* branches; also evidence order and cleanup backoff. |
 | 16 | PAN-6000 | S | high | ok |  |  | 6 CodeRabbit findings (3 major) on merged PAN-5966 UAT fix: overlapping promotes, unresolved contributions, teardown lock waits. |
 | 16 | PAN-6006 | M | high | ok |  | PAN-5990 | Reaper keep rules: see stash merge commits, hash-check edited Overdeck-written files, inspect .devcontainer, find ignored nested clones. |
+| 16 | PAN-6007 | S | high | ok |  |  | pan done can push a half-rebased HEAD (fix in PR #5993); --ours keeps main's .pan copy in a rebase, dropping planning edits. |
 | 17 | PAN-5833 | M | high | ok |  |  | 18 unsettled CodeRabbit findings (6 major) on the merged boot resume dialog: stop-during-startup block, incident overwrite. |
 | 18 | PAN-5381 | S | high | ok |  |  | Dashboard main thread: findProjectByPath runs realpathSync on every project root per call (10.8% of profile); cache roots once. |
 | 18 | PAN-5899 | S | high | ok |  |  | Merged-PR guard gaps after #5861: /trigger route still refuses follow-ups, ancestor heads count as follow-ups, journal prefix. |
@@ -851,6 +852,10 @@ New follow-up to the in-pipeline UAT train fix. Three Major findings are concurr
 
 New substrate follow-up from the independent review of PR #6005 (PAN-5990); four concrete, tested fixes that keep the workspace reaper from deleting real work, so it ranks just behind PAN-5990 itself.
 
+### PAN-6007 (rank 16)
+
+New substrate bug in the rebase helper that pan done runs: it can publish a mid-rebase HEAD and silently drop .pan planning edits on conflict, so it ranks with the other pipeline-integrity follow-ups at 16; bug 1 closes with PAN-5754's PR #5993, bug 2 is a small independent --theirs fix plus test.
+
 ### PAN-5833 (rank 17)
 
 New follow-up to PAN-5803, which merged before its CodeRabbit review was settled. Six findings are major correctness bugs in substrate recovery code (a stop during startup can block later Resume all runs, boot recovery can replace a newer Herdr incident, a vanishing pause-state file aborts the boot scan), so it ranks directly after its parent.
@@ -1019,10 +1024,6 @@ New this pass. A review sub-role that had already written its report was resumed
 
 New this pass. A transient upstream stream error benches CLIProxy's only auth entry, so every GPT-routed request returns 503 auth_unavailable until an internal cooldown lapses — 35 failures against 14 successes in one hour, with valid credentials throughout. The message reads as 'your credentials are gone' and sends the operator to re-authenticate, which fixes nothing. Every GPT-routed agent on the machine is affected at once.
 
-### PAN-4391 (rank 62)
-
-New issue. Worker delegation is the supported path for sub-tasks, and it fails outright in every polyrepo workspace, so MYN issues cannot delegate without a manual --cwd workaround. Polyrepo correctness bugs sit in the high band in this sequence.
-
 
 <!-- machine-readable; do not hand-edit below this line -->
 
@@ -1030,10 +1031,10 @@ New issue. Worker delegation is the supported path for sub-tasks, and it fails o
 {
   "version": 1,
   "project": "overdeck",
-  "generatedAt": "2026-12-04T03:48:07Z",
+  "generatedAt": "2026-12-04T03:57:23Z",
   "model": "claude-opus-5-5",
   "pass": "incremental",
-  "openCount": 695,
+  "openCount": 696,
   "nodes": [
     {
       "issue": "PAN-5960",
@@ -1515,6 +1516,19 @@ New issue. Worker delegation is the supported path for sub-tasks, and it fails o
       ],
       "why": "Reaper keep rules: see stash merge commits, hash-check edited Overdeck-written files, inspect .devcontainer, find ignored nested clones.",
       "rationale": "New substrate follow-up from the independent review of PR #6005 (PAN-5990); four concrete, tested fixes that keep the workspace reaper from deleting real work, so it ranks just behind PAN-5990 itself.",
+      "gate": "auto",
+      "planning": "auto"
+    },
+    {
+      "issue": "PAN-6007",
+      "rank": 16,
+      "size": "S",
+      "importance": "high",
+      "score": 72,
+      "condition": "ok",
+      "dependsOn": [],
+      "why": "pan done can push a half-rebased HEAD (fix in PR #5993); --ours keeps main's .pan copy in a rebase, dropping planning edits.",
+      "rationale": "New substrate bug in the rebase helper that pan done runs: it can publish a mid-rebase HEAD and silently drop .pan planning edits on conflict, so it ranks with the other pipeline-integrity follow-ups at 16; bug 1 closes with PAN-5754's PR #5993, bug 2 is a small independent --theirs fix plus test.",
       "gate": "auto",
       "planning": "auto"
     },
@@ -10542,6 +10556,13 @@ New issue. Worker delegation is the supported path for sub-tasks, and it fails o
       "type": "unblocks",
       "source": "ai-inferred",
       "confidence": 0.8
+    },
+    {
+      "from": "PAN-5754",
+      "to": "PAN-6007",
+      "type": "informs",
+      "source": "github-ref",
+      "confidence": 1
     },
     {
       "from": "PAN-5792",
