@@ -472,6 +472,7 @@ src/components/merge-train/train/__tests__/RecentMergesStrip.test.tsx
 src/components/merge-train/train/__tests__/StrikeLane.test.tsx
 src/components/merge-train/train/__tests__/TrainCarRow.test.tsx
 src/components/merge-train/train/__tests__/batchSections.test.ts
+src/components/merge-train/train/__tests__/trainCopy.test.ts
 src/components/AutoMergeToggle.test.tsx
 src/components/CommandDeck/__tests__/ProjectOverview-merge-train.test.tsx
 src/components/CommandDeck/__tests__/ProjectSettingsDisclosure.test.tsx

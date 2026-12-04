@@ -70,6 +70,14 @@ describe('ProjectTrainCard', () => {
     expect(screen.getByTestId('mode-chip-myn').textContent).toBe('Holds for UAT');
   });
 
+  it('shows Merges by hand with the reason as the title for a manual-merge auto project (PAN-5965)', () => {
+    mockFetch({});
+    renderCard(project({ manualMerge: 'polyrepo', projectKey: 'myn-poly' }));
+    const chip = screen.getByTestId('mode-chip-myn-poly');
+    expect(chip.textContent).toBe('Merges by hand');
+    expect(chip.getAttribute('title')).toBe('Overdeck does not merge a change that spans several repos automatically.');
+  });
+
   it('the Train switch posts the project override', async () => {
     const fetchImpl = mockFetch({ 'POST /api/projects/overdeck/merge-train': { value: 'disabled', effective: false } });
     const { client } = renderCard(project());

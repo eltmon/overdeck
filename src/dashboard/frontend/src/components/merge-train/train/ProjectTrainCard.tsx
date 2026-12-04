@@ -2,7 +2,8 @@
  * One project's merge-train card (PAN-4753 WI-10, FR-19).
  *
  * Header: project name (a button opening the project when `onOpenProject` is
- * given, else plain text), mode chip (Auto-merge / Holds for UAT),
+ * given, else plain text), mode chip (Auto-merge / Holds for UAT, or Merges
+ * by hand for an auto project a manual-merge reason applies to, PAN-5965),
  * `repo · forge` and the project's Train switch. Then, in order: the intro line and any
  * train-off banner, the hero batch and older batch rows, the strike lane, the
  * queue, and the recent merges strip.
@@ -33,8 +34,8 @@ import { RecentMergesStrip } from './RecentMergesStrip';
 import { StrikeLane } from './StrikeLane';
 import { TrainCarRow } from './TrainCarRow';
 import {
-  MODE_CHIP,
   HIDE_LABEL,
+  MANUAL_MERGE_REASON,
   RETRY_ASSEMBLY_LABEL,
   SHOW_FEWER_OLDER_LABEL,
   SHOW_LABEL,
@@ -44,6 +45,7 @@ import {
   coveredVoidedLine,
   introLine,
   masterOffBanner,
+  modeChip,
   nextBatchLine,
   queueHeading,
   shortName,
@@ -165,7 +167,11 @@ export function ProjectTrainCard({ project, masterEnabled, runs, onNavigateIssue
               </button>
             ) : project.projectName}
           </h3>
-          <Pill tone={project.mode === 'hold' ? 'warning' : 'muted'} testId={`mode-chip-${project.projectKey}`}>{MODE_CHIP[project.mode]}</Pill>
+          <Pill
+            tone={project.mode === 'hold' || project.manualMerge ? 'warning' : 'muted'}
+            title={project.manualMerge ? MANUAL_MERGE_REASON[project.manualMerge] : undefined}
+            testId={`mode-chip-${project.projectKey}`}
+          >{modeChip(project)}</Pill>
           <span className="ml-auto">
             <ToggleSwitch
               label={TRAIN_SWITCH_LABEL}

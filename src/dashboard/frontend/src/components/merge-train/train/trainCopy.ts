@@ -7,6 +7,7 @@ import type {
   BatchWindowState,
   BlockerType,
   BoardProject,
+  ManualMergeReason,
   MergeStepKey,
   RecentMerge,
   StrikeState,
@@ -29,6 +30,20 @@ export const MODE_CHIP: Record<BoardProject['mode'], string> = {
   auto: 'Auto-merge',
   hold: 'Holds for UAT',
 };
+
+export const MANUAL_MERGE_CHIP = 'Merges by hand';
+
+export const MANUAL_MERGE_REASON: Record<ManualMergeReason, string> = {
+  disabled: 'Automatic merging is turned off on this server (OVERDECK_DISABLE_AUTO_MERGE=1).',
+  polyrepo: 'Overdeck does not merge a change that spans several repos automatically.',
+  gitlab: 'Overdeck does not merge GitLab merge requests automatically.',
+};
+
+/** PAN-5965: the mode chip; an auto project nothing merges in on its own says so. */
+export function modeChip(project: Pick<BoardProject, 'mode' | 'manualMerge'>): string {
+  if (project.mode === 'hold') return MODE_CHIP.hold;
+  return project.manualMerge ? MANUAL_MERGE_CHIP : MODE_CHIP.auto;
+}
 
 export const TRAIN_SWITCH_LABEL = 'Train';
 export const TRAIN_SWITCH_TITLE_ON = 'The merge train is on for this project. Turn it off to merge each ready PR on its own.';
