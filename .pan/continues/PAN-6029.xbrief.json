@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6029",
   "created": "2026-12-04T19:53:37.232Z",
-  "updated": "2026-12-04T20:03:35.152Z",
+  "updated": "2026-12-04T20:07:30.662Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -92,9 +92,26 @@
       "doneAt": "2026-12-04T20:03:26.273Z"
     },
     "postinstall-checkout-guard": {
-      "status": "in_progress",
+      "status": "completed",
       "claimedBy": "agent-pan-6029",
-      "claimedAt": "2026-12-04T20:03:35.152Z"
+      "claimedAt": "2026-12-04T20:03:35.152Z",
+      "doneAt": "2026-12-04T20:07:30.662Z"
+    },
+    "postinstall-checkout-guard.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-04T20:07:30.662Z"
+    },
+    "postinstall-checkout-guard.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-04T20:07:30.662Z"
+    },
+    "postinstall-checkout-guard.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-04T20:07:30.662Z"
+    },
+    "postinstall-checkout-guard.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-04T20:07:30.662Z"
     }
   }
 }
