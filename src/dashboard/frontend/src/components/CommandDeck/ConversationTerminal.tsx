@@ -9,6 +9,7 @@ import { ConversationResumeControls } from '../chat/ConversationResumeControls';
 import { resumeConversation } from '../chat/conversationResumeApi';
 import { toContextWindowSnapshot } from '../../lib/contextWindow';
 import { SESSION_ENDED_FALLBACK } from '../../lib/sessionOutcome';
+import { Money } from '../shared/Money';
 import type { Conversation } from './ConversationList';
 import styles from './styles/command-deck.module.css';
 
@@ -76,7 +77,7 @@ export function ConversationTerminal({ conversation }: ConversationTerminalProps
         )}
         {conversation.totalCost !== undefined && conversation.totalCost > 0 && (
           <span className={styles.featureCost}>
-            {conversation.totalCost < 0.01 ? '<$0.01' : `$${conversation.totalCost.toFixed(2)}`}
+            <Money usd={conversation.totalCost} />
           </span>
         )}
         <ContextWindowMeter usage={toContextWindowSnapshot(conversation.contextUsage ?? null)} />
