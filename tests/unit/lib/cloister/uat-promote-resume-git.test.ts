@@ -70,6 +70,38 @@ describe('PAN-5995: uatBranchHead', () => {
     }
   });
 
+  it('findLandedMerge judges the recorded head: a rewritten uat tip that landed is not the tested batch', async () => {
+    const origin = join(root, 'origin.git');
+    await git(root, 'init', '-q', '--bare', '-b', 'main', origin);
+    const work = join(root, 'work');
+    await git(root, 'clone', '-q', origin, work);
+    await git(work, 'config', 'user.name', 't');
+    await git(work, 'config', 'user.email', 't@t');
+    await commit(work, 'base.txt');
+    await git(work, 'push', '-q', 'origin', 'HEAD:main');
+    // Assembly pushed the batch at A and recorded A.
+    await git(work, 'checkout', '-q', '-b', BRANCH);
+    const assembled = await commit(work, 'batch.txt');
+    await git(work, 'push', '-q', 'origin', BRANCH);
+    // The uat branch is force-pushed to an unrelated B, and B lands on main.
+    await git(work, 'checkout', '-q', 'main');
+    await git(work, 'checkout', '-q', '-b', 'rewrite');
+    const rewritten = await commit(work, 'other.txt');
+    await git(work, 'push', '-q', '--force', 'origin', `HEAD:${BRANCH}`);
+    await git(work, 'checkout', '-q', 'main');
+    await git(work, 'merge', '-q', '--no-ff', '-m', 'land B', rewritten);
+    await git(work, 'push', '-q', 'origin', 'main');
+
+    const promoter = join(root, 'promoter');
+    await git(root, 'clone', '-q', origin, promoter);
+    const deps = buildPolyrepoUatPromoteGitDeps([{ repoKey: 'api', repoPath: promoter }]).get('api')!;
+
+    // A is not in main, and the tip is not A: not landed.
+    expect(await deps.findLandedMerge(BRANCH, assembled)).toBeNull();
+    // Control: judged at B, the same branch does read as landed.
+    expect(await deps.findLandedMerge(BRANCH, rewritten)).toMatch(/^[0-9a-f]{40}$/);
+  });
+
   it('answers null when the branch is gone from origin', async () => {
     const origin = join(root, 'origin.git');
     await git(root, 'init', '-q', '--bare', '-b', 'main', origin);

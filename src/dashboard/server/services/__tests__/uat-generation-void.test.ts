@@ -186,6 +186,17 @@ describe('voidUatGeneration', () => {
     expect(journal).toEqual([]);
   });
 
+  it('PAN-5995: --abandon-partial journals first, and changes nothing when the journal cannot be written', async () => {
+    const { deps, updates, teardowns } = makeDeps(partialRow(), { journal: async () => { throw new Error('event store down'); } });
+
+    const result = await voidUatGeneration('uat/min-dune-1128-3', 'api MR closed', deps, { abandonPartial: true });
+
+    expect(result.status).toBe(503);
+    expect((result.body as { error: string }).error).toContain('was not abandoned');
+    expect(updates).toEqual([]);
+    expect(teardowns).toEqual([]);
+  });
+
   it('PAN-5995: --abandon-partial needs a reason', async () => {
     const { deps, updates } = makeDeps(partialRow());
 

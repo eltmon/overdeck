@@ -305,7 +305,9 @@ for a partially promoted batch, and only for one, `uat-promote-members.ts`
 replaces that gate, and the promote checks the rest:
 
 - every stamped repo is confirmed merged on its target (`findLandedMerge`
-  finds a merge containing its `uat/*` head);
+  finds a merge containing the `uat/*` head assembly recorded; a current tip
+  that differs from that head, a rewritten branch, never counts as landed, and
+  a repo with no recorded head cannot be proven, so the resume refuses);
 - every pending repo's `uat/*` branch on origin is still at the head assembly
   recorded (`uat_generation_repos.head_sha`, PAN-5995; a row without one is
   refused);
@@ -387,7 +389,9 @@ promote must be resumed; and a `promoted` or `failed` batch.
 `--abandon-partial` (PAN-5995, needs `--reason`; body `{ abandonPartial: true,
 reason }` on the same admin-only route) is the operator's exit for a partially
 promoted batch that cannot be resumed. It never reverts a landed repo and
-never touches a target branch. The row becomes `invalidated` with a reason
+never touches a target branch. It writes the activity entry first and is
+refused (503, nothing changed) when that write fails, since the entry is the
+record of what was left landed. The row then becomes `invalidated` with a reason
 naming the landed and the unlanded repos; the landed repos keep their
 `promoted_at` and merge SHA rows as the record. An `invalidated` row no longer
 counts as partially promoted, so the assembly hold lifts, and cleanup reaps

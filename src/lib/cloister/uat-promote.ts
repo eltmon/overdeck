@@ -24,7 +24,7 @@ import type { UatGeneration, UatGenerationRepo, UatGenerationStatus } from '../o
 import type { VerifiedMergedRepo } from './merge-verification.js';
 import type { GenerationStorePort } from './uat-generation-engine.js';
 import { isUatGenerationPartiallyPromoted, withUatGenerationPromoting } from './uat-promote-inflight.js';
-import { landedStampRefusal, movedUatHeads } from './uat-promote-resume.js';
+import { ABANDON_HINT, landedStampRefusal, movedUatHeads } from './uat-promote-resume.js';
 
 const execFileAsync = promisify(execFile);
 
@@ -84,6 +84,10 @@ export interface PolyrepoRepoPromoteGit {
    * If this repo's uat branch is ALREADY contained in its target branch, the
    * merge commit that brought it in; otherwise null.
    *
+   * PAN-5995: judged at `recordedHead` (the tested head assembly pushed), not
+   * at the branch's current tip; a tip that differs from it answers null.
+   *
+   *
    * Publishing and stamping are two operations against two systems. A process
    * death, a thrown state write, or a dropped connection after the remote
    * accepted the push leaves a repo genuinely landed with `promoted_at` null.
@@ -92,7 +96,7 @@ export interface PolyrepoRepoPromoteGit {
    * wedging a half-landed batch permanently. This lets recovery prove the truth
    * from git instead of trusting local state.
    */
-  findLandedMerge(branchName: string): Promise<string | null>;
+  findLandedMerge(branchName: string, recordedHead: string): Promise<string | null>;
   /**
    * PAN-5995: the head of this repo's uat branch, freshly fetched into the
    * `origin/<branch>` ref that trialMerge merges, or null when the branch is
@@ -440,9 +444,18 @@ async function promotePolyrepo(
       continue;
     }
 
+    // PAN-5995: with no recorded head, "landed" is unprovable: unstamped stays pending, stamped refuses.
+    if (!repo.headSha) {
+      if (repo.promotedAt) {
+        unproven.push({ repoKey: repo.repoKey, why: `assembly recorded no uat head for it, so its merge cannot be proven; ${ABANDON_HINT}` });
+      }
+      recovered.push(repo);
+      continue;
+    }
+
     let landedSha: string | null = null;
     try {
-      landedSha = await git.findLandedMerge(repo.branch);
+      landedSha = await git.findLandedMerge(repo.branch, repo.headSha);
     } catch (err) {
       // Unknown is not "pending". Treating it as pending would trial-merge and
       // possibly republish a merge that is already live.
@@ -881,8 +894,9 @@ export function buildPolyrepoUatPromoteGitDeps(
           return (await runGit(['rev-parse', `origin/${safeBranch}`], repo.repoPath)).stdout.trim();
         },
 
-        findLandedMerge: async (branchName) => {
+        findLandedMerge: async (branchName, recordedHead) => {
           const safeBranch = safeUatBranchName(branchName);
+          if (!/^[0-9a-f]{7,40}$/i.test(recordedHead)) throw new Error(`unsafe recorded uat head: ${recordedHead}`);
           // This call establishes REMOTE truth after an ambiguous publish, so a
           // failed fetch must not be answered from a cached target ref: that
           // could report "not landed" for a merge that is live, and republish it.
@@ -908,23 +922,27 @@ export function buildPolyrepoUatPromoteGitDeps(
           const tip = await runGit(['rev-parse', ref], repo.repoPath)
             .then(({ stdout }) => stdout.trim())
             .catch(() => '');
-          if (!tip) return null;
+          // PAN-5995: a uat tip that is not the recorded head was rewritten after
+          // assembly, so whatever landed from it is not what was tested.
+          if (tip && !tip.toLowerCase().startsWith(recordedHead.toLowerCase())) return null;
+          // The recorded head is the evidence; a gone branch still leaves its commit.
+          const head = tip || recordedHead;
 
           // Contained in the target? If not, this repo genuinely has not landed.
-          const contained = await runGit(['merge-base', '--is-ancestor', tip, originTarget], repo.repoPath)
+          const contained = await runGit(['merge-base', '--is-ancestor', head, originTarget], repo.repoPath)
             .then(() => true)
             .catch(() => false);
           if (!contained) return null;
 
           // The merge commit that brought it in: the oldest merge on the
-          // ancestry path from the batch tip to the target head.
+          // ancestry path from the batch head to the target head.
           const { stdout } = await runGit(
-            ['rev-list', '--ancestry-path', '--merges', '--reverse', `${tip}..${originTarget}`],
+            ['rev-list', '--ancestry-path', '--merges', '--reverse', `${head}..${originTarget}`],
             repo.repoPath,
           ).catch(() => ({ stdout: '' }));
           const mergeCommit = stdout.split('\n').map((l) => l.trim()).filter(Boolean)[0];
-          // A fast-forwarded target has no merge commit; the tip itself is what landed.
-          return mergeCommit ?? tip;
+          // A fast-forwarded target has no merge commit; the head itself is what landed.
+          return mergeCommit ?? head;
         },
       };
 

@@ -23,6 +23,7 @@ import type { UatGeneration, UatGenerationRepo } from '../../../lib/overdeck/mer
 import type { ProjectConfig } from '../../../lib/projects.js';
 import { evaluateIssueMergeGate } from '../../../lib/cloister/merge-gate.js';
 import { buildPolyrepoUatPromoteGitDeps } from '../../../lib/cloister/uat-promote.js';
+import { ABANDON_HINT } from '../../../lib/cloister/uat-promote-resume.js';
 import { isUatGenerationPartiallyPromoted } from '../../../lib/cloister/uat-promote-inflight.js';
 import { memberReposForProject } from '../../../lib/overdeck/ready-set.js';
 import { listReadyIssuesForProject } from './derived-issue-state.js';
@@ -70,7 +71,8 @@ export async function readPromoteMemberStates(
       const repos = memberReposForProject(root, projectConfig)
         .map((r) => ({ repoKey: r.repoKey, repoPath: r.repoPath, forge: r.forge }));
       const repoGit = buildPolyrepoUatPromoteGitDeps(current.repos ?? []);
-      const landedMerge = async (repo: UatGenerationRepo) => repoGit.get(repo.repoKey)?.findLandedMerge(repo.branch) ?? null;
+      const landedMerge = async (repo: UatGenerationRepo) =>
+        (repo.headSha ? repoGit.get(repo.repoKey)?.findLandedMerge(repo.branch, repo.headSha) : null) ?? null;
       return await withDeadline(resumeMemberStates(current, repos, { landedMerge }), PROMOTE_MEMBER_READ_DEADLINE_MS);
     } catch (error) {
       return new Map(ids.map((id) => [id, unreadable(error)]));
@@ -125,8 +127,9 @@ export interface ResumeGateDeps {
   /** PAN-5786's reviewed-heads check. */
   reviewedHeadsRefusal?: typeof memberReviewedHeadsRefusal;
   /**
-   * The merge that already brought this repo's uat branch into its target, or
-   * null (`findLandedMerge`). Omitted = nothing counts as landed.
+   * The merge that already brought this repo's recorded uat head into its
+   * target, or null (`findLandedMerge`). Asked only for a repo with a recorded
+   * head. Omitted = nothing counts as landed.
    */
   landedMerge?: (repo: UatGenerationRepo) => Promise<string | null>;
 }
@@ -172,8 +175,12 @@ export async function resumeMemberStates(
         const repo = byKey.get(key);
         const review = repo ? await openReviewFor(repo, contribution.branch, deps.listings) : undefined;
         // B1: a PR the forge closed because its repo landed is not a departure.
-        if (review === null && await hasLanded(pending.get(key)!)) continue;
+        // Landed is proven only at the uat head assembly recorded.
+        const pendingRepo = pending.get(key)!;
+        if (review === null && pendingRepo.headSha && await hasLanded(pendingRepo)) continue;
         const why = review === undefined ? `${key} is not a configured member repo`
+          : review === null && !pendingRepo.headSha
+            ? `its PR or MR in ${key} is no longer open, and assembly recorded no uat head for ${key}, so whether it landed cannot be proven; ${ABANDON_HINT}`
           : review === 'unknown' ? `its PR in ${key} is missing from a truncated listing, so it cannot be confirmed open`
             : review === null ? `its PR or MR in ${key} is no longer open, and ${key} has not landed`
               : review.changesRequested ? `its PR or MR in ${key} had changes requested`

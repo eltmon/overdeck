@@ -13,8 +13,11 @@
  */
 import type { UatGenerationRepo } from '../overdeck/merge-types.js';
 
+/** PAN-5995: where a refusal sends the operator when a resume can never prove its state. */
+export const ABANDON_HINT = 'if the batch cannot be finished, abandon it with `pan merge void <generation> --abandon-partial --reason <text>`';
+
 interface ResumeRepoGit {
-  findLandedMerge(branchName: string): Promise<string | null>;
+  findLandedMerge(branchName: string, recordedHead: string): Promise<string | null>;
   uatBranchHead?(branchName: string): Promise<string | null>;
 }
 
@@ -23,12 +26,14 @@ const firstLine = (err: unknown) => (err instanceof Error ? err.message.split('\
 /** Why a stamped repo cannot be confirmed merged on its target, or null when it can. */
 export async function landedStampRefusal(repo: UatGenerationRepo, git: ResumeRepoGit | undefined): Promise<string | null> {
   if (!git) return 'there are no promote git deps for it, so its merge cannot be confirmed';
+  // The head assembly recorded is what was tested; without it, a merge of a rewritten branch could pass.
+  if (!repo.headSha) return `assembly recorded no uat head for it, so its merge cannot be proven; ${ABANDON_HINT}`;
   try {
-    if (await git.findLandedMerge(repo.branch)) return null;
+    if (await git.findLandedMerge(repo.branch, repo.headSha)) return null;
   } catch (err) {
     return `confirming its merge failed (${firstLine(err)})`;
   }
-  return `it is stamped promoted at ${repo.promotedAt}, but ${repo.branch} is not contained in ${repo.targetBranch ?? 'main'}`;
+  return `it is stamped promoted at ${repo.promotedAt}, but its recorded uat head is not contained in ${repo.targetBranch ?? 'main'} (or ${repo.branch} was rewritten since assembly)`;
 }
 
 /** Pending repos whose uat branch is not at the head assembly recorded, each with the reason. */
@@ -39,7 +44,7 @@ export async function movedUatHeads(
   const moved: Array<{ repoKey: string; why: string }> = [];
   for (const repo of pending) {
     const git = repoGit.get(repo.repoKey);
-    if (!repo.headSha) { moved.push({ repoKey: repo.repoKey, why: 'assembly recorded no uat head for it' }); continue; }
+    if (!repo.headSha) { moved.push({ repoKey: repo.repoKey, why: `assembly recorded no uat head for it; ${ABANDON_HINT}` }); continue; }
     if (!git?.uatBranchHead) { moved.push({ repoKey: repo.repoKey, why: 'its uat head cannot be read' }); continue; }
     let head: string | null;
     try {

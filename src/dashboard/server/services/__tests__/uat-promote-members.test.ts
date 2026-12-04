@@ -201,7 +201,7 @@ describe('PAN-5995: resuming a partially promoted batch after a restart', () => 
     const { result, statuses, firePostMerge } = await resume(partialGeneration(), fakeGit('fe', { landed: null }), api);
 
     expect(result).toMatchObject({ success: false, reason: 'merge-failed' });
-    expect((result as { message: string }).message).toContain('uat/min-otter-1203 is not contained in main');
+    expect((result as { message: string }).message).toContain('its recorded uat head is not contained in main');
     expect(api.published).toEqual([]);
     expect(statuses).toEqual([]);
     expect(firePostMerge).not.toHaveBeenCalled();
@@ -242,6 +242,22 @@ describe('PAN-5995: resuming a partially promoted batch after a restart', () => 
     expect(states.get('MIN-2')).toEqual({ eligible: true });
     expect(result).toMatchObject({ success: false, reason: 'member-not-ready' });
     expect(api.published).toEqual([]);
+  });
+
+  it('cannot prove a closed-PR repo landed without the head assembly recorded, and points to --abandon-partial', async () => {
+    const legacy = partialGeneration();
+    legacy.repos = [legacy.repos![0]!, repoRow('api', 1, { headSha: null })];
+    const probed: string[] = [];
+    const states = await resumeMemberStates(legacy, REPOS, {
+      listings: listings([]),
+      reviewedHeadsRefusal: reviewedAsBundled,
+      landedMerge: async (repo) => { probed.push(repo.repoKey); return 'api-landed'; },
+    });
+
+    expect(probed).toEqual([]);
+    expect(states.get('MIN-1')!.eligible).toBe(false);
+    expect(states.get('MIN-1')!.reason).toContain('whether it landed cannot be proven');
+    expect(states.get('MIN-1')!.reason).toContain('--abandon-partial');
   });
 
   it('refuses every member with the read error when a listing cannot be read', async () => {

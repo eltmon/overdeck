@@ -19,8 +19,9 @@
  * `isUatGenerationPartiallyPromoted`) is refused too, even after a restart;
  * its promote is resumed, not voided. The operator's one other exit is
  * `abandonPartial` (`pan merge void <gen> --abandon-partial --reason <text>`),
- * which needs a reason: it invalidates the row, keeps every landed repo's merge
- * and `promoted_at` stamp, journals which repos landed and which did not, and
+ * which needs a reason: it journals which repos landed and which did not
+ * FIRST, refusing (503, nothing changed) when that write fails, then
+ * invalidates the row, keeps every landed repo's merge and `promoted_at` stamp, and
  * lets cleanup reap the batch's `uat/*` branches and worktrees. It never
  * touches a target branch. Voiding an already-invalidated row
  * succeeds without writing anything (`alreadyVoided`), so a retry after a
@@ -133,20 +134,33 @@ export async function voidUatGeneration(
   const statusReason = partial
     ? `abandoned by the operator while partially promoted (landed: ${landedKeys.join(', ')}; not landed: ${pendingKeys.join(', ') || 'none'}): ${trimmed}`
     : trimmed ? `voided by the operator: ${trimmed}` : 'voided by the operator';
+  const members = gen.members.map((m) => m.issueId).join(', ') || 'no members';
+  if (partial) {
+    // PAN-5995: an abandon is journaled first, and refused if that write fails:
+    // it is the only record that the landed repos were left as they are.
+    try {
+      await deps.journal({
+        message: `Operator abandoned partially promoted UAT batch ${name}`,
+        details: `${statusReason}. Was ${gen.status}; members: ${members}. The landed repos keep their merges; nothing is reverted. `
+          + 'The next merge-train tick removes its uat-* worktrees and uat/* branches, and new batches may assemble again.',
+      });
+    } catch (err) {
+      const why = err instanceof Error ? err.message : String(err);
+      deps.log(`[uat-void] ${name}: abandon refused, journal entry failed: ${why}`);
+      return { status: 503, body: { error: `${name} was not abandoned: the activity journal could not be written (${why}); nothing changed, retry once it is back` } };
+    }
+  }
   deps.update(name, { status: 'invalidated', statusReason });
   deps.log(`[uat-void] ${name} ${partial ? 'abandoned' : 'voided'} (was ${gen.status}): ${statusReason}`);
 
-  const members = gen.members.map((m) => m.issueId).join(', ') || 'no members';
-  await deps.journal(partial ? {
-    message: `Operator abandoned partially promoted UAT batch ${name}`,
-    details: `${statusReason}. Was ${gen.status}; members: ${members}. The landed repos keep their merges; nothing is reverted. `
-      + 'The next merge-train tick removes its uat-* worktrees and uat/* branches, and new batches may assemble again.',
-  } : {
-    message: `Operator voided UAT batch ${name}`,
-    details: `${statusReason}. Was ${gen.status}; members: ${members}. The next merge-train tick removes its uat-* worktree and uat/* branches.`,
-  }).catch((err) => {
-    deps.log(`[uat-void] ${name}: journal entry failed: ${err instanceof Error ? err.message : String(err)}`);
-  });
+  if (!partial) {
+    await deps.journal({
+      message: `Operator voided UAT batch ${name}`,
+      details: `${statusReason}. Was ${gen.status}; members: ${members}. The next merge-train tick removes its uat-* worktree and uat/* branches.`,
+    }).catch((err) => {
+      deps.log(`[uat-void] ${name}: journal entry failed: ${err instanceof Error ? err.message : String(err)}`);
+    });
+  }
 
   let stackTeardown: 'done' | 'failed' = 'done';
   await withDeadline(deps.teardownStack(gen), VOID_TEARDOWN_DEADLINE_MS).catch((err) => {
