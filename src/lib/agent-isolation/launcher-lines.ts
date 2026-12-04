@@ -17,8 +17,8 @@ export interface LaunchIsolation {
   unsetEnv: string[];
   /** Directories to create (0700) so a later server lands under its mask, or a deny can apply. */
   mkdirs: string[];
-  /** Empty files to create when missing, so a write deny on them is enforced. */
-  touchFiles?: string[];
+  /** Placeholder files to create when missing (never overwritten), so a write deny on them is enforced. */
+  touchFiles?: Array<{ path: string; content: string }>;
   /** `<home>/isolation/roots/<agentId>.json`: the launcher records its pid and start time there (D-10). */
   rootFile: string;
 }
@@ -68,7 +68,8 @@ function settingsMergeLines(settingsFile: string): string[] {
 export function isolationLauncherLines(isolation: LaunchIsolation): string[] {
   const lines: string[] = [];
   if (isolation.mkdirs.length > 0) lines.push(`mkdir -p -m 700 ${isolation.mkdirs.map(shellQuote).join(' ')} 2>/dev/null || true`);
-  for (const file of isolation.touchFiles ?? []) lines.push(`[ -e ${shellQuote(file)} ] || : > ${shellQuote(file)}`);
+  // noclobber opens with O_EXCL: an existing file, or a symlink planted at the path, is left alone.
+  for (const file of isolation.touchFiles ?? []) lines.push(`( set -C; printf '%s' ${shellQuote(file.content)} > ${shellQuote(file.path)} ) 2>/dev/null || true`);
   for (const [key, value] of Object.entries(isolation.env)) lines.push(`export ${key}=${shellQuote(value)}`);
   if (isolation.unsetEnv.length > 0) lines.push(`unset ${isolation.unsetEnv.join(' ')}`);
   if (isolation.settingsFile) lines.push(...settingsMergeLines(isolation.settingsFile));

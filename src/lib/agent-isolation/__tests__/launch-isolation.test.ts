@@ -3,7 +3,7 @@
  * registration, D-15 post-exit prefix) and prepareAgentIsolation's fail-closed paths.
  */
 import { spawnSync } from 'node:child_process';
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -17,6 +17,8 @@ import { generateLauncherScript, type LauncherConfig } from '../../launcher-gene
 import { ensureIsolationToken } from '../../mcp/agent-token.js';
 import type { OverdeckMcpLaunchOwner } from '../../mcp/agent-injection.js';
 import { prepareAgentIsolation } from '../launch.js';
+import { buildIsolationPolicy } from '../policy.js';
+import { resolveIsolationPolicyInput } from '../policy-input.js';
 import { isolationLauncherLines, isolationSettingsArg, type LaunchIsolation } from '../launcher-lines.js';
 import { wrapCommandWithIsolation } from '../runtime-launch.js';
 
@@ -140,16 +142,46 @@ describe('wrapCommandWithIsolation (PAN-5754 WI-29)', () => {
 });
 
 describe('files created before launch (PAN-5754)', () => {
-  it('creates a missing file to deny and leaves an existing one alone', () => {
-    const missing = join(home, 'wt', 'config.worktree');
+  it('creates a missing placeholder, and never overwrites a file or follows a symlink at the path', () => {
+    const missing = join(home, 'wt', 'commondir');
     const existing = join(home, 'wt', 'kept');
+    const linked = join(home, 'wt', 'linked');
+    const linkTarget = join(home, 'elsewhere');
     mkdirSync(join(home, 'wt'), { recursive: true });
     writeFileSync(existing, 'keep');
-    const lines = isolationLauncherLines({ ...ISOLATION, settingsFile: undefined, mkdirs: [], touchFiles: [missing, existing], rootFile: join(home, 'roots', 'a.json') });
+    symlinkSync(linkTarget, linked);
+    const touchFiles = [{ path: missing, content: '.' }, { path: existing, content: '.' }, { path: linked, content: '.' }];
+    const lines = isolationLauncherLines({ ...ISOLATION, settingsFile: undefined, mkdirs: [], touchFiles, rootFile: join(home, 'roots', 'a.json') });
     const result = spawnSync('bash', ['-c', lines.join('\n')], { encoding: 'utf8' });
     expect(result.status).toBe(0);
-    expect(readFileSync(missing, 'utf8')).toBe('');
+    expect(readFileSync(missing, 'utf8')).toBe('.');
     expect(readFileSync(existing, 'utf8')).toBe('keep');
+    expect(existsSync(linkTarget)).toBe(false);
+  });
+
+  it('leaves git working the same in the primary checkout and its worktrees with the commondir placeholder', async () => {
+    const repo = join(home, 'repo');
+    const git = (cwd: string, ...args: string[]) => spawnSync('git', args, { cwd, encoding: 'utf8', env: { ...process.env, GIT_CONFIG_NOSYSTEM: '1', GIT_CONFIG_GLOBAL: '/dev/null' } });
+    git(home, 'init', '-q', '-b', 'main', repo);
+    git(repo, '-c', 'user.email=a@b', '-c', 'user.name=n', 'commit', '-q', '--allow-empty', '-m', 'init');
+    git(repo, 'worktree', 'add', '-q', join(home, 'wt-a'), '-b', 'feat');
+    const before = git(repo, 'rev-parse', '--path-format=absolute', '--git-common-dir').stdout;
+
+    const policy = buildIsolationPolicy(await resolveIsolationPolicyInput({ kind: 'agent', id: 'agent-pan-1' }, join(home, 'wt-a'), {}));
+    const lines = isolationLauncherLines({ ...ISOLATION, settingsFile: undefined, mkdirs: [], touchFiles: policy.createBeforeLaunch, rootFile: join(home, 'roots', 'a.json') });
+    expect(spawnSync('bash', ['-c', lines.join('\n')], { encoding: 'utf8' }).status).toBe(0);
+    expect(readFileSync(join(repo, '.git', 'commondir'), 'utf8')).toBe('.');
+    expect(existsSync(join(repo, '.git', 'shallow'))).toBe(false);
+
+    for (const cwd of [repo, join(home, 'wt-a')]) {
+      for (const args of [['status', '--short'], ['branch'], ['worktree', 'list'], ['log', '--all', '--oneline']]) {
+        expect(git(cwd, ...args).status, `${cwd}: git ${args.join(' ')}`).toBe(0);
+      }
+    }
+    expect(git(repo, 'rev-parse', '--path-format=absolute', '--git-common-dir').stdout).toBe(before);
+    expect(git(repo, 'rev-parse', '--is-shallow-repository').stdout.trim()).toBe('false');
+    expect(git(repo, 'worktree', 'add', '-q', join(home, 'wt-b'), '-b', 'feat-b').status).toBe(0);
+    expect(git(join(home, 'wt-b'), 'rev-parse', '--path-format=absolute', '--git-common-dir').stdout).toBe(before);
   });
 });
 

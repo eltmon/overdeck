@@ -91,11 +91,15 @@ describe('buildIsolationPolicy (PAN-5754 D-8)', () => {
     }
     expect(policy.denyWrite).not.toContain('/r/.git/worktrees/feature-pan-1');
     expect(policy.denyWrite).not.toContain('/r/.git/objects');
-    // git reads these missing names, and a deny would make them unreadable inside the sandbox.
-    expect(policy.denyWrite).not.toContain('/r/.git/commondir');
+    // commondir is denied once its `.` placeholder exists; shallow gets none (an empty one marks the
+    // repository shallow) and stays undenied, since git reads it.
+    expect(policy.denyWrite).toContain('/r/.git/commondir');
     expect(policy.denyWrite).not.toContain('/r/.git/shallow');
-    // A missing per-worktree config file cannot be denied, so the launcher creates it first.
-    expect(policy.createBeforeLaunch).toEqual(['/r/.git/config.worktree', '/r/.git/worktrees/feature-pan-1/config.worktree']);
+    expect(policy.createBeforeLaunch).toEqual([
+      { path: '/r/.git/config.worktree', content: '' },
+      { path: '/r/.git/worktrees/feature-pan-1/config.worktree', content: '' },
+      { path: '/r/.git/commondir', content: '.' },
+    ]);
   });
 
   it('keeps a plain clone\'s whole git dir read-only: its admin files sit beside its data', () => {

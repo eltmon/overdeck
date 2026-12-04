@@ -55,6 +55,11 @@ export interface IsolationPolicyInput {
   homeAllowReadPaths: string[];
 }
 
+export interface PlaceholderFile {
+  path: string;
+  content: string;
+}
+
 export interface IsolationPolicy {
   denyRead: string[];
   allowRead: string[];
@@ -62,8 +67,11 @@ export interface IsolationPolicy {
   denyWrite: string[];
   maskedSocketDirs: string[];
   mkdirBeforeLaunch: string[];
-  /** Empty files the launcher creates when missing, so a write deny on them can be enforced. */
-  createBeforeLaunch: string[];
+  /**
+   * Placeholder files the launcher creates when missing (never overwriting one, never through a
+   * symlink), so a write deny on them applies to a real file.
+   */
+  createBeforeLaunch: PlaceholderFile[];
   /** Unix sockets are denied unless Docker access is allowed (then only the masks apply). */
   allowAllUnixSockets: boolean;
 }
@@ -133,8 +141,9 @@ export const HOME_ALLOW_READ_ENTRIES: readonly string[] = [join('.ssh', 'known_h
  * linked worktree (P29), so every other top-level entry present at launch (config, HEAD, index,
  * packed-refs, hooks/, info/, …) and every other worktree's dir is denied by name. The shared
  * `config.worktree` is created empty before launch so its deny holds. A deny on a missing path
- * makes it unreadable inside the sandbox, and git probes several missing names (`commondir`,
- * `shallow`), so no other missing name is denied: a new top-level file stays possible (R-13).
+ * makes it unreadable inside the sandbox, and git probes missing names (`commondir`, `shallow`), so
+ * `commondir` gets a `.` placeholder (identity) and is then denied, and no other missing name is
+ * denied: a new top-level file stays possible (R-13).
  */
 export const GIT_COMMON_WRITABLE_ENTRIES: readonly string[] = ['objects', 'refs', 'logs', 'rr-cache'];
 const GIT_WORKTREE_DENIED_ENTRIES: readonly string[] = ['config.worktree', 'commondir', 'gitdir'];
@@ -168,6 +177,7 @@ export function buildIsolationPolicy(input: IsolationPolicyInput): IsolationPoli
   const keptAtTop = new Set([...GIT_COMMON_WRITABLE_ENTRIES, 'worktrees']);
   const commonDenied = linked.filter((dirs) => commonDirs.includes(dirs.commonDir)).flatMap((dirs) => [
     join(dirs.commonDir, 'config.worktree'),
+    join(dirs.commonDir, 'commondir'),
     ...(dirs.commonEntries ?? []).filter((entry) => !keptAtTop.has(entry)).map((entry) => join(dirs.commonDir, entry)),
     ...(dirs.worktreeNames ?? []).map((name) => join(dirs.commonDir, 'worktrees', name)).filter((dir) => !ownWorktreeDirs.includes(dir)),
   ]);
@@ -199,7 +209,13 @@ export function buildIsolationPolicy(input: IsolationPolicyInput): IsolationPoli
     denyWrite,
     maskedSocketDirs,
     mkdirBeforeLaunch: unique([input.herdrSessionsDir, input.tmuxSocketDir, inHome('sockets'), input.agentCacheDir, ...commonDirs.map((dir) => join(dir, 'rr-cache'))]),
-    createBeforeLaunch: unique([...commonDirs, ...ownWorktreeDirs].map((dir) => join(dir, 'config.worktree'))),
+    createBeforeLaunch: [
+      ...unique([...commonDirs, ...ownWorktreeDirs]).map((dir) => ({ path: join(dir, 'config.worktree'), content: '' })),
+      // `commondir` containing `.` names the git dir itself, so git reads exactly what it would
+      // without the file; existing as a real file, it can be denied. No `shallow` placeholder: an
+      // empty one would mark the repository shallow.
+      ...commonDirs.map((dir) => ({ path: join(dir, 'commondir'), content: '.' })),
+    ],
     allowAllUnixSockets: input.allowDocker,
   };
 }
