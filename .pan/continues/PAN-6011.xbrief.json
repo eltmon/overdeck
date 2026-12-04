@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6011",
   "created": "2026-12-04T15:03:36.634Z",
-  "updated": "2026-12-04T15:30:12.814Z",
+  "updated": "2026-12-04T15:30:21.391Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -122,6 +122,11 @@
     "palette-action.ac5": {
       "status": "completed",
       "doneAt": "2026-12-04T15:30:12.814Z"
+    },
+    "docs": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6011",
+      "claimedAt": "2026-12-04T15:30:21.391Z"
     }
   }
 }
