@@ -1,7 +1,7 @@
 ---
-title: "Agent isolation: keep pipeline agents away from your credential"
+title: "Agent isolation: keep Claude Code pipeline agents away from your credential"
 sidebarTitle: "Agent isolation"
-description: "How Overdeck stops work, review, test and other pipeline agents from acting as you on the dashboard, what each harness can isolate, and the agents.isolation settings."
+description: "How Overdeck stops Claude Code work, review, test and other pipeline agents from acting as you on the dashboard, what each harness can isolate, and the agents.isolation settings."
 ---
 
 # Agent isolation
@@ -9,13 +9,14 @@ description: "How Overdeck stops work, review, test and other pipeline agents fr
 Every agent Overdeck launches runs as your user. Before agent isolation, any agent could act as you on the
 dashboard in one command: read `~/.overdeck/internal-token`, ask the dashboard for a root session from
 `127.0.0.1`, or type into another agent's pane through the Herdr or tmux socket. Agent isolation closes those
-paths for pipeline agents. It is on by default.
+paths for Claude Code pipeline agents, except for the residual risks listed below. It is on by default.
 
 ## What this release covers (layer 1)
 
-Agent isolation ships in layers. This first layer stops an isolated agent's **own tool calls** from reading
-your credentials or reaching services only you should reach: the internal token and other secrets, the
-terminal sockets, operator-only dashboard routes, and other agents' sessions.
+Agent isolation ships in layers. Except for the residual risks listed below, this first layer stops an isolated
+Claude Code pipeline agent's **own tool calls** from reading your credentials or reaching services only you
+should reach: the internal token and other secrets, the terminal sockets, operator-only dashboard routes, and
+other agents' sessions.
 
 It does **not** yet stop Overdeck itself from running files an agent edited outside the sandbox. The
 verification gate, dependency installs in a workspace and the `pan reload` build all run workspace or
@@ -81,7 +82,10 @@ writable paths.
   agent's own worktree directory: git's config files (shared and per worktree), `HEAD`, `index`,
   `packed-refs`, `hooks/`, `info/`, the worktree pointer files and other worktrees' directories are read-only.
   The launcher first creates a `commondir` file containing `.` at the top of the shared git directory if it is
-  missing (`.` names that directory itself, so git behaves the same), so that it can be denied too.
+  missing (`.` names that directory itself, so git behaves the same), so that it can be denied too. If that
+  file exists with anything else in it, or is not a regular file, isolated launches in the repository are
+  refused and `pan doctor` reports it. No `rr-cache` is created, and the agent's git runs with
+  `rerere.enabled=false`, so it never writes one.
   A plain clone's whole `.git` is read-only, because its admin files sit beside its data. The workspace's
   `.git` pointer file, `.claude/` and `.mcp.json` are read-only too.
 - **Shared package caches.** Your caches (`~/.cache`, `~/.bun`, `~/.npm`, pnpm, yarn, Gradle, Cargo, Go) hold

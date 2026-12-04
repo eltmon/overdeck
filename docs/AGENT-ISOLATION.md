@@ -1,11 +1,12 @@
 # Agent isolation (developer notes)
 
-PAN-5754 keeps pipeline agents from acting as the operator on the dashboard. User-facing page:
+PAN-5754 keeps Claude Code pipeline agents from acting as the operator on the dashboard, except for the residual
+risks listed on the user page. User-facing page:
 [configuration/agent-isolation.mdx](../configuration/agent-isolation.mdx). Design and decisions (D-1 … D-19):
 `.pan/drafts/PAN-5754.md` on the feature branch that shipped it.
 
-**Scope: layer 1.** It stops an isolated agent's own tool calls from reading operator credentials or reaching
-operator-only services. It does not yet stop Overdeck's own processes from running agent-edited files outside the
+**Scope: layer 1.** Except for the residual risks listed below, it stops an isolated Claude Code pipeline agent's
+own tool calls from reading operator credentials or reaching operator-only services. It does not yet stop Overdeck's own processes from running agent-edited files outside the
 sandbox (the verification gate, workspace installs, the `pan reload` build), and it does not sandbox agents on
 non-Claude harnesses. Both are [epic #6004](https://github.com/eltmon/overdeck/issues/6004).
 
@@ -33,7 +34,11 @@ the global `config.yaml` only (`stripProjectSecurity` drops `agents.isolation` f
   file) and `allowAllUnixSockets` (only with `allow_docker`). A deny on a missing path makes it unreadable inside
   the sandbox, and git reads missing `commondir` and `shallow`, so `commondir` gets a `.` placeholder
   (created with noclobber, never overwritten or followed through a symlink; `.` names the git dir itself) and is
-  denied, `shallow` gets none, and no other missing name is denied (R-13).
+  denied, `shallow` gets none, and no other missing name is denied (R-13). `commondirProblem`
+  (`agent-isolation/commondir-check.ts`) refuses an isolated launch, before any token mint, when a repo's
+  `<commondir>/commondir` exists and is not a regular file holding exactly `.`; `pan doctor` reports the same per
+  project. `rr-cache` is never created (an existing one is denied as an entry), and `bash-env.sh` appends
+  `rerere.enabled=false` to the sandboxed git's `GIT_CONFIG_*` entries (`SANDBOX_GIT_CONFIG`).
   `resolveIsolationPolicyInput` gathers the real paths (async only), including `--git-dir` and `--git-common-dir`
   per repo root.
 - **Private caches.** `agentCacheEnv` (`agent-isolation/cache-env.ts`) points package managers at
