@@ -12,7 +12,8 @@ import type { AgentTokenRole } from '../../../../lib/mcp/agent-token.js';
  * - `workspacePath`: a flag whose value the verb reads as a file; it must resolve inside the
  *   caller's workspace and outside the operator secret set.
  */
-export type SelfCliFlagKind = 'switch' | 'value' | 'values' | 'workspacePath';
+/** `sandboxedModel`: a model whose provider's default harness has an OS sandbox (`harnessIsSandboxed`). */
+export type SelfCliFlagKind = 'switch' | 'value' | 'values' | 'workspacePath' | 'sandboxedModel';
 
 export interface SelfCliVerb {
   /** The verb words, e.g. ['task', 'done']. */

@@ -14,7 +14,7 @@ import { basename, dirname, join, resolve, sep } from 'node:path';
 
 import { OVERDECK_HOME_SECRET_ENTRIES } from '../../../lib/agent-isolation/policy.js';
 import { getOverdeckHome } from '../../../lib/paths.js';
-import { isolatedTargetAllowed, type IsolatedCaller } from '../isolated-agent-fence.js';
+import { defaultHarnessForModel, harnessIsSandboxed, isolatedTargetFor, type IsolatedCaller } from '../isolated-agent-fence.js';
 import type { SelfCaller } from '../self-caller.js';
 import { buildArgvFromPieces, SelfJobArgError, type SelfJobArg } from './self-job-argv.js';
 import type { SelfCliVerb } from './self-cli-verbs/index.js';
@@ -30,8 +30,10 @@ export interface SelfCliArgvDeps {
   overdeckHome?: string;
   /** The agent or conversation that spawned a worker, or null. */
   workerParentOf?: (workerId: string) => Promise<string | null>;
-  /** The isolated-agent fence's target rule (`isolatedTargetAllowed`). */
-  targetAllowed?: (caller: IsolatedCaller, target: string) => boolean;
+  /** True when a model launches on a harness with an OS sandbox (`sandboxedModel` flags). */
+  modelSandboxed?: (model: string) => boolean;
+  /** The isolated-agent fence's target rule (`isolatedTargetFor`): the canonical id, or null. */
+  resolveTarget?: (caller: IsolatedCaller, target: string) => string | null;
 }
 
 async function defaultWorkerParentOf(workerId: string): Promise<string | null> {
@@ -140,6 +142,9 @@ export async function buildSelfCliArgv(row: SelfCliVerb, argv: readonly string[]
       for (const value of values) flagPieces.push({ flag: name, value });
     } else {
       const value = takeValue();
+      if (kind === 'sandboxedModel' && !(deps.modelSandboxed ?? ((model: string) => harnessIsSandboxed(defaultHarnessForModel(model))))(value)) {
+        throw bad('disallowed-argument', `--${name} ${value} would start a harness without an OS sandbox`);
+      }
       flagPieces.push({ flag: name, value: kind === 'workspacePath' ? await workspacePath(value, caller, deps) : value });
     }
   }
@@ -166,9 +171,13 @@ export async function buildSelfCliArgv(row: SelfCliVerb, argv: readonly string[]
   }
   if (row.allowedTargetPositional !== undefined) {
     const target = fixed[row.allowedTargetPositional];
-    const allowed = deps.targetAllowed ?? ((self: IsolatedCaller, name: string) => isolatedTargetAllowed(self, name));
-    if (target !== undefined && !allowed({ agentId: caller.agentId, agentKind: caller.agentKind }, target)) {
-      throw new SelfCliError(403, 'target-not-allowed', `${target} is not a target you may message: only your own issue's agents, your parent and the agents you started. Use pan ask, or comment on the issue.`);
+    const resolve = deps.resolveTarget ?? ((self: IsolatedCaller, name: string) => isolatedTargetFor(self, name));
+    if (target !== undefined) {
+      const canonical = resolve({ agentId: caller.agentId, agentKind: caller.agentKind }, target);
+      if (canonical === null) {
+        throw new SelfCliError(403, 'target-not-allowed', `${target} is not a target you may message: only your own issue's agents, your parent and the agents you started. Use pan ask, or comment on the issue.`);
+      }
+      fixed[row.allowedTargetPositional] = canonical;
     }
   }
   for (const index of row.pathPositionals ?? []) {

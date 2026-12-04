@@ -8,7 +8,8 @@
  * - on `/ws/terminal` and `/ws/forward` (attaching to or typing into a pane);
  * - on every route that starts an unisolated conversation (`FENCED_ROUTES`), and on operator-wide
  *   writes: order books, shared skill packs and overrides, recovery holds, self-update, UI open;
- * - on a write to a conversation, or a message to an agent, that is not an allowed target.
+ * - on a write to a conversation, a message to an agent, or a worker or lane stop, that is not an
+ *   allowed target.
  *
  * Allowed targets (`isolatedTargetAllowed`) are the caller itself, its parent (the agent or
  * conversation that started a worker, or the conversation that launched a lane), the agents and
@@ -18,12 +19,22 @@
  *
  * The remote request gate and the upgrade handlers call `isolatedAgentFence` right after the
  * credential resolves, beside `linkActorFence`; it stays synchronous (state reads are sync).
+ *
+ * What an isolated agent starts must be isolated as well, so it starts work only through its own
+ * doors (`/api/self/workers`, `/api/self/lanes`, forwarded verbs): the bare and fleet start routes
+ * are fenced, and `isolatedLaunchRefusal` refuses a body that picks a machine, a placement, a
+ * directory, or a harness (directly, or through a model's provider) without an OS sandbox.
  */
+import { getHarnessBehavior } from '@overdeck/contracts';
+
 import { agentIsolationEnabled, isIsolatedTokenRole } from '../../lib/agent-isolation/config.js';
 import { getAgentState } from '../../lib/agents/agent-state-read.js';
 import { normalizeAgentId } from '../../lib/agents/identity.js';
 import type { AgentTokenRole } from '../../lib/mcp/agent-token.js';
+import { loadConfigSync } from '../../lib/config-yaml.js';
 import { getConversationByName } from '../../lib/overdeck/conversations.js';
+import { getBuiltInDefaultHarness, getProviderForModel } from '../../lib/providers.js';
+import type { RuntimeName } from '../../lib/runtimes/types.js';
 import type { DashboardCredential } from './routes/dashboard-auth.js';
 
 export const ISOLATED_FENCED = 'isolated-fenced';
@@ -106,9 +117,22 @@ const same = (a: string | null | undefined, b: string | null | undefined): boole
 
 /** True when an isolated caller may send to, or change, `target` (see the module header). */
 export function isolatedTargetAllowed(caller: IsolatedCaller, target: string, deps: IsolatedFenceDeps = defaultDeps): boolean {
-  const resolved = resolveTarget(target, deps);
-  if (resolved === null) return false;
+  return isolatedTargetFor(caller, target, deps) !== null;
+}
 
+/**
+ * The canonical id of `target` (`agent-…`, or `conv-<name>` for a conversation) when the caller may
+ * reach it, else null. A forwarded command runs with this id, never the caller's own spelling, so it
+ * acts on exactly the target the fence approved.
+ */
+export function isolatedTargetFor(caller: IsolatedCaller, target: string, deps: IsolatedFenceDeps = defaultDeps): string | null {
+  const resolved = resolveTarget(target, deps);
+  if (resolved === null) return null;
+  const canonical = resolved.kind === 'agent' ? resolved.id : `conv-${resolved.facts.name}`;
+  return targetPermitted(caller, resolved, deps) ? canonical : null;
+}
+
+function targetPermitted(caller: IsolatedCaller, resolved: ResolvedTarget, deps: IsolatedFenceDeps): boolean {
   if (caller.agentKind === 'agent') {
     const self = deps.agent(caller.agentId);
     if (resolved.kind === 'agent') {
@@ -134,14 +158,60 @@ export function isolatedTargetAllowed(caller: IsolatedCaller, target: string, de
     || same(conversation.parentName, self.name);
 }
 
+/** True when `harness` runs agents in an OS sandbox Overdeck configures (`os-sandbox`). */
+export function harnessIsSandboxed(harness: string): boolean {
+  try {
+    return getHarnessBehavior(harness as RuntimeName).capabilities.agentIsolation === 'os-sandbox';
+  } catch {
+    return false;
+  }
+}
+
+/** The harness `model` launches on without an explicit pick: its provider's default (`resolveHarness`). */
+export function defaultHarnessForModel(model: string): string {
+  const provider = getProviderForModel(model).name;
+  return loadConfigSync().config.providerHarnesses?.[provider] ?? getBuiltInDefaultHarness(provider) ?? 'claude-code';
+}
+
+export interface LaunchChoiceDeps {
+  harnessForModel(model: string): string;
+  isolationEnabled(): boolean;
+}
+
+const defaultLaunchDeps: LaunchChoiceDeps = { harnessForModel: defaultHarnessForModel, isolationEnabled: agentIsolationEnabled };
+
+export const ISOLATED_LAUNCH = 'isolated-launch';
+
+/**
+ * Why an isolated caller may not start what `body` asks for, or null. `placementFields` are the
+ * body fields that choose where the new session runs (always `machine` and `needs`; a lane adds
+ * `at` and `project`).
+ */
+export function isolatedLaunchRefusal(
+  credential: DashboardCredential | null,
+  body: Record<string, unknown>,
+  placementFields: readonly string[] = ['machine', 'needs'],
+  deps: LaunchChoiceDeps = defaultLaunchDeps,
+): { code: typeof ISOLATED_LAUNCH; error: string } | null {
+  if (isolatedCallerOf(credential, deps) === null) return null;
+  const refuse = (error: string): { code: typeof ISOLATED_LAUNCH; error: string } => ({ code: ISOLATED_LAUNCH, error });
+  for (const field of placementFields) {
+    if (body[field] !== undefined && body[field] !== null) return refuse(`an isolated agent cannot set ${field}: what it starts runs on this machine, in its own workspace`);
+  }
+  const harness = typeof body['harness'] === 'string' ? body['harness'] : typeof body['model'] === 'string' ? deps.harnessForModel(body['model']) : null;
+  if (harness !== null && !harnessIsSandboxed(harness)) {
+    return refuse(`an isolated agent can start only a harness with an OS sandbox, and this request would start ${harness}`);
+  }
+  return null;
+}
+
 const FENCED_SOCKETS: ReadonlySet<string> = new Set(['/ws/terminal', '/ws/forward']);
 
 /** Routes that start an unisolated conversation, or change operator-wide state. */
 const FENCED_ROUTES: ReadonlySet<string> = new Set([
   'POST /api/conversations',
-  'POST /api/fleet/conversations',
-  'POST /api/machines/work/conversations',
-  'POST /api/machines/work/projects',
+  'POST /api/workers',
+  'POST /api/lanes',
   'POST /api/backend-restart-recovery/resume-all',
   'POST /api/backend-restart-recovery/dismiss',
   'POST /api/backend-restart-recovery/stop',
@@ -152,11 +222,17 @@ const FENCED_ROUTES: ReadonlySet<string> = new Set([
   'POST /api/ui/open',
 ]);
 
-/** Path prefixes whose writes change state every session reads (order books, shared skills). */
-const FENCED_WRITE_PREFIXES: readonly string[] = ['/api/orders', '/api/skills/'];
+/**
+ * Path prefixes whose writes change state every session reads (order books, shared skills), or start
+ * work on a chosen machine (the fleet and linked-machine work doors).
+ */
+const FENCED_WRITE_PREFIXES: readonly string[] = ['/api/orders', '/api/skills/', '/api/fleet/', '/api/machines/work/'];
 
 const CONVERSATION_PREFIX = '/api/conversations/';
-const AGENT_MESSAGE_PATH = /^\/api\/agents\/([^/]+)\/(?:message|tell|send-now)$/;
+/** `/api/agents/<id>/…` messages and `/api/workers/<id>/stop`: the third segment names an agent. */
+const AGENT_TARGET_PATH = /^\/api\/(?:agents\/[^/]+\/(?:message|tell|send-now)|workers\/[^/]+\/stop)$/;
+/** `/api/lanes/<name>/stop`: the third segment names a lane conversation. */
+const LANE_STOP_PATH = /^\/api\/lanes\/[^/]+\/stop$/;
 
 /**
  * `'isolated-fenced'` when this request must be refused, else null. `pathname` is the gate's path
@@ -180,10 +256,9 @@ export function isolatedAgentFence(
     const name = decodeSegment(pathname.slice(CONVERSATION_PREFIX.length).split('/', 1)[0] ?? '');
     return name !== null && isolatedTargetAllowed(caller, name, deps) ? null : ISOLATED_FENCED;
   }
-  const agentMessage = AGENT_MESSAGE_PATH.exec(lower);
-  if (agentMessage) {
-    const id = decodeSegment(pathname.split('/')[3] ?? '');
-    return id !== null && isolatedTargetAllowed(caller, id, deps) ? null : ISOLATED_FENCED;
+  if (AGENT_TARGET_PATH.test(lower) || LANE_STOP_PATH.test(lower)) {
+    const target = decodeSegment(pathname.split('/')[3] ?? '');
+    return target !== null && isolatedTargetAllowed(caller, target, deps) ? null : ISOLATED_FENCED;
   }
   return null;
 }

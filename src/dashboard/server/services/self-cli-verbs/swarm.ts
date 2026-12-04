@@ -16,7 +16,8 @@ export const VERBS: readonly SelfCliVerb[] = [
   { prefix: ['swarm', 'status'], roles: WORK, positionals: 1, issuePositional: 0, flags: json },
   { prefix: ['swarm', 'wait'], roles: WORK, positionals: 1, issuePositional: 0, flags: { timeout: 'value', ...json }, longRunning: true },
   // --model is required by pan spawn (the child worker's model), so it is forwarded here.
-  { prefix: ['spawn'], roles: WORK, positionals: 0, issueFlag: 'issue', flags: { item: 'value', model: 'value', effort: 'value', shared: 'switch' } },
+  // The model must launch on a harness with an OS sandbox, so the child worker stays isolated.
+  { prefix: ['spawn'], roles: WORK, positionals: 0, issueFlag: 'issue', flags: { item: 'value', model: 'sandboxedModel', effort: 'value', shared: 'switch' } },
   // Writes another repository's git dir, which the sandbox denies.
   {
     prefix: ['workspace', 'add-repo'], roles: WORK, positionals: 1, issuePositional: 0, variadicRefs: true,

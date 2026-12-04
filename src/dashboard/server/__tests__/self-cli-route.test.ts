@@ -34,7 +34,9 @@ function deps(extra: Partial<SelfCliRouteDeps> = {}): SelfCliRouteDeps {
     }),
     overdeckHome,
     // The isolated-agent fence's target rule, faked: only the caller's own issue is a target.
-    targetAllowed: (_caller, target) => target === 'PAN-1',
+    resolveTarget: (_caller, target) => (target === 'PAN-1' ? 'agent-pan-1' : null),
+    // Faked model routing: gpt-* models launch on a harness without an OS sandbox.
+    modelSandboxed: (model) => !model.startsWith('gpt'),
     ...extra,
   };
 }
@@ -138,14 +140,23 @@ describe('POST /api/self/cli (PAN-5754 D-7)', () => {
 describe('forwarded messaging verbs (PAN-5754 WI-17)', () => {
   it('forwards tell with the message as one text piece after --', async () => {
     await handleSelfCli(token('test'), { argv: ['tell', 'PAN-1', 'three word message'] }, undefined, deps());
-    expect(panArgv(runs[0]!, 'tell')).toEqual(['tell', 'PAN-1', '--', 'three word message']);
+    // The job names the target the fence resolved, not the caller's spelling of it.
+    expect(panArgv(runs[0]!, 'tell')).toEqual(['tell', 'agent-pan-1', '--', 'three word message']);
   });
 
   it('joins a message split over several argv words', async () => {
     await handleSelfCli(token('work'), { argv: ['tell', 'PAN-1', 'done:', '--not-a-flag', 'text'] }, undefined, deps())
       .then((answer) => expect(answer.status).toBe(400));
     await handleSelfCli(token('work'), { argv: ['tell', 'PAN-1', '--', 'done:', '--not-a-flag', 'text'] }, undefined, deps());
-    expect(panArgv(runs[0]!, 'tell')).toEqual(['tell', 'PAN-1', '--', 'done: --not-a-flag text']);
+    expect(panArgv(runs[0]!, 'tell')).toEqual(['tell', 'agent-pan-1', '--', 'done: --not-a-flag text']);
+  });
+
+  it('forwards pan spawn only with a model that launches in an OS sandbox', async () => {
+    expect(await handleSelfCli(token('work'), { argv: ['spawn', '--item', 'a', '--model', 'gpt-5.5'] }, undefined, deps()))
+      .toMatchObject({ status: 400, body: { code: 'disallowed-argument' } });
+    expect(runs).toEqual([]);
+    await handleSelfCli(token('work'), { argv: ['spawn', '--item', 'a', '--model', 'opus'] }, undefined, deps());
+    expect(panArgv(runs[0]!, 'spawn')).toEqual(expect.arrayContaining(['--model=opus']));
   });
 
   it('refuses a tell target the isolated-agent fence does not allow, and --steer', async () => {
