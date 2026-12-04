@@ -17,10 +17,15 @@
  * - src/dashboard/server/services/agent-state-service.ts:74 (`observeSessionIndexEvent`, called from
  *   the event store's synchronous subscriber so lines land in event order).
  * Do not add new synchronous callers elsewhere; other server-reachable code uses the async variant.
+ *
+ * Sync reader: `readSessionIndex` (async: `readSessionIndexFile`) stays for
+ * src/lib/runtimes/claude-code.ts:139 (`getSessionPath`, sync). Both share one
+ * per-path incremental fold, so either reads only the bytes appended since the
+ * last read of that file (PAN-5812).
  */
 import { randomUUID } from 'crypto';
-import { appendFileSync, existsSync, mkdirSync, readFileSync, unlinkSync, writeFileSync } from 'fs';
-import { appendFile, mkdir, readFile } from 'node:fs/promises';
+import { appendFileSync, closeSync, existsSync, mkdirSync, openSync, readFileSync, readSync, statSync, unlinkSync, writeFileSync } from 'fs';
+import { appendFile, mkdir, open, readFile, stat } from 'node:fs/promises';
 import { join } from 'path';
 import { isEffortLevel, type EffortLevel, type HarnessTranscriptKind } from '@overdeck/contracts';
 import { getOverdeckHome } from './paths.js';
@@ -142,45 +147,71 @@ function normalizeSessionEntry(value: unknown, legacy = false): SessionIndexEntr
   };
 }
 
+/**
+ * The running result of applying `sessions.json` records in order (PAN-5812):
+ * the newest entry per session id, in last-seen order, and the time of the
+ * latest timed reset.
+ */
+interface SessionIndexFoldState {
+  byId: Map<string, SessionIndexEntry>;
+  resetAt: number | null;
+}
+
+function emptySessionIndexState(): SessionIndexFoldState {
+  return { byId: new Map(), resetAt: null };
+}
+
+/**
+ * One record of the index: a `reset: true` record clears every entry before
+ * it and, when its `at` parses, becomes the latest reset time; any other
+ * record replaces its session id's entry, keeping an earlier `path` when it
+ * has none.
+ */
+function applySessionIndexRecord(state: SessionIndexFoldState, value: unknown, legacy = false): void {
+  if (value && typeof value === 'object' && (value as { reset?: unknown }).reset === true) {
+    state.byId.clear();
+    const at = (value as { at?: unknown }).at;
+    if (typeof at === 'string') {
+      const timestamp = Date.parse(at);
+      if (Number.isFinite(timestamp)) state.resetAt = timestamp;
+    }
+    return;
+  }
+  const entry = normalizeSessionEntry(value, legacy);
+  if (!entry) return;
+  const prev = state.byId.get(entry.sessionId);
+  state.byId.delete(entry.sessionId);
+  state.byId.set(entry.sessionId, !entry.path && prev?.path ? { ...entry, path: prev.path } : entry);
+}
+
+function applySessionIndexLine(state: SessionIndexFoldState, line: string): void {
+  if (!line.trim()) return;
+  let value: unknown;
+  try {
+    value = JSON.parse(line);
+  } catch {
+    return; // Append-only readers skip malformed observations and continue.
+  }
+  applySessionIndexRecord(state, value);
+}
+
 export function parseSessionIndex(contents: string): SessionIndexEntry[] {
   const trimmed = contents.trimStart();
-  let entries: SessionIndexEntry[] = [];
+  const state = emptySessionIndexState();
   let jsonLines = contents;
-  const applyRecord = (value: unknown, legacy = false): void => {
-    if (value && typeof value === 'object' && (value as { reset?: unknown }).reset === true) {
-      entries = [];
-      return;
-    }
-    const entry = normalizeSessionEntry(value, legacy);
-    if (entry) entries.push(entry);
-  };
   if (trimmed.startsWith('[')) {
     const arrayEnd = trimmed.lastIndexOf(']');
     if (arrayEnd < 0) return [];
     try {
       const parsed: unknown = JSON.parse(trimmed.slice(0, arrayEnd + 1));
-      if (Array.isArray(parsed)) parsed.forEach((value) => applyRecord(value, true));
+      if (Array.isArray(parsed)) parsed.forEach((value) => applySessionIndexRecord(state, value, true));
     } catch {
       return [];
     }
     jsonLines = trimmed.slice(arrayEnd + 1);
   }
-  for (const line of jsonLines.split(/\r?\n/)) {
-    if (!line.trim()) continue;
-    try {
-      applyRecord(JSON.parse(line));
-    } catch {
-      // Append-only readers skip malformed observations and continue.
-    }
-  }
-
-  const newestById = new Map<string, SessionIndexEntry>();
-  for (const entry of entries) {
-    const prev = newestById.get(entry.sessionId);
-    newestById.delete(entry.sessionId);
-    newestById.set(entry.sessionId, !entry.path && prev?.path ? { ...entry, path: prev.path } : entry);
-  }
-  return [...newestById.values()];
+  for (const line of jsonLines.split(/\r?\n/)) applySessionIndexLine(state, line);
+  return [...state.byId.values()];
 }
 
 export function latestSessionResetTime(contents: string): number | null {
@@ -197,12 +228,173 @@ export function latestSessionResetTime(contents: string): number | null {
   return latest;
 }
 
-export function readSessionIndex(agentId: string): SessionIndexEntry[] {
+export interface SessionIndexFileResult {
+  entries: SessionIndexEntry[];
+  exists: boolean;
+  resetAt: number | null;
+}
+
+/**
+ * Per-path incremental read state of `sessions.json` (PAN-5812 FR-10). The
+ * heartbeat hook appends one line per tool call, so an index reaches
+ * megabytes; a reader keeps the fold and the byte offset it reached and
+ * parses only what was appended since.
+ *
+ * - `lines`: JSON-lines content; `state` folds every complete line before
+ *   `parsedUpTo`, `view` adds an unterminated trailing segment (re-read next call).
+ * - `legacy`: content whose first non-space byte is `[` (the pre-JSON-lines
+ *   format) is parsed in full and reused only while (ino, size, mtimeMs) match.
+ * - `blank`: nothing but whitespace yet; the next change reads from byte 0.
+ */
+interface CachedSessionIndex {
+  ino: number;
+  size: number;
+  mtimeMs: number;
+  mode: 'lines' | 'legacy' | 'blank';
+  parsedUpTo: number;
+  state: SessionIndexFoldState;
+  view: SessionIndexFoldState;
+}
+
+const SESSION_INDEX_CACHE_MAX = 1_024;
+const sessionIndexCache = new Map<string, CachedSessionIndex>();
+
+type SessionIndexStat = { ino: number; size: number; mtimeMs: number };
+type SessionIndexReadPlan = { hit: CachedSessionIndex } | { from: number; state: SessionIndexFoldState };
+
+function cloneSessionIndexState(state: SessionIndexFoldState): SessionIndexFoldState {
+  return { byId: new Map(state.byId), resetAt: state.resetAt };
+}
+
+/** Where the next read starts: a cache hit, the end of the parsed lines, or byte 0. */
+function planSessionIndexRead(path: string, st: SessionIndexStat): SessionIndexReadPlan {
+  const cached = sessionIndexCache.get(path);
+  if (cached && cached.ino === st.ino && cached.size === st.size && cached.mtimeMs === st.mtimeMs) return { hit: cached };
+  if (cached && cached.mode === 'lines' && cached.ino === st.ino && st.size >= cached.parsedUpTo) {
+    return { from: cached.parsedUpTo, state: cloneSessionIndexState(cached.state) };
+  }
+  return { from: 0, state: emptySessionIndexState() };
+}
+
+/** Folds `bytes` (the file from `from` to EOF) into `state` and stores the result. */
+function completeSessionIndexRead(
+  path: string,
+  st: SessionIndexStat,
+  from: number,
+  state: SessionIndexFoldState,
+  bytes: Buffer,
+): CachedSessionIndex {
+  let next: CachedSessionIndex;
+  const fromStart = from === 0 ? bytes.toString('utf8') : null;
+  const firstChar = fromStart?.trimStart()[0];
+  if (fromStart !== null && firstChar === '[') {
+    const view: SessionIndexFoldState = {
+      byId: new Map(parseSessionIndex(fromStart).map((entry) => [entry.sessionId, entry])),
+      resetAt: latestSessionResetTime(fromStart),
+    };
+    next = { ...st, mode: 'legacy', parsedUpTo: st.size, state: view, view };
+  } else if (fromStart !== null && firstChar === undefined) {
+    next = { ...st, mode: 'blank', parsedUpTo: 0, state, view: state };
+  } else {
+    const lastNewline = bytes.lastIndexOf(0x0a);
+    const complete = lastNewline === -1 ? 0 : lastNewline + 1;
+    if (complete > 0) {
+      for (const line of bytes.toString('utf8', 0, complete).split('\n')) applySessionIndexLine(state, line);
+    }
+    let view = state;
+    if (complete < bytes.length) {
+      view = cloneSessionIndexState(state);
+      applySessionIndexLine(view, bytes.toString('utf8', complete));
+    }
+    next = { ...st, mode: 'lines', parsedUpTo: from + complete, state, view };
+  }
+  sessionIndexCache.delete(path);
+  sessionIndexCache.set(path, next);
+  if (sessionIndexCache.size > SESSION_INDEX_CACHE_MAX) {
+    const oldest = sessionIndexCache.keys().next().value;
+    if (oldest !== undefined) sessionIndexCache.delete(oldest);
+  }
+  return next;
+}
+
+function sessionIndexResult(cached: CachedSessionIndex): SessionIndexFileResult {
+  return {
+    entries: [...cached.view.byId.values()].map((entry) => ({ ...entry })),
+    exists: true,
+    resetAt: cached.view.resetAt,
+  };
+}
+
+const MISSING_SESSION_INDEX: Readonly<SessionIndexFileResult> = { entries: [], exists: false, resetAt: null };
+
+/**
+ * `parseSessionIndex` and `latestSessionResetTime` of the whole `sessions.json`
+ * at `path`, parsing only the bytes appended since the last call (same inode,
+ * file not shrunk). Any stat/open/read failure reads as a missing index and
+ * drops the cached state. Never writes the file.
+ */
+export async function readSessionIndexFile(path: string): Promise<SessionIndexFileResult> {
   try {
-    const file = join(getOverdeckHome(), 'agents', agentId, 'sessions.json');
-    if (!existsSync(file)) return [];
-    return parseSessionIndex(readFileSync(file, 'utf8'));
+    const st = await stat(path);
+    const plan = planSessionIndexRead(path, st);
+    if ('hit' in plan) return sessionIndexResult(plan.hit);
+    const length = Math.max(0, st.size - plan.from);
+    const bytes = Buffer.alloc(length);
+    let filled = 0;
+    if (length > 0) {
+      const fh = await open(path, 'r');
+      try {
+        while (filled < length) {
+          const { bytesRead } = await fh.read(bytes, filled, length - filled, plan.from + filled);
+          if (bytesRead === 0) break;
+          filled += bytesRead;
+        }
+      } finally {
+        await fh.close();
+      }
+    }
+    const readStat = { ino: st.ino, size: plan.from + filled, mtimeMs: st.mtimeMs };
+    return sessionIndexResult(completeSessionIndexRead(path, readStat, plan.from, plan.state, bytes.subarray(0, filled)));
   } catch {
+    sessionIndexCache.delete(path);
+    return { ...MISSING_SESSION_INDEX, entries: [] };
+  }
+}
+
+export function __resetSessionIndexCacheForTests(): void {
+  sessionIndexCache.clear();
+}
+
+/**
+ * The agent's session entries. Sync for `getSessionPath`; parses only the
+ * bytes appended since the last read of the file, on the same fold as
+ * `readSessionIndexFile` (PAN-5812). A missing or unreadable file reads as [].
+ */
+export function readSessionIndex(agentId: string): SessionIndexEntry[] {
+  const file = join(getOverdeckHome(), 'agents', agentId, 'sessions.json');
+  try {
+    const st = statSync(file);
+    const plan = planSessionIndexRead(file, st);
+    if ('hit' in plan) return sessionIndexResult(plan.hit).entries;
+    const length = Math.max(0, st.size - plan.from);
+    const bytes = Buffer.alloc(length);
+    let filled = 0;
+    if (length > 0) {
+      const fd = openSync(file, 'r');
+      try {
+        while (filled < length) {
+          const bytesRead = readSync(fd, bytes, filled, length - filled, plan.from + filled);
+          if (bytesRead === 0) break;
+          filled += bytesRead;
+        }
+      } finally {
+        closeSync(fd);
+      }
+    }
+    const readStat = { ino: st.ino, size: plan.from + filled, mtimeMs: st.mtimeMs };
+    return sessionIndexResult(completeSessionIndexRead(file, readStat, plan.from, plan.state, bytes.subarray(0, filled))).entries;
+  } catch {
+    sessionIndexCache.delete(file);
     return [];
   }
 }

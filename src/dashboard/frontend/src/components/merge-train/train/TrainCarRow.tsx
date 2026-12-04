@@ -17,11 +17,12 @@ import { toast } from 'sonner';
 import { useConfirm } from '../../DialogProvider';
 import { AutoMergeToggle } from '../../AutoMergeToggle';
 import { postJson } from '../mergeTrainApi';
-import type { TrainCar } from './boardTypes';
+import type { ManualMergeReason, TrainCar } from './boardTypes';
 import { BlockerList } from './BlockerList';
 import { CarStatusPill, ROW_BORDER, carTone } from './CarStatusPill';
 import { MergeStepTracker } from './MergeStepTracker';
 import {
+  MANUAL_MERGE_REASON,
   BLOCKED_BY_LABEL,
   MERGE_POLICY_LABEL,
   UAT_NOTES_LABEL,
@@ -42,13 +43,15 @@ export interface TrainCarRowProps {
   /** False hides Merge: merge-next refuses while the train is off. Defaults to true. */
   mergeEnabled?: boolean;
   onNavigateIssue?: (issueId: string) => void;
+  /** PAN-5965: the project's manual-merge reason, if any. */
+  manualMerge?: ManualMergeReason | null;
 }
 
 type MergeNextResult = { outcomes?: Array<{ issueId: string; result: string; reason?: string }> };
 
 const ACTION_CLASS = 'shrink-0 rounded-md border border-border bg-background px-2.5 py-1 text-[11px] font-medium text-foreground hover:bg-accent disabled:opacity-50';
 
-export function TrainCarRow({ car, order, projectKey, projectName, run, mergeEnabled = true, onNavigateIssue }: TrainCarRowProps) {
+export function TrainCarRow({ car, order, projectKey, projectName, run, mergeEnabled = true, onNavigateIssue, manualMerge }: TrainCarRowProps) {
   const [expanded, setExpanded] = useState(false);
   const confirm = useConfirm();
   const invalidate = useInvalidateBoard();
@@ -157,6 +160,7 @@ export function TrainCarRow({ car, order, projectKey, projectName, run, mergeEna
               policy={car.policy}
               effectivePolicy={car.effectivePolicy}
               writable={car.policyWritable}
+              manualMergeNote={manualMerge ? MANUAL_MERGE_REASON[manualMerge] : undefined}
             />
           </div>
           {car.blockers.length > 0 && (

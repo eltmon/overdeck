@@ -20,8 +20,9 @@ data, send input to an agent, or run commands. The issue is
   permanent guard test over every dashboard route and raw Node listener.
 - F-9 is a threat-model limitation, not a separate boundary. Agent isolation
   is designed in [#5754](https://github.com/eltmon/overdeck/issues/5754), which
-  also narrows F-4's auto-approval. The desktop follow-ups
-  [#5758](https://github.com/eltmon/overdeck/issues/5758) and
+  also narrows F-4's auto-approval. The desktop follow-up
+  [#5758](https://github.com/eltmon/overdeck/issues/5758) is fixed: the
+  embedded server binds `127.0.0.1` unless `HOST` is set. The desktop follow-up
   [#5759](https://github.com/eltmon/overdeck/issues/5759) and the service
   follow-up [#5888](https://github.com/eltmon/overdeck/issues/5888) stay open.
 
@@ -92,7 +93,7 @@ fix.
 | F-10 | medium | Connect: any device on an account can take over another machine's directory entry | Fixed, [#5724](https://github.com/eltmon/overdeck/pull/5724) and [#5732](https://github.com/eltmon/overdeck/pull/5732) (merged); deployed 2026-12-01 (account, then connect Worker) |
 | F-11 | medium | Account: device-flow consent phishing yields a device token | Fixed, [#5854](https://github.com/eltmon/overdeck/pull/5854) (merged; account Worker deployed 2026-12-02): the Authorize step shows where and when the sign-in was requested and what the token can do |
 | F-12 | medium | Share and connect: TURN credentials can be minted without limit | Fixed, [#5731](https://github.com/eltmon/overdeck/pull/5731) (merged); deployed (connect Worker 2026-12-01, share Worker 2026-12-02) |
-| F-13 | medium | Electron 40 in the desktop app has unpatched advisories | Fixed, [#5755](https://github.com/eltmon/overdeck/pull/5755) (Electron 43.8.13) and window hardening [#5757](https://github.com/eltmon/overdeck/pull/5757) (merged; released in 0.93.0). Follow-ups [#5758](https://github.com/eltmon/overdeck/issues/5758), [#5759](https://github.com/eltmon/overdeck/issues/5759) |
+| F-13 | medium | Electron 40 in the desktop app has unpatched advisories | Fixed, [#5755](https://github.com/eltmon/overdeck/pull/5755) (Electron 43.8.13) and window hardening [#5757](https://github.com/eltmon/overdeck/pull/5757) (merged; released in 0.93.0). Follow-up [#5758](https://github.com/eltmon/overdeck/issues/5758) fixed: the embedded server binds `127.0.0.1` unless `HOST` is set. Follow-up [#5759](https://github.com/eltmon/overdeck/issues/5759) stays open |
 | F-14 | low | Remote-service hardening: revoked sockets live on, inbox replay, smee URL in diagnostics, inbox secret in error logs, inbox rate-limit bypass | Revoked sockets: [#5727](https://github.com/eltmon/overdeck/pull/5727) (merged). Secret in logs, smee URL and wrong-secret cost: [#5726](https://github.com/eltmon/overdeck/pull/5726) and [#5731](https://github.com/eltmon/overdeck/pull/5731) (merged). Replay: [#5733](https://github.com/eltmon/overdeck/pull/5733) and [#5734](https://github.com/eltmon/overdeck/pull/5734) (merged). Rate-limit key: kept on the secret hash by decision, see below |
 | F-15 | low | Smaller command-building and path issues (`JSON.stringify` as shell quoting, agent id path join) | Fixed, [#5740](https://github.com/eltmon/overdeck/pull/5740) and [#5744](https://github.com/eltmon/overdeck/pull/5744) (merged) |
 | F-16 | high | The stub-UI scan runs branch file names through a shell when a review starts (found by the #5703 review) | Fixed, [#5708](https://github.com/eltmon/overdeck/pull/5708) (merged); [#5706](https://github.com/eltmon/overdeck/issues/5706), which tracked the remaining shell template strings, is closed |

@@ -67,11 +67,46 @@ export const deleteDockerVolumeRoute = HttpRouter.add(
   })),
 );
 
+/**
+ * Why `docker volume prune` must not run now, or null when it may (PAN-5959).
+ * Before Docker 23 (API 1.42) a volume prune also removes unused NAMED
+ * volumes, such as a stopped workspace's database, so an older or unreadable
+ * server is refused — the same rule the disk breakdown's prune action applies.
+ * The client's API version is checked too: `DOCKER_API_VERSION` below 1.42
+ * brings the old behaviour back even on a new server.
+ */
+export async function volumePruneRefusal(): Promise<string | null> {
+  const unreadable = 'Refused: the Docker version cannot be read, so nothing is pruned';
+  let serverVersion: string;
+  let clientApiVersion: string;
+  try {
+    const { stdout } = await execFileAsync(
+      'docker',
+      ['version', '--format', '{{.Server.Version}}|{{.Client.APIVersion}}'],
+      { encoding: 'utf-8', timeout: 10000 },
+    );
+    [serverVersion = '', clientApiVersion = ''] = stdout.trim().split('|');
+  } catch {
+    return unreadable;
+  }
+  const serverMajor = Number.parseInt(serverVersion.split('.')[0] ?? '', 10);
+  const apiMatch = /^(\d+)\.(\d+)$/.exec(clientApiVersion.trim());
+  if (!Number.isFinite(serverMajor) || !apiMatch) return unreadable;
+  if (serverMajor < 23) return 'Refused: this Docker version also removes named volumes on volume prune (Docker 23 or later is needed)';
+  const [apiMajor, apiMinor] = [Number(apiMatch[1]), Number(apiMatch[2])];
+  if (apiMajor < 1 || (apiMajor === 1 && apiMinor < 42)) {
+    return `Refused: the Docker client uses API ${clientApiVersion.trim()}, where volume prune also removes named volumes (API 1.42 or later is needed; check DOCKER_API_VERSION)`;
+  }
+  return null;
+}
+
 export const postPruneVolumesRoute = HttpRouter.add(
   'POST',
   '/api/resources/docker/prune-volumes',
   httpHandler(Effect.gen(function* () {
     const eventStore = yield* EventStoreService;
+    const refusal = yield* Effect.promise(() => volumePruneRefusal());
+    if (refusal !== null) return jsonResponse({ error: refusal }, { status: 409 });
     const { stdout } = yield* Effect.tryPromise({
       try: () => execFileAsync('docker', ['volume', 'prune', '-f'], { encoding: 'utf-8', timeout: 30000 }),
       catch: (err) => new Error(err instanceof Error ? err.message : String(err)),

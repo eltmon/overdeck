@@ -548,6 +548,11 @@ Live landmines a change in this repo can step on. Verified 2026-09-26 (Fly, link
   PAN-4724), so a new writer needs nothing there. A new *aggregated* column, a
   changed grain, or any code that DELETEs `cost_events` rows needs a `_v2`
   install: there is no delete trigger.
+- **`sessions.json` grows one line per tool call** — `heartbeat-hook` calls
+  `pan_append_session_index` on every PostToolUse, so a long-lived conversation's index
+  reaches 5–9 MB (32k lines, one session id). Readers must not re-parse it whole per call
+  (PAN-5812 adds incremental readers); restart recovery reads the index's mtime as an
+  activity signal, so any writer-side dedup must keep that signal.
 - **`src/lib/cost.ts` still holds dead readers** (#5562) — `getDailySummary`,
   `getWeeklySummary`, `getMonthlySummary`, `generateReport` and `readIssueCosts` read
   `~/.overdeck/costs/costs-<date>.jsonl`, which nothing writes, so `pan cost
@@ -804,6 +809,12 @@ Live landmines a change in this repo can step on. Verified 2026-09-26 (Fly, link
   must ask the same function, or batches churn (30 generations invalidated in a day was
   the original symptom, caused by the per-PR scheduler and the batch reconciler both
   claiming the same unheld, gate-approved PR).
+- **GitLab and polyrepo projects never auto-merge** (PAN-5965 planning) — the per-PR
+  scheduler skips GitLab projects (`auto-merge-scheduler.ts`), `merge-ops.ts` refuses
+  automatic polyrepo merges, and `batchWindowAppliesToProject` excludes both from
+  auto-promote; `OVERDECK_DISABLE_AUTO_MERGE=1` stops all of it server-wide.
+  `perPrTrainActiveForProject` (`merge-path-owner.ts`) is the project-level answer; any
+  UI copy that promises automatic merges must ask it, not the project's `mode`.
 - **Claude Code variadic flags swallow a positional prompt** (PAN-4932 planning, Claude Code 2.1.293) —
   `--allowedTools <x> "prompt"` reads the prompt as another tool name (`claude -p` then fails with
   "Input must be provided"); `--mcp-config <configs...>` is declared variadic the same way in `claude --help`. Launchers that end with `"$prompt"` must
@@ -1020,4 +1031,7 @@ Live landmines a change in this repo can step on. Verified 2026-09-26 (Fly, link
   `~/.overdeck/costs/events.jsonl` and then fails its `cost_events` insert silently, so every database
   reader (Resources, `getAgentCostStats`, `cost_issue_rollup`) reads $0 for Claude Code work. Before
   trusting a $0 from the table, compare with the JSONL.
+- **The desktop window enforces a script policy that hashes `index.html`'s inline scripts** (PAN-5759,
+  `apps/desktop/src/csp-policy.ts`). `eval` or `new Function` in main-thread or `blob:`-worker code
+  breaks the desktop window; `src/dashboard/frontend/tests/pan-5759-desktop-csp.spec.ts` catches it.
 <!-- last-verified: 2026-11-04 -->

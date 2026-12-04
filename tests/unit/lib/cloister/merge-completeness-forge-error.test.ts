@@ -101,7 +101,7 @@ describe('merge completeness forge error propagation', () => {
       }),
     ]);
     expect(execMock).toHaveBeenCalledWith(
-      'gh pr list --state merged --head feature/min-857 --json url,number,mergedAt,headRefOid,baseRefName,headRefName',
+      'gh pr list --state merged --head feature/min-857 --json url,number,mergedAt,headRefOid,baseRefName,headRefName,mergeCommit,isCrossRepository',
       expect.objectContaining({ cwd: '/projects/myn/api' }),
     );
   });

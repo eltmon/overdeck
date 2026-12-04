@@ -5,14 +5,32 @@
  * Each tick (interval-driven from the dashboard server, or forced via the
  * API's rebuild action):
  *
- *   1. No-op unless the merge train is enabled and a flywheel run is active.
+ *   1. No-op unless a ready set can be read (null = do nothing). PAN-5966:
+ *      with the merge train OFF the tick still runs step 2 and step 4 for the
+ *      generations that already exist, then returns `disabled` — it never
+ *      assembles, even when forced. Nothing rebuilds a batch while the train
+ *      is off, so step 2 then invalidates only on POSITIVE evidence
+ *      (`staleWhileOff`): a member merged outside the batch, its PR/MR is no
+ *      longer open, changes were requested, or its head moved. A readable
+ *      "not ready" (mergeable unknown, CI still running or rerunning) keeps
+ *      the batch. Per-PR ownership is not consulted while off: with the train
+ *      off every normal feature reads as per-PR owned. A generation a promote
+ *      is merging (`isUatGenerationPromoting`) is never touched, on or off.
+ *      PAN-5995: neither is a partially promoted one (a repo stamped
+ *      `promoted_at`, status not `promoted`; it survives a restart that empties
+ *      the in-process set). It is logged as "partially promoted: resume
+ *      promote". While a ready one exists no new generation assembles for the
+ *      project, forced or not (action `partially-promoted`): the retried
+ *      promote must land the rest against the targets it was tested on. The
+ *      hold lifts once the promote completes and the row reads `promoted`.
  *   2. Invalidate live generations that went stale — a member left the ready
  *      set (merged on its own, or no longer ready), a member branch gained
  *      commits, or the per-PR train now owns a member. The one-sentence
  *      reason is stored as the row's `status_reason` (PAN-4753), and
  *      invalidation tears down the generation's live stack.
- *      (Older SUBSET generations are NOT stale: a smaller batch off current
- *      main remains perfectly testable and promotable.)
+ *      (Older SUBSET generations are NOT stale. PAN-5966: a superseded
+ *      generation is never promotable and never the answer to the desired
+ *      set; cleanup reaps it once no stack runs and a day has passed.)
  *   3. If no live generation matches the current desired set, assemble the
  *      next generation in the background. PAN-5356: a generation whose base
  *      main left behind still matches when every commit since its base
@@ -40,6 +58,11 @@ import type { ReadyFeature, GenerationStorePort } from './uat-generation-engine.
 import type { UatGeneration } from '../overdeck/merge-sync.js';
 import type { BatchChoice } from './batch-window.js';
 import type { BaseMove } from './bookkeeping-paths.js';
+import {
+  isUatGenerationPartiallyPromoted,
+  isUatGenerationPromoting,
+  PARTIALLY_PROMOTED_REASON,
+} from './uat-promote-inflight.js';
 
 /**
  * An 'assembling' row with NO PROGRESS for this long is marked failed (train
@@ -78,7 +101,11 @@ export const FAILED_STREAK_WINDOW_MS = 6 * 60 * 60 * 1000;
 const MIN_BATCH_FEATURES = 2;
 
 export interface UatReconcilerDeps {
-  /** Gate: flywheel.merge_train_enabled. */
+  /**
+   * Gate: the project's effective merge-train flag. False never assembles;
+   * staleness invalidation and cleanup of existing generations still run
+   * (PAN-5966).
+   */
   isEnabled(): boolean;
   /**
    * Current ready set in merge order, or null when it cannot be computed
@@ -151,6 +178,14 @@ export interface UatReconcilerDeps {
    */
   mergedIssueIds?(): Promise<ReadonlySet<string>>;
   /**
+   * PAN-5966, train off only: for a member that left the ready set and is not
+   * in `mergedIssueIds`, the positive evidence that it departed, worded to
+   * follow the issue id ("has no open PR or MR any more", "had changes
+   * requested", "branch gained commits"), or null when there is none (it is
+   * merely not ready right now). Omitted, null or a rejection keep the batch.
+   */
+  departureEvidence?(member: UatGeneration['members'][number]): Promise<string | null>;
+  /**
    * PAN-4753 D4: the batch window. Given the batch-owned ready set (merge
    * order) and the live generations (newest first), answers the features to
    * assemble now (`features`; the single-feature rule does not apply), a
@@ -178,7 +213,9 @@ export interface ReconcileResult {
     /** PAN-3965: exactly one feature is ready — it merges directly, no batch. */
     | 'single-feature'
     /** PAN-4753: the batch window is still open — not enough features, not waited long enough. */
-    | 'waiting';
+    | 'waiting'
+    /** PAN-5995: a ready generation is partially promoted; nothing assembles until its promote is resumed. */
+    | 'partially-promoted';
   invalidated: string[];
   generation?: UatGeneration;
   /** PAN-4970: ready features the per-PR auto-merge scheduler owns this tick, upper-cased and sorted. */
@@ -286,12 +323,54 @@ function isStale(
   return null;
 }
 
+/**
+ * An anchor that does not name a commit: `unknown` (a failed monorepo read), or
+ * a polyrepo composite with any `<repo>@unknown` segment (one repo's read failed).
+ */
+function unreadableAnchor(anchor: string): boolean {
+  return anchor === 'unknown' || /(^|\s)[^@\s]+@unknown(\s|$)/.test(anchor);
+}
+
+/**
+ * PAN-5966: staleness while the train is off. Nothing rebuilds a batch then,
+ * so only positive evidence invalidates it; "not in the ready set" alone, or
+ * an unreadable head ('unknown'), never does.
+ */
+async function staleWhileOff(
+  gen: UatGeneration,
+  desiredIds: ReadonlySet<string>,
+  headShas: ReadonlyMap<string, string>,
+  mergedIds: ReadonlySet<string>,
+  deps: UatReconcilerDeps,
+): Promise<string | null> {
+  for (const member of gen.members) {
+    const id = member.issueId.toUpperCase();
+    // PAN-5995: the ready set first. A member that is ready right now has not
+    // departed, even when an older PR on a reused `feature/<id>` branch merged.
+    if (desiredIds.has(id)) {
+      const current = headShas.get(member.branch);
+      if (current !== undefined && !unreadableAnchor(current) && current !== member.headSha) {
+        return `${member.issueId} branch gained commits`;
+      }
+      continue;
+    }
+    if (mergedIds.has(id)) return `${member.issueId} was merged on its own, outside the batch`;
+    const evidence = deps.departureEvidence
+      ? await deps.departureEvidence(member).catch(() => null)
+      : null;
+    if (evidence) return `${member.issueId} ${evidence}`;
+  }
+  return null;
+}
+
 /** Per-project last-logged per-PR set, so the line logs only on change. */
 const lastLoggedPerPr = new Map<string, string>();
 /** Per-project last-logged batch-window wait reason (PAN-4753), so it logs only on change. */
 const lastLoggedWait = new Map<string, string>();
 /** Per-project last-logged bookkeeping-only keep (PAN-5356), so it logs only on change. */
 const lastLoggedKeep = new Map<string, string>();
+/** Per-project last-logged partially promoted generations (PAN-5995), so it logs only on change. */
+const lastLoggedPartial = new Map<string, string>();
 
 /**
  * Partition the ready set into per-PR-owned ids and the batch-owned subset.
@@ -337,17 +416,21 @@ export async function reconcileUatGenerations(
   const invalidated: string[] = [];
   const key = deps.laneKey ? `${projectRoot}#${deps.laneKey}` : projectRoot;
 
-  if (!deps.isEnabled()) return { action: 'disabled', invalidated };
+  // PAN-5966: train off still maintains existing generations; it only never assembles.
+  const enabled = deps.isEnabled();
 
-  if (inFlightReconciles.has(key)) return { action: 'in-flight', invalidated };
+  if (inFlightReconciles.has(key)) return { action: enabled ? 'in-flight' : 'disabled', invalidated };
 
   const tick = async (): Promise<ReconcileResult> => {
     const readySet = await deps.getReadySet();
-    if (readySet === null) return { action: 'no-queue', invalidated };
+    if (readySet === null) return { action: enabled ? 'no-queue' : 'disabled', invalidated };
 
     // PAN-4970: drop whatever the per-PR auto-merge scheduler already owns
     // before anchors, staleness, single-feature, backoff and assembly run.
-    const { perPrIds, batchReadySet } = await partitionPerPr(key, readySet, deps, log);
+    // Train off: nothing is partitioned (see the module doc, step 1).
+    const { perPrIds, batchReadySet } = enabled
+      ? await partitionPerPr(key, readySet, deps, log)
+      : { perPrIds: new Set<string>(), batchReadySet: [...readySet] };
     const perPr = [...perPrIds].sort();
 
     // Polyrepo supplies composite anchors in place of single SHAs; both are
@@ -394,20 +477,63 @@ export async function reconcileUatGenerations(
     const mergedIds = liveChain.length > 0 && deps.mergedIssueIds
       ? await deps.mergedIssueIds().catch(() => new Set<string>())
       : new Set<string>();
+    const partial: UatGeneration[] = [];
+    /** PAN-5995: the live row as it stands now, after the awaits that preceded the call. */
+    const reread = (name: string) => deps.store.listChain(projectRoot, ['ready', 'superseded']).find((g) => g.name === name);
+    /**
+     * PAN-5995: the assembly hold, read fresh from the store. A promote in
+     * flight is skipped by the scan above, and one may stamp a repo during any
+     * later await, so the hold never trusts that scan.
+     */
+    const heldByPartial = () => deps.store.listChain(projectRoot, ['ready']).some(isUatGenerationPartiallyPromoted);
     for (const gen of liveChain) {
+      // PAN-5966: a promote owns this generation until its final write.
+      if (isUatGenerationPromoting(gen.name)) continue;
+      // PAN-5995: a half-landed promote is resumed, never invalidated, and not
+      // stamped either, even once every repo is contained: the resumed promote
+      // finalizes it and runs post-merge, which a bare stamp would skip.
+      if (isUatGenerationPartiallyPromoted(gen)) {
+        partial.push(gen);
+        continue;
+      }
       if (await deps.isGenerationContainedInMain?.(gen).catch(() => false)) {
+        // PAN-5995: a promote may have begun, and stamped a repo, during that read.
+        if (isUatGenerationPromoting(gen.name)) continue;
+        const current = reread(gen.name);
+        if (!current) continue;
+        if (isUatGenerationPartiallyPromoted(current)) {
+          partial.push(current);
+          continue;
+        }
         log(`[uat-reconciler] stamping ${gen.name} promoted — branch is contained in main`);
         deps.store.update(gen.name, { status: 'promoted' });
         continue;
       }
-      const staleReason = isStale(gen, desiredIds, headShas, perPrIds, mergedIds);
+      const staleReason = enabled
+        ? isStale(gen, desiredIds, headShas, perPrIds, mergedIds)
+        : await staleWhileOff(gen, desiredIds, headShas, mergedIds, deps);
       if (!staleReason) continue;
+      if (isUatGenerationPromoting(gen.name)) continue; // a promote began during the reads above
+      // PAN-5995: the row read above predates the awaits; a promote that
+      // stamped a repo and then stopped in the meantime has cleared its mark.
+      const current = reread(gen.name);
+      if (!current) continue;
+      if (isUatGenerationPartiallyPromoted(current)) {
+        partial.push(current);
+        continue;
+      }
       log(`[uat-reconciler] invalidating ${gen.name}: ${staleReason}`);
       deps.store.update(gen.name, { status: 'invalidated', statusReason: staleReason });
       invalidated.push(gen.name);
       await deps.teardownStack(gen).catch((err) => {
         log(`[uat-reconciler] stack teardown for ${gen.name} failed: ${err instanceof Error ? err.message : String(err)}`);
       });
+    }
+
+    const partialKey = partial.map((gen) => gen.name).join(', ');
+    if (lastLoggedPartial.get(key) !== partialKey) {
+      lastLoggedPartial.set(key, partialKey);
+      if (partialKey) log(`[uat-reconciler] ${partialKey}: ${PARTIALLY_PROMOTED_REASON}`);
     }
 
     // 2. Un-wedge crashed assemblies; respect a live one. "Stuck" means NO
@@ -424,6 +550,11 @@ export async function reconcileUatGenerations(
         deps.store.update(gen.name, { status: 'failed' });
       }
     }
+    // PAN-5966: train off — terminal cleanup, then stop. Never assemble, forced or not.
+    if (!enabled) {
+      await deps.cleanup().catch(() => {});
+      return { action: 'disabled', invalidated };
+    }
     if (!options.force && deps.store.listChain(projectRoot, ['assembling']).length > 0) {
       return { action: 'in-flight', invalidated, perPr };
     }
@@ -431,6 +562,12 @@ export async function reconcileUatGenerations(
     if (batchReadySet.length === 0) {
       await deps.cleanup().catch(() => {});
       return { action: 'idle', invalidated, perPr };
+    }
+
+    // PAN-5995: hold assembly while a ready generation is partially promoted.
+    if (heldByPartial()) {
+      await deps.cleanup().catch(() => {});
+      return { action: 'partially-promoted', invalidated, perPr };
     }
 
     // PAN-4753 D4: the batch window picks what to assemble, or says wait.
@@ -456,7 +593,8 @@ export async function reconcileUatGenerations(
     // 3. Assemble when nothing live answers the current desired set.
     const desired = desiredSignature(toAssemble, headShas, mainSha);
     if (!options.force) {
-      const live = deps.store.listChain(projectRoot, ['ready', 'superseded']);
+      // PAN-5966: only a ready batch answers — a superseded one can never merge.
+      const live = deps.store.listChain(projectRoot, ['ready']);
       for (const gen of live) {
         if (!liveMembersMatch(gen, toAssemble, headShas)) continue;
         // The batch's own files must stay clear of the move (promote's
@@ -523,6 +661,13 @@ export async function reconcileUatGenerations(
         log(`[uat-reconciler] backing off — ${recentFailure.name} failed recently for the same input`);
         return { action: 'backoff', invalidated, perPr };
       }
+    }
+
+    // PAN-5995: again after the last await before assembly (selectBatch,
+    // holdsForUat, the base checks): a promote may have stamped a repo since.
+    if (heldByPartial()) {
+      await deps.cleanup().catch(() => {});
+      return { action: 'partially-promoted', invalidated, perPr };
     }
 
     log(`[uat-reconciler] assembling next generation for ${toAssemble.length} ready feature(s)`);

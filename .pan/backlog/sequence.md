@@ -1,12 +1,14 @@
 # Backlog Sequence
 
-_Last sequenced: 2026-12-03T20:05:39Z · model: claude-opus-5-5 · open: 728_
+_Last sequenced: 2026-12-04T15:16:33Z · model: claude-opus-5-5 · open: 699_
 
 
 | rank | issue | size | importance | condition | epic | depends-on | why |
 |------|-------|------|------------|-----------|------|------------|-----|
-| 1 | PAN-5953 | S | high | ok |  |  | Three test files fail together in main CI shard 4/4: shared state leaks across files; red main cancels deploys. Fix leak, no retries. |
-| 1 | PAN-5954 | M | medium | ok |  |  | Connect a bot gains ChatGPT, Claude and Other MCP app entries over Public MCP, with checked steps, OAuth registration test and docs. |
+| 1 | PAN-5960 | XS | low | ok |  |  | Fly remote smoke test: add a short Remote workspaces (Fly.io) subsection to concepts.mdx, run with pan start --remote. |
+| 1 | PAN-5986 | M | high | ok |  |  | In planning: persist pending request_secret/link_machine metadata so deploy restarts stop dropping them; never store secret values. |
+| 1 | PAN-6010 | M | medium | ok |  |  | One Intl currency formatter for every cost surface (dashboard + CLI), lint guard, plus display-currency setting with cached ECB rates. |
+| 1 | PAN-6011 | S | medium | ok |  |  | Top-bar 'Resume N' control reopens the reboot resume dialog after it was closed; plus a palette action and a toast naming it. |
 | 5 | PAN-5567 | S | high | ok |  |  | Codex app-server threads hardcode on-request/workspace-write, so Read-only and Full access settings never apply. |
 | 7 | PAN-5566 | M | high | ok |  |  | UI/help text says Auto blocks destructive calls but the hook approves all; repo .pan.yaml can set bypass mode. |
 | 8 | PAN-5385 | S | critical | ok |  |  | Anywhere remote access is down for trickle clients: machine drops ICE candidates sent before session registers; small server fix |
@@ -16,19 +18,20 @@ _Last sequenced: 2026-12-03T20:05:39Z · model: claude-opus-5-5 · open: 728_
 | 10 | PAN-5663 | S | critical | ok |  |  | Close-out row 6 requires Overdeck's own CI job names from any project lacking main_verify_required_checks, so it never passes. |
 | 10 | PAN-5819 | M | critical | ok |  |  | GitLab blocked review verdict never reaches the work agent when the MR keeps an earlier approval; unapprove or read review_run_records. |
 | 10 | PAN-5864 | S | critical | ok |  |  | Stack restore poll restarts stacks for planning panes, fighting idle-stop; ~12 GB of vite held while gates queue on memory. |
-| 10 | PAN-5918 | S | critical | ok |  |  | Real MIN-1201 blocker: polyrepo door refuses a clean sync merge on the reviewed head as 'not its reviewed head'. |
+| 10 | PAN-5987 | S | critical | ok |  |  | Watchdog follow-ups from PAN-5974 review: exponential restart backoff, grace only after a real successor, count flapping refusals. |
 | 11 | PAN-5925 | S | critical | ok |  |  | After a restart, review re-adoption declines a resumed dispatch when the only dirt is .pan/continues; the review never runs. |
 | 11 | PAN-5926 | M | critical | ok |  |  | UAT ready set drops a polyrepo feature whose pushed head is its reviewed head plus bookkeeping commits; it never joins a batch. |
-| 11 | PAN-5956 | S | critical | ok |  |  | pan kill and dashboard Stop call stopWorkspaceDocker with 'compose down -v', wiping a kept workspace's volumes (MYN Postgres). Data loss. |
-| 11 | PAN-5959 | M | critical | ok |  |  | Reaper runs 'compose down -v' before its merged check, wiping DB volumes of closed-unmerged work; removals skip root-owned sweep. |
 | 12 | PAN-4733 | M | high | ok |  |  | Follow-up to closed PAN-4732: root-cause the title-bar spec, move 4 browser specs to a gating test-e2e lane, un-quarantine it. |
+| 12 | PAN-5967 | M | high | ok |  |  | Out-of-band merges of Linear/GitLab issues are never detected, so MIN issues sit In Review forever with agents still running. |
 | 13 | PAN-4710 | S | high | ok |  |  | Deferred plan hand-off retries omit the guardrail ack, so they're refused at 'agent count high' and give up silently; needs handoff |
 | 14 | PAN-4554 | S | high | ok |  |  | pan start --plan auto finalizes planning but never spawns the work agent; re-test now that likely root cause PAN-5526 merged. |
 | 14 | PAN-5527 | M | high | needs-refinement |  |  | Overlaps merged PAN-5526 (consent field, unread marker); unique part is resuming a promotion interrupted by a dashboard death. |
 | 14 | PAN-5529 | M | high | ok |  |  | Auto-start hand-off still strands: orphaned consent claims, queued container starts lost on restart, read errors read as revoked. |
+| 14 | PAN-5983 | M | high | ok |  |  | Auto-start retry after a failed remote start is refused as 'already running' with no agent alive, then abandoned for good. |
+| 14 | PAN-5994 | S | high | ok |  |  | Deleted-branch MR lookup can count an older merged MR on the same branch name; require reviewed head as ancestor of merged head. |
+| 14 | PAN-6006 | M | high | ok |  |  | Reaper keep rules: see stash merge commits, hash-check edited Overdeck-written files, inspect .devcontainer, find ignored nested clones. |
 | 15 | PAN-4547 | M | high | ok |  |  | Restore automatic close-out for verifying-on-main issues whose DoD fully passes; close_out.auto inert since PAN-3917 |
 | 15 | PAN-5791 | M | high | ok |  |  | GitHub twin of PAN-5789: auto-merge scheduler and 7 other PR listings run gh at the polyrepo wrapper root; botland never schedules. |
-| 15 | PAN-5792 | S | high | ok |  |  | Approval refresher never selects GitLab MRs: list endpoint lacks approval/pipeline, so held-for-UAT gate answers decay (PAN-4597 gap). |
 | 15 | PAN-5794 | XS | high | ok |  |  | CodeRabbit Major on merged PR #5793: approval refresher still cannot refresh polyrepo member PRs, the gap PAN-5789 meant to close. |
 | 15 | PAN-5824 | L | high | ok |  |  | GitLab free-plan 100/min limit exhausted by MR polling; merge door fails on HTTP 429. Measure, share cache, back off on Retry-After. |
 | 15 | PAN-5863 | S | high | ok |  |  | pan close refuses a merged polyrepo issue with no primary-repo MR; use the member-repo forge-merge evidence it already has. |
@@ -36,23 +39,32 @@ _Last sequenced: 2026-12-03T20:05:39Z · model: claude-opus-5-5 · open: 728_
 | 15 | PAN-5915 | S | high | ok |  |  | Merge queue CI wait ends early on one failed forge read and drops the entry; treat read errors as still waiting. |
 | 15 | PAN-5916 | S | high | ok |  |  | waitingQueues is a Set, so overlapping queue walks on one project clear each other's wait flag; count waits. |
 | 15 | PAN-5917 | S | high | ok |  |  | triggerMerge can run the same issue twice when calls overlap; add a synchronous same-issue in-flight guard. |
+| 15 | PAN-5999 | S | high | ok |  |  | Close-out can't find a PR on another branch that closes the issue, so issues fixed in a sibling PR never finish close-out. |
 | 16 | PAN-4511 | S | high | ok |  |  | pan spawn starts its worker pane with argv '--model <m>' and no harness binary, so foreman item workers never launch |
+| 16 | PAN-6000 | S | high | ok |  |  | 6 CodeRabbit findings (3 major) on merged PAN-5966 UAT fix: overlapping promotes, unresolved contributions, teardown lock waits. |
+| 16 | PAN-6007 | S | high | ok |  |  | pan done can push a half-rebased HEAD (fix in PR #5993); --ours keeps main's .pan copy in a rebase, dropping planning edits. |
+| 16 | PAN-6008 | S | high | ok |  |  | Refused pan tell (open dialog) is never redelivered and its backup is named .delivered; handoff reports to the Flywheel were lost. |
+| 16 | PAN-6012 | M | high | ok |  |  | Remote Fly kickoff pasted but never submitted after echo-confirm 502; machine billed idle 16h. Confirm turn start, read remote liveness. |
 | 17 | PAN-5833 | M | high | ok |  |  | 18 unsettled CodeRabbit findings (6 major) on the merged boot resume dialog: stop-during-startup block, incident overwrite. |
 | 18 | PAN-5381 | S | high | ok |  |  | Dashboard main thread: findProjectByPath runs realpathSync on every project root per call (10.8% of profile); cache roots once. |
-| 18 | PAN-5812 | L | high | ok |  |  | Dashboard main thread ~96% busy: cut spawn volume, make context-usage incremental, cache sessions.json and findProjectByPath. |
 | 18 | PAN-5899 | S | high | ok |  |  | Merged-PR guard gaps after #5861: /trigger route still refuses follow-ups, ancestor heads count as follow-ups, journal prefix. |
 | 18 | PAN-5913 | S | high | needs-refinement |  |  | Polyrepo merge run that finds no changed repos ends with no merge.completed or merge.failed; journal outcome undecided. |
+| 18 | PAN-6009 | S | high | ok |  |  | UAT promote follow-ups from the #6003 review: abandon/resume race (re-check then 409), two untested guards, no-head batches. |
 | 19 | PAN-4544 | S | high | ok |  |  | /api/costs/stream blocks the event loop ~1.6 s per poll with a sync scan of a 386 MB events.jsonl |
 | 19 | PAN-5879 | M | high | ok |  |  | Claude Code cost events stopped reaching cost_events on 2026-09-19; insert failure is swallowed, so every DB spend reader shows $0. |
+| 19 | PAN-5969 | S | high | ok |  |  | Hook heartbeats that time out stay buffered until the agent next fires a hook, so runtime state goes stale on a busy dashboard. |
+| 19 | PAN-5971 | S | high | ok |  |  | heartbeat-hook appends a sessions.json line per tool call (files up to 9 MB); dedupe while keeping the restart-recovery signal. |
+| 19 | PAN-5972 | M | high | ok |  |  | Dashboard still forks ~900 children a minute (checkpoint reconciliation, readBranchWithGit, listings, docker, du); target 150. |
 | 20 | PAN-4551 | L | high | ok |  |  | Upgrade all Effect packages from 4.0.0-beta.73 to stable 4.0.0; run after the verification bundle merges. TENET-10: supervised |
+| 20 | PAN-5970 | M | high | ok |  |  | Conversation list builds re-read ~200 non-live rows each time; cache per-row reads so the first list after a reload is under 3 s. |
 | 22 | PAN-4675 | S | critical | ok |  |  | One transient gh label timeout aborts post-merge lifecycle; merge door replies Already merged, so the issue can never close. |
 | 23 | PAN-4705 | S | high | ok |  |  | quality-gate-admission test leaks a poller past afterEach rmSync; unhandled ENOENT fails unrelated PR CI shards. |
 | 25 | PAN-5104 | XS | high | ok |  |  | Stale cost hook bundle prices Fable 5.1/5.2 at Fable 5 rates; reconciler never corrects it. Unblocked: PAN-5103 merged. |
 | 26 | PAN-4555 | XS | medium | ok |  |  | Date gate passed 2026-12-01: raise gemini-4-argon and gemini-4-carbon pricing rows to list rates; costs read at half today. |
 | 26 | PAN-4572 | M | medium | ok |  |  | Residual re-render offenders PAN-4560 profiled but left: unmemoized deck rows, App 5 s poll, clock/selector identity bugs. |
+| 27 | PAN-5962 | S | medium | ok |  |  | vault-service: a cycle that resumes after stopVaultService recreates and starts a sync loop, which later runs beside the new one. |
 | 28 | PAN-4217 | S | critical | ok |  |  | vbrief-ac gate reads AC statuses nothing writes; plans with nested ACs fail verification and pan done with no verb to clear it |
 | 30 | PAN-4708 | M | high | needs-refinement |  |  | docs.json nav is a hot file: concurrent docs PRs conflict, each costing a merge-main and re-review. Pick a fix option first. |
-| 31 | PAN-4229 | S | critical | needs-refinement |  | PAN-4217 | pan task done skips nested AC children, so pan done refuses at the end; third report of the PAN-4217 missing writer; fold into its fix. |
 | 32 | PAN-3050 | S | high | ok |  |  | Reaper's full-stack tier never fires for any project: it JSON-parses Docker's label string, so compose project is always undefined. |
 | 32 | PAN-3566 | XS | critical | ok |  |  | Test-role launcher execs claude with no user prompt, so the role boots an idle REPL — the deterministic producer of zombie test agents. |
 | 32 | PAN-5537 | M | high | ok |  |  | Nothing emits review.approved, so the test role and browser UAT never run after review approval; re-emit it or retire the step. |
@@ -79,7 +91,6 @@ _Last sequenced: 2026-12-03T20:05:39Z · model: claude-opus-5-5 · open: 728_
 | 62 | PAN-4391 | S | high | ok |  |  | pan worker run fails in polyrepo workspaces because the root is not a git repo; delegation is broken for MYN |
 | 66 | PAN-2706 | M | high | needs-refinement |  |  | Ghost test sessions absorb every test dispatch |
 | 67 | PAN-5228 | S | high | ok |  |  | Advisory CodeRabbit journal entries land last and hide stalled reviews from recoverStalledReviews and other last-entry readers. |
-| 68 | PAN-4344 | S | high | ok |  |  | Registered projects lack the agent main-push guard; ship a pre-push hook so agents cannot push to main outside overdeck |
 | 68 | PAN-5661 | S | high | ok |  |  | Issue panel says 'Nothing needs you yet' while the Flywheel holds the issue as needs-you; read needsYouIssueIds in StatusNarrative. |
 | 68 | PAN-5823 | S | high | ok |  |  | pan hygiene --fix-safe deletes remote branches by name match alone; check tip equals merged headRefOid before deleting. |
 | 69 | PAN-4550 | XS | medium | ok |  |  | Two unit tests read host state (DASHSCOPE_BASE_URL, git-ignored .map files), so pan release check reports false reds locally |
@@ -96,653 +107,621 @@ _Last sequenced: 2026-12-03T20:05:39Z · model: claude-opus-5-5 · open: 728_
 | 79 | PAN-3522 | S | critical | ok |  |  | Supervisor watchdog restart-churns under CPU storm because the probe timeout budget ignores the boot warm phase. |
 | 79 | PAN-5808 | M | high | ok |  |  | Follow-ups to the merged #5696 tracker-text trust fix: Linear/Jira author mapping, discussion sync, App identity, titles, docs. |
 | 80 | PAN-3314 | M | critical | ok |  |  | One cgroup holds every agent pane, so a single hungry agent inflates the unit and oomd kills the whole fleet — twice now. |
-| 80 | PAN-5754 | L | high | needs-refinement |  |  | Design: agents use per-agent tokens, never the operator credential; #5696 decision landed, body needs a refresh. |
+| 80 | PAN-5754 | L | high | ok |  |  | Design: agents use per-agent tokens, never the operator credential; #5696 decision landed, body needs a refresh. |
+| 81 | PAN-5996 | M | high | ok |  |  | Isolated agents still read the operator gh token; mint a repo-scoped push credential per agent, then deny the gh config dir. |
 | 82 | PAN-5636 | S | medium | ok |  |  | UI follow-up to PAN-5633: row state word and composer notice (with Hand off) for failed Codex turns; needs 5633's providerError.kind. |
+| 82 | PAN-5997 | M | medium | ok |  |  | Isolated agents can reach any loopback service (CLIProxy, Traefik API); add a port filter that allows only the dashboard port. |
 | 83 | PAN-3234 | S | critical | needs-refinement |  |  | Agents freeze indefinitely on blocking choice menus and no health surface notices; the detector is wired only to delivery refusal. |
 | 83 | PAN-5642 | M | medium | ok |  |  | Plan-action endpoints accept approval without matching toolUseId; a stale dialog can approve a plan the operator never reviewed. |
-| 84 | PAN-5668 | S | medium | needs-refinement |  |  | Suspected: same-name recreated Codex/ACP/Kimi convs serve old transcript by tmux name; verify, then filter by createdAt |
-| 85 | PAN-3118 | S | critical | needs-refinement |  |  | Model-specific quota exhaustion is invisible everywhere but the pane: four planning agents read 'running' at $0.00 with no fallback. |
-| 87 | PAN-3100 | S | critical | ok |  |  | The test role evaluates the dirty working tree, so a live work agent's uncommitted edits are recorded as the issue's test failure. |
-| 88 | PAN-4213 | M | high | ok |  |  | Merge-train follow-ups from #4066 (merged): stamp-vs-pin mismatch, reset --keep can strand agent commits, fetch retry, tests |
-| 89 | PAN-5263 | M | high | ok |  |  | Pipeline membership sees zero open overdeck issues: the App token lacks issues permission and the gh fallback never runs. |
-| 90 | PAN-3096 | S | critical | ok |  |  | pan done blocks on generated .devcontainer/ and dev, and agents resolve it by deleting workspace infrastructure or inventing gitignores. |
-| 90 | PAN-5909 | XS | high | ok |  |  | Re-review refusal hint omits the dirty polyrepo member; drop a test-only export. PAN-5881 merged, so unblocked. |
-| 92 | PAN-3043 | S | critical | needs-refinement |  |  | Provider health is probed only at spawn, so a mid-run 403 quota refusal leaves an agent 'running' for days holding a slot. |
-| 93 | PAN-1824 | S | high | ok |  |  | Fix flaky main CI: fake timers + @slow exclusion for real-timer test family |
-| 94 | PAN-2932 | S | high | ok |  | PAN-2337 | intermittent dashboard boot wedge between Cloister start and ReadModel bootstrap leaves :3011 unbound (Bad Gateway) after pan reload |
-| 94 | PAN-5810 | M | high | needs-refinement |  |  | Containerized dashboards still trust every peer on attached networks; needs a decision among 3 options before work. |
-| 95 | PAN-2935 | S | critical | ok |  |  | Workspace devcontainer duplicate backend hijacks Traefik router |
-| 96 | PAN-2337 | XS | critical | ok |  |  | Reload/build atomicity: an in-place `npm run build` under a live dashboard breaks new PTY-supervisor spawns until restart |
-| 99 | PAN-2957 | XS | high | ok |  | PAN-2337 | npm run build intermittently produces stale frontend bundles |
-| 100 | PAN-5759 | M | high | ok |  |  | Add a hashed script CSP to the desktop dashboard window, local main frame only, proven first by a Playwright violation check. |
-| 101 | PAN-2758 | S | critical | needs-refinement |  |  | Provider capacity error silently zombies a spawned agent: willRetry=false, turn reported completed, state stays status=running forever |
-| 101 | PAN-5758 | S | medium | needs-refinement |  |  | Desktop dashboard server listens on 0.0.0.0; bind to loopback, but first check Docker workspaces that call back via host gateway. |
-| 102 | PAN-2817 | M | high | needs-refinement |  |  | Idle-at-prompt work/review agents are never redriven: gpt-5.6-sol sessions stop at the composer mid-task and sit for hours |
-| 103 | PAN-5943 | S | high | ok |  |  | Sprites exec puts base64 credentials in the WebSocket URL, now on main; move secrets to exec stdin. Needs live stdin-frame check. |
-| 104 | PAN-5936 | S | high | ok |  |  | Hardening follow-up to PAN-5814: swap the review-free .pan/ blocklist for an allowlist in the merge door and pre-sync writer. |
-| 105 | PAN-2569 | XS | critical | ok |  |  | planning finalizes (issue→planned) but work agent does not auto-spawn |
-| 106 | PAN-4269 | M | high | ok |  |  | macOS conversations hang on 'Working…'/'waiting for transcript'; governor ruled out, root cause unknown (delivery or transcript find). |
-| 107 | PAN-3811 | M | high | ok |  |  | The PAN-3809 emergency strike prunes BuildKit unconditionally; inventory, bounded reclaim door and retention floor are still missing |
-| 108 | PAN-2179 | S | high | needs-refinement |  |  | relaunch can leave a zombie agent |
-| 109 | PAN-2169 | S | high | needs-refinement |  |  | kimi agent silently frozen at 100% ctx (no thrown overflow error) not caught by CONTEXT_OVERFLOW_PATTERNS |
-| 111 | PAN-3697 | XS | high | ok |  |  | Deployed dashboard PATH omits Bun, so verification workers hit 'bun: not found' before the required install gate. |
-| 112 | PAN-3633 | S | high | ok |  |  | Strike workspaces spawn without @types, so the contract's own typecheck gate fails and agents abort reporting a false red main. |
-| 113 | PAN-4420 | S | high | ok |  |  | npx @overdeck/core on native Windows serves 404 for every page: static root is built from a URL path |
-| 115 | PAN-4418 | S | high | ok |  |  | vault join fails on native Windows: core.autocrlf=true rewrites the VAULT-FORMAT marker; blocks Windows continue flow |
-| 116 | PAN-3040 | S | critical | ok |  |  | pan strike is monorepo-shaped end to end and fails immediately on polyrepo projects; same defect as PAN-3708. |
-| 118 | PAN-1618 | S | high | ok |  |  | Substrate: work-spawn docker-health gate has no autonomous recovery |
-| 119 | PAN-3916 | M | high | ok |  |  | Session pointers go stale after rollover + crash recovery; issue view and pan tell confirmation track a dead transcript |
-| 120 | PAN-3900 | S | high | ok |  |  | Docker bridge pool exhausted by orphaned workspace networks; pan start fails; bridge-pool patrol only warns |
-| 121 | PAN-3793 | S | high | ok |  |  | resolveIssuePullRequestRef probes only feature/ and strike/ names, so close-out cannot find a merged PR on a descriptive branch |
-| 124 | PAN-2333 | M | high | ok |  |  | feat: handle codex weekly-quota exhaustion gracefully |
-| 124 | PAN-2521 | S | high | ok |  |  | Launch pipeline agents with the harness rate-limit model-switch dialog suppressed, so it never wedges a pane (pairs with PAN-2331). |
-| 124 | PAN-5705 | S | high | ok |  |  | AI status review passes its prompt via exec input, which async exec ignores; every review waits 120 s and falls back to the template. |
-| 125 | PAN-4184 | S | high | needs-refinement |  |  | --no-deacon on the host port is refused as a peer after the old server stops, so the escape hatch may leave no dashboard; fix unpicked |
-| 127 | PAN-2763 | S | high | ok |  |  | Workspace node_modules is symlinked to the primary repo, breaking test resolution |
-| 127 | PAN-3579 | M | high | ok |  |  | Workspace page Pull/Run/Open and palette activate send no CSRF token, so they 403 now; ~20 more bare-header mutations at risk. |
-| 130 | PAN-4453 | XS | high | ok |  |  | runtimes/codex.ts uses homedir() not OVERDECK_HOME; isolated homes write thread ids into the real ~/.overdeck |
-| 131 | PAN-2106 | S | high | ok |  |  | pan strike workspace setup leaves broken partial workspace + false 'spawned' success (git-lock race) |
-| 135 | PAN-2680 | M | high | ok |  |  | pan close: Docker teardown silently skips a running stack in multi-repo projects (MYN), aborting close-out |
-| 136 | PAN-4419 | S | high | ok |  | PAN-4418 | pan vault resume cannot spawn claude on native Windows (ENOENT, needs shell/.cmd resolution); --no-launch works |
-| 137 | PAN-3734 | S | high | ok |  |  | Completed swarm slot reuse can start a new item from a stale polyrepo branch — silent wrong-parent work. |
-| 138 | PAN-3621 | M | high | ok |  |  | pan start intermittently dies resolving a chunk graph spliced across two builds — importer from primary dist, path in the live generation. |
-| 139 | PAN-3555 | S | high | ok |  |  | pan start without --fresh silently abandoned an intact 7.5MB warm session, violating the warm-by-default contract. |
-| 140 | PAN-3498 | S | high | ok |  |  | write-sequence pins in-pipeline ranks without renumbering, so the persisted sequence carries duplicate ranks and gaps. |
-| 141 | PAN-3496 | XS | high | ok |  |  | A review convoy member blocked on an operator AskUserQuestion about review depth; review agents must decide and record, not ask. |
-| 142 | PAN-3081 | S | high | ok |  |  | The agent git guard is PATH-based and an agent stripped it unprompted to get past a false block; a control the agent can remove isn't one. |
-| 143 | PAN-2627 | S | high | ok |  |  | Linear poller is blind after cycle rollover |
-| 145 | PAN-2165 | XS | high | ok |  |  | pan close: close-issue phase reports success but leaves issue OPEN / wrong labels (remove-label aborts on absent label; no-vBRIEF trans… |
-| 146 | PAN-2905 | S | high | ok |  |  | Dashboard steady-state CPU ~50% keeps API responses at 0.5-1.5s |
-| 148 | PAN-2379 | S | high | ok |  |  | dependency install is warn-only + 60s timeout → false verify failures against empty node_modules (blocks swarm convergence) |
-| 149 | PAN-2421 | XS | high | ok |  |  | dashboard server route tests flake under full-suite verification load |
-| 152 | PAN-4302 | M | high | ok |  |  | ~19 files exec gh directly, bypassing runGh: spend is unattributed and keeps hitting GitHub during quota pause. Follow-up to PAN-4291 |
-| 153 | PAN-2080 | M | high | needs-refinement |  | PAN-2079 | External transports (email/Slack/push/TTS) still plausible; its stated dependency on the PAN-2079 Inbox spine is undercut by boot… |
-| 154 | PAN-5048 | M | high | ok |  |  | Needs-you drops an unanswered AskUserQuestion seconds after its phone push; the phone shows 'already answered' with no card. |
-| 155 | PAN-1436 | S | high | ok |  |  | PAN-1419 follow-up: stale stopped-agent zombies still pollute dashboard list |
-| 158 | PAN-3535 | S | high | ok |  |  | The drain/resume hold is re-derived from the caller's env each boot, so any restart from a clean shell silently drops it. |
-| 159 | PAN-3429 | M | high | ok |  |  | Memory governor defers admissions but sheds nothing under HARD pressure; concurrent heavy gate runs aren't in the shed ladder. |
-| 160 | PAN-3397 | S | high | ok |  |  | Fresh convoy lanes freeze at 0 output before kickoff; PAN-3375's detector only covers warm resumes, so recovery is manual. |
-| 161 | PAN-3325 | S | high | ok |  |  | A fresh workspace ships an empty-but-present node_modules, so tooling silently resolves the parent repo's deps and gates go false-green. |
-| 164 | PAN-3270 | S | high | ok |  |  | New workspaces arrive with empty node_modules and bun off the agent shell PATH, so the documented bun install remedy fails. |
-| 165 | PAN-4487 | XS | high | ok |  |  | cleanAgentState whitelist drops foreman, modelSpawnKey, workspaceId on every state.json write; add fields + round-trip test |
-| 166 | PAN-3257 | S | high | ok |  |  | Crash-resume leaves a stale PTY socket and drops supervisorEnabled from state.json, so every supervisor delivery fails afterwards. |
-| 167 | PAN-3129 | M | high | ok |  |  | No symlink/TOCTOU containment on canonical writes under agent-controlled paths; a planted symlink redirects a server-side write. |
-| 169 | PAN-4349 | S | high | ok |  |  | Agent-side GitHub reads prefer REST over GraphQL gh --json until PAN-4302 meters callers; protects the hourly quota |
-| 170 | PAN-3062 | M | high | ok |  |  | The shared primary main worktree stacks several sessions' commits, so whoever pushes next ships everyone else's unverified work. |
-| 171 | PAN-3048 | XS | high | needs-refinement |  |  | Pipeline auto-commit lands Overdeck's own .pan/drafts PRD into product feature branches; the exclusion list is duplicated and has drifted. |
-| 172 | PAN-3032 | S | high | ok |  |  | Rebuild composes under overdeck-feature- while Traefik labels name myn-feature- devnet, and traefik attaches are runtime-only. |
-| 174 | PAN-3902 | S | high | ok |  |  | Verification gates inherit OVERDECK_* env from the dashboard, so host boot state (e.g. OVERDECK_NO_RESUME) can red any branch |
-| 175 | PAN-4629 | M | high | ok |  |  | Fresh npx machine cannot pan start: no gh auth token fallback for the GitHub tracker, and registration derives the wrong issue prefix. |
-| 177 | PAN-4577 | M | high | ok |  |  | Operator's facts didn't follow them to a new Mac: no importer for Claude auto-memory. PAN-3957 merged, so W9-W11 are unblocked. |
-| 178 | PAN-3307 | XS | high | ok |  |  | commitlint scope-enum lists 11 scopes, 14 real ones are missing, and it still names the removed beads scope — trains everyone to ignore it. |
-| 180 | PAN-2642 | XL | high | ok | ✓ |  | Cost strategy: waste detection over budget policing |
-| 181 | PAN-1868 | XS | high | ok |  |  | Cost-bleed circuit breaker: progress-aware, always-on guard against runaway agent spend |
-| 182 | PAN-4847 | S | high | ok |  |  | Remote reap silently skips review request when a background writer dirties a tracked file; pipeline stalls at PR-open. |
-| 183 | PAN-1042 | S | high | ok |  |  | cost_events retention: 14 months of granular rows accumulating with ad-hoc partial deletions |
-| 184 | PAN-4844 | S | medium | ok |  |  | Claude Code parser prices glm-*/qwen3* as Sonnet 4, ohmypi prices DashScope at $0; route both to custom rows. |
-| 185 | PAN-570 | XS | high | ok |  | PAN-2642 | Show PLAN badge on costs when under a subscription/plan |
-| 188 | PAN-3775 | S | high | ok |  |  | makeDbLive opens overdeck.db unmigrated; zero-table db poisons a vitest worker home and breaks later read-only audits. |
-| 189 | PAN-3652 | XS | high | ok |  |  | No workflow_dispatch on ci.yml / state-plane-branches.yml, so an unverified main tip can never be verified and DoD row 6 blocks close-out. |
-| 192 | PAN-3463 | S | high | ok |  |  | A legitimate empty-diff slot outcome can never pass item verify, so the slot wedges and blocks dispatch of remaining items forever. |
-| 193 | PAN-3460 | S | high | ok |  |  | Per-item verify_commands that run the whole root suite make slot merge gates load-fragile and hold a patrol in flight for ~17 minutes. |
-| 194 | PAN-3454 | M | high | ok |  |  | Cost hook rescans fork-copied parent history from byte 0 under the reviewer's id — fabricated cache-miss warnings and double-billed spend. |
-| 196 | PAN-3306 | S | high | ok |  |  | Three layers disagree on how a strike rebases: the prompt instructs it, the launcher guard blocks it, sync-main resolves the wrong worktree. |
-| 197 | PAN-3297 | S | high | ok |  |  | After a dashboard restart, delivery calls a healthy agent a zombie while resume calls it healthy; both classifiers can't be right. |
-| 198 | PAN-3274 | S | high | needs-refinement |  |  | A test-role agent spawned and never ran a turn, holding an approved CI-green issue out of the merge gate behind a stale failed verdict. |
-| 199 | PAN-5488 | S | high | ok |  |  | Plan dialog header Stop completes planning while footer Stop aborts to Todo; same label, opposite outcomes. |
-| 199 | PAN-5544 | S | high | ok |  |  | Flywheel author/assignee rail hardcodes login eltmon in skill, role and vision; non-maintainer installs skip or ungate issues. |
-| 200 | PAN-5548 | XS | high | ok |  |  | CodeRabbit follow-up issues hard-code assignee eltmon; other operators' Flywheel gate never passes them. Sibling of PAN-5544. |
-| 202 | PAN-4342 | M | medium | ok |  |  | Re-review rounds resume every lane on its own round-1 findings; give each round one fresh critic lane (Deft method) |
-| 203 | PAN-3174 | S | high | ok |  |  | Polyrepo UAT stacks 504: Traefik labels carry the old myn- prefix, Traefik isn't on the overdeck-* devnet, and the fe port is wrong. |
-| 204 | PAN-5674 | S | medium | ok |  |  | Chat renderer skips inlineCode, so backtick file paths never become chips; link inline code whose whole text is an existing path. |
-| 205 | PAN-4365 | S | medium | ok |  |  | Stale defaults: workhorses.expensive is Opus 4.8 and the flywheel role is a literal that ignores the slot; evals now unblocked |
-| 206 | PAN-5922 | M | medium | ok |  |  | Disk vital and Needs-you alert share 85%/95% thresholds and the Disk breakdown as one measurer; alert missed a 98%-full disk. |
-| 207 | PAN-5897 | M | medium | ok |  |  | Resources Capacity strip: five tiles, 'unavailable' not 0, spawn gate 'N more agents'; fixes gate never showing SOFT/BLOCKED. |
-| 210 | PAN-3629 | M | high | ok |  |  | No sanctioned door to re-scope a live agent; the operator must violate pan tell doctrine or let the rejected design land. |
-| 212 | PAN-3508 | S | high | ok |  |  | pan reload deletes the generation the global pan link points at, so the CLI vanishes mid-deploy for anyone invoking from elsewhere. |
-| 213 | PAN-3303 | S | high | ok |  |  | An empty registered-projects 200 is treated as authoritative, latching Command Deck at 'Unknown project' until a manual page reload. |
-| 214 | PAN-4364 | S | medium | ok |  |  | GPT-6 catalog: gpt-6-sol misclassed frontier and OpenAI tierModels still remap to GPT-5.6; prerequisites have closed |
-| 215 | PAN-3196 | S | high | ok |  |  | Root-owned container residue makes close-out die on EACCES after passing every DoD row; same family as PAN-3570. |
-| 216 | PAN-3186 | XS | high | ok |  |  | One configured non-git member (auricle/infra) blanks pipeline membership for the whole project the resolver claims it can answer. |
-| 218 | PAN-5517 | M | medium | ok |  |  | Tiered Execution settings save supervisor, call-out and replay options nothing acts on; PlanCard toggle hits a route deleted in PAN-3917. |
-| 219 | PAN-3179 | M | high | ok |  |  | A UAT promote is complete at merge time with no production-reach check, so members read shipped while prod serves the old build. |
-| 220 | PAN-3130 | S | high | ok |  |  | Identifier-joined write paths have no containment assertion, so a crafted issue or agent id could redirect a canonical write. |
-| 221 | PAN-3047 | XS | high | ok |  |  | Strike-branch teardown uses --is-ancestor, which cannot see a squash merge, so all 96 strike/* branches survive as residue. |
-| 222 | PAN-3046 | XS | high | ok |  |  | pan exits with ERR_UNHANDLED_REJECTION when the PostHog shutdown flush times out, so callers read a successful merge handoff as failure. |
-| 223 | PAN-1711 | S | high | ok |  |  | Dashboard event-loop stalls under load force watchdog restarts; the root cause behind the PAN-3522 churn and the 0.5-1.5s API latencies. |
-| 224 | PAN-3667 | M | high | ok |  |  | CLIProxy has no cross-family remap, so every Anthropic-pinned subagent dies at spawn in a proxied session; stopgap is hand-written. |
-| 225 | PAN-5435 | M | medium | ok |  |  | React Compiler burn-down for app shell, pages, hooks, lib: 67 skips, 100 memo sites. Do first; hooks feed all groups. Unblocked. |
-| 225 | PAN-5532 | S | medium | ok |  |  | Six dashboard UI bugs where text or filters disagree with code: Experimental copy, Cycle filter, No PR chip, Merging label, palette. |
-| 227 | PAN-5551 | S | medium | ok |  |  | Emergency stop writes a flywheel pause nothing reads and its toast names a missing control; no CLI clears the Deacon freeze. |
-| 228 | PAN-5555 | S | medium | ok |  |  | add-repo parses repo-groups.yaml by regex: block lists and hyphenated groups fail; auto-detect needs workspaces_dir. |
-| 229 | PAN-4575 | S | high | ok |  |  | Kimi ACP cancel is sent with id:"" and rejected, so interrupts never stop Kimi; late chunks land after turn_completed. Unblocked. |
-| 229 | PAN-5552 | S | medium | ok |  |  | pan docs disable/enable: default session scope does nothing and project scope acts global; DOCS-RAG.md names wrong keys. |
-| 230 | PAN-5454 | S | medium | ok |  |  | Clients read welcome.tier and gate on capabilities; Account card and pan account status show the paid plan. PAN-4294 merged. |
-| 230 | PAN-5553 | M | medium | ok |  |  | pan artifacts share is a stub, printed /s/ wrapper URL has no route, and the briefing names an invalid command. |
-| 231 | PAN-5116 | S | high | ok |  |  | restart-all closes the pane but the launcher ignores SIGHUP, so the old ACP host and agent child keep running; stop runtime first. |
-| 231 | PAN-5549 | XS | medium | ok |  |  | pan restore never restores the agents folder that pan sync backs up; backups list it but restore skips it. |
-| 232 | PAN-3510 | S | high | ok |  |  | Agent stop leaves detached docker-run test containers alive for hours, contending with other agents' quality gates. |
-| 234 | PAN-4616 | S | medium | ok |  |  | After PAN-4614 lands, check whether GitHub mergeable honors merge=union; if not, plan a merge-gate fallback |
-| 235 | PAN-4747 | S | high | ok |  |  | Two pan reloads built into the same generation slot 12s apart; restart lock taken over early, first build died on TS6053. |
-| 236 | PAN-3355 | XS | high | ok |  |  | sessionExists collapses 'no such session' and 'could not ask' into false, so callers read not-running when liveness is unknown. |
-| 238 | PAN-4348 | S | medium | ok |  |  | Verification emits warn-first evidence of changed files outside every item's files_scope, so scope creep is visible |
-| 239 | PAN-3218 | S | high | ok |  |  | No release-drift signal: an install-breaking fix sat merged and unpublished for ~9 hours with nothing surfacing it. |
-| 240 | PAN-3210 | XS | high | ok |  |  | Close-out teardown scopes by compose project while the guard scopes by working_dir, so an unprefixed dead init container blocks it. |
-| 240 | PAN-5848 | XL | medium | ok | ✓ |  | Epic: Resources page overhaul. Layout approved (PAN-5857); linked machines: local page plus strip, no switcher. Container only. |
-| 241 | PAN-3167 | S | high | ok |  |  | krux and lexerra are permanently unreadable through the membership door: an App-not-installed 404 is typed as retryable forge_unavailable. |
-| 243 | PAN-3108 | XS | high | ok |  |  | dashboard.log reached 867MB with no rotation — disk cost and un-greppable incident logs exactly when they're needed. |
-| 244 | PAN-3094 | XS | high | ok |  |  | pan done's merge fallback still force-pushes a fast-forwardable branch, so a rejected push leaves completion half-done. |
-| 245 | PAN-3012 | M | high | ok |  |  | Archiving preserves the pointer, not the data: harnesses delete session JSONL on their own schedule and the conversation is unrecoverable. |
-| 246 | PAN-3627 | XS | high | ok |  |  | backlog-auto-trigger throws on a legitimately empty manifest, so a plain npx @overdeck/core in a non-project dir prints a stack trace. |
-| 248 | PAN-4346 | S | medium | ok |  |  | Byte ratchet on the always-loaded rules bundle (40 KB, no ceiling); seeded at current size, growth forbidden |
-| 250 | PAN-3235 | S | high | ok |  |  | Render and answer agent pane-choice menus on the decision card; PAN-3228 shipped the core and CLI, the dashboard UX remains. |
-| 251 | PAN-4203 | L | high | ok |  |  | Operator-requested pan replan + right-click Replan: API-archive stale branch, verify, reset, comment, auto-replan from main. |
-| 252 | PAN-3789 | L | medium | needs-refinement |  |  | MCP servers configured in standalone Codex never reach Overdeck conversations; no setup, auth or lifecycle story across harnesses |
-| 253 | PAN-3175 | M | high | ok |  |  | Merge-train ordering derives conflicts from file overlap alone, so semantically dependent members batch in any order and break the schema. |
-| 255 | PAN-3518 | M | high | needs-refinement |  |  | Re-review resumes re-bill the whole cold history; make reviewResumeDecision TTL- and size-aware. Needs design sign-off. |
-| 257 | PAN-3332 | S | high | ok |  |  | A detached slash-command spawn died in 150ms while the UI kept saying 'running in the background'; the activity must own its outcome. |
-| 258 | PAN-4426 | M | medium | ok |  |  | Dashboard controls for Deft Directive detection and managed mode over the PAN-3943 library; blocker has closed |
-| 259 | PAN-4345 | XS | medium | ok |  |  | Terse gate-integrity rule (fix the work, never the gate) plus a Rule Authority note in rule authoring |
-| 260 | PAN-3013 | XS | high | ok |  |  | Role-spawn wrote 26 session-scoped hook paths into the durable ~/.claude/settings.json; they fail on every Linear tool call forever. |
-| 261 | PAN-3771 | M | high | ok |  |  | Conversation search silently empty end-to-end: palette flag off by default, FTS scan manual-only, no summaries. |
-| 262 | PAN-4530 | XS | medium | ok |  |  | Flywheel skill: define 'pipeline clear', go idle with conversation open, and never stop on a stuck pipeline |
-| 263 | PAN-3533 | L | high | ok |  |  | No per-project resource partitioning, so one project's docker stacks and installs starve another project's pipeline and the dashboard. |
-| 264 | PAN-3107 | S | high | ok |  |  | OOM spikes are unattributable after the fact; productize the machine-local memory-attribution census stopgap. |
-| 265 | PAN-4512 | M | medium | needs-refinement |  |  | Tier escalation config is shown but nothing fires it since the Cut; choose a trigger, persist tierOverrides, re-dispatch |
-| 266 | PAN-1666 | XL | medium | ok | ✓ |  | Pipeline Throughput Hardening |
-| 268 | PAN-4510 | S | medium | ok |  |  | Show effort on issue-view agent rows, conversation rows and Agents-page conversation entries; split from closed PAN-4259 |
-| 269 | PAN-2190 | L | high | ok |  |  | Decompose routes/workspaces/merge-ops.ts (1,925 lines) |
-| 270 | PAN-2233 | L | high | ok |  |  | decompose merge-agent.ts (1,414 lines) into focused modules |
-| 271 | PAN-2186 | S | high | ok |  |  | Rescoped: after a merge the pending auto-merge row must clear and tracker labels must match the merged PR. Label-retry half is PAN-3557. |
-| 272 | PAN-4632 | S | medium | ok |  |  | Markdown chip 'Open in File Manager' xdg-opens the file in its MIME app and sticks as the left-click default; drop it, repair stored pref. |
-| 274 | PAN-2242 | S | high | ok |  |  | Unidentified duplicate caller fires complete-planning in pairs every ~2 minutes (perpetual loop while session survives) |
-| 275 | PAN-2240 | S | high | ok |  |  | pan tell contradicts itself on dead ohmypi sessions |
-| 276 | PAN-4926 | XS | medium | ok |  |  | pan down SIGTERMs the smee pidfile PID without verifying it is smee; a reused PID kills an unrelated process. XS guard + test. |
-| 277 | PAN-2243 | S | high | ok |  |  | pan plan finalize: CLI aborts complete-planning at 90s while the server handler legitimately finishes later (false ✖ Failed) |
-| 278 | PAN-2202 | S | high | ok |  |  | complete-planning silently skips spec promotion on a dead session's unanswered AskUserQuestion |
-| 279 | PAN-2237 | S | high | ok |  |  | pan plan done swallows vbrief quality lint details |
-| 281 | PAN-4811 | M | medium | ok |  |  | Lanes on a new Fly VM plus gauntlet.fly.max_vms cap; PAN-4743 landed the Fly target door, so this is now unblocked. |
-| 282 | PAN-5079 | S | high | ok |  |  | pan task claim/cancel/done write any id, so a typo leaves a stray row in the committed continue file an agent can't remove. |
-| 283 | PAN-5446 | S | medium | ok |  |  | 7 CodeRabbit findings on merged PAN-4590 sast gate; 2 Major: dirty scans not bound to tree, incomplete scans reported as scanned |
-| 284 | PAN-4778 | S | medium | ok |  |  | Workspace-image CI never published: wrong Fly app, fly not on PATH, no FLY_API_TOKEN (operator). Fly VMs run a June image. |
-| 286 | PAN-2211 | M | high | ok |  |  | writeSwarmSlotCompletion has no production caller; pan done in a slot workspace must record it. Swarm is dormant (Cut D11). |
-| 287 | PAN-2210 | M | high | ok |  |  | Rewritten pan done has no slot handling: a slot agent takes the issue-level PR/review path. Must record slot completion only. |
-| 289 | PAN-2646 | XS | high | ok |  |  | configurable global/project/issue policy UI with default OFF |
-| 291 | PAN-2754 | S | high | ok |  |  | `always` is inert |
-| 292 | PAN-2809 | M | high | ok |  |  | Live-terminal Playwright UAT blocked in containerized workspaces (node-pty musl/glibc mismatch + Vite/Traefik WS Origin 403) |
-| 297 | PAN-1558 | M | high | ok |  |  | Review/specialist agents should run in the workspace Docker container, not inherit host-override |
-| 298 | PAN-1766 | S | high | ok |  |  | work agents hang on Claude Code settings-file protection when editing .claude/** |
-| 299 | PAN-4853 | M | low | ok |  |  | SageOx dashboard views (session tab, context trace, project panel); blocked by PAN-4852; session-to-issue mapping is a checkpoint |
-| 300 | PAN-2266 | M | high | ok |  |  | feat: add zcode harness and make it the default for glm-5.2 |
-| 301 | PAN-1578 | M | high | ok |  |  | GitHub Copilot CLI as a first-class harness (pipeline peer to Claude Code, Pi, Codex) |
-| 304 | PAN-466 | M | high | ok |  |  | Add QwenCoder CLI as a supported runtime alongside Claude Code and Codex |
-| 308 | PAN-1424 | M | high | needs-refinement |  |  | Model pool dispatch + work.* subtype taxonomy (follow-up to PAN-1122) |
-| 310 | PAN-1311 | M | high | needs-refinement |  |  | Swarm: fast-track tier |
-| 312 | PAN-4863 | S | medium | ok |  |  | Manual AC-10 check of Anywhere connect on a real systemd VPS; needs a release shipping `pan connect` and a human-provisioned VPS. |
-| 313 | PAN-1246 | M | high | ok |  |  | Perf: projection-cached VCS driver for diff/checkpoint reads (port of t3code #2586) |
-| 314 | PAN-1253 | M | high | needs-refinement |  |  | Flywheel: respect issue dependencies before autopicking work |
-| 315 | PAN-1357 | M | high | ok |  |  | Template conversations: load curated skill bundles into a single conversation |
-| 316 | PAN-1915 | M | high | ok |  |  | enhancement(security): API key at-rest hardening |
-| 317 | PAN-4886 | S | medium | ok |  |  | Live relay check on Fly unrun three times: device codes expire unapproved. Needs an operator present to approve one code. |
-| 318 | PAN-1435 | XS | high | ok |  |  | API keys in ~/.panopticon/config.yaml stored as plaintext |
-| 321 | PAN-4297 | L | medium | ok |  |  | Hosted encrypted vault on overdeck.ai in tester mode; account service built 2026-10-02, billing no longer a prerequisite |
-| 322 | PAN-2350 | L | high | needs-refinement | ✓ |  | Epic rebaselined 2026-09-28; account service and share-service slice 1 built 2026-10-02. Children carry the order. |
-| 323 | PAN-1217 | XS | high | ok |  |  | Requirements reviewer: classify each AC as in_pr_scope vs whole_feature_scope, only !-block in-PR-scope items |
-| 324 | PAN-2079 | M | high | needs-refinement |  |  | Inbox spine: boot reconciliation (producer #1) is gone; may still be worth pursuing for pending AUQ, cost alerts and other producers |
-| 325 | PAN-4204 | S | medium | ok |  | PAN-4203 | Sync-main conflict error dumps every file path; show the count, a Replan button, and Open workspace only for few conflicts. |
-| 326 | PAN-1219 | M | high | needs-refinement |  |  | Promote across-cycle review state to first-class data (cycle SHA, prior findings) instead of prompt-derived |
-| 327 | PAN-1451 | M | high | needs-refinement |  |  | PAN-1124 follow-up: complete planning-on-main pivot (dropped ACs from scope drift) |
-| 328 | PAN-1452 | M | high | ok |  |  | PAN-1381 follow-up: per-reviewer restart with model override (architectural mismatch with PAN-1048) |
-| 329 | PAN-1553 | M | high | ok |  |  | Investigate Claude Code Fast mode support (and fast-tier pricing) |
-| 333 | PAN-1479 | M | high | ok |  |  | RTK: Add telemetry to measure token savings from bash output compression |
-| 333 | PAN-5800 | M | medium | ok |  |  | overdeck.ai /activate gains pick_machine: list the account's machines after GitHub and approve in one click (part A of PAN-5686). |
-| 334 | PAN-5799 | M | medium | ok |  | PAN-5800 | connector connect without a pairing string: sign in, pick machine, machine approves via mode-04 channel (part C of PAN-5686). |
-| 335 | PAN-2720 | M | high | ok |  |  | File-size ratchet counts lines, so it rewards line-packing on the god files it means to improve |
-| 336 | PAN-2650 | S | high | ok |  |  | Shed-stack half is moot (slot merges verify on host); remaining: pan swarm recover path for a stuck ready-to-merge slot. |
-| 337 | PAN-2358 | M | high | ok |  |  | PAN-2145 follow-up: restore PAN-1535 hardening in transformMessageForHarness (rewritten during conversations.ts decomposition) |
-| 338 | PAN-2334 | XS | high | ok |  |  | write a Definition of Ready (DoR) |
-| 338 | PAN-5495 | S | medium | ok |  |  | MCP relay S-F: Google Trust Services fallback CA via EAB when Let's Encrypt rate-limits. S-D (PAN-5493) closed; unblocked. |
-| 339 | PAN-2193 | S | high | ok |  |  | Held issues (objection/parked/vetoed/needs-handoff) are invisible in the Command Deck tree |
-| 339 | PAN-5496 | S | medium | ok |  |  | MCP relay S-G: daily Certificate Transparency watch for the relay hostname; ships with S-E. S-D (PAN-5493) closed; unblocked. |
-| 340 | PAN-1984 | XS | high | ok |  |  | Migrate or delete the 18 dead panopticon.db modules referenced by ~30 test files (#1983 follow-up) |
-| 340 | PAN-5602 | M | medium | ok |  |  | Live Grok Bot and Muse relay checkpoints; W-5 now also covers the xAI catalog listing (fix PUBLISHING.md). Needs operator sign-ins. |
-| 341 | PAN-1913 | XS | high | ok |  |  | Project description: show on click, edit in dashboard, mirror into the project layer (and document what's in .pan and ~/.panopticon) |
-| 341 | PAN-5828 | S | medium | ok |  | PAN-5455 | Show account_blocked/signup_limited refusals in dashboard, share page and CLI; must land before SIGNUP_MODE=open (PAN-5455). |
-| 344 | PAN-955 | S | high | ok |  |  | Workspace devcontainer template versioning + re-render on demand |
-| 345 | PAN-807 | L | high | ok |  |  | Epic C: Workspace state sanity on spawn |
-| 346 | PAN-630 | M | high | ok |  |  | Multi-tenant workspace isolation with ACLs |
-| 347 | PAN-471 | M | high | ok |  |  | Cost reconciler: auto-trigger on agent lifecycle events with debounce |
-| 352 | PAN-2839 | S | medium | ok |  |  | plan→work autoSpawn now 500s with a duplicated workspace prep |
-| 357 | PAN-2717 | S | medium | ok |  |  | conversation permission waits missing from Awareness; strengthen alert pulse |
-| 361 | PAN-4306 | M | medium | ok |  |  | Move phase/role/cleanup telemetry from activity.entry to activity.detailed so it stops evicting news; blocked by PAN-4300 |
-| 362 | PAN-3701 | L | high | ok |  |  | Four separate first-party LLM client stacks; consolidate onto effect/unstable/ai LanguageModel + ExecutionPlan. PRD written. |
-| 364 | PAN-4552 | M | medium | ok |  |  | Fresh-host setup errors still say 'edit config'/'run X'; audit each to auto-fix or one click, and find other first-launch dialogs |
-| 368 | PAN-2649 | S | medium | ok |  |  | Ctrl+K conversation search indexes Claude transcripts only |
-| 370 | PAN-2572 | M | medium | ok |  |  | Noisy EBADENGINE + deprecation warnings on npx/npm install make a healthy install look broken |
-| 371 | PAN-2563 | S | medium | ok |  |  | npm-flavor desktop (npx @overdeck/desktop) lacks node_modules for the server's externalized deps |
-| 371 | PAN-5866 | M | medium | ok |  |  | Record the sender of each delivered message so conversation search ranks operator words above agent reports. |
-| 371 | PAN-5867 | S | medium | ok |  |  | Palette: return conversationsTotal and show a 'Show N more conversations' row when more than 15 match. |
-| 372 | PAN-2554 | S | medium | ok |  |  | clicking a project doesn't update the browser URL |
-| 373 | PAN-2550 | XS | medium | ok |  |  | npm test exits 0 despite root-suite failures |
-| 376 | PAN-4303 | S | medium | needs-refinement |  |  | Steer busy Codex app-server turns via turn/steer; verify first whether turn/start already steers. Needs PAN-4292's steerKind. |
-| 378 | PAN-2501 | S | medium | ok |  |  | deleteResourceVenvEffect's HttpRouter.schemaParams call fails typecheck under the root tsconfig (masked by src/dashboard/** exclusion) |
-| 379 | PAN-2492 | S | medium | needs-refinement |  |  | pane-detected waits (rate-limit/session-resume) surface as 'needs you' but cannot be answered from the dashboard |
-| 380 | PAN-5865 | M | medium | ok |  |  | Add a calibrated traced-cost assertion beside Linux pid-net so budget 50 still catches slow leaks; confirm Herdr churn first. |
-| 383 | PAN-2454 | S | medium | ok |  |  | ratchet audit fails per-commit on push ranges whose NET baseline delta is zero |
-| 384 | PAN-2428 | XS | medium | ok |  |  | MYN workspace Traefik routing broken post-rebrand |
-| 386 | PAN-2416 | S | medium | ok |  |  | codex agents can wedge on the Codex CLI first-run/consent screen |
-| 387 | PAN-4250 | XS | medium | ok |  |  | Stale dated CONVERSATION_TITLE_MODEL literal throws UnknownModelError when titleModel config is unset; one-line fix plus audit |
-| 390 | PAN-2287 | S | medium | ok |  |  | every supervisor.log line written twice |
-| 391 | PAN-5372 | XS | medium | ok |  |  | First split in a Stage deck remounts the open pane, silently dropping an unsaved editor draft; fix with a stable key per paneId. |
-| 392 | PAN-3661 | XS | medium | ok |  |  | Secure review-mode dispatch dropped the HTTP-200 semantic-rejection surface; two frontend tests fail locally while CI stays green. |
-| 393 | PAN-3288 | XS | medium | ok |  |  | Dev-checkout preflight: after a git pull that adds a dep, the CLI dies with ERR_MODULE_NOT_FOUND instead of saying 'run bun install'. |
-| 394 | PAN-3164 | XS | medium | ok |  |  | probeUatStack reports readiness from container count, so the UI offers 'Open UAT frontend' while the API is still resolving Maven deps. |
-| 397 | PAN-5436 | L | medium | ok |  |  | React Compiler burn-down for components/chat: 44 skips in 30 files, then drop 163 manual memo sites. PAN-4561 has merged. |
-| 398 | PAN-5438 | L | medium | ok |  |  | React Compiler burn-down for Command Deck, Stage, frame, dock: 56 skips, 237 memo sites. PAN-4561 has merged. |
-| 399 | PAN-5366 | M | medium | ok |  |  | Conversation page cannot show whether per-turn memory injection reaches it; add a state route and a status-line part. |
-| 400 | PAN-3944 | S | medium | needs-refinement |  |  | Main fix landed (host-backed targets skip Herdr agent.prompt); remaining: buffer bracketed paste in the app-server host, placeholder guard |
-| 401 | PAN-3829 | L | medium | ok |  |  | Managed Claude launch home: overlay hooks/settings/plugins/auth without touching native ~/.claude (draft at handoff/20260909/main) |
-| 402 | PAN-2280 | M | medium | ok |  |  | Resumed conversations wedge without writing transcripts when dashboard is black-holed |
-| 403 | PAN-2197 | S | medium | ok |  |  | work agents skip `pan done` (manual push instead) |
-| 404 | PAN-2069 | XS | medium | ok |  |  | caveman: follow-up gaps |
-| 405 | PAN-5921 | M | medium | ok |  |  | Resources Disk: Remove workspace of a closed issue via the action door, refusing dirty, unpushed, nested or polyrepo worktrees. |
-| 407 | PAN-4208 | M | medium | ok |  |  | #4205 follow-ups: Effect-free config read for telemetry to hit <100ms pan --version; CI import test for lazy command targets |
-| 408 | PAN-1846 | S | medium | needs-refinement |  |  | unbounded log growth |
-| 409 | PAN-1830 | S | medium | ok |  |  | Reviewer stuck on gpt-5.5 rate-limit modal blocks REVIEWER_READY |
-| 410 | PAN-1816 | S | medium | ok |  |  | Scratch/UAT-lifecycle issues (PAN-18031) enter the real pipeline: kanban, review convoys, agent registry |
-| 411 | PAN-1795 | S | medium | ok |  |  | Codebase map bootstrapped in planning worktree is never promoted to main |
-| 415 | PAN-1755 | S | medium | ok |  |  | uat stuck-assembly cap (30m) kills slow-but-alive assemblies and leaves orphaned conflict agents racing the next generation |
-| 416 | PAN-3516 | XS | medium | ok |  |  | Repo .claude/skills holds stale duplicates of pan-handoff, pan-flywheel and okf, so overdeck-dev sessions load outdated skill text. |
-| 420 | PAN-3016 | M | medium | ok |  |  | Operator ask: every view should be URL-addressable; cockpit tabs, stage panes and several drawers are still local state. |
-| 420 | PAN-5862 | M | medium | ok |  |  | Stamp started_by on the remaining conversation creation doors and make startOrigin required. PAN-5849 merged; unblocked. |
-| 420 | PAN-5919 | XS | medium | ok |  |  | Backlog page order-book membership reads a promotedIssues Set that only grows; derive it from /api/orders data. |
-| 421 | PAN-3890 | S | medium | ok |  |  | opencode provider stream errors (rate limit) are invisible in the feed and never retried; first message dies silently |
-| 423 | PAN-5028 | M | medium | ok |  |  | list_pending_input loses a conversation's AskUserQuestion after the PAN-1520 deny hook, contrary to the existing test's contract. |
-| 424 | PAN-5386 | XS | medium | ok |  |  | CodeRabbit follow-up for PAN-5361 (PR #5373): 1 Major finding, baseline burst can hide an idle regression in bare-host smoke |
-| 425 | PAN-1673 | S | medium | ok |  |  | Regression: pi + gpt-5.5 fails with 'No API key for provider: openai-codex' (worked previously) |
-| 426 | PAN-5227 | S | medium | ok |  |  | Closed-issue reaper re-checks every issue's state every 60 s, spending ~25% of the GitHub App REST bucket while idle. |
-| 427 | PAN-5439 | L | medium | ok |  |  | React Compiler burn-down for explorer, God View, conversations, workspace, project: 40 skips, 132 memo sites. |
-| 428 | PAN-1669 | S | medium | ok |  |  | restart-with-model doesn't emit a live event |
-| 430 | PAN-1627 | M | medium | ok |  |  | Substrate: Claude Code's native .claude/** settings-edit protection wedges in-scope work agents (un-overridable by PreToolUse auto-appr… |
-| 431 | PAN-1624 | S | medium | ok |  |  | pan handoff --author external: authored doc is socket_write-ten but never submitted |
-| 432 | PAN-3901 | S | medium | ok |  |  | test-skip gate has no audited exemption for opt-in live suites (skipIf on env/binary); allowlist row with justification |
-| 434 | PAN-5437 | M | medium | ok |  |  | React Compiler burn-down for components/Settings: 60 skips in 31 files, 27 memo sites. PAN-4561 has merged. |
-| 435 | PAN-3862 | L | medium | needs-refinement |  |  | /agents-v2 machine session explorer over Herdr + all tmux servers; local first, remote via the PAN-3762 environment model |
-| 436 | PAN-1572 | M | medium | needs-refinement |  |  | Settings permission-mode can desync from the resolved mode; body cites the removed DSP flag and a renamed symbol — rewrite first |
-| 437 | PAN-4627 | S | medium | ok |  |  | Homebrew Claude Code installs get a copy-only upgrade banner; make the brew plan runnable and auto-upgrade outdated runnable installs. |
-| 438 | PAN-1571 | S | medium | ok |  |  | Large multi-line pastes (handoff docs) land unsubmitted |
-| 439 | PAN-1565 | S | medium | ok |  |  | Defensive mitigation: auto-recover conversations poisoned by Claude Code thinking-block resume 400 (upstream #63147) |
-| 440 | PAN-5312 | S | medium | ok |  |  | Quality-gate admission: a head that can never fit alone serializes every gate behind it. |
-| 441 | PAN-5241 | L | medium | ok |  |  | Spill work agents to linked machines, then Fly, when this machine is full, up to operator caps. |
-| 444 | PAN-1449 | S | medium | ok |  |  | Memory extraction still failing; the live symptom PAN-4370 closed and PAN-4374 adds a working provider; layout half remains |
-| 446 | PAN-5180 | M | medium | ok |  |  | Tab-open REST burst (~45 requests) delays every client 1.0-1.4 s; uncached prerequisite and status probes. |
-| 446 | PAN-5562 | M | medium | ok |  |  | pan cost today/week/month/report read dead per-day files and print $0; budgets never accrue; Costs page Event Count wrong. |
-| 446 | PAN-5576 | S | medium | ok |  |  | Moonshine, the default dictation provider, has no sidecar on npm installs; pan install builds only in a source checkout. |
-| 447 | PAN-5264 | M | medium | ok |  |  | Attribute the app-rest GitHub caller (1,422 untraced App REST calls/hour), then cut the largest path. |
-| 448 | PAN-5340 | S | medium | ok |  |  | A Preview link to another Markdown file should open it in Preview, not Edit. Follows PAN-5337. |
-| 449 | PAN-5440 | L | medium | ok |  |  | React Compiler burn-down for all remaining components: 78 skips in 42 files, 288 memo sites. Largest group; do last. |
-| 450 | PAN-5557 | S | medium | ok |  |  | pan up on Linux treats the overdeck CLI in ~/.local/bin as the desktop app, prints a false launch and skips its own startup path. |
-| 451 | PAN-3616 | S | medium | ok |  |  | Planned deploy restarts show the alarm-toned Reconnecting banner; use the lifecycle signal for calm 'updating' copy. |
-| 451 | PAN-5556 | M | medium | ok |  |  | Desktop app tray status, six notification switches, Open Workspace menu and Linux launch-at-login are dead controls; fix or hide. |
-| 452 | PAN-2982 | XS | medium | ok |  |  | Nothing runs a skill's own selftest when sync-sources/skills/** changes; a convoy passed a PR with its selftest red. |
-| 453 | PAN-5322 | S | medium | ok |  |  | CodeRabbit follow-up on PR #5319: unguarded identifier.toUpperCase(), modal focus, needs-you rows that open nothing. |
-| 454 | PAN-5317 | S | medium | ok |  |  | CodeRabbit follow-up on PR #5127: route live Codex app-server sends correctly; no replayable mail for keyed sends. |
-| 454 | PAN-5565 | XS | medium | ok |  |  | CodeRabbit follow-up on merged PAN-5541: close only the answered request; keep seeded queries fresh in a test. |
-| 455 | PAN-5560 | S | medium | ok |  |  | pan docs reindex ignores docs.* config and, from an npm install, silently overwrites a full index with a partial corpus. |
-| 455 | PAN-5903 | M | medium | ok |  |  | Resources: close one agentless pane or all idle ones via the action door; bulk close skips unknown-children panes. |
-| 456 | PAN-2976 | L | medium | ok |  |  | Generalize the ACP harness to any capability-passing ACP CLI: named adapters plus a config-declared custom-agent escape hatch. |
-| 457 | PAN-1444 | S | medium | ok |  |  | Follow-up to PAN-1416: dashboard port lockfile + pan doctor multi-instance check |
-| 458 | PAN-2469 | S | medium | ok |  |  | Assembly landed (mergeReadySlots + finalization); remaining: alarm when all slots merged but no review requested. Swarm dormant. |
-| 458 | PAN-5905 | S | medium | ok |  |  | Resources paid band: Stop and Destroy a Fly Machine through the existing Fly door; merge-run refusal applies. |
-| 459 | PAN-1433 | S | medium | ok |  |  | Conversation agents can leave host main repo in abandoned git rebase state for hours |
-| 460 | PAN-1416 | S | medium | ok |  |  | Workspace-spawned dashboards must never claim the canonical dashboard port |
-| 460 | PAN-5582 | S | medium | ok |  |  | 11 CodeRabbit doc findings on merged PAN-5500 PR #5581; 1 Major: push-notifications must enable token sign-in before manual Serve. |
-| 460 | PAN-5904 | M | medium | ok |  |  | Resources System section plus operator-confirmed Kill / Kill tree for unowned host processes, pid bound to start time. |
-| 460 | PAN-5946 | M | medium | ok |  |  | CodeRabbit follow-up on merged PAN-5847 (PR #5944): 18 minor findings, incl. compaction dropping appends and stale refresh races. |
-| 462 | PAN-4151 | L | medium | needs-refinement |  |  | Deferred remainder of PAN-3822/#4067: GitLab MR sync, PR page + search, handoff link copy, diffstat, link-dialog a11y, sync throttle |
-| 463 | PAN-1330 | S | medium | ok |  |  | CLI cannot address planning-*/specialist-* sessions |
-| 464 | PAN-4971 | S | medium | ok |  |  | Viewer header shows only host + count; roster of all participants with host/controller marked. Frontend-only, payload exists. |
-| 466 | PAN-1173 | S | medium | ok |  |  | pan show <bare-number> derives wrong agent ID for PAN-prefixed issues |
-| 468 | PAN-3354 | XS | medium | ok |  |  | The archive write door accepts kind=main, hiding a project's singleton workspace with no unarchive affordance in the UI. |
-| 469 | PAN-3178 | XL | medium | ok |  |  | Make worktrees and diffs first class: +/- badge, dedicated Changes surface, conversation worktrees. PRD and mockup exist. |
-| 469 | PAN-5571 | XS | medium | ok |  |  | Archived (N) expander never renders: list fetch omits includeArchived, so archived workspaces vanish with no UI way back. |
-| 470 | PAN-3017 | S | medium | ok |  |  | The issue-page UAT panel renders only inline actions, so restart/rebuild/stop are unreachable outside the rail's context menu. |
-| 470 | PAN-5906 | L | medium | ok |  | PAN-5903, PAN-5905 | Resources: per-issue Release everything, stack actions with merge guard, bulk select bar. Composes PAN-5903/5905. |
-| 471 | PAN-5174 | XS | medium | ok |  |  | Flaky CI test: share/rate-limit.test.ts flips 201/429 under CI timing; quarantine or make deterministic. |
-| 472 | PAN-3873 | M | medium | ok |  |  | GitHub event delivery: support gh webhook forward alongside smee with guided setup, settings exposure, and docs |
-| 473 | PAN-5346 | S | medium | ok |  |  | Auth docs misstate #overdeck_token delivery, the Origin rule and 401 troubleshooting; PAN-5344 fix has landed. |
-| 474 | PAN-1150 | S | medium | ok |  |  | Settings: "Anthropic is not configured" warning persists in Model Routing after claude /login (Provider tab disagrees) |
-| 475 | PAN-1149 | S | medium | ok |  |  | v0.9.3 upgraders: stale workhorses.mid: claude-sonnet-4-7 in config.yaml keeps breaking Model Routing saves |
-| 477 | PAN-1129 | S | medium | ok |  |  | Review-request route pushes wrong branch name: 'feature/977' instead of 'feature/pan-977' |
-| 478 | PAN-1128 | S | medium | ok |  |  | Channels: spurious 'no MCP server configured with that name' banner at conversation startup |
-| 479 | PAN-1113 | S | medium | ok |  |  | Conversations sidebar lets you message review-specialist sessions, which derails them silently |
-| 480 | PAN-1068 | S | medium | ok |  |  | PAN-1048 deferred findings: security, correctness, and model validation gaps |
-| 481 | PAN-3938 | M | medium | needs-refinement |  |  | Run Muse Spark under Claude Code via cliproxy — only the paid Zen model is routable; free tier is OpenCode-client gated; needs credit… |
-| 483 | PAN-932 | S | medium | ok |  |  | pan done: polyrepo uncommitted changes check + existing MR handling |
-| 484 | PAN-5497 | S | medium | ok |  |  | Follow-up: accept pack groups in pan skills add, add_skills and the Add skills dialog; PAN-5464 and PAN-5465 merged. |
-| 484 | PAN-927 | M | medium | ok |  |  | Rewrite containerize route: dead code, orphan processes, no pending-op tracking |
-| 485 | PAN-900 | S | medium | ok |  |  | Trust devroot for conversations + atomic .claude.json writes |
-| 486 | PAN-5894 | M | medium | ok |  |  | Show Fly compute cost on the Costs page and per-issue cost views; mockup first; PAN-5841 (compute cost API) closed. |
-| 487 | PAN-5895 | S | medium | ok |  |  | Find Fly machines Overdeck never started and report them as unattributed compute cost; PAN-5841 closed. |
-| 488 | PAN-681 | S | medium | ok |  |  | Feedback routing: wrong issueId written to workspace when verification runs for co-active issues |
-| 489 | PAN-3732 | S | medium | ok |  |  | Codex handoff serializes a large rollout twice (~286MB peak RSS on 50MB); serialize once or stream. |
-| 490 | PAN-3700 | M | medium | ok |  |  | pan acp serve would let Zed and other ACP clients drive Overdeck conversations through canonical doors. PRD written. |
-| 490 | PAN-5907 | M | medium | ok |  | PAN-5903, PAN-5904, PAN-5905, PAN-5906, PAN-5897 | Resources Needs-attention section; each entry opens its action's confirmation. Last of the action children. |
+| 83 | PAN-5998 | S | medium | needs-refinement |  |  | Uncredentialed loopback requests relayed by a local proxy are judged by the relay; relay identification rule still undecided. |
+| 84 | PAN-6002 | M | medium | needs-refinement |  |  | Isolated agents can add new top-level files to the shared git dir; a plain deny breaks git, so the fix approach is still open. |
+| 85 | PAN-5668 | S | medium | needs-refinement |  |  | Suspected: same-name recreated Codex/ACP/Kimi convs serve old transcript by tmux name; verify, then filter by createdAt |
+| 85 | PAN-6004 | XL | high | ok | ✓ | PAN-5754 | Epic, isolation layer 2: no operator-authority process runs, installs or builds agent-writable files; 8 items, children not filed yet. |
+| 86 | PAN-3118 | S | critical | needs-refinement |  |  | Model-specific quota exhaustion is invisible everywhere but the pane: four planning agents read 'running' at $0.00 with no fallback. |
+| 88 | PAN-3100 | S | critical | ok |  |  | The test role evaluates the dirty working tree, so a live work agent's uncommitted edits are recorded as the issue's test failure. |
+| 89 | PAN-4213 | M | high | ok |  |  | Merge-train follow-ups from #4066 (merged): stamp-vs-pin mismatch, reset --keep can strand agent commits, fetch retry, tests |
+| 90 | PAN-5263 | M | high | ok |  |  | Pipeline membership sees zero open overdeck issues: the App token lacks issues permission and the gh fallback never runs. |
+| 91 | PAN-5909 | XS | high | ok |  |  | Re-review refusal hint omits the dirty polyrepo member; drop a test-only export. PAN-5881 merged, so unblocked. |
+| 93 | PAN-3043 | S | critical | needs-refinement |  |  | Provider health is probed only at spawn, so a mid-run 403 quota refusal leaves an agent 'running' for days holding a slot. |
+| 94 | PAN-1824 | S | high | ok |  |  | Fix flaky main CI: fake timers + @slow exclusion for real-timer test family |
+| 95 | PAN-2932 | S | high | ok |  | PAN-2337 | intermittent dashboard boot wedge between Cloister start and ReadModel bootstrap leaves :3011 unbound (Bad Gateway) after pan reload |
+| 95 | PAN-5810 | M | high | needs-refinement |  |  | Containerized dashboards still trust every peer on attached networks; needs a decision among 3 options before work. |
+| 97 | PAN-2337 | XS | critical | ok |  |  | Reload/build atomicity: an in-place `npm run build` under a live dashboard breaks new PTY-supervisor spawns until restart |
+| 100 | PAN-2957 | XS | high | ok |  | PAN-2337 | npm run build intermittently produces stale frontend bundles |
+| 102 | PAN-2758 | S | critical | needs-refinement |  |  | Provider capacity error silently zombies a spawned agent: willRetry=false, turn reported completed, state stays status=running forever |
+| 103 | PAN-2817 | M | high | needs-refinement |  |  | Idle-at-prompt work/review agents are never redriven: gpt-5.6-sol sessions stop at the composer mid-task and sit for hours |
+| 104 | PAN-5943 | S | high | ok |  |  | Sprites exec puts base64 credentials in the WebSocket URL, now on main; move secrets to exec stdin. Needs live stdin-frame check. |
+| 105 | PAN-5936 | S | high | ok |  |  | Hardening follow-up to PAN-5814: swap the review-free .pan/ blocklist for an allowlist in the merge door and pre-sync writer. |
+| 106 | PAN-2569 | XS | critical | ok |  |  | planning finalizes (issue→planned) but work agent does not auto-spawn |
+| 107 | PAN-4269 | M | high | ok |  |  | macOS conversations hang on 'Working…'/'waiting for transcript'; governor ruled out, root cause unknown (delivery or transcript find). |
+| 108 | PAN-3811 | M | high | ok |  |  | The PAN-3809 emergency strike prunes BuildKit unconditionally; inventory, bounded reclaim door and retention floor are still missing |
+| 109 | PAN-2179 | S | high | needs-refinement |  |  | relaunch can leave a zombie agent |
+| 110 | PAN-2169 | S | high | needs-refinement |  |  | kimi agent silently frozen at 100% ctx (no thrown overflow error) not caught by CONTEXT_OVERFLOW_PATTERNS |
+| 112 | PAN-3697 | XS | high | ok |  |  | Deployed dashboard PATH omits Bun, so verification workers hit 'bun: not found' before the required install gate. |
+| 113 | PAN-3633 | S | high | ok |  |  | Strike workspaces spawn without @types, so the contract's own typecheck gate fails and agents abort reporting a false red main. |
+| 114 | PAN-4420 | S | high | ok |  |  | npx @overdeck/core on native Windows serves 404 for every page: static root is built from a URL path |
+| 116 | PAN-4418 | S | high | ok |  |  | vault join fails on native Windows: core.autocrlf=true rewrites the VAULT-FORMAT marker; blocks Windows continue flow |
+| 117 | PAN-3040 | S | critical | ok |  |  | pan strike is monorepo-shaped end to end and fails immediately on polyrepo projects; same defect as PAN-3708. |
+| 119 | PAN-1618 | S | high | ok |  |  | Substrate: work-spawn docker-health gate has no autonomous recovery |
+| 120 | PAN-3916 | M | high | ok |  |  | Session pointers go stale after rollover + crash recovery; issue view and pan tell confirmation track a dead transcript |
+| 121 | PAN-3900 | S | high | ok |  |  | Docker bridge pool exhausted by orphaned workspace networks; pan start fails; bridge-pool patrol only warns |
+| 122 | PAN-3793 | S | high | ok |  |  | resolveIssuePullRequestRef probes only feature/ and strike/ names, so close-out cannot find a merged PR on a descriptive branch |
+| 125 | PAN-2333 | M | high | ok |  |  | feat: handle codex weekly-quota exhaustion gracefully |
+| 125 | PAN-5705 | S | high | ok |  |  | AI status review passes its prompt via exec input, which async exec ignores; every review waits 120 s and falls back to the template. |
+| 126 | PAN-4184 | S | high | needs-refinement |  |  | --no-deacon on the host port is refused as a peer after the old server stops, so the escape hatch may leave no dashboard; fix unpicked |
+| 128 | PAN-2763 | S | high | ok |  |  | Workspace node_modules is symlinked to the primary repo, breaking test resolution |
+| 128 | PAN-3579 | M | high | ok |  |  | Workspace page Pull/Run/Open and palette activate send no CSRF token, so they 403 now; ~20 more bare-header mutations at risk. |
+| 131 | PAN-4453 | XS | high | ok |  |  | runtimes/codex.ts uses homedir() not OVERDECK_HOME; isolated homes write thread ids into the real ~/.overdeck |
+| 132 | PAN-2106 | S | high | ok |  |  | pan strike workspace setup leaves broken partial workspace + false 'spawned' success (git-lock race) |
+| 136 | PAN-2680 | M | high | ok |  |  | pan close: Docker teardown silently skips a running stack in multi-repo projects (MYN), aborting close-out |
+| 137 | PAN-4419 | S | high | ok |  | PAN-4418 | pan vault resume cannot spawn claude on native Windows (ENOENT, needs shell/.cmd resolution); --no-launch works |
+| 138 | PAN-3734 | S | high | ok |  |  | Completed swarm slot reuse can start a new item from a stale polyrepo branch — silent wrong-parent work. |
+| 139 | PAN-3621 | M | high | ok |  |  | pan start intermittently dies resolving a chunk graph spliced across two builds — importer from primary dist, path in the live generation. |
+| 140 | PAN-3555 | S | high | ok |  |  | pan start without --fresh silently abandoned an intact 7.5MB warm session, violating the warm-by-default contract. |
+| 141 | PAN-3498 | S | high | ok |  |  | write-sequence pins in-pipeline ranks without renumbering, so the persisted sequence carries duplicate ranks and gaps. |
+| 142 | PAN-3496 | XS | high | ok |  |  | A review convoy member blocked on an operator AskUserQuestion about review depth; review agents must decide and record, not ask. |
+| 143 | PAN-3081 | S | high | ok |  |  | The agent git guard is PATH-based and an agent stripped it unprompted to get past a false block; a control the agent can remove isn't one. |
+| 144 | PAN-2627 | S | high | ok |  |  | Linear poller is blind after cycle rollover |
+| 146 | PAN-2165 | XS | high | ok |  |  | pan close: close-issue phase reports success but leaves issue OPEN / wrong labels (remove-label aborts on absent label; no-vBRIEF trans… |
+| 147 | PAN-2905 | S | high | ok |  |  | Dashboard steady-state CPU ~50% keeps API responses at 0.5-1.5s |
+| 149 | PAN-2379 | S | high | ok |  |  | dependency install is warn-only + 60s timeout → false verify failures against empty node_modules (blocks swarm convergence) |
+| 150 | PAN-2421 | XS | high | ok |  |  | dashboard server route tests flake under full-suite verification load |
+| 153 | PAN-4302 | M | high | ok |  |  | ~19 files exec gh directly, bypassing runGh: spend is unattributed and keeps hitting GitHub during quota pause. Follow-up to PAN-4291 |
+| 154 | PAN-2080 | M | high | needs-refinement |  | PAN-2079 | External transports (email/Slack/push/TTS) still plausible; its stated dependency on the PAN-2079 Inbox spine is undercut by boot… |
+| 155 | PAN-5048 | M | high | ok |  |  | Needs-you drops an unanswered AskUserQuestion seconds after its phone push; the phone shows 'already answered' with no card. |
+| 156 | PAN-1436 | S | high | ok |  |  | PAN-1419 follow-up: stale stopped-agent zombies still pollute dashboard list |
+| 159 | PAN-3535 | S | high | ok |  |  | The drain/resume hold is re-derived from the caller's env each boot, so any restart from a clean shell silently drops it. |
+| 162 | PAN-3325 | S | high | ok |  |  | A fresh workspace ships an empty-but-present node_modules, so tooling silently resolves the parent repo's deps and gates go false-green. |
+| 165 | PAN-3270 | S | high | ok |  |  | New workspaces arrive with empty node_modules and bun off the agent shell PATH, so the documented bun install remedy fails. |
+| 166 | PAN-4487 | XS | high | ok |  |  | cleanAgentState whitelist drops foreman, modelSpawnKey, workspaceId on every state.json write; add fields + round-trip test |
+| 167 | PAN-3257 | S | high | ok |  |  | Crash-resume leaves a stale PTY socket and drops supervisorEnabled from state.json, so every supervisor delivery fails afterwards. |
+| 168 | PAN-3129 | M | high | ok |  |  | No symlink/TOCTOU containment on canonical writes under agent-controlled paths; a planted symlink redirects a server-side write. |
+| 170 | PAN-4349 | S | high | ok |  |  | Agent-side GitHub reads prefer REST over GraphQL gh --json until PAN-4302 meters callers; protects the hourly quota |
+| 171 | PAN-3062 | M | high | ok |  |  | The shared primary main worktree stacks several sessions' commits, so whoever pushes next ships everyone else's unverified work. |
+| 172 | PAN-3048 | XS | high | needs-refinement |  |  | Pipeline auto-commit lands Overdeck's own .pan/drafts PRD into product feature branches; the exclusion list is duplicated and has drifted. |
+| 173 | PAN-3032 | S | high | ok |  |  | Rebuild composes under overdeck-feature- while Traefik labels name myn-feature- devnet, and traefik attaches are runtime-only. |
+| 175 | PAN-3902 | S | high | ok |  |  | Verification gates inherit OVERDECK_* env from the dashboard, so host boot state (e.g. OVERDECK_NO_RESUME) can red any branch |
+| 176 | PAN-4629 | M | high | ok |  |  | Fresh npx machine cannot pan start: no gh auth token fallback for the GitHub tracker, and registration derives the wrong issue prefix. |
+| 178 | PAN-4577 | M | high | ok |  |  | Operator's facts didn't follow them to a new Mac: no importer for Claude auto-memory. PAN-3957 merged, so W9-W11 are unblocked. |
+| 179 | PAN-3307 | XS | high | ok |  |  | commitlint scope-enum lists 11 scopes, 14 real ones are missing, and it still names the removed beads scope — trains everyone to ignore it. |
+| 181 | PAN-2642 | XL | high | ok | ✓ |  | Cost strategy: waste detection over budget policing |
+| 182 | PAN-1868 | XS | high | ok |  |  | Cost-bleed circuit breaker: progress-aware, always-on guard against runaway agent spend |
+| 183 | PAN-4847 | S | high | ok |  |  | Remote reap silently skips review request when a background writer dirties a tracked file; pipeline stalls at PR-open. |
+| 184 | PAN-1042 | S | high | ok |  |  | cost_events retention: 14 months of granular rows accumulating with ad-hoc partial deletions |
+| 185 | PAN-4844 | S | medium | ok |  |  | Claude Code parser prices glm-*/qwen3* as Sonnet 4, ohmypi prices DashScope at $0; route both to custom rows. |
+| 186 | PAN-570 | XS | high | ok |  | PAN-2642 | Show PLAN badge on costs when under a subscription/plan |
+| 189 | PAN-3775 | S | high | ok |  |  | makeDbLive opens overdeck.db unmigrated; zero-table db poisons a vitest worker home and breaks later read-only audits. |
+| 190 | PAN-3652 | XS | high | ok |  |  | No workflow_dispatch on ci.yml / state-plane-branches.yml, so an unverified main tip can never be verified and DoD row 6 blocks close-out. |
+| 193 | PAN-3463 | S | high | ok |  |  | A legitimate empty-diff slot outcome can never pass item verify, so the slot wedges and blocks dispatch of remaining items forever. |
+| 194 | PAN-3460 | S | high | ok |  |  | Per-item verify_commands that run the whole root suite make slot merge gates load-fragile and hold a patrol in flight for ~17 minutes. |
+| 195 | PAN-3454 | M | high | ok |  |  | Cost hook rescans fork-copied parent history from byte 0 under the reviewer's id — fabricated cache-miss warnings and double-billed spend. |
+| 197 | PAN-3306 | S | high | ok |  |  | Three layers disagree on how a strike rebases: the prompt instructs it, the launcher guard blocks it, sync-main resolves the wrong worktree. |
+| 198 | PAN-3297 | S | high | ok |  |  | After a dashboard restart, delivery calls a healthy agent a zombie while resume calls it healthy; both classifiers can't be right. |
+| 199 | PAN-3274 | S | high | needs-refinement |  |  | A test-role agent spawned and never ran a turn, holding an approved CI-green issue out of the merge gate behind a stale failed verdict. |
+| 200 | PAN-5488 | S | high | ok |  |  | Plan dialog header Stop completes planning while footer Stop aborts to Todo; same label, opposite outcomes. |
+| 200 | PAN-5544 | S | high | ok |  |  | Flywheel author/assignee rail hardcodes login eltmon in skill, role and vision; non-maintainer installs skip or ungate issues. |
+| 201 | PAN-5548 | XS | high | ok |  |  | CodeRabbit follow-up issues hard-code assignee eltmon; other operators' Flywheel gate never passes them. Sibling of PAN-5544. |
+| 203 | PAN-4342 | M | medium | ok |  |  | Re-review rounds resume every lane on its own round-1 findings; give each round one fresh critic lane (Deft method) |
+| 204 | PAN-3174 | S | high | ok |  |  | Polyrepo UAT stacks 504: Traefik labels carry the old myn- prefix, Traefik isn't on the overdeck-* devnet, and the fe port is wrong. |
+| 205 | PAN-5674 | S | medium | ok |  |  | Chat renderer skips inlineCode, so backtick file paths never become chips; link inline code whose whole text is an existing path. |
+| 206 | PAN-4365 | S | medium | ok |  |  | Stale defaults: workhorses.expensive is Opus 4.8 and the flywheel role is a literal that ignores the slot; evals now unblocked |
+| 207 | PAN-5922 | M | medium | ok |  |  | Disk vital and Needs-you alert share 85%/95% thresholds and the Disk breakdown as one measurer; alert missed a 98%-full disk. |
+| 208 | PAN-5897 | M | medium | ok |  |  | Resources Capacity strip: five tiles, 'unavailable' not 0, spawn gate 'N more agents'; fixes gate never showing SOFT/BLOCKED. |
+| 213 | PAN-3508 | S | high | ok |  |  | pan reload deletes the generation the global pan link points at, so the CLI vanishes mid-deploy for anyone invoking from elsewhere. |
+| 214 | PAN-3303 | S | high | ok |  |  | An empty registered-projects 200 is treated as authoritative, latching Command Deck at 'Unknown project' until a manual page reload. |
+| 215 | PAN-4364 | S | medium | ok |  |  | GPT-6 catalog: gpt-6-sol misclassed frontier and OpenAI tierModels still remap to GPT-5.6; prerequisites have closed |
+| 216 | PAN-3196 | S | high | ok |  |  | Root-owned container residue makes close-out die on EACCES after passing every DoD row; same family as PAN-3570. |
+| 217 | PAN-3186 | XS | high | ok |  |  | One configured non-git member (auricle/infra) blanks pipeline membership for the whole project the resolver claims it can answer. |
+| 219 | PAN-5517 | M | medium | ok |  |  | Tiered Execution settings save supervisor, call-out and replay options nothing acts on; PlanCard toggle hits a route deleted in PAN-3917. |
+| 220 | PAN-3179 | M | high | ok |  |  | A UAT promote is complete at merge time with no production-reach check, so members read shipped while prod serves the old build. |
+| 221 | PAN-3130 | S | high | ok |  |  | Identifier-joined write paths have no containment assertion, so a crafted issue or agent id could redirect a canonical write. |
+| 222 | PAN-3047 | XS | high | ok |  |  | Strike-branch teardown uses --is-ancestor, which cannot see a squash merge, so all 96 strike/* branches survive as residue. |
+| 223 | PAN-3046 | XS | high | ok |  |  | pan exits with ERR_UNHANDLED_REJECTION when the PostHog shutdown flush times out, so callers read a successful merge handoff as failure. |
+| 224 | PAN-1711 | S | high | ok |  |  | Dashboard event-loop stalls under load force watchdog restarts; the root cause behind the PAN-3522 churn and the 0.5-1.5s API latencies. |
+| 225 | PAN-3667 | M | high | ok |  |  | CLIProxy has no cross-family remap, so every Anthropic-pinned subagent dies at spawn in a proxied session; stopgap is hand-written. |
+| 226 | PAN-5435 | M | medium | ok |  |  | React Compiler burn-down for app shell, pages, hooks, lib: 67 skips, 100 memo sites. Do first; hooks feed all groups. Unblocked. |
+| 226 | PAN-5532 | S | medium | ok |  |  | Six dashboard UI bugs where text or filters disagree with code: Experimental copy, Cycle filter, No PR chip, Merging label, palette. |
+| 228 | PAN-5551 | S | medium | ok |  |  | Emergency stop writes a flywheel pause nothing reads and its toast names a missing control; no CLI clears the Deacon freeze. |
+| 229 | PAN-5555 | S | medium | ok |  |  | add-repo parses repo-groups.yaml by regex: block lists and hyphenated groups fail; auto-detect needs workspaces_dir. |
+| 230 | PAN-4575 | S | high | ok |  |  | Kimi ACP cancel is sent with id:"" and rejected, so interrupts never stop Kimi; late chunks land after turn_completed. Unblocked. |
+| 230 | PAN-5552 | S | medium | ok |  |  | pan docs disable/enable: default session scope does nothing and project scope acts global; DOCS-RAG.md names wrong keys. |
+| 231 | PAN-5454 | S | medium | ok |  |  | Clients read welcome.tier and gate on capabilities; Account card and pan account status show the paid plan. PAN-4294 merged. |
+| 231 | PAN-5553 | M | medium | ok |  |  | pan artifacts share is a stub, printed /s/ wrapper URL has no route, and the briefing names an invalid command. |
+| 232 | PAN-5116 | S | high | ok |  |  | restart-all closes the pane but the launcher ignores SIGHUP, so the old ACP host and agent child keep running; stop runtime first. |
+| 232 | PAN-5549 | XS | medium | ok |  |  | pan restore never restores the agents folder that pan sync backs up; backups list it but restore skips it. |
+| 233 | PAN-3510 | S | high | ok |  |  | Agent stop leaves detached docker-run test containers alive for hours, contending with other agents' quality gates. |
+| 235 | PAN-4616 | S | medium | ok |  |  | After PAN-4614 lands, check whether GitHub mergeable honors merge=union; if not, plan a merge-gate fallback |
+| 236 | PAN-4747 | S | high | ok |  |  | Two pan reloads built into the same generation slot 12s apart; restart lock taken over early, first build died on TS6053. |
+| 237 | PAN-3355 | XS | high | ok |  |  | sessionExists collapses 'no such session' and 'could not ask' into false, so callers read not-running when liveness is unknown. |
+| 239 | PAN-4348 | S | medium | ok |  |  | Verification emits warn-first evidence of changed files outside every item's files_scope, so scope creep is visible |
+| 240 | PAN-3218 | S | high | ok |  |  | No release-drift signal: an install-breaking fix sat merged and unpublished for ~9 hours with nothing surfacing it. |
+| 241 | PAN-3210 | XS | high | ok |  |  | Close-out teardown scopes by compose project while the guard scopes by working_dir, so an unprefixed dead init container blocks it. |
+| 241 | PAN-5848 | XL | medium | ok | ✓ |  | Epic: Resources page overhaul. Layout approved (PAN-5857); linked machines: local page plus strip, no switcher. Container only. |
+| 244 | PAN-3108 | XS | high | ok |  |  | dashboard.log reached 867MB with no rotation — disk cost and un-greppable incident logs exactly when they're needed. |
+| 245 | PAN-3094 | XS | high | ok |  |  | pan done's merge fallback still force-pushes a fast-forwardable branch, so a rejected push leaves completion half-done. |
+| 246 | PAN-3012 | M | high | ok |  |  | Archiving preserves the pointer, not the data: harnesses delete session JSONL on their own schedule and the conversation is unrecoverable. |
+| 247 | PAN-3627 | XS | high | ok |  |  | backlog-auto-trigger throws on a legitimately empty manifest, so a plain npx @overdeck/core in a non-project dir prints a stack trace. |
+| 249 | PAN-4346 | S | medium | ok |  |  | Byte ratchet on the always-loaded rules bundle (40 KB, no ceiling); seeded at current size, growth forbidden |
+| 251 | PAN-3235 | S | high | ok |  |  | Render and answer agent pane-choice menus on the decision card; PAN-3228 shipped the core and CLI, the dashboard UX remains. |
+| 252 | PAN-4203 | L | high | ok |  |  | Operator-requested pan replan + right-click Replan: API-archive stale branch, verify, reset, comment, auto-replan from main. |
+| 253 | PAN-3789 | L | medium | needs-refinement |  |  | MCP servers configured in standalone Codex never reach Overdeck conversations; no setup, auth or lifecycle story across harnesses |
+| 254 | PAN-3175 | M | high | ok |  |  | Merge-train ordering derives conflicts from file overlap alone, so semantically dependent members batch in any order and break the schema. |
+| 258 | PAN-3332 | S | high | ok |  |  | A detached slash-command spawn died in 150ms while the UI kept saying 'running in the background'; the activity must own its outcome. |
+| 259 | PAN-4426 | M | medium | ok |  |  | Dashboard controls for Deft Directive detection and managed mode over the PAN-3943 library; blocker has closed |
+| 260 | PAN-4345 | XS | medium | ok |  |  | Terse gate-integrity rule (fix the work, never the gate) plus a Rule Authority note in rule authoring |
+| 261 | PAN-3013 | XS | high | ok |  |  | Role-spawn wrote 26 session-scoped hook paths into the durable ~/.claude/settings.json; they fail on every Linear tool call forever. |
+| 262 | PAN-3771 | M | high | ok |  |  | Conversation search silently empty end-to-end: palette flag off by default, FTS scan manual-only, no summaries. |
+| 263 | PAN-4530 | XS | medium | ok |  |  | Flywheel skill: define 'pipeline clear', go idle with conversation open, and never stop on a stuck pipeline |
+| 264 | PAN-3533 | L | high | ok |  |  | No per-project resource partitioning, so one project's docker stacks and installs starve another project's pipeline and the dashboard. |
+| 265 | PAN-3107 | S | high | ok |  |  | OOM spikes are unattributable after the fact; productize the machine-local memory-attribution census stopgap. |
+| 266 | PAN-4512 | M | medium | needs-refinement |  |  | Tier escalation config is shown but nothing fires it since the Cut; choose a trigger, persist tierOverrides, re-dispatch |
+| 269 | PAN-4510 | S | medium | ok |  |  | Show effort on issue-view agent rows, conversation rows and Agents-page conversation entries; split from closed PAN-4259 |
+| 270 | PAN-2190 | L | high | ok |  |  | Decompose routes/workspaces/merge-ops.ts (1,925 lines) |
+| 271 | PAN-2233 | L | high | ok |  |  | decompose merge-agent.ts (1,414 lines) into focused modules |
+| 272 | PAN-2186 | S | high | ok |  |  | Rescoped: after a merge the pending auto-merge row must clear and tracker labels must match the merged PR. Label-retry half is PAN-3557. |
+| 273 | PAN-4632 | S | medium | ok |  |  | Markdown chip 'Open in File Manager' xdg-opens the file in its MIME app and sticks as the left-click default; drop it, repair stored pref. |
+| 275 | PAN-2242 | S | high | ok |  |  | Unidentified duplicate caller fires complete-planning in pairs every ~2 minutes (perpetual loop while session survives) |
+| 276 | PAN-2240 | S | high | ok |  |  | pan tell contradicts itself on dead ohmypi sessions |
+| 277 | PAN-4926 | XS | medium | ok |  |  | pan down SIGTERMs the smee pidfile PID without verifying it is smee; a reused PID kills an unrelated process. XS guard + test. |
+| 278 | PAN-2243 | S | high | ok |  |  | pan plan finalize: CLI aborts complete-planning at 90s while the server handler legitimately finishes later (false ✖ Failed) |
+| 279 | PAN-2202 | S | high | ok |  |  | complete-planning silently skips spec promotion on a dead session's unanswered AskUserQuestion |
+| 280 | PAN-2237 | S | high | ok |  |  | pan plan done swallows vbrief quality lint details |
+| 282 | PAN-4811 | M | medium | ok |  |  | Lanes on a new Fly VM plus gauntlet.fly.max_vms cap; PAN-4743 landed the Fly target door, so this is now unblocked. |
+| 283 | PAN-5079 | S | high | ok |  |  | pan task claim/cancel/done write any id, so a typo leaves a stray row in the committed continue file an agent can't remove. |
+| 284 | PAN-5446 | S | medium | ok |  |  | 7 CodeRabbit findings on merged PAN-4590 sast gate; 2 Major: dirty scans not bound to tree, incomplete scans reported as scanned |
+| 285 | PAN-4778 | S | medium | ok |  |  | Workspace-image CI never published: wrong Fly app, fly not on PATH, no FLY_API_TOKEN (operator). Fly VMs run a June image. |
+| 287 | PAN-2211 | M | high | ok |  |  | writeSwarmSlotCompletion has no production caller; pan done in a slot workspace must record it. Swarm is dormant (Cut D11). |
+| 288 | PAN-2210 | M | high | ok |  |  | Rewritten pan done has no slot handling: a slot agent takes the issue-level PR/review path. Must record slot completion only. |
+| 292 | PAN-2754 | S | high | ok |  |  | `always` is inert |
+| 293 | PAN-2809 | M | high | ok |  |  | Live-terminal Playwright UAT blocked in containerized workspaces (node-pty musl/glibc mismatch + Vite/Traefik WS Origin 403) |
+| 299 | PAN-1766 | S | high | ok |  |  | work agents hang on Claude Code settings-file protection when editing .claude/** |
+| 300 | PAN-4853 | M | low | ok |  |  | SageOx dashboard views (session tab, context trace, project panel); blocked by PAN-4852; session-to-issue mapping is a checkpoint |
+| 301 | PAN-2266 | M | high | ok |  |  | feat: add zcode harness and make it the default for glm-5.2 |
+| 302 | PAN-1578 | M | high | ok |  |  | GitHub Copilot CLI as a first-class harness (pipeline peer to Claude Code, Pi, Codex) |
+| 305 | PAN-466 | M | high | ok |  |  | Add QwenCoder CLI as a supported runtime alongside Claude Code and Codex |
+| 311 | PAN-1311 | M | high | needs-refinement |  |  | Swarm: fast-track tier |
+| 313 | PAN-4863 | S | medium | ok |  |  | Manual AC-10 check of Anywhere connect on a real systemd VPS; needs a release shipping `pan connect` and a human-provisioned VPS. |
+| 314 | PAN-1246 | M | high | ok |  |  | Perf: projection-cached VCS driver for diff/checkpoint reads (port of t3code #2586) |
+| 315 | PAN-1253 | M | high | needs-refinement |  |  | Flywheel: respect issue dependencies before autopicking work |
+| 316 | PAN-1357 | M | high | ok |  |  | Template conversations: load curated skill bundles into a single conversation |
+| 317 | PAN-1915 | M | high | ok |  |  | enhancement(security): API key at-rest hardening |
+| 318 | PAN-4886 | S | medium | ok |  |  | Live relay check on Fly unrun three times: device codes expire unapproved. Needs an operator present to approve one code. |
+| 319 | PAN-1435 | XS | high | ok |  |  | API keys in ~/.panopticon/config.yaml stored as plaintext |
+| 322 | PAN-4297 | L | medium | ok |  |  | Hosted encrypted vault on overdeck.ai in tester mode; account service built 2026-10-02, billing no longer a prerequisite |
+| 323 | PAN-2350 | L | high | needs-refinement | ✓ |  | Epic rebaselined 2026-09-28; account service and share-service slice 1 built 2026-10-02. Children carry the order. |
+| 324 | PAN-1217 | XS | high | ok |  |  | Requirements reviewer: classify each AC as in_pr_scope vs whole_feature_scope, only !-block in-PR-scope items |
+| 325 | PAN-2079 | M | high | needs-refinement |  |  | Inbox spine: boot reconciliation (producer #1) is gone; may still be worth pursuing for pending AUQ, cost alerts and other producers |
+| 326 | PAN-4204 | S | medium | ok |  | PAN-4203 | Sync-main conflict error dumps every file path; show the count, a Replan button, and Open workspace only for few conflicts. |
+| 327 | PAN-1219 | M | high | needs-refinement |  |  | Promote across-cycle review state to first-class data (cycle SHA, prior findings) instead of prompt-derived |
+| 328 | PAN-1451 | M | high | needs-refinement |  |  | PAN-1124 follow-up: complete planning-on-main pivot (dropped ACs from scope drift) |
+| 329 | PAN-1452 | M | high | ok |  |  | PAN-1381 follow-up: per-reviewer restart with model override (architectural mismatch with PAN-1048) |
+| 330 | PAN-1553 | M | high | ok |  |  | Investigate Claude Code Fast mode support (and fast-tier pricing) |
+| 334 | PAN-1479 | M | high | ok |  |  | RTK: Add telemetry to measure token savings from bash output compression |
+| 336 | PAN-2720 | M | high | ok |  |  | File-size ratchet counts lines, so it rewards line-packing on the god files it means to improve |
+| 338 | PAN-2358 | M | high | ok |  |  | PAN-2145 follow-up: restore PAN-1535 hardening in transformMessageForHarness (rewritten during conversations.ts decomposition) |
+| 339 | PAN-5495 | S | medium | ok |  |  | MCP relay S-F: Google Trust Services fallback CA via EAB when Let's Encrypt rate-limits. S-D (PAN-5493) closed; unblocked. |
+| 340 | PAN-2193 | S | high | ok |  |  | Held issues (objection/parked/vetoed/needs-handoff) are invisible in the Command Deck tree |
+| 340 | PAN-5496 | S | medium | ok |  |  | MCP relay S-G: daily Certificate Transparency watch for the relay hostname; ships with S-E. S-D (PAN-5493) closed; unblocked. |
+| 341 | PAN-1984 | XS | high | ok |  |  | Migrate or delete the 18 dead panopticon.db modules referenced by ~30 test files (#1983 follow-up) |
+| 341 | PAN-5602 | M | medium | ok |  |  | Live Grok Bot and Muse relay checkpoints; W-5 now also covers the xAI catalog listing (fix PUBLISHING.md). Needs operator sign-ins. |
+| 342 | PAN-1913 | XS | high | ok |  |  | Project description: show on click, edit in dashboard, mirror into the project layer (and document what's in .pan and ~/.panopticon) |
+| 345 | PAN-955 | S | high | ok |  |  | Workspace devcontainer template versioning + re-render on demand |
+| 346 | PAN-807 | L | high | ok |  |  | Epic C: Workspace state sanity on spawn |
+| 347 | PAN-630 | M | high | ok |  |  | Multi-tenant workspace isolation with ACLs |
+| 348 | PAN-471 | M | high | ok |  |  | Cost reconciler: auto-trigger on agent lifecycle events with debounce |
+| 358 | PAN-2717 | S | medium | ok |  |  | conversation permission waits missing from Awareness; strengthen alert pulse |
+| 362 | PAN-4306 | M | medium | ok |  |  | Move phase/role/cleanup telemetry from activity.entry to activity.detailed so it stops evicting news; blocked by PAN-4300 |
+| 363 | PAN-3701 | L | high | ok |  |  | Four separate first-party LLM client stacks; consolidate onto effect/unstable/ai LanguageModel + ExecutionPlan. PRD written. |
+| 365 | PAN-4552 | M | medium | ok |  |  | Fresh-host setup errors still say 'edit config'/'run X'; audit each to auto-fix or one click, and find other first-launch dialogs |
+| 369 | PAN-2649 | S | medium | ok |  |  | Ctrl+K conversation search indexes Claude transcripts only |
+| 371 | PAN-2572 | M | medium | ok |  |  | Noisy EBADENGINE + deprecation warnings on npx/npm install make a healthy install look broken |
+| 372 | PAN-2563 | S | medium | ok |  |  | npm-flavor desktop (npx @overdeck/desktop) lacks node_modules for the server's externalized deps |
+| 372 | PAN-5866 | M | medium | ok |  |  | Record the sender of each delivered message so conversation search ranks operator words above agent reports. |
+| 372 | PAN-5867 | S | medium | ok |  |  | Palette: return conversationsTotal and show a 'Show N more conversations' row when more than 15 match. |
+| 373 | PAN-2554 | S | medium | ok |  |  | clicking a project doesn't update the browser URL |
+| 377 | PAN-4303 | S | medium | needs-refinement |  |  | Steer busy Codex app-server turns via turn/steer; verify first whether turn/start already steers. Needs PAN-4292's steerKind. |
+| 379 | PAN-2501 | S | medium | ok |  |  | deleteResourceVenvEffect's HttpRouter.schemaParams call fails typecheck under the root tsconfig (masked by src/dashboard/** exclusion) |
+| 380 | PAN-2492 | S | medium | needs-refinement |  |  | pane-detected waits (rate-limit/session-resume) surface as 'needs you' but cannot be answered from the dashboard |
+| 381 | PAN-5865 | M | medium | ok |  |  | Add a calibrated traced-cost assertion beside Linux pid-net so budget 50 still catches slow leaks; confirm Herdr churn first. |
+| 384 | PAN-2454 | S | medium | ok |  |  | ratchet audit fails per-commit on push ranges whose NET baseline delta is zero |
+| 385 | PAN-2428 | XS | medium | ok |  |  | MYN workspace Traefik routing broken post-rebrand |
+| 387 | PAN-2416 | S | medium | ok |  |  | codex agents can wedge on the Codex CLI first-run/consent screen |
+| 388 | PAN-4250 | XS | medium | ok |  |  | Stale dated CONVERSATION_TITLE_MODEL literal throws UnknownModelError when titleModel config is unset; one-line fix plus audit |
+| 391 | PAN-2287 | S | medium | ok |  |  | every supervisor.log line written twice |
+| 392 | PAN-5372 | XS | medium | ok |  |  | First split in a Stage deck remounts the open pane, silently dropping an unsaved editor draft; fix with a stable key per paneId. |
+| 393 | PAN-3661 | XS | medium | ok |  |  | Secure review-mode dispatch dropped the HTTP-200 semantic-rejection surface; two frontend tests fail locally while CI stays green. |
+| 394 | PAN-3288 | XS | medium | ok |  |  | Dev-checkout preflight: after a git pull that adds a dep, the CLI dies with ERR_MODULE_NOT_FOUND instead of saying 'run bun install'. |
+| 395 | PAN-3164 | XS | medium | ok |  |  | probeUatStack reports readiness from container count, so the UI offers 'Open UAT frontend' while the API is still resolving Maven deps. |
+| 398 | PAN-5436 | L | medium | ok |  |  | React Compiler burn-down for components/chat: 44 skips in 30 files, then drop 163 manual memo sites. PAN-4561 has merged. |
+| 399 | PAN-5438 | L | medium | ok |  |  | React Compiler burn-down for Command Deck, Stage, frame, dock: 56 skips, 237 memo sites. PAN-4561 has merged. |
+| 400 | PAN-5366 | M | medium | ok |  |  | Conversation page cannot show whether per-turn memory injection reaches it; add a state route and a status-line part. |
+| 401 | PAN-3944 | S | medium | needs-refinement |  |  | Main fix landed (host-backed targets skip Herdr agent.prompt); remaining: buffer bracketed paste in the app-server host, placeholder guard |
+| 401 | PAN-5792 | XS | high | ok |  |  | Fix on main (bc733bb0b83, 31552d1bdc1); left open until a held-for-UAT GitLab MR is seen staying ready past the gate TTL. |
+| 402 | PAN-3829 | L | medium | ok |  |  | Managed Claude launch home: overlay hooks/settings/plugins/auth without touching native ~/.claude (draft at handoff/20260909/main) |
+| 403 | PAN-2280 | M | medium | ok |  |  | Resumed conversations wedge without writing transcripts when dashboard is black-holed |
+| 404 | PAN-2197 | S | medium | ok |  |  | work agents skip `pan done` (manual push instead) |
+| 405 | PAN-2069 | XS | medium | ok |  |  | caveman: follow-up gaps |
+| 406 | PAN-5921 | M | medium | ok |  |  | Resources Disk: Remove workspace of a closed issue via the action door, refusing dirty, unpushed, nested or polyrepo worktrees. |
+| 406 | PAN-5976 | S | medium | ok |  |  | Home composer shrinks to ~120 px beside the project chip and the mode button clips to "Simpl" at 390 px phone width. |
+| 408 | PAN-4208 | M | medium | ok |  |  | #4205 follow-ups: Effect-free config read for telemetry to hit <100ms pan --version; CI import test for lazy command targets |
+| 409 | PAN-1846 | S | medium | needs-refinement |  |  | unbounded log growth |
+| 410 | PAN-1830 | S | medium | ok |  |  | Reviewer stuck on gpt-5.5 rate-limit modal blocks REVIEWER_READY |
+| 411 | PAN-1816 | S | medium | ok |  |  | Scratch/UAT-lifecycle issues (PAN-18031) enter the real pipeline: kanban, review convoys, agent registry |
+| 412 | PAN-1795 | S | medium | ok |  |  | Codebase map bootstrapped in planning worktree is never promoted to main |
+| 416 | PAN-1755 | S | medium | ok |  |  | uat stuck-assembly cap (30m) kills slow-but-alive assemblies and leaves orphaned conflict agents racing the next generation |
+| 417 | PAN-3516 | XS | medium | ok |  |  | Repo .claude/skills holds stale duplicates of pan-handoff, pan-flywheel and okf, so overdeck-dev sessions load outdated skill text. |
+| 421 | PAN-3016 | M | medium | ok |  |  | Operator ask: every view should be URL-addressable; cockpit tabs, stage panes and several drawers are still local state. |
+| 421 | PAN-5862 | M | medium | ok |  |  | Stamp started_by on the remaining conversation creation doors and make startOrigin required. PAN-5849 merged; unblocked. |
+| 421 | PAN-5919 | XS | medium | ok |  |  | Backlog page order-book membership reads a promotedIssues Set that only grows; derive it from /api/orders data. |
+| 422 | PAN-3890 | S | medium | ok |  |  | opencode provider stream errors (rate limit) are invisible in the feed and never retried; first message dies silently |
+| 424 | PAN-5028 | M | medium | ok |  |  | list_pending_input loses a conversation's AskUserQuestion after the PAN-1520 deny hook, contrary to the existing test's contract. |
+| 425 | PAN-5386 | XS | medium | ok |  |  | CodeRabbit follow-up for PAN-5361 (PR #5373): 1 Major finding, baseline burst can hide an idle regression in bare-host smoke |
+| 426 | PAN-1673 | S | medium | ok |  |  | Regression: pi + gpt-5.5 fails with 'No API key for provider: openai-codex' (worked previously) |
+| 427 | PAN-5227 | S | medium | ok |  |  | Closed-issue reaper re-checks every issue's state every 60 s, spending ~25% of the GitHub App REST bucket while idle. |
+| 428 | PAN-5439 | L | medium | ok |  |  | React Compiler burn-down for explorer, God View, conversations, workspace, project: 40 skips, 132 memo sites. |
+| 429 | PAN-1669 | S | medium | ok |  |  | restart-with-model doesn't emit a live event |
+| 431 | PAN-1627 | M | medium | ok |  |  | Substrate: Claude Code's native .claude/** settings-edit protection wedges in-scope work agents (un-overridable by PreToolUse auto-appr… |
+| 432 | PAN-1624 | S | medium | ok |  |  | pan handoff --author external: authored doc is socket_write-ten but never submitted |
+| 433 | PAN-3901 | S | medium | ok |  |  | test-skip gate has no audited exemption for opt-in live suites (skipIf on env/binary); allowlist row with justification |
+| 435 | PAN-5437 | M | medium | ok |  |  | React Compiler burn-down for components/Settings: 60 skips in 31 files, 27 memo sites. PAN-4561 has merged. |
+| 436 | PAN-3862 | L | medium | needs-refinement |  |  | /agents-v2 machine session explorer over Herdr + all tmux servers; local first, remote via the PAN-3762 environment model |
+| 437 | PAN-1572 | M | medium | needs-refinement |  |  | Settings permission-mode can desync from the resolved mode; body cites the removed DSP flag and a renamed symbol — rewrite first |
+| 438 | PAN-4627 | S | medium | ok |  |  | Homebrew Claude Code installs get a copy-only upgrade banner; make the brew plan runnable and auto-upgrade outdated runnable installs. |
+| 439 | PAN-1571 | S | medium | ok |  |  | Large multi-line pastes (handoff docs) land unsubmitted |
+| 440 | PAN-1565 | S | medium | ok |  |  | Defensive mitigation: auto-recover conversations poisoned by Claude Code thinking-block resume 400 (upstream #63147) |
+| 441 | PAN-5312 | S | medium | ok |  |  | Quality-gate admission: a head that can never fit alone serializes every gate behind it. |
+| 441 | PAN-5982 | S | medium | ok |  |  | Fly remote start dies on a transient exec 408 during machine setup: no step label, no retry, no progress in the spawn log. |
+| 442 | PAN-5241 | L | medium | ok |  |  | Spill work agents to linked machines, then Fly, when this machine is full, up to operator caps. |
+| 445 | PAN-1449 | S | medium | ok |  |  | Memory extraction still failing; the live symptom PAN-4370 closed and PAN-4374 adds a working provider; layout half remains |
+| 447 | PAN-5180 | M | medium | ok |  |  | Tab-open REST burst (~45 requests) delays every client 1.0-1.4 s; uncached prerequisite and status probes. |
+| 447 | PAN-5562 | M | medium | ok |  |  | pan cost today/week/month/report read dead per-day files and print $0; budgets never accrue; Costs page Event Count wrong. |
+| 447 | PAN-5576 | S | medium | ok |  |  | Moonshine, the default dictation provider, has no sidecar on npm installs; pan install builds only in a source checkout. |
+| 448 | PAN-5264 | M | medium | ok |  |  | Attribute the app-rest GitHub caller (1,422 untraced App REST calls/hour), then cut the largest path. |
+| 449 | PAN-5340 | S | medium | ok |  |  | A Preview link to another Markdown file should open it in Preview, not Edit. Follows PAN-5337. |
+| 450 | PAN-5440 | L | medium | ok |  |  | React Compiler burn-down for all remaining components: 78 skips in 42 files, 288 memo sites. Largest group; do last. |
+| 451 | PAN-5557 | S | medium | ok |  |  | pan up on Linux treats the overdeck CLI in ~/.local/bin as the desktop app, prints a false launch and skips its own startup path. |
+| 452 | PAN-3616 | S | medium | ok |  |  | Planned deploy restarts show the alarm-toned Reconnecting banner; use the lifecycle signal for calm 'updating' copy. |
+| 452 | PAN-5556 | M | medium | ok |  |  | Desktop app tray status, six notification switches, Open Workspace menu and Linux launch-at-login are dead controls; fix or hide. |
+| 454 | PAN-5322 | S | medium | ok |  |  | CodeRabbit follow-up on PR #5319: unguarded identifier.toUpperCase(), modal focus, needs-you rows that open nothing. |
+| 455 | PAN-5317 | S | medium | ok |  |  | CodeRabbit follow-up on PR #5127: route live Codex app-server sends correctly; no replayable mail for keyed sends. |
+| 455 | PAN-5565 | XS | medium | ok |  |  | CodeRabbit follow-up on merged PAN-5541: close only the answered request; keep seeded queries fresh in a test. |
+| 455 | PAN-5988 | XS | medium | ok |  |  | 4 Minor CodeRabbit findings on merged PAN-5974 PR #5984: 2 watchdog.ts (overlap PAN-5987 item 2), 2 docs wording. |
+| 456 | PAN-5560 | S | medium | ok |  |  | pan docs reindex ignores docs.* config and, from an npm install, silently overwrites a full index with a partial corpus. |
+| 456 | PAN-5903 | M | medium | ok |  |  | Resources: close one agentless pane or all idle ones via the action door; bulk close skips unknown-children panes. |
+| 457 | PAN-2976 | L | medium | ok |  |  | Generalize the ACP harness to any capability-passing ACP CLI: named adapters plus a config-declared custom-agent escape hatch. |
+| 458 | PAN-1444 | S | medium | ok |  |  | Follow-up to PAN-1416: dashboard port lockfile + pan doctor multi-instance check |
+| 458 | PAN-5981 | S | medium | ok |  |  | Resources page prices every Fly Machine 'not measured': priceFlyMachine is still a stub after PAN-5841 added the price table. |
+| 459 | PAN-2469 | S | medium | ok |  |  | Assembly landed (mergeReadySlots + finalization); remaining: alarm when all slots merged but no review requested. Swarm dormant. |
+| 459 | PAN-5905 | S | medium | ok |  |  | Resources paid band: Stop and Destroy a Fly Machine through the existing Fly door; merge-run refusal applies. |
+| 460 | PAN-1433 | S | medium | ok |  |  | Conversation agents can leave host main repo in abandoned git rebase state for hours |
+| 460 | PAN-5906 | L | medium | ok |  | PAN-5903, PAN-5905 | Resources: per-issue Release everything, merge-guarded stack actions, bulk select; also deletes duplicate Stacks and dead row list. |
+| 461 | PAN-1416 | S | medium | ok |  |  | Workspace-spawned dashboards must never claim the canonical dashboard port |
+| 461 | PAN-5582 | S | medium | ok |  |  | 11 CodeRabbit doc findings on merged PAN-5500 PR #5581; 1 Major: push-notifications must enable token sign-in before manual Serve. |
+| 461 | PAN-5904 | M | medium | ok |  |  | Resources System section plus operator-confirmed Kill / Kill tree for unowned host processes, pid bound to start time. |
+| 461 | PAN-5946 | M | medium | ok |  |  | CodeRabbit follow-up on merged PAN-5847 (PR #5944): 18 minor findings, incl. compaction dropping appends and stale refresh races. |
+| 463 | PAN-4151 | L | medium | needs-refinement |  |  | Deferred remainder of PAN-3822/#4067: GitLab MR sync, PR page + search, handoff link copy, diffstat, link-dialog a11y, sync throttle |
+| 464 | PAN-1330 | S | medium | ok |  |  | CLI cannot address planning-*/specialist-* sessions |
+| 465 | PAN-4971 | S | medium | ok |  |  | Viewer header shows only host + count; roster of all participants with host/controller marked. Frontend-only, payload exists. |
+| 467 | PAN-1173 | S | medium | ok |  |  | pan show <bare-number> derives wrong agent ID for PAN-prefixed issues |
+| 469 | PAN-3354 | XS | medium | ok |  |  | The archive write door accepts kind=main, hiding a project's singleton workspace with no unarchive affordance in the UI. |
+| 470 | PAN-3178 | XL | medium | ok |  |  | Make worktrees and diffs first class: +/- badge, dedicated Changes surface, conversation worktrees. PRD and mockup exist. |
+| 470 | PAN-5571 | XS | medium | ok |  |  | Archived (N) expander never renders: list fetch omits includeArchived, so archived workspaces vanish with no UI way back. |
+| 471 | PAN-3017 | S | medium | ok |  |  | The issue-page UAT panel renders only inline actions, so restart/rebuild/stop are unreachable outside the rail's context menu. |
+| 472 | PAN-5174 | XS | medium | ok |  |  | Flaky CI test: share/rate-limit.test.ts flips 201/429 under CI timing; quarantine or make deterministic. |
+| 473 | PAN-3873 | M | medium | ok |  |  | GitHub event delivery: support gh webhook forward alongside smee with guided setup, settings exposure, and docs |
+| 474 | PAN-5346 | S | medium | ok |  |  | Auth docs misstate #overdeck_token delivery, the Origin rule and 401 troubleshooting; PAN-5344 fix has landed. |
+| 475 | PAN-1150 | S | medium | ok |  |  | Settings: "Anthropic is not configured" warning persists in Model Routing after claude /login (Provider tab disagrees) |
+| 476 | PAN-1149 | S | medium | ok |  |  | v0.9.3 upgraders: stale workhorses.mid: claude-sonnet-4-7 in config.yaml keeps breaking Model Routing saves |
+| 478 | PAN-1129 | S | medium | ok |  |  | Review-request route pushes wrong branch name: 'feature/977' instead of 'feature/pan-977' |
+| 479 | PAN-1128 | S | medium | ok |  |  | Channels: spurious 'no MCP server configured with that name' banner at conversation startup |
+| 480 | PAN-1113 | S | medium | ok |  |  | Conversations sidebar lets you message review-specialist sessions, which derails them silently |
+| 481 | PAN-1068 | S | medium | ok |  |  | PAN-1048 deferred findings: security, correctness, and model validation gaps |
+| 482 | PAN-3938 | M | medium | needs-refinement |  |  | Run Muse Spark under Claude Code via cliproxy — only the paid Zen model is routable; free tier is OpenCode-client gated; needs credit… |
+| 484 | PAN-932 | S | medium | ok |  |  | pan done: polyrepo uncommitted changes check + existing MR handling |
+| 485 | PAN-5497 | S | medium | ok |  |  | Follow-up: accept pack groups in pan skills add, add_skills and the Add skills dialog; PAN-5464 and PAN-5465 merged. |
+| 485 | PAN-927 | M | medium | ok |  |  | Rewrite containerize route: dead code, orphan processes, no pending-op tracking |
+| 487 | PAN-5894 | M | medium | ok |  |  | Show Fly compute cost on the Costs page and per-issue cost views; mockup first; PAN-5841 (compute cost API) closed. |
+| 488 | PAN-5895 | S | medium | ok |  |  | Find Fly machines Overdeck never started and report them as unattributed compute cost; PAN-5841 closed. |
+| 490 | PAN-3732 | S | medium | ok |  |  | Codex handoff serializes a large rollout twice (~286MB peak RSS on 50MB); serialize once or stream. |
+| 491 | PAN-3700 | M | medium | ok |  |  | pan acp serve would let Zed and other ACP clients drive Overdeck conversations through canonical doors. PRD written. |
+| 491 | PAN-5907 | M | medium | ok |  | PAN-5903, PAN-5904, PAN-5905, PAN-5906, PAN-5897 | Resources Needs-attention section; each entry opens its action's confirmation. Last of the action children. |
 | 492 | PAN-3132 | M | medium | ok |  |  | xBRIEF v0.9 agentic dispatch fields are half-adopted as a behavior accident; make difficulty/filesScope/verifyCommands a contract. |
 | 492 | PAN-3290 | XS | medium | ok |  |  | xBRIEF items can carry empty metadata.traces, so docs items sit unanchored in the requirement traceability graph. |
-| 493 | PAN-3909 | M | medium | needs-refinement |  |  | One agents read door (operator-directed); the cut deleted the agents table and made liveness.ts canonical — re-scope what remains |
-| 494 | PAN-2659 | S | medium | ok |  |  | acquireRecordLock survives for the planning auto-start consent lock; an ownerless lock after a crash is never reclaimed. |
-| 495 | PAN-3831 | S | medium | ok |  |  | Model picker: gray out models whose provider has no API key or subscription login (per-provider readiness resolver) |
-| 497 | PAN-538 | S | medium | ok |  |  | pan reload freshness guard must also verify the frontend bundle |
-| 498 | PAN-1164 | M | medium | ok |  |  | Conversation diff summaries update live over WebSocket (drop 5s polling) |
-| 499 | PAN-3563 | S | medium | needs-refinement |  |  | pan unstick is gone; verify whether a spawned-but-never-briefed role agent can still read as running forever under liveness.ts |
-| 500 | PAN-1041 | M | medium | ok |  |  | Audit and consolidate REMOTE/LOCAL gates in work-agent prompt template |
-| 501 | PAN-924 | L | medium | needs-refinement |  |  | Spike: evaluate GitNexus for Panopticon integration |
-| 503 | PAN-4568 | XS | medium | ok |  |  | Codex sub-agent turn start shows thread: not sub: label; adoption lands one frame late. PAN-4563 replay test has landed. |
-| 505 | PAN-3530 | S | medium | ok |  |  | Four God View components poll on 30s timers instead of the documented /ws/rpc event contract. |
-| 506 | PAN-3131 | L | medium | ok |  |  | Support xBRIEF planRef sharding so a 1.1MB/227-item plan stops making every finalize failure whole-plan-fatal. |
-| 508 | PAN-3057 | S | medium | needs-refinement |  |  | Compaction tracking is gone; remaining bug = GPT-5.6 context window declared twice (372K vs 150K); verify separately |
-| 509 | PAN-3892 | M | medium | needs-refinement |  |  | Substrate review follow-ups deferred from PAN-3845 (minor findings, config clear-sentinel); split into workable items |
-| 510 | PAN-4918 | M | medium | ok |  |  | Six Anywhere UI bugs seen while filming: Codex keeps Claude model, Zen models listed first, chip wrap, Pull-here state, no remote archive. |
-| 511 | PAN-863 | M | medium | ok |  |  | One-shot sweep of stale feature branches and worktrees predating the reaper |
-| 512 | PAN-817 | M | medium | ok |  |  | Improve planning dialog layout and content fit |
-| 516 | PAN-646 | XS | medium | needs-refinement |  |  | Cancel no longer clears beads or a record; a Recover workflow now means reopening the tracker issue and re-planning |
-| 517 | PAN-532 | M | medium | ok |  |  | Per-project and per-issue model overrides for pipeline roles |
-| 519 | PAN-2685 | M | medium | ok |  |  | Annotated live preview: Codex-style annotate-the-app feedback delivered to agents |
-| 520 | PAN-2626 | M | medium | ok |  |  | allow composer model switching within the same model family (e.g. Sonnet → Fable) |
-| 521 | PAN-5231 | S | medium | ok |  |  | Explorer: retrying Send through pipeline after a partial failure creates a second issue and branch. |
-| 521 | PAN-5575 | S | medium | ok |  |  | TTS Voice Map and Utterance Templates offer 10 event keys nothing emits; mapped voices and templates never apply. |
-| 522 | PAN-5204 | S | medium | ok |  |  | Voice: mixed 16/24 kHz sample rates on /ws/voice, and dictation turns leak into AutoPreso as errors. |
-| 522 | PAN-5574 | S | medium | ok |  |  | Settings TTS Rate is sent to the Qwen3-TTS daemon, which ignores it; fix in the daemon or remove the control. |
-| 523 | PAN-2625 | XS | medium | ok |  |  | auto-run /pan-new-project on project creation + setup banner, checklist, teaching empty states, and a guided demo issue |
-| 523 | PAN-5577 | S | medium | ok |  |  | Settings Voice input device, output device and volume are saved to localStorage but nothing reads them. |
-| 524 | PAN-2608 | M | medium | ok |  |  | Persistent collaboration roles (owner/editor/viewer) and organizations |
-| 525 | PAN-2582 | M | medium | ok |  |  | show slot assignments on the vBRIEF DAG + unify swarm/tiered terminology (Lead/Crew or Trunk/Lanes) |
-| 526 | PAN-2566 | L | medium | ok | ✓ |  | Triage list of genuine Traycer capability gaps; a container for child issues, not directly workable. |
-| 527 | PAN-2565 | M | medium | ok |  |  | Multi-agent conversations: N agent sessions in one task surface with agent-to-agent messaging |
-| 528 | PAN-3735 | S | medium | ok |  |  | Sandboxed pan CLI reports 'dashboard down, run pan up' when the real cause is no network; sends agents down the wrong path. |
-| 530 | PAN-3054 | M | medium | ok |  |  | Benchmark matrix, redesigned 2026-09-29 as E6 of the model-routing PRD; its medians feed PAN-4364 and PAN-4367 |
-| 531 | PAN-2977 | M | medium | ok |  | PAN-2976 | Settings surface that detects installed ACP CLIs, renders the capability checklist, and guides login without a manual terminal. |
-| 532 | PAN-2557 | M | medium | ok |  |  | project-level 'Restart All' context action |
-| 536 | PAN-3772 | XS | medium | ok |  |  | Conv view renders Claude Code's synthetic 'no visible output' nudge as an operator message; should read as plumbing. |
-| 537 | PAN-3853 | S | medium | needs-refinement |  |  | Review synthesizer self-declared an operator override; that override door was deleted by the cut — verify on the PR-review path |
-| 538 | PAN-3830 | S | medium | ok |  |  | OpenCode provider: curate picker models via Settings favorites (OpenRouter pattern) instead of listing every discovered model |
-| 539 | PAN-4924 | S | medium | ok |  |  | linked-machines.mdx promises switch model for running conversations; dashboard disables it. Fix docs or add the control. |
-| 540 | PAN-4367 | M | medium | ok |  |  | Replace inherited capability scores for Sonnet 5.5, GPT-6 Sol/Luna with measured ones; eval harness has closed |
-| 541 | PAN-2443 | M | medium | ok |  |  | OpenTelemetry GenAI semconv |
-| 542 | PAN-2442 | M | medium | ok |  |  | Agent Client Protocol (ACP) as Overdeck's structured control plane |
-| 543 | PAN-2409 | M | medium | ok |  |  | enforce the workspace boundary |
-| 544 | PAN-5145 | S | medium | ok |  |  | CLIProxy oauth-model-alias hides gpt-6-sol, gpt-5.6-terra and gpt-5.6-luna by their own ids on claude-code. |
-| 545 | PAN-5201 | XL | medium | ok |  |  | Speaker-aware STT: diarizing engines (Speechmatics, AssemblyAI, Muse, Voxtral, NeMo) and one VoiceSettings contract. |
-| 546 | PAN-2392 | M | medium | needs-refinement |  |  | Standing Crew survives; panel becomes a cost view from cost_events + tier-metrics; verdict/escalation columns need a new source. |
-| 547 | PAN-2335 | XS | medium | ok |  |  | chore: review the full open backlog for junk/stale/nonsensical issues |
-| 548 | PAN-2295 | L | medium | needs-refinement |  |  | built-in web browser surface (openable like terminal/Claude Code/Codex) + native Agentation integration |
-| 549 | PAN-3767 | S | medium | ok |  |  | Model switch could hang at 'Saving…'; onError toast landed, remaining work is reproducing the hang on a healthy server. |
-| 550 | PAN-3615 | S | medium | needs-refinement |  |  | TTS silent 9+ days from four stacked failures; three already fixed, only follow-ups remain — rescope to what is left. |
-| 551 | PAN-3558 | S | medium | ok |  |  | Subagent rail shows no model or provider, so mixed-model orchestration needs a transcript open per row to see what it is running. |
-| 553 | PAN-3333 | M | medium | ok |  |  | Model pickers show $/1M, which says nothing under a subscription; show relative plan-quota drain among sibling models. |
-| 554 | PAN-3058 | M | medium | ok |  |  | Ship named crew presets that populate the whole tiered_execution block so operators don't hand-build the crew table. |
-| 555 | PAN-2288 | L | medium | ok |  |  | tmux managed-server: lossless auto-migration of dirty-founded servers + boot-time ensure call |
-| 556 | PAN-2065 | M | medium | ok |  |  | unified usage & headroom panel across all provider plans (z.ai, Anthropic, Codex, OpenRouter) |
-| 560 | PAN-4366 | M | medium | ok |  |  | Plan the Haiku 4.5 successor and give workhorse:cheap a consumer or drop it; gated on E4 summary-faithfulness |
-| 561 | PAN-5314 | S | medium | ok |  |  | CodeRabbit follow-up on PR #5313 (CLIProxy pool): body-read timeout, cache-miss coalescing, reset timestamps. |
-| 562 | PAN-5267 | S | medium | ok |  |  | CodeRabbit follow-up on PR #5266: escalation limit and caching transient GraphQL errors as missing issues. |
-| 562 | PAN-5892 | S | medium | ok |  |  | Phone Delete account should open the web account page instead of calling DELETE /v1/account, which now 403s. Follows PR #5889. |
-| 563 | PAN-2004 | M | medium | ok |  |  | Resumable Planning node: double-click a planned issue's Planning to resume the planning agent |
-| 564 | PAN-5896 | S | low | ok |  |  | Record Fly Sprite runtime as compute cost events; the Sprites provider (PAN-5838) has merged. |
-| 565 | PAN-5910 | L | medium | ok |  |  | Run work agents on Fly Sprites (pan start --remote --machine sprites); split from PAN-5838, which has merged. |
-| 568 | PAN-5912 | M | medium | ok |  |  | Dashboard and doctor surfaces for Sprites: add-Sprite dialog, machine picker option, paid band, doctor token row. |
-| 569 | PAN-1967 | M | medium | needs-refinement |  |  | Flywheel must re-validate (re-plan) pre-cutover plans before implementing them |
-| 570 | PAN-1965 | M | medium | ok |  |  | Project pipeline view: true-state buckets + lens reconciliation (pipeline as exception queue) |
-| 571 | PAN-1937 | M | medium | ok |  |  | feat: data export |
-| 572 | PAN-1926 | M | medium | ok |  |  | --big flag to lift strike's precision-only scope guard (operator-authorized larger strikes) |
-| 573 | PAN-1916 | M | medium | ok |  |  | configurable web search providers (Exa, Tavily, Brave, Perplexity) |
-| 574 | PAN-1854 | M | medium | ok |  |  | Define handoff strategy for large conversations: external vs source authoring + tail-biased read |
-| 575 | PAN-1853 | M | medium | ok |  |  | Surface a transcript-size warning on growing conversations (2 MB warn / 10 MB strong-nudge tiers) |
-| 576 | PAN-1852 | XS | medium | ok |  |  | Capability-tiered work-agent model selection: difficulty→capability-floor routing from benchmark-anchored eval data |
-| 577 | PAN-1844 | M | medium | ok |  |  | Deep-linkable Command Deck: reflect selected issue/agent in the browser URL + make activity notifications link to the specific view |
-| 578 | PAN-5202 | XL | medium | ok |  | PAN-5201 | Flux: experimental live meeting page capturing open items, ticket proposals and diagrams. Depends on PAN-5201. |
-| 579 | PAN-5141 | M | medium | ok |  |  | Reviewer pairing code: multi-day, reusable, restart-safe code so app store review can pair unattended. |
-| 581 | PAN-1839 | M | medium | ok |  |  | Settings → Providers: show each provider's default harness in the collapsed row (no expand needed) |
-| 582 | PAN-1776 | M | medium | ok |  |  | Hot-updatable message delivery: version-stamped supervisors + server-side delivery logic |
-| 586 | PAN-4409 | M | medium | ok |  |  | Overdeck integration on OKF v0.2.0 (injector trust tiers, new verbs); blocked on external eltmon/okf#9 |
-| 587 | PAN-4410 | M | medium | ok |  | PAN-4409 | Migrate eltmon/overdeck-knowledge to OKF v0.2 and refresh stale concepts; last link in the OKF chain |
-| 588 | PAN-2978 | S | medium | ok |  | PAN-2976, PAN-2977 | Opt-in per-agent install recipes for ACP CLIs from the setup UI; deliberately separated for its supply-chain trust decision. |
-| 589 | PAN-4878 | XS | low | ok |  |  | Delete dead ox curl installer in prereqs registry; PAN-4852 builds ox from the pinned fork commit, so ~/.local/bin/ox is never used. |
-| 590 | PAN-1754 | M | medium | ok |  |  | surface + edit the host claude CLI default model (~/.claude/settings.json) from the Settings page |
-| 592 | PAN-1750 | M | medium | ok |  |  | UAT assembly/conflict agent |
-| 593 | PAN-1748 | M | medium | ok |  |  | reuse uat-assembly conflict resolutions across generations (rerere or resolution replay) |
-| 595 | PAN-1685 | XS | medium | ok |  |  | Show model capability icons in conversation dialogs + complete per-model vision (supportsImages) audit |
-| 598 | PAN-1657 | M | medium | ok |  |  | feat: one-off double-check reviews with a user-specified agent/harness + settings-managed default reviewer |
-| 599 | PAN-1656 | M | medium | ok |  |  | Skills page: make it a full management surface (browse, review, edit, scope, sync status) |
-| 600 | PAN-1655 | M | medium | ok |  |  | Skills: scope by audience AND by agent role (conversation/work/review/ship/plan/test), sync accordingly |
-| 601 | PAN-1654 | XS | medium | ok |  |  | run lint:skills from source via tsx, skip CLI dist build (salvaged from PAN-1615 workspace) |
-| 602 | PAN-1653 | XS | medium | ok |  |  | batch local embedding in buildDocsIndex (salvaged from PAN-1617 workspace) |
-| 603 | PAN-5309 | S | low | ok |  |  | CodeRabbit minor findings on the PAN-5283 Flywheel page redesign; verify each against main before fixing. |
-| 604 | PAN-5308 | S | low | ok |  |  | CodeRabbit findings on the PAN-5282 CLIProxy v8 upgrade: config-write ordering, Windows upgrade staging. |
-| 607 | PAN-1550 | M | medium | ok |  |  | BrowserPane half only; the FilesPane half is superseded by the PAN-5183 file explorer, whose children have all closed. |
-| 608 | PAN-1545 | XS | medium | ok |  |  | New Terminal button |
-| 609 | PAN-1542 | XS | medium | ok |  |  | Spawn-refusal modal: render the three-button workflow on dirty-workspace 409 |
-| 612 | PAN-1485 | S | medium | needs-refinement |  |  | Remaining scope after #4655 auto-settle: day-10 archive + favorite clearing; close-or-keep is an operator call. |
-| 612 | PAN-5578 | XS | low | ok |  |  | pan-tts SKILL.md and EXTERNAL-EVENT-STREAM.md cite a private sidecar, port 3000, 2048-dim embeddings, stale catalog. |
-| 613 | PAN-1473 | M | medium | ok |  |  | Dashboard conversation composer: refactor context indicator to mirror t3code (show cumulative + live separately) |
-| 614 | PAN-1443 | M | low | stale |  |  | Specs live directly under .pan/specs now; only check that no stale legacy files remain under docs/prds/ |
-| 615 | PAN-1442 | M | medium | ok |  |  | Follow-up to PAN-829: voice-sampler.html cleanup in pan-tts repo |
-| 617 | PAN-1223 | M | medium | ok |  |  | Auto-update for users in the field (npm + desktop binaries) |
-| 618 | PAN-1165 | M | medium | ok |  |  | Lightweight review path for small/trivial PRs |
-| 619 | PAN-1151 | XS | medium | ok |  |  | Anthropic Enterprise auth: distinguish from consumer subscription for Pi+Anthropic harness gating |
-| 620 | PAN-4360 | S | medium | ok |  |  | Add pan claude upgrade and offer the Claude Code upgrade in pan install / pan sync; PAN-4359 has closed |
-| 620 | PAN-5911 | M | medium | needs-refinement |  |  | Park idle Sprite links so Sprites pause instead of being destroyed; several design decisions still open in the body. |
-| 621 | PAN-1060 | M | medium | ok |  |  | Self-modify permission handling: stop the interrupt loop without weakening the safety guard |
-| 623 | PAN-1037 | M | medium | ok |  |  | Retire 'planning-' tmux prefix |
-| 624 | PAN-958 | M | medium | ok |  |  | Implement vBRIEF issue sync: migrate and reconcile GitHub issues into specification |
-| 626 | PAN-3157 | XS | medium | ok |  |  | Rescoped: Awareness rail should show conv-flywheel as the Flywheel with its last tick (derive-status.ts) and link to /flywheel. |
-| 627 | PAN-5067 | M | medium | ok |  |  | Skill overrides: bad-YAML issue file is overwritten on write (data loss), license detection gaps, Pi ignores --pack silently. |
-| 628 | PAN-4908 | S | low | ok |  |  | Other remote-not-enabled messages name no file and the dead verb 'pan remote setup'; reuse PAN-4905's remoteEnabledHint(). |
-| 629 | PAN-5130 | S | medium | ok |  |  | pan project add gains --issue-prefix for any tracker; --linear-team becomes a deprecated alias. Follow-up to closed PAN-51. |
-| 630 | PAN-947 | M | medium | ok |  |  | feat: project management actions in unified sidebar |
-| 631 | PAN-938 | M | medium | ok |  |  | Fizzy visual pipeline |
-| 632 | PAN-903 | M | medium | ok |  |  | Detect ~/.claude.json corruption on startup and surface it in the dashboard |
-| 634 | PAN-901 | XS | medium | ok |  |  | Settings: add Maintenance panel with Claude Code Organizer + Config Editor quick-launch |
-| 636 | PAN-4308 | S | medium | ok |  |  | Settle reaped Fly remote transcripts into the Session Vault; PAN-4295 auto-reap landed, still blocked by PAN-2609 (engine). |
-| 639 | PAN-675 | M | medium | needs-refinement |  |  | Deacon: detect API rate-limit events, surface on dashboard, auto-restart when window resets |
-| 640 | PAN-654 | L | medium | ok |  |  | Project Setup Wizard |
-| 641 | PAN-649 | M | medium | ok |  |  | Render Excalidraw drawings inline in Claude Code conversations |
-| 642 | PAN-637 | XS | medium | ok |  |  | Direct issue kickoff (skip planning) from dashboard UI |
-| 643 | PAN-629 | M | medium | ok |  |  | Workspace quotas and resource governance |
-| 644 | PAN-613 | M | medium | needs-refinement |  |  | Investigate thinking effort levels for agents |
-| 646 | PAN-606 | M | medium | needs-refinement |  |  | Evaluate MCP Agent Mail for inter-agent communication and file reservations |
-| 650 | PAN-531 | XS | medium | ok |  |  | PAN: Windows Electron support (WSL2 required) |
-| 651 | PAN-452 | M | medium | ok |  |  | Conversation input bar |
-| 652 | PAN-450 | M | medium | ok |  |  | Adopt remaining Effect patterns |
-| 654 | PAN-5154 | L | low | needs-refinement |  |  | GitHub account, token and host per owner (work accounts, GHES). Not scheduled; needs a PRD first. |
-| 655 | PAN-1066 | M | medium | ok |  |  | Complete PAN-1048 R5: retire dispatchParallelReview body and specialists.ts module |
-| 657 | PAN-2968 | M | low | ok |  |  | Adopt the interactive decision page as the default way to present operator decisions |
-| 658 | PAN-2941 | M | low | stale |  |  | Superseded by OKF v0.2: drafts plus human verify replace the PR gate (eltmon/okf#6); semantic pass is eltmon/okf#7 |
-| 659 | PAN-2936 | M | low | ok |  |  | Handle loop.max_steps_exceeded: detect and nudge agents to continue instead of stranding them |
-| 660 | PAN-4373 | M | medium | ok |  |  | Optional Jev relevance filter for prompt-time memory injection candidates; both prerequisites have closed |
-| 661 | PAN-2868 | M | low | ok |  |  | Desktop window opens at fixed 1400×900 |
-| 662 | PAN-2767 | M | low | ok |  |  | Expose Codex app-server conversation controls in the dashboard |
-| 663 | PAN-2679 | M | low | ok |  |  | conv-lookup skill: resolve transcripts for codex and pi harness conversations |
-| 664 | PAN-2662 | M | low | ok |  |  | Add project context-menu actions scoped to issues currently in the pipeline |
-| 665 | PAN-2645 | M | low | ok |  |  | Add opt-in Observation-first conversation view |
-| 666 | PAN-2635 | XS | low | ok |  |  | pay down the 152-error src/dashboard/server typecheck debt |
-| 667 | PAN-5066 | M | medium | ok |  |  | Project skills in .pan/skills skip the CLI workspace fallback, never refresh, lose to bundled skills, and never reach Codex/Pi. |
-| 669 | PAN-4350 | M | medium | needs-refinement |  |  | Re-dispatch budget for foreman items; issue itself flags an unresolved conflict with the no-stored-state rule |
-| 670 | PAN-4003 | L | medium | ok |  |  | Parked: delete the ohmypi/omp harness, keep Pi; obsoletes 10 open ohmypi issues and shrinks PAN-3958's CH-7 scope |
-| 671 | PAN-4368 | S | medium | ok |  |  | Operator-run checklist: verify Sonnet 5.5 across switch-model, fork and compaction (model-locked thinking blocks) |
-| 672 | PAN-2622 | M | low | ok |  |  | cloister.toml materializes ALL defaults into the user file |
-| 673 | PAN-2600 | XS | low | ok |  |  | Retire the Codex TUI path after app-server burn-in (no-loss audit gate) |
-| 674 | PAN-2533 | XS | low | ok |  |  | UAT workspace magic-link login 502: Traefik picks unreachable panopticon IP for multi-homed fe/api |
-| 676 | PAN-2514 | M | low | ok |  |  | Claude Code Traffic Inspector |
-| 677 | PAN-2505 | M | low | ok |  |  | lint:circular reports new frontend cycles + stale baseline in chat/conversations components |
-| 679 | PAN-2449 | M | low | ok |  |  | start-planning: GITHUB_REPOS env shadows projects.yaml github_repo; unknown IDs fall through to Linear and plan the wrong issue |
-| 681 | PAN-3940 | XL | low | ok | ✓ |  | Parked epic: event-driven plugin/hook system on pipeline-notifier + hygiene-scheduler; do not pick up until the journal has soaked |
-| 681 | PAN-5608 | S | low | ok |  |  | Orders routes resolve .pan from raw project.path, CLI via issue_routing; latent split for routed projects. Never fired yet. |
-| 683 | PAN-2406 | S | low | ok |  |  | Remaining scope: findAllWorkspacePaths must also enumerate -strike-wt and named-suffix worktrees; gaps 1 and 3 are moot. |
-| 685 | PAN-4823 | XL | medium | ok | ✓ |  | Epic: Capacitor phone client for Anywhere without Tailscale; 15 children filed (#4828-4843); OD-1 settled; PAN-4774 done. |
-| 686 | PAN-2353 | M | low | needs-refinement |  |  | Overdeck Anywhere P1b: Hermes external-agent bridge (scoped API + Fly 6PN) |
-| 687 | PAN-5518 | S | medium | needs-refinement |  |  | roles.<role>.harness validates but no pipeline spawn reads it; CLI help says it is a default. Needs honor-or-retire decision first. |
-| 688 | PAN-3133 | S | low | ok |  |  | Evaluation spike for TRON encoding of prompt-bound xBRIEF payloads; savings are modest today since agents get a bounded slice. |
-| 689 | PAN-5082 | XL | medium | ok |  |  | Move every MCP surface to SDK v2 for the 2026-07-28 spec while keeping 2025-11-25 clients; time it on PAN-5083 data. |
-| 690 | PAN-3011 | M | low | ok |  |  | Add poolside Laguna S 2.1 as a model target; the honest hardware note says it will not fit this machine's GPU. |
-| 691 | PAN-2282 | M | low | ok |  |  | Conversation view shows no history for ohmypi-harness conversations |
-| 692 | PAN-2091 | XS | low | ok |  |  | delete dead IssueCockpitBody cockpit subtree (8 files, superseded by IssueMissionControl) |
-| 693 | PAN-2085 | M | low | ok |  |  | Auto-isolate conversations in a lightweight git worktree (Conductor-style workspaces) |
-| 695 | PAN-2083 | M | low | ok |  | PAN-1592 | Composer: a failed first send leaves the text in BOTH the composer box and the retry outbox |
-| 697 | PAN-2074 | XS | low | ok |  |  | research: evaluate ponytail (DietrichGebert/ponytail) for prompt compression and consider building in-house |
-| 699 | PAN-2006 | M | low | ok |  |  | Pipeline semantics lock-down: Definition of Ready, pickup gates (parked/vetoed/blocks-main), unblock override, and Run definition |
-| 699 | PAN-5487 | XS | low | ok |  |  | pan scope --help says it moves xBRIEF files; the code rewrites status fields in place. Reword 5 descriptions. |
-| 700 | PAN-5550 | XS | low | ok |  |  | pan reload --force is a no-op and help plus core-commands.mdx still claim a deploy-window bypass; remove or define it. |
-| 701 | PAN-2005 | M | low | ok |  |  | Backlog Sequencer: Pickup Forecast |
-| 702 | PAN-2002 | XS | low | ok |  |  | [HUMAN-ONLY] Sign & notarize the macOS desktop build (Apple Developer ID) |
-| 703 | PAN-1999 | M | low | ok |  |  | Backlog Sequencer: one sequencer per project (currently a single global runner scoped to PAN) |
-| 707 | PAN-1958 | M | low | ok |  |  | Source-tagged programmatic delivery into pi conversation agents (extension sendUserMessage + input.source) |
-| 708 | PAN-1907 | M | low | ok |  |  | Generalize ToS gate: block ALL non-Claude-Code harnesses from Anthropic-subscription models; gray out + non-selectable + validate every… |
-| 710 | PAN-1878 | M | low | ok |  |  | process: bake 'docs updated' into acceptance criteria / definition-of-done in role + planning prompts |
-| 711 | PAN-1782 | M | low | ok |  |  | Handoff forks stall at "Injecting…" then die on double 300s summary timeout |
-| 713 | PAN-1646 | M | low | ok |  |  | Rabbit-hole drift detection and lift-to-new-conversation |
-| 714 | PAN-1643 | M | low | ok |  |  | Extend local Ollama support to Codex + Claude Code harnesses and dashboard model picker |
-| 715 | PAN-1592 | M | low | ok |  |  | Composer: make ephemeral composer state reload-durable (pasted images + unsent/failed message text) |
-| 716 | PAN-1581 | M | low | ok |  |  | Duplicate skills in picker: code-review collides with official plugin; beads/pan-flywheel/pan-handoff doubled across project+user sync |
-| 717 | PAN-1533 | M | low | ok |  |  | Fork-into-worktree from conversation branch chip |
-| 718 | PAN-1483 | XS | low | ok |  |  | Distinguish general-use skills from Panopticon-only dev skills in pan sync |
-| 719 | PAN-1482 | M | low | ok |  |  | Token spend report should aggregate data from repo, not just local machine |
-| 720 | PAN-1481 | M | low | ok |  |  | Add cost-event telemetry for Caveman token savings |
-| 721 | PAN-1356 | M | low | ok |  |  | Extend the memory Observation pipeline to ad-hoc conversations |
-| 722 | PAN-1242 | M | low | ok |  |  | Create a new issue directly from a kanban column |
-| 723 | PAN-1222 | M | low | ok |  |  | Project-templated DB lifecycle: auxiliary databases + seed refresh from prod |
-| 724 | PAN-1208 | M | low | ok |  |  | Polyrepo: support non-feature 'main' workspaces alongside feature-* |
-| 727 | PAN-4298 | XL | low | needs-refinement |  |  | Anywhere paid tier: run agents on hosted Fly capacity; tenant isolation, credentials, metering open; PAN-1676 unbuilt |
-| 728 | PAN-1152 | XS | low | ok |  |  | Remove PANOPTICON_DEV env-var persistence |
-| 731 | PAN-1123 | XS | low | ok |  |  | Channels delivery: surface failures, add fallback toggle, route conversations through channels |
-| 732 | PAN-1121 | M | low | ok |  |  | Context bloat: agents receive oversized prompts that exceed tool limits and force immediate compaction |
-| 733 | PAN-4248 | L | medium | ok |  |  | List, pull and delete local Ollama models (size, store, in-use) in CLI, dashboard and doctor; PAN-1641 sidecar has merged. |
-| 734 | PAN-1117 | M | low | ok |  |  | Memory: pinned docs (long-form doc chunking + retrieval) |
-| 735 | PAN-1116 | M | low | ok |  |  | Memory: cross-project search mode |
-| 736 | PAN-1065 | M | low | ok |  |  | Validate issueId at every shell-string interpolation site (defense in depth) |
-| 739 | PAN-3971 | L | low | ok |  |  | Overdeck-native artifact pages (pan artifact publish + state door + dashboard listing); body says backlog only, Claude artifacts work today |
-| 744 | PAN-3823 | XS | low | needs-refinement |  |  | Image-only report titled "pan sync issue"; needs the command, output text, and expected behavior |
-| 745 | PAN-1049 | M | low | needs-refinement |  |  | Spike: evaluate Tauri v2 desktop shell |
-| 746 | PAN-984 | XS | low | needs-refinement |  |  | Evaluate context-mode MCP server as session continuity + search layer |
-| 747 | PAN-5431 | XS | low | ok |  |  | CodeRabbit minor follow-up on PR #5429 (PAN-5424): RELEASING.md direct vs transitive deps wording; native path in a test assertion. |
-| 747 | PAN-5629 | XS | low | ok |  |  | 3 Minor CodeRabbit findings on merged PAN-5599 PR #5627: order-book docs wording and a post-backfill detail snapshot. |
-| 748 | PAN-962 | M | low | needs-refinement |  |  | Post-PAN-946: vBRIEF lifecycle follow-up plan |
-| 750 | PAN-5365 | S | low | needs-refinement |  |  | MCP memory_add gains a source param now that PAN-5360 shipped; the supersedes-on-agent-surface decision is still open. |
-| 751 | PAN-943 | M | low | ok |  |  | Add memory file review and management command |
-| 752 | PAN-908 | M | low | ok |  |  | PAN-908: Make work-agent spawn limits configurable and overridable |
-| 753 | PAN-898 | M | low | ok |  |  | Dashboard polling and WebSocket efficiency: remaining audit findings |
-| 754 | PAN-853 | L | low | needs-refinement |  |  | Evaluate terminal-bench@2.0 custom agent harnesses for Panopticon integration |
-| 756 | PAN-832 | M | low | needs-refinement |  |  | state.json staleness: lastActivity/costSoFar not updated as agent runs; /api/agents drops phase/cost/lastActivity |
-| 757 | PAN-4347 | S | low | ok |  |  | pan done appends continue.json decisions to the PR body so significant decisions outlive the workspace |
-| 758 | PAN-797 | M | low | needs-refinement |  |  | Cost display: cache write tokens not shown separately; investigate Claude Code discrepancy |
-| 759 | PAN-4275 | S | low | ok |  |  | Prove a local Ollama model can finish a real work-agent task; gemma4:12b made zero tool calls. PAN-1641 has merged. |
-| 760 | PAN-2836 | M | low | needs-refinement |  |  | Placement presets now belong on eltmon/okf#4 after the OKF v0.2 redesign; migrate verb collides; re-scope or move upstream |
-| 761 | PAN-790 | L | low | ok |  |  | PAN-789: Eliminate remaining TanStack Query polling |
-| 762 | PAN-786 | M | low | ok |  |  | Post planning Q\&A answers as issue comment |
-| 767 | PAN-773 | XS | low | ok |  |  | Design prompt-style overlays with model hierarchy and scoped toggles |
-| 768 | PAN-772 | M | low | stale |  |  | Auto-resume ladder paths it names are gone; terminal-stack consistency now means the Herdr/tmux contract in TERMINAL-BACKENDS.md |
-| 770 | PAN-769 | M | low | stale |  | PAN-750 | Phase-transition history no longer accumulates in a record; a churn metric would be rebuilt from PR review cycles or the pipeline journal |
-| 771 | PAN-765 | M | low | ok |  |  | Preserve trailing zeros in cost displays |
-| 773 | PAN-4425 | M | low | ok |  |  | Deft fork work in eltmon/directive (env off switch, external-orchestrator mode); outside the overdeck pipeline |
-| 775 | PAN-751 | M | low | ok |  |  | Historical Metrics Data Persistence |
-| 776 | PAN-750 | L | low | ok |  | PAN-751 | Complete Metrics Page Redesign |
-| 778 | PAN-747 | XS | low | ok |  |  | Conversation list items lack accessible labels in accessibility tree |
-| 781 | PAN-735 | M | low | ok |  |  | Settings page: review and configure overridden subagent model files |
-| 782 | PAN-730 | M | low | ok |  |  | Add provider account telemetry for credits, balances, and usage |
-| 783 | PAN-701 | XS | low | ok |  |  | Quick-Create conversation via keystroke using Conversations-page default model |
-| 784 | PAN-663 | XS | low | ok |  |  | Workspace frontend containers not auto-started for panopticon-cli self-hosted workspaces |
-| 786 | PAN-622 | M | low | ok |  |  | YAML workflow DAGs: custom per-project pipeline definitions |
-| 787 | PAN-623 | M | low | ok |  |  | Multi-channel workflow triggers: Slack, Discord, Telegram, GitHub webhooks |
-| 788 | PAN-624 | M | low | ok |  | PAN-622 | Loop nodes: iterative agent execution with conditional termination |
-| 791 | PAN-591 | XS | low | ok |  |  | Integrate Karpathy LLM guidelines into all Panopticon CLAUDE.md templates |
-| 795 | PAN-568 | M | low | ok |  |  | Kanban: Show workspace and tmux session counts in stats |
-| 797 | PAN-564 | M | low | needs-refinement |  |  | Reopened: cleanup called it fixed on main (menu opens upward, capped), but the verifier was unsure; confirm before work. |
-| 803 | PAN-468 | M | low | ok |  |  | Agent test conversations pollute production database |
-| 804 | PAN-461 | M | low | ok |  |  | Deep-wipe multi-step progress dialog |
-| 808 | PAN-2346 | XS | low | ok |  |  | docs: refresh AGENT_TYPES_INDEX.md to the post-Cut taxonomy in ROLES.md (xBRIEF items, foreman, conv-flywheel, worker role). |
-| 809 | PAN-2345 | XS | low | ok |  |  | docs: rewrite pan-done.md against done.ts + done-preflight.ts; fix continue path; point MERGE link at MERGE-WORKFLOW.md. |
-| 810 | PAN-2344 | XS | low | needs-refinement |  |  | docs: rewrite KANBAN-MODEL.md for the current pipeline; relabeled needs-rescope, so scope must be restated before work. |
-| 811 | PAN-2343 | XS | low | ok |  |  | docs: rewrite MISSION-CONTROL.md: state label from deriveStateLabel, membership, liveness.ts; review_status table is gone. |
-| 813 | PAN-2071 | XS | low | ok |  |  | docs: add user-facing page for the Hooks system |
-| 814 | PAN-2068 | XS | low | ok |  |  | docs: add user-facing page for Caveman (agent output compression) |
-| 815 | PAN-2067 | XS | low | ok |  |  | docs: add user-facing page for RTK (Bash output compression) |
-| 816 | PAN-1684 | XS | low | ok |  |  | build full marketing kit + plan (SEO, video list, channels) from MARKETING.md seed |
-| 817 | PAN-1683 | XS | low | ok |  |  | docs: canonical agent session-prefix registry + reconcile role taxonomy (ROLES.md/AGENT_TYPES_INDEX/CLAUDE.md) |
-| 818 | PAN-1474 | M | low | ok |  |  | Add ACKNOWLEDGEMENTS doc |
-| 819 | PAN-1469 | M | low | ok |  |  | End-to-end review and consolidation of all project documentation |
-| 820 | PAN-674 | XS | low | ok |  |  | docs: add glossary of Panopticon domain terms |
-| 823 | PAN-106 | M | high | stale |  |  | Cost prediction/estimation for in-progress work |
-| 824 | PAN-262 | M | high | stale |  |  | Refactor post-merge lifecycle into composable, idempotent operations |
-| 825 | PAN-176 | M | high | stale |  |  | PAN-176: Hook-enforced delegation guardrails for specialist agents |
-| 827 | PAN-324 | XS | medium | needs-refinement |  |  | Approval is now a PR review or the dashboard MERGE button; verify whether the agent detail pane already surfaces MERGE post-cut |
-| 828 | PAN-304 | S | medium | stale |  |  | closeLinearDirect returns stepOk even when state update never happens |
-| 830 | PAN-244 | S | medium | needs-refinement |  |  | Reopened: deep-wipe now removes worktree and branches; only a rare fallback path skips the prune. Narrow scope to that path. |
-| 831 | PAN-4332 | M | low | ok |  |  | Interop: continue t3code sessions in Overdeck and back via native transcripts; PAN-2609 Phase A has closed |
-| 832 | PAN-113 | S | medium | stale |  |  | Dashboard 'Start Agent' returns success before verifying agent actually started |
-| 833 | PAN-49 | XS | medium | stale |  |  | Fix CloisterService tests that require real runtime |
-| 834 | PAN-294 | M | medium | stale |  |  | Surface module initialization errors as system-level, not per-issue |
-| 836 | PAN-277 | M | medium | stale |  |  | Session reasoning capture & collaborative PRD refinement |
-| 838 | PAN-255 | M | medium | stale |  |  | Agents lack awareness of MCP tools |
-| 839 | PAN-252 | XS | medium | stale |  |  | Disable Sync with Main button when workspace is up to date |
-| 840 | PAN-243 | M | medium | stale |  |  | Audit dashboard actions: ensure all are available via CLI |
-| 842 | PAN-54 | L | medium | stale |  |  | e2e command for full workflow integration test |
-| 844 | PAN-37 | M | medium | stale |  |  | Support external PR selection for merge-agent |
-| 847 | PAN-2775 | S | low | needs-refinement |  |  | Stale: targets boot-correlated reaping (boot reconciliation) deleted by the PAN-3917 cut (ca15def); re-triage or close |
-| 848 | PAN-5033 | XS | medium | ok |  |  | OpenClaw Connect a bot snippet omits hooks.allowConversationAccess, so the needs-you summary stays off with no message. |
-| 849 | PAN-3505 | XS | low | needs-refinement |  |  | Stale: targets the flywheel state write door deleted by the PAN-3917 cut (ca15def); re-triage or close |
-| 850 | PAN-5043 | S | medium | ok |  |  | Commit the phone-app iOS Simulator harness (Miniflare connect stand-in, stub account service, rig steps) built twice by hand. |
-| 851 | PAN-5065 | L | medium | ok |  |  | Opt-in mode where a project's agents and gates stop seeing ~/.overdeck.env keys the project did not list. |
-| 852 | PAN-3321 | XS | low | stale |  |  | Stale: targets pan unstick deleted by the PAN-3917 cut (ca15def); re-triage or close |
-| 854 | PAN-762 | M | low | stale |  |  | Premise gone: models.overrides is a retired, ignored key since #4174, so there are no overrides left to warn about |
-| 855 | PAN-299 | M | low | stale |  |  | Granular session state persistence across context compaction |
-| 856 | PAN-298 | M | low | stale |  |  | Auto-detect package manager and runtime in workspace setup |
-| 857 | PAN-297 | M | low | stale |  |  | Workspace templates: pre/post tool hooks for auto-format, typecheck, lint |
-| 859 | PAN-271 | M | low | stale |  |  | Auto-assign Linear project from project config when creating issues |
-| 860 | PAN-265 | M | low | stale |  |  | Review skill categorization: all skills available everywhere via personal + workspace |
-| 862 | PAN-228 | M | low | stale |  |  | Shift-left post-edit diagnostics |
-| 863 | PAN-227 | M | low | stale |  |  | Phase gate validation |
-| 864 | PAN-198 | M | low | stale |  |  | Structured audit trail for agent actions |
-| 865 | PAN-190 | M | low | stale |  |  | PAN-190: Specialized reviewer prompts (industry best-practice checklists) |
-| 867 | PAN-177 | M | low | stale |  |  | PAN-177: Iteration limits with escalation for autonomous agents |
-| 869 | PAN-155 | L | low | stale |  |  | PAN-155: Redesign health page with Stitch (system overview, timeline, costs) |
-| 870 | PAN-146 | M | low | stale |  |  | PAN-146: Refine light mode theming across all dashboard pages |
-| 871 | PAN-55 | M | low | stale |  |  | Track specialist costs with time period filtering |
-| 872 | PAN-44 | M | low | stale |  |  | Planning should fetch ALL issue context: comments, attachments, linked issues, discussions |
-| 878 | PAN-2033 | M | low | needs-refinement |  |  | Subsumed by PAN-4003 (OMP harness removal): ohmypi message-delivery latency benchmark |
-| 879 | PAN-2032 | M | low | needs-refinement |  |  | Subsumed by PAN-4003 (OMP harness removal): local Ollama review role via omp |
-| 880 | PAN-5908 | XS | low | needs-refinement |  |  | Auto-filed CodeRabbit follow-up for PR #5901; same finding as PAN-5909 item 1. Close as duplicate of PAN-5909. |
-| 881 | PAN-2029 | M | low | needs-refinement |  |  | Subsumed by PAN-4003 (OMP harness removal): ohmypi-parser thinking_tokens capture |
-| 882 | PAN-2028 | M | low | needs-refinement |  |  | Subsumed by PAN-4003 (OMP harness removal): per-provider cost grouping keyed on omp |
-| 883 | PAN-2025 | M | low | needs-refinement |  |  | Operator decision drops Oh My Pi harness support (removal tracked in PAN-4003); close this ohmypi follow-up as won't-do. |
-| 887 | PAN-5449 | M | low | ok |  |  | Unblocked: PAN-4590 sast gate merged. A skipped sast scan renders as a green pass; add skipped state + findings list. |
-| 888 | PAN-5434 | M | low | ok |  |  | Codex apply_patch post-edit Semgrep scan; needs a hooks.json composer shared with SageOx. PAN-4591 merged; live Codex probe first. |
-| 889 | PAN-5453 | M | low | ok |  |  | One-time $3 Creem 'Extra 50 GB relay' product, per-account relayCapBytes and a live entitlement push to connect. Billing landed. |
-| 890 | PAN-5455 | M | low | ok |  |  | SIGNUP_MODE invite|open switch for overdeck.ai plus abuse limits; opening sign-up is the operator's launch call. Billing landed. |
-| 891 | PAN-4593 | L | low | needs-refinement |  |  | Semgrep Platform/Guardian tier; operator decisions (offer Guardian? contact Semgrep first?) still open — refine before work. |
-| 892 | PAN-5022 | L | medium | ok |  |  | Phone app: relay notification preferences to offline machines via the directory, and drop muted pushes on the phone. |
-| 894 | PAN-5029 | M | medium | needs-refinement |  |  | Grok Build Tailscale reach can't work: pan mcp serve verifies tokens only against its own machine. Needs a design choice. |
-| 895 | PAN-4842 | S | medium | ok |  |  | Phone app W-DOC: phone-app.mdx and updates to Anywhere, push, tailscale and service docs; finished last. |
-| 896 | PAN-4851 | S | low | needs-refinement |  |  | Open question: opt-in Overdeck reviewer for Deft-pipeline issues; operator says low priority, do not plan or start without them |
-| 897 | PAN-4887 | M | medium | ok |  |  | Phone app: let phone credentials reach linked machines (fleet Needs-you, linked-conv proxy, /ws/linked); PAN-4835 merged. |
-| 898 | PAN-5207 | L | low | needs-refinement |  | PAN-5202 | Parked by the operator: Flux meeting bots for Zoom, Teams, Meet, Slack as a paid integration. Do not start. |
-| 899 | PAN-5456 | M | low | needs-refinement |  | PAN-4297 | +100 GB hosted vault add-on; billing model (Creem per-unit vs variants) undecided; needs hosted vault PAN-4297 first. |
-| 902 | PAN-5444 | XS | low | ok |  |  | Two Minor CodeRabbit findings left on merged PR #5443: semgrep repo rules resolve from event cwd; hook tests not isolated from Docker. |
-| 903 | PAN-5405 | S | medium | ok |  |  | CodeRabbit follow-up on PR #5403: changes-query refetch after turns, Send menu keyboard/scheduling guard, tab-menu focus. |
-| 904 | PAN-2423 | XS | low | stale |  |  | Likely fixed: rebuild now uses the PAN-3049 resolver (docker.ts:181) and reap has no hardcoded prefix; confirm and close. |
-| 907 | PAN-5467 | XL | low | needs-refinement | ✓ |  | Docs epic: all 23 referenced child issues are closed and no open child remains; confirm the overhaul is done and close. |
-| 908 | PAN-5935 | XS | low | ok |  |  | God View replayed merge animations on page load; fix already landed on main (8bed3ce7962). Only close-out remains. |
-| 909 | PAN-5939 | XS | low | ok |  |  | Phantom QUEUED reviewer cards on quick reviews; fix already on main (1f68823c874, bd8ba3171b7). Only close-out remains. |
+| 494 | PAN-3909 | M | medium | needs-refinement |  |  | One agents read door (operator-directed); the cut deleted the agents table and made liveness.ts canonical — re-scope what remains |
+| 495 | PAN-2659 | S | medium | ok |  |  | acquireRecordLock survives for the planning auto-start consent lock; an ownerless lock after a crash is never reclaimed. |
+| 496 | PAN-3831 | S | medium | ok |  |  | Model picker: gray out models whose provider has no API key or subscription login (per-provider readiness resolver) |
+| 498 | PAN-538 | S | medium | ok |  |  | pan reload freshness guard must also verify the frontend bundle |
+| 499 | PAN-1164 | M | medium | ok |  |  | Conversation diff summaries update live over WebSocket (drop 5s polling) |
+| 500 | PAN-3563 | S | medium | needs-refinement |  |  | pan unstick is gone; verify whether a spawned-but-never-briefed role agent can still read as running forever under liveness.ts |
+| 501 | PAN-1041 | M | medium | ok |  |  | Audit and consolidate REMOTE/LOCAL gates in work-agent prompt template |
+| 502 | PAN-924 | L | medium | needs-refinement |  |  | Spike: evaluate GitNexus for Panopticon integration |
+| 504 | PAN-4568 | XS | medium | ok |  |  | Codex sub-agent turn start shows thread: not sub: label; adoption lands one frame late. PAN-4563 replay test has landed. |
+| 506 | PAN-3530 | S | medium | ok |  |  | Four God View components poll on 30s timers instead of the documented /ws/rpc event contract. |
+| 507 | PAN-3131 | L | medium | ok |  |  | Support xBRIEF planRef sharding so a 1.1MB/227-item plan stops making every finalize failure whole-plan-fatal. |
+| 509 | PAN-3057 | S | medium | needs-refinement |  |  | Compaction tracking is gone; remaining bug = GPT-5.6 context window declared twice (372K vs 150K); verify separately |
+| 510 | PAN-3892 | M | medium | needs-refinement |  |  | Substrate review follow-ups deferred from PAN-3845 (minor findings, config clear-sentinel); split into workable items |
+| 511 | PAN-4918 | M | medium | ok |  |  | Six Anywhere UI bugs seen while filming: Codex keeps Claude model, Zen models listed first, chip wrap, Pull-here state, no remote archive. |
+| 512 | PAN-863 | M | medium | ok |  |  | One-shot sweep of stale feature branches and worktrees predating the reaper |
+| 513 | PAN-817 | M | medium | ok |  |  | Improve planning dialog layout and content fit |
+| 517 | PAN-646 | XS | medium | needs-refinement |  |  | Cancel no longer clears beads or a record; a Recover workflow now means reopening the tracker issue and re-planning |
+| 518 | PAN-532 | M | medium | ok |  |  | Per-project and per-issue model overrides for pipeline roles |
+| 520 | PAN-2685 | M | medium | ok |  |  | Annotated live preview: Codex-style annotate-the-app feedback delivered to agents |
+| 521 | PAN-2626 | M | medium | ok |  |  | allow composer model switching within the same model family (e.g. Sonnet → Fable) |
+| 522 | PAN-5231 | S | medium | ok |  |  | Explorer: retrying Send through pipeline after a partial failure creates a second issue and branch. |
+| 522 | PAN-5575 | S | medium | ok |  |  | TTS Voice Map and Utterance Templates offer 10 event keys nothing emits; mapped voices and templates never apply. |
+| 523 | PAN-5204 | S | medium | ok |  |  | Voice: mixed 16/24 kHz sample rates on /ws/voice, and dictation turns leak into AutoPreso as errors. |
+| 523 | PAN-5574 | S | medium | ok |  |  | Settings TTS Rate is sent to the Qwen3-TTS daemon, which ignores it; fix in the daemon or remove the control. |
+| 524 | PAN-2625 | XS | medium | ok |  |  | auto-run /pan-new-project on project creation + setup banner, checklist, teaching empty states, and a guided demo issue |
+| 524 | PAN-5577 | S | medium | ok |  |  | Settings Voice input device, output device and volume are saved to localStorage but nothing reads them. |
+| 525 | PAN-2608 | M | medium | ok |  |  | Persistent collaboration roles (owner/editor/viewer) and organizations |
+| 526 | PAN-2582 | M | medium | ok |  |  | show slot assignments on the vBRIEF DAG + unify swarm/tiered terminology (Lead/Crew or Trunk/Lanes) |
+| 527 | PAN-2566 | L | medium | ok | ✓ |  | Triage list of genuine Traycer capability gaps; a container for child issues, not directly workable. |
+| 528 | PAN-2565 | M | medium | ok |  |  | Multi-agent conversations: N agent sessions in one task surface with agent-to-agent messaging |
+| 529 | PAN-3735 | S | medium | ok |  |  | Sandboxed pan CLI reports 'dashboard down, run pan up' when the real cause is no network; sends agents down the wrong path. |
+| 531 | PAN-3054 | M | medium | ok |  |  | Benchmark matrix, redesigned 2026-09-29 as E6 of the model-routing PRD; its medians feed PAN-4364 and PAN-4367 |
+| 532 | PAN-2977 | M | medium | ok |  | PAN-2976 | Settings surface that detects installed ACP CLIs, renders the capability checklist, and guides login without a manual terminal. |
+| 533 | PAN-2557 | M | medium | ok |  |  | project-level 'Restart All' context action |
+| 537 | PAN-3772 | XS | medium | ok |  |  | Conv view renders Claude Code's synthetic 'no visible output' nudge as an operator message; should read as plumbing. |
+| 538 | PAN-3853 | S | medium | needs-refinement |  |  | Review synthesizer self-declared an operator override; that override door was deleted by the cut — verify on the PR-review path |
+| 539 | PAN-3830 | S | medium | ok |  |  | OpenCode provider: curate picker models via Settings favorites (OpenRouter pattern) instead of listing every discovered model |
+| 540 | PAN-4924 | S | medium | ok |  |  | linked-machines.mdx promises switch model for running conversations; dashboard disables it. Fix docs or add the control. |
+| 541 | PAN-4367 | M | medium | ok |  |  | Replace inherited capability scores for Sonnet 5.5, GPT-6 Sol/Luna with measured ones; eval harness has closed |
+| 542 | PAN-2443 | M | medium | ok |  |  | OpenTelemetry GenAI semconv |
+| 543 | PAN-2442 | M | medium | ok |  |  | Agent Client Protocol (ACP) as Overdeck's structured control plane |
+| 544 | PAN-2409 | M | medium | ok |  |  | enforce the workspace boundary |
+| 545 | PAN-5145 | S | medium | ok |  |  | CLIProxy oauth-model-alias hides gpt-6-sol, gpt-5.6-terra and gpt-5.6-luna by their own ids on claude-code. |
+| 546 | PAN-5201 | XL | medium | ok |  |  | Speaker-aware STT: diarizing engines (Speechmatics, AssemblyAI, Muse, Voxtral, NeMo) and one VoiceSettings contract. |
+| 547 | PAN-2392 | M | medium | needs-refinement |  |  | Standing Crew survives; panel becomes a cost view from cost_events + tier-metrics; verdict/escalation columns need a new source. |
+| 548 | PAN-2335 | XS | medium | ok |  |  | chore: review the full open backlog for junk/stale/nonsensical issues |
+| 549 | PAN-2295 | L | medium | needs-refinement |  |  | built-in web browser surface (openable like terminal/Claude Code/Codex) + native Agentation integration |
+| 550 | PAN-3767 | S | medium | ok |  |  | Model switch could hang at 'Saving…'; onError toast landed, remaining work is reproducing the hang on a healthy server. |
+| 551 | PAN-3615 | S | medium | needs-refinement |  |  | TTS silent 9+ days from four stacked failures; three already fixed, only follow-ups remain — rescope to what is left. |
+| 552 | PAN-3558 | S | medium | ok |  |  | Subagent rail shows no model or provider, so mixed-model orchestration needs a transcript open per row to see what it is running. |
+| 554 | PAN-3333 | M | medium | ok |  |  | Model pickers show $/1M, which says nothing under a subscription; show relative plan-quota drain among sibling models. |
+| 555 | PAN-3058 | M | medium | ok |  |  | Ship named crew presets that populate the whole tiered_execution block so operators don't hand-build the crew table. |
+| 556 | PAN-2288 | L | medium | ok |  |  | tmux managed-server: lossless auto-migration of dirty-founded servers + boot-time ensure call |
+| 557 | PAN-2065 | M | medium | ok |  |  | unified usage & headroom panel across all provider plans (z.ai, Anthropic, Codex, OpenRouter) |
+| 561 | PAN-4366 | M | medium | ok |  |  | Plan the Haiku 4.5 successor and give workhorse:cheap a consumer or drop it; gated on E4 summary-faithfulness |
+| 562 | PAN-5314 | S | medium | ok |  |  | CodeRabbit follow-up on PR #5313 (CLIProxy pool): body-read timeout, cache-miss coalescing, reset timestamps. |
+| 563 | PAN-5267 | S | medium | ok |  |  | CodeRabbit follow-up on PR #5266: escalation limit and caching transient GraphQL errors as missing issues. |
+| 563 | PAN-5892 | S | medium | ok |  |  | Phone Delete account should open the web account page instead of calling DELETE /v1/account, which now 403s. Follows PR #5889. |
+| 564 | PAN-2004 | M | medium | ok |  |  | Resumable Planning node: double-click a planned issue's Planning to resume the planning agent |
+| 565 | PAN-5896 | S | low | ok |  |  | Record Fly Sprite runtime as compute cost events; the Sprites provider (PAN-5838) has merged. |
+| 566 | PAN-5910 | L | medium | ok |  |  | Run work agents on Fly Sprites (pan start --remote --machine sprites); split from PAN-5838, which has merged. |
+| 569 | PAN-5912 | M | medium | ok |  |  | Dashboard and doctor surfaces for Sprites: add-Sprite dialog, machine picker option, paid band, doctor token row. |
+| 570 | PAN-1967 | M | medium | needs-refinement |  |  | Flywheel must re-validate (re-plan) pre-cutover plans before implementing them |
+| 571 | PAN-1965 | M | medium | ok |  |  | Project pipeline view: true-state buckets + lens reconciliation (pipeline as exception queue) |
+| 572 | PAN-1937 | M | medium | ok |  |  | feat: data export |
+| 573 | PAN-1926 | M | medium | ok |  |  | --big flag to lift strike's precision-only scope guard (operator-authorized larger strikes) |
+| 574 | PAN-1916 | M | medium | ok |  |  | configurable web search providers (Exa, Tavily, Brave, Perplexity) |
+| 575 | PAN-1854 | M | medium | ok |  |  | Define handoff strategy for large conversations: external vs source authoring + tail-biased read |
+| 576 | PAN-1853 | M | medium | ok |  |  | Surface a transcript-size warning on growing conversations (2 MB warn / 10 MB strong-nudge tiers) |
+| 577 | PAN-1852 | XS | medium | ok |  |  | Capability-tiered work-agent model selection: difficulty→capability-floor routing from benchmark-anchored eval data |
+| 578 | PAN-1844 | M | medium | ok |  |  | Deep-linkable Command Deck: reflect selected issue/agent in the browser URL + make activity notifications link to the specific view |
+| 579 | PAN-5202 | XL | medium | ok |  | PAN-5201 | Flux: experimental live meeting page capturing open items, ticket proposals and diagrams. Depends on PAN-5201. |
+| 580 | PAN-5141 | M | medium | ok |  |  | Reviewer pairing code: multi-day, reusable, restart-safe code so app store review can pair unattended. |
+| 582 | PAN-1839 | M | medium | ok |  |  | Settings → Providers: show each provider's default harness in the collapsed row (no expand needed) |
+| 583 | PAN-1776 | M | medium | ok |  |  | Hot-updatable message delivery: version-stamped supervisors + server-side delivery logic |
+| 587 | PAN-4409 | M | medium | ok |  |  | Overdeck integration on OKF v0.2.0 (injector trust tiers, new verbs); blocked on external eltmon/okf#9 |
+| 588 | PAN-4410 | M | medium | ok |  | PAN-4409 | Migrate eltmon/overdeck-knowledge to OKF v0.2 and refresh stale concepts; last link in the OKF chain |
+| 589 | PAN-2978 | S | medium | ok |  | PAN-2976, PAN-2977 | Opt-in per-agent install recipes for ACP CLIs from the setup UI; deliberately separated for its supply-chain trust decision. |
+| 590 | PAN-4878 | XS | low | ok |  |  | Delete dead ox curl installer in prereqs registry; PAN-4852 builds ox from the pinned fork commit, so ~/.local/bin/ox is never used. |
+| 591 | PAN-1754 | M | medium | ok |  |  | surface + edit the host claude CLI default model (~/.claude/settings.json) from the Settings page |
+| 593 | PAN-1750 | M | medium | ok |  |  | UAT assembly/conflict agent |
+| 594 | PAN-1748 | M | medium | ok |  |  | reuse uat-assembly conflict resolutions across generations (rerere or resolution replay) |
+| 596 | PAN-1685 | XS | medium | ok |  |  | Show model capability icons in conversation dialogs + complete per-model vision (supportsImages) audit |
+| 599 | PAN-1657 | M | medium | ok |  |  | feat: one-off double-check reviews with a user-specified agent/harness + settings-managed default reviewer |
+| 600 | PAN-1656 | M | medium | ok |  |  | Skills page: make it a full management surface (browse, review, edit, scope, sync status) |
+| 601 | PAN-1655 | M | medium | ok |  |  | Skills: scope by audience AND by agent role (conversation/work/review/ship/plan/test), sync accordingly |
+| 602 | PAN-1654 | XS | medium | ok |  |  | run lint:skills from source via tsx, skip CLI dist build (salvaged from PAN-1615 workspace) |
+| 603 | PAN-1653 | XS | medium | ok |  |  | batch local embedding in buildDocsIndex (salvaged from PAN-1617 workspace) |
+| 604 | PAN-5309 | S | low | ok |  |  | CodeRabbit minor findings on the PAN-5283 Flywheel page redesign; verify each against main before fixing. |
+| 605 | PAN-5308 | S | low | ok |  |  | CodeRabbit findings on the PAN-5282 CLIProxy v8 upgrade: config-write ordering, Windows upgrade staging. |
+| 608 | PAN-1550 | M | medium | ok |  |  | BrowserPane half only; the FilesPane half is superseded by the PAN-5183 file explorer, whose children have all closed. |
+| 609 | PAN-1545 | XS | medium | ok |  |  | New Terminal button |
+| 610 | PAN-1542 | XS | medium | ok |  |  | Spawn-refusal modal: render the three-button workflow on dirty-workspace 409 |
+| 613 | PAN-1485 | S | medium | needs-refinement |  |  | Remaining scope after #4655 auto-settle: day-10 archive + favorite clearing; close-or-keep is an operator call. |
+| 613 | PAN-5578 | XS | low | ok |  |  | pan-tts SKILL.md and EXTERNAL-EVENT-STREAM.md cite a private sidecar, port 3000, 2048-dim embeddings, stale catalog. |
+| 615 | PAN-1443 | M | low | stale |  |  | Specs live directly under .pan/specs now; only check that no stale legacy files remain under docs/prds/ |
+| 616 | PAN-1442 | M | medium | ok |  |  | Follow-up to PAN-829: voice-sampler.html cleanup in pan-tts repo |
+| 618 | PAN-1223 | M | medium | ok |  |  | Auto-update for users in the field (npm + desktop binaries) |
+| 619 | PAN-1165 | M | medium | ok |  |  | Lightweight review path for small/trivial PRs |
+| 620 | PAN-1151 | XS | medium | ok |  |  | Anthropic Enterprise auth: distinguish from consumer subscription for Pi+Anthropic harness gating |
+| 621 | PAN-4360 | S | medium | ok |  |  | Add pan claude upgrade and offer the Claude Code upgrade in pan install / pan sync; PAN-4359 has closed |
+| 621 | PAN-5911 | M | medium | needs-refinement |  |  | Park idle Sprite links so Sprites pause instead of being destroyed; several design decisions still open in the body. |
+| 624 | PAN-1037 | M | medium | ok |  |  | Retire 'planning-' tmux prefix |
+| 627 | PAN-3157 | XS | medium | ok |  |  | Rescoped: Awareness rail should show conv-flywheel as the Flywheel with its last tick (derive-status.ts) and link to /flywheel. |
+| 628 | PAN-5067 | M | medium | ok |  |  | Skill overrides: bad-YAML issue file is overwritten on write (data loss), license detection gaps, Pi ignores --pack silently. |
+| 629 | PAN-4908 | S | low | ok |  |  | Other remote-not-enabled messages name no file and the dead verb 'pan remote setup'; reuse PAN-4905's remoteEnabledHint(). |
+| 630 | PAN-5130 | S | medium | ok |  |  | pan project add gains --issue-prefix for any tracker; --linear-team becomes a deprecated alias. Follow-up to closed PAN-51. |
+| 631 | PAN-947 | M | medium | ok |  |  | feat: project management actions in unified sidebar |
+| 633 | PAN-903 | M | medium | ok |  |  | Detect ~/.claude.json corruption on startup and surface it in the dashboard |
+| 635 | PAN-901 | XS | medium | ok |  |  | Settings: add Maintenance panel with Claude Code Organizer + Config Editor quick-launch |
+| 637 | PAN-4308 | S | medium | ok |  |  | Settle reaped Fly remote transcripts into the Session Vault; PAN-4295 auto-reap landed, still blocked by PAN-2609 (engine). |
+| 640 | PAN-675 | M | medium | needs-refinement |  |  | Deacon: detect API rate-limit events, surface on dashboard, auto-restart when window resets |
+| 641 | PAN-654 | L | medium | ok |  |  | Project Setup Wizard |
+| 642 | PAN-649 | M | medium | ok |  |  | Render Excalidraw drawings inline in Claude Code conversations |
+| 643 | PAN-637 | XS | medium | ok |  |  | Direct issue kickoff (skip planning) from dashboard UI |
+| 645 | PAN-613 | M | medium | needs-refinement |  |  | Investigate thinking effort levels for agents |
+| 651 | PAN-531 | XS | medium | ok |  |  | PAN: Windows Electron support (WSL2 required) |
+| 652 | PAN-452 | M | medium | ok |  |  | Conversation input bar |
+| 653 | PAN-450 | M | medium | ok |  |  | Adopt remaining Effect patterns |
+| 655 | PAN-5154 | L | low | needs-refinement |  |  | GitHub account, token and host per owner (work accounts, GHES). Not scheduled; needs a PRD first. |
+| 656 | PAN-1066 | M | medium | ok |  |  | Complete PAN-1048 R5: retire dispatchParallelReview body and specialists.ts module |
+| 660 | PAN-2936 | M | low | ok |  |  | Handle loop.max_steps_exceeded: detect and nudge agents to continue instead of stranding them |
+| 661 | PAN-4373 | M | medium | ok |  |  | Optional Jev relevance filter for prompt-time memory injection candidates; both prerequisites have closed |
+| 662 | PAN-2868 | M | low | ok |  |  | Desktop window opens at fixed 1400×900 |
+| 663 | PAN-2767 | M | low | ok |  |  | Expose Codex app-server conversation controls in the dashboard |
+| 664 | PAN-2679 | M | low | ok |  |  | conv-lookup skill: resolve transcripts for codex and pi harness conversations |
+| 665 | PAN-2662 | M | low | ok |  |  | Add project context-menu actions scoped to issues currently in the pipeline |
+| 666 | PAN-2645 | M | low | ok |  |  | Add opt-in Observation-first conversation view |
+| 667 | PAN-2635 | XS | low | ok |  |  | pay down the 152-error src/dashboard/server typecheck debt |
+| 668 | PAN-5066 | M | medium | ok |  |  | Project skills in .pan/skills skip the CLI workspace fallback, never refresh, lose to bundled skills, and never reach Codex/Pi. |
+| 670 | PAN-4350 | M | medium | needs-refinement |  |  | Re-dispatch budget for foreman items; issue itself flags an unresolved conflict with the no-stored-state rule |
+| 671 | PAN-4003 | L | medium | ok |  |  | Parked: delete the ohmypi/omp harness, keep Pi; obsoletes 10 open ohmypi issues and shrinks PAN-3958's CH-7 scope |
+| 672 | PAN-4368 | S | medium | ok |  |  | Operator-run checklist: verify Sonnet 5.5 across switch-model, fork and compaction (model-locked thinking blocks) |
+| 673 | PAN-2622 | M | low | ok |  |  | cloister.toml materializes ALL defaults into the user file |
+| 674 | PAN-2600 | XS | low | ok |  |  | Retire the Codex TUI path after app-server burn-in (no-loss audit gate) |
+| 675 | PAN-2533 | XS | low | ok |  |  | UAT workspace magic-link login 502: Traefik picks unreachable panopticon IP for multi-homed fe/api |
+| 677 | PAN-2514 | M | low | ok |  |  | Claude Code Traffic Inspector |
+| 680 | PAN-2449 | M | low | ok |  |  | start-planning: GITHUB_REPOS env shadows projects.yaml github_repo; unknown IDs fall through to Linear and plan the wrong issue |
+| 682 | PAN-3940 | XL | low | ok | ✓ |  | Parked epic: event-driven plugin/hook system on pipeline-notifier + hygiene-scheduler; do not pick up until the journal has soaked |
+| 682 | PAN-5608 | S | low | ok |  |  | Orders routes resolve .pan from raw project.path, CLI via issue_routing; latent split for routed projects. Never fired yet. |
+| 684 | PAN-2406 | S | low | ok |  |  | Remaining scope: findAllWorkspacePaths must also enumerate -strike-wt and named-suffix worktrees; gaps 1 and 3 are moot. |
+| 686 | PAN-4823 | XL | medium | ok | ✓ |  | Epic: Capacitor phone client for Anywhere without Tailscale; 15 children filed (#4828-4843); OD-1 settled; PAN-4774 done. |
+| 687 | PAN-2353 | M | low | needs-refinement |  |  | Overdeck Anywhere P1b: Hermes external-agent bridge (scoped API + Fly 6PN) |
+| 688 | PAN-5518 | S | medium | needs-refinement |  |  | roles.<role>.harness validates but no pipeline spawn reads it; CLI help says it is a default. Needs honor-or-retire decision first. |
+| 689 | PAN-3133 | S | low | ok |  |  | Evaluation spike for TRON encoding of prompt-bound xBRIEF payloads; savings are modest today since agents get a bounded slice. |
+| 690 | PAN-5082 | XL | medium | ok |  |  | Move every MCP surface to SDK v2 for the 2026-07-28 spec while keeping 2025-11-25 clients; time it on PAN-5083 data. |
+| 692 | PAN-2282 | M | low | ok |  |  | Conversation view shows no history for ohmypi-harness conversations |
+| 693 | PAN-2091 | XS | low | ok |  |  | delete dead IssueCockpitBody cockpit subtree (8 files, superseded by IssueMissionControl) |
+| 694 | PAN-2085 | M | low | ok |  |  | Auto-isolate conversations in a lightweight git worktree (Conductor-style workspaces) |
+| 696 | PAN-2083 | M | low | ok |  | PAN-1592 | Composer: a failed first send leaves the text in BOTH the composer box and the retry outbox |
+| 698 | PAN-2074 | XS | low | ok |  |  | research: evaluate ponytail (DietrichGebert/ponytail) for prompt compression and consider building in-house |
+| 700 | PAN-2006 | M | low | ok |  |  | Pipeline semantics lock-down: Definition of Ready, pickup gates (parked/vetoed/blocks-main), unblock override, and Run definition |
+| 700 | PAN-5487 | XS | low | ok |  |  | pan scope --help says it moves xBRIEF files; the code rewrites status fields in place. Reword 5 descriptions. |
+| 701 | PAN-5550 | XS | low | ok |  |  | pan reload --force is a no-op and help plus core-commands.mdx still claim a deploy-window bypass; remove or define it. |
+| 702 | PAN-2005 | M | low | ok |  |  | Backlog Sequencer: Pickup Forecast |
+| 703 | PAN-2002 | XS | low | ok |  |  | [HUMAN-ONLY] Sign & notarize the macOS desktop build (Apple Developer ID) |
+| 704 | PAN-1999 | M | low | ok |  |  | Backlog Sequencer: one sequencer per project (currently a single global runner scoped to PAN) |
+| 708 | PAN-1958 | M | low | ok |  |  | Source-tagged programmatic delivery into pi conversation agents (extension sendUserMessage + input.source) |
+| 709 | PAN-1907 | M | low | ok |  |  | Generalize ToS gate: block ALL non-Claude-Code harnesses from Anthropic-subscription models; gray out + non-selectable + validate every… |
+| 712 | PAN-1782 | M | low | ok |  |  | Handoff forks stall at "Injecting…" then die on double 300s summary timeout |
+| 714 | PAN-1646 | M | low | ok |  |  | Rabbit-hole drift detection and lift-to-new-conversation |
+| 715 | PAN-1643 | M | low | ok |  |  | Extend local Ollama support to Codex + Claude Code harnesses and dashboard model picker |
+| 716 | PAN-1592 | M | low | ok |  |  | Composer: make ephemeral composer state reload-durable (pasted images + unsent/failed message text) |
+| 717 | PAN-1581 | M | low | ok |  |  | Duplicate skills in picker: code-review collides with official plugin; beads/pan-flywheel/pan-handoff doubled across project+user sync |
+| 718 | PAN-1533 | M | low | ok |  |  | Fork-into-worktree from conversation branch chip |
+| 719 | PAN-1483 | XS | low | ok |  |  | Distinguish general-use skills from Panopticon-only dev skills in pan sync |
+| 720 | PAN-1482 | M | low | ok |  |  | Token spend report should aggregate data from repo, not just local machine |
+| 721 | PAN-1481 | M | low | ok |  |  | Add cost-event telemetry for Caveman token savings |
+| 722 | PAN-1356 | M | low | ok |  |  | Extend the memory Observation pipeline to ad-hoc conversations |
+| 723 | PAN-1242 | M | low | ok |  |  | Create a new issue directly from a kanban column |
+| 724 | PAN-1222 | M | low | ok |  |  | Project-templated DB lifecycle: auxiliary databases + seed refresh from prod |
+| 725 | PAN-1208 | M | low | ok |  |  | Polyrepo: support non-feature 'main' workspaces alongside feature-* |
+| 728 | PAN-4298 | XL | low | needs-refinement |  |  | Anywhere paid tier: run agents on hosted Fly capacity; tenant isolation, credentials, metering open; PAN-1676 unbuilt |
+| 729 | PAN-1152 | XS | low | ok |  |  | Remove PANOPTICON_DEV env-var persistence |
+| 732 | PAN-1123 | XS | low | ok |  |  | Channels delivery: surface failures, add fallback toggle, route conversations through channels |
+| 733 | PAN-1121 | M | low | ok |  |  | Context bloat: agents receive oversized prompts that exceed tool limits and force immediate compaction |
+| 734 | PAN-4248 | L | medium | ok |  |  | List, pull and delete local Ollama models (size, store, in-use) in CLI, dashboard and doctor; PAN-1641 sidecar has merged. |
+| 735 | PAN-1117 | M | low | ok |  |  | Memory: pinned docs (long-form doc chunking + retrieval) |
+| 736 | PAN-1116 | M | low | ok |  |  | Memory: cross-project search mode |
+| 737 | PAN-1065 | M | low | ok |  |  | Validate issueId at every shell-string interpolation site (defense in depth) |
+| 740 | PAN-3971 | L | low | ok |  |  | Overdeck-native artifact pages (pan artifact publish + state door + dashboard listing); body says backlog only, Claude artifacts work today |
+| 745 | PAN-3823 | XS | low | needs-refinement |  |  | Image-only report titled "pan sync issue"; needs the command, output text, and expected behavior |
+| 746 | PAN-1049 | M | low | needs-refinement |  |  | Spike: evaluate Tauri v2 desktop shell |
+| 747 | PAN-984 | XS | low | needs-refinement |  |  | Evaluate context-mode MCP server as session continuity + search layer |
+| 748 | PAN-5431 | XS | low | ok |  |  | CodeRabbit minor follow-up on PR #5429 (PAN-5424): RELEASING.md direct vs transitive deps wording; native path in a test assertion. |
+| 748 | PAN-5629 | XS | low | ok |  |  | 3 Minor CodeRabbit findings on merged PAN-5599 PR #5627: order-book docs wording and a post-backfill detail snapshot. |
+| 749 | PAN-962 | M | low | needs-refinement |  |  | Post-PAN-946: vBRIEF lifecycle follow-up plan |
+| 751 | PAN-5365 | S | low | needs-refinement |  |  | MCP memory_add gains a source param now that PAN-5360 shipped; the supersedes-on-agent-surface decision is still open. |
+| 753 | PAN-908 | M | low | ok |  |  | PAN-908: Make work-agent spawn limits configurable and overridable |
+| 754 | PAN-898 | M | low | ok |  |  | Dashboard polling and WebSocket efficiency: remaining audit findings |
+| 755 | PAN-853 | L | low | needs-refinement |  |  | Evaluate terminal-bench@2.0 custom agent harnesses for Panopticon integration |
+| 757 | PAN-832 | M | low | needs-refinement |  |  | state.json staleness: lastActivity/costSoFar not updated as agent runs; /api/agents drops phase/cost/lastActivity |
+| 758 | PAN-4347 | S | low | ok |  |  | pan done appends continue.json decisions to the PR body so significant decisions outlive the workspace |
+| 759 | PAN-797 | M | low | needs-refinement |  |  | Cost display: cache write tokens not shown separately; investigate Claude Code discrepancy |
+| 760 | PAN-4275 | S | low | ok |  |  | Prove a local Ollama model can finish a real work-agent task; gemma4:12b made zero tool calls. PAN-1641 has merged. |
+| 761 | PAN-2836 | M | low | needs-refinement |  |  | Placement presets now belong on eltmon/okf#4 after the OKF v0.2 redesign; migrate verb collides; re-scope or move upstream |
+| 762 | PAN-790 | L | low | ok |  |  | PAN-789: Eliminate remaining TanStack Query polling |
+| 763 | PAN-786 | M | low | ok |  |  | Post planning Q\&A answers as issue comment |
+| 768 | PAN-773 | XS | low | ok |  |  | Design prompt-style overlays with model hierarchy and scoped toggles |
+| 769 | PAN-772 | M | low | stale |  |  | Auto-resume ladder paths it names are gone; terminal-stack consistency now means the Herdr/tmux contract in TERMINAL-BACKENDS.md |
+| 771 | PAN-769 | M | low | stale |  | PAN-750 | Phase-transition history no longer accumulates in a record; a churn metric would be rebuilt from PR review cycles or the pipeline journal |
+| 772 | PAN-765 | M | low | ok |  |  | Preserve trailing zeros in cost displays |
+| 774 | PAN-4425 | M | low | ok |  |  | Deft fork work in eltmon/directive (env off switch, external-orchestrator mode); outside the overdeck pipeline |
+| 777 | PAN-750 | L | low | ok |  |  | Complete Metrics Page Redesign |
+| 782 | PAN-735 | M | low | ok |  |  | Settings page: review and configure overridden subagent model files |
+| 783 | PAN-730 | M | low | ok |  |  | Add provider account telemetry for credits, balances, and usage |
+| 784 | PAN-701 | XS | low | ok |  |  | Quick-Create conversation via keystroke using Conversations-page default model |
+| 785 | PAN-663 | XS | low | ok |  |  | Workspace frontend containers not auto-started for panopticon-cli self-hosted workspaces |
+| 787 | PAN-622 | M | low | ok |  |  | YAML workflow DAGs: custom per-project pipeline definitions |
+| 788 | PAN-623 | M | low | ok |  |  | Multi-channel workflow triggers: Slack, Discord, Telegram, GitHub webhooks |
+| 792 | PAN-591 | XS | low | ok |  |  | Integrate Karpathy LLM guidelines into all Panopticon CLAUDE.md templates |
+| 796 | PAN-568 | M | low | ok |  |  | Kanban: Show workspace and tmux session counts in stats |
+| 798 | PAN-564 | M | low | needs-refinement |  |  | Reopened: cleanup called it fixed on main (menu opens upward, capped), but the verifier was unsure; confirm before work. |
+| 805 | PAN-461 | M | low | ok |  |  | Deep-wipe multi-step progress dialog |
+| 809 | PAN-2346 | XS | low | ok |  |  | docs: refresh AGENT_TYPES_INDEX.md to the post-Cut taxonomy in ROLES.md (xBRIEF items, foreman, conv-flywheel, worker role). |
+| 810 | PAN-2345 | XS | low | ok |  |  | docs: rewrite pan-done.md against done.ts + done-preflight.ts; fix continue path; point MERGE link at MERGE-WORKFLOW.md. |
+| 811 | PAN-2344 | XS | low | needs-refinement |  |  | docs: rewrite KANBAN-MODEL.md for the current pipeline; relabeled needs-rescope, so scope must be restated before work. |
+| 812 | PAN-2343 | XS | low | ok |  |  | docs: rewrite MISSION-CONTROL.md: state label from deriveStateLabel, membership, liveness.ts; review_status table is gone. |
+| 814 | PAN-2071 | XS | low | ok |  |  | docs: add user-facing page for the Hooks system |
+| 815 | PAN-2068 | XS | low | ok |  |  | docs: add user-facing page for Caveman (agent output compression) |
+| 816 | PAN-2067 | XS | low | ok |  |  | docs: add user-facing page for RTK (Bash output compression) |
+| 817 | PAN-1684 | XS | low | ok |  |  | build full marketing kit + plan (SEO, video list, channels) from MARKETING.md seed |
+| 818 | PAN-1683 | XS | low | ok |  |  | docs: canonical agent session-prefix registry + reconcile role taxonomy (ROLES.md/AGENT_TYPES_INDEX/CLAUDE.md) |
+| 819 | PAN-1474 | M | low | ok |  |  | Add ACKNOWLEDGEMENTS doc |
+| 820 | PAN-1469 | M | low | ok |  |  | End-to-end review and consolidation of all project documentation |
+| 821 | PAN-674 | XS | low | ok |  |  | docs: add glossary of Panopticon domain terms |
+| 824 | PAN-106 | M | high | stale |  |  | Cost prediction/estimation for in-progress work |
+| 825 | PAN-262 | M | high | stale |  |  | Refactor post-merge lifecycle into composable, idempotent operations |
+| 826 | PAN-176 | M | high | stale |  |  | PAN-176: Hook-enforced delegation guardrails for specialist agents |
+| 829 | PAN-304 | S | medium | stale |  |  | closeLinearDirect returns stepOk even when state update never happens |
+| 831 | PAN-244 | S | medium | needs-refinement |  |  | Reopened: deep-wipe now removes worktree and branches; only a rare fallback path skips the prune. Narrow scope to that path. |
+| 832 | PAN-4332 | M | low | ok |  |  | Interop: continue t3code sessions in Overdeck and back via native transcripts; PAN-2609 Phase A has closed |
+| 833 | PAN-113 | S | medium | stale |  |  | Dashboard 'Start Agent' returns success before verifying agent actually started |
+| 834 | PAN-49 | XS | medium | stale |  |  | Fix CloisterService tests that require real runtime |
+| 835 | PAN-294 | M | medium | stale |  |  | Surface module initialization errors as system-level, not per-issue |
+| 837 | PAN-277 | M | medium | stale |  |  | Session reasoning capture & collaborative PRD refinement |
+| 839 | PAN-255 | M | medium | stale |  |  | Agents lack awareness of MCP tools |
+| 840 | PAN-252 | XS | medium | stale |  |  | Disable Sync with Main button when workspace is up to date |
+| 841 | PAN-243 | M | medium | stale |  |  | Audit dashboard actions: ensure all are available via CLI |
+| 843 | PAN-54 | L | medium | stale |  |  | e2e command for full workflow integration test |
+| 845 | PAN-37 | M | medium | stale |  |  | Support external PR selection for merge-agent |
+| 848 | PAN-2775 | S | low | needs-refinement |  |  | Stale: targets boot-correlated reaping (boot reconciliation) deleted by the PAN-3917 cut (ca15def); re-triage or close |
+| 849 | PAN-5033 | XS | medium | ok |  |  | OpenClaw Connect a bot snippet omits hooks.allowConversationAccess, so the needs-you summary stays off with no message. |
+| 850 | PAN-3505 | XS | low | needs-refinement |  |  | Stale: targets the flywheel state write door deleted by the PAN-3917 cut (ca15def); re-triage or close |
+| 851 | PAN-5043 | S | medium | ok |  |  | Commit the phone-app iOS Simulator harness (Miniflare connect stand-in, stub account service, rig steps) built twice by hand. |
+| 852 | PAN-5065 | L | medium | ok |  |  | Opt-in mode where a project's agents and gates stop seeing ~/.overdeck.env keys the project did not list. |
+| 853 | PAN-3321 | XS | low | stale |  |  | Stale: targets pan unstick deleted by the PAN-3917 cut (ca15def); re-triage or close |
+| 856 | PAN-299 | M | low | stale |  |  | Granular session state persistence across context compaction |
+| 857 | PAN-298 | M | low | stale |  |  | Auto-detect package manager and runtime in workspace setup |
+| 858 | PAN-297 | M | low | stale |  |  | Workspace templates: pre/post tool hooks for auto-format, typecheck, lint |
+| 860 | PAN-271 | M | low | stale |  |  | Auto-assign Linear project from project config when creating issues |
+| 863 | PAN-228 | M | low | stale |  |  | Shift-left post-edit diagnostics |
+| 864 | PAN-227 | M | low | stale |  |  | Phase gate validation |
+| 865 | PAN-198 | M | low | stale |  |  | Structured audit trail for agent actions |
+| 866 | PAN-190 | M | low | stale |  |  | PAN-190: Specialized reviewer prompts (industry best-practice checklists) |
+| 872 | PAN-55 | M | low | stale |  |  | Track specialist costs with time period filtering |
+| 873 | PAN-44 | M | low | stale |  |  | Planning should fetch ALL issue context: comments, attachments, linked issues, discussions |
+| 881 | PAN-5908 | XS | low | needs-refinement |  |  | Auto-filed CodeRabbit follow-up for PR #5901; same finding as PAN-5909 item 1. Close as duplicate of PAN-5909. |
+| 883 | PAN-2028 | M | low | needs-refinement |  |  | Subsumed by PAN-4003 (OMP harness removal): per-provider cost grouping keyed on omp |
+| 884 | PAN-2025 | M | low | needs-refinement |  |  | Operator decision drops Oh My Pi harness support (removal tracked in PAN-4003); close this ohmypi follow-up as won't-do. |
+| 888 | PAN-5449 | M | low | ok |  |  | Unblocked: PAN-4590 sast gate merged. A skipped sast scan renders as a green pass; add skipped state + findings list. |
+| 889 | PAN-5434 | M | low | ok |  |  | Codex apply_patch post-edit Semgrep scan; needs a hooks.json composer shared with SageOx. PAN-4591 merged; live Codex probe first. |
+| 890 | PAN-5453 | M | low | ok |  |  | One-time $3 Creem 'Extra 50 GB relay' product, per-account relayCapBytes and a live entitlement push to connect. Billing landed. |
+| 892 | PAN-4593 | L | low | needs-refinement |  |  | Semgrep Platform/Guardian tier; operator decisions (offer Guardian? contact Semgrep first?) still open — refine before work. |
+| 893 | PAN-5022 | L | medium | ok |  |  | Phone app: relay notification preferences to offline machines via the directory, and drop muted pushes on the phone. |
+| 895 | PAN-5029 | M | medium | needs-refinement |  |  | Grok Build Tailscale reach can't work: pan mcp serve verifies tokens only against its own machine. Needs a design choice. |
+| 896 | PAN-4842 | S | medium | ok |  |  | Phone app W-DOC: phone-app.mdx and updates to Anywhere, push, tailscale and service docs; finished last. |
+| 897 | PAN-4851 | S | low | needs-refinement |  |  | Open question: opt-in Overdeck reviewer for Deft-pipeline issues; operator says low priority, do not plan or start without them |
+| 898 | PAN-4887 | M | medium | ok |  |  | Phone app: let phone credentials reach linked machines (fleet Needs-you, linked-conv proxy, /ws/linked); PAN-4835 merged. |
+| 899 | PAN-5207 | L | low | needs-refinement |  | PAN-5202 | Parked by the operator: Flux meeting bots for Zoom, Teams, Meet, Slack as a paid integration. Do not start. |
+| 900 | PAN-5456 | M | low | needs-refinement |  | PAN-4297 | +100 GB hosted vault add-on; billing model (Creem per-unit vs variants) undecided; needs hosted vault PAN-4297 first. |
+| 903 | PAN-5444 | XS | low | ok |  |  | Two Minor CodeRabbit findings left on merged PR #5443: semgrep repo rules resolve from event cwd; hook tests not isolated from Docker. |
+| 904 | PAN-5405 | S | medium | ok |  |  | CodeRabbit follow-up on PR #5403: changes-query refetch after turns, Send menu keyboard/scheduling guard, tab-menu focus. |
+| 905 | PAN-2423 | XS | low | stale |  |  | Likely fixed: rebuild now uses the PAN-3049 resolver (docker.ts:181) and reap has no hardcoded prefix; confirm and close. |
+| 908 | PAN-5467 | XL | low | needs-refinement | ✓ |  | Docs epic: all 23 referenced child issues are closed and no open child remains; confirm the overhaul is done and close. |
+| 910 | PAN-5939 | XS | low | ok |  |  | Phantom QUEUED reviewer cards on quick reviews; fix already on main (1f68823c874, bd8ba3171b7). Only close-out remains. |
+| 910 | PAN-5973 | XS | low | ok |  |  | God View starfield covered the header and sidebar; fix already on main (f1d3931677a). Only close-out remains. |
 
 ## Rationale detail
 
-### PAN-5953 (rank 1)
+### PAN-5960 (rank 1)
 
-New issue already in the pipeline, so it is pinned at rank 1 per the in-pipeline rule rather than ranked. Labeled substrate-improvement: a cross-file state leak that turns main CI red cancels post-merge deploys and costs reruns, so it is high importance with a small, well-scoped fix (bisect the shard order, remove the leak).
+New issue already in the pipeline, so it is pinned at rank 1 like the other in-flight work; its own value is a small docs change plus a live check of the Resources page paid band.
 
-### PAN-5954 (rank 1)
+### PAN-5986 (rank 1)
 
-New issue already in the pipeline, so it is pinned at rank 1 per the in-pipeline rule. It is a well-specified PRD-style body (FRs, work items, acceptance criteria) that opens Public MCP to hosted apps beyond xAI; its live checkpoint falls back to PAN-5602 when the relay is not deployed.
+New in-pipeline issue, pinned. Frequent pan reload deploys drop in-memory agent requests, so a secret request was lost four times in three hours.
+
+### PAN-6010 (rank 1)
+
+New issue already in the pipeline (planning), so it is pinned at rank 1 with the other in-flight work; its value is consistent cost display, not pipeline health.
+
+### PAN-6011 (rank 1)
+
+New issue already in the pipeline, so it is pinned at rank 1; it fixes a discoverability gap where a dismissed resume dialog could only be found under Needs you.
 
 ### PAN-5567 (rank 5)
 
@@ -780,9 +759,9 @@ New substrate-improvement issue observed live on MIN-1161: a blocked verdict on 
 
 New substrate issue: the restore poll treats planning panes as stack users, so idle-stop and restore fight while MemAvailable sits below the soft reserve and quality gates queue. It stalls the whole pipeline under memory pressure and has a precise root cause and fix, so it ranks with the other critical pipeline blockers. A 2026-12-02 workaround (docker stop of 13 frontends) freed 7 GB and unblocked the gate queue, confirming the cost; rank holds.
 
-### PAN-5918 (rank 10)
+### PAN-5987 (rank 10)
 
-New. This is the refusal that actually blocks MIN-1201 from merging; it is a substrate-improvement on the polyrepo merge door, so it ranks with the other critical merge-route fixes. The body names two causes to rule out first (a pre-PAN-5815 build, or a wrong reviewed head in review_run_records).
+New substrate issue from the independent review of the merged PAN-5974 fix. A hung server is now retried every 5 minutes forever, a failed pan restart grants a false grace window, and a flapping server is treated as starved for 15 minutes; crash recovery of the dashboard depends on all three. It takes PAN-5974's slot in the critical tier and should absorb the two watchdog.ts findings of PAN-5988.
 
 ### PAN-5925 (rank 11)
 
@@ -792,17 +771,13 @@ New, split out of PAN-5814. Every dashboard restart can strand a PR in review be
 
 New, split out of PAN-5814, which fixes only the per-issue merge door. pinReadySetToReviewedHeads still demands an exact reviewed head, so any continue-file commit keeps an approved MYN feature out of every UAT batch until a new review. The fix reuses doorMergeChainRefusal, already on main, and needs a git runner in the ready-set deps. It ranks critical next to PAN-5814 because MYN ships only through the train.
 
-### PAN-5956 (rank 11)
-
-New 2026-12-03, found reviewing PAN-5950's fix: the kill and Stop paths share the same 'down -v' wipe that PAN-5950 removes from verification. Ranked beside PAN-5950 as critical because every agent stop destroys workspace databases; the fix is small (stop without -v, keep -v on explicit teardown paths) with clear tests.
-
-### PAN-5959 (rank 11)
-
-New data-loss bug found reviewing PAN-5956's fix; ranked with the PAN-5950/5956 volume-wipe cluster at critical because it destroys unmerged work's databases.
-
 ### PAN-4733 (rank 12)
 
 Rank held: parent PAN-4732 (move heavy e2e out of the default shards) closed as completed on 2026-11-01, so this follow-up is now unblocked and next in line.
+
+### PAN-5967 (rank 12)
+
+Rank kept; its dependency PAN-5964 (GitLab deleted-branch merge detection) merged, so it is now unblocked and pickable.
 
 ### PAN-4710 (rank 13)
 
@@ -820,6 +795,18 @@ Rank unchanged; PAN-5526 merged, so that dependency is removed and the remaining
 
 Rank unchanged; PAN-5498 closed, so that dependency is removed.
 
+### PAN-5983 (rank 14)
+
+New bug: a stale start claim makes the post-planning hand-off retry stand down permanently, so planned issues never start without a manual pan start. It belongs with the PAN-5529/PAN-4710 auto-start hand-off cluster at rank 14 because it strands pipeline pickup.
+
+### PAN-5994 (rank 14)
+
+New substrate follow-up from the #5991 review (PAN-5964/PAN-5963, merged): a false merge match can close an issue wrongly, so it ranks with the other high merge-verification follow-ups at 14; AC is two concrete tests.
+
+### PAN-6006 (rank 14)
+
+Its dependency PAN-5990 merged (PR #6005) and closed, so it is now unblocked and takes rank 14 as the remaining reaper data-loss follow-up.
+
 ### PAN-4547 (rank 15)
 
 Operator decision 2026-10-04 after the Flywheel closed 19 deployed issues by hand. With false DoD refusals fixed by PAN-4543, auto close-out only needs a patrol on the existing verify-on-main path and live settings. High because unclosed issues distort every pipeline view.
@@ -827,10 +814,6 @@ Operator decision 2026-10-04 after the Flywheel closed 19 deployed issues by han
 ### PAN-5791 (rank 15)
 
 New substrate issue ranked just behind its prerequisite: it routes eight GitHub PR listings through the polyrepo-aware helper that PAN-5789 adds, and until then the auto-merge scheduler schedules nothing for botland. Prerequisite PAN-5789 merged (PR #5793) on 2026-12-01, so this is now unblocked; rank holds.
-
-### PAN-5792 (rank 15)
-
-Now depends on PAN-5789: its planning comment says PAN-5789 filters the refresher listing to GitHub rows, and this fix must remove that filter once GitLab rows get a candidate rule; rank holds. Prerequisite PAN-5789 merged (PR #5793) on 2026-12-01, so this is now unblocked; rank holds.
 
 ### PAN-5794 (rank 15)
 
@@ -860,9 +843,29 @@ Rank unchanged: its dependency PAN-5876 (merge queue CI wait, PR #5914) merged o
 
 New. A pre-existing race in triggerMerge that PAN-5876's 15-minute CI wait widens: the queue walk, the Merge button and the auto-merge executor can each start one issue's merge. It touches merge-ops.ts only, so it does not have to wait for PAN-5876.
 
+### PAN-5999 (rank 15)
+
+New substrate bug with a concrete fix and tests: two linked issues fixed in one PR leave the second stuck in close-out and its residue unreaped. Sits with the other close-out gaps (PAN-5863, PAN-4547).
+
 ### PAN-4511 (rank 16)
 
 pan spawn is the foreman's pane-only item worker, so parallel waves cannot run any item through it on either backend. The test suite never asserts argv, so it stayed green. Small fix with a clear expected behavior.
+
+### PAN-6000 (rank 16)
+
+New follow-up to the in-pipeline UAT train fix. Three Major findings are concurrency holes in UAT promote and teardown, so it ranks with PAN-5995 (UAT train follow-ups) rather than the low CodeRabbit tail.
+
+### PAN-6007 (rank 16)
+
+New substrate bug in the rebase helper that pan done runs: it can publish a mid-rebase HEAD and silently drop .pan planning edits on conflict, so it ranks with the other pipeline-integrity follow-ups at 16; bug 1 closes with PAN-5754's PR #5993, bug 2 is a small independent --theirs fix plus test.
+
+### PAN-6008 (rank 16)
+
+New substrate-improvement bug with a concrete incident: two handoff reports never reached the Flywheel because delivery was refused during a permission dialog and never retried. Lost agent-to-agent messages stall the pipeline silently, so it ranks with the other high delivery-reliability fixes; the fix sites are named and the acceptance tests are clear.
+
+### PAN-6012 (rank 16)
+
+New bug found by the PAN-5960 smoke test: a failed kickoff counts as delivered and remote liveness reads the local backend, so a paid Fly machine idled 16 hours unnoticed. It wastes money silently and blocks remote work, so it ranks with the other start/hand-off strand bugs; it shares the echo-confirm 502 root with PAN-3560.
 
 ### PAN-5833 (rank 17)
 
@@ -872,10 +875,6 @@ New follow-up to PAN-5803, which merged before its CodeRabbit review was settled
 
 New follow-up to in-pipeline PAN-5369 from the same main-thread CPU profile: about 40 call sites, several on poll paths, each pay (projects+1) synchronous realpath calls, so it is the next-largest cause of a frozen dashboard after the orphan scan. Small, verified in code, with a mechanical acceptance test, so it ranks directly after PAN-5369.
 
-### PAN-5812 (rank 18)
-
-New substrate issue found while profiling PAN-5805. A saturated main thread makes every awaited I/O step cost 40-80 ms, which slows every route, spawn and stream. It ranks beside PAN-5381 (findProjectByPath realpathSync) because its fifth work item overlaps that issue; land PAN-5805 first.
-
 ### PAN-5899 (rank 18)
 
 New substrate-improvement follow-up from the review of PR #5861. Gap 1 means the /trigger route still refuses a follow-up PR that the request route accepts, so it ranks just behind PAN-5868 in the high tier despite its stated Low priority; each fix is small with named tests.
@@ -883,6 +882,10 @@ New substrate-improvement follow-up from the review of PR #5861. Gap 1 means the
 ### PAN-5913 (rank 18)
 
 New. MIN-1201 left an open merge attempt in its journal because the no-changes-only exit is refused by the lifecycle's merged-evidence check. The body leaves open what that exit should journal, so it needs that decision before work starts.
+
+### PAN-6009 (rank 18)
+
+New substrate follow-up to the just-merged PAN-5995; ranked high by the substrate label floor but below PAN-5995's old slot at 16 because the review states none of the three items blocks and git and the database stay consistent in every case. It sits beside PAN-6000, which touches the same UAT promote and reconciler code.
 
 ### PAN-4544 (rank 19)
 
@@ -892,9 +895,25 @@ Follow-up to PAN-4543, which fixed the summary route. The Pipeline view polls th
 
 New bug found while planning PAN-5843: since the PAN-3917 cut the cost hook's SQLite insert fails silently, so agent spend, the cost_issue_rollup totals and the Resources page all read $0 for Claude Code while events.jsonl keeps the data. It corrupts every cost surface and blocks the cost half of in-pipeline PAN-5843, so it ranks beside the other high cost-integrity bugs (PAN-4544); the fix is scoped (surface the error, trace the throw, backfill via CostWriter.record dedup).
 
+### PAN-5969 (rank 19)
+
+New substrate issue split out of PAN-5812: thousands of buffered heartbeats mean activity, waiting and model state are wrong exactly when the dashboard is loaded. Small, well-scoped fix with a measurable acceptance.
+
+### PAN-5971 (rank 19)
+
+New substrate issue split out of PAN-5812: append-only index files grow without bound and every cold reader parses them whole. The fix must keep restart recovery and cost readers working, which the body spells out.
+
+### PAN-5972 (rank 19)
+
+PAN-5812 closed 2026-12-04, so its census baseline is in place and this fork-volume follow-up is now unblocked; rank holds at 19.
+
 ### PAN-4551 (rank 20)
 
 Moves 705 importing files off a four-month-old beta onto the supported line, which is substrate hardening. PAN-4527, PAN-4531 and PAN-4540 closed on 2026-10-24, so it now waits only on PAN-4534 (in pipeline); rank holds at 14.
+
+### PAN-5970 (rank 20)
+
+New substrate issue split out of PAN-5812: the first conversation-list request after a reload waits 3-29 s on a busy host. Well-scoped caching with call-count tests.
 
 ### PAN-4675 (rank 22)
 
@@ -916,6 +935,10 @@ Promoted from the tail because its date gate (start on or after 2026-12-01) has 
 
 PAN-4560 merged (closed completed 2026-10-20), so this follow-up is now unblocked; rank held at 19 near the top tier because its offenders are already measured and file-referenced.
 
+### PAN-5962 (rank 27)
+
+New, reproduced race found while planning PAN-5953: a leaked loop runs duplicate vault syncs after a restart. Small fix with a ready regression test, but no label and limited blast radius, so medium.
+
 ### PAN-4217 (rank 28)
 
 New bug discovered on PAN-4199. The vbrief-ac verification gate and the pan done preflight both count acceptance-criterion sub-items, but updateSubItemStatus has no production caller and the feedback names a nonexistent 'pan task close' verb, so every plan with nested ACs fails verification until an agent hand-writes a script. It blocks the pipeline's verification step directly, so it ranks critical in the free slot right after the other in-pipeline pickup blockers.
@@ -923,10 +946,6 @@ New bug discovered on PAN-4199. The vbrief-ac verification gate and the pan done
 ### PAN-4708 (rank 30)
 
 New substrate-improvement issue, the second hot-file conflict source after in-pipeline PAN-4697; on 2026-11-01 it forced merge-main cycles and fresh head reviews on three PRs. It takes the free rank 27 beside its sibling so no other node moves, and it stays needs-refinement because the body asks for a decision among three fixes (frontmatter-generated nav, per-group fragments, JSON merge driver) before work starts.
-
-### PAN-4229 (rank 31)
-
-New bug filed from PAN-4222: after all eleven top-level items were closed through pan task done, pan done refused on 39 pending acceptance-criterion children that pan task next never surfaced, and the agent had to make 39 empty trailer commits to get through. It blocks completion of every issue planned with nested ACs, the default planner shape, so it ranks critical beside PAN-4217 and PAN-4219. It is marked needs-refinement because it describes the same missing AC-status writer as PAN-4217 and PAN-4219; the three should be fixed by one change and the extras closed as duplicates.
 
 ### PAN-3050 (rank 32)
 
@@ -1008,54 +1027,6 @@ New this pass. Under concurrent review convoys the PTY supervisor returns 502 'i
 
 New issue. The polling backstop for the CI failure relay was deleted in the Cut, so a check that completes while the dashboard reloads is never relayed and the PR stalls. Reloads are frequent, and its stated dependency PAN-4432 has closed, so it ranks high in the pipeline block.
 
-### PAN-4392 (rank 58)
-
-New issue. hasTrailerCommit greps all reachable history, so generic item ids such as docs or tests are satisfied by any merged commit and the checklist gate certifies work that was never committed. It is a gate-integrity hole with an XS fix.
-
-### PAN-3500 (rank 59)
-
-New this pass. A review sub-role that had already written its report was resumed by a later message and edited seven tracked files, and pan start --fresh then auto-committed those reviewer-owned changes into the feature history during sync-main. Review isolation is currently prompt-level only; it has to be mechanical, because a contaminated branch is very hard to detect after the fact.
-
-### PAN-3313 (rank 60)
-
-New this pass. A transient upstream stream error benches CLIProxy's only auth entry, so every GPT-routed request returns 503 auth_unavailable until an internal cooldown lapses — 35 failures against 14 successes in one hour, with valid credentials throughout. The message reads as 'your credentials are gone' and sends the operator to re-authenticate, which fixes nothing. Every GPT-routed agent on the machine is affected at once.
-
-### PAN-4391 (rank 62)
-
-New issue. Worker delegation is the supported path for sub-tasks, and it fails outright in every polyrepo workspace, so MYN issues cannot delegate without a manual --cwd workaround. Polyrepo correctness bugs sit in the high band in this sequence.
-
-### PAN-2706 (rank 66)
-
-Triage: verify whether a never-kicked-off test session can still absorb dispatch under the current liveness model. Rank held.
-
-### PAN-5228 (rank 67)
-
-New pipeline bug placed in a freed critical-tier slot. Reviews whose reviewers die after a CodeRabbit post are never re-dispatched, and PAN-5218 widened the masking.
-
-### PAN-4344 (rank 68)
-
-New issue from the Deft adoption PRD. Its dependency PAN-3308 has closed. The main-push guard exists only in the overdeck repo, so agents in other registered projects can still push to main, which is the PAN-2204 hazard class.
-
-### PAN-5661 (rank 68)
-
-New substrate-improvement bug with a clear root cause and fix: StatusNarrative.tsx derives needsYou from pipeline state only, so Flywheel needs-you items (already in the frontend as needsYouIssueIds) never reach the issue panel, and an unplanned idle issue reads as 'Planning what to build'. The label sets a high floor and it directly serves the operator's UI-discoverability priority, but it unblocks no other work, so it sits with the other high, small substrate bugs at rank 69.
-
-### PAN-5823 (rank 68)
-
-New bug found reviewing the PAN-5698 follow-up: the remote branch delete can drop unmerged commits. Destructive and small, so it takes the slot the closed PAN-5698 left at 68.
-
-### PAN-4550 (rank 69)
-
-Found cutting v0.65.0: CI was green but the local release check failed on two host-dependent tests. XS fix that removes false reds from the release verb, so it sits above routine medium work.
-
-### PAN-4566 (rank 70)
-
-Rank held at 63 but now unblocked: PAN-4559 closed, so the snapshot fallback this fix routes failures to is on main and work can start.
-
-### PAN-5653 (rank 70)
-
-New CodeRabbit follow-up on the just-merged PAN-5648 stack-lock fixes. Two Major findings are lock races in the shared file-lock and stack lock that guard container stop/restore, so it ranks beside its parent as high-importance substrate hardening.
-
 
 <!-- machine-readable; do not hand-edit below this line -->
 
@@ -1063,34 +1034,60 @@ New CodeRabbit follow-up on the just-merged PAN-5648 stack-lock fixes. Two Major
 {
   "version": 1,
   "project": "overdeck",
-  "generatedAt": "2026-12-03T20:05:39Z",
+  "generatedAt": "2026-12-04T15:16:33Z",
   "model": "claude-opus-5-5",
   "pass": "incremental",
-  "openCount": 728,
+  "openCount": 699,
   "nodes": [
     {
-      "issue": "PAN-5953",
+      "issue": "PAN-5960",
       "rank": 1,
-      "size": "S",
-      "importance": "high",
-      "score": 72,
+      "size": "XS",
+      "importance": "low",
+      "score": 30,
       "condition": "ok",
       "dependsOn": [],
-      "why": "Three test files fail together in main CI shard 4/4: shared state leaks across files; red main cancels deploys. Fix leak, no retries.",
-      "rationale": "New issue already in the pipeline, so it is pinned at rank 1 per the in-pipeline rule rather than ranked. Labeled substrate-improvement: a cross-file state leak that turns main CI red cancels post-merge deploys and costs reruns, so it is high importance with a small, well-scoped fix (bisect the shard order, remove the leak).",
+      "why": "Fly remote smoke test: add a short Remote workspaces (Fly.io) subsection to concepts.mdx, run with pan start --remote.",
+      "rationale": "New issue already in the pipeline, so it is pinned at rank 1 like the other in-flight work; its own value is a small docs change plus a live check of the Resources page paid band.",
       "gate": "auto",
       "planning": "auto"
     },
     {
-      "issue": "PAN-5954",
+      "issue": "PAN-5986",
+      "rank": 1,
+      "size": "M",
+      "importance": "high",
+      "score": 72,
+      "condition": "ok",
+      "dependsOn": [],
+      "why": "In planning: persist pending request_secret/link_machine metadata so deploy restarts stop dropping them; never store secret values.",
+      "rationale": "New in-pipeline issue, pinned. Frequent pan reload deploys drop in-memory agent requests, so a secret request was lost four times in three hours.",
+      "gate": "auto",
+      "planning": "auto"
+    },
+    {
+      "issue": "PAN-6010",
       "rank": 1,
       "size": "M",
       "importance": "medium",
       "score": 55,
       "condition": "ok",
       "dependsOn": [],
-      "why": "Connect a bot gains ChatGPT, Claude and Other MCP app entries over Public MCP, with checked steps, OAuth registration test and docs.",
-      "rationale": "New issue already in the pipeline, so it is pinned at rank 1 per the in-pipeline rule. It is a well-specified PRD-style body (FRs, work items, acceptance criteria) that opens Public MCP to hosted apps beyond xAI; its live checkpoint falls back to PAN-5602 when the relay is not deployed.",
+      "why": "One Intl currency formatter for every cost surface (dashboard + CLI), lint guard, plus display-currency setting with cached ECB rates.",
+      "rationale": "New issue already in the pipeline (planning), so it is pinned at rank 1 with the other in-flight work; its value is consistent cost display, not pipeline health.",
+      "gate": "auto",
+      "planning": "auto"
+    },
+    {
+      "issue": "PAN-6011",
+      "rank": 1,
+      "size": "S",
+      "importance": "medium",
+      "score": 58,
+      "condition": "ok",
+      "dependsOn": [],
+      "why": "Top-bar 'Resume N' control reopens the reboot resume dialog after it was closed; plus a palette action and a toast naming it.",
+      "rationale": "New issue already in the pipeline, so it is pinned at rank 1; it fixes a discoverability gap where a dismissed resume dialog could only be found under Needs you.",
       "gate": "auto",
       "planning": "auto"
     },
@@ -1212,15 +1209,15 @@ New CodeRabbit follow-up on the just-merged PAN-5648 stack-lock fixes. Two Major
       "planning": "auto"
     },
     {
-      "issue": "PAN-5918",
+      "issue": "PAN-5987",
       "rank": 10,
       "size": "S",
       "importance": "critical",
-      "score": 82,
+      "score": 78,
       "condition": "ok",
       "dependsOn": [],
-      "why": "Real MIN-1201 blocker: polyrepo door refuses a clean sync merge on the reviewed head as 'not its reviewed head'.",
-      "rationale": "New. This is the refusal that actually blocks MIN-1201 from merging; it is a substrate-improvement on the polyrepo merge door, so it ranks with the other critical merge-route fixes. The body names two causes to rule out first (a pre-PAN-5815 build, or a wrong reviewed head in review_run_records).",
+      "why": "Watchdog follow-ups from PAN-5974 review: exponential restart backoff, grace only after a real successor, count flapping refusals.",
+      "rationale": "New substrate issue from the independent review of the merged PAN-5974 fix. A hung server is now retried every 5 minutes forever, a failed pan restart grants a false grace window, and a flapping server is treated as starved for 15 minutes; crash recovery of the dashboard depends on all three. It takes PAN-5974's slot in the critical tier and should absorb the two watchdog.ts findings of PAN-5988.",
       "gate": "auto",
       "planning": "auto"
     },
@@ -1251,32 +1248,6 @@ New CodeRabbit follow-up on the just-merged PAN-5648 stack-lock fixes. Two Major
       "planning": "auto"
     },
     {
-      "issue": "PAN-5956",
-      "rank": 11,
-      "size": "S",
-      "importance": "critical",
-      "score": 80,
-      "condition": "ok",
-      "dependsOn": [],
-      "why": "pan kill and dashboard Stop call stopWorkspaceDocker with 'compose down -v', wiping a kept workspace's volumes (MYN Postgres). Data loss.",
-      "rationale": "New 2026-12-03, found reviewing PAN-5950's fix: the kill and Stop paths share the same 'down -v' wipe that PAN-5950 removes from verification. Ranked beside PAN-5950 as critical because every agent stop destroys workspace databases; the fix is small (stop without -v, keep -v on explicit teardown paths) with clear tests.",
-      "gate": "auto",
-      "planning": "auto"
-    },
-    {
-      "issue": "PAN-5959",
-      "rank": 11,
-      "size": "M",
-      "importance": "critical",
-      "score": 80,
-      "condition": "ok",
-      "dependsOn": [],
-      "why": "Reaper runs 'compose down -v' before its merged check, wiping DB volumes of closed-unmerged work; removals skip root-owned sweep.",
-      "rationale": "New data-loss bug found reviewing PAN-5956's fix; ranked with the PAN-5950/5956 volume-wipe cluster at critical because it destroys unmerged work's databases.",
-      "gate": "auto",
-      "planning": "auto"
-    },
-    {
       "issue": "PAN-4733",
       "rank": 12,
       "size": "M",
@@ -1286,6 +1257,19 @@ New CodeRabbit follow-up on the just-merged PAN-5648 stack-lock fixes. Two Major
       "dependsOn": [],
       "why": "Follow-up to closed PAN-4732: root-cause the title-bar spec, move 4 browser specs to a gating test-e2e lane, un-quarantine it.",
       "rationale": "Rank held: parent PAN-4732 (move heavy e2e out of the default shards) closed as completed on 2026-11-01, so this follow-up is now unblocked and next in line.",
+      "gate": "auto",
+      "planning": "auto"
+    },
+    {
+      "issue": "PAN-5967",
+      "rank": 12,
+      "size": "M",
+      "importance": "high",
+      "score": 76,
+      "condition": "ok",
+      "dependsOn": [],
+      "why": "Out-of-band merges of Linear/GitLab issues are never detected, so MIN issues sit In Review forever with agents still running.",
+      "rationale": "Rank kept; its dependency PAN-5964 (GitLab deleted-branch merge detection) merged, so it is now unblocked and pickable.",
       "gate": "auto",
       "planning": "auto"
     },
@@ -1342,6 +1326,45 @@ New CodeRabbit follow-up on the just-merged PAN-5648 stack-lock fixes. Two Major
       "planning": "auto"
     },
     {
+      "issue": "PAN-5983",
+      "rank": 14,
+      "size": "M",
+      "importance": "high",
+      "score": 72,
+      "condition": "ok",
+      "dependsOn": [],
+      "why": "Auto-start retry after a failed remote start is refused as 'already running' with no agent alive, then abandoned for good.",
+      "rationale": "New bug: a stale start claim makes the post-planning hand-off retry stand down permanently, so planned issues never start without a manual pan start. It belongs with the PAN-5529/PAN-4710 auto-start hand-off cluster at rank 14 because it strands pipeline pickup.",
+      "gate": "auto",
+      "planning": "auto"
+    },
+    {
+      "issue": "PAN-5994",
+      "rank": 14,
+      "size": "S",
+      "importance": "high",
+      "score": 72,
+      "condition": "ok",
+      "dependsOn": [],
+      "why": "Deleted-branch MR lookup can count an older merged MR on the same branch name; require reviewed head as ancestor of merged head.",
+      "rationale": "New substrate follow-up from the #5991 review (PAN-5964/PAN-5963, merged): a false merge match can close an issue wrongly, so it ranks with the other high merge-verification follow-ups at 14; AC is two concrete tests.",
+      "gate": "auto",
+      "planning": "auto"
+    },
+    {
+      "issue": "PAN-6006",
+      "rank": 14,
+      "size": "M",
+      "importance": "high",
+      "score": 68,
+      "condition": "ok",
+      "dependsOn": [],
+      "why": "Reaper keep rules: see stash merge commits, hash-check edited Overdeck-written files, inspect .devcontainer, find ignored nested clones.",
+      "rationale": "Its dependency PAN-5990 merged (PR #6005) and closed, so it is now unblocked and takes rank 14 as the remaining reaper data-loss follow-up.",
+      "gate": "auto",
+      "planning": "auto"
+    },
+    {
       "issue": "PAN-4547",
       "rank": 15,
       "size": "M",
@@ -1364,19 +1387,6 @@ New CodeRabbit follow-up on the just-merged PAN-5648 stack-lock fixes. Two Major
       "dependsOn": [],
       "why": "GitHub twin of PAN-5789: auto-merge scheduler and 7 other PR listings run gh at the polyrepo wrapper root; botland never schedules.",
       "rationale": "New substrate issue ranked just behind its prerequisite: it routes eight GitHub PR listings through the polyrepo-aware helper that PAN-5789 adds, and until then the auto-merge scheduler schedules nothing for botland. Prerequisite PAN-5789 merged (PR #5793) on 2026-12-01, so this is now unblocked; rank holds.",
-      "gate": "auto",
-      "planning": "auto"
-    },
-    {
-      "issue": "PAN-5792",
-      "rank": 15,
-      "size": "S",
-      "importance": "high",
-      "score": 72,
-      "condition": "ok",
-      "dependsOn": [],
-      "why": "Approval refresher never selects GitLab MRs: list endpoint lacks approval/pipeline, so held-for-UAT gate answers decay (PAN-4597 gap).",
-      "rationale": "Now depends on PAN-5789: its planning comment says PAN-5789 filters the refresher listing to GitHub rows, and this fix must remove that filter once GitLab rows get a candidate rule; rank holds. Prerequisite PAN-5789 merged (PR #5793) on 2026-12-01, so this is now unblocked; rank holds.",
       "gate": "auto",
       "planning": "auto"
     },
@@ -1472,6 +1482,19 @@ New CodeRabbit follow-up on the just-merged PAN-5648 stack-lock fixes. Two Major
       "planning": "auto"
     },
     {
+      "issue": "PAN-5999",
+      "rank": 15,
+      "size": "S",
+      "importance": "high",
+      "score": 74,
+      "condition": "ok",
+      "dependsOn": [],
+      "why": "Close-out can't find a PR on another branch that closes the issue, so issues fixed in a sibling PR never finish close-out.",
+      "rationale": "New substrate bug with a concrete fix and tests: two linked issues fixed in one PR leave the second stuck in close-out and its residue unreaped. Sits with the other close-out gaps (PAN-5863, PAN-4547).",
+      "gate": "auto",
+      "planning": "auto"
+    },
+    {
       "issue": "PAN-4511",
       "rank": 16,
       "size": "S",
@@ -1481,6 +1504,58 @@ New CodeRabbit follow-up on the just-merged PAN-5648 stack-lock fixes. Two Major
       "dependsOn": [],
       "why": "pan spawn starts its worker pane with argv '--model <m>' and no harness binary, so foreman item workers never launch",
       "rationale": "pan spawn is the foreman's pane-only item worker, so parallel waves cannot run any item through it on either backend. The test suite never asserts argv, so it stayed green. Small fix with a clear expected behavior.",
+      "gate": "auto",
+      "planning": "auto"
+    },
+    {
+      "issue": "PAN-6000",
+      "rank": 16,
+      "size": "S",
+      "importance": "high",
+      "score": 70,
+      "condition": "ok",
+      "dependsOn": [],
+      "why": "6 CodeRabbit findings (3 major) on merged PAN-5966 UAT fix: overlapping promotes, unresolved contributions, teardown lock waits.",
+      "rationale": "New follow-up to the in-pipeline UAT train fix. Three Major findings are concurrency holes in UAT promote and teardown, so it ranks with PAN-5995 (UAT train follow-ups) rather than the low CodeRabbit tail.",
+      "gate": "auto",
+      "planning": "auto"
+    },
+    {
+      "issue": "PAN-6007",
+      "rank": 16,
+      "size": "S",
+      "importance": "high",
+      "score": 72,
+      "condition": "ok",
+      "dependsOn": [],
+      "why": "pan done can push a half-rebased HEAD (fix in PR #5993); --ours keeps main's .pan copy in a rebase, dropping planning edits.",
+      "rationale": "New substrate bug in the rebase helper that pan done runs: it can publish a mid-rebase HEAD and silently drop .pan planning edits on conflict, so it ranks with the other pipeline-integrity follow-ups at 16; bug 1 closes with PAN-5754's PR #5993, bug 2 is a small independent --theirs fix plus test.",
+      "gate": "auto",
+      "planning": "auto"
+    },
+    {
+      "issue": "PAN-6008",
+      "rank": 16,
+      "size": "S",
+      "importance": "high",
+      "score": 72,
+      "condition": "ok",
+      "dependsOn": [],
+      "why": "Refused pan tell (open dialog) is never redelivered and its backup is named .delivered; handoff reports to the Flywheel were lost.",
+      "rationale": "New substrate-improvement bug with a concrete incident: two handoff reports never reached the Flywheel because delivery was refused during a permission dialog and never retried. Lost agent-to-agent messages stall the pipeline silently, so it ranks with the other high delivery-reliability fixes; the fix sites are named and the acceptance tests are clear.",
+      "gate": "auto",
+      "planning": "auto"
+    },
+    {
+      "issue": "PAN-6012",
+      "rank": 16,
+      "size": "M",
+      "importance": "high",
+      "score": 72,
+      "condition": "ok",
+      "dependsOn": [],
+      "why": "Remote Fly kickoff pasted but never submitted after echo-confirm 502; machine billed idle 16h. Confirm turn start, read remote liveness.",
+      "rationale": "New bug found by the PAN-5960 smoke test: a failed kickoff counts as delivered and remote liveness reads the local backend, so a paid Fly machine idled 16 hours unnoticed. It wastes money silently and blocks remote work, so it ranks with the other start/hand-off strand bugs; it shares the echo-confirm 502 root with PAN-3560.",
       "gate": "auto",
       "planning": "auto"
     },
@@ -1511,19 +1586,6 @@ New CodeRabbit follow-up on the just-merged PAN-5648 stack-lock fixes. Two Major
       "planning": "auto"
     },
     {
-      "issue": "PAN-5812",
-      "rank": 18,
-      "size": "L",
-      "importance": "high",
-      "score": 72,
-      "condition": "ok",
-      "dependsOn": [],
-      "why": "Dashboard main thread ~96% busy: cut spawn volume, make context-usage incremental, cache sessions.json and findProjectByPath.",
-      "rationale": "New substrate issue found while profiling PAN-5805. A saturated main thread makes every awaited I/O step cost 40-80 ms, which slows every route, spawn and stream. It ranks beside PAN-5381 (findProjectByPath realpathSync) because its fifth work item overlaps that issue; land PAN-5805 first.",
-      "gate": "auto",
-      "planning": "auto"
-    },
-    {
       "issue": "PAN-5899",
       "rank": 18,
       "size": "S",
@@ -1546,6 +1608,19 @@ New CodeRabbit follow-up on the just-merged PAN-5648 stack-lock fixes. Two Major
       "dependsOn": [],
       "why": "Polyrepo merge run that finds no changed repos ends with no merge.completed or merge.failed; journal outcome undecided.",
       "rationale": "New. MIN-1201 left an open merge attempt in its journal because the no-changes-only exit is refused by the lifecycle's merged-evidence check. The body leaves open what that exit should journal, so it needs that decision before work starts.",
+      "gate": "auto",
+      "planning": "auto"
+    },
+    {
+      "issue": "PAN-6009",
+      "rank": 18,
+      "size": "S",
+      "importance": "high",
+      "score": 64,
+      "condition": "ok",
+      "dependsOn": [],
+      "why": "UAT promote follow-ups from the #6003 review: abandon/resume race (re-check then 409), two untested guards, no-head batches.",
+      "rationale": "New substrate follow-up to the just-merged PAN-5995; ranked high by the substrate label floor but below PAN-5995's old slot at 16 because the review states none of the three items blocks and git and the database stay consistent in every case. It sits beside PAN-6000, which touches the same UAT promote and reconciler code.",
       "gate": "auto",
       "planning": "auto"
     },
@@ -1576,6 +1651,45 @@ New CodeRabbit follow-up on the just-merged PAN-5648 stack-lock fixes. Two Major
       "planning": "auto"
     },
     {
+      "issue": "PAN-5969",
+      "rank": 19,
+      "size": "S",
+      "importance": "high",
+      "score": 72,
+      "condition": "ok",
+      "dependsOn": [],
+      "why": "Hook heartbeats that time out stay buffered until the agent next fires a hook, so runtime state goes stale on a busy dashboard.",
+      "rationale": "New substrate issue split out of PAN-5812: thousands of buffered heartbeats mean activity, waiting and model state are wrong exactly when the dashboard is loaded. Small, well-scoped fix with a measurable acceptance.",
+      "gate": "auto",
+      "planning": "auto"
+    },
+    {
+      "issue": "PAN-5971",
+      "rank": 19,
+      "size": "S",
+      "importance": "high",
+      "score": 70,
+      "condition": "ok",
+      "dependsOn": [],
+      "why": "heartbeat-hook appends a sessions.json line per tool call (files up to 9 MB); dedupe while keeping the restart-recovery signal.",
+      "rationale": "New substrate issue split out of PAN-5812: append-only index files grow without bound and every cold reader parses them whole. The fix must keep restart recovery and cost readers working, which the body spells out.",
+      "gate": "auto",
+      "planning": "auto"
+    },
+    {
+      "issue": "PAN-5972",
+      "rank": 19,
+      "size": "M",
+      "importance": "high",
+      "score": 70,
+      "condition": "ok",
+      "dependsOn": [],
+      "why": "Dashboard still forks ~900 children a minute (checkpoint reconciliation, readBranchWithGit, listings, docker, du); target 150.",
+      "rationale": "PAN-5812 closed 2026-12-04, so its census baseline is in place and this fork-volume follow-up is now unblocked; rank holds at 19.",
+      "gate": "auto",
+      "planning": "auto"
+    },
+    {
       "issue": "PAN-4551",
       "rank": 20,
       "size": "L",
@@ -1585,6 +1699,19 @@ New CodeRabbit follow-up on the just-merged PAN-5648 stack-lock fixes. Two Major
       "dependsOn": [],
       "why": "Upgrade all Effect packages from 4.0.0-beta.73 to stable 4.0.0; run after the verification bundle merges. TENET-10: supervised",
       "rationale": "Moves 705 importing files off a four-month-old beta onto the supported line, which is substrate hardening. PAN-4527, PAN-4531 and PAN-4540 closed on 2026-10-24, so it now waits only on PAN-4534 (in pipeline); rank holds at 14.",
+      "gate": "auto",
+      "planning": "auto"
+    },
+    {
+      "issue": "PAN-5970",
+      "rank": 20,
+      "size": "M",
+      "importance": "high",
+      "score": 68,
+      "condition": "ok",
+      "dependsOn": [],
+      "why": "Conversation list builds re-read ~200 non-live rows each time; cache per-row reads so the first list after a reload is under 3 s.",
+      "rationale": "New substrate issue split out of PAN-5812: the first conversation-list request after a reload waits 3-29 s on a busy host. Well-scoped caching with call-count tests.",
       "gate": "auto",
       "planning": "auto"
     },
@@ -1654,6 +1781,19 @@ New CodeRabbit follow-up on the just-merged PAN-5648 stack-lock fixes. Two Major
       "planning": "auto"
     },
     {
+      "issue": "PAN-5962",
+      "rank": 27,
+      "size": "S",
+      "importance": "medium",
+      "score": 58,
+      "condition": "ok",
+      "dependsOn": [],
+      "why": "vault-service: a cycle that resumes after stopVaultService recreates and starts a sync loop, which later runs beside the new one.",
+      "rationale": "New, reproduced race found while planning PAN-5953: a leaked loop runs duplicate vault syncs after a restart. Small fix with a ready regression test, but no label and limited blast radius, so medium.",
+      "gate": "auto",
+      "planning": "auto"
+    },
+    {
       "issue": "PAN-4217",
       "rank": 28,
       "size": "S",
@@ -1676,21 +1816,6 @@ New CodeRabbit follow-up on the just-merged PAN-5648 stack-lock fixes. Two Major
       "dependsOn": [],
       "why": "docs.json nav is a hot file: concurrent docs PRs conflict, each costing a merge-main and re-review. Pick a fix option first.",
       "rationale": "New substrate-improvement issue, the second hot-file conflict source after in-pipeline PAN-4697; on 2026-11-01 it forced merge-main cycles and fresh head reviews on three PRs. It takes the free rank 27 beside its sibling so no other node moves, and it stays needs-refinement because the body asks for a decision among three fixes (frontmatter-generated nav, per-group fragments, JSON merge driver) before work starts.",
-      "gate": "auto",
-      "planning": "auto"
-    },
-    {
-      "issue": "PAN-4229",
-      "rank": 31,
-      "size": "S",
-      "importance": "critical",
-      "score": 82,
-      "condition": "needs-refinement",
-      "dependsOn": [
-        "PAN-4217"
-      ],
-      "why": "pan task done skips nested AC children, so pan done refuses at the end; third report of the PAN-4217 missing writer; fold into its fix.",
-      "rationale": "New bug filed from PAN-4222: after all eleven top-level items were closed through pan task done, pan done refused on 39 pending acceptance-criterion children that pan task next never surfaced, and the agent had to make 39 empty trailer commits to get through. It blocks completion of every issue planned with nested ACs, the default planner shape, so it ranks critical beside PAN-4217 and PAN-4219. It is marked needs-refinement because it describes the same missing AC-status writer as PAN-4217 and PAN-4219; the three should be fixed by one change and the extras closed as duplicates.",
       "gate": "auto",
       "planning": "auto"
     },
@@ -2033,19 +2158,6 @@ New CodeRabbit follow-up on the just-merged PAN-5648 stack-lock fixes. Two Major
       "planning": "auto"
     },
     {
-      "issue": "PAN-4344",
-      "rank": 68,
-      "size": "S",
-      "importance": "high",
-      "score": 78,
-      "condition": "ok",
-      "dependsOn": [],
-      "why": "Registered projects lack the agent main-push guard; ship a pre-push hook so agents cannot push to main outside overdeck",
-      "rationale": "New issue from the Deft adoption PRD. Its dependency PAN-3308 has closed. The main-push guard exists only in the overdeck repo, so agents in other registered projects can still push to main, which is the PAN-2204 hazard class.",
-      "gate": "auto",
-      "planning": "auto"
-    },
-    {
       "issue": "PAN-5661",
       "rank": 68,
       "size": "S",
@@ -2259,10 +2371,23 @@ New CodeRabbit follow-up on the just-merged PAN-5648 stack-lock fixes. Two Major
       "size": "L",
       "importance": "high",
       "score": 62,
-      "condition": "needs-refinement",
+      "condition": "ok",
       "dependsOn": [],
       "why": "Design: agents use per-agent tokens, never the operator credential; #5696 decision landed, body needs a refresh.",
       "rationale": "PAN-5696 merged (envelope and author filter), so the blocking decision is made; rank holds at 80 and condition stays needs-refinement until the body reflects it.",
+      "gate": "auto",
+      "planning": "auto"
+    },
+    {
+      "issue": "PAN-5996",
+      "rank": 81,
+      "size": "M",
+      "importance": "high",
+      "score": 66,
+      "condition": "ok",
+      "dependsOn": [],
+      "why": "Isolated agents still read the operator gh token; mint a repo-scoped push credential per agent, then deny the gh config dir.",
+      "rationale": "New security follow-up to PAN-5754 agent isolation: closes the largest residual risk listed in agent-isolation.mdx. Follows PAN-5754 landing.",
       "gate": "auto",
       "planning": "auto"
     },
@@ -2276,6 +2401,19 @@ New CodeRabbit follow-up on the just-merged PAN-5648 stack-lock fixes. Two Major
       "dependsOn": [],
       "why": "UI follow-up to PAN-5633: row state word and composer notice (with Hand off) for failed Codex turns; needs 5633's providerError.kind.",
       "rationale": "New issue split from PAN-5633's PRD (D13); it only reads server fields PAN-5633 adds, so it ranks behind that in-pipeline fix as a small medium-value UI follow-up. Dependencies PAN-5633 closed, so they are dropped from dependsOn; the rank stays because it already reflects the unblocked work.",
+      "gate": "auto",
+      "planning": "auto"
+    },
+    {
+      "issue": "PAN-5997",
+      "rank": 82,
+      "size": "M",
+      "importance": "medium",
+      "score": 58,
+      "condition": "ok",
+      "dependsOn": [],
+      "why": "Isolated agents can reach any loopback service (CLIProxy, Traefik API); add a port filter that allows only the dashboard port.",
+      "rationale": "New security follow-up to PAN-5754: a residual risk with a clear fix (local forwarding proxy), lower exposure than the credential leak in PAN-5996.",
       "gate": "auto",
       "planning": "auto"
     },
@@ -2306,8 +2444,34 @@ New CodeRabbit follow-up on the just-merged PAN-5648 stack-lock fixes. Two Major
       "planning": "auto"
     },
     {
-      "issue": "PAN-5668",
+      "issue": "PAN-5998",
+      "rank": 83,
+      "size": "S",
+      "importance": "medium",
+      "score": 52,
+      "condition": "needs-refinement",
+      "dependsOn": [],
+      "why": "Uncredentialed loopback requests relayed by a local proxy are judged by the relay; relay identification rule still undecided.",
+      "rationale": "New security follow-up to PAN-5754; the body asks for a decision on how relays are identified, so it needs refinement before work.",
+      "gate": "auto",
+      "planning": "auto"
+    },
+    {
+      "issue": "PAN-6002",
       "rank": 84,
+      "size": "M",
+      "importance": "medium",
+      "score": 52,
+      "condition": "needs-refinement",
+      "dependsOn": [],
+      "why": "Isolated agents can add new top-level files to the shared git dir; a plain deny breaks git, so the fix approach is still open.",
+      "rationale": "New security follow-up to PAN-5754 (residual R-13); the body leaves the mechanism open, so it sits beside PAN-5998 as needs-refinement.",
+      "gate": "auto",
+      "planning": "auto"
+    },
+    {
+      "issue": "PAN-5668",
+      "rank": 85,
       "size": "S",
       "importance": "medium",
       "score": 58,
@@ -2319,8 +2483,24 @@ New CodeRabbit follow-up on the just-merged PAN-5648 stack-lock fixes. Two Major
       "planning": "auto"
     },
     {
-      "issue": "PAN-3118",
+      "issue": "PAN-6004",
       "rank": 85,
+      "size": "XL",
+      "importance": "high",
+      "score": 64,
+      "condition": "ok",
+      "dependsOn": [
+        "PAN-5754"
+      ],
+      "why": "Epic, isolation layer 2: no operator-authority process runs, installs or builds agent-writable files; 8 items, children not filed yet.",
+      "rationale": "New substrate epic following PAN-5754 (layer 1); ranked with the existing isolation follow-ups (PAN-5996..PAN-6002) since its children are not yet filed as issues and layer 1 is still in the pipeline.",
+      "gate": "auto",
+      "planning": "auto",
+      "isEpic": true
+    },
+    {
+      "issue": "PAN-3118",
+      "rank": 86,
       "size": "S",
       "importance": "critical",
       "score": 84,
@@ -2333,7 +2513,7 @@ New CodeRabbit follow-up on the just-merged PAN-5648 stack-lock fixes. Two Major
     },
     {
       "issue": "PAN-3100",
-      "rank": 87,
+      "rank": 88,
       "size": "S",
       "importance": "critical",
       "score": 84,
@@ -2346,7 +2526,7 @@ New CodeRabbit follow-up on the just-merged PAN-5648 stack-lock fixes. Two Major
     },
     {
       "issue": "PAN-4213",
-      "rank": 88,
+      "rank": 89,
       "size": "M",
       "importance": "high",
       "score": 80,
@@ -2359,7 +2539,7 @@ New CodeRabbit follow-up on the just-merged PAN-5648 stack-lock fixes. Two Major
     },
     {
       "issue": "PAN-5263",
-      "rank": 89,
+      "rank": 90,
       "size": "M",
       "importance": "high",
       "score": 74,
@@ -2371,21 +2551,8 @@ New CodeRabbit follow-up on the just-merged PAN-5648 stack-lock fixes. Two Major
       "planning": "auto"
     },
     {
-      "issue": "PAN-3096",
-      "rank": 90,
-      "size": "S",
-      "importance": "critical",
-      "score": 84,
-      "condition": "ok",
-      "dependsOn": [],
-      "why": "pan done blocks on generated .devcontainer/ and dev, and agents resolve it by deleting workspace infrastructure or inventing gitignores.",
-      "rationale": "New this pass. pan done's preflight blocks on the generated .devcontainer/ and dev artifacts, and with only commit/discard/surface offered, agents invented their own exits: one attempted to delete workspace infrastructure, another committed a wrapper-repo gitignore change that moved HEAD and fed a four-hour review reset loop. A gate that pushes agents toward destructive workarounds needs fixing at the gate.",
-      "gate": "auto",
-      "planning": "auto"
-    },
-    {
       "issue": "PAN-5909",
-      "rank": 90,
+      "rank": 91,
       "size": "XS",
       "importance": "high",
       "score": 60,
@@ -2398,7 +2565,7 @@ New CodeRabbit follow-up on the just-merged PAN-5648 stack-lock fixes. Two Major
     },
     {
       "issue": "PAN-3043",
-      "rank": 92,
+      "rank": 93,
       "size": "S",
       "importance": "critical",
       "score": 84,
@@ -2411,7 +2578,7 @@ New CodeRabbit follow-up on the just-merged PAN-5648 stack-lock fixes. Two Major
     },
     {
       "issue": "PAN-1824",
-      "rank": 93,
+      "rank": 94,
       "size": "S",
       "importance": "high",
       "score": 84,
@@ -2424,7 +2591,7 @@ New CodeRabbit follow-up on the just-merged PAN-5648 stack-lock fixes. Two Major
     },
     {
       "issue": "PAN-2932",
-      "rank": 94,
+      "rank": 95,
       "size": "S",
       "importance": "high",
       "score": 83,
@@ -2439,7 +2606,7 @@ New CodeRabbit follow-up on the just-merged PAN-5648 stack-lock fixes. Two Major
     },
     {
       "issue": "PAN-5810",
-      "rank": 94,
+      "rank": 95,
       "size": "M",
       "importance": "high",
       "score": 62,
@@ -2451,21 +2618,8 @@ New CodeRabbit follow-up on the just-merged PAN-5648 stack-lock fixes. Two Major
       "planning": "auto"
     },
     {
-      "issue": "PAN-2935",
-      "rank": 95,
-      "size": "S",
-      "importance": "critical",
-      "score": 91,
-      "condition": "ok",
-      "dependsOn": [],
-      "why": "Workspace devcontainer duplicate backend hijacks Traefik router",
-      "rationale": "Workspace devcontainer duplicate backend hijacks the Traefik router — 50% of API calls 504 in real MYN workspaces.",
-      "gate": "auto",
-      "planning": "auto"
-    },
-    {
       "issue": "PAN-2337",
-      "rank": 96,
+      "rank": 97,
       "size": "XS",
       "importance": "critical",
       "score": 90,
@@ -2478,7 +2632,7 @@ New CodeRabbit follow-up on the just-merged PAN-5648 stack-lock fixes. Two Major
     },
     {
       "issue": "PAN-2957",
-      "rank": 99,
+      "rank": 100,
       "size": "XS",
       "importance": "high",
       "score": 83,
@@ -2492,21 +2646,8 @@ New CodeRabbit follow-up on the just-merged PAN-5648 stack-lock fixes. Two Major
       "planning": "auto"
     },
     {
-      "issue": "PAN-5759",
-      "rank": 100,
-      "size": "M",
-      "importance": "high",
-      "score": 55,
-      "condition": "ok",
-      "dependsOn": [],
-      "why": "Add a hashed script CSP to the desktop dashboard window, local main frame only, proven first by a Playwright violation check.",
-      "rationale": "New follow-up that carries the CSP item left over from the now-closed PAN-5756 (its other window-hardening items shipped in #5757). It takes PAN-5756's slot at rank 101 because it is the last open piece of that well-scoped desktop hardening, with clear testable acceptance.",
-      "gate": "auto",
-      "planning": "auto"
-    },
-    {
       "issue": "PAN-2758",
-      "rank": 101,
+      "rank": 102,
       "size": "S",
       "importance": "critical",
       "score": 90,
@@ -2518,21 +2659,8 @@ New CodeRabbit follow-up on the just-merged PAN-5648 stack-lock fixes. Two Major
       "planning": "auto"
     },
     {
-      "issue": "PAN-5758",
-      "rank": 101,
-      "size": "S",
-      "importance": "medium",
-      "score": 50,
-      "condition": "needs-refinement",
-      "dependsOn": [],
-      "why": "Desktop dashboard server listens on 0.0.0.0; bind to loopback, but first check Docker workspaces that call back via host gateway.",
-      "rationale": "New security follow-up to the PAN-5687 desktop audit; placed beside PAN-5756. Needs refinement because a loopback bind may break Docker host-gateway callbacks.",
-      "gate": "auto",
-      "planning": "auto"
-    },
-    {
       "issue": "PAN-2817",
-      "rank": 102,
+      "rank": 103,
       "size": "M",
       "importance": "high",
       "score": 83,
@@ -2545,7 +2673,7 @@ New CodeRabbit follow-up on the just-merged PAN-5648 stack-lock fixes. Two Major
     },
     {
       "issue": "PAN-5943",
-      "rank": 103,
+      "rank": 104,
       "size": "S",
       "importance": "high",
       "score": 55,
@@ -2558,7 +2686,7 @@ New CodeRabbit follow-up on the just-merged PAN-5648 stack-lock fixes. Two Major
     },
     {
       "issue": "PAN-5936",
-      "rank": 104,
+      "rank": 105,
       "size": "S",
       "importance": "high",
       "score": 56,
@@ -2571,7 +2699,7 @@ New CodeRabbit follow-up on the just-merged PAN-5648 stack-lock fixes. Two Major
     },
     {
       "issue": "PAN-2569",
-      "rank": 105,
+      "rank": 106,
       "size": "XS",
       "importance": "critical",
       "score": 88,
@@ -2584,7 +2712,7 @@ New CodeRabbit follow-up on the just-merged PAN-5648 stack-lock fixes. Two Major
     },
     {
       "issue": "PAN-4269",
-      "rank": 106,
+      "rank": 107,
       "size": "M",
       "importance": "high",
       "score": 76,
@@ -2597,7 +2725,7 @@ New CodeRabbit follow-up on the just-merged PAN-5648 stack-lock fixes. Two Major
     },
     {
       "issue": "PAN-3811",
-      "rank": 107,
+      "rank": 108,
       "size": "M",
       "importance": "high",
       "score": 78,
@@ -2610,7 +2738,7 @@ New CodeRabbit follow-up on the just-merged PAN-5648 stack-lock fixes. Two Major
     },
     {
       "issue": "PAN-2179",
-      "rank": 108,
+      "rank": 109,
       "size": "S",
       "importance": "high",
       "score": 82,
@@ -2623,7 +2751,7 @@ New CodeRabbit follow-up on the just-merged PAN-5648 stack-lock fixes. Two Major
     },
     {
       "issue": "PAN-2169",
-      "rank": 109,
+      "rank": 110,
       "size": "S",
       "importance": "high",
       "score": 82,
@@ -2636,7 +2764,7 @@ New CodeRabbit follow-up on the just-merged PAN-5648 stack-lock fixes. Two Major
     },
     {
       "issue": "PAN-3697",
-      "rank": 111,
+      "rank": 112,
       "size": "XS",
       "importance": "high",
       "score": 82,
@@ -2648,7 +2776,7 @@ New CodeRabbit follow-up on the just-merged PAN-5648 stack-lock fixes. Two Major
     },
     {
       "issue": "PAN-3633",
-      "rank": 112,
+      "rank": 113,
       "size": "S",
       "importance": "high",
       "score": 82,
@@ -2660,7 +2788,7 @@ New CodeRabbit follow-up on the just-merged PAN-5648 stack-lock fixes. Two Major
     },
     {
       "issue": "PAN-4420",
-      "rank": 113,
+      "rank": 114,
       "size": "S",
       "importance": "high",
       "score": 76,
@@ -2672,7 +2800,7 @@ New CodeRabbit follow-up on the just-merged PAN-5648 stack-lock fixes. Two Major
     },
     {
       "issue": "PAN-4418",
-      "rank": 115,
+      "rank": 116,
       "size": "S",
       "importance": "high",
       "score": 76,
@@ -2684,7 +2812,7 @@ New CodeRabbit follow-up on the just-merged PAN-5648 stack-lock fixes. Two Major
     },
     {
       "issue": "PAN-3040",
-      "rank": 116,
+      "rank": 117,
       "size": "S",
       "importance": "critical",
       "score": 82,
@@ -2696,7 +2824,7 @@ New CodeRabbit follow-up on the just-merged PAN-5648 stack-lock fixes. Two Major
     },
     {
       "issue": "PAN-1618",
-      "rank": 118,
+      "rank": 119,
       "size": "S",
       "importance": "high",
       "score": 81,
@@ -2709,7 +2837,7 @@ New CodeRabbit follow-up on the just-merged PAN-5648 stack-lock fixes. Two Major
     },
     {
       "issue": "PAN-3916",
-      "rank": 119,
+      "rank": 120,
       "size": "M",
       "importance": "high",
       "score": 78,
@@ -2722,7 +2850,7 @@ New CodeRabbit follow-up on the just-merged PAN-5648 stack-lock fixes. Two Major
     },
     {
       "issue": "PAN-3900",
-      "rank": 120,
+      "rank": 121,
       "size": "S",
       "importance": "high",
       "score": 78,
@@ -2735,7 +2863,7 @@ New CodeRabbit follow-up on the just-merged PAN-5648 stack-lock fixes. Two Major
     },
     {
       "issue": "PAN-3793",
-      "rank": 121,
+      "rank": 122,
       "size": "S",
       "importance": "high",
       "score": 76,
@@ -2748,7 +2876,7 @@ New CodeRabbit follow-up on the just-merged PAN-5648 stack-lock fixes. Two Major
     },
     {
       "issue": "PAN-2333",
-      "rank": 124,
+      "rank": 125,
       "size": "M",
       "importance": "high",
       "score": 81,
@@ -2760,21 +2888,8 @@ New CodeRabbit follow-up on the just-merged PAN-5648 stack-lock fixes. Two Major
       "planning": "auto"
     },
     {
-      "issue": "PAN-2521",
-      "rank": 124,
-      "size": "S",
-      "importance": "high",
-      "score": 78,
-      "condition": "ok",
-      "dependsOn": [],
-      "why": "Launch pipeline agents with the harness rate-limit model-switch dialog suppressed, so it never wedges a pane (pairs with PAN-2331).",
-      "rationale": "Raised to the substrate floor (high) and moved beside PAN-2331: both fix the same rate-limit model-switch dialog that wedges autonomous agent panes; this one suppresses it at launch for every pipeline agent.",
-      "gate": "auto",
-      "planning": "auto"
-    },
-    {
       "issue": "PAN-5705",
-      "rank": 124,
+      "rank": 125,
       "size": "S",
       "importance": "high",
       "score": 62,
@@ -2787,7 +2902,7 @@ New CodeRabbit follow-up on the just-merged PAN-5648 stack-lock fixes. Two Major
     },
     {
       "issue": "PAN-4184",
-      "rank": 125,
+      "rank": 126,
       "size": "S",
       "importance": "high",
       "score": 81,
@@ -2800,7 +2915,7 @@ New CodeRabbit follow-up on the just-merged PAN-5648 stack-lock fixes. Two Major
     },
     {
       "issue": "PAN-2763",
-      "rank": 127,
+      "rank": 128,
       "size": "S",
       "importance": "high",
       "score": 80,
@@ -2813,7 +2928,7 @@ New CodeRabbit follow-up on the just-merged PAN-5648 stack-lock fixes. Two Major
     },
     {
       "issue": "PAN-3579",
-      "rank": 127,
+      "rank": 128,
       "size": "M",
       "importance": "high",
       "score": 80,
@@ -2826,7 +2941,7 @@ New CodeRabbit follow-up on the just-merged PAN-5648 stack-lock fixes. Two Major
     },
     {
       "issue": "PAN-4453",
-      "rank": 130,
+      "rank": 131,
       "size": "XS",
       "importance": "high",
       "score": 72,
@@ -2838,7 +2953,7 @@ New CodeRabbit follow-up on the just-merged PAN-5648 stack-lock fixes. Two Major
     },
     {
       "issue": "PAN-2106",
-      "rank": 131,
+      "rank": 132,
       "size": "S",
       "importance": "high",
       "score": 80,
@@ -2851,7 +2966,7 @@ New CodeRabbit follow-up on the just-merged PAN-5648 stack-lock fixes. Two Major
     },
     {
       "issue": "PAN-2680",
-      "rank": 135,
+      "rank": 136,
       "size": "M",
       "importance": "high",
       "score": 80,
@@ -2864,7 +2979,7 @@ New CodeRabbit follow-up on the just-merged PAN-5648 stack-lock fixes. Two Major
     },
     {
       "issue": "PAN-4419",
-      "rank": 136,
+      "rank": 137,
       "size": "S",
       "importance": "high",
       "score": 72,
@@ -2878,7 +2993,7 @@ New CodeRabbit follow-up on the just-merged PAN-5648 stack-lock fixes. Two Major
     },
     {
       "issue": "PAN-3734",
-      "rank": 137,
+      "rank": 138,
       "size": "S",
       "importance": "high",
       "score": 80,
@@ -2890,7 +3005,7 @@ New CodeRabbit follow-up on the just-merged PAN-5648 stack-lock fixes. Two Major
     },
     {
       "issue": "PAN-3621",
-      "rank": 138,
+      "rank": 139,
       "size": "M",
       "importance": "high",
       "score": 80,
@@ -2902,7 +3017,7 @@ New CodeRabbit follow-up on the just-merged PAN-5648 stack-lock fixes. Two Major
     },
     {
       "issue": "PAN-3555",
-      "rank": 139,
+      "rank": 140,
       "size": "S",
       "importance": "high",
       "score": 80,
@@ -2914,7 +3029,7 @@ New CodeRabbit follow-up on the just-merged PAN-5648 stack-lock fixes. Two Major
     },
     {
       "issue": "PAN-3498",
-      "rank": 140,
+      "rank": 141,
       "size": "S",
       "importance": "high",
       "score": 80,
@@ -2926,7 +3041,7 @@ New CodeRabbit follow-up on the just-merged PAN-5648 stack-lock fixes. Two Major
     },
     {
       "issue": "PAN-3496",
-      "rank": 141,
+      "rank": 142,
       "size": "XS",
       "importance": "high",
       "score": 80,
@@ -2938,7 +3053,7 @@ New CodeRabbit follow-up on the just-merged PAN-5648 stack-lock fixes. Two Major
     },
     {
       "issue": "PAN-3081",
-      "rank": 142,
+      "rank": 143,
       "size": "S",
       "importance": "high",
       "score": 80,
@@ -2950,7 +3065,7 @@ New CodeRabbit follow-up on the just-merged PAN-5648 stack-lock fixes. Two Major
     },
     {
       "issue": "PAN-2627",
-      "rank": 143,
+      "rank": 144,
       "size": "S",
       "importance": "high",
       "score": 79,
@@ -2963,7 +3078,7 @@ New CodeRabbit follow-up on the just-merged PAN-5648 stack-lock fixes. Two Major
     },
     {
       "issue": "PAN-2165",
-      "rank": 145,
+      "rank": 146,
       "size": "XS",
       "importance": "high",
       "score": 79,
@@ -2976,7 +3091,7 @@ New CodeRabbit follow-up on the just-merged PAN-5648 stack-lock fixes. Two Major
     },
     {
       "issue": "PAN-2905",
-      "rank": 146,
+      "rank": 147,
       "size": "S",
       "importance": "high",
       "score": 79,
@@ -2989,7 +3104,7 @@ New CodeRabbit follow-up on the just-merged PAN-5648 stack-lock fixes. Two Major
     },
     {
       "issue": "PAN-2379",
-      "rank": 148,
+      "rank": 149,
       "size": "S",
       "importance": "high",
       "score": 79,
@@ -3002,7 +3117,7 @@ New CodeRabbit follow-up on the just-merged PAN-5648 stack-lock fixes. Two Major
     },
     {
       "issue": "PAN-2421",
-      "rank": 149,
+      "rank": 150,
       "size": "XS",
       "importance": "high",
       "score": 79,
@@ -3015,7 +3130,7 @@ New CodeRabbit follow-up on the just-merged PAN-5648 stack-lock fixes. Two Major
     },
     {
       "issue": "PAN-4302",
-      "rank": 152,
+      "rank": 153,
       "size": "M",
       "importance": "high",
       "score": 72,
@@ -3028,7 +3143,7 @@ New CodeRabbit follow-up on the just-merged PAN-5648 stack-lock fixes. Two Major
     },
     {
       "issue": "PAN-2080",
-      "rank": 153,
+      "rank": 154,
       "size": "M",
       "importance": "high",
       "score": 78,
@@ -3043,7 +3158,7 @@ New CodeRabbit follow-up on the just-merged PAN-5648 stack-lock fixes. Two Major
     },
     {
       "issue": "PAN-5048",
-      "rank": 154,
+      "rank": 155,
       "size": "M",
       "importance": "high",
       "score": 76,
@@ -3056,7 +3171,7 @@ New CodeRabbit follow-up on the just-merged PAN-5648 stack-lock fixes. Two Major
     },
     {
       "issue": "PAN-1436",
-      "rank": 155,
+      "rank": 156,
       "size": "S",
       "importance": "high",
       "score": 78,
@@ -3069,7 +3184,7 @@ New CodeRabbit follow-up on the just-merged PAN-5648 stack-lock fixes. Two Major
     },
     {
       "issue": "PAN-3535",
-      "rank": 158,
+      "rank": 159,
       "size": "S",
       "importance": "high",
       "score": 78,
@@ -3080,32 +3195,8 @@ New CodeRabbit follow-up on the just-merged PAN-5648 stack-lock fixes. Two Major
       "planning": "auto"
     },
     {
-      "issue": "PAN-3429",
-      "rank": 159,
-      "size": "M",
-      "importance": "high",
-      "score": 78,
-      "condition": "ok",
-      "dependsOn": [],
-      "why": "Memory governor defers admissions but sheds nothing under HARD pressure; concurrent heavy gate runs aren't in the shed ladder.",
-      "gate": "auto",
-      "planning": "auto"
-    },
-    {
-      "issue": "PAN-3397",
-      "rank": 160,
-      "size": "S",
-      "importance": "high",
-      "score": 78,
-      "condition": "ok",
-      "dependsOn": [],
-      "why": "Fresh convoy lanes freeze at 0 output before kickoff; PAN-3375's detector only covers warm resumes, so recovery is manual.",
-      "gate": "auto",
-      "planning": "auto"
-    },
-    {
       "issue": "PAN-3325",
-      "rank": 161,
+      "rank": 162,
       "size": "S",
       "importance": "high",
       "score": 78,
@@ -3117,7 +3208,7 @@ New CodeRabbit follow-up on the just-merged PAN-5648 stack-lock fixes. Two Major
     },
     {
       "issue": "PAN-3270",
-      "rank": 164,
+      "rank": 165,
       "size": "S",
       "importance": "high",
       "score": 78,
@@ -3129,7 +3220,7 @@ New CodeRabbit follow-up on the just-merged PAN-5648 stack-lock fixes. Two Major
     },
     {
       "issue": "PAN-4487",
-      "rank": 165,
+      "rank": 166,
       "size": "XS",
       "importance": "high",
       "score": 74,
@@ -3142,7 +3233,7 @@ New CodeRabbit follow-up on the just-merged PAN-5648 stack-lock fixes. Two Major
     },
     {
       "issue": "PAN-3257",
-      "rank": 166,
+      "rank": 167,
       "size": "S",
       "importance": "high",
       "score": 78,
@@ -3154,7 +3245,7 @@ New CodeRabbit follow-up on the just-merged PAN-5648 stack-lock fixes. Two Major
     },
     {
       "issue": "PAN-3129",
-      "rank": 167,
+      "rank": 168,
       "size": "M",
       "importance": "high",
       "score": 78,
@@ -3166,7 +3257,7 @@ New CodeRabbit follow-up on the just-merged PAN-5648 stack-lock fixes. Two Major
     },
     {
       "issue": "PAN-4349",
-      "rank": 169,
+      "rank": 170,
       "size": "S",
       "importance": "high",
       "score": 72,
@@ -3178,7 +3269,7 @@ New CodeRabbit follow-up on the just-merged PAN-5648 stack-lock fixes. Two Major
     },
     {
       "issue": "PAN-3062",
-      "rank": 170,
+      "rank": 171,
       "size": "M",
       "importance": "high",
       "score": 78,
@@ -3190,7 +3281,7 @@ New CodeRabbit follow-up on the just-merged PAN-5648 stack-lock fixes. Two Major
     },
     {
       "issue": "PAN-3048",
-      "rank": 171,
+      "rank": 172,
       "size": "XS",
       "importance": "high",
       "score": 78,
@@ -3203,7 +3294,7 @@ New CodeRabbit follow-up on the just-merged PAN-5648 stack-lock fixes. Two Major
     },
     {
       "issue": "PAN-3032",
-      "rank": 172,
+      "rank": 173,
       "size": "S",
       "importance": "high",
       "score": 78,
@@ -3215,7 +3306,7 @@ New CodeRabbit follow-up on the just-merged PAN-5648 stack-lock fixes. Two Major
     },
     {
       "issue": "PAN-3902",
-      "rank": 174,
+      "rank": 175,
       "size": "S",
       "importance": "high",
       "score": 74,
@@ -3228,7 +3319,7 @@ New CodeRabbit follow-up on the just-merged PAN-5648 stack-lock fixes. Two Major
     },
     {
       "issue": "PAN-4629",
-      "rank": 175,
+      "rank": 176,
       "size": "M",
       "importance": "high",
       "score": 72,
@@ -3241,7 +3332,7 @@ New CodeRabbit follow-up on the just-merged PAN-5648 stack-lock fixes. Two Major
     },
     {
       "issue": "PAN-4577",
-      "rank": 177,
+      "rank": 178,
       "size": "M",
       "importance": "high",
       "score": 70,
@@ -3254,7 +3345,7 @@ New CodeRabbit follow-up on the just-merged PAN-5648 stack-lock fixes. Two Major
     },
     {
       "issue": "PAN-3307",
-      "rank": 178,
+      "rank": 179,
       "size": "XS",
       "importance": "high",
       "score": 62,
@@ -3267,7 +3358,7 @@ New CodeRabbit follow-up on the just-merged PAN-5648 stack-lock fixes. Two Major
     },
     {
       "issue": "PAN-2642",
-      "rank": 180,
+      "rank": 181,
       "size": "XL",
       "importance": "high",
       "score": 77,
@@ -3281,7 +3372,7 @@ New CodeRabbit follow-up on the just-merged PAN-5648 stack-lock fixes. Two Major
     },
     {
       "issue": "PAN-1868",
-      "rank": 181,
+      "rank": 182,
       "size": "XS",
       "importance": "high",
       "score": 77,
@@ -3294,7 +3385,7 @@ New CodeRabbit follow-up on the just-merged PAN-5648 stack-lock fixes. Two Major
     },
     {
       "issue": "PAN-4847",
-      "rank": 182,
+      "rank": 183,
       "size": "S",
       "importance": "high",
       "score": 76,
@@ -3307,7 +3398,7 @@ New CodeRabbit follow-up on the just-merged PAN-5648 stack-lock fixes. Two Major
     },
     {
       "issue": "PAN-1042",
-      "rank": 183,
+      "rank": 184,
       "size": "S",
       "importance": "high",
       "score": 77,
@@ -3320,7 +3411,7 @@ New CodeRabbit follow-up on the just-merged PAN-5648 stack-lock fixes. Two Major
     },
     {
       "issue": "PAN-4844",
-      "rank": 184,
+      "rank": 185,
       "size": "S",
       "importance": "medium",
       "score": 58,
@@ -3333,7 +3424,7 @@ New CodeRabbit follow-up on the just-merged PAN-5648 stack-lock fixes. Two Major
     },
     {
       "issue": "PAN-570",
-      "rank": 185,
+      "rank": 186,
       "size": "XS",
       "importance": "high",
       "score": 77,
@@ -3348,7 +3439,7 @@ New CodeRabbit follow-up on the just-merged PAN-5648 stack-lock fixes. Two Major
     },
     {
       "issue": "PAN-3775",
-      "rank": 188,
+      "rank": 189,
       "size": "S",
       "importance": "high",
       "score": 76,
@@ -3360,7 +3451,7 @@ New CodeRabbit follow-up on the just-merged PAN-5648 stack-lock fixes. Two Major
     },
     {
       "issue": "PAN-3652",
-      "rank": 189,
+      "rank": 190,
       "size": "XS",
       "importance": "high",
       "score": 76,
@@ -3372,7 +3463,7 @@ New CodeRabbit follow-up on the just-merged PAN-5648 stack-lock fixes. Two Major
     },
     {
       "issue": "PAN-3463",
-      "rank": 192,
+      "rank": 193,
       "size": "S",
       "importance": "high",
       "score": 76,
@@ -3384,7 +3475,7 @@ New CodeRabbit follow-up on the just-merged PAN-5648 stack-lock fixes. Two Major
     },
     {
       "issue": "PAN-3460",
-      "rank": 193,
+      "rank": 194,
       "size": "S",
       "importance": "high",
       "score": 76,
@@ -3396,7 +3487,7 @@ New CodeRabbit follow-up on the just-merged PAN-5648 stack-lock fixes. Two Major
     },
     {
       "issue": "PAN-3454",
-      "rank": 194,
+      "rank": 195,
       "size": "M",
       "importance": "high",
       "score": 76,
@@ -3408,7 +3499,7 @@ New CodeRabbit follow-up on the just-merged PAN-5648 stack-lock fixes. Two Major
     },
     {
       "issue": "PAN-3306",
-      "rank": 196,
+      "rank": 197,
       "size": "S",
       "importance": "high",
       "score": 76,
@@ -3420,7 +3511,7 @@ New CodeRabbit follow-up on the just-merged PAN-5648 stack-lock fixes. Two Major
     },
     {
       "issue": "PAN-3297",
-      "rank": 197,
+      "rank": 198,
       "size": "S",
       "importance": "high",
       "score": 76,
@@ -3432,7 +3523,7 @@ New CodeRabbit follow-up on the just-merged PAN-5648 stack-lock fixes. Two Major
     },
     {
       "issue": "PAN-3274",
-      "rank": 198,
+      "rank": 199,
       "size": "S",
       "importance": "high",
       "score": 76,
@@ -3445,7 +3536,7 @@ New CodeRabbit follow-up on the just-merged PAN-5648 stack-lock fixes. Two Major
     },
     {
       "issue": "PAN-5488",
-      "rank": 199,
+      "rank": 200,
       "size": "S",
       "importance": "high",
       "score": 72,
@@ -3458,7 +3549,7 @@ New CodeRabbit follow-up on the just-merged PAN-5648 stack-lock fixes. Two Major
     },
     {
       "issue": "PAN-5544",
-      "rank": 199,
+      "rank": 200,
       "size": "S",
       "importance": "high",
       "score": 68,
@@ -3471,7 +3562,7 @@ New CodeRabbit follow-up on the just-merged PAN-5648 stack-lock fixes. Two Major
     },
     {
       "issue": "PAN-5548",
-      "rank": 200,
+      "rank": 201,
       "size": "XS",
       "importance": "high",
       "score": 66,
@@ -3484,7 +3575,7 @@ New CodeRabbit follow-up on the just-merged PAN-5648 stack-lock fixes. Two Major
     },
     {
       "issue": "PAN-4342",
-      "rank": 202,
+      "rank": 203,
       "size": "M",
       "importance": "medium",
       "score": 64,
@@ -3496,7 +3587,7 @@ New CodeRabbit follow-up on the just-merged PAN-5648 stack-lock fixes. Two Major
     },
     {
       "issue": "PAN-3174",
-      "rank": 203,
+      "rank": 204,
       "size": "S",
       "importance": "high",
       "score": 76,
@@ -3508,7 +3599,7 @@ New CodeRabbit follow-up on the just-merged PAN-5648 stack-lock fixes. Two Major
     },
     {
       "issue": "PAN-5674",
-      "rank": 204,
+      "rank": 205,
       "size": "S",
       "importance": "medium",
       "score": 58,
@@ -3521,7 +3612,7 @@ New CodeRabbit follow-up on the just-merged PAN-5648 stack-lock fixes. Two Major
     },
     {
       "issue": "PAN-4365",
-      "rank": 205,
+      "rank": 206,
       "size": "S",
       "importance": "medium",
       "score": 64,
@@ -3533,7 +3624,7 @@ New CodeRabbit follow-up on the just-merged PAN-5648 stack-lock fixes. Two Major
     },
     {
       "issue": "PAN-5922",
-      "rank": 206,
+      "rank": 207,
       "size": "M",
       "importance": "medium",
       "score": 60,
@@ -3546,7 +3637,7 @@ New CodeRabbit follow-up on the just-merged PAN-5648 stack-lock fixes. Two Major
     },
     {
       "issue": "PAN-5897",
-      "rank": 207,
+      "rank": 208,
       "size": "M",
       "importance": "medium",
       "score": 58,
@@ -3558,20 +3649,8 @@ New CodeRabbit follow-up on the just-merged PAN-5648 stack-lock fixes. Two Major
       "planning": "auto"
     },
     {
-      "issue": "PAN-3629",
-      "rank": 210,
-      "size": "M",
-      "importance": "high",
-      "score": 74,
-      "condition": "ok",
-      "dependsOn": [],
-      "why": "No sanctioned door to re-scope a live agent; the operator must violate pan tell doctrine or let the rejected design land.",
-      "gate": "auto",
-      "planning": "auto"
-    },
-    {
       "issue": "PAN-3508",
-      "rank": 212,
+      "rank": 213,
       "size": "S",
       "importance": "high",
       "score": 74,
@@ -3583,7 +3662,7 @@ New CodeRabbit follow-up on the just-merged PAN-5648 stack-lock fixes. Two Major
     },
     {
       "issue": "PAN-3303",
-      "rank": 213,
+      "rank": 214,
       "size": "S",
       "importance": "high",
       "score": 74,
@@ -3595,7 +3674,7 @@ New CodeRabbit follow-up on the just-merged PAN-5648 stack-lock fixes. Two Major
     },
     {
       "issue": "PAN-4364",
-      "rank": 214,
+      "rank": 215,
       "size": "S",
       "importance": "medium",
       "score": 62,
@@ -3607,7 +3686,7 @@ New CodeRabbit follow-up on the just-merged PAN-5648 stack-lock fixes. Two Major
     },
     {
       "issue": "PAN-3196",
-      "rank": 215,
+      "rank": 216,
       "size": "S",
       "importance": "high",
       "score": 74,
@@ -3619,7 +3698,7 @@ New CodeRabbit follow-up on the just-merged PAN-5648 stack-lock fixes. Two Major
     },
     {
       "issue": "PAN-3186",
-      "rank": 216,
+      "rank": 217,
       "size": "XS",
       "importance": "high",
       "score": 74,
@@ -3631,7 +3710,7 @@ New CodeRabbit follow-up on the just-merged PAN-5648 stack-lock fixes. Two Major
     },
     {
       "issue": "PAN-5517",
-      "rank": 218,
+      "rank": 219,
       "size": "M",
       "importance": "medium",
       "score": 56,
@@ -3644,7 +3723,7 @@ New CodeRabbit follow-up on the just-merged PAN-5648 stack-lock fixes. Two Major
     },
     {
       "issue": "PAN-3179",
-      "rank": 219,
+      "rank": 220,
       "size": "M",
       "importance": "high",
       "score": 74,
@@ -3656,7 +3735,7 @@ New CodeRabbit follow-up on the just-merged PAN-5648 stack-lock fixes. Two Major
     },
     {
       "issue": "PAN-3130",
-      "rank": 220,
+      "rank": 221,
       "size": "S",
       "importance": "high",
       "score": 74,
@@ -3668,7 +3747,7 @@ New CodeRabbit follow-up on the just-merged PAN-5648 stack-lock fixes. Two Major
     },
     {
       "issue": "PAN-3047",
-      "rank": 221,
+      "rank": 222,
       "size": "XS",
       "importance": "high",
       "score": 74,
@@ -3681,7 +3760,7 @@ New CodeRabbit follow-up on the just-merged PAN-5648 stack-lock fixes. Two Major
     },
     {
       "issue": "PAN-3046",
-      "rank": 222,
+      "rank": 223,
       "size": "XS",
       "importance": "high",
       "score": 74,
@@ -3693,7 +3772,7 @@ New CodeRabbit follow-up on the just-merged PAN-5648 stack-lock fixes. Two Major
     },
     {
       "issue": "PAN-1711",
-      "rank": 223,
+      "rank": 224,
       "size": "S",
       "importance": "high",
       "score": 74,
@@ -3706,7 +3785,7 @@ New CodeRabbit follow-up on the just-merged PAN-5648 stack-lock fixes. Two Major
     },
     {
       "issue": "PAN-3667",
-      "rank": 224,
+      "rank": 225,
       "size": "M",
       "importance": "high",
       "score": 72,
@@ -3718,7 +3797,7 @@ New CodeRabbit follow-up on the just-merged PAN-5648 stack-lock fixes. Two Major
     },
     {
       "issue": "PAN-5435",
-      "rank": 225,
+      "rank": 226,
       "size": "M",
       "importance": "medium",
       "score": 52,
@@ -3731,7 +3810,7 @@ New CodeRabbit follow-up on the just-merged PAN-5648 stack-lock fixes. Two Major
     },
     {
       "issue": "PAN-5532",
-      "rank": 225,
+      "rank": 226,
       "size": "S",
       "importance": "medium",
       "score": 52,
@@ -3744,7 +3823,7 @@ New CodeRabbit follow-up on the just-merged PAN-5648 stack-lock fixes. Two Major
     },
     {
       "issue": "PAN-5551",
-      "rank": 227,
+      "rank": 228,
       "size": "S",
       "importance": "medium",
       "score": 54,
@@ -3757,7 +3836,7 @@ New CodeRabbit follow-up on the just-merged PAN-5648 stack-lock fixes. Two Major
     },
     {
       "issue": "PAN-5555",
-      "rank": 228,
+      "rank": 229,
       "size": "S",
       "importance": "medium",
       "score": 52,
@@ -3770,7 +3849,7 @@ New CodeRabbit follow-up on the just-merged PAN-5648 stack-lock fixes. Two Major
     },
     {
       "issue": "PAN-4575",
-      "rank": 229,
+      "rank": 230,
       "size": "S",
       "importance": "high",
       "score": 72,
@@ -3783,7 +3862,7 @@ New CodeRabbit follow-up on the just-merged PAN-5648 stack-lock fixes. Two Major
     },
     {
       "issue": "PAN-5552",
-      "rank": 229,
+      "rank": 230,
       "size": "S",
       "importance": "medium",
       "score": 50,
@@ -3796,7 +3875,7 @@ New CodeRabbit follow-up on the just-merged PAN-5648 stack-lock fixes. Two Major
     },
     {
       "issue": "PAN-5454",
-      "rank": 230,
+      "rank": 231,
       "size": "S",
       "importance": "medium",
       "score": 48,
@@ -3809,7 +3888,7 @@ New CodeRabbit follow-up on the just-merged PAN-5648 stack-lock fixes. Two Major
     },
     {
       "issue": "PAN-5553",
-      "rank": 230,
+      "rank": 231,
       "size": "M",
       "importance": "medium",
       "score": 46,
@@ -3822,7 +3901,7 @@ New CodeRabbit follow-up on the just-merged PAN-5648 stack-lock fixes. Two Major
     },
     {
       "issue": "PAN-5116",
-      "rank": 231,
+      "rank": 232,
       "size": "S",
       "importance": "high",
       "score": 68,
@@ -3835,7 +3914,7 @@ New CodeRabbit follow-up on the just-merged PAN-5648 stack-lock fixes. Two Major
     },
     {
       "issue": "PAN-5549",
-      "rank": 231,
+      "rank": 232,
       "size": "XS",
       "importance": "medium",
       "score": 48,
@@ -3848,7 +3927,7 @@ New CodeRabbit follow-up on the just-merged PAN-5648 stack-lock fixes. Two Major
     },
     {
       "issue": "PAN-3510",
-      "rank": 232,
+      "rank": 233,
       "size": "S",
       "importance": "high",
       "score": 72,
@@ -3860,7 +3939,7 @@ New CodeRabbit follow-up on the just-merged PAN-5648 stack-lock fixes. Two Major
     },
     {
       "issue": "PAN-4616",
-      "rank": 234,
+      "rank": 235,
       "size": "S",
       "importance": "medium",
       "score": 58,
@@ -3873,7 +3952,7 @@ New CodeRabbit follow-up on the just-merged PAN-5648 stack-lock fixes. Two Major
     },
     {
       "issue": "PAN-4747",
-      "rank": 235,
+      "rank": 236,
       "size": "S",
       "importance": "high",
       "score": 62,
@@ -3886,7 +3965,7 @@ New CodeRabbit follow-up on the just-merged PAN-5648 stack-lock fixes. Two Major
     },
     {
       "issue": "PAN-3355",
-      "rank": 236,
+      "rank": 237,
       "size": "XS",
       "importance": "high",
       "score": 72,
@@ -3898,7 +3977,7 @@ New CodeRabbit follow-up on the just-merged PAN-5648 stack-lock fixes. Two Major
     },
     {
       "issue": "PAN-4348",
-      "rank": 238,
+      "rank": 239,
       "size": "S",
       "importance": "medium",
       "score": 60,
@@ -3910,7 +3989,7 @@ New CodeRabbit follow-up on the just-merged PAN-5648 stack-lock fixes. Two Major
     },
     {
       "issue": "PAN-3218",
-      "rank": 239,
+      "rank": 240,
       "size": "S",
       "importance": "high",
       "score": 72,
@@ -3922,7 +4001,7 @@ New CodeRabbit follow-up on the just-merged PAN-5648 stack-lock fixes. Two Major
     },
     {
       "issue": "PAN-3210",
-      "rank": 240,
+      "rank": 241,
       "size": "XS",
       "importance": "high",
       "score": 72,
@@ -3934,7 +4013,7 @@ New CodeRabbit follow-up on the just-merged PAN-5648 stack-lock fixes. Two Major
     },
     {
       "issue": "PAN-5848",
-      "rank": 240,
+      "rank": 241,
       "size": "XL",
       "importance": "medium",
       "score": 58,
@@ -3947,20 +4026,8 @@ New CodeRabbit follow-up on the just-merged PAN-5648 stack-lock fixes. Two Major
       "isEpic": true
     },
     {
-      "issue": "PAN-3167",
-      "rank": 241,
-      "size": "S",
-      "importance": "high",
-      "score": 72,
-      "condition": "ok",
-      "dependsOn": [],
-      "why": "krux and lexerra are permanently unreadable through the membership door: an App-not-installed 404 is typed as retryable forge_unavailable.",
-      "gate": "auto",
-      "planning": "auto"
-    },
-    {
       "issue": "PAN-3108",
-      "rank": 243,
+      "rank": 244,
       "size": "XS",
       "importance": "high",
       "score": 72,
@@ -3972,7 +4039,7 @@ New CodeRabbit follow-up on the just-merged PAN-5648 stack-lock fixes. Two Major
     },
     {
       "issue": "PAN-3094",
-      "rank": 244,
+      "rank": 245,
       "size": "XS",
       "importance": "high",
       "score": 72,
@@ -3984,7 +4051,7 @@ New CodeRabbit follow-up on the just-merged PAN-5648 stack-lock fixes. Two Major
     },
     {
       "issue": "PAN-3012",
-      "rank": 245,
+      "rank": 246,
       "size": "M",
       "importance": "high",
       "score": 72,
@@ -3996,7 +4063,7 @@ New CodeRabbit follow-up on the just-merged PAN-5648 stack-lock fixes. Two Major
     },
     {
       "issue": "PAN-3627",
-      "rank": 246,
+      "rank": 247,
       "size": "XS",
       "importance": "high",
       "score": 70,
@@ -4008,7 +4075,7 @@ New CodeRabbit follow-up on the just-merged PAN-5648 stack-lock fixes. Two Major
     },
     {
       "issue": "PAN-4346",
-      "rank": 248,
+      "rank": 249,
       "size": "S",
       "importance": "medium",
       "score": 58,
@@ -4020,7 +4087,7 @@ New CodeRabbit follow-up on the just-merged PAN-5648 stack-lock fixes. Two Major
     },
     {
       "issue": "PAN-3235",
-      "rank": 250,
+      "rank": 251,
       "size": "S",
       "importance": "high",
       "score": 70,
@@ -4032,7 +4099,7 @@ New CodeRabbit follow-up on the just-merged PAN-5648 stack-lock fixes. Two Major
     },
     {
       "issue": "PAN-4203",
-      "rank": 251,
+      "rank": 252,
       "size": "L",
       "importance": "high",
       "score": 62,
@@ -4045,7 +4112,7 @@ New CodeRabbit follow-up on the just-merged PAN-5648 stack-lock fixes. Two Major
     },
     {
       "issue": "PAN-3789",
-      "rank": 252,
+      "rank": 253,
       "size": "L",
       "importance": "medium",
       "score": 58,
@@ -4058,7 +4125,7 @@ New CodeRabbit follow-up on the just-merged PAN-5648 stack-lock fixes. Two Major
     },
     {
       "issue": "PAN-3175",
-      "rank": 253,
+      "rank": 254,
       "size": "M",
       "importance": "high",
       "score": 70,
@@ -4069,21 +4136,8 @@ New CodeRabbit follow-up on the just-merged PAN-5648 stack-lock fixes. Two Major
       "planning": "auto"
     },
     {
-      "issue": "PAN-3518",
-      "rank": 255,
-      "size": "M",
-      "importance": "high",
-      "score": 68,
-      "condition": "needs-refinement",
-      "dependsOn": [],
-      "why": "Re-review resumes re-bill the whole cold history; make reviewResumeDecision TTL- and size-aware. Needs design sign-off.",
-      "rationale": "Re-derived github-ref dependency this pass: the body states it depends on #3517's convoy-scope header on fresh spawns. Rank unchanged - the cross-reference is not new, the prior pass simply missed it.",
-      "gate": "auto",
-      "planning": "interactive"
-    },
-    {
       "issue": "PAN-3332",
-      "rank": 257,
+      "rank": 258,
       "size": "S",
       "importance": "high",
       "score": 68,
@@ -4095,7 +4149,7 @@ New CodeRabbit follow-up on the just-merged PAN-5648 stack-lock fixes. Two Major
     },
     {
       "issue": "PAN-4426",
-      "rank": 258,
+      "rank": 259,
       "size": "M",
       "importance": "medium",
       "score": 58,
@@ -4107,7 +4161,7 @@ New CodeRabbit follow-up on the just-merged PAN-5648 stack-lock fixes. Two Major
     },
     {
       "issue": "PAN-4345",
-      "rank": 259,
+      "rank": 260,
       "size": "XS",
       "importance": "medium",
       "score": 54,
@@ -4119,7 +4173,7 @@ New CodeRabbit follow-up on the just-merged PAN-5648 stack-lock fixes. Two Major
     },
     {
       "issue": "PAN-3013",
-      "rank": 260,
+      "rank": 261,
       "size": "XS",
       "importance": "high",
       "score": 68,
@@ -4131,7 +4185,7 @@ New CodeRabbit follow-up on the just-merged PAN-5648 stack-lock fixes. Two Major
     },
     {
       "issue": "PAN-3771",
-      "rank": 261,
+      "rank": 262,
       "size": "M",
       "importance": "high",
       "score": 66,
@@ -4144,7 +4198,7 @@ New CodeRabbit follow-up on the just-merged PAN-5648 stack-lock fixes. Two Major
     },
     {
       "issue": "PAN-4530",
-      "rank": 262,
+      "rank": 263,
       "size": "XS",
       "importance": "medium",
       "score": 58,
@@ -4157,7 +4211,7 @@ New CodeRabbit follow-up on the just-merged PAN-5648 stack-lock fixes. Two Major
     },
     {
       "issue": "PAN-3533",
-      "rank": 263,
+      "rank": 264,
       "size": "L",
       "importance": "high",
       "score": 66,
@@ -4169,7 +4223,7 @@ New CodeRabbit follow-up on the just-merged PAN-5648 stack-lock fixes. Two Major
     },
     {
       "issue": "PAN-3107",
-      "rank": 264,
+      "rank": 265,
       "size": "S",
       "importance": "high",
       "score": 66,
@@ -4181,7 +4235,7 @@ New CodeRabbit follow-up on the just-merged PAN-5648 stack-lock fixes. Two Major
     },
     {
       "issue": "PAN-4512",
-      "rank": 265,
+      "rank": 266,
       "size": "M",
       "importance": "medium",
       "score": 52,
@@ -4193,22 +4247,8 @@ New CodeRabbit follow-up on the just-merged PAN-5648 stack-lock fixes. Two Major
       "planning": "auto"
     },
     {
-      "issue": "PAN-1666",
-      "rank": 266,
-      "size": "XL",
-      "importance": "medium",
-      "score": 63,
-      "condition": "ok",
-      "dependsOn": [],
-      "why": "Pipeline Throughput Hardening",
-      "rationale": "Epic — pipeline throughput hardening; most keystone children closed, remaining open work is coalescing review-spawn noise.",
-      "gate": "blocked",
-      "planning": "skip",
-      "isEpic": true
-    },
-    {
       "issue": "PAN-4510",
-      "rank": 268,
+      "rank": 269,
       "size": "S",
       "importance": "medium",
       "score": 48,
@@ -4221,7 +4261,7 @@ New CodeRabbit follow-up on the just-merged PAN-5648 stack-lock fixes. Two Major
     },
     {
       "issue": "PAN-2190",
-      "rank": 269,
+      "rank": 270,
       "size": "L",
       "importance": "high",
       "score": 76,
@@ -4234,7 +4274,7 @@ New CodeRabbit follow-up on the just-merged PAN-5648 stack-lock fixes. Two Major
     },
     {
       "issue": "PAN-2233",
-      "rank": 270,
+      "rank": 271,
       "size": "L",
       "importance": "high",
       "score": 76,
@@ -4247,7 +4287,7 @@ New CodeRabbit follow-up on the just-merged PAN-5648 stack-lock fixes. Two Major
     },
     {
       "issue": "PAN-2186",
-      "rank": 271,
+      "rank": 272,
       "size": "S",
       "importance": "high",
       "score": 68,
@@ -4260,7 +4300,7 @@ New CodeRabbit follow-up on the just-merged PAN-5648 stack-lock fixes. Two Major
     },
     {
       "issue": "PAN-4632",
-      "rank": 272,
+      "rank": 273,
       "size": "S",
       "importance": "medium",
       "score": 56,
@@ -4273,7 +4313,7 @@ New CodeRabbit follow-up on the just-merged PAN-5648 stack-lock fixes. Two Major
     },
     {
       "issue": "PAN-2242",
-      "rank": 274,
+      "rank": 275,
       "size": "S",
       "importance": "high",
       "score": 75,
@@ -4285,7 +4325,7 @@ New CodeRabbit follow-up on the just-merged PAN-5648 stack-lock fixes. Two Major
     },
     {
       "issue": "PAN-2240",
-      "rank": 275,
+      "rank": 276,
       "size": "S",
       "importance": "high",
       "score": 75,
@@ -4297,7 +4337,7 @@ New CodeRabbit follow-up on the just-merged PAN-5648 stack-lock fixes. Two Major
     },
     {
       "issue": "PAN-4926",
-      "rank": 276,
+      "rank": 277,
       "size": "XS",
       "importance": "medium",
       "score": 64,
@@ -4310,7 +4350,7 @@ New CodeRabbit follow-up on the just-merged PAN-5648 stack-lock fixes. Two Major
     },
     {
       "issue": "PAN-2243",
-      "rank": 277,
+      "rank": 278,
       "size": "S",
       "importance": "high",
       "score": 75,
@@ -4322,7 +4362,7 @@ New CodeRabbit follow-up on the just-merged PAN-5648 stack-lock fixes. Two Major
     },
     {
       "issue": "PAN-2202",
-      "rank": 278,
+      "rank": 279,
       "size": "S",
       "importance": "high",
       "score": 74,
@@ -4334,7 +4374,7 @@ New CodeRabbit follow-up on the just-merged PAN-5648 stack-lock fixes. Two Major
     },
     {
       "issue": "PAN-2237",
-      "rank": 279,
+      "rank": 280,
       "size": "S",
       "importance": "high",
       "score": 74,
@@ -4346,7 +4386,7 @@ New CodeRabbit follow-up on the just-merged PAN-5648 stack-lock fixes. Two Major
     },
     {
       "issue": "PAN-4811",
-      "rank": 281,
+      "rank": 282,
       "size": "M",
       "importance": "medium",
       "score": 48,
@@ -4359,7 +4399,7 @@ New CodeRabbit follow-up on the just-merged PAN-5648 stack-lock fixes. Two Major
     },
     {
       "issue": "PAN-5079",
-      "rank": 282,
+      "rank": 283,
       "size": "S",
       "importance": "high",
       "score": 68,
@@ -4372,7 +4412,7 @@ New CodeRabbit follow-up on the just-merged PAN-5648 stack-lock fixes. Two Major
     },
     {
       "issue": "PAN-5446",
-      "rank": 283,
+      "rank": 284,
       "size": "S",
       "importance": "medium",
       "score": 56,
@@ -4385,7 +4425,7 @@ New CodeRabbit follow-up on the just-merged PAN-5648 stack-lock fixes. Two Major
     },
     {
       "issue": "PAN-4778",
-      "rank": 284,
+      "rank": 285,
       "size": "S",
       "importance": "medium",
       "score": 50,
@@ -4398,7 +4438,7 @@ New CodeRabbit follow-up on the just-merged PAN-5648 stack-lock fixes. Two Major
     },
     {
       "issue": "PAN-2211",
-      "rank": 286,
+      "rank": 287,
       "size": "M",
       "importance": "high",
       "score": 74,
@@ -4411,7 +4451,7 @@ New CodeRabbit follow-up on the just-merged PAN-5648 stack-lock fixes. Two Major
     },
     {
       "issue": "PAN-2210",
-      "rank": 287,
+      "rank": 288,
       "size": "M",
       "importance": "high",
       "score": 74,
@@ -4423,20 +4463,8 @@ New CodeRabbit follow-up on the just-merged PAN-5648 stack-lock fixes. Two Major
       "planning": "auto"
     },
     {
-      "issue": "PAN-2646",
-      "rank": 289,
-      "size": "XS",
-      "importance": "high",
-      "score": 73,
-      "condition": "ok",
-      "dependsOn": [],
-      "why": "configurable global/project/issue policy UI with default OFF",
-      "gate": "auto",
-      "planning": "auto"
-    },
-    {
       "issue": "PAN-2754",
-      "rank": 291,
+      "rank": 292,
       "size": "S",
       "importance": "high",
       "score": 73,
@@ -4448,7 +4476,7 @@ New CodeRabbit follow-up on the just-merged PAN-5648 stack-lock fixes. Two Major
     },
     {
       "issue": "PAN-2809",
-      "rank": 292,
+      "rank": 293,
       "size": "M",
       "importance": "high",
       "score": 73,
@@ -4459,20 +4487,8 @@ New CodeRabbit follow-up on the just-merged PAN-5648 stack-lock fixes. Two Major
       "planning": "auto"
     },
     {
-      "issue": "PAN-1558",
-      "rank": 297,
-      "size": "M",
-      "importance": "high",
-      "score": 72,
-      "condition": "ok",
-      "dependsOn": [],
-      "why": "Review/specialist agents should run in the workspace Docker container, not inherit host-override",
-      "gate": "auto",
-      "planning": "auto"
-    },
-    {
       "issue": "PAN-1766",
-      "rank": 298,
+      "rank": 299,
       "size": "S",
       "importance": "high",
       "score": 72,
@@ -4484,7 +4500,7 @@ New CodeRabbit follow-up on the just-merged PAN-5648 stack-lock fixes. Two Major
     },
     {
       "issue": "PAN-4853",
-      "rank": 299,
+      "rank": 300,
       "size": "M",
       "importance": "low",
       "score": 40,
@@ -4497,7 +4513,7 @@ New CodeRabbit follow-up on the just-merged PAN-5648 stack-lock fixes. Two Major
     },
     {
       "issue": "PAN-2266",
-      "rank": 300,
+      "rank": 301,
       "size": "M",
       "importance": "high",
       "score": 71,
@@ -4509,7 +4525,7 @@ New CodeRabbit follow-up on the just-merged PAN-5648 stack-lock fixes. Two Major
     },
     {
       "issue": "PAN-1578",
-      "rank": 301,
+      "rank": 302,
       "size": "M",
       "importance": "high",
       "score": 71,
@@ -4521,7 +4537,7 @@ New CodeRabbit follow-up on the just-merged PAN-5648 stack-lock fixes. Two Major
     },
     {
       "issue": "PAN-466",
-      "rank": 304,
+      "rank": 305,
       "size": "M",
       "importance": "high",
       "score": 71,
@@ -4532,20 +4548,8 @@ New CodeRabbit follow-up on the just-merged PAN-5648 stack-lock fixes. Two Major
       "planning": "auto"
     },
     {
-      "issue": "PAN-1424",
-      "rank": 308,
-      "size": "M",
-      "importance": "high",
-      "score": 70,
-      "condition": "needs-refinement",
-      "dependsOn": [],
-      "why": "Model pool dispatch + work.* subtype taxonomy (follow-up to PAN-1122)",
-      "gate": "auto",
-      "planning": "interactive"
-    },
-    {
       "issue": "PAN-1311",
-      "rank": 310,
+      "rank": 311,
       "size": "M",
       "importance": "high",
       "score": 70,
@@ -4557,7 +4561,7 @@ New CodeRabbit follow-up on the just-merged PAN-5648 stack-lock fixes. Two Major
     },
     {
       "issue": "PAN-4863",
-      "rank": 312,
+      "rank": 313,
       "size": "S",
       "importance": "medium",
       "score": 45,
@@ -4570,7 +4574,7 @@ New CodeRabbit follow-up on the just-merged PAN-5648 stack-lock fixes. Two Major
     },
     {
       "issue": "PAN-1246",
-      "rank": 313,
+      "rank": 314,
       "size": "M",
       "importance": "high",
       "score": 70,
@@ -4582,7 +4586,7 @@ New CodeRabbit follow-up on the just-merged PAN-5648 stack-lock fixes. Two Major
     },
     {
       "issue": "PAN-1253",
-      "rank": 314,
+      "rank": 315,
       "size": "M",
       "importance": "high",
       "score": 70,
@@ -4595,7 +4599,7 @@ New CodeRabbit follow-up on the just-merged PAN-5648 stack-lock fixes. Two Major
     },
     {
       "issue": "PAN-1357",
-      "rank": 315,
+      "rank": 316,
       "size": "M",
       "importance": "high",
       "score": 70,
@@ -4607,7 +4611,7 @@ New CodeRabbit follow-up on the just-merged PAN-5648 stack-lock fixes. Two Major
     },
     {
       "issue": "PAN-1915",
-      "rank": 316,
+      "rank": 317,
       "size": "M",
       "importance": "high",
       "score": 69,
@@ -4619,7 +4623,7 @@ New CodeRabbit follow-up on the just-merged PAN-5648 stack-lock fixes. Two Major
     },
     {
       "issue": "PAN-4886",
-      "rank": 317,
+      "rank": 318,
       "size": "S",
       "importance": "medium",
       "score": 45,
@@ -4632,7 +4636,7 @@ New CodeRabbit follow-up on the just-merged PAN-5648 stack-lock fixes. Two Major
     },
     {
       "issue": "PAN-1435",
-      "rank": 318,
+      "rank": 319,
       "size": "XS",
       "importance": "high",
       "score": 69,
@@ -4644,7 +4648,7 @@ New CodeRabbit follow-up on the just-merged PAN-5648 stack-lock fixes. Two Major
     },
     {
       "issue": "PAN-4297",
-      "rank": 321,
+      "rank": 322,
       "size": "L",
       "importance": "medium",
       "score": 62,
@@ -4657,7 +4661,7 @@ New CodeRabbit follow-up on the just-merged PAN-5648 stack-lock fixes. Two Major
     },
     {
       "issue": "PAN-2350",
-      "rank": 322,
+      "rank": 323,
       "size": "L",
       "importance": "high",
       "score": 69,
@@ -4671,7 +4675,7 @@ New CodeRabbit follow-up on the just-merged PAN-5648 stack-lock fixes. Two Major
     },
     {
       "issue": "PAN-1217",
-      "rank": 323,
+      "rank": 324,
       "size": "XS",
       "importance": "high",
       "score": 69,
@@ -4683,7 +4687,7 @@ New CodeRabbit follow-up on the just-merged PAN-5648 stack-lock fixes. Two Major
     },
     {
       "issue": "PAN-2079",
-      "rank": 324,
+      "rank": 325,
       "size": "M",
       "importance": "high",
       "score": 60,
@@ -4696,7 +4700,7 @@ New CodeRabbit follow-up on the just-merged PAN-5648 stack-lock fixes. Two Major
     },
     {
       "issue": "PAN-4204",
-      "rank": 325,
+      "rank": 326,
       "size": "S",
       "importance": "medium",
       "score": 55,
@@ -4711,7 +4715,7 @@ New CodeRabbit follow-up on the just-merged PAN-5648 stack-lock fixes. Two Major
     },
     {
       "issue": "PAN-1219",
-      "rank": 326,
+      "rank": 327,
       "size": "M",
       "importance": "high",
       "score": 69,
@@ -4724,7 +4728,7 @@ New CodeRabbit follow-up on the just-merged PAN-5648 stack-lock fixes. Two Major
     },
     {
       "issue": "PAN-1451",
-      "rank": 327,
+      "rank": 328,
       "size": "M",
       "importance": "high",
       "score": 68,
@@ -4737,7 +4741,7 @@ New CodeRabbit follow-up on the just-merged PAN-5648 stack-lock fixes. Two Major
     },
     {
       "issue": "PAN-1452",
-      "rank": 328,
+      "rank": 329,
       "size": "M",
       "importance": "high",
       "score": 68,
@@ -4749,7 +4753,7 @@ New CodeRabbit follow-up on the just-merged PAN-5648 stack-lock fixes. Two Major
     },
     {
       "issue": "PAN-1553",
-      "rank": 329,
+      "rank": 330,
       "size": "M",
       "importance": "high",
       "score": 68,
@@ -4761,7 +4765,7 @@ New CodeRabbit follow-up on the just-merged PAN-5648 stack-lock fixes. Two Major
     },
     {
       "issue": "PAN-1479",
-      "rank": 333,
+      "rank": 334,
       "size": "M",
       "importance": "high",
       "score": 68,
@@ -4772,36 +4776,8 @@ New CodeRabbit follow-up on the just-merged PAN-5648 stack-lock fixes. Two Major
       "planning": "auto"
     },
     {
-      "issue": "PAN-5800",
-      "rank": 333,
-      "size": "M",
-      "importance": "medium",
-      "score": 58,
-      "condition": "ok",
-      "dependsOn": [],
-      "why": "overdeck.ai /activate gains pick_machine: list the account's machines after GitHub and approve in one click (part A of PAN-5686).",
-      "rationale": "New child of PAN-5686. The connector side (PAN-5799) reads the chosen machine from this token response, so it goes first. Deploy stays operator-only.",
-      "gate": "auto",
-      "planning": "auto"
-    },
-    {
-      "issue": "PAN-5799",
-      "rank": 334,
-      "size": "M",
-      "importance": "medium",
-      "score": 56,
-      "condition": "ok",
-      "dependsOn": [
-        "PAN-5800"
-      ],
-      "why": "connector connect without a pairing string: sign in, pick machine, machine approves via mode-04 channel (part C of PAN-5686).",
-      "rationale": "Parent PAN-5686 merged (channel mode 04 shipped), so only PAN-5800's pick_machine fields still block it; rank held.",
-      "gate": "auto",
-      "planning": "auto"
-    },
-    {
       "issue": "PAN-2720",
-      "rank": 335,
+      "rank": 336,
       "size": "M",
       "importance": "high",
       "score": 67,
@@ -4812,21 +4788,8 @@ New CodeRabbit follow-up on the just-merged PAN-5648 stack-lock fixes. Two Major
       "planning": "auto"
     },
     {
-      "issue": "PAN-2650",
-      "rank": 336,
-      "size": "S",
-      "importance": "high",
-      "score": 67,
-      "condition": "ok",
-      "dependsOn": [],
-      "why": "Shed-stack half is moot (slot merges verify on host); remaining: pan swarm recover path for a stuck ready-to-merge slot.",
-      "rationale": "Rank held at 333 under the substrate-improvement floor; triage cut the scope to one recovery command, so size drops from L to S.",
-      "gate": "auto",
-      "planning": "interactive"
-    },
-    {
       "issue": "PAN-2358",
-      "rank": 337,
+      "rank": 338,
       "size": "M",
       "importance": "high",
       "score": 67,
@@ -4837,20 +4800,8 @@ New CodeRabbit follow-up on the just-merged PAN-5648 stack-lock fixes. Two Major
       "planning": "auto"
     },
     {
-      "issue": "PAN-2334",
-      "rank": 338,
-      "size": "XS",
-      "importance": "high",
-      "score": 67,
-      "condition": "ok",
-      "dependsOn": [],
-      "why": "write a Definition of Ready (DoR)",
-      "gate": "auto",
-      "planning": "auto"
-    },
-    {
       "issue": "PAN-5495",
-      "rank": 338,
+      "rank": 339,
       "size": "S",
       "importance": "medium",
       "score": 44,
@@ -4863,7 +4814,7 @@ New CodeRabbit follow-up on the just-merged PAN-5648 stack-lock fixes. Two Major
     },
     {
       "issue": "PAN-2193",
-      "rank": 339,
+      "rank": 340,
       "size": "S",
       "importance": "high",
       "score": 66,
@@ -4875,7 +4826,7 @@ New CodeRabbit follow-up on the just-merged PAN-5648 stack-lock fixes. Two Major
     },
     {
       "issue": "PAN-5496",
-      "rank": 339,
+      "rank": 340,
       "size": "S",
       "importance": "medium",
       "score": 48,
@@ -4888,7 +4839,7 @@ New CodeRabbit follow-up on the just-merged PAN-5648 stack-lock fixes. Two Major
     },
     {
       "issue": "PAN-1984",
-      "rank": 340,
+      "rank": 341,
       "size": "XS",
       "importance": "high",
       "score": 66,
@@ -4901,7 +4852,7 @@ New CodeRabbit follow-up on the just-merged PAN-5648 stack-lock fixes. Two Major
     },
     {
       "issue": "PAN-5602",
-      "rank": 340,
+      "rank": 341,
       "size": "M",
       "importance": "medium",
       "score": 46,
@@ -4914,7 +4865,7 @@ New CodeRabbit follow-up on the just-merged PAN-5648 stack-lock fixes. Two Major
     },
     {
       "issue": "PAN-1913",
-      "rank": 341,
+      "rank": 342,
       "size": "XS",
       "importance": "high",
       "score": 66,
@@ -4925,23 +4876,8 @@ New CodeRabbit follow-up on the just-merged PAN-5648 stack-lock fixes. Two Major
       "planning": "auto"
     },
     {
-      "issue": "PAN-5828",
-      "rank": 341,
-      "size": "S",
-      "importance": "medium",
-      "score": 45,
-      "condition": "ok",
-      "dependsOn": [
-        "PAN-5455"
-      ],
-      "why": "Show account_blocked/signup_limited refusals in dashboard, share page and CLI; must land before SIGNUP_MODE=open (PAN-5455).",
-      "rationale": "New issue split out of PAN-5455, which is in pipeline. It is small client-side work, but the account runbook requires it before the operator opens sign-up, so it sits in the medium tier rather than with its low-ranked parent.",
-      "gate": "auto",
-      "planning": "auto"
-    },
-    {
       "issue": "PAN-955",
-      "rank": 344,
+      "rank": 345,
       "size": "S",
       "importance": "high",
       "score": 66,
@@ -4953,7 +4889,7 @@ New CodeRabbit follow-up on the just-merged PAN-5648 stack-lock fixes. Two Major
     },
     {
       "issue": "PAN-807",
-      "rank": 345,
+      "rank": 346,
       "size": "L",
       "importance": "high",
       "score": 66,
@@ -4965,7 +4901,7 @@ New CodeRabbit follow-up on the just-merged PAN-5648 stack-lock fixes. Two Major
     },
     {
       "issue": "PAN-630",
-      "rank": 346,
+      "rank": 347,
       "size": "M",
       "importance": "high",
       "score": 66,
@@ -4977,7 +4913,7 @@ New CodeRabbit follow-up on the just-merged PAN-5648 stack-lock fixes. Two Major
     },
     {
       "issue": "PAN-471",
-      "rank": 347,
+      "rank": 348,
       "size": "M",
       "importance": "high",
       "score": 65,
@@ -4988,20 +4924,8 @@ New CodeRabbit follow-up on the just-merged PAN-5648 stack-lock fixes. Two Major
       "planning": "auto"
     },
     {
-      "issue": "PAN-2839",
-      "rank": 352,
-      "size": "S",
-      "importance": "medium",
-      "score": 63,
-      "condition": "ok",
-      "dependsOn": [],
-      "why": "plan→work autoSpawn now 500s with a duplicated workspace prep",
-      "gate": "auto",
-      "planning": "auto"
-    },
-    {
       "issue": "PAN-2717",
-      "rank": 357,
+      "rank": 358,
       "size": "S",
       "importance": "medium",
       "score": 62,
@@ -5013,7 +4937,7 @@ New CodeRabbit follow-up on the just-merged PAN-5648 stack-lock fixes. Two Major
     },
     {
       "issue": "PAN-4306",
-      "rank": 361,
+      "rank": 362,
       "size": "M",
       "importance": "medium",
       "score": 61,
@@ -5026,7 +4950,7 @@ New CodeRabbit follow-up on the just-merged PAN-5648 stack-lock fixes. Two Major
     },
     {
       "issue": "PAN-3701",
-      "rank": 362,
+      "rank": 363,
       "size": "L",
       "importance": "high",
       "score": 62,
@@ -5038,7 +4962,7 @@ New CodeRabbit follow-up on the just-merged PAN-5648 stack-lock fixes. Two Major
     },
     {
       "issue": "PAN-4552",
-      "rank": 364,
+      "rank": 365,
       "size": "M",
       "importance": "medium",
       "score": 61,
@@ -5051,7 +4975,7 @@ New CodeRabbit follow-up on the just-merged PAN-5648 stack-lock fixes. Two Major
     },
     {
       "issue": "PAN-2649",
-      "rank": 368,
+      "rank": 369,
       "size": "S",
       "importance": "medium",
       "score": 61,
@@ -5063,7 +4987,7 @@ New CodeRabbit follow-up on the just-merged PAN-5648 stack-lock fixes. Two Major
     },
     {
       "issue": "PAN-2572",
-      "rank": 370,
+      "rank": 371,
       "size": "M",
       "importance": "medium",
       "score": 61,
@@ -5075,7 +4999,7 @@ New CodeRabbit follow-up on the just-merged PAN-5648 stack-lock fixes. Two Major
     },
     {
       "issue": "PAN-2563",
-      "rank": 371,
+      "rank": 372,
       "size": "S",
       "importance": "medium",
       "score": 60,
@@ -5087,7 +5011,7 @@ New CodeRabbit follow-up on the just-merged PAN-5648 stack-lock fixes. Two Major
     },
     {
       "issue": "PAN-5866",
-      "rank": 371,
+      "rank": 372,
       "size": "M",
       "importance": "medium",
       "score": 52,
@@ -5100,7 +5024,7 @@ New CodeRabbit follow-up on the just-merged PAN-5648 stack-lock fixes. Two Major
     },
     {
       "issue": "PAN-5867",
-      "rank": 371,
+      "rank": 372,
       "size": "S",
       "importance": "medium",
       "score": 54,
@@ -5113,7 +5037,7 @@ New CodeRabbit follow-up on the just-merged PAN-5648 stack-lock fixes. Two Major
     },
     {
       "issue": "PAN-2554",
-      "rank": 372,
+      "rank": 373,
       "size": "S",
       "importance": "medium",
       "score": 60,
@@ -5124,20 +5048,8 @@ New CodeRabbit follow-up on the just-merged PAN-5648 stack-lock fixes. Two Major
       "planning": "skip"
     },
     {
-      "issue": "PAN-2550",
-      "rank": 373,
-      "size": "XS",
-      "importance": "medium",
-      "score": 60,
-      "condition": "ok",
-      "dependsOn": [],
-      "why": "npm test exits 0 despite root-suite failures",
-      "gate": "auto",
-      "planning": "auto"
-    },
-    {
       "issue": "PAN-4303",
-      "rank": 376,
+      "rank": 377,
       "size": "S",
       "importance": "medium",
       "score": 58,
@@ -5150,7 +5062,7 @@ New CodeRabbit follow-up on the just-merged PAN-5648 stack-lock fixes. Two Major
     },
     {
       "issue": "PAN-2501",
-      "rank": 378,
+      "rank": 379,
       "size": "S",
       "importance": "medium",
       "score": 59,
@@ -5162,7 +5074,7 @@ New CodeRabbit follow-up on the just-merged PAN-5648 stack-lock fixes. Two Major
     },
     {
       "issue": "PAN-2492",
-      "rank": 379,
+      "rank": 380,
       "size": "S",
       "importance": "medium",
       "score": 59,
@@ -5175,7 +5087,7 @@ New CodeRabbit follow-up on the just-merged PAN-5648 stack-lock fixes. Two Major
     },
     {
       "issue": "PAN-5865",
-      "rank": 380,
+      "rank": 381,
       "size": "M",
       "importance": "medium",
       "score": 50,
@@ -5188,7 +5100,7 @@ New CodeRabbit follow-up on the just-merged PAN-5648 stack-lock fixes. Two Major
     },
     {
       "issue": "PAN-2454",
-      "rank": 383,
+      "rank": 384,
       "size": "S",
       "importance": "medium",
       "score": 59,
@@ -5200,7 +5112,7 @@ New CodeRabbit follow-up on the just-merged PAN-5648 stack-lock fixes. Two Major
     },
     {
       "issue": "PAN-2428",
-      "rank": 384,
+      "rank": 385,
       "size": "XS",
       "importance": "medium",
       "score": 58,
@@ -5212,7 +5124,7 @@ New CodeRabbit follow-up on the just-merged PAN-5648 stack-lock fixes. Two Major
     },
     {
       "issue": "PAN-2416",
-      "rank": 386,
+      "rank": 387,
       "size": "S",
       "importance": "medium",
       "score": 58,
@@ -5224,7 +5136,7 @@ New CodeRabbit follow-up on the just-merged PAN-5648 stack-lock fixes. Two Major
     },
     {
       "issue": "PAN-4250",
-      "rank": 387,
+      "rank": 388,
       "size": "XS",
       "importance": "medium",
       "score": 58,
@@ -5236,7 +5148,7 @@ New CodeRabbit follow-up on the just-merged PAN-5648 stack-lock fixes. Two Major
     },
     {
       "issue": "PAN-2287",
-      "rank": 390,
+      "rank": 391,
       "size": "S",
       "importance": "medium",
       "score": 58,
@@ -5248,7 +5160,7 @@ New CodeRabbit follow-up on the just-merged PAN-5648 stack-lock fixes. Two Major
     },
     {
       "issue": "PAN-5372",
-      "rank": 391,
+      "rank": 392,
       "size": "XS",
       "importance": "medium",
       "score": 58,
@@ -5261,7 +5173,7 @@ New CodeRabbit follow-up on the just-merged PAN-5648 stack-lock fixes. Two Major
     },
     {
       "issue": "PAN-3661",
-      "rank": 392,
+      "rank": 393,
       "size": "XS",
       "importance": "medium",
       "score": 58,
@@ -5273,7 +5185,7 @@ New CodeRabbit follow-up on the just-merged PAN-5648 stack-lock fixes. Two Major
     },
     {
       "issue": "PAN-3288",
-      "rank": 393,
+      "rank": 394,
       "size": "XS",
       "importance": "medium",
       "score": 58,
@@ -5285,7 +5197,7 @@ New CodeRabbit follow-up on the just-merged PAN-5648 stack-lock fixes. Two Major
     },
     {
       "issue": "PAN-3164",
-      "rank": 394,
+      "rank": 395,
       "size": "XS",
       "importance": "medium",
       "score": 58,
@@ -5297,7 +5209,7 @@ New CodeRabbit follow-up on the just-merged PAN-5648 stack-lock fixes. Two Major
     },
     {
       "issue": "PAN-5436",
-      "rank": 397,
+      "rank": 398,
       "size": "L",
       "importance": "medium",
       "score": 48,
@@ -5310,7 +5222,7 @@ New CodeRabbit follow-up on the just-merged PAN-5648 stack-lock fixes. Two Major
     },
     {
       "issue": "PAN-5438",
-      "rank": 398,
+      "rank": 399,
       "size": "L",
       "importance": "medium",
       "score": 48,
@@ -5323,7 +5235,7 @@ New CodeRabbit follow-up on the just-merged PAN-5648 stack-lock fixes. Two Major
     },
     {
       "issue": "PAN-5366",
-      "rank": 399,
+      "rank": 400,
       "size": "M",
       "importance": "medium",
       "score": 52,
@@ -5336,7 +5248,7 @@ New CodeRabbit follow-up on the just-merged PAN-5648 stack-lock fixes. Two Major
     },
     {
       "issue": "PAN-3944",
-      "rank": 400,
+      "rank": 401,
       "size": "S",
       "importance": "medium",
       "score": 45,
@@ -5348,8 +5260,21 @@ New CodeRabbit follow-up on the just-merged PAN-5648 stack-lock fixes. Two Major
       "planning": "auto"
     },
     {
-      "issue": "PAN-3829",
+      "issue": "PAN-5792",
       "rank": 401,
+      "size": "XS",
+      "importance": "high",
+      "score": 45,
+      "condition": "ok",
+      "dependsOn": [],
+      "why": "Fix on main (bc733bb0b83, 31552d1bdc1); left open until a held-for-UAT GitLab MR is seen staying ready past the gate TTL.",
+      "rationale": "Both fix commits landed on main and the issue stays open only for a live soak check, so it drops from rank 15 to the fixed-on-main tier; importance stays high because of the substrate-improvement label.",
+      "gate": "auto",
+      "planning": "auto"
+    },
+    {
+      "issue": "PAN-3829",
+      "rank": 402,
       "size": "L",
       "importance": "medium",
       "score": 58,
@@ -5362,7 +5287,7 @@ New CodeRabbit follow-up on the just-merged PAN-5648 stack-lock fixes. Two Major
     },
     {
       "issue": "PAN-2280",
-      "rank": 402,
+      "rank": 403,
       "size": "M",
       "importance": "medium",
       "score": 57,
@@ -5374,7 +5299,7 @@ New CodeRabbit follow-up on the just-merged PAN-5648 stack-lock fixes. Two Major
     },
     {
       "issue": "PAN-2197",
-      "rank": 403,
+      "rank": 404,
       "size": "S",
       "importance": "medium",
       "score": 57,
@@ -5386,7 +5311,7 @@ New CodeRabbit follow-up on the just-merged PAN-5648 stack-lock fixes. Two Major
     },
     {
       "issue": "PAN-2069",
-      "rank": 404,
+      "rank": 405,
       "size": "XS",
       "importance": "medium",
       "score": 57,
@@ -5398,7 +5323,7 @@ New CodeRabbit follow-up on the just-merged PAN-5648 stack-lock fixes. Two Major
     },
     {
       "issue": "PAN-5921",
-      "rank": 405,
+      "rank": 406,
       "size": "M",
       "importance": "medium",
       "score": 50,
@@ -5410,8 +5335,21 @@ New CodeRabbit follow-up on the just-merged PAN-5648 stack-lock fixes. Two Major
       "planning": "auto"
     },
     {
+      "issue": "PAN-5976",
+      "rank": 406,
+      "size": "S",
+      "importance": "medium",
+      "score": 48,
+      "condition": "ok",
+      "dependsOn": [],
+      "why": "Home composer shrinks to ~120 px beside the project chip and the mode button clips to \"Simpl\" at 390 px phone width.",
+      "rationale": "New UI layout bug on phone-width screens with a clear fix and test; useful for mobile use and the tutorial, but cosmetic, so it sits with other medium UI work.",
+      "gate": "auto",
+      "planning": "auto"
+    },
+    {
       "issue": "PAN-4208",
-      "rank": 407,
+      "rank": 408,
       "size": "M",
       "importance": "medium",
       "score": 58,
@@ -5424,7 +5362,7 @@ New CodeRabbit follow-up on the just-merged PAN-5648 stack-lock fixes. Two Major
     },
     {
       "issue": "PAN-1846",
-      "rank": 408,
+      "rank": 409,
       "size": "S",
       "importance": "medium",
       "score": 57,
@@ -5437,7 +5375,7 @@ New CodeRabbit follow-up on the just-merged PAN-5648 stack-lock fixes. Two Major
     },
     {
       "issue": "PAN-1830",
-      "rank": 409,
+      "rank": 410,
       "size": "S",
       "importance": "medium",
       "score": 57,
@@ -5449,7 +5387,7 @@ New CodeRabbit follow-up on the just-merged PAN-5648 stack-lock fixes. Two Major
     },
     {
       "issue": "PAN-1816",
-      "rank": 410,
+      "rank": 411,
       "size": "S",
       "importance": "medium",
       "score": 56,
@@ -5461,7 +5399,7 @@ New CodeRabbit follow-up on the just-merged PAN-5648 stack-lock fixes. Two Major
     },
     {
       "issue": "PAN-1795",
-      "rank": 411,
+      "rank": 412,
       "size": "S",
       "importance": "medium",
       "score": 56,
@@ -5473,7 +5411,7 @@ New CodeRabbit follow-up on the just-merged PAN-5648 stack-lock fixes. Two Major
     },
     {
       "issue": "PAN-1755",
-      "rank": 415,
+      "rank": 416,
       "size": "S",
       "importance": "medium",
       "score": 56,
@@ -5485,7 +5423,7 @@ New CodeRabbit follow-up on the just-merged PAN-5648 stack-lock fixes. Two Major
     },
     {
       "issue": "PAN-3516",
-      "rank": 416,
+      "rank": 417,
       "size": "XS",
       "importance": "medium",
       "score": 56,
@@ -5497,7 +5435,7 @@ New CodeRabbit follow-up on the just-merged PAN-5648 stack-lock fixes. Two Major
     },
     {
       "issue": "PAN-3016",
-      "rank": 420,
+      "rank": 421,
       "size": "M",
       "importance": "medium",
       "score": 56,
@@ -5509,7 +5447,7 @@ New CodeRabbit follow-up on the just-merged PAN-5648 stack-lock fixes. Two Major
     },
     {
       "issue": "PAN-5862",
-      "rank": 420,
+      "rank": 421,
       "size": "M",
       "importance": "medium",
       "score": 45,
@@ -5522,7 +5460,7 @@ New CodeRabbit follow-up on the just-merged PAN-5648 stack-lock fixes. Two Major
     },
     {
       "issue": "PAN-5919",
-      "rank": 420,
+      "rank": 421,
       "size": "XS",
       "importance": "medium",
       "score": 48,
@@ -5535,7 +5473,7 @@ New CodeRabbit follow-up on the just-merged PAN-5648 stack-lock fixes. Two Major
     },
     {
       "issue": "PAN-3890",
-      "rank": 421,
+      "rank": 422,
       "size": "S",
       "importance": "medium",
       "score": 56,
@@ -5548,7 +5486,7 @@ New CodeRabbit follow-up on the just-merged PAN-5648 stack-lock fixes. Two Major
     },
     {
       "issue": "PAN-5028",
-      "rank": 423,
+      "rank": 424,
       "size": "M",
       "importance": "medium",
       "score": 64,
@@ -5561,7 +5499,7 @@ New CodeRabbit follow-up on the just-merged PAN-5648 stack-lock fixes. Two Major
     },
     {
       "issue": "PAN-5386",
-      "rank": 424,
+      "rank": 425,
       "size": "XS",
       "importance": "medium",
       "score": 46,
@@ -5573,7 +5511,7 @@ New CodeRabbit follow-up on the just-merged PAN-5648 stack-lock fixes. Two Major
     },
     {
       "issue": "PAN-1673",
-      "rank": 425,
+      "rank": 426,
       "size": "S",
       "importance": "medium",
       "score": 55,
@@ -5585,7 +5523,7 @@ New CodeRabbit follow-up on the just-merged PAN-5648 stack-lock fixes. Two Major
     },
     {
       "issue": "PAN-5227",
-      "rank": 426,
+      "rank": 427,
       "size": "S",
       "importance": "medium",
       "score": 58,
@@ -5597,7 +5535,7 @@ New CodeRabbit follow-up on the just-merged PAN-5648 stack-lock fixes. Two Major
     },
     {
       "issue": "PAN-5439",
-      "rank": 427,
+      "rank": 428,
       "size": "L",
       "importance": "medium",
       "score": 46,
@@ -5610,7 +5548,7 @@ New CodeRabbit follow-up on the just-merged PAN-5648 stack-lock fixes. Two Major
     },
     {
       "issue": "PAN-1669",
-      "rank": 428,
+      "rank": 429,
       "size": "S",
       "importance": "medium",
       "score": 55,
@@ -5622,7 +5560,7 @@ New CodeRabbit follow-up on the just-merged PAN-5648 stack-lock fixes. Two Major
     },
     {
       "issue": "PAN-1627",
-      "rank": 430,
+      "rank": 431,
       "size": "M",
       "importance": "medium",
       "score": 55,
@@ -5634,7 +5572,7 @@ New CodeRabbit follow-up on the just-merged PAN-5648 stack-lock fixes. Two Major
     },
     {
       "issue": "PAN-1624",
-      "rank": 431,
+      "rank": 432,
       "size": "S",
       "importance": "medium",
       "score": 55,
@@ -5646,7 +5584,7 @@ New CodeRabbit follow-up on the just-merged PAN-5648 stack-lock fixes. Two Major
     },
     {
       "issue": "PAN-3901",
-      "rank": 432,
+      "rank": 433,
       "size": "S",
       "importance": "medium",
       "score": 55,
@@ -5659,7 +5597,7 @@ New CodeRabbit follow-up on the just-merged PAN-5648 stack-lock fixes. Two Major
     },
     {
       "issue": "PAN-5437",
-      "rank": 434,
+      "rank": 435,
       "size": "M",
       "importance": "medium",
       "score": 44,
@@ -5672,7 +5610,7 @@ New CodeRabbit follow-up on the just-merged PAN-5648 stack-lock fixes. Two Major
     },
     {
       "issue": "PAN-3862",
-      "rank": 435,
+      "rank": 436,
       "size": "L",
       "importance": "medium",
       "score": 55,
@@ -5685,7 +5623,7 @@ New CodeRabbit follow-up on the just-merged PAN-5648 stack-lock fixes. Two Major
     },
     {
       "issue": "PAN-1572",
-      "rank": 436,
+      "rank": 437,
       "size": "M",
       "importance": "medium",
       "score": 54,
@@ -5698,7 +5636,7 @@ New CodeRabbit follow-up on the just-merged PAN-5648 stack-lock fixes. Two Major
     },
     {
       "issue": "PAN-4627",
-      "rank": 437,
+      "rank": 438,
       "size": "S",
       "importance": "medium",
       "score": 55,
@@ -5711,7 +5649,7 @@ New CodeRabbit follow-up on the just-merged PAN-5648 stack-lock fixes. Two Major
     },
     {
       "issue": "PAN-1571",
-      "rank": 438,
+      "rank": 439,
       "size": "S",
       "importance": "medium",
       "score": 54,
@@ -5723,7 +5661,7 @@ New CodeRabbit follow-up on the just-merged PAN-5648 stack-lock fixes. Two Major
     },
     {
       "issue": "PAN-1565",
-      "rank": 439,
+      "rank": 440,
       "size": "S",
       "importance": "medium",
       "score": 54,
@@ -5735,7 +5673,7 @@ New CodeRabbit follow-up on the just-merged PAN-5648 stack-lock fixes. Two Major
     },
     {
       "issue": "PAN-5312",
-      "rank": 440,
+      "rank": 441,
       "size": "S",
       "importance": "medium",
       "score": 54,
@@ -5746,8 +5684,21 @@ New CodeRabbit follow-up on the just-merged PAN-5648 stack-lock fixes. Two Major
       "planning": "auto"
     },
     {
-      "issue": "PAN-5241",
+      "issue": "PAN-5982",
       "rank": 441,
+      "size": "S",
+      "importance": "medium",
+      "score": 52,
+      "condition": "ok",
+      "dependsOn": [],
+      "why": "Fly remote start dies on a transient exec 408 during machine setup: no step label, no retry, no progress in the spawn log.",
+      "rationale": "New bug: one retry of a Fly exec 408 and step labels would have saved the PAN-5960 remote start; placed with the remote-execution work.",
+      "gate": "auto",
+      "planning": "auto"
+    },
+    {
+      "issue": "PAN-5241",
+      "rank": 442,
       "size": "L",
       "importance": "medium",
       "score": 54,
@@ -5759,7 +5710,7 @@ New CodeRabbit follow-up on the just-merged PAN-5648 stack-lock fixes. Two Major
     },
     {
       "issue": "PAN-1449",
-      "rank": 444,
+      "rank": 445,
       "size": "S",
       "importance": "medium",
       "score": 54,
@@ -5771,7 +5722,7 @@ New CodeRabbit follow-up on the just-merged PAN-5648 stack-lock fixes. Two Major
     },
     {
       "issue": "PAN-5180",
-      "rank": 446,
+      "rank": 447,
       "size": "M",
       "importance": "medium",
       "score": 52,
@@ -5783,7 +5734,7 @@ New CodeRabbit follow-up on the just-merged PAN-5648 stack-lock fixes. Two Major
     },
     {
       "issue": "PAN-5562",
-      "rank": 446,
+      "rank": 447,
       "size": "M",
       "importance": "medium",
       "score": 52,
@@ -5796,7 +5747,7 @@ New CodeRabbit follow-up on the just-merged PAN-5648 stack-lock fixes. Two Major
     },
     {
       "issue": "PAN-5576",
-      "rank": 446,
+      "rank": 447,
       "size": "S",
       "importance": "medium",
       "score": 52,
@@ -5809,7 +5760,7 @@ New CodeRabbit follow-up on the just-merged PAN-5648 stack-lock fixes. Two Major
     },
     {
       "issue": "PAN-5264",
-      "rank": 447,
+      "rank": 448,
       "size": "M",
       "importance": "medium",
       "score": 50,
@@ -5821,7 +5772,7 @@ New CodeRabbit follow-up on the just-merged PAN-5648 stack-lock fixes. Two Major
     },
     {
       "issue": "PAN-5340",
-      "rank": 448,
+      "rank": 449,
       "size": "S",
       "importance": "medium",
       "score": 50,
@@ -5834,7 +5785,7 @@ New CodeRabbit follow-up on the just-merged PAN-5648 stack-lock fixes. Two Major
     },
     {
       "issue": "PAN-5440",
-      "rank": 449,
+      "rank": 450,
       "size": "L",
       "importance": "medium",
       "score": 44,
@@ -5847,7 +5798,7 @@ New CodeRabbit follow-up on the just-merged PAN-5648 stack-lock fixes. Two Major
     },
     {
       "issue": "PAN-5557",
-      "rank": 450,
+      "rank": 451,
       "size": "S",
       "importance": "medium",
       "score": 50,
@@ -5860,7 +5811,7 @@ New CodeRabbit follow-up on the just-merged PAN-5648 stack-lock fixes. Two Major
     },
     {
       "issue": "PAN-3616",
-      "rank": 451,
+      "rank": 452,
       "size": "S",
       "importance": "medium",
       "score": 54,
@@ -5872,7 +5823,7 @@ New CodeRabbit follow-up on the just-merged PAN-5648 stack-lock fixes. Two Major
     },
     {
       "issue": "PAN-5556",
-      "rank": 451,
+      "rank": 452,
       "size": "M",
       "importance": "medium",
       "score": 48,
@@ -5884,20 +5835,8 @@ New CodeRabbit follow-up on the just-merged PAN-5648 stack-lock fixes. Two Major
       "planning": "auto"
     },
     {
-      "issue": "PAN-2982",
-      "rank": 452,
-      "size": "XS",
-      "importance": "medium",
-      "score": 54,
-      "condition": "ok",
-      "dependsOn": [],
-      "why": "Nothing runs a skill's own selftest when sync-sources/skills/** changes; a convoy passed a PR with its selftest red.",
-      "gate": "auto",
-      "planning": "auto"
-    },
-    {
       "issue": "PAN-5322",
-      "rank": 453,
+      "rank": 454,
       "size": "S",
       "importance": "medium",
       "score": 48,
@@ -5909,7 +5848,7 @@ New CodeRabbit follow-up on the just-merged PAN-5648 stack-lock fixes. Two Major
     },
     {
       "issue": "PAN-5317",
-      "rank": 454,
+      "rank": 455,
       "size": "S",
       "importance": "medium",
       "score": 48,
@@ -5921,7 +5860,7 @@ New CodeRabbit follow-up on the just-merged PAN-5648 stack-lock fixes. Two Major
     },
     {
       "issue": "PAN-5565",
-      "rank": 454,
+      "rank": 455,
       "size": "XS",
       "importance": "medium",
       "score": 44,
@@ -5932,8 +5871,21 @@ New CodeRabbit follow-up on the just-merged PAN-5648 stack-lock fixes. Two Major
       "planning": "auto"
     },
     {
-      "issue": "PAN-5560",
+      "issue": "PAN-5988",
       "rank": 455,
+      "size": "XS",
+      "importance": "medium",
+      "score": 48,
+      "condition": "ok",
+      "dependsOn": [],
+      "why": "4 Minor CodeRabbit findings on merged PAN-5974 PR #5984: 2 watchdog.ts (overlap PAN-5987 item 2), 2 docs wording.",
+      "rationale": "New CodeRabbit follow-up; its two watchdog.ts findings overlap PAN-5987 and are best fixed in the same change.",
+      "gate": "auto",
+      "planning": "auto"
+    },
+    {
+      "issue": "PAN-5560",
+      "rank": 456,
       "size": "S",
       "importance": "medium",
       "score": 46,
@@ -5946,7 +5898,7 @@ New CodeRabbit follow-up on the just-merged PAN-5648 stack-lock fixes. Two Major
     },
     {
       "issue": "PAN-5903",
-      "rank": 455,
+      "rank": 456,
       "size": "M",
       "importance": "medium",
       "score": 48,
@@ -5959,7 +5911,7 @@ New CodeRabbit follow-up on the just-merged PAN-5648 stack-lock fixes. Two Major
     },
     {
       "issue": "PAN-2976",
-      "rank": 456,
+      "rank": 457,
       "size": "L",
       "importance": "medium",
       "score": 54,
@@ -5971,7 +5923,7 @@ New CodeRabbit follow-up on the just-merged PAN-5648 stack-lock fixes. Two Major
     },
     {
       "issue": "PAN-1444",
-      "rank": 457,
+      "rank": 458,
       "size": "S",
       "importance": "medium",
       "score": 53,
@@ -5982,8 +5934,21 @@ New CodeRabbit follow-up on the just-merged PAN-5648 stack-lock fixes. Two Major
       "planning": "auto"
     },
     {
-      "issue": "PAN-2469",
+      "issue": "PAN-5981",
       "rank": 458,
+      "size": "S",
+      "importance": "medium",
+      "score": 46,
+      "condition": "ok",
+      "dependsOn": [],
+      "why": "Resources page prices every Fly Machine 'not measured': priceFlyMachine is still a stub after PAN-5841 added the price table.",
+      "rationale": "New bug: a small wiring fix that makes the paid-resources band show real Fly prices; placed beside the other Resources page paid-band items.",
+      "gate": "auto",
+      "planning": "auto"
+    },
+    {
+      "issue": "PAN-2469",
+      "rank": 459,
       "size": "S",
       "importance": "medium",
       "score": 53,
@@ -5996,7 +5961,7 @@ New CodeRabbit follow-up on the just-merged PAN-5648 stack-lock fixes. Two Major
     },
     {
       "issue": "PAN-5905",
-      "rank": 458,
+      "rank": 459,
       "size": "S",
       "importance": "medium",
       "score": 47,
@@ -6009,7 +5974,7 @@ New CodeRabbit follow-up on the just-merged PAN-5648 stack-lock fixes. Two Major
     },
     {
       "issue": "PAN-1433",
-      "rank": 459,
+      "rank": 460,
       "size": "S",
       "importance": "medium",
       "score": 53,
@@ -6020,8 +5985,24 @@ New CodeRabbit follow-up on the just-merged PAN-5648 stack-lock fixes. Two Major
       "planning": "auto"
     },
     {
-      "issue": "PAN-1416",
+      "issue": "PAN-5906",
       "rank": 460,
+      "size": "L",
+      "importance": "medium",
+      "score": 50,
+      "condition": "ok",
+      "dependsOn": [
+        "PAN-5903",
+        "PAN-5905"
+      ],
+      "why": "Resources: per-issue Release everything, merge-guarded stack actions, bulk select; also deletes duplicate Stacks and dead row list.",
+      "rationale": "Moved up from 470 to 459, right after its last dependency PAN-5905: the 2026-12-03 body adds an operator-reported fix, deleting the duplicate Stacks section and the dead ungrouped container rows that repeat each issue's holdings.",
+      "gate": "auto",
+      "planning": "auto"
+    },
+    {
+      "issue": "PAN-1416",
+      "rank": 461,
       "size": "S",
       "importance": "medium",
       "score": 53,
@@ -6033,7 +6014,7 @@ New CodeRabbit follow-up on the just-merged PAN-5648 stack-lock fixes. Two Major
     },
     {
       "issue": "PAN-5582",
-      "rank": 460,
+      "rank": 461,
       "size": "S",
       "importance": "medium",
       "score": 45,
@@ -6046,7 +6027,7 @@ New CodeRabbit follow-up on the just-merged PAN-5648 stack-lock fixes. Two Major
     },
     {
       "issue": "PAN-5904",
-      "rank": 460,
+      "rank": 461,
       "size": "M",
       "importance": "medium",
       "score": 46,
@@ -6059,7 +6040,7 @@ New CodeRabbit follow-up on the just-merged PAN-5648 stack-lock fixes. Two Major
     },
     {
       "issue": "PAN-5946",
-      "rank": 460,
+      "rank": 461,
       "size": "M",
       "importance": "medium",
       "score": 46,
@@ -6072,7 +6053,7 @@ New CodeRabbit follow-up on the just-merged PAN-5648 stack-lock fixes. Two Major
     },
     {
       "issue": "PAN-4151",
-      "rank": 462,
+      "rank": 463,
       "size": "L",
       "importance": "medium",
       "score": 46,
@@ -6085,7 +6066,7 @@ New CodeRabbit follow-up on the just-merged PAN-5648 stack-lock fixes. Two Major
     },
     {
       "issue": "PAN-1330",
-      "rank": 463,
+      "rank": 464,
       "size": "S",
       "importance": "medium",
       "score": 52,
@@ -6097,7 +6078,7 @@ New CodeRabbit follow-up on the just-merged PAN-5648 stack-lock fixes. Two Major
     },
     {
       "issue": "PAN-4971",
-      "rank": 464,
+      "rank": 465,
       "size": "S",
       "importance": "medium",
       "score": 48,
@@ -6110,7 +6091,7 @@ New CodeRabbit follow-up on the just-merged PAN-5648 stack-lock fixes. Two Major
     },
     {
       "issue": "PAN-1173",
-      "rank": 466,
+      "rank": 467,
       "size": "S",
       "importance": "medium",
       "score": 52,
@@ -6122,7 +6103,7 @@ New CodeRabbit follow-up on the just-merged PAN-5648 stack-lock fixes. Two Major
     },
     {
       "issue": "PAN-3354",
-      "rank": 468,
+      "rank": 469,
       "size": "XS",
       "importance": "medium",
       "score": 52,
@@ -6134,7 +6115,7 @@ New CodeRabbit follow-up on the just-merged PAN-5648 stack-lock fixes. Two Major
     },
     {
       "issue": "PAN-3178",
-      "rank": 469,
+      "rank": 470,
       "size": "XL",
       "importance": "medium",
       "score": 52,
@@ -6147,7 +6128,7 @@ New CodeRabbit follow-up on the just-merged PAN-5648 stack-lock fixes. Two Major
     },
     {
       "issue": "PAN-5571",
-      "rank": 469,
+      "rank": 470,
       "size": "XS",
       "importance": "medium",
       "score": 50,
@@ -6160,7 +6141,7 @@ New CodeRabbit follow-up on the just-merged PAN-5648 stack-lock fixes. Two Major
     },
     {
       "issue": "PAN-3017",
-      "rank": 470,
+      "rank": 471,
       "size": "S",
       "importance": "medium",
       "score": 52,
@@ -6171,24 +6152,8 @@ New CodeRabbit follow-up on the just-merged PAN-5648 stack-lock fixes. Two Major
       "planning": "auto"
     },
     {
-      "issue": "PAN-5906",
-      "rank": 470,
-      "size": "L",
-      "importance": "medium",
-      "score": 45,
-      "condition": "ok",
-      "dependsOn": [
-        "PAN-5903",
-        "PAN-5905"
-      ],
-      "why": "Resources: per-issue Release everything, stack actions with merge guard, bulk select bar. Composes PAN-5903/5905.",
-      "rationale": "Rank unchanged: dependency PAN-5845 (the Resources action door) merged as #5920 and is dropped.",
-      "gate": "auto",
-      "planning": "auto"
-    },
-    {
       "issue": "PAN-5174",
-      "rank": 471,
+      "rank": 472,
       "size": "XS",
       "importance": "medium",
       "score": 56,
@@ -6200,7 +6165,7 @@ New CodeRabbit follow-up on the just-merged PAN-5648 stack-lock fixes. Two Major
     },
     {
       "issue": "PAN-3873",
-      "rank": 472,
+      "rank": 473,
       "size": "M",
       "importance": "medium",
       "score": 52,
@@ -6213,7 +6178,7 @@ New CodeRabbit follow-up on the just-merged PAN-5648 stack-lock fixes. Two Major
     },
     {
       "issue": "PAN-5346",
-      "rank": 473,
+      "rank": 474,
       "size": "S",
       "importance": "medium",
       "score": 52,
@@ -6226,7 +6191,7 @@ New CodeRabbit follow-up on the just-merged PAN-5648 stack-lock fixes. Two Major
     },
     {
       "issue": "PAN-1150",
-      "rank": 474,
+      "rank": 475,
       "size": "S",
       "importance": "medium",
       "score": 51,
@@ -6238,7 +6203,7 @@ New CodeRabbit follow-up on the just-merged PAN-5648 stack-lock fixes. Two Major
     },
     {
       "issue": "PAN-1149",
-      "rank": 475,
+      "rank": 476,
       "size": "S",
       "importance": "medium",
       "score": 51,
@@ -6250,7 +6215,7 @@ New CodeRabbit follow-up on the just-merged PAN-5648 stack-lock fixes. Two Major
     },
     {
       "issue": "PAN-1129",
-      "rank": 477,
+      "rank": 478,
       "size": "S",
       "importance": "medium",
       "score": 51,
@@ -6262,7 +6227,7 @@ New CodeRabbit follow-up on the just-merged PAN-5648 stack-lock fixes. Two Major
     },
     {
       "issue": "PAN-1128",
-      "rank": 478,
+      "rank": 479,
       "size": "S",
       "importance": "medium",
       "score": 51,
@@ -6274,7 +6239,7 @@ New CodeRabbit follow-up on the just-merged PAN-5648 stack-lock fixes. Two Major
     },
     {
       "issue": "PAN-1113",
-      "rank": 479,
+      "rank": 480,
       "size": "S",
       "importance": "medium",
       "score": 51,
@@ -6286,7 +6251,7 @@ New CodeRabbit follow-up on the just-merged PAN-5648 stack-lock fixes. Two Major
     },
     {
       "issue": "PAN-1068",
-      "rank": 480,
+      "rank": 481,
       "size": "S",
       "importance": "medium",
       "score": 51,
@@ -6298,7 +6263,7 @@ New CodeRabbit follow-up on the just-merged PAN-5648 stack-lock fixes. Two Major
     },
     {
       "issue": "PAN-3938",
-      "rank": 481,
+      "rank": 482,
       "size": "M",
       "importance": "medium",
       "score": 45,
@@ -6311,7 +6276,7 @@ New CodeRabbit follow-up on the just-merged PAN-5648 stack-lock fixes. Two Major
     },
     {
       "issue": "PAN-932",
-      "rank": 483,
+      "rank": 484,
       "size": "S",
       "importance": "medium",
       "score": 50,
@@ -6323,7 +6288,7 @@ New CodeRabbit follow-up on the just-merged PAN-5648 stack-lock fixes. Two Major
     },
     {
       "issue": "PAN-5497",
-      "rank": 484,
+      "rank": 485,
       "size": "S",
       "importance": "medium",
       "score": 40,
@@ -6336,7 +6301,7 @@ New CodeRabbit follow-up on the just-merged PAN-5648 stack-lock fixes. Two Major
     },
     {
       "issue": "PAN-927",
-      "rank": 484,
+      "rank": 485,
       "size": "M",
       "importance": "medium",
       "score": 50,
@@ -6347,20 +6312,8 @@ New CodeRabbit follow-up on the just-merged PAN-5648 stack-lock fixes. Two Major
       "planning": "interactive"
     },
     {
-      "issue": "PAN-900",
-      "rank": 485,
-      "size": "S",
-      "importance": "medium",
-      "score": 50,
-      "condition": "ok",
-      "dependsOn": [],
-      "why": "Trust devroot for conversations + atomic .claude.json writes",
-      "gate": "auto",
-      "planning": "auto"
-    },
-    {
       "issue": "PAN-5894",
-      "rank": 486,
+      "rank": 487,
       "size": "M",
       "importance": "medium",
       "score": 44,
@@ -6373,7 +6326,7 @@ New CodeRabbit follow-up on the just-merged PAN-5648 stack-lock fixes. Two Major
     },
     {
       "issue": "PAN-5895",
-      "rank": 487,
+      "rank": 488,
       "size": "S",
       "importance": "medium",
       "score": 42,
@@ -6385,20 +6338,8 @@ New CodeRabbit follow-up on the just-merged PAN-5648 stack-lock fixes. Two Major
       "planning": "auto"
     },
     {
-      "issue": "PAN-681",
-      "rank": 488,
-      "size": "S",
-      "importance": "medium",
-      "score": 50,
-      "condition": "ok",
-      "dependsOn": [],
-      "why": "Feedback routing: wrong issueId written to workspace when verification runs for co-active issues",
-      "gate": "auto",
-      "planning": "auto"
-    },
-    {
       "issue": "PAN-3732",
-      "rank": 489,
+      "rank": 490,
       "size": "S",
       "importance": "medium",
       "score": 50,
@@ -6410,7 +6351,7 @@ New CodeRabbit follow-up on the just-merged PAN-5648 stack-lock fixes. Two Major
     },
     {
       "issue": "PAN-3700",
-      "rank": 490,
+      "rank": 491,
       "size": "M",
       "importance": "medium",
       "score": 50,
@@ -6422,7 +6363,7 @@ New CodeRabbit follow-up on the just-merged PAN-5648 stack-lock fixes. Two Major
     },
     {
       "issue": "PAN-5907",
-      "rank": 490,
+      "rank": 491,
       "size": "M",
       "importance": "medium",
       "score": 42,
@@ -6465,7 +6406,7 @@ New CodeRabbit follow-up on the just-merged PAN-5648 stack-lock fixes. Two Major
     },
     {
       "issue": "PAN-3909",
-      "rank": 493,
+      "rank": 494,
       "size": "M",
       "importance": "medium",
       "score": 50,
@@ -6478,7 +6419,7 @@ New CodeRabbit follow-up on the just-merged PAN-5648 stack-lock fixes. Two Major
     },
     {
       "issue": "PAN-2659",
-      "rank": 494,
+      "rank": 495,
       "size": "S",
       "importance": "medium",
       "score": 48,
@@ -6491,7 +6432,7 @@ New CodeRabbit follow-up on the just-merged PAN-5648 stack-lock fixes. Two Major
     },
     {
       "issue": "PAN-3831",
-      "rank": 495,
+      "rank": 496,
       "size": "S",
       "importance": "medium",
       "score": 50,
@@ -6504,7 +6445,7 @@ New CodeRabbit follow-up on the just-merged PAN-5648 stack-lock fixes. Two Major
     },
     {
       "issue": "PAN-538",
-      "rank": 497,
+      "rank": 498,
       "size": "S",
       "importance": "medium",
       "score": 49,
@@ -6516,7 +6457,7 @@ New CodeRabbit follow-up on the just-merged PAN-5648 stack-lock fixes. Two Major
     },
     {
       "issue": "PAN-1164",
-      "rank": 498,
+      "rank": 499,
       "size": "M",
       "importance": "medium",
       "score": 48,
@@ -6528,7 +6469,7 @@ New CodeRabbit follow-up on the just-merged PAN-5648 stack-lock fixes. Two Major
     },
     {
       "issue": "PAN-3563",
-      "rank": 499,
+      "rank": 500,
       "size": "S",
       "importance": "medium",
       "score": 50,
@@ -6541,7 +6482,7 @@ New CodeRabbit follow-up on the just-merged PAN-5648 stack-lock fixes. Two Major
     },
     {
       "issue": "PAN-1041",
-      "rank": 500,
+      "rank": 501,
       "size": "M",
       "importance": "medium",
       "score": 48,
@@ -6553,7 +6494,7 @@ New CodeRabbit follow-up on the just-merged PAN-5648 stack-lock fixes. Two Major
     },
     {
       "issue": "PAN-924",
-      "rank": 501,
+      "rank": 502,
       "size": "L",
       "importance": "medium",
       "score": 48,
@@ -6565,7 +6506,7 @@ New CodeRabbit follow-up on the just-merged PAN-5648 stack-lock fixes. Two Major
     },
     {
       "issue": "PAN-4568",
-      "rank": 503,
+      "rank": 504,
       "size": "XS",
       "importance": "medium",
       "score": 46,
@@ -6578,7 +6519,7 @@ New CodeRabbit follow-up on the just-merged PAN-5648 stack-lock fixes. Two Major
     },
     {
       "issue": "PAN-3530",
-      "rank": 505,
+      "rank": 506,
       "size": "S",
       "importance": "medium",
       "score": 48,
@@ -6590,7 +6531,7 @@ New CodeRabbit follow-up on the just-merged PAN-5648 stack-lock fixes. Two Major
     },
     {
       "issue": "PAN-3131",
-      "rank": 506,
+      "rank": 507,
       "size": "L",
       "importance": "medium",
       "score": 48,
@@ -6602,7 +6543,7 @@ New CodeRabbit follow-up on the just-merged PAN-5648 stack-lock fixes. Two Major
     },
     {
       "issue": "PAN-3057",
-      "rank": 508,
+      "rank": 509,
       "size": "S",
       "importance": "medium",
       "score": 40,
@@ -6615,7 +6556,7 @@ New CodeRabbit follow-up on the just-merged PAN-5648 stack-lock fixes. Two Major
     },
     {
       "issue": "PAN-3892",
-      "rank": 509,
+      "rank": 510,
       "size": "M",
       "importance": "medium",
       "score": 48,
@@ -6628,7 +6569,7 @@ New CodeRabbit follow-up on the just-merged PAN-5648 stack-lock fixes. Two Major
     },
     {
       "issue": "PAN-4918",
-      "rank": 510,
+      "rank": 511,
       "size": "M",
       "importance": "medium",
       "score": 47,
@@ -6641,7 +6582,7 @@ New CodeRabbit follow-up on the just-merged PAN-5648 stack-lock fixes. Two Major
     },
     {
       "issue": "PAN-863",
-      "rank": 511,
+      "rank": 512,
       "size": "M",
       "importance": "medium",
       "score": 47,
@@ -6653,7 +6594,7 @@ New CodeRabbit follow-up on the just-merged PAN-5648 stack-lock fixes. Two Major
     },
     {
       "issue": "PAN-817",
-      "rank": 512,
+      "rank": 513,
       "size": "M",
       "importance": "medium",
       "score": 47,
@@ -6665,7 +6606,7 @@ New CodeRabbit follow-up on the just-merged PAN-5648 stack-lock fixes. Two Major
     },
     {
       "issue": "PAN-646",
-      "rank": 516,
+      "rank": 517,
       "size": "XS",
       "importance": "medium",
       "score": 47,
@@ -6678,7 +6619,7 @@ New CodeRabbit follow-up on the just-merged PAN-5648 stack-lock fixes. Two Major
     },
     {
       "issue": "PAN-532",
-      "rank": 517,
+      "rank": 518,
       "size": "M",
       "importance": "medium",
       "score": 47,
@@ -6690,7 +6631,7 @@ New CodeRabbit follow-up on the just-merged PAN-5648 stack-lock fixes. Two Major
     },
     {
       "issue": "PAN-2685",
-      "rank": 519,
+      "rank": 520,
       "size": "M",
       "importance": "medium",
       "score": 46,
@@ -6702,7 +6643,7 @@ New CodeRabbit follow-up on the just-merged PAN-5648 stack-lock fixes. Two Major
     },
     {
       "issue": "PAN-2626",
-      "rank": 520,
+      "rank": 521,
       "size": "M",
       "importance": "medium",
       "score": 46,
@@ -6714,7 +6655,7 @@ New CodeRabbit follow-up on the just-merged PAN-5648 stack-lock fixes. Two Major
     },
     {
       "issue": "PAN-5231",
-      "rank": 521,
+      "rank": 522,
       "size": "S",
       "importance": "medium",
       "score": 46,
@@ -6726,7 +6667,7 @@ New CodeRabbit follow-up on the just-merged PAN-5648 stack-lock fixes. Two Major
     },
     {
       "issue": "PAN-5575",
-      "rank": 521,
+      "rank": 522,
       "size": "S",
       "importance": "medium",
       "score": 45,
@@ -6739,7 +6680,7 @@ New CodeRabbit follow-up on the just-merged PAN-5648 stack-lock fixes. Two Major
     },
     {
       "issue": "PAN-5204",
-      "rank": 522,
+      "rank": 523,
       "size": "S",
       "importance": "medium",
       "score": 46,
@@ -6751,7 +6692,7 @@ New CodeRabbit follow-up on the just-merged PAN-5648 stack-lock fixes. Two Major
     },
     {
       "issue": "PAN-5574",
-      "rank": 522,
+      "rank": 523,
       "size": "S",
       "importance": "medium",
       "score": 44,
@@ -6764,7 +6705,7 @@ New CodeRabbit follow-up on the just-merged PAN-5648 stack-lock fixes. Two Major
     },
     {
       "issue": "PAN-2625",
-      "rank": 523,
+      "rank": 524,
       "size": "XS",
       "importance": "medium",
       "score": 46,
@@ -6776,7 +6717,7 @@ New CodeRabbit follow-up on the just-merged PAN-5648 stack-lock fixes. Two Major
     },
     {
       "issue": "PAN-5577",
-      "rank": 523,
+      "rank": 524,
       "size": "S",
       "importance": "medium",
       "score": 44,
@@ -6789,7 +6730,7 @@ New CodeRabbit follow-up on the just-merged PAN-5648 stack-lock fixes. Two Major
     },
     {
       "issue": "PAN-2608",
-      "rank": 524,
+      "rank": 525,
       "size": "M",
       "importance": "medium",
       "score": 46,
@@ -6801,7 +6742,7 @@ New CodeRabbit follow-up on the just-merged PAN-5648 stack-lock fixes. Two Major
     },
     {
       "issue": "PAN-2582",
-      "rank": 525,
+      "rank": 526,
       "size": "M",
       "importance": "medium",
       "score": 46,
@@ -6813,7 +6754,7 @@ New CodeRabbit follow-up on the just-merged PAN-5648 stack-lock fixes. Two Major
     },
     {
       "issue": "PAN-2566",
-      "rank": 526,
+      "rank": 527,
       "size": "L",
       "importance": "medium",
       "score": 46,
@@ -6827,7 +6768,7 @@ New CodeRabbit follow-up on the just-merged PAN-5648 stack-lock fixes. Two Major
     },
     {
       "issue": "PAN-2565",
-      "rank": 527,
+      "rank": 528,
       "size": "M",
       "importance": "medium",
       "score": 46,
@@ -6840,7 +6781,7 @@ New CodeRabbit follow-up on the just-merged PAN-5648 stack-lock fixes. Two Major
     },
     {
       "issue": "PAN-3735",
-      "rank": 528,
+      "rank": 529,
       "size": "S",
       "importance": "medium",
       "score": 46,
@@ -6852,7 +6793,7 @@ New CodeRabbit follow-up on the just-merged PAN-5648 stack-lock fixes. Two Major
     },
     {
       "issue": "PAN-3054",
-      "rank": 530,
+      "rank": 531,
       "size": "M",
       "importance": "medium",
       "score": 46,
@@ -6864,7 +6805,7 @@ New CodeRabbit follow-up on the just-merged PAN-5648 stack-lock fixes. Two Major
     },
     {
       "issue": "PAN-2977",
-      "rank": 531,
+      "rank": 532,
       "size": "M",
       "importance": "medium",
       "score": 46,
@@ -6878,7 +6819,7 @@ New CodeRabbit follow-up on the just-merged PAN-5648 stack-lock fixes. Two Major
     },
     {
       "issue": "PAN-2557",
-      "rank": 532,
+      "rank": 533,
       "size": "M",
       "importance": "medium",
       "score": 45,
@@ -6890,7 +6831,7 @@ New CodeRabbit follow-up on the just-merged PAN-5648 stack-lock fixes. Two Major
     },
     {
       "issue": "PAN-3772",
-      "rank": 536,
+      "rank": 537,
       "size": "XS",
       "importance": "medium",
       "score": 45,
@@ -6902,7 +6843,7 @@ New CodeRabbit follow-up on the just-merged PAN-5648 stack-lock fixes. Two Major
     },
     {
       "issue": "PAN-3853",
-      "rank": 537,
+      "rank": 538,
       "size": "S",
       "importance": "medium",
       "score": 45,
@@ -6915,7 +6856,7 @@ New CodeRabbit follow-up on the just-merged PAN-5648 stack-lock fixes. Two Major
     },
     {
       "issue": "PAN-3830",
-      "rank": 538,
+      "rank": 539,
       "size": "S",
       "importance": "medium",
       "score": 45,
@@ -6928,7 +6869,7 @@ New CodeRabbit follow-up on the just-merged PAN-5648 stack-lock fixes. Two Major
     },
     {
       "issue": "PAN-4924",
-      "rank": 539,
+      "rank": 540,
       "size": "S",
       "importance": "medium",
       "score": 45,
@@ -6941,7 +6882,7 @@ New CodeRabbit follow-up on the just-merged PAN-5648 stack-lock fixes. Two Major
     },
     {
       "issue": "PAN-4367",
-      "rank": 540,
+      "rank": 541,
       "size": "M",
       "importance": "medium",
       "score": 48,
@@ -6953,7 +6894,7 @@ New CodeRabbit follow-up on the just-merged PAN-5648 stack-lock fixes. Two Major
     },
     {
       "issue": "PAN-2443",
-      "rank": 541,
+      "rank": 542,
       "size": "M",
       "importance": "medium",
       "score": 44,
@@ -6965,7 +6906,7 @@ New CodeRabbit follow-up on the just-merged PAN-5648 stack-lock fixes. Two Major
     },
     {
       "issue": "PAN-2442",
-      "rank": 542,
+      "rank": 543,
       "size": "M",
       "importance": "medium",
       "score": 44,
@@ -6977,7 +6918,7 @@ New CodeRabbit follow-up on the just-merged PAN-5648 stack-lock fixes. Two Major
     },
     {
       "issue": "PAN-2409",
-      "rank": 543,
+      "rank": 544,
       "size": "M",
       "importance": "medium",
       "score": 44,
@@ -6989,7 +6930,7 @@ New CodeRabbit follow-up on the just-merged PAN-5648 stack-lock fixes. Two Major
     },
     {
       "issue": "PAN-5145",
-      "rank": 544,
+      "rank": 545,
       "size": "S",
       "importance": "medium",
       "score": 44,
@@ -7001,7 +6942,7 @@ New CodeRabbit follow-up on the just-merged PAN-5648 stack-lock fixes. Two Major
     },
     {
       "issue": "PAN-5201",
-      "rank": 545,
+      "rank": 546,
       "size": "XL",
       "importance": "medium",
       "score": 44,
@@ -7013,7 +6954,7 @@ New CodeRabbit follow-up on the just-merged PAN-5648 stack-lock fixes. Two Major
     },
     {
       "issue": "PAN-2392",
-      "rank": 546,
+      "rank": 547,
       "size": "M",
       "importance": "medium",
       "score": 44,
@@ -7026,7 +6967,7 @@ New CodeRabbit follow-up on the just-merged PAN-5648 stack-lock fixes. Two Major
     },
     {
       "issue": "PAN-2335",
-      "rank": 547,
+      "rank": 548,
       "size": "XS",
       "importance": "medium",
       "score": 44,
@@ -7038,7 +6979,7 @@ New CodeRabbit follow-up on the just-merged PAN-5648 stack-lock fixes. Two Major
     },
     {
       "issue": "PAN-2295",
-      "rank": 548,
+      "rank": 549,
       "size": "L",
       "importance": "medium",
       "score": 44,
@@ -7050,7 +6991,7 @@ New CodeRabbit follow-up on the just-merged PAN-5648 stack-lock fixes. Two Major
     },
     {
       "issue": "PAN-3767",
-      "rank": 549,
+      "rank": 550,
       "size": "S",
       "importance": "medium",
       "score": 44,
@@ -7062,7 +7003,7 @@ New CodeRabbit follow-up on the just-merged PAN-5648 stack-lock fixes. Two Major
     },
     {
       "issue": "PAN-3615",
-      "rank": 550,
+      "rank": 551,
       "size": "S",
       "importance": "medium",
       "score": 44,
@@ -7074,7 +7015,7 @@ New CodeRabbit follow-up on the just-merged PAN-5648 stack-lock fixes. Two Major
     },
     {
       "issue": "PAN-3558",
-      "rank": 551,
+      "rank": 552,
       "size": "S",
       "importance": "medium",
       "score": 44,
@@ -7086,7 +7027,7 @@ New CodeRabbit follow-up on the just-merged PAN-5648 stack-lock fixes. Two Major
     },
     {
       "issue": "PAN-3333",
-      "rank": 553,
+      "rank": 554,
       "size": "M",
       "importance": "medium",
       "score": 44,
@@ -7098,7 +7039,7 @@ New CodeRabbit follow-up on the just-merged PAN-5648 stack-lock fixes. Two Major
     },
     {
       "issue": "PAN-3058",
-      "rank": 554,
+      "rank": 555,
       "size": "M",
       "importance": "medium",
       "score": 44,
@@ -7110,7 +7051,7 @@ New CodeRabbit follow-up on the just-merged PAN-5648 stack-lock fixes. Two Major
     },
     {
       "issue": "PAN-2288",
-      "rank": 555,
+      "rank": 556,
       "size": "L",
       "importance": "medium",
       "score": 43,
@@ -7122,7 +7063,7 @@ New CodeRabbit follow-up on the just-merged PAN-5648 stack-lock fixes. Two Major
     },
     {
       "issue": "PAN-2065",
-      "rank": 556,
+      "rank": 557,
       "size": "M",
       "importance": "medium",
       "score": 43,
@@ -7134,7 +7075,7 @@ New CodeRabbit follow-up on the just-merged PAN-5648 stack-lock fixes. Two Major
     },
     {
       "issue": "PAN-4366",
-      "rank": 560,
+      "rank": 561,
       "size": "M",
       "importance": "medium",
       "score": 46,
@@ -7146,7 +7087,7 @@ New CodeRabbit follow-up on the just-merged PAN-5648 stack-lock fixes. Two Major
     },
     {
       "issue": "PAN-5314",
-      "rank": 561,
+      "rank": 562,
       "size": "S",
       "importance": "medium",
       "score": 42,
@@ -7158,7 +7099,7 @@ New CodeRabbit follow-up on the just-merged PAN-5648 stack-lock fixes. Two Major
     },
     {
       "issue": "PAN-5267",
-      "rank": 562,
+      "rank": 563,
       "size": "S",
       "importance": "medium",
       "score": 42,
@@ -7170,7 +7111,7 @@ New CodeRabbit follow-up on the just-merged PAN-5648 stack-lock fixes. Two Major
     },
     {
       "issue": "PAN-5892",
-      "rank": 562,
+      "rank": 563,
       "size": "S",
       "importance": "medium",
       "score": 42,
@@ -7183,7 +7124,7 @@ New CodeRabbit follow-up on the just-merged PAN-5648 stack-lock fixes. Two Major
     },
     {
       "issue": "PAN-2004",
-      "rank": 563,
+      "rank": 564,
       "size": "M",
       "importance": "medium",
       "score": 42,
@@ -7195,7 +7136,7 @@ New CodeRabbit follow-up on the just-merged PAN-5648 stack-lock fixes. Two Major
     },
     {
       "issue": "PAN-5896",
-      "rank": 564,
+      "rank": 565,
       "size": "S",
       "importance": "low",
       "score": 36,
@@ -7208,7 +7149,7 @@ New CodeRabbit follow-up on the just-merged PAN-5648 stack-lock fixes. Two Major
     },
     {
       "issue": "PAN-5910",
-      "rank": 565,
+      "rank": 566,
       "size": "L",
       "importance": "medium",
       "score": 40,
@@ -7221,7 +7162,7 @@ New CodeRabbit follow-up on the just-merged PAN-5648 stack-lock fixes. Two Major
     },
     {
       "issue": "PAN-5912",
-      "rank": 568,
+      "rank": 569,
       "size": "M",
       "importance": "medium",
       "score": 38,
@@ -7234,7 +7175,7 @@ New CodeRabbit follow-up on the just-merged PAN-5648 stack-lock fixes. Two Major
     },
     {
       "issue": "PAN-1967",
-      "rank": 569,
+      "rank": 570,
       "size": "M",
       "importance": "medium",
       "score": 41,
@@ -7247,7 +7188,7 @@ New CodeRabbit follow-up on the just-merged PAN-5648 stack-lock fixes. Two Major
     },
     {
       "issue": "PAN-1965",
-      "rank": 570,
+      "rank": 571,
       "size": "M",
       "importance": "medium",
       "score": 41,
@@ -7259,7 +7200,7 @@ New CodeRabbit follow-up on the just-merged PAN-5648 stack-lock fixes. Two Major
     },
     {
       "issue": "PAN-1937",
-      "rank": 571,
+      "rank": 572,
       "size": "M",
       "importance": "medium",
       "score": 41,
@@ -7271,7 +7212,7 @@ New CodeRabbit follow-up on the just-merged PAN-5648 stack-lock fixes. Two Major
     },
     {
       "issue": "PAN-1926",
-      "rank": 572,
+      "rank": 573,
       "size": "M",
       "importance": "medium",
       "score": 41,
@@ -7283,7 +7224,7 @@ New CodeRabbit follow-up on the just-merged PAN-5648 stack-lock fixes. Two Major
     },
     {
       "issue": "PAN-1916",
-      "rank": 573,
+      "rank": 574,
       "size": "M",
       "importance": "medium",
       "score": 41,
@@ -7295,7 +7236,7 @@ New CodeRabbit follow-up on the just-merged PAN-5648 stack-lock fixes. Two Major
     },
     {
       "issue": "PAN-1854",
-      "rank": 574,
+      "rank": 575,
       "size": "M",
       "importance": "medium",
       "score": 40,
@@ -7307,7 +7248,7 @@ New CodeRabbit follow-up on the just-merged PAN-5648 stack-lock fixes. Two Major
     },
     {
       "issue": "PAN-1853",
-      "rank": 575,
+      "rank": 576,
       "size": "M",
       "importance": "medium",
       "score": 40,
@@ -7319,7 +7260,7 @@ New CodeRabbit follow-up on the just-merged PAN-5648 stack-lock fixes. Two Major
     },
     {
       "issue": "PAN-1852",
-      "rank": 576,
+      "rank": 577,
       "size": "XS",
       "importance": "medium",
       "score": 40,
@@ -7331,7 +7272,7 @@ New CodeRabbit follow-up on the just-merged PAN-5648 stack-lock fixes. Two Major
     },
     {
       "issue": "PAN-1844",
-      "rank": 577,
+      "rank": 578,
       "size": "M",
       "importance": "medium",
       "score": 40,
@@ -7343,7 +7284,7 @@ New CodeRabbit follow-up on the just-merged PAN-5648 stack-lock fixes. Two Major
     },
     {
       "issue": "PAN-5202",
-      "rank": 578,
+      "rank": 579,
       "size": "XL",
       "importance": "medium",
       "score": 40,
@@ -7357,7 +7298,7 @@ New CodeRabbit follow-up on the just-merged PAN-5648 stack-lock fixes. Two Major
     },
     {
       "issue": "PAN-5141",
-      "rank": 579,
+      "rank": 580,
       "size": "M",
       "importance": "medium",
       "score": 40,
@@ -7369,7 +7310,7 @@ New CodeRabbit follow-up on the just-merged PAN-5648 stack-lock fixes. Two Major
     },
     {
       "issue": "PAN-1839",
-      "rank": 581,
+      "rank": 582,
       "size": "M",
       "importance": "medium",
       "score": 40,
@@ -7381,7 +7322,7 @@ New CodeRabbit follow-up on the just-merged PAN-5648 stack-lock fixes. Two Major
     },
     {
       "issue": "PAN-1776",
-      "rank": 582,
+      "rank": 583,
       "size": "M",
       "importance": "medium",
       "score": 40,
@@ -7393,7 +7334,7 @@ New CodeRabbit follow-up on the just-merged PAN-5648 stack-lock fixes. Two Major
     },
     {
       "issue": "PAN-4409",
-      "rank": 586,
+      "rank": 587,
       "size": "M",
       "importance": "medium",
       "score": 44,
@@ -7405,7 +7346,7 @@ New CodeRabbit follow-up on the just-merged PAN-5648 stack-lock fixes. Two Major
     },
     {
       "issue": "PAN-4410",
-      "rank": 587,
+      "rank": 588,
       "size": "M",
       "importance": "medium",
       "score": 42,
@@ -7419,7 +7360,7 @@ New CodeRabbit follow-up on the just-merged PAN-5648 stack-lock fixes. Two Major
     },
     {
       "issue": "PAN-2978",
-      "rank": 588,
+      "rank": 589,
       "size": "S",
       "importance": "medium",
       "score": 40,
@@ -7434,7 +7375,7 @@ New CodeRabbit follow-up on the just-merged PAN-5648 stack-lock fixes. Two Major
     },
     {
       "issue": "PAN-4878",
-      "rank": 589,
+      "rank": 590,
       "size": "XS",
       "importance": "low",
       "score": 30,
@@ -7447,7 +7388,7 @@ New CodeRabbit follow-up on the just-merged PAN-5648 stack-lock fixes. Two Major
     },
     {
       "issue": "PAN-1754",
-      "rank": 590,
+      "rank": 591,
       "size": "M",
       "importance": "medium",
       "score": 39,
@@ -7459,7 +7400,7 @@ New CodeRabbit follow-up on the just-merged PAN-5648 stack-lock fixes. Two Major
     },
     {
       "issue": "PAN-1750",
-      "rank": 592,
+      "rank": 593,
       "size": "M",
       "importance": "medium",
       "score": 39,
@@ -7471,7 +7412,7 @@ New CodeRabbit follow-up on the just-merged PAN-5648 stack-lock fixes. Two Major
     },
     {
       "issue": "PAN-1748",
-      "rank": 593,
+      "rank": 594,
       "size": "M",
       "importance": "medium",
       "score": 39,
@@ -7483,7 +7424,7 @@ New CodeRabbit follow-up on the just-merged PAN-5648 stack-lock fixes. Two Major
     },
     {
       "issue": "PAN-1685",
-      "rank": 595,
+      "rank": 596,
       "size": "XS",
       "importance": "medium",
       "score": 39,
@@ -7495,7 +7436,7 @@ New CodeRabbit follow-up on the just-merged PAN-5648 stack-lock fixes. Two Major
     },
     {
       "issue": "PAN-1657",
-      "rank": 598,
+      "rank": 599,
       "size": "M",
       "importance": "medium",
       "score": 38,
@@ -7507,7 +7448,7 @@ New CodeRabbit follow-up on the just-merged PAN-5648 stack-lock fixes. Two Major
     },
     {
       "issue": "PAN-1656",
-      "rank": 599,
+      "rank": 600,
       "size": "M",
       "importance": "medium",
       "score": 38,
@@ -7519,7 +7460,7 @@ New CodeRabbit follow-up on the just-merged PAN-5648 stack-lock fixes. Two Major
     },
     {
       "issue": "PAN-1655",
-      "rank": 600,
+      "rank": 601,
       "size": "M",
       "importance": "medium",
       "score": 38,
@@ -7531,7 +7472,7 @@ New CodeRabbit follow-up on the just-merged PAN-5648 stack-lock fixes. Two Major
     },
     {
       "issue": "PAN-1654",
-      "rank": 601,
+      "rank": 602,
       "size": "XS",
       "importance": "medium",
       "score": 38,
@@ -7543,7 +7484,7 @@ New CodeRabbit follow-up on the just-merged PAN-5648 stack-lock fixes. Two Major
     },
     {
       "issue": "PAN-1653",
-      "rank": 602,
+      "rank": 603,
       "size": "XS",
       "importance": "medium",
       "score": 38,
@@ -7555,7 +7496,7 @@ New CodeRabbit follow-up on the just-merged PAN-5648 stack-lock fixes. Two Major
     },
     {
       "issue": "PAN-5309",
-      "rank": 603,
+      "rank": 604,
       "size": "S",
       "importance": "low",
       "score": 36,
@@ -7567,7 +7508,7 @@ New CodeRabbit follow-up on the just-merged PAN-5648 stack-lock fixes. Two Major
     },
     {
       "issue": "PAN-5308",
-      "rank": 604,
+      "rank": 605,
       "size": "S",
       "importance": "low",
       "score": 36,
@@ -7579,7 +7520,7 @@ New CodeRabbit follow-up on the just-merged PAN-5648 stack-lock fixes. Two Major
     },
     {
       "issue": "PAN-1550",
-      "rank": 607,
+      "rank": 608,
       "size": "M",
       "importance": "medium",
       "score": 37,
@@ -7592,7 +7533,7 @@ New CodeRabbit follow-up on the just-merged PAN-5648 stack-lock fixes. Two Major
     },
     {
       "issue": "PAN-1545",
-      "rank": 608,
+      "rank": 609,
       "size": "XS",
       "importance": "medium",
       "score": 37,
@@ -7604,7 +7545,7 @@ New CodeRabbit follow-up on the just-merged PAN-5648 stack-lock fixes. Two Major
     },
     {
       "issue": "PAN-1542",
-      "rank": 609,
+      "rank": 610,
       "size": "XS",
       "importance": "medium",
       "score": 37,
@@ -7616,7 +7557,7 @@ New CodeRabbit follow-up on the just-merged PAN-5648 stack-lock fixes. Two Major
     },
     {
       "issue": "PAN-1485",
-      "rank": 612,
+      "rank": 613,
       "size": "S",
       "importance": "medium",
       "score": 32,
@@ -7629,7 +7570,7 @@ New CodeRabbit follow-up on the just-merged PAN-5648 stack-lock fixes. Two Major
     },
     {
       "issue": "PAN-5578",
-      "rank": 612,
+      "rank": 613,
       "size": "XS",
       "importance": "low",
       "score": 38,
@@ -7641,20 +7582,8 @@ New CodeRabbit follow-up on the just-merged PAN-5648 stack-lock fixes. Two Major
       "planning": "auto"
     },
     {
-      "issue": "PAN-1473",
-      "rank": 613,
-      "size": "M",
-      "importance": "medium",
-      "score": 36,
-      "condition": "ok",
-      "dependsOn": [],
-      "why": "Dashboard conversation composer: refactor context indicator to mirror t3code (show cumulative + live separately)",
-      "gate": "auto",
-      "planning": "interactive"
-    },
-    {
       "issue": "PAN-1443",
-      "rank": 614,
+      "rank": 615,
       "size": "M",
       "importance": "low",
       "score": 15,
@@ -7667,7 +7596,7 @@ New CodeRabbit follow-up on the just-merged PAN-5648 stack-lock fixes. Two Major
     },
     {
       "issue": "PAN-1442",
-      "rank": 615,
+      "rank": 616,
       "size": "M",
       "importance": "medium",
       "score": 36,
@@ -7679,7 +7608,7 @@ New CodeRabbit follow-up on the just-merged PAN-5648 stack-lock fixes. Two Major
     },
     {
       "issue": "PAN-1223",
-      "rank": 617,
+      "rank": 618,
       "size": "M",
       "importance": "medium",
       "score": 36,
@@ -7691,7 +7620,7 @@ New CodeRabbit follow-up on the just-merged PAN-5648 stack-lock fixes. Two Major
     },
     {
       "issue": "PAN-1165",
-      "rank": 618,
+      "rank": 619,
       "size": "M",
       "importance": "medium",
       "score": 36,
@@ -7703,7 +7632,7 @@ New CodeRabbit follow-up on the just-merged PAN-5648 stack-lock fixes. Two Major
     },
     {
       "issue": "PAN-1151",
-      "rank": 619,
+      "rank": 620,
       "size": "XS",
       "importance": "medium",
       "score": 35,
@@ -7715,7 +7644,7 @@ New CodeRabbit follow-up on the just-merged PAN-5648 stack-lock fixes. Two Major
     },
     {
       "issue": "PAN-4360",
-      "rank": 620,
+      "rank": 621,
       "size": "S",
       "importance": "medium",
       "score": 44,
@@ -7727,7 +7656,7 @@ New CodeRabbit follow-up on the just-merged PAN-5648 stack-lock fixes. Two Major
     },
     {
       "issue": "PAN-5911",
-      "rank": 620,
+      "rank": 621,
       "size": "M",
       "importance": "medium",
       "score": 34,
@@ -7739,20 +7668,8 @@ New CodeRabbit follow-up on the just-merged PAN-5648 stack-lock fixes. Two Major
       "planning": "auto"
     },
     {
-      "issue": "PAN-1060",
-      "rank": 621,
-      "size": "M",
-      "importance": "medium",
-      "score": 35,
-      "condition": "ok",
-      "dependsOn": [],
-      "why": "Self-modify permission handling: stop the interrupt loop without weakening the safety guard",
-      "gate": "auto",
-      "planning": "auto"
-    },
-    {
       "issue": "PAN-1037",
-      "rank": 623,
+      "rank": 624,
       "size": "M",
       "importance": "medium",
       "score": 35,
@@ -7763,20 +7680,8 @@ New CodeRabbit follow-up on the just-merged PAN-5648 stack-lock fixes. Two Major
       "planning": "auto"
     },
     {
-      "issue": "PAN-958",
-      "rank": 624,
-      "size": "M",
-      "importance": "medium",
-      "score": 35,
-      "condition": "ok",
-      "dependsOn": [],
-      "why": "Implement vBRIEF issue sync: migrate and reconcile GitHub issues into specification",
-      "gate": "auto",
-      "planning": "interactive"
-    },
-    {
       "issue": "PAN-3157",
-      "rank": 626,
+      "rank": 627,
       "size": "XS",
       "importance": "medium",
       "score": 42,
@@ -7789,7 +7694,7 @@ New CodeRabbit follow-up on the just-merged PAN-5648 stack-lock fixes. Two Major
     },
     {
       "issue": "PAN-5067",
-      "rank": 627,
+      "rank": 628,
       "size": "M",
       "importance": "medium",
       "score": 54,
@@ -7801,7 +7706,7 @@ New CodeRabbit follow-up on the just-merged PAN-5648 stack-lock fixes. Two Major
     },
     {
       "issue": "PAN-4908",
-      "rank": 628,
+      "rank": 629,
       "size": "S",
       "importance": "low",
       "score": 34,
@@ -7814,7 +7719,7 @@ New CodeRabbit follow-up on the just-merged PAN-5648 stack-lock fixes. Two Major
     },
     {
       "issue": "PAN-5130",
-      "rank": 629,
+      "rank": 630,
       "size": "S",
       "importance": "medium",
       "score": 36,
@@ -7827,7 +7732,7 @@ New CodeRabbit follow-up on the just-merged PAN-5648 stack-lock fixes. Two Major
     },
     {
       "issue": "PAN-947",
-      "rank": 630,
+      "rank": 631,
       "size": "M",
       "importance": "medium",
       "score": 35,
@@ -7838,20 +7743,8 @@ New CodeRabbit follow-up on the just-merged PAN-5648 stack-lock fixes. Two Major
       "planning": "skip"
     },
     {
-      "issue": "PAN-938",
-      "rank": 631,
-      "size": "M",
-      "importance": "medium",
-      "score": 34,
-      "condition": "ok",
-      "dependsOn": [],
-      "why": "Fizzy visual pipeline",
-      "gate": "auto",
-      "planning": "auto"
-    },
-    {
       "issue": "PAN-903",
-      "rank": 632,
+      "rank": 633,
       "size": "M",
       "importance": "medium",
       "score": 34,
@@ -7863,7 +7756,7 @@ New CodeRabbit follow-up on the just-merged PAN-5648 stack-lock fixes. Two Major
     },
     {
       "issue": "PAN-901",
-      "rank": 634,
+      "rank": 635,
       "size": "XS",
       "importance": "medium",
       "score": 34,
@@ -7875,7 +7768,7 @@ New CodeRabbit follow-up on the just-merged PAN-5648 stack-lock fixes. Two Major
     },
     {
       "issue": "PAN-4308",
-      "rank": 636,
+      "rank": 637,
       "size": "S",
       "importance": "medium",
       "score": 38,
@@ -7888,7 +7781,7 @@ New CodeRabbit follow-up on the just-merged PAN-5648 stack-lock fixes. Two Major
     },
     {
       "issue": "PAN-675",
-      "rank": 639,
+      "rank": 640,
       "size": "M",
       "importance": "medium",
       "score": 33,
@@ -7901,7 +7794,7 @@ New CodeRabbit follow-up on the just-merged PAN-5648 stack-lock fixes. Two Major
     },
     {
       "issue": "PAN-654",
-      "rank": 640,
+      "rank": 641,
       "size": "L",
       "importance": "medium",
       "score": 33,
@@ -7913,7 +7806,7 @@ New CodeRabbit follow-up on the just-merged PAN-5648 stack-lock fixes. Two Major
     },
     {
       "issue": "PAN-649",
-      "rank": 641,
+      "rank": 642,
       "size": "M",
       "importance": "medium",
       "score": 33,
@@ -7925,7 +7818,7 @@ New CodeRabbit follow-up on the just-merged PAN-5648 stack-lock fixes. Two Major
     },
     {
       "issue": "PAN-637",
-      "rank": 642,
+      "rank": 643,
       "size": "XS",
       "importance": "medium",
       "score": 33,
@@ -7936,20 +7829,8 @@ New CodeRabbit follow-up on the just-merged PAN-5648 stack-lock fixes. Two Major
       "planning": "auto"
     },
     {
-      "issue": "PAN-629",
-      "rank": 643,
-      "size": "M",
-      "importance": "medium",
-      "score": 33,
-      "condition": "ok",
-      "dependsOn": [],
-      "why": "Workspace quotas and resource governance",
-      "gate": "auto",
-      "planning": "auto"
-    },
-    {
       "issue": "PAN-613",
-      "rank": 644,
+      "rank": 645,
       "size": "M",
       "importance": "medium",
       "score": 33,
@@ -7960,20 +7841,8 @@ New CodeRabbit follow-up on the just-merged PAN-5648 stack-lock fixes. Two Major
       "planning": "interactive"
     },
     {
-      "issue": "PAN-606",
-      "rank": 646,
-      "size": "M",
-      "importance": "medium",
-      "score": 32,
-      "condition": "needs-refinement",
-      "dependsOn": [],
-      "why": "Evaluate MCP Agent Mail for inter-agent communication and file reservations",
-      "gate": "auto",
-      "planning": "interactive"
-    },
-    {
       "issue": "PAN-531",
-      "rank": 650,
+      "rank": 651,
       "size": "XS",
       "importance": "medium",
       "score": 32,
@@ -7985,7 +7854,7 @@ New CodeRabbit follow-up on the just-merged PAN-5648 stack-lock fixes. Two Major
     },
     {
       "issue": "PAN-452",
-      "rank": 651,
+      "rank": 652,
       "size": "M",
       "importance": "medium",
       "score": 32,
@@ -7997,7 +7866,7 @@ New CodeRabbit follow-up on the just-merged PAN-5648 stack-lock fixes. Two Major
     },
     {
       "issue": "PAN-450",
-      "rank": 652,
+      "rank": 653,
       "size": "M",
       "importance": "medium",
       "score": 32,
@@ -8009,7 +7878,7 @@ New CodeRabbit follow-up on the just-merged PAN-5648 stack-lock fixes. Two Major
     },
     {
       "issue": "PAN-5154",
-      "rank": 654,
+      "rank": 655,
       "size": "L",
       "importance": "low",
       "score": 30,
@@ -8021,7 +7890,7 @@ New CodeRabbit follow-up on the just-merged PAN-5648 stack-lock fixes. Two Major
     },
     {
       "issue": "PAN-1066",
-      "rank": 655,
+      "rank": 656,
       "size": "M",
       "importance": "medium",
       "score": 30,
@@ -8032,33 +7901,8 @@ New CodeRabbit follow-up on the just-merged PAN-5648 stack-lock fixes. Two Major
       "planning": "auto"
     },
     {
-      "issue": "PAN-2968",
-      "rank": 657,
-      "size": "M",
-      "importance": "low",
-      "score": 29,
-      "condition": "ok",
-      "dependsOn": [],
-      "why": "Adopt the interactive decision page as the default way to present operator decisions",
-      "gate": "auto",
-      "planning": "auto"
-    },
-    {
-      "issue": "PAN-2941",
-      "rank": 658,
-      "size": "M",
-      "importance": "low",
-      "score": 29,
-      "condition": "stale",
-      "dependsOn": [],
-      "why": "Superseded by OKF v0.2: drafts plus human verify replace the PR gate (eltmon/okf#6); semantic pass is eltmon/okf#7",
-      "rationale": "Condition changed to stale because the 2026-09-29 OKF v0.2 trust model supersedes the PR-gated design this issue assumes; rank is unchanged.",
-      "gate": "auto",
-      "planning": "auto"
-    },
-    {
       "issue": "PAN-2936",
-      "rank": 659,
+      "rank": 660,
       "size": "M",
       "importance": "low",
       "score": 29,
@@ -8070,7 +7914,7 @@ New CodeRabbit follow-up on the just-merged PAN-5648 stack-lock fixes. Two Major
     },
     {
       "issue": "PAN-4373",
-      "rank": 660,
+      "rank": 661,
       "size": "M",
       "importance": "medium",
       "score": 40,
@@ -8082,7 +7926,7 @@ New CodeRabbit follow-up on the just-merged PAN-5648 stack-lock fixes. Two Major
     },
     {
       "issue": "PAN-2868",
-      "rank": 661,
+      "rank": 662,
       "size": "M",
       "importance": "low",
       "score": 28,
@@ -8094,7 +7938,7 @@ New CodeRabbit follow-up on the just-merged PAN-5648 stack-lock fixes. Two Major
     },
     {
       "issue": "PAN-2767",
-      "rank": 662,
+      "rank": 663,
       "size": "M",
       "importance": "low",
       "score": 28,
@@ -8106,7 +7950,7 @@ New CodeRabbit follow-up on the just-merged PAN-5648 stack-lock fixes. Two Major
     },
     {
       "issue": "PAN-2679",
-      "rank": 663,
+      "rank": 664,
       "size": "M",
       "importance": "low",
       "score": 28,
@@ -8118,7 +7962,7 @@ New CodeRabbit follow-up on the just-merged PAN-5648 stack-lock fixes. Two Major
     },
     {
       "issue": "PAN-2662",
-      "rank": 664,
+      "rank": 665,
       "size": "M",
       "importance": "low",
       "score": 28,
@@ -8130,7 +7974,7 @@ New CodeRabbit follow-up on the just-merged PAN-5648 stack-lock fixes. Two Major
     },
     {
       "issue": "PAN-2645",
-      "rank": 665,
+      "rank": 666,
       "size": "M",
       "importance": "low",
       "score": 28,
@@ -8142,7 +7986,7 @@ New CodeRabbit follow-up on the just-merged PAN-5648 stack-lock fixes. Two Major
     },
     {
       "issue": "PAN-2635",
-      "rank": 666,
+      "rank": 667,
       "size": "XS",
       "importance": "low",
       "score": 28,
@@ -8154,7 +7998,7 @@ New CodeRabbit follow-up on the just-merged PAN-5648 stack-lock fixes. Two Major
     },
     {
       "issue": "PAN-5066",
-      "rank": 667,
+      "rank": 668,
       "size": "M",
       "importance": "medium",
       "score": 52,
@@ -8166,7 +8010,7 @@ New CodeRabbit follow-up on the just-merged PAN-5648 stack-lock fixes. Two Major
     },
     {
       "issue": "PAN-4350",
-      "rank": 669,
+      "rank": 670,
       "size": "M",
       "importance": "medium",
       "score": 40,
@@ -8178,7 +8022,7 @@ New CodeRabbit follow-up on the just-merged PAN-5648 stack-lock fixes. Two Major
     },
     {
       "issue": "PAN-4003",
-      "rank": 670,
+      "rank": 671,
       "size": "L",
       "importance": "medium",
       "score": 30,
@@ -8191,7 +8035,7 @@ New CodeRabbit follow-up on the just-merged PAN-5648 stack-lock fixes. Two Major
     },
     {
       "issue": "PAN-4368",
-      "rank": 671,
+      "rank": 672,
       "size": "S",
       "importance": "medium",
       "score": 40,
@@ -8203,7 +8047,7 @@ New CodeRabbit follow-up on the just-merged PAN-5648 stack-lock fixes. Two Major
     },
     {
       "issue": "PAN-2622",
-      "rank": 672,
+      "rank": 673,
       "size": "M",
       "importance": "low",
       "score": 27,
@@ -8215,7 +8059,7 @@ New CodeRabbit follow-up on the just-merged PAN-5648 stack-lock fixes. Two Major
     },
     {
       "issue": "PAN-2600",
-      "rank": 673,
+      "rank": 674,
       "size": "XS",
       "importance": "low",
       "score": 27,
@@ -8227,7 +8071,7 @@ New CodeRabbit follow-up on the just-merged PAN-5648 stack-lock fixes. Two Major
     },
     {
       "issue": "PAN-2533",
-      "rank": 674,
+      "rank": 675,
       "size": "XS",
       "importance": "low",
       "score": 27,
@@ -8239,7 +8083,7 @@ New CodeRabbit follow-up on the just-merged PAN-5648 stack-lock fixes. Two Major
     },
     {
       "issue": "PAN-2514",
-      "rank": 676,
+      "rank": 677,
       "size": "M",
       "importance": "low",
       "score": 27,
@@ -8250,20 +8094,8 @@ New CodeRabbit follow-up on the just-merged PAN-5648 stack-lock fixes. Two Major
       "planning": "skip"
     },
     {
-      "issue": "PAN-2505",
-      "rank": 677,
-      "size": "M",
-      "importance": "low",
-      "score": 27,
-      "condition": "ok",
-      "dependsOn": [],
-      "why": "lint:circular reports new frontend cycles + stale baseline in chat/conversations components",
-      "gate": "auto",
-      "planning": "auto"
-    },
-    {
       "issue": "PAN-2449",
-      "rank": 679,
+      "rank": 680,
       "size": "M",
       "importance": "low",
       "score": 26,
@@ -8275,7 +8107,7 @@ New CodeRabbit follow-up on the just-merged PAN-5648 stack-lock fixes. Two Major
     },
     {
       "issue": "PAN-3940",
-      "rank": 681,
+      "rank": 682,
       "size": "XL",
       "importance": "low",
       "score": 30,
@@ -8289,7 +8121,7 @@ New CodeRabbit follow-up on the just-merged PAN-5648 stack-lock fixes. Two Major
     },
     {
       "issue": "PAN-5608",
-      "rank": 681,
+      "rank": 682,
       "size": "S",
       "importance": "low",
       "score": 35,
@@ -8302,7 +8134,7 @@ New CodeRabbit follow-up on the just-merged PAN-5648 stack-lock fixes. Two Major
     },
     {
       "issue": "PAN-2406",
-      "rank": 683,
+      "rank": 684,
       "size": "S",
       "importance": "low",
       "score": 26,
@@ -8315,7 +8147,7 @@ New CodeRabbit follow-up on the just-merged PAN-5648 stack-lock fixes. Two Major
     },
     {
       "issue": "PAN-4823",
-      "rank": 685,
+      "rank": 686,
       "size": "XL",
       "importance": "medium",
       "score": 32,
@@ -8329,7 +8161,7 @@ New CodeRabbit follow-up on the just-merged PAN-5648 stack-lock fixes. Two Major
     },
     {
       "issue": "PAN-2353",
-      "rank": 686,
+      "rank": 687,
       "size": "M",
       "importance": "low",
       "score": 26,
@@ -8342,7 +8174,7 @@ New CodeRabbit follow-up on the just-merged PAN-5648 stack-lock fixes. Two Major
     },
     {
       "issue": "PAN-5518",
-      "rank": 687,
+      "rank": 688,
       "size": "S",
       "importance": "medium",
       "score": 50,
@@ -8355,7 +8187,7 @@ New CodeRabbit follow-up on the just-merged PAN-5648 stack-lock fixes. Two Major
     },
     {
       "issue": "PAN-3133",
-      "rank": 688,
+      "rank": 689,
       "size": "S",
       "importance": "low",
       "score": 26,
@@ -8367,7 +8199,7 @@ New CodeRabbit follow-up on the just-merged PAN-5648 stack-lock fixes. Two Major
     },
     {
       "issue": "PAN-5082",
-      "rank": 689,
+      "rank": 690,
       "size": "XL",
       "importance": "medium",
       "score": 50,
@@ -8378,21 +8210,8 @@ New CodeRabbit follow-up on the just-merged PAN-5648 stack-lock fixes. Two Major
       "planning": "auto"
     },
     {
-      "issue": "PAN-3011",
-      "rank": 690,
-      "size": "M",
-      "importance": "low",
-      "score": 26,
-      "condition": "ok",
-      "dependsOn": [],
-      "why": "Add poolside Laguna S 2.1 as a model target; the honest hardware note says it will not fit this machine's GPU.",
-      "rationale": "PAN-1641 (the Ollama path) closed as completed, so only the hosted-path dependency on PAN-465 remains; rank unchanged because the hardware limit still applies.",
-      "gate": "auto",
-      "planning": "auto"
-    },
-    {
       "issue": "PAN-2282",
-      "rank": 691,
+      "rank": 692,
       "size": "M",
       "importance": "low",
       "score": 25,
@@ -8404,7 +8223,7 @@ New CodeRabbit follow-up on the just-merged PAN-5648 stack-lock fixes. Two Major
     },
     {
       "issue": "PAN-2091",
-      "rank": 692,
+      "rank": 693,
       "size": "XS",
       "importance": "low",
       "score": 25,
@@ -8416,7 +8235,7 @@ New CodeRabbit follow-up on the just-merged PAN-5648 stack-lock fixes. Two Major
     },
     {
       "issue": "PAN-2085",
-      "rank": 693,
+      "rank": 694,
       "size": "M",
       "importance": "low",
       "score": 25,
@@ -8428,7 +8247,7 @@ New CodeRabbit follow-up on the just-merged PAN-5648 stack-lock fixes. Two Major
     },
     {
       "issue": "PAN-2083",
-      "rank": 695,
+      "rank": 696,
       "size": "M",
       "importance": "low",
       "score": 25,
@@ -8443,7 +8262,7 @@ New CodeRabbit follow-up on the just-merged PAN-5648 stack-lock fixes. Two Major
     },
     {
       "issue": "PAN-2074",
-      "rank": 697,
+      "rank": 698,
       "size": "XS",
       "importance": "low",
       "score": 25,
@@ -8455,7 +8274,7 @@ New CodeRabbit follow-up on the just-merged PAN-5648 stack-lock fixes. Two Major
     },
     {
       "issue": "PAN-2006",
-      "rank": 699,
+      "rank": 700,
       "size": "M",
       "importance": "low",
       "score": 25,
@@ -8467,7 +8286,7 @@ New CodeRabbit follow-up on the just-merged PAN-5648 stack-lock fixes. Two Major
     },
     {
       "issue": "PAN-5487",
-      "rank": 699,
+      "rank": 700,
       "size": "XS",
       "importance": "low",
       "score": 28,
@@ -8480,7 +8299,7 @@ New CodeRabbit follow-up on the just-merged PAN-5648 stack-lock fixes. Two Major
     },
     {
       "issue": "PAN-5550",
-      "rank": 700,
+      "rank": 701,
       "size": "XS",
       "importance": "low",
       "score": 34,
@@ -8493,7 +8312,7 @@ New CodeRabbit follow-up on the just-merged PAN-5648 stack-lock fixes. Two Major
     },
     {
       "issue": "PAN-2005",
-      "rank": 701,
+      "rank": 702,
       "size": "M",
       "importance": "low",
       "score": 24,
@@ -8505,7 +8324,7 @@ New CodeRabbit follow-up on the just-merged PAN-5648 stack-lock fixes. Two Major
     },
     {
       "issue": "PAN-2002",
-      "rank": 702,
+      "rank": 703,
       "size": "XS",
       "importance": "low",
       "score": 24,
@@ -8517,7 +8336,7 @@ New CodeRabbit follow-up on the just-merged PAN-5648 stack-lock fixes. Two Major
     },
     {
       "issue": "PAN-1999",
-      "rank": 703,
+      "rank": 704,
       "size": "M",
       "importance": "low",
       "score": 24,
@@ -8529,7 +8348,7 @@ New CodeRabbit follow-up on the just-merged PAN-5648 stack-lock fixes. Two Major
     },
     {
       "issue": "PAN-1958",
-      "rank": 707,
+      "rank": 708,
       "size": "M",
       "importance": "low",
       "score": 24,
@@ -8541,7 +8360,7 @@ New CodeRabbit follow-up on the just-merged PAN-5648 stack-lock fixes. Two Major
     },
     {
       "issue": "PAN-1907",
-      "rank": 708,
+      "rank": 709,
       "size": "M",
       "importance": "low",
       "score": 23,
@@ -8552,20 +8371,8 @@ New CodeRabbit follow-up on the just-merged PAN-5648 stack-lock fixes. Two Major
       "planning": "interactive"
     },
     {
-      "issue": "PAN-1878",
-      "rank": 710,
-      "size": "M",
-      "importance": "low",
-      "score": 23,
-      "condition": "ok",
-      "dependsOn": [],
-      "why": "process: bake 'docs updated' into acceptance criteria / definition-of-done in role + planning prompts",
-      "gate": "auto",
-      "planning": "auto"
-    },
-    {
       "issue": "PAN-1782",
-      "rank": 711,
+      "rank": 712,
       "size": "M",
       "importance": "low",
       "score": 23,
@@ -8577,7 +8384,7 @@ New CodeRabbit follow-up on the just-merged PAN-5648 stack-lock fixes. Two Major
     },
     {
       "issue": "PAN-1646",
-      "rank": 713,
+      "rank": 714,
       "size": "M",
       "importance": "low",
       "score": 23,
@@ -8589,7 +8396,7 @@ New CodeRabbit follow-up on the just-merged PAN-5648 stack-lock fixes. Two Major
     },
     {
       "issue": "PAN-1643",
-      "rank": 714,
+      "rank": 715,
       "size": "M",
       "importance": "low",
       "score": 22,
@@ -8601,7 +8408,7 @@ New CodeRabbit follow-up on the just-merged PAN-5648 stack-lock fixes. Two Major
     },
     {
       "issue": "PAN-1592",
-      "rank": 715,
+      "rank": 716,
       "size": "M",
       "importance": "low",
       "score": 22,
@@ -8613,7 +8420,7 @@ New CodeRabbit follow-up on the just-merged PAN-5648 stack-lock fixes. Two Major
     },
     {
       "issue": "PAN-1581",
-      "rank": 716,
+      "rank": 717,
       "size": "M",
       "importance": "low",
       "score": 22,
@@ -8625,7 +8432,7 @@ New CodeRabbit follow-up on the just-merged PAN-5648 stack-lock fixes. Two Major
     },
     {
       "issue": "PAN-1533",
-      "rank": 717,
+      "rank": 718,
       "size": "M",
       "importance": "low",
       "score": 22,
@@ -8637,7 +8444,7 @@ New CodeRabbit follow-up on the just-merged PAN-5648 stack-lock fixes. Two Major
     },
     {
       "issue": "PAN-1483",
-      "rank": 718,
+      "rank": 719,
       "size": "XS",
       "importance": "low",
       "score": 22,
@@ -8649,7 +8456,7 @@ New CodeRabbit follow-up on the just-merged PAN-5648 stack-lock fixes. Two Major
     },
     {
       "issue": "PAN-1482",
-      "rank": 719,
+      "rank": 720,
       "size": "M",
       "importance": "low",
       "score": 22,
@@ -8661,7 +8468,7 @@ New CodeRabbit follow-up on the just-merged PAN-5648 stack-lock fixes. Two Major
     },
     {
       "issue": "PAN-1481",
-      "rank": 720,
+      "rank": 721,
       "size": "M",
       "importance": "low",
       "score": 22,
@@ -8673,7 +8480,7 @@ New CodeRabbit follow-up on the just-merged PAN-5648 stack-lock fixes. Two Major
     },
     {
       "issue": "PAN-1356",
-      "rank": 721,
+      "rank": 722,
       "size": "M",
       "importance": "low",
       "score": 21,
@@ -8685,7 +8492,7 @@ New CodeRabbit follow-up on the just-merged PAN-5648 stack-lock fixes. Two Major
     },
     {
       "issue": "PAN-1242",
-      "rank": 722,
+      "rank": 723,
       "size": "M",
       "importance": "low",
       "score": 21,
@@ -8697,7 +8504,7 @@ New CodeRabbit follow-up on the just-merged PAN-5648 stack-lock fixes. Two Major
     },
     {
       "issue": "PAN-1222",
-      "rank": 723,
+      "rank": 724,
       "size": "M",
       "importance": "low",
       "score": 21,
@@ -8709,7 +8516,7 @@ New CodeRabbit follow-up on the just-merged PAN-5648 stack-lock fixes. Two Major
     },
     {
       "issue": "PAN-1208",
-      "rank": 724,
+      "rank": 725,
       "size": "M",
       "importance": "low",
       "score": 21,
@@ -8721,7 +8528,7 @@ New CodeRabbit follow-up on the just-merged PAN-5648 stack-lock fixes. Two Major
     },
     {
       "issue": "PAN-4298",
-      "rank": 727,
+      "rank": 728,
       "size": "XL",
       "importance": "low",
       "score": 20,
@@ -8734,7 +8541,7 @@ New CodeRabbit follow-up on the just-merged PAN-5648 stack-lock fixes. Two Major
     },
     {
       "issue": "PAN-1152",
-      "rank": 728,
+      "rank": 729,
       "size": "XS",
       "importance": "low",
       "score": 21,
@@ -8746,7 +8553,7 @@ New CodeRabbit follow-up on the just-merged PAN-5648 stack-lock fixes. Two Major
     },
     {
       "issue": "PAN-1123",
-      "rank": 731,
+      "rank": 732,
       "size": "XS",
       "importance": "low",
       "score": 20,
@@ -8758,7 +8565,7 @@ New CodeRabbit follow-up on the just-merged PAN-5648 stack-lock fixes. Two Major
     },
     {
       "issue": "PAN-1121",
-      "rank": 732,
+      "rank": 733,
       "size": "M",
       "importance": "low",
       "score": 20,
@@ -8770,7 +8577,7 @@ New CodeRabbit follow-up on the just-merged PAN-5648 stack-lock fixes. Two Major
     },
     {
       "issue": "PAN-4248",
-      "rank": 733,
+      "rank": 734,
       "size": "L",
       "importance": "medium",
       "score": 24,
@@ -8783,7 +8590,7 @@ New CodeRabbit follow-up on the just-merged PAN-5648 stack-lock fixes. Two Major
     },
     {
       "issue": "PAN-1117",
-      "rank": 734,
+      "rank": 735,
       "size": "M",
       "importance": "low",
       "score": 20,
@@ -8795,7 +8602,7 @@ New CodeRabbit follow-up on the just-merged PAN-5648 stack-lock fixes. Two Major
     },
     {
       "issue": "PAN-1116",
-      "rank": 735,
+      "rank": 736,
       "size": "M",
       "importance": "low",
       "score": 20,
@@ -8807,7 +8614,7 @@ New CodeRabbit follow-up on the just-merged PAN-5648 stack-lock fixes. Two Major
     },
     {
       "issue": "PAN-1065",
-      "rank": 736,
+      "rank": 737,
       "size": "M",
       "importance": "low",
       "score": 20,
@@ -8819,7 +8626,7 @@ New CodeRabbit follow-up on the just-merged PAN-5648 stack-lock fixes. Two Major
     },
     {
       "issue": "PAN-3971",
-      "rank": 739,
+      "rank": 740,
       "size": "L",
       "importance": "low",
       "score": 20,
@@ -8831,7 +8638,7 @@ New CodeRabbit follow-up on the just-merged PAN-5648 stack-lock fixes. Two Major
     },
     {
       "issue": "PAN-3823",
-      "rank": 744,
+      "rank": 745,
       "size": "XS",
       "importance": "low",
       "score": 20,
@@ -8844,7 +8651,7 @@ New CodeRabbit follow-up on the just-merged PAN-5648 stack-lock fixes. Two Major
     },
     {
       "issue": "PAN-1049",
-      "rank": 745,
+      "rank": 746,
       "size": "M",
       "importance": "low",
       "score": 19,
@@ -8856,7 +8663,7 @@ New CodeRabbit follow-up on the just-merged PAN-5648 stack-lock fixes. Two Major
     },
     {
       "issue": "PAN-984",
-      "rank": 746,
+      "rank": 747,
       "size": "XS",
       "importance": "low",
       "score": 19,
@@ -8868,7 +8675,7 @@ New CodeRabbit follow-up on the just-merged PAN-5648 stack-lock fixes. Two Major
     },
     {
       "issue": "PAN-5431",
-      "rank": 747,
+      "rank": 748,
       "size": "XS",
       "importance": "low",
       "score": 36,
@@ -8881,7 +8688,7 @@ New CodeRabbit follow-up on the just-merged PAN-5648 stack-lock fixes. Two Major
     },
     {
       "issue": "PAN-5629",
-      "rank": 747,
+      "rank": 748,
       "size": "XS",
       "importance": "low",
       "score": 36,
@@ -8894,7 +8701,7 @@ New CodeRabbit follow-up on the just-merged PAN-5648 stack-lock fixes. Two Major
     },
     {
       "issue": "PAN-962",
-      "rank": 748,
+      "rank": 749,
       "size": "M",
       "importance": "low",
       "score": 19,
@@ -8907,7 +8714,7 @@ New CodeRabbit follow-up on the just-merged PAN-5648 stack-lock fixes. Two Major
     },
     {
       "issue": "PAN-5365",
-      "rank": 750,
+      "rank": 751,
       "size": "S",
       "importance": "low",
       "score": 40,
@@ -8919,20 +8726,8 @@ New CodeRabbit follow-up on the just-merged PAN-5648 stack-lock fixes. Two Major
       "planning": "auto"
     },
     {
-      "issue": "PAN-943",
-      "rank": 751,
-      "size": "M",
-      "importance": "low",
-      "score": 19,
-      "condition": "ok",
-      "dependsOn": [],
-      "why": "Add memory file review and management command",
-      "gate": "auto",
-      "planning": "auto"
-    },
-    {
       "issue": "PAN-908",
-      "rank": 752,
+      "rank": 753,
       "size": "M",
       "importance": "low",
       "score": 19,
@@ -8944,7 +8739,7 @@ New CodeRabbit follow-up on the just-merged PAN-5648 stack-lock fixes. Two Major
     },
     {
       "issue": "PAN-898",
-      "rank": 753,
+      "rank": 754,
       "size": "M",
       "importance": "low",
       "score": 19,
@@ -8956,7 +8751,7 @@ New CodeRabbit follow-up on the just-merged PAN-5648 stack-lock fixes. Two Major
     },
     {
       "issue": "PAN-853",
-      "rank": 754,
+      "rank": 755,
       "size": "L",
       "importance": "low",
       "score": 19,
@@ -8968,7 +8763,7 @@ New CodeRabbit follow-up on the just-merged PAN-5648 stack-lock fixes. Two Major
     },
     {
       "issue": "PAN-832",
-      "rank": 756,
+      "rank": 757,
       "size": "M",
       "importance": "low",
       "score": 18,
@@ -8981,7 +8776,7 @@ New CodeRabbit follow-up on the just-merged PAN-5648 stack-lock fixes. Two Major
     },
     {
       "issue": "PAN-4347",
-      "rank": 757,
+      "rank": 758,
       "size": "S",
       "importance": "low",
       "score": 30,
@@ -8993,7 +8788,7 @@ New CodeRabbit follow-up on the just-merged PAN-5648 stack-lock fixes. Two Major
     },
     {
       "issue": "PAN-797",
-      "rank": 758,
+      "rank": 759,
       "size": "M",
       "importance": "low",
       "score": 18,
@@ -9005,7 +8800,7 @@ New CodeRabbit follow-up on the just-merged PAN-5648 stack-lock fixes. Two Major
     },
     {
       "issue": "PAN-4275",
-      "rank": 759,
+      "rank": 760,
       "size": "S",
       "importance": "low",
       "score": 20,
@@ -9018,7 +8813,7 @@ New CodeRabbit follow-up on the just-merged PAN-5648 stack-lock fixes. Two Major
     },
     {
       "issue": "PAN-2836",
-      "rank": 760,
+      "rank": 761,
       "size": "M",
       "importance": "low",
       "score": 24,
@@ -9031,7 +8826,7 @@ New CodeRabbit follow-up on the just-merged PAN-5648 stack-lock fixes. Two Major
     },
     {
       "issue": "PAN-790",
-      "rank": 761,
+      "rank": 762,
       "size": "L",
       "importance": "low",
       "score": 18,
@@ -9043,7 +8838,7 @@ New CodeRabbit follow-up on the just-merged PAN-5648 stack-lock fixes. Two Major
     },
     {
       "issue": "PAN-786",
-      "rank": 762,
+      "rank": 763,
       "size": "M",
       "importance": "low",
       "score": 18,
@@ -9055,7 +8850,7 @@ New CodeRabbit follow-up on the just-merged PAN-5648 stack-lock fixes. Two Major
     },
     {
       "issue": "PAN-773",
-      "rank": 767,
+      "rank": 768,
       "size": "XS",
       "importance": "low",
       "score": 17,
@@ -9067,7 +8862,7 @@ New CodeRabbit follow-up on the just-merged PAN-5648 stack-lock fixes. Two Major
     },
     {
       "issue": "PAN-772",
-      "rank": 768,
+      "rank": 769,
       "size": "M",
       "importance": "low",
       "score": 17,
@@ -9080,7 +8875,7 @@ New CodeRabbit follow-up on the just-merged PAN-5648 stack-lock fixes. Two Major
     },
     {
       "issue": "PAN-769",
-      "rank": 770,
+      "rank": 771,
       "size": "M",
       "importance": "low",
       "score": 17,
@@ -9095,7 +8890,7 @@ New CodeRabbit follow-up on the just-merged PAN-5648 stack-lock fixes. Two Major
     },
     {
       "issue": "PAN-765",
-      "rank": 771,
+      "rank": 772,
       "size": "M",
       "importance": "low",
       "score": 17,
@@ -9107,7 +8902,7 @@ New CodeRabbit follow-up on the just-merged PAN-5648 stack-lock fixes. Two Major
     },
     {
       "issue": "PAN-4425",
-      "rank": 773,
+      "rank": 774,
       "size": "M",
       "importance": "low",
       "score": 26,
@@ -9118,46 +8913,21 @@ New CodeRabbit follow-up on the just-merged PAN-5648 stack-lock fixes. Two Major
       "planning": "auto"
     },
     {
-      "issue": "PAN-751",
-      "rank": 775,
-      "size": "M",
-      "importance": "low",
-      "score": 16,
-      "condition": "ok",
-      "dependsOn": [],
-      "why": "Historical Metrics Data Persistence",
-      "gate": "auto",
-      "planning": "interactive"
-    },
-    {
       "issue": "PAN-750",
-      "rank": 776,
+      "rank": 777,
       "size": "L",
       "importance": "low",
       "score": 16,
       "condition": "ok",
-      "dependsOn": [
-        "PAN-751"
-      ],
+      "dependsOn": [],
       "why": "Complete Metrics Page Redesign",
+      "rationale": "Its dependency PAN-751 closed, so the dependency is removed; rank is unchanged because nothing else about the issue changed.",
       "gate": "auto",
       "planning": "interactive"
     },
     {
-      "issue": "PAN-747",
-      "rank": 778,
-      "size": "XS",
-      "importance": "low",
-      "score": 16,
-      "condition": "ok",
-      "dependsOn": [],
-      "why": "Conversation list items lack accessible labels in accessibility tree",
-      "gate": "auto",
-      "planning": "auto"
-    },
-    {
       "issue": "PAN-735",
-      "rank": 781,
+      "rank": 782,
       "size": "M",
       "importance": "low",
       "score": 16,
@@ -9169,7 +8939,7 @@ New CodeRabbit follow-up on the just-merged PAN-5648 stack-lock fixes. Two Major
     },
     {
       "issue": "PAN-730",
-      "rank": 782,
+      "rank": 783,
       "size": "M",
       "importance": "low",
       "score": 16,
@@ -9181,7 +8951,7 @@ New CodeRabbit follow-up on the just-merged PAN-5648 stack-lock fixes. Two Major
     },
     {
       "issue": "PAN-701",
-      "rank": 783,
+      "rank": 784,
       "size": "XS",
       "importance": "low",
       "score": 15,
@@ -9193,7 +8963,7 @@ New CodeRabbit follow-up on the just-merged PAN-5648 stack-lock fixes. Two Major
     },
     {
       "issue": "PAN-663",
-      "rank": 784,
+      "rank": 785,
       "size": "XS",
       "importance": "low",
       "score": 15,
@@ -9205,7 +8975,7 @@ New CodeRabbit follow-up on the just-merged PAN-5648 stack-lock fixes. Two Major
     },
     {
       "issue": "PAN-622",
-      "rank": 786,
+      "rank": 787,
       "size": "M",
       "importance": "low",
       "score": 15,
@@ -9217,7 +8987,7 @@ New CodeRabbit follow-up on the just-merged PAN-5648 stack-lock fixes. Two Major
     },
     {
       "issue": "PAN-623",
-      "rank": 787,
+      "rank": 788,
       "size": "M",
       "importance": "low",
       "score": 15,
@@ -9228,22 +8998,8 @@ New CodeRabbit follow-up on the just-merged PAN-5648 stack-lock fixes. Two Major
       "planning": "auto"
     },
     {
-      "issue": "PAN-624",
-      "rank": 788,
-      "size": "M",
-      "importance": "low",
-      "score": 15,
-      "condition": "ok",
-      "dependsOn": [
-        "PAN-622"
-      ],
-      "why": "Loop nodes: iterative agent execution with conditional termination",
-      "gate": "auto",
-      "planning": "auto"
-    },
-    {
       "issue": "PAN-591",
-      "rank": 791,
+      "rank": 792,
       "size": "XS",
       "importance": "low",
       "score": 14,
@@ -9255,7 +9011,7 @@ New CodeRabbit follow-up on the just-merged PAN-5648 stack-lock fixes. Two Major
     },
     {
       "issue": "PAN-568",
-      "rank": 795,
+      "rank": 796,
       "size": "M",
       "importance": "low",
       "score": 14,
@@ -9267,7 +9023,7 @@ New CodeRabbit follow-up on the just-merged PAN-5648 stack-lock fixes. Two Major
     },
     {
       "issue": "PAN-564",
-      "rank": 797,
+      "rank": 798,
       "size": "M",
       "importance": "low",
       "score": 14,
@@ -9279,20 +9035,8 @@ New CodeRabbit follow-up on the just-merged PAN-5648 stack-lock fixes. Two Major
       "planning": "auto"
     },
     {
-      "issue": "PAN-468",
-      "rank": 803,
-      "size": "M",
-      "importance": "low",
-      "score": 13,
-      "condition": "ok",
-      "dependsOn": [],
-      "why": "Agent test conversations pollute production database",
-      "gate": "auto",
-      "planning": "auto"
-    },
-    {
       "issue": "PAN-461",
-      "rank": 804,
+      "rank": 805,
       "size": "M",
       "importance": "low",
       "score": 13,
@@ -9304,7 +9048,7 @@ New CodeRabbit follow-up on the just-merged PAN-5648 stack-lock fixes. Two Major
     },
     {
       "issue": "PAN-2346",
-      "rank": 808,
+      "rank": 809,
       "size": "XS",
       "importance": "low",
       "score": 10,
@@ -9317,7 +9061,7 @@ New CodeRabbit follow-up on the just-merged PAN-5648 stack-lock fixes. Two Major
     },
     {
       "issue": "PAN-2345",
-      "rank": 809,
+      "rank": 810,
       "size": "XS",
       "importance": "low",
       "score": 10,
@@ -9330,7 +9074,7 @@ New CodeRabbit follow-up on the just-merged PAN-5648 stack-lock fixes. Two Major
     },
     {
       "issue": "PAN-2344",
-      "rank": 810,
+      "rank": 811,
       "size": "XS",
       "importance": "low",
       "score": 10,
@@ -9343,7 +9087,7 @@ New CodeRabbit follow-up on the just-merged PAN-5648 stack-lock fixes. Two Major
     },
     {
       "issue": "PAN-2343",
-      "rank": 811,
+      "rank": 812,
       "size": "XS",
       "importance": "low",
       "score": 10,
@@ -9356,7 +9100,7 @@ New CodeRabbit follow-up on the just-merged PAN-5648 stack-lock fixes. Two Major
     },
     {
       "issue": "PAN-2071",
-      "rank": 813,
+      "rank": 814,
       "size": "XS",
       "importance": "low",
       "score": 9,
@@ -9368,7 +9112,7 @@ New CodeRabbit follow-up on the just-merged PAN-5648 stack-lock fixes. Two Major
     },
     {
       "issue": "PAN-2068",
-      "rank": 814,
+      "rank": 815,
       "size": "XS",
       "importance": "low",
       "score": 9,
@@ -9380,7 +9124,7 @@ New CodeRabbit follow-up on the just-merged PAN-5648 stack-lock fixes. Two Major
     },
     {
       "issue": "PAN-2067",
-      "rank": 815,
+      "rank": 816,
       "size": "XS",
       "importance": "low",
       "score": 9,
@@ -9392,7 +9136,7 @@ New CodeRabbit follow-up on the just-merged PAN-5648 stack-lock fixes. Two Major
     },
     {
       "issue": "PAN-1684",
-      "rank": 816,
+      "rank": 817,
       "size": "XS",
       "importance": "low",
       "score": 9,
@@ -9404,7 +9148,7 @@ New CodeRabbit follow-up on the just-merged PAN-5648 stack-lock fixes. Two Major
     },
     {
       "issue": "PAN-1683",
-      "rank": 817,
+      "rank": 818,
       "size": "XS",
       "importance": "low",
       "score": 9,
@@ -9416,7 +9160,7 @@ New CodeRabbit follow-up on the just-merged PAN-5648 stack-lock fixes. Two Major
     },
     {
       "issue": "PAN-1474",
-      "rank": 818,
+      "rank": 819,
       "size": "M",
       "importance": "low",
       "score": 9,
@@ -9428,7 +9172,7 @@ New CodeRabbit follow-up on the just-merged PAN-5648 stack-lock fixes. Two Major
     },
     {
       "issue": "PAN-1469",
-      "rank": 819,
+      "rank": 820,
       "size": "M",
       "importance": "low",
       "score": 9,
@@ -9440,7 +9184,7 @@ New CodeRabbit follow-up on the just-merged PAN-5648 stack-lock fixes. Two Major
     },
     {
       "issue": "PAN-674",
-      "rank": 820,
+      "rank": 821,
       "size": "XS",
       "importance": "low",
       "score": 9,
@@ -9452,7 +9196,7 @@ New CodeRabbit follow-up on the just-merged PAN-5648 stack-lock fixes. Two Major
     },
     {
       "issue": "PAN-106",
-      "rank": 823,
+      "rank": 824,
       "size": "M",
       "importance": "high",
       "score": 77,
@@ -9465,7 +9209,7 @@ New CodeRabbit follow-up on the just-merged PAN-5648 stack-lock fixes. Two Major
     },
     {
       "issue": "PAN-262",
-      "rank": 824,
+      "rank": 825,
       "size": "M",
       "importance": "high",
       "score": 65,
@@ -9477,7 +9221,7 @@ New CodeRabbit follow-up on the just-merged PAN-5648 stack-lock fixes. Two Major
     },
     {
       "issue": "PAN-176",
-      "rank": 825,
+      "rank": 826,
       "size": "M",
       "importance": "high",
       "score": 65,
@@ -9488,21 +9232,8 @@ New CodeRabbit follow-up on the just-merged PAN-5648 stack-lock fixes. Two Major
       "planning": "auto"
     },
     {
-      "issue": "PAN-324",
-      "rank": 827,
-      "size": "XS",
-      "importance": "medium",
-      "score": 49,
-      "condition": "needs-refinement",
-      "dependsOn": [],
-      "why": "Approval is now a PR review or the dashboard MERGE button; verify whether the agent detail pane already surfaces MERGE post-cut",
-      "rationale": "Triage: the stored approve action is gone; may already be satisfied by the MERGE button. Rank held.",
-      "gate": "auto",
-      "planning": "auto"
-    },
-    {
       "issue": "PAN-304",
-      "rank": 828,
+      "rank": 829,
       "size": "S",
       "importance": "medium",
       "score": 49,
@@ -9514,7 +9245,7 @@ New CodeRabbit follow-up on the just-merged PAN-5648 stack-lock fixes. Two Major
     },
     {
       "issue": "PAN-244",
-      "rank": 830,
+      "rank": 831,
       "size": "S",
       "importance": "medium",
       "score": 49,
@@ -9527,7 +9258,7 @@ New CodeRabbit follow-up on the just-merged PAN-5648 stack-lock fixes. Two Major
     },
     {
       "issue": "PAN-4332",
-      "rank": 831,
+      "rank": 832,
       "size": "M",
       "importance": "low",
       "score": 22,
@@ -9539,7 +9270,7 @@ New CodeRabbit follow-up on the just-merged PAN-5648 stack-lock fixes. Two Major
     },
     {
       "issue": "PAN-113",
-      "rank": 832,
+      "rank": 833,
       "size": "S",
       "importance": "medium",
       "score": 48,
@@ -9551,7 +9282,7 @@ New CodeRabbit follow-up on the just-merged PAN-5648 stack-lock fixes. Two Major
     },
     {
       "issue": "PAN-49",
-      "rank": 833,
+      "rank": 834,
       "size": "XS",
       "importance": "medium",
       "score": 48,
@@ -9563,7 +9294,7 @@ New CodeRabbit follow-up on the just-merged PAN-5648 stack-lock fixes. Two Major
     },
     {
       "issue": "PAN-294",
-      "rank": 834,
+      "rank": 835,
       "size": "M",
       "importance": "medium",
       "score": 32,
@@ -9575,7 +9306,7 @@ New CodeRabbit follow-up on the just-merged PAN-5648 stack-lock fixes. Two Major
     },
     {
       "issue": "PAN-277",
-      "rank": 836,
+      "rank": 837,
       "size": "M",
       "importance": "medium",
       "score": 31,
@@ -9587,7 +9318,7 @@ New CodeRabbit follow-up on the just-merged PAN-5648 stack-lock fixes. Two Major
     },
     {
       "issue": "PAN-255",
-      "rank": 838,
+      "rank": 839,
       "size": "M",
       "importance": "medium",
       "score": 31,
@@ -9599,7 +9330,7 @@ New CodeRabbit follow-up on the just-merged PAN-5648 stack-lock fixes. Two Major
     },
     {
       "issue": "PAN-252",
-      "rank": 839,
+      "rank": 840,
       "size": "XS",
       "importance": "medium",
       "score": 31,
@@ -9611,7 +9342,7 @@ New CodeRabbit follow-up on the just-merged PAN-5648 stack-lock fixes. Two Major
     },
     {
       "issue": "PAN-243",
-      "rank": 840,
+      "rank": 841,
       "size": "M",
       "importance": "medium",
       "score": 31,
@@ -9623,7 +9354,7 @@ New CodeRabbit follow-up on the just-merged PAN-5648 stack-lock fixes. Two Major
     },
     {
       "issue": "PAN-54",
-      "rank": 842,
+      "rank": 843,
       "size": "L",
       "importance": "medium",
       "score": 31,
@@ -9635,7 +9366,7 @@ New CodeRabbit follow-up on the just-merged PAN-5648 stack-lock fixes. Two Major
     },
     {
       "issue": "PAN-37",
-      "rank": 844,
+      "rank": 845,
       "size": "M",
       "importance": "medium",
       "score": 30,
@@ -9648,7 +9379,7 @@ New CodeRabbit follow-up on the just-merged PAN-5648 stack-lock fixes. Two Major
     },
     {
       "issue": "PAN-2775",
-      "rank": 847,
+      "rank": 848,
       "size": "S",
       "importance": "low",
       "score": 20,
@@ -9661,7 +9392,7 @@ New CodeRabbit follow-up on the just-merged PAN-5648 stack-lock fixes. Two Major
     },
     {
       "issue": "PAN-5033",
-      "rank": 848,
+      "rank": 849,
       "size": "XS",
       "importance": "medium",
       "score": 46,
@@ -9673,7 +9404,7 @@ New CodeRabbit follow-up on the just-merged PAN-5648 stack-lock fixes. Two Major
     },
     {
       "issue": "PAN-3505",
-      "rank": 849,
+      "rank": 850,
       "size": "XS",
       "importance": "low",
       "score": 20,
@@ -9686,7 +9417,7 @@ New CodeRabbit follow-up on the just-merged PAN-5648 stack-lock fixes. Two Major
     },
     {
       "issue": "PAN-5043",
-      "rank": 850,
+      "rank": 851,
       "size": "S",
       "importance": "medium",
       "score": 44,
@@ -9698,7 +9429,7 @@ New CodeRabbit follow-up on the just-merged PAN-5648 stack-lock fixes. Two Major
     },
     {
       "issue": "PAN-5065",
-      "rank": 851,
+      "rank": 852,
       "size": "L",
       "importance": "medium",
       "score": 44,
@@ -9710,7 +9441,7 @@ New CodeRabbit follow-up on the just-merged PAN-5648 stack-lock fixes. Two Major
     },
     {
       "issue": "PAN-3321",
-      "rank": 852,
+      "rank": 853,
       "size": "XS",
       "importance": "low",
       "score": 20,
@@ -9722,21 +9453,8 @@ New CodeRabbit follow-up on the just-merged PAN-5648 stack-lock fixes. Two Major
       "planning": "skip"
     },
     {
-      "issue": "PAN-762",
-      "rank": 854,
-      "size": "M",
-      "importance": "low",
-      "score": 13,
-      "condition": "stale",
-      "dependsOn": [],
-      "why": "Premise gone: models.overrides is a retired, ignored key since #4174, so there are no overrides left to warn about",
-      "rationale": "Demoted 750→836 and ok→stale because #4174 (PAN-4131) merged this run and made models.overrides retired and ignored (merge.ts logs one warning and drops it), so the override mechanism this issue asks Overdeck to warn about no longer exists.",
-      "gate": "auto",
-      "planning": "auto"
-    },
-    {
       "issue": "PAN-299",
-      "rank": 855,
+      "rank": 856,
       "size": "M",
       "importance": "low",
       "score": 13,
@@ -9748,7 +9466,7 @@ New CodeRabbit follow-up on the just-merged PAN-5648 stack-lock fixes. Two Major
     },
     {
       "issue": "PAN-298",
-      "rank": 856,
+      "rank": 857,
       "size": "M",
       "importance": "low",
       "score": 13,
@@ -9760,7 +9478,7 @@ New CodeRabbit follow-up on the just-merged PAN-5648 stack-lock fixes. Two Major
     },
     {
       "issue": "PAN-297",
-      "rank": 857,
+      "rank": 858,
       "size": "M",
       "importance": "low",
       "score": 12,
@@ -9772,7 +9490,7 @@ New CodeRabbit follow-up on the just-merged PAN-5648 stack-lock fixes. Two Major
     },
     {
       "issue": "PAN-271",
-      "rank": 859,
+      "rank": 860,
       "size": "M",
       "importance": "low",
       "score": 12,
@@ -9783,20 +9501,8 @@ New CodeRabbit follow-up on the just-merged PAN-5648 stack-lock fixes. Two Major
       "planning": "auto"
     },
     {
-      "issue": "PAN-265",
-      "rank": 860,
-      "size": "M",
-      "importance": "low",
-      "score": 12,
-      "condition": "stale",
-      "dependsOn": [],
-      "why": "Review skill categorization: all skills available everywhere via personal + workspace",
-      "gate": "auto",
-      "planning": "auto"
-    },
-    {
       "issue": "PAN-228",
-      "rank": 862,
+      "rank": 863,
       "size": "M",
       "importance": "low",
       "score": 12,
@@ -9808,7 +9514,7 @@ New CodeRabbit follow-up on the just-merged PAN-5648 stack-lock fixes. Two Major
     },
     {
       "issue": "PAN-227",
-      "rank": 863,
+      "rank": 864,
       "size": "M",
       "importance": "low",
       "score": 12,
@@ -9820,7 +9526,7 @@ New CodeRabbit follow-up on the just-merged PAN-5648 stack-lock fixes. Two Major
     },
     {
       "issue": "PAN-198",
-      "rank": 864,
+      "rank": 865,
       "size": "M",
       "importance": "low",
       "score": 12,
@@ -9832,7 +9538,7 @@ New CodeRabbit follow-up on the just-merged PAN-5648 stack-lock fixes. Two Major
     },
     {
       "issue": "PAN-190",
-      "rank": 865,
+      "rank": 866,
       "size": "M",
       "importance": "low",
       "score": 12,
@@ -9843,44 +9549,8 @@ New CodeRabbit follow-up on the just-merged PAN-5648 stack-lock fixes. Two Major
       "planning": "auto"
     },
     {
-      "issue": "PAN-177",
-      "rank": 867,
-      "size": "M",
-      "importance": "low",
-      "score": 11,
-      "condition": "stale",
-      "dependsOn": [],
-      "why": "PAN-177: Iteration limits with escalation for autonomous agents",
-      "gate": "auto",
-      "planning": "auto"
-    },
-    {
-      "issue": "PAN-155",
-      "rank": 869,
-      "size": "L",
-      "importance": "low",
-      "score": 11,
-      "condition": "stale",
-      "dependsOn": [],
-      "why": "PAN-155: Redesign health page with Stitch (system overview, timeline, costs)",
-      "gate": "auto",
-      "planning": "interactive"
-    },
-    {
-      "issue": "PAN-146",
-      "rank": 870,
-      "size": "M",
-      "importance": "low",
-      "score": 11,
-      "condition": "stale",
-      "dependsOn": [],
-      "why": "PAN-146: Refine light mode theming across all dashboard pages",
-      "gate": "auto",
-      "planning": "auto"
-    },
-    {
       "issue": "PAN-55",
-      "rank": 871,
+      "rank": 872,
       "size": "M",
       "importance": "low",
       "score": 11,
@@ -9892,7 +9562,7 @@ New CodeRabbit follow-up on the just-merged PAN-5648 stack-lock fixes. Two Major
     },
     {
       "issue": "PAN-44",
-      "rank": 872,
+      "rank": 873,
       "size": "M",
       "importance": "low",
       "score": 10,
@@ -9903,34 +9573,8 @@ New CodeRabbit follow-up on the just-merged PAN-5648 stack-lock fixes. Two Major
       "planning": "auto"
     },
     {
-      "issue": "PAN-2033",
-      "rank": 878,
-      "size": "M",
-      "importance": "low",
-      "score": 8,
-      "condition": "needs-refinement",
-      "dependsOn": [],
-      "why": "Subsumed by PAN-4003 (OMP harness removal): ohmypi message-delivery latency benchmark",
-      "rationale": "PAN-4003 (opened 2026-09-23) names this issue as a close-as-won't-do or fold-in candidate under the standing operator decision to drop the Oh My Pi harness, so it must not be picked up on its old rank until PAN-4003 is scheduled and decides its fate. gate and planning preserved verbatim.",
-      "gate": "auto",
-      "planning": "auto"
-    },
-    {
-      "issue": "PAN-2032",
-      "rank": 879,
-      "size": "M",
-      "importance": "low",
-      "score": 8,
-      "condition": "needs-refinement",
-      "dependsOn": [],
-      "why": "Subsumed by PAN-4003 (OMP harness removal): local Ollama review role via omp",
-      "rationale": "PAN-4003 (opened 2026-09-23) names this issue as a close-as-won't-do or fold-in candidate under the standing operator decision to drop the Oh My Pi harness, so it must not be picked up on its old rank until PAN-4003 is scheduled and decides its fate. gate and planning preserved verbatim.",
-      "gate": "auto",
-      "planning": "auto"
-    },
-    {
       "issue": "PAN-5908",
-      "rank": 880,
+      "rank": 881,
       "size": "XS",
       "importance": "low",
       "score": 15,
@@ -9942,21 +9586,8 @@ New CodeRabbit follow-up on the just-merged PAN-5648 stack-lock fixes. Two Major
       "planning": "auto"
     },
     {
-      "issue": "PAN-2029",
-      "rank": 881,
-      "size": "M",
-      "importance": "low",
-      "score": 8,
-      "condition": "needs-refinement",
-      "dependsOn": [],
-      "why": "Subsumed by PAN-4003 (OMP harness removal): ohmypi-parser thinking_tokens capture",
-      "rationale": "PAN-4003 (opened 2026-09-23) names this issue as a close-as-won't-do or fold-in candidate under the standing operator decision to drop the Oh My Pi harness, so it must not be picked up on its old rank until PAN-4003 is scheduled and decides its fate. gate and planning preserved verbatim.",
-      "gate": "auto",
-      "planning": "auto"
-    },
-    {
       "issue": "PAN-2028",
-      "rank": 882,
+      "rank": 883,
       "size": "M",
       "importance": "low",
       "score": 8,
@@ -9969,7 +9600,7 @@ New CodeRabbit follow-up on the just-merged PAN-5648 stack-lock fixes. Two Major
     },
     {
       "issue": "PAN-2025",
-      "rank": 883,
+      "rank": 884,
       "size": "M",
       "importance": "low",
       "score": 15,
@@ -9981,7 +9612,7 @@ New CodeRabbit follow-up on the just-merged PAN-5648 stack-lock fixes. Two Major
     },
     {
       "issue": "PAN-5449",
-      "rank": 887,
+      "rank": 888,
       "size": "M",
       "importance": "low",
       "score": 36,
@@ -9994,7 +9625,7 @@ New CodeRabbit follow-up on the just-merged PAN-5648 stack-lock fixes. Two Major
     },
     {
       "issue": "PAN-5434",
-      "rank": 888,
+      "rank": 889,
       "size": "M",
       "importance": "low",
       "score": 32,
@@ -10007,7 +9638,7 @@ New CodeRabbit follow-up on the just-merged PAN-5648 stack-lock fixes. Two Major
     },
     {
       "issue": "PAN-5453",
-      "rank": 889,
+      "rank": 890,
       "size": "M",
       "importance": "low",
       "score": 28,
@@ -10019,21 +9650,8 @@ New CodeRabbit follow-up on the just-merged PAN-5648 stack-lock fixes. Two Major
       "planning": "auto"
     },
     {
-      "issue": "PAN-5455",
-      "rank": 890,
-      "size": "M",
-      "importance": "low",
-      "score": 25,
-      "condition": "ok",
-      "dependsOn": [],
-      "why": "SIGNUP_MODE invite|open switch for overdeck.ai plus abuse limits; opening sign-up is the operator's launch call. Billing landed.",
-      "rationale": "Billing PAN-4294 merged and closed 2026-11-16, so this is unblocked; the operator's launch decision still gates its value, so rank held.",
-      "gate": "auto",
-      "planning": "auto"
-    },
-    {
       "issue": "PAN-4593",
-      "rank": 891,
+      "rank": 892,
       "size": "L",
       "importance": "low",
       "score": 30,
@@ -10046,7 +9664,7 @@ New CodeRabbit follow-up on the just-merged PAN-5648 stack-lock fixes. Two Major
     },
     {
       "issue": "PAN-5022",
-      "rank": 892,
+      "rank": 893,
       "size": "L",
       "importance": "medium",
       "score": 42,
@@ -10058,7 +9676,7 @@ New CodeRabbit follow-up on the just-merged PAN-5648 stack-lock fixes. Two Major
     },
     {
       "issue": "PAN-5029",
-      "rank": 894,
+      "rank": 895,
       "size": "M",
       "importance": "medium",
       "score": 40,
@@ -10070,7 +9688,7 @@ New CodeRabbit follow-up on the just-merged PAN-5648 stack-lock fixes. Two Major
     },
     {
       "issue": "PAN-4842",
-      "rank": 895,
+      "rank": 896,
       "size": "S",
       "importance": "medium",
       "score": 26,
@@ -10083,7 +9701,7 @@ New CodeRabbit follow-up on the just-merged PAN-5648 stack-lock fixes. Two Major
     },
     {
       "issue": "PAN-4851",
-      "rank": 896,
+      "rank": 897,
       "size": "S",
       "importance": "low",
       "score": 15,
@@ -10096,7 +9714,7 @@ New CodeRabbit follow-up on the just-merged PAN-5648 stack-lock fixes. Two Major
     },
     {
       "issue": "PAN-4887",
-      "rank": 897,
+      "rank": 898,
       "size": "M",
       "importance": "medium",
       "score": 30,
@@ -10109,7 +9727,7 @@ New CodeRabbit follow-up on the just-merged PAN-5648 stack-lock fixes. Two Major
     },
     {
       "issue": "PAN-5207",
-      "rank": 898,
+      "rank": 899,
       "size": "L",
       "importance": "low",
       "score": 15,
@@ -10123,7 +9741,7 @@ New CodeRabbit follow-up on the just-merged PAN-5648 stack-lock fixes. Two Major
     },
     {
       "issue": "PAN-5456",
-      "rank": 899,
+      "rank": 900,
       "size": "M",
       "importance": "low",
       "score": 22,
@@ -10138,7 +9756,7 @@ New CodeRabbit follow-up on the just-merged PAN-5648 stack-lock fixes. Two Major
     },
     {
       "issue": "PAN-5444",
-      "rank": 902,
+      "rank": 903,
       "size": "XS",
       "importance": "low",
       "score": 36,
@@ -10151,7 +9769,7 @@ New CodeRabbit follow-up on the just-merged PAN-5648 stack-lock fixes. Two Major
     },
     {
       "issue": "PAN-5405",
-      "rank": 903,
+      "rank": 904,
       "size": "S",
       "importance": "medium",
       "score": 46,
@@ -10164,7 +9782,7 @@ New CodeRabbit follow-up on the just-merged PAN-5648 stack-lock fixes. Two Major
     },
     {
       "issue": "PAN-2423",
-      "rank": 904,
+      "rank": 905,
       "size": "XS",
       "importance": "low",
       "score": 15,
@@ -10177,7 +9795,7 @@ New CodeRabbit follow-up on the just-merged PAN-5648 stack-lock fixes. Two Major
     },
     {
       "issue": "PAN-5467",
-      "rank": 907,
+      "rank": 908,
       "size": "XL",
       "importance": "low",
       "score": 20,
@@ -10189,21 +9807,8 @@ New CodeRabbit follow-up on the just-merged PAN-5648 stack-lock fixes. Two Major
       "isEpic": true
     },
     {
-      "issue": "PAN-5935",
-      "rank": 908,
-      "size": "XS",
-      "importance": "low",
-      "score": 20,
-      "condition": "ok",
-      "dependsOn": [],
-      "why": "God View replayed merge animations on page load; fix already landed on main (8bed3ce7962). Only close-out remains.",
-      "rationale": "New issue whose fix is already on main, so it ranks at the bottom: nothing is left to build.",
-      "gate": "auto",
-      "planning": "auto"
-    },
-    {
       "issue": "PAN-5939",
-      "rank": 909,
+      "rank": 910,
       "size": "XS",
       "importance": "low",
       "score": 20,
@@ -10211,6 +9816,19 @@ New CodeRabbit follow-up on the just-merged PAN-5648 stack-lock fixes. Two Major
       "dependsOn": [],
       "why": "Phantom QUEUED reviewer cards on quick reviews; fix already on main (1f68823c874, bd8ba3171b7). Only close-out remains.",
       "rationale": "New issue whose fix is already on main, so it ranks at the bottom: nothing is left to build.",
+      "gate": "auto",
+      "planning": "auto"
+    },
+    {
+      "issue": "PAN-5973",
+      "rank": 910,
+      "size": "XS",
+      "importance": "low",
+      "score": 20,
+      "condition": "ok",
+      "dependsOn": [],
+      "why": "God View starfield covered the header and sidebar; fix already on main (f1d3931677a). Only close-out remains.",
+      "rationale": "New issue whose fix already landed on main, so only close-out remains.",
       "gate": "auto",
       "planning": "auto"
     }
@@ -10511,13 +10129,6 @@ New CodeRabbit follow-up on the just-merged PAN-5648 stack-lock fixes. Two Major
       "confidence": 0.8
     },
     {
-      "from": "PAN-3081",
-      "to": "PAN-3096",
-      "type": "informs",
-      "source": "ai-inferred",
-      "confidence": 0.6
-    },
-    {
       "from": "PAN-3107",
       "to": "PAN-3108",
       "type": "informs",
@@ -10544,6 +10155,13 @@ New CodeRabbit follow-up on the just-merged PAN-5648 stack-lock fixes. Two Major
       "type": "informs",
       "source": "ai-inferred",
       "confidence": 0.7
+    },
+    {
+      "from": "PAN-3234",
+      "to": "PAN-6008",
+      "type": "informs",
+      "source": "ai-inferred",
+      "confidence": 0.5
     },
     {
       "from": "PAN-3270",
@@ -10602,6 +10220,13 @@ New CodeRabbit follow-up on the just-merged PAN-5648 stack-lock fixes. Two Major
       "confidence": 0.85
     },
     {
+      "from": "PAN-3560",
+      "to": "PAN-6012",
+      "type": "informs",
+      "source": "ai-inferred",
+      "confidence": 0.6
+    },
+    {
       "from": "PAN-3563",
       "to": "PAN-3560",
       "type": "informs",
@@ -10652,27 +10277,6 @@ New CodeRabbit follow-up on the just-merged PAN-5648 stack-lock fixes. Two Major
     },
     {
       "from": "PAN-4003",
-      "to": "PAN-2029",
-      "type": "informs",
-      "source": "github-ref",
-      "confidence": 1
-    },
-    {
-      "from": "PAN-4003",
-      "to": "PAN-2032",
-      "type": "informs",
-      "source": "github-ref",
-      "confidence": 1
-    },
-    {
-      "from": "PAN-4003",
-      "to": "PAN-2033",
-      "type": "informs",
-      "source": "github-ref",
-      "confidence": 1
-    },
-    {
-      "from": "PAN-4003",
       "to": "PAN-2282",
       "type": "informs",
       "source": "ai-inferred",
@@ -10693,13 +10297,6 @@ New CodeRabbit follow-up on the just-merged PAN-5648 stack-lock fixes. Two Major
       "confidence": 1
     },
     {
-      "from": "PAN-4217",
-      "to": "PAN-4229",
-      "type": "unblocks",
-      "source": "ai-inferred",
-      "confidence": 0.9
-    },
-    {
       "from": "PAN-4241",
       "to": "PAN-4240",
       "type": "informs",
@@ -10712,13 +10309,6 @@ New CodeRabbit follow-up on the just-merged PAN-5648 stack-lock fixes. Two Major
       "type": "unblocks",
       "source": "github-ref",
       "confidence": 1
-    },
-    {
-      "from": "PAN-4344",
-      "to": "PAN-4345",
-      "type": "informs",
-      "source": "ai-inferred",
-      "confidence": 0.5
     },
     {
       "from": "PAN-4345",
@@ -10889,13 +10479,6 @@ New CodeRabbit follow-up on the just-merged PAN-5648 stack-lock fixes. Two Major
       "confidence": 0.4
     },
     {
-      "from": "PAN-5381",
-      "to": "PAN-5812",
-      "type": "informs",
-      "source": "ai-inferred",
-      "confidence": 0.6
-    },
-    {
       "from": "PAN-5435",
       "to": "PAN-5436",
       "type": "informs",
@@ -10936,13 +10519,6 @@ New CodeRabbit follow-up on the just-merged PAN-5648 stack-lock fixes. Two Major
       "type": "informs",
       "source": "ai-inferred",
       "confidence": 0.6
-    },
-    {
-      "from": "PAN-5455",
-      "to": "PAN-5828",
-      "type": "unblocks",
-      "source": "github-ref",
-      "confidence": 1
     },
     {
       "from": "PAN-5532",
@@ -11001,18 +10577,60 @@ New CodeRabbit follow-up on the just-merged PAN-5648 stack-lock fixes. Two Major
       "confidence": 0.6
     },
     {
+      "from": "PAN-5685",
+      "to": "PAN-6008",
+      "type": "informs",
+      "source": "ai-inferred",
+      "confidence": 0.6
+    },
+    {
+      "from": "PAN-5754",
+      "to": "PAN-5996",
+      "type": "informs",
+      "source": "ai-inferred",
+      "confidence": 0.8
+    },
+    {
+      "from": "PAN-5754",
+      "to": "PAN-5997",
+      "type": "informs",
+      "source": "ai-inferred",
+      "confidence": 0.8
+    },
+    {
+      "from": "PAN-5754",
+      "to": "PAN-5998",
+      "type": "informs",
+      "source": "ai-inferred",
+      "confidence": 0.8
+    },
+    {
+      "from": "PAN-5754",
+      "to": "PAN-6002",
+      "type": "informs",
+      "source": "ai-inferred",
+      "confidence": 0.8
+    },
+    {
+      "from": "PAN-5754",
+      "to": "PAN-6004",
+      "type": "unblocks",
+      "source": "ai-inferred",
+      "confidence": 0.8
+    },
+    {
+      "from": "PAN-5754",
+      "to": "PAN-6007",
+      "type": "informs",
+      "source": "github-ref",
+      "confidence": 1
+    },
+    {
       "from": "PAN-5792",
       "to": "PAN-5819",
       "type": "informs",
       "source": "ai-inferred",
       "confidence": 0.5
-    },
-    {
-      "from": "PAN-5800",
-      "to": "PAN-5799",
-      "type": "unblocks",
-      "source": "ai-inferred",
-      "confidence": 0.8
     },
     {
       "from": "PAN-5824",
@@ -11155,25 +10773,53 @@ New CodeRabbit follow-up on the just-merged PAN-5648 stack-lock fixes. Two Major
       "confidence": 0.9
     },
     {
-      "from": "PAN-5954",
-      "to": "PAN-5602",
-      "type": "informs",
-      "source": "github-ref",
-      "confidence": 0.9
-    },
-    {
-      "from": "PAN-5956",
-      "to": "PAN-5959",
+      "from": "PAN-5960",
+      "to": "PAN-6012",
       "type": "informs",
       "source": "ai-inferred",
-      "confidence": 0.8
+      "confidence": 0.5
     },
     {
-      "from": "PAN-622",
-      "to": "PAN-624",
-      "type": "unblocks",
-      "source": "github-ref",
-      "confidence": 1
+      "from": "PAN-5981",
+      "to": "PAN-5905",
+      "type": "informs",
+      "source": "ai-inferred",
+      "confidence": 0.4
+    },
+    {
+      "from": "PAN-5982",
+      "to": "PAN-5983",
+      "type": "informs",
+      "source": "ai-inferred",
+      "confidence": 0.6
+    },
+    {
+      "from": "PAN-5983",
+      "to": "PAN-5529",
+      "type": "informs",
+      "source": "ai-inferred",
+      "confidence": 0.5
+    },
+    {
+      "from": "PAN-5988",
+      "to": "PAN-5987",
+      "type": "informs",
+      "source": "ai-inferred",
+      "confidence": 0.6
+    },
+    {
+      "from": "PAN-5999",
+      "to": "PAN-5863",
+      "type": "informs",
+      "source": "ai-inferred",
+      "confidence": 0.5
+    },
+    {
+      "from": "PAN-6000",
+      "to": "PAN-6009",
+      "type": "informs",
+      "source": "ai-inferred",
+      "confidence": 0.6
     },
     {
       "from": "PAN-750",
@@ -11181,13 +10827,6 @@ New CodeRabbit follow-up on the just-merged PAN-5648 stack-lock fixes. Two Major
       "type": "unblocks",
       "source": "github-ref",
       "confidence": 0.95
-    },
-    {
-      "from": "PAN-751",
-      "to": "PAN-750",
-      "type": "unblocks",
-      "source": "github-ref",
-      "confidence": 0.9
     }
   ]
 }

@@ -13,6 +13,7 @@ import { render, screen, fireEvent } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { DialogProvider } from '../DialogProvider';
+import type { SessionNode } from '@overdeck/contracts';
 import type { Agent, DerivedIssueState } from '../../types';
 import { IssueDetail } from './IssueDetail';
 
@@ -78,6 +79,11 @@ vi.mock('../skills/SkillOverridesSections', () => ({
 }));
 vi.mock('../TasksPanel', () => ({ TasksPanel: () => <div data-testid="tasks-panel" /> }));
 const useDeftIssueSummaryMock = vi.hoisted(() => vi.fn(() => ({ isDeft: false, summary: null, isLoading: false })));
+// The current review run's sessions, as the server filters them (PAN-5939).
+const useReviewSessionsMock = vi.hoisted(() => vi.fn((): SessionNode[] => []));
+vi.mock('./useReviewSessions', () => ({
+  useReviewSessions: (...args: unknown[]) => useReviewSessionsMock(...args),
+}));
 vi.mock('../deft/queries', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../deft/queries')>()),
   useDeftIssueSummary: (...args: unknown[]) => useDeftIssueSummaryMock(...args),
@@ -88,6 +94,7 @@ vi.mock('../issue-view/IssueFlywheelAsks', () => ({ IssueFlywheelAsks: () => <di
 
 beforeEach(() => {
   useDeftIssueSummaryMock.mockReturnValue({ isDeft: false, summary: null, isLoading: false });
+  useReviewSessionsMock.mockReturnValue([]);
   // Overview-tab panels query their domains; answer everything benignly.
   vi.stubGlobal('fetch', vi.fn(async () => Response.json({})));
 });
@@ -113,6 +120,12 @@ const CONVOY_AGENTS: Agent[] = [
   ...AGENTS,
   agent({ id: 'agent-pan-1-review-security', role: 'review', issueId: 'PAN-1', status: 'running' }),
 ];
+
+/** What the server reports for that convoy run: the live review agent and its security lane. */
+const CONVOY_SESSIONS = [
+  { type: 'review', sessionId: 'agent-pan-1-review', model: 'sonnet', status: 'running', presence: 'active', startedAt: '2026-05-22T00:00:00.000Z' },
+  { type: 'reviewer', role: 'security', sessionId: 'agent-pan-1-review-security', model: 'sonnet', status: 'running', presence: 'active', startedAt: '2026-05-22T00:00:00.000Z' },
+] as SessionNode[];
 
 function renderDetail(ui: React.ReactElement, qc = new QueryClient({ defaultOptions: { queries: { retry: false } } })) {
   return render(<QueryClientProvider client={qc}><DialogProvider>{ui}</DialogProvider></QueryClientProvider>);
@@ -427,6 +440,7 @@ describe('IssueDetail (C-DETAIL one component)', () => {
   });
 
   it('the reviewers row renders only while a review agent is selected', () => {
+    useReviewSessionsMock.mockReturnValue(CONVOY_SESSIONS);
     renderDetail(<ControlledTabDetail initialTab="conversation" agents={CONVOY_AGENTS} />);
     expect(document.querySelector('[data-section="SpecialistStrip"]')).toBeNull();
 
@@ -446,7 +460,20 @@ describe('IssueDetail (C-DETAIL one component)', () => {
     expect(screen.queryByText('starts when the convoy slot frees')).toBeNull();
   });
 
+  it('a reviewer agent left over from an earlier convoy run does not bring the reviewers row back', () => {
+    // The agent list still holds `agent-pan-1-review-security` from an earlier
+    // full run; the server reports no lanes for the current (quick) run.
+    renderDetail(<ControlledTabDetail initialTab="conversation" agents={CONVOY_AGENTS} />);
+
+    fireEvent.click(screen.getByTestId('open-review-conversation'));
+
+    expect(screen.getByTestId('mock-agent-session-conversation')).toHaveAttribute('data-agent-id', 'agent-review-1');
+    expect(document.querySelector('[data-section="SpecialistStrip"]')).toBeNull();
+    expect(useReviewSessionsMock).toHaveBeenCalledWith('PAN-1');
+  });
+
   it('page density shows the reviewers row while a review agent is selected, as the drawer does', () => {
+    useReviewSessionsMock.mockReturnValue(CONVOY_SESSIONS);
     function PageDetail() {
       const [tab, setTab] = useState('conversation');
       return <IssueDetail issueId="PAN-1" density="page" agents={CONVOY_AGENTS} tab={tab} onSelectTab={setTab} />;

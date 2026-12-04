@@ -11,7 +11,7 @@ vi.mock('../../../lib/internal-token.js', () => ({
 }));
 
 import { DashboardUnreachableError, isConnectionRefused } from '../dashboard-call.js';
-import { MERGE_FOLLOW_LIMIT_MS, MERGE_FOLLOW_NO_RUN_LIMIT_MS, mergeCancelCommand, mergeIssueCommand, registerMergeCommands } from '../merge.js';
+import { MERGE_FOLLOW_LIMIT_MS, MERGE_FOLLOW_NO_RUN_LIMIT_MS, mergeCancelCommand, mergeIssueCommand, mergeVoidCommand, registerMergeCommands } from '../merge.js';
 
 describe('merge CLI', () => {
   let fetchImpl: ReturnType<typeof vi.fn>;
@@ -318,6 +318,85 @@ describe('merge CLI', () => {
 
       expect(errorSpy).toHaveBeenCalledWith('The merge of PAN-123 is still queued (queued) after 20 minutes; follow it on the dashboard.');
       expect(Date.now() - START).toBe(MERGE_FOLLOW_LIMIT_MS);
+      expect(process.exitCode).toBe(1);
+    });
+  });
+
+  describe('pan merge void (PAN-5966)', () => {
+    it('posts the generation and reason to the void route and reports the result', async () => {
+      const call = vi.fn().mockResolvedValue({
+        ok: true, status: 200,
+        json: async () => ({ voided: 'uat/min-dune-1128-3', statusReason: 'voided by the operator: gone', stackTeardown: 'done' }),
+      });
+
+      await mergeVoidCommand('uat/min-dune-1128-3', { reason: 'gone' }, call as never);
+
+      expect(call).toHaveBeenCalledWith('/api/merge-train/generations/min-dune-1128-3/void', expect.objectContaining({
+        method: 'POST', body: { reason: 'gone' },
+      }));
+      expect(logSpy).toHaveBeenCalledWith(expect.stringContaining('Voided uat/min-dune-1128-3'));
+      expect(process.exitCode).toBeUndefined();
+    });
+
+    it('reports an already-voided batch as success', async () => {
+      const call = vi.fn().mockResolvedValue({
+        ok: true, status: 200,
+        json: async () => ({ voided: 'uat/x-1', statusReason: 'voided by the operator: gone', stackTeardown: 'skipped', alreadyVoided: true }),
+      });
+
+      await mergeVoidCommand('uat/x-1', {}, call as never);
+
+      expect(logSpy).toHaveBeenCalledWith('uat/x-1 was already voided (voided by the operator: gone); nothing changed.');
+      expect(process.exitCode).toBeUndefined();
+    });
+
+    it('reports a refusal and exits 1', async () => {
+      const call = vi.fn().mockResolvedValue({ ok: false, status: 409, json: async () => ({ error: 'uat/x-1 is already promoted' }) });
+
+      await mergeVoidCommand('uat/x-1', {}, call as never);
+
+      expect(errorSpy).toHaveBeenCalledWith('Void refused for uat/x-1: uat/x-1 is already promoted');
+      expect(process.exitCode).toBe(1);
+    });
+
+    it('rejects a name that is not a generation name without calling the dashboard', async () => {
+      const call = vi.fn();
+
+      await mergeVoidCommand('feature/min-1142', {}, call as never);
+
+      expect(call).not.toHaveBeenCalled();
+      expect(process.exitCode).toBe(1);
+    });
+
+    it('is registered as `pan merge void <generation> --reason [--abandon-partial]`', async () => {
+      const program = new Command();
+      registerMergeCommands(program);
+      const merge = program.commands.find((c) => c.name() === 'merge')!;
+      const voidCmd = merge.commands.find((c) => c.name() === 'void')!;
+      expect(voidCmd.options.map((o) => o.long)).toEqual(expect.arrayContaining(['--reason', '--abandon-partial']));
+    });
+
+    it('PAN-5995: --abandon-partial posts abandonPartial with the reason and reports the abandon', async () => {
+      const call = vi.fn().mockResolvedValue({
+        ok: true, status: 200,
+        json: async () => ({ voided: 'uat/min-dune-1128-3', statusReason: 'abandoned by the operator while partially promoted (landed: fe@m1; not landed: api): x', stackTeardown: 'done', abandoned: true }),
+      });
+
+      await mergeVoidCommand('uat/min-dune-1128-3', { reason: 'x', abandonPartial: true }, call as never);
+
+      expect(call).toHaveBeenCalledWith('/api/merge-train/generations/min-dune-1128-3/void', expect.objectContaining({
+        method: 'POST', body: { reason: 'x', abandonPartial: true },
+      }));
+      expect(logSpy).toHaveBeenCalledWith(expect.stringContaining('Abandoned uat/min-dune-1128-3'));
+      expect(process.exitCode).toBeUndefined();
+    });
+
+    it('PAN-5995: --abandon-partial without --reason fails before calling the dashboard', async () => {
+      const call = vi.fn();
+
+      await mergeVoidCommand('uat/min-dune-1128-3', { abandonPartial: true }, call as never);
+
+      expect(call).not.toHaveBeenCalled();
       expect(process.exitCode).toBe(1);
     });
   });

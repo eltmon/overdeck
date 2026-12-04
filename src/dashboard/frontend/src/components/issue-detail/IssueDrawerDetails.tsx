@@ -41,7 +41,8 @@ import { deriveShip } from '../issue-view/derivations';
 import { ShipProgress } from '../issue-view/ShipProgress';
 import { StackDrawer } from '../issue-view/StackDrawer';
 import { ROLE_TO_PHASE, pickPhaseAgent } from './IssuePhaseRail';
-import { agentsToReviewerSessions, deriveSpecialistChips } from './deriveSpecialists';
+import { deriveSpecialistChips } from './deriveSpecialists';
+import { useReviewSessions } from './useReviewSessions';
 import { PickupSection, ResourcesFacet, WorkspaceSection, useDrawerWorkspace } from './IssueDetailSections';
 
 export interface IssueDrawerDetailsProps {
@@ -188,7 +189,7 @@ export function IssueDrawerDetails({
   const { data: workspace } = useDrawerWorkspace(issueId);
   const panes = useBackendPanes(issueId);
   const now = useSharedTick();
-  const chips = deriveSpecialistChips(agentsToReviewerSessions(agents));
+  const chips = deriveSpecialistChips(useReviewSessions(issueId));
   const reviewStarted = chips.some((chip) => chip.status !== 'queued');
   // No convoy lanes: the review is the one `agent-<issue>-review` agent (quick
   // mode), or, once that agent is gone, only the PR's own verdict is left.

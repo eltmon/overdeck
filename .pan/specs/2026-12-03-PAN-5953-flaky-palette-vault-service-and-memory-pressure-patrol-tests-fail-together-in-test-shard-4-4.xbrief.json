@@ -1,0 +1,453 @@
+{
+  "xBRIEFInfo": {
+    "version": "0.8",
+    "created": "2026-12-03T18:45:24Z",
+    "author": "overdeck/0.0.0",
+    "description": "Plan for PAN-5953: Flaky: palette, vault-service and memory-pressure-patrol tests fail together in test-shard 4/4",
+    "updated": "2026-12-03T21:40:05.272Z"
+  },
+  "plan": {
+    "id": "pan-5953",
+    "title": "Flaky: palette, vault-service and memory-pressure-patrol tests fail together in test-shard 4/4",
+    "status": "running",
+    "uid": "d71cffc8-52a9-4761-a331-2f5319828eb7",
+    "author": "agent:claude-opus-5-5",
+    "sequence": 5,
+    "created": "2026-12-03T18:45:24Z",
+    "updated": "2026-12-03T21:40:05.272Z",
+    "references": [
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/5953",
+        "label": "PAN-5953",
+        "type": "issue"
+      },
+      {
+        "uri": ".pan/drafts/PAN-5953.md",
+        "label": "PRD",
+        "type": "document"
+      }
+    ],
+    "tags": [
+      "tests",
+      "flaky",
+      "ci",
+      "fake-timers",
+      "vitest"
+    ],
+    "narratives": {
+      "Problem": "Main CI run 47167102499 (commit 1e13195) failed test-shard 4/4 with three failed tests. The cause was not state leaking between files: the three files ran at the same time in separate forks, and Vitest's forks pool isolates module state per file. A ~25 s runner I/O stall (17:54:19 to 17:54:44) slowed every file doing real I/O 10 to 70 times. CI's retry:1 saved delivery.test.ts in the same window, but the three named tests could not survive their retry. memory-pressure-patrol spawns the real journalctl because its tests do not inject every dependency, and the abandoned first attempt set the module-level lastKey after the retry reset it ('expected [] to have a length of 1 but got +0'). The vault-service integration test mixes fake timers with real fs I/O; its afterEach waits on a shutdown budget timer on the fake clock, timed out, and the abandoned hook later called vi.useRealTimers() inside the retry ('timers APIs are not mocked'). That test also completes zero sync cycles on a normal run, so its assertion proves nothing. Palette has no test defect: its real-SQLite tests take ~90 ms locally but needed 9 to 17 s in the stall, past the 5 s default.",
+      "Proposal": "Fix the test defects that turned a survivable stall into a red main, test files only. (1) memory-pressure-patrol: a file-level hermeticDeps() helper sets every MemoryPressurePatrolDeps field for every patrol call, logDeaconEvent is mocked, and the spawn ledger fails any test that spawns a process. (2) vault-service: the teardown stops the service, advances the fake clock past stopVaultService's 10 s budget, and then drains the vault queue in real time (settleWithRealIo, paced by a real 5 ms wait per fake 5 ms advance), so no in-flight cycle outlives its test; a new test proves an operation that outlives the budget has finished when teardown returns. The integration test drives the real createSyncLoop through a recording wrapper: it advances to the boot timer and to three 10 s ticks, checks each tick fired, and awaits each cycle's real completion, with isLive stubbed and a scanEligible spy asserting 4 calls; it keeps its title and declares a 20 s timeout. (3) palette: the real-SQLite describe block declares a 20 s per-test timeout, per docs/TESTING.md's documented convention for real-I/O tests. (4) docs/TESTING.md gains sections on fake timers over real I/O and on reproducing a CI runner stall locally.",
+      "NonGoals": "- No change to vitest.config.ts: retry, testTimeout, hookTimeout, maxWorkers and the quarantine exclusion stay as they are\n- No test added to the quarantine list and no new retries anywhere\n- No change to .github/workflows/ci.yml, sharding, or where tests/e2e/styleguide-conformance.spec.ts runs\n- No production source change: nothing under src/ except src/dashboard/server/routes/__tests__/palette.test.ts\n- No bisect of the shard file list: the leak hypothesis is refuted by the CI log (see PRD Evidence)\n- No fix to src/lib/agents/__tests__/delivery.test.ts, which timed out in the same window and passed on retry\n- No attempt to identify the runner stall's source; a CI host-metrics sampler is a follow-up issue\n- No test removed, renamed or skipped; no .only or skipIf added\n- No probe tool (journalctl shim, slow-fs preload) committed to the repo"
+    },
+    "autoDecisions": [
+      {
+        "summary": "The issue's cross-file leak hypothesis is refuted; no bisect item is planned.",
+        "rationale": "The three files overlapped in time on separate forks; vitest.config.ts uses pool 'forks' with default isolate: true and the CI command adds no override. The log has no sequence seed. Every file with real I/O in 17:54:19-17:54:44 slowed 10-70x (watchdog 13.2 s vs 0.24 s, connectors 17.1 s vs 0.23 s) while reactive-scheduler (in-memory) ran in 26 ms."
+      },
+      {
+        "summary": "Palette gets an explicit 20 s describe-level timeout instead of a code change.",
+        "rationale": "docs/TESTING.md 'Real-I/O tests over the 5 s default' tells real-I/O tests to declare an explicit per-test timeout. This is a documented convention, not a retry or quarantine; a real hang still fails. Attempt 1's database jobs finished about 9 s after it started, so 20 s would have passed."
+      },
+      {
+        "summary": "The vault integration test drives the real sync loop through a recording wrapper and awaits each of four scheduled cycles, rather than only advancing the clock.",
+        "rationale": "Advancing the fake clock never waits for real I/O; Probe B showed no cycle runs on a normal run. Awaiting each recorded run() before advancing to the next 10 s tick removes the fake-clock/real-I/O race while still proving the loop schedules at its interval (plan critique round 1)."
+      },
+      {
+        "summary": "The vault integration test keeps its exact title.",
+        "rationale": "Renaming reads as a deleted test to the test-skip gate; the title stays accurate (boot cycle plus three interval cycles)."
+      },
+      {
+        "summary": "The runner stall source is left unidentified; a CI PSI/vmstat sampler is a follow-up issue, not part of this plan.",
+        "rationale": "It needs a .github/workflows/ edit, which agents cannot push over HTTPS. The styleguide e2e spec's startup overlapped the stall, but the passing rerun had the same overlap with no stall."
+      },
+      {
+        "summary": "Only test files and docs/TESTING.md change; patrolMemoryPressure itself is untouched.",
+        "rationale": "Its deps object already exposes every I/O dependency; the tests just did not pass them all."
+      },
+      {
+        "summary": "The vault teardown drains the queue instead of abandoning in-flight work.",
+        "rationale": "stopVaultService returns when its fake-clock budget timer wins without cancelling the queue, and cycle() re-reads module-level deps, so an in-flight cycle could run on into the next test (plan critique round 1). The drain uses the existing enqueueVaultOperation export, so no production change is needed."
+      }
+    ],
+    "metadata": {
+      "sizeJustification": "Six small items over three test files and one doc.",
+      "canonicalFilename": "2026-12-03-PAN-5953-flaky-palette-vault-service-and-memory-pressure-patrol-tests-fail-together-in-test-shard-4-4.xbrief.json",
+      "promotionIntent": "automatic"
+    },
+    "items": [
+      {
+        "id": "patrol-hermetic-deps",
+        "title": "memory-pressure-patrol tests pass hermetic deps to every patrol call",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-03T18:45:24Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "test",
+          "issueLabel": "pan-5953",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "tests/unit/lib/cloister/memory-pressure-patrol.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "CI=true npx vitest run tests/unit/lib/cloister/memory-pressure-patrol.test.ts"
+          ],
+          "expected_outputs": [
+            "memory-pressure-patrol.test.ts: 30 tests passed, exit code 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "FR-2",
+            "NFR-2",
+            "NFR-3"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow PRD WI-1. In tests/unit/lib/cloister/memory-pressure-patrol.test.ts: add a partial vi.mock of '../../../../src/lib/persistent-logger.js' that keeps the real exports and replaces logDeaconEvent with vi.fn(). Add a file-level hermeticDeps(overrides: Partial<MemoryPressurePatrolDeps> = {}): MemoryPressurePatrolDeps helper that sets all 12 fields (assess, the four reserve readers at 12/8/4/16 GiB, readPsiCalmConfig, census -> { processAvailable: false }, readNewKernelJournal -> '', emit no-op, readCpuRecovery -> { psiAvg60: 25, loadPerCore: 1 }, now -> 0, logCalibration no-op) and spreads overrides last. Route every patrolMemoryPressure(...) call outside describe('CPU pressure (PAN-4311)') through hermeticDeps({...}), keeping each test's existing overrides (assess, emit, any reserve or census it sets). Leave the CPU block's baseDeps unchanged. Recreate Probe A (journalctl shim) from the PRD in your own scratchpad, never in the repo or /tmp."
+        },
+        "items": [
+          {
+            "id": "patrol-hermetic-deps.ac1",
+            "title": "Given CI=true, when `npx vitest run tests/unit/lib/cloister/memory-pressure-patrol.test.ts` runs, then it exits 0 with 30 tests passed",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "patrol-hermetic-deps.ac2",
+            "title": "Given the PRD's Probe A journalctl shim (FAKE_JSLEEP=3, logging each call) is first on PATH and CI=true, when the whole file runs, then it exits 0 and the shim log file is empty or absent",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "patrol-hermetic-deps.ac3",
+            "title": "Given any patrolMemoryPressure call outside describe('CPU pressure (PAN-4311)'), when the test runs, then the call receives hermeticDeps(...), which returns a value with all 12 MemoryPressurePatrolDeps fields set",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "patrol-hermetic-deps.ac4",
+            "title": "Given an action path runs, when patrolMemoryPressure logs its action, then logDeaconEvent resolves to the file's vi.fn() mock and the shared worker home's logs/deacon.log is not written by this file",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "patrol-spawn-guard",
+        "title": "memory-pressure-patrol file fails any test that spawns a process",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-03T18:45:24Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "test",
+          "issueLabel": "pan-5953",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "tests/unit/lib/cloister/memory-pressure-patrol.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "CI=true npx vitest run tests/unit/lib/cloister/memory-pressure-patrol.test.ts"
+          ],
+          "expected_outputs": [
+            "memory-pressure-patrol.test.ts: 30 tests passed with the spawn ledger installed"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-3"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow PRD WI-2. Install the spawn ledger at file top: `const ledger = await vi.hoisted(async () => (await import('../../../helpers/spawn-budget.js')).installSpawnLedger());` (copy the form from tests/unit/spawn-budget/idle-pollers.test.ts and adjust the depth; do not vi.mock child_process in this file). In describe('memory-pressure-patrol'), add `ledger.reset()` to the existing beforeEach and an afterEach that runs `expect(ledger.records.map((record) => record.program)).toEqual([])`. Add `afterAll(() => ledger.restore())` at file level. Checkpoint: temporarily delete the readNewKernelJournal line from hermeticDeps, confirm a test fails naming journalctl, then restore it before committing."
+        },
+        "items": [
+          {
+            "id": "patrol-spawn-guard.ac1",
+            "title": "Given the ledger is installed in vi.hoisted and reset in beforeEach, when the whole file runs with CI=true, then it exits 0 with 30 tests passed",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "patrol-spawn-guard.ac2",
+            "title": "Given a test spawns any process, when its afterEach runs, then the expectation on ledger.records fails that test and prints the spawned program name",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "patrol-spawn-guard.ac3",
+            "title": "Given readNewKernelJournal is temporarily removed from hermeticDeps (local check, not committed), when the file runs, then at least one test fails with a ledger record whose program is journalctl",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "vault-bounded-teardown",
+        "title": "vault-service teardown stops the service and waits for in-flight queued work",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-03T18:45:24Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "test",
+          "issueLabel": "pan-5953",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "tests/unit/dashboard/server/services/vault-service.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "CI=true npx vitest run tests/unit/dashboard/server/services/vault-service.test.ts"
+          ],
+          "expected_outputs": [
+            "vault-service.test.ts: 27 tests passed, exit code 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-5",
+            "NFR-1"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow PRD WI-3 exactly. In tests/unit/dashboard/server/services/vault-service.test.ts add, at module level above the 'These tests exercise the sync cycle' comment, the PRD's `const realSetTimeout = globalThis.setTimeout;`, `let attempt = 0;`, `settleWithRealIo` (each turn: real 5 ms wait via realSetTimeout, throw if attempt changed, then vi.advanceTimersByTimeAsync(5)) and `stopAndDrainVaultService` (stop, advance the fake clock 10_000, await the stop, then settleWithRealIo on an enqueueVaultOperation('test-drain', async () => undefined) marker), verbatim. Make `attempt++;` the first line of beforeEach. Replace `await stopVaultService();` at the top of afterEach with `await stopAndDrainVaultService();`, keep the rest of the hook, and give the hook a 20_000 deadline (`}, 20_000);`). Add the PRD's new test 'teardown waits for an in-flight queued operation that outlives the shutdown budget' (a 50 ms real wait then a faked 20 ms sleep) right after the afterEach. Check the regression proof: temporarily delete the drain line from stopAndDrainVaultService, confirm the new test fails with 'expected false to be true', then restore it. Never pace the drain with setImmediate alone: it spins and runs the fake clock days ahead. No production source changes."
+        },
+        "items": [
+          {
+            "id": "vault-bounded-teardown.ac1",
+            "title": "Given the afterEach, when it runs, then it awaits stopAndDrainVaultService() before vi.useRealTimers(), the env restore and rmSync, the hook declares a 20_000 ms timeout, and beforeEach increments attempt before vi.useFakeTimers()",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "vault-bounded-teardown.ac2",
+            "title": "Given CI=true, when the vault-service file runs, then it exits 0 with 27 tests passed, including 'teardown waits for an in-flight queued operation that outlives the shutdown budget'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "vault-bounded-teardown.ac3",
+            "title": "Given the drain line temporarily removed from stopAndDrainVaultService, when the new teardown test runs, then it fails with 'expected false to be true'; with the line restored it passes",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "vault-integration-awaits-cycles",
+        "title": "vault-service integration test drives the real sync loop through four scheduled cycles",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-03T18:45:24Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "test",
+          "issueLabel": "pan-5953",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "tests/unit/dashboard/server/services/vault-service.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "CI=true npx vitest run tests/unit/dashboard/server/services/vault-service.test.ts --reporter=verbose"
+          ],
+          "expected_outputs": [
+            "vault-service.test.ts: 27 tests passed, with the integration test listed under its unchanged title"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-4",
+            "NFR-3"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow PRD WI-4 exactly. Keep the title 'integration: boot + 3 intervals with evict true and an eligible fixture never reaches the deletion door', add `{ timeout: 20_000 }` as the it() options argument with a comment citing docs/TESTING.md 'Real-I/O tests over the 5 s default', and make the first body line `const fixtureRoot = root;` (use fixtureRoot instead of root in the body). Change the sync.js type import to `import { createSyncLoop as createSyncLoopReal, type SyncReport }` and import readEvictionBatch and `scanEligible as scanEligibleReal` from the evict.js module already imported. Replace startVaultService(...) and the four advanceTimersByTimeAsync calls with the PRD's block: a createSyncLoop wrapper that calls the REAL createSyncLoop with a run that records each options.run() promise in `runs` and resolves the current nextRun() promise; scanEligible = vi.fn(scanEligibleReal); isLive: async () => false; `const bootStarted = nextRun()`, advance 5000, settleWithRealIo(bootStarted), settleWithRealIo(runs[0]) resolving { offline: false }; then for intervals 1..3: advance 10_000, `expect(runs).toHaveLength(interval + 1)`, settleWithRealIo(runs[interval]) resolving { offline: false }. Then assert runs has length 4, scanEligible called 4 times, readEvictionBatch() entries equal one objectContaining({ nativePath, verification: 'verified' }), and keep both doorMocks not-called assertions. Do not replace the loop with a no-op loop. Planning ran this design with WI-3 on a6122e9ea90: all tests passed; forcing the loop interval to 60 s failed with 'expected [ Promise{…} ] to have a length of 2 but got 1'."
+        },
+        "items": [
+          {
+            "id": "vault-integration-awaits-cycles.ac1",
+            "title": "Given the integration test, when it runs, then its title is unchanged, it declares timeout: 20_000, and its first body line captures fixtureRoot from root",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "vault-integration-awaits-cycles.ac2",
+            "title": "Given the real createSyncLoop wrapped to record run() promises, when the test advances to the boot timer and then three times by 10_000 ms, then after each 10_000 ms advance one more run has started, and each of the 4 recorded runs resolves to { offline: false }",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "vault-integration-awaits-cycles.ac3",
+            "title": "Given four completed cycles, when the test asserts, then scanEligible was called exactly 4 times and readEvictionBatch() returns one entry whose nativePath is the fixture and whose verification is 'verified'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "vault-integration-awaits-cycles.ac4",
+            "title": "Given four completed cycles, when the test asserts, then removeTranscriptFile and removeTranscriptTree were never called and the file exits 0 with 27 tests passed under CI=true",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "palette-real-io-timeout",
+        "title": "palette conversation-search suite declares a 20 s per-test timeout",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-03T18:45:24Z",
+        "metadata": {
+          "difficulty": "trivial",
+          "kind": "test",
+          "issueLabel": "pan-5953",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/server/routes/__tests__/palette.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "CI=true npx vitest run src/dashboard/server/routes/__tests__/palette.test.ts",
+            "npx eslint src/dashboard/server/routes/__tests__/palette.test.ts"
+          ],
+          "expected_outputs": [
+            "palette.test.ts: 18 tests passed, exit code 0",
+            "eslint exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-6"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow PRD WI-5. Change `describe('palette conversation search', () => {` (line 85) to `describe('palette conversation search', { timeout: 20_000 }, () => {` and put the PRD's two-line PAN-5953 comment above it (real SQLite index, docs/TESTING.md 'Real-I/O tests over the 5 s default', ~90 ms locally, ~9 s on the stalled runner). Change nothing else in the file."
+        },
+        "items": [
+          {
+            "id": "palette-real-io-timeout.ac1",
+            "title": "Given palette.test.ts, when Vitest collects describe('palette conversation search'), then it applies the { timeout: 20_000 } options argument to every test in that block, with a comment citing PAN-5953 and the TESTING.md section",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "palette-real-io-timeout.ac2",
+            "title": "Given CI=true, when the palette test file runs, then it exits 0 with 18 tests passed, and eslint on the file exits 0",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "docs-testing-stall-guidance",
+        "title": "TESTING.md documents fake timers over real I/O and CI stall reproduction",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-03T18:45:24Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "docs",
+          "issueLabel": "pan-5953",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "docs/TESTING.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "grep -n '### Fake timers over real I/O' docs/TESTING.md",
+            "grep -n '### Reproducing a CI runner stall' docs/TESTING.md",
+            "npm run lint:docs"
+          ],
+          "expected_outputs": [
+            "each grep prints exactly one line",
+            "lint:docs exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-7"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow PRD WI-6. In docs/TESTING.md, after the 'Real-I/O tests over the 5 s default' subsection and before '### Signals and fixture PIDs', add '### Fake timers over real I/O' with the PRD's three points (advancing the fake clock does not wait for real I/O, so record and await the work's promise before advancing to the next timer, pacing the wait with a real setTimeout captured before fake timers are installed; teardown that races real work against a fake-clock budget must advance the clock and, when the stop call abandons in-flight work, drain that work before restoring env or deleting fixtures, else the abandoned hook's vi.useRealTimers() breaks the retry with 'A function to advance timers was called but the timers APIs are not mocked'; pass every deps field and guard with the spawn ledger), then '### Reproducing a CI runner stall' with the PATH-shim and NODE_OPTIONS --import preload technique, the CI=true requirement, and Probe B's preload verbatim, marked as scratch-only and never committed. Name the vault-service and memory-pressure-patrol tests as examples with (PAN-5953). Write plain prose in the guide's existing register."
+        },
+        "items": [
+          {
+            "id": "docs-testing-stall-guidance.ac1",
+            "title": "Given docs/TESTING.md, when grepped, then it contains exactly one '### Fake timers over real I/O' heading between 'Real-I/O tests over the 5 s default' and 'Signals and fixture PIDs', and that section contains the text 'timers APIs are not mocked'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs-testing-stall-guidance.ac2",
+            "title": "Given docs/TESTING.md, when grepped, then it contains exactly one '### Reproducing a CI runner stall' heading whose section shows a preload that calls syncBuiltinESMExports() and says runs use CI=true so the retry executes",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs-testing-stall-guidance.ac3",
+            "title": "Given the change, when `npm run lint:docs` runs, then it exits 0",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      }
+    ],
+    "edges": [
+      {
+        "from": "patrol-hermetic-deps",
+        "to": "patrol-spawn-guard",
+        "type": "blocks"
+      },
+      {
+        "from": "vault-bounded-teardown",
+        "to": "vault-integration-awaits-cycles",
+        "type": "blocks"
+      }
+    ]
+  },
+  "status": "active"
+}

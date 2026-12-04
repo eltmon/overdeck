@@ -10,6 +10,8 @@
  *   OVERDECK_AUTH_TOKEN  — random hex token (future: auth middleware)
  *   OVERDECK_MODE        — "desktop" (enables desktop-specific behaviours)
  *   OVERDECK_NO_BROWSER  — "1" (suppresses auto browser open)
+ *   HOST — never set here: with OVERDECK_MODE=desktop the server binds 127.0.0.1 (PAN-5758);
+ *   HOST in ~/.overdeck.env (or the launching environment) overrides it.
  */
 
 import * as ChildProcess from "node:child_process";

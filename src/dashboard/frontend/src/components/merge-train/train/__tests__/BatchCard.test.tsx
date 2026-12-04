@@ -50,17 +50,24 @@ describe('BatchCard', () => {
     expect(screen.getByTestId('batch-status-min-otter-1101-4').textContent).toBe('merged · version not shipped');
   });
 
-  it('a superseded batch is still testable and promotable and shows its reason', () => {
+  it('PAN-5966: a superseded batch shows its reason but offers no Merge batch button', () => {
     mockFetch({});
     renderCard(gen({ status: 'superseded', statusReason: 'replaced by uat/min-otter-1101-5' }), false);
     expect(screen.getByTestId('batch-status-min-otter-1101-4').textContent).toBe('superseded');
     expect(screen.getByTestId('batch-reason-min-otter-1101-4').textContent).toContain('replaced by');
+    expect(screen.queryByTestId('batch-merge-min-otter-1101-4')).toBeNull();
+  });
+
+  it('PAN-5995: a partially promoted ready batch shows its reason and still offers Merge batch to resume', () => {
+    mockFetch({});
+    renderCard(gen({ status: 'ready', statusReason: 'partially promoted: resume promote' }));
+    expect(screen.getByTestId('batch-reason-min-otter-1101-4').textContent).toBe('partially promoted: resume promote');
     expect(screen.getByTestId('batch-merge-min-otter-1101-4')).toBeTruthy();
   });
 
   it.each([
     ['ready', true],
-    ['superseded', true],
+    ['superseded', false],
     ['assembling', false],
     ['invalidated', false],
     ['promoted', false],

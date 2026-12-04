@@ -32,7 +32,7 @@ Open the `.dmg`, drag `Overdeck.app` to `/Applications/`, then launch it. `pan u
 When you launch the desktop app:
 
 1. The embedded dashboard server starts (`dist/dashboard/server.js` under Node.js — not Bun).
-2. The server listens on port 7825 (`BASE_PORT`); after a crash it restarts with backoff on the next port, up to 7834, and gives up after 8 consecutive failures.
+2. The server listens on port 7825 (`BASE_PORT`); after a crash it restarts with backoff on the next port, up to 7834, and gives up after 8 consecutive failures. It binds `127.0.0.1` (the `OVERDECK_MODE=desktop` default in `src/lib/dashboard-bind-host.ts`); `HOST` in `~/.overdeck.env` overrides it. Only the `pan up` dashboard on `dashboard.api_port` is Traefik's target.
 3. Once the server responds to `/api/health`, a `BrowserWindow` opens and loads the dashboard.
 4. A system tray icon appears, polling `/api/health` every 5 seconds (see [System Tray](#system-tray) for what that polling currently does).
 
@@ -175,9 +175,16 @@ The Electron preload script exposes `window.overdeckBridge` to the renderer via 
 The dashboard and terminal windows are hardened (`apps/desktop/src/window-security.ts`, PAN-5756):
 
 - **Sandbox:** both run with `sandbox: true` and `contextIsolation: true`. The preload bundle may require nothing but `electron`.
-- **Navigation:** in local and remote mode, navigation, redirects and `window.open` stay on the dashboard the window shows, matched by exact origin. Any other `http(s)` or `mailto:` URL opens in the browser or mail client, and other schemes are dropped. The `overdeck://` fallback page is matched by scheme and host, never by its `null` origin. A loopback alias is not the dashboard, because the embedded server binds IPv4 only and `[::1]:<port>` can be another process. The server is given its exact origin (`DASHBOARD_URL=http://127.0.0.1:<port>`), and after a crash restart moves it to the next port, terminal windows are moved to the new origin along with the main window.
+- **Navigation:** in local and remote mode, navigation, redirects and `window.open` stay on the dashboard the window shows, matched by exact origin. Any other `http(s)` or `mailto:` URL opens in the browser or mail client, and other schemes are dropped. The `overdeck://` fallback page is matched by scheme and host, never by its `null` origin. A loopback alias is not the dashboard, because the embedded server binds `127.0.0.1` only and `[::1]:<port>` can be another process. The server is given its exact origin (`DASHBOARD_URL=http://127.0.0.1:<port>`), and after a crash restart moves it to the next port, terminal windows are moved to the new origin along with the main window.
 - **Bridge senders:** every `overdeckBridge` channel answers only the dashboard's main frame, checked against the dashboard URL at the time of the call. A refused call is rejected, and a refused synchronous call returns `""`.
 - **Permissions:** a window's session grants only `media`, `clipboard-read`, `clipboard-sanitized-write`, `notifications` and `fullscreen`, and only to the dashboard's main frame.
+- **Content security policy** (PAN-5759): the local dashboard's HTML documents get a `Content-Security-Policy` response header, added by `installDashboardCsp` in `window-security.ts` with the policy that `apps/desktop/src/csp-policy.ts` builds:
+  `script-src 'self' <one 'sha256-…' per inline script> 'wasm-unsafe-eval'; worker-src 'self' blob:; object-src 'none'; base-uri 'self'`.
+  - The hashes are computed from the served `index.html` on every navigation, with `\r\n` and `\r` normalised to `\n` first, so a rebuilt page is picked up without a restart.
+  - The header is added only when the response's `ETag` equals the ETag of the file that was hashed (`servedFileEtag`: size and mtime, read through one file handle). So the hashes always describe the bytes in the response.
+  - When the hashes can't be trusted, the response passes through without the header and the app logs one line the first time: `[desktop] content security policy skipped: index.html unreadable` or `[desktop] content security policy skipped: index.html changed since it was served`.
+  - Scope: only main-frame `text/html` documents of the local embedded server, outside `/api`. Workers, subframes, assets, remote mode, development mode (`VITE_DEV_SERVER_URL`), the `overdeck://` fallback page and responses that already carry their own CSP get no header.
+  - `src/dashboard/frontend/tests/pan-5759-desktop-csp.spec.ts` (the `test-e2e` CI job) applies the same builder to the built dashboard and fails on any violation. New main-thread or `blob:`-worker code that needs `eval` or `new Function` will break the desktop window, and that spec catches it. Workers loaded from a same-origin URL (Monaco's) are not covered by the policy.
 - **Diagnostics:** a `preload-error` or `render-process-gone` is logged with its cause.
 
 Available methods:

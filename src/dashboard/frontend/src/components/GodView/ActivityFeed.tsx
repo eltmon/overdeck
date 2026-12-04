@@ -103,10 +103,12 @@ export function ActivityFeed({ issueId, onIssueHover, onIssueSelect }: ActivityF
                   onMouseEnter={({ currentTarget }) => {
                     if (!event.issueId) return;
                     const rect = currentTarget.getBoundingClientRect();
+                    // .god-view is the containing block for the fixed tooltip (contain: paint).
+                    const root = currentTarget.closest('.god-view')?.getBoundingClientRect();
                     onIssueHover?.(event.issueId);
                     setHovered({
                       event,
-                      anchor: { left: rect.left, top: rect.top },
+                      anchor: { left: rect.left - (root?.left ?? 0), top: rect.top - (root?.top ?? 0) },
                     });
                   }}
                   onMouseLeave={() => setHovered(null)}

@@ -87,6 +87,8 @@ export interface AutoMergeToggleProps {
    * The train rows pass the board's `policyWritable` (GitHub only).
    */
   writable?: boolean;
+  /** PAN-5965: set when the issue's project never merges on its own; the reason sentence. */
+  manualMergeNote?: string;
 }
 
 type Snapshot = Array<[QueryKey, unknown]>;
@@ -99,6 +101,7 @@ export function AutoMergeToggle({
   policy,
   effectivePolicy,
   writable = true,
+  manualMergeNote,
 }: AutoMergeToggleProps) {
   const queryClient = useQueryClient();
   const mapValue = useAutoMergePolicy(issueId);
@@ -117,7 +120,9 @@ export function AutoMergeToggle({
   const lead = autoMerge === undefined
     ? 'Not routed yet — the issue has no open pull request.'
     : autoMerge
-      ? 'Auto-merge — the train ships this when it is green.'
+      ? (manualMergeNote
+        ? `Auto-merge policy, but this project merges by hand. ${manualMergeNote}`
+        : 'Auto-merge — the train ships this when it is green.')
       : 'Hold for UAT — waits for a human batch review.';
   const readOnly = !writable || unsupported;
   const title = readOnly

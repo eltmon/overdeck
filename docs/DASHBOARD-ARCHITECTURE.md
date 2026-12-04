@@ -494,9 +494,12 @@ door that does not exist; a real record read door would be a separate change.
     app's default 30 s `staleTime`.
   - Context usage comes from the parse result (`contextUsageFromParseResult`) on both the
     WS path and HTTP `/messages`, instead of a second file parse. `GET
-    /api/conversations/:id` uses a memoized `computeContextUsage`, keyed by session file
-    and model and validated against file size and mtime, so a repeat read with an
-    unchanged transcript never reopens the file.
+    /api/conversations/:id` uses `computeContextUsage`, which keeps a per-transcript usage
+    fold validated against the file's inode, size and mtime: a repeat read with an
+    unchanged transcript never reopens the file, and a grown transcript reads only the
+    bytes appended since the last call (PAN-5812). It re-reads the active window from the
+    last compact boundary after a new compaction, a shrink, an inode change (a rewind
+    writes a new file) or an in-place change that did not grow the file.
   - On a busy dashboard every awaited I/O step costs a full event-loop turn (40-80 ms
     measured in PAN-5805), so these routes avoid long chains of sequential awaits.
     `GET /api/conversations` answers from the last finished list build (up to 60 s old)
@@ -529,7 +532,11 @@ door that does not exist; a real record read door would be a separate change.
     `endedAt` never speed it up.
   - The discovered-sessions rescan (`conversation-rescan-scheduler.ts`, 45 s after start
     and every 6 hours) runs on the dashboard db worker (`scanConversations`), like the
-    manual scan, never on the main thread.
+    manual scan, never on the main thread. While host CPU is saturated the boot pass
+    re-checks every minute and waits up to 15 minutes (PAN-5974). `scan()` reports
+    progress at most once per 500 ms plus the final state: each report waits for a
+    main-thread acknowledgement, and one per skipped transcript held a 20,000-file
+    rescan to about 200 s on a busy dashboard.
   - `/diffs` polls only while the conversation's session is alive (an ended conversation
     cannot gain new edits), runs one `git diff` pair per repo across every edited turn
     instead of one pair per turn, and caches its result for 30 seconds keyed by the
@@ -1212,6 +1219,31 @@ beside a healthy dashboard only starts its health poll.
   `pan connect`) creates the link with `symlink()`, which never replaces an
   existing entry, so it cannot undo a promotion a concurrent reload made. Only
   a dangling link is replaced.
+
+### Supervisor watchdog restart policy (PAN-5974)
+
+The watchdog (`src/supervisor/watchdog.ts`) polls `/api/health` every 10 s
+and tells a dead dashboard from a starved one.
+
+- **Hard failures** (connection refused or reset, a non-OK status, a foreign
+  server on the port) restart after `failThreshold` (3) in a row. Before the
+  first healthy answer, the boot grace (`OVERDECK_SUPERVISOR_BOOT_GRACE_MS`,
+  5 min) defers them.
+- **Timeouts** restart only after `busyFailThreshold` (12) in a row, and two
+  more holds apply. First, no timeout restart happens within the boot grace
+  after the supervisor starts or after it spawned a successor. A first healthy
+  answer does not end this hold, because the successor's boot work starts
+  after it. Second, while host CPU is saturated (`assessCpuPressure`, the same
+  `resources.governor_cpu_psi_hold_avg60` threshold the lane door uses), the
+  watchdog logs the dashboard as starved and waits until the timeout streak
+  has lasted `OVERDECK_SUPERVISOR_STARVED_MAX_MS` (15 min). A pressure reading
+  that fails counts as not saturated.
+- **A spawned restart resets the failure streak**, also when `pan restart`
+  then fails its own health wait, because that path leaves the new server
+  running. A spawn that never started a child keeps the streak and the grace
+  as they were.
+- **A healthy answer** clears the streak, the restart attempts and a previous
+  give-up, so a later crash is recovered again.
 
 ## CPU weight and the runaway patrol (PAN-4311)
 
@@ -2611,6 +2643,13 @@ live, instead of only the manual reindex's own progress bar. PRD: `.pan/drafts/P
   `ConversationSearchSection` card answers via its `id="conversation-search"`
   anchor. The popover's Current directory row (PAN-5930) is truncated from the
   left (`dir="rtl"` with a `bdi` isolate) and shows the full path on hover.
+- **One DB handle per watcher (PAN-5812).** `ConversationSearchWatcher` opens
+  `embeddings.db` and the embedding provider once, on its first file event, and
+  passes both to every incremental `indexConversationFile` and prune, instead
+  of each changed transcript opening and migrating the DB. `stop()` closes the
+  handle after in-flight tasks settle. An unavailable handle or provider is not
+  kept, so the next event tries again. Full reindexes and the index upgrade
+  keep their own handles.
 
 ## Left column (PAN-5293)
 
@@ -2991,8 +3030,35 @@ rule is decided from the data, never from the harness name.
 ### Cache and list totals
 
 One full result per conversation is cached for 30 s while the transcript's
-size and mtime and `git rev-parse HEAD` are unchanged; scopes `turn` and
+size and mtime and `HEAD` are unchanged; scopes `turn` and
 `uncommitted` filter it. Scope `main` has its own 30 s entry keyed on `HEAD`.
+
+Below that cache, the git reads are shared and memoized (PAN-5812), because
+the list pump recomputes many conversations in the same few repositories:
+
+- **Repository root.** `repoRootForDir` (`conversation-diffs.ts`) answers from
+  a 60 s memo per directory (512 entries) and runs `git rev-parse
+  --show-toplevel` without a shell. A directory outside any repository caches
+  `null`.
+- **Per-repo state.** `readRepoState` (`conversation-change-repo-state.ts`)
+  reads `HEAD`, the branch and `git status --porcelain=v2` once per repository
+  per 5 s, shared by every conversation there. A read is reused only if it
+  started at or after the transcript's mtime, so a recompute caused by the
+  conversation's own edit never sees a status taken before it. `fullResult`
+  hands that one state to the commit and uncommitted-file readers.
+- **Immutable commit facts.** A full sha's changed files
+  (`listCommitFiles`), its subject and date (`git show -s`) and its
+  reachability from a given head sha never change, so they are cached without
+  expiry (bounded, oldest evicted).
+- **Trailer log.** `listAttributedCommits` caches its matched commits by
+  repository, `HEAD` sha, trailer key and value, `since` and `maxCount`, so an
+  unchanged `HEAD` runs only its `rev-parse`.
+- **Local shas.** `listLocalShas` counts against the shared head sha and is
+  memoized per (repository, head) for 5 s.
+
+Tests that change a repository between two reads call
+`__resetRepoStateForTests()` (and `__resetCommitLookupCachesForTests()` for
+local shas).
 
 Every full computation writes a totals map. `GET /api/conversations` stamps
 `changeTotals` on rows active in the last 24 h from that map only. The list
@@ -3007,6 +3073,72 @@ then an `Overdeck-Conversation:` or `Overdeck-Agent:` line anywhere in the
 body. The body scan exists because GitHub squash merges move each
 sub-commit's trailers into the body and leave only `Co-authored-by:` lines in
 the final paragraph. Without a match the commit is `unattributed`.
+
+## Main-thread load (PAN-5812)
+
+The dashboard runs every request, stream and patrol on one Node.js thread. On
+2026-12-03, at load average ~25, `GET /api/metrics/summary` reported an
+event-loop delay p99 of 717 ms, and the process spawned 916 to 1,603 children
+a minute. PAN-5812 removed several sources of that work. PRD:
+`.pan/drafts/PAN-5812.md`.
+
+- **Conversation-changes git reads** are shared and memoized; see "Cache and
+  list totals" under Conversation changes (`readRepoState`, the commit caches,
+  the `repoRootForDir` memo).
+- **tmux session snapshot.** `tmuxSessionNameSnapshot()`
+  (`src/lib/tmux-session-snapshot.ts`) runs one `tmux list-sessions` per 2 s
+  window for every caller. On a Herdr host, `conversation-liveness.ts` answers
+  the legacy tmux fallback (an `absent` Herdr probe) and the tmux part of
+  `listLiveConversationSessions` from it, so it spawns no `has-session`.
+  Cached pane detection (`detectAwaitingInputForAgent` without
+  `cache: false`) returns `null` without a `capture-pane` for an agent the
+  snapshot does not name. Message delivery and the destructive-recovery guard
+  (`detectPendingOperatorDecision`) pass `cache: false`, so they always read
+  the pane. "No server running" is stored as an empty list; any other tmux
+  failure is not stored.
+- **Context usage** reads only the transcript bytes appended since the last
+  call; see the conversation-read notes above.
+- **Session index.** `readSessionIndexFile(path)` (`src/lib/session-history.ts`)
+  returns what `parseSessionIndex` and `latestSessionResetTime` give for the
+  whole `sessions.json`, but parses only the bytes appended since its last
+  call. The transcript resolver uses it, and the sync `readSessionIndex`
+  shares the same fold. Any read failure reads as a missing index, so the
+  resolver keeps its `session.id` fallback. A legacy JSON-array index is
+  parsed in full.
+- **Conversation search** keeps one `embeddings.db` handle per watcher; see
+  Conversation-search indexing indicator.
+- **Project roots.** `findContainingProject` (`path-containment.ts`, behind
+  `findProjectByPath`) resolves each projects.yaml root through a 30 s memo,
+  so a lookup resolves only its target path.
+
+Every cache is in-process and bounded; nothing new is persisted.
+
+### Live check
+
+The target (event-loop p99 under 200 ms and the main thread idle at least 30%
+at load average 30+) depends on host load, so it is measured after deploy,
+never in CI. Wait until the dashboard has run at least 5 minutes on the new
+`buildCommit` and the load average is 30 or more, then:
+
+1. **Loop delay.** Run `curl -s http://localhost:3011/api/metrics/summary | jq .eventLoop`
+   three times, 60 s apart, with `uptime` beside each. Record p50, p99 and the load.
+2. **Main-thread idle.** Read fields 14 (`utime`) and 15 (`stime`) of
+   `/proc/<pid>/task/<pid>/stat` (the main thread's tid equals the pid) at the
+   start and end of a 60 s window. Busy % = (Δutime + Δstime) /
+   (`getconf CLK_TCK` × 60) × 100; idle % = 100 − busy %.
+3. **Spawn census.** Poll `/proc/<pid>/task/*/children` for 60 s and count
+   children by command. Expected: `git diff-tree` at most 20, no `sh … rev-parse
+   --show-toplevel`, no tmux `capture-pane` or `has-session` on a Herdr host
+   (legacy tmux agents excepted), and at most one `rev-parse HEAD` /
+   `--abbrev-ref` / `status` set per repository per 5 s.
+4. Post the three results on PAN-5812.
+
+Decision rule: p99 under 200 ms with idle at least 30% completes PAN-5812. If
+the target is missed but the census rows above are at their expected counts,
+the remaining load is outside this issue (PAN-5972 holds the other spawn
+sources): reopen PAN-5812 with the numbers and block it on PAN-5972. If a
+census row is above its expected count, that fix did not work: reopen with the
+new census. Only the operator may revise the target.
 
 ## Work dock (PAN-5289)
 

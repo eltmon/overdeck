@@ -52,4 +52,18 @@ describe("embedded server env (PAN-5756)", () => {
     expect(env["DASHBOARD_URL"]).toBe(`http://127.0.0.1:${env["API_PORT"]}`);
     expect(env["DASHBOARD_URL"]).not.toContain("localhost");
   });
+
+  it("sets OVERDECK_MODE=desktop and never sets HOST (PAN-5758)", () => {
+    const originalHost = process.env["HOST"];
+    delete process.env["HOST"];
+    try {
+      stopServer();
+      startServer(() => undefined);
+      const env = spawned.at(-1)!.env;
+      expect(env["OVERDECK_MODE"]).toBe("desktop");
+      expect("HOST" in env).toBe(false);
+    } finally {
+      if (originalHost !== undefined) process.env["HOST"] = originalHost;
+    }
+  });
 });

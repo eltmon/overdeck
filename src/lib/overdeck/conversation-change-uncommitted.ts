@@ -24,6 +24,7 @@ import { promisify } from 'node:util';
 import type { UncommittedFile, WorkLogEntry } from '@overdeck/contracts';
 
 import { turnIdAt } from './conversation-change-commits.js';
+import { readRepoState, type RepoState } from './conversation-change-repo-state.js';
 import type { ConversationDiffParseResult } from './conversation-diffs.js';
 
 const execFileAsync = promisify(execFile);
@@ -275,6 +276,8 @@ export async function listUncommittedFiles(input: {
   cwd: string;
   parsed: ConversationDiffParseResult;
   others: () => Promise<Array<{ name: string; title: string; parsed: ConversationDiffParseResult }>>;
+  /** The caller's shared repository state (PAN-5812 FR-3). */
+  repoState?: RepoState;
 }): Promise<UncommittedFile[]> {
   const { repoRoot, cwd, parsed } = input;
   const realRoot = await realpath(repoRoot).catch(() => repoRoot);
@@ -284,11 +287,12 @@ export async function listUncommittedFiles(input: {
   const edited = collectEdits(parsed, cwd, toRelative);
   if (edited.size === 0) return [];
 
-  const records = parseStatus(await git(repoRoot, ['status', '--porcelain=v2', '-z', '--untracked-files=all']))
-    .filter((record) => edited.has(record.path));
+  // Status and HEAD come from the per-repo state every conversation in the repo shares (PAN-5812 FR-4).
+  const state = input.repoState ?? await readRepoState(repoRoot);
+  const records = parseStatus(state.status).filter((record) => edited.has(record.path));
   if (records.length === 0) return [];
 
-  const hasHead = await git(repoRoot, ['rev-parse', '--verify', '--quiet', 'HEAD']).then(() => true, () => false);
+  const hasHead = state.head !== '';
   const isUntracked = (record: StatusRecord): boolean => record.untracked || !hasHead;
   const tracked = records.filter((record) => !isUntracked(record)).map((record) => record.path);
   const counts = tracked.length > 0

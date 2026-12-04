@@ -1,0 +1,13 @@
+plan-digest: 9d2562101731711744112b7288e887f9b98abf537b31efee621bb439f9f70375
+
+## blocks-the-design: Awaiting Merge still promises automatic shipping
+
+`src/dashboard/frontend/src/components/AwaitingMergePage.tsx:90-92` renders both the Merge Train and the Merge policy roster, and line 337 renders another `AutoMergeToggle` beside each ready issue's Merge button. The roster renders the same toggle at `src/dashboard/frontend/src/components/merge-train/MergePolicySection.tsx:45`. For an Auto policy, `src/dashboard/frontend/src/components/AutoMergeToggle.tsx:117-127` still makes their title say “Auto-merge — the train ships this when it is green.” The title reaches the visible control at lines 233-261. PRD WI-8 only passes `manualMergeNote` from `TrainCarRow`; its Non-goals explicitly leave the other toggles unchanged (`.pan/drafts/PAN-5965.md:577-578`). Thus the same Awaiting Merge page can show “Merges by hand” and still promise that the train ships that issue. Smallest fix: change the shared toggle's default Auto title to describe the *policy* without promising a merge, while retaining WI-8's project-specific reason in the train card. Add an Awaiting Merge or Merge policy test for the default title.
+
+## blocks-the-design: Global copy retains contradictory promises
+
+`src/dashboard/frontend/src/pages/FlywheelPage.tsx:40` says normal PRs “merge together once the batch CI is green” and “every ready PR merges on its own” when off. `src/dashboard/frontend/src/components/Settings/sections/MergeTrainBatchingSection.tsx:74-77` makes the same two unconditional claims. WI-9 (`.pan/drafts/PAN-5965.md:531-538`) inserts a later exception sentence but leaves both promises intact; its tests only look for the exception substring. The resulting text gives a manual-merge project two incompatible outcomes in one description. Smallest fix: qualify the On and Off claims themselves as applying only to projects eligible for automatic merging, then state that manual-merge projects require a click. Test the complete resulting descriptions, including the absence of the unconditional “every ready PR” promise.
+
+## sharpens-framing: Docs overstate which projects get the new chip
+
+PRD D4 (`.pan/drafts/PAN-5965.md:113-116`) and WI-4 say a hold project keeps “Holds for UAT,” even if its `manualMerge` reason is GitLab or polyrepo. WI-7 nevertheless directs `features/merge-batches.mdx` to say any such project shows “Merges by hand” (`.pan/drafts/PAN-5965.md:461-465`) and `configuration/auto-merge.mdx` to say these projects show that chip (`:466-470`); the changelog statement at `:475` is similarly unqualified. Smallest fix: qualify those statements with “auto-mode projects” and say hold projects retain “Holds for UAT” with the reason in the tooltip.

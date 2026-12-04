@@ -18,8 +18,9 @@
  *   - HTML routes (no extension) fall back to index.html for SPA routing
  *
  * CSP:
- *   Renderer CSP is configured via vite.config.ts in the frontend.
- *   In packaged mode, connect-src must include ws://127.0.0.1:* for WebSocket.
+ *   The dashboard script policy is a response header that installDashboardCsp
+ *   in window-security.ts adds for the embedded server's HTTP origin
+ *   (PAN-5759). This protocol's fallback page gets none.
  */
 
 import * as FS from "node:fs";

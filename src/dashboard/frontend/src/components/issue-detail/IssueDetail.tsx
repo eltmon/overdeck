@@ -31,7 +31,8 @@ import { IssueDetailShell } from './IssueDetailShell';
 import { openIssueOnTracker } from './IssueDetailSections';
 import { IssueDrawerDetails } from './IssueDrawerDetails';
 import { SpecialistStrip } from './SpecialistStrip';
-import { agentsToReviewerSessions, deriveSpecialistChips } from './deriveSpecialists';
+import { deriveSpecialistChips } from './deriveSpecialists';
+import { useReviewSessions } from './useReviewSessions';
 import { IssueSkillsTabPanel } from '../skills/SkillOverridesSections';
 import { useIssueSkillOverrideCount } from '../skills/useIssueSkillOverrideCount';
 import { IssuePipelineStrip } from '../issue-view/IssuePipelineStrip';
@@ -186,6 +187,8 @@ export function IssueDetail({ issueId, density, agents, derived, tab, onSelectTa
   }, [skillsUnavailable, tab, onSelectTab]);
 
   const { isDeft } = useDeftIssueSummary(issueId);
+  // The current review run's sessions, as the server filters them (PAN-5939).
+  const reviewSessions = useReviewSessions(issueId);
   const hiddenTabIds = useMemo(() => {
     const hidden = new Set<string>();
     if (skillsUnavailable) hidden.add('skills');
@@ -198,7 +201,7 @@ export function IssueDetail({ issueId, density, agents, derived, tab, onSelectTa
   // renders the conversation-header layout, so it never shows this row.
   // A quick-mode review has no convoy lanes, so it has no row at all.
   const activeAgent = agents.find((agent) => agent.id === effectiveAgentId) ?? null;
-  const reviewerChips = activeAgent?.role === 'review' ? deriveSpecialistChips(agentsToReviewerSessions(agents)) : [];
+  const reviewerChips = activeAgent?.role === 'review' ? deriveSpecialistChips(reviewSessions) : [];
   const reviewersRow = reviewerChips.length > 0 ? (
     <div data-section="SpecialistStrip" className="shrink-0 border-b border-border px-[20px] py-[8px]">
       <SpecialistStrip
@@ -216,6 +219,7 @@ export function IssueDetail({ issueId, density, agents, derived, tab, onSelectTa
     <IssueDetailShell
       issueId={issueId}
       agents={agents}
+      reviewerSessions={reviewSessions}
       activeAgentId={tab === 'conversation' || tab === 'session' ? effectiveAgentId : null}
       onOpenAgentConversation={openAgentConversation}
     />

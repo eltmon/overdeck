@@ -25,6 +25,7 @@
 
 import { makeUniqueUatCandidateName } from './uat-candidate-name.js';
 import { generationFolderName } from './uat-generation-engine.js';
+import { isUatGenerationPartiallyPromoted } from './uat-promote-inflight.js';
 import {
   applyUnionLintPlan,
   planUnionLint,
@@ -337,7 +338,13 @@ export async function assemblePolyrepoUatGeneration(
     if (abandoned.length > 0) {
       log(`[uat-polyrepo] ${name}: repo(s) ${abandoned.map((r) => r.repoKey).join(', ')} lost every contribution to a hold-out — no branch published; local worktree reaped with the generation folder`);
     }
-    const publishedRepos = pass.repos.filter((r) => carrying.has(r.repoKey));
+    // PAN-5995: each published repo records the uat head it pushes, so a
+    // resumed promote can refuse a uat branch that moved since assembly.
+    const publishedRepos: UatGenerationRepo[] = [];
+    for (const repo of pass.repos.filter((r) => carrying.has(r.repoKey))) {
+      const headSha = await deps.repoGit.get(repo.repoKey)!.generationHeadSha().catch(() => null);
+      publishedRepos.push({ ...repo, headSha });
+    }
 
     const { members, resolutions } = collectMembers(input.features, heldOutIds, pass.mergedByIssue);
 
@@ -361,8 +368,11 @@ export async function assemblePolyrepoUatGeneration(
       }
     }
 
+    // PAN-5995: never a partially promoted one; its promote must stay resumable.
     for (const older of deps.store.listChain(input.projectRoot, ['ready'])) {
-      if (older.name !== name) deps.store.update(older.name, { status: 'superseded', statusReason: `replaced by ${name}` });
+      if (older.name !== name && !isUatGenerationPartiallyPromoted(older)) {
+        deps.store.update(older.name, { status: 'superseded', statusReason: `replaced by ${name}` });
+      }
     }
 
     log(`[uat-polyrepo] ${name}: ready — ${members.length} member(s) across ${publishedRepos.length} repo(s), ${resolutions.length} resolution(s), ${heldOut.length} held out`);

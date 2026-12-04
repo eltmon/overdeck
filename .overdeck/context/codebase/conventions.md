@@ -17,6 +17,10 @@
   or `spawn`; sleep via `await new Promise(r => setTimeout(r, ms))` (PAN-70).
 - **Fake timers for any retry/backoff/delay test** — `vi.useFakeTimers()` +
   `vi.advanceTimersByTimeAsync()`; never real waits, never `maxForks: 1` masking.
+  The inverse also holds: advancing the fake clock never waits for real I/O, so a
+  test whose subject does real I/O after a faked timer fires must await that work's
+  real completion, and teardown that races real work against a faked budget timer
+  must advance the clock (`docs/TESTING.md`).
 - **Skills ↔ CLI lockstep** — changing a `pan <verb>` flag or help string requires
   updating `sync-sources/skills/pan-<verb>/SKILL.md` in the same commit; `scripts/lint-skills.sh`
   (in `npm run lint`) fails CI on drift.

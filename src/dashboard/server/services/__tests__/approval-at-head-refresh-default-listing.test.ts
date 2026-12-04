@@ -1,7 +1,7 @@
 /**
  * PAN-5789 WI-6: with no `listOpenPullRequests` dep, the approval refresher's
- * default listing reads GitHub repos only (#5792) — a GitLab member's
- * approval comes from its own facts read (`ready-set.ts`), never this gate.
+ * default listing reads every forge. #5792: GitLab rows are judged by their
+ * own facts read, since their listing row has no approval or pipeline.
  * Isolated from `approval-at-head-refresh.test.ts` because it mocks the
  * server's `derived-issue-state.js` adapter, which that file's fixtures
  * never touch.
@@ -24,9 +24,9 @@ beforeEach(() => {
 });
 
 describe('runApprovalAtHeadRefreshTick — default listing (ac3, PAN-5789 WI-6)', () => {
-  it("calls listOpenPullRequestsForProject with ('/p', {}, { forges: ['github'] })", async () => {
+  it("calls listOpenPullRequestsForProject('/p') for every forge (#5792)", async () => {
     await runApprovalAtHeadRefreshTick({ listProjectPaths: () => ['/p'], evaluateGate: async () => undefined });
 
-    expect(mocks.listOpenPullRequestsForProject).toHaveBeenCalledWith('/p', {}, { forges: ['github'] });
+    expect(mocks.listOpenPullRequestsForProject).toHaveBeenCalledWith('/p');
   });
 });

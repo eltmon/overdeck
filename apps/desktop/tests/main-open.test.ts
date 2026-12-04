@@ -65,7 +65,8 @@ vi.mock("electron", () => ({
   },
   protocol: { registerSchemesAsPrivileged: vi.fn() },
   shell: { openExternal: vi.fn() },
-  session: { fromPartition: vi.fn() },
+  // PAN-5759: ready installs the dashboard script policy on the default session.
+  session: { fromPartition: vi.fn(), defaultSession: { webRequest: { onHeadersReceived: vi.fn() } } },
 }));
 vi.mock("../src/connection.js", () => ({
   getActiveDashboard: () => (connection.kind === "remote" ? { kind: "remote", baseUrl: "http://desk:3011" } : { kind: "local", baseUrl: "" }),

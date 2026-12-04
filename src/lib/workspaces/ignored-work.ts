@@ -1,0 +1,109 @@
+/**
+ * PAN-5990: gitignored files the closed-issue reaper must not delete. `git
+ * status` never shows them, but the forced removal of the folder does.
+ *
+ * Policy: keep, don't archive. A checkout that holds a known-precious ignored
+ * file keeps the whole workspace:
+ * - `.env` and `.env.*` (not `.env.example`);
+ * - `*.sql`, `*.dump`, `*.sqlite`, `*.db` outside `node_modules/`;
+ * - anything under a `.tmp/` folder (the mockup convention).
+ * Files Overdeck generated itself (a rendered `.env`) are passed in and skipped.
+ * Ordinary build and cache output never blocks.
+ *
+ * Bounds: `--directory` collapses each wholly ignored folder into one entry,
+ * so `node_modules/` is never walked. A collapsed folder that is not build,
+ * cache or Overdeck output (`backups/`, say) is listed once more on its own,
+ * without its `node_modules/`. Every git call has a timeout and a buffer cap,
+ * and too many such folders is itself a reason to keep the workspace. Git does
+ * not list ignored files inside an untracked folder; such a folder's untracked
+ * files keep the workspace through `git status` already.
+ */
+import { execFile } from 'node:child_process';
+import { promisify } from 'node:util';
+
+const execFileAsync = promisify(execFile);
+const GIT_TIMEOUT_MS = 30_000;
+const GIT_MAX_BUFFER = 32 * 1024 * 1024;
+/** Collapsed ignored folders listed one level further before the scan gives up. */
+const MAX_FOLDERS_TO_LIST = 50;
+
+/** Collapsed ignored folders that hold build, cache or Overdeck output, never kept. */
+const NOT_LISTED_FOLDERS = new Set([
+  'node_modules', 'dist', 'build', 'out', 'target', 'coverage', '.nyc_output',
+  '.vite', '.turbo', '.next', '.nuxt', '.svelte-kit', '.cache', '.parcel-cache',
+  '.gradle', '.venv', 'venv', '__pycache__', '.pytest_cache', '.mypy_cache', '.ruff_cache',
+  '.swarm', '.devcontainer', '.overdeck', '.pan', '.claude',
+]);
+/** The generated git-hooks folder (`isGeneratedGitHookPath`). */
+const HOOKS_FOLDER = '.husky/_/';
+
+const PRECIOUS_EXTENSIONS = ['.sql', '.dump', '.sqlite', '.db'];
+
+/** The `.claude/` folders the workspace sync writes into. */
+export const SYNC_CLAUDE_FOLDERS = ['.claude/skills', '.claude/commands', '.claude/agents'] as const;
+
+async function listIgnored(dir: string, extra: string[]): Promise<string[]> {
+  const { stdout } = await execFileAsync(
+    'git',
+    ['--no-optional-locks', 'ls-files', '--others', '--ignored', '--exclude-standard', '-z', ...extra],
+    { cwd: dir, encoding: 'utf-8', timeout: GIT_TIMEOUT_MS, maxBuffer: GIT_MAX_BUFFER },
+  );
+  return stdout.split('\0').filter(Boolean);
+}
+
+function segments(path: string): string[] {
+  return path.replace(/\\/g, '/').split('/').filter(Boolean);
+}
+
+/** True when an ignored path (file, or folder ending in `/`) is a known-precious one. */
+export function isPreciousIgnoredPath(path: string): boolean {
+  const parts = segments(path);
+  if (parts.includes('node_modules')) return false;
+  const isFolder = path.endsWith('/');
+  if (parts.slice(0, isFolder ? parts.length : -1).includes('.tmp')) return true;
+  if (isFolder) return false;
+  const name = parts[parts.length - 1] ?? '';
+  if (name === '.env' || (name.startsWith('.env.') && name !== '.env.example')) return true;
+  const lower = name.toLowerCase();
+  return PRECIOUS_EXTENSIONS.some((ext) => lower.endsWith(ext) && lower.length > ext.length);
+}
+
+/**
+ * The known-precious gitignored files in the checkout at `dir` (relative
+ * paths; a `.tmp/` folder is reported as the folder). `generated` holds paths
+ * Overdeck wrote itself, which never count. Throws when a listing fails or
+ * exceeds its bounds.
+ */
+export async function findPreciousIgnoredFiles(dir: string, generated: ReadonlySet<string> = new Set()): Promise<string[]> {
+  const found: string[] = [];
+  const toList: string[] = [];
+  for (const entry of await listIgnored(dir, ['--directory', '--no-empty-directory'])) {
+    if (segments(entry).includes('node_modules')) continue;
+    if (!entry.endsWith('/')) {
+      if (isPreciousIgnoredPath(entry) && !generated.has(entry)) found.push(entry);
+    } else if (isPreciousIgnoredPath(entry)) {
+      found.push(entry);
+    } else if (entry !== HOOKS_FOLDER && !NOT_LISTED_FOLDERS.has(segments(entry).at(-1) ?? '')) {
+      toList.push(entry);
+    }
+  }
+  if (toList.length > MAX_FOLDERS_TO_LIST) {
+    throw new Error(`${toList.length} ignored folders to inspect, more than ${MAX_FOLDERS_TO_LIST}`);
+  }
+  for (const folder of toList) {
+    for (const path of await listIgnored(dir, ['--', folder, ':(exclude,glob)**/node_modules/**'])) {
+      if (isPreciousIgnoredPath(path) && !generated.has(path)) found.push(path);
+    }
+  }
+  return found;
+}
+
+/**
+ * Ignored files in the workspace sync's `.claude/` folders that the sync did
+ * not write (`written`, from `loadOverdeckWrittenPaths`): an operator's own
+ * skill, command or agent. Throws when the listing fails.
+ */
+export async function findUnwrittenSyncFolderFiles(dir: string, written: ReadonlySet<string>): Promise<string[]> {
+  const paths = await listIgnored(dir, ['--', ...SYNC_CLAUDE_FOLDERS]);
+  return paths.filter((path) => !written.has(path));
+}

@@ -5,7 +5,7 @@ import { fireEvent, render, screen } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 import type { SessionNode } from '@overdeck/contracts';
 import { SpecialistStrip, type SpecialistChip } from './SpecialistStrip';
-import { agentsToReviewerSessions, deriveSpecialistChips, REVIEW_SPECIALIST_ROLES } from './deriveSpecialists';
+import { deriveSpecialistChips, REVIEW_SPECIALIST_ROLES } from './deriveSpecialists';
 
 const reviewer = (role: string, overrides: Partial<SessionNode> = {}): SessionNode => ({
   type: 'reviewer',
@@ -18,10 +18,21 @@ const reviewer = (role: string, overrides: Partial<SessionNode> = {}): SessionNo
   ...overrides,
 } as SessionNode);
 
+/** The review agent's own session (`type: 'review'`), live by default. */
+const reviewParent = (presence: SessionNode['presence'] = 'active'): SessionNode => ({
+  type: 'review',
+  sessionId: 'agent-pan-1-review',
+  model: 'sonnet-5',
+  status: presence === 'ended' ? 'stopped' : 'running',
+  presence,
+  startedAt: '2026-07-19T00:00:00Z',
+} as SessionNode);
+
 describe('deriveSpecialistChips', () => {
-  it('emits the four canonical roles in order, session verdicts winning', () => {
+  it('emits the four canonical roles in order while the review runs, session verdicts winning', () => {
     const chips = deriveSpecialistChips(
       [
+        reviewParent(),
         reviewer('correctness', { presence: 'active' }),
         reviewer('security', { presence: 'ended', status: 'stopped', roundMetadata: { roundCount: 1, latestRound: 1, latestReviewResult: 'APPROVED', history: [] } }),
       ],
@@ -48,11 +59,16 @@ describe('deriveSpecialistChips', () => {
   it('a quick-mode review (no per-role reviewer session) yields no chips, never phantom queued lanes', () => {
     expect(deriveSpecialistChips([])).toEqual([]);
     // MIN-1176: the lone quick-mode review agent is running (warm) after it approved.
-    const quickOnly = agentsToReviewerSessions([
-      { id: 'agent-min-1176', status: 'running' },
-      { id: 'agent-min-1176-review', status: 'running' },
+    expect(deriveSpecialistChips([reviewParent()])).toEqual([]);
+  });
+
+  it('once the review agent has ended, a lane that never started gets no queued chip', () => {
+    const chips = deriveSpecialistChips([
+      reviewParent('ended'),
+      reviewer('security', { presence: 'ended', status: 'stopped' }),
     ]);
-    expect(deriveSpecialistChips(quickOnly)).toEqual([]);
+    expect(chips.map((chip) => chip.id)).toEqual(['security']);
+    expect(chips.some((chip) => chip.status === 'queued')).toBe(false);
   });
 });
 
