@@ -1,0 +1,135 @@
+{
+  "version": "1",
+  "issueId": "PAN-5759",
+  "created": "2026-12-03T21:39:58.446Z",
+  "updated": "2026-12-03T22:08:11.900Z",
+  "gitState": {},
+  "decisions": [],
+  "hazards": [],
+  "resumePoint": null,
+  "sessionHistory": [],
+  "items": {
+    "policy-builder": {
+      "status": "completed",
+      "claimedBy": "agent-pan-5759",
+      "claimedAt": "2026-12-03T21:39:58.445Z",
+      "doneAt": "2026-12-03T21:42:06.110Z"
+    },
+    "policy-builder.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-03T21:42:06.110Z"
+    },
+    "policy-builder.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-03T21:42:06.110Z"
+    },
+    "policy-builder.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-03T21:42:06.110Z"
+    },
+    "policy-builder.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-03T21:42:06.110Z"
+    },
+    "policy-builder.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-03T21:42:06.110Z"
+    },
+    "policy-builder.ac6": {
+      "status": "completed",
+      "doneAt": "2026-12-03T21:42:06.110Z"
+    },
+    "csp-listener": {
+      "status": "completed",
+      "claimedBy": "agent-pan-5759",
+      "claimedAt": "2026-12-03T21:42:28.676Z",
+      "doneAt": "2026-12-03T21:44:22.950Z"
+    },
+    "csp-listener.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-03T21:44:22.950Z"
+    },
+    "csp-listener.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-03T21:44:22.950Z"
+    },
+    "csp-listener.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-03T21:44:22.950Z"
+    },
+    "csp-listener.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-03T21:44:22.950Z"
+    },
+    "csp-listener.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-03T21:44:22.950Z"
+    },
+    "browser-proof": {
+      "status": "completed",
+      "claimedBy": "agent-pan-5759",
+      "claimedAt": "2026-12-03T21:44:24.868Z",
+      "doneAt": "2026-12-03T22:05:05.962Z"
+    },
+    "browser-proof.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-03T22:05:05.962Z"
+    },
+    "browser-proof.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-03T22:05:05.962Z"
+    },
+    "browser-proof.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-03T22:05:05.962Z"
+    },
+    "browser-proof.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-03T22:05:05.962Z"
+    },
+    "browser-proof.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-03T22:05:05.962Z"
+    },
+    "enforce-in-main": {
+      "status": "completed",
+      "claimedBy": "agent-pan-5759",
+      "claimedAt": "2026-12-03T22:05:08.331Z",
+      "doneAt": "2026-12-03T22:07:05.850Z"
+    },
+    "enforce-in-main.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-03T22:07:05.850Z"
+    },
+    "enforce-in-main.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-03T22:07:05.850Z"
+    },
+    "enforce-in-main.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-03T22:07:05.850Z"
+    },
+    "enforce-in-main.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-03T22:07:05.850Z"
+    },
+    "docs-and-changelog": {
+      "status": "completed",
+      "claimedBy": "agent-pan-5759",
+      "claimedAt": "2026-12-03T22:07:07.503Z",
+      "doneAt": "2026-12-03T22:08:11.899Z"
+    },
+    "docs-and-changelog.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-03T22:08:11.899Z"
+    },
+    "docs-and-changelog.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-03T22:08:11.899Z"
+    },
+    "docs-and-changelog.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-03T22:08:11.899Z"
+    }
+  }
+}

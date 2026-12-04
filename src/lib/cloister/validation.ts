@@ -186,6 +186,9 @@ export interface QualityGateResult {
    *  Callers must treat this as retryable infrastructure failure — never as a
    *  code failure, and never count it against verification attempt budgets. */
   infraUnavailable?: boolean;
+  /** PAN-5950: with `infraUnavailable`, the gate's workspace stack is broken
+   *  (its container is missing or would not start), so a rebuild may help. */
+  stackBroken?: boolean;
   /** PAN-4590: the gate checked nothing (e.g. Semgrep missing or failed). Always
    *  paired with `passed: true, required: false`; `error` carries the reason. */
   skipped?: boolean;
@@ -404,6 +407,7 @@ export async function runQualityGates(
           durationMs: Date.now() - startTime,
           error: readiness.reason,
           infraUnavailable: true,
+          stackBroken: readiness.stackBroken,
         });
         opts.onGateResult?.(results[results.length - 1]!);
         if (required) break;

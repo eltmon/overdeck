@@ -31,6 +31,7 @@ import {
   VERIFICATION_DEFERRAL_CAP,
   verificationDeferralNeedsEscalation,
   verificationDeferralNeedsYouReason,
+  wipeVolumesHint,
   type OpenVerificationDeferral,
   type VerificationDeferralEscalationCause,
 } from './deferred-verification.js';
@@ -83,6 +84,7 @@ export function escalateVerificationDeferral(
   const head = dataString(deferral, 'head');
   const failedCheck = dataString(deferral, 'failedCheck');
   const reason = dataString(deferral, 'reason');
+  const stackRebuild = dataString(deferral, 'stackRebuild');
   return appendPipelineEntry(workspacePath, {
     type: 'verification.deferral-escalated',
     issueId: issueId.toUpperCase(),
@@ -94,19 +96,29 @@ export function escalateVerificationDeferral(
       ...(failedCheck ? { failedCheck } : {}),
       ...(reason ? { reason } : {}),
       ...(head ? { head } : {}),
+      ...(stackRebuild ? { stackRebuild } : {}),
       ...(refusal ? { refusal } : {}),
     },
   });
 }
 
-function deferralDetails(open: OpenVerificationDeferral): string {
+/** PAN-5950: what the run that deferred did to the stack; entries before PAN-5950 always rebuilt. */
+function stackRebuildSentence(stackRebuild: string | undefined): string {
+  if (stackRebuild === 'rebuilding') return 'The stack was broken, so it is being rebuilt (its volumes are kept).';
+  if (stackRebuild === 'not-needed') return 'The workspace stack was not rebuilt.';
+  return 'The workspace stack was rebuilt.';
+}
+
+function deferralDetails(issueId: string, open: OpenVerificationDeferral): string {
   const reason = dataString(open.deferral, 'reason') ?? 'its container was not running';
+  const stackRebuild = dataString(open.deferral, 'stackRebuild');
   const next = open.mergeDoor
     ? 'The merge stops here.'
     : open.count < VERIFICATION_DEFERRAL_CAP
       ? `The review is re-requested automatically (deferral ${open.count}/${VERIFICATION_DEFERRAL_CAP} at this head).`
-      : `Deferral ${open.count} at this head, so it is not retried again: the stack needs you.`;
-  return `${reason}. The workspace stack was rebuilt. ${next}`;
+      : `Deferral ${open.count} at this head, so it is not retried again: the stack needs you.`
+        + (stackRebuild === 'rebuilding' ? ` ${wipeVolumesHint(issueId)}` : '');
+  return `${reason}. ${stackRebuildSentence(stackRebuild)} ${next}`;
 }
 
 async function surfaceOne(issueId: string, workspacePath: string, now: number): Promise<string[]> {
@@ -122,7 +134,7 @@ async function surfaceOne(issueId: string, workspacePath: string, now: number): 
       level: 'warn',
       message: `Verification deferred for ${issueId}: ${check} could not run`,
       issueId,
-      details: deferralDetails(open),
+      details: deferralDetails(issueId, open),
     });
   }
 

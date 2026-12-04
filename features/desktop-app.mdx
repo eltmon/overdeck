@@ -69,7 +69,7 @@ On Linux, `pan up` also treats `~/.local/bin/overdeck`, `~/.local/share/applicat
 
 ### What runs where
 
-The app's embedded server listens on port `7825` (it is not the `pan up` dashboard's port); while it restarts after crashes, the port is `7825` plus the number of consecutive restarts since the last healthy start, at most `7833`. `pan open` always talks to the `pan up` dashboard; see [The desktop app](/features/open-in-overdeck#the-desktop-app) for how it reaches the app's own window. `pan down` stops the `pan up` dashboard only; it does not quit the app, which you quit from its tray or menu.
+The app's embedded server listens on port `7825` (it is not the `pan up` dashboard's port); while it restarts after crashes, the port is `7825` plus the number of consecutive restarts since the last healthy start, at most `7833`. It listens only on `127.0.0.1`, so other devices cannot connect to it directly; to let another machine link to it over the LAN or a Tailscale IP, add `HOST=0.0.0.0` to `~/.overdeck.env` and restart the app. Tailscale Serve and overdeck.ai links keep working without it. `pan open` always talks to the `pan up` dashboard; see [The desktop app](/features/open-in-overdeck#the-desktop-app) for how it reaches the app's own window. `pan down` stops the `pan up` dashboard only; it does not quit the app, which you quit from its tray or menu.
 
 Only one copy of the app runs at a time: launching it again focuses the existing window, and launching it with `--open <path>` opens that path in the running window. Closing the window keeps the app running in the background on macOS; on Linux and Windows, closing the last window quits the app and stops its embedded server.
 

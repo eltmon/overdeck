@@ -898,3 +898,16 @@ Also learned this run: `pan reload` restarts the supervisor itself since PAN-572
 - Merge-door / security-boundary PRs: run the independent reviewer adversarially until it can't find a bypass. PAN-5814 took four rounds: submodule ignore=all, git-version staging differences, grafts/replace refs, symlinks and case at the instruction paths. The Unicode allowlist follow-up is PAN-5936.
 - Give `pan handoff` the brief's ABSOLUTE path. A relative `.pan/handoff-brief.md` resolved to a stale July test brief in the primary checkout.
 - A PR that conflicts with main gets no `pull_request` CI run at all. A review approval on a conflicting head is code-only; merge main in, then wait for CI.
+
+## 2026-12-03 evening: stuck MYN issues (operator caught it)
+- **Miss:** the operator found MIN-1169 still "In review" hours after its merge. I'd watched the merge records, not whether issues reached Done.
+- **New per-tick check:** for every project, find issues whose PRs or MRs merged but whose tracker status isn't Done, or whose agents are paused 'awaiting close-out (verify on main)'. Root-cause and close them out.
+- **Root causes found, five bugs filed:**
+  - PAN-5963: stale merge set, so a repo added later is silently skipped.
+  - PAN-5964: post-merge and DoD can't see GitLab merges with deleted source branches, or GitHub squash merges, for Linear-tracked polyrepo issues.
+  - PAN-5965: MYN can't auto-merge at all, but the copy claims it can.
+  - PAN-5966: train-off freezes stale UAT generations.
+  - PAN-5967: out-of-band merges are never detected.
+- **Nobody runs close-out automatically** for non-Overdeck projects (auto close-out was removed in PAN-3917). The Flywheel owns 'merged, not closed out' for every project, not just Overdeck.
+- **Not a dry run:** `pan close --force` (even with --json) deletes the workspace when DoD passes. To see the DoD rows, use it only when closing is intended.
+- 2026-12-03: always read a `pan handoff` launch's output. The PAN-5964 handoff silently failed ('Could not reach the Overdeck dashboard') during the 20:4xZ restart storm, and I didn't notice for about 3 hours.

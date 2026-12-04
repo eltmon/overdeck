@@ -11,7 +11,7 @@ import {
   type McpRelayStatus,
   type PublicMcpStatus,
 } from '../anywhereApi';
-import type { BotPlatform } from '../botSnippets';
+import { HOSTED_APPS, type BotPlatform, type HostedApp } from '../botSnippets';
 import { ConnectBotDialog } from '../ConnectBotDialog';
 
 vi.mock('../../../../lib/wsTransport', () => ({
@@ -434,6 +434,130 @@ describe('ConnectBotDialog (PAN-4951 WI-3, WI-4)', () => {
 
     const getToken = await screen.findByLabelText('Get a token');
     expect((getToken as HTMLInputElement).value).toContain('--level operate');
+    expect(postedTo('/api/access-tokens')).toBe(false);
+    expect(postedTo('/api/connectors/pairing')).toBe(false);
+  });
+});
+
+describe('hosted apps (PAN-5954)', () => {
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  const HOSTED: ReadonlyArray<[HostedApp, string]> = [['chatgpt', 'ChatGPT'], ['claude', 'Claude'], ['other-mcp', 'Other MCP app']];
+
+  it.each(HOSTED)('offers only Public MCP for %s, names it Overdeck, and shows the status and OAuth access sentences', async (app, label) => {
+    mockServer();
+    const { user } = await renderDialog({ publicMcp: publicMcpBody(true, FUNNEL_URL) });
+
+    await user.click(screen.getByLabelText(label));
+
+    const reachRadios = document.querySelectorAll<HTMLInputElement>('input[name="connect-bot-reach"]');
+    expect(reachRadios).toHaveLength(1);
+    expect(screen.getByLabelText('Public MCP')).toBeChecked();
+    expect(screen.getByLabelText('Name')).toHaveValue('Overdeck');
+    expect(screen.getByText(HOSTED_APPS[app].liveStatus)).toBeInTheDocument();
+    expect(screen.getByText('You choose the access level when you approve the sign-in in this dashboard.')).toBeInTheDocument();
+    expect(screen.queryByLabelText('Send messages')).not.toBeInTheDocument();
+  });
+
+  /** Pick a hosted app (its only reach is Public MCP), wait until the relay query settled, then show the setup. */
+  async function showHostedSetup(user: ReturnType<typeof userEvent.setup>, queryClient: QueryClient, label: string) {
+    await user.click(screen.getByLabelText(label));
+    await waitFor(() => {
+      const status = queryClient.getQueryState(ANYWHERE_MCP_RELAY_QUERY_KEY)?.status;
+      expect(status === 'success' || status === 'error').toBe(true);
+    });
+    await user.click(screen.getByRole('button', { name: 'Show setup' }));
+    await screen.findByRole('button', { name: 'Done' });
+  }
+
+  function stepsText(): string {
+    return document.querySelector('[role="dialog"] ol')?.textContent ?? '';
+  }
+
+  function expectNoTokenOrGrokOutput() {
+    expect(screen.queryByLabelText('Get a token')).toBeNull();
+    expect(screen.queryByLabelText('xAI API example')).toBeNull();
+    expect(screen.queryByLabelText('Grok Bot mcp.json')).toBeNull();
+  }
+
+  it('shows the relay URL, the ChatGPT steps with the URL and name, and the vendor link while the relay is online', async () => {
+    mockServer({ relay: relayBody('online') });
+    const { user, queryClient } = await renderDialog({ publicMcp: publicMcpBody(true, FUNNEL_URL) });
+
+    await showHostedSetup(user, queryClient, 'ChatGPT');
+
+    expect(screen.getByLabelText('Public MCP URL')).toHaveValue(RELAY_URL);
+    expect(stepsText()).toContain(RELAY_URL);
+    expect(stepsText()).toContain('Overdeck');
+    expect(screen.getByText(RELAY_LINE)).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: /^Steps from / })).toHaveAttribute('href', HOSTED_APPS.chatgpt.docsUrl);
+    expectNoTokenOrGrokOutput();
+  });
+
+  it('keeps the Funnel URL for ChatGPT while the relay is still getting a certificate', async () => {
+    mockServer({ relay: relayBody('certificate') });
+    const { user, queryClient } = await renderDialog({ publicMcp: publicMcpBody(true, FUNNEL_URL) });
+
+    await showHostedSetup(user, queryClient, 'ChatGPT');
+
+    expect(screen.getByLabelText('Public MCP URL')).toHaveValue(FUNNEL_URL);
+    expect(stepsText()).toContain(FUNNEL_URL);
+    expect(screen.queryByText(RELAY_LINE)).toBeNull();
+    expectNoTokenOrGrokOutput();
+  });
+
+  it('shows Claude no URL and no steps, only the relay remedy, while the relay is not online (port 443)', async () => {
+    mockServer({ relay: relayBody('certificate') });
+    const { user, queryClient } = await renderDialog({ publicMcp: publicMcpBody(true, FUNNEL_URL) });
+
+    await showHostedSetup(user, queryClient, 'Claude');
+
+    expect(screen.getByText(HOSTED_APPS.claude.liveStatus)).toBeInTheDocument();
+    expect(screen.getByText(/Claude connects only on port 443/)).toBeInTheDocument();
+    expect(screen.getByText('Turn on the overdeck.ai relay, then open Connect a bot again.')).toBeInTheDocument();
+    expect(screen.queryByLabelText('Public MCP URL')).toBeNull();
+    expect(document.querySelector('[role="dialog"] ol')).toBeNull();
+    expect(document.querySelector('[role="dialog"]')?.textContent).not.toContain(FUNNEL_URL);
+    expectNoTokenOrGrokOutput();
+  });
+
+  it('shows Claude the relay URL inside its steps while the relay is online', async () => {
+    mockServer({ relay: relayBody('online') });
+    const { user, queryClient } = await renderDialog({ publicMcp: publicMcpBody(true, FUNNEL_URL) });
+
+    await showHostedSetup(user, queryClient, 'Claude');
+
+    expect(screen.getByLabelText('Public MCP URL')).toHaveValue(RELAY_URL);
+    expect(stepsText()).toContain(RELAY_URL);
+    expect(stepsText()).not.toContain(FUNNEL_URL);
+    expect(screen.getByText(RELAY_LINE)).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: /^Steps from / })).toHaveAttribute('href', HOSTED_APPS.claude.docsUrl);
+  });
+
+  it('shows no URL and no steps for Other MCP app while the public URL is unknown', async () => {
+    mockServer();
+    const { user, queryClient } = await renderDialog({ publicMcp: publicMcpBody(true, null) });
+
+    await showHostedSetup(user, queryClient, 'Other MCP app');
+
+    expect(screen.getByText('Tailscale is not set up, so the public URL is unknown.')).toBeInTheDocument();
+    expect(screen.queryByLabelText('Public MCP URL')).toBeNull();
+    expect(document.querySelector('[role="dialog"] ol')).toBeNull();
+    expect(document.querySelector('[role="dialog"]')?.textContent).not.toContain('YOUR-MACHINE');
+    expect(screen.queryByRole('link', { name: /^Steps from / })).toBeNull();
+    expectNoTokenOrGrokOutput();
+  });
+
+  it('renders "Public MCP is off" for ChatGPT and sends no POST when the switch is off', async () => {
+    mockServer();
+    const { user } = await renderDialog({ publicMcp: publicMcpBody(false, null) });
+
+    await user.click(screen.getByLabelText('ChatGPT'));
+
+    expect(screen.getByText(/Public MCP is off/)).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Show Public MCP settings' })).toBeInTheDocument();
     expect(postedTo('/api/access-tokens')).toBe(false);
     expect(postedTo('/api/connectors/pairing')).toBe(false);
   });

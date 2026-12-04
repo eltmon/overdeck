@@ -61,7 +61,16 @@ runs these steps in order. Each step that fails returns early with the named
    a failed `test` result — `failedCheck: test`.
 9. A gate that could not run at all (a missing container, Docker down) defers
    the run without counting an attempt against it, rather than failing it.
-   The runner triggers a stack rebuild, writes `verification-latest.json` as
+   A container gate's readiness door (PAN-5809) has already started a
+   stopped container. The runner rebuilds the workspace stack only when the
+   gate reports it broken (`stackBroken`: the container does not exist, or a
+   start definitely failed). A docker read that failed after the start, or a
+   start killed at its timeout, is not broken; the next deferral retries it.
+   The automatic rebuild keeps named volumes and holds the stack lock, and the
+   deferral entry records the decision as `stackRebuild: rebuilding |
+   not-needed` (PAN-5950). At the cap, a `rebuilding` deferral's needs-you
+   text points the operator at `pan workspace rebuild <id> --wipe-volumes`.
+   The runner then writes `verification-latest.json` as
    `skipped` with a `skipReason` (no per-run file, so no cycle is counted),
    and journals `verification.deferred` (`failedCheck`, `reason`, `head`)
    instead of `verification.failed` (PAN-5760). The review doors get outcome
@@ -1475,10 +1484,21 @@ forge and returns every open PR across them, never the (non-git) wrapper
 root (PAN-5789). It asks the gate at most once per issue per tick — a
 polyrepo issue can list more than one candidate row, one per member repo,
 and they all answer the same gate — and at most once per issue head per
-`GATE_ANSWER_REFRESH_AFTER_MS`. Its default listing reads GitHub repos only:
-a GitLab MR's list row carries no `approved` and no `head_pipeline`, so it is
-never a refresh candidate, and a GitLab member's approval comes from its own
-facts read instead (`ready-set.ts`, #5792). The Merge endpoint
+`GATE_ANSWER_REFRESH_AFTER_MS`. A GitLab MR's list row carries no `approved`
+and no `head_pipeline`, so it can never look approved and green (#5792). A
+GitLab MR is a refresh candidate instead when it is open, not a draft, free
+of conflicts, and its own facts (`glab mr view` plus approvals, from the
+per-head cache the ready set shares) show a named approver, passing checks
+(a `ci: none` member passes with no pipeline) and mergeability. The facts
+are read only after the cheaper checks pass, and only when the gate's answer
+needs refreshing. The derived state reads an open
+GitLab MR's checks and mergeability from that same facts read
+(`readMrWithGlab`, sharing the per-head cache in `gitlab-mr-facts-cache.ts`),
+so the issue no longer shows "Checks running" for a finished pipeline. A
+polyrepo issue takes the worst checks across its open member MRs and is
+mergeable only when every one is. Its `reviewState` stays the listing's,
+because GitLab keeps an approval across a push unless the project resets it.
+The Merge endpoint
 itself always asks the gate. Conditions 3 and
 4 still surface as the refusal when the button is clicked. The UAT train's
 candidate set (`listReadyIssuesForProject`) keeps the forge's own decision: it

@@ -165,6 +165,7 @@ describe('runVerificationForIssueInProcess merged issue guard', () => {
       passed: false,
       required: true,
       infraUnavailable: true,
+      stackBroken: true,
       error: 'frontend container is stuck Created',
       output: '',
       durationMs: 10,
@@ -203,7 +204,7 @@ describe('runVerificationForIssueInProcess merged issue guard', () => {
     expect(readPipelineJournal(workspacePath).at(-1)).toMatchObject({
       type: 'verification.deferred',
       source: 'test',
-      data: { failedCheck: 'frontend-lint', reason: 'frontend container is stuck Created' },
+      data: { failedCheck: 'frontend-lint', reason: 'frontend container is stuck Created', stackRebuild: 'rebuilding' },
     });
     // The Test/Lint node shows a run with no verdict, not a failed one.
     expect(mockWriteVerificationArtifact).toHaveBeenCalledWith(
@@ -211,6 +212,22 @@ describe('runVerificationForIssueInProcess merged issue guard', () => {
       { skipReason: 'Verification deferred: frontend container is stuck Created' },
     );
     expect(mockWriteFeedbackFile).not.toHaveBeenCalled();
+  });
+
+  it('does not rebuild the stack when the gate only had to start a stopped container (PAN-5950)', async () => {
+    mockRunQualityGates.mockReturnValue([{
+      name: 'api-build', passed: false, required: true, infraUnavailable: true, stackBroken: false,
+      error: 'workspace container myn-api-1 was stopped; it has been started; re-run the merge', output: '', durationMs: 25,
+    }]);
+
+    await expect(runVerificationForIssueInProcess('PAN-2901', workspacePath, workspaceInfo, 'test', { syncTargetBranch: false }))
+      .resolves.toMatchObject({ outcome: 'deferred' });
+
+    expect(mockRebuildWorkspaceStack).not.toHaveBeenCalled();
+    expect(readPipelineJournal(workspacePath).at(-1)).toMatchObject({
+      type: 'verification.deferred',
+      data: { failedCheck: 'api-build', stackRebuild: 'not-needed' },
+    });
   });
 
   it('counts deferrals at the PR head, so the cap trips on the third even as the workspace head moves; the worker only journals (PAN-5760, PAN-5762)', async () => {

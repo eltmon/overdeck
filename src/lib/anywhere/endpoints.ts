@@ -13,6 +13,8 @@
  *    `wss://<name>/ws/link`.
  *  - A server in public-link-only mode (`OVERDECK_PUBLIC_LINK_ONLY=1`) advertises
  *    nothing (PAN-4741).
+ *  - Only addresses the listener accepts: a loopback-only bind (the desktop app's
+ *    default, PAN-5758) advertises no `lan`/`tailnet` IP endpoint.
  *
  * Discovery is cached by `EndpointAdvertiser` (boot plus every 10 min) and the
  * `endpointsHash` (SHA-256 of the sorted URLs, first 16 hex) rides in every
@@ -26,6 +28,8 @@ import { promisify } from 'node:util';
 
 import type { AdvertisedEndpoint } from '@overdeck/contracts';
 
+import { bindHostAcceptsAddress, DEFAULT_BIND_HOST } from '../dashboard-bind-host.js';
+
 export const ENDPOINT_REFRESH_MS = 10 * 60_000;
 export const ENDPOINT_PROBE_TIMEOUT_MS = 5_000;
 /** Interface name prefixes that never reach another machine. */
@@ -34,6 +38,8 @@ export const IGNORED_INTERFACE_PREFIXES = ['docker', 'br-', 'veth', 'virbr', 'cn
 export interface DiscoverEndpointsDeps {
   port: number;
   environmentId: string;
+  /** The dashboard's bind host; interface endpoints the listener does not accept are never advertised (PAN-5758). */
+  bindHost: string;
   networkInterfaces: () => NodeJS.Dict<NetworkInterfaceInfo[]>;
   /** Runs `tailscale status --json`; rejecting (binary absent, timeout) skips the Serve check. */
   execFile: (file: string, args: string[], options: { timeout: number }) => Promise<{ stdout: string }>;
@@ -64,12 +70,17 @@ function isIgnoredInterface(name: string): boolean {
 }
 
 /** The LAN and tailnet IP endpoints: synchronous, from the interface table alone. */
-export function interfaceEndpoints(port: number, interfaces: NodeJS.Dict<NetworkInterfaceInfo[]>): AdvertisedEndpoint[] {
+export function interfaceEndpoints(
+  port: number,
+  interfaces: NodeJS.Dict<NetworkInterfaceInfo[]>,
+  bindHost: string = DEFAULT_BIND_HOST,
+): AdvertisedEndpoint[] {
   const endpoints: AdvertisedEndpoint[] = [];
   for (const [name, addresses] of Object.entries(interfaces)) {
     for (const info of addresses ?? []) {
       if (info.family !== 'IPv4' && (info.family as unknown) !== 4) continue;
       if (info.internal) continue;
+      if (!bindHostAcceptsAddress(bindHost, info.address)) continue;
       if (isTailnetIPv4(info.address)) {
         endpoints.push({ kind: 'tailnet', url: `tcp://${info.address}:${port}` });
       } else if (!isIgnoredInterface(name) && isRfc1918IPv4(info.address)) {
@@ -116,7 +127,7 @@ export async function tailscaleServeEndpoint(deps: Pick<DiscoverEndpointsDeps, '
  */
 export async function discoverEndpoints(deps: DiscoverEndpointsDeps): Promise<AdvertisedEndpoint[]> {
   if (process.env['OVERDECK_ANYWHERE_NO_ADVERTISE'] === '1' || process.env['OVERDECK_PUBLIC_LINK_ONLY'] === '1') return [];
-  const found = interfaceEndpoints(deps.port, deps.networkInterfaces());
+  const found = interfaceEndpoints(deps.port, deps.networkInterfaces(), deps.bindHost);
   const serve = await tailscaleServeEndpoint(deps);
   if (serve) found.push(serve);
   const byUrl = new Map<string, AdvertisedEndpoint>();
@@ -133,10 +144,11 @@ export function endpointsHash(endpoints: readonly AdvertisedEndpoint[]): string 
 
 const execFileAsync = promisify(execFileCallback);
 
-export function defaultDiscoverDeps(port: number, environmentId: string): DiscoverEndpointsDeps {
+export function defaultDiscoverDeps(port: number, environmentId: string, bindHost: string): DiscoverEndpointsDeps {
   return {
     port,
     environmentId,
+    bindHost,
     networkInterfaces: osNetworkInterfaces,
     execFile: async (file, args, options) => {
       const { stdout } = await execFileAsync(file, args, { timeout: options.timeout, encoding: 'utf8' });

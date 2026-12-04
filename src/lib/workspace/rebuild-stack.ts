@@ -2,9 +2,16 @@
  * Workspace docker-stack rebuild — the library primitive behind
  * `pan workspace rebuild` and the deacon's orphan-test self-heal.
  *
- * Tears the stack down (`docker compose down -v --remove-orphans`), re-renders
+ * Tears the stack down (`docker compose down --remove-orphans`), re-renders
  * `<workspace>/.devcontainer/` from the project compose template, and brings
  * the stack back up (`docker compose up -d --build`).
+ *
+ * PAN-5950: the teardown keeps named volumes (a workspace's database data).
+ * Only `wipeVolumes`, which `pan workspace rebuild --wipe-volumes` sets on an
+ * operator's explicit request, adds `-v`. Every automatic caller (the
+ * verification runner, the spawn gate) leaves it off. The teardown through
+ * the traefik reconnect runs inside the per-workspace stack lock that idle
+ * stop and memory reclaim take, so a rebuild never interleaves with them.
  *
  * This module is host/CLI-safe: it never calls `process.exit` and never writes
  * to a terminal. The CLI command wraps it for spinner/exit handling; the deacon
@@ -37,12 +44,16 @@ import {
 } from './stack-health.js';
 import { reconcileTraefikNetworks } from './traefik-connect.js';
 import { repairWorkspaceBindMounts } from './rebuild-bind-mounts.js';
+import { stackLockPath, withStackLock } from './stack-restore.js';
 
 // Canonical home is stack-health.ts (health checks need it too); re-export so
 // existing consumers of this module keep working.
 export { composeProjectNameForWorkspace } from './stack-health.js';
 
 const execFileAsync = promisify(execFile);
+
+/** How long a rebuild waits for the stack lock; a reclaim's stop sequence holds it for at most four 60 s stops. */
+const REBUILD_STACK_LOCK_TIMEOUT_MS = 300_000;
 
 const COMPOSE_FILES = [
   'docker-compose.devcontainer.yml',
@@ -95,6 +106,11 @@ const ensureExternalNetwork = (): Effect.Effect<void> =>
 export interface RebuildWorkspaceStackOptions {
   /** Progress callback for each rebuild phase. Optional. */
   onProgress?: (message: string) => void;
+  /**
+   * PAN-5950: also delete the stack's named volumes (`docker compose down -v`).
+   * Only an operator's explicit request sets this; automatic rebuilds never do.
+   */
+  wipeVolumes?: boolean;
 }
 
 /**
@@ -171,24 +187,14 @@ export const rebuildWorkspaceStack = (
     return Effect.succeed({ success: false, error: `Workspace not found: ${workspacePath}` });
   }
 
-  return Effect.gen(function* () {
-    const closed = yield* Effect.promise(() => isIssueClosed(issueId));
-    const merged = closed
-      ? true
-      : yield* Effect.promise(async () => {
-          const { getPrFacts } = await import('../cloister/pr-facts.js');
-          return (await getPrFacts(issueId)).merged;
-        });
-    if (closed || merged) {
-      return {
-        success: false,
-        error: 'Issue is terminal (closed/merged) — skipping stack rebuild',
-      } satisfies RebuildWorkspaceStackResult;
-    }
-    // PAN-3917: terminality is the forge's answer, not a stored row — a
-    // closed issue or a merged PR is terminal, and a forge lookup failure
-    // surfaces through Effect.promise above rather than failing open.
+  const toResult = (error: unknown) => {
+    const message = error instanceof Error && error.message ? error.message : String(error);
+    return Effect.succeed<RebuildWorkspaceStackResult>({ success: false, error: message, workspacePath });
+  };
 
+  // Teardown through traefik reconnect. Runs inside the stack lock and never
+  // fails: an error lands in the result.
+  const lockedRebuild = Effect.gen(function* () {
     // Pre-render name: the workspace's current devcontainer state, if any.
     // Resolves the fallback cleanly when nothing is declared yet (matching
     // pre-PAN-3049 behavior for a brand-new workspace), but a genuinely
@@ -210,9 +216,11 @@ export const rebuildWorkspaceStack = (
 
     const existingComposeFile = findDevcontainerComposeFile(workspacePath);
     if (existingComposeFile && preRenderComposeProjectName) {
-      progress('Tearing down existing workspace stack...');
+      progress(options.wipeVolumes
+        ? 'Tearing down existing workspace stack and deleting its volumes...'
+        : 'Tearing down existing workspace stack (volumes kept)...');
       yield* dockerCompose(
-        ['-f', existingComposeFile, '-p', preRenderComposeProjectName, 'down', '-v', '--remove-orphans'],
+        ['-f', existingComposeFile, '-p', preRenderComposeProjectName, 'down', ...(options.wipeVolumes ? ['-v'] : []), '--remove-orphans'],
         dirname(existingComposeFile),
       );
     }
@@ -274,7 +282,8 @@ export const rebuildWorkspaceStack = (
     yield* ensureExternalNetwork();
 
     // PAN-4961: admit the stack phase against every in-flight setup. The
-    // teardown above stays first because it frees the old volume.
+    // teardown above stays first because it frees old containers (and, with
+    // `wipeVolumes`, the old volumes).
     const cost = yield* Effect.promise(() => estimateWorkspaceDiskCost(projectConfig));
     const admission = yield* Effect.promise(() => reserveDiskFloor({
       path: workspacePath,
@@ -312,10 +321,43 @@ export const rebuildWorkspaceStack = (
     yield* Effect.promise(() => reconcileTraefikNetworks());
 
     return { success: true, workspacePath, composeFile, composeProjectName } satisfies RebuildWorkspaceStackResult;
-  }).pipe(
-    Effect.catch((error: unknown) => {
-      const message = error instanceof Error && error.message ? error.message : String(error);
-      return Effect.succeed<RebuildWorkspaceStackResult>({ success: false, error: message, workspacePath });
-    }),
-  );
+  }).pipe(Effect.catch(toResult));
+
+  return Effect.gen(function* () {
+    const closed = yield* Effect.promise(() => isIssueClosed(issueId));
+    const merged = closed
+      ? true
+      : yield* Effect.promise(async () => {
+          const { getPrFacts } = await import('../cloister/pr-facts.js');
+          return (await getPrFacts(issueId)).merged;
+        });
+    if (closed || merged) {
+      return {
+        success: false,
+        error: 'Issue is terminal (closed/merged) — skipping stack rebuild',
+      } satisfies RebuildWorkspaceStackResult;
+    }
+    // PAN-3917: terminality is the forge's answer, not a stored row — a
+    // closed issue or a merged PR is terminal, and a forge lookup failure
+    // surfaces through Effect.promise above rather than failing open.
+
+    // PAN-5950: hold the stack lock idle stop and memory reclaim use, so this
+    // rebuild never runs between their fresh re-read and their `docker stop`.
+    // A defect inside the rebuild (a rejected Effect.promise) is caught next
+    // to it, so the outer catch reports only the lock's own failure.
+    progress('Waiting for the workspace stack lock...');
+    const failed = (error: unknown): RebuildWorkspaceStackResult => ({
+      success: false,
+      error: error instanceof Error && error.message ? error.message : String(error),
+      workspacePath,
+    });
+    return yield* Effect.promise(() =>
+      withStackLock(stackLockPath(workspacePath), () => Effect.runPromise(lockedRebuild).catch(failed), REBUILD_STACK_LOCK_TIMEOUT_MS)
+        .catch((error: unknown): RebuildWorkspaceStackResult => ({
+          success: false,
+          error: `Could not take the workspace stack lock: ${error instanceof Error ? error.message : String(error)}`,
+          workspacePath,
+        })),
+    );
+  }).pipe(Effect.catch(toResult));
 };

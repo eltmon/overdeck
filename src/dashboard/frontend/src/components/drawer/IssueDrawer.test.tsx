@@ -53,9 +53,23 @@ function createQueryClient() {
   return new QueryClient({ defaultOptions: { queries: { retry: false } } });
 }
 
+/** The sections `/api/command-deck/activity/<issue>` answers: the server's view of the current review run (PAN-5939). */
+let activitySections: unknown[] = [];
+const activitySection = (type: 'review' | 'reviewer', role: string | undefined, status: 'running' | 'completed') => ({
+  type,
+  ...(role ? { role } : {}),
+  sessionId: role ? `agent-pan-1-review-${role}` : 'agent-pan-1-review',
+  model: 'sonnet-5',
+  startedAt: '2026-05-18T00:00:00.000Z',
+  duration: null,
+  status,
+});
+
 function mockFetch(workspaceOverride?: Record<string, unknown>) {
   return vi.fn(async (input: RequestInfo | URL) => {
     const url = String(input);
+    if (url.includes('/api/command-deck/activity/')) return Response.json({ sections: activitySections });
+    if (url.includes('/api/issues/') && url.endsWith('/costs')) return Response.json({ sessions: [] });
     const currentIssue = useDashboardStore.getState().issuesRaw.find((candidate) => candidate.identifier === 'PAN-1');
     if (url.endsWith('/artifacts')) return Response.json({ artifacts: [] });
     if (url.endsWith('/plan')) return Response.json(null);
@@ -142,6 +156,7 @@ describe('IssueDrawer', () => {
     vi.useRealTimers();
     resetDrawerIssueSubscriptionForTest();
     vi.restoreAllMocks();
+    activitySections = [];
     vi.stubGlobal('fetch', mockFetch());
     wsTransportMock.subscribe.mockReset();
     wsTransportMock.subscribe.mockReturnValue(vi.fn());
@@ -1053,7 +1068,12 @@ describe('IssueDrawer', () => {
     expect(new Set(MARKERS_BY_TAB.flatMap((row) => row.sections))).toEqual(new Set(DENSITY_SECTIONS.console));
   });
 
-  it('renders four review specialist rows from drawer data with status dots', () => {
+  it('renders four review specialist rows from drawer data with status dots', async () => {
+    activitySections = [
+      activitySection('review', undefined, 'running'),
+      activitySection('reviewer', 'security', 'running'),
+      activitySection('reviewer', 'correctness', 'completed'),
+    ];
     useDashboardStore.setState({
       derivedIssueStateByIssueId: {
         'PAN-1': { issueId: 'PAN-1', state: 'in-review' },
@@ -1068,8 +1088,8 @@ describe('IssueDrawer', () => {
     renderDrawer();
 
     // PAN-5244: the Details tab lists the four review specialists.
+    await waitFor(() => expect(screen.getByTestId('drawer-details-review').querySelectorAll('[data-reviewer]')).toHaveLength(4));
     const review = screen.getByTestId('drawer-details-review');
-    expect(review.querySelectorAll('[data-reviewer]')).toHaveLength(4);
     expect(review.querySelector('[data-reviewer="security"]')!.getAttribute('data-status')).toBe('running');
     expect(review.querySelector('[data-reviewer="correctness"]')!.getAttribute('data-status')).toBe('done');
   });
@@ -1175,13 +1195,15 @@ describe('conversation switching (PAN-2908 C-DETAIL)', () => {
     expect(screen.getByTestId('drawer-agent-meta')).toHaveTextContent('agent-pan-1-review');
   });
 
-  it('clicking a specialist chip opens THAT specialist conversation', () => {
+  it('clicking a specialist chip opens THAT specialist conversation', async () => {
+    activitySections = [activitySection('review', undefined, 'running'), activitySection('reviewer', 'security', 'running')];
     seedWithAgents();
     useDashboardStore.getState().openIssue('PAN-1');
     renderDrawer();
 
     // The reviewer chips render only while a review agent is selected.
     fireEvent.click(document.querySelector('[data-component="pipeline-strip"] [data-phase="review"]') as HTMLButtonElement);
+    await waitFor(() => expect(document.querySelector('[data-specialist="security"]')).not.toBeNull());
     const chip = document.querySelector('[data-specialist="security"]') as HTMLButtonElement;
     expect(chip.disabled).toBe(false);
     fireEvent.click(chip);

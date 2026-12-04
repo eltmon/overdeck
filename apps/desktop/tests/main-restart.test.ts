@@ -74,7 +74,11 @@ vi.mock("electron", () => ({
   },
   protocol: { registerSchemesAsPrivileged: vi.fn() },
   shell: { openExternal: vi.fn() },
-  session: { fromPartition: vi.fn(() => ({ cookies: { set: electron.cookiesSet } })) },
+  session: {
+    fromPartition: vi.fn(() => ({ cookies: { set: electron.cookiesSet } })),
+    // PAN-5759: ready installs the dashboard script policy on the default session.
+    defaultSession: { webRequest: { onHeadersReceived: vi.fn() } },
+  },
 }));
 
 const RECORD = null;
