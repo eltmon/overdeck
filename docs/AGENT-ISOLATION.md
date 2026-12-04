@@ -4,6 +4,11 @@ PAN-5754 keeps pipeline agents from acting as the operator on the dashboard. Use
 [configuration/agent-isolation.mdx](../configuration/agent-isolation.mdx). Design and decisions (D-1 … D-19):
 `.pan/drafts/PAN-5754.md` on the feature branch that shipped it.
 
+**Scope: layer 1.** It stops an isolated agent's own tool calls from reading operator credentials or reaching
+operator-only services. It does not yet stop Overdeck's own processes from running agent-edited files outside the
+sandbox (the verification gate, workspace installs, the `pan reload` build), and it does not sandbox agents on
+non-Claude harnesses. Both are [epic #6004](https://github.com/eltmon/overdeck/issues/6004).
+
 ## Who is isolated
 
 `isIsolatedTokenRole(role)` (`src/lib/agent-isolation/config.ts`) is the one predicate: every token role except
@@ -26,7 +31,9 @@ the global `config.yaml` only (`stripProjectSecurity` drops `agents.isolation` f
   mounts a worktree's common dir writable itself, P29), `maskedSocketDirs`, `mkdirBeforeLaunch`,
   `createBeforeLaunch` (the shared and own `config.worktree`, created empty so their denies apply to a real
   file) and `allowAllUnixSockets` (only with `allow_docker`). A deny on a missing path makes it unreadable inside
-  the sandbox, and git reads missing `commondir` and `shallow`, so no other missing name is denied (R-13).
+  the sandbox, and git reads missing `commondir` and `shallow`, so `commondir` gets a `.` placeholder
+  (created with noclobber, never overwritten or followed through a symlink; `.` names the git dir itself) and is
+  denied, `shallow` gets none, and no other missing name is denied (R-13).
   `resolveIsolationPolicyInput` gathers the real paths (async only), including `--git-dir` and `--git-common-dir`
   per repo root.
 - **Private caches.** `agentCacheEnv` (`agent-isolation/cache-env.ts`) points package managers at
@@ -152,7 +159,8 @@ unsandboxed unless `sandbox.failIfUnavailable` is set.
 
 ## Residual risks
 
-R-1 … R-13 are listed on the user page (follow-ups: R-7 #5996, R-10 #5997, R-11 #5998, R-13 #6002). Each needs its own issue; none is closed by this design. The page also
+R-1 … R-13 are listed on the user page (follow-ups: R-1 and R-13 epic #6004, R-7 #5996, R-10 #5997, R-11
+#5998, R-13 #6002). Each needs its own issue; none is closed by this design. The page also
 lists three gaps the plan critique left open: the external handoff author is not isolated (the forwarded handoff
 itself is pinned to `--role=work` and the caller's issue), root registration fails open when the launcher cannot
 write its record, and a `workspacePath` value is checked before the self job opens it (a symlink swap in between

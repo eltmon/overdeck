@@ -11,6 +11,19 @@ dashboard in one command: read `~/.overdeck/internal-token`, ask the dashboard f
 `127.0.0.1`, or type into another agent's pane through the Herdr or tmux socket. Agent isolation closes those
 paths for pipeline agents. It is on by default.
 
+## What this release covers (layer 1)
+
+Agent isolation ships in layers. This first layer stops an isolated agent's **own tool calls** from reading
+your credentials or reaching services only you should reach: the internal token and other secrets, the
+terminal sockets, operator-only dashboard routes, and other agents' sessions.
+
+It does **not** yet stop Overdeck itself from running files an agent edited outside the sandbox. The
+verification gate, dependency installs in a workspace and the `pan reload` build all run workspace or
+repository content with your rights. It also does not sandbox agents on harnesses other than Claude Code: they
+get their own token, but can still read your files. Closing both is
+[epic #6004](https://github.com/eltmon/overdeck/issues/6004); until it lands, treat an isolated agent's work
+as untrusted until a review passes.
+
 ## Who is isolated
 
 An agent is isolated when its token role is anything other than `conversation` or `flywheel`: work, worker,
@@ -67,6 +80,8 @@ writable paths.
   writable for a worktree, so Overdeck denies every entry in it by name except objects, refs, reflogs and the
   agent's own worktree directory: git's config files (shared and per worktree), `HEAD`, `index`,
   `packed-refs`, `hooks/`, `info/`, the worktree pointer files and other worktrees' directories are read-only.
+  The launcher first creates a `commondir` file containing `.` at the top of the shared git directory if it is
+  missing (`.` names that directory itself, so git behaves the same), so that it can be denied too.
   A plain clone's whole `.git` is read-only, because its admin files sit beside its data. The workspace's
   `.git` pointer file, `.claude/` and `.mcp.json` are read-only too.
 - **Shared package caches.** Your caches (`~/.cache`, `~/.bun`, `~/.npm`, pnpm, yarn, Gradle, Cargo, Go) hold
@@ -176,8 +191,10 @@ so `allow_docker: true` also lets the agent reach every socket outside the block
 
 Agent isolation does not cover these. Each needs its own fix.
 
-- **R-1. Code that runs outside the sandbox.** The verification gate and the post-merge deploy run workspace
-  code (`npm run …`) with your rights. An agent that edits `package.json` scripts reaches your rights there.
+- **R-1. Code that runs outside the sandbox.** The verification gate, dependency installs in a workspace and the
+  `pan reload` build run workspace or repository content (`npm run …`, install scripts) with your rights, so
+  an agent's edits reach your rights there. This is the main gap layer 1 leaves; see
+  [epic #6004](https://github.com/eltmon/overdeck/issues/6004).
 - **R-2. Harnesses without a sandbox.** A `none`-class harness can still read your secret files, and it can reach
   the dashboard as a local caller by detaching from its process tree (`setsid`).
 - **R-3. Docker.** `allow_docker: true` gives the agent the Docker socket, which is root-equivalent.
@@ -202,10 +219,10 @@ Agent isolation does not cover these. Each needs its own fix.
   [#5998](https://github.com/eltmon/overdeck/issues/5998).
 - **R-12. Shared refs.** The agent can move local and remote-tracking refs in the repository's shared git
   directory (refs are data that git never runs). It cannot delete a ref that git has packed.
-- **R-13. New files in the shared git directory.** Existing entries are denied by name, but the agent can still
-  add a new file at the top of the repository's shared git directory: a deny on a missing name would make it
-  unreadable inside the sandbox and break git there. Tracked in
-  [#6002](https://github.com/eltmon/overdeck/issues/6002).
+- **R-13. The shared git directory.** Existing entries and `commondir` are denied by name, but the agent can
+  still add other new files at the top of the repository's shared git directory (a deny on a missing name would
+  make it unreadable inside the sandbox and break git there), and it can write the shared object store. Tracked
+  in [#6002](https://github.com/eltmon/overdeck/issues/6002) and [epic #6004](https://github.com/eltmon/overdeck/issues/6004).
 
 Three narrower gaps are also still open:
 
