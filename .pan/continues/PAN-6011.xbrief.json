@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6011",
   "created": "2026-12-04T15:03:36.634Z",
-  "updated": "2026-12-04T15:16:25.321Z",
+  "updated": "2026-12-04T15:16:32.531Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -56,6 +56,11 @@
     "topbar-resume-button.ac5": {
       "status": "completed",
       "doneAt": "2026-12-04T15:16:25.320Z"
+    },
+    "dialog-selection-store": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6011",
+      "claimedAt": "2026-12-04T15:16:32.531Z"
     }
   }
 }
