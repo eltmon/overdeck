@@ -28,6 +28,7 @@ import { OverdeckMark } from '../components/OverdeckMark';
 import { OPEN_LEFT_COLUMN_EVENT } from '../components/frame/LeftColumn';
 import { PALETTE_SEARCH_PLACEHOLDER, paletteKeycap } from './appChromeLabels';
 import { AgentsMenu } from './topbar/AgentsMenu';
+import { ResumeOfferButton } from './topbar/ResumeOfferButton';
 import { Breadcrumb } from './topbar/Breadcrumb';
 import { AddProjectDialogHost } from '../components/project/new/AddProjectDialog';
 import type { CreatedProject } from '../components/project/new/projectCreateTypes';
@@ -178,7 +179,7 @@ export function AppChrome({
       )}
 
       {/* App bar (PAN-5292) — crumb · search box (opens the palette) · agents
-          menu, Needs you, exception chips, health dot, theme. AppChrome calls no
+          menu, Needs you, Resume (PAN-6011), exception chips, health dot, theme. AppChrome calls no
           store selector: every count lives in its own leaf component (E-D1),
           including the shutdown banner and its HiddenWhenShutDown gate. */}
       <div data-testid="topbar" className="relative flex h-12 shrink-0 items-center gap-2 sm:gap-3 border-b border-border bg-background px-3">
@@ -210,6 +211,7 @@ export function AppChrome({
         <div className="flex shrink-0 items-center gap-1.5">
           <AgentsMenu />
           <NeedsYouIndicator />
+          <ResumeOfferButton />
           {/* Exception chips: each renders only while its condition is true (E-D9). */}
           <div data-testid="topbar-exception-chips" className="flex items-center gap-1.5 max-sm:hidden">
             <DeaconFrozenChip />

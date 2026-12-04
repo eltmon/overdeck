@@ -17,6 +17,7 @@ import { RestartRecoveryDialogHost, groupRecoveryItems } from '../RestartRecover
 import { BACKEND_RESTART_RECOVERY_QUERY_KEY } from '../../lib/backendRestartRecovery';
 import {
   SEEN_INCIDENT_STORAGE_KEY,
+  deselectedFor,
   isIncidentSeen,
   markIncidentSeen,
   useRestartRecoveryDialogStore,
@@ -50,6 +51,7 @@ let posts: Array<{ path: string; body: unknown }>;
 beforeEach(() => {
   window.localStorage.removeItem(SEEN_INCIDENT_STORAGE_KEY);
   useRestartRecoveryDialogStore.getState().close();
+  useRestartRecoveryDialogStore.getState().clearSelection();
   toastFn.mockClear();
   posts = [];
   current = offer();
@@ -169,7 +171,7 @@ describe('offer actions', () => {
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
     expect(isIncidentSeen(`reboot:${LOST_AT}`)).toBe(true);
     expect(posts).toEqual([]);
-    expect(toastFn).toHaveBeenCalledWith('Closed. The Needs-you row stays, so you can resume later.');
+    expect(toastFn).toHaveBeenCalledWith('Closed. Reopen it from Resume… in the top bar.');
   });
 
   it('Escape behaves as Later', async () => {
@@ -186,6 +188,29 @@ describe('offer actions', () => {
     await userEvent.click(screen.getByRole('button', { name: 'Resume none' }));
     await waitFor(() => expect(posts).toEqual([{ path: '/api/backend-restart-recovery/dismiss', body: undefined }]));
     await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+  });
+});
+
+describe('keeping the selection (PAN-6011)', () => {
+  it('keeps an unchecked item across X then reopening for the same incident', async () => {
+    renderHost(offer());
+    await screen.findByRole('dialog');
+    await userEvent.click(screen.getByRole('checkbox', { name: 'Calendar sync rollout' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Close, decide later' }));
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    act(() => useRestartRecoveryDialogStore.getState().openDialog());
+    await screen.findByRole('dialog');
+    expect(screen.getByRole('checkbox', { name: 'Calendar sync rollout' })).not.toBeChecked();
+    expect(screen.getByRole('button', { name: /Resume 4 selected/ })).toBeInTheDocument();
+  });
+
+  it('empties the kept selection after a successful Resume N selected', async () => {
+    renderHost(offer());
+    await screen.findByRole('dialog');
+    await userEvent.click(screen.getByRole('checkbox', { name: 'Calendar sync rollout' }));
+    await userEvent.click(screen.getByRole('button', { name: /Resume 4 selected/ }));
+    await waitFor(() => expect(posts).toHaveLength(1));
+    expect(deselectedFor(useRestartRecoveryDialogStore.getState(), `reboot:${LOST_AT}`).size).toBe(0);
   });
 });
 

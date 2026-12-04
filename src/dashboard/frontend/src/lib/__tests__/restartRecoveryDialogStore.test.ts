@@ -6,6 +6,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { postBackendRestartRecovery } from '../backendRestartRecovery';
 import {
+  deselectedFor,
   incidentIdOf,
   isIncidentSeen,
   markIncidentSeen,
@@ -16,6 +17,7 @@ import {
 beforeEach(() => {
   window.localStorage.removeItem(SEEN_INCIDENT_STORAGE_KEY);
   useRestartRecoveryDialogStore.getState().close();
+  useRestartRecoveryDialogStore.getState().clearSelection();
 });
 
 afterEach(() => {
@@ -44,6 +46,19 @@ describe('dialog store', () => {
     expect(useRestartRecoveryDialogStore.getState().open).toBe(true);
     useRestartRecoveryDialogStore.getState().close();
     expect(useRestartRecoveryDialogStore.getState().open).toBe(false);
+  });
+
+  it('keeps the selection across close, for the same incident only', () => {
+    useRestartRecoveryDialogStore.getState().setDeselected('reboot:T1', new Set(['conversation:a']));
+    useRestartRecoveryDialogStore.getState().close();
+    expect([...deselectedFor(useRestartRecoveryDialogStore.getState(), 'reboot:T1')]).toEqual(['conversation:a']);
+    expect(deselectedFor(useRestartRecoveryDialogStore.getState(), 'reboot:T2').size).toBe(0);
+  });
+
+  it('clearSelection empties the kept selection', () => {
+    useRestartRecoveryDialogStore.getState().setDeselected('reboot:T1', new Set(['conversation:a']));
+    useRestartRecoveryDialogStore.getState().clearSelection();
+    expect(deselectedFor(useRestartRecoveryDialogStore.getState(), 'reboot:T1').size).toBe(0);
   });
 });
 

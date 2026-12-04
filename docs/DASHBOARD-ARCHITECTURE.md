@@ -2523,7 +2523,14 @@ opens Home (`/`). After the brand, left to right, the bar holds:
    same `needsYouCards.ts` helpers: its number is `useNeedsYouItems().length`,
    and the displaced reasons render in its **Ready to start** and **Having
    trouble** groups, outside the number (PAN-5413).
-5. **Exception chips**, each rendered only while its condition is true:
+5. **Resume N** (`App/topbar/ResumeOfferButton.tsx`, PAN-6011), rendered only while the
+   restart-recovery offer stands or a run is in progress (`lib/resumeOfferSummary.ts`,
+   the same rule as the Needs-you row). It shows `Resume N` with an amber dot, or
+   `Resuming k/N` with a blue dot during a run; the tooltip names the cause and the
+   loss time. Click opens `RestartRecoveryDialog` through
+   `useRestartRecoveryDialogStore.openDialog()`. It shares the offer query
+   (`BACKEND_RESTART_RECOVERY_QUERY_KEY`), so it adds no polling.
+6. **Exception chips**, each rendered only while its condition is true:
    **Auto-resume frozen** (`DeaconFrozenChip`, while Deacon is paused; click to
    resume), **N stopped** (`StoppedAgentsBanner variant="pill"`), **Low-cost
    mode** (`LowCostModePill`, while cheap mode is on), **Build behind main**
@@ -2531,7 +2538,7 @@ opens Home (`/`). After the brand, left to right, the bar holds:
    origin/main; its title names `pan reload`), and **Indexing N/M**
    (`ConversationSearchIndexingIndicator`, while conversation search is
    indexing; hover for a summary, click for details and a link to Settings).
-6. **Health dot** (`components/SystemHealthPill.tsx`): a 9 px dot whose color
+7. **Health dot** (`components/SystemHealthPill.tsx`): a 9 px dot whose color
    follows `useSystemHealth()` only (success, warning, destructive with a
    motion-safe pulse, info while measuring, muted when unavailable). It is a
    button in every state, loading and fetch errors included. Its popover holds
@@ -2539,11 +2546,11 @@ opens Home (`/`). After the brand, left to right, the bar holds:
    GitHub quota (`GitHubQuotaSection`), Auto-resume (`DeaconPauseToggle`),
    Stopped agents (`StoppedAgentsBanner variant="section"`, only when some
    exist) and System controls (`CloisterStatusBar`).
-7. **Theme toggle.**
+8. **Theme toggle.**
 
 **Phone width (PAN-5585).** Below 640 px (`max-sm:`) the wordmark, the crumb,
 the search box's placeholder text and keycap, and the exception chips
-are hidden. The Agents and Needs-you triggers keep their accessible
+are hidden. The Agents, Needs-you and Resume triggers keep their accessible
 name/text content (the Agents trigger's accessible name stays
 `"N agents working"`) but show only a dot and a number. The System-health
 popover anchors to the bar instead of overflowing the viewport: its wrapper
