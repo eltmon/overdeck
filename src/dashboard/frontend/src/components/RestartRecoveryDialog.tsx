@@ -37,6 +37,7 @@ import {
 } from '../lib/backendRestartRecovery';
 import { CAUSE_BADGE, formatClock, formatStamp } from '../lib/restartRecoveryCopy';
 import {
+  deselectedFor,
   incidentIdOf,
   isIncidentSeen,
   markIncidentSeen,
@@ -209,7 +210,12 @@ export function RestartRecoveryDialog({ snapshot, onClose }: { snapshot: Backend
   const headingId = useId();
   const descriptionId = useId();
   const issues = useDashboardStore(selectIssues) as readonly Issue[];
-  const [deselected, setDeselected] = useState<ReadonlySet<string>>(() => new Set());
+  const incident = incidentIdOf(snapshot);
+  const selectionKey = incident ?? 'no-incident';
+  const deselected = useRestartRecoveryDialogStore((s) => deselectedFor(s, selectionKey));
+  function setDeselected(next: ReadonlySet<string>) {
+    useRestartRecoveryDialogStore.getState().setDeselected(selectionKey, next);
+  }
   const [collapsed, setCollapsed] = useState<ReadonlySet<string>>(() => new Set());
   const [showResults, setShowResults] = useState(() => snapshot.run?.state === 'running' || hasOfferedFailure(snapshot));
   const [sending, setSending] = useState(false);
@@ -237,7 +243,6 @@ export function RestartRecoveryDialog({ snapshot, onClose }: { snapshot: Backend
   const selected = offerItems.filter((item) => !deselected.has(item.key));
   const selectedCount = selected.length;
   const total = offerItems.length;
-  const incident = incidentIdOf(snapshot);
   const copy = causeCopy(snapshot.cause, snapshot.lostAt, phase === 'offer' ? total : listItems.length);
 
   const results = new Map((run?.results ?? []).map((result) => [result.name, result]));
@@ -247,14 +252,13 @@ export function RestartRecoveryDialog({ snapshot, onClose }: { snapshot: Backend
   const failedOffered = offerItems.filter((item) => results.get(item.id)?.outcome === 'failed');
 
   function toggle(keys: readonly string[], on: boolean) {
-    setDeselected((current) => {
-      const next = new Set(current);
-      for (const key of keys) {
-        if (on) next.delete(key);
-        else next.add(key);
-      }
-      return next;
-    });
+    const current = deselectedFor(useRestartRecoveryDialogStore.getState(), selectionKey);
+    const next = new Set(current);
+    for (const key of keys) {
+      if (on) next.delete(key);
+      else next.add(key);
+    }
+    setDeselected(next);
   }
 
   async function post(action: 'resume-all' | 'dismiss' | 'stop', selection?: RestartRecoverySelection): Promise<boolean> {
@@ -275,7 +279,10 @@ export function RestartRecoveryDialog({ snapshot, onClose }: { snapshot: Backend
 
   async function resume(selection?: RestartRecoverySelection) {
     markIncidentSeen(incident);
-    if (await post('resume-all', selection)) setShowResults(true);
+    if (await post('resume-all', selection)) {
+      useRestartRecoveryDialogStore.getState().clearSelection();
+      setShowResults(true);
+    }
   }
 
   function later() {
@@ -287,6 +294,7 @@ export function RestartRecoveryDialog({ snapshot, onClose }: { snapshot: Backend
   async function resumeNone() {
     markIncidentSeen(incident);
     if (await post('dismiss')) {
+      useRestartRecoveryDialogStore.getState().clearSelection();
       onClose();
       toast('Offer dropped. Nothing was resumed and the Needs-you row is gone.');
     }
