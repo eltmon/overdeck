@@ -14,8 +14,9 @@ vi.mock('../../mcp/agent-token.js', async (importOriginal) => {
 });
 
 import { generateLauncherScript, type LauncherConfig } from '../../launcher-generator.js';
-import { ensureIsolationToken } from '../../mcp/agent-token.js';
-import type { OverdeckMcpLaunchOwner } from '../../mcp/agent-injection.js';
+import { listAccessTokens } from '../../access-tokens.js';
+import { agentMcpTokenPathFor, ensureIsolationToken } from '../../mcp/agent-token.js';
+import { prepareAgentLaunchAccess, type OverdeckMcpLaunchOwner } from '../../mcp/agent-injection.js';
 import { prepareAgentIsolation } from '../launch.js';
 import { buildIsolationPolicy } from '../policy.js';
 import { resolveIsolationPolicyInput } from '../policy-input.js';
@@ -239,6 +240,12 @@ describe('prepareAgentIsolation (PAN-5754 WI-6)', () => {
       env: { PATH: process.env.PATH, GIT_CONFIG_NOSYSTEM: '1', GIT_CONFIG_GLOBAL: '/dev/null', GIT_CONFIG_COUNT: '1', GIT_CONFIG_KEY_0: 'safe.directory', GIT_CONFIG_VALUE_0: '/x' },
     }).stdout;
     expect(gitConfig.split('\n').slice(0, 3)).toEqual(['2', 'false', '/x']);
+    // An entry that already turns rerere on is overridden, not kept.
+    const overridden = spawnSync('bash', ['-c', `. '${bashEnvFile}'; echo "$GIT_CONFIG_COUNT"; git config --get rerere.enabled`], {
+      encoding: 'utf8',
+      env: { PATH: process.env.PATH, GIT_CONFIG_NOSYSTEM: '1', GIT_CONFIG_GLOBAL: '/dev/null', GIT_CONFIG_COUNT: '1', GIT_CONFIG_KEY_0: 'rerere.enabled', GIT_CONFIG_VALUE_0: 'true' },
+    }).stdout;
+    expect(overridden.split('\n').slice(0, 2)).toEqual(['1', 'false']);
     for (const [key, sub] of [
       ['XDG_CACHE_HOME', 'xdg'], ['BUN_INSTALL_CACHE_DIR', 'bun'], ['npm_config_cache', 'npm'], ['npm_config_store_dir', 'pnpm-store'],
       ['YARN_CACHE_FOLDER', 'yarn'], ['GRADLE_USER_HOME', 'gradle'], ['CARGO_HOME', 'cargo'], ['GOPATH', 'go'], ['GOCACHE', 'go-build'],
@@ -260,16 +267,37 @@ describe('prepareAgentIsolation (PAN-5754 WI-6)', () => {
     git(repo, 'worktree', 'add', '-q', wt, '-b', 'feat');
     const commondir = join(repo, '.git', 'commondir');
 
-    for (const plant of [() => writeFileSync(commondir, '/elsewhere'), () => symlinkSync(join(home, 'elsewhere'), commondir), () => mkdirSync(commondir)]) {
+    for (const plant of [
+      () => writeFileSync(commondir, '/elsewhere'),
+      () => writeFileSync(commondir, join(home, 'no-such-git-dir')),
+      () => symlinkSync(join(home, 'elsewhere'), commondir),
+      () => mkdirSync(commondir),
+    ]) {
       rmSync(commondir, { recursive: true, force: true });
       plant();
       await expect(prepareAgentIsolation(owner({ cwd: wt }), allPresent)).rejects.toThrow(/launch refused: .*commondir/);
       expect(ensureIsolationToken).not.toHaveBeenCalled();
     }
 
-    rmSync(commondir, { recursive: true, force: true });
-    writeFileSync(commondir, '.');
-    await expect(prepareAgentIsolation(owner({ cwd: wt }), allPresent)).resolves.toHaveProperty('isolation');
+    for (const placeholder of ['.', '.\n']) {
+      rmSync(commondir, { recursive: true, force: true });
+      writeFileSync(commondir, placeholder);
+      await expect(prepareAgentIsolation(owner({ cwd: wt }), allPresent)).resolves.toHaveProperty('isolation');
+    }
+  });
+
+  it('mints no token at all for a launch refused for its commondir (prepareAgentLaunchAccess)', async () => {
+    const repo = join(home, 'repo');
+    const git = (cwd: string, ...args: string[]) => spawnSync('git', args, { cwd, encoding: 'utf8', env: { ...process.env, GIT_CONFIG_NOSYSTEM: '1', GIT_CONFIG_GLOBAL: '/dev/null' } });
+    git(home, 'init', '-q', '-b', 'main', repo);
+    git(repo, '-c', 'user.email=a@b', '-c', 'user.name=n', 'commit', '-q', '--allow-empty', '-m', 'init');
+    const wt = join(home, 'wt');
+    git(repo, 'worktree', 'add', '-q', wt, '-b', 'feat');
+    writeFileSync(join(repo, '.git', 'commondir'), '/elsewhere');
+
+    await expect(prepareAgentLaunchAccess(owner({ cwd: wt }))).rejects.toThrow(/launch refused: .*commondir/);
+    expect(existsSync(agentMcpTokenPathFor({ agentId: 'agent-pan-1', agentKind: 'agent' }))).toBe(false);
+    expect((await listAccessTokens()).filter((record) => record.agentId === 'agent-pan-1')).toEqual([]);
   });
 
   it('writes no settings file for a codex launch and skips the sandbox check', async () => {

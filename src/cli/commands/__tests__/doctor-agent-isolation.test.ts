@@ -2,7 +2,8 @@
  * PAN-5754 WI-24: `pan doctor` agent isolation rows, with injected platform, PATH lookup,
  * config and configured harnesses.
  */
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { execFileSync } from 'node:child_process';
+import { mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
@@ -13,12 +14,12 @@ import { checkAgentIsolation, configuredHarnesses } from '../doctor-agent-isolat
 const present = async (binary: string) => `/usr/bin/${binary}`;
 /** The registered projects are this host's; each case states the push credentials it reads. */
 const noPushCredentials = async () => [];
-const noSharedGitDirs = async () => [];
+const noProjects = async () => [];
 const paths = { home: '/home/op', overdeckHome: '/home/op/.overdeck' };
 
 describe('pan doctor agent isolation (PAN-5754 FR-13)', () => {
   it('reports isolation on and the Claude Code sandbox ready on Linux', async () => {
-    const checks = await checkAgentIsolation({ pushCredentials: noPushCredentials, sharedGitDirs: noSharedGitDirs, config: {}, platform: 'linux', which: present, harnesses: ['claude-code'] });
+    const checks = await checkAgentIsolation({ pushCredentials: noPushCredentials, projects: noProjects, config: {}, platform: 'linux', which: present, harnesses: ['claude-code'] });
     expect(checks).toEqual([
       { name: 'Agent isolation', status: 'ok', message: 'on' },
       { name: 'Claude Code sandbox', status: 'ok', message: 'bwrap and socat found' },
@@ -26,7 +27,7 @@ describe('pan doctor agent isolation (PAN-5754 FR-13)', () => {
   });
 
   it('errors naming socat when it is missing on Linux', async () => {
-    const checks = await checkAgentIsolation({ pushCredentials: noPushCredentials, sharedGitDirs: noSharedGitDirs,
+    const checks = await checkAgentIsolation({ pushCredentials: noPushCredentials, projects: noProjects,
       config: {},
       platform: 'linux',
       which: async (binary) => (binary === 'socat' ? null : '/usr/bin/bwrap'),
@@ -40,7 +41,7 @@ describe('pan doctor agent isolation (PAN-5754 FR-13)', () => {
   });
 
   it('warns once per configured harness that cannot fully isolate', async () => {
-    const checks = await checkAgentIsolation({ pushCredentials: noPushCredentials, sharedGitDirs: noSharedGitDirs, config: {}, platform: 'linux', which: present, harnesses: ['claude-code', 'codex', 'pi', 'muse', 'grok'] });
+    const checks = await checkAgentIsolation({ pushCredentials: noPushCredentials, projects: noProjects, config: {}, platform: 'linux', which: present, harnesses: ['claude-code', 'codex', 'pi', 'muse', 'grok'] });
     const rows = checks.filter((check) => check.name.startsWith('Agent isolation: '));
     expect(rows.map((row) => row.name)).toEqual(['Agent isolation: codex', 'Agent isolation: pi', 'Agent isolation: muse', 'Agent isolation: grok']);
     expect(rows.every((row) => row.status === 'warn')).toBe(true);
@@ -48,7 +49,7 @@ describe('pan doctor agent isolation (PAN-5754 FR-13)', () => {
   });
 
   it('warns that the peer rule is off off Linux, and about Docker access', async () => {
-    const checks = await checkAgentIsolation({ pushCredentials: noPushCredentials, sharedGitDirs: noSharedGitDirs, config: { agents: { isolation: { allow_docker: true } } }, platform: 'darwin', harnesses: ['claude-code'] });
+    const checks = await checkAgentIsolation({ pushCredentials: noPushCredentials, projects: noProjects, config: { agents: { isolation: { allow_docker: true } } }, platform: 'darwin', harnesses: ['claude-code'] });
     expect(checks.map((check) => [check.name, check.status])).toEqual([
       ['Agent isolation', 'ok'],
       ['Dashboard peer rule', 'warn'],
@@ -57,7 +58,7 @@ describe('pan doctor agent isolation (PAN-5754 FR-13)', () => {
   });
 
   it('warns and reports nothing else when isolation is switched off', async () => {
-    const checks = await checkAgentIsolation({ pushCredentials: noPushCredentials, sharedGitDirs: noSharedGitDirs, config: { agents: { isolation: { enabled: false } } }, platform: 'linux', which: async () => null });
+    const checks = await checkAgentIsolation({ pushCredentials: noPushCredentials, projects: noProjects, config: { agents: { isolation: { enabled: false } } }, platform: 'linux', which: async () => null });
     expect(checks).toHaveLength(1);
     expect(checks[0]).toMatchObject({ name: 'Agent isolation', status: 'warn' });
     expect(checks[0]!.message).toContain('agents.isolation.enabled: false');
@@ -89,25 +90,48 @@ describe('pan doctor agent isolation (PAN-5754 FR-13)', () => {
     expect(rows[1]!.message).toContain('ssh');
   });
 
-  it('errors for a project whose shared git dir holds a commondir that is not the placeholder (PAN-5754)', async () => {
+  it('errors for each project whose git dir holds a commondir that is not the placeholder, found without git (PAN-5754)', async () => {
     const dir = mkdtempSync(join(tmpdir(), 'pan-5754-doctor-commondir-'));
+    const git = (cwd: string, ...args: string[]) => execFileSync('git', args, { cwd, stdio: 'pipe', env: { ...process.env, GIT_CONFIG_NOSYSTEM: '1', GIT_CONFIG_GLOBAL: '/dev/null' } });
     try {
-      const planted = join(dir, 'planted.git');
-      const placeholder = join(dir, 'placeholder.git');
-      const absent = join(dir, 'absent.git');
-      for (const gitDir of [planted, placeholder, absent]) mkdirSync(gitDir);
-      writeFileSync(join(planted, 'commondir'), '/elsewhere');
-      writeFileSync(join(placeholder, 'commondir'), '.');
+      const repo = (name: string) => {
+        const path = join(dir, name);
+        git(dir, 'init', '-q', '-b', 'main', path);
+        git(path, '-c', 'user.email=a@b', '-c', 'user.name=n', 'commit', '-q', '--allow-empty', '-m', 'init');
+        return path;
+      };
+      const elsewhere = repo('elsewhere');
+      // A project registered at a linked worktree is judged by its repository's main git dir.
+      git(elsewhere, 'worktree', 'add', '-q', join(dir, 'elsewhere-wt'), '-b', 'feat');
+      mkdirSync(join(dir, 'other.git'));
+      writeFileSync(join(elsewhere, '.git', 'commondir'), join(dir, 'other.git'));
+      const symlinked = repo('symlinked');
+      writeFileSync(join(dir, 'dot'), '.');
+      symlinkSync(join(dir, 'dot'), join(symlinked, '.git', 'commondir'));
+      const missing = repo('missing');
+      writeFileSync(join(missing, '.git', 'commondir'), join(dir, 'no-such-dir'));
+      const directory = repo('directory');
+      mkdirSync(join(directory, '.git', 'commondir'));
+      const placeholder = repo('placeholder');
+      writeFileSync(join(placeholder, '.git', 'commondir'), '.\n');
+      const plain = repo('plain');
+
       const checks = await checkAgentIsolation({
         config: {},
         platform: 'darwin',
         harnesses: ['claude-code'],
         pushCredentials: noPushCredentials,
-        sharedGitDirs: async () => [{ project: 'planted', commonDir: planted }, { project: 'ok', commonDir: placeholder }, { project: 'none', commonDir: absent }],
+        projects: async () => [
+          { project: 'elsewhere', path: elsewhere }, { project: 'symlinked', path: symlinked }, { project: 'missing', path: missing },
+          { project: 'directory', path: directory }, { project: 'placeholder', path: placeholder }, { project: 'plain', path: plain },
+          { project: 'via-worktree', path: join(dir, 'elsewhere-wt') },
+        ],
       });
       const rows = checks.filter((check) => check.name.startsWith('Shared git dir'));
-      expect(rows.map((row) => [row.name, row.status])).toEqual([['Shared git dir: planted', 'error']]);
-      expect(rows[0]!.message).toContain('refused at launch');
+      expect(rows.map((row) => row.name).sort()).toEqual(
+        ['directory', 'elsewhere', 'missing', 'symlinked', 'via-worktree'].map((project) => `Shared git dir: ${project}`),
+      );
+      expect(rows.every((row) => row.status === 'error' && row.message.includes('refused at launch') && row.fix?.includes('trailing newline'))).toBe(true);
     } finally {
       rmSync(dir, { recursive: true, force: true });
     }

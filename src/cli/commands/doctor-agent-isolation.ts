@@ -9,7 +9,7 @@
 import { getHarnessBehavior, type HarnessAgentIsolation } from '@overdeck/contracts';
 
 import type { AgentIsolationDeps } from '../../lib/agent-isolation/launch.js';
-import { commondirProblem } from '../../lib/agent-isolation/commondir-check.js';
+import { COMMONDIR_FIX, commondirProblem, mainGitDirOf } from '../../lib/agent-isolation/commondir-check.js';
 import { checkClaudeSandboxPrerequisites, ISOLATION_ESCAPE_HATCH } from '../../lib/agent-isolation/prerequisites.js';
 import { defaultPushCredentialPaths, judgePushCredential, readPushCredential, type PushCredentialPaths } from '../../lib/agent-isolation/push-credential.js';
 import { readAgentIsolationConfig } from '../../lib/agent-isolation/config.js';
@@ -37,26 +37,23 @@ export interface AgentIsolationDoctorDeps extends AgentIsolationDeps {
   /** Each registered project's origin and credential helpers; defaults to reading them with git. */
   pushCredentials?: () => Promise<ProjectPushCredential[]>;
   pushCredentialPaths?: PushCredentialPaths;
-  /** Each registered project's shared git dir (`git rev-parse --git-common-dir`); defaults to reading them with git. */
-  sharedGitDirs?: () => Promise<Array<{ project: string; commonDir: string }>>;
+  /** The registered projects' keys and primary checkout paths; defaults to projects.yaml. */
+  projects?: () => Promise<Array<{ project: string; path: string }>>;
 }
 
-async function registeredProjectGitDirs(): Promise<Array<{ project: string; commonDir: string }>> {
+async function registeredProjects(): Promise<Array<{ project: string; path: string }>> {
   const { listProjectsAsync } = await import('../../lib/projects.js');
-  const { execFile } = await import('node:child_process');
-  const { promisify } = await import('node:util');
-  const run = promisify(execFile);
   const projects = await listProjectsAsync().catch(() => []);
-  const found = await Promise.all(projects.map(async ({ key, config }) => {
-    if (!config.path) return null;
-    try {
-      const { stdout } = await run('git', ['rev-parse', '--path-format=absolute', '--git-common-dir'], { cwd: config.path, timeout: 10_000 });
-      return stdout.trim() ? { project: key, commonDir: stdout.trim() } : null;
-    } catch {
-      return null;
-    }
+  return projects.filter(({ config }) => Boolean(config.path)).map(({ key, config }) => ({ project: key, path: config.path }));
+}
+
+/** Each project's main git dir, found from the filesystem: git would follow the commondir being checked. */
+async function projectGitDirs(projects: Array<{ project: string; path: string }>): Promise<Array<{ project: string; gitDir: string }>> {
+  const found = await Promise.all(projects.map(async ({ project, path }) => {
+    const gitDir = await mainGitDirOf(path);
+    return gitDir ? { project, gitDir } : null;
   }));
-  return found.filter((entry): entry is { project: string; commonDir: string } => entry !== null);
+  return found.filter((entry): entry is { project: string; gitDir: string } => entry !== null);
 }
 
 async function registeredProjectPushCredentials(): Promise<ProjectPushCredential[]> {
@@ -117,14 +114,14 @@ export async function checkAgentIsolation(deps: AgentIsolationDoctorDeps = {}): 
 
   const checks: CheckResult[] = [{ name: 'Agent isolation', status: 'ok', message: 'on' }];
   // A commondir that is not Overdeck's placeholder refuses every isolated launch in that repository.
-  for (const { project, commonDir } of await (deps.sharedGitDirs ?? registeredProjectGitDirs)()) {
-    const problem = await commondirProblem(commonDir);
+  for (const { project, gitDir } of await projectGitDirs(await (deps.projects ?? registeredProjects)())) {
+    const problem = await commondirProblem(gitDir);
     if (problem === null) continue;
     checks.push({
       name: `Shared git dir: ${project}`,
       status: 'error',
       message: `${problem}: isolated agents in ${project} are refused at launch`,
-      fix: 'Inspect the file, then remove it or replace its content with "." (the placeholder Overdeck creates)',
+      fix: COMMONDIR_FIX,
     });
   }
   const platform = deps.platform ?? process.platform;

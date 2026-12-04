@@ -32,6 +32,8 @@ import { atlassianNeedsInteractiveAuth } from '../skill-packs/atlassian.js';
 import type { PackMcpServer } from '../skill-packs/adapters.js';
 import { CLAUDE_OVERDECK_MCP_CONFIG_FILE, OVERDECK_MCP_SERVER_NAME } from './overdeck-mcp-args.js';
 import { resolveSemgrepMcpServer, SEMGREP_MCP_SERVER_NAME, type SemgrepMcpServer } from '../semgrep/in-session.js';
+import { assertSharedGitDirsSafe } from '../agent-isolation/commondir-check.js';
+import { isAgentIsolationActive } from '../agent-isolation/config.js';
 import { prepareAgentIsolation } from '../agent-isolation/launch.js';
 import type { LaunchIsolation } from '../agent-isolation/launcher-lines.js';
 
@@ -299,6 +301,8 @@ export async function prepareCodexOverdeckMcp(owner: OverdeckMcpLaunchOwner): Pr
 export async function prepareAgentLaunchAccess(
   owner: OverdeckMcpLaunchOwner,
 ): Promise<Awaited<ReturnType<typeof prepareClaudeOverdeckMcp>> & { isolation?: LaunchIsolation }> {
+  // PAN-5754: a refused isolated launch mints no token at all, so the shared git dir check runs first.
+  if (isAgentIsolationActive(owner.role)) await assertSharedGitDirsSafe(owner.cwd);
   const mcp = await prepareClaudeOverdeckMcp(owner);
   return { ...mcp, ...(await prepareAgentIsolation(owner)) };
 }
