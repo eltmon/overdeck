@@ -4,17 +4,17 @@
     "created": "2026-12-04T19:45:45Z",
     "author": "overdeck/0.0.0",
     "description": "Plan for PAN-6029: postinstall rewrites the shared hook bin non-atomically, from any checkout",
-    "updated": "2026-12-04T19:52:29.143Z"
+    "updated": "2026-12-04T19:53:22.760Z"
   },
   "plan": {
     "id": "pan-6029",
     "title": "postinstall rewrites the shared hook bin non-atomically, from any checkout",
-    "status": "proposed",
+    "status": "running",
     "uid": "c0832f1b-60e7-4721-a5cb-32c5884334ae",
     "author": "agent:claude-opus-5-5",
-    "sequence": 2,
+    "sequence": 5,
     "created": "2026-12-04T19:45:45Z",
-    "updated": "2026-12-04T19:52:29.143Z",
+    "updated": "2026-12-04T19:53:22.760Z",
     "references": [
       {
         "uri": "https://github.com/eltmon/overdeck/issues/6029",
@@ -515,5 +515,5 @@
       "promotionIntent": "automatic"
     }
   },
-  "status": "proposed"
+  "status": "active"
 }
