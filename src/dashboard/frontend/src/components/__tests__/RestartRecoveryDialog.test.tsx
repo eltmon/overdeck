@@ -171,7 +171,7 @@ describe('offer actions', () => {
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
     expect(isIncidentSeen(`reboot:${LOST_AT}`)).toBe(true);
     expect(posts).toEqual([]);
-    expect(toastFn).toHaveBeenCalledWith('Closed. The Needs-you row stays, so you can resume later.');
+    expect(toastFn).toHaveBeenCalledWith('Closed. Reopen it from Resume… in the top bar.');
   });
 
   it('Escape behaves as Later', async () => {
