@@ -11,7 +11,7 @@
  */
 import { execFile } from 'child_process';
 import { rm } from 'fs/promises';
-import { isAbsolute, relative, resolve } from 'path';
+import { isAbsolute, relative, resolve, sep } from 'path';
 import { promisify } from 'util';
 import {
   insertUatGeneration,
@@ -28,6 +28,15 @@ const execFileAsync = promisify(execFile);
 
 const runGit = (args: string[], cwd: string) =>
   execFileAsync('git', args, { cwd, maxBuffer: 16 * 1024 * 1024 });
+
+/**
+ * PAN-5966: cleanup now also runs while the merge train is off, inside the
+ * reconciler's per-project single-flight, so a hung `push --delete` must not
+ * hold that slot forever. Every cleanup git call is bounded.
+ */
+export const CLEANUP_GIT_TIMEOUT_MS = 60_000;
+const runCleanupGit = (args: string[], cwd: string) =>
+  execFileAsync('git', args, { cwd, maxBuffer: 16 * 1024 * 1024, timeout: CLEANUP_GIT_TIMEOUT_MS });
 
 /** A full or abbreviated commit SHA — the only base a git range may be built from. */
 const GIT_SHA = /^[0-9a-f]{7,40}$/i;
@@ -60,6 +69,12 @@ export function safeGenerationWorktreePath(projectRoot: string, worktreePath: st
   const rel = relative(workspacesRoot, target);
   if (rel === '' || rel.startsWith('..') || isAbsolute(rel)) {
     throw new Error(`unsafe UAT worktree path outside project workspaces: ${worktreePath}`);
+  }
+  // PAN-5966: a generation folder is `uat-<name>` (generationFolderName of a
+  // `uat/` branch). Anything else under workspaces/ — a `feature-*` workspace
+  // above all — is never a UAT path, and cleanup removes these recursively.
+  if (!/^uat-[A-Za-z0-9]/.test(rel.split(sep)[0] ?? '')) {
+    throw new Error(`unsafe UAT worktree path: not a uat-* generation folder: ${worktreePath}`);
   }
   return target;
 }
@@ -394,8 +409,8 @@ export function buildPolyrepoCleanupGit(
 
   const deleteBranchIn = async (repoPath: string, branchName: string) => {
     const safeBranch = safeBranchName(branchName, 'uat');
-    await runGit(['branch', '-D', safeBranch], repoPath).catch(() => {});
-    await runGit(['push', 'origin', '--delete', safeBranch], repoPath).catch(() => {});
+    await runCleanupGit(['branch', '-D', safeBranch], repoPath).catch(() => {});
+    await runCleanupGit(['push', 'origin', '--delete', safeBranch], repoPath).catch(() => {});
   };
 
   return {
@@ -413,8 +428,8 @@ export function buildPolyrepoCleanupGit(
       }
       const repoPath = configured.repoPath;
       const safePath = safeGenerationWorktreePath(projectPath, repo.worktreePath);
-      await runGit(['worktree', 'remove', '--force', safePath], repoPath).catch(() => {});
-      await runGit(['worktree', 'prune'], repoPath).catch(() => {});
+      await runCleanupGit(['worktree', 'remove', '--force', safePath], repoPath).catch(() => {});
+      await runCleanupGit(['worktree', 'prune'], repoPath).catch(() => {});
       await deleteBranchIn(repoPath, repo.branch);
     },
 
@@ -426,7 +441,7 @@ export function buildPolyrepoCleanupGit(
       for (const repo of writable) {
         if (recorded.has(repo.repoKey)) continue;
         await deleteBranchIn(repo.repoPath, generation.name);
-        await runGit(['worktree', 'prune'], repo.repoPath).catch(() => {});
+        await runCleanupGit(['worktree', 'prune'], repo.repoPath).catch(() => {});
       }
       // Validate before deleting: this is a recursive removal, and the check
       // refuses anything outside <projectPath>/workspaces.
@@ -444,13 +459,13 @@ export function buildUatGenerationCleanupGit(projectRoot: string): {
   return {
     removeWorktree: async (path) => {
       const safePath = safeGenerationWorktreePath(projectRoot, path);
-      await runGit(['worktree', 'remove', '--force', safePath], projectRoot).catch(() => {});
-      await runGit(['worktree', 'prune'], projectRoot).catch(() => {});
+      await runCleanupGit(['worktree', 'remove', '--force', safePath], projectRoot).catch(() => {});
+      await runCleanupGit(['worktree', 'prune'], projectRoot).catch(() => {});
     },
     deleteBranch: async (branchName) => {
       const safeBranch = safeBranchName(branchName, 'uat');
-      await runGit(['branch', '-D', safeBranch], projectRoot).catch(() => {});
-      await runGit(['push', 'origin', '--delete', safeBranch], projectRoot).catch(() => {});
+      await runCleanupGit(['branch', '-D', safeBranch], projectRoot).catch(() => {});
+      await runCleanupGit(['push', 'origin', '--delete', safeBranch], projectRoot).catch(() => {});
     },
   };
 }

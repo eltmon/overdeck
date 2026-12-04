@@ -151,7 +151,11 @@ export type PromoteResult =
     }
   | { success: false; reason: PromoteFailureReason; message: string };
 
-const PROMOTABLE: readonly UatGenerationStatus[] = ['ready', 'superseded'];
+/**
+ * PAN-5966: only the current batch merges. A superseded batch was replaced by
+ * a newer one and an invalidated one was voided; neither is promotable.
+ */
+const PROMOTABLE: readonly UatGenerationStatus[] = ['ready'];
 
 /**
  * The fast, forge-free refusal for a promote request: a generation that
@@ -173,7 +177,7 @@ export function promoteStatusRefusal(
     return {
       success: false,
       reason: 'wrong-status',
-      message: `${name} is ${gen.status} — only a ready or superseded batch can be merged to main`,
+      message: `${name} is ${gen.status} — only the current ready batch can be merged to main`,
     };
   }
   return null;
