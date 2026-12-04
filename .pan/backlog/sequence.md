@@ -1,12 +1,11 @@
 # Backlog Sequence
 
-_Last sequenced: 2026-12-04T20:09:16Z · model: claude-opus-5-5 · open: 707_
+_Last sequenced: 2026-12-04T21:58:25Z · model: claude-opus-5-5 · open: 706_
 
 
 | rank | issue | size | importance | condition | epic | depends-on | why |
 |------|-------|------|------------|-----------|------|------------|-----|
 | 1 | PAN-5986 | M | high | ok |  |  | In planning: persist pending request_secret/link_machine metadata so deploy restarts stop dropping them; never store secret values. |
-| 1 | PAN-6029 | S | high | ok |  |  | In pipeline: postinstall copies hooks into shared ~/.overdeck/bin non-atomically from any checkout; live hooks read truncated files. |
 | 5 | PAN-5567 | S | high | ok |  |  | Codex app-server threads hardcode on-request/workspace-write, so Read-only and Full access settings never apply. |
 | 7 | PAN-5566 | M | high | ok |  |  | UI/help text says Auto blocks destructive calls but the hook approves all; repo .pan.yaml can set bypass mode. |
 | 8 | PAN-5385 | S | critical | ok |  |  | Anywhere remote access is down for trickle clients: machine drops ICE candidates sent before session registers; small server fix |
@@ -719,10 +718,6 @@ _Last sequenced: 2026-12-04T20:09:16Z · model: claude-opus-5-5 · open: 707_
 
 New in-pipeline issue, pinned. Frequent pan reload deploys drop in-memory agent requests, so a secret request was lost four times in three hours.
 
-### PAN-6029 (rank 1)
-
-New in-pipeline bug pinned at rank 1: a feature-workspace install rewrote every live hook script mid-run and broke a Stop hook, so the fix (atomic rename, deployed checkout only) hardens the shared substrate every session depends on.
-
 ### PAN-5567 (rank 5)
 
 New bug: on the default Codex transport the permission setting is silently ignored, so a Read-only choice still lets agents write. A safety setting that does nothing ranks with the top substrate fixes; the fix is small and well specified.
@@ -1035,6 +1030,10 @@ Idle remediation is now deacon-lite nudge routines; triage asks to verify the Co
 
 New substrate bug placed in a freed critical-tier slot. Any launch from the non-live generation repoints the shim, after which every pan reload refuses, so merged fixes stop shipping.
 
+### PAN-3560 (rank 55)
+
+New this pass. Under concurrent review convoys the PTY supervisor returns 502 'input echo confirmation failed' fleet-wide, so no agent can be booted or re-booted and pipeline feedback delivery fails while load is high — confirmed across at least six unrelated agents in one hour. Delivery failing exactly when the pipeline is busiest is what turns a load spike into a stall.
+
 
 <!-- machine-readable; do not hand-edit below this line -->
 
@@ -1042,10 +1041,10 @@ New substrate bug placed in a freed critical-tier slot. Any launch from the non-
 {
   "version": 1,
   "project": "overdeck",
-  "generatedAt": "2026-12-04T20:09:16Z",
+  "generatedAt": "2026-12-04T21:58:25Z",
   "model": "claude-opus-5-5",
   "pass": "incremental",
-  "openCount": 707,
+  "openCount": 706,
   "nodes": [
     {
       "issue": "PAN-5986",
@@ -1057,19 +1056,6 @@ New substrate bug placed in a freed critical-tier slot. Any launch from the non-
       "dependsOn": [],
       "why": "In planning: persist pending request_secret/link_machine metadata so deploy restarts stop dropping them; never store secret values.",
       "rationale": "New in-pipeline issue, pinned. Frequent pan reload deploys drop in-memory agent requests, so a secret request was lost four times in three hours.",
-      "gate": "auto",
-      "planning": "auto"
-    },
-    {
-      "issue": "PAN-6029",
-      "rank": 1,
-      "size": "S",
-      "importance": "high",
-      "score": 74,
-      "condition": "ok",
-      "dependsOn": [],
-      "why": "In pipeline: postinstall copies hooks into shared ~/.overdeck/bin non-atomically from any checkout; live hooks read truncated files.",
-      "rationale": "New in-pipeline bug pinned at rank 1: a feature-workspace install rewrote every live hook script mid-run and broke a Stop hook, so the fix (atomic rename, deployed checkout only) hardens the shared substrate every session depends on.",
       "gate": "auto",
       "planning": "auto"
     },
@@ -10953,13 +10939,6 @@ New substrate bug placed in a freed critical-tier slot. Any launch from the non-
       "type": "informs",
       "source": "ai-inferred",
       "confidence": 0.5
-    },
-    {
-      "from": "PAN-6029",
-      "to": "PAN-6004",
-      "type": "informs",
-      "source": "ai-inferred",
-      "confidence": 0.6
     },
     {
       "from": "PAN-750",
