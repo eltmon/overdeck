@@ -17,6 +17,11 @@ const mocks = vi.hoisted(() => ({
   getWorkspaceForIssue: vi.fn((): { id: string; name: string } | null => null),
   archiveWorkspace: vi.fn(async () => {}),
   removeWorkspaceDirectory: vi.fn(async (_path: string) => {}),
+  checkWorkspaceUncommittedWork: vi.fn(async (): Promise<{ clean: true; checked: string[] } | { clean: false; reason: string }> => ({ clean: true, checked: [] })),
+}));
+
+vi.mock('../../workspaces/uncommitted-work.js', () => ({
+  checkWorkspaceUncommittedWork: mocks.checkWorkspaceUncommittedWork,
 }));
 
 vi.mock('../../workspace-manager/remove-directory.js', () => ({
@@ -90,6 +95,7 @@ describe('reapIssueResidue', () => {
       rmSync(path, { recursive: true, force: true });
     });
     mocks.verifyBranchMergedImpl.mockResolvedValue(VERDICT['merged']);
+    mocks.checkWorkspaceUncommittedWork.mockResolvedValue({ clean: true, checked: [] });
     mocks.teardownWorkspaceDockerByName.mockResolvedValue({
       networkRemoved: true,
       steps: ['Stopped Docker stack'],
@@ -235,6 +241,44 @@ describe('reapIssueResidue', () => {
 
     expect(mocks.teardownWorkspaceDockerByName).toHaveBeenCalledWith('pan-2054', { wipeVolumes: false });
     expect(existsSync(workspacePath)).toBe(true);
+  });
+
+  it('keeps the folder, branches and volumes of a merged issue with uncommitted work (PAN-5979)', async () => {
+    const workspacePath = join(projectPath, 'workspaces', 'feature-pan-2054');
+    mkdirSync(workspacePath, { recursive: true });
+    mocks.checkWorkspaceUncommittedWork.mockResolvedValue({ clean: false, reason: `uncommitted changes in ${workspacePath}: src/wip.ts` });
+
+    const actions = await reapIssueResidue(projectPath, 'PAN-2054');
+
+    expect(mocks.checkWorkspaceUncommittedWork).toHaveBeenCalledWith(workspacePath, 'PAN-2054');
+    expect(mocks.checkWorkspaceUncommittedWork.mock.invocationCallOrder[0])
+      .toBeLessThan(mocks.teardownWorkspaceDockerByName.mock.invocationCallOrder[0]);
+    expect(mocks.teardownWorkspaceDockerByName).toHaveBeenCalledWith('pan-2054', { wipeVolumes: false });
+    expect(existsSync(workspacePath)).toBe(true);
+    expect(mocks.reapWorkerWorktrees).not.toHaveBeenCalled();
+    expect(mocks.exec.mock.calls.some((call) => String(call[0]).startsWith('git branch -D'))).toBe(false);
+    expect(mocks.exec.mock.calls.some((call) => String(call[0]).startsWith('git push origin --delete'))).toBe(false);
+    expect(actions.some((action) => action.includes('uncommitted work kept') && action.includes('src/wip.ts'))).toBe(true);
+  });
+
+  it('keeps everything when the uncommitted-work check itself throws (PAN-5979)', async () => {
+    const workspacePath = join(projectPath, 'workspaces', 'feature-pan-2054');
+    mkdirSync(workspacePath, { recursive: true });
+    mocks.checkWorkspaceUncommittedWork.mockRejectedValue(new Error('EACCES'));
+
+    const actions = await reapIssueResidue(projectPath, 'PAN-2054');
+
+    expect(mocks.teardownWorkspaceDockerByName).toHaveBeenCalledWith('pan-2054', { wipeVolumes: false });
+    expect(existsSync(workspacePath)).toBe(true);
+    expect(actions.some((action) => action.includes('uncommitted-work check failed: EACCES'))).toBe(true);
+  });
+
+  it('does not run the uncommitted-work check when the merge is not proven (PAN-5979)', async () => {
+    mocks.verifyBranchMergedImpl.mockResolvedValue(VERDICT['unmerged']);
+
+    await reapIssueResidue(projectPath, 'PAN-2054');
+
+    expect(mocks.checkWorkspaceUncommittedWork).not.toHaveBeenCalled();
   });
 
   it('records a warning when the Docker network is still present', async () => {
