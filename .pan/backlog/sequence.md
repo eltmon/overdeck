@@ -1,6 +1,6 @@
 # Backlog Sequence
 
-_Last sequenced: 2026-12-03T23:38:42Z · model: claude-opus-5-5 · open: 691_
+_Last sequenced: 2026-12-04T00:09:28Z · model: claude-opus-5-5 · open: 691_
 
 
 | rank | issue | size | importance | condition | epic | depends-on | why |
@@ -30,6 +30,7 @@ _Last sequenced: 2026-12-03T23:38:42Z · model: claude-opus-5-5 · open: 691_
 | 14 | PAN-5527 | M | high | needs-refinement |  |  | Overlaps merged PAN-5526 (consent field, unread marker); unique part is resuming a promotion interrupted by a dashboard death. |
 | 14 | PAN-5529 | M | high | ok |  |  | Auto-start hand-off still strands: orphaned consent claims, queued container starts lost on restart, read errors read as revoked. |
 | 14 | PAN-5983 | M | high | ok |  |  | Auto-start retry after a failed remote start is refused as 'already running' with no agent alive, then abandoned for good. |
+| 14 | PAN-5990 | M | high | ok |  | PAN-5979 | Reaper follow-ups: keep detached-HEAD/mid-rebase commits and gitignored files, narrow .overdeck exemption, pan-sync noise, GitLab parity. |
 | 15 | PAN-4547 | M | high | ok |  |  | Restore automatic close-out for verifying-on-main issues whose DoD fully passes; close_out.auto inert since PAN-3917 |
 | 15 | PAN-5791 | M | high | ok |  |  | GitHub twin of PAN-5789: auto-merge scheduler and 7 other PR listings run gh at the polyrepo wrapper root; botland never schedules. |
 | 15 | PAN-5794 | XS | high | ok |  |  | CodeRabbit Major on merged PR #5793: approval refresher still cannot refresh polyrepo member PRs, the gap PAN-5789 meant to close. |
@@ -676,7 +677,6 @@ _Last sequenced: 2026-12-03T23:38:42Z · model: claude-opus-5-5 · open: 691_
 | 871 | PAN-55 | M | low | stale |  |  | Track specialist costs with time period filtering |
 | 872 | PAN-44 | M | low | stale |  |  | Planning should fetch ALL issue context: comments, attachments, linked issues, discussions |
 | 880 | PAN-5908 | XS | low | needs-refinement |  |  | Auto-filed CodeRabbit follow-up for PR #5901; same finding as PAN-5909 item 1. Close as duplicate of PAN-5909. |
-| 880 | PAN-5974 | M | low | ok |  |  | Merged in PR #5984 and verifying on main; close out after a soak. Review follow-ups split into PAN-5987 and PAN-5988. |
 | 882 | PAN-2028 | M | low | needs-refinement |  |  | Subsumed by PAN-4003 (OMP harness removal): per-provider cost grouping keyed on omp |
 | 883 | PAN-2025 | M | low | needs-refinement |  |  | Operator decision drops Oh My Pi harness support (removal tracked in PAN-4003); close this ohmypi follow-up as won't-do. |
 | 887 | PAN-5449 | M | low | ok |  |  | Unblocked: PAN-4590 sast gate merged. A skipped sast scan renders as a green pass; add skipped state + findings list. |
@@ -798,6 +798,10 @@ Rank unchanged; PAN-5498 closed, so that dependency is removed.
 ### PAN-5983 (rank 14)
 
 New bug: a stale start claim makes the post-planning hand-off retry stand down permanently, so planned issues never start without a manual pan start. It belongs with the PAN-5529/PAN-4710 auto-start hand-off cluster at rank 14 because it strands pipeline pickup.
+
+### PAN-5990 (rank 14)
+
+New substrate follow-up from the independent review of the PAN-5979 fix. Items 1 and 2 are further data-loss paths in the closed-issue reaper (unreferenced commits and gitignored files such as .env are deleted with the workspace), so it ranks just below PAN-5979 and lands after it because it edits the same reaper checks.
 
 ### PAN-4547 (rank 15)
 
@@ -1015,10 +1019,6 @@ New this pass. A review sub-role that had already written its report was resumed
 
 New this pass. A transient upstream stream error benches CLIProxy's only auth entry, so every GPT-routed request returns 503 auth_unavailable until an internal cooldown lapses — 35 failures against 14 successes in one hour, with valid credentials throughout. The message reads as 'your credentials are gone' and sends the operator to re-authenticate, which fixes nothing. Every GPT-routed agent on the machine is affected at once.
 
-### PAN-4391 (rank 62)
-
-New issue. Worker delegation is the supported path for sub-tasks, and it fails outright in every polyrepo workspace, so MYN issues cannot delegate without a manual --cwd workaround. Polyrepo correctness bugs sit in the high band in this sequence.
-
 
 <!-- machine-readable; do not hand-edit below this line -->
 
@@ -1026,7 +1026,7 @@ New issue. Worker delegation is the supported path for sub-tasks, and it fails o
 {
   "version": 1,
   "project": "overdeck",
-  "generatedAt": "2026-12-03T23:38:42Z",
+  "generatedAt": "2026-12-04T00:09:28Z",
   "model": "claude-opus-5-5",
   "pass": "incremental",
   "openCount": 691,
@@ -1355,6 +1355,21 @@ New issue. Worker delegation is the supported path for sub-tasks, and it fails o
       "dependsOn": [],
       "why": "Auto-start retry after a failed remote start is refused as 'already running' with no agent alive, then abandoned for good.",
       "rationale": "New bug: a stale start claim makes the post-planning hand-off retry stand down permanently, so planned issues never start without a manual pan start. It belongs with the PAN-5529/PAN-4710 auto-start hand-off cluster at rank 14 because it strands pipeline pickup.",
+      "gate": "auto",
+      "planning": "auto"
+    },
+    {
+      "issue": "PAN-5990",
+      "rank": 14,
+      "size": "M",
+      "importance": "high",
+      "score": 74,
+      "condition": "ok",
+      "dependsOn": [
+        "PAN-5979"
+      ],
+      "why": "Reaper follow-ups: keep detached-HEAD/mid-rebase commits and gitignored files, narrow .overdeck exemption, pan-sync noise, GitLab parity.",
+      "rationale": "New substrate follow-up from the independent review of the PAN-5979 fix. Items 1 and 2 are further data-loss paths in the closed-issue reaper (unreferenced commits and gitignored files such as .env are deleted with the workspace), so it ranks just below PAN-5979 and lands after it because it edits the same reaper checks.",
       "gate": "auto",
       "planning": "auto"
     },
@@ -9462,19 +9477,6 @@ New issue. Worker delegation is the supported path for sub-tasks, and it fails o
       "planning": "auto"
     },
     {
-      "issue": "PAN-5974",
-      "rank": 880,
-      "size": "M",
-      "importance": "low",
-      "score": 20,
-      "condition": "ok",
-      "dependsOn": [],
-      "why": "Merged in PR #5984 and verifying on main; close out after a soak. Review follow-ups split into PAN-5987 and PAN-5988.",
-      "rationale": "The fix merged (PR #5984) and the issue now only waits on verification on main, so it drops out of the active tier; its remaining work lives in PAN-5987 and PAN-5988.",
-      "gate": "auto",
-      "planning": "auto"
-    },
-    {
       "issue": "PAN-2028",
       "rank": 882,
       "size": "M",
@@ -10655,18 +10657,11 @@ New issue. Worker delegation is the supported path for sub-tasks, and it fails o
       "confidence": 0.9
     },
     {
-      "from": "PAN-5974",
-      "to": "PAN-5987",
-      "type": "informs",
+      "from": "PAN-5979",
+      "to": "PAN-5990",
+      "type": "unblocks",
       "source": "github-ref",
-      "confidence": 1
-    },
-    {
-      "from": "PAN-5974",
-      "to": "PAN-5988",
-      "type": "informs",
-      "source": "github-ref",
-      "confidence": 1
+      "confidence": 0.9
     },
     {
       "from": "PAN-5981",
