@@ -4,17 +4,17 @@
     "created": "2026-12-03T20:25:03Z",
     "author": "overdeck/0.0.0",
     "description": "Plan for PAN-5960: Fly remote smoke test: document remote (Fly.io) workspaces in concepts.mdx",
-    "updated": "2026-12-03T20:30:45.444Z"
+    "updated": "2026-12-04T15:37:54.221Z"
   },
   "plan": {
     "id": "pan-5960",
     "title": "Fly remote smoke test: document remote (Fly.io) workspaces in concepts.mdx",
-    "status": "proposed",
+    "status": "running",
     "uid": "38651d3b-b2e3-45fa-b228-a792f888986b",
     "author": "agent:claude-opus-5-5",
-    "sequence": 2,
+    "sequence": 5,
     "created": "2026-12-03T20:25:03Z",
-    "updated": "2026-12-03T20:30:45.444Z",
+    "updated": "2026-12-04T15:37:54.221Z",
     "references": [
       {
         "uri": "https://github.com/eltmon/overdeck/issues/5960",
@@ -279,5 +279,5 @@
       "promotionIntent": "automatic"
     }
   },
-  "status": "proposed"
+  "status": "active"
 }
