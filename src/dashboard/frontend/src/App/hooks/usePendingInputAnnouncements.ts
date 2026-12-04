@@ -11,7 +11,7 @@ import { useEffect, useRef } from 'react';
 import type { AgentSnapshot } from '@overdeck/contracts';
 import type { AskUserQuestionSubject } from '../../components/AskUserQuestionDialog';
 import type { PlanApprovalSubject } from '../../components/PlanApprovalDialog';
-import type { TerminalPendingPermission } from '../../components/TerminalPermissionDialog';
+import type { TerminalPendingPermission } from '../../lib/permissionPromptView';
 import { dismissPendingInputNotification, showPendingInputNotification } from './usePermissionNotifications';
 
 export type ConvAskUserQuestionRow = {

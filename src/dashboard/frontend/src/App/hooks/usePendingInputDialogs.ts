@@ -6,7 +6,6 @@ import type { ClaudeChannelPermissionBehavior } from '@overdeck/contracts';
 import type { ConfirmationRequest } from '../../components/ConfirmationDialog';
 import type { AskUserQuestionSubject } from '../../components/AskUserQuestionDialog';
 import type { PlanApprovalSubject } from '../../components/PlanApprovalDialog';
-import { useTerminalPermissionDialog } from './useTerminalPermissionDialog';
 import { usePermissionNotifications } from './usePermissionNotifications';
 import { useHeldMessageRelease } from './useHeldMessageRelease';
 import { useLivePendingAgentInputs } from './useLivePendingAgentInputs';
@@ -16,6 +15,8 @@ import { useAskUserQuestionUiStore } from '../../lib/askUserQuestionUiStore';
 import { refreshDashboardState } from '../../lib/refresh-dashboard-state';
 import { fetchWithTimeout } from '../../lib/apiFetch';
 import { navigateToDecisionSubject } from '../../lib/navigateToDecision';
+import { permissionPromptView, terminalPermissionKey } from '../../lib/permissionPromptView';
+import { usePermissionDismissals } from '../../lib/permissionDismissals';
 import { showDeliveredToast } from '../../lib/deliveredToast';
 import { buildPendingAnswerRequest, parseCodexOptionNumber, postPendingAnswer, type PendingAnswerTarget } from '../../lib/pendingInputAnswer';
 import type { Issue } from '../../types';
@@ -66,6 +67,7 @@ export function usePendingInputDialogs() {
   const reconcileAnsweredAskUserQuestions = useAskUserQuestionUiStore((s) => s.reconcileAnswered);
   const reconcileDismissedAskUserQuestions = useAskUserQuestionUiStore((s) => s.reconcileDismissed);
   const askUserQuestionReopenId = useAskUserQuestionUiStore((s) => s.reopenId);
+  const dismissedPermissionKeys = usePermissionDismissals((s) => s.keys);
   const askUserQuestionReopenNonce = useAskUserQuestionUiStore((s) => s.reopenNonce);
   const requestAskUserQuestionReopen = useAskUserQuestionUiStore((s) => s.requestReopen);
   const [optimisticallyResolvedChannelPermissionRequestIds, setOptimisticallyResolvedChannelPermissionRequestIds] =
@@ -75,7 +77,6 @@ export function usePendingInputDialogs() {
   // Latest pending-input feed rows, readable from the reopen effect without
   // re-running it on every 4s poll (FR-5 routing needs the conv rows).
   const convAskUserQuestionRowsRef = useRef<ConvAskUserQuestionRow[]>([]);
-  const focusTerminalPermissionRef = useRef<(conversationName: string) => void>(() => {});
 
   useEffect(() => {
     if (!askUserQuestionReopenId) return;
@@ -93,9 +94,15 @@ export function usePendingInputDialogs() {
     // AUQ wins when both are somehow pending (it blocks the plan answer anyway).
     const convRow = convAskUserQuestionRowsRef.current.find((c) => c.name === askUserQuestionReopenId);
     // PAN-4278 — a terminal permission prompt blocks everything else the
-    // conversation shows, so a click on its notification opens that dialog.
+    // conversation shows. PAN-6014 — its answer lives in the conversation view
+    // (the inline card, or terminal mode for a prompt the card can't show), so
+    // a click on its notification goes there instead of opening a modal.
     if (convRow?.pendingPermission) {
-      focusTerminalPermissionRef.current(askUserQuestionReopenId);
+      navigateToDecisionSubject({
+        id: askUserQuestionReopenId,
+        source: 'conversation',
+        permissionView: permissionPromptView(convRow.pendingPermission),
+      });
       return;
     }
     const hasAuq = agentEntry?.pendingAskUserQuestion != null || convRow?.pendingAskUserQuestion != null;
@@ -165,13 +172,27 @@ export function usePendingInputDialogs() {
     refetchIntervalInBackground: true,
   });
   convAskUserQuestionRowsRef.current = convAskUserQuestionRows;
-  // PAN-4278 — terminal permission prompts share the channel-permission tier:
-  // they wait while a channel request shows and hold back the AUQ/plan dialogs.
-  const { focus: focusTerminalPermission, ...terminalPermissionDialog } =
-    useTerminalPermissionDialog(convAskUserQuestionRows, currentChannelPermissionRequest !== null);
-  focusTerminalPermissionRef.current = focusTerminalPermission;
+  // PAN-4278 — a terminal permission prompt is announced here; PAN-6014 — it is
+  // answered in its conversation view (ConversationPermissionCard), never a modal.
   usePermissionNotifications(convAskUserQuestionRows, requestAskUserQuestionReopen);
   useHeldMessageRelease();
+
+  // PAN-4278 / PAN-6014 — a conversation parked on a terminal permission prompt
+  // takes no question or plan answer: those answers are keystrokes, and Enter
+  // would land on the permission menu. Its question and plan dialogs wait until
+  // the prompt is answered (in the conversation view's card or its terminal).
+  // A dismissed hook-only entry (likely stale) releases the hold.
+  const permissionBlockedConversations = new Set(
+    convAskUserQuestionRows
+      .filter((c) => c.pendingPermission && !dismissedPermissionKeys.has(terminalPermissionKey(c.name, c.pendingPermission)))
+      .map((c) => c.name),
+  );
+  // The same hold for an agent parked on a pane-detected tool permission.
+  const permissionBlockedAgents = new Set(
+    [...agentsWithAskUserQuestion, ...agentsWithProposedPlan].filter((a) => hasDetectedToolPermission(a)).map((a) => a.id),
+  );
+  const permissionBlocked = (s: { kind: 'agent' | 'conv'; id: string }) =>
+    s.kind === 'conv' ? permissionBlockedConversations.has(s.id) : permissionBlockedAgents.has(s.id);
 
   // PAN-1520 (FR-3) — plan-approval subjects across agents and conversations,
   // mirroring the AUQ subject assembly below.
@@ -203,6 +224,7 @@ export function usePendingInputDialogs() {
   const visiblePlanApprovalSubjects = planApprovalSubjects.filter((s) => {
     const toolUseId = s.pendingProposedPlan?.toolUseId;
     if (!toolUseId) return false;
+    if (permissionBlocked(s)) return false;
     if (resolvedPlanToolUseIds.has(toolUseId)) return false;
     if (dismissedPlanSubjectIds.has(s.id)) return false;
     return true;
@@ -241,6 +263,7 @@ export function usePendingInputDialogs() {
   const visibleAskUserQuestionSubjects = askUserQuestionSubjects.filter((s) => {
     const toolUseId = s.pendingAskUserQuestion?.toolUseId;
     if (!toolUseId) return false;
+    if (permissionBlocked(s)) return false;
     if (optimisticallyAnsweredAskUserQuestionIds.has(toolUseId)) return false;
     if (dismissedAskUserQuestionAgentIds.has(s.id)) return false;
     return true;
@@ -588,12 +611,11 @@ export function usePendingInputDialogs() {
     isChannelPermissionSubmitting: channelPermissionResponseMutation.isPending,
     handleAllowChannelPermission,
     handleDenyChannelPermission,
-    terminalPermissionDialog,
-    currentAskUserQuestionSubject: terminalPermissionDialog.isOpen ? null : currentAskUserQuestionSubject,
+    currentAskUserQuestionSubject,
     isAskUserQuestionSubmitting: askUserQuestionAnswerMutation.isPending || codexApprovalMutation.isPending,
     handleSubmitAskUserQuestion,
     handleDismissAskUserQuestion,
-    currentPlanApprovalSubject: terminalPermissionDialog.isOpen ? null : currentPlanApprovalSubject,
+    currentPlanApprovalSubject,
     isPlanActionSubmitting: planActionMutation.isPending,
     handleApprovePlan,
     handleRequestPlanChanges,

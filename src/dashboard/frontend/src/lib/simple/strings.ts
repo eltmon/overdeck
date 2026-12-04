@@ -85,6 +85,10 @@ export const SIMPLE_STRINGS = {
     // from the agent's screen rather than asked through a form) shows the
     // terminal tail so the operator can see what the decision actually is.
     screenExcerptLabel: "Here's what it's showing on its screen:",
+    // PAN-6014 — a permission prompt is answered in the agent's terminal.
+    permissionTitle: 'It needs your permission to continue',
+    permissionSub: 'It is waiting on a permission prompt. Read it and answer it in its terminal.',
+    permissionOpen: 'Answer in the terminal',
     questionAskedPrefix: 'Asked ',
     questionPauseSuffix: 'work pauses until you answer — everything else keeps going',
     questionAnswerPlaceholder: 'Or type your own answer…',

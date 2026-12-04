@@ -163,7 +163,9 @@ function NeedsYouItemCard({ card, onOpen }: { card: SimpleNeedsYouCard; onOpen: 
 /** One Needs-you card per shared selector item (N-D3, N-D4). */
 function NeedsYouCardView({ card, openSimpleIssue }: { card: SimpleNeedsYouCard; openSimpleIssue: (id: string) => void }) {
   const onOpen = () => {
-    if (card.derivation) openIssue(card.derivation, openSimpleIssue);
+    // PAN-6014: a permission prompt is answered in the session's conversation
+    // view (its terminal for an agent); the simple issue page can't answer it.
+    if (card.derivation && !card.item.subject?.permissionView) openIssue(card.derivation, openSimpleIssue);
     else card.item.open();
   };
   if (card.card === 'question' && card.derivation) {

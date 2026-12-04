@@ -48,7 +48,7 @@ const PANE_OPTIONS: Array<{ id: Pane; label: string }> = [
 
 export function ConversationTerminalView({ conversation }: ConversationTerminalViewProps) {
   if (!companionTerminalKindFor(conversation)) {
-    return <XTerminal sessionName={conversation.tmuxSession} wsPath={terminalWsPathFor(conversation.name) ?? undefined} />;
+    return <XTerminal sessionName={conversation.tmuxSession} wsPath={terminalWsPathFor(conversation.name) ?? undefined} focusKey={conversation.name} />;
   }
   return <CompanionTerminalView key={conversation.name} conversation={conversation} />;
 }
@@ -138,7 +138,7 @@ function CompanionTerminalView({ conversation }: ConversationTerminalViewProps) 
         )}
       </div>
       {pane === 'runtime' ? (
-        <XTerminal sessionName={conversation.tmuxSession} wsPath={terminalWsPathFor(conversation.name) ?? undefined} />
+        <XTerminal sessionName={conversation.tmuxSession} wsPath={terminalWsPathFor(conversation.name) ?? undefined} focusKey={conversation.name} />
       ) : state.phase === 'attached' ? (
         <XTerminal
           key={`${state.sessionName}:${state.generation}`}

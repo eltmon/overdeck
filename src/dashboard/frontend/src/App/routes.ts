@@ -65,6 +65,16 @@ function getTabFromPath(): Tab {
 }
 
 /** Extract issue id from /issues/:id direct-link routes. */
+/**
+ * PAN-6014 — what /issues/:id opens. Simple mode opens the simple issue page,
+ * except a link to one agent's session (`?agent=`, what a Needs-you permission
+ * row opens): that is the agent's conversation view, the drawer's Conversation
+ * | Terminal session, in either mode — the simple page has no terminal.
+ */
+export function issueRouteSurface(mode: 'simple' | 'advanced', search = window.location.search): 'simple-page' | 'drawer' {
+  return mode === 'simple' && !new URLSearchParams(search).has('agent') ? 'simple-page' : 'drawer';
+}
+
 export function getIssueIdFromPath(path = window.location.pathname): string | null {
   const match = path.match(/^\/issues\/([^/]+)$/);
   if (!match) return null;

@@ -78,6 +78,7 @@ function DecisionRow({ decision, onOpenSubject }: { decision: Decision; onOpenSu
     decision.pendingAskUserQuestion?.questions?.[0]?.question ??
     (decision.pendingProposedPlan ? 'A plan is ready for your review.' : enrichmentTitle ?? decision.permissionSummary ?? heldPrompt ?? describePendingInput(decision.kinds, decision.turnEndAssessment));
   const issueRef = formatIssueRef(decision.issueId, decision.issueTitle);
+  const permissionOnly = decision.permissionView !== undefined && !decision.pendingAskUserQuestion && !decision.pendingProposedPlan;
   const deftChips = deftEscalationChips(decision);
 
   return (
@@ -132,7 +133,12 @@ function DecisionRow({ decision, onOpenSubject }: { decision: Decision; onOpenSu
         </button>
       )}
       {!heldOnly && !decision.remote && (
-        <button type="button" className={styles.answer} onClick={() => requestReopen(decision.id)}>
+        <button
+          type="button"
+          className={styles.answer}
+          // PAN-6014: a permission prompt is answered in its conversation view, not a dialog.
+          onClick={() => (permissionOnly ? navigateToDecisionSubject(decision) : requestReopen(decision.id))}
+        >
           Answer
         </button>
       )}

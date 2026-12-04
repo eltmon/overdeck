@@ -15,7 +15,7 @@ import { needsYouTick, type DerivedIssueState } from '@overdeck/contracts'
 import { useDashboardStore, selectIssues, type PendingInputSubject } from '../store'
 import { usePendingInputSubjects, useDecisions, type Decision } from '../useDecisions'
 import { useAskUserQuestionUiStore } from '../askUserQuestionUiStore'
-import { navigateToDecisionSubject } from '../navigateToDecision'
+import { navigateToDecisionSubject, openPendingInputSubject } from '../navigateToDecision'
 import { openAgentRequestDialog } from '../agentRequestDialogStore'
 import { useRestartRecoveryDialogStore } from '../restartRecoveryDialogStore'
 import { describePendingInput } from '../pendingInput'
@@ -120,15 +120,6 @@ function subjectAsk(subject: PendingInputSubject, resolution: SubjectResolution)
   )
 }
 
-function openSubject(subject: PendingInputSubject): void {
-  if (subject.source === 'conversation' && subject.permissionAnswerable === false) {
-    navigateToDecisionSubject({ id: subject.agentId, source: 'conversation', view: 'terminal' })
-    return
-  }
-  navigateToDecisionSubject({ id: subject.agentId, source: subject.source, issueId: subject.issueId })
-  useAskUserQuestionUiStore.getState().requestReopen(subject.agentId)
-}
-
 /** D4: a conversation owner files under its own project, falling back to its issue; an agent owner files under its issue. */
 function agentRequestProjectKey(request: NonNullable<Decision['agentRequest']>, projectOf: ProjectResolver): string | undefined {
   if (request.agentKind === 'conversation') {
@@ -184,7 +175,7 @@ export function buildNeedsYouItems(sources: NeedsYouSources, opts?: { projectKey
       kind: 'pending-input',
       title: (issueId ? formatIssueRef(issueId, issueTitles.get(issueId)) : null) ?? subject.conversationTitle ?? subject.agentId,
       ask: subjectAsk(subject, resolution),
-      open: () => openSubject(subject),
+      open: () => openPendingInputSubject(subject),
       subject,
       ...(issueId ? { issueId } : {}),
       ...(subject.since ? { since: subject.since } : {}),
