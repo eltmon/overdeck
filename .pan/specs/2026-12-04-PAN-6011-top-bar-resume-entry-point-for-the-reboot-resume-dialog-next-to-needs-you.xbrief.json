@@ -4,17 +4,17 @@
     "created": "2026-12-04T14:53:26Z",
     "author": "overdeck/0.0.0",
     "description": "Plan for PAN-6011: Top-bar 'Resume…' entry point for the reboot resume dialog, next to Needs you",
-    "updated": "2026-12-04T15:01:03.929Z"
+    "updated": "2026-12-04T15:03:17.350Z"
   },
   "plan": {
     "id": "pan-6011",
     "title": "Top-bar 'Resume…' entry point for the reboot resume dialog, next to Needs you",
-    "status": "proposed",
+    "status": "running",
     "uid": "08baaefb-baf7-4486-bb49-69cd9565e806",
     "author": "agent:claude-opus-5-5",
-    "sequence": 2,
+    "sequence": 5,
     "created": "2026-12-04T14:53:26Z",
-    "updated": "2026-12-04T15:01:03.929Z",
+    "updated": "2026-12-04T15:03:17.350Z",
     "references": [
       {
         "uri": "https://github.com/eltmon/overdeck/issues/6011",
@@ -636,5 +636,5 @@
       "promotionIntent": "automatic"
     }
   },
-  "status": "proposed"
+  "status": "active"
 }
