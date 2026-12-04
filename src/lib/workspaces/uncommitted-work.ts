@@ -174,7 +174,7 @@ export async function checkWorkspaceUncommittedWork(
       return { clean: false, reason: `uncommitted changes in ${dir}: ${describePaths(paths)}` };
     }
 
-    const unheld = await findUnheldCommitWork(dir, checkoutRole(dir, workspacePath, roots));
+    const unheld = await findUnheldCommitWork(dir, checkoutRole(dir, workspacePath, roots), workspacePath);
     if (unheld) return { clean: false, reason: unheld };
 
     try {
@@ -199,8 +199,9 @@ function errorLine(err: unknown): string {
 
 /**
  * Which branches hold a checkout's commits: those of the member repo it is,
- * or whose `.swarm/` worktree it is (the nearest configured root above it).
- * The root of a polyrepo workspace is the wrapper repo. Null when unknown.
+ * or of the nearest configured root above it (`findUnheldCommitWork` checks
+ * that the two share a repository). The root of a polyrepo workspace is the
+ * wrapper repo. Null when no root covers it.
  */
 function checkoutRole(dir: string, workspacePath: string, roots: WorkspaceRepoRoot[]): CheckoutRole | null {
   const polyrepo = roots.some((root) => root.isPolyrepo || root.degradedPolyrepo);
@@ -208,5 +209,7 @@ function checkoutRole(dir: string, workspacePath: string, roots: WorkspaceRepoRo
   const owner = roots
     .filter((root) => !root.degradedPolyrepo && (dir === root.dir || dir.startsWith(`${root.dir}${sep}`)))
     .sort((a, b) => b.dir.length - a.dir.length)[0];
-  return owner ? { kind: 'member', branches: { targetBranch: owner.targetBranch, sourceBranch: owner.sourceBranch } } : null;
+  return owner
+    ? { kind: 'member', rootDir: owner.dir, branches: { targetBranch: owner.targetBranch, sourceBranch: owner.sourceBranch } }
+    : null;
 }

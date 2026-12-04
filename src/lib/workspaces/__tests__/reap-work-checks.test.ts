@@ -145,6 +145,57 @@ describe('checkWorkspaceUncommittedWork beyond git status (PAN-5990)', () => {
       expect(result.reason).toContain(`branch ${BRANCH}-worker-1 in ${worker}`);
     });
 
+    it('keeps a separate clone inside the workspace whose own main holds an unpushed commit', async () => {
+      const clone = join(ws, 'refclone');
+      git(root, ['clone', '-q', join(root, 'origin.git'), clone]);
+      commitFile(clone, 'unpushed.ts', 'unpushed\n', 'unpushed work');
+
+      expect((await verdict(ws)).reason).toContain(`cannot tell which branch holds the commits in ${clone}`);
+    });
+
+    describe('a member cloned into the workspace (its refs die with the folder)', () => {
+      let member: string;
+
+      beforeEach(() => {
+        mocks.members = ['api'];
+        const wrapper = join(root, 'cloned-wrapper');
+        mkdirSync(wrapper);
+        member = join(wrapper, 'api');
+        git(root, ['clone', '-q', join(root, 'origin.git'), member]);
+        git(member, ['switch', '-q', '-c', BRANCH]);
+        commitFile(member, 'api.ts', 'api\n', 'api work');
+        git(member, ['push', '-q', 'origin', BRANCH]);
+        ws = wrapper;
+      });
+
+      it('accepts it when every commit is on origin', async () => {
+        expect(await verdict(ws)).toEqual({ clean: true });
+      });
+
+      it('keeps an unpushed commit on the local feature branch', async () => {
+        commitFile(member, 'more.ts', 'more\n', 'unpushed feature work');
+        expect((await verdict(ws)).reason).toContain(`branch ${BRANCH} in ${member}`);
+      });
+
+      it('keeps an unpushed commit on another local branch that is not checked out', async () => {
+        git(member, ['switch', '-q', '-c', 'side']);
+        commitFile(member, 'side.ts', 'side\n', 'side work');
+        git(member, ['switch', '-q', BRANCH]);
+        expect((await verdict(ws)).reason).toContain('1 commit(s) on neither main nor feature/pan-1');
+      });
+
+      it('keeps a stash entry', async () => {
+        // What a stash records: a commit on HEAD under refs/stash, the tree clean.
+        const tree = git(member, ['rev-parse', 'HEAD^{tree}']);
+        const entry = git(member, ['commit-tree', tree, '-p', 'HEAD', '-m', 'WIP on feature/pan-1']);
+        git(member, ['update-ref', '--create-reflog', 'refs/stash', entry]);
+        // A newer entry on top that origin holds: the first now lives only in the reflog.
+        git(member, ['update-ref', '--create-reflog', 'refs/stash', git(member, ['rev-parse', 'HEAD'])]);
+        expect(git(member, ['status', '--porcelain'])).toBe('');
+        expect((await verdict(ws)).reason).toContain('on neither main nor feature/pan-1');
+      });
+    });
+
     describe('the polyrepo wrapper', () => {
       let wrapper: string;
 
@@ -166,6 +217,13 @@ describe('checkWorkspaceUncommittedWork beyond git status (PAN-5990)', () => {
       it('keeps a commit of anything else, such as a PRD draft', async () => {
         commitFile(wrapper, '.pan/drafts/pan-1.md', '# PRD\n', 'draft');
         expect((await verdict(wrapper)).reason).toContain(`the workspace repo ${wrapper} holds 1 local commit(s)`);
+      });
+
+      it('keeps such a commit on a branch that is not checked out', async () => {
+        git(wrapper, ['switch', '-q', '-c', 'notes']);
+        commitFile(wrapper, 'notes.md', 'notes\n', 'notes');
+        git(wrapper, ['switch', '-q', 'master']);
+        expect((await verdict(wrapper)).reason).toContain('holds 1 local commit(s)');
       });
     });
   });
@@ -217,6 +275,7 @@ describe('checkWorkspaceUncommittedWork beyond git status (PAN-5990)', () => {
       write(join(ws, '.overdeck', 'continue.json'), '{}\n');
       write(join(ws, '.overdeck', 'verification', '2026-12-03T12-00-00-000Z-abcd1234.json'), '{}\n');
       write(join(ws, '.overdeck', 'feedback', '001-review-pass.md'), 'ok\n');
+      write(join(ws, '.overdeck', 'context', 'workspace.md'), '# workspace layer\n');
       expect(await verdict(ws)).toEqual({ clean: true });
     });
 
@@ -292,6 +351,15 @@ describe('checkWorkspaceUncommittedWork beyond git status (PAN-5990)', () => {
 
       write(join(ws, '.claude', 'commands', 'mine.md'), '# mine\n');
       expect((await verdict(ws)).reason).toContain('.claude/commands/mine.md');
+    });
+
+    it('does not keep the pan sync mirror of the checkout\'s own skills/; keeps a diverged copy', async () => {
+      commitFile(ws, 'skills/house/SKILL.md', '# house\n', 'house skill');
+      write(join(ws, '.claude', 'skills', 'house', 'SKILL.md'), '# house\n');
+      expect(await verdict(ws)).toEqual({ clean: true });
+
+      write(join(ws, '.claude', 'skills', 'house', 'SKILL.md'), '# house, edited here\n');
+      expect((await verdict(ws)).reason).toContain('.claude/skills/house/SKILL.md');
     });
 
     it('does not keep a .hume-config as Overdeck writes it; keeps an edited one', async () => {

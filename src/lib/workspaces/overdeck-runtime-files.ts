@@ -22,7 +22,9 @@
  * - plan-artifact-backups/: `overdeck/plan-artifact-commit.ts`
  * - config.yaml, projects.yaml, settings.json: `workspace-manager/migration.ts` (copies of `~/.overdeck`)
  * - feedback/NNN-<specialist>-<outcome>.md: `pan-dir/feedback.ts`
- * Committed content (`context/`, `memory/`) is never listed here.
+ * - context/workspace.md: the workspace context layer, assembled per workspace
+ *   and never committed (`context-layers/layers.ts`, `workspace-create.ts`)
+ * Committed content (the rest of `context/`, `memory/`) is never listed here.
  */
 
 const RUNTIME_FILES = new Set([
@@ -56,6 +58,7 @@ const RUNTIME_TEMP_FILES = [
 /** Runtime directories, each with the names its writer produces inside it. */
 const RUNTIME_DIR_ENTRIES: Record<string, RegExp> = {
   feedback: /^\d{3}-[^/]+\.md$/,
+  context: /^workspace\.md$/,
   verification: /^[^/]+\.json$/,
   'deft-lift': /^[0-9a-f]{16}\.(current|base|other)$/,
   // Plan artifacts moved aside under a timestamp, plus the folder's own `*` ignore file.

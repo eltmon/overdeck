@@ -43,6 +43,16 @@ function repo(dir: string): void {
   git(dir, 'commit', '-q', '-m', 'base');
 }
 
+/**
+ * A checkout as Overdeck makes one: a worktree on `feature/pan-1` of a repo
+ * that lives outside the workspace folder, so its refs outlive the reap.
+ */
+function worktree(root: string, dir: string): void {
+  const source = join(root, 'repos', dir.slice(root.length).replace(/[\\/]/g, '_'));
+  repo(source);
+  git(source, 'worktree', 'add', '-q', '-b', 'feature/pan-1', dir);
+}
+
 /** A polyrepo wrapper as Overdeck makes it: no remote, one commit of its `.gitignore`. */
 function wrapperRepo(dir: string): void {
   mkdirSync(dir, { recursive: true });
@@ -108,7 +118,7 @@ describe('checkWorkspaceUncommittedWork', () => {
     expect(await checkWorkspaceUncommittedWork(join(root, 'gone'), 'PAN-1')).toEqual({ clean: true, checked: [] });
 
     const ws = join(root, 'ws');
-    repo(ws);
+    worktree(root, ws);
     mkdirSync(join(ws, 'build'));
     writeFileSync(join(ws, 'build', 'out.js'), 'generated\n');
 
@@ -119,8 +129,8 @@ describe('checkWorkspaceUncommittedWork', () => {
     mocks.members = ['fe', 'api'];
     const ws = join(root, 'ws');
     mkdirSync(ws);
-    repo(join(ws, 'fe'));
-    repo(join(ws, 'api'));
+    worktree(root, join(ws, 'fe'));
+    worktree(root, join(ws, 'api'));
     git(join(ws, 'fe'), 'worktree', 'add', '-q', '-b', 'w1', join(ws, 'fe', '.swarm', 'worker-1'));
     mkdirSync(join(ws, 'src'));
 
@@ -140,8 +150,8 @@ describe('checkWorkspaceUncommittedWork', () => {
     mocks.members = ['fe', 'api'];
     const ws = join(root, 'ws');
     wrapperRepo(ws);
-    repo(join(ws, 'fe'));
-    repo(join(ws, 'api'));
+    worktree(root, join(ws, 'fe'));
+    worktree(root, join(ws, 'api'));
 
     expect(await checkWorkspaceUncommittedWork(ws, 'PAN-1')).toMatchObject({ clean: true });
 

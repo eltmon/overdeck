@@ -17,6 +17,9 @@
  * - `<workspace>/.env` when `workspace.env.template` renders it (`create.ts`).
  * - `.hume-config` when it holds exactly the two lines `create.ts` writes. The
  *   content, not the config, decides: a project may drop `hume` later.
+ * - `.claude/skills/<rel>` identical to `skills/<rel>`: `pan sync` run in a
+ *   checkout that keeps a top-level `skills/` mirrors it (`mirrorProjectSkills`
+ *   in `sync.ts`, whose manifest lives outside the checkout).
  */
 import { createHash } from 'node:crypto';
 import type { Dirent } from 'node:fs';
@@ -31,7 +34,7 @@ import { OVERDECK_WORKSPACE_SYNC_EXCLUDE_PATTERNS } from '../workspace-sync-path
 const MANIFEST_PATH = '.claude/.overdeck-manifest.json';
 const HUME_CONFIG_PATH = '.hume-config';
 const GENERATED_HUME_CONFIG = /^HUME_CONFIG_ID=([^\s=]+)\nVITE_HUME_CONFIG_ID=\1\n$/;
-/** Bound on the template walk; a project template is a handful of files. */
+/** Bound on the template and `skills/` walks; each is a handful of files. */
 const MAX_TEMPLATE_FILES = 5_000;
 const MAX_TEMPLATE_DEPTH = 8;
 
@@ -69,11 +72,11 @@ async function unmodifiedManifestFiles(workspacePath: string): Promise<string[]>
   return files;
 }
 
-/** Every file under `dir`, relative to it; throws past the bounds. */
+/** Every file under `dir`, relative to it (none when it is missing); throws past the bounds. */
 async function listFiles(dir: string): Promise<string[]> {
   const files: string[] = [];
   const walk = async (current: string, prefix: string, depth: number): Promise<void> => {
-    if (depth > MAX_TEMPLATE_DEPTH) throw new Error(`template folder ${dir} is nested too deeply`);
+    if (depth > MAX_TEMPLATE_DEPTH) throw new Error(`${dir} is nested too deeply`);
     let entries: Dirent[];
     try {
       entries = await readdir(current, { withFileTypes: true });
@@ -84,7 +87,7 @@ async function listFiles(dir: string): Promise<string[]> {
       const rel = prefix ? `${prefix}/${entry.name}` : entry.name;
       if (entry.isDirectory()) await walk(join(current, entry.name), rel, depth + 1);
       else if (entry.isFile()) files.push(rel);
-      if (files.length > MAX_TEMPLATE_FILES) throw new Error(`template folder ${dir} holds too many files`);
+      if (files.length > MAX_TEMPLATE_FILES) throw new Error(`${dir} holds too many files`);
     }
   };
   await walk(dir, '', 0);
@@ -134,6 +137,20 @@ async function generatedHumeConfig(workspacePath: string): Promise<string[]> {
   }
 }
 
+/** `.claude/skills/` files identical to the checkout's own `skills/` source. */
+async function mirroredProjectSkills(workspacePath: string): Promise<string[]> {
+  const sourceDir = join(workspacePath, 'skills');
+  if (!existsSync(sourceDir)) return [];
+  const files: string[] = [];
+  for (const rel of await listFiles(sourceDir)) {
+    const source = await sha256(join(sourceDir, rel));
+    if (source !== null && await sha256(join(workspacePath, '.claude', 'skills', rel)) === source) {
+      files.push(`.claude/skills/${rel}`);
+    }
+  }
+  return files;
+}
+
 /**
  * The paths (relative to the workspace root, `/`-separated) Overdeck wrote
  * there and that are still as written. Throws when a source cannot be read
@@ -145,5 +162,6 @@ export async function loadOverdeckWrittenPaths(workspacePath: string, issueId: s
     ...await unmodifiedManifestFiles(workspacePath),
     ...await projectTemplateFiles(issueId),
     ...await generatedHumeConfig(workspacePath),
+    ...await mirroredProjectSkills(workspacePath),
   ]);
 }

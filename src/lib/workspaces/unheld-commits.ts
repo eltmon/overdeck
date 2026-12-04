@@ -10,16 +10,23 @@
  *   dir) always keeps it.
  * - A member checkout keeps it when `git rev-list HEAD --not <target>
  *   <verified branch>` is non-empty: the merge proof covers the target and the
- *   feature branch tips (local and `origin/`), nothing else.
+ *   feature branch tips (local and `origin/`), nothing else. A checkout below
+ *   a member (a `.swarm/` worktree) is judged by that member's branches only
+ *   when it shares the member's repository (`--git-common-dir`); a separate
+ *   clone has unknown branches and is kept.
+ * - When the repository itself lives inside the workspace folder, its local
+ *   refs, other branches and stash die with the folder: only `origin/` refs
+ *   hold anything, and every local branch and the stash are judged too.
  * - The polyrepo wrapper has no remote, target or feature branch: Overdeck
- *   commits its `.gitignore` and pipeline records there. Any of its commits
- *   that touches another path keeps it.
+ *   commits its `.gitignore` and pipeline records there. Any commit on any of
+ *   its branches or in its stash that touches another path keeps it.
  *
  * Fail closed: a git call that fails or times out is a reason to keep.
  */
 import { execFile } from 'node:child_process';
 import { existsSync } from 'node:fs';
-import { join } from 'node:path';
+import { realpath } from 'node:fs/promises';
+import { join, sep } from 'node:path';
 import { promisify } from 'node:util';
 
 import { isStatePlanePath } from '../state-plane.js';
@@ -48,7 +55,8 @@ export interface CheckoutBranches {
 }
 
 export type CheckoutRole =
-  | { kind: 'member'; branches: CheckoutBranches }
+  /** `rootDir` is the member checkout whose branches apply (the checkout itself, or the one above it). */
+  | { kind: 'member'; rootDir: string; branches: CheckoutBranches }
   | { kind: 'wrapper' };
 
 async function git(dir: string, args: string[]): Promise<string> {
@@ -71,23 +79,43 @@ function listCommits(commits: string[]): string {
   return commits.length > SHOWN_COMMITS ? `${shown} and ${commits.length - SHOWN_COMMITS} more` : shown;
 }
 
-/** The refs that hold a member checkout's commits, of those that exist. */
-async function holdingRefs(dir: string, branches: CheckoutBranches): Promise<{ target: string[]; source: string[] }> {
+/** Every stash entry (the ref's tip and its reflog), which die with a repository inside the folder. */
+async function stashEntries(dir: string): Promise<string[]> {
+  if (!(await git(dir, ['for-each-ref', '--format=%(refname)', 'refs/stash'])).trim()) return [];
+  return lines(await git(dir, ['log', '--walk-reflogs', '--format=%H', 'refs/stash']));
+}
+
+async function commonDir(dir: string): Promise<string> {
+  return realpath((await git(dir, ['rev-parse', '--path-format=absolute', '--git-common-dir'])).trim());
+}
+
+/** The refs that hold a member checkout's commits, of those that exist (only `origin/` ones when local refs die). */
+async function holdingRefs(dir: string, branches: CheckoutBranches, localRefsSurvive: boolean): Promise<{ target: string[]; source: string[] }> {
   const existing = new Set(lines(await git(dir, [
     'for-each-ref', '--format=%(refname)',
     `refs/remotes/origin/${branches.targetBranch}`, `refs/heads/${branches.targetBranch}`,
     `refs/heads/${branches.sourceBranch}`, `refs/remotes/origin/${branches.sourceBranch}`,
   ])));
-  const pick = (branch: string) => [`refs/remotes/origin/${branch}`, `refs/heads/${branch}`].filter((ref) => existing.has(ref));
+  const pick = (branch: string) => [`refs/remotes/origin/${branch}`, ...(localRefsSurvive ? [`refs/heads/${branch}`] : [])]
+    .filter((ref) => existing.has(ref));
   return { target: pick(branches.targetBranch), source: pick(branches.sourceBranch) };
 }
 
-async function memberUnheldReason(dir: string, branches: CheckoutBranches): Promise<string | null> {
-  const refs = await holdingRefs(dir, branches);
-  if (refs.target.length === 0) {
-    return `cannot tell which commits in ${dir} are kept: no ${branches.targetBranch} or origin/${branches.targetBranch} ref`;
+async function memberUnheldReason(dir: string, role: Extract<CheckoutRole, { kind: 'member' }>, workspacePath: string): Promise<string | null> {
+  const { branches } = role;
+  const common = await commonDir(dir);
+  if (dir !== role.rootDir && common !== await commonDir(role.rootDir)) {
+    return `cannot tell which branch holds the commits in ${dir}: it is not a worktree of ${role.rootDir}'s repository`;
   }
-  const commits = lines(await git(dir, ['rev-list', 'HEAD', '--not', ...refs.target, ...refs.source]));
+  const workspace = await realpath(workspacePath);
+  const localRefsSurvive = common !== workspace && !common.startsWith(`${workspace}${sep}`);
+  const refs = await holdingRefs(dir, branches, localRefsSurvive);
+  if (refs.target.length === 0) {
+    return `cannot tell which commits in ${dir} are kept: no ${localRefsSurvive ? `${branches.targetBranch} or ` : ''}origin/${branches.targetBranch} ref`;
+  }
+  // A repository inside the folder loses every local branch and its stash too.
+  const tips = localRefsSurvive ? ['HEAD'] : ['HEAD', '--branches', ...await stashEntries(dir)];
+  const commits = lines(await git(dir, ['rev-list', ...tips, '--not', ...refs.target, ...refs.source]));
   if (commits.length === 0) return null;
   let head = 'HEAD';
   try {
@@ -100,7 +128,8 @@ async function memberUnheldReason(dir: string, branches: CheckoutBranches): Prom
 
 async function wrapperUnheldReason(dir: string): Promise<string | null> {
   // `--format=%x00%H` marks each commit; the paths it touches follow it.
-  const log = await git(dir, ['log', '--no-renames', '--format=%x00%H', '--name-only', 'HEAD', '--not', '--remotes']);
+  // `--all` covers every branch and the stash, which die with the folder.
+  const log = await git(dir, ['log', '--no-renames', '--format=%x00%H', '--name-only', '--all', ...await stashEntries(dir), '--not', '--remotes']);
   const commits: string[] = [];
   for (const block of log.split('\0').filter((entry) => entry.trim())) {
     const [sha, ...paths] = lines(block);
@@ -110,8 +139,8 @@ async function wrapperUnheldReason(dir: string): Promise<string | null> {
   return `the workspace repo ${dir} holds ${commits.length} local commit(s) beyond its .gitignore and pipeline records: ${listCommits(commits)}`;
 }
 
-/** Why the checkout at `dir` holds committed work the reap would lose, or null. */
-export async function findUnheldCommitWork(dir: string, role: CheckoutRole | null): Promise<string | null> {
+/** Why the checkout at `dir`, inside `workspacePath`, holds committed work the reap would lose, or null. */
+export async function findUnheldCommitWork(dir: string, role: CheckoutRole | null, workspacePath: string): Promise<string | null> {
   try {
     const gitDir = (await git(dir, ['rev-parse', '--absolute-git-dir'])).trim();
     for (const [marker, operation] of IN_PROGRESS_MARKERS) {
@@ -125,7 +154,7 @@ export async function findUnheldCommitWork(dir: string, role: CheckoutRole | nul
       throw err;
     }
     if (!role) return `cannot tell which branch holds the commits in ${dir}`;
-    return role.kind === 'wrapper' ? await wrapperUnheldReason(dir) : await memberUnheldReason(dir, role.branches);
+    return role.kind === 'wrapper' ? await wrapperUnheldReason(dir) : await memberUnheldReason(dir, role, workspacePath);
   } catch (err) {
     return `cannot check the commits in ${dir}: ${firstLine(err)}`;
   }
