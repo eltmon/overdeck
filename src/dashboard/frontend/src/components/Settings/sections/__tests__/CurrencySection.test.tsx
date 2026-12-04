@@ -1,10 +1,9 @@
-import { readFileSync } from 'node:fs';
-import { resolve } from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { Coins } from 'lucide-react';
 import { fireEvent, render, screen } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { SettingsConfig } from '../../types';
 import { useDisplayCurrencyStore } from '../../../../lib/displayCurrency';
+import { SETTINGS_NAV_ITEMS } from '../../settingsPageConstants';
 import { CurrencySection } from '../CurrencySection';
 
 function settings(display?: SettingsConfig['display']): SettingsConfig {
@@ -81,18 +80,13 @@ describe('CurrencySection (ac3)', () => {
   });
 });
 
-const SETTINGS_PAGE_SOURCE = readFileSync(
-  resolve(fileURLToPath(import.meta.url), '../../../SettingsPage.tsx'),
-  'utf8',
-);
-const SETTINGS_PAGE_CONSTANTS_SOURCE = readFileSync(
-  resolve(fileURLToPath(import.meta.url), '../../../settingsPageConstants.ts'),
-  'utf8',
-);
-
 describe('CurrencySection nav wiring (ac4)', () => {
   it('registers a Currency nav entry whose id matches the section element', () => {
-    expect(SETTINGS_PAGE_CONSTANTS_SOURCE).toContain("{ id: 'currency', label: 'Currency', icon: Coins }");
-    expect(SETTINGS_PAGE_SOURCE).toContain('<CurrencySection formData={formData} onSettingsChange={applySettings} />');
+    const navItem = SETTINGS_NAV_ITEMS.find((item) => item.id === 'currency');
+    expect(navItem?.label).toBe('Currency');
+    expect(navItem?.icon).toBe(Coins);
+
+    render(<CurrencySection formData={settings()} onSettingsChange={vi.fn()} />);
+    expect(document.getElementById(navItem!.id)?.querySelector('h2')).toHaveTextContent(navItem!.label);
   });
 });
