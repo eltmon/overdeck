@@ -72,7 +72,7 @@ import {
 } from '../../../lib/overdeck/merge-sync.js';
 import { forgeForProject, listReadyIssuesForProject, mergedIssueIdsForProject, ReadySetUnavailableError } from './derived-issue-state.js';
 import { readOpenRepoPullRequests } from '../../../lib/overdeck/pr-listing.js';
-import { orderPolyrepoQueue, PolyrepoRefsUnavailableError, resolveReposForIssue } from './polyrepo-queue.js';
+import { MERGE_QUEUE_DEADLINE_MS, orderPolyrepoQueue, PolyrepoRefsUnavailableError, resolveReposForIssue } from './polyrepo-queue.js';
 import { evaluateIssueMergeGate } from '../../../lib/cloister/merge-gate.js';
 import { extractACFromDocument } from '../../../lib/xbrief/acceptance-criteria.js';
 import { findXBriefByIssue, invalidateXBriefIndex, readXBriefDocument } from '../../../lib/xbrief/xbrief-index.js';
@@ -298,6 +298,7 @@ async function getReadySetForProject(projectPath: string): Promise<ReadyFeature[
     computeMergeQueueFromCandidates(candidates, projectPath, {
       getPrUrl: resolveMergeQueuePrUrl,
     }).pipe(
+      Effect.timeout(MERGE_QUEUE_DEADLINE_MS), // PAN-5966: a hung git probe rejects; nothing is invalidated
       Effect.provide(nodeServicesLayer),
     ),
   );

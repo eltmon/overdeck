@@ -26,14 +26,17 @@ import type { ResolvedProjectRepo } from '../project-repos.js';
 
 const execFileAsync = promisify(execFile);
 
-const runGit = (args: string[], cwd: string) =>
-  execFileAsync('git', args, { cwd, maxBuffer: 16 * 1024 * 1024 });
-
 /**
- * PAN-5966: cleanup now also runs while the merge train is off, inside the
- * reconciler's per-project single-flight, so a hung `push --delete` must not
- * hold that slot forever. Every cleanup git call is bounded.
+ * PAN-5966: every git call here is bounded. The reconciler's single-flight
+ * holds a project until its tick settles, and the tick now also runs while
+ * the train is off, so one hung fetch must not stall the project forever.
+ * Generous, because assembly merges and pushes whole batches.
  */
+export const GIT_CALL_TIMEOUT_MS = 10 * 60_000;
+const runGit = (args: string[], cwd: string) =>
+  execFileAsync('git', args, { cwd, maxBuffer: 16 * 1024 * 1024, timeout: GIT_CALL_TIMEOUT_MS });
+
+/** PAN-5966: cleanup git calls get a tighter bound; a branch delete is quick or stuck. */
 export const CLEANUP_GIT_TIMEOUT_MS = 60_000;
 const runCleanupGit = (args: string[], cwd: string) =>
   execFileAsync('git', args, { cwd, maxBuffer: 16 * 1024 * 1024, timeout: CLEANUP_GIT_TIMEOUT_MS });

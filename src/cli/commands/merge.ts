@@ -194,7 +194,8 @@ const GENERATION_NAME_SHAPE = /^(uat\/)?[A-Za-z0-9][A-Za-z0-9._-]*$/;
  * `pan merge void <generation>`: the operator voids a UAT batch so it can
  * never merge (`POST /api/merge-train/generations/:name/void`, operator-only).
  * The dashboard's next merge-train tick removes its uat-* worktree and uat/*
- * branches. Nothing calls this automatically.
+ * branches; with the train on, that tick may assemble a fresh batch from the
+ * features that are still ready. Nothing calls this automatically.
  */
 export async function mergeVoidCommand(
   generation: string,
@@ -210,7 +211,8 @@ export async function mergeVoidCommand(
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), MERGE_VOID_REQUEST_TIMEOUT_MS);
   try {
-    const res = await call(`/api/merge-train/generations/${encodeURIComponent(name)}/void`, {
+    // The route re-adds `uat/`; sending it bare keeps an encoded slash out of the URL.
+    const res = await call(`/api/merge-train/generations/${encodeURIComponent(name.replace(/^uat\//, ''))}/void`, {
       method: 'POST',
       body: options.reason ? { reason: options.reason } : {},
       signal: controller.signal,
@@ -260,7 +262,7 @@ export function registerMergeCommands(program: Command): void {
 
   merge
     .command('void <generation>')
-    .description('Void a UAT batch so it can never merge; the next merge-train tick removes its worktree and uat/* branches')
+    .description('Void a UAT batch so it can never merge; the next merge-train tick removes its worktree and uat/* branches (with the train on, it may assemble a fresh batch from features still ready)')
     .option('--reason <text>', 'why the batch is voided (stored on the batch and journaled)')
     .action((generation: string, opts: { reason?: string }) => mergeVoidCommand(generation, opts));
 }

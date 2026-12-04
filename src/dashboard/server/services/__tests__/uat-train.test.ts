@@ -54,6 +54,7 @@ const mocks = vi.hoisted(() => ({
   reportDroppedMember: vi.fn(),
   orderPolyrepoQueue: vi.fn(),
   listProjectsSync: vi.fn(),
+  readOpenRepoPullRequests: vi.fn(),
 }));
 
 // PAN-5786: the reviewed-heads checks have their own tests (uat-reviewed-heads.test.ts); here
@@ -178,9 +179,15 @@ vi.mock('../derived-issue-state.js', async (importOriginal) => {
   const original = await importOriginal<typeof import('../derived-issue-state.js')>();
   return {
     ...original,
-    listReadyIssuesForProject: async () => mocks.listReadyIssuesForProject(),
+    listReadyIssuesForProject: async (...args: unknown[]) => mocks.listReadyIssuesForProject(...args),
     getDerivedIssueState: (...args: unknown[]) => mocks.getDerivedIssueState(...args),
   };
+});
+
+vi.mock('../../../../lib/overdeck/pr-listing.js', async (importOriginal) => {
+  const original = await importOriginal<typeof import('../../../../lib/overdeck/pr-listing.js')>();
+  mocks.readOpenRepoPullRequests.mockImplementation(original.readOpenRepoPullRequests);
+  return { ...original, readOpenRepoPullRequests: mocks.readOpenRepoPullRequests };
 });
 
 vi.mock('../../../../lib/flywheel-merge-order.js', async (importOriginal) => {
@@ -1361,6 +1368,22 @@ describe('runUatTrainReconcileAllProjects — merge train off', () => {
     const deps = mocks.reconcileUatGenerations.mock.calls[0]![1] as UatReconcilerDeps;
     expect(deps.isEnabled()).toBe(false);
     expect(deps.laneKey).toBeUndefined();
+  });
+
+  it('treats an unreadable GitHub PR listing as an unavailable ready set, never an empty one', async () => {
+    mocks.listProjectsSync.mockReturnValue([{ key: 'overdeck', config: monoConfig }]);
+    mocks.findProjectByPath.mockReturnValue(monoConfig);
+    mocks.listUatGenerations.mockReturnValue([{ ...live, projectRoot: MONO_ROOT }]);
+    await runUatTrainReconcileAllProjects();
+    const deps = mocks.reconcileUatGenerations.mock.calls[0]![1] as UatReconcilerDeps;
+    mocks.readOpenRepoPullRequests.mockResolvedValueOnce(null);
+    // The real reader calls the listing override uat-train hands it.
+    mocks.listReadyIssuesForProject.mockImplementationOnce(async (path: string, readDeps: { listPullRequests: (p: string) => Promise<unknown> }) => {
+      await readDeps.listPullRequests(path);
+      return [];
+    });
+
+    await expect(deps.getReadySet()).rejects.toThrow('ready set unavailable');
   });
 
   it('makes no forge read for a train-off project with nothing live', async () => {

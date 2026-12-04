@@ -331,7 +331,7 @@ describe('merge CLI', () => {
 
       await mergeVoidCommand('uat/min-dune-1128-3', { reason: 'gone' }, call as never);
 
-      expect(call).toHaveBeenCalledWith('/api/merge-train/generations/uat%2Fmin-dune-1128-3/void', expect.objectContaining({
+      expect(call).toHaveBeenCalledWith('/api/merge-train/generations/min-dune-1128-3/void', expect.objectContaining({
         method: 'POST', body: { reason: 'gone' },
       }));
       expect(logSpy).toHaveBeenCalledWith(expect.stringContaining('Voided uat/min-dune-1128-3'));

@@ -197,7 +197,8 @@ first too. There is no opaque "Ship batch" button: a batch builds itself,
 and nothing reaches `main` until you say so. To retire a batch that must not
 merge, run `pan merge void <batch> --reason "<why>"`: the batch is voided with
 your reason, its UAT stack stops, and its worktree and branches are removed on
-the next merge-train tick.
+the next merge-train tick. With the train on, that tick may build a fresh batch
+from the features that are still ready.
 
 **Merge batch** refuses when the batch needs UAT and its UAT stack is not
 running. A batch needs UAT when its project holds for UAT, or when any member

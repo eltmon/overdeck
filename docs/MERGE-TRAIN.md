@@ -287,7 +287,9 @@ answer waits at most 120 seconds for that), and an activity entry journals the
 void. It refuses an `assembling` batch, because the engine's final write would
 overwrite the void, and any batch that is already terminal. The next tick's
 cleanup removes the worktree and branches, whether the train is on or off.
-Nothing in the system calls it on its own.
+With the train on, that same tick may assemble a fresh batch from the features
+that are still ready: a void retires that tree, and does not hold the
+features back. Nothing in the system calls it on its own.
 
 ## Strikes
 

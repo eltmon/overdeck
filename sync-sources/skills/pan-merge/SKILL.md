@@ -1,11 +1,12 @@
 ---
 name: pan-merge
-description: "pan merge — merge an issue through the dashboard merge door, or cancel actionable Flywheel auto-merge rows"
+description: "pan merge — merge an issue through the dashboard merge door, cancel actionable Flywheel auto-merge rows, or void a UAT batch"
 triggers:
   - pan merge
   - merge an issue
   - cancel auto-merge
   - flywheel auto-merge cancel
+  - void a uat batch
 allowed-tools:
   - Bash
   - Read
@@ -13,13 +14,14 @@ allowed-tools:
 
 # pan merge
 
-Use this skill to merge an issue through Overdeck's merge door, or to cancel a pending, blocked, or failed Flywheel auto-merge row.
+Use this skill to merge an issue through Overdeck's merge door, to cancel a pending, blocked, or failed Flywheel auto-merge row, or to void a UAT batch.
 
 ## Commands
 
 ```bash
 pan merge <id>
 pan merge cancel <id>
+pan merge void <generation> [--reason <text>]
 ```
 
 ## Merge
@@ -43,6 +45,14 @@ Cancels one actionable Flywheel auto-merge row for the issue id. The command cal
 An issue can hold duplicate rows from separate scheduling attempts. When more actionable rows remain, the success message reports the count and tells you to re-run `pan merge cancel <id>` to clear the next row; repeat until the normal success message contains no remaining-row notice.
 
 If the cooldown has already expired and the selected row transitioned to `merging`, the command exits non-zero and reports that the merge is already in progress. If there is no actionable auto-merge row for the issue, it exits non-zero with `No pending auto-merge for <id>`.
+
+## Void a UAT batch
+
+```bash
+pan merge void uat/min-dune-1128-3 --reason "both members merged by hand"
+```
+
+Voids a `ready` or superseded UAT batch so it can never merge (`POST /api/merge-train/generations/:name/void`). The batch becomes `invalidated` with your reason, its UAT stack stops, and an activity entry records the void. The next merge-train tick removes its `uat-*` worktree and `uat/*` branches, with the train on or off; with the train on, that tick may assemble a fresh batch from the features still ready. It refuses a batch that is still assembling or already finished. The route is operator only, so an agent token gets 403: run it only when the operator asks.
 
 ## Guardrails
 
