@@ -1,11 +1,12 @@
 # Backlog Sequence
 
-_Last sequenced: 2026-12-04T19:39:04Z · model: claude-opus-5-5 · open: 706_
+_Last sequenced: 2026-12-04T20:09:16Z · model: claude-opus-5-5 · open: 707_
 
 
 | rank | issue | size | importance | condition | epic | depends-on | why |
 |------|-------|------|------------|-----------|------|------------|-----|
 | 1 | PAN-5986 | M | high | ok |  |  | In planning: persist pending request_secret/link_machine metadata so deploy restarts stop dropping them; never store secret values. |
+| 1 | PAN-6029 | S | high | ok |  |  | In pipeline: postinstall copies hooks into shared ~/.overdeck/bin non-atomically from any checkout; live hooks read truncated files. |
 | 5 | PAN-5567 | S | high | ok |  |  | Codex app-server threads hardcode on-request/workspace-write, so Read-only and Full access settings never apply. |
 | 7 | PAN-5566 | M | high | ok |  |  | UI/help text says Auto blocks destructive calls but the hook approves all; repo .pan.yaml can set bypass mode. |
 | 8 | PAN-5385 | S | critical | ok |  |  | Anywhere remote access is down for trickle clients: machine drops ICE candidates sent before session registers; small server fix |
@@ -329,6 +330,7 @@ _Last sequenced: 2026-12-04T19:39:04Z · model: claude-opus-5-5 · open: 706_
 | 379 | PAN-2501 | S | medium | ok |  |  | deleteResourceVenvEffect's HttpRouter.schemaParams call fails typecheck under the root tsconfig (masked by src/dashboard/** exclusion) |
 | 380 | PAN-2492 | S | medium | needs-refinement |  |  | pane-detected waits (rate-limit/session-resume) surface as 'needs you' but cannot be answered from the dashboard |
 | 381 | PAN-5865 | M | medium | ok |  |  | Add a calibrated traced-cost assertion beside Linux pid-net so budget 50 still catches slow leaks; confirm Herdr churn first. |
+| 381 | PAN-6030 | S | medium | ok |  |  | Costs page shows a 'null' issue row with $14,821; fold string-null cost rows into unattributed and fix the writer. Clear ACs. |
 | 384 | PAN-2454 | S | medium | ok |  |  | ratchet audit fails per-commit on push ranges whose NET baseline delta is zero |
 | 385 | PAN-2428 | XS | medium | ok |  |  | MYN workspace Traefik routing broken post-rebrand |
 | 387 | PAN-2416 | S | medium | ok |  |  | codex agents can wedge on the Codex CLI first-run/consent screen |
@@ -710,13 +712,16 @@ _Last sequenced: 2026-12-04T19:39:04Z · model: claude-opus-5-5 · open: 706_
 | 908 | PAN-5467 | XL | low | needs-refinement | ✓ |  | Docs epic: all 23 referenced child issues are closed and no open child remains; confirm the overhaul is done and close. |
 | 910 | PAN-5939 | XS | low | ok |  |  | Phantom QUEUED reviewer cards on quick reviews; fix already on main (1f68823c874, bd8ba3171b7). Only close-out remains. |
 | 910 | PAN-5973 | XS | low | ok |  |  | God View starfield covered the header and sidebar; fix already on main (f1d3931677a). Only close-out remains. |
-| 911 | PAN-6010 | M | low | ok |  |  | Merged; verifying on main. No pickup work left; closes once main verification passes. |
 
 ## Rationale detail
 
 ### PAN-5986 (rank 1)
 
 New in-pipeline issue, pinned. Frequent pan reload deploys drop in-memory agent requests, so a secret request was lost four times in three hours.
+
+### PAN-6029 (rank 1)
+
+New in-pipeline bug pinned at rank 1: a feature-workspace install rewrote every live hook script mid-run and broke a Stop hook, so the fix (atomic rename, deployed checkout only) hardens the shared substrate every session depends on.
 
 ### PAN-5567 (rank 5)
 
@@ -1030,10 +1035,6 @@ Idle remediation is now deacon-lite nudge routines; triage asks to verify the Co
 
 New substrate bug placed in a freed critical-tier slot. Any launch from the non-live generation repoints the shim, after which every pan reload refuses, so merged fixes stop shipping.
 
-### PAN-3560 (rank 55)
-
-New this pass. Under concurrent review convoys the PTY supervisor returns 502 'input echo confirmation failed' fleet-wide, so no agent can be booted or re-booted and pipeline feedback delivery fails while load is high — confirmed across at least six unrelated agents in one hour. Delivery failing exactly when the pipeline is busiest is what turns a load spike into a stall.
-
 
 <!-- machine-readable; do not hand-edit below this line -->
 
@@ -1041,10 +1042,10 @@ New this pass. Under concurrent review convoys the PTY supervisor returns 502 'i
 {
   "version": 1,
   "project": "overdeck",
-  "generatedAt": "2026-12-04T19:39:04Z",
+  "generatedAt": "2026-12-04T20:09:16Z",
   "model": "claude-opus-5-5",
   "pass": "incremental",
-  "openCount": 706,
+  "openCount": 707,
   "nodes": [
     {
       "issue": "PAN-5986",
@@ -1056,6 +1057,19 @@ New this pass. Under concurrent review convoys the PTY supervisor returns 502 'i
       "dependsOn": [],
       "why": "In planning: persist pending request_secret/link_machine metadata so deploy restarts stop dropping them; never store secret values.",
       "rationale": "New in-pipeline issue, pinned. Frequent pan reload deploys drop in-memory agent requests, so a secret request was lost four times in three hours.",
+      "gate": "auto",
+      "planning": "auto"
+    },
+    {
+      "issue": "PAN-6029",
+      "rank": 1,
+      "size": "S",
+      "importance": "high",
+      "score": 74,
+      "condition": "ok",
+      "dependsOn": [],
+      "why": "In pipeline: postinstall copies hooks into shared ~/.overdeck/bin non-atomically from any checkout; live hooks read truncated files.",
+      "rationale": "New in-pipeline bug pinned at rank 1: a feature-workspace install rewrote every live hook script mid-run and broke a Stop hook, so the fix (atomic rename, deployed checkout only) hardens the shared substrate every session depends on.",
       "gate": "auto",
       "planning": "auto"
     },
@@ -5180,6 +5194,19 @@ New this pass. Under concurrent review convoys the PTY supervisor returns 502 'i
       "dependsOn": [],
       "why": "Add a calibrated traced-cost assertion beside Linux pid-net so budget 50 still catches slow leaks; confirm Herdr churn first.",
       "rationale": "Rank unchanged: dependency PAN-5836 (flaky main CI budgets) closed and is dropped; it restores CI smoke sensitivity lost when the Linux budget rose to 50.",
+      "gate": "auto",
+      "planning": "auto"
+    },
+    {
+      "issue": "PAN-6030",
+      "rank": 381,
+      "size": "S",
+      "importance": "medium",
+      "score": 52,
+      "condition": "ok",
+      "dependsOn": [],
+      "why": "Costs page shows a 'null' issue row with $14,821; fold string-null cost rows into unattributed and fix the writer. Clear ACs.",
+      "rationale": "New bug with clear acceptance criteria; a visible cost-attribution error but self-contained, so it ranks with other medium cost-accuracy work beside PAN-5865.",
       "gate": "auto",
       "planning": "auto"
     },
@@ -9916,19 +9943,6 @@ New this pass. Under concurrent review convoys the PTY supervisor returns 502 'i
       "rationale": "New issue whose fix already landed on main, so only close-out remains.",
       "gate": "auto",
       "planning": "auto"
-    },
-    {
-      "issue": "PAN-6010",
-      "rank": 911,
-      "size": "M",
-      "importance": "low",
-      "score": 5,
-      "condition": "ok",
-      "dependsOn": [],
-      "why": "Merged; verifying on main. No pickup work left; closes once main verification passes.",
-      "rationale": "The PR merged and the issue left the pipeline (labels merged, verifying-on-main), so it drops from the in-flight pin at rank 1 to the bottom: nothing remains to pick up.",
-      "gate": "auto",
-      "planning": "auto"
     }
   ],
   "edges": [
@@ -10822,6 +10836,13 @@ New this pass. Under concurrent review convoys the PTY supervisor returns 502 'i
       "confidence": 0.5
     },
     {
+      "from": "PAN-5879",
+      "to": "PAN-6030",
+      "type": "informs",
+      "source": "ai-inferred",
+      "confidence": 0.4
+    },
+    {
       "from": "PAN-5897",
       "to": "PAN-5907",
       "type": "unblocks",
@@ -10932,6 +10953,13 @@ New this pass. Under concurrent review convoys the PTY supervisor returns 502 'i
       "type": "informs",
       "source": "ai-inferred",
       "confidence": 0.5
+    },
+    {
+      "from": "PAN-6029",
+      "to": "PAN-6004",
+      "type": "informs",
+      "source": "ai-inferred",
+      "confidence": 0.6
     },
     {
       "from": "PAN-750",
