@@ -100,6 +100,13 @@ describe('memberDepartureEvidence', () => {
         .resolves.toBe('has no open PR or MR any more (closed or merged)');
     });
 
+    it('never concludes "closed" while a contribution sits in a repo no longer configured, but still sees a moved head', async () => {
+      const apiOnly = [REPOS[0]!]; // fe left the configuration (or became read-only)
+      await expect(memberDepartureEvidence(poly, apiOnly, deps({}, { '/repos/myn/api': [] }))).resolves.toBeNull();
+      await expect(memberDepartureEvidence(poly, apiOnly, deps({}, { '/repos/myn/api': [{ ...openMr, sha: 'd'.repeat(40) }] })))
+        .resolves.toBe('branch gained commits in api');
+    });
+
     it('keeps a member that is still open in one repo', async () => {
       await expect(memberDepartureEvidence(poly, REPOS, deps({ '/repos/myn/fe': [] }, { '/repos/myn/api': [openMr] })))
         .resolves.toBeNull();

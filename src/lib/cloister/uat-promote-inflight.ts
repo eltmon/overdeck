@@ -27,9 +27,13 @@ export function isUatGenerationPromoting(name: string): boolean {
   return promoting.has(name);
 }
 
-/** Run `work` with `name` marked as promoting. A nested mark for the same name is a no-op. */
+/**
+ * Run `work` with `name` marked as promoting. Two runs for one name never
+ * overlap: a second call throws, so the first run's mark stays set until it
+ * finishes (callers check `isUatGenerationPromoting` first and refuse).
+ */
 export async function withUatGenerationPromoting<T>(name: string, work: () => Promise<T>): Promise<T> {
-  if (promoting.has(name)) return work();
+  if (promoting.has(name)) throw new Error(`${name} is already being merged to main`);
   promoting.add(name);
   try {
     return await work();

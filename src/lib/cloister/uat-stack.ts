@@ -448,13 +448,30 @@ export async function teardownUatStack(gen: UatGeneration, deps: Partial<UatStac
  */
 export const UAT_TEARDOWN_DEADLINE_MS = 120_000;
 
-export async function teardownUatStackWithin(gen: UatGeneration, ms = UAT_TEARDOWN_DEADLINE_MS): Promise<void> {
+/**
+ * Teardowns still running past their deadline, by generation. A retry joins
+ * the running one instead of queueing another behind the stack lock, so a
+ * hung `compose down` cannot grow a queue that delays stack starts.
+ */
+const inFlightTeardowns = new Map<string, Promise<void>>();
+
+export async function teardownUatStackWithin(
+  gen: UatGeneration,
+  ms = UAT_TEARDOWN_DEADLINE_MS,
+  teardown: (gen: UatGeneration) => Promise<void> = teardownUatStack,
+): Promise<void> {
+  let running = inFlightTeardowns.get(gen.name);
+  if (!running) {
+    running = teardown(gen).finally(() => inFlightTeardowns.delete(gen.name));
+    running.catch(() => {}); // observed below; never an unhandled rejection after the deadline
+    inFlightTeardowns.set(gen.name, running);
+  }
   let timer: ReturnType<typeof setTimeout> | undefined;
   const deadline = new Promise<never>((_, reject) => {
     timer = setTimeout(() => reject(new Error(`UAT stack teardown for ${gen.name} did not finish within ${Math.round(ms / 1000)} s`)), ms);
   });
   try {
-    await Promise.race([teardownUatStack(gen), deadline]);
+    await Promise.race([running, deadline]);
   } finally {
     clearTimeout(timer);
   }
