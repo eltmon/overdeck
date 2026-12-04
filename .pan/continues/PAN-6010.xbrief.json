@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6010",
   "created": "2026-12-04T15:23:47.473Z",
-  "updated": "2026-12-04T16:25:00.684Z",
+  "updated": "2026-12-04T16:25:27.231Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -154,6 +154,11 @@
     "settings-api-display.ac4": {
       "status": "completed",
       "doneAt": "2026-12-04T16:25:00.683Z"
+    },
+    "frontend-money-store": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6010",
+      "claimedAt": "2026-12-04T16:25:27.231Z"
     }
   }
 }
