@@ -33,7 +33,7 @@ describe('uncommittedWorkPaths', () => {
   it('ignores only pipeline exhaust: the .pan state plane, .husky/_ and untracked .overdeck runtime', () => {
     const porcelain = [
       ' M .pan/continues/PAN-1.xbrief.json',
-      '?? .pan/review/run-1/summary.md',
+      '?? .pan/test/run-1/result.json',
       ' M .pan/specs/2026-12-03-PAN-1.xbrief.json',
       '?? .overdeck/pipeline.jsonl',
       '?? .husky/_/pre-rebase',
