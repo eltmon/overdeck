@@ -1,6 +1,6 @@
 # Backlog Sequence
 
-_Last sequenced: 2026-12-04T17:59:27Z · model: claude-opus-5-5 · open: 707_
+_Last sequenced: 2026-12-04T18:27:24Z · model: claude-opus-5-5 · open: 706_
 
 
 | rank | issue | size | importance | condition | epic | depends-on | why |
@@ -195,7 +195,6 @@ _Last sequenced: 2026-12-04T17:59:27Z · model: claude-opus-5-5 · open: 707_
 | 184 | PAN-1042 | S | high | ok |  |  | cost_events retention: 14 months of granular rows accumulating with ad-hoc partial deletions |
 | 185 | PAN-4844 | S | medium | ok |  |  | Claude Code parser prices glm-*/qwen3* as Sonnet 4, ohmypi prices DashScope at $0; route both to custom rows. |
 | 186 | PAN-570 | XS | high | ok |  | PAN-2642 | Show PLAN badge on costs when under a subscription/plan |
-| 186 | PAN-6014 | M | medium | ok |  |  | Operator-reported: Needs-you permission rows open a broken simple view; route agents and convs to the conversation view, terminal mode. |
 | 189 | PAN-3775 | S | high | ok |  |  | makeDbLive opens overdeck.db unmigrated; zero-table db poisons a vitest worker home and breaks later read-only audits. |
 | 190 | PAN-3652 | XS | high | ok |  |  | No workflow_dispatch on ci.yml / state-plane-branches.yml, so an unverified main tip can never be verified and DoD row 6 blocks close-out. |
 | 193 | PAN-3463 | S | high | ok |  |  | A legitimate empty-diff slot outcome can never pass item verify, so the slot wedges and blocks dispatch of remaining items forever. |
@@ -236,7 +235,7 @@ _Last sequenced: 2026-12-04T17:59:27Z · model: claude-opus-5-5 · open: 707_
 | 231 | PAN-5553 | M | medium | ok |  |  | pan artifacts share is a stub, printed /s/ wrapper URL has no route, and the briefing names an invalid command. |
 | 232 | PAN-5116 | S | high | ok |  |  | restart-all closes the pane but the launcher ignores SIGHUP, so the old ACP host and agent child keep running; stop runtime first. |
 | 232 | PAN-5549 | XS | medium | ok |  |  | pan restore never restores the agents folder that pan sync backs up; backups list it but restore skips it. |
-| 232 | PAN-6021 | S | medium | ok |  | PAN-6014 | Re-review follow-ups to PAN-6014 inline permission cards: wrapped commands, no-description prompts, trailing ellipsis, dismiss key. |
+| 232 | PAN-6021 | S | medium | ok |  |  | Re-review follow-ups to PAN-6014 inline permission cards: wrapped commands, no-description prompts, trailing ellipsis, dismiss key. |
 | 233 | PAN-3510 | S | high | ok |  |  | Agent stop leaves detached docker-run test containers alive for hours, contending with other agents' quality gates. |
 | 235 | PAN-4616 | S | medium | ok |  |  | After PAN-4614 lands, check whether GitHub mergeable honors merge=union; if not, plan a merge-gate fallback |
 | 236 | PAN-4747 | S | high | ok |  |  | Two pan reloads built into the same generation slot 12s apart; restart lock taken over early, first build died on TS6053. |
@@ -1042,10 +1041,10 @@ New substrate bug placed in a freed critical-tier slot. Any launch from the non-
 {
   "version": 1,
   "project": "overdeck",
-  "generatedAt": "2026-12-04T17:59:27Z",
+  "generatedAt": "2026-12-04T18:27:24Z",
   "model": "claude-opus-5-5",
   "pass": "incremental",
-  "openCount": 707,
+  "openCount": 706,
   "nodes": [
     {
       "issue": "PAN-5986",
@@ -3511,19 +3510,6 @@ New substrate bug placed in a freed critical-tier slot. Any launch from the non-
       "planning": "auto"
     },
     {
-      "issue": "PAN-6014",
-      "rank": 186,
-      "size": "M",
-      "importance": "medium",
-      "score": 64,
-      "condition": "ok",
-      "dependsOn": [],
-      "why": "Operator-reported: Needs-you permission rows open a broken simple view; route agents and convs to the conversation view, terminal mode.",
-      "rationale": "New operator-reported UI bug with clear direction and acceptance; medium importance because it fixes how prompts are answered, not pipeline health, so it sits with the other mid-tier dashboard fixes.",
-      "gate": "auto",
-      "planning": "auto"
-    },
-    {
       "issue": "PAN-3775",
       "rank": 189,
       "size": "S",
@@ -4031,11 +4017,9 @@ New substrate bug placed in a freed critical-tier slot. Any launch from the non-
       "importance": "medium",
       "score": 48,
       "condition": "ok",
-      "dependsOn": [
-        "PAN-6014"
-      ],
+      "dependsOn": [],
       "why": "Re-review follow-ups to PAN-6014 inline permission cards: wrapped commands, no-description prompts, trailing ellipsis, dismiss key.",
-      "rationale": "New issue: four bounded follow-ups from the PAN-6014 re-review, each with a revert-failing test; nothing is hidden today, so it sits with mid-tier dashboard polish after PAN-6014 lands.",
+      "rationale": "Dependency PAN-6014 merged (#6018), so the Needs-you conversation-view routing it builds on has landed; rank held.",
       "gate": "auto",
       "planning": "auto"
     },
@@ -10941,27 +10925,6 @@ New substrate bug placed in a freed critical-tier slot. Any launch from the non-
       "type": "informs",
       "source": "ai-inferred",
       "confidence": 0.6
-    },
-    {
-      "from": "PAN-6014",
-      "to": "PAN-3235",
-      "type": "informs",
-      "source": "ai-inferred",
-      "confidence": 0.5
-    },
-    {
-      "from": "PAN-6014",
-      "to": "PAN-6019",
-      "type": "informs",
-      "source": "ai-inferred",
-      "confidence": 0.6
-    },
-    {
-      "from": "PAN-6014",
-      "to": "PAN-6021",
-      "type": "unblocks",
-      "source": "github-ref",
-      "confidence": 0.9
     },
     {
       "from": "PAN-6016",
