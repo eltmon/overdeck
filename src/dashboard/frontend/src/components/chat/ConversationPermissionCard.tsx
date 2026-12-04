@@ -87,10 +87,11 @@ export function ConversationPermissionCard({ conversationName, onOpenTerminal }:
       }
     } catch (error) {
       toast.error(error instanceof Error ? error.message : 'Failed to answer the permission prompt');
-    } finally {
-      setIsSubmitting(false);
-      void queryClient.invalidateQueries({ queryKey: ['conv-ask-user-question'] });
     }
+    // No `finally`: the React Compiler skips a component that uses one. The
+    // catch above never rethrows, so this always runs.
+    setIsSubmitting(false);
+    void queryClient.invalidateQueries({ queryKey: ['conv-ask-user-question'] });
   };
 
   const command = permission.inputPreview?.trim() ? permission.inputPreview : permission.detailLines.join('\n');
