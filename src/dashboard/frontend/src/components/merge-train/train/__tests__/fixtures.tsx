@@ -113,6 +113,7 @@ export function project(over: Partial<BoardProject> = {}): BoardProject {
     repo: 'eltmon/overdeck',
     forge: 'github',
     polyrepo: null,
+    manualMerge: null,
     enabled: true,
     override: null,
     mode: 'auto',

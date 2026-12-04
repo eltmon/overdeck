@@ -128,12 +128,16 @@ export interface UatGenerationPayload {
   };
 }
 
+export type ManualMergeReason = 'disabled' | 'polyrepo' | 'gitlab';
+
 export interface BoardProject {
   projectKey: string;
   projectName: string;
   repo: string | null;
   forge: 'github' | 'gitlab' | null;
   polyrepo: string[] | null;
+  /** PAN-5965: why nothing here merges without a click; null when it can auto-merge. */
+  manualMerge: ManualMergeReason | null;
   enabled: boolean;
   override: 'enabled' | 'disabled' | null;
   mode: 'auto' | 'hold';
