@@ -21,9 +21,11 @@ export function CurrencySection({ formData, onSettingsChange }: CurrencySectionP
 
   const statusLine = response === null
     ? null
-    : response.fallbackReason !== null
-      ? `No exchange rate available (${response.fallbackReason}); amounts show in USD.`
-      : `1 USD = ${response.usdRate.toFixed(4)} ${response.currency} · ECB rate of ${response.rateDate}`;
+    : response.requestedCurrency === 'USD'
+      ? 'Amounts show in USD; no conversion.'
+      : response.fallbackReason !== null
+        ? `No exchange rate available (${response.fallbackReason}); amounts show in USD.`
+        : `1 USD = ${response.usdRate.toFixed(4)} ${response.currency} · ECB rate of ${response.rateDate}`;
 
   return (
     <section id="currency" className="py-6 scroll-mt-4">

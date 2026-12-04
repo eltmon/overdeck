@@ -24,6 +24,7 @@ import MetricStrip from '../primitives/MetricStrip';
 import PhaseHeader from '../primitives/PhaseHeader';
 import IssueRow, { type IssueRowPriority } from '../primitives/IssueRow';
 import { AutoMergeToggle } from '../AutoMergeToggle';
+import { Money } from '../shared/Money';
 import TopBar from '../primitives/TopBar';
 import VerbBadge from '../primitives/VerbBadge';
 import { IssueActionMenu } from '../IssueActionMenu';
@@ -192,13 +193,12 @@ type PipelineIssueRowProps = {
 
 function PipelineIssueRow({ issue, phase, agent, costEvents, now, onOpen, focused = false, derived, reviewerLive }: PipelineIssueRowProps) {
   const [openSignal, setOpenSignal] = useState(0);
-  const { formatCost } = useMoneyFormat();
   const costSum = costEvents?.reduce((sum, event) => sum + event.cost, 0) ?? 0;
   const ledger = {
     runtime: agent?.startedAt
       ? formatDuration(now.getTime() - new Date(agent.startedAt).getTime())
       : undefined,
-    cost: costSum > 0 ? formatCost(costSum, { mode: 'compact' }) : undefined,
+    cost: costSum > 0 ? <Money usd={costSum} mode="compact" /> : undefined,
   };
   // PAN-1234: override the phase verb with INPUT when the agent has an actual
   // pending operator question (hasActualPendingQuestion covers count/prompt).
@@ -415,7 +415,7 @@ export function PipelineView({ onSearchOpen, onTabChange, keyboardShortcutsDisab
     { id: 'work', eyebrow: 'Work running', value: metricTilesWorkRunning, sub: 'work agents', icon: <MetricIcon label="▶" />, signal: 'info' as const },
     { id: 'review', eyebrow: 'Review running', value: liveReviewerCount, sub: 'active reviewers', icon: <MetricIcon label="◆" />, signal: 'review' as const },
     { id: 'ship', eyebrow: 'Ship', value: metricTilesReadyToShip, sub: 'ready to merge', icon: <MetricIcon label="↑" />, signal: 'success' as const },
-    { id: 'spend', eyebrow: 'Spend', value: formatCost(metricTilesSpend), sub: '24h spend', icon: <MetricIcon label={currencySymbol(display)} />, signal: 'cost' as const },
+    { id: 'spend', eyebrow: 'Spend', value: formatCost(metricTilesSpend, { mode: 'compact' }), sub: '24h spend', icon: <MetricIcon label={currencySymbol(display)} />, signal: 'cost' as const },
   ];
 
   function updateFilter(next: PipelineFilterState, scrollToPhase?: PipelineIssuePhase) {

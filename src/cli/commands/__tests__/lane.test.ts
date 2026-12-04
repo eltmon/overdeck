@@ -2,8 +2,12 @@
  * PAN-4223 WI-8: `pan lane` with an injected fetch, lane resolver, lane cores
  * and fake time. The live dashboard is never called.
  */
-import { describe, expect, it, vi } from 'vitest';
+import { mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
+import { invalidateDisplayConfig } from '../../../lib/currency/display-config.js';
 import type { WaitOutcome } from '../../../lib/agents/worker/wait.js';
 import type { LaneDiskCheck } from '../../../lib/lanes/disk.js';
 import {
@@ -65,6 +69,25 @@ function sentBody(fetchMock: ReturnType<typeof harness>['fetchMock'], call = 0):
   const init = fetchMock.mock.calls[call]?.[1];
   return init?.body ? JSON.parse(String(init.body)) : undefined;
 }
+
+let home: string;
+let previousHome: string | undefined;
+
+beforeEach(() => {
+  // Pin OVERDECK_HOME to a config-free temp dir so a developer machine's
+  // display.currency never changes the $1.50 cost assertion below (NFR-4).
+  previousHome = process.env.OVERDECK_HOME;
+  home = mkdtempSync(join(tmpdir(), 'lane-cli-home-'));
+  process.env.OVERDECK_HOME = home;
+  invalidateDisplayConfig();
+});
+
+afterEach(() => {
+  if (previousHome === undefined) delete process.env.OVERDECK_HOME;
+  else process.env.OVERDECK_HOME = previousHome;
+  rmSync(home, { recursive: true, force: true });
+  invalidateDisplayConfig();
+});
 
 describe('pan lane start', () => {
   it('exits 1 with the D5 message without --parent or $OVERDECK_CONVERSATION', async () => {

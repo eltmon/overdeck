@@ -52,6 +52,21 @@ describe('CurrencySection (ac2)', () => {
   });
 });
 
+describe('CurrencySection USD default (review finding)', () => {
+  it('shows a plain no-conversion line instead of the resolved-rate line with a literal null date', () => {
+    useDisplayCurrencyStore.setState({
+      response: {
+        currency: 'USD', usdRate: 1, requestedCurrency: 'USD', fallbackReason: null, rateDate: null,
+        configuredLocale: null, localeInvalid: false, fetchedAt: null,
+      },
+    });
+    render(<CurrencySection formData={settings()} onSettingsChange={vi.fn()} />);
+
+    expect(screen.getByText('Amounts show in USD; no conversion.')).toBeInTheDocument();
+    expect(screen.queryByText(/ECB rate of/)).toBeNull();
+  });
+});
+
 describe('CurrencySection (ac3)', () => {
   it('shows the fallback reason when there is no exchange rate', () => {
     useDisplayCurrencyStore.setState({

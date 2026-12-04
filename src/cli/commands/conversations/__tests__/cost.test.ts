@@ -2,12 +2,16 @@
  * Regression tests for `pan conversations cost` (PAN-457).
  */
 
+import { mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import {
   setupOverdeckTestDb,
   teardownOverdeckTestDb,
   type OverdeckTestDb,
 } from '../../../../../tests/helpers/overdeck-test-db.js';
+import { invalidateDisplayConfig } from '../../../../lib/currency/display-config.js';
 
 vi.mock('chalk', () => {
   const identity = (s: unknown) => String(s);
@@ -18,14 +22,26 @@ vi.mock('chalk', () => {
 });
 
 let odb: OverdeckTestDb;
+let home: string;
+let previousHome: string | undefined;
 
 beforeEach(() => {
   odb = setupOverdeckTestDb();
+  // Pin OVERDECK_HOME to a config-free temp dir so a developer machine's
+  // display.currency never changes these cost-formatted assertions (NFR-4).
+  previousHome = process.env.OVERDECK_HOME;
+  home = mkdtempSync(join(tmpdir(), 'conversations-cost-cli-home-'));
+  process.env.OVERDECK_HOME = home;
+  invalidateDisplayConfig();
 });
 
 afterEach(() => {
   teardownOverdeckTestDb(odb);
   vi.clearAllMocks();
+  if (previousHome === undefined) delete process.env.OVERDECK_HOME;
+  else process.env.OVERDECK_HOME = previousHome;
+  rmSync(home, { recursive: true, force: true });
+  invalidateDisplayConfig();
 });
 
 async function seedSessions() {
@@ -178,6 +194,6 @@ describe('costAction', () => {
 
     // Total cost = 0.10 + 0.05 + 0.20 = 0.35
     const output = logs.join('\n');
-    expect(output).toContain('0.3500');
+    expect(output).toContain('$0.35');
   });
 });
