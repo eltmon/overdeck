@@ -25,6 +25,7 @@ import { toast } from 'sonner';
 
 import { respondToTerminalPermission } from '../../lib/terminalPermissionAnswer';
 import { useTerminalFocusRequest } from '../../lib/terminalFocusRequest';
+import { usePermissionDismissals } from '../../lib/permissionDismissals';
 import { fetchConversationPendingInput } from '../../lib/useDecisions';
 import {
   permissionPromptView,
@@ -55,19 +56,21 @@ export function ConversationPermissionCard({ conversationName, onOpenTerminal }:
   const [confirmingKey, setConfirmingKey] = useState<string | null>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
 
-  const permission = (Array.isArray(rows) ? rows : []).find((row) => row.name === conversationName)?.pendingPermission ?? null;
-  const key = permission ? terminalPermissionKey(conversationName, permission) : null;
+  const dismissedKeys = usePermissionDismissals((s) => s.keys);
+  const dismiss = usePermissionDismissals((s) => s.dismiss);
+  const listed = (Array.isArray(rows) ? rows : []).find((row) => row.name === conversationName)?.pendingPermission ?? null;
+  const listedKey = listed ? terminalPermissionKey(conversationName, listed) : null;
+  const permission = listedKey && dismissedKeys.has(listedKey) ? null : listed;
+  const key = permission ? listedKey : null;
 
   // "Confirming…" ends only when the feed stops reporting the answered prompt
   // (state adjusted during render, React's pattern for state derived from props).
   if (confirmingKey && confirmingKey !== key) setConfirmingKey(null);
 
   if (!permission || !key) return null;
-  // Where this host has no terminal to switch to (the phone), an on-screen
-  // prompt keeps its answer buttons rather than becoming a dead end.
-  const view = permissionPromptView(permission) === 'terminal' && (onOpenTerminal || !permission.answerable || !permission.signature)
-    ? 'terminal'
-    : 'inline';
+  // A prompt the predicate sends to the terminal never shows answer buttons,
+  // even where no terminal can be opened here (the phone).
+  const view = permissionPromptView(permission);
   const confirming = confirmingKey === key;
   const busy = isSubmitting || confirming;
 
@@ -94,7 +97,8 @@ export function ConversationPermissionCard({ conversationName, onOpenTerminal }:
     void queryClient.invalidateQueries({ queryKey: ['conv-ask-user-question'] });
   };
 
-  const command = permission.inputPreview?.trim() ? permission.inputPreview : permission.detailLines.join('\n');
+  // The pane's own lines, which the signature covers; never the hook's preview, which may be cut off.
+  const command = permission.detailLines.join('\n');
   const asker = [permission.agentLabel, permission.toolName ?? permission.header].filter(Boolean).join(' · ');
 
   return (
@@ -121,9 +125,11 @@ export function ConversationPermissionCard({ conversationName, onOpenTerminal }:
             </>
           ) : (
             <p className={styles.prompt}>
-              {permission.answerable
-                ? 'This prompt is too long to show here. Read it in the terminal, where Claude Code draws it in full, and answer it there.'
-                : "This prompt isn't on the terminal screen yet. Open the terminal to find it and answer it there."}
+              {!permission.answerable
+                ? "This prompt isn't on the terminal screen. Open the terminal to find it and answer it there."
+                : onOpenTerminal
+                  ? 'This prompt needs a careful read. Read it in the terminal, where Claude Code draws it in full, and answer it there.'
+                  : "This prompt needs a careful read in the conversation's terminal. Answer it from the dashboard on a computer."}
             </p>
           )}
           <div className={styles.requestActions}>
@@ -149,6 +155,12 @@ export function ConversationPermissionCard({ conversationName, onOpenTerminal }:
                 }}
               >
                 Open terminal
+              </button>
+            )}
+            {!permission.answerable && (
+              // A hook-only entry with no prompt on screen may be stale (PAN-6014).
+              <button type="button" className={styles.answer} onClick={() => dismiss(key)}>
+                Dismiss
               </button>
             )}
             {confirming && (

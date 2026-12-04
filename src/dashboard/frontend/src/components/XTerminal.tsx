@@ -5,7 +5,7 @@ import { WebglAddon } from '@xterm/addon-webgl';
 import '@xterm/xterm/css/xterm.css';
 import { Sun, Moon, SunMoon } from 'lucide-react';
 import { toast } from 'sonner';
-import { useTerminalFocusRequest } from '../lib/terminalFocusRequest';
+import { onTerminalFocusRequest, useTerminalFocusRequest } from '../lib/terminalFocusRequest';
 import { useTheme } from '../hooks/useTheme';
 import { useDesignLanguage } from '../hooks/useDesignLanguage';
 import { useColorTheme } from '../hooks/useColorTheme';
@@ -152,6 +152,8 @@ export function XTerminal({ sessionName, token, onDisconnect, autoCopyOnSelect: 
   const remoteSize = useRef<{ cols: number; rows: number } | null>(null);
   const requestedSize = useRef<{ cols: number; rows: number } | null>(null);
   const readyForLiveData = useRef(false);
+  // PAN-6014: a live terminal takes focus as soon as a Needs-you row asks for it.
+  useEffect(() => onTerminalFocusRequest(() => focusKeyRef.current, () => readyForLiveData.current, () => terminalInstance.current?.focus()), []);
   const [connectionStatus, setConnectionStatus] = useState<ConnectionStatus>('connected');
 
   // Auto-copy state from localStorage or prop

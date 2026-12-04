@@ -11,6 +11,10 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 vi.mock('sonner', () => ({ toast: Object.assign(vi.fn(), { info: vi.fn(), warning: vi.fn(), error: vi.fn(), success: vi.fn(), dismiss: vi.fn() }) }));
 
 import { usePendingInputDialogs } from './usePendingInputDialogs';
+import { useAgentPendingInputGate } from '../../lib/agentPendingInputGate';
+import { useDashboardStore } from '../../lib/store';
+import { usePermissionDismissals } from '../../lib/permissionDismissals';
+import { terminalPermissionKey } from '../../lib/permissionPromptView';
 import type { TerminalPendingPermission } from '../../lib/permissionPromptView';
 
 const PERMISSION: TerminalPendingPermission = {
@@ -46,7 +50,16 @@ function renderDialogs(rows: unknown[]) {
 
 beforeEach(() => {
   window.history.replaceState(null, '', '/');
+  useAgentPendingInputGate.setState({ held: null });
+  useDashboardStore.setState({ agentsById: {}, channelPermissionRequestsById: {} } as Parameters<typeof useDashboardStore.setState>[0]);
+  usePermissionDismissals.setState({ keys: new Set() });
 });
+
+function seedAgent(extra: Record<string, unknown>) {
+  useDashboardStore.setState({
+    agentsById: { 'planning-pan-1': { id: 'planning-pan-1', issueId: 'PAN-1', status: 'healthy', pendingProposedPlan: PLAN, ...extra } },
+  } as unknown as Parameters<typeof useDashboardStore.setState>[0]);
+}
 
 describe('usePendingInputDialogs permission hold (PAN-6014)', () => {
   it('opens a conversation question when no permission prompt is up', () => {
@@ -68,5 +81,22 @@ describe('usePendingInputDialogs permission hold (PAN-6014)', () => {
       { name: 'conv-b', title: 'B', pendingAskUserQuestion: { ...QUESTION, toolUseId: 'tu-2' } },
     ]);
     expect(result.current.currentAskUserQuestionSubject?.id).toBe('conv-b');
+  });
+
+  it('releases the hold when a hook-only (stale) entry is dismissed', () => {
+    const stale = { ...PERMISSION, answerable: false, signature: null, options: [] };
+    usePermissionDismissals.setState({ keys: new Set([terminalPermissionKey('conv-a', stale)]) });
+    const { result } = renderDialogs([{ name: 'conv-a', title: 'A', pendingAskUserQuestion: QUESTION, pendingPermission: stale }]);
+    expect(result.current.currentAskUserQuestionSubject?.id).toBe('conv-a');
+  });
+
+  it("holds back an agent's plan while its pane shows a tool permission prompt", () => {
+    seedAgent({ hasPendingQuestion: true, pendingQuestionReason: 'tool_permission' });
+    expect(renderDialogs([]).result.current.currentPlanApprovalSubject).toBeNull();
+  });
+
+  it("opens an agent's plan when no permission prompt is up", () => {
+    seedAgent({});
+    expect(renderDialogs([]).result.current.currentPlanApprovalSubject?.id).toBe('planning-pan-1');
   });
 });

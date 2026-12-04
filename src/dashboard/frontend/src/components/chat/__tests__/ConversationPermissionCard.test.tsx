@@ -15,6 +15,7 @@ vi.mock('../../../lib/useDecisions', () => ({ fetchConversationPendingInput: () 
 vi.mock('sonner', () => ({ toast: { info: vi.fn(), warning: vi.fn(), error: vi.fn() } }));
 
 import { ConversationPermissionCard } from '../ConversationPermissionCard';
+import { usePermissionDismissals } from '../../../lib/permissionDismissals';
 import type { TerminalPendingPermission } from '../../../lib/permissionPromptView';
 import type { ConversationPendingInputRow } from '../../../lib/useDecisions';
 
@@ -65,6 +66,7 @@ function renderCard(onOpenTerminal?: () => void) {
 }
 
 beforeEach(() => {
+  usePermissionDismissals.setState({ keys: new Set() });
   queryClient = new QueryClient({ defaultOptions: { queries: { retry: false, staleTime: Infinity } } });
   respondToTerminalPermission.mockReset();
 });
@@ -100,7 +102,7 @@ describe('ConversationPermissionCard', () => {
     const onOpenTerminal = vi.fn();
     renderCard(onOpenTerminal);
     expect(screen.getByTestId('conversation-permission-card')).toHaveAttribute('data-permission-view', 'terminal');
-    expect(screen.getByText(/too long to show here/)).toBeInTheDocument();
+    expect(screen.getByText(/needs a careful read/)).toBeInTheDocument();
     expect(screen.queryByText(/rm -f/)).toBeNull();
     expect(screen.queryByRole('button', { name: 'Allow once' })).toBeNull();
     expect(screen.queryByRole('button', { name: 'Deny' })).toBeNull();
@@ -108,21 +110,41 @@ describe('ConversationPermissionCard', () => {
     expect(onOpenTerminal).toHaveBeenCalled();
   });
 
-  it('keeps the answer buttons where the host has no terminal to open (the phone)', () => {
+  it('shows no answer buttons for a terminal prompt where no terminal can be opened (the phone)', () => {
     setFeed(DANGEROUS_RM);
     renderCard();
-    expect(screen.getByTestId('conversation-permission-card')).toHaveAttribute('data-permission-view', 'inline');
-    expect(screen.getByRole('button', { name: 'Allow once' })).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Deny' })).toBeInTheDocument();
+    expect(screen.getByTestId('conversation-permission-card')).toHaveAttribute('data-permission-view', 'terminal');
+    expect(screen.getByText(/Answer it from the dashboard on a computer/)).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Allow once' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Deny' })).toBeNull();
     expect(screen.queryByRole('button', { name: 'Open terminal' })).toBeNull();
+  });
+
+  it('shows the pane lines, never the hook preview', () => {
+    setFeed({ ...SHORT, inputPreview: 'ls -la src/l' });
+    renderCard();
+    expect(screen.getByText(/ls -la src\/lib\s+List the lib directory/)).toBeInTheDocument();
   });
 
   it('a prompt that is not on screen says so and offers only the terminal', () => {
     setFeed({ ...SHORT, answerable: false, signature: null, options: [] });
     renderCard(vi.fn());
-    expect(screen.getByText(/isn't on the terminal screen yet/)).toBeInTheDocument();
+    expect(screen.getByText(/isn't on the terminal screen/)).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Allow once' })).toBeNull();
     expect(screen.getByRole('button', { name: 'Open terminal' })).toBeInTheDocument();
+  });
+
+  it('lets a stale hook-only prompt be dismissed', () => {
+    setFeed({ ...SHORT, answerable: false, signature: null, options: [] });
+    renderCard(vi.fn());
+    fireEvent.click(screen.getByRole('button', { name: 'Dismiss' }));
+    expect(screen.queryByTestId('conversation-permission-card')).toBeNull();
+  });
+
+  it('never offers Dismiss for a prompt on screen', () => {
+    setFeed(SHORT);
+    renderCard(vi.fn());
+    expect(screen.queryByRole('button', { name: 'Dismiss' })).toBeNull();
   });
 
   it('Deny posts choice deny with the signature', async () => {

@@ -8,7 +8,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { decisionSubjectPath, navigateToDecisionSubject, openPendingInputSubject } from '../navigateToDecision';
 import { useAskUserQuestionUiStore } from '../askUserQuestionUiStore';
-import { useTerminalFocusRequest } from '../terminalFocusRequest';
+import { FOCUS_REQUEST_TTL_MS, onTerminalFocusRequest, useTerminalFocusRequest } from '../terminalFocusRequest';
 
 describe('decisionSubjectPath', () => {
   it('returns /conv/<id>?view=terminal for a conversation target with view terminal', () => {
@@ -114,5 +114,31 @@ describe('navigateToDecisionSubject', () => {
     const dispatch = vi.spyOn(window, 'dispatchEvent');
     navigateToDecisionSubject({ id: 'c1', source: 'conversation' });
     expect(dispatch).toHaveBeenCalledWith(expect.any(PopStateEvent));
+  });
+});
+
+describe('terminal focus request (PAN-6014)', () => {
+  afterEach(() => {
+    vi.useRealTimers();
+    useTerminalFocusRequest.setState({ key: null, at: 0 });
+  });
+
+  it('expires, so a later reconnect snapshot cannot take focus', () => {
+    vi.useFakeTimers();
+    useTerminalFocusRequest.getState().request('c1');
+    vi.advanceTimersByTime(FOCUS_REQUEST_TTL_MS + 1);
+    expect(useTerminalFocusRequest.getState().consume('c1')).toBe(false);
+    expect(useTerminalFocusRequest.getState().key).toBeNull();
+  });
+
+  it('focuses a terminal that is already live at once', () => {
+    const focus = vi.fn();
+    const stop = onTerminalFocusRequest(() => 'c1', () => true, focus);
+    useTerminalFocusRequest.getState().request('c2');
+    expect(focus).not.toHaveBeenCalled();
+    useTerminalFocusRequest.getState().request('c1');
+    expect(focus).toHaveBeenCalledTimes(1);
+    expect(useTerminalFocusRequest.getState().key).toBeNull();
+    stop();
   });
 });

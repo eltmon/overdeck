@@ -120,7 +120,13 @@ const vite = await createServer({
 await vite.listen();
 const addr = vite.httpServer.address();
 const baseUrl = `http://127.0.0.1:${addr.port}`;
-const browser = await chromium.launch({ channel: 'chrome' });
+let browser;
+try {
+  browser = await chromium.launch({ channel: 'chrome' });
+} catch (error) {
+  await vite.close();
+  throw error;
+}
 
 async function newPage({ mode, theme, dark }) {
   const context = await browser.newContext({ viewport: { width: 1440, height: 900 } });
@@ -219,7 +225,7 @@ const scenarios = {
     const card = page.locator('div.rounded-2xl', { hasText: 'Question · PAN-6010' }).first();
     const open = card.getByRole('button').first();
     // Simple home lists the agent's issue as a Needs-you card; click its first action.
-    await open.click().catch(() => {});
+    await open.click();
     await page.waitForTimeout(3000);
     await page.screenshot({ path: join(outDir, `${prefix}-agent-simple-${t.tag}.png`) });
     console.log('agent-simple', t.tag, page.url(), errors.slice(0, 3));
@@ -271,14 +277,16 @@ const scenarios = {
   },
 };
 
+let failed = 0;
 try {
   for (const [name, run] of Object.entries(scenarios)) {
     if (only.size && !only.has(name)) continue;
     for (const t of (process.env.ONE_THEME ? themes.slice(0, 1) : themes)) {
-      try { await run(t); } catch (e) { console.log('FAILED', name, t.tag, e.message.split('\n')[0]); }
+      try { await run(t); } catch (e) { failed += 1; console.log('FAILED', name, t.tag, e.message.split('\n')[0]); }
     }
   }
 } finally {
   await browser.close();
   await vite.close();
 }
+if (failed > 0) process.exitCode = 1;

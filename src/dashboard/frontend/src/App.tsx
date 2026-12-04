@@ -52,6 +52,7 @@ import {
   getConversationRouteState,
   getProjectCreatedNavigation,
   getIssueIdFromPath,
+  issueRouteSurface,
   getLastTab,
   getSessionKeyFromSearch,
   getWorkspaceRouteFromPath,
@@ -452,8 +453,7 @@ export default function App() {
   const applyIssueRoute = useCallback(() => {
     const issueId = getIssueIdFromPath();
     if (!issueId) return;
-    const agentSession = new URLSearchParams(window.location.search).has('agent');
-    if (useUiMode.getState().mode === 'simple' && !agentSession) {
+    if (issueRouteSurface(useUiMode.getState().mode) === 'simple-page') {
       if (activeTab !== 'home') {
         setActiveTabState('home');
       }

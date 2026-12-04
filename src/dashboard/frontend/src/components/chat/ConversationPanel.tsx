@@ -447,7 +447,8 @@ export function ConversationPanel({
               refreshMessagesOverHttp={refreshMessagesOverHttp}
               messagesData={messagesData}
               messagesLoading={messagesLoading}
-              onOpenTerminal={showTerminal ? () => handleViewMode('terminal') : undefined}
+              // PAN-6014: a host without onViewModeChange (the phone) cannot switch, so offer no button.
+              onOpenTerminal={showTerminal && onViewModeChange ? () => handleViewMode('terminal') : undefined}
               targetMessageId={mainTarget ? targetMessageId : undefined}
               targetMessageIndex={mainTarget ? targetMessageIndex : undefined}
               targetMessageNonce={mainTarget ? targetMessageNonce : undefined}
