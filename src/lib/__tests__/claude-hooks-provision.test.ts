@@ -1,5 +1,5 @@
 import { describe, it, expect, beforeEach, afterEach } from 'vitest';
-import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { closeSync, existsSync, mkdirSync, openSync, readdirSync, readFileSync, readSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 
@@ -168,6 +168,28 @@ describe('provisionClaudeHooks', () => {
     const written = JSON.parse(readFileSync(settingsPath, 'utf-8')) as ClaudeSettings;
     expect(written.statusLine).toEqual({ command: 'keep-me' });
     expect(existsSync(join(binDir, 'record-cost-event.js'))).toBe(true);
+  });
+
+  it('replaces an existing hook binary atomically (PAN-6029): a held fd keeps the old bytes', async () => {
+    mkdirSync(binDir, { recursive: true });
+    const scriptName = 'auto-approve-hook';
+    const targetPath = join(binDir, scriptName);
+    writeFileSync(targetPath, 'sentinel-old-bytes');
+    const oldInode = statSync(targetPath).ino;
+    const fd = openSync(targetPath, 'r');
+    try {
+      const result = await provisionClaudeHooks({ settingsPath, binDir });
+
+      expect(result.ok).toBe(true);
+      const buf = Buffer.alloc(4096);
+      const bytesRead = readSync(fd, buf, 0, buf.length, 0);
+      expect(buf.subarray(0, bytesRead).toString('utf-8')).toBe('sentinel-old-bytes');
+      expect(readFileSync(targetPath, 'utf-8')).not.toBe('sentinel-old-bytes');
+      expect(statSync(targetPath).ino).not.toBe(oldInode);
+      expect(readdirSync(binDir).some((name) => name.includes('.tmp-'))).toBe(false);
+    } finally {
+      closeSync(fd);
+    }
   });
 
   // Regression: tests that reach the spawn path with a temp OVERDECK_HOME used
