@@ -262,7 +262,13 @@ git call has a 60-second timeout (`CLEANUP_GIT_TIMEOUT_MS`). A step succeeds
 only when git succeeds or says the target is already gone (`removeOrAlreadyGone`:
 "remote ref does not exist", "branch … not found", "is not a working tree").
 Any other failure, including a timeout, leaves `cleaned_at` unset, so the next
-tick retries and no origin `uat/*` branch is silently leaked. Stack teardown in
+tick retries and no origin `uat/*` branch is silently leaked. There is no
+backoff: a batch whose cleanup keeps failing is retried, and logged, every
+tick. A failed stack teardown skips that batch's worktree and branch removal
+for the tick, so the worktree is never removed under a running `compose down`.
+For a polyrepo batch, a member repo the batch never recorded (a failed
+assembly) has its leftover `<wrapper>/<repo>` worktree removed before its
+branch is deleted. Stack teardown in
 the reconciler and in cleanup is bounded at 120 seconds
 (`UAT_TEARDOWN_DEADLINE_MS`), below compose's own 300-second cap.
 
@@ -289,7 +295,9 @@ forge or git read. With a live batch it runs the reconciler with
   listings as the ready set). A member that is merely not ready right now
   (GitHub `mergeable` unknown after main moved, GitLab `checking` or
   `ci_still_running`, a CI rerun) keeps the batch, because nothing rebuilds a
-  batch while the train is off;
+  batch while the train is off. So does a head that cannot be read (`unknown`,
+  or a polyrepo anchor with a `<repo>@unknown` segment), and a PR missing from a
+  GitHub open listing at its 100-row cap, which may be truncated;
 - runs cleanup, then returns `disabled`. It never assembles, even when
   `POST /api/merge-train/assemble` forces it.
 

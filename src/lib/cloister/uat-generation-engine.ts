@@ -484,6 +484,8 @@ export async function cleanupUatGenerations(
         cleaned = false;
         log(`[uat-generation] cleanup ${gen.name}: stack teardown failed: ${err instanceof Error ? err.message : String(err)}`);
       });
+      // PAN-5966: never pull the worktree out from under a compose down still running.
+      if (!cleaned) continue;
     }
     if (deps.removeRepoArtifacts) {
       // Polyrepo: one worktree and one branch per member repo, then the wrapper

@@ -7,7 +7,7 @@ import { describe, expect, it } from 'vitest';
 import type { GhPrRow } from '../../../../lib/overdeck/pr-listing.js';
 import type { GlabMrRow } from '../../../../lib/overdeck/gitlab-mr-listing.js';
 import type { UatGenerationMember } from '../../../../lib/overdeck/merge-types.js';
-import { memberDepartureEvidence, type DepartureEvidenceDeps, type DepartureRepo } from '../uat-departure-evidence.js';
+import { GITHUB_OPEN_LISTING_CAP, memberDepartureEvidence, type DepartureEvidenceDeps, type DepartureRepo } from '../uat-departure-evidence.js';
 
 const HEAD = 'a'.repeat(40);
 const MONO: DepartureRepo[] = [{ repoKey: 'overdeck', repoPath: '/repos/overdeck', forge: 'github' }];
@@ -45,6 +45,16 @@ describe('memberDepartureEvidence', () => {
   it('reports a moved head', async () => {
     const row: GhPrRow = { headRefName: 'feature/pan-1', headRefOid: 'b'.repeat(40) };
     await expect(memberDepartureEvidence(member, MONO, deps({ '/repos/overdeck': [row] }))).resolves.toBe('branch gained commits');
+  });
+
+  it('does not read a PR missing from a full (possibly truncated) GitHub listing as closed', async () => {
+    const others: GhPrRow[] = Array.from({ length: GITHUB_OPEN_LISTING_CAP }, (_, i) => ({ headRefName: `feature/pan-${1000 + i}` }));
+    await expect(memberDepartureEvidence(member, MONO, deps({ '/repos/overdeck': others }))).resolves.toBeNull();
+  });
+
+  it('answers null for a member without per-repo rows in a multi-repo project', async () => {
+    const two: DepartureRepo[] = [...MONO, { repoKey: 'api', repoPath: '/repos/api', forge: 'gitlab' }];
+    await expect(memberDepartureEvidence(member, two, deps({ '/repos/overdeck': [] }))).resolves.toBeNull();
   });
 
   it('throws when the listing cannot be read, so the reconciler keeps the batch', async () => {

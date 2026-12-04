@@ -36,10 +36,18 @@ const defaultDeps: DepartureEvidenceDeps = {
   readMergeRequests: readRepoMergeRequests,
 };
 
+/**
+ * The GitHub open listing reads at most this many rows (`OPEN_READ_FULL_LIMIT`
+ * in pr-listing.ts). A listing that long may be truncated, so a PR missing
+ * from it is not evidence that the PR closed. GitLab's listing pages fully.
+ */
+export const GITHUB_OPEN_LISTING_CAP = 100;
+
 /** The open PR/MR for one branch, normalized: head SHA and whether changes were requested. */
 interface OpenReview { headSha: string | null; changesRequested: boolean }
 
-async function openReviewFor(repo: DepartureRepo, branch: string, deps: DepartureEvidenceDeps): Promise<OpenReview | null> {
+/** The open review, `null` when provably not open, or `'unknown'` when a truncated listing cannot say. */
+async function openReviewFor(repo: DepartureRepo, branch: string, deps: DepartureEvidenceDeps): Promise<OpenReview | null | 'unknown'> {
   if (repo.forge === 'gitlab') {
     const rows = await deps.readMergeRequests(repo.repoPath);
     if (rows === null) throw new Error(`the GitLab MR listing for ${repo.repoPath} could not be read`);
@@ -49,7 +57,8 @@ async function openReviewFor(repo: DepartureRepo, branch: string, deps: Departur
   const rows = await deps.readOpenPullRequests(repo.repoPath);
   if (rows === null) throw new Error(`the GitHub PR listing for ${repo.repoPath} could not be read`);
   const row = rows.find((r) => r.headRefName === branch);
-  return row ? { headSha: row.headRefOid ?? null, changesRequested: row.reviewDecision === 'CHANGES_REQUESTED' } : null;
+  if (row) return { headSha: row.headRefOid ?? null, changesRequested: row.reviewDecision === 'CHANGES_REQUESTED' };
+  return rows.length >= GITHUB_OPEN_LISTING_CAP ? 'unknown' : null;
 }
 
 /** Full or abbreviated SHAs name the same commit when one is a prefix of the other. */
@@ -76,12 +85,14 @@ export async function memberDepartureEvidence(
       const repo = byKey.get(r.repoKey);
       return repo ? [{ repo, branch: r.branch, headSha: r.headSha }] : [];
     })
-    : repos.slice(0, 1).map((repo) => ({ repo, branch: member.branch, headSha: member.headSha }));
+    // A member without per-repo rows in a multi-repo project: which repo holds it is unknown.
+    : repos.length === 1 ? [{ repo: repos[0]!, branch: member.branch, headSha: member.headSha }] : [];
   if (branches.length === 0) return null;
 
   let open = 0;
   for (const { repo, branch, headSha } of branches) {
     const review = await openReviewFor(repo, branch, deps);
+    if (review === 'unknown') { open += 1; continue; }
     if (!review) continue;
     open += 1;
     if (review.changesRequested) return 'had changes requested';

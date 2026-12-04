@@ -38,8 +38,9 @@ const runGit = (args: string[], cwd: string) =>
 
 /** PAN-5966: cleanup git calls get a tighter bound; a branch delete is quick or stuck. */
 export const CLEANUP_GIT_TIMEOUT_MS = 60_000;
+// LC_ALL=C: removeOrAlreadyGone matches git's English messages.
 const runCleanupGit = (args: string[], cwd: string) =>
-  execFileAsync('git', args, { cwd, maxBuffer: 16 * 1024 * 1024, timeout: CLEANUP_GIT_TIMEOUT_MS });
+  execFileAsync('git', args, { cwd, maxBuffer: 16 * 1024 * 1024, timeout: CLEANUP_GIT_TIMEOUT_MS, env: { ...process.env, LC_ALL: 'C' } });
 
 /** What git prints when the thing a cleanup step removes is already gone. */
 const ALREADY_GONE = {
@@ -473,8 +474,12 @@ export function buildPolyrepoCleanupGit(
       const recorded = new Set(recordedRepoKeys);
       for (const repo of writable) {
         if (recorded.has(repo.repoKey)) continue;
-        await deleteBranchIn(repo.repoPath, generation.name);
+        // A failed assembly can leave an unrecorded worktree with the branch
+        // checked out; remove it first, or `branch -D` fails every tick.
+        const leftover = safeGenerationWorktreePath(projectPath, `${generation.worktreePath}/${repo.repoKey}`);
+        await removeOrAlreadyGone(['worktree', 'remove', '--force', leftover], repo.repoPath, ALREADY_GONE.worktree);
         await runCleanupGit(['worktree', 'prune'], repo.repoPath).catch(() => {});
+        await deleteBranchIn(repo.repoPath, generation.name);
       }
       // Validate before deleting: this is a recursive removal, and the check
       // refuses anything outside <projectPath>/workspaces.

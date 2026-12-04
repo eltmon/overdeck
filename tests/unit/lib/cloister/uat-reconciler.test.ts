@@ -1087,6 +1087,26 @@ describe('PAN-5966: train off invalidates only on positive evidence', () => {
   });
 });
 
+describe('PAN-5966: a polyrepo anchor with one unreadable repo is not a moved head', () => {
+  it('keeps the batch while off when the composite anchor has an @unknown segment, and invalidates on a real move', async () => {
+    const name = 'uat/min-dune-1128-3';
+    const polyGen = (proj: string) => gen(proj, name, 'ready', {
+      members: [{ issueId: 'MIN-1142', title: 'One', branch: 'feature/min-1142', headSha: 'api@aaaaaaa fe@ccccccc', mergeOrder: 1 }],
+    });
+    const feature = { issueId: 'MIN-1142', title: 'One', branch: 'feature/min-1142' };
+
+    const unreadable = freshProject();
+    const keep = makeDeps(unreadable, { enabled: false, rows: [polyGen(unreadable)], readySet: [feature] });
+    keep.getFeatureAnchor = async () => 'api@unknown fe@ccccccc';
+    expect((await reconcileUatGenerations(unreadable, keep)).invalidated).toEqual([]);
+
+    const moved = freshProject();
+    const drop = makeDeps(moved, { enabled: false, rows: [polyGen(moved)], readySet: [feature] });
+    drop.getFeatureAnchor = async () => 'api@ddddddd fe@ccccccc';
+    expect((await reconcileUatGenerations(moved, drop)).invalidated).toEqual([name]);
+  });
+});
+
 describe('PAN-5966: a generation a promote is merging is never touched', () => {
   it('neither stamps nor invalidates it, train on or off', async () => {
     for (const enabled of [true, false]) {

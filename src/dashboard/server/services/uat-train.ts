@@ -840,8 +840,8 @@ export async function postUatGenerationStackPayload(name: string): Promise<
 > {
   const gen = getUatGeneration(name);
   if (!gen) return { ok: false, error: `No UAT generation named ${name}`, status: 404 };
-  if (gen.status !== 'ready') { // PAN-5966: a superseded batch is terminal and is being cleaned up.
-    return { ok: false, error: `${name} is ${gen.status} — only the current ready batch can serve a stack`, status: 409 };
+  if (gen.status !== 'ready' && gen.status !== 'superseded') {
+    return { ok: false, error: `${name} is ${gen.status} — only live batches can serve a stack`, status: 409 };
   }
   const result = await ensureUatStack(gen);
   if (!result.success) return { ok: false, error: result.error ?? 'stack start failed', status: 500 };

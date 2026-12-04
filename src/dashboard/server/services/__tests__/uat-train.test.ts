@@ -1355,6 +1355,7 @@ describe('runUatTrainReconcileAllProjects — merge train off', () => {
     expect(mocks.reconcileUatGenerations).toHaveBeenCalledTimes(1);
     const deps = mocks.reconcileUatGenerations.mock.calls[0]![1] as UatReconcilerDeps;
     expect(deps.isEnabled()).toBe(false);
+    expect(typeof deps.departureEvidence).toBe('function');
   });
 
   it('runs one unfiltered pass for a train-off monorepo, never the batch-window lanes', async () => {
@@ -1368,6 +1369,7 @@ describe('runUatTrainReconcileAllProjects — merge train off', () => {
     const deps = mocks.reconcileUatGenerations.mock.calls[0]![1] as UatReconcilerDeps;
     expect(deps.isEnabled()).toBe(false);
     expect(deps.laneKey).toBeUndefined();
+    expect(typeof deps.departureEvidence).toBe('function');
   });
 
   it('treats an unreadable GitHub PR listing as an unavailable ready set, never an empty one', async () => {

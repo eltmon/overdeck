@@ -311,6 +311,14 @@ function isStale(
 }
 
 /**
+ * An anchor that does not name a commit: `unknown` (a failed monorepo read), or
+ * a polyrepo composite with any `<repo>@unknown` segment (one repo's read failed).
+ */
+function unreadableAnchor(anchor: string): boolean {
+  return anchor === 'unknown' || /(^|\s)[^@\s]+@unknown(\s|$)/.test(anchor);
+}
+
+/**
  * PAN-5966: staleness while the train is off. Nothing rebuilds a batch then,
  * so only positive evidence invalidates it; "not in the ready set" alone, or
  * an unreadable head ('unknown'), never does.
@@ -327,7 +335,7 @@ async function staleWhileOff(
     if (mergedIds.has(id)) return `${member.issueId} was merged on its own, outside the batch`;
     if (desiredIds.has(id)) {
       const current = headShas.get(member.branch);
-      if (current !== undefined && current !== 'unknown' && current !== member.headSha) {
+      if (current !== undefined && !unreadableAnchor(current) && current !== member.headSha) {
         return `${member.issueId} branch gained commits`;
       }
       continue;
