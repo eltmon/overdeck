@@ -3,11 +3,15 @@
  * Postinstall script for Overdeck
  *
  * Automatically syncs hooks after npm install/upgrade if Overdeck
- * has been initialized (bin dir exists).
+ * has been initialized (bin dir exists). Hooks sync only from the primary
+ * checkout, a linked worktree on `main`, a `pan reload` generation, or an
+ * installed package — never from a feature workspace or other unmerged
+ * worktree, whose hooks would otherwise replace the shared ones every
+ * session on the host runs (PAN-6029).
  */
 
-import { existsSync, readdirSync, copyFileSync, chmodSync, mkdirSync, accessSync, constants, renameSync, rmSync } from 'fs';
-import { join, dirname } from 'path';
+import { existsSync, readdirSync, copyFileSync, chmodSync, mkdirSync, accessSync, constants, renameSync, rmSync, statSync, readFileSync } from 'fs';
+import { join, dirname, basename, resolve } from 'path';
 import { homedir } from 'os';
 import { fileURLToPath } from 'url';
 import { randomBytes } from 'crypto';
@@ -44,9 +48,69 @@ function hintMissingPan() {
   );
 }
 
+// PAN-6029: classify `root` (PACKAGE_ROOT) to decide whether postinstall may
+// write the shared hook bin. Returns null to install, or the skip reason
+// text otherwise. Reads only `.git` metadata via `fs` — never spawns `git`.
+// Evaluated in order; the first matching row wins.
+function sharedHooksSkipReason(root) {
+  if (/(^|\/)workspaces\/feature-[^/]+(\/|$)/.test(root)) {
+    return 'this checkout is an Overdeck feature workspace';
+  }
+
+  const gitPath = join(root, '.git');
+  if (!existsSync(gitPath)) return null; // installed package: no .git at all
+
+  let gitStat;
+  try {
+    gitStat = statSync(gitPath);
+  } catch {
+    return 'its git metadata could not be read';
+  }
+  if (gitStat.isDirectory()) return null; // primary checkout
+
+  // Same pattern as DEPLOYMENT_GENERATION_DIR_RE in src/lib/paths.ts; this
+  // script cannot import it.
+  if (/^\.pan-reload-generation-[a-z]$/.test(basename(root))) return null;
+
+  let gitFileContent;
+  try {
+    gitFileContent = readFileSync(gitPath, 'utf-8');
+  } catch {
+    return 'its git metadata could not be read';
+  }
+
+  const pointerMatch = gitFileContent.trim().match(/^gitdir:\s*(.+)$/);
+  if (!pointerMatch) return 'its git metadata could not be read';
+
+  const gitDir = resolve(root, pointerMatch[1].trim());
+  let head;
+  try {
+    head = readFileSync(join(gitDir, 'HEAD'), 'utf-8').trim();
+  } catch {
+    return 'its git metadata could not be read';
+  }
+
+  if (head === 'ref: refs/heads/main') return null; // linked worktree on main
+
+  const branchMatch = head.match(/^ref: refs\/heads\/(.+)$/);
+  if (branchMatch) {
+    return `this checkout is a linked worktree on branch ${branchMatch[1]}`;
+  }
+  return 'this checkout is a linked worktree on a detached HEAD';
+}
+
 function syncHooksIfInitialized() {
   if (!existsSync(join(homedir(), '.overdeck'))) {
     console.log('Overdeck not initialized yet. Run `pan init` to set up.');
+    return;
+  }
+
+  const skipReason = sharedHooksSkipReason(PACKAGE_ROOT);
+  if (skipReason) {
+    console.log(
+      `Overdeck: left ~/.overdeck/bin unchanged (${skipReason}); only the primary checkout, ` +
+      'a linked worktree on main, a pan reload generation, or an installed package installs shared hooks.',
+    );
     return;
   }
 

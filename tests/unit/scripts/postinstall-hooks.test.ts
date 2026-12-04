@@ -1,12 +1,15 @@
 /**
- * PAN-6029 (WI-5): scripts/postinstall.mjs writes each hook to a temp file
- * and renames it into ~/.overdeck/bin, so a hook that runs during an install
- * never reads a half-written script.
+ * PAN-6029: scripts/postinstall.mjs writes each hook to a temp file and
+ * renames it into ~/.overdeck/bin (WI-5), and only does so from the primary
+ * checkout, a linked worktree on `main`, a `pan reload` generation, or an
+ * installed package — never from a feature workspace or other unmerged
+ * worktree (WI-6, the D5 classification table).
  */
 import { spawnSync } from 'node:child_process';
 import {
   closeSync,
   copyFileSync,
+  existsSync,
   mkdirSync,
   mkdtempSync,
   openSync,
@@ -22,6 +25,8 @@ import { join } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
 
 const REPO_ROOT = join(__dirname, '..', '..', '..');
+const SKIP_LINE_SUFFIX =
+  '; only the primary checkout, a linked worktree on main, a pan reload generation, or an installed package installs shared hooks.';
 
 let tempDirs: string[] = [];
 
@@ -31,7 +36,7 @@ function makeTempDir(prefix: string): string {
   return dir;
 }
 
-type GitKind = 'dir' | 'none' | { head: string };
+type GitKind = 'dir' | 'none' | { head: string } | { raw: string };
 
 function makeCheckout(rootDir: string, gitKind: GitKind): void {
   mkdirSync(join(rootDir, 'scripts'), { recursive: true });
@@ -44,13 +49,24 @@ function makeCheckout(rootDir: string, gitKind: GitKind): void {
 
   if (gitKind === 'dir') {
     mkdirSync(join(rootDir, '.git'));
-  } else if (gitKind !== 'none') {
+  } else if (gitKind === 'none') {
+    // nothing — no .git entry at all (installed package)
+  } else if ('raw' in gitKind) {
+    writeFileSync(join(rootDir, '.git'), gitKind.raw);
+  } else {
     const gitDir = `${rootDir}-gitdir`;
     mkdirSync(gitDir, { recursive: true });
     writeFileSync(join(gitDir, 'HEAD'), `${gitKind.head}\n`);
     writeFileSync(join(rootDir, '.git'), `gitdir: ${gitDir}\n`);
     tempDirs.push(gitDir);
   }
+}
+
+function runPostinstall(root: string, home: string) {
+  return spawnSync(process.execPath, [join(root, 'scripts', 'postinstall.mjs')], {
+    encoding: 'utf-8',
+    env: { ...process.env, HOME: home },
+  });
 }
 
 afterEach(() => {
@@ -72,10 +88,7 @@ describe('postinstall.mjs — atomic hook writes', () => {
     const fd = openSync(targetPath, 'r');
 
     try {
-      const result = spawnSync(process.execPath, [join(root, 'scripts', 'postinstall.mjs')], {
-        encoding: 'utf-8',
-        env: { ...process.env, HOME: home },
-      });
+      const result = runPostinstall(root, home);
 
       expect(result.status).toBe(0);
       expect(result.stdout).toContain('Synced 2 hooks');
@@ -90,5 +103,108 @@ describe('postinstall.mjs — atomic hook writes', () => {
     } finally {
       closeSync(fd);
     }
+  });
+
+  it('imports no child_process module', () => {
+    const source = readFileSync(join(REPO_ROOT, 'scripts', 'postinstall.mjs'), 'utf-8');
+    expect(source).not.toContain('child_process');
+  });
+});
+
+describe('postinstall.mjs — checkout classification (D5)', () => {
+  function expectSkip(root: string, gitKind: GitKind, reason: string): void {
+    makeCheckout(root, gitKind);
+
+    const home = makeTempDir('pan-postinstall-home-');
+    mkdirSync(join(home, '.overdeck'), { recursive: true });
+    const binDir = join(home, '.overdeck', 'bin');
+    mkdirSync(binDir, { recursive: true });
+    const stopHookPath = join(binDir, 'stop-hook');
+    writeFileSync(stopHookPath, 'sentinel-old-bytes');
+    const oldInode = statSync(stopHookPath).ino;
+
+    const result = runPostinstall(root, home);
+
+    expect(result.status).toBe(0);
+    expect(result.stdout).toContain(`Overdeck: left ~/.overdeck/bin unchanged (${reason})${SKIP_LINE_SUFFIX}`);
+    expect(readFileSync(stopHookPath, 'utf-8')).toBe('sentinel-old-bytes');
+    expect(statSync(stopHookPath).ino).toBe(oldInode);
+    expect(existsSync(join(binDir, 'pan-hook-lib.sh'))).toBe(false);
+  }
+
+  it('skips a feature workspace', () => {
+    const base = makeTempDir('pan-postinstall-root-');
+    const root = join(base, 'workspaces', 'feature-x');
+    expectSkip(root, 'dir', 'this checkout is an Overdeck feature workspace');
+  });
+
+  it('skips a linked worktree on a feature branch', () => {
+    const root = makeTempDir('pan-postinstall-wt-feature-');
+    expectSkip(root, { head: 'ref: refs/heads/feature/pan-1' }, 'this checkout is a linked worktree on branch feature/pan-1');
+  });
+
+  it('skips a linked worktree with a detached SHA HEAD', () => {
+    const root = makeTempDir('pan-postinstall-wt-detached-');
+    expectSkip(root, { head: '8e11d6157cd7adbf4d8d701625634138168fc8d1' }, 'this checkout is a linked worktree on a detached HEAD');
+  });
+
+  it('skips when .git metadata cannot be read', () => {
+    const root = makeTempDir('pan-postinstall-wt-badgit-');
+    expectSkip(root, { raw: 'not a pointer' }, 'its git metadata could not be read');
+  });
+
+  it('leaves ~/.overdeck/bin absent when skipped and bin did not exist beforehand', () => {
+    const base = makeTempDir('pan-postinstall-root-');
+    const root = join(base, 'workspaces', 'feature-y');
+    makeCheckout(root, 'dir');
+
+    const home = makeTempDir('pan-postinstall-home-');
+    mkdirSync(join(home, '.overdeck'), { recursive: true });
+    const binDir = join(home, '.overdeck', 'bin');
+
+    const result = runPostinstall(root, home);
+
+    expect(result.status).toBe(0);
+    expect(result.stdout).toContain('this checkout is an Overdeck feature workspace');
+    expect(existsSync(binDir)).toBe(false);
+  });
+
+  function expectInstall(root: string, gitKind: GitKind): void {
+    makeCheckout(root, gitKind);
+
+    const home = makeTempDir('pan-postinstall-home-');
+    mkdirSync(join(home, '.overdeck'), { recursive: true });
+
+    const result = runPostinstall(root, home);
+
+    expect(result.status).toBe(0);
+    expect(result.stdout).not.toContain('left ~/.overdeck/bin unchanged');
+    expect(readFileSync(join(home, '.overdeck', 'bin', 'stop-hook'), 'utf-8')).toBe('#!/bin/bash\necho stop\n');
+  }
+
+  it('installs from the primary checkout', () => {
+    const base = makeTempDir('pan-postinstall-root-');
+    expectInstall(join(base, 'primary'), 'dir');
+  });
+
+  it('installs from a plain clone under workspaces/ with no feature- prefix', () => {
+    const base = makeTempDir('pan-postinstall-root-');
+    expectInstall(join(base, 'workspaces', 'overdeck'), 'dir');
+  });
+
+  it('installs from a pan reload generation', () => {
+    const base = makeTempDir('pan-postinstall-root-');
+    const root = join(base, 'deployments', '.pan-reload-generation-a');
+    expectInstall(root, { head: '7eaeba5d615aa64c7ff2a57d43fbbc4ad2a9a311' });
+  });
+
+  it('installs from a linked worktree on main', () => {
+    const base = makeTempDir('pan-postinstall-root-');
+    expectInstall(join(base, 'wt-main'), { head: 'ref: refs/heads/main' });
+  });
+
+  it('installs from an installed package (no .git at all)', () => {
+    const base = makeTempDir('pan-postinstall-root-');
+    expectInstall(join(base, 'pkg'), 'none');
   });
 });
