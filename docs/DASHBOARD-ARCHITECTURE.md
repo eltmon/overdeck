@@ -1760,7 +1760,7 @@ The first match wins. "Issue agent" means `kind: 'agent'`, an issue, and role `w
 
 | # | Condition | Reason | Section | Tone |
 | --- | --- | --- | --- | --- |
-| 1 | `blocked` | question waiting / permission prompt / plan approval (a conversation's terminal permission prompt, main agent or subagent, also has its own dialog: see "Terminal permission prompts and held messages") | Needs you | needs-you |
+| 1 | `blocked` | question waiting / permission prompt / plan approval (a conversation's terminal permission prompt, main agent or subagent, is answered from its conversation view: see "Terminal permission prompts and held messages") | Needs you | needs-you |
 | 2 | operator pause | paused by you | Needs you | needs-you |
 | 3 | issue agent, attention `api-error`, or any entry with `providerError` | API error or usage limit | Needs you | stuck |
 | 4 | issue agent, attention `stuck`, `idle` | stuck · idle `<age>` | Needs you | stuck |

@@ -93,7 +93,8 @@ function conversationKinds(c: ConversationPendingInputRow): string[] {
 function permissionSummary(c: ConversationPendingInputRow): string | undefined {
   const p = c.pendingPermission;
   if (!p) return undefined;
-  const nextStep = p.answerable ? 'click to answer' : 'answer in the terminal';
+  // PAN-6014: a prompt the inline card can't show is answered in the terminal.
+  const nextStep = permissionPromptView(p) === 'inline' ? 'click to answer' : 'answer in the terminal';
   return p.toolName ? `${p.agentLabel} · ${p.toolName} · ${nextStep}` : `${p.agentLabel} · ${nextStep}`;
 }
 

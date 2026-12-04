@@ -8,6 +8,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { decisionSubjectPath, navigateToDecisionSubject, openPendingInputSubject } from '../navigateToDecision';
 import { useAskUserQuestionUiStore } from '../askUserQuestionUiStore';
+import { useTerminalFocusRequest } from '../terminalFocusRequest';
 
 describe('decisionSubjectPath', () => {
   it('returns /conv/<id>?view=terminal for a conversation target with view terminal', () => {
@@ -56,6 +57,16 @@ describe('openPendingInputSubject (PAN-6014)', () => {
     openPendingInputSubject({ agentId: 'planning-pan-6010', source: 'agent', issueId: 'PAN-6010', kinds: ['permissionRequest'], permissionView: 'terminal' });
     expect(window.location.pathname + window.location.search).toBe('/issues/PAN-6010?tab=terminal&agent=planning-pan-6010');
     expect(useAskUserQuestionUiStore.getState().reopenNonce).toBe(0);
+  });
+
+  it('asks the terminal it opens to take focus, and only that one', () => {
+    useTerminalFocusRequest.setState({ key: null });
+    openPendingInputSubject({ agentId: 'c1', source: 'conversation', kinds: ['permissionRequest'], permissionView: 'inline' });
+    expect(useTerminalFocusRequest.getState().key).toBeNull();
+    openPendingInputSubject({ agentId: 'c1', source: 'conversation', kinds: ['permissionRequest'], permissionView: 'terminal' });
+    expect(useTerminalFocusRequest.getState().consume('other')).toBe(false);
+    expect(useTerminalFocusRequest.getState().consume('c1')).toBe(true);
+    expect(useTerminalFocusRequest.getState().key).toBeNull();
   });
 
   it('sends a long conversation prompt to the conversation terminal', () => {

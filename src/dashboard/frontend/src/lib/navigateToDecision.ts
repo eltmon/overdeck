@@ -23,6 +23,7 @@
  * the one opener every Needs-you list uses.
  */
 import { useAskUserQuestionUiStore } from './askUserQuestionUiStore';
+import { useTerminalFocusRequest } from './terminalFocusRequest';
 import type { PermissionPromptView } from './permissionPromptView';
 import type { PendingInputSource } from './store';
 
@@ -55,6 +56,8 @@ export function decisionSubjectPath(target: DecisionSubjectTarget): string | nul
 export function navigateToDecisionSubject(target: DecisionSubjectTarget): void {
   const path = decisionSubjectPath(target);
   if (!path) return;
+  // PAN-6014: a terminal opened for the operator takes focus, so arrows + Enter reach the prompt.
+  if (target.view === 'terminal' || target.permissionView === 'terminal') useTerminalFocusRequest.getState().request(target.id);
   if (window.location.pathname + window.location.search !== path) window.history.pushState({}, '', path);
   window.dispatchEvent(new PopStateEvent('popstate'));
 }

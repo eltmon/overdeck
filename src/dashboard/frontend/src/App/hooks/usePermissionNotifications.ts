@@ -2,8 +2,8 @@
  * PAN-4278 — notify the operator about terminal permission prompts in
  * conversations: once when a prompt is first seen, and again 5 and 30 minutes
  * after it started waiting while it is still pending. A prompt that clears
- * cancels its reminders. Clicking the toast or desktop notification reopens
- * the permission dialog for that conversation.
+ * cancels its reminders. Clicking the toast or desktop notification opens the
+ * conversation's view, in terminal mode when the prompt needs it (PAN-6014).
  *
  * PAN-5604 — every pending-input toast and desktop notification is keyed by
  * its tag (the sonner toast id and the `Notification` map key), so

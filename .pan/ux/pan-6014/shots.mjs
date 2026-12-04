@@ -166,7 +166,11 @@ async function newPage({ mode, theme, dark }) {
   // A fake /ws/terminal: answers the attach with the prompt as Claude Code draws it.
   await page.routeWebSocket(/\/ws\/terminal/, (ws) => {
     ws.onMessage((msg) => {
-      if (typeof msg === 'string' && msg.includes('"attach"')) ws.send(paneText.replace(/\n/g, '\r\n'));
+      if (typeof msg === 'string' && msg.includes('"attach"')) {
+        const { cols, rows } = JSON.parse(msg);
+        // The server's first frame: a snapshot control frame (NUL + JSON), as ws-terminal.ts sends it.
+        ws.send('\u0000' + JSON.stringify({ type: 'snapshot', cols, rows, data: paneText.replace(/\n/g, '\r\n') }));
+      }
     });
   });
   const errors = [];

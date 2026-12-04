@@ -24,6 +24,7 @@ import { Loader2 } from 'lucide-react';
 import { toast } from 'sonner';
 
 import { respondToTerminalPermission } from '../../lib/terminalPermissionAnswer';
+import { useTerminalFocusRequest } from '../../lib/terminalFocusRequest';
 import { fetchConversationPendingInput } from '../../lib/useDecisions';
 import {
   permissionPromptView,
@@ -62,7 +63,11 @@ export function ConversationPermissionCard({ conversationName, onOpenTerminal }:
   if (confirmingKey && confirmingKey !== key) setConfirmingKey(null);
 
   if (!permission || !key) return null;
-  const view = permissionPromptView(permission);
+  // Where this host has no terminal to switch to (the phone), an on-screen
+  // prompt keeps its answer buttons rather than becoming a dead end.
+  const view = permissionPromptView(permission) === 'terminal' && (onOpenTerminal || !permission.answerable || !permission.signature)
+    ? 'terminal'
+    : 'inline';
   const confirming = confirmingKey === key;
   const busy = isSubmitting || confirming;
 
@@ -134,7 +139,14 @@ export function ConversationPermissionCard({ conversationName, onOpenTerminal }:
               </button>
             ))}
             {onOpenTerminal && (
-              <button type="button" className={styles.answer} onClick={onOpenTerminal}>
+              <button
+                type="button"
+                className={styles.answer}
+                onClick={() => {
+                  useTerminalFocusRequest.getState().request(conversationName);
+                  onOpenTerminal();
+                }}
+              >
                 Open terminal
               </button>
             )}

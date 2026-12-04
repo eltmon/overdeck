@@ -304,7 +304,7 @@ export function DrawerAgentSession({ view, agents, agentId, onSelectAgent, onCha
       {(outcome ?? SESSION_ENDED_FALLBACK).label} — no live terminal to attach.
     </div>
   ) : (
-    <XTerminal key={agent.id} sessionName={agent.id} />
+    <XTerminal key={agent.id} sessionName={agent.id} focusKey={agent.id} />
   );
 
   if (layout === 'conversation-header') {

@@ -108,6 +108,15 @@ describe('ConversationPermissionCard', () => {
     expect(onOpenTerminal).toHaveBeenCalled();
   });
 
+  it('keeps the answer buttons where the host has no terminal to open (the phone)', () => {
+    setFeed(DANGEROUS_RM);
+    renderCard();
+    expect(screen.getByTestId('conversation-permission-card')).toHaveAttribute('data-permission-view', 'inline');
+    expect(screen.getByRole('button', { name: 'Allow once' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Deny' })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Open terminal' })).toBeNull();
+  });
+
   it('a prompt that is not on screen says so and offers only the terminal', () => {
     setFeed({ ...SHORT, answerable: false, signature: null, options: [] });
     renderCard(vi.fn());

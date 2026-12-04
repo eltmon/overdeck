@@ -95,6 +95,16 @@ describe('pendingPermission decisions', () => {
     });
   });
 
+  it('a prompt the card cannot show says to answer in the terminal (PAN-6014)', () => {
+    const row = permissionRow('conv-a', '2026-09-27T15:32:21.000Z');
+    row.pendingPermission!.clipped = true;
+    const { result } = renderWithRows(() => useDecisions(), [row]);
+    expect(result.current[0]).toMatchObject({
+      permissionSummary: 'Subagent: Research Orca onboarding flow · Bash · answer in the terminal',
+      permissionView: 'terminal',
+    });
+  });
+
   it('permissionCommand is the first line of the input preview', () => {
     const row = permissionRow('conv-a', '2026-09-27T15:32:21.000Z');
     row.pendingPermission!.inputPreview = 'S=/tmp/x; O=$S/od-cands\ncd $S;';

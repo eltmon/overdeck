@@ -175,6 +175,14 @@ export function usePendingInputDialogs() {
   usePermissionNotifications(convAskUserQuestionRows, requestAskUserQuestionReopen);
   useHeldMessageRelease();
 
+  // PAN-4278 / PAN-6014 — a conversation parked on a terminal permission prompt
+  // takes no question or plan answer: those answers are keystrokes, and Enter
+  // would land on the permission menu. Its question and plan dialogs wait until
+  // the prompt is answered (in the conversation view's card or its terminal).
+  const permissionBlockedConversations = new Set(
+    convAskUserQuestionRows.filter((c) => c.pendingPermission).map((c) => c.name),
+  );
+
   // PAN-1520 (FR-3) — plan-approval subjects across agents and conversations,
   // mirroring the AUQ subject assembly below.
   const planApprovalSubjects: Array<PlanApprovalSubject & { kind: 'agent' | 'conv'; askedAt: string }> = [
@@ -205,6 +213,7 @@ export function usePendingInputDialogs() {
   const visiblePlanApprovalSubjects = planApprovalSubjects.filter((s) => {
     const toolUseId = s.pendingProposedPlan?.toolUseId;
     if (!toolUseId) return false;
+    if (s.kind === 'conv' && permissionBlockedConversations.has(s.id)) return false;
     if (resolvedPlanToolUseIds.has(toolUseId)) return false;
     if (dismissedPlanSubjectIds.has(s.id)) return false;
     return true;
@@ -243,6 +252,7 @@ export function usePendingInputDialogs() {
   const visibleAskUserQuestionSubjects = askUserQuestionSubjects.filter((s) => {
     const toolUseId = s.pendingAskUserQuestion?.toolUseId;
     if (!toolUseId) return false;
+    if (s.kind === 'conv' && permissionBlockedConversations.has(s.id)) return false;
     if (optimisticallyAnsweredAskUserQuestionIds.has(toolUseId)) return false;
     if (dismissedAskUserQuestionAgentIds.has(s.id)) return false;
     return true;
