@@ -5,14 +5,21 @@
  * Each tick (interval-driven from the dashboard server, or forced via the
  * API's rebuild action):
  *
- *   1. No-op unless the merge train is enabled and a flywheel run is active.
+ *   1. No-op unless a ready set can be read (null = do nothing). PAN-5966:
+ *      with the merge train OFF the tick still runs step 2 and step 4 for the
+ *      generations that already exist, then returns `disabled` — it never
+ *      assembles, even when forced. Per-PR ownership is not consulted while
+ *      off: with the train off every normal feature reads as per-PR owned,
+ *      which would void every live batch the moment the train was switched
+ *      off; a member that then merges on its own still invalidates the batch.
  *   2. Invalidate live generations that went stale — a member left the ready
  *      set (merged on its own, or no longer ready), a member branch gained
  *      commits, or the per-PR train now owns a member. The one-sentence
  *      reason is stored as the row's `status_reason` (PAN-4753), and
  *      invalidation tears down the generation's live stack.
- *      (Older SUBSET generations are NOT stale: a smaller batch off current
- *      main remains perfectly testable and promotable.)
+ *      (Older SUBSET generations are NOT stale. PAN-5966: a superseded
+ *      generation is terminal, though — never promotable, never the answer to
+ *      the desired set, and cleaned up like an invalidated one.)
  *   3. If no live generation matches the current desired set, assemble the
  *      next generation in the background. PAN-5356: a generation whose base
  *      main left behind still matches when every commit since its base
@@ -78,7 +85,11 @@ export const FAILED_STREAK_WINDOW_MS = 6 * 60 * 60 * 1000;
 const MIN_BATCH_FEATURES = 2;
 
 export interface UatReconcilerDeps {
-  /** Gate: flywheel.merge_train_enabled. */
+  /**
+   * Gate: the project's effective merge-train flag. False never assembles;
+   * staleness invalidation and cleanup of existing generations still run
+   * (PAN-5966).
+   */
   isEnabled(): boolean;
   /**
    * Current ready set in merge order, or null when it cannot be computed
@@ -337,17 +348,21 @@ export async function reconcileUatGenerations(
   const invalidated: string[] = [];
   const key = deps.laneKey ? `${projectRoot}#${deps.laneKey}` : projectRoot;
 
-  if (!deps.isEnabled()) return { action: 'disabled', invalidated };
+  // PAN-5966: train off still maintains existing generations; it only never assembles.
+  const enabled = deps.isEnabled();
 
-  if (inFlightReconciles.has(key)) return { action: 'in-flight', invalidated };
+  if (inFlightReconciles.has(key)) return { action: enabled ? 'in-flight' : 'disabled', invalidated };
 
   const tick = async (): Promise<ReconcileResult> => {
     const readySet = await deps.getReadySet();
-    if (readySet === null) return { action: 'no-queue', invalidated };
+    if (readySet === null) return { action: enabled ? 'no-queue' : 'disabled', invalidated };
 
     // PAN-4970: drop whatever the per-PR auto-merge scheduler already owns
     // before anchors, staleness, single-feature, backoff and assembly run.
-    const { perPrIds, batchReadySet } = await partitionPerPr(key, readySet, deps, log);
+    // Train off: nothing is partitioned (see the module doc, step 1).
+    const { perPrIds, batchReadySet } = enabled
+      ? await partitionPerPr(key, readySet, deps, log)
+      : { perPrIds: new Set<string>(), batchReadySet: [...readySet] };
     const perPr = [...perPrIds].sort();
 
     // Polyrepo supplies composite anchors in place of single SHAs; both are
@@ -424,6 +439,11 @@ export async function reconcileUatGenerations(
         deps.store.update(gen.name, { status: 'failed' });
       }
     }
+    // PAN-5966: train off — terminal cleanup, then stop. Never assemble, forced or not.
+    if (!enabled) {
+      await deps.cleanup().catch(() => {});
+      return { action: 'disabled', invalidated };
+    }
     if (!options.force && deps.store.listChain(projectRoot, ['assembling']).length > 0) {
       return { action: 'in-flight', invalidated, perPr };
     }
@@ -456,7 +476,8 @@ export async function reconcileUatGenerations(
     // 3. Assemble when nothing live answers the current desired set.
     const desired = desiredSignature(toAssemble, headShas, mainSha);
     if (!options.force) {
-      const live = deps.store.listChain(projectRoot, ['ready', 'superseded']);
+      // PAN-5966: only a ready batch answers — a superseded one can never merge.
+      const live = deps.store.listChain(projectRoot, ['ready']);
       for (const gen of live) {
         if (!liveMembersMatch(gen, toAssemble, headShas)) continue;
         // The batch's own files must stay clear of the move (promote's

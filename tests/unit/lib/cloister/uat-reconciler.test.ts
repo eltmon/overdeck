@@ -158,7 +158,7 @@ describe('terminal promoted generations', () => {
 });
 
 describe('gates', () => {
-  it('no-ops when the merge train is disabled', async () => {
+  it('never assembles when the merge train is disabled', async () => {
     const proj = freshProject();
     const deps = makeDeps(proj, { enabled: false });
     const result = await reconcileUatGenerations(proj, deps);
@@ -202,11 +202,12 @@ describe('idle matching', () => {
     expect(deps.assembled).toHaveLength(0);
   });
 
-  it('a superseded generation matching the desired set also counts as answered', async () => {
+  it('PAN-5966: a superseded generation matching the desired set does not answer it — it can never merge', async () => {
     const proj = freshProject();
     const deps = makeDeps(proj, { rows: [gen(proj, 'uat/pan-otter-0610', 'superseded')] });
     const result = await reconcileUatGenerations(proj, deps);
-    expect(result.action).toBe('idle');
+    expect(result.action).toBe('assembled');
+    expect(deps.assembled[0]!.map((f) => f.issueId)).toEqual(['PAN-1', 'PAN-2']);
   });
 
   it('a generation that held a feature out still answers the same desired set', async () => {
@@ -937,5 +938,86 @@ describe('batch window (PAN-4753 D4)', () => {
     expect(seen).toEqual([['uat/pan-live-0610']]);
     expect(result.action).toBe('idle');
     expect(deps.assembled).toEqual([]);
+  });
+});
+
+describe('PAN-5966: merge train off', () => {
+  it('invalidates a live generation whose member merged elsewhere, tears its stack down, and cleans up', async () => {
+    const proj = freshProject();
+    const name = 'uat/min-dune-1128-3';
+    // PAN-1 merged by hand outside the batch: it left the ready set.
+    const deps = makeDeps(proj, { enabled: false, rows: [gen(proj, name, 'ready')], readySet: [READY[1]!] });
+    deps.mergedIssueIds = async () => new Set(['PAN-1']);
+
+    const result = await reconcileUatGenerations(proj, deps);
+
+    expect(result.action).toBe('disabled');
+    expect(result.invalidated).toEqual([name]);
+    expect(deps.rows.get(name)).toMatchObject({ status: 'invalidated', statusReason: 'PAN-1 was merged on its own, outside the batch' });
+    expect(deps.teardowns).toEqual([name]);
+    expect(deps.cleanups).toHaveLength(1);
+    expect(deps.assembled).toHaveLength(0);
+  });
+
+  it('invalidates superseded rows too when their members are gone', async () => {
+    const proj = freshProject();
+    const deps = makeDeps(proj, {
+      enabled: false,
+      rows: [gen(proj, 'uat/min-dune-1128-2', 'superseded'), gen(proj, 'uat/min-dune-1128-3', 'ready')],
+      readySet: [],
+    });
+
+    const result = await reconcileUatGenerations(proj, deps);
+
+    expect(result.invalidated.sort()).toEqual(['uat/min-dune-1128-2', 'uat/min-dune-1128-3']);
+    expect(deps.assembled).toHaveLength(0);
+  });
+
+  it('never assembles while off, even when forced and nothing live answers the ready set', async () => {
+    const proj = freshProject();
+    const deps = makeDeps(proj, { enabled: false, holdsForUat: true });
+
+    const result = await reconcileUatGenerations(proj, deps, { force: true });
+
+    expect(result.action).toBe('disabled');
+    expect(deps.assembled).toHaveLength(0);
+    expect(deps.cleanups).toHaveLength(1);
+  });
+
+  it('keeps a live generation whose members are all still ready and unchanged', async () => {
+    const proj = freshProject();
+    const name = 'uat/pan-otter-0610';
+    const deps = makeDeps(proj, { enabled: false, rows: [gen(proj, name, 'ready')] });
+
+    const result = await reconcileUatGenerations(proj, deps);
+
+    expect(result.invalidated).toEqual([]);
+    expect(deps.rows.get(name)!.status).toBe('ready');
+    expect(deps.teardowns).toEqual([]);
+  });
+
+  it('does not consult per-PR ownership while off, so switching the train off voids no testable batch', async () => {
+    const proj = freshProject();
+    const name = 'uat/pan-otter-0610';
+    const mergesPerPr = vi.fn(() => true);
+    const deps = makeDeps(proj, { enabled: false, rows: [gen(proj, name, 'ready')], mergesPerPr });
+
+    const result = await reconcileUatGenerations(proj, deps);
+
+    expect(mergesPerPr).not.toHaveBeenCalled();
+    expect(result.invalidated).toEqual([]);
+    expect(deps.rows.get(name)!.status).toBe('ready');
+  });
+
+  it('does nothing when the ready set is unavailable (null), never invalidating', async () => {
+    const proj = freshProject();
+    const name = 'uat/pan-otter-0610';
+    const deps = makeDeps(proj, { enabled: false, rows: [gen(proj, name, 'ready')], readySet: null });
+
+    const result = await reconcileUatGenerations(proj, deps);
+
+    expect(result.action).toBe('disabled');
+    expect(deps.rows.get(name)!.status).toBe('ready');
+    expect(deps.cleanups).toHaveLength(0);
   });
 });

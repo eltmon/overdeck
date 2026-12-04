@@ -70,7 +70,8 @@ import {
   type UatGeneration,
   type UatGenerationRepo,
 } from '../../../lib/overdeck/merge-sync.js';
-import { forgeForProject, listReadyIssuesForProject, mergedIssueIdsForProject } from './derived-issue-state.js';
+import { forgeForProject, listReadyIssuesForProject, mergedIssueIdsForProject, ReadySetUnavailableError } from './derived-issue-state.js';
+import { readOpenRepoPullRequests } from '../../../lib/overdeck/pr-listing.js';
 import { orderPolyrepoQueue, PolyrepoRefsUnavailableError, resolveReposForIssue } from './polyrepo-queue.js';
 import { evaluateIssueMergeGate } from '../../../lib/cloister/merge-gate.js';
 import { extractACFromDocument } from '../../../lib/xbrief/acceptance-criteria.js';
@@ -175,18 +176,16 @@ async function runUatTrainReconcileForProject(
     return { action: 'no-queue', invalidated: [] };
   }
 
-  // Check if enabled before building git deps (fail closed on null config)
-  if (!isMergeTrainEnabledForProject(projectConfig)) {
-    return { action: 'disabled', invalidated: [] };
-  }
-
-  // Early exit if no candidates and no live generations — skip git operations
-  const candidates = await listReadyIssuesForProject(projectPath);
+  // PAN-5966: train off still invalidates and cleans up EXISTING generations
+  // (the reconciler never assembles while off). With nothing live, only DB
+  // reads run: an idle train-off project costs no forge or git read.
+  const trainOn = isMergeTrainEnabledForProject(projectConfig);
   const liveGenerations = listUatGenerations({
     projectRoot: projectPath,
     statuses: ['assembling', 'ready', 'superseded'],
     limit: 1,
   });
+  const candidates = trainOn || liveGenerations.length > 0 ? await listReadyIssuesForProject(projectPath) : [];
   if (candidates.length === 0 && liveGenerations.length === 0) {
     // Terminal generations still own branches, worktrees, and a wrapper folder.
     // Promoting the LAST ready batch lands exactly here — no candidates, no
@@ -201,7 +200,7 @@ async function runUatTrainReconcileForProject(
         console.log(`[uat-train] terminal cleanup failed for ${projectPath}: ${err instanceof Error ? err.message : String(err)}`);
       });
     }
-    return { action: 'idle', invalidated: [] };
+    return { action: trainOn ? 'idle' : 'disabled', invalidated: [] };
   }
 
   // A polyrepo project has no git repo at its own path, so every git dep must
@@ -214,7 +213,7 @@ async function runUatTrainReconcileForProject(
     const readySet = () => (readySetOnce ??= getPolyrepoReadySetForProject(projectPath));
 
     return reconcileUatGenerations(projectPath, {
-      isEnabled: () => true,  // Already checked above
+      isEnabled: () => trainOn,
       getReadySet: readySet,
       // Unused on this path — getBaseAnchor/getFeatureAnchor take over — but
       // the deps contract still requires them.
@@ -250,7 +249,7 @@ async function runUatTrainReconcileForProject(
   const laneDeps = (lane?: BatchLane) => {
     const store = lane ? laneStore(buildUatGenerationStore(), lane) : buildUatGenerationStore();
     return {
-      isEnabled: () => true,  // Already checked above
+      isEnabled: () => trainOn,
       getReadySet: async () => (lane ? (await split())?.[lane] ?? null : readySet()),
       getMainHeadSha: () => gitDeps.fetchMain(),
       getBranchHeadSha: (branch: string) => gitDeps.branchHeadSha(branch),
@@ -271,7 +270,8 @@ async function runUatTrainReconcileForProject(
     };
   };
 
-  if (!batchWindowAppliesToProject(projectPath, projectConfig, { forgeOf: forgeForProject })) {
+  // Train off: one unfiltered pass maintains every lane's generations.
+  if (!trainOn || !batchWindowAppliesToProject(projectPath, projectConfig, { forgeOf: forgeForProject })) {
     return reconcileUatGenerations(projectPath, laneDeps(), options);
   }
   const windowLane = await reconcileUatGenerations(projectPath, laneDeps('window'), options);
@@ -285,7 +285,13 @@ async function runUatTrainReconcileForProject(
 async function getReadySetForProject(projectPath: string): Promise<ReadyFeature[] | null> {
   const { computeMergeQueueFromCandidates, resolveMergeQueuePrUrl } = await import('../../../lib/flywheel-merge-order.js');
 
-  const candidates = await listReadyIssuesForProject(projectPath);
+  // PAN-5966: an unreadable GitHub listing is "unavailable", never "empty" — an
+  // empty ready set would invalidate every live batch (the polyrepo rule below).
+  const candidates = await listReadyIssuesForProject(projectPath, { listPullRequests: async (path) => {
+    const rows = await readOpenRepoPullRequests(path);
+    if (rows === null) throw new ReadySetUnavailableError(path, 'the GitHub PR listing could not be read');
+    return rows;
+  } });
   if (candidates.length === 0) return [];
 
   const queue = await Effect.runPromise(
@@ -474,20 +480,19 @@ export async function runUatTrainReconcile(
 }
 
 /**
- * PAN-1696 merge-train-routes: reconcile every tracked project whose effective
- * merge-train flag is on, isolating failures so one project's git error cannot
- * abort the others. Returns one result per attempted project so the caller can
- * report which projects moved and which errored.
+ * PAN-1696 merge-train-routes: reconcile every tracked project, isolating
+ * failures so one project's git error cannot abort the others. Returns one
+ * result per attempted project so the caller can report which projects moved
+ * and which errored. PAN-5966: a train-off project is included too — it only
+ * gets invalidation and cleanup of its existing generations (`disabled`).
  */
 export async function runUatTrainReconcileAllProjects(
   options: { force?: boolean } = {},
 ): Promise<Array<{ projectKey: string; result?: ReconcileResult; error?: string }>> {
   const { listProjectsSync } = await import('../../../lib/projects.js');
-  const { isMergeTrainEnabledForProject } = await import('../../../lib/overdeck/merge-sync.js');
 
-  const enabled = listProjectsSync().filter(({ config }) => isMergeTrainEnabledForProject(config));
   return Promise.all(
-    enabled.map(async ({ key, config }) => {
+    listProjectsSync().map(async ({ key, config }) => {
       const projectPath = resolve(config.path);
       try {
         const result = await runUatTrainReconcileForProject(projectPath, options);
@@ -831,8 +836,8 @@ export async function postUatGenerationStackPayload(name: string): Promise<
 > {
   const gen = getUatGeneration(name);
   if (!gen) return { ok: false, error: `No UAT generation named ${name}`, status: 404 };
-  if (gen.status !== 'ready' && gen.status !== 'superseded') {
-    return { ok: false, error: `${name} is ${gen.status} — only live batches can serve a stack`, status: 409 };
+  if (gen.status !== 'ready') { // PAN-5966: a superseded batch is terminal and is being cleaned up.
+    return { ok: false, error: `${name} is ${gen.status} — only the current ready batch can serve a stack`, status: 409 };
   }
   const result = await ensureUatStack(gen);
   if (!result.success) return { ok: false, error: result.error ?? 'stack start failed', status: 500 };
