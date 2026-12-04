@@ -9,7 +9,9 @@ import {
   type PrReviewState,
 } from '@overdeck/contracts';
 
+import type { DisplayCurrency } from '@overdeck/contracts';
 import { classifyDashboardAgent } from '../../lib/agent-classifier';
+import { formatCost } from '../../lib/displayCurrency';
 import type { Agent } from '../../types';
 import type { IssueCheckRunsResponse, IssueCostData } from '../CommandDeck/ZoneCOverviewTabs/queries';
 
@@ -121,23 +123,19 @@ export function isIssueCostData(value: unknown): value is IssueCostData {
   return typeof value === 'object' && value !== null && typeof (value as { totalCost?: unknown }).totalCost === 'number';
 }
 
-export function formatUsd(amount: number): string {
-  return `$${amount.toFixed(2)}`;
-}
-
 /** D-7: the headline total, preferring the resolved figure. */
 export function headlineCost(data: IssueCostData): number {
   return data.resolvedTotalCost ?? data.totalCost;
 }
 
 /** D-7: up to 4 non-zero stages by cost descending, joined with " · ", plus "+N more"; null when every stage is zero or there are none. */
-export function stageCostLine(byStage: Record<string, { cost: number; tokens: number }> | undefined): string | null {
+export function stageCostLine(byStage: Record<string, { cost: number; tokens: number }> | undefined, display?: DisplayCurrency): string | null {
   if (!byStage) return null;
   const stages = Object.entries(byStage)
     .filter(([, { cost }]) => cost > 0)
     .sort(([, a], [, b]) => b.cost - a.cost);
   if (stages.length === 0) return null;
-  const shown = stages.slice(0, 4).map(([stage, { cost }]) => `${stage} ${formatUsd(cost)}`);
+  const shown = stages.slice(0, 4).map(([stage, { cost }]) => `${stage} ${formatCost(cost, undefined, display)}`);
   const more = stages.length - shown.length;
   return more > 0 ? `${shown.join(' · ')} · +${more} more` : shown.join(' · ');
 }
