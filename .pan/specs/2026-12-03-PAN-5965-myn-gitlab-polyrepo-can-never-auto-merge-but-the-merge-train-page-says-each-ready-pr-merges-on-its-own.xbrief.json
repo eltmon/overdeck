@@ -4,17 +4,17 @@
     "created": "2026-12-03T22:27:28Z",
     "author": "overdeck/0.0.0",
     "description": "Plan for PAN-5965: MYN (GitLab polyrepo) can never auto-merge, but the Merge Train page says each ready PR merges on its own",
-    "updated": "2026-12-03T22:42:10.154Z"
+    "updated": "2026-12-04T00:46:18.308Z"
   },
   "plan": {
     "id": "pan-5965",
     "title": "MYN (GitLab polyrepo) can never auto-merge, but the Merge Train page says each ready PR merges on its own",
-    "status": "proposed",
+    "status": "running",
     "uid": "66b09dd3-8fde-4e7c-9eae-ce0c7b3f6243",
     "author": "agent:claude-opus-5-5",
-    "sequence": 2,
+    "sequence": 4,
     "created": "2026-12-03T22:27:28Z",
-    "updated": "2026-12-03T22:42:10.154Z",
+    "updated": "2026-12-04T00:46:18.308Z",
     "references": [
       {
         "uri": "https://github.com/eltmon/overdeck/issues/5965",
@@ -720,5 +720,5 @@
       }
     ]
   },
-  "status": "proposed"
+  "status": "active"
 }
