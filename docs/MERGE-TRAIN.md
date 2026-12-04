@@ -292,11 +292,12 @@ half-finished promote is a batch that is not `promoted` but has at least one
 repo with `promoted_at` (`isUatGenerationPartiallyPromoted`). Whatever the train
 setting or the departure evidence, such a batch is never invalidated by the
 reconciler, superseded by a new assembly, voided by another batch's promote or
-by `pan merge void` (409), or reaped by cleanup. While a `ready` one exists, the
-reconciler assembles nothing, even when forced (action `partially-promoted`),
-because a superseded batch can no longer be promoted. The reconciler logs it
-and the board shows it as "partially promoted: resume promote". Retrying the
-promote skips every repo already stamped and publishes the rest. Positive
+by `pan merge void` (409), or reaped by cleanup. Other ready features still
+assemble into a new batch; the partially promoted one stays `ready` beside it.
+The reconciler logs it and the board shows it as "partially promoted: resume
+promote". A retried promote skips every repo already stamped and publishes the
+rest, but it still passes the member gate first, and a member whose repo
+already landed reads as merged, so today that retry is refused. Positive
 evidence that every repo's branch is contained in its target still stamps the
 batch `promoted`.
 
