@@ -2,9 +2,15 @@
   "version": "1",
   "issueId": "PAN-5960",
   "created": "2026-12-04T14:47:26.750Z",
-  "updated": "2026-12-04T14:48:22.618Z",
+  "updated": "2026-12-04T15:39:38.641Z",
   "gitState": {},
-  "decisions": [],
+  "decisions": [
+    {
+      "id": "D-test-waived",
+      "summary": "Test gate waived: Docs-only change (concepts.mdx + changelog.d). 'smoke test' in the issue means running the work agent on a Fly Machine, recorded in evidence commit 607c71427cc (Fly-Machine: 8d99229f161458); npm run lint:docs covers the docs.",
+      "recordedAt": "2026-12-04T15:39:38.641Z"
+    }
+  ],
   "hazards": [],
   "resumePoint": null,
   "sessionHistory": [],
