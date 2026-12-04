@@ -73,7 +73,19 @@ Cloister is the agent watchdog. It checks each running agent's health, pokes or 
 
 This allows multiple agents to work on different features simultaneously without conflicts.
 
-Workspaces support both local execution and remote execution via Fly.io for cloud-hosted agent environments. Start a remote one with `pan start <id> --remote`.
+### Remote workspaces (Fly.io)
+
+`pan start <id> --remote` (or `--machine fly`) runs the issue's work agent on a new Fly Machine instead of this machine. To turn it on:
+
+- Add `enabled = true` under `[remote]` in `~/.overdeck/config.toml`. Only that file holds the setting, so `pan admin config set remote.enabled` refuses. Settings → Anywhere → Machines → **Add a Fly machine** has a **Turn on remote** button that writes the line for you.
+- Sign in to Fly with `fly auth login`, or export `FLY_API_TOKEN`.
+
+Only the work agent runs on Fly. Planning, review, test and merge stay on this machine, and the work agent is Claude Code with an Anthropic model. Two settings in `~/.overdeck/config.yaml` (Settings → **Remote**) apply:
+
+- `remote.resiliency_tier`: `ephemeral` (the default) machines stop themselves about 5 minutes after this machine stops sending its heartbeat; `durable` machines keep a Fly volume at `/workspace`. `pan start --remote` refuses `durable`.
+- `remote.max_concurrent_agents`: the most remote work agents, Fly machines and Sprites that may run at once; `0` means no cap.
+
+While the agent runs, its machine and price appear under **What you're paying for** on the [Resources](/features/dashboard-views#resources) page. For the full setup, including the one-time public IPs per Fly app, see [Work agents on Fly](/configuration/linked-machines#work-agents-on-fly).
 
 ### Main Project Branch Convention
 
