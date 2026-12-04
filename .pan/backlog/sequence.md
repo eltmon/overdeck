@@ -1,6 +1,6 @@
 # Backlog Sequence
 
-_Last sequenced: 2026-12-04T01:04:14Z · model: claude-opus-5-5 · open: 689_
+_Last sequenced: 2026-12-04T01:33:51Z · model: claude-opus-5-5 · open: 690_
 
 
 | rank | issue | size | importance | condition | epic | depends-on | why |
@@ -30,6 +30,7 @@ _Last sequenced: 2026-12-04T01:04:14Z · model: claude-opus-5-5 · open: 689_
 | 14 | PAN-5529 | M | high | ok |  |  | Auto-start hand-off still strands: orphaned consent claims, queued container starts lost on restart, read errors read as revoked. |
 | 14 | PAN-5983 | M | high | ok |  |  | Auto-start retry after a failed remote start is refused as 'already running' with no agent alive, then abandoned for good. |
 | 14 | PAN-5990 | M | high | ok |  |  | Reaper follow-ups: keep detached-HEAD/mid-rebase commits and gitignored files, narrow .overdeck exemption, pan-sync noise, GitLab parity. |
+| 14 | PAN-5994 | S | high | ok |  |  | Deleted-branch MR lookup can count an older merged MR on the same branch name; require reviewed head as ancestor of merged head. |
 | 15 | PAN-4547 | M | high | ok |  |  | Restore automatic close-out for verifying-on-main issues whose DoD fully passes; close_out.auto inert since PAN-3917 |
 | 15 | PAN-5791 | M | high | ok |  |  | GitHub twin of PAN-5789: auto-merge scheduler and 7 other PR listings run gh at the polyrepo wrapper root; botland never schedules. |
 | 15 | PAN-5794 | XS | high | ok |  |  | CodeRabbit Major on merged PR #5793: approval refresher still cannot refresh polyrepo member PRs, the gap PAN-5789 meant to close. |
@@ -797,6 +798,10 @@ New bug: a stale start claim makes the post-planning hand-off retry stand down p
 
 Its only dependency PAN-5979 merged (PR #5989) and closed, so it is now unblocked; it keeps rank 14 as the remaining reaper data-loss follow-up (unreferenced commits and gitignored files deleted with the workspace).
 
+### PAN-5994 (rank 14)
+
+New substrate follow-up from the #5991 review (PAN-5964/PAN-5963, merged): a false merge match can close an issue wrongly, so it ranks with the other high merge-verification follow-ups at 14; AC is two concrete tests.
+
 ### PAN-4547 (rank 15)
 
 Operator decision 2026-10-04 after the Flywheel closed 19 deployed issues by hand. With false DoD refusals fixed by PAN-4543, auto close-out only needs a patrol on the existing verify-on-main path and live settings. High because unclosed issues distort every pipeline view.
@@ -1013,10 +1018,6 @@ New this pass. A transient upstream stream error benches CLIProxy's only auth en
 
 New issue. Worker delegation is the supported path for sub-tasks, and it fails outright in every polyrepo workspace, so MYN issues cannot delegate without a manual --cwd workaround. Polyrepo correctness bugs sit in the high band in this sequence.
 
-### PAN-2706 (rank 66)
-
-Triage: verify whether a never-kicked-off test session can still absorb dispatch under the current liveness model. Rank held.
-
 
 <!-- machine-readable; do not hand-edit below this line -->
 
@@ -1024,10 +1025,10 @@ Triage: verify whether a never-kicked-off test session can still absorb dispatch
 {
   "version": 1,
   "project": "overdeck",
-  "generatedAt": "2026-12-04T01:04:14Z",
+  "generatedAt": "2026-12-04T01:33:51Z",
   "model": "claude-opus-5-5",
   "pass": "incremental",
-  "openCount": 689,
+  "openCount": 690,
   "nodes": [
     {
       "issue": "PAN-5960",
@@ -1353,6 +1354,19 @@ Triage: verify whether a never-kicked-off test session can still absorb dispatch
       "dependsOn": [],
       "why": "Reaper follow-ups: keep detached-HEAD/mid-rebase commits and gitignored files, narrow .overdeck exemption, pan-sync noise, GitLab parity.",
       "rationale": "Its only dependency PAN-5979 merged (PR #5989) and closed, so it is now unblocked; it keeps rank 14 as the remaining reaper data-loss follow-up (unreferenced commits and gitignored files deleted with the workspace).",
+      "gate": "auto",
+      "planning": "auto"
+    },
+    {
+      "issue": "PAN-5994",
+      "rank": 14,
+      "size": "S",
+      "importance": "high",
+      "score": 72,
+      "condition": "ok",
+      "dependsOn": [],
+      "why": "Deleted-branch MR lookup can count an older merged MR on the same branch name; require reviewed head as ancestor of merged head.",
+      "rationale": "New substrate follow-up from the #5991 review (PAN-5964/PAN-5963, merged): a false merge match can close an issue wrongly, so it ranks with the other high merge-verification follow-ups at 14; AC is two concrete tests.",
       "gate": "auto",
       "planning": "auto"
     },
@@ -10588,6 +10602,13 @@ Triage: verify whether a never-kicked-off test session can still absorb dispatch
       "type": "unblocks",
       "source": "ai-inferred",
       "confidence": 0.9
+    },
+    {
+      "from": "PAN-5964",
+      "to": "PAN-5994",
+      "type": "informs",
+      "source": "ai-inferred",
+      "confidence": 0.7
     },
     {
       "from": "PAN-5981",
