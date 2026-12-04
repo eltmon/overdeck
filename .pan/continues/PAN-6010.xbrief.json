@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6010",
   "created": "2026-12-04T15:23:47.473Z",
-  "updated": "2026-12-04T17:43:10.803Z",
+  "updated": "2026-12-04T17:43:34.373Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -390,6 +390,11 @@
     "sweep-drawer-mobile.ac3": {
       "status": "completed",
       "doneAt": "2026-12-04T17:43:10.803Z"
+    },
+    "sweep-conversations-page": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6010",
+      "claimedAt": "2026-12-04T17:43:34.373Z"
     }
   }
 }
