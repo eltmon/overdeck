@@ -1,7 +1,8 @@
 /**
  * PAN-5979: the closed-issue reaper asks checkWorkspaceUncommittedWork before
  * it force-removes a workspace folder. Real git repos in a temp directory; the
- * project-repo resolver is mocked to a monorepo (no configured members).
+ * project-repo resolver is mocked to a monorepo by default (one root at the
+ * workspace, `feature/pan-1` into `main`), and the project lookup to none.
  */
 import { execFileSync } from 'node:child_process';
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
@@ -9,7 +10,20 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-vi.mock('../../project-repos.js', () => ({ resolveWorkspaceRepoRoots: vi.fn(() => []) }));
+const mocks = vi.hoisted(() => ({
+  /** Member repo keys of a polyrepo workspace; empty means a monorepo. */
+  members: [] as string[],
+}));
+
+vi.mock('../../project-repos.js', () => ({
+  resolveWorkspaceRepoRoots: vi.fn((_issueId: string, ws: string) => (mocks.members.length === 0
+    ? [{ repoKey: 'pan-1', dir: ws, sourceBranch: 'feature/pan-1', targetBranch: 'main', isPolyrepo: false }]
+    : mocks.members.map((key) => ({ repoKey: key, dir: join(ws, key), sourceBranch: 'feature/pan-1', targetBranch: 'main', isPolyrepo: true })))),
+}));
+vi.mock('../../projects.js', () => ({
+  resolveProjectFromIssueSync: vi.fn(() => null),
+  getProjectSync: vi.fn(() => null),
+}));
 
 import { checkWorkspaceUncommittedWork, findWorkspaceCheckouts, uncommittedWorkPaths } from '../uncommitted-work.js';
 
@@ -29,13 +43,26 @@ function repo(dir: string): void {
   git(dir, 'commit', '-q', '-m', 'base');
 }
 
+/** A polyrepo wrapper as Overdeck makes it: no remote, one commit of its `.gitignore`. */
+function wrapperRepo(dir: string): void {
+  mkdirSync(dir, { recursive: true });
+  git(dir, 'init', '-q', '-b', 'master');
+  writeFileSync(join(dir, '.gitignore'), 'fe/\napi/\n.overdeck/\n');
+  git(dir, 'add', '.gitignore');
+  git(dir, 'commit', '-q', '-m', 'chore(plan): complete planning');
+}
+
 describe('uncommittedWorkPaths', () => {
-  it('ignores only pipeline exhaust: the .pan state plane, .husky/_ and untracked .overdeck runtime', () => {
+  it('ignores only pipeline exhaust: the .pan state plane, .husky/_ and the .overdeck runtime files Overdeck writes', () => {
     const porcelain = [
       ' M .pan/continues/PAN-1.xbrief.json',
       '?? .pan/test/run-1/result.json',
       ' M .pan/specs/2026-12-03-PAN-1.xbrief.json',
       '?? .overdeck/pipeline.jsonl',
+      '?? .overdeck/feedback/001-review-pass.md',
+      '?? .overdeck/verification/2026-12-03T12-00-00-000Z-abcd1234.json',
+      '?? .overdeck/context/codebase/new.md',
+      '?? .overdeck/surprise.txt',
       '?? .husky/_/pre-rebase',
       '?? .pan/drafts/pan-1.md',
       '?? .pan/notes/idea.md',
@@ -49,6 +76,8 @@ describe('uncommittedWorkPaths', () => {
     ].join('\n');
 
     expect(uncommittedWorkPaths(porcelain)).toEqual([
+      '.overdeck/context/codebase/new.md',
+      '.overdeck/surprise.txt',
       '.pan/drafts/pan-1.md',
       '.pan/notes/idea.md',
       '.overdeck/context/codebase/concerns.md',
@@ -68,6 +97,7 @@ describe('checkWorkspaceUncommittedWork', () => {
 
   beforeEach(() => {
     root = mkdtempSync(join(tmpdir(), 'pan-5979-uncommitted-'));
+    mocks.members = [];
   });
 
   afterEach(() => {
@@ -86,6 +116,7 @@ describe('checkWorkspaceUncommittedWork', () => {
   });
 
   it('finds polyrepo members and .swarm worktrees, and reports dirt in a member', async () => {
+    mocks.members = ['fe', 'api'];
     const ws = join(root, 'ws');
     mkdirSync(ws);
     repo(join(ws, 'fe'));
@@ -106,8 +137,9 @@ describe('checkWorkspaceUncommittedWork', () => {
   });
 
   it('judges each member of a git wrapper on its own, not as an untracked folder of the wrapper', async () => {
+    mocks.members = ['fe', 'api'];
     const ws = join(root, 'ws');
-    repo(ws);
+    wrapperRepo(ws);
     repo(join(ws, 'fe'));
     repo(join(ws, 'api'));
 

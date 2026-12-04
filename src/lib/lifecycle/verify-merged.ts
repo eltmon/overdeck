@@ -227,7 +227,10 @@ export async function verifyBranchMergedImpl(
 
 interface GitLabMergeLookupCache {
   attempted: boolean;
-  artifact?: { id?: string; url?: string; headSha?: string } | null;
+  artifact?: {
+    id?: string; url?: string; headSha?: string;
+    baseRefName?: string; mergeCommitOid?: string; isCrossRepository?: boolean;
+  } | null;
 }
 
 /** The PAN-2406 / FR-5 post-merge delta judgment, shared by the GitHub PR and GitLab MR paths. */
@@ -477,6 +480,24 @@ async function verifySquashMergedMrByBranch(
     const artifact = lookup.artifact;
     if (!artifact?.headSha) return null;
 
+    // PAN-5990: the same proof the GitHub path demands (PAN-5979), checked
+    // before the head match: same project, based on the target, merge commit
+    // on the target. A missing fact is a refusal.
+    if (root.requireBranchCovered) {
+      const refusal = await mergedIntoTargetRefusal(root, {
+        headRefOid: artifact.headSha,
+        baseRefName: artifact.baseRefName,
+        mergeCommitOid: artifact.mergeCommitOid,
+        isCrossRepository: artifact.isCrossRepository,
+      }, comparison.ref, artifact.id ? `MR !${artifact.id}` : 'the merged GitLab MR');
+      if (refusal) {
+        return {
+          result: stepFailed('close-out:verify-merged', `Merge into ${root.targetBranch} not proven for ${branchRef}: ${refusal}`),
+          reused,
+        };
+      }
+    }
+
     if (tipSha === artifact.headSha) {
       const label = artifact.id ? `MR !${artifact.id}` : 'GitLab MR';
       const url = artifact.url ? ` (${artifact.url})` : '';
@@ -503,10 +524,15 @@ async function verifySquashMergedMrByBranch(
  * or null when it does. The PR must come from this repository (a fork's PR
  * can share the branch name, and `gh pr list --head` does not filter by
  * owner), its base must be the target, and its merge commit must be on the
- * target ref. A missing field is a refusal.
+ * target ref. A missing field is a refusal. PAN-5990: a merged GitLab MR is
+ * judged the same way, under its own `label`.
  */
-async function mergedIntoTargetRefusal(root: MergeVerificationRoot, pr: MergedPrFacts, targetRef: string): Promise<string | null> {
-  const label = typeof pr.number === 'number' ? `PR #${pr.number}` : 'the merged GitHub PR';
+async function mergedIntoTargetRefusal(
+  root: MergeVerificationRoot,
+  pr: MergedPrFacts,
+  targetRef: string,
+  label = typeof pr.number === 'number' ? `PR #${pr.number}` : 'the merged GitHub PR',
+): Promise<string | null> {
   if (pr.isCrossRepository !== false) {
     return pr.isCrossRepository === true
       ? `${label} comes from another repository (a fork)`
