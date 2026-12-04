@@ -1,6 +1,6 @@
 # Backlog Sequence
 
-_Last sequenced: 2026-12-04T17:45:03Z · model: claude-opus-5-5 · open: 701_
+_Last sequenced: 2026-12-04T17:14:33Z · model: claude-opus-5-5 · open: 700_
 
 
 | rank | issue | size | importance | condition | epic | depends-on | why |
@@ -230,7 +230,6 @@ _Last sequenced: 2026-12-04T17:45:03Z · model: claude-opus-5-5 · open: 701_
 | 231 | PAN-5553 | M | medium | ok |  |  | pan artifacts share is a stub, printed /s/ wrapper URL has no route, and the briefing names an invalid command. |
 | 232 | PAN-5116 | S | high | ok |  |  | restart-all closes the pane but the launcher ignores SIGHUP, so the old ACP host and agent child keep running; stop runtime first. |
 | 232 | PAN-5549 | XS | medium | ok |  |  | pan restore never restores the agents folder that pan sync backs up; backups list it but restore skips it. |
-| 232 | PAN-6021 | S | medium | ok |  | PAN-6014 | Re-review follow-ups to PAN-6014 inline permission cards: wrapped commands, no-description prompts, trailing ellipsis, dismiss key. |
 | 233 | PAN-3510 | S | high | ok |  |  | Agent stop leaves detached docker-run test containers alive for hours, contending with other agents' quality gates. |
 | 235 | PAN-4616 | S | medium | ok |  |  | After PAN-4614 lands, check whether GitHub mergeable honors merge=union; if not, plan a merge-gate fallback |
 | 236 | PAN-4747 | S | high | ok |  |  | Two pan reloads built into the same generation slot 12s apart; restart lock taken over early, first build died on TS6053. |
@@ -1036,10 +1035,10 @@ New issue. hasTrailerCommit greps all reachable history, so generic item ids suc
 {
   "version": 1,
   "project": "overdeck",
-  "generatedAt": "2026-12-04T17:45:03Z",
+  "generatedAt": "2026-12-04T17:14:33Z",
   "model": "claude-opus-5-5",
   "pass": "incremental",
-  "openCount": 701,
+  "openCount": 700,
   "nodes": [
     {
       "issue": "PAN-5986",
@@ -3937,21 +3936,6 @@ New issue. hasTrailerCommit greps all reachable history, so generic item ids suc
       "dependsOn": [],
       "why": "pan restore never restores the agents folder that pan sync backs up; backups list it but restore skips it.",
       "rationale": "New: one-line mapping gap in restore.ts; cheap fix that makes the sync backup round-trip complete.",
-      "gate": "auto",
-      "planning": "auto"
-    },
-    {
-      "issue": "PAN-6021",
-      "rank": 232,
-      "size": "S",
-      "importance": "medium",
-      "score": 48,
-      "condition": "ok",
-      "dependsOn": [
-        "PAN-6014"
-      ],
-      "why": "Re-review follow-ups to PAN-6014 inline permission cards: wrapped commands, no-description prompts, trailing ellipsis, dismiss key.",
-      "rationale": "New issue: four bounded follow-ups from the PAN-6014 re-review, each with a revert-failing test; nothing is hidden today, so it sits with mid-tier dashboard polish after PAN-6014 lands.",
       "gate": "auto",
       "planning": "auto"
     },
@@ -10857,13 +10841,6 @@ New issue. hasTrailerCommit greps all reachable history, so generic item ids suc
       "type": "informs",
       "source": "ai-inferred",
       "confidence": 0.6
-    },
-    {
-      "from": "PAN-6014",
-      "to": "PAN-6021",
-      "type": "unblocks",
-      "source": "github-ref",
-      "confidence": 0.9
     },
     {
       "from": "PAN-6016",
