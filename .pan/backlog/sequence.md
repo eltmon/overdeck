@@ -1,13 +1,12 @@
 # Backlog Sequence
 
-_Last sequenced: 2026-12-04T16:19:07Z · model: claude-opus-5-5 · open: 700_
+_Last sequenced: 2026-12-04T16:44:30Z · model: claude-opus-5-5 · open: 700_
 
 
 | rank | issue | size | importance | condition | epic | depends-on | why |
 |------|-------|------|------------|-----------|------|------------|-----|
 | 1 | PAN-5986 | M | high | ok |  |  | In planning: persist pending request_secret/link_machine metadata so deploy restarts stop dropping them; never store secret values. |
 | 1 | PAN-6010 | M | medium | ok |  |  | One Intl currency formatter for every cost surface (dashboard + CLI), lint guard, plus display-currency setting with cached ECB rates. |
-| 1 | PAN-6011 | S | medium | ok |  |  | Top-bar 'Resume N' control reopens the reboot resume dialog after it was closed; plus a palette action and a toast naming it. |
 | 5 | PAN-5567 | S | high | ok |  |  | Codex app-server threads hardcode on-request/workspace-write, so Read-only and Full access settings never apply. |
 | 7 | PAN-5566 | M | high | ok |  |  | UI/help text says Auto blocks destructive calls but the hook approves all; repo .pan.yaml can set bypass mode. |
 | 8 | PAN-5385 | S | critical | ok |  |  | Anywhere remote access is down for trickle clients: machine drops ICE candidates sent before session registers; small server fix |
@@ -705,6 +704,7 @@ _Last sequenced: 2026-12-04T16:19:07Z · model: claude-opus-5-5 · open: 700_
 | 908 | PAN-5467 | XL | low | needs-refinement | ✓ |  | Docs epic: all 23 referenced child issues are closed and no open child remains; confirm the overhaul is done and close. |
 | 910 | PAN-5939 | XS | low | ok |  |  | Phantom QUEUED reviewer cards on quick reviews; fix already on main (1f68823c874, bd8ba3171b7). Only close-out remains. |
 | 910 | PAN-5973 | XS | low | ok |  |  | God View starfield covered the header and sidebar; fix already on main (f1d3931677a). Only close-out remains. |
+| 911 | PAN-6011 | S | low | ok |  |  | Merged and verifying on main; no work left to pick up. Kept only until close-out removes it from the backlog. |
 
 ## Rationale detail
 
@@ -715,10 +715,6 @@ New in-pipeline issue, pinned. Frequent pan reload deploys drop in-memory agent 
 ### PAN-6010 (rank 1)
 
 New issue already in the pipeline (planning), so it is pinned at rank 1 with the other in-flight work; its value is consistent cost display, not pipeline health.
-
-### PAN-6011 (rank 1)
-
-New issue already in the pipeline, so it is pinned at rank 1; it fixes a discoverability gap where a dismissed resume dialog could only be found under Needs you.
 
 ### PAN-5567 (rank 5)
 
@@ -1028,6 +1024,10 @@ New this pass. Under concurrent review convoys the PTY supervisor returns 502 'i
 
 New issue. The polling backstop for the CI failure relay was deleted in the Cut, so a check that completes while the dashboard reloads is never relayed and the PR stalls. Reloads are frequent, and its stated dependency PAN-4432 has closed, so it ranks high in the pipeline block.
 
+### PAN-4392 (rank 58)
+
+New issue. hasTrailerCommit greps all reachable history, so generic item ids such as docs or tests are satisfied by any merged commit and the checklist gate certifies work that was never committed. It is a gate-integrity hole with an XS fix.
+
 
 <!-- machine-readable; do not hand-edit below this line -->
 
@@ -1035,7 +1035,7 @@ New issue. The polling backstop for the CI failure relay was deleted in the Cut,
 {
   "version": 1,
   "project": "overdeck",
-  "generatedAt": "2026-12-04T16:19:07Z",
+  "generatedAt": "2026-12-04T16:44:30Z",
   "model": "claude-opus-5-5",
   "pass": "incremental",
   "openCount": 700,
@@ -1063,19 +1063,6 @@ New issue. The polling backstop for the CI failure relay was deleted in the Cut,
       "dependsOn": [],
       "why": "One Intl currency formatter for every cost surface (dashboard + CLI), lint guard, plus display-currency setting with cached ECB rates.",
       "rationale": "New issue already in the pipeline (planning), so it is pinned at rank 1 with the other in-flight work; its value is consistent cost display, not pipeline health.",
-      "gate": "auto",
-      "planning": "auto"
-    },
-    {
-      "issue": "PAN-6011",
-      "rank": 1,
-      "size": "S",
-      "importance": "medium",
-      "score": 58,
-      "condition": "ok",
-      "dependsOn": [],
-      "why": "Top-bar 'Resume N' control reopens the reboot resume dialog after it was closed; plus a palette action and a toast naming it.",
-      "rationale": "New issue already in the pipeline, so it is pinned at rank 1; it fixes a discoverability gap where a dismissed resume dialog could only be found under Needs you.",
       "gate": "auto",
       "planning": "auto"
     },
@@ -9843,6 +9830,19 @@ New issue. The polling backstop for the CI failure relay was deleted in the Cut,
       "dependsOn": [],
       "why": "God View starfield covered the header and sidebar; fix already on main (f1d3931677a). Only close-out remains.",
       "rationale": "New issue whose fix already landed on main, so only close-out remains.",
+      "gate": "auto",
+      "planning": "auto"
+    },
+    {
+      "issue": "PAN-6011",
+      "rank": 911,
+      "size": "S",
+      "importance": "low",
+      "score": 5,
+      "condition": "ok",
+      "dependsOn": [],
+      "why": "Merged and verifying on main; no work left to pick up. Kept only until close-out removes it from the backlog.",
+      "rationale": "It left the pipeline because its PR merged (labels merged, verifying-on-main), so it drops from the rank-1 pin to the bottom of the backlog.",
       "gate": "auto",
       "planning": "auto"
     }
