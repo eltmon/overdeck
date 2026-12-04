@@ -7,6 +7,7 @@ import type { Issue } from '../../../types';
 import type { ProjectFeature } from '../ProjectTree/ProjectNode';
 import styles from '../styles/command-deck.module.css';
 import { LoadingBoundary } from '../../primitives/LoadingBoundary';
+import { Money } from '../../shared/Money';
 
 interface ActivitySection {
   type: string;
@@ -336,7 +337,7 @@ export function ActivityView({ issueId, issues = [], featureData }: ActivityView
 
         {totalCost > 0 && (
           <div className={styles.costSummary}>
-            Total: ${totalCost < 0.01 ? '<0.01' : totalCost.toFixed(2)}
+            Total: <Money usd={totalCost} />
           </div>
         )}
         {sections.map((section, index) => {
