@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6010",
   "created": "2026-12-04T15:23:47.473Z",
-  "updated": "2026-12-04T15:31:34.392Z",
+  "updated": "2026-12-04T15:31:45.891Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -34,6 +34,11 @@
     "money-core.ac5": {
       "status": "completed",
       "doneAt": "2026-12-04T15:31:34.391Z"
+    },
+    "settings-api-tts-extract": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6010",
+      "claimedAt": "2026-12-04T15:31:45.890Z"
     }
   }
 }
