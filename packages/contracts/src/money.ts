@@ -74,7 +74,7 @@ export function resolveDisplayCurrency(
 }
 
 function minorDigits(currency: string): number {
-  return new Intl.NumberFormat("en-US", { style: "currency", currency }).resolvedOptions().maximumFractionDigits
+  return new Intl.NumberFormat("en-US", { style: "currency", currency }).resolvedOptions().maximumFractionDigits ?? 2
 }
 
 function buildFormatOptions(display: DisplayCurrency, mode: MoneyMode, v: number): Intl.NumberFormatOptions {
