@@ -1,6 +1,6 @@
 # Backlog Sequence
 
-_Last sequenced: 2026-12-04T03:17:35Z · model: claude-opus-5-5 · open: 693_
+_Last sequenced: 2026-12-04T03:48:07Z · model: claude-opus-5-5 · open: 695_
 
 
 | rank | issue | size | importance | condition | epic | depends-on | why |
@@ -41,6 +41,7 @@ _Last sequenced: 2026-12-04T03:17:35Z · model: claude-opus-5-5 · open: 693_
 | 16 | PAN-4511 | S | high | ok |  |  | pan spawn starts its worker pane with argv '--model <m>' and no harness binary, so foreman item workers never launch |
 | 16 | PAN-5995 | M | high | ok |  |  | UAT train follow-ups: a restart mid-promote can reap a half-landed batch's uat/* branches; also evidence order and cleanup backoff. |
 | 16 | PAN-6000 | S | high | ok |  |  | 6 CodeRabbit findings (3 major) on merged PAN-5966 UAT fix: overlapping promotes, unresolved contributions, teardown lock waits. |
+| 16 | PAN-6006 | M | high | ok |  | PAN-5990 | Reaper keep rules: see stash merge commits, hash-check edited Overdeck-written files, inspect .devcontainer, find ignored nested clones. |
 | 17 | PAN-5833 | M | high | ok |  |  | 18 unsettled CodeRabbit findings (6 major) on the merged boot resume dialog: stop-during-startup block, incident overwrite. |
 | 18 | PAN-5381 | S | high | ok |  |  | Dashboard main thread: findProjectByPath runs realpathSync on every project root per call (10.8% of profile); cache roots once. |
 | 18 | PAN-5899 | S | high | ok |  |  | Merged-PR guard gaps after #5861: /trigger route still refuses follow-ups, ancestor heads count as follow-ups, journal prefix. |
@@ -111,6 +112,7 @@ _Last sequenced: 2026-12-04T03:17:35Z · model: claude-opus-5-5 · open: 693_
 | 83 | PAN-5998 | S | medium | needs-refinement |  |  | Uncredentialed loopback requests relayed by a local proxy are judged by the relay; relay identification rule still undecided. |
 | 84 | PAN-6002 | M | medium | needs-refinement |  |  | Isolated agents can add new top-level files to the shared git dir; a plain deny breaks git, so the fix approach is still open. |
 | 85 | PAN-5668 | S | medium | needs-refinement |  |  | Suspected: same-name recreated Codex/ACP/Kimi convs serve old transcript by tmux name; verify, then filter by createdAt |
+| 85 | PAN-6004 | XL | high | ok | ✓ | PAN-5754 | Epic, isolation layer 2: no operator-authority process runs, installs or builds agent-writable files; 8 items, children not filed yet. |
 | 86 | PAN-3118 | S | critical | needs-refinement |  |  | Model-specific quota exhaustion is invisible everywhere but the pane: four planning agents read 'running' at $0.00 with no fallback. |
 | 88 | PAN-3100 | S | critical | ok |  |  | The test role evaluates the dirty working tree, so a live work agent's uncommitted edits are recorded as the issue's test failure. |
 | 89 | PAN-4213 | M | high | ok |  |  | Merge-train follow-ups from #4066 (merged): stamp-vs-pin mismatch, reset --keep can strand agent commits, fetch retry, tests |
@@ -845,6 +847,10 @@ Its prerequisite PAN-5966 (UAT batches freezing with the merge train off) merged
 
 New follow-up to the in-pipeline UAT train fix. Three Major findings are concurrency holes in UAT promote and teardown, so it ranks with PAN-5995 (UAT train follow-ups) rather than the low CodeRabbit tail.
 
+### PAN-6006 (rank 16)
+
+New substrate follow-up from the independent review of PR #6005 (PAN-5990); four concrete, tested fixes that keep the workspace reaper from deleting real work, so it ranks just behind PAN-5990 itself.
+
 ### PAN-5833 (rank 17)
 
 New follow-up to PAN-5803, which merged before its CodeRabbit review was settled. Six findings are major correctness bugs in substrate recovery code (a stop during startup can block later Resume all runs, boot recovery can replace a newer Herdr incident, a vanishing pause-state file aborts the boot scan), so it ranks directly after its parent.
@@ -1017,10 +1023,6 @@ New this pass. A transient upstream stream error benches CLIProxy's only auth en
 
 New issue. Worker delegation is the supported path for sub-tasks, and it fails outright in every polyrepo workspace, so MYN issues cannot delegate without a manual --cwd workaround. Polyrepo correctness bugs sit in the high band in this sequence.
 
-### PAN-2706 (rank 66)
-
-Triage: verify whether a never-kicked-off test session can still absorb dispatch under the current liveness model. Rank held.
-
 
 <!-- machine-readable; do not hand-edit below this line -->
 
@@ -1028,10 +1030,10 @@ Triage: verify whether a never-kicked-off test session can still absorb dispatch
 {
   "version": 1,
   "project": "overdeck",
-  "generatedAt": "2026-12-04T03:17:35Z",
+  "generatedAt": "2026-12-04T03:48:07Z",
   "model": "claude-opus-5-5",
   "pass": "incremental",
-  "openCount": 693,
+  "openCount": 695,
   "nodes": [
     {
       "issue": "PAN-5960",
@@ -1498,6 +1500,21 @@ Triage: verify whether a never-kicked-off test session can still absorb dispatch
       "dependsOn": [],
       "why": "6 CodeRabbit findings (3 major) on merged PAN-5966 UAT fix: overlapping promotes, unresolved contributions, teardown lock waits.",
       "rationale": "New follow-up to the in-pipeline UAT train fix. Three Major findings are concurrency holes in UAT promote and teardown, so it ranks with PAN-5995 (UAT train follow-ups) rather than the low CodeRabbit tail.",
+      "gate": "auto",
+      "planning": "auto"
+    },
+    {
+      "issue": "PAN-6006",
+      "rank": 16,
+      "size": "M",
+      "importance": "high",
+      "score": 68,
+      "condition": "ok",
+      "dependsOn": [
+        "PAN-5990"
+      ],
+      "why": "Reaper keep rules: see stash merge commits, hash-check edited Overdeck-written files, inspect .devcontainer, find ignored nested clones.",
+      "rationale": "New substrate follow-up from the independent review of PR #6005 (PAN-5990); four concrete, tested fixes that keep the workspace reaper from deleting real work, so it ranks just behind PAN-5990 itself.",
       "gate": "auto",
       "planning": "auto"
     },
@@ -2410,6 +2427,22 @@ Triage: verify whether a never-kicked-off test session can still absorb dispatch
       "rationale": "New issue found while planning PAN-5665. Non-Claude transcript lookups resolve by tmux session name with a fallback, so a recreated conversation may show the previous run's file until the new one writes; the code sites are named but the bug is unconfirmed, so it is needs-refinement and ranks beside the other medium follow-ups.",
       "gate": "auto",
       "planning": "auto"
+    },
+    {
+      "issue": "PAN-6004",
+      "rank": 85,
+      "size": "XL",
+      "importance": "high",
+      "score": 64,
+      "condition": "ok",
+      "dependsOn": [
+        "PAN-5754"
+      ],
+      "why": "Epic, isolation layer 2: no operator-authority process runs, installs or builds agent-writable files; 8 items, children not filed yet.",
+      "rationale": "New substrate epic following PAN-5754 (layer 1); ranked with the existing isolation follow-ups (PAN-5996..PAN-6002) since its children are not yet filed as issues and layer 1 is still in the pipeline.",
+      "gate": "auto",
+      "planning": "auto",
+      "isEpic": true
     },
     {
       "issue": "PAN-3118",
@@ -10504,6 +10537,13 @@ Triage: verify whether a never-kicked-off test session can still absorb dispatch
       "confidence": 0.8
     },
     {
+      "from": "PAN-5754",
+      "to": "PAN-6004",
+      "type": "unblocks",
+      "source": "ai-inferred",
+      "confidence": 0.8
+    },
+    {
       "from": "PAN-5792",
       "to": "PAN-5819",
       "type": "informs",
@@ -10677,6 +10717,13 @@ Triage: verify whether a never-kicked-off test session can still absorb dispatch
       "type": "informs",
       "source": "ai-inferred",
       "confidence": 0.6
+    },
+    {
+      "from": "PAN-5990",
+      "to": "PAN-6006",
+      "type": "informs",
+      "source": "ai-inferred",
+      "confidence": 0.8
     },
     {
       "from": "PAN-5999",
