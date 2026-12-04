@@ -242,3 +242,14 @@ describe('pan kill', () => {
       .toMatchObject({ status: 403, body: { code: 'not-own-worker' } });
   });
 });
+
+describe('forwarded handoff', () => {
+  it('pins the successor to an isolated work pane of the caller issue', async () => {
+    await handleSelfCli(token('work'), { argv: ['handoff', 'self', '--title', 'Next', 'keep going on item 3'] }, undefined, deps());
+    expect(panArgv(runs[0]!, 'handoff')).toEqual(['handoff', 'self', '--title=Next', '--issue=PAN-1', '--role=work', '--', 'keep going on item 3']);
+    expect(await handleSelfCli(token('work'), { argv: ['handoff', 'self', '--role', 'conversation', 'x'] }, undefined, deps()))
+      .toMatchObject({ status: 400, body: { code: 'disallowed-flag' } });
+    expect(await handleSelfCli(token('work'), { argv: ['handoff', 'conv-operator', 'x'] }, undefined, deps()))
+      .toMatchObject({ status: 400, body: { code: 'disallowed-argument' } });
+  });
+});

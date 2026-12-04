@@ -178,6 +178,7 @@ export async function buildSelfCliArgv(row: SelfCliVerb, argv: readonly string[]
     if (caller.issueId === null) throw bad('issue-mismatch', `--${row.issueFlag} needs an issue, and your token has none`);
     pieces.push({ flag: row.issueFlag, value: caller.issueId });
   }
+  for (const [flag, value] of Object.entries(row.injectFlags ?? {})) pieces.push({ flag, value });
   if (row.stdin) pieces.push({ switch: 'stdin' });
   if (row.textTail && extra.length > 0) pieces.push({ rest: [extra.join(' ')] });
   else if (pathTail.length > 0) pieces.push({ rest: pathTail });

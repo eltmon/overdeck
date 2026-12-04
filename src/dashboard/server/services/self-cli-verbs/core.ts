@@ -15,10 +15,14 @@ export const VERBS: readonly SelfCliVerb[] = [
     prefix: ['done'], roles: ['work', 'strike', 'knowledge'], positionals: 1, issuePositional: 0,
     flags: { comment: 'value', 'test-waived': 'value', strike: 'switch' }, aliases: { c: 'comment' },
   },
+  // A forwarded handoff runs with the dashboard's rights, so its successor must not be an operator
+  // conversation: the server pins --role=work and the caller's own --issue, which makes the new
+  // conversation an isolated work pane. --role and --author are not forwarded.
   {
     prefix: ['handoff'], roles: ['work'], positionals: 1, textTail: true, positionalValues: { 0: ['self'] },
+    issueFlag: 'issue', injectFlags: { role: 'work' },
     flags: {
-      effort: 'value', cwd: 'workspacePath', project: 'value', role: 'value', title: 'value', author: 'value',
+      effort: 'value', cwd: 'workspacePath', project: 'value', title: 'value',
       skill: 'value', pack: 'value', group: 'value', hold: 'switch', fresh: 'switch',
     },
   },

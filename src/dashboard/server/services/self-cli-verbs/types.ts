@@ -41,6 +41,8 @@ export interface SelfCliVerb {
   aliases?: Readonly<Record<string, string>>;
   /** A flag that names the issue: a supplied value must equal the caller's issue; the server injects `--<flag>=<caller issue>`. */
   issueFlag?: string;
+  /** Flags the server always adds, with fixed values (`--<flag>=<value>`); the caller cannot set them. */
+  injectFlags?: Readonly<Record<string, string>>;
   /** The body's `stdin` (at most 1 MiB) is written to the job; the server adds `--stdin`. */
   stdin?: boolean;
   /** Job timeout SELF_CLI_LONG_JOB_TIMEOUT_MS instead of 15 minutes. */
