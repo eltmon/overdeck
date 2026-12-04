@@ -1,5 +1,6 @@
 import { useMemo } from 'react'
 import { useIssueCostsQuery } from '../../CommandDeck/ZoneCOverviewTabs/queries'
+import { Money } from '../../shared/Money'
 import { CockpitCard } from './CockpitCard'
 
 function tokensShort(n: number | undefined): string {
@@ -24,7 +25,7 @@ function Bars({ rows, max }: { rows: Row[]; max: number }) {
             className="h-1.5 rounded-full bg-signal-cost/80"
             style={{ width: `${Math.max(3, max > 0 ? (r.cost / max) * 120 : 0)}px` }}
           />
-          <span className="ml-auto font-mono tabular-nums text-muted-foreground">${r.cost.toFixed(2)}</span>
+          <span className="ml-auto font-mono tabular-nums text-muted-foreground"><Money usd={r.cost} /></span>
         </div>
       ))}
     </div>
@@ -60,7 +61,7 @@ export function CostCard({ issueId }: { issueId: string }) {
     <CockpitCard tone="cost" title="Cost">
       <div className="flex items-baseline justify-between">
         <div className="font-mono text-[22px] font-semibold tabular-nums text-signal-cost-foreground">
-          ${total.toFixed(2)}
+          <Money usd={total} />
         </div>
         <div className="text-[11px] text-muted-foreground">
           {tokensShort(data?.inputTokens)} in · {tokensShort(data?.outputTokens)} out

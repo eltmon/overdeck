@@ -12,6 +12,7 @@ import { useDerivedIssueState } from '../../lib/store';
 import { isEndedAgent, type SessionAgent } from '../../lib/agentConversation';
 import { resolveFeatureStateBadge, type FeatureStateTone } from '../CommandDeck/ProjectTree/featureStateBadge';
 import { useIssueCostsQuery } from '../CommandDeck/ZoneCOverviewTabs/queries';
+import { Money } from '../shared/Money';
 
 const TONE_CLASS: Record<FeatureStateTone, string> = {
   rest: 'badge-bg-muted badge-border-muted text-muted-foreground',
@@ -58,7 +59,7 @@ export function IssueCostChip({ issueId }: { issueId: string }) {
       title="Spend on this issue so far"
       className="shrink-0 font-mono-ui text-[12px] tabular-nums text-signal-cost-foreground"
     >
-      {`$${total.toFixed(2)}`}
+      <Money usd={total} />
     </span>
   );
 }

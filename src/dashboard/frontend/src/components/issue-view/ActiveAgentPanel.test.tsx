@@ -85,6 +85,30 @@ describe('ActiveAgentPanel', () => {
     expect(screen.queryByText('→ starting task')).not.toBeInTheDocument();
   });
 
+  it('shows loading for an undefined spend (ac3)', () => {
+    useDashboardStore.setState({
+      agentsById: {
+        'agent-pan-2499-slot-2': makeAgent({ id: 'agent-pan-2499-slot-2' }),
+      },
+    } as Parameters<typeof useDashboardStore.setState>[0]);
+
+    renderPanel();
+
+    expect(screen.getByText(/spend loading/)).toBeInTheDocument();
+  });
+
+  it('shows $0.00 for a zero spend (ac3)', () => {
+    useDashboardStore.setState({
+      agentsById: {
+        'agent-pan-2499-slot-2': makeAgent({ id: 'agent-pan-2499-slot-2', costSoFar: 0 }),
+      },
+    } as Parameters<typeof useDashboardStore.setState>[0]);
+
+    renderPanel();
+
+    expect(screen.getByText(/spend \$0\.00/)).toBeInTheDocument();
+  });
+
   it('keeps errored agents visible with diagnostics and recovery controls', async () => {
     useDashboardStore.setState({
       agentsById: {
