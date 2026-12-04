@@ -4,17 +4,17 @@
     "created": "2026-12-04T15:30:00Z",
     "author": "overdeck/0.0.0",
     "description": "Plan for PAN-6010: Proper currency formatting everywhere costs are shown, plus display-currency support",
-    "updated": "2026-12-04T15:21:45.080Z"
+    "updated": "2026-12-04T15:23:19.755Z"
   },
   "plan": {
     "id": "pan-6010",
     "title": "Proper currency formatting everywhere costs are shown, plus display-currency support",
-    "status": "proposed",
+    "status": "running",
     "uid": "9179ecd8-88bf-4960-9d3d-22b0ee966395",
     "author": "agent:claude-opus-5-5",
-    "sequence": 2,
+    "sequence": 5,
     "created": "2026-12-04T15:30:00Z",
-    "updated": "2026-12-04T15:21:45.080Z",
+    "updated": "2026-12-04T15:23:19.755Z",
     "references": [
       {
         "uri": "https://github.com/eltmon/overdeck/issues/6010",
@@ -2053,5 +2053,5 @@
       }
     ]
   },
-  "status": "proposed"
+  "status": "active"
 }
