@@ -7,7 +7,8 @@
  * - path-keyed routes (`/api/agents/:id/...`): the subject is `:id` — an agent id, or a
  *   conversation's name or tmux session;
  * - session-keyed hook routes (`session_id` in the body): the server resolves the session's
- *   owner and compares it with the token. A session with no owner is refused for agent tokens.
+ *   owner and compares it with the token. A session with no owner yet passes only when the body's
+ *   own agent claim is the token's agent (a fresh session); otherwise it is refused.
  * A token speaking for anyone else gets 403 `{ code: 'not-self' }`; every other credential,
  * including none, gets 401. The internal token still passes everywhere it did.
  */
@@ -96,7 +97,10 @@ export async function authorizeInternalOrSessionOwner(
   const owner = token.agentKind === 'agent'
     ? await resolveAgentIdBySessionId(sessionId)
     : deps.conversationNameForSession(sessionId);
-  if (!owner) return notSelf();
+  // A brand-new session may not be indexed yet when its first hook posts (session start, the
+  // first memory inject). The body's own agent claim, already checked to be the token's, then
+  // names the subject; the handler acts for that agent. A session owned by anyone else is refused.
+  if (!owner) return claimedAgentId ? ok : notSelf();
   return (token.agentKind === 'agent' ? normalizedAgentId(owner) : owner) === token.agentId ? ok : notSelf();
 }
 

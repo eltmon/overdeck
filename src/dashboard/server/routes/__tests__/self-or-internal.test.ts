@@ -103,6 +103,13 @@ describe('session-keyed hook routes (user-prompt-submit, turn-complete, memory, 
     const headers = await agentToken('agent-pan-1', 'work');
     expect(await status(await authorizeInternalOrSessionOwner(request(headers), 'session-z', resolve, null, deps))).toMatchObject({ status: 403 });
     expect(await status(await authorizeInternalOrSessionOwner(request(headers), 'session-a', resolve, 'agent-pan-2', deps))).toMatchObject({ status: 403 });
+    expect(await status(await authorizeInternalOrSessionOwner(request(headers), 'session-z', resolve, 'agent-pan-2', deps))).toMatchObject({ status: 403 });
+  });
+
+  it("passes a fresh, not yet indexed session when the body claims the token's own agent, never another owner's session", async () => {
+    const headers = await agentToken('agent-pan-1', 'work');
+    expect(await status(await authorizeInternalOrSessionOwner(request(headers), 'session-new', resolve, 'agent-pan-1', deps))).toBe('ok');
+    expect(await status(await authorizeInternalOrSessionOwner(request(headers), 'session-b', resolve, 'agent-pan-1', deps))).toMatchObject({ status: 403 });
   });
 
   it("passes a lane conversation's token for its own session", async () => {
