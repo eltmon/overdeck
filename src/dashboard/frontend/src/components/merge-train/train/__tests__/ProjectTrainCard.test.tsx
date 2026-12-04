@@ -106,6 +106,27 @@ describe('ProjectTrainCard', () => {
     expect(screen.getByTestId('train-off-banner-overdeck').textContent).toContain('Merge train is off for all projects.');
   });
 
+  it('a manual-merge project\'s train-off banner says nothing merges on its own, not after the cooldown (PAN-5965)', () => {
+    mockFetch({});
+    renderCard(project({ enabled: false, manualMerge: 'gitlab' }));
+    const banner = screen.getByTestId('train-off-banner-overdeck').textContent ?? '';
+    expect(banner).toContain('nothing merges on its own');
+    expect(banner).not.toContain('merges on its own after the cooldown');
+  });
+
+  it('the Train switch "on" title names the manual-merge exception, and keeps today\'s title otherwise (PAN-5965)', () => {
+    mockFetch({});
+    const { unmount } = renderCard(project({ manualMerge: 'gitlab' }));
+    expect(screen.getByTestId('merge-train-switch-overdeck').getAttribute('title')).toBe(
+      'The merge train is on for this project. Turning it off stops batches; nothing here merges on its own either way.',
+    );
+    unmount();
+    renderCard(project());
+    expect(screen.getByTestId('merge-train-switch-overdeck').getAttribute('title')).toBe(
+      'The merge train is on for this project. Turn it off to merge each ready PR on its own.',
+    );
+  });
+
   it('a hold project shows the hero batch, the older batch row and "Not in a batch yet"', () => {
     mockFetch({});
     renderCard(HOLD);

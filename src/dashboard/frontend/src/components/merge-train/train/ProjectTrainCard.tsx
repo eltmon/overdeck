@@ -42,6 +42,7 @@ import {
   TRAIN_SWITCH_LABEL,
   TRAIN_SWITCH_TITLE_OFF,
   TRAIN_SWITCH_TITLE_ON,
+  TRAIN_SWITCH_TITLE_ON_MANUAL,
   coveredVoidedLine,
   introLine,
   masterOffBanner,
@@ -96,7 +97,7 @@ export function ProjectTrainCard({ project, masterEnabled, runs, onNavigateIssue
   const hero = sections.hero;
   const cars = project.cars.filter((car) => !inLiveHeroBatch(car, project.batches));
   const nextLine = nextBatchLine(project.window, now);
-  const banner = !masterEnabled ? masterOffBanner(project.mode) : !project.enabled ? trainOffBanner(project.mode) : null;
+  const banner = !masterEnabled ? masterOffBanner(project) : !project.enabled ? trainOffBanner(project) : null;
   // merge-next refuses while the train is off, so Merge buttons hide then.
   const trainOn = masterEnabled && project.enabled;
   const [olderExpanded, setOlderExpanded] = useState(false);
@@ -177,7 +178,7 @@ export function ProjectTrainCard({ project, masterEnabled, runs, onNavigateIssue
               label={TRAIN_SWITCH_LABEL}
               checked={switchOn}
               disabled={trainSwitch.isPending}
-              title={switchOn ? TRAIN_SWITCH_TITLE_ON : TRAIN_SWITCH_TITLE_OFF}
+              title={switchOn ? (project.manualMerge ? TRAIN_SWITCH_TITLE_ON_MANUAL : TRAIN_SWITCH_TITLE_ON) : TRAIN_SWITCH_TITLE_OFF}
               testId={`merge-train-switch-${project.projectKey}`}
               onChange={(next) => trainSwitch.mutate(next)}
             />
