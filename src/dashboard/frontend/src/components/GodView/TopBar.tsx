@@ -1,5 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { Maximize2, Zap } from 'lucide-react';
+import { currencySymbol } from '@overdeck/contracts';
+import { useMoneyFormat } from '../../lib/displayCurrency';
 import { fmtAge, fmtTokens } from './confluence/model';
 import type { ConfluenceData } from './confluence/useConfluenceData';
 import { describeMemoryPressure, readMemoryPressure, type MemoryPressureReading } from './confluence/memoryPressure';
@@ -106,6 +108,7 @@ function Stat({ label, value, title }: { label: string; value: string | number; 
 }
 
 export function GodViewTopBar({ data, onHelpToggle, onFullscreenToggle }: TopBarProps) {
+  const { formatCost, display } = useMoneyFormat();
   const { hookStream, meta } = data;
   const [eventsPop, setEventsPop] = useState(false);
   const previousEvents = useRef(hookStream.eventsPerSec);
@@ -149,7 +152,7 @@ export function GodViewTopBar({ data, onHelpToggle, onFullscreenToggle }: TopBar
       </span>
       <Stat label="LOAD" value={load == null ? '—' : load.toFixed(2)} />
       <Stat label="MERGE Q" value={meta.mergeQ} />
-      <Stat label="$/MIN" value={meta.costPerMin == null ? '—' : `$${meta.costPerMin.toFixed(2)}`} />
+      <Stat label={`${currencySymbol(display)}/MIN`} value={meta.costPerMin == null ? '—' : formatCost(meta.costPerMin)} />
       <Stat label="MERGES" value={meta.mergesToday} />
       <Stat label="TOKENS" value={meta.tokensToday == null ? '—' : fmtTokens(meta.tokensToday)} />
       <Stat label="❄ STALE" value={meta.staleTotal} />
