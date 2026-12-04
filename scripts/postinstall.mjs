@@ -52,15 +52,16 @@ function hintMissingPan() {
   );
 }
 
-// PAN-6029: true when `root` sits under a `workspaces/feature-<anything>`
-// directory pair anywhere in its own path. Anchored to actual path
-// segments (split on both `/` and `\`, so it works on Windows too) rather
-// than a substring/regex match against the raw string, so an unrelated
-// directory that merely contains the text "workspaces/feature-" (for
-// example a username) is never mistaken for an Overdeck feature
-// workspace. This is the fast path for Overdeck's own convention; the
-// `.git`-branch check below (rows 5-7) is the second, general-purpose net
-// that still catches a feature checkout laid out differently.
+// PAN-6029: true when `root` has a `workspaces/feature-<anything>` segment
+// pair anywhere in its path (by design, so a polyrepo sub-checkout nested
+// inside a feature workspace also skips). Splitting on path segments
+// (rather than a plain regex) only changes one thing: `\` is accepted as a
+// separator too, so this still matches on Windows. It can still over-skip
+// — treat an unrelated checkout as a feature workspace — if that checkout
+// happens to sit under a directory literally named `workspaces/feature-*`
+// for some other reason; over-skipping only means postinstall leaves
+// ~/.overdeck/bin unchanged, never that it installs when it shouldn't. The
+// `.git`-branch check below (rows 5-7) is the second, general-purpose net.
 function isUnderFeatureWorkspace(root) {
   const segments = root.split(/[/\\]+/).filter(Boolean);
   for (let i = 0; i < segments.length - 1; i++) {

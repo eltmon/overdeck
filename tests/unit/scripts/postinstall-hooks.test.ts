@@ -253,12 +253,17 @@ describe('postinstall.mjs — checkout classification (D5)', () => {
     expectInstall(join(base, 'workspaces', 'overdeck'), 'dir');
   });
 
-  it('installs when "workspaces/feature-" appears in the path but not as its own segment pair (CodeRabbit follow-up)', () => {
-    // The path classification is anchored to exact path segments, not a
-    // substring match: a directory literally named "notworkspaces" must
-    // not be mistaken for the "workspaces" segment.
+  it('skips any checkout nested under a workspaces/feature-* segment pair, not only one at that exact root', () => {
+    // isUnderFeatureWorkspace() matches the segment pair anywhere in the
+    // path, so a polyrepo sub-checkout one level deeper than the feature
+    // workspace itself also skips. The same scan can over-skip an
+    // unrelated checkout that happens to sit under a directory literally
+    // named workspaces/feature-* for some other reason; that is accepted
+    // because over-skipping only leaves ~/.overdeck/bin unchanged, never
+    // installs when it shouldn't.
     const base = makeTempDir('pan-postinstall-root-');
-    expectInstall(join(base, 'notworkspaces', 'feature-x'), 'dir');
+    const root = join(base, 'workspaces', 'feature-x', 'nested-checkout');
+    expectSkip(root, 'dir', 'this checkout is an Overdeck feature workspace');
   });
 
   it('installs from a pan reload generation', () => {
