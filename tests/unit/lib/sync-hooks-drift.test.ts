@@ -1,5 +1,5 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'fs';
+import { closeSync, mkdirSync, mkdtempSync, openSync, readdirSync, readFileSync, readSync, rmSync, statSync, writeFileSync } from 'fs';
 import { tmpdir } from 'os';
 import { join } from 'path';
 
@@ -122,5 +122,27 @@ describe('hook sync reports what it actually changed (PAN-3327)', () => {
     expect(result.sourceRoot).toBe(join(dirs.syncSources, 'hooks'));
     // The copy still happens for every hook — the counts describe it, not gate it.
     expect(readFileSync(join(dirs.overdeck, 'bin', 'changed-hook'), 'utf-8')).toBe('#!/bin/bash\necho fixed\n');
+  });
+
+  it('replaces a deployed hook atomically (PAN-6029): a held fd keeps the old bytes', async () => {
+    const { syncHooks } = await loadSync();
+    hookSource('stop-hook', '#!/bin/bash\necho fixed\n');
+    deployedHook('stop-hook', '#!/bin/bash\necho stale\n');
+
+    const targetPath = join(dirs.overdeck, 'bin', 'stop-hook');
+    const oldInode = statSync(targetPath).ino;
+    const fd = openSync(targetPath, 'r');
+    try {
+      syncHooks();
+
+      const buf = Buffer.alloc(4096);
+      const bytesRead = readSync(fd, buf, 0, buf.length, 0);
+      expect(buf.subarray(0, bytesRead).toString('utf-8')).toBe('#!/bin/bash\necho stale\n');
+      expect(readFileSync(targetPath, 'utf-8')).toBe('#!/bin/bash\necho fixed\n');
+      expect(statSync(targetPath).ino).not.toBe(oldInode);
+      expect(readdirSync(join(dirs.overdeck, 'bin')).some((name) => name.includes('.tmp-'))).toBe(false);
+    } finally {
+      closeSync(fd);
+    }
   });
 });

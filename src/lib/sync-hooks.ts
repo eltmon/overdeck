@@ -8,9 +8,10 @@
  * already deployed, and reported success. The tree being distributed is chosen
  * by `resolveSyncSourcesRoot()` in `paths.ts`; the counts here say what moved.
  */
-import { chmodSync, copyFileSync, existsSync, mkdirSync, readdirSync } from 'fs';
+import { existsSync, mkdirSync, readdirSync } from 'fs';
 import { join } from 'path';
 
+import { copyFileAtomicSync } from './atomic-copy.js';
 import {
   hashFile,
   pruneStaleManifestEntries,
@@ -109,8 +110,7 @@ export function syncHooks(): HooksSyncResult {
 
   for (const hook of plan) {
     try {
-      copyFileSync(hook.sourcePath, hook.targetPath);
-      chmodSync(hook.targetPath, 0o755); // Make executable
+      copyFileAtomicSync(hook.sourcePath, hook.targetPath, 0o755);
       setManifestEntry(manifest, hook.name, hashFile(hook.targetPath), 'overdeck');
       result.synced.push(hook.name);
       if (hook.status === 'current') result.unchanged.push(hook.name);
