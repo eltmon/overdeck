@@ -18,6 +18,7 @@ import {
   readSync,
   rmSync,
   statSync,
+  symlinkSync,
   writeFileSync,
 } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -65,7 +66,10 @@ function makeCheckout(rootDir: string, gitKind: GitKind): void {
 function runPostinstall(root: string, home: string) {
   return spawnSync(process.execPath, [join(root, 'scripts', 'postinstall.mjs')], {
     encoding: 'utf-8',
-    env: { ...process.env, HOME: home },
+    // USERPROFILE too: on Windows, os.homedir() reads USERPROFILE, not HOME.
+    // Without it a Windows test run resolves BIN_DIR to the developer's real
+    // ~/.overdeck/bin and replaces stop-hook/pan-hook-lib.sh there (CodeRabbit).
+    env: { ...process.env, HOME: home, USERPROFILE: home },
   });
 }
 
@@ -151,6 +155,35 @@ describe('postinstall.mjs — checkout classification (D5)', () => {
   it('skips when .git metadata cannot be read', () => {
     const root = makeTempDir('pan-postinstall-wt-badgit-');
     expectSkip(root, { raw: 'not a pointer' }, 'its git metadata could not be read');
+  });
+
+  it('skips a dangling .git symlink instead of treating it as an installed package (CodeRabbit)', () => {
+    // existsSync follows symlinks and would report "missing" for a dangling
+    // one, wrongly matching the no-.git-at-all installed-package case.
+    const root = makeTempDir('pan-postinstall-wt-dangling-');
+    mkdirSync(join(root, 'scripts'), { recursive: true });
+    copyFileSync(join(REPO_ROOT, 'scripts', 'postinstall.mjs'), join(root, 'scripts', 'postinstall.mjs'));
+    const hooksDir = join(root, 'sync-sources', 'hooks');
+    mkdirSync(hooksDir, { recursive: true });
+    writeFileSync(join(hooksDir, 'stop-hook'), '#!/bin/bash\necho stop\n');
+    writeFileSync(join(hooksDir, 'pan-hook-lib.sh'), '#!/bin/bash\necho lib\n');
+    symlinkSync(join(root, 'does-not-exist'), join(root, '.git'));
+
+    const home = makeTempDir('pan-postinstall-home-');
+    mkdirSync(join(home, '.overdeck'), { recursive: true });
+    const binDir = join(home, '.overdeck', 'bin');
+    mkdirSync(binDir, { recursive: true });
+    const stopHookPath = join(binDir, 'stop-hook');
+    writeFileSync(stopHookPath, 'sentinel-old-bytes');
+    const oldInode = statSync(stopHookPath).ino;
+
+    const result = runPostinstall(root, home);
+
+    expect(result.status).toBe(0);
+    expect(result.stdout).toContain(`Overdeck: left ~/.overdeck/bin unchanged (its git metadata could not be read)${SKIP_LINE_SUFFIX}`);
+    expect(readFileSync(stopHookPath, 'utf-8')).toBe('sentinel-old-bytes');
+    expect(statSync(stopHookPath).ino).toBe(oldInode);
+    expect(existsSync(join(binDir, 'pan-hook-lib.sh'))).toBe(false);
   });
 
   it('leaves ~/.overdeck/bin absent when skipped and bin did not exist beforehand', () => {

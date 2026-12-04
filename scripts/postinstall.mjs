@@ -10,7 +10,7 @@
  * session on the host runs (PAN-6029).
  */
 
-import { existsSync, readdirSync, copyFileSync, chmodSync, mkdirSync, accessSync, constants, renameSync, rmSync, statSync, readFileSync } from 'fs';
+import { existsSync, readdirSync, copyFileSync, chmodSync, mkdirSync, accessSync, constants, renameSync, rmSync, statSync, lstatSync, readFileSync } from 'fs';
 import { join, dirname, basename, resolve } from 'path';
 import { homedir } from 'os';
 import { fileURLToPath } from 'url';
@@ -58,11 +58,19 @@ function sharedHooksSkipReason(root) {
   }
 
   const gitPath = join(root, '.git');
-  if (!existsSync(gitPath)) return null; // installed package: no .git at all
+  // lstat (not existsSync, which follows symlinks) so a dangling `.git`
+  // symlink is recognized as an existing-but-unreadable entry rather than
+  // a genuinely absent one that would wrongly classify as an installed
+  // package (CodeRabbit).
+  try {
+    lstatSync(gitPath);
+  } catch {
+    return null; // installed package: no .git entry at all
+  }
 
   let gitStat;
   try {
-    gitStat = statSync(gitPath);
+    gitStat = statSync(gitPath); // follows symlinks; throws on a dangling one
   } catch {
     return 'its git metadata could not be read';
   }
