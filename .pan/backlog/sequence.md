@@ -1,12 +1,11 @@
 # Backlog Sequence
 
-_Last sequenced: 2026-12-04T18:27:24Z · model: claude-opus-5-5 · open: 706_
+_Last sequenced: 2026-12-04T19:39:04Z · model: claude-opus-5-5 · open: 706_
 
 
 | rank | issue | size | importance | condition | epic | depends-on | why |
 |------|-------|------|------------|-----------|------|------------|-----|
 | 1 | PAN-5986 | M | high | ok |  |  | In planning: persist pending request_secret/link_machine metadata so deploy restarts stop dropping them; never store secret values. |
-| 1 | PAN-6010 | M | medium | ok |  |  | One Intl currency formatter for every cost surface (dashboard + CLI), lint guard, plus display-currency setting with cached ECB rates. |
 | 5 | PAN-5567 | S | high | ok |  |  | Codex app-server threads hardcode on-request/workspace-write, so Read-only and Full access settings never apply. |
 | 7 | PAN-5566 | M | high | ok |  |  | UI/help text says Auto blocks destructive calls but the hook approves all; repo .pan.yaml can set bypass mode. |
 | 8 | PAN-5385 | S | critical | ok |  |  | Anywhere remote access is down for trickle clients: machine drops ICE candidates sent before session registers; small server fix |
@@ -711,16 +710,13 @@ _Last sequenced: 2026-12-04T18:27:24Z · model: claude-opus-5-5 · open: 706_
 | 908 | PAN-5467 | XL | low | needs-refinement | ✓ |  | Docs epic: all 23 referenced child issues are closed and no open child remains; confirm the overhaul is done and close. |
 | 910 | PAN-5939 | XS | low | ok |  |  | Phantom QUEUED reviewer cards on quick reviews; fix already on main (1f68823c874, bd8ba3171b7). Only close-out remains. |
 | 910 | PAN-5973 | XS | low | ok |  |  | God View starfield covered the header and sidebar; fix already on main (f1d3931677a). Only close-out remains. |
+| 911 | PAN-6010 | M | low | ok |  |  | Merged; verifying on main. No pickup work left; closes once main verification passes. |
 
 ## Rationale detail
 
 ### PAN-5986 (rank 1)
 
 New in-pipeline issue, pinned. Frequent pan reload deploys drop in-memory agent requests, so a secret request was lost four times in three hours.
-
-### PAN-6010 (rank 1)
-
-New issue already in the pipeline (planning), so it is pinned at rank 1 with the other in-flight work; its value is consistent cost display, not pipeline health.
 
 ### PAN-5567 (rank 5)
 
@@ -1034,6 +1030,10 @@ Idle remediation is now deacon-lite nudge routines; triage asks to verify the Co
 
 New substrate bug placed in a freed critical-tier slot. Any launch from the non-live generation repoints the shim, after which every pan reload refuses, so merged fixes stop shipping.
 
+### PAN-3560 (rank 55)
+
+New this pass. Under concurrent review convoys the PTY supervisor returns 502 'input echo confirmation failed' fleet-wide, so no agent can be booted or re-booted and pipeline feedback delivery fails while load is high — confirmed across at least six unrelated agents in one hour. Delivery failing exactly when the pipeline is busiest is what turns a load spike into a stall.
+
 
 <!-- machine-readable; do not hand-edit below this line -->
 
@@ -1041,7 +1041,7 @@ New substrate bug placed in a freed critical-tier slot. Any launch from the non-
 {
   "version": 1,
   "project": "overdeck",
-  "generatedAt": "2026-12-04T18:27:24Z",
+  "generatedAt": "2026-12-04T19:39:04Z",
   "model": "claude-opus-5-5",
   "pass": "incremental",
   "openCount": 706,
@@ -1056,19 +1056,6 @@ New substrate bug placed in a freed critical-tier slot. Any launch from the non-
       "dependsOn": [],
       "why": "In planning: persist pending request_secret/link_machine metadata so deploy restarts stop dropping them; never store secret values.",
       "rationale": "New in-pipeline issue, pinned. Frequent pan reload deploys drop in-memory agent requests, so a secret request was lost four times in three hours.",
-      "gate": "auto",
-      "planning": "auto"
-    },
-    {
-      "issue": "PAN-6010",
-      "rank": 1,
-      "size": "M",
-      "importance": "medium",
-      "score": 55,
-      "condition": "ok",
-      "dependsOn": [],
-      "why": "One Intl currency formatter for every cost surface (dashboard + CLI), lint guard, plus display-currency setting with cached ECB rates.",
-      "rationale": "New issue already in the pipeline (planning), so it is pinned at rank 1 with the other in-flight work; its value is consistent cost display, not pipeline health.",
       "gate": "auto",
       "planning": "auto"
     },
@@ -9927,6 +9914,19 @@ New substrate bug placed in a freed critical-tier slot. Any launch from the non-
       "dependsOn": [],
       "why": "God View starfield covered the header and sidebar; fix already on main (f1d3931677a). Only close-out remains.",
       "rationale": "New issue whose fix already landed on main, so only close-out remains.",
+      "gate": "auto",
+      "planning": "auto"
+    },
+    {
+      "issue": "PAN-6010",
+      "rank": 911,
+      "size": "M",
+      "importance": "low",
+      "score": 5,
+      "condition": "ok",
+      "dependsOn": [],
+      "why": "Merged; verifying on main. No pickup work left; closes once main verification passes.",
+      "rationale": "The PR merged and the issue left the pipeline (labels merged, verifying-on-main), so it drops from the in-flight pin at rank 1 to the bottom: nothing remains to pick up.",
       "gate": "auto",
       "planning": "auto"
     }
