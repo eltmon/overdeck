@@ -251,6 +251,27 @@ describe('prepareAgentIsolation (PAN-5754 WI-6)', () => {
     expect(isolation?.rootFile).toBe(join(home, 'isolation', 'roots', 'agent-pan-1.json'));
   });
 
+  it('refuses a launch, before any mint, when the shared git dir holds a commondir that is not the placeholder', async () => {
+    const repo = join(home, 'repo');
+    const git = (cwd: string, ...args: string[]) => spawnSync('git', args, { cwd, encoding: 'utf8', env: { ...process.env, GIT_CONFIG_NOSYSTEM: '1', GIT_CONFIG_GLOBAL: '/dev/null' } });
+    git(home, 'init', '-q', '-b', 'main', repo);
+    git(repo, '-c', 'user.email=a@b', '-c', 'user.name=n', 'commit', '-q', '--allow-empty', '-m', 'init');
+    const wt = join(home, 'wt');
+    git(repo, 'worktree', 'add', '-q', wt, '-b', 'feat');
+    const commondir = join(repo, '.git', 'commondir');
+
+    for (const plant of [() => writeFileSync(commondir, '/elsewhere'), () => symlinkSync(join(home, 'elsewhere'), commondir), () => mkdirSync(commondir)]) {
+      rmSync(commondir, { recursive: true, force: true });
+      plant();
+      await expect(prepareAgentIsolation(owner({ cwd: wt }), allPresent)).rejects.toThrow(/launch refused: .*commondir/);
+      expect(ensureIsolationToken).not.toHaveBeenCalled();
+    }
+
+    rmSync(commondir, { recursive: true, force: true });
+    writeFileSync(commondir, '.');
+    await expect(prepareAgentIsolation(owner({ cwd: wt }), allPresent)).resolves.toHaveProperty('isolation');
+  });
+
   it('writes no settings file for a codex launch and skips the sandbox check', async () => {
     const { isolation } = await prepareAgentIsolation(owner({ harness: 'codex' }), { ...allPresent, which: async () => null });
     expect(isolation?.settingsFile).toBeUndefined();

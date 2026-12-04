@@ -17,6 +17,7 @@ import { writeIsolationFiles } from './claude-settings.js';
 import { isAgentIsolationActive } from './config.js';
 import type { LaunchIsolation } from './launcher-lines.js';
 import { agentCacheEnv } from './cache-env.js';
+import { commondirProblem, commondirRefusalMessage } from './commondir-check.js';
 import { agentApiSocketPath, agentCacheDir, isolationRootsDir, OVERDECK_AGENT_TOKEN_FILE, OVERDECK_DASHBOARD_SOCKET, OVERDECK_ISOLATED } from './paths.js';
 import { buildIsolationPolicy } from './policy.js';
 import { resolveIsolationPolicyInput } from './policy-input.js';
@@ -53,9 +54,15 @@ export async function prepareAgentIsolation(
   }
 
   const id = owner.agentKind === 'agent' ? normalizeAgentId(owner.agentId) : owner.agentId;
+  const input = await resolveIsolationPolicyInput({ kind: owner.agentKind, id }, owner.cwd, deps.config);
+  // A commondir that is not Overdeck's placeholder fails closed, before any token is minted.
+  for (const commonDir of new Set(input.gitDirs.map((dirs) => dirs.commonDir))) {
+    const problem = await commondirProblem(commonDir);
+    if (problem) throw new Error(commondirRefusalMessage(problem));
+  }
   const { tokenFile } = await ensureIsolationToken({ agentId: id, agentKind: owner.agentKind, role: owner.role });
 
-  const policy = buildIsolationPolicy(await resolveIsolationPolicyInput({ kind: owner.agentKind, id }, owner.cwd, deps.config));
+  const policy = buildIsolationPolicy(input);
   // The private cache variables reach only sandboxed Bash (CLAUDE_ENV_FILE): an MCP server or hook
   // runs outside the sandbox and must keep using the shared caches the agent cannot write.
   const written = isClaudeCode
