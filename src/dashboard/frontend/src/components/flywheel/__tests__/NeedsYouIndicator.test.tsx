@@ -181,14 +181,14 @@ describe('NeedsYouIndicator (PAN-5292 WI-E2)', () => {
     openSpy.mockRestore();
   });
 
-  it('opens a non-answerable conversation permission in its terminal (PAN-5293 F-D23)', () => {
+  it('opens a conversation permission the card cannot show in its terminal (PAN-5293 F-D23, PAN-6014)', () => {
     window.history.replaceState(null, '', '/');
     const subject = {
       agentId: 'conv-alpha',
       source: 'conversation',
       kinds: ['permission'],
       permissionRequestIds: ['perm-1'],
-      permissionAnswerable: false,
+      permissionView: 'terminal',
       conversationTitle: 'Alpha',
       since: new Date(Date.now() - 60_000).toISOString(),
     } as unknown as PendingInputSubject;

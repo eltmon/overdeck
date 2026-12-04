@@ -8,6 +8,7 @@ import type {
 } from '../../types';
 import { ForecastBar } from './ForecastBar';
 import { HistoryChart } from './history/HistoryChart';
+import { useMoneyFormat } from '../../lib/displayCurrency';
 import {
   annotationLink,
   highlightRow,
@@ -280,6 +281,7 @@ function AnnotationList({ notes, range, showAll, selected, missing, inGap, onTog
 }
 
 function PointsTable({ history, range, visible }: { history: NormalizedHistory; range: ResourceHistoryRange; visible: ReadonlySet<SeriesId> }) {
+  const { display } = useMoneyFormat();
   const shown = SERIES.filter((series) => visible.has(series.id));
   const base = shown.map((series) => history.series[series.id]).find((points) => points.length > 0) ?? [];
   const rows = base.slice(-TABLE_ROWS);
@@ -302,7 +304,7 @@ function PointsTable({ history, range, visible }: { history: NormalizedHistory; 
                 <td className="py-1 pr-3 font-mono-ui tabular-nums text-muted-foreground">{range === '7d' ? `${formatDay(t)} ${formatHHMM(t)}` : formatHHMM(t)}</td>
                 {shown.map((series) => (
                   <td key={series.id} className="py-1 pr-3 text-right font-mono-ui tabular-nums text-foreground">
-                    {formatValue(series, nearestPoint(history.series[series.id], t, history.resolutionMs)?.value ?? null)}
+                    {formatValue(series, nearestPoint(history.series[series.id], t, history.resolutionMs)?.value ?? null, display)}
                   </td>
                 ))}
               </tr>

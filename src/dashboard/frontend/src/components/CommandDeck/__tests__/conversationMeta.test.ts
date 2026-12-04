@@ -43,7 +43,7 @@ describe('conversationMetaParts (PAN-5293 F-D15)', () => {
   it('names a non-default harness and shows the cost', () => {
     expect(texts({ harness: 'codex', totalCost: 1.234 })).toEqual(expect.arrayContaining(['Codex', '$1.23']));
     expect(texts({ harness: 'claude-code' })).not.toContain('Claude Code');
-    expect(texts({ totalCost: 0.004 })).toContain('<$0.01');
+    expect(texts({ totalCost: 0.0043 })).toContain('$0.0043');
   });
 
   it('puts branch, model, tokens and harness in the title', () => {

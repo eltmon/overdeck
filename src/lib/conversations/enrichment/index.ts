@@ -8,6 +8,7 @@
  *   - Reports progress via optional callback
  */
 
+import { formatUsd } from '@overdeck/contracts';
 import { findDiscoveredSessionIds, getDiscoveredSessionById } from '../../overdeck/discovered-sessions.js';
 import type { ConversationFilter } from '../../overdeck/discovered-sessions.js';
 import { Effect } from 'effect';
@@ -260,7 +261,7 @@ export class CostThresholdError extends Error {
     public readonly sessionCount: number,
   ) {
     super(
-      `Estimated enrichment cost $${estimatedCost.toFixed(4)} exceeds threshold $${threshold.toFixed(2)} for ${sessionCount} sessions`,
+      `Estimated enrichment cost ${formatUsd(estimatedCost)} exceeds threshold ${formatUsd(threshold)} for ${sessionCount} sessions`,
     );
     this.name = 'CostThresholdError';
   }

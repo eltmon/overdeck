@@ -279,12 +279,16 @@ works on every backend.
 
 **The dialog.** The Needs-you row (`BackendRestartCard`) shows the cause (Unclean restart, Herdr
 restarted, pan shutdown), the time and the first stopped names, with one **Review…** button. It
-opens `RestartRecoveryDialog`, which also opens by itself once per incident (`cause:lostAt`,
+opens `RestartRecoveryDialog`, and the top bar's **Resume N** control (shown while the offer stands
+or a run is in progress) and the command palette's **Review restart recovery…** action also open it.
+It also opens by itself once per incident (`cause:lostAt`,
 remembered in `localStorage['overdeck.restartRecovery.seenIncident']`). The dialog groups the items by
 project, every item checked to start. **Resume N selected** (Enter) posts the selection, **Resume
-all** posts no body, **Later** (or X, Escape, a scrim click) closes the dialog and keeps the Needs-you
-row, and **Resume none** dismisses the offer. During a run it offers **Stop after current** and
-**Hide, keep running**; after a run, **Retry failed** and **Close**. Nothing resumes by itself.
+all** posts no body, **Later** (or X, Escape, a scrim click) closes the dialog, keeps the Needs-you
+row and the top-bar control, and keeps the operator's unchecked items for the next open until a
+resume or Resume none acts on them, and **Resume none** dismisses the offer. During a run it offers
+**Stop after current** and **Hide, keep running**; after a run, **Retry failed** and **Close**.
+Nothing resumes by itself.
 
 A single agent resumes with `pan resume <id>`. A single conversation resumes with `pan conversations
 resume <name>` or the MCP `resume_conversation` tool, over `POST /api/conversations/:name/resume`.

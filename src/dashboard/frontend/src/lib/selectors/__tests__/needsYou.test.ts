@@ -245,18 +245,39 @@ describe('buildNeedsYouItems (PAN-5287 §6.5)', () => {
   })
 
   it('opens a pending-input item by navigating to its subject and reopening its dialog', () => {
+    window.history.replaceState(null, '', '/')
     const s = subject('agent-pan-12', { issueId: 'PAN-12', pendingAskUserQuestion: auq('tu-1', 'Which way?') })
     const [item] = buildNeedsYouItems(sources({ subjects: [s] }))
     item.open()
-    expect(navigateToDecisionSubject).toHaveBeenCalledWith({ id: 'agent-pan-12', source: 'agent', issueId: 'PAN-12' })
+    expect(window.location.pathname + window.location.search).toBe('/issues/PAN-12')
     expect(requestReopen).toHaveBeenCalledWith('agent-pan-12')
   })
 
-  it('sends a non-answerable conversation permission straight to the terminal', () => {
-    const s = subject('chat-1', { source: 'conversation', kinds: ['permissionRequest'], permissionAnswerable: false })
+  // PAN-6014: a permission prompt opens the subject's conversation view; no dialog is reopened.
+  it('sends a conversation permission the card cannot show straight to the terminal', () => {
+    window.history.replaceState(null, '', '/')
+    const s = subject('chat-1', { source: 'conversation', kinds: ['permissionRequest'], permissionView: 'terminal' })
     const [item] = buildNeedsYouItems(sources({ subjects: [s] }))
     item.open()
-    expect(navigateToDecisionSubject).toHaveBeenCalledWith({ id: 'chat-1', source: 'conversation', view: 'terminal' })
+    expect(window.location.pathname + window.location.search).toBe('/conv/chat-1?view=terminal')
+    expect(requestReopen).not.toHaveBeenCalled()
+  })
+
+  it('sends a short conversation permission to the conversation view, where its card answers it', () => {
+    window.history.replaceState(null, '', '/')
+    const s = subject('chat-1', { source: 'conversation', kinds: ['permissionRequest'], permissionView: 'inline' })
+    const [item] = buildNeedsYouItems(sources({ subjects: [s] }))
+    item.open()
+    expect(window.location.pathname + window.location.search).toBe('/conv/chat-1')
+    expect(requestReopen).not.toHaveBeenCalled()
+  })
+
+  it("sends an agent's permission prompt to its session terminal in the issue drawer", () => {
+    window.history.replaceState(null, '', '/')
+    const s = subject('planning-pan-6010', { issueId: 'PAN-6010', kinds: ['permissionRequest'], permissionView: 'terminal' })
+    const [item] = buildNeedsYouItems(sources({ subjects: [s] }))
+    item.open()
+    expect(window.location.pathname + window.location.search).toBe('/issues/PAN-6010?tab=terminal&agent=planning-pan-6010')
     expect(requestReopen).not.toHaveBeenCalled()
   })
 })

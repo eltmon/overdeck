@@ -3,6 +3,7 @@
  */
 
 import chalk from 'chalk';
+import { formatDisplayCost } from '../../../lib/currency/display.js';
 import { findDiscoveredSessions } from '../../../lib/overdeck/discovered-sessions.js';
 import { parseRelativeTime } from '../../../lib/conversations/search.js';
 
@@ -68,14 +69,14 @@ export async function costAction(opts: Record<string, string | boolean | undefin
 
   for (const row of rows) {
     const key = row.key.length > keyWidth ? '…' + row.key.slice(row.key.length - keyWidth + 1) : row.key;
-    const cost = row.estimatedCost > 0 ? chalk.yellow(`$${row.estimatedCost.toFixed(4)}`) : chalk.dim('—');
+    const cost = row.estimatedCost > 0 ? chalk.yellow(formatDisplayCost(row.estimatedCost)) : chalk.dim('—');
     console.log(
       `  ${key.padEnd(keyWidth)}  ${String(row.sessions).padEnd(8)}  ${formatTokens(row.inputTokens).padEnd(10)}  ${formatTokens(row.outputTokens).padEnd(10)}  ${cost}`,
     );
   }
 
   console.log(chalk.dim('─'.repeat(80)));
-  console.log(`  ${'TOTAL'.padEnd(keyWidth)}  ${String(totalSessions).padEnd(8)}  ${''.padEnd(22)}  ${chalk.bold.yellow(`$${totalCost.toFixed(4)}`)}`);
+  console.log(`  ${'TOTAL'.padEnd(keyWidth)}  ${String(totalSessions).padEnd(8)}  ${''.padEnd(22)}  ${chalk.bold.yellow(formatDisplayCost(totalCost))}`);
   console.log();
 }
 

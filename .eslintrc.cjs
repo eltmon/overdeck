@@ -34,6 +34,34 @@ const REACT_COMPILER_RULES = {
   'react-hooks/gating': 'error',
 };
 
+// PAN-6010: reject ad-hoc money formatting outside the shared formatter.
+const MONEY_FORMAT_MESSAGE =
+  'Format money with formatCost/formatPrice/<Money> (frontend), formatDisplayCost (CLI) or formatUsd (logs) from the shared money formatter (PAN-6010).';
+const MONEY_FORMAT_SELECTORS = [
+  {
+    selector: 'TemplateElement[tail=false][value.raw=/\\$$/]',
+    message: MONEY_FORMAT_MESSAGE,
+  },
+  {
+    selector: "BinaryExpression[operator='+'][left.type='Literal'][left.value=/\\$$/]",
+    message: MONEY_FORMAT_MESSAGE,
+  },
+  {
+    selector: 'JSXText[value=/\\$\\s*$/] + JSXExpressionContainer',
+    message: MONEY_FORMAT_MESSAGE,
+  },
+  {
+    selector: "Property[key.name='style'][value.value='currency']",
+    message: MONEY_FORMAT_MESSAGE,
+  },
+];
+const MONEY_FORMAT_EXCLUDED_FILES = [
+  '**/*.test.ts',
+  '**/*.test.tsx',
+  '**/__tests__/**',
+  'src/dashboard/frontend/src/test-utils/**',
+];
+
 module.exports = {
   root: true,
   env: {
@@ -51,6 +79,17 @@ module.exports = {
     '@typescript-eslint/no-explicit-any': ['error', { ignoreRestArgs: true }],
   },
   overrides: [
+    // PAN-6010: applies everywhere in non-test src/; the server and font
+    // overrides below re-spread MONEY_FORMAT_SELECTORS into their own
+    // no-restricted-syntax arrays, since ESLint replaces (not merges) a
+    // rule's options across overrides matching the same file.
+    {
+      files: ['src/**/*.ts', 'src/**/*.tsx'],
+      excludedFiles: MONEY_FORMAT_EXCLUDED_FILES,
+      rules: {
+        'no-restricted-syntax': ['error', ...MONEY_FORMAT_SELECTORS],
+      },
+    },
     {
       files: ['src/dashboard/server/**/*.ts'],
       excludedFiles: [
@@ -60,6 +99,7 @@ module.exports = {
       rules: {
         'no-restricted-syntax': [
           'error',
+          ...MONEY_FORMAT_SELECTORS,
           {
             selector: "ImportSpecifier[imported.name='execSync']",
             message: 'Dashboard server code must not import execSync; use async execFile/spawn helpers instead.',
@@ -117,6 +157,7 @@ module.exports = {
       rules: {
         'no-restricted-syntax': [
           'error',
+          ...MONEY_FORMAT_SELECTORS,
           {
             selector: 'Literal[value=/font-\\[(?![0-9]|var\\()/]',
             message: 'Hardcoded font family. Use font-display, font-body, font-mono or font-mono-ui so the active theme applies (PAN-5929).',

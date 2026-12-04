@@ -5,6 +5,7 @@ import { WebglAddon } from '@xterm/addon-webgl';
 import '@xterm/xterm/css/xterm.css';
 import { Sun, Moon, SunMoon } from 'lucide-react';
 import { toast } from 'sonner';
+import { onTerminalFocusRequest, useTerminalFocusRequest } from '../lib/terminalFocusRequest';
 import { useTheme } from '../hooks/useTheme';
 import { useDesignLanguage } from '../hooks/useDesignLanguage';
 import { useColorTheme } from '../hooks/useColorTheme';
@@ -75,6 +76,8 @@ interface XTerminalProps {
   embedded?: boolean;
   /** PAN-4650: the terminal WebSocket path; a linked conversation uses `/ws/linked/<env>/terminal`. */
   wsPath?: string;
+  /** PAN-6014: take focus on the first snapshot when lib/terminalFocusRequest names this key. */
+  focusKey?: string;
 }
 
 type ConnectionStatus = 'connected' | 'reconnecting' | 'restarting' | 'failed';
@@ -97,7 +100,9 @@ const CTRLV_PASTE_STORAGE_KEY = 'overdeck.terminal.ctrlVPaste';
 // Check if platform is Mac
 const isMac = navigator.platform.toLowerCase().includes('mac');
 
-export function XTerminal({ sessionName, token, onDisconnect, autoCopyOnSelect: autoCopyProp, embedded, wsPath = '/ws/terminal' }: XTerminalProps) {
+export function XTerminal({ sessionName, token, onDisconnect, autoCopyOnSelect: autoCopyProp, embedded, wsPath = '/ws/terminal', focusKey }: XTerminalProps) {
+  const focusKeyRef = useRef(focusKey);
+  useEffect(() => { focusKeyRef.current = focusKey; }, [focusKey]);
   const isDark = useTheme((s) => s.resolvedTheme) !== 'light';
   const designLanguage = useDesignLanguage((s) => s.designLanguage);
   // Per-pane theme override (PAN-1520). 'auto' follows the dashboard; 'dark'/'light'
@@ -147,6 +152,8 @@ export function XTerminal({ sessionName, token, onDisconnect, autoCopyOnSelect: 
   const remoteSize = useRef<{ cols: number; rows: number } | null>(null);
   const requestedSize = useRef<{ cols: number; rows: number } | null>(null);
   const readyForLiveData = useRef(false);
+  // PAN-6014: a live terminal takes focus as soon as a Needs-you row asks for it.
+  useEffect(() => onTerminalFocusRequest(() => focusKeyRef.current, () => readyForLiveData.current, () => terminalInstance.current?.focus()), []);
   const [connectionStatus, setConnectionStatus] = useState<ConnectionStatus>('connected');
 
   // Auto-copy state from localStorage or prop
@@ -696,6 +703,7 @@ export function XTerminal({ sessionName, token, onDisconnect, autoCopyOnSelect: 
           term!.write(control.data, () => {
             profMark(sessionName, tProf, 'snapshot xterm-parse done', `took=${(performance.now() - tWrite).toFixed(1)}ms`);
             term!.scrollToBottom();
+            if (focusKeyRef.current && useTerminalFocusRequest.getState().consume(focusKeyRef.current)) term!.focus();
             readyForLiveData.current = true;
             sendResizeIfNeeded();
           });

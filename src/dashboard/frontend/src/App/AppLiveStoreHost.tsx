@@ -11,7 +11,6 @@ import { useQueryClient } from '@tanstack/react-query';
 import type { AgentSnapshot } from '@overdeck/contracts';
 import { ConfirmationDialog } from '../components/ConfirmationDialog';
 import { ChannelPermissionDialog } from '../components/ChannelPermissionDialog';
-import { TerminalPermissionDialog } from '../components/TerminalPermissionDialog';
 import { AskUserQuestionDialog } from '../components/AskUserQuestionDialog';
 import { PlanApprovalDialog } from '../components/PlanApprovalDialog';
 import { isRunningAgentStatus } from '../components/AgentPillPopoverRow';
@@ -60,7 +59,6 @@ export function AppLiveStoreHost() {
     isChannelPermissionSubmitting,
     handleAllowChannelPermission,
     handleDenyChannelPermission,
-    terminalPermissionDialog,
     currentAskUserQuestionSubject,
     isAskUserQuestionSubmitting,
     handleSubmitAskUserQuestion,
@@ -88,7 +86,6 @@ export function AppLiveStoreHost() {
         onAllow={handleAllowChannelPermission}
         onDeny={handleDenyChannelPermission}
       />
-      <TerminalPermissionDialog {...terminalPermissionDialog} />
 
       {/* PAN-1520 — AskUserQuestion interactive dialog (covers both work
           agents and conversation sessions — same modal, same code path). */}

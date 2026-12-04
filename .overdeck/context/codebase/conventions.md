@@ -28,6 +28,10 @@
   never Bun, never tsx (node-pty addon + circular ESM).
 - Do not weaken `canUseHarness` (ToS gate) or the `in-flight-guard` test
   (postMergeLifecycle idempotency).
+- **Money is formatted only through `@overdeck/contracts`** — `formatMoney` is
+  the core; the frontend uses `formatCost`/`formatPrice`/`<Money>`, the CLI uses
+  `formatDisplayCost`, and logged/persisted/agent-sent strings use `formatUsd`.
+  ESLint rejects ad-hoc patterns such as `` `$${x}` `` (PAN-6010).
 
 ## Frontend
 - Follow `pan-style-guide`: no pill badges, no decorative color, muted status

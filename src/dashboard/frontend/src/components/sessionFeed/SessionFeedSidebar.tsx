@@ -6,9 +6,10 @@ import { formatBucketLabel, groupByContiguousLabel } from '../../lib/sessionFeed
 import { BucketSection } from './BucketSection';
 import type { SessionFeedEntry, SessionFeedTab } from './types';
 import { useMergedFeed } from './useMergedFeed';
-import { useDashboardStore, selectIssues, type PendingInputSource } from '../../lib/store';
+import { useDashboardStore, selectIssues, type PendingInputSource, type PendingInputSubject } from '../../lib/store';
 import { usePendingInputSubjects } from '../../lib/useDecisions';
-import { navigateToDecisionSubject } from '../../lib/navigateToDecision';
+import { openPendingInputSubject } from '../../lib/navigateToDecision';
+import type { PermissionPromptView } from '../../lib/permissionPromptView';
 import { DecisionsPanel } from '../DecisionsPanel';
 import { describePendingInput } from '../../lib/pendingInput';
 import { formatRelativeTime } from '../../lib/formatRelativeTime';
@@ -201,7 +202,6 @@ export function SessionFeedSidebar({ onClose, onSelect = navigateToFeedEntry, no
 function NeedsYouSection({ issueIds, unscoped, showEmpty = false, now = new Date() }: { issueIds?: readonly string[]; unscoped?: boolean; showEmpty?: boolean; now?: Date }) {
   const subjects = usePendingInputSubjects();
   const issues = useDashboardStore(selectIssues);
-  const requestReopen = useAskUserQuestionUiStore((s) => s.requestReopen);
   // PAN-1563 — honor the same answered/dismissed state the dialog uses so an
   // answered or dismissed item disappears from here too, not just the modal.
   const answeredToolUseIds = useAskUserQuestionUiStore((s) => s.answeredToolUseIds);
@@ -247,10 +247,11 @@ function NeedsYouSection({ issueIds, unscoped, showEmpty = false, now = new Date
       count: number;
       title: string;
       since: string;
-      // PAN-4466 — the pending permission's command and whether it can be
-      // answered from the dashboard, so a clipped prompt routes to the terminal.
+      // PAN-4466 — the pending permission's command. PAN-6014 — where it is
+      // answered, and the subject itself for the shared opener.
       command?: string;
-      answerable?: boolean;
+      permissionView?: PermissionPromptView;
+      subject: PendingInputSubject;
     }> = [];
     for (const subject of scoped) {
       const toolUseId = subject.pendingAskUserQuestion?.toolUseId;
@@ -287,7 +288,8 @@ function NeedsYouSection({ issueIds, unscoped, showEmpty = false, now = new Date
         title: describePendingInput(subject.kinds),
         since: subject.since,
         command: subject.permissionCommand,
-        answerable: subject.permissionAnswerable,
+        permissionView: subject.permissionView,
+        subject,
       });
     }
     // PAN-4278 — oldest wait first; rows without a timestamp keep their order after.
@@ -329,18 +331,11 @@ function NeedsYouSection({ issueIds, unscoped, showEmpty = false, now = new Date
               // permission prompt (no payload to reopen), so the row looked
               // dead; navigating puts the operator on the session either way,
               // and the dialog is app-level so it survives the route change.
-              onClick={() => {
-                // PAN-4466 — a non-answerable permission (clipped, or not on
-                // screen) has no dialog to reopen; go straight to the terminal.
-                if (row.answerable === false && row.source === 'conversation') {
-                  navigateToDecisionSubject({ id: row.agentId, source: 'conversation', view: 'terminal' });
-                  return;
-                }
-                navigateToDecisionSubject({ id: row.agentId, source: row.source, issueId: row.issueId });
-                requestReopen(row.agentId);
-              }}
+              // PAN-6014 — a permission prompt opens the conversation view (terminal mode
+              // when the prompt can't be answered from its inline card).
+              onClick={() => openPendingInputSubject(row.subject)}
               className="flex w-full flex-col items-start gap-0.5 overflow-hidden rounded border border-amber-500/30 bg-background px-2 py-1.5 text-left transition-colors hover:border-amber-500/60 hover:bg-amber-500/10"
-              title={row.answerable === false ? `${row.title} — click to open the terminal` : `${row.title} — click to open`}
+              title={row.permissionView === 'terminal' ? `${row.title} — click to open the terminal` : `${row.title} — click to open`}
               data-testid={`needs-you-row-${row.agentId}`}
             >
               <span className="text-xs font-medium text-foreground">

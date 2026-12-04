@@ -488,7 +488,7 @@ describe('PipelineView', () => {
 
     const pan2Row = container.querySelector('[data-component="issue-row"][data-issue-id="PAN-2"]') as HTMLElement;
     const pan2Ledger = pan2Row.querySelector('[data-component="issue-row-ledger"]') as HTMLElement;
-    expect(within(pan2Ledger).getByText('$0.500')).toBeInTheDocument();
+    expect(within(pan2Ledger).getByText('$0.50')).toBeInTheDocument();
   });
 
   it('shows empty ledger styling for rows with no agent and no cost events', () => {

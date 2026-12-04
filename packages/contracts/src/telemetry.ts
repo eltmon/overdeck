@@ -276,6 +276,7 @@ const TELEMETRY_CLIENT_ROUTES = [
   "/api/conversations/archived",
   "/api/conversations/auto-settle-on-merge",
   "/api/conversations/pending-input",
+  "/api/costs/display-currency",
   "/api/costs/request-digest",
   "/api/costs/summary",
   "/api/disk-alert",

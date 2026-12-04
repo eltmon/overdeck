@@ -715,6 +715,7 @@ export interface YamlConfig {
   /** Dashboard access settings (PAN-4435). */
   dashboard?: DashboardYamlConfig;
   harnesses?: HarnessesYamlConfig;
+  display?: import('../currency/display-config.js').YamlDisplayConfig; // PAN-6010
 }
 
 /**

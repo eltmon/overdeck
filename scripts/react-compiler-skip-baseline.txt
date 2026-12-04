@@ -4,7 +4,6 @@
 2 src/dashboard/frontend/src/App/hooks/useAppShortcuts.ts
 1 src/dashboard/frontend/src/App/hooks/usePendingInputDialogs.ts
 1 src/dashboard/frontend/src/App/hooks/usePermissionNotifications.ts
-1 src/dashboard/frontend/src/App/hooks/useTerminalPermissionDialog.ts
 1 src/dashboard/frontend/src/components/AgentRequestCard.tsx
 1 src/dashboard/frontend/src/components/AutoMergeToggle.tsx
 1 src/dashboard/frontend/src/components/CloisterStatusBar.tsx

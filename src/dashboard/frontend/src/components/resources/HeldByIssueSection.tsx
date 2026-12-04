@@ -5,6 +5,7 @@ import type { HeldIssue, HeldResources } from '../../types';
 import { navigateToIssue } from '../AgentPillPopoverRow';
 import { REVEAL_ROW_EVENT, type RevealRowDetail } from './history/historyTargets';
 import { agentStateText, formatDecimalBytes } from './resourceFormat';
+import { Money } from '../shared/Money';
 
 /**
  * PAN-5840 WI-5: "Held by issue" — one row per issue that holds agents,
@@ -209,9 +210,9 @@ function IssueDetail({ row, onOpenTerminal, onAction }: { row: HeldIssue; onOpen
 }
 
 function PerHourCell({ row }: { row: HeldIssue }) {
-  if (!row.flyMachine || row.flyMachine.state !== 'started') return <span className="text-xs text-muted-foreground">$0</span>;
+  if (!row.flyMachine || row.flyMachine.state !== 'started') return <Money usd={0} suffix="/h" className="text-xs text-muted-foreground" />;
   if (row.usdPerHour === null) return <span className="text-xs text-muted-foreground">not measured</span>;
-  return <span className="font-mono-ui tabular-nums text-signal-cost-foreground">${row.usdPerHour.toFixed(2)}/h</span>;
+  return <Money usd={row.usdPerHour} suffix="/h" className="font-mono-ui tabular-nums text-signal-cost-foreground" />;
 }
 
 /** "work, 2 review · working": live roles counted, then one state word. Never a pane id. */

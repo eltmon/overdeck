@@ -3,7 +3,6 @@
   "src/dashboard/frontend/src/App/hooks/useAppShortcuts.ts",
   "src/dashboard/frontend/src/App/hooks/usePendingInputDialogs.ts",
   "src/dashboard/frontend/src/App/hooks/usePermissionNotifications.ts",
-  "src/dashboard/frontend/src/App/hooks/useTerminalPermissionDialog.ts",
   "src/dashboard/frontend/src/App/topbar/AgentsMenu.tsx",
   "src/dashboard/frontend/src/components/AskUserQuestionDialog.tsx",
   "src/dashboard/frontend/src/components/AutoMergeToggle.tsx",

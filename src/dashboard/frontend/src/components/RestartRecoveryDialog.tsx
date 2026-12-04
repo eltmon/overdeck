@@ -12,7 +12,8 @@
  *
  * Nothing resumes by itself: the buttons are the only trigger (NFR-4).
  * Closing or acting marks the incident seen, so it opens by itself once per
- * incident (D-9); the Needs-you card's Review… button reopens it.
+ * incident (D-9); the top bar's Resume control (PAN-6011) and the Needs-you
+ * card's Review… button reopen it.
  *
  * `RestartRecoveryDialogHost` is mounted once in main.tsx. Its query shares
  * `useDecisions`' key, so the dialog adds no polling.
@@ -37,6 +38,7 @@ import {
 } from '../lib/backendRestartRecovery';
 import { CAUSE_BADGE, formatClock, formatStamp } from '../lib/restartRecoveryCopy';
 import {
+  deselectedFor,
   incidentIdOf,
   isIncidentSeen,
   markIncidentSeen,
@@ -209,7 +211,12 @@ export function RestartRecoveryDialog({ snapshot, onClose }: { snapshot: Backend
   const headingId = useId();
   const descriptionId = useId();
   const issues = useDashboardStore(selectIssues) as readonly Issue[];
-  const [deselected, setDeselected] = useState<ReadonlySet<string>>(() => new Set());
+  const incident = incidentIdOf(snapshot);
+  const selectionKey = incident ?? 'no-incident';
+  const deselected = useRestartRecoveryDialogStore((s) => deselectedFor(s, selectionKey));
+  function setDeselected(next: ReadonlySet<string>) {
+    useRestartRecoveryDialogStore.getState().setDeselected(selectionKey, next);
+  }
   const [collapsed, setCollapsed] = useState<ReadonlySet<string>>(() => new Set());
   const [showResults, setShowResults] = useState(() => snapshot.run?.state === 'running' || hasOfferedFailure(snapshot));
   const [sending, setSending] = useState(false);
@@ -237,7 +244,6 @@ export function RestartRecoveryDialog({ snapshot, onClose }: { snapshot: Backend
   const selected = offerItems.filter((item) => !deselected.has(item.key));
   const selectedCount = selected.length;
   const total = offerItems.length;
-  const incident = incidentIdOf(snapshot);
   const copy = causeCopy(snapshot.cause, snapshot.lostAt, phase === 'offer' ? total : listItems.length);
 
   const results = new Map((run?.results ?? []).map((result) => [result.name, result]));
@@ -247,14 +253,13 @@ export function RestartRecoveryDialog({ snapshot, onClose }: { snapshot: Backend
   const failedOffered = offerItems.filter((item) => results.get(item.id)?.outcome === 'failed');
 
   function toggle(keys: readonly string[], on: boolean) {
-    setDeselected((current) => {
-      const next = new Set(current);
-      for (const key of keys) {
-        if (on) next.delete(key);
-        else next.add(key);
-      }
-      return next;
-    });
+    const current = deselectedFor(useRestartRecoveryDialogStore.getState(), selectionKey);
+    const next = new Set(current);
+    for (const key of keys) {
+      if (on) next.delete(key);
+      else next.add(key);
+    }
+    setDeselected(next);
   }
 
   async function post(action: 'resume-all' | 'dismiss' | 'stop', selection?: RestartRecoverySelection): Promise<boolean> {
@@ -275,18 +280,22 @@ export function RestartRecoveryDialog({ snapshot, onClose }: { snapshot: Backend
 
   async function resume(selection?: RestartRecoverySelection) {
     markIncidentSeen(incident);
-    if (await post('resume-all', selection)) setShowResults(true);
+    if (await post('resume-all', selection)) {
+      useRestartRecoveryDialogStore.getState().clearSelection();
+      setShowResults(true);
+    }
   }
 
   function later() {
     markIncidentSeen(incident);
     onClose();
-    toast('Closed. The Needs-you row stays, so you can resume later.');
+    toast('Closed. Reopen it from Resume… in the top bar.');
   }
 
   async function resumeNone() {
     markIncidentSeen(incident);
     if (await post('dismiss')) {
+      useRestartRecoveryDialogStore.getState().clearSelection();
       onClose();
       toast('Offer dropped. Nothing was resumed and the Needs-you row is gone.');
     }
@@ -324,7 +333,7 @@ export function RestartRecoveryDialog({ snapshot, onClose }: { snapshot: Backend
                 Resume none
               </button>
             </div>
-            <button type="button" className={styles.btn} onClick={later} title="Close the dialog. The Needs-you row stays, so you can come back.">Later</button>
+            <button type="button" className={styles.btn} onClick={later} title="Close the dialog. Reopen it from Resume… in the top bar.">Later</button>
             <button type="button" className={styles.btn} disabled={sending || total === 0} onClick={() => void resume()}>
               Resume all <span className={styles.tnum}>{total}</span>
             </button>
@@ -341,7 +350,7 @@ export function RestartRecoveryDialog({ snapshot, onClose }: { snapshot: Backend
             <button type="button" className={styles.btn} disabled={sending} onClick={() => void post('stop')} title="Finish the current resume, then stop. Unstarted items stay in the offer.">
               Stop after current
             </button>
-            <button type="button" className={styles.btn} onClick={onClose} title="Close the dialog. The run continues and the Needs-you row shows its progress.">
+            <button type="button" className={styles.btn} onClick={onClose} title="Close the dialog. The run continues and Resume… in the top bar shows its progress.">
               Hide, keep running
             </button>
           </>
@@ -383,7 +392,7 @@ export function RestartRecoveryDialog({ snapshot, onClose }: { snapshot: Backend
           <h2 id={headingId} className={styles.title}>{copy.title}</h2>
           <p id={descriptionId} className={styles.description}>{copy.description}</p>
         </div>
-        <button type="button" className={styles.close} aria-label="Close, decide later" title="Close. The Needs-you row stays." onClick={close}>
+        <button type="button" className={styles.close} aria-label="Close, decide later" title="Close. Reopen it from Resume… in the top bar." onClick={close}>
           <X size={16} />
         </button>
       </div>

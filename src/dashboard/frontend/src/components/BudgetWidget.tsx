@@ -5,6 +5,7 @@
  */
 
 import { AlertTriangle, TrendingUp, CheckCircle } from 'lucide-react';
+import { Money } from './shared/Money';
 
 export interface BudgetWidgetProps {
   issueId: string;
@@ -80,16 +81,16 @@ export function BudgetWidget({ issueId, spent, budget, className = '' }: BudgetW
       <div className="flex items-center justify-between text-sm">
         <div>
           <div className="text-muted-foreground">Spent</div>
-          <div className="font-semibold text-foreground">${spent.toFixed(2)}</div>
+          <div className="font-semibold text-foreground"><Money usd={spent} /></div>
         </div>
         <div className="text-center">
           <div className="text-muted-foreground">Budget</div>
-          <div className="font-semibold text-foreground">${budget.toFixed(2)}</div>
+          <div className="font-semibold text-foreground"><Money usd={budget} /></div>
         </div>
         <div className="text-right">
           <div className="text-muted-foreground">Remaining</div>
           <div className={`font-semibold ${remaining < 0 ? 'text-destructive' : config.textClass}`}>
-            ${remaining < 0 ? '0.00' : remaining.toFixed(2)}
+            <Money usd={Math.max(remaining, 0)} />
           </div>
         </div>
       </div>
@@ -127,7 +128,7 @@ export function BudgetBar({ spent, budget, className = '', showLabel = true }: B
     <div className={className}>
       {showLabel && (
         <div className="flex items-center justify-between text-xs text-muted-foreground mb-1">
-          <span>Budget: ${budget.toFixed(2)}</span>
+          <span>Budget: <Money usd={budget} /></span>
           <span>{percent.toFixed(0)}%</span>
         </div>
       )}

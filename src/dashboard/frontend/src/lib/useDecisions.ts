@@ -37,7 +37,7 @@ import type {
 } from '@overdeck/contracts';
 import { formatIssueRef } from './issueLabel';
 import type { PendingPaneChoice } from './paneChoice';
-import type { TerminalPendingPermission } from '../components/TerminalPermissionDialog';
+import { permissionPromptView, type PermissionPromptView, type TerminalPendingPermission } from './permissionPromptView';
 import {
   ANYWHERE_STATUS_QUERY_KEY,
   MCP_OAUTH_APPROVALS_QUERY_KEY,
@@ -93,7 +93,8 @@ function conversationKinds(c: ConversationPendingInputRow): string[] {
 function permissionSummary(c: ConversationPendingInputRow): string | undefined {
   const p = c.pendingPermission;
   if (!p) return undefined;
-  const nextStep = p.answerable ? 'click to answer' : 'answer in the terminal';
+  // PAN-6014: a prompt the inline card can't show is answered in the terminal.
+  const nextStep = permissionPromptView(p) === 'inline' ? 'click to answer' : 'answer in the terminal';
   return p.toolName ? `${p.agentLabel} · ${p.toolName} · ${nextStep}` : `${p.agentLabel} · ${nextStep}`;
 }
 
@@ -104,6 +105,11 @@ function permissionCommand(c: ConversationPendingInputRow): string | undefined {
   const previewLine = p.inputPreview?.split('\n').find((line) => line.trim() !== '')?.trim();
   if (previewLine) return previewLine;
   return p.detailLines[0]?.trim() || undefined;
+}
+
+/** PAN-6014 — inline card or terminal, for a conversation's pending permission. */
+function conversationPermissionView(c: ConversationPendingInputRow): PermissionPromptView | undefined {
+  return c.pendingPermission ? permissionPromptView(c.pendingPermission) : undefined;
 }
 
 function conversationSince(c: ConversationPendingInputRow): string {
@@ -132,6 +138,8 @@ export interface Decision {
   permissionSummary?: string;
   /** PAN-4466 (D9) — the command line to show under the summary. */
   permissionCommand?: string;
+  /** PAN-6014 — where the pending permission prompt is answered (see lib/permissionPromptView.ts). */
+  permissionView?: PermissionPromptView;
   /** Oldest blocking timestamp — drives ordering and the age column. */
   since: string;
   /**
@@ -562,6 +570,7 @@ export function fleetDecisions(machines: ReadonlyArray<FleetNeedsYouMachine>): D
         pendingPaneChoice: c.pendingPaneChoice,
         permissionSummary: permissionSummary(c),
         permissionCommand: permissionCommand(c),
+        permissionView: conversationPermissionView(c),
         since: conversationSince(c),
         blocking: isBlockingDecision(kinds),
         heldKickoffFocus: c.heldKickoff?.focus,
@@ -619,7 +628,7 @@ export function usePendingInputSubjects(): PendingInputSubject[] {
         permissionRequestIds: [],
         permissionSummary: permissionSummary(c),
         permissionCommand: permissionCommand(c),
-        permissionAnswerable: c.pendingPermission?.answerable,
+        permissionView: conversationPermissionView(c),
         conversationTitle: c.title ?? undefined,
         since: conversationSince(c),
       });
@@ -753,6 +762,7 @@ export function useDecisions(): Decision[] {
         pendingQuestionPrompt: s.pendingQuestionPrompt,
         pendingQuestionReason: s.pendingQuestionReason,
         turnEndAssessment: s.turnEndAssessment,
+        permissionView: s.permissionView,
       });
     }
 
@@ -775,6 +785,7 @@ export function useDecisions(): Decision[] {
         pendingPaneChoice: heldIds.has(c.name) ? undefined : c.pendingPaneChoice,
         permissionSummary: permissionSummary(c),
         permissionCommand: permissionCommand(c),
+        permissionView: conversationPermissionView(c),
         since: conversationSince(c),
         blocking: isBlockingDecision(kinds),
         heldKickoffFocus: c.heldKickoff?.focus,

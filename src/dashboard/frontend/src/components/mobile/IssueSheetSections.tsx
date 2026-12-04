@@ -5,11 +5,11 @@ import { useState } from 'react';
 
 import { ChatMarkdown } from '../chat/ChatMarkdown';
 import { formatRelativeTime } from '../../lib/formatRelativeTime';
+import { useMoneyFormat } from '../../lib/displayCurrency';
 import type { Agent } from '../../types';
 import type { IssueCheckRunsResponse, IssueCostData } from '../CommandDeck/ZoneCOverviewTabs/queries';
 import {
   checksText,
-  formatUsd,
   headlineCost,
   isCheckRunsResponse,
   isIssueCostData,
@@ -84,6 +84,7 @@ async function fetchIssueCosts(issueId: string): Promise<IssueCostData> {
 }
 
 export function CostSection({ issueId }: { issueId: string }) {
+  const { formatCost, display } = useMoneyFormat();
   const query = useQuery({
     queryKey: ['mobile-issue-costs', issueId],
     queryFn: () => fetchIssueCosts(issueId),
@@ -96,9 +97,9 @@ export function CostSection({ issueId }: { issueId: string }) {
   const headline = query.isError
     ? 'Cost not available'
     : query.data
-      ? headlineCost(query.data) === 0 ? 'No spend recorded' : formatUsd(headlineCost(query.data))
+      ? headlineCost(query.data) === 0 ? 'No spend recorded' : formatCost(headlineCost(query.data))
       : 'Loading…';
-  const stageLine = !query.isError && query.data ? stageCostLine(query.data.byStage) : null;
+  const stageLine = !query.isError && query.data ? stageCostLine(query.data.byStage, display) : null;
   return (
     <div>
       <dt className="text-xs text-muted-foreground">Cost</dt>

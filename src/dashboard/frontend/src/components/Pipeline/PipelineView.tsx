@@ -1,4 +1,6 @@
 import { useMemo, useRef, useState, useEffect } from 'react';
+import { currencySymbol } from '@overdeck/contracts';
+import { useMoneyFormat } from '../../lib/displayCurrency';
 
 import { useCostStream, type CostEvent } from '../../hooks/useCostStream';
 import { useDashboardStore, selectAgents, selectIssues } from '../../lib/store';
@@ -22,6 +24,7 @@ import MetricStrip from '../primitives/MetricStrip';
 import PhaseHeader from '../primitives/PhaseHeader';
 import IssueRow, { type IssueRowPriority } from '../primitives/IssueRow';
 import { AutoMergeToggle } from '../AutoMergeToggle';
+import { Money } from '../shared/Money';
 import TopBar from '../primitives/TopBar';
 import VerbBadge from '../primitives/VerbBadge';
 import { IssueActionMenu } from '../IssueActionMenu';
@@ -146,14 +149,6 @@ function isRunningAgent(agent: Agent) {
   return isAgentRunningStatus(agent.status);
 }
 
-function formatCost(value: number) {
-  if (value >= 100) return `$${value.toFixed(0)}`;
-  if (value >= 10) return `$${value.toFixed(1)}`;
-  if (value >= 1) return `$${value.toFixed(2)}`;
-  if (value > 0) return `$${value.toFixed(3)}`;
-  return '$0';
-}
-
 function formatDuration(ms: number) {
   if (!Number.isFinite(ms) || ms < 0) return '—';
   const safeMs = Math.max(0, ms);
@@ -203,7 +198,7 @@ function PipelineIssueRow({ issue, phase, agent, costEvents, now, onOpen, focuse
     runtime: agent?.startedAt
       ? formatDuration(now.getTime() - new Date(agent.startedAt).getTime())
       : undefined,
-    cost: costSum > 0 ? formatCost(costSum) : undefined,
+    cost: costSum > 0 ? <Money usd={costSum} mode="compact" /> : undefined,
   };
   // PAN-1234: override the phase verb with INPUT when the agent has an actual
   // pending operator question (hasActualPendingQuestion covers count/prompt).
@@ -232,6 +227,7 @@ function PipelineIssueRow({ issue, phase, agent, costEvents, now, onOpen, focuse
 }
 
 export function PipelineView({ onSearchOpen, onTabChange, keyboardShortcutsDisabled = false }: PipelineViewProps = {}) {
+  const { formatCost, display } = useMoneyFormat();
   const issues = useDashboardStore(selectIssues) as Issue[];
   const derivedByIssueId = useDashboardStore((state) => state.derivedIssueStateByIssueId);
   const agents = useDashboardStore(selectAgents) as unknown as Agent[];
@@ -419,7 +415,7 @@ export function PipelineView({ onSearchOpen, onTabChange, keyboardShortcutsDisab
     { id: 'work', eyebrow: 'Work running', value: metricTilesWorkRunning, sub: 'work agents', icon: <MetricIcon label="▶" />, signal: 'info' as const },
     { id: 'review', eyebrow: 'Review running', value: liveReviewerCount, sub: 'active reviewers', icon: <MetricIcon label="◆" />, signal: 'review' as const },
     { id: 'ship', eyebrow: 'Ship', value: metricTilesReadyToShip, sub: 'ready to merge', icon: <MetricIcon label="↑" />, signal: 'success' as const },
-    { id: 'spend', eyebrow: 'Spend', value: formatCost(metricTilesSpend), sub: '24h spend', icon: <MetricIcon label="$" />, signal: 'cost' as const },
+    { id: 'spend', eyebrow: 'Spend', value: formatCost(metricTilesSpend, { mode: 'compact' }), sub: '24h spend', icon: <MetricIcon label={currencySymbol(display)} />, signal: 'cost' as const },
   ];
 
   function updateFilter(next: PipelineFilterState, scrollToPhase?: PipelineIssuePhase) {

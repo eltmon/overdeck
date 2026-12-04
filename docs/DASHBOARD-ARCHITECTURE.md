@@ -519,7 +519,10 @@ door that does not exist; a real record read door would be a separate change.
     from the same kind of cache: up to 60 s old, refreshed in the background once it is
     2 s old, so a request does no lane I/O. A stand-in archived here or by its owner
     (`mirror.ownerArchived`) is left out of the merge (`isListedRemoteLane`), and lane
-    fields are computed only for the runs of listed stand-ins.
+    fields are computed only for the runs of listed stand-ins. A remote lane launch or
+    reap through `/api/lanes` drops that context (`invalidateConversationMergeContext`),
+    so a newly launched remote lane nests under its orchestrator on the next request.
+    Local lane changes keep it, so they never make a list request wait for a rebuild.
     `GET /api/conversations/:id` starts its independent reads together.
   - A new conversation's panel leaves "Starting…" on its SessionStart hook: the hook's
     `agent.activity_changed` heartbeat for the conversation's session name reaches
@@ -1357,27 +1360,54 @@ decision rendered by `UsageLimitHoldCard`, and `heldSubjectKinds` drops a held s
 pane- or runtime-derived kinds so the menu is not listed twice. `OVERDECK_DISABLE_USAGE_LIMIT_AUTO_RESUME=1`
 turns off automatic resumes only; detection, the row and **Resume all now** keep working.
 
-**The dialog.** `TerminalPermissionDialog` opens for the oldest pending permission and names
-the conversation, the agent (`Main agent` or `Subagent: <description>`), the tool, the command
-and the reason. For a clipped prompt it adds a **Command (start)** field from `inputPreview`,
-labels the detail block **On screen**, and notes that the top of the prompt scrolled off. It
-offers **Allow once**, **Allow always** (only when the prompt offers it) and
-**Deny**; a non-answerable one offers only **Open terminal** and **Dismiss**, and makes
-**Open terminal** the primary action — it navigates to `/conv/<name>?view=terminal`, which
-switches the conversation's Command Deck pane into its terminal view (PAN-4466). An answer posts
-`POST /api/conversations/:id/permission {signature, choice}`, which re-reads the pane, refuses
+**The card (PAN-6014).** A pending permission is answered inside the conversation's own view,
+never in a modal. `ConversationPermissionCard` (`components/chat/`) sits above the composer in
+`ConversationPanel`'s conversation mode and reads the shared `['conv-ask-user-question']` query.
+`permissionPromptView` (`lib/permissionPromptView.ts`) decides how the prompt is answered. A
+prompt is `inline` only when it is short and whole: answerable, not clipped, no safety `reason`,
+one or two detail lines (the command and Claude Code's one-line description), no line over 120
+characters, no box-drawing characters, no heredoc (`<<EOF`), no safety or warning word
+("can't", "dangerous", "warning", …), and a hook preview that is single-line and shorter than
+the 200-character cut. Any extra line goes to the terminal, so a safety note the parser does not
+recognise still does. The parser also recognises Claude Code 2.1.336's "Claude Code can't be sure
+it read this command the way the shell will, so it can't rule out a dangerous removal" as the
+`reason`. An inline card shows `<agent> · <tool>`, the pane's detail lines (never the hook's
+possibly cut preview), and **Allow once**, **Allow always** (only when the prompt offers it) and
+**Deny**. Every other prompt is `terminal`: the card shows no answer buttons, only **Open
+terminal**, which switches the view to terminal mode, where Claude Code draws the prompt exactly.
+A host that cannot switch views (the phone's `MobileConversations`, which passes no
+`onViewModeChange`) gets no button and a note to answer from a computer. A hook-only entry
+(`answerable: false`, no prompt on screen) may be stale, so its card also offers **Dismiss**
+(`lib/permissionDismissals.ts`, this browser session only). An answer posts
+`POST /api/conversations/:id/permission {signature, choice}` (`lib/terminalPermissionAnswer.ts`), which re-reads the pane, refuses
 without sending keys when the prompt is gone (`prompt-gone`) or differs (`prompt-changed`), then
 sends **arrow keys to the chosen row and Enter** — never digits, never Escape — and confirms the
-prompt left the screen (`delivery-unconfirmed` otherwise). The dialog stays in "Confirming…"
-until the feed stops reporting that prompt's signature.
+prompt left the screen (`delivery-unconfirmed` otherwise). The card stays in "Confirming…"
+until the feed stops reporting that prompt's signature. The PAN-4278 `TerminalPermissionDialog`
+modal, which popped over any page with the pane parse and garbled long prompts, is gone.
+
+**Held dialogs.** A question or plan answer is keystrokes, and Enter would land on a permission
+menu, so `usePendingInputDialogs` keeps a subject's question and plan dialogs closed while its
+permission prompt is up: a conversation with a `pendingPermission` (not dismissed), or an agent
+with a pane-detected `tool_permission`. Other subjects' dialogs still open.
+
+**Terminal focus.** A terminal opened for the operator (a Needs-you row, a notification, the
+card's Open terminal) takes keyboard focus: `lib/terminalFocusRequest.ts` holds a one-shot
+request that the `XTerminal` with that `focusKey` consumes at once when it is already live, or
+on its first snapshot. A request expires after 10 seconds, so a later reconnect cannot take focus.
 
 **Needs you and notifications.** A pending permission is a blocking `permissionRequest` row in
 Needs you, described `<agent> · <tool> · click to answer` when answerable or `<agent> · <tool> ·
 answer in the terminal` when not (PAN-4466), and showing the start of the command and `waiting
 <relative time>`; rows sort oldest first. A conversation row with no issue ref falls back to the
-conversation's title instead of its raw name. Clicking a non-answerable row navigates straight to
-the conversation's terminal view in one click, rather than reopening a dialog with nothing to
-show. A desktop notification fires when a prompt is first seen and again 5 and 30 minutes after
+conversation's title instead of its raw name. Clicking a permission row opens the subject's
+conversation view in one click (PAN-6014, `openPendingInputSubject` in `lib/navigateToDecision.ts`):
+`/conv/<name>` for an `inline` prompt, where the card answers it, and `/conv/<name>?view=terminal`
+for a `terminal` one. An agent's prompt is never parsed (only `pendingQuestionReason:
+'tool_permission'` reaches the dashboard), so its row opens `/issues/<id>?tab=terminal&agent=<id>`,
+the issue drawer's per-agent Conversation | Terminal session in terminal mode. That link opens
+the drawer in Simple UI mode too, because the simple issue page has no terminal. A toast or
+desktop-notification click on a conversation's prompt navigates the same way. A desktop notification fires when a prompt is first seen and again 5 and 30 minutes after
 it started waiting, while it is still pending. Every pending-input toast and desktop notification
 is keyed by its subject and closes as soon as its question leaves the live feed, including a
 permission prompt's 5- and 30-minute reminders (PAN-5604).
@@ -1751,7 +1781,7 @@ The first match wins. "Issue agent" means `kind: 'agent'`, an issue, and role `w
 
 | # | Condition | Reason | Section | Tone |
 | --- | --- | --- | --- | --- |
-| 1 | `blocked` | question waiting / permission prompt / plan approval (a conversation's terminal permission prompt, main agent or subagent, also has its own dialog: see "Terminal permission prompts and held messages") | Needs you | needs-you |
+| 1 | `blocked` | question waiting / permission prompt / plan approval (a conversation's terminal permission prompt, main agent or subagent, is answered from its conversation view: see "Terminal permission prompts and held messages") | Needs you | needs-you |
 | 2 | operator pause | paused by you | Needs you | needs-you |
 | 3 | issue agent, attention `api-error`, or any entry with `providerError` | API error or usage limit | Needs you | stuck |
 | 4 | issue agent, attention `stuck`, `idle` | stuck · idle `<age>` | Needs you | stuck |
@@ -2520,7 +2550,14 @@ opens Home (`/`). After the brand, left to right, the bar holds:
    same `needsYouCards.ts` helpers: its number is `useNeedsYouItems().length`,
    and the displaced reasons render in its **Ready to start** and **Having
    trouble** groups, outside the number (PAN-5413).
-5. **Exception chips**, each rendered only while its condition is true:
+5. **Resume N** (`App/topbar/ResumeOfferButton.tsx`, PAN-6011), rendered only while the
+   restart-recovery offer stands or a run is in progress (`lib/resumeOfferSummary.ts`,
+   the same rule as the Needs-you row). It shows `Resume N` with an amber dot, or
+   `Resuming k/N` with a blue dot during a run; the tooltip names the cause and the
+   loss time. Click opens `RestartRecoveryDialog` through
+   `useRestartRecoveryDialogStore.openDialog()`. It shares the offer query
+   (`BACKEND_RESTART_RECOVERY_QUERY_KEY`), so it adds no polling.
+6. **Exception chips**, each rendered only while its condition is true:
    **Auto-resume frozen** (`DeaconFrozenChip`, while Deacon is paused; click to
    resume), **N stopped** (`StoppedAgentsBanner variant="pill"`), **Low-cost
    mode** (`LowCostModePill`, while cheap mode is on), **Build behind main**
@@ -2528,7 +2565,7 @@ opens Home (`/`). After the brand, left to right, the bar holds:
    origin/main; its title names `pan reload`), and **Indexing N/M**
    (`ConversationSearchIndexingIndicator`, while conversation search is
    indexing; hover for a summary, click for details and a link to Settings).
-6. **Health dot** (`components/SystemHealthPill.tsx`): a 9 px dot whose color
+7. **Health dot** (`components/SystemHealthPill.tsx`): a 9 px dot whose color
    follows `useSystemHealth()` only (success, warning, destructive with a
    motion-safe pulse, info while measuring, muted when unavailable). It is a
    button in every state, loading and fetch errors included. Its popover holds
@@ -2536,11 +2573,11 @@ opens Home (`/`). After the brand, left to right, the bar holds:
    GitHub quota (`GitHubQuotaSection`), Auto-resume (`DeaconPauseToggle`),
    Stopped agents (`StoppedAgentsBanner variant="section"`, only when some
    exist) and System controls (`CloisterStatusBar`).
-7. **Theme toggle.**
+8. **Theme toggle.**
 
 **Phone width (PAN-5585).** Below 640 px (`max-sm:`) the wordmark, the crumb,
 the search box's placeholder text and keycap, and the exception chips
-are hidden. The Agents and Needs-you triggers keep their accessible
+are hidden. The Agents, Needs-you and Resume triggers keep their accessible
 name/text content (the Agents trigger's accessible name stays
 `"N agents working"`) but show only a dot and a number. The System-health
 popover anchors to the bar instead of overflowing the viewport: its wrapper

@@ -22,6 +22,7 @@ import { PermissionsSection } from './sections/PermissionsSection';
 import { SecuritySection } from './sections/SecuritySection';
 import { ComputerUseSection } from './sections/ComputerUseSection';
 import { HarnessesSection } from './sections/HarnessesSection';
+import { CurrencySection } from './sections/CurrencySection';
 import { TieredExecutionSection } from './sections/TieredExecutionSection';
 import { SwarmSettingsSection } from './sections/SwarmSettingsSection';
 import { CloisterSection } from './sections/CloisterSection';
@@ -659,6 +660,8 @@ export function SettingsPage() {
       />
 
       <GitHubIdentitiesSection />
+
+      <CurrencySection formData={formData} onSettingsChange={applySettings} />
 
       <AppearanceSection
         uiPrefs={uiPrefs}

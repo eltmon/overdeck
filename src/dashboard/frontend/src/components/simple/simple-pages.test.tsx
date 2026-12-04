@@ -391,6 +391,21 @@ describe('SimpleIssuePage (C-SIMPLE)', () => {
     expect(fetchMock).not.toHaveBeenCalledWith('/api/workspaces/PAN-1/unstick', expect.anything());
   });
 
+  // PAN-6014: an agent parked on a Claude Code permission prompt is answered in its terminal.
+  it("permission prompt: sends the operator to the agent's session terminal", () => {
+    window.history.replaceState(null, '', '/issues/PAN-1');
+    seed({
+      issues: [makeIssue()],
+      agents: { 'agent-pan-1': makeAgent({ hasPendingQuestion: true, pendingQuestionReason: 'tool_permission' }) },
+      derivedState: derived('working'),
+      panes: [workPane()],
+    });
+    renderWithProviders(<SimpleIssuePage issueId="PAN-1" />);
+    expect(screen.getByTestId('simple-permission-card')).toHaveTextContent('It needs your permission to continue');
+    fireEvent.click(screen.getByRole('button', { name: 'Answer in the terminal' }));
+    expect(window.location.pathname + window.location.search).toBe('/issues/PAN-1?tab=terminal&agent=agent-pan-1');
+  });
+
   /**
    * §3.9 one-button gate: across EVERY user-facing display variant the status
    * card never renders more than one primary action (inline snapshot pins the

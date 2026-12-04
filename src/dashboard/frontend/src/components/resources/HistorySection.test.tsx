@@ -298,21 +298,21 @@ describe('HistoryChart', () => {
       .toEqual(['cpu', 'mem']);
   });
 
-  it('adds the Count panel for agents and the Dollars per hour panel for cost, and neither otherwise', () => {
+  it('adds the Count panel for agents and the Cost per hour panel for cost, and neither otherwise', () => {
     const { unmount } = renderChart(['cpu', 'agents']);
     expect(screen.getByText('Count')).toBeTruthy();
-    expect(screen.queryByText('Dollars per hour')).toBeNull();
+    expect(screen.queryByText('Cost per hour')).toBeNull();
     unmount();
 
     const cost = renderChart(['cost']);
-    expect(screen.getByText('Dollars per hour')).toBeTruthy();
+    expect(screen.getByText('Cost per hour')).toBeTruthy();
     expect(screen.getByText('$0.00')).toBeTruthy();
     expect(screen.queryByText('Count')).toBeNull();
     cost.unmount();
 
     renderChart(['cpu']);
     expect(screen.queryByText('Count')).toBeNull();
-    expect(screen.queryByText('Dollars per hour')).toBeNull();
+    expect(screen.queryByText('Cost per hour')).toBeNull();
   });
 
   it('clusters markers within 16 px and activates every number in the cluster', () => {
