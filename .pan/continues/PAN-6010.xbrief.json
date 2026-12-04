@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6010",
   "created": "2026-12-04T15:23:47.473Z",
-  "updated": "2026-12-04T18:23:49.646Z",
+  "updated": "2026-12-04T18:24:20.527Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -484,6 +484,11 @@
     "money-guard.ac4": {
       "status": "completed",
       "doneAt": "2026-12-04T18:23:49.646Z"
+    },
+    "docs": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6010",
+      "claimedAt": "2026-12-04T18:24:20.527Z"
     }
   }
 }
