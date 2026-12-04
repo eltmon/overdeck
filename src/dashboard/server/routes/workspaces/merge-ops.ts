@@ -470,6 +470,9 @@ export async function triggerMerge(issueId: string, request: TriggerMergeRequest
       // PAN-5782, PAN-5786: each repo merges only the head the server recorded for its approval (or its checked rebase).
       const reviewed = await reviewedHeadsForMerge(issueId);
       if ('refusal' in reviewed) return refuseMerge(reviewed.refusal);
+      // PAN-5963: check membership again on the read the merge acts on; an approval can land between the reads.
+      const unknownAfterReview = Object.keys(reviewed.heads).filter(repoKey => !setRepoKeys.has(repoKey));
+      if (unknownAfterReview.length > 0) return refuseMerge(`Cannot merge: the review approved ${unknownAfterReview.join(', ')}, which the merge set for ${issueId} does not include, so the merge would skip it`);
       const agentId = `agent-${issueId.toLowerCase()}`;
 
       mergeSet = {

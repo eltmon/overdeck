@@ -1,14 +1,17 @@
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { Effect } from 'effect';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 const mocks = vi.hoisted(() => ({
   isHarnessProcessAlive: vi.fn(async () => false),
   listSessionNames: vi.fn(),
   sessionExists: vi.fn(),
+  tmuxExecAsync: vi.fn(async () => ({ stdout: '', stderr: '' })),
 }));
 vi.mock('../../tmux.js', () => ({
   isHarnessProcessAlive: mocks.isHarnessProcessAlive,
   listSessionNames: mocks.listSessionNames,
   sessionExists: mocks.sessionExists,
+  tmuxExecAsync: mocks.tmuxExecAsync,
 }));
 
 import {
@@ -19,6 +22,7 @@ import {
   type ConversationLivenessDeps,
 } from '../conversation-liveness.js';
 import { resetHostToolsForTests, setHostToolFinderForTests } from '../../host-tools.js';
+import { __resetTmuxSessionSnapshotForTests } from '../../tmux-session-snapshot.js';
 import type { HerdrLivenessProbe } from '../../terminal-backends/herdr.js';
 
 function herdr(probe: HerdrLivenessProbe, extra: Partial<ConversationLivenessDeps> = {}): ConversationLivenessDeps {
@@ -32,8 +36,13 @@ function herdr(probe: HerdrLivenessProbe, extra: Partial<ConversationLivenessDep
   };
 }
 
+beforeEach(() => {
+  __resetTmuxSessionSnapshotForTests();
+});
+
 afterEach(() => {
   resetHostToolsForTests();
+  mocks.tmuxExecAsync.mockClear();
   mocks.isHarnessProcessAlive.mockClear();
   mocks.listSessionNames.mockClear();
   mocks.sessionExists.mockClear();
@@ -195,5 +204,51 @@ describe('host-tools gate (PAN-5168)', () => {
     });
 
     expect(alive).toBe(true);
+  });
+});
+
+describe('Herdr-host legacy tmux fallback through the session snapshot (PAN-5812)', () => {
+  const absent = (): ConversationLivenessDeps => ({ backend: 'herdr', probeHerdr: async () => ({ kind: 'absent' }) });
+
+  beforeEach(() => {
+    setHostToolFinderForTests((name) => name);
+  });
+
+  it('answers 10 absent probes from one list-sessions, true when the list names the conversation (ac4)', async () => {
+    mocks.tmuxExecAsync.mockResolvedValue({ stdout: 'conv-legacy\nagent-pan-1\n', stderr: '' });
+    const results = [];
+    for (let i = 0; i < 10; i += 1) results.push(await conversationSessionAlive('conv-legacy', absent()));
+    expect(results).toEqual(Array.from({ length: 10 }, () => true));
+    expect(mocks.tmuxExecAsync).toHaveBeenCalledTimes(1);
+    expect(mocks.sessionExists).not.toHaveBeenCalled();
+  });
+
+  it('reads an absent probe as dead when the list does not name the conversation (ac4)', async () => {
+    mocks.tmuxExecAsync.mockResolvedValue({ stdout: 'agent-pan-1\n', stderr: '' });
+    for (let i = 0; i < 10; i += 1) {
+      await expect(conversationSessionAlive('conv-legacy', absent())).resolves.toBe(false);
+    }
+    expect(mocks.tmuxExecAsync).toHaveBeenCalledTimes(1);
+    expect(mocks.sessionExists).not.toHaveBeenCalled();
+  });
+
+  it('checks the harness process only for a conversation the snapshot names', async () => {
+    mocks.tmuxExecAsync.mockResolvedValue({ stdout: 'agent-pan-1\n', stderr: '' });
+    await expect(conversationHarnessAlive('conv-legacy', absent())).resolves.toBe(false);
+    expect(mocks.isHarnessProcessAlive).not.toHaveBeenCalled();
+  });
+
+  it('adds the snapshot names to the Herdr agents in listLiveConversationSessions', async () => {
+    mocks.tmuxExecAsync.mockResolvedValue({ stdout: 'conv-legacy\n', stderr: '' });
+    const names = await listLiveConversationSessions({ backend: 'herdr', listHerdr: async () => [{ agentId: 'conv-a', state: 'idle' }] });
+    expect(names && [...names].sort()).toEqual(['conv-a', 'conv-legacy']);
+    expect(mocks.listSessionNames).not.toHaveBeenCalled();
+  });
+
+  it('keeps the direct sessionExists path on a tmux host and never reads the snapshot (ac5)', async () => {
+    mocks.sessionExists.mockReturnValueOnce(Effect.succeed(true));
+    await expect(conversationSessionAlive('conv-x', { backend: 'tmux', probeHerdr: async () => ({ kind: 'absent' }) })).resolves.toBe(true);
+    expect(mocks.sessionExists).toHaveBeenCalledWith('conv-x');
+    expect(mocks.tmuxExecAsync).not.toHaveBeenCalled();
   });
 });

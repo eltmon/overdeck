@@ -146,6 +146,20 @@ describe('reapIssueResidue on a polyrepo project (PAN-5959)', () => {
     expect(existsSync(workspacePath)).toBe(true);
   });
 
+  it('keeps everything when a member worktree inside the folder has uncommitted work (PAN-5979)', async () => {
+    withMembers(true, true);
+    const feWorktree = join(workspacePath, 'fe');
+    git(join(root, 'repos', 'fe'), 'worktree', 'add', '-q', feWorktree, 'feature/min-77');
+    writeFileSync(join(feWorktree, 'wip.txt'), 'not committed\n');
+
+    const actions = await reapIssueResidue(projectPath, 'MIN-77');
+
+    expect(mocks.teardownWorkspaceDockerByName).toHaveBeenCalledWith('min-77', { wipeVolumes: false });
+    expect(mocks.removeWorkspaceDirectory).not.toHaveBeenCalled();
+    expect(existsSync(join(feWorktree, 'wip.txt'))).toBe(true);
+    expect(actions.find((action) => action.includes('skipped disk reap'))).toContain('wip.txt');
+  });
+
   it('wipes the volumes and reaps the folder once every member branch is merged', async () => {
     withMembers(true, true);
 

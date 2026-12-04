@@ -2,8 +2,8 @@ import { open, stat } from 'node:fs/promises';
 import type { ContextUsage, EffortLevel } from '@overdeck/contracts';
 import { observedEffortFromRecord } from '../../../../lib/claude-effort-transcript.js';
 import { MODEL_CAPABILITIES, resolveModelId } from '../../../../lib/model-capabilities.js';
-import { findLastCompactBoundary } from './compact-boundary.js';
-import type { JsonlEntry, LatestAssistantUsage, ParseResult } from './types.js';
+import { __resetCompactBoundaryCacheForTests, findLastCompactBoundary } from './compact-boundary.js';
+import { MAX_READ_BYTES, type JsonlEntry, type LatestAssistantUsage, type ParseResult } from './types.js';
 
 type ModelCapability = (typeof MODEL_CAPABILITIES)[keyof typeof MODEL_CAPABILITIES];
 
@@ -115,11 +115,129 @@ export function contextUsageFromParseResult(
   return buildContextUsage(capability, result.contextActiveBytes, result.latestAssistantUsage, result.observedEffort ?? null);
 }
 
-const CONTEXT_USAGE_CACHE_MAX = 16;
-const contextUsageCache = new Map<string, { size: number; mtimeMs: number; usage: ContextUsage | null }>();
+/**
+ * Per-transcript usage fold (PAN-5812 FR-9). A live transcript only grows, so
+ * each call applies just the bytes appended since the last one. The cache is
+ * keyed by path; the model only picks the capability the fold is scored
+ * against, so one fold serves every model.
+ *
+ * The fold restarts from the compact boundary when the inode changes (the
+ * path was rewritten), the boundary moves (a new compaction), or the file did
+ * not grow although its mtime changed (shrunk or modified in place). `scannedUpTo` stops at the last `\n`; an unterminated trailing
+ * segment is applied to a copy for the returned value only and read again on
+ * the next call (D-6). The fold is idempotent per line (last usage wins, max
+ * input, last effort), so re-applying that segment is safe.
+ */
+interface UsageFold {
+  usage: LatestAssistantUsage | null;
+  maxObservedInputTokens: number;
+  observedEffort: EffortLevel | null;
+}
 
-function contextUsageCacheKey(sessionFile: string, model: string | null): string {
-  return `${sessionFile}\0${model ?? ''}`;
+interface UsageReadState {
+  ino: number;
+  size: number;
+  mtimeMs: number;
+  boundaryOffset: number;
+  scannedUpTo: number;
+  /** Fold of every complete line in [boundaryOffset, scannedUpTo). */
+  fold: UsageFold;
+  /** `fold` plus the unterminated trailing segment, if any: what callers see. */
+  view: UsageFold;
+}
+
+const USAGE_READ_CACHE_MAX = 64;
+const usageReadCache = new Map<string, UsageReadState>();
+
+function emptyFold(): UsageFold {
+  return { usage: null, maxObservedInputTokens: 0, observedEffort: null };
+}
+
+function copyFold(fold: UsageFold): UsageFold {
+  return { ...fold, usage: fold.usage ? { ...fold.usage } : null };
+}
+
+function summaryOf(fold: UsageFold): LatestAssistantUsage | null {
+  return fold.usage ? { ...fold.usage, maxObservedInputTokens: fold.maxObservedInputTokens } : null;
+}
+
+/** Applies one JSONL line to the fold. Skips blank and malformed lines. */
+function applyUsageLine(fold: UsageFold, line: string): void {
+  if (!line.trim()) return;
+  let entry: JsonlEntry;
+  try {
+    entry = JSON.parse(line.replace(/\r$/, '')) as JsonlEntry;
+  } catch {
+    return;
+  }
+  const seenEffort = observedEffortFromRecord(entry);
+  if (seenEffort) fold.observedEffort = seenEffort;
+  if (entry.type !== 'assistant' || !entry.message?.usage) return;
+  const u = entry.message.usage;
+  const input = u.input_tokens ?? 0;
+  const cacheRead = u.cache_read_input_tokens ?? 0;
+  const cacheCreate = u.cache_creation_input_tokens ?? 0;
+  // Track ceiling across the whole window so a one-off >200k turn flips
+  // us to 1M-mode even if the latest turn dropped back down.
+  const turnInput = input + cacheRead + cacheCreate;
+  if (turnInput > fold.maxObservedInputTokens) fold.maxObservedInputTokens = turnInput;
+  // Always replace — we want the *last* one in file order.
+  fold.usage = {
+    lastInputTokens: input,
+    lastCacheReadTokens: cacheRead,
+    lastCacheCreationTokens: cacheCreate,
+    maxObservedInputTokens: fold.maxObservedInputTokens,
+    lastModel: entry.message.model ?? null,
+    lastTimestamp: entry.timestamp ?? null,
+  };
+}
+
+function rememberUsageRead(sessionFile: string, state: UsageReadState): void {
+  usageReadCache.delete(sessionFile);
+  usageReadCache.set(sessionFile, state);
+  if (usageReadCache.size > USAGE_READ_CACHE_MAX) {
+    const firstKey = usageReadCache.keys().next().value;
+    if (firstKey !== undefined) usageReadCache.delete(firstKey);
+  }
+}
+
+/**
+ * Applies the bytes in [start, end) to `fold`, in chunks of at most
+ * MAX_READ_BYTES, carrying a partial line across chunk edges. Returns the
+ * offset just after the last `\n` and the unterminated trailing bytes.
+ */
+async function foldRange(
+  sessionFile: string,
+  fold: UsageFold,
+  start: number,
+  end: number,
+): Promise<{ scannedUpTo: number; trailing: Buffer }> {
+  let scannedUpTo = start;
+  let carry = Buffer.alloc(0);
+  if (end <= start) return { scannedUpTo, trailing: carry };
+  const fh = await open(sessionFile, 'r');
+  try {
+    let pos = start;
+    while (pos < end) {
+      const toRead = Math.min(end - pos, MAX_READ_BYTES);
+      const chunk = Buffer.alloc(toRead);
+      const { bytesRead } = await fh.read(chunk, 0, toRead, pos);
+      if (bytesRead === 0) break;
+      pos += bytesRead;
+      const data = carry.length > 0 ? Buffer.concat([carry, chunk.subarray(0, bytesRead)]) : chunk.subarray(0, bytesRead);
+      const lastNewline = data.lastIndexOf(0x0a);
+      if (lastNewline === -1) {
+        carry = Buffer.from(data);
+        continue;
+      }
+      for (const line of data.toString('utf-8', 0, lastNewline).split('\n')) applyUsageLine(fold, line);
+      scannedUpTo += lastNewline + 1;
+      carry = Buffer.from(data.subarray(lastNewline + 1));
+    }
+  } finally {
+    await fh.close();
+  }
+  return { scannedUpTo, trailing: carry };
 }
 
 export async function computeContextUsage(sessionFile: string, model: string | null): Promise<ContextUsage | null> {
@@ -127,87 +245,26 @@ export async function computeContextUsage(sessionFile: string, model: string | n
   if (!capability) return null;
 
   const fileStats = await stat(sessionFile);
-  const cacheKey = contextUsageCacheKey(sessionFile, model);
-  const cached = contextUsageCache.get(cacheKey);
-  if (cached && cached.size === fileStats.size && cached.mtimeMs === fileStats.mtimeMs) {
-    return cached.usage;
+  const { ino, size, mtimeMs } = fileStats;
+  const cached = usageReadCache.get(sessionFile);
+  if (cached && cached.ino === ino && cached.size === size && cached.mtimeMs === mtimeMs) {
+    return buildContextUsage(capability, Math.max(0, size - cached.boundaryOffset), summaryOf(cached.view), cached.view.observedEffort);
   }
 
   const boundaryOffset = await findLastCompactBoundary(sessionFile);
-  const activeBytes = Math.max(0, fileStats.size - boundaryOffset);
+  const resume = cached && cached.ino === ino && cached.boundaryOffset === boundaryOffset && size > cached.size;
+  const fold = resume ? copyFold(cached.fold) : emptyFold();
+  const start = resume ? cached.scannedUpTo : boundaryOffset;
+  const { scannedUpTo, trailing } = await foldRange(sessionFile, fold, start, size);
 
-  const { usage: usageSummary, observedEffort } = await readLatestAssistantUsage(sessionFile, boundaryOffset, activeBytes);
-  const usage = buildContextUsage(capability, activeBytes, usageSummary, observedEffort);
+  const view = copyFold(fold);
+  if (trailing.length > 0) applyUsageLine(view, trailing.toString('utf-8'));
+  rememberUsageRead(sessionFile, { ino, size, mtimeMs, boundaryOffset, scannedUpTo, fold, view });
 
-  contextUsageCache.set(cacheKey, { size: fileStats.size, mtimeMs: fileStats.mtimeMs, usage });
-  if (contextUsageCache.size > CONTEXT_USAGE_CACHE_MAX) {
-    const firstKey = contextUsageCache.keys().next().value;
-    if (firstKey !== undefined) contextUsageCache.delete(firstKey);
-  }
-  return usage;
+  return buildContextUsage(capability, Math.max(0, size - boundaryOffset), summaryOf(view), view.observedEffort);
 }
 
 export function __resetContextUsageCacheForTests(): void {
-  contextUsageCache.clear();
-}
-
-/**
- * Stream the JSONL between `boundaryOffset` and EOF, returning usage data
- * from the most recent assistant message + the highest input_tokens ever
- * observed (used for 1M-context detection), plus the latest observed effort
- * (PAN-4255).
- *
- * Async, line-buffered. Skips malformed lines silently.
- */
-async function readLatestAssistantUsage(
-  sessionFile: string,
-  boundaryOffset: number,
-  activeBytes: number,
-): Promise<{ usage: LatestAssistantUsage | null; observedEffort: EffortLevel | null }> {
-  if (activeBytes <= 0) return { usage: null, observedEffort: null };
-  const fh = await open(sessionFile, 'r');
-  try {
-    const buffer = Buffer.alloc(activeBytes);
-    await fh.read(buffer, 0, activeBytes, boundaryOffset);
-    const lines = buffer.toString('utf-8').split('\n');
-
-    let result: LatestAssistantUsage | null = null;
-    let maxObservedInputTokens = 0;
-    let observedEffort: EffortLevel | null = null;
-
-    for (const line of lines) {
-      if (!line.trim()) continue;
-      let entry: JsonlEntry;
-      try {
-        entry = JSON.parse(line.replace(/\r$/, '')) as JsonlEntry;
-      } catch {
-        continue;
-      }
-      const seenEffort = observedEffortFromRecord(entry);
-      if (seenEffort) observedEffort = seenEffort;
-      if (entry.type !== 'assistant' || !entry.message?.usage) continue;
-      const u = entry.message.usage;
-      const input = u.input_tokens ?? 0;
-      const cacheRead = u.cache_read_input_tokens ?? 0;
-      const cacheCreate = u.cache_creation_input_tokens ?? 0;
-      // Track ceiling across the whole window so a one-off >200k turn flips
-      // us to 1M-mode even if the latest turn dropped back down.
-      const turnInput = input + cacheRead + cacheCreate;
-      if (turnInput > maxObservedInputTokens) maxObservedInputTokens = turnInput;
-      // Always replace — we want the *last* one in file order.
-      result = {
-        lastInputTokens: input,
-        lastCacheReadTokens: cacheRead,
-        lastCacheCreationTokens: cacheCreate,
-        maxObservedInputTokens,
-        lastModel: entry.message.model ?? null,
-        lastTimestamp: entry.timestamp ?? null,
-      };
-    }
-
-    if (result) result.maxObservedInputTokens = maxObservedInputTokens;
-    return { usage: result, observedEffort };
-  } finally {
-    await fh.close();
-  }
+  usageReadCache.clear();
+  __resetCompactBoundaryCacheForTests();
 }

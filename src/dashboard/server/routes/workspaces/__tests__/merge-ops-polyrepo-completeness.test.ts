@@ -10,6 +10,8 @@ const mocks = vi.hoisted(() => ({
   mergeSet: null as any,
   /** The repos the review approved; null approves exactly the merge set's repos. */
   reviewedHeads: null as Record<string, string> | null,
+  /** Answers for successive reads, used before `reviewedHeads`. */
+  reviewedHeadsQueue: [] as Array<Record<string, string>>,
   postMergeLifecycle: vi.fn(),
   qualityGates: {} as Record<string, unknown>,
   restoreReclaimedStack: vi.fn(),
@@ -177,7 +179,8 @@ vi.mock('../../../../../lib/workspace/stack-restore.js', () => ({
 // PAN-5782, PAN-5786: each repo is at the reviewed head the server recorded for its approval.
 vi.mock('../../../../../lib/cloister/reviewed-heads-record.js', () => ({
   reviewedHeadsForMerge: vi.fn(() => ({
-    heads: mocks.reviewedHeads
+    heads: mocks.reviewedHeadsQueue.shift()
+      ?? mocks.reviewedHeads
       ?? Object.fromEntries(mocks.mergeSet.repos.map((entry: { repoKey: string }) => [entry.repoKey, 'current-head-sha'])),
   })),
 }));
@@ -226,6 +229,7 @@ describe('coordinated polyrepo merge completeness gate', () => {
     vi.clearAllMocks();
     mocks.qualityGates = {};
     mocks.reviewedHeads = null;
+    mocks.reviewedHeadsQueue = [];
     mocks.restoreReclaimedStack.mockResolvedValue({ kind: 'none' });
     mocks.runQualityGates.mockResolvedValue([{ name: 'typecheck', passed: true }]);
     mocks.discoverArtifact.mockResolvedValue(null);
@@ -431,5 +435,24 @@ describe('coordinated polyrepo merge completeness gate', () => {
     }));
     expect(mocks.mergeReviewArtifact).not.toHaveBeenCalled();
     expect(mocks.postMergeLifecycle).not.toHaveBeenCalled();
+  });
+
+  it('refuses when an approval naming a repo outside the set lands between the two reviewed-head reads (PAN-5963)', async () => {
+    mocks.reviewedHeadsQueue = [
+      { 'repo-b': 'current-head-sha' },
+      { 'repo-b': 'current-head-sha', 'myn-public-docs': 'current-head-sha' },
+    ];
+    mocks.mergeSet = mergeSet([
+      repo('repo-b', { artifactUrl: 'https://github.com/org/repo-b/pull/2', repoMerge: 'pending' }),
+    ]);
+
+    const result = await triggerMerge('PAN-2467');
+
+    expect(result).toEqual(expect.objectContaining({
+      success: false,
+      statusCode: 409,
+      error: expect.stringContaining('the review approved myn-public-docs, which the merge set for PAN-2467 does not include'),
+    }));
+    expect(mocks.mergeReviewArtifact).not.toHaveBeenCalled();
   });
 });

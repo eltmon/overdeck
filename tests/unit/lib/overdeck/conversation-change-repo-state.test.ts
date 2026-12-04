@@ -1,0 +1,136 @@
+/**
+ * PAN-5812 WI-3: readRepoState shares one HEAD/branch/status read per
+ * repository for 5 s, dedups concurrent callers, and honors `notBefore`.
+ *
+ * The spawn ledger is installed in vi.hoisted, before the subject loads. Git
+ * runs isolated from the session running the tests: the git-guard PATH
+ * segments are dropped and the agent/conversation ids deleted. Only Date is
+ * faked, so the TTL follows the fake clock while git's real I/O runs normally.
+ */
+import { execFileSync } from 'node:child_process';
+import { mkdtempSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+
+const isolated = await vi.hoisted(async () => {
+  const saved = {
+    PATH: process.env.PATH,
+    OVERDECK_AGENT_ID: process.env.OVERDECK_AGENT_ID,
+    OVERDECK_CONVERSATION: process.env.OVERDECK_CONVERSATION,
+  };
+  process.env.PATH = (process.env.PATH ?? '').split(':').filter((s) => !s.endsWith('/git-guard')).join(':');
+  delete process.env.OVERDECK_AGENT_ID;
+  delete process.env.OVERDECK_CONVERSATION;
+  const ledger = (await import('../../../helpers/spawn-budget.js')).installSpawnLedger();
+  return { saved, ledger };
+});
+const { ledger } = isolated;
+
+import { __resetRepoStateForTests, readRepoState } from '../../../../src/lib/overdeck/conversation-change-repo-state.js';
+
+const gitEnv: NodeJS.ProcessEnv = {
+  ...process.env,
+  OVERDECK_PAN_GIT_OP: '1',
+  GIT_AUTHOR_NAME: 'state', GIT_AUTHOR_EMAIL: 'state@example.test',
+  GIT_COMMITTER_NAME: 'state', GIT_COMMITTER_EMAIL: 'state@example.test',
+  GIT_CONFIG_COUNT: '1', GIT_CONFIG_KEY_0: 'commit.gpgSign', GIT_CONFIG_VALUE_0: 'false',
+};
+
+let root: string;
+let repo: string;
+let detached: string;
+let empty: string;
+
+function git(cwd: string, args: string[]): string {
+  return execFileSync('git', args, { cwd, env: gitEnv, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] }).trim();
+}
+
+function initRepo(dir: string, withCommit: boolean): void {
+  git(root, ['init', '--quiet', '-b', 'main', dir]);
+  if (!withCommit) return;
+  writeFileSync(join(dir, 'a.txt'), 'a\n');
+  git(dir, ['add', 'a.txt']);
+  git(dir, ['commit', '--quiet', '-m', 'first']);
+}
+
+beforeAll(() => {
+  root = realpathSync(mkdtempSync(join(tmpdir(), 'pan-5812-repo-state-')));
+  repo = join(root, 'repo');
+  detached = join(root, 'detached');
+  empty = join(root, 'empty');
+  initRepo(repo, true);
+  writeFileSync(join(repo, 'untracked.txt'), 'u\n');
+  initRepo(detached, true);
+  git(detached, ['checkout', '--quiet', '--detach', 'HEAD']);
+  initRepo(empty, false);
+});
+
+afterAll(() => {
+  ledger.restore();
+  rmSync(root, { recursive: true, force: true });
+  for (const [key, value] of Object.entries(isolated.saved)) {
+    if (value === undefined) delete process.env[key];
+    else process.env[key] = value;
+  }
+});
+
+beforeEach(() => {
+  vi.useFakeTimers({ toFake: ['Date'] });
+  __resetRepoStateForTests();
+  ledger.reset();
+});
+
+afterEach(() => {
+  vi.useRealTimers();
+});
+
+describe('readRepoState (PAN-5812)', () => {
+  it('reads HEAD, branch and status, and shares one read for 5 s (ac1)', async () => {
+    const first = await readRepoState(repo);
+    vi.advanceTimersByTime(4_000);
+    const second = await readRepoState(repo);
+
+    expect(ledger.count({ programs: ['git'] })).toBe(3);
+    expect(ledger.count()).toBe(3);
+    expect(second).toEqual(first);
+    expect(first.head).toBe(git(repo, ['rev-parse', 'HEAD']));
+    expect(first.branch).toBe('main');
+    expect(first.status).toContain('? untracked.txt');
+  });
+
+  it('reads again after the 5 s window', async () => {
+    await readRepoState(repo);
+    vi.advanceTimersByTime(5_001);
+    await readRepoState(repo);
+    expect(ledger.count()).toBe(6);
+  });
+
+  it('shares one in-flight read between five concurrent callers (ac2)', async () => {
+    const states = await Promise.all(Array.from({ length: 5 }, () => readRepoState(repo)));
+    expect(new Set(states.map((s) => s.head)).size).toBe(1);
+    expect(ledger.count()).toBe(3);
+  });
+
+  it('reads again when notBefore is later than the stored read started (ac3)', async () => {
+    await readRepoState(repo);
+    const startedAt = Date.now();
+    vi.advanceTimersByTime(1);
+
+    await readRepoState(repo, { notBefore: startedAt });
+    expect(ledger.count()).toBe(3);
+
+    await readRepoState(repo, { notBefore: startedAt + 1 });
+    expect(ledger.count()).toBe(6);
+  });
+
+  it('gives branch null on a detached HEAD and head "" in a repo with no commits (ac4)', async () => {
+    const detachedState = await readRepoState(detached);
+    expect(detachedState.branch).toBeNull();
+    expect(detachedState.head).toMatch(/^[0-9a-f]{40}$/);
+
+    const emptyState = await readRepoState(empty);
+    expect(emptyState.head).toBe('');
+  });
+});

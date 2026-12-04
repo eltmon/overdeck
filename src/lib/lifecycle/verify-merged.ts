@@ -4,6 +4,7 @@ import { stepOk, stepSkipped, stepFailed, type LifecycleContext, type StepResult
 import { getForgeAdapter } from '../forge.js';
 import { resolveProjectReposForIssue } from '../project-repos.js';
 import { BRANCH_ABSENT_MERGE_ERROR } from './dod.js';
+import { isReviewFreeBookkeepingPath } from '../cloister/bookkeeping-paths.js';
 
 const execAsync = promisify(exec);
 
@@ -13,6 +14,8 @@ const execAsync = promisify(exec);
  * reaper waits on this check before it releases a stack).
  */
 const GIT_REMOTE_TIMEOUT_MS = 30_000;
+/** Bound on the local git calls added for PAN-5979. */
+const GIT_LOCAL_TIMEOUT_MS = 30_000;
 
 export interface MergeVerificationRoot {
   repoKey: string;
@@ -24,9 +27,36 @@ export interface MergeVerificationRoot {
   /**
    * The forge's merged PR for this root's source branch (PAN-5959). The
    * squash-merge check judges the branch tips against its head instead of
-   * looking a PR up, so it works without `ctx.github`.
+   * looking a PR up, so it works without `ctx.github`. Base, merge commit and
+   * fork fields are checked by {@link mergedIntoTargetRefusal} (PAN-5979).
    */
-  mergedPr?: { number?: number; headRefOid: string };
+  mergedPr?: MergedPrFacts;
+  /**
+   * PAN-5979: set on every root in `requireBranchCovered` mode. A merged PR
+   * must be from this repository, based on the target and have its merge
+   * commit on the target; the post-merge delta allowance narrows to
+   * review-free bookkeeping; merge commits after the PR head are examined.
+   */
+  requireBranchCovered?: boolean;
+}
+
+/** What the merged check needs from a merged GitHub PR. */
+export interface MergedPrFacts {
+  number?: number;
+  headRefOid: string;
+  baseRefName?: string | null;
+  mergeCommitOid?: string | null;
+  isCrossRepository?: boolean | null;
+}
+
+/** `gh` returns `mergeCommit` as `{ oid }` (or, from some callers, the bare sha). */
+function mergeCommitOidOf(mergeCommit: unknown): string | null {
+  if (typeof mergeCommit === 'string') return mergeCommit || null;
+  if (mergeCommit && typeof mergeCommit === 'object') {
+    const oid = (mergeCommit as { oid?: unknown }).oid;
+    return typeof oid === 'string' && oid.length > 0 ? oid : null;
+  }
+  return null;
 }
 
 export interface VerifyBranchMergedOptions {
@@ -118,7 +148,7 @@ export async function verifyBranchMergedImpl(
   const issueLower = ctx.issueId.toLowerCase();
   const defaultRoot: MergeVerificationRoot = { repoKey: issueLower, dir: ctx.projectPath, sourceBranch: `feature/${issueLower}`, targetBranch: 'main', forge: 'github' };
   const requireBranchCovered = options.requireBranchCovered === true;
-  let forgeMergedPr: { number?: number; headRefOid: string; headRefName: string } | null = null;
+  let forgeMergedPr: (MergedPrFacts & { headRefName: string }) | null = null;
 
   try {
     // The forge owns "merged": ask it before falling back to git ancestry.
@@ -130,7 +160,14 @@ export async function verifyBranchMergedImpl(
           return stepOk(step, [`Pull request #${response.pr.number} merged at ${response.pr.mergedAt}`]);
         }
         if (response.pr.headRefOid) {
-          forgeMergedPr = { number: response.pr.number, headRefOid: response.pr.headRefOid, headRefName: response.pr.headRefName };
+          forgeMergedPr = {
+            number: response.pr.number,
+            headRefOid: response.pr.headRefOid,
+            headRefName: response.pr.headRefName,
+            baseRefName: response.pr.baseRefName,
+            mergeCommitOid: mergeCommitOidOf(response.pr.mergeCommit),
+            isCrossRepository: response.pr.isCrossRepository,
+          };
         }
       }
     } catch {
@@ -146,13 +183,15 @@ export async function verifyBranchMergedImpl(
         targetBranch: repo.targetBranch,
         forge: repo.forge,
       }));
-    const roots = resolvedRoots?.length ? resolvedRoots : [defaultRoot];
+    const roots = (resolvedRoots?.length ? resolvedRoots : [defaultRoot])
+      .map((root) => (requireBranchCovered ? { ...root, requireBranchCovered: true } : root));
     if (requireBranchCovered && roots.length === 1 && forgeMergedPr?.headRefName === roots[0].sourceBranch) {
       // The merged PR's head is a commit of this one repo, so the tips are
       // judged against it. A multi-repo project gets no such head: each member
       // must prove its own merge through git, or its own forge's merged PR or
       // MR (PAN-5964), below.
-      roots[0] = { ...roots[0], mergedPr: { number: forgeMergedPr.number, headRefOid: forgeMergedPr.headRefOid } };
+      const { headRefName: _headRefName, ...mergedPr } = forgeMergedPr;
+      roots[0] = { ...roots[0], mergedPr };
     }
     const verifyRoot = (root: MergeVerificationRoot) => (requireBranchCovered
       ? verifyConventionBranchMerged(ctx, root)
@@ -204,6 +243,17 @@ async function judgePostMergeDelta(input: {
 }): Promise<StepResult> {
   const { root, branchRef, mergedHead, tipSha, targetRef, label, kind, fallbackLabel } = input;
   const step = 'close-out:verify-merged';
+  const strict = root.requireBranchCovered === true;
+  // PAN-5979: in the reaper's mode only review-free bookkeeping is exhaust;
+  // `.pan/skills/`, `.pan/skill-overrides/` and `.pan/context/` are content
+  // (PAN-5814) and would be deleted with the branch.
+  const isExhaustPath = strict ? isReviewFreeBookkeepingPath : (f: string) => f.startsWith('.pan/');
+  // Set when every post-head non-merge commit is on the target and only merge
+  // commits are not: then an empty tree diff means a clean merge of the target
+  // back into the branch, which still reaps. An empty diff from a commit and
+  // its revert is not accepted.
+  let onlyMergesOffTarget = false;
+  const isCoveredDelta = (files: string[]): boolean => (files.length > 0 || onlyMergesOffTarget) && files.every(isExhaustPath);
 
   // A workspace may merge a newer target branch after its PR/MR head was pushed.
   // Ignore those merge commits and allow close-out when every post-merge commit
@@ -226,6 +276,23 @@ async function judgePostMergeDelta(input: {
         unmerged.push(commit);
       }
     }
+    // PAN-5979: a merge commit after the head can carry its own changes (a
+    // conflict resolution), which `--no-merges` never shows. In strict mode one
+    // that is not on the target sends the decision to the diff judgment below.
+    if (strict && unmerged.length === 0) {
+      const { stdout: mergesRaw } = await execAsync(
+        `git log --merges --format=%H ${mergedHead}..${tipSha}`,
+        { cwd: root.dir, encoding: 'utf-8', timeout: GIT_LOCAL_TIMEOUT_MS },
+      );
+      for (const merge of mergesRaw.split('\n').map((sha) => sha.trim()).filter(Boolean)) {
+        try {
+          await execAsync(`git merge-base --is-ancestor ${merge} ${targetRef}`, { cwd: root.dir, encoding: 'utf-8', timeout: GIT_LOCAL_TIMEOUT_MS });
+        } catch {
+          unmerged.push(merge);
+        }
+      }
+      onlyMergesOffTarget = unmerged.length > 0;
+    }
     if (unmerged.length === 0) {
       return stepOk(step, [
         `${label} is squash-merged; all ${commits.length} post-${kind} non-merge commit(s) on ${branchRef} are already on ${targetRef}`,
@@ -244,8 +311,7 @@ async function judgePostMergeDelta(input: {
       { cwd: root.dir, encoding: 'utf-8' },
     );
     let deltaFiles = deltaRaw.split('\n').map((f) => f.trim()).filter(Boolean);
-    let statePlaneOnly = deltaFiles.length > 0 && deltaFiles.every((f) =>
-      f.startsWith('.pan/'));
+    let statePlaneOnly = isCoveredDelta(deltaFiles);
     if (!statePlaneOnly) {
       // Branch may have merged its target INTO itself after the PR/MR merged —
       // the two-dot delta then contains target-branch files. Judge only changes
@@ -256,8 +322,10 @@ async function judgePostMergeDelta(input: {
         { cwd: root.dir, encoding: 'utf-8' },
       );
       deltaFiles = uniqueRaw.split('\n').map((f) => f.trim()).filter(Boolean);
-      statePlaneOnly = deltaFiles.length > 0 && deltaFiles.every((f) =>
-        f.startsWith('.pan/'));
+      statePlaneOnly = isCoveredDelta(deltaFiles);
+    }
+    if (statePlaneOnly && deltaFiles.length === 0) {
+      return stepOk(step, [`${label} is squash-merged; ${branchRef} has no content beyond a merged commit`]);
     }
     if (statePlaneOnly) {
       return stepOk(step, [
@@ -430,12 +498,32 @@ async function verifySquashMergedMrByBranch(
   }
 }
 
-type GitHubMergedPr = {
-  number?: number;
-  mergedAt?: string | null;
-  headRefOid?: string | null;
-  url?: string | null;
-};
+/**
+ * PAN-5979: why a merged PR does not prove a merge into `root.targetBranch`,
+ * or null when it does. The PR must come from this repository (a fork's PR
+ * can share the branch name, and `gh pr list --head` does not filter by
+ * owner), its base must be the target, and its merge commit must be on the
+ * target ref. A missing field is a refusal.
+ */
+async function mergedIntoTargetRefusal(root: MergeVerificationRoot, pr: MergedPrFacts, targetRef: string): Promise<string | null> {
+  const label = typeof pr.number === 'number' ? `PR #${pr.number}` : 'the merged GitHub PR';
+  if (pr.isCrossRepository !== false) {
+    return pr.isCrossRepository === true
+      ? `${label} comes from another repository (a fork)`
+      : `${label} does not say whether it comes from another repository`;
+  }
+  if (pr.baseRefName !== root.targetBranch) {
+    return `${label} was merged into ${pr.baseRefName ?? 'an unknown base'}, not ${root.targetBranch}`;
+  }
+  const oid = pr.mergeCommitOid ?? '';
+  if (!/^[0-9a-f]{7,64}$/i.test(oid)) return `${label} has no merge commit`;
+  try {
+    await execAsync(`git merge-base --is-ancestor ${oid} ${targetRef}`, { cwd: root.dir, encoding: 'utf-8', timeout: GIT_LOCAL_TIMEOUT_MS });
+  } catch {
+    return `the merge commit ${oid} of ${label} is not on ${targetRef}`;
+  }
+  return null;
+}
 
 async function verifyRemoteBranchIfPresent(
   ctx: LifecycleContext,
@@ -521,15 +609,17 @@ async function verifySquashMergedPrByBranch(
   const remoteTargetRef = comparison.ref;
 
   try {
-    let mergedPr: GitHubMergedPr | undefined;
+    let mergedPr: MergedPrFacts | undefined;
     if (root.mergedPr) {
       // PAN-5959: the forge already answered; judge the tip against its head.
-      mergedPr = { number: root.mergedPr.number, headRefOid: root.mergedPr.headRefOid };
+      mergedPr = root.mergedPr;
     } else {
       // PAN-5964: ask this member's own forge, as DoD rows 1-2 do
       // (dod-forge-merge.ts), not the issue's tracker repo. `ctx.github` is
       // set only for GitHub-tracked issues and names the issue's repo, so a
       // Linear-tracked polyrepo's GitHub squash merges could never pass here.
+      // The lookup drops fork PRs and reports base, merge commit and fork
+      // flag, which {@link mergedIntoTargetRefusal} checks below (PAN-5979).
       const artifact = await getForgeAdapter('github').findMergedArtifact({
         sourceBranch: root.sourceBranch,
         targetBranch: root.targetBranch,
@@ -537,10 +627,21 @@ async function verifySquashMergedPrByBranch(
       });
       if (artifact?.headSha) {
         const number = artifact.id ? Number.parseInt(artifact.id, 10) : Number.NaN;
-        mergedPr = { number: Number.isFinite(number) ? number : undefined, headRefOid: artifact.headSha };
+        mergedPr = {
+          number: Number.isFinite(number) ? number : undefined,
+          headRefOid: artifact.headSha,
+          baseRefName: artifact.baseRefName,
+          mergeCommitOid: artifact.mergeCommitOid,
+          isCrossRepository: artifact.isCrossRepository,
+        };
       }
     }
     if (!mergedPr?.headRefOid) return null;
+
+    if (root.requireBranchCovered) {
+      const refusal = await mergedIntoTargetRefusal(root, mergedPr, remoteTargetRef);
+      if (refusal) return stepFailed(step, `Merge into ${root.targetBranch} not proven for ${branchRef}: ${refusal}`);
+    }
 
     const { stdout: tipShaRaw } = await execAsync(
       `git rev-parse ${branchRef} 2>/dev/null`,

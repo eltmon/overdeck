@@ -89,7 +89,9 @@ export function buildMergeSetForIssue(issueId: string, labels: string[] = []): M
  */
 function withConfiguredRepos(issueId: string, existing: MergeSet, labels: string[]): MergeSet {
   const configured = buildMergeSetForIssue(issueId, labels);
-  if (!configured) return existing;
+  // Callers often pass no labels, which can resolve another project or path;
+  // then add nothing, and the merge door's reviewed-heads backstop refuses.
+  if (!configured || configured.projectKey !== existing.projectKey || configured.projectPath !== existing.projectPath) return existing;
   const known = new Set(existing.repos.map(repo => repo.repoKey));
   const missing = configured.repos.filter(repo => !known.has(repo.repoKey));
   if (missing.length === 0) return existing;

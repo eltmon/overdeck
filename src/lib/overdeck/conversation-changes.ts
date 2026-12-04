@@ -16,9 +16,7 @@
  * {@link ConversationChangesDependencies}, which keeps the list service free
  * of an import cycle and lets tests inject parse results.
  */
-import { execFile } from 'node:child_process';
 import { stat } from 'node:fs/promises';
-import { promisify } from 'node:util';
 
 import type {
   ChangeCommit,
@@ -32,6 +30,7 @@ import { listCommitFilesAt } from '../git/attributed-commits.js';
 import { localDayStartIso } from '../costs/request-digest.js';
 import { listProjectsAsync } from '../projects.js';
 import { listConversationCommits, listLocalShas } from './conversation-change-commits.js';
+import { readRepoState } from './conversation-change-repo-state.js';
 import { listUncommittedFiles } from './conversation-change-uncommitted.js';
 import {
   lookupConversation,
@@ -40,8 +39,6 @@ import {
 } from './conversation-diffs.js';
 import type { LegacyConversation as Conversation } from './conversations.js';
 import { byForAttribution, listBranchCommits } from './project-changes.js';
-
-const execFileAsync = promisify(execFile);
 
 export interface ConversationChangesDependencies {
   resolveSessionFile(conv: Conversation): Promise<string | null>;
@@ -91,15 +88,6 @@ function remember(key: string, entry: CacheEntry): void {
 function underPath(path: string, root: string): boolean {
   const base = root.replace(/\/+$/, '');
   return path === base || path.startsWith(`${base}/`);
-}
-
-async function gitOut(repoRoot: string, args: string[]): Promise<string | null> {
-  try {
-    const { stdout } = await execFileAsync('git', ['-C', repoRoot, ...args], { encoding: 'utf8' });
-    return stdout.trim();
-  } catch {
-    return null;
-  }
 }
 
 /** The tree root a conversation belongs to, from what the server knows (A-D10). */
@@ -188,7 +176,9 @@ async function fullResult(
 ): Promise<CacheEntry> {
   const sessionFile = await deps.resolveSessionFile(conv);
   const stamp = await fileStamp(sessionFile);
-  const head = (await gitOut(repoRoot, ['rev-parse', 'HEAD'])) ?? '';
+  // One shared per-repo read (PAN-5812 FR-3), never older than the transcript.
+  const state = await readRepoState(repoRoot, { notBefore: stamp.mtimeMs });
+  const { head } = state;
   const now = deps.now();
   const cached = cache.get(conv.name);
   if (cached && cached.size === stamp.size && cached.mtimeMs === stamp.mtimeMs && cached.head === head && now - cached.at < CACHE_TTL_MS) {
@@ -203,16 +193,16 @@ async function fullResult(
     sessionName: conv.tmuxSession,
     since: sinceFor(conv, parsed),
     parsed,
+    repoState: state,
   });
   const uncommitted = parsed
-    ? await listUncommittedFiles({ repoRoot, cwd: conv.cwd, parsed, others: othersFor(conv, repoRoot, deps) })
+    ? await listUncommittedFiles({ repoRoot, cwd: conv.cwd, parsed, others: othersFor(conv, repoRoot, deps), repoState: state })
     : [];
-  const abbrev = await gitOut(repoRoot, ['rev-parse', '--abbrev-ref', 'HEAD']);
   const body: ConversationChanges = {
     conversation: conv.name,
     repoRoot,
     rootId: rootIdForConversationRow(conv, await listProjectsAsync()),
-    branch: abbrev && abbrev !== 'HEAD' ? abbrev : null,
+    branch: state.branch,
     scope: 'conversation',
     uncommitted,
     commits,
