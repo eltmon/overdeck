@@ -99,4 +99,18 @@ unsandboxed unless `sandbox.failIfUnavailable` is set.
 
 ## Residual risks
 
-R-1 … R-9 are listed on the user page. Each needs its own issue; none is closed by this design.
+R-1 … R-9 are listed on the user page. Each needs its own issue; none is closed by this design. The page also
+lists three gaps the plan critique left open: the external handoff author is not isolated (the forwarded handoff
+itself is pinned to `--role=work` and the caller's issue), root registration fails open when the launcher cannot
+write its record, and a `workspacePath` value is checked before the self job opens it (a symlink swap in between
+is possible).
+
+## Planning checkpoints
+
+- CP-1 (live verification): not run in the implementing session; this host has no `socat`.
+- CP-3: `git push -u` with `.git/config` unwritable still pushes and exits 0 (only the upstream write fails), so
+  work agents need no change.
+- CP-5: codex-cli 0.173 offers no read-deny setting; Codex stays `write-sandbox`.
+- CP-6: `muse sandbox --help` documents only Windows setup; no read-deny paths to record.
+- CP-7: nothing under `src/lib/remote` copies the internal token to a Fly VM, and remote launches carry no
+  isolation.

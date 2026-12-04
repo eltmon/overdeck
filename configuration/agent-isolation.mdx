@@ -137,4 +137,15 @@ Agent isolation does not cover these. Each needs its own fix.
   delivered `secrets/`) stay readable, so an agent could forge another agent's lifecycle events or read its
   delivered secrets.
 
+Three narrower gaps are also still open:
+
+- **Handoff authoring.** A forwarded `pan handoff` always starts an isolated work conversation for the agent's own
+  issue, but the default external authoring session that writes the handoff document reads the agent's transcript
+  and is not itself isolated.
+- **Root registration.** The process-tree check knows an agent only after its launcher records its process. If
+  that record cannot be written (no `/proc`, a full disk), the agent's connections count as local again.
+- **File paths in forwarded commands.** The dashboard checks a file path an agent passes to a forwarded command,
+  then the command opens it. An agent that swaps the file for a symlink in between could make the command read
+  something else.
+
 Developer details: `docs/AGENT-ISOLATION.md` in the repository.
