@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-5965",
   "created": "2026-12-04T00:46:36.479Z",
-  "updated": "2026-12-04T00:56:31.513Z",
+  "updated": "2026-12-04T00:56:41.923Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -34,6 +34,11 @@
     "manual-reason.ac5": {
       "status": "completed",
       "doneAt": "2026-12-04T00:56:31.512Z"
+    },
+    "board-field": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-5965",
+      "claimedAt": "2026-12-04T00:56:41.923Z"
     }
   }
 }
