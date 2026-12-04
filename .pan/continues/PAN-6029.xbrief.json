@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6029",
   "created": "2026-12-04T19:53:37.232Z",
-  "updated": "2026-12-04T19:58:20.442Z",
+  "updated": "2026-12-04T19:59:46.311Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -46,9 +46,18 @@
       "doneAt": "2026-12-04T19:58:16.116Z"
     },
     "provision-atomic": {
-      "status": "in_progress",
+      "status": "completed",
       "claimedBy": "agent-pan-6029",
-      "claimedAt": "2026-12-04T19:58:20.441Z"
+      "claimedAt": "2026-12-04T19:58:20.441Z",
+      "doneAt": "2026-12-04T19:59:46.311Z"
+    },
+    "provision-atomic.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-04T19:59:46.311Z"
+    },
+    "provision-atomic.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-04T19:59:46.311Z"
     }
   }
 }
