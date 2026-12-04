@@ -152,6 +152,8 @@ The workspace root becomes a small local repository (no remote) when planning co
 
 If a workspace was created before Overdeck started writing these entries, the next agent start from the dashboard repairs it automatically; no manual step is needed. Anything else left uncommitted at the workspace root still stops a start, exactly as before.
 
+When a closed issue's workspace is cleaned up, the root repository's commits may touch only its `.gitignore` and Overdeck's pipeline records (such as `.pan/continues/` and `.pan/specs/`). A commit of anything else, such as a PRD draft under `.pan/drafts/`, keeps the workspace. Cleanup recognises the files Overdeck wrote at the root by exact path, even in a workspace created before the `.gitignore` entries: synced skills and agents that `.claude/.overdeck-manifest.json` lists and that are unchanged, the agent template's `copy_dirs` files and rendered templates such as `.mcp.json`, and an unchanged `.hume-config`. A file you add to `.claude/skills/` yourself keeps the workspace.
+
 ## Template Placeholders
 
 | Placeholder | Example | Description |
