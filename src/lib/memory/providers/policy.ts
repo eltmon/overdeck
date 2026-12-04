@@ -1,4 +1,4 @@
-import type { MemoryIdentity } from '@overdeck/contracts';
+import { formatUsd, type MemoryIdentity } from '@overdeck/contracts';
 import { queryMemoryExtractionCostUsd } from '../../overdeck/cost-sync.js';
 import { updateMemoryHealth, type MemoryHealthUpdate } from '../health.js';
 import {
@@ -47,7 +47,7 @@ export async function extractWithProviderPolicy<T>(
     await recordHealth(options.identity, {
       status: 'degraded',
       reason: 'cost-cap',
-      detail: `daily memory extraction cap $${cap} reached (spend $${spend.toFixed(2)})`,
+      detail: `daily memory extraction cap ${formatUsd(cap)} reached (spend ${formatUsd(spend)})`,
       success: false,
     });
     return { status: 'skipped', reason: 'cost-cap' };
