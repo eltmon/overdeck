@@ -1,6 +1,6 @@
 # Backlog Sequence
 
-_Last sequenced: 2026-12-04T15:16:33Z · model: claude-opus-5-5 · open: 699_
+_Last sequenced: 2026-12-04T15:47:59Z · model: claude-opus-5-5 · open: 700_
 
 
 | rank | issue | size | importance | condition | epic | depends-on | why |
@@ -190,6 +190,7 @@ _Last sequenced: 2026-12-04T15:16:33Z · model: claude-opus-5-5 · open: 699_
 | 184 | PAN-1042 | S | high | ok |  |  | cost_events retention: 14 months of granular rows accumulating with ad-hoc partial deletions |
 | 185 | PAN-4844 | S | medium | ok |  |  | Claude Code parser prices glm-*/qwen3* as Sonnet 4, ohmypi prices DashScope at $0; route both to custom rows. |
 | 186 | PAN-570 | XS | high | ok |  | PAN-2642 | Show PLAN badge on costs when under a subscription/plan |
+| 186 | PAN-6014 | M | medium | ok |  |  | Operator-reported: Needs-you permission rows open a broken simple view; route agents and convs to the conversation view, terminal mode. |
 | 189 | PAN-3775 | S | high | ok |  |  | makeDbLive opens overdeck.db unmigrated; zero-table db poisons a vitest worker home and breaks later read-only audits. |
 | 190 | PAN-3652 | XS | high | ok |  |  | No workflow_dispatch on ci.yml / state-plane-branches.yml, so an unverified main tip can never be verified and DoD row 6 blocks close-out. |
 | 193 | PAN-3463 | S | high | ok |  |  | A legitimate empty-diff slot outcome can never pass item verify, so the slot wedges and blocks dispatch of remaining items forever. |
@@ -1034,10 +1035,10 @@ New issue. The polling backstop for the CI failure relay was deleted in the Cut,
 {
   "version": 1,
   "project": "overdeck",
-  "generatedAt": "2026-12-04T15:16:33Z",
+  "generatedAt": "2026-12-04T15:47:59Z",
   "model": "claude-opus-5-5",
   "pass": "incremental",
-  "openCount": 699,
+  "openCount": 700,
   "nodes": [
     {
       "issue": "PAN-5960",
@@ -3434,6 +3435,19 @@ New issue. The polling backstop for the CI failure relay was deleted in the Cut,
       ],
       "why": "Show PLAN badge on costs when under a subscription/plan",
       "rationale": "Show PLAN badge on costs under a subscription — folds into the billing-mode work that makes headline spend honest.",
+      "gate": "auto",
+      "planning": "auto"
+    },
+    {
+      "issue": "PAN-6014",
+      "rank": 186,
+      "size": "M",
+      "importance": "medium",
+      "score": 64,
+      "condition": "ok",
+      "dependsOn": [],
+      "why": "Operator-reported: Needs-you permission rows open a broken simple view; route agents and convs to the conversation view, terminal mode.",
+      "rationale": "New operator-reported UI bug with clear direction and acceptance; medium importance because it fixes how prompts are answered, not pipeline health, so it sits with the other mid-tier dashboard fixes.",
       "gate": "auto",
       "planning": "auto"
     },
@@ -10820,6 +10834,13 @@ New issue. The polling backstop for the CI failure relay was deleted in the Cut,
       "type": "informs",
       "source": "ai-inferred",
       "confidence": 0.6
+    },
+    {
+      "from": "PAN-6014",
+      "to": "PAN-3235",
+      "type": "informs",
+      "source": "ai-inferred",
+      "confidence": 0.5
     },
     {
       "from": "PAN-750",
