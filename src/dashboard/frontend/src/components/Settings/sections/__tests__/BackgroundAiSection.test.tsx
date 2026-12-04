@@ -61,6 +61,20 @@ describe('BackgroundAiSection TypeSafe key (PAN-4369)', () => {
   });
 });
 
+describe('BackgroundAiSection 24h spend (ac1)', () => {
+  it('renders a 1.5 spend as $1.50 through the display-currency formatter', () => {
+    render(
+      <BackgroundAiSection
+        chatModelOptionEls={<option value="claude-haiku-4-5">Haiku</option>}
+        formData={settings()}
+        onSettingsChange={vi.fn()}
+        backgroundCost={{ bySource: { 'background:conversationTitles': 1.5 } }}
+      />,
+    );
+    expect(screen.getByText('$1.50')).toBeInTheDocument();
+  });
+});
+
 describe('BackgroundAiSection Jev settings panel (PAN-4508)', () => {
   it('renders no JevSettingsPanel when the jev prop is absent', () => {
     renderSection(settings());
