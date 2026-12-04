@@ -308,17 +308,19 @@ See [Flywheel](/features/flywheel) for the Backlog Sequencer page and its passes
 
 ## pan merge
 
-Merge an issue through the dashboard's merge door, or cancel a pending auto-merge.
+Merge an issue through the dashboard's merge door, cancel a pending auto-merge, or void a UAT batch.
 
 ```bash
 pan merge PAN-1148
 pan merge cancel PAN-1148
+pan merge void uat/min-dune-1128-3 --reason "both members merged by hand"
 ```
 
 | Command | What it does | Options |
 | --- | --- | --- |
 | `pan merge <id>` | Merges the issue through the same route as the dashboard's Merge button, which runs the merge gate and the post-merge lifecycle. It sends this machine's internal token, so the running dashboard must be reachable. It exits non-zero and prints the reason when the gate refuses. | none |
 | `pan merge cancel <id>` | Cancels a pending auto-merge (feature or strike PR) during its 5-minute cooldown window | none |
+| `pan merge void <generation>` | Voids a `ready` or superseded UAT batch so it can never merge. The batch's UAT stack stops, and the next merge-train tick removes its worktree and `uat/*` branches. It refuses a batch that is still assembling or already finished. Operator only; it is journaled and never runs on its own. | `--reason <text>` (stored on the batch) |
 
 See [Cancelling](/configuration/auto-merge#cancelling) for what the cooldown window is and what
 cancelling changes.
