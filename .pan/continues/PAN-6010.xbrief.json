@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6010",
   "created": "2026-12-04T15:23:47.473Z",
-  "updated": "2026-12-04T17:08:19.903Z",
+  "updated": "2026-12-04T17:08:55.700Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -296,6 +296,11 @@
     "sweep-metrics-home.ac3": {
       "status": "completed",
       "doneAt": "2026-12-04T17:08:19.903Z"
+    },
+    "sweep-deck-conversations": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6010",
+      "claimedAt": "2026-12-04T17:08:55.700Z"
     }
   }
 }
