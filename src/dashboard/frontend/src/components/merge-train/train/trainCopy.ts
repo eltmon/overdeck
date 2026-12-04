@@ -77,11 +77,14 @@ export function masterOffBanner(project: Pick<BoardProject, 'mode' | 'manualMerg
 export const RETRY_ASSEMBLY_LABEL = 'Retry batch assembly';
 
 /** The card's intro line, by mode and batch window (D4). */
-export function introLine(project: Pick<BoardProject, 'mode' | 'polyrepo' | 'window' | 'cooldownMinutes'>): string {
+export function introLine(project: Pick<BoardProject, 'mode' | 'polyrepo' | 'window' | 'cooldownMinutes' | 'manualMerge'>): string {
   if (project.mode === 'hold') {
     const base = 'Ready features are tested together in a batch on a live UAT stack. Nothing reaches main until you merge the batch.';
     const repos = project.polyrepo ?? [];
     return repos.length > 1 ? `${base} Each feature spans ${repos.join(' + ')}.` : base;
+  }
+  if (project.manualMerge) {
+    return `${MANUAL_MERGE_REASON[project.manualMerge]} With the train on, two or more ready features are tested together in a batch that you merge. A single ready feature waits for the Merge button on its issue page.`;
   }
   if (project.window) {
     return `Ready features merge together in batches of ${project.window.size}, or after ${project.window.waitMinutes} minutes. High-priority PRs merge on their own ${project.cooldownMinutes} minutes after they are ready. Cancel stops them.`;

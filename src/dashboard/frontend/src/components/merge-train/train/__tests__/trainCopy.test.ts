@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { masterOffBanner, modeChip, trainOffBanner } from '../trainCopy';
+import { introLine, masterOffBanner, modeChip, trainOffBanner } from '../trainCopy';
 
 describe('modeChip (PAN-5965)', () => {
   it('returns Auto-merge for an auto project with no manual-merge reason', () => {
@@ -29,5 +29,23 @@ describe('trainOffBanner / masterOffBanner (PAN-5965)', () => {
   it('keep today\'s copy for a non-manual auto project and a hold project', () => {
     expect(trainOffBanner({ mode: 'auto', manualMerge: null })).toContain('each ready PR merges on its own after the cooldown');
     expect(trainOffBanner({ mode: 'hold', manualMerge: 'gitlab' })).toContain('features held for UAT wait until the train is on again');
+  });
+});
+
+describe('introLine (PAN-5965)', () => {
+  it('gives the manual-merge reason and how batches and single features merge', () => {
+    expect(introLine({ mode: 'auto', manualMerge: 'polyrepo', polyrepo: ['fe', 'api'], window: null, cooldownMinutes: 5 })).toBe(
+      'Overdeck does not merge a change that spans several repos automatically. With the train on, two or more ready features are tested together in a batch that you merge. A single ready feature waits for the Merge button on its issue page.',
+    );
+  });
+
+  it('precedes the window branch: a disabled project with a window never mentions batches of', () => {
+    const line = introLine({ mode: 'auto', manualMerge: 'disabled', polyrepo: null, window: { size: 3, waitMinutes: 10, waiting: 0, nextBatchAt: null }, cooldownMinutes: 5 });
+    expect(line.startsWith('Automatic merging is turned off on this server')).toBe(true);
+    expect(line).not.toContain('merge together in batches of');
+  });
+
+  it('keeps today\'s ending for a non-manual project with no window', () => {
+    expect(introLine({ mode: 'auto', manualMerge: null, polyrepo: null, window: null, cooldownMinutes: 5 })).toMatch(/Cancel stops it\.$/);
   });
 });

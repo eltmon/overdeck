@@ -114,6 +114,12 @@ describe('ProjectTrainCard', () => {
     expect(banner).not.toContain('merges on its own after the cooldown');
   });
 
+  it('a manual-merge project\'s intro line never says it merges on its own (PAN-5965)', () => {
+    mockFetch({});
+    renderCard(project({ manualMerge: 'gitlab' }));
+    expect(screen.getByTestId('merge-train-project-overdeck').textContent).not.toContain('merges on its own 5 minutes');
+  });
+
   it('the Train switch "on" title names the manual-merge exception, and keeps today\'s title otherwise (PAN-5965)', () => {
     mockFetch({});
     const { unmount } = renderCard(project({ manualMerge: 'gitlab' }));
