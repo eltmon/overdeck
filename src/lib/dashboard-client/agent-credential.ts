@@ -3,8 +3,9 @@
  *
  * In an isolated context (`OVERDECK_AGENT_TOKEN_FILE` set by the launcher) the only
  * credential is the agent's own token, sent as `Authorization: Bearer`, and the transport is
- * the agent socket (`OVERDECK_DASHBOARD_SOCKET`), falling back to loopback TCP only when the
- * socket is missing, refused or blocked (the Codex sandbox). The internal token is never
+ * the agent socket (`OVERDECK_DASHBOARD_SOCKET`). When the socket is missing, refused or blocked,
+ * it falls back to the sandbox's HTTP proxy when one is set (the Claude Code sandbox denies Unix
+ * sockets), else to loopback TCP (the Codex sandbox). The internal token is never
  * read, created or sent there: no fallback to it exists. Outside an isolated context the
  * behaviour is unchanged: the internal-token header over TCP.
  */
@@ -60,14 +61,41 @@ function withAuth(init: RequestInit, env: NodeJS.ProcessEnv): Record<string, str
   return { ...headers, ...dashboardAuthHeaders(env) };
 }
 
-async function requestOverSocket(socketPath: string, path: string, init: RequestInit, headers: Record<string, string>): Promise<Response> {
+/** Where a raw request goes: the agent socket, or an HTTP proxy that forwards an absolute URL. */
+type RawRoute = { socketPath: string; path: string } | { host: string; port: number; path: string; headers: Record<string, string> };
+
+/**
+ * The sandbox proxy route for `url`, or null. Inside the Claude Code sandbox no Unix socket can be
+ * opened and loopback is unrouted; the sandbox's HTTP proxy (`HTTP_PROXY`, credentials in its URL)
+ * forwards a plain-HTTP request for an absolute URL to host loopback.
+ */
+export function sandboxProxyRoute(url: URL, env: NodeJS.ProcessEnv = process.env): RawRoute | null {
+  const proxyUrl = env.HTTP_PROXY || env.http_proxy;
+  if (!proxyUrl || url.protocol !== 'http:') return null;
+  let proxy: URL;
+  try {
+    proxy = new URL(proxyUrl);
+  } catch {
+    return null;
+  }
+  if (proxy.protocol !== 'http:') return null;
+  const auth: Record<string, string> = proxy.username
+    ? { 'proxy-authorization': `Basic ${Buffer.from(`${decodeURIComponent(proxy.username)}:${decodeURIComponent(proxy.password)}`).toString('base64')}` }
+    : {};
+  return { host: proxy.hostname, port: Number(proxy.port || 80), path: url.href, headers: { host: url.host, ...auth } };
+}
+
+async function rawRequest(route: RawRoute, init: RequestInit, headers: Record<string, string>): Promise<Response> {
   const body = init.body == null ? undefined : Buffer.from(await new Response(init.body).arrayBuffer());
+  const target = 'socketPath' in route
+    ? { socketPath: route.socketPath, path: route.path }
+    : { host: route.host, port: route.port, path: route.path };
+  const allHeaders = 'socketPath' in route ? headers : { ...headers, ...route.headers };
   return new Promise<Response>((resolve, reject) => {
     const req = httpRequest({
-      socketPath,
-      path,
+      ...target,
       method: init.method ?? 'GET',
-      headers: body === undefined ? headers : { ...headers, 'content-length': String(body.byteLength) },
+      headers: body === undefined ? allHeaders : { ...allHeaders, 'content-length': String(body.byteLength) },
       ...(init.signal ? { signal: init.signal } : {}),
     }, (res) => {
       const chunks: Buffer[] = [];
@@ -98,7 +126,7 @@ export async function dashboardFetch(path: string, init: RequestInit = {}, env: 
   const socketPath = isIsolatedAgentContext(env) ? env[OVERDECK_DASHBOARD_SOCKET] : undefined;
   if (socketPath) {
     try {
-      return await requestOverSocket(socketPath, path, init, headers);
+      return await rawRequest({ socketPath, path }, init, headers);
     } catch (error) {
       const code = (error as NodeJS.ErrnoException).code;
       if (code === undefined || !SOCKET_FALLBACK_CODES.has(code)) throw error;
@@ -106,5 +134,15 @@ export async function dashboardFetch(path: string, init: RequestInit = {}, env: 
   }
   // Lazy: low-level clients import this module for dashboardAuthHeaders without loading config.
   const { getDashboardApiUrl } = await import('../config.js');
-  return fetch(`${getDashboardApiUrl()}${path}`, { ...init, headers });
+  const url = `${getDashboardApiUrl()}${path}`;
+  const viaProxy = isIsolatedAgentContext(env) ? sandboxProxyRoute(new URL(url), env) : null;
+  if (viaProxy) {
+    try {
+      return await rawRequest(viaProxy, init, headers);
+    } catch (error) {
+      const code = (error as NodeJS.ErrnoException).code;
+      if (code === undefined || !SOCKET_FALLBACK_CODES.has(code)) throw error;
+    }
+  }
+  return fetch(url, { ...init, headers });
 }

@@ -37,8 +37,8 @@ function listenOnSocket(server: Server, socketPath: string): Promise<void> {
   return new Promise((resolve) => server.listen(socketPath, () => resolve()));
 }
 
-async function tcpServer(): Promise<number> {
-  const server = serve('tcp');
+async function tcpServer(via = 'tcp'): Promise<number> {
+  const server = serve(via);
   await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', () => resolve()));
   const address = server.address();
   if (address === null || typeof address === 'string') throw new Error('expected a TCP address');
@@ -66,7 +66,9 @@ afterEach(async () => {
 function isolatedEnv(extra: Record<string, string> = {}): NodeJS.ProcessEnv {
   const tokenFile = join(home, 'mcp-token');
   writeFileSync(tokenFile, `${TOKEN}\n`, { mode: 0o600 });
-  return { ...process.env, OVERDECK_AGENT_TOKEN_FILE: tokenFile, ...extra };
+  // A sandbox's proxy variables would route the TCP fallback; each case sets them itself.
+  const { HTTP_PROXY: _proxy, http_proxy: _lowerProxy, ...base } = process.env;
+  return { ...base, OVERDECK_AGENT_TOKEN_FILE: tokenFile, ...extra };
 }
 
 describe('agent credential (PAN-5754 D-3)', () => {
@@ -113,6 +115,21 @@ describe('dashboardFetch (PAN-5754 D-6)', () => {
     expect(await response.json()).toEqual({ via: 'tcp' });
     expect(seen[0]!.headers.authorization).toBe(`Bearer ${TOKEN}`);
     expect(existsSync(join(home, 'internal-token'))).toBe(false);
+  });
+
+  it('goes through the sandbox HTTP proxy, with its credentials, when the socket is blocked', async () => {
+    const proxyPort = await tcpServer('proxy');
+    process.env.OVERDECK_DASHBOARD_URL = 'http://127.0.0.1:3999';
+    const response = await dashboardFetch('/api/x', { method: 'POST', body: '{"a":1}' }, isolatedEnv({
+      OVERDECK_DASHBOARD_SOCKET: join(home, 'missing.sock'),
+      HTTP_PROXY: `http://srt.user:p%40ss@127.0.0.1:${proxyPort}`,
+    }));
+    expect(response.status).toBe(201);
+    expect(await response.json()).toEqual({ via: 'proxy' });
+    expect(seen[0]).toMatchObject({ method: 'POST', url: 'http://127.0.0.1:3999/api/x', body: '{"a":1}' });
+    expect(seen[0]!.headers['proxy-authorization']).toBe(`Basic ${Buffer.from('srt.user:p@ss').toString('base64')}`);
+    expect(seen[0]!.headers.authorization).toBe(`Bearer ${TOKEN}`);
+    expect(seen[0]!.headers.host).toBe('127.0.0.1:3999');
   });
 
   it('uses TCP and the internal-token header outside an isolated context', async () => {
