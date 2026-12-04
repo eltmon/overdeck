@@ -1,0 +1,18 @@
+{
+  "version": "1",
+  "issueId": "PAN-6029",
+  "created": "2026-12-04T19:53:37.232Z",
+  "updated": "2026-12-04T19:53:37.232Z",
+  "gitState": {},
+  "decisions": [],
+  "hazards": [],
+  "resumePoint": null,
+  "sessionHistory": [],
+  "items": {
+    "atomic-copy-helper": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6029",
+      "claimedAt": "2026-12-04T19:53:37.232Z"
+    }
+  }
+}
