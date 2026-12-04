@@ -181,6 +181,7 @@ src/components/Settings/sections/__tests__/CliproxyAccountsPanel.test.tsx
 src/components/Settings/sections/__tests__/CloseOutSection.test.tsx
 src/components/Settings/sections/__tests__/ComputerUseMacPermissions.test.tsx
 src/components/Settings/sections/__tests__/ComputerUseSection.test.tsx
+src/components/Settings/sections/__tests__/CurrencySection.test.tsx
 src/components/Settings/sections/__tests__/GitHubIdentitiesSection.test.tsx
 src/components/Settings/sections/__tests__/MergeTrainBatchingSection.test.tsx
 src/components/Settings/sections/__tests__/ProviderManagementSection.test.tsx
