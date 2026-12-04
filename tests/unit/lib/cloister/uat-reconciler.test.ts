@@ -1175,6 +1175,52 @@ describe('PAN-5995: a partially promoted generation survives a restart mid-promo
     expect(deps.assembled).toEqual([other]);
   });
 
+  it('does not stamp promoted when a promote stamped a repo during the containment read (CodeRabbit 4795343750)', async () => {
+    const proj = freshProject();
+    const plain = gen(proj, name, 'ready', { repos: partialGen(proj).repos!.map((r) => ({ ...r, promotedAt: null, mergeSha: null })) });
+    const deps = makeDeps(proj, { rows: [plain], readySet: READY });
+    deps.isGenerationContainedInMain = async () => {
+      deps.rows.set(name, partialGen(proj)); // fe landed and was stamped while git answered
+      return true;
+    };
+
+    await reconcileUatGenerations(proj, deps);
+
+    expect(deps.rows.get(name)!.status).toBe('ready');
+    expect(deps.logs).toContain(`[uat-reconciler] ${name}: partially promoted: resume promote`);
+  });
+
+  it('holds for a partially promoted batch the scan skipped because its promote is in flight (CodeRabbit 4795343754)', async () => {
+    const proj = freshProject();
+    const other: ReadyFeature[] = [
+      { issueId: 'PAN-3', title: 'Third', branch: 'feature/pan-3' },
+      { issueId: 'PAN-4', title: 'Fourth', branch: 'feature/pan-4' },
+    ];
+    const deps = makeDeps(proj, { rows: [partialGen(proj)], readySet: other });
+
+    const result = await withUatGenerationPromoting(name, () => reconcileUatGenerations(proj, deps));
+
+    expect(result.action).toBe('partially-promoted');
+    expect(deps.assembled).toEqual([]);
+  });
+
+  it('holds when a repo is stamped during the batch-window read, the last await before assembly (CodeRabbit 4795343754)', async () => {
+    const proj = freshProject();
+    const plain = gen(proj, name, 'ready', { repos: partialGen(proj).repos!.map((r) => ({ ...r, promotedAt: null, mergeSha: null })) });
+    const third: ReadyFeature = { issueId: 'PAN-3', title: 'Third', branch: 'feature/pan-3' };
+    const deps = makeDeps(proj, { rows: [plain], readySet: [...READY, third], headShas: { 'feature/pan-3': 'h3' } });
+    deps.selectBatch = async (batchReadySet) => {
+      deps.rows.set(name, partialGen(proj)); // a promote of the live batch stamped fe meanwhile
+      return { features: [...batchReadySet] };
+    };
+
+    const result = await reconcileUatGenerations(proj, deps);
+
+    expect(result.action).toBe('partially-promoted');
+    expect(deps.assembled).toEqual([]);
+    expect(deps.rows.get(name)!.status).toBe('ready');
+  });
+
   it('releases the hold once the operator abandons it (invalidated): new batches assemble again', async () => {
     const proj = freshProject();
     const other: ReadyFeature[] = [

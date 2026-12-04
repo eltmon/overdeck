@@ -478,6 +478,14 @@ export async function reconcileUatGenerations(
       ? await deps.mergedIssueIds().catch(() => new Set<string>())
       : new Set<string>();
     const partial: UatGeneration[] = [];
+    /** PAN-5995: the live row as it stands now, after the awaits that preceded the call. */
+    const reread = (name: string) => deps.store.listChain(projectRoot, ['ready', 'superseded']).find((g) => g.name === name);
+    /**
+     * PAN-5995: the assembly hold, read fresh from the store. A promote in
+     * flight is skipped by the scan above, and one may stamp a repo during any
+     * later await, so the hold never trusts that scan.
+     */
+    const heldByPartial = () => deps.store.listChain(projectRoot, ['ready']).some(isUatGenerationPartiallyPromoted);
     for (const gen of liveChain) {
       // PAN-5966: a promote owns this generation until its final write.
       if (isUatGenerationPromoting(gen.name)) continue;
@@ -489,6 +497,14 @@ export async function reconcileUatGenerations(
         continue;
       }
       if (await deps.isGenerationContainedInMain?.(gen).catch(() => false)) {
+        // PAN-5995: a promote may have begun, and stamped a repo, during that read.
+        if (isUatGenerationPromoting(gen.name)) continue;
+        const current = reread(gen.name);
+        if (!current) continue;
+        if (isUatGenerationPartiallyPromoted(current)) {
+          partial.push(current);
+          continue;
+        }
         log(`[uat-reconciler] stamping ${gen.name} promoted — branch is contained in main`);
         deps.store.update(gen.name, { status: 'promoted' });
         continue;
@@ -500,7 +516,7 @@ export async function reconcileUatGenerations(
       if (isUatGenerationPromoting(gen.name)) continue; // a promote began during the reads above
       // PAN-5995: the row read above predates the awaits; a promote that
       // stamped a repo and then stopped in the meantime has cleared its mark.
-      const current = deps.store.listChain(projectRoot, ['ready', 'superseded']).find((g) => g.name === gen.name);
+      const current = reread(gen.name);
       if (!current) continue;
       if (isUatGenerationPartiallyPromoted(current)) {
         partial.push(current);
@@ -549,7 +565,7 @@ export async function reconcileUatGenerations(
     }
 
     // PAN-5995: hold assembly while a ready generation is partially promoted.
-    if (partial.some((gen) => gen.status === 'ready')) {
+    if (heldByPartial()) {
       await deps.cleanup().catch(() => {});
       return { action: 'partially-promoted', invalidated, perPr };
     }
@@ -645,6 +661,13 @@ export async function reconcileUatGenerations(
         log(`[uat-reconciler] backing off — ${recentFailure.name} failed recently for the same input`);
         return { action: 'backoff', invalidated, perPr };
       }
+    }
+
+    // PAN-5995: again after the last await before assembly (selectBatch,
+    // holdsForUat, the base checks): a promote may have stamped a repo since.
+    if (heldByPartial()) {
+      await deps.cleanup().catch(() => {});
+      return { action: 'partially-promoted', invalidated, perPr };
     }
 
     log(`[uat-reconciler] assembling next generation for ${toAssemble.length} ready feature(s)`);
