@@ -78,7 +78,10 @@ interface MergeContext {
  * worker reports; in Node each `readFile` costs about four event-loop turns, so
  * on a busy dashboard it added 2-6 s to every page-1 GET /api/conversations.
  * A request answers from the last context (up to 60 s old) and refreshes it in
- * the background once it is 2 s old. Lane changes show within one refresh.
+ * the background once it is 2 s old, so a change it did not cause shows on the
+ * first request after that refresh finishes. A lane launch, stop or reap through
+ * this dashboard drops the context (`invalidateConversationMergeContext`), so
+ * the next request rebuilds it.
  */
 const MERGE_CONTEXT_REFRESH_MS = 2_000;
 const MERGE_CONTEXT_MAX_AGE_MS = 60_000;
@@ -88,8 +91,9 @@ let mergeContextGeneration = 0;
 
 /**
  * PAN-5805: a stand-in the merge shows. A lane archived here, or archived by the
- * machine that owns it (`mirror.ownerArchived`), is finished: its rows are gone
- * from the owner's list, so it nests nothing and needs no lane fields.
+ * machine that owns it (`mirror.ownerArchived`), is finished: it needs no lane
+ * fields. Its rows leave the linked list at the next link sync, so until then a
+ * just-archived lane's row can show un-nested.
  */
 export function isListedRemoteLane(lane: RemoteLane): boolean {
   return lane.archivedAt === null && lane.mirror?.ownerArchived !== true;

@@ -30,19 +30,30 @@ import { launchLane, type LaneLaunchDeps, type LocalLanePlacement, type RemoteLa
 import { LaneReapError, reapLane } from '../../../lib/lanes/reap.js';
 import { markRemoteLaneArchived, readRemoteLane } from '../../../lib/lanes/remote-lanes.js';
 import { LaneLaunchError, type LaneLaunchRequest } from '../../../lib/lanes/types.js';
-import { invalidateLaneViews, listLaneViews, type LaneViewFilter } from '../../../lib/lanes/views.js';
+import { invalidateLaneViews as invalidateLaneViewMemo, listLaneViews, type LaneViewFilter } from '../../../lib/lanes/views.js';
 import { stopConversationRuntime } from '../../../lib/overdeck/conversation-runtime.js';
 import { recordConversationStop } from '../../../lib/overdeck/conversation-stop-marks.js';
 import { getConversationByName, LANE_ROLES, markConversationEnded, type LaneRole, type LegacyConversation } from '../../../lib/overdeck/conversations.js';
 import { channelOfRequest } from '../channel-peer.js';
 import { jsonResponse } from '../http-helpers.js';
 import { SENDER_HEADER } from '../linked-conversation-proxy.js';
+import { invalidateConversationMergeContext } from '../services/conversation-list-merged.js';
 import { followRemoteLane } from '../services/remote-lane-follower.js';
 import { conversationArchiveDependencies } from './conversations.js';
 import { resolveRequestCredential } from './dashboard-auth.js';
 import { defaultFleetSpawnDeps, fleetCaller, type FleetCaller, type FleetSpawnDeps, ownerRefusal, parseNeeds, postWorkDoor } from './fleet-work.js';
 import { readJsonResponse } from './machines-work.js';
 import { validateOrigin } from './origin-validation.js';
+
+/**
+ * Drops the lane view memo and the conversation list's remote-lane context after
+ * a launch, stop or reap, so the next lane view and the next GET
+ * /api/conversations nest a new remote lane at once (PAN-5805).
+ */
+function invalidateLaneViews(): void {
+  invalidateLaneViewMemo();
+  invalidateConversationMergeContext();
+}
 
 const STRING_FIELDS = ['parent', 'run', 'key', 'for', 'role', 'project', 'model', 'harness', 'effort', 'brief', 'briefSource', 'title', 'branch', 'from', 'at', 'machine'] as const;
 const BOOLEAN_FIELDS = ['reuse', 'replace', 'force'] as const;
