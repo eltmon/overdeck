@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6010",
   "created": "2026-12-04T15:23:47.473Z",
-  "updated": "2026-12-04T17:39:21.376Z",
+  "updated": "2026-12-04T17:43:10.803Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -374,9 +374,22 @@
       "doneAt": "2026-12-04T17:38:56.600Z"
     },
     "sweep-drawer-mobile": {
-      "status": "in_progress",
+      "status": "completed",
       "claimedBy": "agent-pan-6010",
-      "claimedAt": "2026-12-04T17:39:21.376Z"
+      "claimedAt": "2026-12-04T17:39:21.376Z",
+      "doneAt": "2026-12-04T17:43:10.803Z"
+    },
+    "sweep-drawer-mobile.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-04T17:43:10.803Z"
+    },
+    "sweep-drawer-mobile.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-04T17:43:10.803Z"
+    },
+    "sweep-drawer-mobile.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-04T17:43:10.803Z"
     }
   }
 }
