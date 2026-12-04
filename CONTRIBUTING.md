@@ -46,6 +46,8 @@ npm run build
 npm link
 ```
 
+`bun install` here also refreshes the hook scripts in `~/.overdeck/bin`, but only from the primary checkout; feature workspaces leave them unchanged (see `docs/BUILD.md`).
+
 ### Environment
 
 Copy the example env and fill in secrets:
