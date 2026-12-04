@@ -56,7 +56,7 @@ function withAuth(init: RequestInit, env: NodeJS.ProcessEnv): Record<string, str
   const source = init.headers;
   if (source instanceof Headers) source.forEach((value, key) => add(key, value));
   else if (Array.isArray(source)) for (const [key, value] of source) add(key, value);
-  else if (source) for (const [key, value] of Object.entries(source)) add(key, value);
+  else if (source) for (const [key, value] of Object.entries(source) as Array<[string, string | readonly string[]]>) add(key, typeof value === 'string' ? value : value.join(', '));
   return { ...headers, ...dashboardAuthHeaders(env) };
 }
 

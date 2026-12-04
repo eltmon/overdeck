@@ -20,6 +20,8 @@
  */
 import { join } from 'node:path';
 
+import { OVERDECK_DB_FILENAME } from '../overdeck/paths.js';
+
 export interface IsolationPolicyInput {
   overdeckHome: string;
   homeDir: string;
@@ -68,7 +70,7 @@ export const OVERDECK_HOME_SECRET_ENTRIES: readonly string[] = [
 
 /** The only writable entries inside `<OVERDECK_HOME>` (D-8 write allow). */
 export const OVERDECK_HOME_WRITABLE_ENTRIES: readonly string[] = [
-  ...['overdeck.db', 'panopticon.db', 'cache.db'].flatMap((db) => [db, `${db}-wal`, `${db}-shm`]),
+  ...[OVERDECK_DB_FILENAME, 'panopticon.db', 'cache.db'].flatMap((db) => [db, `${db}-wal`, `${db}-shm`]),
   'logs',
   'tmp',
   join('verification-workers', 'admission'),
