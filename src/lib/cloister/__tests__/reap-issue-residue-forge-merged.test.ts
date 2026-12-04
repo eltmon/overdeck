@@ -216,7 +216,7 @@ describe('reapIssueResidue when the forge reports a merged PR (PAN-5959)', () =>
   describe('uncommitted work in a merged workspace (PAN-5979)', () => {
     it('reaps nothing when a tracked file has an uncommitted change', async () => {
       writeFileSync(join(workspacePath, 'feature.txt'), 'edited, not committed\n');
-      await expectNothingReaped('uncommitted work kept');
+      await expectNothingReaped('work kept');
     });
 
     it('reaps nothing when a change is staged', async () => {
@@ -261,6 +261,20 @@ describe('reapIssueResidue when the forge reports a merged PR (PAN-5959)', () =>
       expect(mocks.teardownWorkspaceDockerByName).toHaveBeenCalledWith('zzq-41', { wipeVolumes: true });
       expect(existsSync(workspacePath)).toBe(false);
       expect(hasLocalBranch(projectPath)).toBe(false);
+    });
+  });
+
+  describe('work git status cannot see (PAN-5990)', () => {
+    it('reaps nothing when a detached HEAD holds a commit on neither main nor the feature branch', async () => {
+      git(workspacePath, 'switch', '-q', '--detach');
+      commitFile(workspacePath, 'detached.txt', 'detached work\n', 'detached work');
+      await expectNothingReaped('detached HEAD');
+    });
+
+    it('reaps nothing when the workspace holds a gitignored .env', async () => {
+      writeFileSync(join(projectPath, '.git', 'info', 'exclude'), '.env\n');
+      writeFileSync(join(workspacePath, '.env'), 'SECRET=local\n');
+      await expectNothingReaped('gitignored files the reap would delete');
     });
   });
 

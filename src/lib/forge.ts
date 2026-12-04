@@ -84,10 +84,10 @@ export interface CreateReviewArtifactResult extends ReviewArtifactRef {
   /** Merged lookups: the artifact's head commit when the forge reports it. */
   headSha?: string;
   /**
-   * GitHub merged lookups (PAN-5964): the PR's base branch, its merge commit,
-   * and whether it came from a fork, when the forge reports them. The
-   * closed-issue reaper refuses a merge it cannot prove with all three
-   * (`mergedIntoTargetRefusal`, PAN-5979).
+   * Merged lookups (GitHub PAN-5964, GitLab PAN-5990): the PR's or MR's base
+   * branch, its merge commit, and whether it came from a fork, when the forge
+   * reports them. The closed-issue reaper refuses a merge it cannot prove with
+   * all three (`mergedIntoTargetRefusal`, PAN-5979).
    */
   baseRefName?: string;
   mergeCommitOid?: string;
@@ -408,23 +408,39 @@ async function findMergedGitLabArtifact(
     encoding: 'utf-8',
     timeout: FORGE_OBSERVATION_TIMEOUT_MS,
   });
-  const artifacts = target ? [JSON.parse(stdout.trim())] : JSON.parse(stdout.trim() || '[]') as Array<{
-    iid?: number; web_url?: string; state?: string; source_branch?: string;
-    target_branch?: string; sha?: string;
-  }>;
-  const merged = artifacts.find((artifact: {
-    iid?: number; web_url?: string; state?: string; source_branch?: string;
-    target_branch?: string; sha?: string;
-  }) => artifact.state === 'merged' && matchesCurrentArtifact(input, {
-    sourceBranch: artifact.source_branch,
-    targetBranch: artifact.target_branch,
-    headSha: artifact.sha,
-  }));
+  const artifacts = (target ? [JSON.parse(stdout.trim())] : JSON.parse(stdout.trim() || '[]')) as GlabMergedMr[];
+  // PAN-5990: a fork's MR can share the branch name, as with GitHub; a listed
+  // MR known to come from another project is dropped, as `gh pr list` rows are.
+  const merged = artifacts.find((artifact) => artifact.state === 'merged'
+    && (target !== undefined || glabIsCrossProject(artifact) !== true)
+    && matchesCurrentArtifact(input, {
+      sourceBranch: artifact.source_branch,
+      targetBranch: artifact.target_branch,
+      headSha: artifact.sha,
+    }));
   return merged ? {
     forge: 'gitlab', created: false, url: merged.web_url,
     id: merged.iid ? String(merged.iid) : input.artifactId,
     headSha: merged.sha,
+    baseRefName: merged.target_branch,
+    // A merge-commit MR records `merge_commit_sha`; a fast-forward squash
+    // records only `squash_commit_sha`. Either is the commit on the target.
+    mergeCommitOid: merged.merge_commit_sha || merged.squash_commit_sha || undefined,
+    isCrossRepository: glabIsCrossProject(merged),
   } : null;
+}
+
+type GlabMergedMr = {
+  iid?: number; web_url?: string; state?: string; source_branch?: string;
+  target_branch?: string; sha?: string;
+  merge_commit_sha?: string | null; squash_commit_sha?: string | null;
+  source_project_id?: number | null; target_project_id?: number | null;
+};
+
+/** Whether the MR comes from another project (a fork), or undefined when GitLab does not say. */
+function glabIsCrossProject(mr: GlabMergedMr): boolean | undefined {
+  if (typeof mr.source_project_id !== 'number' || typeof mr.target_project_id !== 'number') return undefined;
+  return mr.source_project_id !== mr.target_project_id;
 }
 
 function delay(ms: number): Promise<void> {

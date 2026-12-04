@@ -272,7 +272,72 @@ describe('findMergedArtifact', () => {
       url: 'https://gitlab.com/org/repo/-/merge_requests/70',
       id: '70',
       headSha: currentHead,
+      baseRefName: 'main',
     });
+  });
+
+  it('reports the merged GitLab MR\'s base, merge commit and fork flag (PAN-5990)', async () => {
+    execMock.mockResolvedValueOnce({
+      stdout: JSON.stringify([{
+        iid: 70, web_url: 'https://gitlab.com/org/repo/-/merge_requests/70', state: 'merged',
+        source_branch: 'feature/min-857', target_branch: 'main', sha: currentHead,
+        merge_commit_sha: 'merge-sha', squash_commit_sha: 'squash-sha',
+        source_project_id: 7, target_project_id: 7,
+      }]),
+      stderr: '',
+    });
+
+    const result = await getForgeAdapter('gitlab').findMergedArtifact({
+      sourceBranch: 'feature/min-857', targetBranch: 'main', repository: 'org/repo', cwd: '/tmp/repo',
+    });
+
+    expect(result).toMatchObject({ baseRefName: 'main', mergeCommitOid: 'merge-sha', isCrossRepository: false });
+  });
+
+  it('takes the squash commit as the merge commit of a fast-forward squash MR (PAN-5990)', async () => {
+    execMock.mockResolvedValueOnce({
+      stdout: JSON.stringify([{
+        iid: 70, state: 'merged', source_branch: 'feature/min-857', target_branch: 'main', sha: currentHead,
+        merge_commit_sha: null, squash_commit_sha: 'squash-sha', source_project_id: 7, target_project_id: 7,
+      }]),
+      stderr: '',
+    });
+
+    const result = await getForgeAdapter('gitlab').findMergedArtifact({ sourceBranch: 'feature/min-857', cwd: '/tmp/repo' });
+
+    expect(result?.mergeCommitOid).toBe('squash-sha');
+  });
+
+  it('skips a listed merged MR from a fork, as with GitHub PRs (PAN-5990)', async () => {
+    execMock.mockResolvedValueOnce({
+      stdout: JSON.stringify([
+        {
+          iid: 72, state: 'merged', source_branch: 'feature/min-857', target_branch: 'main', sha: 'fork-head',
+          merge_commit_sha: 'fork-merge', source_project_id: 99, target_project_id: 7,
+        },
+        {
+          iid: 70, state: 'merged', source_branch: 'feature/min-857', target_branch: 'main', sha: currentHead,
+          merge_commit_sha: 'merge-sha', source_project_id: 7, target_project_id: 7,
+        },
+      ]),
+      stderr: '',
+    });
+
+    const result = await getForgeAdapter('gitlab').findMergedArtifact({ sourceBranch: 'feature/min-857', cwd: '/tmp/repo' });
+
+    expect(result).toMatchObject({ id: '70', headSha: currentHead, isCrossRepository: false });
+  });
+
+  it('reports an MR without project ids as not saying whether it is a fork (PAN-5990)', async () => {
+    execMock.mockResolvedValueOnce({
+      stdout: JSON.stringify([{ iid: 70, state: 'merged', source_branch: 'feature/min-857', target_branch: 'main', sha: currentHead }]),
+      stderr: '',
+    });
+
+    const result = await getForgeAdapter('gitlab').findMergedArtifact({ sourceBranch: 'feature/min-857', cwd: '/tmp/repo' });
+
+    expect(result?.isCrossRepository).toBeUndefined();
+    expect(result?.mergeCommitOid).toBeUndefined();
   });
 
   it('does not accept an old merged GitLab MR when the current cycle is still open', async () => {

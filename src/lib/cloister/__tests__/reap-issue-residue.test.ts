@@ -258,7 +258,7 @@ describe('reapIssueResidue', () => {
     expect(mocks.reapWorkerWorktrees).not.toHaveBeenCalled();
     expect(mocks.exec.mock.calls.some((call) => String(call[0]).startsWith('git branch -D'))).toBe(false);
     expect(mocks.exec.mock.calls.some((call) => String(call[0]).startsWith('git push origin --delete'))).toBe(false);
-    expect(actions.some((action) => action.includes('uncommitted work kept') && action.includes('src/wip.ts'))).toBe(true);
+    expect(actions.some((action) => action.includes('work kept') && action.includes('src/wip.ts'))).toBe(true);
   });
 
   it('keeps everything when the uncommitted-work check itself throws (PAN-5979)', async () => {

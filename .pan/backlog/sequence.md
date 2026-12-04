@@ -1,12 +1,11 @@
 # Backlog Sequence
 
-_Last sequenced: 2026-12-04T02:48:22Z · model: claude-opus-5-5 · open: 694_
+_Last sequenced: 2026-12-04T03:48:07Z · model: claude-opus-5-5 · open: 695_
 
 
 | rank | issue | size | importance | condition | epic | depends-on | why |
 |------|-------|------|------------|-----------|------|------------|-----|
 | 1 | PAN-5960 | XS | low | ok |  |  | Fly remote smoke test: add a short Remote workspaces (Fly.io) subsection to concepts.mdx, run with pan start --remote. |
-| 1 | PAN-5965 | S | high | ok |  |  | Merge Train copy claims each ready PR auto-merges, but GitLab and polyrepo projects are never scheduled; make the copy honest now. |
 | 1 | PAN-5986 | M | high | ok |  |  | In planning: persist pending request_secret/link_machine metadata so deploy restarts stop dropping them; never store secret values. |
 | 5 | PAN-5567 | S | high | ok |  |  | Codex app-server threads hardcode on-request/workspace-write, so Read-only and Full access settings never apply. |
 | 7 | PAN-5566 | M | high | ok |  |  | UI/help text says Auto blocks destructive calls but the hook approves all; repo .pan.yaml can set bypass mode. |
@@ -42,6 +41,7 @@ _Last sequenced: 2026-12-04T02:48:22Z · model: claude-opus-5-5 · open: 694_
 | 16 | PAN-4511 | S | high | ok |  |  | pan spawn starts its worker pane with argv '--model <m>' and no harness binary, so foreman item workers never launch |
 | 16 | PAN-5995 | M | high | ok |  |  | UAT train follow-ups: a restart mid-promote can reap a half-landed batch's uat/* branches; also evidence order and cleanup backoff. |
 | 16 | PAN-6000 | S | high | ok |  |  | 6 CodeRabbit findings (3 major) on merged PAN-5966 UAT fix: overlapping promotes, unresolved contributions, teardown lock waits. |
+| 16 | PAN-6006 | M | high | ok |  | PAN-5990 | Reaper keep rules: see stash merge commits, hash-check edited Overdeck-written files, inspect .devcontainer, find ignored nested clones. |
 | 17 | PAN-5833 | M | high | ok |  |  | 18 unsettled CodeRabbit findings (6 major) on the merged boot resume dialog: stop-during-startup block, incident overwrite. |
 | 18 | PAN-5381 | S | high | ok |  |  | Dashboard main thread: findProjectByPath runs realpathSync on every project root per call (10.8% of profile); cache roots once. |
 | 18 | PAN-5899 | S | high | ok |  |  | Merged-PR guard gaps after #5861: /trigger route still refuses follow-ups, ancestor heads count as follow-ups, journal prefix. |
@@ -112,6 +112,7 @@ _Last sequenced: 2026-12-04T02:48:22Z · model: claude-opus-5-5 · open: 694_
 | 83 | PAN-5998 | S | medium | needs-refinement |  |  | Uncredentialed loopback requests relayed by a local proxy are judged by the relay; relay identification rule still undecided. |
 | 84 | PAN-6002 | M | medium | needs-refinement |  |  | Isolated agents can add new top-level files to the shared git dir; a plain deny breaks git, so the fix approach is still open. |
 | 85 | PAN-5668 | S | medium | needs-refinement |  |  | Suspected: same-name recreated Codex/ACP/Kimi convs serve old transcript by tmux name; verify, then filter by createdAt |
+| 85 | PAN-6004 | XL | high | ok | ✓ | PAN-5754 | Epic, isolation layer 2: no operator-authority process runs, installs or builds agent-writable files; 8 items, children not filed yet. |
 | 86 | PAN-3118 | S | critical | needs-refinement |  |  | Model-specific quota exhaustion is invisible everywhere but the pane: four planning agents read 'running' at $0.00 with no fallback. |
 | 88 | PAN-3100 | S | critical | ok |  |  | The test role evaluates the dirty working tree, so a live work agent's uncommitted edits are recorded as the issue's test failure. |
 | 89 | PAN-4213 | M | high | ok |  |  | Merge-train follow-ups from #4066 (merged): stamp-vs-pin mismatch, reset --keep can strand agent commits, fetch retry, tests |
@@ -706,10 +707,6 @@ _Last sequenced: 2026-12-04T02:48:22Z · model: claude-opus-5-5 · open: 694_
 
 New issue already in the pipeline, so it is pinned at rank 1 like the other in-flight work; its own value is a small docs change plus a live check of the Resources page paid band.
 
-### PAN-5965 (rank 1)
-
-New issue already in the pipeline, so it is pinned at rank 1 rather than ranked. Labeled substrate-improvement: the operator was misled into waiting for MYN merges that can never happen automatically; the copy fix is small, and the real GitLab auto-merge path is a separate operator design decision.
-
 ### PAN-5986 (rank 1)
 
 New in-pipeline issue, pinned. Frequent pan reload deploys drop in-memory agent requests, so a secret request was lost four times in three hours.
@@ -849,6 +846,10 @@ Its prerequisite PAN-5966 (UAT batches freezing with the merge train off) merged
 ### PAN-6000 (rank 16)
 
 New follow-up to the in-pipeline UAT train fix. Three Major findings are concurrency holes in UAT promote and teardown, so it ranks with PAN-5995 (UAT train follow-ups) rather than the low CodeRabbit tail.
+
+### PAN-6006 (rank 16)
+
+New substrate follow-up from the independent review of PR #6005 (PAN-5990); four concrete, tested fixes that keep the workspace reaper from deleting real work, so it ranks just behind PAN-5990 itself.
 
 ### PAN-5833 (rank 17)
 
@@ -1029,10 +1030,10 @@ New issue. Worker delegation is the supported path for sub-tasks, and it fails o
 {
   "version": 1,
   "project": "overdeck",
-  "generatedAt": "2026-12-04T02:48:22Z",
+  "generatedAt": "2026-12-04T03:48:07Z",
   "model": "claude-opus-5-5",
   "pass": "incremental",
-  "openCount": 694,
+  "openCount": 695,
   "nodes": [
     {
       "issue": "PAN-5960",
@@ -1044,19 +1045,6 @@ New issue. Worker delegation is the supported path for sub-tasks, and it fails o
       "dependsOn": [],
       "why": "Fly remote smoke test: add a short Remote workspaces (Fly.io) subsection to concepts.mdx, run with pan start --remote.",
       "rationale": "New issue already in the pipeline, so it is pinned at rank 1 like the other in-flight work; its own value is a small docs change plus a live check of the Resources page paid band.",
-      "gate": "auto",
-      "planning": "auto"
-    },
-    {
-      "issue": "PAN-5965",
-      "rank": 1,
-      "size": "S",
-      "importance": "high",
-      "score": 72,
-      "condition": "ok",
-      "dependsOn": [],
-      "why": "Merge Train copy claims each ready PR auto-merges, but GitLab and polyrepo projects are never scheduled; make the copy honest now.",
-      "rationale": "New issue already in the pipeline, so it is pinned at rank 1 rather than ranked. Labeled substrate-improvement: the operator was misled into waiting for MYN merges that can never happen automatically; the copy fix is small, and the real GitLab auto-merge path is a separate operator design decision.",
       "gate": "auto",
       "planning": "auto"
     },
@@ -1512,6 +1500,21 @@ New issue. Worker delegation is the supported path for sub-tasks, and it fails o
       "dependsOn": [],
       "why": "6 CodeRabbit findings (3 major) on merged PAN-5966 UAT fix: overlapping promotes, unresolved contributions, teardown lock waits.",
       "rationale": "New follow-up to the in-pipeline UAT train fix. Three Major findings are concurrency holes in UAT promote and teardown, so it ranks with PAN-5995 (UAT train follow-ups) rather than the low CodeRabbit tail.",
+      "gate": "auto",
+      "planning": "auto"
+    },
+    {
+      "issue": "PAN-6006",
+      "rank": 16,
+      "size": "M",
+      "importance": "high",
+      "score": 68,
+      "condition": "ok",
+      "dependsOn": [
+        "PAN-5990"
+      ],
+      "why": "Reaper keep rules: see stash merge commits, hash-check edited Overdeck-written files, inspect .devcontainer, find ignored nested clones.",
+      "rationale": "New substrate follow-up from the independent review of PR #6005 (PAN-5990); four concrete, tested fixes that keep the workspace reaper from deleting real work, so it ranks just behind PAN-5990 itself.",
       "gate": "auto",
       "planning": "auto"
     },
@@ -2424,6 +2427,22 @@ New issue. Worker delegation is the supported path for sub-tasks, and it fails o
       "rationale": "New issue found while planning PAN-5665. Non-Claude transcript lookups resolve by tmux session name with a fallback, so a recreated conversation may show the previous run's file until the new one writes; the code sites are named but the bug is unconfirmed, so it is needs-refinement and ranks beside the other medium follow-ups.",
       "gate": "auto",
       "planning": "auto"
+    },
+    {
+      "issue": "PAN-6004",
+      "rank": 85,
+      "size": "XL",
+      "importance": "high",
+      "score": 64,
+      "condition": "ok",
+      "dependsOn": [
+        "PAN-5754"
+      ],
+      "why": "Epic, isolation layer 2: no operator-authority process runs, installs or builds agent-writable files; 8 items, children not filed yet.",
+      "rationale": "New substrate epic following PAN-5754 (layer 1); ranked with the existing isolation follow-ups (PAN-5996..PAN-6002) since its children are not yet filed as issues and layer 1 is still in the pipeline.",
+      "gate": "auto",
+      "planning": "auto",
+      "isEpic": true
     },
     {
       "issue": "PAN-3118",
@@ -10518,18 +10537,18 @@ New issue. Worker delegation is the supported path for sub-tasks, and it fails o
       "confidence": 0.8
     },
     {
+      "from": "PAN-5754",
+      "to": "PAN-6004",
+      "type": "unblocks",
+      "source": "ai-inferred",
+      "confidence": 0.8
+    },
+    {
       "from": "PAN-5792",
       "to": "PAN-5819",
       "type": "informs",
       "source": "ai-inferred",
       "confidence": 0.5
-    },
-    {
-      "from": "PAN-5792",
-      "to": "PAN-5965",
-      "type": "informs",
-      "source": "ai-inferred",
-      "confidence": 0.4
     },
     {
       "from": "PAN-5824",
@@ -10698,6 +10717,13 @@ New issue. Worker delegation is the supported path for sub-tasks, and it fails o
       "type": "informs",
       "source": "ai-inferred",
       "confidence": 0.6
+    },
+    {
+      "from": "PAN-5990",
+      "to": "PAN-6006",
+      "type": "informs",
+      "source": "ai-inferred",
+      "confidence": 0.8
     },
     {
       "from": "PAN-5999",

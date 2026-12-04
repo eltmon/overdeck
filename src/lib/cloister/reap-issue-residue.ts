@@ -86,6 +86,9 @@ export async function reapIssueResidue(projectPath: string, issueId: string): Pr
   // A merged branch proves nothing about the working trees: the folder (and
   // every `.swarm/worker-<n>` worktree in it) is force-removed below, so any
   // uncommitted work keeps the folder, the branches and the volumes (PAN-5979).
+  // So do commits the merged branch does not hold, a rebase or merge in
+  // progress, precious gitignored files (`.env*`, dumps, `.tmp/`) and files in
+  // the synced `.claude/` folders that pan sync did not write (PAN-5990).
   // Decided before the teardown, which wipes volumes exactly when reapDisk.
   let dirtyReason: string | null = null;
   if (reapDisk) {
@@ -115,7 +118,7 @@ export async function reapIssueResidue(projectPath: string, issueId: string): Pr
 
   if (!reapDisk) {
     actions.push(dirtyReason
-      ? `skipped disk reap for ${issueId} — uncommitted work kept (${dirtyReason})`
+      ? `skipped disk reap for ${issueId} — work kept (${dirtyReason})`
       : `skipped disk reap for ${issueId} — merge not proven (${mergeProof})`);
     return actions;
   }
