@@ -75,6 +75,7 @@ export function useAutosavePipeline({
           ]);
           invalidateAvailableModelsCache();
           queryClient.invalidateQueries({ queryKey: ['settings'] });
+          queryClient.invalidateQueries({ queryKey: ['display-currency'] });
           queryClient.invalidateQueries({ queryKey: ['conversation-search-status'] });
           queryClient.setQueryData(['voice-settings'], savedVoiceSettings);
           queryClient.invalidateQueries({ queryKey: ['tracker-status'] });

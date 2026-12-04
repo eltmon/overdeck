@@ -8,6 +8,7 @@ import { createInterface } from 'node:readline/promises';
 import { stdin as input, stdout as output } from 'node:process';
 import { enrichSessions, CostThresholdError } from '../../../lib/conversations/enrichment/index.js';
 import type { EnrichmentTier } from '../../../lib/conversations/enrichment/index.js';
+import { formatDisplayCost } from '../../../lib/currency/display.js';
 
 async function confirmCost(): Promise<boolean> {
   if (!input.isTTY) return false;
@@ -22,7 +23,7 @@ async function confirmCost(): Promise<boolean> {
 
 function formatCost(actualCost: number | null | undefined, estimatedCost: number | undefined): string {
   const cost = actualCost ?? estimatedCost ?? 0;
-  return `$${cost.toFixed(4)}${actualCost == null ? ' estimated' : ''}`;
+  return `${formatDisplayCost(cost)}${actualCost == null ? ' estimated' : ''}`;
 }
 
 export async function enrichAction(
@@ -114,8 +115,8 @@ export async function enrichAction(
   } catch (err) {
     if (err instanceof CostThresholdError) {
       console.log();
-      console.log(chalk.yellow(`Estimated cost: $${err.estimatedCost.toFixed(4)} for ${err.sessionCount} sessions`));
-      console.log(chalk.yellow(`Threshold:      $${err.threshold.toFixed(2)}`));
+      console.log(chalk.yellow(`Estimated cost: ${formatDisplayCost(err.estimatedCost)} for ${err.sessionCount} sessions`));
+      console.log(chalk.yellow(`Threshold:      ${formatDisplayCost(err.threshold)}`));
 
       if (!yes && !(await confirmCost())) {
         return exitCli(1);

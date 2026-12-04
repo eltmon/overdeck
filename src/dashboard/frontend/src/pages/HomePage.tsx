@@ -3,7 +3,8 @@ import { AlertTriangle } from 'lucide-react';
 import { useQuery } from '@tanstack/react-query';
 import { NotificationClassBadge } from '../components/NotificationClassBadge';
 import { ActionStatusChip } from '../components/ActionStatusChip';
-import { compareIssueIds, type AgentSnapshot, type FeatureRegistryEntry, type MemoryHealthSnapshot, type MemoryObservation, type MemoryStatus } from '@overdeck/contracts';
+import { compareIssueIds, type AgentSnapshot, type DisplayCurrency, type FeatureRegistryEntry, type MemoryHealthSnapshot, type MemoryObservation, type MemoryStatus } from '@overdeck/contracts';
+import { formatCost, useMoneyFormat } from '../lib/displayCurrency';
 import { WorkspaceStatusCard, type WorkspaceStatusStats } from '../components/CommandDeck/WorkspaceStatusCard';
 import { fetchProjects, filterSpecOnlyPlanned, type ProjectData } from '../components/CommandDeck/projectsData';
 import { usePlannedBacklogVisibility } from '../hooks/usePlannedBacklogVisibility';
@@ -139,13 +140,14 @@ export function HomePage({ onOpenWorkspaceHome, onNewProject, onSelectProject, o
   // The same selectors as the top bar's agents menu and Needs-you button, so the counts agree (PAN-5292 FR-E8).
   const needsYouCount = useNeedsYouItems().length;
   const agentsWorking = useAgentsWorking();
+  const { display } = useMoneyFormat();
   const summaryCards = useMemo(() => buildSummaryCardViews(buildHomeSummaryCards({
     agentsById,
     derivedIssueStateByIssueId,
     agentsWorking,
     needsYouCount,
     dailyCost: metricsQuery.data?.today?.totalCost,
-  })), [agentsById, agentsWorking, needsYouCount, metricsQuery.data?.today?.totalCost, derivedIssueStateByIssueId]);
+  }), display), [agentsById, agentsWorking, needsYouCount, metricsQuery.data?.today?.totalCost, derivedIssueStateByIssueId, display]);
 
   return (
     <div className="h-full w-full overflow-y-auto bg-background">
@@ -472,7 +474,7 @@ function buildHomeSummaryCards({
   };
 }
 
-function buildSummaryCardViews(summary: HomeSummaryCards): SummaryCardView[] {
+function buildSummaryCardViews(summary: HomeSummaryCards, display: DisplayCurrency): SummaryCardView[] {
   return [
     {
       label: 'Agents working',
@@ -500,7 +502,7 @@ function buildSummaryCardViews(summary: HomeSummaryCards): SummaryCardView[] {
     },
     {
       label: 'Cost today',
-      value: summary.dailyCost === null ? 'Unavailable' : `$${summary.dailyCost.toFixed(2)}`,
+      value: summary.dailyCost === null ? 'Unavailable' : formatCost(summary.dailyCost, undefined, display),
       detail: 'UTC daily cost summary',
       tone: summary.dailyCost === null ? 'text-muted-foreground' : 'text-success',
     },

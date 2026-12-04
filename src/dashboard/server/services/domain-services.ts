@@ -17,7 +17,7 @@ import { startSessionContextWriter } from './session-context-writer.js';
 import { markEventStoreProjectionReady } from './project-ci-refill-startup.js';
 import { emitActivityDetailed } from '../../../lib/activity-logger.js';
 import { captureCheckpoint, diffCheckpointFiles, isCheckpointTargetDisabled, listCheckpoints } from '../../../lib/checkpoint/checkpoint-manager.js';
-import { isTerminalTurnDiffSummaryStatus } from '@overdeck/contracts';
+import { formatUsd, isTerminalTurnDiffSummaryStatus } from '@overdeck/contracts';
 import { randomUUID } from 'crypto';
 
 // ─── EventStoreService ────────────────────────────────────────────────────────
@@ -181,7 +181,7 @@ export function mapDomainEventToDetailed(event: StoredEvent): {
     case 'cost.event_recorded': {
       const cost = Number(p['cost']);
       if (Number.isFinite(cost) && cost <= 0) return null;
-      return { source: 'costs', level: 'info', message: `Cost event: $${(p['cost'] as number)?.toFixed?.(2) ?? p['cost']} for ${p['agentId']}`, issueId, triggeringEvent: event.type };
+      return { source: 'costs', level: 'info', message: `Cost event: ${typeof p['cost'] === 'number' ? formatUsd(p['cost']) : p['cost']} for ${p['agentId']}`, issueId, triggeringEvent: event.type };
     }
     default:
       return null;

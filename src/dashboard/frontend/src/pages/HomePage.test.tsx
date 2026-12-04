@@ -242,6 +242,14 @@ describe('HomePage', () => {
     expect(summaryCard('Needs you')).toHaveTextContent('0');
   });
 
+  it('renders the Cost today card through the display-currency formatter (ac3)', async () => {
+    vi.stubGlobal('fetch', homeFetchStub({ '/api/metrics/summary': { today: { totalCost: 12.4 } } }));
+
+    renderHomePage();
+
+    expect(await screen.findByText('$12.40')).toBeInTheDocument();
+  });
+
   it('renders cost as unavailable when metrics summary is absent', async () => {
     vi.stubGlobal('fetch', homeFetchStub({ '/api/metrics/summary': new Response(null, { status: 500 }) }));
 

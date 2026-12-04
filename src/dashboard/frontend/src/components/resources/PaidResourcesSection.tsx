@@ -1,6 +1,7 @@
 import { useNow } from '../../hooks/useNow';
 import type { PaidMachine, PaidResourcesSnapshot } from '../../types';
 import { navigateToIssue, relativeTime } from '../AgentPillPopoverRow';
+import { Money } from '../shared/Money';
 
 /**
  * PAN-5840 WI-4: "What you're paying for" — the Fly machines this host
@@ -63,8 +64,8 @@ export function PaidResourcesSection({ paid, now: nowOverride }: PaidResourcesSe
                 <td className="px-3 py-2 font-mono-ui text-xs text-foreground">{machine.region}</td>
                 <td className="px-3 py-2 text-muted-foreground">{machine.createdAt ? relativeTime(machine.createdAt, now) : 'unknown'}</td>
                 <td className="px-3 py-2"><OwnerCell machine={machine} /></td>
-                <td className="px-3 py-2 text-right"><Money value={machine.usdPerHour} suffix="/h" /></td>
-                <td className="px-3 py-2 text-right"><Money value={machine.usdMonthToDate} /></td>
+                <td className="px-3 py-2 text-right"><Money usd={machine.usdPerHour} suffix={machine.usdPerHour === null ? undefined : '/h'} empty="not measured" className="font-mono-ui tabular-nums text-signal-cost-foreground" /></td>
+                <td className="px-3 py-2 text-right"><Money usd={machine.usdMonthToDate} empty="not measured" className="font-mono-ui tabular-nums text-signal-cost-foreground" /></td>
               </tr>
             ))}
           </tbody>
@@ -74,8 +75,8 @@ export function PaidResourcesSection({ paid, now: nowOverride }: PaidResourcesSe
                 Total · {paid.machines.length} {paid.machines.length === 1 ? 'machine' : 'machines'}
                 {priced.length > 0 && unpricedCount > 0 && <span className="text-muted-foreground"> ({unpricedCount} not measured)</span>}
               </td>
-              <td className="px-3 py-2 text-right"><Money value={priced.length > 0 ? perHour : null} suffix="/h" /></td>
-              <td className="px-3 py-2 text-right"><Money value={priced.length > 0 ? month : null} /></td>
+              <td className="px-3 py-2 text-right"><Money usd={priced.length > 0 ? perHour : null} suffix={priced.length > 0 ? '/h' : undefined} empty="not measured" className="font-mono-ui tabular-nums text-signal-cost-foreground" /></td>
+              <td className="px-3 py-2 text-right"><Money usd={priced.length > 0 ? month : null} empty="not measured" className="font-mono-ui tabular-nums text-signal-cost-foreground" /></td>
             </tr>
           </tfoot>
         </table>
@@ -112,7 +113,3 @@ function OwnerCell({ machine }: { machine: PaidMachine }) {
   );
 }
 
-function Money({ value, suffix = '' }: { value: number | null; suffix?: string }) {
-  if (value === null) return <span className="text-xs text-muted-foreground">not measured</span>;
-  return <span className="font-mono-ui tabular-nums text-signal-cost-foreground">${value.toFixed(2)}{suffix}</span>;
-}

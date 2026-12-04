@@ -1,6 +1,8 @@
 /**
  * Facet filter panel for session list (PAN-457)
  */
+import { useMoneyFormat } from '../../lib/displayCurrency';
+import { Money } from '../shared/Money';
 
 interface Filters {
   source?: 'all' | 'discovered' | 'managed-archived';
@@ -58,6 +60,7 @@ const SOURCE_OPTIONS = [
 ] as const;
 
 export function FacetPanel({ filters, facets, onChange }: Props) {
+  const { formatCost } = useMoneyFormat();
   const showHarnesses = facets.harnesses.some((harness) => harness.value !== 'claude-code');
 
   return (
@@ -288,7 +291,7 @@ export function FacetPanel({ filters, facets, onChange }: Props) {
               className="w-full text-left text-[10px] text-muted-foreground hover:text-foreground truncate"
               title={workspace.value}
             >
-              {workspace.count} · ${(workspace.cost ?? 0).toFixed(4)} · {workspace.value}
+              {workspace.count} · <Money usd={workspace.cost ?? 0} /> · {workspace.value}
             </button>
           ))}
         </div>
@@ -310,7 +313,7 @@ export function FacetPanel({ filters, facets, onChange }: Props) {
                   ? 'bg-primary text-primary-foreground'
                   : 'bg-card text-muted-foreground hover:text-foreground'
               }`}
-              title={`Estimated total $${(range.cost ?? 0).toFixed(4)}`}
+              title={`Estimated total ${formatCost(range.cost ?? 0)}`}
             >
               {range.label ?? range.value}: {range.count}
             </button>

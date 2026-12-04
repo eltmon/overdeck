@@ -347,5 +347,7 @@ export interface SettingsConfig {
   dashboard?: { require_token_mint?: boolean };
   /** PAN-5108: machine-wide automatic coding-agent CLI updates (default true). */
   harnesses?: { auto_update?: boolean };
+  /** PAN-6010: the currency/locale costs display in. */
+  display?: { currency?: string; locale?: string };
   tiered_execution?: TieredExecutionConfig;
 }

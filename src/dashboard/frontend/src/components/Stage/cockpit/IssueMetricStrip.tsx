@@ -4,6 +4,7 @@ import {
   useIssueCostsQuery,
   useActivityQuery,
 } from '../../CommandDeck/ZoneCOverviewTabs/queries'
+import { Money } from '../../shared/Money'
 
 interface Metric {
   label: string
@@ -64,7 +65,7 @@ export function IssueMetricStrip({ issueId }: { issueId: string }) {
     const out: Metric[] = [
       {
         label: 'Cost to date',
-        value: cost > 0 ? `$${cost.toFixed(2)}` : '—',
+        value: cost > 0 ? <Money usd={cost} /> : '—',
         sub: tokenSub,
       },
       {

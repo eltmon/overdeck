@@ -3,6 +3,7 @@ import type { ReactNode } from 'react';
 import type { Conversation } from '../../CommandDeck/ConversationList';
 import { ConversationMachineChip } from '../ConversationMachineBanner';
 import { ConversationBranchMeta } from '../ConversationBranchMeta';
+import { Money } from '../../shared/Money';
 import type { HeaderChanges } from './headerChanges';
 import styles from '../../CommandDeck/styles/command-deck.module.css';
 
@@ -98,9 +99,7 @@ export function ConversationStatusLine({ conversation, status, changes = null }:
       {conversation.totalCost !== undefined && conversation.totalCost > 0 && (
         <>
           <Sep />
-          <span className="tabular-nums text-signal-cost-foreground">
-            {conversation.totalCost < 0.01 ? '<$0.01' : `$${conversation.totalCost.toFixed(2)}`}
-          </span>
+          <Money usd={conversation.totalCost} className="tabular-nums text-signal-cost-foreground" />
         </>
       )}
     </div>

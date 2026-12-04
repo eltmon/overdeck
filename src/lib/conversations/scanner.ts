@@ -14,6 +14,7 @@
 
 import { promises as fs } from 'fs';
 import { basename, join, relative, resolve } from 'path';
+import { formatUsd } from '@overdeck/contracts';
 import { encodeClaudeProjectDir } from '../runtimes/storage/claude-code.js';
 import { homedir } from 'os';
 
@@ -382,8 +383,8 @@ export function validateEstimatedCost(
   const tolerance = Math.max(0.01, actualCost * 0.20);
   if (delta > tolerance) {
     warnings.push(
-      `Estimated cost for ${jsonlPath} differs from cost_events by $${delta.toFixed(4)} ` +
-      `(estimated $${estimatedCost.toFixed(4)}, actual $${actualCost.toFixed(4)})`,
+      `Estimated cost for ${jsonlPath} differs from cost_events by ${formatUsd(delta)} ` +
+      `(estimated ${formatUsd(estimatedCost)}, actual ${formatUsd(actualCost)})`,
     );
   }
 }

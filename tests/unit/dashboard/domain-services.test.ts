@@ -106,16 +106,27 @@ describe('EventStoreService', () => {
         sequence: 1,
         type: 'cost.event_recorded',
         timestamp: new Date().toISOString(),
-        payload: { issueId: 'PAN-1989', agentId: 'agent-pan-1989', cost: 0.015 },
+        payload: { issueId: 'PAN-1989', agentId: 'agent-pan-1989', cost: 0.42 },
       });
 
       expect(detailed).toMatchObject({
         source: 'costs',
         level: 'info',
-        message: 'Cost event: $0.01 for agent-pan-1989',
+        message: 'Cost event: $0.42 for agent-pan-1989',
         issueId: 'PAN-1989',
         triggeringEvent: 'cost.event_recorded',
       });
+    });
+
+    it('keeps the raw value when cost is not a number (ac3)', () => {
+      const detailed = mapDomainEventToDetailed({
+        sequence: 1,
+        type: 'cost.event_recorded',
+        timestamp: new Date().toISOString(),
+        payload: { issueId: 'PAN-1989', agentId: 'agent-pan-1989', cost: 'n/a' },
+      });
+
+      expect(detailed).toMatchObject({ message: 'Cost event: n/a for agent-pan-1989' });
     });
   });
 

@@ -2,6 +2,7 @@ import { useQuery } from '@tanstack/react-query';
 import { Loader2, Cpu, Layers } from 'lucide-react';
 import { costBucketLabel } from '../lib/cost-bucket-labels';
 import { Modal } from './shared/Modal';
+import { Money } from './shared/Money';
 import formStyles from './shared/ModalForm.module.css';
 
 interface CostBreakdownModalProps {
@@ -44,14 +45,6 @@ const STAGE_CONFIG: Record<string, { label: string; color: string }> = {
   interactive: { label: 'Interactive', color: 'text-cyan-400' },
   unknown: { label: 'Other', color: 'text-muted-foreground' },
 };
-
-function formatCost(cost: number): string {
-  if (cost >= 100) return `$${cost.toFixed(0)}`;
-  if (cost >= 10) return `$${cost.toFixed(1)}`;
-  if (cost >= 0.01) return `$${cost.toFixed(2)}`;
-  if (cost > 0) return `$${cost.toFixed(4)}`;
-  return '$0';
-}
 
 function formatTokens(tokens: number): string {
   if (tokens >= 1_000_000) return `${(tokens / 1_000_000).toFixed(1)}M`;
@@ -129,7 +122,7 @@ export function CostBreakdownModal({ issueId, isOpen, onClose }: CostBreakdownMo
             {/* Total */}
             <div className="flex items-baseline justify-between">
               <span className="text-muted-foreground text-sm">Total Cost</span>
-              <span className="text-2xl font-bold text-emerald-400">{formatCost(totalCost)}</span>
+              <span className="text-2xl font-bold text-emerald-400"><Money usd={totalCost} /></span>
             </div>
 
             {/* Token summary */}
@@ -170,7 +163,7 @@ export function CostBreakdownModal({ issueId, isOpen, onClose }: CostBreakdownMo
                           <div className="flex items-center gap-3 text-muted-foreground text-xs">
                             <span>{formatTokens(info.tokens)} tokens</span>
                             <span>{info.calls} calls</span>
-                            <span className="text-foreground font-medium w-16 text-right">{formatCost(info.cost)}</span>
+                            <span className="text-foreground font-medium w-16 text-right"><Money usd={info.cost} /></span>
                           </div>
                         </div>
                         <div className="h-1 bg-popover rounded-full overflow-hidden">
@@ -203,7 +196,7 @@ export function CostBreakdownModal({ issueId, isOpen, onClose }: CostBreakdownMo
                           <div className="flex items-center gap-3 text-muted-foreground text-xs">
                             <span>{formatTokens(info.tokens)} tokens</span>
                             <span>{info.calls} calls</span>
-                            <span className="text-foreground font-medium w-16 text-right">{formatCost(info.cost)}</span>
+                            <span className="text-foreground font-medium w-16 text-right"><Money usd={info.cost} /></span>
                           </div>
                         </div>
                         <div className="h-1 bg-popover rounded-full overflow-hidden">

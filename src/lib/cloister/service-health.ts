@@ -1,5 +1,6 @@
 /** Cloister health monitoring seam. */
 import { Effect } from 'effect';
+import { formatUsd } from '@overdeck/contracts';
 import { getAgentState, listRunningAgents } from '../agents.js';
 import { getRuntimeForAgent } from '../runtimes/index.js';
 import { listLiveAgentIds } from '../terminal-backends/inventory.js';
@@ -380,11 +381,11 @@ export function checkCostAlerts(host: HealthHost, agentIds: string[]): void {
         // Log the alert
         if (alert.level === 'limit_reached') {
           console.error(
-            `🔔 COST LIMIT REACHED: ${alert.type} for ${entityLabel} - $${alert.currentCost.toFixed(2)} / $${alert.limit.toFixed(2)}`
+            `🔔 COST LIMIT REACHED: ${alert.type} for ${entityLabel} - ${formatUsd(alert.currentCost)} / ${formatUsd(alert.limit)}`
           );
         } else {
           console.warn(
-            `🔔 Cost warning: ${alert.type} for ${entityLabel} at ${alert.percentUsed.toFixed(0)}% ($${alert.currentCost.toFixed(2)} / $${alert.limit.toFixed(2)})`
+            `🔔 Cost warning: ${alert.type} for ${entityLabel} at ${alert.percentUsed.toFixed(0)}% (${formatUsd(alert.currentCost)} / ${formatUsd(alert.limit)})`
           );
         }
       }

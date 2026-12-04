@@ -5,6 +5,7 @@ import { XTerminal } from '../../XTerminal';
 import { ConversationPanel } from '../../chat/ConversationPanel';
 import { ChatMarkdown } from '../../chat/ChatMarkdown';
 import type { Conversation } from '../ConversationList';
+import { Money } from '../../shared/Money';
 
 interface ActivitySection {
   type: string;
@@ -72,11 +73,6 @@ function formatModel(model: string): string {
     .replace('claude-haiku-4-5-20251001', 'Haiku 4.5')
     .replace('claude-', '')
     .replace('specialist', '');
-}
-
-function formatCost(cost: number): string {
-  if (cost < 0.01) return '<$0.01';
-  return `$${cost.toFixed(2)}`;
 }
 
 function getPreviewLine(transcript: string): string {
@@ -239,7 +235,7 @@ export function AgentSection({ section, isUnread, onClick, cost, defaultExpanded
           {section.duration !== null && ` (${formatDuration(section.duration)})`}
         </span>
         {cost !== undefined && cost > 0 && (
-          <span className={styles.sectionCost}>{formatCost(cost)}</span>
+          <span className={styles.sectionCost}><Money usd={cost} /></span>
         )}
         {isUnread && <div className={styles.unreadDot} />}
 

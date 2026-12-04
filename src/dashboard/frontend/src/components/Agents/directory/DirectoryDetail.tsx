@@ -19,12 +19,7 @@ import { DirectoryStateBadge } from './DirectoryStateBadge';
 import { displayStateOf, externalSourceLabel, hoursSince, known } from './directory-state';
 import { agentSubagentTranscriptQueryKey, DirectoryTranscript } from './DirectoryTranscript';
 import { isLiveState, parentLabel } from './directory-tree';
-
-function formatCost(value: number): string {
-  if (value >= 100) return `$${value.toFixed(0)}`;
-  if (value >= 1) return `$${value.toFixed(2)}`;
-  return `$${value.toFixed(3)}`;
-}
+import { Money } from '../../shared/Money';
 
 /**
  * Cost for kinds the list does not price (D-cost): the transcript's
@@ -87,7 +82,7 @@ function DirectoryDetailBody({ entry, entriesById, onSelectEntry }: { entry: Dir
           {runtime && <span className="font-mono-ui">· {runtime}</span>}
           {entry.startedAt && <span>· started {formatRelativeTime(entry.startedAt, now)}</span>}
           {entry.lastActivityAt && <span>· active {formatRelativeTime(entry.lastActivityAt, now)}</span>}
-          {cost !== null && <span className="font-mono-ui tabular-nums text-signal-cost">· {formatCost(cost)}</span>}
+          {cost !== null && <span className="font-mono-ui tabular-nums text-signal-cost">· <Money usd={cost} /></span>}
         </div>
         {entry.parentId && (
           <button

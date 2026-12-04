@@ -10,6 +10,7 @@ import type { ReactNode } from 'react';
 import { Loader2 } from 'lucide-react';
 
 import { Modal } from '../shared/Modal';
+import { Money } from '../shared/Money';
 import formStyles from '../shared/ModalForm.module.css';
 
 interface ReindexEstimate {
@@ -84,7 +85,7 @@ export function ReindexConfirmDialog({
           <div className="rounded-md border border-border bg-muted/30 px-3 py-2 text-xs space-y-1">
             <div className="flex justify-between">
               <span>Estimated cost</span>
-              <span className="text-foreground font-medium">${estimate.estimatedUsd.toFixed(4)}</span>
+              <span className="text-foreground font-medium"><Money usd={estimate.estimatedUsd} /></span>
             </div>
             <div className="flex justify-between">
               <span>Tokens to embed</span>

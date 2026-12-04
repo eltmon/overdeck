@@ -19,6 +19,7 @@ import { AnywhereDialogHost } from './components/Settings/anywhere/AnywhereDialo
 import { AgentRequestDialogHost } from './components/AgentRequestDialogHost';
 import { RestartRecoveryDialogHost } from './components/RestartRecoveryDialog';
 import { ImageLightboxHost } from './components/chat/ImageLightbox';
+import { DisplayCurrencyBootstrap } from './components/DisplayCurrencyBootstrap';
 import { startBootRequests } from './lib/bootRequests';
 import './index.css';
 
@@ -88,6 +89,7 @@ ReactDOM.createRoot(document.getElementById('root')!).render(
       <QueryClientProvider client={queryClient}>
         <DialogProvider>
           <App />
+          <DisplayCurrencyBootstrap />
           <LinkPullRequestDialogHost />
           <ConversationScheduleDialogHost />
           <PullHereDialogHost />

@@ -123,6 +123,8 @@ function isBindRecord(value: unknown): value is Record<string, unknown> {
   return !!value && typeof value === 'object' && !Array.isArray(value) && !(value instanceof Uint8Array);
 }
 
+const DOLLAR_PARAM_PREFIX = '$';
+
 function normalizeNamedBindRecord(sql: string, record: Record<string, unknown>): Record<string, unknown> {
   const normalized: Record<string, unknown> = {};
   let changed = false;
@@ -137,7 +139,7 @@ function normalizeNamedBindRecord(sql: string, record: Record<string, unknown>):
       continue;
     }
 
-    const prefixedKey = [`@${key}`, `:${key}`, `$${key}`].find((candidate) => sql.includes(candidate));
+    const prefixedKey = [`@${key}`, `:${key}`, `${DOLLAR_PARAM_PREFIX}${key}`].find((candidate) => sql.includes(candidate));
     if (!prefixedKey) {
       changed = true;
       continue;

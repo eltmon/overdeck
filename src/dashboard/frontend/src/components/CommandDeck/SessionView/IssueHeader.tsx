@@ -14,6 +14,7 @@ import styles from '../styles/command-deck.module.css';
 import { useDerivedIssueState } from '../../../lib/store';
 import type { DerivedIssueState } from '../../../types';
 import { AutoMergeToggle } from '../../AutoMergeToggle';
+import { Money } from '../../shared/Money';
 
 type PlanningStageData = Pick<PlanningSummaryResponse, 'hasPrd' | 'hasState'>;
 
@@ -145,11 +146,6 @@ function deriveStageStatuses(
   ];
 }
 
-function formatCost(cost: number): string {
-  if (cost < 0.01) return '<$0.01';
-  return `$${cost.toFixed(2)}`;
-}
-
 export function IssueHeader({ issueId, title, url }: IssueHeaderProps) {
 
   const planningSummary = usePlanningSummaryWithOverridesQuery(issueId, {
@@ -263,7 +259,7 @@ export function IssueHeader({ issueId, title, url }: IssueHeaderProps) {
             />
           )}
           {resolvedTotalCost !== null && (
-            <span className={styles.issueHeaderCost} data-testid="zone-a-cost">{formatCost(resolvedTotalCost)}</span>
+            <span className={styles.issueHeaderCost} data-testid="zone-a-cost"><Money usd={resolvedTotalCost} /></span>
           )}
           <AutoMergeToggle issueId={issueId} compact />
         </div>

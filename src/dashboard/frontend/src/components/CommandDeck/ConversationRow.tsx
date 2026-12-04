@@ -25,6 +25,7 @@ import { TriageMenuItems } from './TriageMenuItems';
 import { formatLocalWhen, formatSnoozeWake, isSnoozed } from './conversation-triage';
 import { PullRequestBadge } from '../primitives/PullRequestBadge';
 import { conversationMetaParts } from './conversationMeta';
+import { useMoneyFormat } from '../../lib/displayCurrency';
 import styles from './styles/command-deck.module.css';
 
 function formatStalledTime(timestamp: string): string {
@@ -197,7 +198,8 @@ export function ConversationRow({
   const [moveSubmenuOpen, setMoveSubmenuOpen] = useState(false);
   const confirm = useConfirm();
   const now = useNow(60_000);
-  const meta = conversationMetaParts(conv, now);
+  const { display } = useMoneyFormat();
+  const meta = conversationMetaParts(conv, now, display);
 
   const openMenu = useCallback((e: React.MouseEvent | React.KeyboardEvent) => {
     e.stopPropagation();
