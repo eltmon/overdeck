@@ -14,6 +14,7 @@ import {
   type FormatMoneyOptions,
   formatMoney,
   formatUsd,
+  isValidCurrencyCode,
   USD_DISPLAY,
 } from '@overdeck/contracts';
 import { create } from 'zustand';
@@ -27,7 +28,14 @@ interface DisplayCurrencyState {
 export const useDisplayCurrencyStore = create<DisplayCurrencyState>((set) => ({
   display: { ...USD_DISPLAY, locale: navigator.language },
   response: null,
-  setResponse: (response) => set({ display: response, response }),
+  // A response whose currency isn't a real ISO code (a malformed or empty
+  // body from an unexpected proxy/stub) must not become `display`: every
+  // formatter trusts that field unconditionally, and Intl.NumberFormat
+  // throws rather than falling back when it's missing or invalid.
+  setResponse: (response) => set({
+    display: isValidCurrencyCode(response.currency) ? response : USD_DISPLAY,
+    response,
+  }),
 }));
 
 export function formatCost(usd: number | null | undefined, options?: FormatMoneyOptions, display?: DisplayCurrency): string {

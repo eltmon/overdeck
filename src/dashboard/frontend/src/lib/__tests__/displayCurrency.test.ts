@@ -48,6 +48,19 @@ describe('setResponse (ac2)', () => {
   });
 });
 
+describe('setResponse with a malformed body (regression)', () => {
+  it('falls back to USD instead of crashing when currency is missing', () => {
+    useDisplayCurrencyStore.getState().setResponse({} as DisplayCurrencyResponse);
+    expect(formatCost(12.4)).toBe('$12.40');
+    expect(useDisplayCurrencyStore.getState().display.currency).toBe('USD');
+  });
+
+  it('falls back to USD when currency is not a real ISO code', () => {
+    useDisplayCurrencyStore.getState().setResponse({ ...EUR_RESPONSE, currency: 'not-a-code' });
+    expect(formatCost(12.4)).toBe('$12.40');
+  });
+});
+
 describe('moneyTitle', () => {
   it('shows only the full value for a USD display', () => {
     expect(moneyTitle(1265287.43, USD_DISPLAY)).toBe('$1,265,287');

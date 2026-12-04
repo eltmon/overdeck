@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6010",
   "created": "2026-12-04T15:23:47.473Z",
-  "updated": "2026-12-04T18:33:41.744Z",
+  "updated": "2026-12-04T18:47:19.197Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -12,6 +12,11 @@
       "reason": "feedback",
       "note": "[2026-12-04T18:33Z] ci-monitor → FAILED — seq 1",
       "timestamp": "2026-12-04T18:33:41.744Z"
+    },
+    {
+      "reason": "feedback",
+      "note": "[2026-12-04T18:47Z] ci-monitor → FAILED — seq 2",
+      "timestamp": "2026-12-04T18:47:19.197Z"
     }
   ],
   "items": {
@@ -521,6 +526,13 @@
       "outcome": "failed",
       "timestamp": "2026-12-04T18:33:41Z",
       "markdownBody": "# CI Failure Feedback for PAN-6010\n\nPull request: https://github.com/eltmon/overdeck/pull/6028 (head `51d7efe0`)\n\nSource: check_run:lint-group (core)\n\n## Failing checks (1)\n\n### lint-group (core)\n\nJob log: `gh api repos/eltmon/overdeck/actions/jobs/145268987673/logs`  \nCheck: https://github.com/eltmon/overdeck/actions/runs/47398116226/job/145268987673  \n```\nion\n> bash scripts/lint-source-introspection.sh\n\n✗ src/dashboard/frontend/src/components/Settings/sections/__tests__/CurrencySection.test.tsx has 2 source-introspection read(s) but is not baselined.\n\nsource-introspection guard failed. Rewrite the test to exercise runtime behavior, or use --regen only in an audited accept-new-offender commit.\n##[error]Process completed with exit code 1.\nPost job cleanup.\n[command]/usr/bin/git version\ngit version 2.56.1\nTemporarily overriding HOME='/home/runner/work/_temp/74d3af80-5793-4562-ad2b-65546bbc2d29' before making global git config changes\nAdding repository directory to the temporary git global config as a safe directory\n[command]/usr/bin/git config --global --add safe.directory /home/runner/work/overdeck/overdeck\n[command]/usr/bin/git config --local --name-only --get-regexp core\\.sshCommand\n[command]/usr/bin/git submodule foreach --recursive sh -c \"git config --local --name-only --get-regexp 'core\\.sshCommand' && git config --local --unset-all 'core.sshCommand' || :\"\n[command]/usr/bin/git config --local --name-only --get-regexp http\\.https\\:\\/\\/github\\.com\\/\\.extraheader\nhttp.https://github.com/.extraheader\n[command]/usr/bin/git config --local --unset-all http.https://github.com/.extraheader\n[command]/usr/bin/git submodule foreach --recursive sh -c \"git config --local --name-only --get-regexp 'http\\.https\\:\\/\\/github\\.com\\/\\.extraheader' && git config --local --unset-all 'http.https://github.com/.extraheader' || :\"\n[command]/usr/bin/git config --local --name-only --get-regexp ^includeIf\\.gitdir:\n[command]/usr/bin/git submodule foreach --recursive git config --local --show-origin --name-only --get-regexp remote.origin.url\nCleaning up orphan processes\n##[warning]Node.js 20 is deprecated. The following actions target Node.js 20 but are being forced to run on Node.js 24: actions/checkout@v4, actions/setup-node@v4. For more information see: https://github.blog/changelog/2025-09-19-deprecation-of-node-20-on-github-actions-runners/\n```\n\n## Required action\n\nFix the failing checks, commit the fixes, and push an update. If a failure is marked [INHERITED FROM MAIN], it is not caused by your PR and does not need to be fixed in this branch.\n"
+    },
+    {
+      "seq": 2,
+      "specialist": "ci-monitor",
+      "outcome": "failed",
+      "timestamp": "2026-12-04T18:47:19Z",
+      "markdownBody": "# CI Failure Feedback for PAN-6010\n\nPull request: https://github.com/eltmon/overdeck/pull/6028 (head `0449c7d0`)\n\nSource: check_run:test-shard (4/4)\n\nFailed check: test — this project runs its tests on CI (`verification.tests: ci`), so the CI test job is the verification test gate. Reproduce with the project's test runner scoped to the failing test files; do not run the full suite locally.\n\n## Failing checks (1)\n\n### test-shard (4/4)\n\nJob log: `gh api repos/eltmon/overdeck/actions/jobs/145274562931/logs`  \nCheck: https://github.com/eltmon/overdeck/actions/runs/47399644993/job/145274562931  \n```\n\u001b[41m\u001b[1m FAIL \u001b[22m\u001b[49m \u001b[30m\u001b[42m root \u001b[49m\u001b[39m tests/e2e/styleguide-conformance.spec.ts\u001b[2m > \u001b[22mstyleguide rendered surface conformance\u001b[2m > \u001b[22mrenders shared primitives on the Pipeline route\n\u001b[41m\u001b[1m FAIL \u001b[22m\u001b[49m \u001b[30m\u001b[42m root \u001b[49m\u001b[39m tests/e2e/styleguide-conformance.spec.ts\u001b[2m > \u001b[22mstyleguide rendered surface conformance\u001b[2m > \u001b[22mrenders shared primitives on the Pipeline route\n\u001b[31m\u001b[1mAssertionError\u001b[22m: expected 0 to be greater than 0\u001b[39m\n\u001b[36m \u001b[2m❯\u001b[22m tests/e2e/styleguide-conformance.spec.ts:\u001b[2m455:107\u001b[22m\u001b[39m\n    \u001b[90m453|\u001b[39m     \u001b[35mconst\u001b[39m pipeline \u001b[33m=\u001b[39m \u001b[35mawait\u001b[39m \u001b[34mopenRoute\u001b[39m(\u001b[32m'/pipeline'\u001b[39m)\u001b[33m;\u001b[39m\n    \u001b[90m454|\u001b[39m     await expect.poll(() => pipeline.page.locator('[data-component=\"to…\n    \u001b[90m455|\u001b[39m     await expect.poll(() => pipeline.page.locator('[data-component=\"ph…\n    \u001b[90m   |\u001b[39m                                                                                                           \u001b[31m^\u001b[39m\n\n    \u001b[90m456|\u001b[39m     await expect.poll(() => pipeline.page.locator('[data-component=\"is…\n    \u001b[90m457|\u001b[39m     await expect.poll(() => pipeline.page.locator('[data-component=\"ve…\n\n\u001b[31m\u001b[1mCaused by: Error\u001b[22m: Matcher did not succeed in time.\u001b[39m\n\u001b[36m \u001b[2m❯\u001b[22m tests/e2e/styleguide-conformance.spec.ts:\u001b[2m455:5\u001b[22m\u001b[39m\n\n\u001b[31m\u001b[2m⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/14]⎯\u001b[22m\u001b[39m\n\n\u001b[41m\u001b[1m FAIL \u001b[22m\u001b[49m \u001b[30m\u001b[42m root \u001b[49m\u001b[39m tests/e2e/styleguide-conformance.spec.ts\u001b[2m > \u001b[22mstyleguide rendered surface conformance\u001b[2m > \u001b[22mrenders shared primitives on the Board route\n\u001b[41m\u001b[1m FAIL \u001b[22m\u001b[49m \u001b[30m\u001b[42m root \u001b[49m\u001b[39m tests/e2e/styleguide-conformance.spec.ts\u001b[2m > \u001b[22mstyleguide rendered surface conformance\u001b[2m > \u001b[22mrenders shared primitives on the Board route\n\u001b[31m\u001b[1mAssertionError\u001b[22m: expected 0 to be greater than 0\u001b[39m\n\u001b[36m \u001b[2m❯\u001b[22m tests/e2e/styl\n…\n\u001b[2m Test Files \u001b[22m \u001b[1m\u001b[31m2 failed\u001b[39m\u001b[22m\u001b[2m | \u001b[22m\u001b[1m\u001b[32m774 passed\u001b[39m\u001b[22m\u001b[90m (776)\u001b[39m\n```\n\n## Required action\n\nFix the failing checks, commit the fixes, and push an update. If a failure is marked [INHERITED FROM MAIN], it is not caused by your PR and does not need to be fixed in this branch.\n"
     }
   ]
 }
