@@ -10,6 +10,7 @@ import { getHarnessBehavior, type HarnessAgentIsolation } from '@overdeck/contra
 
 import type { AgentIsolationDeps } from '../../lib/agent-isolation/launch.js';
 import { checkClaudeSandboxPrerequisites, ISOLATION_ESCAPE_HATCH } from '../../lib/agent-isolation/prerequisites.js';
+import { defaultPushCredentialPaths, judgePushCredential, readPushCredential, type PushCredentialPaths } from '../../lib/agent-isolation/push-credential.js';
 import { readAgentIsolationConfig } from '../../lib/agent-isolation/config.js';
 import { loadGlobalConfig } from '../../lib/config-yaml/load.js';
 import type { YamlConfig } from '../../lib/config-yaml/schema.js';
@@ -23,9 +24,28 @@ interface CheckResult {
   fix?: string;
 }
 
+export interface ProjectPushCredential {
+  project: string;
+  remoteUrl: string;
+  helpers: string[];
+}
+
 export interface AgentIsolationDoctorDeps extends AgentIsolationDeps {
   /** The harnesses the configuration can launch; defaults to claude-code plus every configured `harness`. */
   harnesses?: readonly string[];
+  /** Each registered project's origin and credential helpers; defaults to reading them with git. */
+  pushCredentials?: () => Promise<ProjectPushCredential[]>;
+  pushCredentialPaths?: PushCredentialPaths;
+}
+
+async function registeredProjectPushCredentials(): Promise<ProjectPushCredential[]> {
+  const { listProjectsAsync } = await import('../../lib/projects.js');
+  const projects = await listProjectsAsync().catch(() => []);
+  const found = await Promise.all(projects.map(async ({ key, config }) => {
+    const read = config.path ? await readPushCredential(config.path) : null;
+    return read ? { project: key, ...read } : null;
+  }));
+  return found.filter((entry): entry is ProjectPushCredential => entry !== null);
 }
 
 /** claude-code, plus every `harness:` value under `roles` and `models.providers` in the config. */
@@ -88,6 +108,18 @@ export async function checkAgentIsolation(deps: AgentIsolationDoctorDeps = {}): 
           message: `missing ${report.missing.join(' and ')}: every isolated Claude Code agent is refused at launch`,
           fix: `${report.installCommand}, ${ISOLATION_ESCAPE_HATCH}`,
         });
+    // An isolated agent pushes its own branch; warn where the only credential is one the sandbox denies.
+    const paths = deps.pushCredentialPaths ?? defaultPushCredentialPaths();
+    for (const entry of await (deps.pushCredentials ?? registeredProjectPushCredentials)()) {
+      const verdict = judgePushCredential(entry.remoteUrl, entry.helpers, paths);
+      if (verdict.usable) continue;
+      checks.push({
+        name: `Agent push credential: ${entry.project}`,
+        status: 'warn',
+        message: `isolated agents cannot push ${entry.project}: ${verdict.reason}`,
+        fix: 'Use an https origin and run `gh auth setup-git`, so pushes go through the gh credential helper',
+      });
+    }
   }
   if (platform !== 'linux') {
     checks.push({

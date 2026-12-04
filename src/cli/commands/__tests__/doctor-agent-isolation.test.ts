@@ -7,10 +7,13 @@ import { describe, expect, it } from 'vitest';
 import { checkAgentIsolation, configuredHarnesses } from '../doctor-agent-isolation.js';
 
 const present = async (binary: string) => `/usr/bin/${binary}`;
+/** The registered projects are this host's; each case states the push credentials it reads. */
+const noPushCredentials = async () => [];
+const paths = { home: '/home/op', overdeckHome: '/home/op/.overdeck' };
 
 describe('pan doctor agent isolation (PAN-5754 FR-13)', () => {
   it('reports isolation on and the Claude Code sandbox ready on Linux', async () => {
-    const checks = await checkAgentIsolation({ config: {}, platform: 'linux', which: present, harnesses: ['claude-code'] });
+    const checks = await checkAgentIsolation({ pushCredentials: noPushCredentials, config: {}, platform: 'linux', which: present, harnesses: ['claude-code'] });
     expect(checks).toEqual([
       { name: 'Agent isolation', status: 'ok', message: 'on' },
       { name: 'Claude Code sandbox', status: 'ok', message: 'bwrap and socat found' },
@@ -18,7 +21,7 @@ describe('pan doctor agent isolation (PAN-5754 FR-13)', () => {
   });
 
   it('errors naming socat when it is missing on Linux', async () => {
-    const checks = await checkAgentIsolation({
+    const checks = await checkAgentIsolation({ pushCredentials: noPushCredentials,
       config: {},
       platform: 'linux',
       which: async (binary) => (binary === 'socat' ? null : '/usr/bin/bwrap'),
@@ -32,7 +35,7 @@ describe('pan doctor agent isolation (PAN-5754 FR-13)', () => {
   });
 
   it('warns once per configured harness that cannot fully isolate', async () => {
-    const checks = await checkAgentIsolation({ config: {}, platform: 'linux', which: present, harnesses: ['claude-code', 'codex', 'pi', 'muse', 'grok'] });
+    const checks = await checkAgentIsolation({ pushCredentials: noPushCredentials, config: {}, platform: 'linux', which: present, harnesses: ['claude-code', 'codex', 'pi', 'muse', 'grok'] });
     const rows = checks.filter((check) => check.name.startsWith('Agent isolation: '));
     expect(rows.map((row) => row.name)).toEqual(['Agent isolation: codex', 'Agent isolation: pi', 'Agent isolation: muse', 'Agent isolation: grok']);
     expect(rows.every((row) => row.status === 'warn')).toBe(true);
@@ -40,7 +43,7 @@ describe('pan doctor agent isolation (PAN-5754 FR-13)', () => {
   });
 
   it('warns that the peer rule is off off Linux, and about Docker access', async () => {
-    const checks = await checkAgentIsolation({ config: { agents: { isolation: { allow_docker: true } } }, platform: 'darwin', harnesses: ['claude-code'] });
+    const checks = await checkAgentIsolation({ pushCredentials: noPushCredentials, config: { agents: { isolation: { allow_docker: true } } }, platform: 'darwin', harnesses: ['claude-code'] });
     expect(checks.map((check) => [check.name, check.status])).toEqual([
       ['Agent isolation', 'ok'],
       ['Dashboard peer rule', 'warn'],
@@ -49,7 +52,7 @@ describe('pan doctor agent isolation (PAN-5754 FR-13)', () => {
   });
 
   it('warns and reports nothing else when isolation is switched off', async () => {
-    const checks = await checkAgentIsolation({ config: { agents: { isolation: { enabled: false } } }, platform: 'linux', which: async () => null });
+    const checks = await checkAgentIsolation({ pushCredentials: noPushCredentials, config: { agents: { isolation: { enabled: false } } }, platform: 'linux', which: async () => null });
     expect(checks).toHaveLength(1);
     expect(checks[0]).toMatchObject({ name: 'Agent isolation', status: 'warn' });
     expect(checks[0]!.message).toContain('agents.isolation.enabled: false');
@@ -60,5 +63,24 @@ describe('pan doctor agent isolation (PAN-5754 FR-13)', () => {
       roles: { work: { model: 'x', harness: 'codex' }, review: { model: 'y', sub: { security: { harness: 'pi' } } } },
       models: { providers: { kimi: { enabled: true, harness: 'kimi-code' } } },
     } as never).sort()).toEqual(['claude-code', 'codex', 'kimi-code', 'pi']);
+  });
+
+  it('warns for each project whose only push credential the sandbox denies (PAN-5754)', async () => {
+    const checks = await checkAgentIsolation({
+      config: {},
+      platform: 'linux',
+      which: present,
+      harnesses: ['claude-code'],
+      pushCredentialPaths: paths,
+      pushCredentials: async () => [
+        { project: 'blocked', remoteUrl: 'https://github.com/o/r.git', helpers: ['/usr/share/doc/git/contrib/credential/libsecret/git-credential-libsecret', 'store --file=/home/op/.overdeck/credentials/o-r'] },
+        { project: 'ssh', remoteUrl: 'git@github.com:o/s.git', helpers: [] },
+        { project: 'fine', remoteUrl: 'https://github.com/o/f.git', helpers: ['libsecret', '!/usr/bin/gh auth git-credential'] },
+      ],
+    });
+    const rows = checks.filter((check) => check.name.startsWith('Agent push credential'));
+    expect(rows.map((row) => row.name)).toEqual(['Agent push credential: blocked', 'Agent push credential: ssh']);
+    expect(rows.every((row) => row.status === 'warn' && row.fix?.includes('gh auth setup-git'))).toBe(true);
+    expect(rows[1]!.message).toContain('ssh');
   });
 });
