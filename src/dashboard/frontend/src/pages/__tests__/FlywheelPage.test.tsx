@@ -146,6 +146,16 @@ describe('FlywheelPage (PAN-3964 FR-8)', () => {
     await waitFor(() => expect(screen.getByRole('switch', { name: 'Merge train' })).toHaveAttribute('aria-checked', 'false'));
   });
 
+  it('the Merge train switch names the manual-merge exception (PAN-5965)', async () => {
+    setup(flywheelStatus());
+    renderWithQuery(<FlywheelPage />);
+    const mergeTrain = await screen.findByRole('switch', { name: 'Merge train' });
+    const title = mergeTrain.getAttribute('title') ?? '';
+    expect(title).toContain('never merge on their own');
+    expect(title.indexOf('Off: every ready PR merges on its own.')).toBeLessThan(title.indexOf('never merge on their own'));
+    expect(title.indexOf('never merge on their own')).toBeLessThan(title.indexOf('Batch size and wait are in Settings.'));
+  });
+
   it('the rail shows the all-projects merge train with its summary, not the old cards (PAN-4753 WI-11)', async () => {
     setup(flywheelStatus());
     renderWithQuery(<FlywheelPage />);
