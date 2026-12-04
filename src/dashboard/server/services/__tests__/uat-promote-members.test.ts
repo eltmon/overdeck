@@ -81,8 +81,16 @@ function fakeGit(repoKey: string, options: { landed?: string | null; uatHead?: s
   };
 }
 
-async function resume(gen: UatGeneration, fe: FakeGit, api: FakeGit, deps: DepartureEvidenceDeps = listings()) {
-  const states = await resumeMemberStates(gen, REPOS, deps);
+const reviewedAsBundled = async () => null;
+
+async function resume(
+  gen: UatGeneration,
+  fe: FakeGit,
+  api: FakeGit,
+  deps: DepartureEvidenceDeps = listings(),
+  reviewedHeads: Parameters<typeof resumeMemberStates>[3] = reviewedAsBundled,
+) {
+  const states = await resumeMemberStates(gen, REPOS, deps, reviewedHeads);
   const statuses: string[] = [];
   const stamped: Array<[string, string | undefined]> = [];
   const firePostMerge = vi.fn(() => true);
@@ -187,9 +195,28 @@ describe('PAN-5995: resuming a partially promoted batch after a restart', () => 
     }
   });
 
+  it('still lands pending work only at its reviewed heads; a landed-only member is not asked', async () => {
+    const asked: string[] = [];
+    const reviewedHeads = async (member: { issueId: string }) => {
+      asked.push(member.issueId);
+      return 'needs re-review: api moved after approval (the batch merged a1, the review approved a0)';
+    };
+    const api = fakeGit('api');
+    const { states, result } = await resume(partialGeneration(), fakeGit('fe', { landed: 'fe-merge' }), api, listings(), reviewedHeads);
+
+    expect(asked).toEqual(['MIN-1']);
+    expect(states.get('MIN-1')).toEqual({
+      eligible: false,
+      reason: 'cannot resume the promote: needs re-review: api moved after approval (the batch merged a1, the review approved a0)',
+    });
+    expect(states.get('MIN-2')).toEqual({ eligible: true });
+    expect(result).toMatchObject({ success: false, reason: 'member-not-ready' });
+    expect(api.published).toEqual([]);
+  });
+
   it('refuses every member with the read error when a listing cannot be read', async () => {
     const unreadable: DepartureEvidenceDeps = { readOpenPullRequests: async () => null, readMergeRequests: async () => null };
-    const states = await resumeMemberStates(partialGeneration(), REPOS, unreadable);
+    const states = await resumeMemberStates(partialGeneration(), REPOS, unreadable, reviewedAsBundled);
 
     expect(states.get('MIN-1')).toEqual({
       eligible: false,

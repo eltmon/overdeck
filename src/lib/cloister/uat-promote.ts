@@ -24,6 +24,7 @@ import type { UatGeneration, UatGenerationRepo, UatGenerationStatus } from '../o
 import type { VerifiedMergedRepo } from './merge-verification.js';
 import type { GenerationStorePort } from './uat-generation-engine.js';
 import { isUatGenerationPartiallyPromoted, withUatGenerationPromoting } from './uat-promote-inflight.js';
+import { landedStampRefusal, movedUatHeads } from './uat-promote-resume.js';
 
 const execFileAsync = promisify(execFile);
 
@@ -89,9 +90,10 @@ export interface PolyrepoRepoPromoteGit {
    */
   findLandedMerge(branchName: string): Promise<string | null>;
   /**
-   * PAN-5995: the head of this repo's uat branch on origin, or null when the
-   * branch is gone. A resumed promote compares it with the head assembly
-   * recorded. Omitted = unknown, so a resume refuses.
+   * PAN-5995: the head of this repo's uat branch, freshly fetched into the
+   * `origin/<branch>` ref that trialMerge merges, or null when the branch is
+   * gone from origin. A failed fetch throws. A resumed promote compares it with
+   * the head assembly recorded. Omitted = unknown, so a resume refuses.
    */
   uatBranchHead?(branchName: string): Promise<string | null>;
 }
@@ -356,38 +358,6 @@ function unprovenStampFailure(
       `reachable, or correct the repo row, and repos that genuinely landed are detected and skipped rather than ` +
       `republished.`,
   };
-}
-
-/** PAN-5995: why a stamped repo cannot be confirmed merged on its target, or null when it can. */
-async function landedStampRefusal(repo: UatGenerationRepo, git: PolyrepoRepoPromoteGit | undefined): Promise<string | null> {
-  if (!git) return 'there are no promote git deps for it, so its merge cannot be confirmed';
-  try {
-    if (await git.findLandedMerge(repo.branch)) return null;
-  } catch (err) {
-    return `confirming its merge failed (${err instanceof Error ? err.message.split('\n')[0] : String(err)})`;
-  }
-  return `it is stamped promoted at ${repo.promotedAt}, but ${repo.branch} is not contained in ${repo.targetBranch ?? 'main'}`;
-}
-
-/** PAN-5995: pending repos whose uat branch is not at the head assembly recorded. */
-async function movedUatHeads(
-  pending: readonly UatGenerationRepo[],
-  repoGit: ReadonlyMap<string, PolyrepoRepoPromoteGit>,
-): Promise<Array<{ repoKey: string; why: string }>> {
-  const moved: Array<{ repoKey: string; why: string }> = [];
-  for (const repo of pending) {
-    const git = repoGit.get(repo.repoKey);
-    if (!repo.headSha) { moved.push({ repoKey: repo.repoKey, why: 'assembly recorded no uat head for it' }); continue; }
-    if (!git?.uatBranchHead) { moved.push({ repoKey: repo.repoKey, why: 'its uat head cannot be read' }); continue; }
-    const head = await git.uatBranchHead(repo.branch).catch((err: unknown) => {
-      moved.push({ repoKey: repo.repoKey, why: `reading its uat head failed (${err instanceof Error ? err.message.split('\n')[0] : String(err)})` });
-      return undefined;
-    });
-    if (head === undefined) continue;
-    if (head === null) moved.push({ repoKey: repo.repoKey, why: `${repo.branch} no longer exists on origin` });
-    else if (head !== repo.headSha) moved.push({ repoKey: repo.repoKey, why: `${repo.branch} moved from ${repo.headSha.slice(0, 9)} to ${head.slice(0, 9)} since assembly` });
-  }
-  return moved;
 }
 
 /** The generation with its repo rows replaced by recovered/updated ones. */
@@ -898,8 +868,11 @@ export function buildPolyrepoUatPromoteGitDeps(
 
         uatBranchHead: async (branchName) => {
           const safeBranch = safeUatBranchName(branchName);
-          const { stdout } = await runGit(['ls-remote', 'origin', `refs/heads/${safeBranch}`], repo.repoPath);
-          return stdout.trim().split(/\s+/)[0] || null;
+          const listed = await runGit(['ls-remote', 'origin', `refs/heads/${safeBranch}`], repo.repoPath);
+          if (!listed.stdout.trim()) return null;
+          // Refresh and read the tracking ref trialMerge merges, so the head checked is the head merged.
+          await runGit(['fetch', 'origin', `+refs/heads/${safeBranch}:refs/remotes/origin/${safeBranch}`], repo.repoPath);
+          return (await runGit(['rev-parse', `origin/${safeBranch}`], repo.repoPath)).stdout.trim();
         },
 
         findLandedMerge: async (branchName) => {

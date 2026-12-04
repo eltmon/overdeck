@@ -312,13 +312,21 @@ replaces that gate, and the promote checks the rest:
 - in every pending repo, each member's PR or MR is open, has no changes
   requested (GitHub only: GitLab listings carry no review state), and is at
   the head the batch bundled;
+- a member with work in a pending repo still lands only at the heads its
+  review approved (the PAN-5786 reviewed-heads check, which reads review
+  records rather than the PR). The merge gate (approval and CI per PR) and
+  the ready-set check are not used: they judge PRs the landed repos merged;
 - each pending repo's target is unchanged over the batch's files and the
   trial merge is clean (the normal phase A checks).
 
 Any failure refuses with the reason and publishes nothing. Otherwise the
 promote skips the stamped repos, lands the rest, finalizes the batch and runs
-the normal per-member post-merge path. Positive evidence that every repo's
-branch is contained in its target still stamps the batch `promoted`.
+the normal per-member post-merge path. The reconciler never stamps a
+partially promoted batch `promoted` on containment evidence, even when every
+repo landed: the resumed promote finalizes it, so post-merge runs.
+`uatBranchHead` fetches the `uat/*` ref before it reads it, so the head checked
+is the head the trial merge uses. A batch assembled before PAN-5995 has no
+recorded head, so its resume is refused.
 
 ### When the train is off
 

@@ -1175,13 +1175,13 @@ describe('PAN-5995: a partially promoted generation survives a restart mid-promo
     expect(deps.assembled).toEqual([other]);
   });
 
-  it('is still stamped promoted on positive evidence that every repo landed', async () => {
+  it('is not stamped promoted even when every repo is contained: the resumed promote finalizes it and runs post-merge', async () => {
     const proj = freshProject();
     const deps = makeDeps(proj, { rows: [partialGen(proj)], readySet: [], containedNames: [name] });
 
     await reconcileUatGenerations(proj, deps);
 
-    expect(deps.rows.get(name)!.status).toBe('promoted');
+    expect(deps.rows.get(name)!.status).toBe('ready');
     expect(deps.teardowns).toEqual([]);
   });
 

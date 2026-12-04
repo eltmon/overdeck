@@ -481,15 +481,16 @@ export async function reconcileUatGenerations(
     for (const gen of liveChain) {
       // PAN-5966: a promote owns this generation until its final write.
       if (isUatGenerationPromoting(gen.name)) continue;
-      // Positive evidence that every repo landed still stamps it promoted.
+      // PAN-5995: a half-landed promote is resumed, never invalidated, and not
+      // stamped either, even once every repo is contained: the resumed promote
+      // finalizes it and runs post-merge, which a bare stamp would skip.
+      if (isUatGenerationPartiallyPromoted(gen)) {
+        partial.push(gen);
+        continue;
+      }
       if (await deps.isGenerationContainedInMain?.(gen).catch(() => false)) {
         log(`[uat-reconciler] stamping ${gen.name} promoted — branch is contained in main`);
         deps.store.update(gen.name, { status: 'promoted' });
-        continue;
-      }
-      // PAN-5995: a half-landed promote is resumed, never invalidated.
-      if (isUatGenerationPartiallyPromoted(gen)) {
-        partial.push(gen);
         continue;
       }
       const staleReason = enabled

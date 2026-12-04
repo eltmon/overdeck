@@ -9,9 +9,11 @@
  * PAN-5995: a partially promoted generation (a repo already stamped
  * `promoted_at`) cannot pass that gate. Its landed repos merged the members'
  * PRs and MRs there, so the members read as merged and leave the ready set.
- * For such a generation, and only for it, the gate is replaced: every member
- * PR or MR in a repo still pending must be open, without changes requested,
- * and at the head assembly bundled. The promote then confirms each landed
+ * For such a generation, and only for it, the merge gate and the ready-set
+ * check are replaced: every member PR or MR in a repo still pending must be
+ * open, without changes requested, and at the head assembly bundled, and the
+ * PAN-5786 reviewed-heads check still applies to a member with a pending repo
+ * (it reads review records, not the PR). The promote then confirms each landed
  * repo's merge on its target and each pending repo's uat head
  * (`uat-promote.ts`), and its trial merges check the targets, so any failure
  * refuses with nothing published.
@@ -57,7 +59,7 @@ const unreadable = (error: unknown): MemberState => ({
 export async function readPromoteMemberStates(
   current: UatGeneration,
   root: string,
-  projectConfig: ProjectConfig | undefined,
+  projectConfig: ProjectConfig | null | undefined,
 ): Promise<Map<string, MemberState>> {
   if (isUatGenerationPartiallyPromoted(current)) {
     const ids = current.members.map((m) => m.issueId.toUpperCase());
@@ -125,6 +127,7 @@ export async function resumeMemberStates(
   gen: UatGeneration,
   repos: readonly DepartureRepo[],
   deps?: DepartureEvidenceDeps,
+  reviewedHeadsRefusal: typeof memberReviewedHeadsRefusal = memberReviewedHeadsRefusal,
 ): Promise<Map<string, MemberState>> {
   const pendingKeys = new Set((gen.repos ?? []).filter((r) => !r.promotedAt).map((r) => r.repoKey));
   const byKey = new Map(repos.map((r) => [r.repoKey, r]));
@@ -138,7 +141,8 @@ export async function resumeMemberStates(
     }
     try {
       let refused = false;
-      for (const contribution of (member.repos ?? []).filter((r) => pendingKeys.has(r.repoKey))) {
+      const pendingContributions = (member.repos ?? []).filter((r) => pendingKeys.has(r.repoKey));
+      for (const contribution of pendingContributions) {
         const key = contribution.repoKey;
         const repo = byKey.get(key);
         const review = repo ? await openReviewFor(repo, contribution.branch, deps) : undefined;
@@ -151,7 +155,10 @@ export async function resumeMemberStates(
                   : null;
         if (why) { refuse(why); refused = true; break; }
       }
-      if (!refused) states.set(issueId, { eligible: true });
+      // PAN-5786: work still to land lands only at the heads its review approved.
+      const moved = !refused && pendingContributions.length > 0 ? await reviewedHeadsRefusal(member) : null;
+      if (moved) refuse(moved);
+      else if (!refused) states.set(issueId, { eligible: true });
     } catch (error) {
       states.set(issueId, unreadable(error));
     }
