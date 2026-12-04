@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6029",
   "created": "2026-12-04T19:53:37.232Z",
-  "updated": "2026-12-04T19:55:48.454Z",
+  "updated": "2026-12-04T19:55:58.392Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -30,6 +30,11 @@
     "atomic-copy-helper.ac4": {
       "status": "completed",
       "doneAt": "2026-12-04T19:55:48.453Z"
+    },
+    "sync-hooks-atomic": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6029",
+      "claimedAt": "2026-12-04T19:55:58.392Z"
     }
   }
 }
