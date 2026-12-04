@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-5965",
   "created": "2026-12-04T00:46:36.479Z",
-  "updated": "2026-12-04T01:13:34.789Z",
+  "updated": "2026-12-04T01:28:18.245Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -72,9 +72,22 @@
       "doneAt": "2026-12-04T01:13:24.498Z"
     },
     "mode-chip": {
-      "status": "in_progress",
+      "status": "completed",
       "claimedBy": "agent-pan-5965",
-      "claimedAt": "2026-12-04T01:13:34.788Z"
+      "claimedAt": "2026-12-04T01:13:34.788Z",
+      "doneAt": "2026-12-04T01:28:18.245Z"
+    },
+    "mode-chip.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-04T01:28:18.245Z"
+    },
+    "mode-chip.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-04T01:28:18.245Z"
+    },
+    "mode-chip.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-04T01:28:18.245Z"
     }
   }
 }
