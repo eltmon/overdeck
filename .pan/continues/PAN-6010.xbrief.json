@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6010",
   "created": "2026-12-04T15:23:47.473Z",
-  "updated": "2026-12-04T17:58:06.987Z",
+  "updated": "2026-12-04T17:58:33.594Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -430,6 +430,11 @@
     "sweep-model-prices.ac4": {
       "status": "completed",
       "doneAt": "2026-12-04T17:58:06.986Z"
+    },
+    "sweep-settings-estimates": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6010",
+      "claimedAt": "2026-12-04T17:58:33.593Z"
     }
   }
 }
