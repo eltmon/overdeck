@@ -52,6 +52,7 @@ export function normalizeBoard(raw: unknown): MergeTrainBoard {
       .map((p) => ({
         ...p,
         window: p.window ?? null,
+        manualMerge: p.manualMerge ?? null,
         notices: list<string>(p.notices),
         cars: list(p.cars),
         strikes: list(p.strikes),

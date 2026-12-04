@@ -502,12 +502,12 @@ describe('workflows', () => {
         if (command.startsWith('git diff origin/main...strike/pan-100')) {
           return { stdout: 'diff --git a/src/strike.ts b/src/strike.ts\n', stderr: '' };
         }
-        if (command.includes('--head "feature/pan-100"')) {
+        if (command.includes('--head feature/pan-100 ')) {
           return { stdout: '[]', stderr: '' };
         }
-        if (command.includes('--head "strike/pan-100"')) {
+        if (command.includes('--head strike/pan-100 ')) {
           return {
-            stdout: '[{"number":3152,"mergedAt":"2026-07-26T12:00:00Z","headRefOid":"strike-head","url":"https://github.com/eltmon/overdeck/pull/3152"}]',
+            stdout: '[{"number":3152,"mergedAt":"2026-07-26T12:00:00Z","headRefOid":"strike-head","baseRefName":"main","headRefName":"strike/pan-100","url":"https://github.com/eltmon/overdeck/pull/3152"}]',
             stderr: '',
           };
         }
@@ -646,6 +646,51 @@ describe('workflows', () => {
 
       expect(verifyStep.success).toBe(false);
       expect(verifyStep.error).toBe('api: 1 unmerged commit(s) on feature/pan-100. Merge before closing out.');
+    });
+
+    // PAN-5964 (MIN-1142): a Linear-tracked issue has no ctx.github, so the
+    // merged PR must come from the member repo's own forge.
+    it('accepts a GitHub squash-merged member of a polyrepo whose issue is not GitHub-tracked', async () => {
+      const pluginPath = join(testDir, 'openclaw-plugin');
+      const apiPath = join(testDir, 'api');
+      mockResolveProjectReposForIssueSync.mockReturnValue([
+        { projectKey: 'myn', projectPath: testDir, repoKey: 'openclaw-plugin', repoPath: pluginPath, forge: 'github', sourceBranch: 'feature/pan-100', targetBranch: 'main', mergeOrder: 0, required: true },
+        { projectKey: 'myn', projectPath: testDir, repoKey: 'api', repoPath: apiPath, forge: 'gitlab', sourceBranch: 'feature/pan-100', targetBranch: 'main', mergeOrder: 1, required: true },
+      ]);
+      mockExecAsync.mockImplementation(async (command: string, options?: { cwd?: string }) => {
+        if (options?.cwd !== pluginPath) return { stdout: '', stderr: '' };
+        if (command === 'git branch --list "feature/pan-100" 2>/dev/null || true') {
+          return { stdout: '  feature/pan-100\n', stderr: '' };
+        }
+        if (command === 'git merge-base --is-ancestor feature/pan-100 origin/main') {
+          throw new Error('not an ancestor after squash merge');
+        }
+        if (command.startsWith('git diff origin/main...feature/pan-100')) {
+          return { stdout: 'diff --git a/src/plugin.ts b/src/plugin.ts\n', stderr: '' };
+        }
+        if (command.startsWith('gh pr list --state merged --head feature/pan-100 ')) {
+          return {
+            stdout: '[{"number":12,"mergedAt":"2026-12-02T12:00:00Z","headRefOid":"plugin-head","baseRefName":"main","headRefName":"feature/pan-100","url":"https://github.com/acme/openclaw-plugin/pull/12"}]',
+            stderr: '',
+          };
+        }
+        if (command === 'git rev-parse feature/pan-100 2>/dev/null') {
+          return { stdout: 'plugin-head\n', stderr: '' };
+        }
+        if (command.startsWith('git log origin/main..feature/pan-100')) {
+          return { stdout: 'squashed-commit\n', stderr: '' };
+        }
+        return { stdout: '', stderr: '' };
+      });
+
+      const verifyStep = await verifyBranchMergedImpl({ issueId: 'PAN-100', projectPath: testDir });
+
+      expect(verifyStep.success).toBe(true);
+      expect(verifyStep.details).toEqual([
+        'openclaw-plugin: PR #12 is squash-merged and feature/pan-100 matches the merged PR head',
+      ]);
+      const prLookups = mockExecAsync.mock.calls.filter(([command]) => String(command).startsWith('gh pr list'));
+      expect(prLookups).toEqual([[expect.not.stringContaining('--repo'), expect.objectContaining({ cwd: pluginPath })]]);
     });
 
     it('preserves the branch-absence sentinel when all required polyrepo roots are absent', async () => {
@@ -1131,7 +1176,7 @@ describe('workflows', () => {
         }
         if (command.startsWith('gh pr list')) {
           return {
-            stdout: '[{"number":2182,"mergedAt":"2026-07-02T12:00:00Z","headRefOid":"abc123","url":"https://github.com/eltmon/overdeck/pull/2182"}]',
+            stdout: '[{"number":2182,"mergedAt":"2026-07-02T12:00:00Z","headRefOid":"abc123","baseRefName":"main","headRefName":"feature/pan-100","url":"https://github.com/eltmon/overdeck/pull/2182"}]',
             stderr: '',
           };
         }
@@ -1169,7 +1214,7 @@ describe('workflows', () => {
         }
         if (command.startsWith('gh pr list')) {
           return {
-            stdout: '[{"number":2182,"mergedAt":"2026-07-02T12:00:00Z","headRefOid":"merged-head","url":"https://github.com/eltmon/overdeck/pull/2182"}]',
+            stdout: '[{"number":2182,"mergedAt":"2026-07-02T12:00:00Z","headRefOid":"merged-head","baseRefName":"main","headRefName":"feature/pan-100","url":"https://github.com/eltmon/overdeck/pull/2182"}]',
             stderr: '',
           };
         }
@@ -1218,7 +1263,7 @@ describe('workflows', () => {
         }
         if (command.startsWith('gh pr list')) {
           return {
-            stdout: '[{"number":2182,"mergedAt":"2026-07-02T12:00:00Z","headRefOid":"merged-head","url":"https://github.com/eltmon/overdeck/pull/2182"}]',
+            stdout: '[{"number":2182,"mergedAt":"2026-07-02T12:00:00Z","headRefOid":"merged-head","baseRefName":"main","headRefName":"feature/pan-100","url":"https://github.com/eltmon/overdeck/pull/2182"}]',
             stderr: '',
           };
         }
@@ -1260,7 +1305,7 @@ describe('workflows', () => {
         }
         if (command.startsWith('gh pr list')) {
           return {
-            stdout: '[{"number":2182,"mergedAt":"2026-07-02T12:00:00Z","headRefOid":"merged-head","url":"https://github.com/eltmon/overdeck/pull/2182"}]',
+            stdout: '[{"number":2182,"mergedAt":"2026-07-02T12:00:00Z","headRefOid":"merged-head","baseRefName":"master","headRefName":"feature/pan-100","url":"https://github.com/eltmon/overdeck/pull/2182"}]',
             stderr: '',
           };
         }
@@ -1300,7 +1345,7 @@ describe('workflows', () => {
         }
         if (command.startsWith('gh pr list')) {
           return {
-            stdout: '[{"number":2182,"mergedAt":"2026-07-02T12:00:00Z","headRefOid":"merged-head","url":"https://github.com/eltmon/overdeck/pull/2182"}]',
+            stdout: '[{"number":2182,"mergedAt":"2026-07-02T12:00:00Z","headRefOid":"merged-head","baseRefName":"master","headRefName":"feature/pan-100","url":"https://github.com/eltmon/overdeck/pull/2182"}]',
             stderr: '',
           };
         }
@@ -1350,7 +1395,7 @@ describe('workflows', () => {
         }
         if (command.startsWith('gh pr list')) {
           return {
-            stdout: '[{"number":2182,"mergedAt":"2026-07-02T12:00:00Z","headRefOid":"merged-head","url":"https://github.com/eltmon/overdeck/pull/2182"}]',
+            stdout: '[{"number":2182,"mergedAt":"2026-07-02T12:00:00Z","headRefOid":"merged-head","baseRefName":"main","headRefName":"feature/pan-100","url":"https://github.com/eltmon/overdeck/pull/2182"}]',
             stderr: '',
           };
         }

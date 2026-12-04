@@ -82,9 +82,33 @@ export function buildMergeSetForIssue(issueId: string, labels: string[] = []): M
   };
 }
 
+/**
+ * PAN-5963: the stored set plus every configured repo it lacks (state
+ * `pending`), persisted. A repo added to the project after the set was created
+ * was otherwise never merged, while review, which reads the config, approved it.
+ */
+function withConfiguredRepos(issueId: string, existing: MergeSet, labels: string[]): MergeSet {
+  const configured = buildMergeSetForIssue(issueId, labels);
+  // Callers often pass no labels, which can resolve another project or path;
+  // then add nothing, and the merge door's reviewed-heads backstop refuses.
+  if (!configured || configured.projectKey !== existing.projectKey || configured.projectPath !== existing.projectPath) return existing;
+  const known = new Set(existing.repos.map(repo => repo.repoKey));
+  const missing = configured.repos.filter(repo => !known.has(repo.repoKey));
+  if (missing.length === 0) return existing;
+  const repos = [...existing.repos, ...missing];
+  const updated: MergeSet = {
+    ...existing,
+    workspaceType: repos.length > 1 ? 'polyrepo' : existing.workspaceType,
+    updatedAt: new Date().toISOString(),
+    repos,
+  };
+  upsertMergeSet(updated);
+  return updated;
+}
+
 export function ensureMergeSetForIssue(issueId: string, labels: string[] = []): MergeSet | null {
   const existing = getMergeSet(issueId);
-  if (existing) return existing;
+  if (existing) return withConfiguredRepos(issueId, existing, labels);
 
   const built = buildMergeSetForIssue(issueId, labels);
   if (built) {

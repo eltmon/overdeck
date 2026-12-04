@@ -9,6 +9,7 @@ import { describe, expect, it, vi } from 'vitest';
 import type { ProjectConfig } from '../../../../lib/projects.js';
 import type { PendingAutoMerge, PendingAutoMergeStatus } from '../../../../lib/overdeck/merge-sync.js';
 import { mergePathOwner, perPrTrainActiveForProject, type MergePathOwnerDeps } from '../merge-path-owner.js';
+import { manualMergeReason } from '../../../../lib/cloister/manual-merge-reason.js';
 
 const derivedIssueStateMocks = vi.hoisted(() => ({
   readOpenRepoPullRequests: vi.fn(),
@@ -244,6 +245,55 @@ describe('perPrTrainActiveForProject', () => {
 
   it('is true for an unheld GitHub, single-repo project', async () => {
     await expect(perPrTrainActiveForProject(PROJECT_PATH, GITHUB_MONOREPO, deps())).resolves.toBe(true);
+  });
+
+  it('never calls a throwing forgeOf when the kill switch or polyrepo already decides', async () => {
+    const forgeOf = vi.fn(() => {
+      throw new Error('forgeOf must not be called');
+    });
+    await expect(
+      perPrTrainActiveForProject(
+        PROJECT_PATH,
+        GITHUB_MONOREPO,
+        deps({ env: { OVERDECK_DISABLE_AUTO_MERGE: '1' }, forgeOf }),
+      ),
+    ).resolves.toBe(false);
+    await expect(perPrTrainActiveForProject(PROJECT_PATH, POLYREPO, deps({ forgeOf }))).resolves.toBe(false);
+    expect(forgeOf).not.toHaveBeenCalled();
+  });
+});
+
+describe('manualMergeReason (PAN-5965)', () => {
+  const github = () => 'github' as const;
+  const gitlab = () => 'gitlab' as const;
+
+  it('returns disabled when the kill switch is set, even with polyrepo and a GitLab forge', () => {
+    expect(
+      manualMergeReason({ env: { OVERDECK_DISABLE_AUTO_MERGE: '1' }, workspaceType: 'polyrepo', forge: gitlab }),
+    ).toBe('disabled');
+  });
+
+  it('returns polyrepo for a polyrepo workspace with a GitLab forge', () => {
+    expect(manualMergeReason({ env: {}, workspaceType: 'polyrepo', forge: gitlab })).toBe('polyrepo');
+  });
+
+  it('returns null for a GitHub monorepo', () => {
+    expect(manualMergeReason({ env: {}, workspaceType: undefined, forge: github })).toBeNull();
+  });
+
+  it('returns gitlab for a GitLab monorepo', () => {
+    expect(manualMergeReason({ env: {}, workspaceType: undefined, forge: gitlab })).toBe('gitlab');
+  });
+
+  it('never calls forge when the kill switch or polyrepo already decides', () => {
+    const forge = vi.fn(() => {
+      throw new Error('forge must not be called');
+    });
+    expect(manualMergeReason({ env: { OVERDECK_DISABLE_AUTO_MERGE: '1' }, workspaceType: undefined, forge })).toBe(
+      'disabled',
+    );
+    expect(manualMergeReason({ env: {}, workspaceType: 'polyrepo', forge })).toBe('polyrepo');
+    expect(forge).not.toHaveBeenCalled();
   });
 });
 

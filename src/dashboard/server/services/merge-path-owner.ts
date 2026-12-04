@@ -47,6 +47,7 @@ import type { ProjectConfig } from '../../../lib/projects.js';
 import type { PendingAutoMerge } from '../../../lib/overdeck/merge-sync.js';
 import type { PrFacts } from '../../../lib/cloister/pr-facts.js';
 import { latestAutoMergeAllowsSchedule } from '../../../lib/cloister/auto-merge-rearm.js';
+import { manualMergeReason } from '../../../lib/cloister/manual-merge-reason.js';
 
 export type MergePathOwner = 'per-pr' | 'batch';
 
@@ -97,17 +98,22 @@ async function defaultPrOf(
  * the kill switch is off, the forge is GitHub, and the workspace is not
  * polyrepo. Folds rules 1, 5 and 6 — the three reasons the scheduler itself
  * skips a project (`auto-merge-scheduler.ts`'s GitLab skip and kill switch;
- * `gh pr list` in a polyrepo wrapper path yields no PRs).
+ * `gh pr list` in a polyrepo wrapper path yields no PRs) — onto
+ * `manualMergeReason` (PAN-5965), the same leaf the merge-train board reads
+ * for `BoardProject.manualMerge`, so the page copy and this routing cannot
+ * disagree.
  */
 export async function perPrTrainActiveForProject(
   projectPath: string,
   config: ProjectConfig | undefined,
   deps: MergePathOwnerDeps = {},
 ): Promise<boolean> {
-  if ((deps.env ?? process.env).OVERDECK_DISABLE_AUTO_MERGE === '1') return false;
-  if (config?.workspace?.type === 'polyrepo') return false;
+  const env = deps.env ?? process.env;
+  const workspaceType = config?.workspace?.type;
+  // The kill switch and polyrepo answer without loading the forge module.
+  if (manualMergeReason({ env, workspaceType, forge: () => 'github' }) !== null) return false;
   const forgeOf = deps.forgeOf ?? (await defaultForgeOf());
-  return forgeOf(projectPath) !== 'gitlab';
+  return manualMergeReason({ env, workspaceType, forge: () => forgeOf(projectPath) }) === null;
 }
 
 /**

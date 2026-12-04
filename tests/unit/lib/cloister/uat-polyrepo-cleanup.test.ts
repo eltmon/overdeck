@@ -13,6 +13,12 @@ import {
   type GenerationCleanupDeps,
   type GenerationStorePort,
 } from '../../../../src/lib/cloister/uat-generation-engine.js';
+import {
+  buildPolyrepoCleanupGit,
+  buildUatGenerationCleanupGit,
+  removeOrAlreadyGone,
+  safeGenerationWorktreePath,
+} from '../../../../src/lib/cloister/uat-generation-deps.js';
 import type { UatGeneration, UatGenerationRepo } from '../../../../src/lib/overdeck/merge-sync.js';
 
 const PROJECT_ROOT = '/tmp/myn';
@@ -166,17 +172,27 @@ describe('polyrepo generation cleanup', () => {
     expect(rec.logs.join('\n')).toContain('generation folder removal failed');
   });
 
-  it('flips a trimmed live generation to invalidated after per-repo cleanup', async () => {
-    // keep: 0 pushes the ready generation past the retention window.
-    const store = makeStore([generation({ status: 'ready' })]);
+  it('PAN-5966: flips a superseded generation to invalidated after per-repo cleanup, once its grace period passed with no stack', async () => {
+    const store = makeStore([generation({ status: 'superseded', stackStartedAt: null })]);
     const rec = recorder();
 
-    await cleanupUatGenerations(PROJECT_ROOT, makeDeps(store, rec), { keep: 0 });
+    // updatedAt (the supersede write) is 2026-07-27T00:00Z; two days later it is reapable.
+    await cleanupUatGenerations(PROJECT_ROOT, makeDeps(store, rec, { now: () => Date.parse('2026-07-29T00:00:00.000Z') }));
 
     expect(rec.repoArtifacts).toHaveLength(2);
     const patch = store.patches.find(([name]) => name === GEN_NAME)?.[1] as { status?: string; cleanedAt?: string };
     expect(patch.status).toBe('invalidated');
     expect(patch.cleanedAt).toBeTruthy();
+  });
+
+  it('PAN-5966: never touches a ready polyrepo generation', async () => {
+    const store = makeStore([generation({ status: 'ready' })]);
+    const rec = recorder();
+
+    await cleanupUatGenerations(PROJECT_ROOT, makeDeps(store, rec));
+
+    expect(rec.repoArtifacts).toEqual([]);
+    expect(store.patches).toEqual([]);
   });
 
   it('skips generations already marked cleaned', async () => {
@@ -218,5 +234,60 @@ describe('monorepo cleanup is unaffected', () => {
     expect(rec.repoArtifacts).toEqual([]);
     const patch = store.patches.find(([name]) => name === GEN_NAME)?.[1] as { cleanedAt?: string };
     expect(patch.cleanedAt).toBeTruthy();
+  });
+});
+
+describe('PAN-5966: cleanup git never touches a feature branch or workspace', () => {
+  // Every case below is refused by a guard before any git command runs.
+  it('refuses to delete a feature/* branch (monorepo)', async () => {
+    const git = buildUatGenerationCleanupGit(PROJECT_ROOT);
+    await expect(git.deleteBranch('feature/min-1142')).rejects.toThrow('unsafe uat branch name');
+  });
+
+  it('refuses to remove a feature-* workspace (monorepo)', async () => {
+    const git = buildUatGenerationCleanupGit(PROJECT_ROOT);
+    await expect(git.removeWorktree(`${PROJECT_ROOT}/workspaces/feature-min-1142`)).rejects.toThrow('not a uat-* generation folder');
+  });
+
+  it('refuses a feature branch or feature workspace in a polyrepo member repo', async () => {
+    const git = buildPolyrepoCleanupGit([{ repoKey: 'fe', repoPath: `${PROJECT_ROOT}/fe`, required: true } as never], PROJECT_ROOT);
+    await expect(git.removeRepoArtifacts({
+      repoKey: 'fe', repoPath: `${PROJECT_ROOT}/fe`, branch: 'uat/min-otter-0727', worktreePath: `${PROJECT_ROOT}/workspaces/feature-min-1142/fe`,
+    })).rejects.toThrow('not a uat-* generation folder');
+    await expect(git.removeGenerationResidue({ name: 'uat/min-otter-0727', worktreePath: `${PROJECT_ROOT}/workspaces/feature-min-1142` }, ['fe']))
+      .rejects.toThrow('not a uat-* generation folder');
+  });
+
+  it('accepts only uat-* generation folders under workspaces/', () => {
+    expect(safeGenerationWorktreePath(PROJECT_ROOT, GEN_FOLDER)).toBe(GEN_FOLDER);
+    expect(safeGenerationWorktreePath(PROJECT_ROOT, `${GEN_FOLDER}/fe`)).toBe(`${GEN_FOLDER}/fe`);
+    expect(() => safeGenerationWorktreePath(PROJECT_ROOT, `${PROJECT_ROOT}/workspaces/feature-min-1142`)).toThrow();
+    expect(() => safeGenerationWorktreePath(PROJECT_ROOT, `${PROJECT_ROOT}/workspaces`)).toThrow();
+    expect(() => safeGenerationWorktreePath(PROJECT_ROOT, `${PROJECT_ROOT}/fe`)).toThrow();
+  });
+});
+
+describe('PAN-5966: a cleanup git step fails unless git says the target is already gone', () => {
+  const gone = /remote ref does not exist/i;
+  const failing = (fields: Record<string, unknown>) => async () => { throw Object.assign(new Error('Command failed'), fields); };
+
+  it('succeeds when git succeeds', async () => {
+    await expect(removeOrAlreadyGone(['push', 'origin', '--delete', 'uat/x-1'], '/repo', gone, async () => ({}))).resolves.toBeUndefined();
+  });
+
+  it('succeeds when the remote branch is already gone', async () => {
+    const run = failing({ stderr: "error: unable to delete 'uat/x-1': remote ref does not exist\n" });
+    await expect(removeOrAlreadyGone(['push', 'origin', '--delete', 'uat/x-1'], '/repo', gone, run)).resolves.toBeUndefined();
+  });
+
+  it('rejects a refused or unauthorized push, naming git\'s reason', async () => {
+    const run = failing({ stderr: 'remote: Permission to eltmon/myn.git denied.\nfatal: unable to access' });
+    await expect(removeOrAlreadyGone(['push', 'origin', '--delete', 'uat/x-1'], '/repo', gone, run))
+      .rejects.toThrow('git push origin --delete uat/x-1 failed: fatal: unable to access');
+  });
+
+  it('rejects a timeout kill even if stderr happens to match', async () => {
+    const run = failing({ killed: true, stderr: 'remote ref does not exist' });
+    await expect(removeOrAlreadyGone(['push', 'origin', '--delete', 'uat/x-1'], '/repo', gone, run)).rejects.toThrow('timed out');
   });
 });

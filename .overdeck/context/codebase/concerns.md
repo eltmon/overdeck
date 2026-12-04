@@ -809,6 +809,12 @@ Live landmines a change in this repo can step on. Verified 2026-09-26 (Fly, link
   must ask the same function, or batches churn (30 generations invalidated in a day was
   the original symptom, caused by the per-PR scheduler and the batch reconciler both
   claiming the same unheld, gate-approved PR).
+- **GitLab and polyrepo projects never auto-merge** (PAN-5965 planning) — the per-PR
+  scheduler skips GitLab projects (`auto-merge-scheduler.ts`), `merge-ops.ts` refuses
+  automatic polyrepo merges, and `batchWindowAppliesToProject` excludes both from
+  auto-promote; `OVERDECK_DISABLE_AUTO_MERGE=1` stops all of it server-wide.
+  `perPrTrainActiveForProject` (`merge-path-owner.ts`) is the project-level answer; any
+  UI copy that promises automatic merges must ask it, not the project's `mode`.
 - **Claude Code variadic flags swallow a positional prompt** (PAN-4932 planning, Claude Code 2.1.293) —
   `--allowedTools <x> "prompt"` reads the prompt as another tool name (`claude -p` then fails with
   "Input must be provided"); `--mcp-config <configs...>` is declared variadic the same way in `claude --help`. Launchers that end with `"$prompt"` must
