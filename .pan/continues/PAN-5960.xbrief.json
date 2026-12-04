@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-5960",
   "created": "2026-12-04T14:47:26.750Z",
-  "updated": "2026-12-04T14:48:05.605Z",
+  "updated": "2026-12-04T14:48:12.111Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -48,6 +48,11 @@
     "changelog-entry.ac2": {
       "status": "completed",
       "doneAt": "2026-12-04T14:48:05.604Z"
+    },
+    "fly-run-evidence": {
+      "status": "in_progress",
+      "claimedBy": "conv-20261203-8731",
+      "claimedAt": "2026-12-04T14:48:12.110Z"
     }
   }
 }
