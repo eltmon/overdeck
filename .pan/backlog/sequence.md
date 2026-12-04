@@ -1,6 +1,6 @@
 # Backlog Sequence
 
-_Last sequenced: 2026-12-04T00:34:08Z · model: claude-opus-5-5 · open: 690_
+_Last sequenced: 2026-12-04T01:04:14Z · model: claude-opus-5-5 · open: 689_
 
 
 | rank | issue | size | importance | condition | epic | depends-on | why |
@@ -43,14 +43,13 @@ _Last sequenced: 2026-12-04T00:34:08Z · model: claude-opus-5-5 · open: 690_
 | 16 | PAN-4511 | S | high | ok |  |  | pan spawn starts its worker pane with argv '--model <m>' and no harness binary, so foreman item workers never launch |
 | 17 | PAN-5833 | M | high | ok |  |  | 18 unsettled CodeRabbit findings (6 major) on the merged boot resume dialog: stop-during-startup block, incident overwrite. |
 | 18 | PAN-5381 | S | high | ok |  |  | Dashboard main thread: findProjectByPath runs realpathSync on every project root per call (10.8% of profile); cache roots once. |
-| 18 | PAN-5812 | L | high | ok |  |  | Dashboard main thread ~96% busy: cut spawn volume, make context-usage incremental, cache sessions.json and findProjectByPath. |
 | 18 | PAN-5899 | S | high | ok |  |  | Merged-PR guard gaps after #5861: /trigger route still refuses follow-ups, ancestor heads count as follow-ups, journal prefix. |
 | 18 | PAN-5913 | S | high | needs-refinement |  |  | Polyrepo merge run that finds no changed repos ends with no merge.completed or merge.failed; journal outcome undecided. |
 | 19 | PAN-4544 | S | high | ok |  |  | /api/costs/stream blocks the event loop ~1.6 s per poll with a sync scan of a 386 MB events.jsonl |
 | 19 | PAN-5879 | M | high | ok |  |  | Claude Code cost events stopped reaching cost_events on 2026-09-19; insert failure is swallowed, so every DB spend reader shows $0. |
 | 19 | PAN-5969 | S | high | ok |  |  | Hook heartbeats that time out stay buffered until the agent next fires a hook, so runtime state goes stale on a busy dashboard. |
 | 19 | PAN-5971 | S | high | ok |  |  | heartbeat-hook appends a sessions.json line per tool call (files up to 9 MB); dedupe while keeping the restart-recovery signal. |
-| 19 | PAN-5972 | M | high | ok |  | PAN-5812 | Dashboard still forks ~900 children a minute (checkpoint reconciliation, readBranchWithGit, listings, docker, du); target 150. |
+| 19 | PAN-5972 | M | high | ok |  |  | Dashboard still forks ~900 children a minute (checkpoint reconciliation, readBranchWithGit, listings, docker, du); target 150. |
 | 20 | PAN-4551 | L | high | ok |  |  | Upgrade all Effect packages from 4.0.0-beta.73 to stable 4.0.0; run after the verification bundle merges. TENET-10: supervised |
 | 20 | PAN-5970 | M | high | ok |  |  | Conversation list builds re-read ~200 non-live rows each time; cache per-row reads so the first list after a reload is under 3 s. |
 | 22 | PAN-4675 | S | critical | ok |  |  | One transient gh label timeout aborts post-merge lifecycle; merge door replies Already merged, so the issue can never close. |
@@ -103,7 +102,7 @@ _Last sequenced: 2026-12-04T00:34:08Z · model: claude-opus-5-5 · open: 690_
 | 79 | PAN-3522 | S | critical | ok |  |  | Supervisor watchdog restart-churns under CPU storm because the probe timeout budget ignores the boot warm phase. |
 | 79 | PAN-5808 | M | high | ok |  |  | Follow-ups to the merged #5696 tracker-text trust fix: Linear/Jira author mapping, discussion sync, App identity, titles, docs. |
 | 80 | PAN-3314 | M | critical | ok |  |  | One cgroup holds every agent pane, so a single hungry agent inflates the unit and oomd kills the whole fleet — twice now. |
-| 80 | PAN-5754 | L | high | needs-refinement |  |  | Design: agents use per-agent tokens, never the operator credential; #5696 decision landed, body needs a refresh. |
+| 80 | PAN-5754 | L | high | ok |  |  | Design: agents use per-agent tokens, never the operator credential; #5696 decision landed, body needs a refresh. |
 | 82 | PAN-5636 | S | medium | ok |  |  | UI follow-up to PAN-5633: row state word and composer notice (with Hand off) for failed Codex turns; needs 5633's providerError.kind. |
 | 83 | PAN-3234 | S | critical | needs-refinement |  |  | Agents freeze indefinitely on blocking choice menus and no health surface notices; the detector is wired only to delivery refusal. |
 | 83 | PAN-5642 | M | medium | ok |  |  | Plan-action endpoints accept approval without matching toolUseId; a stale dialog can approve a plan the operator never reviewed. |
@@ -850,10 +849,6 @@ New follow-up to PAN-5803, which merged before its CodeRabbit review was settled
 
 New follow-up to in-pipeline PAN-5369 from the same main-thread CPU profile: about 40 call sites, several on poll paths, each pay (projects+1) synchronous realpath calls, so it is the next-largest cause of a frozen dashboard after the orphan scan. Small, verified in code, with a mechanical acceptance test, so it ranks directly after PAN-5369.
 
-### PAN-5812 (rank 18)
-
-New substrate issue found while profiling PAN-5805. A saturated main thread makes every awaited I/O step cost 40-80 ms, which slows every route, spawn and stream. It ranks beside PAN-5381 (findProjectByPath realpathSync) because its fifth work item overlaps that issue; land PAN-5805 first.
-
 ### PAN-5899 (rank 18)
 
 New substrate-improvement follow-up from the review of PR #5861. Gap 1 means the /trigger route still refuses a follow-up PR that the request route accepts, so it ranks just behind PAN-5868 in the high tier despite its stated Low priority; each fix is small with named tests.
@@ -880,7 +875,7 @@ New substrate issue split out of PAN-5812: append-only index files grow without 
 
 ### PAN-5972 (rank 19)
 
-New substrate issue found while planning PAN-5812. Its census baseline assumes PAN-5812 has landed, so it follows that in-pipeline issue; each fork copies a 2.5 GB process, so it matters for host load.
+PAN-5812 closed 2026-12-04, so its census baseline is in place and this fork-volume follow-up is now unblocked; rank holds at 19.
 
 ### PAN-4551 (rank 20)
 
@@ -1018,6 +1013,10 @@ New this pass. A transient upstream stream error benches CLIProxy's only auth en
 
 New issue. Worker delegation is the supported path for sub-tasks, and it fails outright in every polyrepo workspace, so MYN issues cannot delegate without a manual --cwd workaround. Polyrepo correctness bugs sit in the high band in this sequence.
 
+### PAN-2706 (rank 66)
+
+Triage: verify whether a never-kicked-off test session can still absorb dispatch under the current liveness model. Rank held.
+
 
 <!-- machine-readable; do not hand-edit below this line -->
 
@@ -1025,10 +1024,10 @@ New issue. Worker delegation is the supported path for sub-tasks, and it fails o
 {
   "version": 1,
   "project": "overdeck",
-  "generatedAt": "2026-12-04T00:34:08Z",
+  "generatedAt": "2026-12-04T01:04:14Z",
   "model": "claude-opus-5-5",
   "pass": "incremental",
-  "openCount": 690,
+  "openCount": 689,
   "nodes": [
     {
       "issue": "PAN-5960",
@@ -1527,19 +1526,6 @@ New issue. Worker delegation is the supported path for sub-tasks, and it fails o
       "planning": "auto"
     },
     {
-      "issue": "PAN-5812",
-      "rank": 18,
-      "size": "L",
-      "importance": "high",
-      "score": 72,
-      "condition": "ok",
-      "dependsOn": [],
-      "why": "Dashboard main thread ~96% busy: cut spawn volume, make context-usage incremental, cache sessions.json and findProjectByPath.",
-      "rationale": "New substrate issue found while profiling PAN-5805. A saturated main thread makes every awaited I/O step cost 40-80 ms, which slows every route, spawn and stream. It ranks beside PAN-5381 (findProjectByPath realpathSync) because its fifth work item overlaps that issue; land PAN-5805 first.",
-      "gate": "auto",
-      "planning": "auto"
-    },
-    {
       "issue": "PAN-5899",
       "rank": 18,
       "size": "S",
@@ -1624,11 +1610,9 @@ New issue. Worker delegation is the supported path for sub-tasks, and it fails o
       "importance": "high",
       "score": 70,
       "condition": "ok",
-      "dependsOn": [
-        "PAN-5812"
-      ],
+      "dependsOn": [],
       "why": "Dashboard still forks ~900 children a minute (checkpoint reconciliation, readBranchWithGit, listings, docker, du); target 150.",
-      "rationale": "New substrate issue found while planning PAN-5812. Its census baseline assumes PAN-5812 has landed, so it follows that in-pipeline issue; each fork copies a 2.5 GB process, so it matters for host load.",
+      "rationale": "PAN-5812 closed 2026-12-04, so its census baseline is in place and this fork-volume follow-up is now unblocked; rank holds at 19.",
       "gate": "auto",
       "planning": "auto"
     },
@@ -2314,7 +2298,7 @@ New issue. Worker delegation is the supported path for sub-tasks, and it fails o
       "size": "L",
       "importance": "high",
       "score": 62,
-      "condition": "needs-refinement",
+      "condition": "ok",
       "dependsOn": [],
       "why": "Design: agents use per-agent tokens, never the operator credential; #5696 decision landed, body needs a refresh.",
       "rationale": "PAN-5696 merged (envelope and author filter), so the blocking decision is made; rank holds at 80 and condition stays needs-refinement until the body reflects it.",
@@ -10340,13 +10324,6 @@ New issue. Worker delegation is the supported path for sub-tasks, and it fails o
       "confidence": 0.4
     },
     {
-      "from": "PAN-5381",
-      "to": "PAN-5812",
-      "type": "informs",
-      "source": "ai-inferred",
-      "confidence": 0.6
-    },
-    {
       "from": "PAN-5435",
       "to": "PAN-5436",
       "type": "informs",
@@ -10457,34 +10434,6 @@ New issue. Worker delegation is the supported path for sub-tasks, and it fails o
       "type": "informs",
       "source": "ai-inferred",
       "confidence": 0.4
-    },
-    {
-      "from": "PAN-5812",
-      "to": "PAN-5969",
-      "type": "informs",
-      "source": "ai-inferred",
-      "confidence": 0.6
-    },
-    {
-      "from": "PAN-5812",
-      "to": "PAN-5970",
-      "type": "informs",
-      "source": "ai-inferred",
-      "confidence": 0.6
-    },
-    {
-      "from": "PAN-5812",
-      "to": "PAN-5971",
-      "type": "informs",
-      "source": "ai-inferred",
-      "confidence": 0.6
-    },
-    {
-      "from": "PAN-5812",
-      "to": "PAN-5972",
-      "type": "unblocks",
-      "source": "ai-inferred",
-      "confidence": 0.7
     },
     {
       "from": "PAN-5824",
