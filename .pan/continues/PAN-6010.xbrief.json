@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6010",
   "created": "2026-12-04T15:23:47.473Z",
-  "updated": "2026-12-04T17:38:56.601Z",
+  "updated": "2026-12-04T17:39:21.376Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -372,6 +372,11 @@
     "sweep-issue-views.ac3": {
       "status": "completed",
       "doneAt": "2026-12-04T17:38:56.600Z"
+    },
+    "sweep-drawer-mobile": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6010",
+      "claimedAt": "2026-12-04T17:39:21.376Z"
     }
   }
 }
