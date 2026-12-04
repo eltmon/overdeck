@@ -85,13 +85,15 @@ export function renderBashEnvFile(vars: Record<string, string>): string {
 export const SANDBOX_GIT_CONFIG: ReadonlyArray<readonly [key: string, value: string]> = [['rerere.enabled', 'false']];
 
 /**
- * Appends `SANDBOX_GIT_CONFIG` to the `GIT_CONFIG_COUNT` entries already in the environment (Claude Code
- * sets its own there), skipping a key that is already present, so sourcing it twice changes nothing.
+ * Sets `SANDBOX_GIT_CONFIG` in the `GIT_CONFIG_COUNT` entries already in the environment (Claude Code
+ * sets its own there): an entry for the same key gets the value, otherwise one is appended, so
+ * sourcing it twice changes nothing.
  */
 function renderSandboxGitConfig(): string {
   return SANDBOX_GIT_CONFIG.map(([key, value]) => [
     '__od_n=${GIT_CONFIG_COUNT:-0}; __od_i=0; __od_has=',
-    'while [ "$__od_i" -lt "$__od_n" ]; do eval "__od_k=\\${GIT_CONFIG_KEY_$__od_i}"; [ "$__od_k" = ' + shellQuote(key) + ' ] && __od_has=1; __od_i=$((__od_i + 1)); done',
+    // An entry already naming the key is overridden in place, so the value always wins.
+    'while [ "$__od_i" -lt "$__od_n" ]; do eval "__od_k=\\${GIT_CONFIG_KEY_$__od_i}"; if [ "$__od_k" = ' + shellQuote(key) + ' ]; then export "GIT_CONFIG_VALUE_$__od_i=' + value + '"; __od_has=1; fi; __od_i=$((__od_i + 1)); done',
     '[ -n "$__od_has" ] || export "GIT_CONFIG_KEY_$__od_n=' + key + '" "GIT_CONFIG_VALUE_$__od_n=' + value + '" "GIT_CONFIG_COUNT=$((__od_n + 1))"',
     'unset __od_n __od_i __od_has __od_k',
   ].join('\n')).join('\n') + '\n';

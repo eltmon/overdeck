@@ -83,9 +83,10 @@ writable paths.
   `packed-refs`, `hooks/`, `info/`, the worktree pointer files and other worktrees' directories are read-only.
   The launcher first creates a `commondir` file containing `.` at the top of the shared git directory if it is
   missing (`.` names that directory itself, so git behaves the same), so that it can be denied too. If that
-  file exists with anything else in it, or is not a regular file, isolated launches in the repository are
-  refused and `pan doctor` reports it. No `rr-cache` is created, and the agent's git runs with
-  `rerere.enabled=false`, so it never writes one.
+  file exists with anything other than `.` (a trailing newline is fine) in it, or is not a regular file,
+  isolated launches in the repository are refused and `pan doctor` reports it. Overdeck creates no `rr-cache`,
+  an existing one is read-only, and the agent's git runs with `rerere.enabled=false`, so git does not write
+  one; the agent could still create one by hand, like any new top-level file (R-13).
   A plain clone's whole `.git` is read-only, because its admin files sit beside its data. The workspace's
   `.git` pointer file, `.claude/` and `.mcp.json` are read-only too.
 - **Shared package caches.** Your caches (`~/.cache`, `~/.bun`, `~/.npm`, pnpm, yarn, Gradle, Cargo, Go) hold

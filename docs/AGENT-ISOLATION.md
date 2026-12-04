@@ -35,10 +35,14 @@ the global `config.yaml` only (`stripProjectSecurity` drops `agents.isolation` f
   the sandbox, and git reads missing `commondir` and `shallow`, so `commondir` gets a `.` placeholder
   (created with noclobber, never overwritten or followed through a symlink; `.` names the git dir itself) and is
   denied, `shallow` gets none, and no other missing name is denied (R-13). `commondirProblem`
-  (`agent-isolation/commondir-check.ts`) refuses an isolated launch, before any token mint, when a repo's
-  `<commondir>/commondir` exists and is not a regular file holding exactly `.`; `pan doctor` reports the same per
-  project. `rr-cache` is never created (an existing one is denied as an entry), and `bash-env.sh` appends
-  `rerere.enabled=false` to the sandboxed git's `GIT_CONFIG_*` entries (`SANDBOX_GIT_CONFIG`).
+  (`agent-isolation/commondir-check.ts`) refuses an isolated launch when a repo's main git dir holds a
+  `commondir` that is not a regular file holding `.` (a trailing newline is fine): `prepareAgentLaunchAccess` runs
+  it before the MCP token and `prepareAgentIsolation` before the isolation token, so a refused launch mints
+  nothing. The main git dir is found from the filesystem (`mainGitDirOf`), never through git, which would itself
+  follow that `commondir`; `pan doctor` reports the same per registered project. Overdeck creates no `rr-cache` (an
+  existing one is denied as an entry), and `bash-env.sh` sets `rerere.enabled=false` in the sandboxed git's
+  `GIT_CONFIG_*` entries, overriding an entry for the same key (`SANDBOX_GIT_CONFIG`); a hand-made `rr-cache` is
+  like any new top-level file (R-13).
   `resolveIsolationPolicyInput` gathers the real paths (async only), including `--git-dir` and `--git-common-dir`
   per repo root.
 - **Private caches.** `agentCacheEnv` (`agent-isolation/cache-env.ts`) points package managers at
