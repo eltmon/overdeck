@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6010",
   "created": "2026-12-04T15:23:47.473Z",
-  "updated": "2026-12-04T16:00:08.311Z",
+  "updated": "2026-12-04T16:00:36.006Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -96,6 +96,11 @@
     "exchange-rates.ac4": {
       "status": "completed",
       "doneAt": "2026-12-04T16:00:08.310Z"
+    },
+    "display-resolver": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6010",
+      "claimedAt": "2026-12-04T16:00:36.006Z"
     }
   }
 }
