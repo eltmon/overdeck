@@ -119,12 +119,15 @@ For the ACP harness, see [Harnesses](/configuration/harnesses).
 
 ## Answer permission prompts from the dashboard
 
-When a Claude Code conversation stops at a permission prompt, the dashboard parses it from the terminal and opens a
-**Permission needed** dialog showing the conversation, agent, tool and command, with **Allow once**, **Allow
-always** and **Deny**. If the prompt is not visible on screen, the dialog offers **Open terminal** instead.
+When a Claude Code conversation stops at a permission prompt, the dashboard parses it from the terminal and shows a
+**Permission needed** card above the conversation's composer. A short command gets one-click **Allow once**,
+**Allow always** and **Deny** buttons. A long or multi-line command, a safety warning such as "Dangerous rm
+operation", or a prompt that is not on screen gets **Open terminal** instead, so you read the prompt exactly as
+Claude Code draws it and answer it there.
 
-Waiting prompts, questions and plans appear under **Needs you** on the Activity page, and you can open or answer
-them from there.
+Waiting prompts, questions and plans appear under **Needs you** on the Activity page and in the top bar. Clicking a
+permission row opens that conversation, in terminal mode when the prompt needs it. An agent's permission row opens
+the agent's session in the issue drawer, on its **Terminal** view.
 
 Permission prompts can also reach your phone; see [Push notifications](/configuration/push-notifications). An MCP
 client with the `approve` scope can answer a conversation's permission prompt with the `answer_permission` tool; see

@@ -6,7 +6,8 @@
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { decisionSubjectPath, navigateToDecisionSubject } from '../navigateToDecision';
+import { decisionSubjectPath, navigateToDecisionSubject, openPendingInputSubject } from '../navigateToDecision';
+import { useAskUserQuestionUiStore } from '../askUserQuestionUiStore';
 
 describe('decisionSubjectPath', () => {
   it('returns /conv/<id>?view=terminal for a conversation target with view terminal', () => {
@@ -24,6 +25,60 @@ describe('decisionSubjectPath', () => {
 
   it('returns /issues/<id> for an agent target without view', () => {
     expect(decisionSubjectPath({ id: 'a1', source: 'agent', issueId: 'PAN-1' })).toBe('/issues/PAN-1');
+  });
+
+  // PAN-6014: a permission prompt opens the conversation view, terminal mode when the card can't show it.
+  it('opens a terminal-view permission in the conversation terminal', () => {
+    expect(decisionSubjectPath({ id: 'c1', source: 'conversation', permissionView: 'terminal' })).toBe('/conv/c1?view=terminal');
+  });
+
+  it('opens an inline permission in the conversation view', () => {
+    expect(decisionSubjectPath({ id: 'c1', source: 'conversation', permissionView: 'inline' })).toBe('/conv/c1');
+  });
+
+  it("opens an agent's permission prompt in its session terminal", () => {
+    expect(decisionSubjectPath({ id: 'planning-pan-6010', source: 'agent', issueId: 'PAN-6010', permissionView: 'terminal' }))
+      .toBe('/issues/PAN-6010?tab=terminal&agent=planning-pan-6010');
+  });
+});
+
+describe('openPendingInputSubject (PAN-6014)', () => {
+  beforeEach(() => {
+    window.history.pushState({}, '', '/');
+    useAskUserQuestionUiStore.setState({ reopenId: null, reopenNonce: 0 });
+  });
+
+  afterEach(() => {
+    window.history.pushState({}, '', '/');
+  });
+
+  it('sends an agent permission prompt to its session terminal and reopens no dialog', () => {
+    openPendingInputSubject({ agentId: 'planning-pan-6010', source: 'agent', issueId: 'PAN-6010', kinds: ['permissionRequest'], permissionView: 'terminal' });
+    expect(window.location.pathname + window.location.search).toBe('/issues/PAN-6010?tab=terminal&agent=planning-pan-6010');
+    expect(useAskUserQuestionUiStore.getState().reopenNonce).toBe(0);
+  });
+
+  it('sends a long conversation prompt to the conversation terminal', () => {
+    openPendingInputSubject({ agentId: 'c1', source: 'conversation', kinds: ['permissionRequest'], permissionView: 'terminal' });
+    expect(window.location.pathname + window.location.search).toBe('/conv/c1?view=terminal');
+    expect(useAskUserQuestionUiStore.getState().reopenNonce).toBe(0);
+  });
+
+  it('sends a short conversation prompt to the conversation view, where its card answers it', () => {
+    openPendingInputSubject({ agentId: 'c1', source: 'conversation', kinds: ['permissionRequest'], permissionView: 'inline' });
+    expect(window.location.pathname + window.location.search).toBe('/conv/c1');
+    expect(useAskUserQuestionUiStore.getState().reopenNonce).toBe(0);
+  });
+
+  it('still reopens the dialog for a question', () => {
+    openPendingInputSubject({
+      agentId: 'c1',
+      source: 'conversation',
+      kinds: ['askUserQuestion'],
+      pendingAskUserQuestion: { toolUseId: 't1' },
+    });
+    expect(window.location.pathname).toBe('/conv/c1');
+    expect(useAskUserQuestionUiStore.getState().reopenId).toBe('c1');
   });
 });
 

@@ -33,6 +33,7 @@ import {
   applyEvents as applyEventsShared,
 } from '@overdeck/contracts'
 import { saveSnapshotToCache } from './snapshotCache'
+import type { PermissionPromptView } from './permissionPromptView'
 
 // ─── State shape ──────────────────────────────────────────────────────────────
 
@@ -517,8 +518,12 @@ export interface PendingInputSubject {
   permissionSummary?: string
   /** PAN-4466 — the command line to show under the summary. */
   permissionCommand?: string
-  /** PAN-4466 — whether the pending permission can be answered from the dashboard. */
-  permissionAnswerable?: boolean
+  /**
+   * PAN-6014 — where a pending permission prompt is answered: 'inline' from the
+   * card in the conversation view, 'terminal' in the session's terminal. Absent
+   * when no permission prompt is waiting. See lib/permissionPromptView.ts.
+   */
+  permissionView?: PermissionPromptView
   /** PAN-4466 — the conversation's title, for the Needs-you row label. */
   conversationTitle?: string
   /** Oldest blocking timestamp for stable ordering. */
@@ -624,6 +629,9 @@ export const selectPendingInputSubjects = deriveMemo<
         pendingAskUserQuestion: a.pendingAskUserQuestion,
         pendingProposedPlan: a.pendingProposedPlan,
         permissionRequestIds: agentPerms.map((p) => p.requestId),
+        // PAN-6014: a pane-detected prompt is never parsed, so it is answered in the terminal.
+        // A Channels request has its own dialog and needs no terminal.
+        ...(agentPerms.length === 0 && hasDetectedToolPermission(a) ? { permissionView: 'terminal' as const } : {}),
         since,
         pendingQuestionPrompt: a.pendingQuestionPrompt,
         pendingQuestionReason: a.pendingQuestionReason,

@@ -445,10 +445,15 @@ export default function App() {
 
   // PAN-1234: /issues/:id opens the drawer without rewriting the URL.
   // PAN-2908: in simple mode the same URL opens the simple issue page instead.
+  // PAN-6014: except a link to one agent's session (`?agent=`, what a Needs-you
+  // permission row opens): that is the agent's conversation view, the drawer's
+  // Conversation | Terminal session, in either mode — the simple page has no
+  // terminal and could not answer the prompt.
   const applyIssueRoute = useCallback(() => {
     const issueId = getIssueIdFromPath();
     if (!issueId) return;
-    if (useUiMode.getState().mode === 'simple') {
+    const agentSession = new URLSearchParams(window.location.search).has('agent');
+    if (useUiMode.getState().mode === 'simple' && !agentSession) {
       if (activeTab !== 'home') {
         setActiveTabState('home');
       }
@@ -457,7 +462,8 @@ export default function App() {
     }
     // Ensure the parent surface is active (initial load may resolve it from
     // getTabFromPath, but popstate can arrive with any tab).
-    const targetTab = getLastTab() ?? 'pipeline';
+    // In simple mode the agent session opens over the simple home it came from.
+    const targetTab = useUiMode.getState().mode === 'simple' ? 'home' : getLastTab() ?? 'pipeline';
     if (activeTab !== targetTab) {
       setActiveTabState(targetTab);
     }

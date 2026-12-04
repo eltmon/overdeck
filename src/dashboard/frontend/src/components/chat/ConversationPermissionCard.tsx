@@ -1,0 +1,152 @@
+/**
+ * PAN-6014 — a conversation's pending Claude Code permission prompt, answered
+ * inside its conversation view.
+ *
+ * This replaces the PAN-4278 `TerminalPermissionDialog` modal, which popped
+ * over whatever page was open and showed the server's parse of the pane — and
+ * a long, wrapped or clipped prompt came out unreadable. The card sits above
+ * the composer:
+ *
+ *  - a short, whole prompt (`permissionPromptView` → 'inline') shows its
+ *    command with one-click Allow once / Allow always / Deny, sent as arrows +
+ *    Enter through POST /api/conversations/:id/permission;
+ *  - anything else ('terminal') offers only "Open terminal", where Claude Code
+ *    draws the prompt exactly and the operator answers it there.
+ *
+ * After a successful answer the card stays in "Confirming…" until a later poll
+ * stops reporting that prompt — it never hides a prompt optimistically. The
+ * feed comes from the shared `['conv-ask-user-question']` query, so the card
+ * adds no polling.
+ */
+import { useState } from 'react';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { Loader2 } from 'lucide-react';
+import { toast } from 'sonner';
+
+import { respondToTerminalPermission } from '../../lib/terminalPermissionAnswer';
+import { fetchConversationPendingInput } from '../../lib/useDecisions';
+import {
+  permissionPromptView,
+  terminalPermissionKey,
+  type TerminalPermissionChoice,
+} from '../../lib/permissionPromptView';
+import styles from '../styles/decisions.module.css';
+
+const CHOICE_LABELS: Record<TerminalPermissionChoice, string> = {
+  'allow-once': 'Allow once',
+  'allow-always': 'Allow always',
+  deny: 'Deny',
+};
+
+interface ConversationPermissionCardProps {
+  conversationName: string;
+  /** Switch this conversation view to terminal mode; omitted where no terminal can be shown. */
+  onOpenTerminal?: () => void;
+}
+
+export function ConversationPermissionCard({ conversationName, onOpenTerminal }: ConversationPermissionCardProps) {
+  const queryClient = useQueryClient();
+  const { data: rows = [] } = useQuery({
+    queryKey: ['conv-ask-user-question'],
+    queryFn: ({ signal }) => fetchConversationPendingInput(signal),
+    refetchInterval: 5000,
+  });
+  const [confirmingKey, setConfirmingKey] = useState<string | null>(null);
+  const [isSubmitting, setIsSubmitting] = useState(false);
+
+  const permission = (Array.isArray(rows) ? rows : []).find((row) => row.name === conversationName)?.pendingPermission ?? null;
+  const key = permission ? terminalPermissionKey(conversationName, permission) : null;
+
+  // "Confirming…" ends only when the feed stops reporting the answered prompt
+  // (state adjusted during render, React's pattern for state derived from props).
+  if (confirmingKey && confirmingKey !== key) setConfirmingKey(null);
+
+  if (!permission || !key) return null;
+  const view = permissionPromptView(permission);
+  const confirming = confirmingKey === key;
+  const busy = isSubmitting || confirming;
+
+  const answer = async (choice: TerminalPermissionChoice) => {
+    if (!permission.signature) return;
+    setIsSubmitting(true);
+    try {
+      const result = await respondToTerminalPermission(conversationName, permission.signature, choice);
+      if (result.ok) {
+        setConfirmingKey(key);
+      } else if (result.code === 'delivery-unconfirmed') {
+        toast.warning('The keys were sent but the prompt is still up — answer it in the terminal');
+      } else if (result.code === 'prompt-changed' || result.code === 'prompt-gone') {
+        toast.info('The permission prompt changed — review it again');
+      } else {
+        toast.error(result.error ?? `Failed to answer the permission prompt (${result.status})`);
+      }
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : 'Failed to answer the permission prompt');
+    } finally {
+      setIsSubmitting(false);
+      void queryClient.invalidateQueries({ queryKey: ['conv-ask-user-question'] });
+    }
+  };
+
+  const command = permission.inputPreview?.trim() ? permission.inputPreview : permission.detailLines.join('\n');
+  const asker = [permission.agentLabel, permission.toolName ?? permission.header].filter(Boolean).join(' · ');
+
+  return (
+    // Same column as the composer box below it (760px, centred).
+    <div className="shrink-0 px-[16px] pt-[4px]">
+      <div
+        className={`${styles.row} ${styles.rowBlocking} mx-auto max-w-[760px]`}
+        data-testid="conversation-permission-card"
+        data-permission-view={view}
+      >
+        <div className={styles.rowMain}>
+          <div className={styles.rowTop}>
+            <span className={`${styles.badge} ${styles.badgeBlocking}`}>Permission needed</span>
+            <span className={styles.subject}>{asker}</span>
+          </div>
+          {view === 'inline' ? (
+            <>
+              <p className={styles.prompt}>Claude Code is waiting for your answer before it continues.</p>
+              {command && (
+                <pre className="m-0 max-h-32 overflow-auto whitespace-pre-wrap break-words rounded-[var(--radius-sm)] border border-border bg-background px-[10px] py-[8px] font-mono text-[11.5px] text-foreground">
+                  {command}
+                </pre>
+              )}
+            </>
+          ) : (
+            <p className={styles.prompt}>
+              {permission.answerable
+                ? 'This prompt is too long to show here. Read it in the terminal, where Claude Code draws it in full, and answer it there.'
+                : "This prompt isn't on the terminal screen yet. Open the terminal to find it and answer it there."}
+            </p>
+          )}
+          <div className={styles.requestActions}>
+            {view === 'inline' && permission.options.map((option) => (
+              <button
+                key={option.choice}
+                type="button"
+                className={styles.answer}
+                disabled={busy}
+                title={option.label}
+                onClick={() => { void answer(option.choice); }}
+              >
+                {CHOICE_LABELS[option.choice]}
+              </button>
+            ))}
+            {onOpenTerminal && (
+              <button type="button" className={styles.answer} onClick={onOpenTerminal}>
+                Open terminal
+              </button>
+            )}
+            {confirming && (
+              <span className={styles.meta}>
+                <Loader2 className="h-3 w-3 animate-spin" aria-hidden />
+                Confirming…
+              </span>
+            )}
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+}

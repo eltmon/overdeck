@@ -28,6 +28,7 @@ import { deriveRoundMarkers } from '../../lib/deriveRoundMarkers';
 import { getHarnessBehavior, type ReviewerRoundMetadata } from '@overdeck/contracts';
 import { acceptsInput, ConversationMachineBanner, conversationHeaderStatus, conversationMachineState } from './ConversationMachineBanner';
 import { PendingAgentRequestCards } from './PendingAgentRequestCard';
+import { ConversationPermissionCard } from './ConversationPermissionCard';
 import { ConversationHeader } from './header/ConversationHeader';
 import { ConversationPullRequestProvider } from './TranscriptPullRequestLink';
 import { ConversationBookmarksProvider } from './bookmarks/ConversationBookmarks';
@@ -864,6 +865,8 @@ function ConversationView({ conversation, onResume, onArchive, archivePending = 
         </ToolBodyLoaderContext.Provider>
       )}
       <EditFromHereHost conversationName={conversation.name} />
+      {/* PAN-6014: a pending Claude Code permission prompt is answered here, above the composer. */}
+      <ConversationPermissionCard conversationName={conversation.name} onOpenTerminal={onOpenTerminal} />
       {/* PAN-1458: when this conversation was cleared via Claude Code's /clear, show a
           banner linking to the sibling that continues the work. The composer/resume bar
           is suppressed because the conversation is permanently ended — interacting here

@@ -10,7 +10,7 @@ const toastInfo = vi.hoisted(() => vi.fn());
 const toastDismiss = vi.hoisted(() => vi.fn());
 vi.mock('sonner', () => ({ toast: { info: toastInfo, dismiss: toastDismiss } }));
 
-import type { TerminalPendingPermission } from '../../components/TerminalPermissionDialog';
+import type { TerminalPendingPermission } from '../../lib/permissionPromptView';
 import { usePermissionNotifications, type PermissionNotificationRow } from './usePermissionNotifications';
 
 const START = new Date('2026-09-27T15:32:21.000Z');

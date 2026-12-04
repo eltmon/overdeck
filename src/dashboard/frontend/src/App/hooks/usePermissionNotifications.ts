@@ -12,7 +12,7 @@
  */
 import { useEffect, useRef } from 'react';
 import { toast } from 'sonner';
-import type { TerminalPendingPermission } from '../../components/TerminalPermissionDialog';
+import type { TerminalPendingPermission } from '../../lib/permissionPromptView';
 
 const openDesktopNotifications = new Map<string, Notification>();
 

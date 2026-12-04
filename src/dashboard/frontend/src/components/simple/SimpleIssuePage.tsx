@@ -12,7 +12,8 @@
  */
 import { useMemo, useRef, useState } from 'react';
 import { ArrowLeft } from 'lucide-react';
-import { useDashboardStore } from '../../lib/store';
+import { hasDetectedToolPermission, useDashboardStore } from '../../lib/store';
+import { navigateToDecisionSubject } from '../../lib/navigateToDecision';
 import type { Issue } from '../../types';
 import type { AgentSnapshot } from '@overdeck/contracts';
 import { deriveSimpleIssue } from '../../lib/simple/derive';
@@ -72,6 +73,9 @@ export function SimpleIssuePage({ issueId }: { issueId: string }) {
   // agent that merely ended its turn has nothing to answer, and its session is
   // gone — routing an "answer" there sends into the void.
   const questionAgent = d.display.needsYouReason === 'question' ? d.pendingInputAgent : undefined;
+  // PAN-6014: an agent parked on a Claude Code permission prompt. The prompt takes
+  // keystrokes, not a typed answer, so the card sends the operator to the terminal.
+  const permissionAgent = d.agents.find((a) => hasDetectedToolPermission(a));
   // The feed's switcher owns this selection; the composer below always talks
   // to the agent you're looking at.
   const selectedAgent = d.agents.find((a) => a.id === selectedAgentId) ?? agent;
@@ -146,6 +150,21 @@ export function SimpleIssuePage({ issueId }: { issueId: string }) {
         <IssueFlywheelAsks issueId={d.issue.identifier} className="mt-4" />
 
         <StepsTrack state={d.display.state} pipelineState={d.pipelineState} />
+
+        {/* PAN-6014: a permission prompt is answered in the agent's terminal, in its session view. */}
+        {permissionAgent && (
+          <div data-testid="simple-permission-card" className="mt-4 rounded-2xl border-l-[3px] border-warning bg-card p-4 shadow-[0_1px_2px_rgb(0_0_0/0.05),0_4px_16px_rgb(0_0_0/0.05)] dark:border dark:border-border">
+            <div className="text-[15px] font-medium">{S.permissionTitle}</div>
+            <div className="mt-0.5 text-xs text-muted-foreground">{S.permissionSub}</div>
+            <div className="mt-3">
+              <PrimaryButton
+                onClick={() => navigateToDecisionSubject({ id: permissionAgent.id, source: 'agent', issueId: d.issue.identifier, view: 'terminal' })}
+              >
+                {S.permissionOpen}
+              </PrimaryButton>
+            </div>
+          </div>
+        )}
 
         {richQuestion ? (
           <SimpleQuestionCard
