@@ -109,4 +109,19 @@ describe('git repo execution guard (PAN-5754)', () => {
       if (!hadMarker) withoutGitRepoExecGuard(process.env as Record<string, string | undefined>);
     }
   });
+
+  it('is applied when the dashboard starts (path-env, its first import)', async () => {
+    const hadMarker = process.env[GIT_REPO_EXEC_GUARD_MARKER] !== undefined;
+    if (hadMarker) withoutGitRepoExecGuard(process.env as Record<string, string | undefined>);
+    try {
+      await import('../../dashboard/server/path-env.js');
+      expect(process.env[GIT_REPO_EXEC_GUARD_MARKER]).toBeDefined();
+      const count = Number(process.env.GIT_CONFIG_COUNT);
+      const entries = Array.from({ length: count }, (_, index) => [process.env[`GIT_CONFIG_KEY_${index}`], process.env[`GIT_CONFIG_VALUE_${index}`]]);
+      expect(entries).toEqual(expect.arrayContaining([['core.hooksPath', '/dev/null'], ['core.fsmonitor', 'false']]));
+    } finally {
+      withoutGitRepoExecGuard(process.env as Record<string, string | undefined>);
+      if (hadMarker) applyGitRepoExecGuard(process.env);
+    }
+  });
 });
