@@ -18,8 +18,11 @@ import { type SelfCaller, type SelfCallerDeps, selfCallerFromCredential } from '
 import { type SelfJobArg, SelfJobArgError, type SelfJobVerb } from '../services/self-job-argv.js';
 import { selfJobAnswer, selfJobs, type SelfJobs } from '../services/self-jobs.js';
 import { type DashboardCredential, resolveRequestCredential } from './dashboard-auth.js';
+import { isolatedCallerOf } from '../isolated-agent-fence.js';
 import { httpHandler } from './http-handler.js';
 import type { SelfRouteResult } from './self-jobs.js';
+
+export const ISOLATED_PROJECT_STORE_ONLY = { error: 'an isolated agent writes project memory only (store: project)', code: 'store-not-allowed' } as const;
 
 export interface SelfMemoryRouteDeps {
   jobs?: SelfJobs;
@@ -154,6 +157,9 @@ export async function handleSelfMemoryAdd(
 
   const parsed = memoryAddJobArgs(body);
   if (!parsed.ok) return badRequest(parsed.error);
+  // PAN-5754: the operator and machine stores reach every launch, including unisolated sessions.
+  const operatorStore = parsed.args.some((arg) => 'switch' in arg && (arg.switch === 'user' || arg.switch === 'machine'));
+  if (operatorStore && isolatedCallerOf(credential) !== null) return { status: 403, body: ISOLATED_PROJECT_STORE_ONLY };
 
   return startMemoryJob(deps.jobs ?? selfJobs, resolved.caller, 'memory-add', parsed.args, signal);
 }

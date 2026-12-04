@@ -33,6 +33,8 @@ export interface SelfCliVerb {
   positionalValues?: Readonly<Record<number, readonly string[]>>;
   /** Index of a positional that must name a worker this caller spawned (its facts' parentId). */
   ownWorkerPositional?: number;
+  /** Index of a positional that names a message target: it must pass `isolatedTargetAllowed`. */
+  allowedTargetPositional?: number;
   /** Positionals the verb reads as paths, by index: checked like `workspacePath` flags. */
   pathPositionals?: readonly number[];
   /** Allowed long flags (no leading dashes). Anything else is refused. */

@@ -33,6 +33,8 @@ function deps(extra: Partial<SelfCliRouteDeps> = {}): SelfCliRouteDeps {
       },
     }),
     overdeckHome,
+    // The isolated-agent fence's target rule, faked: only the caller's own issue is a target.
+    targetAllowed: (_caller, target) => target === 'PAN-1',
     ...extra,
   };
 }
@@ -135,15 +137,33 @@ describe('POST /api/self/cli (PAN-5754 D-7)', () => {
 
 describe('forwarded messaging verbs (PAN-5754 WI-17)', () => {
   it('forwards tell with the message as one text piece after --', async () => {
-    await handleSelfCli(token('test'), { argv: ['tell', 'conv-flywheel', 'three word message'] }, undefined, deps());
-    expect(panArgv(runs[0]!, 'tell')).toEqual(['tell', 'conv-flywheel', '--', 'three word message']);
+    await handleSelfCli(token('test'), { argv: ['tell', 'PAN-1', 'three word message'] }, undefined, deps());
+    expect(panArgv(runs[0]!, 'tell')).toEqual(['tell', 'PAN-1', '--', 'three word message']);
   });
 
   it('joins a message split over several argv words', async () => {
-    await handleSelfCli(token('work'), { argv: ['tell', 'PAN-1', 'done:', '--not-a-flag', 'text', '--steer'] }, undefined, deps())
+    await handleSelfCli(token('work'), { argv: ['tell', 'PAN-1', 'done:', '--not-a-flag', 'text'] }, undefined, deps())
       .then((answer) => expect(answer.status).toBe(400));
-    await handleSelfCli(token('work'), { argv: ['tell', 'PAN-1', '--steer', '--', 'done:', '--not-a-flag', 'text'] }, undefined, deps());
-    expect(panArgv(runs[0]!, 'tell')).toEqual(['tell', 'PAN-1', '--steer', '--', 'done: --not-a-flag text']);
+    await handleSelfCli(token('work'), { argv: ['tell', 'PAN-1', '--', 'done:', '--not-a-flag', 'text'] }, undefined, deps());
+    expect(panArgv(runs[0]!, 'tell')).toEqual(['tell', 'PAN-1', '--', 'done: --not-a-flag text']);
+  });
+
+  it('refuses a tell target the isolated-agent fence does not allow, and --steer', async () => {
+    expect(await handleSelfCli(token('work'), { argv: ['tell', 'conv-flywheel', 'hello'] }, undefined, deps()))
+      .toMatchObject({ status: 403, body: { code: 'target-not-allowed' } });
+    expect(await handleSelfCli(token('work'), { argv: ['tell', 'PAN-1', '--steer', '--', 'hello'] }, undefined, deps()))
+      .toMatchObject({ status: 400, body: { code: 'disallowed-flag' } });
+    expect(runs).toEqual([]);
+  });
+
+  it('refuses the operator, machine and other-project memory stores and always-on facts', async () => {
+    for (const flag of ['--user', '--machine', '--always', '--project=other']) {
+      expect(await handleSelfCli(token('work'), { argv: ['memory', 'add', 'my-fact', '--type', 'project', flag] }, undefined, deps()), flag)
+        .toMatchObject({ status: 400, body: { code: 'disallowed-flag' } });
+      expect(await handleSelfCli(token('work'), { argv: ['memory', 'edit', 'my-fact', flag] }, undefined, deps()), flag)
+        .toMatchObject({ status: 400, body: { code: 'disallowed-flag' } });
+    }
+    expect(runs).toEqual([]);
   });
 
   it('refuses sync-main for another issue with 400 issue-mismatch', async () => {

@@ -28,6 +28,7 @@ const { remoteRequestGateLayer } = await import('../remote-request-gate.js');
 const { requiredScopeFor } = await import('../route-scopes.js');
 const { createSelfJobs } = await import('../services/self-jobs.js');
 const { MAX_WORKER_REPORT_BYTES } = await import('../../../lib/agents/worker/report.js');
+const { _setAgentIsolationEnabledForTests } = await import('../../../lib/agent-isolation/config.js');
 const {
   badRequest,
   handleSelfDone,
@@ -331,6 +332,10 @@ describe('handleSelfDone', () => {
 });
 
 describe('handleSelfHandoff', () => {
+  // These cases check the argv shape; the isolated pin has its own describe below.
+  beforeEach(() => _setAgentIsolationEnabledForTests(false));
+  afterEach(() => _setAgentIsolationEnabledForTests(null));
+
   it('builds argv handoff self --title=<title> -- <focus>', async () => {
     const { jobs, recorded, finish } = controlledJobs();
     const promise = handleSelfHandoff(agentCredential('agent-pan-1'), '{"focus":"Read .pan/brief.md","title":"Next step"}', undefined, { jobs, caller: callerDeps });
@@ -518,6 +523,20 @@ describe('self workflow routes through the gate', () => {
     expect(doneResponse.json).toMatchObject({ status: 'done', exitCode: 0, stdout: 'ok' });
   });
 
+  it('refuses an isolated agent token at the gate on a conversation create (PAN-5754)', async () => {
+    _setAgentIsolationEnabledForTests(true);
+    try {
+      const jobs = createSelfJobs({ runner: async () => ({ exitCode: 0, signal: null, timedOut: false, stdout: '', stderr: '', error: null }) });
+      const app = Layer.mergeAll(remoteRequestGateLayer, makeSelfWorkflowRouteLayer({ jobs, caller: callerDeps }));
+      const { token } = await createAccessToken({ name: 'agent:work:agent-pan-1', kind: 'token', scopes: ['operate', 'tell'], agentId: 'agent-pan-1', agentKind: 'agent', role: 'work' });
+      const response = await send(app, 'POST', '/api/conversations', bearer(token), { message: 'hi' });
+      expect(response.status).toBe(403);
+      expect(response.json).toMatchObject({ code: 'isolated-fenced' });
+    } finally {
+      _setAgentIsolationEnabledForTests(null);
+    }
+  });
+
   it('requires tell for all task, handoff and worker-report routes, and operate for done', () => {
     expect(requiredScopeFor('POST', '/api/self/tasks/claim')).toBe('tell');
     expect(requiredScopeFor('POST', '/api/self/tasks/done')).toBe('tell');
@@ -553,5 +572,28 @@ describe('self workflow routes through the gate', () => {
     const workResponse = await send(app, 'POST', '/api/self/done', bearer(workToken));
     expect(workResponse.status).toBe(200);
     expect(workResponse.json).toMatchObject({ status: 'done', exitCode: 0, stdout: 'ok' });
+  });
+});
+
+describe('handleSelfHandoff for an isolated caller (PAN-5754)', () => {
+  beforeEach(() => _setAgentIsolationEnabledForTests(true));
+  afterEach(() => _setAgentIsolationEnabledForTests(null));
+
+  const roleCredential = (role: string): DashboardCredential => ({ kind: 'token', tokenId: `tok-${role}`, scopes: ['tell'], agentId: 'agent-pan-1', agentKind: 'agent', role });
+
+  it.each([['work', 'work'], ['review', 'review'], ['worker', 'work'], ['ship', 'work']])('pins a %s caller\'s successor to --role=%s and its own issue', async (role, pinned) => {
+    const { jobs, recorded, finish } = controlledJobs();
+    const promise = handleSelfHandoff(roleCredential(role), '{"focus":"next","title":"T"}', undefined, { jobs, caller: callerDeps });
+    finish(0, { exitCode: 0, stdout: 'ok' });
+    expect((await promise).status).toBe(200);
+    expect(recorded[0]?.args.slice(1)).toEqual(['handoff', 'self', '--title=T', `--role=${pinned}`, '--issue=PAN-1', '--', 'next']);
+  });
+
+  it('refuses an isolated caller with no issue with 409, starting no job', async () => {
+    const { jobs, recorded } = controlledJobs();
+    const noIssue: SelfCallerDeps = { getAgentState: () => ({ workspace: '/w/x', issueId: '' }), getConversationByName: () => null };
+    const result = await handleSelfHandoff(roleCredential('work'), '{"focus":"next"}', undefined, { jobs, caller: noIssue });
+    expect(result).toMatchObject({ status: 409, body: { code: 'no-issue' } });
+    expect(recorded).toEqual([]);
   });
 });

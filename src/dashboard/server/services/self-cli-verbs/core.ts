@@ -31,24 +31,26 @@ export const VERBS: readonly SelfCliVerb[] = [
     prefix: ['lane', 'report'], roles: ['worker'], positionals: 0, stdin: true,
     flags: { status: 'value', 'allow-unpushed': 'switch', verdict: 'value', defects: 'value', 'verdict-file': 'workspacePath' },
   },
+  // Memory rows write the caller's own project store only. The operator and machine stores, another
+  // project's store and always-on facts reach every launch, including unisolated sessions, so
+  // --user, --machine, --project and --always are not forwarded.
   {
     prefix: ['memory', 'add'], roles: ALL_ISOLATED_ROLES, positionals: 1,
     flags: {
       type: 'value', title: 'value', description: 'value', body: 'value', 'body-file': 'workspacePath', tags: 'value',
-      always: 'switch', source: 'value', supersedes: 'value', project: 'value', user: 'switch', machine: 'switch', json: 'switch',
+      source: 'value', supersedes: 'value', json: 'switch',
     },
   },
   {
     prefix: ['memory', 'edit'], roles: ALL_ISOLATED_ROLES, positionals: 1,
     flags: {
       type: 'value', title: 'value', description: 'value', body: 'value', 'body-file': 'workspacePath', tags: 'value',
-      source: 'value', supersedes: 'value', 'clear-review': 'switch', always: 'switch', 'no-always': 'switch',
-      project: 'value', user: 'switch', machine: 'switch', json: 'switch',
+      source: 'value', supersedes: 'value', 'clear-review': 'switch', 'no-always': 'switch', json: 'switch',
     },
   },
-  { prefix: ['memory', 'retire'], roles: ALL_ISOLATED_ROLES, positionals: 1, flags: { project: 'value', user: 'switch', machine: 'switch', json: 'switch' } },
-  { prefix: ['memory', 'pin'], roles: ALL_ISOLATED_ROLES, positionals: 1, pathPositionals: [0], flags: { project: 'value', workspace: 'value', json: 'switch' } },
-  { prefix: ['memory', 'unpin'], roles: ALL_ISOLATED_ROLES, positionals: 1, pathPositionals: [0], flags: { project: 'value', workspace: 'value', json: 'switch' } },
+  { prefix: ['memory', 'retire'], roles: ALL_ISOLATED_ROLES, positionals: 1, flags: { json: 'switch' } },
+  { prefix: ['memory', 'pin'], roles: ALL_ISOLATED_ROLES, positionals: 1, pathPositionals: [0], flags: { workspace: 'value', json: 'switch' } },
+  { prefix: ['memory', 'unpin'], roles: ALL_ISOLATED_ROLES, positionals: 1, pathPositionals: [0], flags: { workspace: 'value', json: 'switch' } },
   {
     prefix: ['memory', 'search'], roles: ALL_ISOLATED_ROLES, positionals: 0, textTail: true,
     flags: {

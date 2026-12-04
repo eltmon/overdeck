@@ -14,6 +14,7 @@ import { basename, dirname, join, resolve, sep } from 'node:path';
 
 import { OVERDECK_HOME_SECRET_ENTRIES } from '../../../lib/agent-isolation/policy.js';
 import { getOverdeckHome } from '../../../lib/paths.js';
+import { isolatedTargetAllowed, type IsolatedCaller } from '../isolated-agent-fence.js';
 import type { SelfCaller } from '../self-caller.js';
 import { buildArgvFromPieces, SelfJobArgError, type SelfJobArg } from './self-job-argv.js';
 import type { SelfCliVerb } from './self-cli-verbs/index.js';
@@ -29,6 +30,8 @@ export interface SelfCliArgvDeps {
   overdeckHome?: string;
   /** The agent or conversation that spawned a worker, or null. */
   workerParentOf?: (workerId: string) => Promise<string | null>;
+  /** The isolated-agent fence's target rule (`isolatedTargetAllowed`). */
+  targetAllowed?: (caller: IsolatedCaller, target: string) => boolean;
 }
 
 async function defaultWorkerParentOf(workerId: string): Promise<string | null> {
@@ -160,6 +163,13 @@ export async function buildSelfCliArgv(row: SelfCliVerb, argv: readonly string[]
     const parent = await (deps.workerParentOf ?? defaultWorkerParentOf)(fixed[row.ownWorkerPositional]!);
     const self = [caller.agentId, caller.tmuxSession].filter((id): id is string => id !== null);
     if (parent === null || !self.includes(parent)) throw new SelfCliError(403, 'not-own-worker', `${fixed[row.ownWorkerPositional]} is not a worker you started`);
+  }
+  if (row.allowedTargetPositional !== undefined) {
+    const target = fixed[row.allowedTargetPositional];
+    const allowed = deps.targetAllowed ?? ((self: IsolatedCaller, name: string) => isolatedTargetAllowed(self, name));
+    if (target !== undefined && !allowed({ agentId: caller.agentId, agentKind: caller.agentKind }, target)) {
+      throw new SelfCliError(403, 'target-not-allowed', `${target} is not a target you may message: only your own issue's agents, your parent and the agents you started. Use pan ask, or comment on the issue.`);
+    }
   }
   for (const index of row.pathPositionals ?? []) {
     if (fixed[index] !== undefined) fixed[index] = await workspacePath(fixed[index]!, caller, deps);
