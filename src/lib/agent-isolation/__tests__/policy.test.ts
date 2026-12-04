@@ -184,6 +184,33 @@ describe('resolveIsolationPolicyInput', () => {
     expect(resolved.owner).toEqual({ kind: 'agent', id: 'agent-pan-1' });
   });
 
+  it('read-denies every home credential present at launch, and only those', async () => {
+    dir = await realpath(await mkdtemp(join(tmpdir(), 'pan-5754-home-')));
+    const credentials = [
+      '.ssh', '.fly', '.docker/config.json', '.config/google-chrome-beta', '.config/chromium', '.mozilla', '.aws', '.kube',
+      '.config/gcloud', '.npmrc', '.config/doctl', '.config/glab-cli', '.wrangler', '.config/.wrangler', '.config/restic',
+      '.config/rclone', '.sentryclirc', '.config/sentry', '.gnupg', '.codex',
+    ];
+    for (const entry of credentials) {
+      await mkdir(join(dir, entry, '..'), { recursive: true });
+      await writeFile(join(dir, entry), 'secret');
+    }
+    await mkdir(join(dir, '.config', 'gh'), { recursive: true });
+    const previousHome = process.env.HOME;
+    process.env.HOME = dir;
+    try {
+      const resolved = await resolveIsolationPolicyInput({ kind: 'agent', id: 'agent-pan-1' }, dir, {});
+      expect([...resolved.homeSecretPaths].sort()).toEqual(credentials.map((entry) => join(dir!, entry)).sort());
+      const policy = buildIsolationPolicy(resolved);
+      for (const entry of credentials) expect(policy.denyRead, entry).toContain(join(dir, entry));
+      // The gh helper is how agents push (residual R-7).
+      expect(policy.denyRead).not.toContain(join(dir, '.config', 'gh'));
+    } finally {
+      if (previousHome === undefined) delete process.env.HOME;
+      else process.env.HOME = previousHome;
+    }
+  });
+
   it('resolves a linked worktree to its own git dir and the shared common dir', async () => {
     dir = await realpath(await mkdtemp(join(tmpdir(), 'pan-5754-policy-')));
     const main = join(dir, 'main');

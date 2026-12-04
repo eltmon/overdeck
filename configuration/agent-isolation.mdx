@@ -54,8 +54,11 @@ writable paths.
   and their `-wal` and `-shm` files), and the `credentials/`, `github-app/`, `cliproxy/`, `kimi-cliproxy-home/`,
   `secrets/`, `vault/`, `certs/`, `browser-profiles/` and `agent-tokens/` directories under `~/.overdeck`. The
   agent sees only its own token directory. In your home directory: `~/.ssh` (except `known_hosts` and
-  `config`), `~/.fly`, `~/.docker/config.json`, `~/.aws`, `~/.kube`, `~/.config/gcloud` and the Chrome, Chromium
-  and Firefox profiles. The Read tool follows a symlink to its target, so a link in the workspace does not get
+  `config`), `~/.fly`, `~/.docker/config.json`, `~/.aws`, `~/.kube`, `~/.config/gcloud`, `~/.npmrc`,
+  `~/.config/doctl`, `~/.config/glab-cli`, `~/.wrangler` and `~/.config/.wrangler`, `~/.config/restic`,
+  `~/.config/rclone`, `~/.sentryclirc` and `~/.config/sentry`, `~/.gnupg`, `~/.codex`, and the Chrome, Chromium
+  and Firefox profiles. Inside the sandbox npm therefore reads no `~/.npmrc` (a private registry token there is
+  out of reach), and commit signing with gpg does not work. The Read tool follows a symlink to its target, so a link in the workspace does not get
   past these rules.
 - **Blocked sockets.** Every Unix socket, unless you allow Docker. Then the Herdr and tmux sockets,
   `~/.overdeck/sockets`, your user runtime directory (D-Bus) and X11 stay blocked.

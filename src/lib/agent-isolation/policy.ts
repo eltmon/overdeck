@@ -111,6 +111,17 @@ export const HOME_SECRET_ENTRIES: readonly string[] = [
   '.aws',
   '.kube',
   join('.config', 'gcloud'),
+  '.npmrc',
+  join('.config', 'doctl'),
+  join('.config', 'glab-cli'),
+  '.wrangler',
+  join('.config', '.wrangler'),
+  join('.config', 'restic'),
+  join('.config', 'rclone'),
+  '.sentryclirc',
+  join('.config', 'sentry'),
+  '.gnupg',
+  '.codex',
 ];
 
 /** Files inside a read-denied home directory that git over ssh still needs. */
