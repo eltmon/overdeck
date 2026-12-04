@@ -1,6 +1,6 @@
 # Backlog Sequence
 
-_Last sequenced: 2026-12-04T16:44:30Z · model: claude-opus-5-5 · open: 700_
+_Last sequenced: 2026-12-04T17:14:33Z · model: claude-opus-5-5 · open: 700_
 
 
 | rank | issue | size | importance | condition | epic | depends-on | why |
@@ -221,6 +221,7 @@ _Last sequenced: 2026-12-04T16:44:30Z · model: claude-opus-5-5 · open: 700_
 | 225 | PAN-3667 | M | high | ok |  |  | CLIProxy has no cross-family remap, so every Anthropic-pinned subagent dies at spawn in a proxied session; stopgap is hand-written. |
 | 226 | PAN-5435 | M | medium | ok |  |  | React Compiler burn-down for app shell, pages, hooks, lib: 67 skips, 100 memo sites. Do first; hooks feed all groups. Unblocked. |
 | 226 | PAN-5532 | S | medium | ok |  |  | Six dashboard UI bugs where text or filters disagree with code: Experimental copy, Cycle filter, No PR chip, Merging label, palette. |
+| 227 | PAN-6019 | S | medium | ok |  |  | Sonner Toaster ignores dashboard theme and permission toasts cover the composer and fire for the on-screen conversation. |
 | 228 | PAN-5551 | S | medium | ok |  |  | Emergency stop writes a flywheel pause nothing reads and its toast names a missing control; no CLI clears the Deacon freeze. |
 | 229 | PAN-5555 | S | medium | ok |  |  | add-repo parses repo-groups.yaml by regex: block lists and hyphenated groups fail; auto-detect needs workspaces_dir. |
 | 230 | PAN-4575 | S | high | ok |  |  | Kimi ACP cancel is sent with id:"" and rejected, so interrupts never stop Kimi; late chunks land after turn_completed. Unblocked. |
@@ -704,7 +705,6 @@ _Last sequenced: 2026-12-04T16:44:30Z · model: claude-opus-5-5 · open: 700_
 | 908 | PAN-5467 | XL | low | needs-refinement | ✓ |  | Docs epic: all 23 referenced child issues are closed and no open child remains; confirm the overhaul is done and close. |
 | 910 | PAN-5939 | XS | low | ok |  |  | Phantom QUEUED reviewer cards on quick reviews; fix already on main (1f68823c874, bd8ba3171b7). Only close-out remains. |
 | 910 | PAN-5973 | XS | low | ok |  |  | God View starfield covered the header and sidebar; fix already on main (f1d3931677a). Only close-out remains. |
-| 911 | PAN-6011 | S | low | ok |  |  | Merged and verifying on main; no work left to pick up. Kept only until close-out removes it from the backlog. |
 
 ## Rationale detail
 
@@ -1035,7 +1035,7 @@ New issue. hasTrailerCommit greps all reachable history, so generic item ids suc
 {
   "version": 1,
   "project": "overdeck",
-  "generatedAt": "2026-12-04T16:44:30Z",
+  "generatedAt": "2026-12-04T17:14:33Z",
   "model": "claude-opus-5-5",
   "pass": "incremental",
   "openCount": 700,
@@ -3819,6 +3819,19 @@ New issue. hasTrailerCommit greps all reachable history, so generic item ids suc
       "dependsOn": [],
       "why": "Six dashboard UI bugs where text or filters disagree with code: Experimental copy, Cycle filter, No PR chip, Merging label, palette.",
       "rationale": "New, self-contained UI correctness batch found while planning PAN-5474; ranked with other medium dashboard fixes because each item misleads the operator but none blocks the pipeline.",
+      "gate": "auto",
+      "planning": "auto"
+    },
+    {
+      "issue": "PAN-6019",
+      "rank": 227,
+      "size": "S",
+      "importance": "medium",
+      "score": 54,
+      "condition": "ok",
+      "dependsOn": [],
+      "why": "Sonner Toaster ignores dashboard theme and permission toasts cover the composer and fire for the on-screen conversation.",
+      "rationale": "New bug found while reviewing PAN-6014 with clear fixes and Playwright acceptance; small dashboard polish, so it sits with the other small mid-tier UI bugs.",
       "gate": "auto",
       "planning": "auto"
     },
@@ -9832,19 +9845,6 @@ New issue. hasTrailerCommit greps all reachable history, so generic item ids suc
       "rationale": "New issue whose fix already landed on main, so only close-out remains.",
       "gate": "auto",
       "planning": "auto"
-    },
-    {
-      "issue": "PAN-6011",
-      "rank": 911,
-      "size": "S",
-      "importance": "low",
-      "score": 5,
-      "condition": "ok",
-      "dependsOn": [],
-      "why": "Merged and verifying on main; no work left to pick up. Kept only until close-out removes it from the backlog.",
-      "rationale": "It left the pipeline because its PR merged (labels merged, verifying-on-main), so it drops from the rank-1 pin to the bottom of the backlog.",
-      "gate": "auto",
-      "planning": "auto"
     }
   ],
   "edges": [
@@ -10834,6 +10834,13 @@ New issue. hasTrailerCommit greps all reachable history, so generic item ids suc
       "type": "informs",
       "source": "ai-inferred",
       "confidence": 0.5
+    },
+    {
+      "from": "PAN-6014",
+      "to": "PAN-6019",
+      "type": "informs",
+      "source": "ai-inferred",
+      "confidence": 0.6
     },
     {
       "from": "PAN-6016",
