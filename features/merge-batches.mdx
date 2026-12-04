@@ -38,9 +38,13 @@ Each card has:
 
 - **A mode chip and a Train switch.** **Auto-merge** projects merge ready work
   on their own; **Holds for UAT** projects wait for you to test and merge a
-  batch. The switch turns the train off for that project. When the train is
+  batch. A project Overdeck cannot merge automatically — GitLab, several
+  repos, or automatic merging turned off on the server — shows **Merges by
+  hand** instead: nothing there merges without a click, in any train state.
+  The switch turns the train off for that project. When the train is
   off, a banner says no batches assemble. In a Holds for UAT project held features then wait until the train is on again; in an Auto-merge project each ready PR merges on its own
-  after the cooldown.
+  after the cooldown; in a Merges by hand project nothing merges on its own,
+  so the banner says to use the Merge button on the issue page.
 - **The current batch**, when there is one. It names its members and any
   held-out features with the reason, offers **Open UAT** (a live stack serving
   that exact branch), a per-feature **What to UAT** checklist, and **Merge
