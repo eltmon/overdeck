@@ -16,7 +16,12 @@ function input(overrides: Partial<IsolationPolicyInput> = {}): IsolationPolicyIn
     homeDir: HOME,
     workspace: '/r/workspaces/feature-pan-1',
     repoRoots: ['/r/workspaces/feature-pan-1'],
-    gitDirs: [{ commonDir: '/r/.git', gitDir: '/r/.git/worktrees/feature-pan-1' }],
+    gitDirs: [{
+      commonDir: '/r/.git',
+      gitDir: '/r/.git/worktrees/feature-pan-1',
+      commonEntries: ['HEAD', 'config', 'description', 'hooks', 'index', 'info', 'logs', 'objects', 'packed-refs', 'refs', 'worktrees'],
+      worktreeNames: ['feature-pan-1', 'feature-pan-2'],
+    }],
     owner: { kind: 'agent', id: 'agent-pan-1' },
     herdrSessionsDir: '/home/op/.config/herdr/sessions',
     tmuxSocketDir: '/tmp/tmux-1000',
@@ -71,15 +76,26 @@ describe('buildIsolationPolicy (PAN-5754 D-8)', () => {
     }
     for (const admin of [
       '/r/.git/config', '/r/.git/config.worktree', '/r/.git/hooks/pre-commit', '/r/.git/info/attributes', '/r/.git/info/exclude',
-      '/r/.git/commondir', '/r/.git/packed-refs', '/r/.git/worktrees/feature-pan-1/config.worktree',
+      '/r/.git/packed-refs', '/r/.git/worktrees/feature-pan-1/config.worktree',
+      '/r/.git/HEAD', '/r/.git/index', '/r/.git/description', '/r/.git/worktrees/feature-pan-2/config.worktree',
       '/r/.git/worktrees/feature-pan-1/commondir', '/r/.git/worktrees/feature-pan-1/gitdir', '/r/.git/worktrees/feature-pan-2/HEAD',
       '/r/workspaces/feature-pan-1/.git', '/r/workspaces/feature-pan-1/api/.git', '/r/workspaces/feature-pan-1/.claude/settings.json',
       '/r/workspaces/feature-pan-1/.mcp.json',
     ]) {
       expect(writable(policy, admin), admin).toBe(false);
     }
+    // Claude Code mounts a worktree's common dir writable, so these must be explicit denies, not just
+    // absent from allowWrite.
+    for (const denied of ['/r/.git/HEAD', '/r/.git/packed-refs', '/r/.git/description', '/r/.git/config.worktree', '/r/.git/worktrees/feature-pan-2']) {
+      expect(policy.denyWrite, denied).toContain(denied);
+    }
+    expect(policy.denyWrite).not.toContain('/r/.git/worktrees/feature-pan-1');
+    expect(policy.denyWrite).not.toContain('/r/.git/objects');
+    // git reads these missing names, and a deny would make them unreadable inside the sandbox.
+    expect(policy.denyWrite).not.toContain('/r/.git/commondir');
+    expect(policy.denyWrite).not.toContain('/r/.git/shallow');
     // A missing per-worktree config file cannot be denied, so the launcher creates it first.
-    expect(policy.createBeforeLaunch).toEqual(['/r/.git/worktrees/feature-pan-1/config.worktree']);
+    expect(policy.createBeforeLaunch).toEqual(['/r/.git/config.worktree', '/r/.git/worktrees/feature-pan-1/config.worktree']);
   });
 
   it('keeps a plain clone\'s whole git dir read-only: its admin files sit beside its data', () => {
@@ -159,7 +175,7 @@ describe('resolveIsolationPolicyInput', () => {
     expect(resolved.allowDocker).toBe(true);
     expect(resolved.extraAllowWrite).toEqual(['/srv/x']);
     expect(resolved.repoRoots).toEqual([dir, child]);
-    expect(resolved.gitDirs).toEqual([
+    expect(resolved.gitDirs).toMatchObject([
       { commonDir: join(dir, '.git'), gitDir: join(dir, '.git') },
       { commonDir: join(child, '.git'), gitDir: join(child, '.git') },
     ]);
@@ -177,6 +193,7 @@ describe('resolveIsolationPolicyInput', () => {
     execFileSync('git', ['worktree', 'add', '-q', wt, '-b', 'feat'], { cwd: main });
 
     const resolved = await resolveIsolationPolicyInput({ kind: 'agent', id: 'agent-pan-1' }, wt, {});
-    expect(resolved.gitDirs).toEqual([{ commonDir: join(main, '.git'), gitDir: join(main, '.git', 'worktrees', 'wt') }]);
+    expect(resolved.gitDirs).toMatchObject([{ commonDir: join(main, '.git'), gitDir: join(main, '.git', 'worktrees', 'wt'), worktreeNames: ['wt'] }]);
+    expect(resolved.gitDirs[0]!.commonEntries).toEqual(expect.arrayContaining(['HEAD', 'config', 'objects', 'refs', 'worktrees']));
   });
 });

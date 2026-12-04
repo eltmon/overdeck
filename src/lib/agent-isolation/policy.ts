@@ -28,6 +28,9 @@ export interface IsolationGitDir {
   commonDir: string;
   /** `git rev-parse --git-dir`: the agent's own per-worktree git dir (equal to commonDir for a plain clone). */
   gitDir: string;
+  /** The names at the top of the common dir at launch, and under its `worktrees/`. */
+  commonEntries?: string[];
+  worktreeNames?: string[];
 }
 
 export interface IsolationPolicyInput {
@@ -114,12 +117,15 @@ export const HOME_SECRET_ENTRIES: readonly string[] = [
 export const HOME_ALLOW_READ_ENTRIES: readonly string[] = [join('.ssh', 'known_hosts'), join('.ssh', 'config')];
 
 /**
- * Inside a shared git common dir only object, ref, reflog and rerere data are writable. Config,
- * per-worktree config, hooks, info/ and the worktree pointer files stay read-only, so nothing the
- * agent writes there is ever run by git outside the sandbox.
+ * Inside a shared git common dir only object, ref, reflog and rerere data, and the agent's own
+ * worktree dir, stay writable. Claude Code mounts the whole common dir writable when it runs in a
+ * linked worktree (P29), so every other top-level entry present at launch (config, HEAD, index,
+ * packed-refs, hooks/, info/, …) and every other worktree's dir is denied by name. The shared
+ * `config.worktree` is created empty before launch so its deny holds. A deny on a missing path
+ * makes it unreadable inside the sandbox, and git probes several missing names (`commondir`,
+ * `shallow`), so no other missing name is denied: a new top-level file stays possible (R-13).
  */
 export const GIT_COMMON_WRITABLE_ENTRIES: readonly string[] = ['objects', 'refs', 'logs', 'rr-cache'];
-const GIT_COMMON_DENIED_ENTRIES: readonly string[] = ['config', 'config.worktree', 'hooks', 'info', 'commondir'];
 const GIT_WORKTREE_DENIED_ENTRIES: readonly string[] = ['config.worktree', 'commondir', 'gitdir'];
 
 function unique(paths: string[]): string[] {
@@ -148,6 +154,12 @@ export function buildIsolationPolicy(input: IsolationPolicyInput): IsolationPoli
   const plainGitDirs = unique(input.gitDirs.filter((dirs) => dirs.gitDir === dirs.commonDir).map((dirs) => dirs.gitDir));
   const ownWorktreeDirs = unique(linked.map((dirs) => dirs.gitDir));
   const commonDirs = unique(linked.map((dirs) => dirs.commonDir)).filter((dir) => !plainGitDirs.includes(dir));
+  const keptAtTop = new Set([...GIT_COMMON_WRITABLE_ENTRIES, 'worktrees']);
+  const commonDenied = linked.filter((dirs) => commonDirs.includes(dirs.commonDir)).flatMap((dirs) => [
+    join(dirs.commonDir, 'config.worktree'),
+    ...(dirs.commonEntries ?? []).filter((entry) => !keptAtTop.has(entry)).map((entry) => join(dirs.commonDir, entry)),
+    ...(dirs.worktreeNames ?? []).map((name) => join(dirs.commonDir, 'worktrees', name)).filter((dir) => !ownWorktreeDirs.includes(dir)),
+  ]);
 
   const allowWrite = unique([
     input.workspace,
@@ -165,7 +177,7 @@ export function buildIsolationPolicy(input: IsolationPolicyInput): IsolationPoli
     ...plainGitDirs,
     join(input.workspace, '.claude'),
     join(input.workspace, '.mcp.json'),
-    ...commonDirs.flatMap((dir) => GIT_COMMON_DENIED_ENTRIES.map((entry) => join(dir, entry))),
+    ...commonDenied,
     ...ownWorktreeDirs.flatMap((dir) => GIT_WORKTREE_DENIED_ENTRIES.map((entry) => join(dir, entry))),
   ]);
 
@@ -176,7 +188,7 @@ export function buildIsolationPolicy(input: IsolationPolicyInput): IsolationPoli
     denyWrite,
     maskedSocketDirs,
     mkdirBeforeLaunch: unique([input.herdrSessionsDir, input.tmuxSocketDir, inHome('sockets'), input.agentCacheDir, ...commonDirs.map((dir) => join(dir, 'rr-cache'))]),
-    createBeforeLaunch: ownWorktreeDirs.map((dir) => join(dir, 'config.worktree')),
+    createBeforeLaunch: unique([...commonDirs, ...ownWorktreeDirs].map((dir) => join(dir, 'config.worktree'))),
     allowAllUnixSockets: input.allowDocker,
   };
 }

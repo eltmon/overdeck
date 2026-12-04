@@ -186,25 +186,24 @@ describe('prepareAgentIsolation (PAN-5754 WI-6)', () => {
     expect(isolation?.settingsFile).toBe(join(home, 'isolation', 'agent', 'agent-pan-1', 'claude-settings.json'));
     expect(existsSync(isolation!.settingsFile!)).toBe(true);
     const cache = join(home, 'agent-caches', 'agent', 'agent-pan-1');
-    expect(isolation?.env).toMatchObject({
+    const bashEnvFile = join(home, 'isolation', 'agent', 'agent-pan-1', 'bash-env.sh');
+    expect(isolation?.env).toEqual({
       OVERDECK_AGENT_TOKEN_FILE: join(home, 'agent-tokens', 'agent', 'agent-pan-1', 'mcp-token'),
       OVERDECK_DASHBOARD_SOCKET: join(home, 'agent-api', 'dashboard.sock'),
       OVERDECK_ISOLATED: '1',
       NODE_USE_ENV_PROXY: '1',
-      // Package managers write a private cache; the shared ones are read-only in the sandbox.
-      XDG_CACHE_HOME: join(cache, 'xdg'),
-      BUN_INSTALL_CACHE_DIR: join(cache, 'bun'),
-      npm_config_cache: join(cache, 'npm'),
-      npm_config_store_dir: join(cache, 'pnpm-store'),
-      YARN_CACHE_FOLDER: join(cache, 'yarn'),
-      GRADLE_USER_HOME: join(cache, 'gradle'),
-      CARGO_HOME: join(cache, 'cargo'),
-      GOPATH: join(cache, 'go'),
-      GOCACHE: join(cache, 'go-build'),
-      UV_CACHE_DIR: join(cache, 'uv'),
-      PUPPETEER_CACHE_DIR: join(cache, 'puppeteer'),
-      COREPACK_HOME: join(cache, 'corepack'),
+      // Sandboxed Bash sources this file; hooks and MCP servers, outside the sandbox, never see it.
+      CLAUDE_ENV_FILE: bashEnvFile,
     });
+    // Package managers in the sandbox write a private cache; the shared ones are read-only there.
+    const sourced = spawnSync('bash', ['-c', `. '${bashEnvFile}'; env`], { encoding: 'utf8', env: { PATH: process.env.PATH } }).stdout;
+    for (const [key, sub] of [
+      ['XDG_CACHE_HOME', 'xdg'], ['BUN_INSTALL_CACHE_DIR', 'bun'], ['npm_config_cache', 'npm'], ['npm_config_store_dir', 'pnpm-store'],
+      ['YARN_CACHE_FOLDER', 'yarn'], ['GRADLE_USER_HOME', 'gradle'], ['CARGO_HOME', 'cargo'], ['GOPATH', 'go'], ['GOCACHE', 'go-build'],
+      ['UV_CACHE_DIR', 'uv'], ['PUPPETEER_CACHE_DIR', 'puppeteer'], ['COREPACK_HOME', 'corepack'],
+    ]) {
+      expect(sourced).toContain(`${key}=${join(cache, sub!)}\n`);
+    }
     expect(isolation?.mkdirs).toContain(cache);
     expect(isolation?.unsetEnv).toEqual(['OVERDECK_INTERNAL_TOKEN']);
     expect(isolation?.rootFile).toBe(join(home, 'isolation', 'roots', 'agent-pan-1.json'));
@@ -214,7 +213,7 @@ describe('prepareAgentIsolation (PAN-5754 WI-6)', () => {
     const { isolation } = await prepareAgentIsolation(owner({ harness: 'codex' }), { ...allPresent, which: async () => null });
     expect(isolation?.settingsFile).toBeUndefined();
     expect(isolation?.env.OVERDECK_ISOLATED).toBe('1');
-    expect(isolation?.env.XDG_CACHE_HOME).toBeUndefined();
+    expect(isolation?.env.CLAUDE_ENV_FILE).toBeUndefined();
     expect(isolation?.touchFiles).toBeUndefined();
   });
 });

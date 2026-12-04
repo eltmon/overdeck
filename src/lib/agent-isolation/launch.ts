@@ -56,7 +56,12 @@ export async function prepareAgentIsolation(
   const { tokenFile } = await ensureIsolationToken({ agentId: id, agentKind: owner.agentKind, role: owner.role });
 
   const policy = buildIsolationPolicy(await resolveIsolationPolicyInput({ kind: owner.agentKind, id }, owner.cwd, deps.config));
-  const settingsFile = isClaudeCode ? (await writeIsolationFiles({ kind: owner.agentKind, id }, policy)).settingsFile : undefined;
+  // The private cache variables reach only sandboxed Bash (CLAUDE_ENV_FILE): an MCP server or hook
+  // runs outside the sandbox and must keep using the shared caches the agent cannot write.
+  const written = isClaudeCode
+    ? await writeIsolationFiles({ kind: owner.agentKind, id }, policy, agentCacheEnv(agentCacheDir(owner.agentKind, id)))
+    : undefined;
+  const settingsFile = written?.settingsFile;
 
   return {
     isolation: {
@@ -66,8 +71,7 @@ export async function prepareAgentIsolation(
         [OVERDECK_DASHBOARD_SOCKET]: agentApiSocketPath(),
         [OVERDECK_ISOLATED]: '1',
         NODE_USE_ENV_PROXY: '1',
-        // The shared package caches are read-only in the Claude Code sandbox; point package managers at a private one.
-        ...(isClaudeCode ? agentCacheEnv(agentCacheDir(owner.agentKind, id)) : {}),
+        ...(written ? { CLAUDE_ENV_FILE: written.bashEnvFile } : {}),
       },
       unsetEnv: ['OVERDECK_INTERNAL_TOKEN'],
       mkdirs: policy.mkdirBeforeLaunch,

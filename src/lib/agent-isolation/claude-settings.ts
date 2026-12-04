@@ -73,11 +73,23 @@ async function writeAtomic(file: string, content: string): Promise<void> {
   }
 }
 
-/** Write `claude-settings.json` and `policy.json` (0600) under `<home>/isolation/<kind>/<id>/` (0700). */
+/**
+ * The `CLAUDE_ENV_FILE` script: Claude Code sources it before each Bash command, which runs in the
+ * sandbox. Hooks and MCP servers, which run outside it, never see these variables (P29).
+ */
+export function renderBashEnvFile(vars: Record<string, string>): string {
+  return Object.entries(vars).map(([key, value]) => `export ${key}=${shellQuote(value)}\n`).join('');
+}
+
+/**
+ * Write `claude-settings.json`, `policy.json` and `bash-env.sh` (0600) under
+ * `<home>/isolation/<kind>/<id>/` (0700). The directory is read-only to the sandbox.
+ */
 export async function writeIsolationFiles(
   owner: { kind: AgentIsolationOwnerKind; id: string },
   policy: IsolationPolicy,
-): Promise<{ settingsFile: string; policyFile: string }> {
+  bashEnv: Record<string, string> = {},
+): Promise<{ settingsFile: string; policyFile: string; bashEnvFile: string }> {
   if (!owner.id || owner.id === '.' || owner.id === '..' || /[/\\\0]/.test(owner.id)) {
     throw new Error(`agent isolation: invalid owner id ${JSON.stringify(owner.id)}`);
   }
@@ -88,5 +100,7 @@ export async function writeIsolationFiles(
   await writeAtomic(policyFile, serializePolicy(policy));
   const settings = renderIsolationClaudeSettings(policy, isolationGuardHookPath(), policyFile);
   await writeAtomic(settingsFile, `${JSON.stringify(settings, null, 2)}\n`);
-  return { settingsFile, policyFile };
+  const bashEnvFile = join(dir, 'bash-env.sh');
+  await writeAtomic(bashEnvFile, renderBashEnvFile(bashEnv));
+  return { settingsFile, policyFile, bashEnvFile };
 }

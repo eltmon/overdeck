@@ -56,7 +56,12 @@ async function gitPath(repoRoot: string, flag: '--git-common-dir' | '--git-dir')
 
 async function gitDirsOf(repoRoot: string): Promise<IsolationGitDir | null> {
   const [commonDir, gitDir] = await Promise.all([gitPath(repoRoot, '--git-common-dir'), gitPath(repoRoot, '--git-dir')]);
-  return commonDir && gitDir ? { commonDir, gitDir } : null;
+  if (!commonDir || !gitDir) return null;
+  const [commonEntries, worktreeNames] = await Promise.all([
+    readdir(commonDir).catch(() => [] as string[]),
+    readdir(join(commonDir, 'worktrees')).catch(() => [] as string[]),
+  ]);
+  return { commonDir, gitDir, commonEntries, worktreeNames };
 }
 
 /** `HOME_SECRET_ENTRIES` that exist; an entry ending in `*` matches sibling names by prefix. */
