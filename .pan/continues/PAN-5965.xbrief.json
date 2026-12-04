@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-5965",
   "created": "2026-12-04T00:46:36.479Z",
-  "updated": "2026-12-04T01:45:46.750Z",
+  "updated": "2026-12-04T01:45:55.082Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -168,6 +168,11 @@
     "car-toggle.ac3": {
       "status": "completed",
       "doneAt": "2026-12-04T01:45:46.750Z"
+    },
+    "global-switch-copy": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-5965",
+      "claimedAt": "2026-12-04T01:45:55.082Z"
     }
   }
 }
