@@ -1,12 +1,11 @@
 # Backlog Sequence
 
-_Last sequenced: 2026-12-04T02:48:22Z · model: claude-opus-5-5 · open: 694_
+_Last sequenced: 2026-12-04T03:17:35Z · model: claude-opus-5-5 · open: 693_
 
 
 | rank | issue | size | importance | condition | epic | depends-on | why |
 |------|-------|------|------------|-----------|------|------------|-----|
 | 1 | PAN-5960 | XS | low | ok |  |  | Fly remote smoke test: add a short Remote workspaces (Fly.io) subsection to concepts.mdx, run with pan start --remote. |
-| 1 | PAN-5965 | S | high | ok |  |  | Merge Train copy claims each ready PR auto-merges, but GitLab and polyrepo projects are never scheduled; make the copy honest now. |
 | 1 | PAN-5986 | M | high | ok |  |  | In planning: persist pending request_secret/link_machine metadata so deploy restarts stop dropping them; never store secret values. |
 | 5 | PAN-5567 | S | high | ok |  |  | Codex app-server threads hardcode on-request/workspace-write, so Read-only and Full access settings never apply. |
 | 7 | PAN-5566 | M | high | ok |  |  | UI/help text says Auto blocks destructive calls but the hook approves all; repo .pan.yaml can set bypass mode. |
@@ -706,10 +705,6 @@ _Last sequenced: 2026-12-04T02:48:22Z · model: claude-opus-5-5 · open: 694_
 
 New issue already in the pipeline, so it is pinned at rank 1 like the other in-flight work; its own value is a small docs change plus a live check of the Resources page paid band.
 
-### PAN-5965 (rank 1)
-
-New issue already in the pipeline, so it is pinned at rank 1 rather than ranked. Labeled substrate-improvement: the operator was misled into waiting for MYN merges that can never happen automatically; the copy fix is small, and the real GitLab auto-merge path is a separate operator design decision.
-
 ### PAN-5986 (rank 1)
 
 New in-pipeline issue, pinned. Frequent pan reload deploys drop in-memory agent requests, so a secret request was lost four times in three hours.
@@ -1022,6 +1017,10 @@ New this pass. A transient upstream stream error benches CLIProxy's only auth en
 
 New issue. Worker delegation is the supported path for sub-tasks, and it fails outright in every polyrepo workspace, so MYN issues cannot delegate without a manual --cwd workaround. Polyrepo correctness bugs sit in the high band in this sequence.
 
+### PAN-2706 (rank 66)
+
+Triage: verify whether a never-kicked-off test session can still absorb dispatch under the current liveness model. Rank held.
+
 
 <!-- machine-readable; do not hand-edit below this line -->
 
@@ -1029,10 +1028,10 @@ New issue. Worker delegation is the supported path for sub-tasks, and it fails o
 {
   "version": 1,
   "project": "overdeck",
-  "generatedAt": "2026-12-04T02:48:22Z",
+  "generatedAt": "2026-12-04T03:17:35Z",
   "model": "claude-opus-5-5",
   "pass": "incremental",
-  "openCount": 694,
+  "openCount": 693,
   "nodes": [
     {
       "issue": "PAN-5960",
@@ -1044,19 +1043,6 @@ New issue. Worker delegation is the supported path for sub-tasks, and it fails o
       "dependsOn": [],
       "why": "Fly remote smoke test: add a short Remote workspaces (Fly.io) subsection to concepts.mdx, run with pan start --remote.",
       "rationale": "New issue already in the pipeline, so it is pinned at rank 1 like the other in-flight work; its own value is a small docs change plus a live check of the Resources page paid band.",
-      "gate": "auto",
-      "planning": "auto"
-    },
-    {
-      "issue": "PAN-5965",
-      "rank": 1,
-      "size": "S",
-      "importance": "high",
-      "score": 72,
-      "condition": "ok",
-      "dependsOn": [],
-      "why": "Merge Train copy claims each ready PR auto-merges, but GitLab and polyrepo projects are never scheduled; make the copy honest now.",
-      "rationale": "New issue already in the pipeline, so it is pinned at rank 1 rather than ranked. Labeled substrate-improvement: the operator was misled into waiting for MYN merges that can never happen automatically; the copy fix is small, and the real GitLab auto-merge path is a separate operator design decision.",
       "gate": "auto",
       "planning": "auto"
     },
@@ -10523,13 +10509,6 @@ New issue. Worker delegation is the supported path for sub-tasks, and it fails o
       "type": "informs",
       "source": "ai-inferred",
       "confidence": 0.5
-    },
-    {
-      "from": "PAN-5792",
-      "to": "PAN-5965",
-      "type": "informs",
-      "source": "ai-inferred",
-      "confidence": 0.4
     },
     {
       "from": "PAN-5824",
