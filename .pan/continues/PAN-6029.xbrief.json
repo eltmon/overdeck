@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6029",
   "created": "2026-12-04T19:53:37.232Z",
-  "updated": "2026-12-04T19:55:58.392Z",
+  "updated": "2026-12-04T19:58:16.117Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -32,9 +32,18 @@
       "doneAt": "2026-12-04T19:55:48.453Z"
     },
     "sync-hooks-atomic": {
-      "status": "in_progress",
+      "status": "completed",
       "claimedBy": "agent-pan-6029",
-      "claimedAt": "2026-12-04T19:55:58.392Z"
+      "claimedAt": "2026-12-04T19:55:58.392Z",
+      "doneAt": "2026-12-04T19:58:16.116Z"
+    },
+    "sync-hooks-atomic.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-04T19:58:16.116Z"
+    },
+    "sync-hooks-atomic.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-04T19:58:16.116Z"
     }
   }
 }
