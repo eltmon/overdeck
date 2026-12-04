@@ -64,8 +64,10 @@ export function fileMentionInsert(rootRelativePath: string): string {
   return `@${rootRelativePath} `;
 }
 
+const SKILL_TRIGGER_PREFIX = '$';
+
 export function skillMentionInsert(name: string, form: HarnessSkillMention): string {
-  return form === 'slash' ? `/${name} ` : `$${name} `;
+  return form === 'slash' ? `/${name} ` : `${SKILL_TRIGGER_PREFIX}${name} `;
 }
 
 /** Rows for the $ menu from the / menu's skill commands (label '/<name>'), name-substring filtered. */
