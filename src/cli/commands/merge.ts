@@ -217,7 +217,11 @@ export async function mergeVoidCommand(
       body: options.reason ? { reason: options.reason } : {},
       signal: controller.signal,
     });
-    const payload = await res.json().catch(() => ({})) as { voided?: unknown; statusReason?: unknown; stackTeardown?: unknown; error?: unknown };
+    const payload = await res.json().catch(() => ({})) as { voided?: unknown; statusReason?: unknown; stackTeardown?: unknown; alreadyVoided?: unknown; error?: unknown };
+    if (res.ok && typeof payload.voided === 'string' && payload.alreadyVoided === true) {
+      console.log(`${payload.voided} was already voided (${String(payload.statusReason)}); nothing changed.`);
+      return;
+    }
     if (res.ok && typeof payload.voided === 'string') {
       const teardown = payload.stackTeardown === 'failed' ? ' Its UAT stack did not stop; cleanup retries it.' : '';
       console.log(`Voided ${payload.voided} (${String(payload.statusReason)}). The next merge-train tick removes its worktree and branches.${teardown}`);

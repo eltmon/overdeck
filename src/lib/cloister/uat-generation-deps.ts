@@ -41,6 +41,36 @@ export const CLEANUP_GIT_TIMEOUT_MS = 60_000;
 const runCleanupGit = (args: string[], cwd: string) =>
   execFileAsync('git', args, { cwd, maxBuffer: 16 * 1024 * 1024, timeout: CLEANUP_GIT_TIMEOUT_MS });
 
+/** What git prints when the thing a cleanup step removes is already gone. */
+const ALREADY_GONE = {
+  worktree: /is not a working tree|No such file or directory|does not exist/i,
+  localBranch: /branch '.*' not found/i,
+  remoteBranch: /remote ref does not exist/i,
+} as const;
+
+/**
+ * PAN-5966: one cleanup step. Succeeds when git succeeds or reports the
+ * target already gone; anything else — a refused push, an auth failure, a
+ * timeout kill — rejects, so cleanup leaves `cleanedAt` unset and the next
+ * tick retries. Leaked origin `uat/*` branches are what #5966 is about.
+ */
+export async function removeOrAlreadyGone(
+  args: string[],
+  cwd: string,
+  gone: RegExp,
+  run: (args: string[], cwd: string) => Promise<unknown> = runCleanupGit,
+): Promise<void> {
+  try {
+    await run(args, cwd);
+  } catch (err) {
+    const e = err as { stderr?: unknown; killed?: unknown; message?: unknown };
+    const stderr = typeof e.stderr === 'string' ? e.stderr : '';
+    if (e.killed !== true && gone.test(stderr)) return;
+    const detail = (stderr.trim().split('\n').pop() || (typeof e.message === 'string' ? e.message : String(err))).trim();
+    throw new Error(`git ${args.join(' ')} failed${e.killed === true ? ' (timed out)' : ''}: ${detail}`);
+  }
+}
+
 /** A full or abbreviated commit SHA — the only base a git range may be built from. */
 const GIT_SHA = /^[0-9a-f]{7,40}$/i;
 
@@ -412,8 +442,8 @@ export function buildPolyrepoCleanupGit(
 
   const deleteBranchIn = async (repoPath: string, branchName: string) => {
     const safeBranch = safeBranchName(branchName, 'uat');
-    await runCleanupGit(['branch', '-D', safeBranch], repoPath).catch(() => {});
-    await runCleanupGit(['push', 'origin', '--delete', safeBranch], repoPath).catch(() => {});
+    await removeOrAlreadyGone(['branch', '-D', safeBranch], repoPath, ALREADY_GONE.localBranch);
+    await removeOrAlreadyGone(['push', 'origin', '--delete', safeBranch], repoPath, ALREADY_GONE.remoteBranch);
   };
 
   return {
@@ -431,7 +461,7 @@ export function buildPolyrepoCleanupGit(
       }
       const repoPath = configured.repoPath;
       const safePath = safeGenerationWorktreePath(projectPath, repo.worktreePath);
-      await runCleanupGit(['worktree', 'remove', '--force', safePath], repoPath).catch(() => {});
+      await removeOrAlreadyGone(['worktree', 'remove', '--force', safePath], repoPath, ALREADY_GONE.worktree);
       await runCleanupGit(['worktree', 'prune'], repoPath).catch(() => {});
       await deleteBranchIn(repoPath, repo.branch);
     },
@@ -462,13 +492,13 @@ export function buildUatGenerationCleanupGit(projectRoot: string): {
   return {
     removeWorktree: async (path) => {
       const safePath = safeGenerationWorktreePath(projectRoot, path);
-      await runCleanupGit(['worktree', 'remove', '--force', safePath], projectRoot).catch(() => {});
+      await removeOrAlreadyGone(['worktree', 'remove', '--force', safePath], projectRoot, ALREADY_GONE.worktree);
       await runCleanupGit(['worktree', 'prune'], projectRoot).catch(() => {});
     },
     deleteBranch: async (branchName) => {
       const safeBranch = safeBranchName(branchName, 'uat');
-      await runCleanupGit(['branch', '-D', safeBranch], projectRoot).catch(() => {});
-      await runCleanupGit(['push', 'origin', '--delete', safeBranch], projectRoot).catch(() => {});
+      await removeOrAlreadyGone(['branch', '-D', safeBranch], projectRoot, ALREADY_GONE.localBranch);
+      await removeOrAlreadyGone(['push', 'origin', '--delete', safeBranch], projectRoot, ALREADY_GONE.remoteBranch);
     },
   };
 }

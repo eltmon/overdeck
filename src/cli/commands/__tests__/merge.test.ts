@@ -338,6 +338,18 @@ describe('merge CLI', () => {
       expect(process.exitCode).toBeUndefined();
     });
 
+    it('reports an already-voided batch as success', async () => {
+      const call = vi.fn().mockResolvedValue({
+        ok: true, status: 200,
+        json: async () => ({ voided: 'uat/x-1', statusReason: 'voided by the operator: gone', stackTeardown: 'skipped', alreadyVoided: true }),
+      });
+
+      await mergeVoidCommand('uat/x-1', {}, call as never);
+
+      expect(logSpy).toHaveBeenCalledWith('uat/x-1 was already voided (voided by the operator: gone); nothing changed.');
+      expect(process.exitCode).toBeUndefined();
+    });
+
     it('reports a refusal and exits 1', async () => {
       const call = vi.fn().mockResolvedValue({ ok: false, status: 409, json: async () => ({ error: 'uat/x-1 is already promoted' }) });
 

@@ -8,18 +8,22 @@
  *   1. No-op unless a ready set can be read (null = do nothing). PAN-5966:
  *      with the merge train OFF the tick still runs step 2 and step 4 for the
  *      generations that already exist, then returns `disabled` — it never
- *      assembles, even when forced. Per-PR ownership is not consulted while
- *      off: with the train off every normal feature reads as per-PR owned,
- *      which would void every live batch the moment the train was switched
- *      off; a member that then merges on its own still invalidates the batch.
+ *      assembles, even when forced. Nothing rebuilds a batch while the train
+ *      is off, so step 2 then invalidates only on POSITIVE evidence
+ *      (`staleWhileOff`): a member merged outside the batch, its PR/MR is no
+ *      longer open, changes were requested, or its head moved. A readable
+ *      "not ready" (mergeable unknown, CI still running or rerunning) keeps
+ *      the batch. Per-PR ownership is not consulted while off: with the train
+ *      off every normal feature reads as per-PR owned. A generation a promote
+ *      is merging (`isUatGenerationPromoting`) is never touched, on or off.
  *   2. Invalidate live generations that went stale — a member left the ready
  *      set (merged on its own, or no longer ready), a member branch gained
  *      commits, or the per-PR train now owns a member. The one-sentence
  *      reason is stored as the row's `status_reason` (PAN-4753), and
  *      invalidation tears down the generation's live stack.
  *      (Older SUBSET generations are NOT stale. PAN-5966: a superseded
- *      generation is terminal, though — never promotable, never the answer to
- *      the desired set, and cleaned up like an invalidated one.)
+ *      generation is never promotable and never the answer to the desired
+ *      set; cleanup reaps it once no stack runs and a day has passed.)
  *   3. If no live generation matches the current desired set, assemble the
  *      next generation in the background. PAN-5356: a generation whose base
  *      main left behind still matches when every commit since its base
@@ -47,6 +51,7 @@ import type { ReadyFeature, GenerationStorePort } from './uat-generation-engine.
 import type { UatGeneration } from '../overdeck/merge-sync.js';
 import type { BatchChoice } from './batch-window.js';
 import type { BaseMove } from './bookkeeping-paths.js';
+import { isUatGenerationPromoting } from './uat-promote-inflight.js';
 
 /**
  * An 'assembling' row with NO PROGRESS for this long is marked failed (train
@@ -161,6 +166,14 @@ export interface UatReconcilerDeps {
    * longer ready to merge".
    */
   mergedIssueIds?(): Promise<ReadonlySet<string>>;
+  /**
+   * PAN-5966, train off only: for a member that left the ready set and is not
+   * in `mergedIssueIds`, the positive evidence that it departed, worded to
+   * follow the issue id ("has no open PR or MR any more", "had changes
+   * requested", "branch gained commits"), or null when there is none (it is
+   * merely not ready right now). Omitted, null or a rejection keep the batch.
+   */
+  departureEvidence?(member: UatGeneration['members'][number]): Promise<string | null>;
   /**
    * PAN-4753 D4: the batch window. Given the batch-owned ready set (merge
    * order) and the live generations (newest first), answers the features to
@@ -297,6 +310,36 @@ function isStale(
   return null;
 }
 
+/**
+ * PAN-5966: staleness while the train is off. Nothing rebuilds a batch then,
+ * so only positive evidence invalidates it; "not in the ready set" alone, or
+ * an unreadable head ('unknown'), never does.
+ */
+async function staleWhileOff(
+  gen: UatGeneration,
+  desiredIds: ReadonlySet<string>,
+  headShas: ReadonlyMap<string, string>,
+  mergedIds: ReadonlySet<string>,
+  deps: UatReconcilerDeps,
+): Promise<string | null> {
+  for (const member of gen.members) {
+    const id = member.issueId.toUpperCase();
+    if (mergedIds.has(id)) return `${member.issueId} was merged on its own, outside the batch`;
+    if (desiredIds.has(id)) {
+      const current = headShas.get(member.branch);
+      if (current !== undefined && current !== 'unknown' && current !== member.headSha) {
+        return `${member.issueId} branch gained commits`;
+      }
+      continue;
+    }
+    const evidence = deps.departureEvidence
+      ? await deps.departureEvidence(member).catch(() => null)
+      : null;
+    if (evidence) return `${member.issueId} ${evidence}`;
+  }
+  return null;
+}
+
 /** Per-project last-logged per-PR set, so the line logs only on change. */
 const lastLoggedPerPr = new Map<string, string>();
 /** Per-project last-logged batch-window wait reason (PAN-4753), so it logs only on change. */
@@ -410,13 +453,18 @@ export async function reconcileUatGenerations(
       ? await deps.mergedIssueIds().catch(() => new Set<string>())
       : new Set<string>();
     for (const gen of liveChain) {
+      // PAN-5966: a promote owns this generation until its final write.
+      if (isUatGenerationPromoting(gen.name)) continue;
       if (await deps.isGenerationContainedInMain?.(gen).catch(() => false)) {
         log(`[uat-reconciler] stamping ${gen.name} promoted — branch is contained in main`);
         deps.store.update(gen.name, { status: 'promoted' });
         continue;
       }
-      const staleReason = isStale(gen, desiredIds, headShas, perPrIds, mergedIds);
+      const staleReason = enabled
+        ? isStale(gen, desiredIds, headShas, perPrIds, mergedIds)
+        : await staleWhileOff(gen, desiredIds, headShas, mergedIds, deps);
       if (!staleReason) continue;
+      if (isUatGenerationPromoting(gen.name)) continue; // a promote began during the reads above
       log(`[uat-reconciler] invalidating ${gen.name}: ${staleReason}`);
       deps.store.update(gen.name, { status: 'invalidated', statusReason: staleReason });
       invalidated.push(gen.name);

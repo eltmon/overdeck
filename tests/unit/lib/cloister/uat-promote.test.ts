@@ -11,6 +11,7 @@ import {
   type UatPromoteDeps,
 } from '../../../../src/lib/cloister/uat-promote.js';
 import type { UatGeneration, UatGenerationStatus } from '../../../../src/lib/database/uat-generations-db.js';
+import { isUatGenerationPromoting } from '../../../../src/lib/cloister/uat-promote-inflight.js';
 
 const MAIN = 'main-sha-1';
 const PROJ = '/proj';
@@ -163,6 +164,20 @@ describe('promoteUatGeneration — success', () => {
     expect(result).toMatchObject({ success: false, reason: 'wrong-status' });
     expect(deps.merges).toHaveLength(0);
     expect(deps.fired).toEqual([]);
+  });
+
+  it('PAN-5966: marks the generation as promoting for the whole run, and clears the mark after', async () => {
+    const deps = makeDeps([gen('uat/pan-otter-0610')]);
+    const seen: boolean[] = [];
+    const fire = deps.firePostMerge;
+    deps.firePostMerge = (issueId, options) => { seen.push(isUatGenerationPromoting('uat/pan-otter-0610')); return fire(issueId, options); };
+
+    const result = await promoteUatGeneration('uat/pan-otter-0610', PROJ, deps);
+
+    expect(result.success).toBe(true);
+    expect(seen.length).toBeGreaterThan(0);
+    expect(seen.every(Boolean)).toBe(true);
+    expect(isUatGenerationPromoting('uat/pan-otter-0610')).toBe(false);
   });
 
   it('PAN-5966: refuses an invalidated generation before any git work', async () => {

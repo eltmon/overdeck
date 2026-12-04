@@ -52,7 +52,7 @@ If the cooldown has already expired and the selected row transitioned to `mergin
 pan merge void uat/min-dune-1128-3 --reason "both members merged by hand"
 ```
 
-Voids a `ready` or superseded UAT batch so it can never merge (`POST /api/merge-train/generations/:name/void`). The batch becomes `invalidated` with your reason, its UAT stack stops, and an activity entry records the void. The next merge-train tick removes its `uat-*` worktree and `uat/*` branches, with the train on or off; with the train on, that tick may assemble a fresh batch from the features still ready. It refuses a batch that is still assembling or already finished. The route is operator only, so an agent token gets 403: run it only when the operator asks.
+Voids a `ready` or superseded UAT batch so it can never merge (`POST /api/merge-train/generations/:name/void`). The batch becomes `invalidated` with your reason, its UAT stack stops, and an activity entry records the void. The next merge-train tick removes its `uat-*` worktree and `uat/*` branches, with the train on or off; with the train on, that tick may assemble a fresh batch from the features still ready. Voiding an already-voided batch succeeds and changes nothing, so retrying after a lost answer is safe. It refuses a batch that is still assembling, being merged, or already merged or failed. The route is operator only, so an agent token gets 403: run it only when the operator asks.
 
 ## Guardrails
 

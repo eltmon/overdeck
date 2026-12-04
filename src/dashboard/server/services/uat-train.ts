@@ -52,7 +52,7 @@ import {
   WINDOW_LANE_LABEL_SUFFIX,
   type BatchLane,
 } from './merge-train-batching.js';
-import { ensureUatStack, probeUatStack, teardownUatStack } from '../../../lib/cloister/uat-stack.js';
+import { ensureUatStack, probeUatStack, teardownUatStack, teardownUatStackWithin } from '../../../lib/cloister/uat-stack.js';
 import {
   promoteUatGeneration,
   promoteStatusRefusal,
@@ -82,6 +82,7 @@ import { getDashboardIdentity } from '../identity.js';
 import { issueHoldsForUat } from '../../../lib/cloister/auto-merge-eligibility.js';
 import { isFlywheelRequireUatBeforeMerge } from '../../../lib/overdeck/control-settings.js';
 import { memberSpecRoots } from './uat-member-spec-roots.js';
+import { departureEvidenceFor } from './uat-departure-evidence.js';
 import { getWorkspaceInfoForIssue } from '../routes/workspaces.js';
 import { promoteStackHealthRefusal, type StackHealthOverride } from './promote-stack-gate.js';
 import { BOARD_SCAN_LIMIT, selectBoardChain } from './uat-board-chain.js';
@@ -152,7 +153,7 @@ function makeCleanupForProject(projectPath: string, store: GenerationStorePort =
     await cleanupUatGenerations(projectPath, {
       store,
       ...cleanupGit,
-      teardownStack: (gen) => teardownUatStack(gen),
+      teardownStack: (gen) => teardownUatStackWithin(gen),
       log: (msg) => console.log(msg),
     });
   };
@@ -230,11 +231,12 @@ async function runUatTrainReconcileForProject(
       },
       store: buildUatGenerationStore(),
       assemble: (features) => assemblePolyrepoFromReadySetForProject(projectPath, features),
-      teardownStack: (gen) => teardownUatStack(gen),
+      teardownStack: (gen) => teardownUatStackWithin(gen),
       cleanup: makeCleanupForProject(projectPath),
       holdsForUat: (feature) => issueHoldsForUat(feature.issueId, projectConfig, isFlywheelRequireUatBeforeMerge()),
       mergesPerPr: async (feature) => (await mergePathOwner(feature.issueId, projectPath, projectConfig)) === 'per-pr',
       mergedIssueIds: () => mergedIssueIdsForProject(projectPath),
+      departureEvidence: departureEvidenceFor(projectPath, projectConfig),
       log: (msg) => console.log(msg),
     }, options);
   }
@@ -259,11 +261,12 @@ async function runUatTrainReconcileForProject(
       assemble: (features: readonly ReadyFeature[]) => assembleFromReadySetForProject(projectPath, features, {
         store, ...(lane === 'window' ? { labelSuffix: WINDOW_LANE_LABEL_SUFFIX } : {}),
       }),
-      teardownStack: (gen: UatGeneration) => teardownUatStack(gen),
+      teardownStack: (gen: UatGeneration) => teardownUatStackWithin(gen),
       cleanup: makeCleanupForProject(projectPath, store),
       holdsForUat: (feature: ReadyFeature) => issueHoldsForUat(feature.issueId, projectConfig, isFlywheelRequireUatBeforeMerge()),
       mergesPerPr: async (feature: ReadyFeature) => (await mergePathOwner(feature.issueId, projectPath, projectConfig)) === 'per-pr',
       mergedIssueIds: () => mergedIssueIdsForProject(projectPath),
+      departureEvidence: departureEvidenceFor(projectPath, projectConfig),
       ...(lane === 'window' ? { selectBatch: buildSelectBatch(projectPath, projectConfig), laneKey: lane } : {}),
       ...(lane === 'uat' ? { laneKey: lane } : {}),
       log: (msg: string) => console.log(msg),

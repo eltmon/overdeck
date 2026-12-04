@@ -83,7 +83,13 @@ const postVoidGenerationRoute = HttpRouter.add(
     const authError = rejectUnsafeDashboardMutationRequest(request);
     if (authError) return authError;
     // Same reconstruction as the other generation routes: the param may omit `uat/`.
-    const param = decodeURIComponent((yield* HttpRouter.params)['name'] ?? '').trim();
+    const raw = (yield* HttpRouter.params)['name'] ?? '';
+    let param: string;
+    try {
+      param = decodeURIComponent(raw).trim();
+    } catch {
+      return jsonResponse({ error: 'Invalid generation name' }, { status: 400 }); // a malformed % escape
+    }
     const name = param.startsWith('uat/') ? param : `uat/${param}`;
     if (!/^uat\/[A-Za-z0-9][A-Za-z0-9._-]*$/.test(name)) return jsonResponse({ error: 'Invalid generation name' }, { status: 400 });
     const body = yield* readJsonBody;

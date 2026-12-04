@@ -18,6 +18,7 @@
  */
 import type { BaseMove } from './bookkeeping-paths.js';
 import { makeUniqueUatCandidateName } from './uat-candidate-name.js';
+import { isUatGenerationPromoting } from './uat-promote-inflight.js';
 import {
   applyUnionLintPlan,
   planUnionLint,
@@ -430,17 +431,39 @@ export interface GenerationCleanupDeps {
     recordedRepoKeys?: readonly string[],
   ) => Promise<void>;
   log?: (msg: string) => void;
+  /** Clock for the superseded grace period; `Date.now` by default. */
+  now?: () => number;
 }
 
 /** PAN-5966: the only statuses cleanup may reap. Never `ready` or `assembling`. */
 export const CLEANABLE_STATUSES: readonly UatGenerationStatus[] = ['superseded', 'invalidated', 'promoted', 'failed'];
 
 /**
+ * PAN-5966: a superseded batch can no longer merge, but an operator may still
+ * be testing it, so cleanup reaps it only once no stack is running for it and
+ * it has been superseded at least this long (measured from `updatedAt`, the
+ * supersede write). Invalidated, promoted and failed batches are reaped at once.
+ */
+export const SUPERSEDED_REAP_AFTER_MS = 24 * 60 * 60 * 1000;
+
+function reapable(gen: UatGeneration, now: number): boolean {
+  if (!CLEANABLE_STATUSES.includes(gen.status) || gen.cleanedAt) return false;
+  if (isUatGenerationPromoting(gen.name)) return false;
+  if (gen.status !== 'superseded') return true;
+  if (gen.stackStartedAt) return false;
+  const supersededAt = Date.parse(gen.updatedAt || '');
+  return Number.isFinite(supersededAt) && now - supersededAt >= SUPERSEDED_REAP_AFTER_MS;
+}
+
+/**
  * Reap terminal generations' stacks, branches and worktrees. PAN-5966: the
  * cleanable statuses are exactly {@link CLEANABLE_STATUSES}; a `ready` or
  * `assembling` generation is never touched, since an operator may be testing
- * it. A superseded generation is terminal (it can never merge), so it is
- * reaped and flips to 'invalidated', keeping why it was replaced. Rows are
+ * it, and neither is one a promote is merging. A superseded generation can
+ * never merge, so once its grace period passes with no stack running
+ * ({@link SUPERSEDED_REAP_AFTER_MS}) it is reaped and flips to 'invalidated',
+ * keeping why it was replaced. Any artifact removal that fails leaves
+ * `cleanedAt` unset, so the next tick retries. Rows are
  * never deleted: the chain is the audit trail. Promoted generations keep
  * their row but lose branch/worktree/stack — their content lives on main now.
  */
@@ -449,9 +472,10 @@ export async function cleanupUatGenerations(
   deps: GenerationCleanupDeps,
 ): Promise<void> {
   const log = deps.log ?? (() => {});
+  const now = (deps.now ?? Date.now)();
 
   const terminal = deps.store.listChain(projectRoot, [...CLEANABLE_STATUSES])
-    .filter((gen) => CLEANABLE_STATUSES.includes(gen.status) && !gen.cleanedAt);
+    .filter((gen) => reapable(gen, now));
 
   for (const gen of terminal) {
     let cleaned = true;

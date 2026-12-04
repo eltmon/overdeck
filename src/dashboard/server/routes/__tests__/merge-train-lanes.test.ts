@@ -338,6 +338,8 @@ describe('POST /api/merge-train/generations/:name/void', () => {
   it('400s a non-string reason and a name that is not a generation name', async () => {
     expect((await postVoid('min-dune-1128-3', { reason: 7 })).status).toBe(400);
     expect((await postVoid(encodeURIComponent('feature/min-1142'), {})).status).toBe(400);
+    // A malformed % escape that survives the router's own decode answers 400, not a thrown URIError.
+    expect((await postVoid(encodeURIComponent('min-dune-%E0%A4%A'), {})).status).toBe(400);
     expect(mockVoidUatGeneration).not.toHaveBeenCalled();
   });
 

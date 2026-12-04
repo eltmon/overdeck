@@ -13,9 +13,14 @@
  * reconciler's next tick reaps the generation's `uat-*` worktree and `uat/*`
  * branches, the same cleanup every terminal generation gets, whether the
  * merge train is on or off. An `assembling` row is refused, because the
- * engine's own final write would overwrite the void.
+ * engine's own final write would overwrite the void, and so is a row a
+ * promote is merging (`isUatGenerationPromoting`), whose final `promoted`
+ * write would. Voiding an already-invalidated row succeeds without writing
+ * anything (`alreadyVoided`), so a retry after a lost answer is safe. The
+ * journal entry is written before the stack teardown, which can take minutes.
  */
 import { emitActivityEntryDurable } from '../../../lib/activity-logger.js';
+import { isUatGenerationPromoting } from '../../../lib/cloister/uat-promote-inflight.js';
 import { teardownUatStack } from '../../../lib/cloister/uat-stack.js';
 import {
   getUatGeneration,
@@ -66,7 +71,9 @@ async function withDeadline<T>(work: Promise<T>, ms: number): Promise<T> {
 
 export interface VoidUatGenerationResult {
   status: number;
-  body: { voided: string; statusReason: string; stackTeardown: 'done' | 'failed' } | { error: string };
+  body:
+    | { voided: string; statusReason: string; stackTeardown: 'done' | 'failed' | 'skipped'; alreadyVoided?: true }
+    | { error: string };
 }
 
 export async function voidUatGeneration(
@@ -79,6 +86,15 @@ export async function voidUatGeneration(
   if (gen.status === 'assembling') {
     return { status: 409, body: { error: `${name} is still assembling; void it once assembly finishes` } };
   }
+  if (gen.status === 'invalidated') {
+    return {
+      status: 200,
+      body: { voided: name, statusReason: gen.statusReason ?? 'invalidated', stackTeardown: 'skipped', alreadyVoided: true },
+    };
+  }
+  if (isUatGenerationPromoting(name)) {
+    return { status: 409, body: { error: `${name} is being merged to main right now; it cannot be voided` } };
+  }
   if (!VOIDABLE.includes(gen.status)) {
     return { status: 409, body: { error: `${name} is already ${gen.status}; only a ready or superseded batch can be voided` } };
   }
@@ -88,18 +104,18 @@ export async function voidUatGeneration(
   deps.update(name, { status: 'invalidated', statusReason });
   deps.log(`[uat-void] ${name} voided (was ${gen.status}): ${statusReason}`);
 
-  let stackTeardown: 'done' | 'failed' = 'done';
-  await withDeadline(deps.teardownStack(gen), VOID_TEARDOWN_DEADLINE_MS).catch((err) => {
-    stackTeardown = 'failed';
-    deps.log(`[uat-void] ${name}: stack teardown failed (cleanup retries it): ${err instanceof Error ? err.message : String(err)}`);
-  });
-
   const members = gen.members.map((m) => m.issueId).join(', ') || 'no members';
   await deps.journal({
     message: `Operator voided UAT batch ${name}`,
     details: `${statusReason}. Was ${gen.status}; members: ${members}. The next merge-train tick removes its uat-* worktree and uat/* branches.`,
   }).catch((err) => {
     deps.log(`[uat-void] ${name}: journal entry failed: ${err instanceof Error ? err.message : String(err)}`);
+  });
+
+  let stackTeardown: 'done' | 'failed' = 'done';
+  await withDeadline(deps.teardownStack(gen), VOID_TEARDOWN_DEADLINE_MS).catch((err) => {
+    stackTeardown = 'failed';
+    deps.log(`[uat-void] ${name}: stack teardown failed (cleanup retries it): ${err instanceof Error ? err.message : String(err)}`);
   });
 
   return { status: 200, body: { voided: name, statusReason, stackTeardown } };

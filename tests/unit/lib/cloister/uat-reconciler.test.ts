@@ -18,6 +18,7 @@ import { generationFolderName } from '../../../../src/lib/cloister/uat-generatio
 import { chooseBatch } from '../../../../src/lib/cloister/batch-window.js';
 import { safeBranchName, safeGenerationWorktreePath } from '../../../../src/lib/cloister/uat-generation-deps.js';
 import { isBookkeepingOnlyMove, type BaseMove } from '../../../../src/lib/cloister/bookkeeping-paths.js';
+import { withUatGenerationPromoting } from '../../../../src/lib/cloister/uat-promote-inflight.js';
 
 const MAIN = 'main-sha-1';
 const T0 = Date.parse('2026-06-10T12:00:00.000Z');
@@ -959,13 +960,14 @@ describe('PAN-5966: merge train off', () => {
     expect(deps.assembled).toHaveLength(0);
   });
 
-  it('invalidates superseded rows too when their members are gone', async () => {
+  it('invalidates superseded rows too when their members merged elsewhere', async () => {
     const proj = freshProject();
     const deps = makeDeps(proj, {
       enabled: false,
       rows: [gen(proj, 'uat/min-dune-1128-2', 'superseded'), gen(proj, 'uat/min-dune-1128-3', 'ready')],
       readySet: [],
     });
+    deps.mergedIssueIds = async () => new Set(['PAN-1', 'PAN-2']);
 
     const result = await reconcileUatGenerations(proj, deps);
 
@@ -1019,5 +1021,85 @@ describe('PAN-5966: merge train off', () => {
     expect(result.action).toBe('disabled');
     expect(deps.rows.get(name)!.status).toBe('ready');
     expect(deps.cleanups).toHaveLength(0);
+  });
+});
+
+describe('PAN-5966: train off invalidates only on positive evidence', () => {
+  const name = 'uat/pan-otter-0610';
+
+  it('keeps a batch whose member is merely not ready (mergeable unknown, CI rerunning): no invalidation, no teardown', async () => {
+    const proj = freshProject();
+    // PAN-1 dropped out of the ready set, but nothing says it merged, closed or moved.
+    const deps = makeDeps(proj, { enabled: false, rows: [gen(proj, name, 'ready')], readySet: [READY[1]!] });
+    deps.departureEvidence = async () => null;
+
+    const result = await reconcileUatGenerations(proj, deps);
+
+    expect(result).toMatchObject({ action: 'disabled', invalidated: [] });
+    expect(deps.rows.get(name)!.status).toBe('ready');
+    expect(deps.teardowns).toEqual([]);
+  });
+
+  it('keeps the batch with no departure-evidence reader at all', async () => {
+    const proj = freshProject();
+    const deps = makeDeps(proj, { enabled: false, rows: [gen(proj, name, 'ready')], readySet: [] });
+
+    const result = await reconcileUatGenerations(proj, deps);
+
+    expect(result.invalidated).toEqual([]);
+    expect(deps.rows.get(name)!.status).toBe('ready');
+  });
+
+  it('keeps the batch when the evidence read fails', async () => {
+    const proj = freshProject();
+    const deps = makeDeps(proj, { enabled: false, rows: [gen(proj, name, 'ready')], readySet: [READY[1]!] });
+    deps.departureEvidence = async () => { throw new Error('listing unreadable'); };
+
+    const result = await reconcileUatGenerations(proj, deps);
+
+    expect(result.invalidated).toEqual([]);
+  });
+
+  it('invalidates on positive evidence: the member PR closed', async () => {
+    const proj = freshProject();
+    const deps = makeDeps(proj, { enabled: false, rows: [gen(proj, name, 'ready')], readySet: [READY[1]!] });
+    const asked: string[] = [];
+    deps.departureEvidence = async (member) => { asked.push(member.issueId); return 'has no open PR or MR any more (closed or merged)'; };
+
+    const result = await reconcileUatGenerations(proj, deps);
+
+    expect(asked).toEqual(['PAN-1']);
+    expect(result.invalidated).toEqual([name]);
+    expect(deps.rows.get(name)!.statusReason).toBe('PAN-1 has no open PR or MR any more (closed or merged)');
+    expect(deps.teardowns).toEqual([name]);
+  });
+
+  it('invalidates when a still-ready member branch moved, but not when its head is unreadable', async () => {
+    const moved = freshProject();
+    const movedDeps = makeDeps(moved, { enabled: false, rows: [gen(moved, name, 'ready')], headShas: { 'feature/pan-1': 'h1-new' } });
+    expect((await reconcileUatGenerations(moved, movedDeps)).invalidated).toEqual([name]);
+    expect(movedDeps.rows.get(name)!.statusReason).toBe('PAN-1 branch gained commits');
+
+    const unreadable = freshProject();
+    const unreadableDeps = makeDeps(unreadable, { enabled: false, rows: [gen(unreadable, name, 'ready')] });
+    unreadableDeps.getBranchHeadSha = async () => { throw new Error('git fetch timed out'); };
+    expect((await reconcileUatGenerations(unreadable, unreadableDeps)).invalidated).toEqual([]);
+  });
+});
+
+describe('PAN-5966: a generation a promote is merging is never touched', () => {
+  it('neither stamps nor invalidates it, train on or off', async () => {
+    for (const enabled of [true, false]) {
+      const proj = freshProject();
+      const name = 'uat/pan-otter-0610';
+      const deps = makeDeps(proj, { enabled, rows: [gen(proj, name, 'ready')], readySet: [], containedNames: [] });
+      deps.mergedIssueIds = async () => new Set(['PAN-1']);
+
+      const result = await withUatGenerationPromoting(name, () => reconcileUatGenerations(proj, deps));
+
+      expect(result.invalidated).toEqual([]);
+      expect(deps.rows.get(name)!.status).toBe('ready');
+      expect(deps.teardowns).toEqual([]);
+    }
   });
 });

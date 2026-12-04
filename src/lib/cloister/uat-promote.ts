@@ -23,6 +23,7 @@ import { execFile } from 'child_process';
 import type { UatGeneration, UatGenerationRepo, UatGenerationStatus } from '../overdeck/merge-sync.js';
 import type { VerifiedMergedRepo } from './merge-verification.js';
 import type { GenerationStorePort } from './uat-generation-engine.js';
+import { withUatGenerationPromoting } from './uat-promote-inflight.js';
 
 const execFileAsync = promisify(execFile);
 
@@ -192,11 +193,25 @@ export function buildPromoteMergeMessage(gen: UatGeneration): string {
   return `Merge UAT batch ${gen.name} (${ids})${resolutionNote}`;
 }
 
+/**
+ * PAN-5966: the whole promote runs with the generation marked as promoting,
+ * so the reconciler, cleanup and the void verb leave it alone until the
+ * final write lands.
+ */
 export async function promoteUatGeneration(
   name: string,
   projectRoot: string,
   deps: UatPromoteDeps,
   options: { shipVersion?: string } = {},
+): Promise<PromoteResult> {
+  return withUatGenerationPromoting(name, () => runPromote(name, projectRoot, deps, options));
+}
+
+async function runPromote(
+  name: string,
+  projectRoot: string,
+  deps: UatPromoteDeps,
+  options: { shipVersion?: string },
 ): Promise<PromoteResult> {
   const log = deps.log ?? (() => {});
 

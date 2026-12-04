@@ -8,6 +8,7 @@ import {
   voidUatGeneration,
   type VoidUatGenerationDeps,
 } from '../uat-generation-void.js';
+import { withUatGenerationPromoting } from '../../../../lib/cloister/uat-promote-inflight.js';
 
 function gen(status: UatGeneration['status']): UatGeneration {
   return {
@@ -94,7 +95,44 @@ describe('voidUatGeneration', () => {
     expect(updates).toEqual([]);
   });
 
-  it.each(['invalidated', 'promoted', 'failed'] as const)('refuses an already-terminal %s generation', async (status) => {
+  it('is idempotent: voiding an already-invalidated generation succeeds and writes nothing', async () => {
+    const row = { ...gen('invalidated'), statusReason: 'voided by the operator: gone' };
+    const { deps, updates, journal, teardowns } = makeDeps(row);
+
+    const result = await voidUatGeneration('uat/min-dune-1128-3', 'again', deps);
+
+    expect(result).toEqual({
+      status: 200,
+      body: { voided: 'uat/min-dune-1128-3', statusReason: 'voided by the operator: gone', stackTeardown: 'skipped', alreadyVoided: true },
+    });
+    expect(updates).toEqual([]);
+    expect(journal).toEqual([]);
+    expect(teardowns).toEqual([]);
+  });
+
+  it('writes the journal entry before the stack teardown', async () => {
+    const order: string[] = [];
+    const { deps } = makeDeps(gen('ready'), {
+      journal: async () => { order.push('journal'); },
+      teardownStack: async () => { order.push('teardown'); },
+    });
+
+    await voidUatGeneration('uat/min-dune-1128-3', 'x', deps);
+
+    expect(order).toEqual(['journal', 'teardown']);
+  });
+
+  it('refuses a generation a promote is merging, so promote\'s final write never overwrites a void', async () => {
+    const { deps, updates } = makeDeps(gen('ready'));
+
+    const result = await withUatGenerationPromoting('uat/min-dune-1128-3', () => voidUatGeneration('uat/min-dune-1128-3', 'x', deps));
+
+    expect(result.status).toBe(409);
+    expect(result.body).toMatchObject({ error: expect.stringContaining('being merged to main') });
+    expect(updates).toEqual([]);
+  });
+
+  it.each(['promoted', 'failed'] as const)('refuses an already-terminal %s generation', async (status) => {
     const { deps, updates, teardowns } = makeDeps(gen(status));
 
     const result = await voidUatGeneration('uat/min-dune-1128-3', 'x', deps);
