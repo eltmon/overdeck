@@ -1,6 +1,6 @@
 # Backlog Sequence
 
-_Last sequenced: 2026-12-04T00:09:28Z · model: claude-opus-5-5 · open: 691_
+_Last sequenced: 2026-12-04T00:34:08Z · model: claude-opus-5-5 · open: 690_
 
 
 | rank | issue | size | importance | condition | epic | depends-on | why |
@@ -19,7 +19,6 @@ _Last sequenced: 2026-12-04T00:09:28Z · model: claude-opus-5-5 · open: 691_
 | 10 | PAN-5864 | S | critical | ok |  |  | Stack restore poll restarts stacks for planning panes, fighting idle-stop; ~12 GB of vite held while gates queue on memory. |
 | 10 | PAN-5963 | S | critical | ok |  |  | Polyrepo merge door reads a stale stored merge set, so a repo added later is reviewed but never merged and close-out says complete. |
 | 10 | PAN-5964 | M | critical | ok |  |  | GitLab deletes source branches on merge, so merge verification reads no-changes and refuses every MYN post-merge lifecycle. |
-| 10 | PAN-5979 | M | critical | ok |  |  | Closed-issue reaper force-removes worktrees with uncommitted changes; also tighten the merged-into-target and .pan/ checks. |
 | 10 | PAN-5987 | S | critical | ok |  |  | Watchdog follow-ups from PAN-5974 review: exponential restart backoff, grace only after a real successor, count flapping refusals. |
 | 11 | PAN-5925 | S | critical | ok |  |  | After a restart, review re-adoption declines a resumed dispatch when the only dirt is .pan/continues; the review never runs. |
 | 11 | PAN-5926 | M | critical | ok |  |  | UAT ready set drops a polyrepo feature whose pushed head is its reviewed head plus bookkeeping commits; it never joins a batch. |
@@ -30,7 +29,7 @@ _Last sequenced: 2026-12-04T00:09:28Z · model: claude-opus-5-5 · open: 691_
 | 14 | PAN-5527 | M | high | needs-refinement |  |  | Overlaps merged PAN-5526 (consent field, unread marker); unique part is resuming a promotion interrupted by a dashboard death. |
 | 14 | PAN-5529 | M | high | ok |  |  | Auto-start hand-off still strands: orphaned consent claims, queued container starts lost on restart, read errors read as revoked. |
 | 14 | PAN-5983 | M | high | ok |  |  | Auto-start retry after a failed remote start is refused as 'already running' with no agent alive, then abandoned for good. |
-| 14 | PAN-5990 | M | high | ok |  | PAN-5979 | Reaper follow-ups: keep detached-HEAD/mid-rebase commits and gitignored files, narrow .overdeck exemption, pan-sync noise, GitLab parity. |
+| 14 | PAN-5990 | M | high | ok |  |  | Reaper follow-ups: keep detached-HEAD/mid-rebase commits and gitignored files, narrow .overdeck exemption, pan-sync noise, GitLab parity. |
 | 15 | PAN-4547 | M | high | ok |  |  | Restore automatic close-out for verifying-on-main issues whose DoD fully passes; close_out.auto inert since PAN-3917 |
 | 15 | PAN-5791 | M | high | ok |  |  | GitHub twin of PAN-5789: auto-merge scheduler and 7 other PR listings run gh at the polyrepo wrapper root; botland never schedules. |
 | 15 | PAN-5794 | XS | high | ok |  |  | CodeRabbit Major on merged PR #5793: approval refresher still cannot refresh polyrepo member PRs, the gap PAN-5789 meant to close. |
@@ -755,10 +754,6 @@ New substrate bug that silently loses approved work: MIN-1169 had an approved me
 
 New substrate bug that blocks the post-merge lifecycle for every MYN GitLab merge (no merge.completed, no verifying-on-main, agents left running), seen on three issues today. It also unblocks PAN-5967, so it ranks in the critical tier.
 
-### PAN-5979 (rank 10)
-
-New substrate follow-up from the PAN-5959 review. Item 1 is a data-loss path (the reaper deletes uncommitted and untracked work), which the operator has already hit, so it ranks with the critical tier even though the other three items are hardening.
-
 ### PAN-5987 (rank 10)
 
 New substrate issue from the independent review of the merged PAN-5974 fix. A hung server is now retried every 5 minutes forever, a failed pan restart grants a false grace window, and a flapping server is treated as starved for 15 minutes; crash recovery of the dashboard depends on all three. It takes PAN-5974's slot in the critical tier and should absorb the two watchdog.ts findings of PAN-5988.
@@ -801,7 +796,7 @@ New bug: a stale start claim makes the post-planning hand-off retry stand down p
 
 ### PAN-5990 (rank 14)
 
-New substrate follow-up from the independent review of the PAN-5979 fix. Items 1 and 2 are further data-loss paths in the closed-issue reaper (unreferenced commits and gitignored files such as .env are deleted with the workspace), so it ranks just below PAN-5979 and lands after it because it edits the same reaper checks.
+Its only dependency PAN-5979 merged (PR #5989) and closed, so it is now unblocked; it keeps rank 14 as the remaining reaper data-loss follow-up (unreferenced commits and gitignored files deleted with the workspace).
 
 ### PAN-4547 (rank 15)
 
@@ -1019,6 +1014,10 @@ New this pass. A review sub-role that had already written its report was resumed
 
 New this pass. A transient upstream stream error benches CLIProxy's only auth entry, so every GPT-routed request returns 503 auth_unavailable until an internal cooldown lapses — 35 failures against 14 successes in one hour, with valid credentials throughout. The message reads as 'your credentials are gone' and sends the operator to re-authenticate, which fixes nothing. Every GPT-routed agent on the machine is affected at once.
 
+### PAN-4391 (rank 62)
+
+New issue. Worker delegation is the supported path for sub-tasks, and it fails outright in every polyrepo workspace, so MYN issues cannot delegate without a manual --cwd workaround. Polyrepo correctness bugs sit in the high band in this sequence.
+
 
 <!-- machine-readable; do not hand-edit below this line -->
 
@@ -1026,10 +1025,10 @@ New this pass. A transient upstream stream error benches CLIProxy's only auth en
 {
   "version": 1,
   "project": "overdeck",
-  "generatedAt": "2026-12-04T00:09:28Z",
+  "generatedAt": "2026-12-04T00:34:08Z",
   "model": "claude-opus-5-5",
   "pass": "incremental",
-  "openCount": 691,
+  "openCount": 690,
   "nodes": [
     {
       "issue": "PAN-5960",
@@ -1214,19 +1213,6 @@ New this pass. A transient upstream stream error benches CLIProxy's only auth en
       "planning": "auto"
     },
     {
-      "issue": "PAN-5979",
-      "rank": 10,
-      "size": "M",
-      "importance": "critical",
-      "score": 80,
-      "condition": "ok",
-      "dependsOn": [],
-      "why": "Closed-issue reaper force-removes worktrees with uncommitted changes; also tighten the merged-into-target and .pan/ checks.",
-      "rationale": "New substrate follow-up from the PAN-5959 review. Item 1 is a data-loss path (the reaper deletes uncommitted and untracked work), which the operator has already hit, so it ranks with the critical tier even though the other three items are hardening.",
-      "gate": "auto",
-      "planning": "auto"
-    },
-    {
       "issue": "PAN-5987",
       "rank": 10,
       "size": "S",
@@ -1365,11 +1351,9 @@ New this pass. A transient upstream stream error benches CLIProxy's only auth en
       "importance": "high",
       "score": 74,
       "condition": "ok",
-      "dependsOn": [
-        "PAN-5979"
-      ],
+      "dependsOn": [],
       "why": "Reaper follow-ups: keep detached-HEAD/mid-rebase commits and gitignored files, narrow .overdeck exemption, pan-sync noise, GitLab parity.",
-      "rationale": "New substrate follow-up from the independent review of the PAN-5979 fix. Items 1 and 2 are further data-loss paths in the closed-issue reaper (unreferenced commits and gitignored files such as .env are deleted with the workspace), so it ranks just below PAN-5979 and lands after it because it edits the same reaper checks.",
+      "rationale": "Its only dependency PAN-5979 merged (PR #5989) and closed, so it is now unblocked; it keeps rank 14 as the remaining reaper data-loss follow-up (unreferenced commits and gitignored files deleted with the workspace).",
       "gate": "auto",
       "planning": "auto"
     },
@@ -10654,13 +10638,6 @@ New this pass. A transient upstream stream error benches CLIProxy's only auth en
       "to": "PAN-5967",
       "type": "unblocks",
       "source": "ai-inferred",
-      "confidence": 0.9
-    },
-    {
-      "from": "PAN-5979",
-      "to": "PAN-5990",
-      "type": "unblocks",
-      "source": "github-ref",
       "confidence": 0.9
     },
     {
