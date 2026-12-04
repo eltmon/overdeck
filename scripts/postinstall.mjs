@@ -6,10 +6,11 @@
  * has been initialized (bin dir exists).
  */
 
-import { existsSync, readdirSync, copyFileSync, chmodSync, mkdirSync, accessSync, constants } from 'fs';
+import { existsSync, readdirSync, copyFileSync, chmodSync, mkdirSync, accessSync, constants, renameSync, rmSync } from 'fs';
 import { join, dirname } from 'path';
 import { homedir } from 'os';
 import { fileURLToPath } from 'url';
+import { randomBytes } from 'crypto';
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
 const PACKAGE_ROOT = dirname(__dirname);
@@ -64,13 +65,19 @@ function syncHooksIfInitialized() {
 
   let synced = 0;
   for (const script of scripts) {
+    const target = join(BIN_DIR, script);
+    // PAN-6029: write beside the target, then rename over it, so a hook that
+    // runs during an install never reads a half-written script. Same steps as
+    // copyFileAtomicSync in src/lib/atomic-copy.ts, which this script cannot
+    // import (it runs before any build).
+    const tmp = join(BIN_DIR, `.${script}.tmp-${process.pid}-${randomBytes(6).toString('hex')}`);
     try {
-      const source = join(HOOKS_SOURCE_DIR, script);
-      const target = join(BIN_DIR, script);
-      copyFileSync(source, target);
-      chmodSync(target, 0o755);
+      copyFileSync(join(HOOKS_SOURCE_DIR, script), tmp);
+      chmodSync(tmp, 0o755);
+      renameSync(tmp, target);
       synced++;
     } catch (e) {
+      rmSync(tmp, { force: true });
       // Ignore errors, hooks are non-critical
     }
   }
