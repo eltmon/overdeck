@@ -277,6 +277,7 @@ export function ProjectTrainCard({ project, masterEnabled, runs, onNavigateIssue
                   run={runs?.get(car.issueId.toUpperCase())}
                   mergeEnabled={trainOn}
                   onNavigateIssue={onNavigateIssue}
+                  manualMerge={project.manualMerge}
                 />
               ))}
             </section>
