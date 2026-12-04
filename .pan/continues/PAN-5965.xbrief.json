@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-5965",
   "created": "2026-12-04T00:46:36.479Z",
-  "updated": "2026-12-04T01:28:18.245Z",
+  "updated": "2026-12-04T01:28:27.070Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -88,6 +88,11 @@
     "mode-chip.ac3": {
       "status": "completed",
       "doneAt": "2026-12-04T01:28:18.245Z"
+    },
+    "off-banners": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-5965",
+      "claimedAt": "2026-12-04T01:28:27.070Z"
     }
   }
 }
