@@ -854,6 +854,13 @@ describe('CommandPalette shutdown and emergency-stop actions (PAN-5342)', () => 
   });
 });
 
+describe('CommandPalette restart-recovery action (PAN-6011)', () => {
+  it('shows Review restart recovery… in the default list', () => {
+    renderCommandPalette();
+    expect(getOptionByValue('review-restart-recovery')).toHaveTextContent('Review restart recovery…');
+  });
+});
+
 describe('CommandPalette new-conversation-with-options action (PAN-4486)', () => {
   beforeEach(() => {
     vi.useFakeTimers();

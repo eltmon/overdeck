@@ -1,14 +1,12 @@
 # Backlog Sequence
 
-_Last sequenced: 2026-12-04T15:16:33Z · model: claude-opus-5-5 · open: 699_
+_Last sequenced: 2026-12-04T16:44:30Z · model: claude-opus-5-5 · open: 700_
 
 
 | rank | issue | size | importance | condition | epic | depends-on | why |
 |------|-------|------|------------|-----------|------|------------|-----|
-| 1 | PAN-5960 | XS | low | ok |  |  | Fly remote smoke test: add a short Remote workspaces (Fly.io) subsection to concepts.mdx, run with pan start --remote. |
 | 1 | PAN-5986 | M | high | ok |  |  | In planning: persist pending request_secret/link_machine metadata so deploy restarts stop dropping them; never store secret values. |
 | 1 | PAN-6010 | M | medium | ok |  |  | One Intl currency formatter for every cost surface (dashboard + CLI), lint guard, plus display-currency setting with cached ECB rates. |
-| 1 | PAN-6011 | S | medium | ok |  |  | Top-bar 'Resume N' control reopens the reboot resume dialog after it was closed; plus a palette action and a toast naming it. |
 | 5 | PAN-5567 | S | high | ok |  |  | Codex app-server threads hardcode on-request/workspace-write, so Read-only and Full access settings never apply. |
 | 7 | PAN-5566 | M | high | ok |  |  | UI/help text says Auto blocks destructive calls but the hook approves all; repo .pan.yaml can set bypass mode. |
 | 8 | PAN-5385 | S | critical | ok |  |  | Anywhere remote access is down for trickle clients: machine drops ICE candidates sent before session registers; small server fix |
@@ -57,6 +55,7 @@ _Last sequenced: 2026-12-04T15:16:33Z · model: claude-opus-5-5 · open: 699_
 | 19 | PAN-5972 | M | high | ok |  |  | Dashboard still forks ~900 children a minute (checkpoint reconciliation, readBranchWithGit, listings, docker, du); target 150. |
 | 20 | PAN-4551 | L | high | ok |  |  | Upgrade all Effect packages from 4.0.0-beta.73 to stable 4.0.0; run after the verification bundle merges. TENET-10: supervised |
 | 20 | PAN-5970 | M | high | ok |  |  | Conversation list builds re-read ~200 non-live rows each time; cache per-row reads so the first list after a reload is under 3 s. |
+| 20 | PAN-6016 | S | high | ok |  |  | Archive remote-lane stand-ins locally when the owner archives them, so the 2 s list refresh stops reading 23 hidden rows. |
 | 22 | PAN-4675 | S | critical | ok |  |  | One transient gh label timeout aborts post-merge lifecycle; merge door replies Already merged, so the issue can never close. |
 | 23 | PAN-4705 | S | high | ok |  |  | quality-gate-admission test leaks a poller past afterEach rmSync; unhandled ENOENT fails unrelated PR CI shards. |
 | 25 | PAN-5104 | XS | high | ok |  |  | Stale cost hook bundle prices Fable 5.1/5.2 at Fable 5 rates; reconciler never corrects it. Unblocked: PAN-5103 merged. |
@@ -190,6 +189,7 @@ _Last sequenced: 2026-12-04T15:16:33Z · model: claude-opus-5-5 · open: 699_
 | 184 | PAN-1042 | S | high | ok |  |  | cost_events retention: 14 months of granular rows accumulating with ad-hoc partial deletions |
 | 185 | PAN-4844 | S | medium | ok |  |  | Claude Code parser prices glm-*/qwen3* as Sonnet 4, ohmypi prices DashScope at $0; route both to custom rows. |
 | 186 | PAN-570 | XS | high | ok |  | PAN-2642 | Show PLAN badge on costs when under a subscription/plan |
+| 186 | PAN-6014 | M | medium | ok |  |  | Operator-reported: Needs-you permission rows open a broken simple view; route agents and convs to the conversation view, terminal mode. |
 | 189 | PAN-3775 | S | high | ok |  |  | makeDbLive opens overdeck.db unmigrated; zero-table db poisons a vitest worker home and breaks later read-only audits. |
 | 190 | PAN-3652 | XS | high | ok |  |  | No workflow_dispatch on ci.yml / state-plane-branches.yml, so an unverified main tip can never be verified and DoD row 6 blocks close-out. |
 | 193 | PAN-3463 | S | high | ok |  |  | A legitimate empty-diff slot outcome can never pass item verify, so the slot wedges and blocks dispatch of remaining items forever. |
@@ -704,12 +704,9 @@ _Last sequenced: 2026-12-04T15:16:33Z · model: claude-opus-5-5 · open: 699_
 | 908 | PAN-5467 | XL | low | needs-refinement | ✓ |  | Docs epic: all 23 referenced child issues are closed and no open child remains; confirm the overhaul is done and close. |
 | 910 | PAN-5939 | XS | low | ok |  |  | Phantom QUEUED reviewer cards on quick reviews; fix already on main (1f68823c874, bd8ba3171b7). Only close-out remains. |
 | 910 | PAN-5973 | XS | low | ok |  |  | God View starfield covered the header and sidebar; fix already on main (f1d3931677a). Only close-out remains. |
+| 911 | PAN-6011 | S | low | ok |  |  | Merged and verifying on main; no work left to pick up. Kept only until close-out removes it from the backlog. |
 
 ## Rationale detail
-
-### PAN-5960 (rank 1)
-
-New issue already in the pipeline, so it is pinned at rank 1 like the other in-flight work; its own value is a small docs change plus a live check of the Resources page paid band.
 
 ### PAN-5986 (rank 1)
 
@@ -718,10 +715,6 @@ New in-pipeline issue, pinned. Frequent pan reload deploys drop in-memory agent 
 ### PAN-6010 (rank 1)
 
 New issue already in the pipeline (planning), so it is pinned at rank 1 with the other in-flight work; its value is consistent cost display, not pipeline health.
-
-### PAN-6011 (rank 1)
-
-New issue already in the pipeline, so it is pinned at rank 1; it fixes a discoverability gap where a dismissed resume dialog could only be found under Needs you.
 
 ### PAN-5567 (rank 5)
 
@@ -915,6 +908,10 @@ Moves 705 importing files off a four-month-old beta onto the supported line, whi
 
 New substrate issue split out of PAN-5812: the first conversation-list request after a reload waits 3-29 s on a busy host. Well-scoped caching with call-count tests.
 
+### PAN-6016 (rank 20)
+
+New substrate-improvement follow-up to merged PAN-5805; it is a self-contained list-refresh cost fix with clear tests, so it sits beside the related PAN-5970 list-rebuild cache work at the high tier.
+
 ### PAN-4675 (rank 22)
 
 New this pass. addLabel in merge-agent.ts uses Effect.promise, so one gh network timeout becomes a defect that skips pausing agents and stopping the stack, and the merge door then refuses re-runs with Already merged. PAN-4299 is stuck half-closed right now, and pan close refuses on DoD row 5. Substrate bug with clear AC, so it slots into the free rank 19 beside the other merge and close-out fixes; it overlaps PAN-3557 (label retry), and fixing either should consult the other.
@@ -1027,6 +1024,10 @@ New this pass. Under concurrent review convoys the PTY supervisor returns 502 'i
 
 New issue. The polling backstop for the CI failure relay was deleted in the Cut, so a check that completes while the dashboard reloads is never relayed and the PR stalls. Reloads are frequent, and its stated dependency PAN-4432 has closed, so it ranks high in the pipeline block.
 
+### PAN-4392 (rank 58)
+
+New issue. hasTrailerCommit greps all reachable history, so generic item ids such as docs or tests are satisfied by any merged commit and the checklist gate certifies work that was never committed. It is a gate-integrity hole with an XS fix.
+
 
 <!-- machine-readable; do not hand-edit below this line -->
 
@@ -1034,24 +1035,11 @@ New issue. The polling backstop for the CI failure relay was deleted in the Cut,
 {
   "version": 1,
   "project": "overdeck",
-  "generatedAt": "2026-12-04T15:16:33Z",
+  "generatedAt": "2026-12-04T16:44:30Z",
   "model": "claude-opus-5-5",
   "pass": "incremental",
-  "openCount": 699,
+  "openCount": 700,
   "nodes": [
-    {
-      "issue": "PAN-5960",
-      "rank": 1,
-      "size": "XS",
-      "importance": "low",
-      "score": 30,
-      "condition": "ok",
-      "dependsOn": [],
-      "why": "Fly remote smoke test: add a short Remote workspaces (Fly.io) subsection to concepts.mdx, run with pan start --remote.",
-      "rationale": "New issue already in the pipeline, so it is pinned at rank 1 like the other in-flight work; its own value is a small docs change plus a live check of the Resources page paid band.",
-      "gate": "auto",
-      "planning": "auto"
-    },
     {
       "issue": "PAN-5986",
       "rank": 1,
@@ -1075,19 +1063,6 @@ New issue. The polling backstop for the CI failure relay was deleted in the Cut,
       "dependsOn": [],
       "why": "One Intl currency formatter for every cost surface (dashboard + CLI), lint guard, plus display-currency setting with cached ECB rates.",
       "rationale": "New issue already in the pipeline (planning), so it is pinned at rank 1 with the other in-flight work; its value is consistent cost display, not pipeline health.",
-      "gate": "auto",
-      "planning": "auto"
-    },
-    {
-      "issue": "PAN-6011",
-      "rank": 1,
-      "size": "S",
-      "importance": "medium",
-      "score": 58,
-      "condition": "ok",
-      "dependsOn": [],
-      "why": "Top-bar 'Resume N' control reopens the reboot resume dialog after it was closed; plus a palette action and a toast naming it.",
-      "rationale": "New issue already in the pipeline, so it is pinned at rank 1; it fixes a discoverability gap where a dismissed resume dialog could only be found under Needs you.",
       "gate": "auto",
       "planning": "auto"
     },
@@ -1712,6 +1687,19 @@ New issue. The polling backstop for the CI failure relay was deleted in the Cut,
       "dependsOn": [],
       "why": "Conversation list builds re-read ~200 non-live rows each time; cache per-row reads so the first list after a reload is under 3 s.",
       "rationale": "New substrate issue split out of PAN-5812: the first conversation-list request after a reload waits 3-29 s on a busy host. Well-scoped caching with call-count tests.",
+      "gate": "auto",
+      "planning": "auto"
+    },
+    {
+      "issue": "PAN-6016",
+      "rank": 20,
+      "size": "S",
+      "importance": "high",
+      "score": 66,
+      "condition": "ok",
+      "dependsOn": [],
+      "why": "Archive remote-lane stand-ins locally when the owner archives them, so the 2 s list refresh stops reading 23 hidden rows.",
+      "rationale": "New substrate-improvement follow-up to merged PAN-5805; it is a self-contained list-refresh cost fix with clear tests, so it sits beside the related PAN-5970 list-rebuild cache work at the high tier.",
       "gate": "auto",
       "planning": "auto"
     },
@@ -3434,6 +3422,19 @@ New issue. The polling backstop for the CI failure relay was deleted in the Cut,
       ],
       "why": "Show PLAN badge on costs when under a subscription/plan",
       "rationale": "Show PLAN badge on costs under a subscription — folds into the billing-mode work that makes headline spend honest.",
+      "gate": "auto",
+      "planning": "auto"
+    },
+    {
+      "issue": "PAN-6014",
+      "rank": 186,
+      "size": "M",
+      "importance": "medium",
+      "score": 64,
+      "condition": "ok",
+      "dependsOn": [],
+      "why": "Operator-reported: Needs-you permission rows open a broken simple view; route agents and convs to the conversation view, terminal mode.",
+      "rationale": "New operator-reported UI bug with clear direction and acceptance; medium importance because it fixes how prompts are answered, not pipeline health, so it sits with the other mid-tier dashboard fixes.",
       "gate": "auto",
       "planning": "auto"
     },
@@ -9831,6 +9832,19 @@ New issue. The polling backstop for the CI failure relay was deleted in the Cut,
       "rationale": "New issue whose fix already landed on main, so only close-out remains.",
       "gate": "auto",
       "planning": "auto"
+    },
+    {
+      "issue": "PAN-6011",
+      "rank": 911,
+      "size": "S",
+      "importance": "low",
+      "score": 5,
+      "condition": "ok",
+      "dependsOn": [],
+      "why": "Merged and verifying on main; no work left to pick up. Kept only until close-out removes it from the backlog.",
+      "rationale": "It left the pipeline because its PR merged (labels merged, verifying-on-main), so it drops from the rank-1 pin to the bottom of the backlog.",
+      "gate": "auto",
+      "planning": "auto"
     }
   ],
   "edges": [
@@ -10773,13 +10787,6 @@ New issue. The polling backstop for the CI failure relay was deleted in the Cut,
       "confidence": 0.9
     },
     {
-      "from": "PAN-5960",
-      "to": "PAN-6012",
-      "type": "informs",
-      "source": "ai-inferred",
-      "confidence": 0.5
-    },
-    {
       "from": "PAN-5981",
       "to": "PAN-5905",
       "type": "informs",
@@ -10820,6 +10827,20 @@ New issue. The polling backstop for the CI failure relay was deleted in the Cut,
       "type": "informs",
       "source": "ai-inferred",
       "confidence": 0.6
+    },
+    {
+      "from": "PAN-6014",
+      "to": "PAN-3235",
+      "type": "informs",
+      "source": "ai-inferred",
+      "confidence": 0.5
+    },
+    {
+      "from": "PAN-6016",
+      "to": "PAN-5970",
+      "type": "informs",
+      "source": "ai-inferred",
+      "confidence": 0.5
     },
     {
       "from": "PAN-750",

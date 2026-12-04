@@ -45,6 +45,7 @@ import { useFleetSearchActions } from './palette-fleet-hits';
 import { useFileProviderActions } from './palette/fileProvider';
 import { anywherePaletteActions, ANYWHERE_PALETTE_GROUP } from './palette-anywhere-actions';
 import { computerUsePaletteActions } from './palette-computer-use-actions';
+import { restartRecoveryPaletteActions } from './palette-restart-recovery-actions';
 import { rememberRunSession } from './workspace/WorkspaceActionBand';
 import { isAgentRunningStatus } from '../lib/pipeline-state';
 import { useDashboardStore, selectAgents, selectIssues } from '../lib/store';
@@ -623,6 +624,7 @@ export function CommandPalette({ isOpen, onClose, onNavigate, onOpenConversation
     },
     ...anywherePaletteActions(onNavigate),
     ...computerUsePaletteActions(onNavigate),
+    ...restartRecoveryPaletteActions(),
   ], [onNavigate, onNewWorkspace]);
 
   // ─── Dynamic: issues + agents ─────────────────────────────────────────────

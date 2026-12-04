@@ -1,0 +1,283 @@
+{
+  "xBRIEFInfo": {
+    "version": "0.8",
+    "created": "2026-12-03T20:25:03Z",
+    "author": "overdeck/0.0.0",
+    "description": "Plan for PAN-5960: Fly remote smoke test: document remote (Fly.io) workspaces in concepts.mdx",
+    "updated": "2026-12-04T15:37:54.221Z"
+  },
+  "plan": {
+    "id": "pan-5960",
+    "title": "Fly remote smoke test: document remote (Fly.io) workspaces in concepts.mdx",
+    "status": "running",
+    "uid": "38651d3b-b2e3-45fa-b228-a792f888986b",
+    "author": "agent:claude-opus-5-5",
+    "sequence": 5,
+    "created": "2026-12-03T20:25:03Z",
+    "updated": "2026-12-04T15:37:54.221Z",
+    "references": [
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/5960",
+        "label": "PAN-5960",
+        "type": "issue"
+      },
+      {
+        "uri": ".pan/drafts/PAN-5960.md",
+        "label": "PRD",
+        "type": "prd"
+      }
+    ],
+    "tags": [
+      "docs",
+      "remote",
+      "fly",
+      "smoke-test"
+    ],
+    "narratives": {
+      "Problem": "concepts.mdx line 76 gives Fly.io remote execution one sentence, so a reader cannot learn how to turn it on, what runs remotely, which settings apply, or where to see the machine and its cost. The issue is also a Fly remote-agent smoke test: the work agent must run on a Fly Machine and report the machine id.",
+      "Proposal": "Replace the sentence with a ~12-line '### Remote workspaces (Fly.io)' subsection whose exact text is in the PRD (.pan/drafts/PAN-5960.md, WI-1), every claim traced to verified code facts F1-F12. Add changelog.d/pan-5960.md. Finish with an empty evidence commit carrying a 'Fly-Machine: <FLY_MACHINE_ID>' trailer and an issue comment naming the machine id.",
+      "NonGoals": "- No source code changes of any kind.\n- No edits to configuration/linked-machines.mdx, features/workspaces.mdx or features/dashboard-views.mdx.\n- No fix for the stale 'pan remote setup' hint in src/cli/commands/start.ts (live verb is 'pan admin remote setup').\n- No automated verification of the Resources page 'What you're paying for' row; the operator observes it while the agent runs.\n- No documentation of legacy remote workspaces (pan workspace create --remote) or Sprites beyond the cap sentence.\n- Never write an invented Fly machine id."
+    },
+    "autoDecisions": [
+      {
+        "summary": "Doc writes 'pan admin config set remote.enabled', not the issue's 'pan config set'.",
+        "rationale": "The config command is registered only under admin (src/cli/commands/admin/index.ts line 47); configuration/linked-machines.mdx already uses the admin form."
+      },
+      {
+        "summary": "Claims are verified against the live pan start --remote path (start-remote.ts -> POST /api/remote/work-agents -> fly-work-agent-service.ts), not only src/lib/remote/.",
+        "rationale": "The issue's goal is that every claim matches the code; the legacy spawnRemoteAgent() no longer serves pan start --remote."
+      },
+      {
+        "summary": "Describe both resiliency tiers and state that pan start --remote refuses durable.",
+        "rationale": "The issue asks what the tier does; start-remote.ts refuses durable, so omitting it would mislead."
+      },
+      {
+        "summary": "Link 'What you're paying for' to /features/dashboard-views#resources.",
+        "rationale": "It is a bold lead inside the '## Resources' section, not its own heading."
+      },
+      {
+        "summary": "Changelog heading is '#### Improved'.",
+        "rationale": "A docs improvement: no new behaviour and no bug fix."
+      },
+      {
+        "summary": "Machine-id evidence is an empty commit with a Fly-Machine trailer plus a gh issue comment; if not on Fly, record 'none (ran locally)' and pan tell conv-flywheel.",
+        "rationale": "The issue's Done-when requires the machine id in the completion record; the trailer is durable and checkable even if gh is unavailable on the VM."
+      }
+    ],
+    "items": [
+      {
+        "id": "concepts-remote-subsection",
+        "title": "Replace the one-line Fly.io remote sentence in concepts.mdx with a 'Remote workspaces (Fly.io)' subsection",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-03T20:25:03Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "docs",
+          "issueLabel": "pan-5960",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "concepts.mdx"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "grep -c 'Workspaces support both local execution and remote execution' concepts.mdx",
+            "grep -n '^### Remote workspaces (Fly.io)$' concepts.mdx",
+            "npm run lint:docs"
+          ],
+          "expected_outputs": [
+            "first grep prints 0",
+            "second grep prints exactly one line, located between '## Workspaces' and '### Main Project Branch Convention'",
+            "npm run lint:docs exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "FR-2",
+            "FR-3",
+            "FR-4",
+            "FR-5",
+            "NFR-1",
+            "NFR-2"
+          ]
+        },
+        "narrative": {
+          "Action": "In concepts.mdx, find the line with `grep -n \"^Workspaces support both\" concepts.mdx` (line 76 at planning time) and replace that single line with the exact block in the PRD .pan/drafts/PAN-5960.md under 'WI-1 After'. Keep the surrounding blank lines and touch nothing else in the file. Every claim is pre-verified in the PRD's Verified facts table (F1-F12); do not add claims beyond that table. Run npm run lint:docs, then commit with trailer 'Item: concepts-remote-subsection'."
+        },
+        "items": [
+          {
+            "id": "concepts-remote-subsection.ac1",
+            "title": "Given concepts.mdx, when grepped, then the old sentence 'Workspaces support both local execution and remote execution' returns 0 matches and one '### Remote workspaces (Fly.io)' heading appears after '## Workspaces' and before '### Main Project Branch Convention'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "concepts-remote-subsection.ac2",
+            "title": "The subsection contains '`enabled = true` under `[remote]` in `~/.overdeck/config.toml`', 'pan admin config set remote.enabled' with the word 'refuses', 'Turn on remote' and 'fly auth login', and contains no 'pan config set' string",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "concepts-remote-subsection.ac3",
+            "title": "The subsection contains 'Only the work agent runs on Fly', states planning, review, test and merge stay on this machine, and contains 'Anthropic model'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "concepts-remote-subsection.ac4",
+            "title": "The subsection contains 'remote.resiliency_tier' with 'ephemeral' as the default, 'durable', the sentence that pan start --remote refuses durable, 'remote.max_concurrent_agents' covering remote work agents, Fly machines and Sprites, and '`0` means no cap'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "concepts-remote-subsection.ac5",
+            "title": "The subsection links '/features/dashboard-views#resources' next to 'What you're paying for' and links '/configuration/linked-machines#work-agents-on-fly', and npm run lint:docs exits 0",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "changelog-entry",
+        "title": "Add changelog.d/pan-5960.md describing the new Concepts subsection",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-03T20:25:03Z",
+        "metadata": {
+          "difficulty": "trivial",
+          "kind": "docs",
+          "issueLabel": "pan-5960",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "changelog.d/pan-5960.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "test -f changelog.d/pan-5960.md",
+            "npm run lint:docs"
+          ],
+          "expected_outputs": [
+            "the file exists",
+            "npm run lint:docs exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-6",
+            "NFR-2"
+          ]
+        },
+        "narrative": {
+          "Action": "Create changelog.d/pan-5960.md with exactly the content in the PRD .pan/drafts/PAN-5960.md under 'WI-2': one '#### Improved' heading and one bullet that starts '- **Remote workspaces in Concepts:**' and ends with the link ([#5960](https://github.com/eltmon/overdeck/issues/5960)). Follow changelog.d/README.md: no raw dollar sign, continuation lines indented two spaces. Run npm run lint:docs and commit with trailer 'Item: changelog-entry'."
+        },
+        "items": [
+          {
+            "id": "changelog-entry.ac1",
+            "title": "changelog.d/pan-5960.md contains exactly one '#### Improved' heading and one bullet that links https://github.com/eltmon/overdeck/issues/5960",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "changelog-entry.ac2",
+            "title": "When npm run lint:docs runs with the new file present, it exits 0 and prints no problem for changelog.d/pan-5960.md",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "fly-run-evidence",
+        "title": "Record the Fly Machine id of this run in a commit trailer and an issue comment",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-03T20:25:03Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "test",
+          "issueLabel": "pan-5960",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "concepts.mdx",
+            "changelog.d/pan-5960.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "git log -1 --format=%B",
+            "gh issue view 5960 --repo eltmon/overdeck --comments"
+          ],
+          "expected_outputs": [
+            "the latest commit body contains 'Item: fly-run-evidence' and a 'Fly-Machine: <id>' trailer",
+            "issue #5960 has a comment naming the same machine id (when the id is non-empty)"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-7"
+          ],
+          "filesScopeNote": "files_scope lists the two files whose commits must precede this evidence commit; the item itself adds an empty commit and changes no file."
+        },
+        "narrative": {
+          "Action": "After concepts-remote-subsection and changelog-entry are committed and pushed, run the machine-id probe in the PRD .pan/drafts/PAN-5960.md, WI-3 (in order: $FLY_MACHINE_ID; the first FLY_MACHINE_ID= in /proc/[0-9]*/environ; hostname when ${OVERDECK_HOME:-$HOME/.overdeck}/install-kind contains remote_vm). Create an empty commit (git commit --allow-empty) with subject 'chore(pan-5960): record Fly machine for remote smoke test' and body lines 'Item: fly-run-evidence', 'Item: fly-run-evidence.ac1', 'Item: fly-run-evidence.ac2', 'Item: fly-run-evidence.ac3' and 'Fly-Machine: <value>', then push. Value: the id when found; 'unknown (on Fly, id not found)' when the remote_vm marker exists but no id was found; 'none (ran locally)' when neither exists. With an id, post gh issue comment 5960 --repo eltmon/overdeck naming it (a remote agent cannot run pan done, so this is the completion comment); without one, pan tell conv-flywheel explaining which case occurred. Never invent an id."
+        },
+        "items": [
+          {
+            "id": "fly-run-evidence.ac1",
+            "title": "Given the work agent runs on a Fly Machine, when the evidence step runs, then it commits and pushes an empty commit whose body contains 'Item: fly-run-evidence' and 'Fly-Machine: <id>' with <id> equal to the machine id the WI-3 probe found",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "fly-run-evidence.ac2",
+            "title": "Given the probe found a machine id, when the evidence step runs, then issue #5960 receives a gh comment that contains that machine id",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "fly-run-evidence.ac3",
+            "title": "Given the probe found no id, when the evidence step runs, then the commit records 'Fly-Machine: unknown (on Fly, id not found)' or 'Fly-Machine: none (ran locally)' according to the remote_vm marker, and the agent sends a pan tell to conv-flywheel instead of writing any id",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      }
+    ],
+    "edges": [
+      {
+        "from": "concepts-remote-subsection",
+        "to": "fly-run-evidence",
+        "type": "blocks"
+      },
+      {
+        "from": "changelog-entry",
+        "to": "fly-run-evidence",
+        "type": "blocks"
+      }
+    ],
+    "metadata": {
+      "canonicalFilename": "2026-12-03-PAN-5960-fly-remote-smoke-test-document-remote-fly-io-workspaces-in-concepts-mdx.xbrief.json",
+      "promotionIntent": "automatic"
+    }
+  },
+  "status": "active"
+}
