@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6010",
   "created": "2026-12-04T15:23:47.473Z",
-  "updated": "2026-12-04T16:55:14.966Z",
+  "updated": "2026-12-04T16:55:40.348Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -256,6 +256,11 @@
     "sweep-server-fixed-usd.ac3": {
       "status": "completed",
       "doneAt": "2026-12-04T16:55:14.965Z"
+    },
+    "sweep-costs-page": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6010",
+      "claimedAt": "2026-12-04T16:55:40.348Z"
     }
   }
 }
