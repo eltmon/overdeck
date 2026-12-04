@@ -30,6 +30,17 @@ function gen(status: UatGeneration['status']): UatGeneration {
   };
 }
 
+/** PAN-5995: fe landed and was stamped; api did not. */
+function partialRow(): UatGeneration {
+  return {
+    ...gen('ready'),
+    repos: [
+      { repoKey: 'fe', repoPath: '/repos/myn/fe', branch: 'uat/min-dune-1128-3', baseSha: 'a', targetBranch: 'main', worktreePath: '/repos/myn/workspaces/uat-min-dune-1128-3/fe', mergeOrder: 0, promotedAt: '2026-11-28T01:00:00.000Z', mergeSha: 'm1' },
+      { repoKey: 'api', repoPath: '/repos/myn/api', branch: 'uat/min-dune-1128-3', baseSha: 'b', targetBranch: 'main', worktreePath: '/repos/myn/workspaces/uat-min-dune-1128-3/api', mergeOrder: 1, promotedAt: null, mergeSha: null },
+    ],
+  };
+}
+
 function makeDeps(row: UatGeneration | null, overrides: Partial<VoidUatGenerationDeps> = {}) {
   const updates: Array<[string, unknown]> = [];
   const journal: Array<{ message: string; details: string }> = [];
@@ -152,6 +163,61 @@ describe('voidUatGeneration', () => {
     expect(result.body).toMatchObject({ stackTeardown: 'failed' });
     expect(updates).toHaveLength(1);
     expect(journal).toHaveLength(1);
+  });
+
+  it('PAN-5995: refuses a partially promoted generation with no in-process promote mark (a restart mid-promote)', async () => {
+    const row: UatGeneration = {
+      ...gen('ready'),
+      repos: [
+        { repoKey: 'fe', repoPath: '/repos/myn/fe', branch: 'uat/min-dune-1128-3', baseSha: 'a', targetBranch: 'main', worktreePath: '/repos/myn/workspaces/uat-min-dune-1128-3/fe', mergeOrder: 0, promotedAt: '2026-11-28T01:00:00.000Z', mergeSha: 'm1' },
+        { repoKey: 'api', repoPath: '/repos/myn/api', branch: 'uat/min-dune-1128-3', baseSha: 'b', targetBranch: 'main', worktreePath: '/repos/myn/workspaces/uat-min-dune-1128-3/api', mergeOrder: 1, promotedAt: null, mergeSha: null },
+      ],
+    };
+    const { deps, updates, teardowns, journal } = makeDeps(row);
+
+    const result = await voidUatGeneration('uat/min-dune-1128-3', 'x', deps);
+
+    expect(result.status).toBe(409);
+    expect((result.body as { error: string }).error).toContain('partially promoted: resume promote');
+    // It names the operator's way out.
+    expect((result.body as { error: string }).error).toContain('pan merge void uat/min-dune-1128-3 --abandon-partial --reason <text>');
+    expect(updates).toEqual([]);
+    expect(teardowns).toEqual([]);
+    expect(journal).toEqual([]);
+  });
+
+  it('PAN-5995: --abandon-partial journals first, and changes nothing when the journal cannot be written', async () => {
+    const { deps, updates, teardowns } = makeDeps(partialRow(), { journal: async () => { throw new Error('event store down'); } });
+
+    const result = await voidUatGeneration('uat/min-dune-1128-3', 'api MR closed', deps, { abandonPartial: true });
+
+    expect(result.status).toBe(503);
+    expect((result.body as { error: string }).error).toContain('was not abandoned');
+    expect(updates).toEqual([]);
+    expect(teardowns).toEqual([]);
+  });
+
+  it('PAN-5995: --abandon-partial needs a reason', async () => {
+    const { deps, updates } = makeDeps(partialRow());
+
+    const result = await voidUatGeneration('uat/min-dune-1128-3', '  ', deps, { abandonPartial: true });
+
+    expect(result.status).toBe(400);
+    expect(updates).toEqual([]);
+  });
+
+  it('PAN-5995: --abandon-partial invalidates the batch, names what landed, journals it, and never touches the landed repos', async () => {
+    const { deps, updates, teardowns, journal } = makeDeps(partialRow());
+
+    const result = await voidUatGeneration('uat/min-dune-1128-3', 'the api MR was closed by hand', deps, { abandonPartial: true });
+
+    const statusReason = 'abandoned by the operator while partially promoted (landed: fe@m1; not landed: api): the api MR was closed by hand';
+    expect(result).toEqual({ status: 200, body: { voided: 'uat/min-dune-1128-3', statusReason, stackTeardown: 'done', abandoned: true } });
+    // Status and reason only: the repo rows, with fe's promoted_at and merge sha, are not rewritten.
+    expect(updates).toEqual([['uat/min-dune-1128-3', { status: 'invalidated', statusReason }]]);
+    expect(teardowns).toEqual(['uat/min-dune-1128-3']);
+    expect(journal[0]!.message).toBe('Operator abandoned partially promoted UAT batch uat/min-dune-1128-3');
+    expect(journal[0]!.details).toContain('The landed repos keep their merges; nothing is reverted.');
   });
 
   it('keeps the void when the journal write fails', async () => {

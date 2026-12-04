@@ -169,6 +169,22 @@ describe('assembleUatGeneration — happy path', () => {
     expect(store.rows.get(gen.name)!.status).toBe('ready');
   });
 
+  it('PAN-5995: never supersedes a partially promoted ready generation', async () => {
+    const store = makeFakeStore([{
+      name: 'uat/pan-otter-0609', worktreePath: '/proj/workspaces/uat-pan-otter-0609',
+      projectRoot: '/proj', baseSha: 'old', status: 'ready',
+      members: [], heldOut: [], resolutions: [], stackStartedAt: null,
+      repos: [{
+        repoKey: 'fe', repoPath: '/proj/fe', branch: 'uat/pan-otter-0609', baseSha: 'old', targetBranch: 'main',
+        worktreePath: '/proj/workspaces/uat-pan-otter-0609/fe', mergeOrder: 0, promotedAt: '2026-06-09T12:00:00.000Z', mergeSha: 'm1',
+      }],
+      createdAt: '2026-06-09T00:00:00.000Z', updatedAt: '',
+    }]);
+    await assembleUatGeneration(input(), deps(makeFakeGit(), store));
+
+    expect(store.rows.get('uat/pan-otter-0609')!.status).toBe('ready');
+  });
+
   it('mints a unique daily branch and preserves the prior row on rebuild', async () => {
     const store = makeFakeStore();
     const git = makeFakeGit();
@@ -581,17 +597,21 @@ describe('cleanupUatGenerations', () => {
     expect(SUPERSEDED_REAP_AFTER_MS).toBe(24 * 3_600_000);
   });
 
-  it('PAN-5966: leaves cleanedAt unset when a branch delete fails, so the next tick retries', async () => {
+  it('PAN-5966: leaves cleanedAt unset when a branch delete fails, so a later tick retries', async () => {
     const store = makeFakeStore([liveGen('uat/pan-d-0610', 'invalidated', '2026-06-10T02:00:00.000Z')]);
+    let clock = Date.parse('2026-06-10T03:00:00.000Z');
     const deps = {
       store,
       removeWorktree: async () => {},
       deleteBranch: vi.fn(async () => { throw new Error('git push origin --delete uat/pan-d-0610 failed (timed out)'); }),
+      now: () => clock,
     };
 
     await cleanupUatGenerations('/proj', deps);
     expect(store.rows.get('uat/pan-d-0610')!.cleanedAt).toBeFalsy();
 
+    // PAN-5995: the retry waits out the 1-minute backoff.
+    clock += 60_000;
     deps.deleteBranch.mockResolvedValueOnce(undefined);
     await cleanupUatGenerations('/proj', deps);
     expect(deps.deleteBranch).toHaveBeenCalledTimes(2);

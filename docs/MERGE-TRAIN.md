@@ -261,15 +261,22 @@ never deleted, and `safeGenerationWorktreePath` accepts only a `uat-*` folder
 under `workspaces/`, so a `feature-*` workspace is never removed. Every cleanup
 git call has a 60-second timeout (`CLEANUP_GIT_TIMEOUT_MS`). A step succeeds
 only when git succeeds or says the target is already gone (`removeOrAlreadyGone`:
-"remote ref does not exist", "branch … not found", "is not a working tree").
-Any other failure, including a timeout, leaves `cleaned_at` unset, so the next
-tick retries and no origin `uat/*` branch is silently leaked. There is no
-backoff: a batch whose cleanup keeps failing is retried, and logged, every
-tick. A failed stack teardown skips that batch's worktree and branch removal
-for the tick, so the worktree is never removed under a running `compose down`.
-For a polyrepo batch, a member repo the batch never recorded (a failed
-assembly) has its leftover `<wrapper>/<repo>` worktree removed before its
-branch is deleted. Stack teardown in
+"remote ref does not exist", "branch … not found", or git's exact LC_ALL=C line
+`fatal: '<path>' is not a working tree`). Any other failure, including a
+timeout, leaves `cleaned_at` unset, so a later tick retries and no origin
+`uat/*` branch is silently leaked. A failed attempt backs that batch off
+(PAN-5995): `cleanup_attempts` counts the failures and
+`cleanup_next_attempt_at` holds the next try, 1 minute after the first failure,
+doubling per failure, capped at 1 hour (`cleanupBackoffMs`). A success clears
+both. Neither write moves `updated_at`, so a failing cleanup never restarts a
+superseded batch's 24-hour grace period. A failed stack teardown skips that
+batch's worktree and branch removal for the tick, so the worktree is never
+removed under a running `compose down`. For a polyrepo batch, a member repo
+the batch never recorded (a failed assembly) has its leftover
+`<wrapper>/<repo>` worktree removed before its branch is deleted. That sweep
+refuses to run when any such repo key is not one plain path segment (it
+contains `/`, `\` or `..`), so a key can never reach outside its own
+`workspaces/uat-*` folder. Stack teardown in
 the reconciler and in cleanup is bounded at 120 seconds
 (`UAT_TEARDOWN_DEADLINE_MS`), below compose's own 300-second cap.
 
@@ -278,6 +285,59 @@ in-process set (`uat-promote-inflight.ts`) for its whole run. The reconciler
 neither stamps nor invalidates a marked generation, cleanup does not reap it,
 and the void verb refuses it, so promote's final `promoted` write never
 overwrites a void.
+
+**Partially promoted batches (PAN-5995).** The in-process set is lost when the
+dashboard restarts. A polyrepo promote publishes one member repo at a time and
+stamps each repo's `promoted_at` as it lands, so the durable record of a
+half-finished promote is a batch that is not `promoted` but has at least one
+repo with `promoted_at` (`isUatGenerationPartiallyPromoted`). Whatever the train
+setting or the departure evidence, such a batch is never invalidated by the
+reconciler, superseded by a new assembly, voided by another batch's promote or
+by `pan merge void` (409), or reaped by cleanup. While a `ready` one exists the
+reconciler assembles nothing for the project, even when forced (action
+`partially-promoted`); the hold lifts once the row reads `promoted`. The
+reconciler logs it and the board shows it as "partially promoted: resume
+promote".
+
+To finish it, merge the batch again. The normal member gate cannot pass: a
+member whose repo already landed reads as merged and leaves the ready set. So
+for a partially promoted batch, and only for one, `uat-promote-members.ts`
+replaces that gate, and the promote checks the rest:
+
+- every stamped repo is confirmed merged on its target (`findLandedMerge`
+  finds a merge containing the `uat/*` head assembly recorded; a current tip
+  that differs from that head, a rewritten branch, never counts as landed, and
+  a repo with no recorded head cannot be proven, so the resume refuses);
+- every pending repo's `uat/*` branch on origin is still at the head assembly
+  recorded (`uat_generation_repos.head_sha`, PAN-5995; a row without one is
+  refused);
+- in every pending repo, each member's PR or MR is open, has no changes
+  requested (GitHub `CHANGES_REQUESTED`, GitLab `requested_changes`), and is
+  at the head the batch bundled. A PR that is no longer open passes only when
+  its repo already landed without its stamp (`findLandedMerge` finds the merge:
+  a push the remote accepted before a crash or a timeout). Promote's recovery
+  then stamps that repo before anything else runs;
+- a member with work in a pending repo still lands only at the heads its
+  review approved (the PAN-5786 reviewed-heads check, which reads review
+  records rather than the PR). The merge gate (approval and CI per PR) and
+  the ready-set check are not used: they judge PRs the landed repos merged;
+- each pending repo's target is unchanged over the batch's files and the
+  trial merge is clean (the normal phase A checks).
+
+Any failure refuses with the reason and publishes nothing. Otherwise the
+promote skips the stamped repos, lands the rest, finalizes the batch and runs
+the normal per-member post-merge path. The reconciler never stamps a
+partially promoted batch `promoted` on containment evidence, even when every
+repo landed: the resumed promote finalizes it, so post-merge runs.
+`uatBranchHead` fetches the `uat/*` ref before it reads it, and the trial merge
+merges that verified SHA, not the ref name, so a fetch in between cannot swap
+what lands. A batch assembled before PAN-5995 has no recorded head, so its
+resume is refused.
+
+If a partially promoted batch cannot be resumed (a remaining PR was closed for
+good, a target moved over the batch's files, the `uat/*` branch moved), the
+operator abandons it: `pan merge void <generation> --abandon-partial --reason
+<text>` (see "Voiding a batch"). Nothing else ends a partially promoted batch.
 
 ### When the train is off
 
@@ -290,7 +350,9 @@ forge or git read. With a live batch it runs the reconciler with
 
 - stamps a batch whose branch is contained in main `promoted`;
 - invalidates a batch, and stops its stack, only on positive evidence that a
-  member left it: the member merged outside the batch, its PR or MR is no
+  member left it. A member in the ready set right now is never departed
+  (PAN-5995: checked before the merged-ids evidence, so an older merged PR on a
+  reused `feature/<id>` branch cannot void it). Otherwise: the member merged outside the batch, its PR or MR is no
   longer open, changes were requested, or its branch head moved
   (`departureEvidence`, `uat-departure-evidence.ts`, reading the same cached
   listings as the ready set). A member that is merely not ready right now
@@ -321,7 +383,20 @@ void. The journal entry is written before the teardown. Voiding a batch that is
 already `invalidated` succeeds and changes nothing (`alreadyVoided: true`), so
 a retry after a lost answer is safe. It refuses an `assembling` batch, because
 the engine's final write would overwrite the void; a batch a promote is
-merging, for the same reason; and a `promoted` or `failed` batch. The next tick's
+merging, for the same reason; a partially promoted batch (PAN-5995), whose
+promote must be resumed; and a `promoted` or `failed` batch.
+
+`--abandon-partial` (PAN-5995, needs `--reason`; body `{ abandonPartial: true,
+reason }` on the same admin-only route) is the operator's exit for a partially
+promoted batch that cannot be resumed. It never reverts a landed repo and
+never touches a target branch. It writes the activity entry first and is
+refused (503, nothing changed) when that write fails, since the entry is the
+record of what was left landed. The row then becomes `invalidated` with a reason
+naming the landed and the unlanded repos; the landed repos keep their
+`promoted_at` and merge SHA rows as the record. An `invalidated` row no longer
+counts as partially promoted, so the assembly hold lifts, and cleanup reaps
+the batch's `uat/*` branches and worktrees like any voided batch. The activity
+entry says it was abandoned and what landed. The next tick's
 cleanup removes the worktree and branches, whether the train is on or off.
 With the train on, that same tick may assemble a fresh batch from the features
 that are still ready: a void retires that tree, and does not hold the

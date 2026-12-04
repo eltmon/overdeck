@@ -84,6 +84,11 @@ describe('memberDepartureEvidence', () => {
         .resolves.toBeNull();
     });
 
+    it('PAN-5995: reports a GitLab MR whose reviewer requested changes', async () => {
+      await expect(memberDepartureEvidence(poly, REPOS, deps({ '/repos/myn/fe': [openPr] }, { '/repos/myn/api': [{ ...openMr, detailed_merge_status: 'requested_changes' }] })))
+        .resolves.toBe('had changes requested');
+    });
+
     it('reports a head that moved in one member repo', async () => {
       await expect(memberDepartureEvidence(poly, REPOS, deps({ '/repos/myn/fe': [openPr] }, { '/repos/myn/api': [{ ...openMr, sha: 'd'.repeat(40) }] })))
         .resolves.toBe('branch gained commits in api');

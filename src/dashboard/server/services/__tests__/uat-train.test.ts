@@ -325,6 +325,19 @@ describe('getUatGenerationsPayload', () => {
     ]);
   });
 
+  it('says "partially promoted: resume promote" for a ready batch with a landed repo (PAN-5995)', async () => {
+    const landed = { repoKey: 'fe', repoPath: '/repos/myn/fe', branch: 'uat/pan-half-1203', baseSha: 'a', targetBranch: 'main', worktreePath: '/repos/myn/workspaces/uat-pan-half-1203/fe', mergeOrder: 0, promotedAt: '2026-12-03T10:00:00.000Z', mergeSha: 'm1' };
+    const pending = { ...landed, repoKey: 'api', repoPath: '/repos/myn/api', mergeOrder: 1, promotedAt: null, mergeSha: null };
+    mocks.listUatGenerations.mockReturnValue([
+      { ...gen([]), name: 'uat/pan-half-1203', status: 'ready', repos: [landed, pending] } as UatGeneration,
+    ]);
+    mocks.findXBriefByIssue.mockReturnValue(Effect.succeed(null));
+
+    const payload = await getUatGenerationsPayload('/repos/myn');
+
+    expect(payload.map((p) => [p.name, p.statusReason])).toEqual([['uat/pan-half-1203', 'partially promoted: resume promote']]);
+  });
+
   it('scans 50 rows for the board and 10 rows otherwise (PAN-5364)', async () => {
     mocks.listUatGenerations.mockReturnValue([]);
 
@@ -889,6 +902,31 @@ describe('postUatGenerationPromotePayload', () => {
     expect(mocks.memberReviewedHeadsRefusal).toHaveBeenCalledWith(members[0]);
     expect(eligibility?.('MIN-1')).toEqual({ eligible: true });
     expect(eligibility?.('MIN-2')).toEqual({ eligible: false, reason: 'needs re-review: api moved after approval (the batch merged 333333333333, the review approved 111111111111)' });
+  });
+
+  // PAN-5995: a partially promoted batch's members read as merged, so the
+  // normal gate would refuse its resume; the resume gate replaces it.
+  it('never asks the merge gate or the ready set for a partially promoted batch', async () => {
+    mocks.findProjectByPath.mockReturnValue({ name: 'myn', path: '/myn', workspace: { type: 'polyrepo', repos: [{ name: 'fe', path: 'fe' }] } });
+    mocks.getUatGeneration.mockReturnValue({
+      status: 'ready',
+      members: [{ issueId: 'MIN-1', repos: [{ repoKey: 'fe', branch: 'feature/min-1', headSha: 'f1', mergeOrderInRepo: 0 }] }],
+      repos: [{ repoKey: 'fe', branch: 'uat/min-dune-1203', promotedAt: '2026-12-03T10:00:00.000Z', mergeSha: 'm1' }],
+    });
+    mocks.resolveProjectFromIssueSync.mockReturnValue({ projectKey: 'myn', projectName: 'MYN', projectPath: '/myn' });
+    mocks.resolveProjectReposFromResolvedIssue.mockReturnValue([{ repoKey: 'fe', repoPath: '/myn/fe', required: true }]);
+    let eligibility: ((issueId: string) => { eligible: boolean; reason?: string }) | undefined;
+    mocks.promoteUatGeneration.mockImplementation(async (_name: string, _root: string, deps: { memberEligibility: typeof eligibility }) => {
+      eligibility = deps.memberEligibility;
+      return { success: false, reason: 'merge-failed', message: 'x' };
+    });
+
+    await postUatGenerationPromotePayload('uat/min-dune-1203', vi.fn());
+
+    expect(mocks.evaluateIssueMergeGate).not.toHaveBeenCalled();
+    expect(mocks.listReadyIssuesForProject).not.toHaveBeenCalled();
+    // MIN-1 contributed only to fe, which already landed.
+    expect(eligibility?.('MIN-1')).toEqual({ eligible: true });
   });
 
   it('never asks a monorepo member for polyrepo reviewed heads', async () => {
