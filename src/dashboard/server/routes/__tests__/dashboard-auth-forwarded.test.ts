@@ -16,7 +16,8 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { _resetInternalTokenCacheForTests } from '../../../../lib/internal-token.js';
 import { invalidateRemoteAccessConfig } from '../../../../lib/remote-access/config.js';
 import { _setManagedTraefikIdentityForTests, type ManagedTraefikIdentity } from '../../managed-traefik-identity.js';
-import { _resetDashboardSessionTokenForTests, dashboardSessionCookieHeader, rejectUnauthorizedDashboardSessionMintRequest } from '../dashboard-auth.js';
+import { _resetAccessTokensForTests, _settleAccessTokenWritesForTests, createAccessToken } from '../../../../lib/access-tokens.js';
+import { _resetDashboardSessionTokenForTests, dashboardSessionCookieHeader, isLoopbackPeer, rejectUnauthorizedDashboardSessionMintRequest } from '../dashboard-auth.js';
 import { _setAgentIsolationEnabledForTests } from '../../../../lib/agent-isolation/config.js';
 import { remoteRequestGateLayer } from '../../remote-request-gate.js';
 
@@ -209,5 +210,19 @@ describe('agent isolation withholds uncredentialed Traefik trust — PAN-5754 D-
   it('leaves a literal loopback browser unaffected', async () => {
     _setAgentIsolationEnabledForTests(true);
     expect(mint('127.0.0.1')).toBeNull();
+  });
+});
+
+describe('a request carrying an agent token is judged by that token — PAN-5754', () => {
+  afterEach(async () => {
+    await _settleAccessTokenWritesForTests();
+    _resetAccessTokensForTests();
+  });
+
+  it('is never a trusted local caller, even from loopback', async () => {
+    _resetAccessTokensForTests();
+    const { token } = await createAccessToken({ name: 'agent:work:agent-pan-1', scopes: ['tell'], kind: 'token', agentId: 'agent-pan-1', agentKind: 'agent', role: 'work' });
+    expect(isLoopbackPeer(makeRequest('GET', '/api/agents', { peer: '127.0.0.1' }))).toBe(true);
+    expect(isLoopbackPeer(makeRequest('GET', '/api/agents', { peer: '127.0.0.1', headers: { authorization: `Bearer ${token}` } }))).toBe(false);
   });
 });

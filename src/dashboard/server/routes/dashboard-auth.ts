@@ -475,6 +475,9 @@ export function isLoopbackPeer(request: HttpServerRequest.HttpServerRequest): bo
 function localPeerKind(request: HttpServerRequest.HttpServerRequest): 'loopback' | 'traefik' | 'container' | null {
   // PAN-5492 NFR-1: a relay socket is a public visitor, whatever address it reports.
   if (publicIngressOf(request) === 'relay') return null;
+  // PAN-5754: a request carrying an agent token is judged by that token, whatever its peer
+  // (a local process that relays an agent's request is not a local caller).
+  if (carriesAgentToken(request)) return null;
   const raw = requestPeerAddress(request);
   if (!raw) return null;
   // Node reports dual-stack IPv4 peers as IPv4-mapped IPv6 (::ffff:a.b.c.d).
@@ -486,6 +489,11 @@ function localPeerKind(request: HttpServerRequest.HttpServerRequest): 'loopback'
   // PAN-5754 D-11: an isolated agent reaches Traefik through the sandbox proxy at a bridge
   // gateway, so while isolation is on an uncredentialed Traefik-forwarded request is not local.
   return agentIsolationEnabled() ? null : 'traefik';
+}
+
+function carriesAgentToken(request: HttpServerRequest.HttpServerRequest): boolean {
+  const credential = resolveRequestCredential(request);
+  return credential?.kind === 'token' && typeof credential.agentId === 'string' && credential.agentId !== '';
 }
 
 /** PAN-5754 D-11: a Traefik-forwarded local client that isolation no longer trusts without a credential. */

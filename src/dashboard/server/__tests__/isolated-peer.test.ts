@@ -19,7 +19,7 @@ const home = mkdtempSync(join(tmpdir(), 'pan-5754-peer-'));
 process.env.OVERDECK_HOME = home;
 
 const { procStartTime, readLiveRoots } = await import('../../../lib/agent-isolation/roots.js');
-const { findConnectionInode, parseProcAddress, resolveIsolatedPeer } = await import('../isolated-peer.js');
+const { findConnectionInode, isSocketMarkedIsolated, markIsolatedPeer, parseProcAddress, resolveIsolatedPeer } = await import('../isolated-peer.js');
 
 /** A fake /proc and roots dir held in a map; records every read. */
 function fakeFs(files: Record<string, string>, links: Record<string, string> = {}): ProcFs & { reads: string[]; unlinked: string[] } {
@@ -117,6 +117,17 @@ describe('peer rule (fake /proc)', () => {
     const empty = fakeFs({ '/proc/net/tcp': TCP });
     expect(await resolveIsolatedPeer(CONN, empty)).toBe(false);
     expect(empty.reads.filter((path) => path.startsWith('/proc'))).toEqual([]);
+  });
+
+  it('marks the connection isolated when the lookup fails, so it needs a credential (fail closed)', async () => {
+    const unreadable = fakeFs({
+      '/home/isolation/roots/agent-pan-1.json': JSON.stringify({ pid: 100, startTime: 5000 }),
+      '/proc/100/stat': stat(100, '5000'),
+    });
+    await expect(resolveIsolatedPeer(CONN, unreadable)).rejects.toThrow(/proc\/net\/tcp/);
+    const socket = { ...CONN };
+    expect(await markIsolatedPeer(socket, unreadable)).toBe(true);
+    expect(isSocketMarkedIsolated(socket)).toBe(true);
   });
 
   it('reads the start time after the last parenthesis of the command name', () => {

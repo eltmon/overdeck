@@ -65,10 +65,12 @@ export async function findConnectionInode(socket: PeerSocket, fs: ProcFs = realP
   if (!remoteAddress || !remotePort || !localAddress || !localPort) return null;
   const client = canonicalIp(remoteAddress);
   const server = canonicalIp(localAddress);
+  let readAny = false;
   for (const table of ['tcp', 'tcp6']) {
     let text: string;
     try {
       text = await fs.readFile(join(fs.procRoot, 'net', table));
+      readAny = true;
     } catch {
       continue;
     }
@@ -82,6 +84,8 @@ export async function findConnectionInode(socket: PeerSocket, fs: ProcFs = realP
       }
     }
   }
+  // No table could be read: the connection's owner is unknown, which must not read as "not isolated".
+  if (!readAny) throw new Error('cannot read /proc/net/tcp or /proc/net/tcp6');
   return null;
 }
 
@@ -101,7 +105,11 @@ const settled = new WeakMap<object, boolean>();
 export function markIsolatedPeer(socket: object & PeerSocket, fs: ProcFs = realProcFs): Promise<boolean> {
   let verdict = pending.get(socket);
   if (verdict === undefined) {
-    verdict = resolveIsolatedPeer(socket, fs).catch(() => false).then((isolated) => {
+    // A lookup that fails counts as isolated: the connection then needs a credential.
+    verdict = resolveIsolatedPeer(socket, fs).catch((error: unknown) => {
+      console.warn(`[isolated-peer] peer lookup failed; treating the connection as isolated: ${(error as Error).message}`);
+      return true;
+    }).then((isolated) => {
       settled.set(socket, isolated);
       return isolated;
     });

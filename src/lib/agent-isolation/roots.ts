@@ -111,16 +111,12 @@ export async function descendantPids(rootPids: readonly number[], fs: ProcFs = r
 /** True when some pid in `pids` holds a file descriptor linked to `socket:[inode]`. */
 export async function pidsHoldSocket(pids: Iterable<number>, inode: string, fs: ProcFs = realProcFs): Promise<boolean> {
   const target = `socket:[${inode}]`;
-  for (const pid of pids) {
-    let fds: string[];
-    try {
-      fds = await fs.readdir(join(fs.procRoot, String(pid), 'fd'));
-    } catch {
-      continue;
-    }
-    for (const fd of fds) {
-      if ((await fs.readlink(join(fs.procRoot, String(pid), 'fd', fd)).catch(() => '')) === target) return true;
-    }
-  }
-  return false;
+  // Every pid's fd links are read at once; a process that exits meanwhile simply holds nothing.
+  const holds = await Promise.all([...pids].map(async (pid) => {
+    const fdDir = join(fs.procRoot, String(pid), 'fd');
+    const fds = await fs.readdir(fdDir).catch(() => [] as string[]);
+    const links = await Promise.all(fds.map((fd) => fs.readlink(join(fdDir, fd)).catch(() => '')));
+    return links.includes(target);
+  }));
+  return holds.includes(true);
 }
