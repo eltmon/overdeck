@@ -57,8 +57,8 @@ describe('merged Docker cleanup worker', () => {
     await waitForMergedDockerCleanupIdleForTests();
 
     expect(mocks.teardownWorkspaceDockerByName.mock.calls).toEqual([
-      ['pan-5559'],
-      ['pan-5560'],
+      ['pan-5559', { wipeVolumes: true }],
+      ['pan-5560', { wipeVolumes: true }],
     ]);
     expect(maxActive).toBe(1);
     expect(getMergedDockerCleanupStateForTests('PAN-5559')).toBeNull();
@@ -112,7 +112,7 @@ describe('merged Docker cleanup worker', () => {
     enqueueMergedDockerCleanup('PAN-5559', { mergeVerified: true });
     await waitForMergedDockerCleanupIdleForTests();
 
-    expect(mocks.teardownWorkspaceDockerByName).toHaveBeenCalledWith('pan-5559');
+    expect(mocks.teardownWorkspaceDockerByName).toHaveBeenCalledWith('pan-5559', { wipeVolumes: true });
     expect(getMergedDockerCleanupStateForTests('PAN-5559')).toBeNull();
   });
 
@@ -146,8 +146,8 @@ describe('merged Docker cleanup worker', () => {
     await waitForMergedDockerCleanupIdleForTests();
 
     expect(mocks.teardownWorkspaceDockerByName.mock.calls).toEqual([
-      ['pan-5559'],
-      ['pan-5560'],
+      ['pan-5559', { wipeVolumes: true }],
+      ['pan-5560', { wipeVolumes: true }],
     ]);
     expect(getMergedDockerCleanupStateForTests('PAN-5559')).toBeNull();
     expect(getMergedDockerCleanupStateForTests('PAN-5560')).toBeNull();

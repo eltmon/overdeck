@@ -18,6 +18,7 @@
  */
 import type { BaseMove } from './bookkeeping-paths.js';
 import { makeUniqueUatCandidateName } from './uat-candidate-name.js';
+import { isUatGenerationPromoting } from './uat-promote-inflight.js';
 import {
   applyUnionLintPlan,
   planUnionLint,
@@ -430,35 +431,61 @@ export interface GenerationCleanupDeps {
     recordedRepoKeys?: readonly string[],
   ) => Promise<void>;
   log?: (msg: string) => void;
+  /** Clock for the superseded grace period; `Date.now` by default. */
+  now?: () => number;
+}
+
+/** PAN-5966: the only statuses cleanup may reap. Never `ready` or `assembling`. */
+export const CLEANABLE_STATUSES: readonly UatGenerationStatus[] = ['superseded', 'invalidated', 'promoted', 'failed'];
+
+/**
+ * PAN-5966: a superseded batch can no longer merge, but an operator may still
+ * be testing it, so cleanup reaps it only once no stack is running for it and
+ * it has been superseded at least this long (measured from `updatedAt`, the
+ * supersede write). Invalidated, promoted and failed batches are reaped at once.
+ */
+export const SUPERSEDED_REAP_AFTER_MS = 24 * 60 * 60 * 1000;
+
+function reapable(gen: UatGeneration, now: number): boolean {
+  if (!CLEANABLE_STATUSES.includes(gen.status) || gen.cleanedAt) return false;
+  if (isUatGenerationPromoting(gen.name)) return false;
+  if (gen.status !== 'superseded') return true;
+  if (gen.stackStartedAt) return false;
+  const supersededAt = Date.parse(gen.updatedAt || '');
+  return Number.isFinite(supersededAt) && now - supersededAt >= SUPERSEDED_REAP_AFTER_MS;
 }
 
 /**
- * Reap dead generations' branches/worktrees, and trim the live chain to the
- * newest `keep` (default 3). Trimmed superseded generations flip to
- * 'invalidated' (their branch is gone — no longer testable). Rows are never
- * deleted: the chain is the audit trail. Promoted generations keep their row
- * but lose branch/worktree/stack — their content lives on main now.
+ * Reap terminal generations' stacks, branches and worktrees. PAN-5966: the
+ * cleanable statuses are exactly {@link CLEANABLE_STATUSES}; a `ready` or
+ * `assembling` generation is never touched, since an operator may be testing
+ * it, and neither is one a promote is merging. A superseded generation can
+ * never merge, so once its grace period passes with no stack running
+ * ({@link SUPERSEDED_REAP_AFTER_MS}) it is reaped and flips to 'invalidated',
+ * keeping why it was replaced. Any artifact removal that fails leaves
+ * `cleanedAt` unset, so the next tick retries. Rows are
+ * never deleted: the chain is the audit trail. Promoted generations keep
+ * their row but lose branch/worktree/stack — their content lives on main now.
  */
 export async function cleanupUatGenerations(
   projectRoot: string,
   deps: GenerationCleanupDeps,
-  options: { keep?: number } = {},
 ): Promise<void> {
   const log = deps.log ?? (() => {});
-  const keep = options.keep ?? 3;
+  const now = (deps.now ?? Date.now)();
 
-  const live = deps.store.listChain(projectRoot, ['ready', 'superseded']);
-  const trimmed = live.slice(keep);
-  const dead = deps.store.listChain(projectRoot, ['invalidated', 'promoted', 'failed'])
-    .filter((gen) => !gen.cleanedAt);
+  const terminal = deps.store.listChain(projectRoot, [...CLEANABLE_STATUSES])
+    .filter((gen) => reapable(gen, now));
 
-  for (const gen of [...trimmed, ...dead]) {
+  for (const gen of terminal) {
     let cleaned = true;
     if (gen.stackStartedAt && deps.teardownStack) {
       await deps.teardownStack(gen).catch((err) => {
         cleaned = false;
         log(`[uat-generation] cleanup ${gen.name}: stack teardown failed: ${err instanceof Error ? err.message : String(err)}`);
       });
+      // PAN-5966: never pull the worktree out from under a compose down still running.
+      if (!cleaned) continue;
     }
     if (deps.removeRepoArtifacts) {
       // Polyrepo: one worktree and one branch per member repo, then the wrapper
@@ -486,11 +513,11 @@ export async function cleanupUatGenerations(
     }
     if (!cleaned) continue;
     const cleanedAt = new Date().toISOString();
-    if (gen.status === 'ready' || gen.status === 'superseded') {
-      const trimmed = `trimmed: older than the newest ${keep} batches`;
-      // Keep why a superseded batch was replaced; the trim only adds to it.
-      deps.store.update(gen.name, { status: 'invalidated', cleanedAt, statusReason: gen.statusReason ? `${gen.statusReason}; ${trimmed}` : trimmed });
-      log(`[uat-generation] cleanup: trimmed ${gen.name} (beyond newest ${keep})`);
+    if (gen.status === 'superseded') {
+      const reaped = 'cleaned up: a superseded batch can no longer merge';
+      // Keep why the batch was replaced; the cleanup only adds to it.
+      deps.store.update(gen.name, { status: 'invalidated', cleanedAt, statusReason: gen.statusReason ? `${gen.statusReason}; ${reaped}` : reaped });
+      log(`[uat-generation] cleanup: reaped superseded ${gen.name}`);
     } else {
       deps.store.update(gen.name, { cleanedAt });
     }

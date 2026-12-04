@@ -439,3 +439,23 @@ export async function teardownUatStack(gen: UatGeneration, deps: Partial<UatStac
     await teardownUatStackUnlocked(gen, d);
   });
 }
+
+/**
+ * PAN-5966: the reconciler's and cleanup's teardown bound, below compose's
+ * 300 s cap, so one hung stack cannot hold a project's tick for minutes per
+ * generation. On the deadline it rejects while the teardown carries on under
+ * the stack lock; `stackStartedAt` stays set, so cleanup tries again later.
+ */
+export const UAT_TEARDOWN_DEADLINE_MS = 120_000;
+
+export async function teardownUatStackWithin(gen: UatGeneration, ms = UAT_TEARDOWN_DEADLINE_MS): Promise<void> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const deadline = new Promise<never>((_, reject) => {
+    timer = setTimeout(() => reject(new Error(`UAT stack teardown for ${gen.name} did not finish within ${Math.round(ms / 1000)} s`)), ms);
+  });
+  try {
+    await Promise.race([teardownUatStack(gen), deadline]);
+  } finally {
+    clearTimeout(timer);
+  }
+}

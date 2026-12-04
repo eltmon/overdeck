@@ -83,6 +83,38 @@ export interface CreateReviewArtifactResult extends ReviewArtifactRef {
   created: boolean;
   /** Merged lookups: the artifact's head commit when the forge reports it. */
   headSha?: string;
+  /**
+   * GitHub merged lookups (PAN-5964): the PR's base branch, its merge commit,
+   * and whether it came from a fork, when the forge reports them. The
+   * closed-issue reaper refuses a merge it cannot prove with all three
+   * (`mergedIntoTargetRefusal`, PAN-5979).
+   */
+  baseRefName?: string;
+  mergeCommitOid?: string;
+  isCrossRepository?: boolean;
+}
+
+/** `gh` returns `mergeCommit` as `{ oid }`; REST returns the bare sha. */
+function ghMergeCommitOid(mergeCommit: unknown): string | undefined {
+  if (typeof mergeCommit === 'string') return mergeCommit || undefined;
+  const oid = (mergeCommit as { oid?: unknown } | null | undefined)?.oid;
+  return typeof oid === 'string' && oid.length > 0 ? oid : undefined;
+}
+
+type GhMergedPr = {
+  url?: string; number?: number; state?: string; mergedAt?: string | null;
+  headRefOid?: string; baseRefName?: string; headRefName?: string;
+  mergeCommit?: { oid?: string } | string | null; isCrossRepository?: boolean | null;
+};
+
+/** The merged-lookup facts of a `gh` PR row. */
+function ghMergedFacts(pr: GhMergedPr): Pick<CreateReviewArtifactResult, 'headSha' | 'baseRefName' | 'mergeCommitOid' | 'isCrossRepository'> {
+  return {
+    headSha: pr.headRefOid,
+    baseRefName: pr.baseRefName,
+    mergeCommitOid: ghMergeCommitOid(pr.mergeCommit),
+    isCrossRepository: typeof pr.isCrossRepository === 'boolean' ? pr.isCrossRepository : undefined,
+  };
 }
 
 export interface MergeReviewArtifactInput extends ReviewArtifactRef {
@@ -287,6 +319,8 @@ async function findMergedGitHubArtifact(
         created: false,
         url: state.url ?? input.artifactUrl,
         id: String(state.number),
+        headSha: state.headSha || undefined,
+        baseRefName: state.baseBranch,
       };
     }
 
@@ -297,6 +331,10 @@ async function findMergedGitHubArtifact(
           forge: 'github', created: false,
           url: pr.url ?? `https://github.com/${parsedRepo.owner}/${parsedRepo.repo}/pull/${pr.number}`,
           id: String(pr.number),
+          headSha: pr.headSha ?? undefined,
+          mergeCommitOid: pr.mergeCommit ?? undefined,
+          // `listPullRequestsForHead` filters by `owner:branch`, so never a fork.
+          isCrossRepository: false,
         };
       }
       const state = await getPullRequestState(parsedRepo.owner, parsedRepo.repo, pr.number);
@@ -304,7 +342,16 @@ async function findMergedGitHubArtifact(
         sourceBranch: input.sourceBranch,
         targetBranch: state.baseBranch,
         headSha: state.headSha,
-      })) return { forge: 'github', created: false, url: state.url ?? pr.url, id: String(pr.number) };
+      })) {
+        return {
+          forge: 'github', created: false, url: state.url ?? pr.url, id: String(pr.number),
+          headSha: state.headSha || undefined,
+          baseRefName: state.baseBranch,
+          mergeCommitOid: pr.mergeCommit ?? undefined,
+          // `listPullRequestsForHead` filters by `owner:branch`, so never a fork.
+          isCrossRepository: false,
+        };
+      }
     }
     return null;
   }
@@ -312,30 +359,28 @@ async function findMergedGitHubArtifact(
   if (Number.isFinite(exactNumber)) {
     const target = input.artifactUrl || input.artifactId!;
     const { stdout } = await execAsync(
-      `gh pr view ${target}${buildRepositoryFlag(input.repository)} --json url,number,state,mergedAt,headRefOid,baseRefName,headRefName`,
+      `gh pr view ${target}${buildRepositoryFlag(input.repository)} --json url,number,state,mergedAt,headRefOid,baseRefName,headRefName,mergeCommit,isCrossRepository`,
       { cwd: input.cwd, encoding: 'utf-8', timeout: FORGE_OBSERVATION_TIMEOUT_MS },
     );
-    const pr = JSON.parse(stdout.trim()) as {
-      url?: string; number?: number; state?: string; mergedAt?: string | null;
-      headRefOid?: string; baseRefName?: string; headRefName?: string;
-    };
+    const pr = JSON.parse(stdout.trim()) as GhMergedPr;
     if (!pr.mergedAt || !matchesCurrentArtifact(input, {
       sourceBranch: pr.headRefName,
       targetBranch: pr.baseRefName,
       headSha: pr.headRefOid,
     })) return null;
-    return { forge: 'github', created: false, url: pr.url, id: pr.number ? String(pr.number) : input.artifactId };
+    return {
+      forge: 'github', created: false, url: pr.url,
+      id: pr.number ? String(pr.number) : input.artifactId, ...ghMergedFacts(pr),
+    };
   }
 
   const { stdout } = await execAsync(
-    `gh pr list --state merged --head ${input.sourceBranch}${buildRepositoryFlag(input.repository)} --json url,number,mergedAt,headRefOid,baseRefName,headRefName`,
+    `gh pr list --state merged --head ${input.sourceBranch}${buildRepositoryFlag(input.repository)} --json url,number,mergedAt,headRefOid,baseRefName,headRefName,mergeCommit,isCrossRepository`,
     { cwd: input.cwd, encoding: 'utf-8', timeout: FORGE_OBSERVATION_TIMEOUT_MS },
   );
-  const parsed = JSON.parse(stdout.trim() || '[]') as Array<{
-    url?: string; number?: number; mergedAt?: string | null;
-    headRefOid?: string; baseRefName?: string; headRefName?: string;
-  }>;
-  const merged = parsed.find((pr) => pr.mergedAt && matchesCurrentArtifact(input, {
+  const parsed = JSON.parse(stdout.trim() || '[]') as GhMergedPr[];
+  // PAN-5964: `--head` also matches a fork's branch of the same name.
+  const merged = parsed.find((pr) => pr.mergedAt && pr.isCrossRepository !== true && matchesCurrentArtifact(input, {
     sourceBranch: pr.headRefName,
     targetBranch: pr.baseRefName,
     headSha: pr.headRefOid,
@@ -343,6 +388,7 @@ async function findMergedGitHubArtifact(
   return merged ? {
     forge: 'github', created: false, url: merged.url,
     id: merged.number ? String(merged.number) : undefined,
+    ...ghMergedFacts(merged),
   } : null;
 }
 

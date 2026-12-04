@@ -910,3 +910,4 @@ Also learned this run: `pan reload` restarts the supervisor itself since PAN-572
   - PAN-5967: out-of-band merges are never detected.
 - **Nobody runs close-out automatically** for non-Overdeck projects (auto close-out was removed in PAN-3917). The Flywheel owns 'merged, not closed out' for every project, not just Overdeck.
 - **Not a dry run:** `pan close --force` (even with --json) deletes the workspace when DoD passes. To see the DoD rows, use it only when closing is intended.
+- 2026-12-03: always read a `pan handoff` launch's output. The PAN-5964 handoff silently failed ('Could not reach the Overdeck dashboard') during the 20:4xZ restart storm, and I didn't notice for about 3 hours.

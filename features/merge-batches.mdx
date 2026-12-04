@@ -44,7 +44,12 @@ Each card has:
   The switch turns the train off for that project. When the train is
   off, a banner says no batches assemble. In a Holds for UAT project held features then wait until the train is on again; in an Auto-merge project each ready PR merges on its own
   after the cooldown; in a Merges by hand project nothing merges on its own,
-  so the banner says to use the Merge button on the issue page.
+  so the banner says to use the Merge button on the issue page. Batches that
+  already exist are still kept honest while the train is off: a batch is
+  voided when one of its features merged on its own, its PR was closed or got
+  changes requested, or its branch moved, and finished batches are cleaned
+  up. A feature that is only briefly not ready (checks rerunning,
+  mergeability being recomputed) never voids the batch.
 - **The current batch**, when there is one. It names its members and any
   held-out features with the reason, offers **Open UAT** (a live stack serving
   that exact branch), a per-feature **What to UAT** checklist, and **Merge
@@ -54,7 +59,10 @@ Each card has:
   it, with **show**.
 - **Older batches**, at most three lines, then **show N more**: "Older batch
   `uat/…` · superseded" or "· voided", where **show** opens the full card and
-  the reason it ended. Identical voided rebuilds are one line ("8 rebuilds
+  the reason it ended. Only the current batch has **Merge batch**: a superseded
+  or voided batch can never merge. A voided batch's worktree and branches are
+  removed on the next tick; a superseded batch keeps its UAT stack while you
+  test it, and is removed a day after it was replaced, once no stack runs. Identical voided rebuilds are one line ("8 rebuilds
   voided, … same members"), and voided batches whose features all merged later
   sit behind one **show** line. Voided or merged batches older than a day are
   left off the card.
@@ -194,7 +202,11 @@ tree you tested. **Merge alone…** on a batch member merges that one feature
 now, which voids the batch; the confirmation names the batch, and its other
 members wait for the next one. Merging a strike before its bot review asks
 first too. There is no opaque "Ship batch" button: a batch builds itself,
-and nothing reaches `main` until you say so.
+and nothing reaches `main` until you say so. To retire a batch that must not
+merge, run `pan merge void <batch> --reason "<why>"`: the batch is voided with
+your reason, its UAT stack stops, and its worktree and branches are removed on
+the next merge-train tick. With the train on, that tick may build a fresh batch
+from the features that are still ready.
 
 **Merge batch** refuses when the batch needs UAT and its UAT stack is not
 running. A batch needs UAT when its project holds for UAT, or when any member

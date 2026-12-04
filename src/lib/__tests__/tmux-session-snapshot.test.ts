@@ -1,0 +1,86 @@
+/**
+ * PAN-5812 WI-6: tmuxSessionNameSnapshot runs one `list-sessions` per 2 s
+ * window for every caller, stores "no server running" as an empty list, and
+ * never stores any other failure.
+ */
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+
+const mocks = vi.hoisted(() => ({
+  tmuxExecAsync: vi.fn(),
+  resolveHostTool: vi.fn((): string | null => '/usr/bin/tmux'),
+  noteHostToolSpawnFailed: vi.fn(),
+}));
+vi.mock('../tmux.js', () => ({ tmuxExecAsync: mocks.tmuxExecAsync }));
+vi.mock('../host-tools.js', () => ({
+  resolveHostTool: mocks.resolveHostTool,
+  noteHostToolSpawnFailed: mocks.noteHostToolSpawnFailed,
+}));
+
+import { __resetTmuxSessionSnapshotForTests, tmuxSessionNameSnapshot } from '../tmux-session-snapshot.js';
+
+function failure(stderr: string): Error {
+  return Object.assign(new Error('Command failed: tmux list-sessions'), { stderr });
+}
+
+beforeEach(() => {
+  vi.useFakeTimers();
+  __resetTmuxSessionSnapshotForTests();
+  mocks.tmuxExecAsync.mockReset();
+  mocks.tmuxExecAsync.mockResolvedValue({ stdout: 'conv-legacy\nagent-pan-1\n', stderr: '' });
+  mocks.resolveHostTool.mockReset();
+  mocks.resolveHostTool.mockReturnValue('/usr/bin/tmux');
+  mocks.noteHostToolSpawnFailed.mockReset();
+});
+
+afterEach(() => {
+  vi.useRealTimers();
+});
+
+describe('tmuxSessionNameSnapshot (PAN-5812)', () => {
+  it('shares one list-sessions between five concurrent callers and reads again after 2 s (ac1)', async () => {
+    const snapshots = await Promise.all(Array.from({ length: 5 }, () => tmuxSessionNameSnapshot()));
+    expect(mocks.tmuxExecAsync).toHaveBeenCalledTimes(1);
+    expect(mocks.tmuxExecAsync).toHaveBeenCalledWith(['list-sessions', '-F', '#{session_name}'], { encoding: 'utf-8' });
+    for (const names of snapshots) expect([...names].sort()).toEqual(['agent-pan-1', 'conv-legacy']);
+
+    await vi.advanceTimersByTimeAsync(1_999);
+    await tmuxSessionNameSnapshot();
+    expect(mocks.tmuxExecAsync).toHaveBeenCalledTimes(1);
+
+    await vi.advanceTimersByTimeAsync(2);
+    await tmuxSessionNameSnapshot();
+    expect(mocks.tmuxExecAsync).toHaveBeenCalledTimes(2);
+  });
+
+  it('stores "no server running" as an empty set (ac2)', async () => {
+    mocks.tmuxExecAsync.mockRejectedValueOnce(failure('no server running on /tmp/tmux-1000/overdeck\n'));
+    expect((await tmuxSessionNameSnapshot()).size).toBe(0);
+    expect((await tmuxSessionNameSnapshot()).size).toBe(0);
+    expect(mocks.tmuxExecAsync).toHaveBeenCalledTimes(1);
+    expect(mocks.noteHostToolSpawnFailed).not.toHaveBeenCalled();
+  });
+
+  it('stores "error connecting to" as an empty set', async () => {
+    mocks.tmuxExecAsync.mockRejectedValueOnce(failure('error connecting to /tmp/tmux-1000/overdeck (No such file or directory)\n'));
+    expect((await tmuxSessionNameSnapshot()).size).toBe(0);
+    await tmuxSessionNameSnapshot();
+    expect(mocks.tmuxExecAsync).toHaveBeenCalledTimes(1);
+  });
+
+  it('never stores any other failure (ac2)', async () => {
+    const error = failure('protocol version mismatch');
+    mocks.tmuxExecAsync.mockRejectedValueOnce(error);
+    expect((await tmuxSessionNameSnapshot()).size).toBe(0);
+    expect(mocks.noteHostToolSpawnFailed).toHaveBeenCalledWith('tmux', error);
+
+    const names = await tmuxSessionNameSnapshot();
+    expect(mocks.tmuxExecAsync).toHaveBeenCalledTimes(2);
+    expect(names.has('conv-legacy')).toBe(true);
+  });
+
+  it('returns an empty set without spawning when tmux is not installed (ac3)', async () => {
+    mocks.resolveHostTool.mockReturnValue(null);
+    expect((await tmuxSessionNameSnapshot()).size).toBe(0);
+    expect(mocks.tmuxExecAsync).not.toHaveBeenCalled();
+  });
+});

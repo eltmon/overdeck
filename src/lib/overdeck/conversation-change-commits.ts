@@ -20,9 +20,41 @@ import { promisify } from 'node:util';
 import type { ChangeCommit, WorkLogEntry } from '@overdeck/contracts';
 
 import { listAttributedCommits, listCommitFilesAt } from '../git/attributed-commits.js';
+import { readRepoState, type RepoState } from './conversation-change-repo-state.js';
 import type { ConversationDiffParseResult } from './conversation-diffs.js';
 
 const execFileAsync = promisify(execFile);
+
+/**
+ * PAN-5812 FR-5 caches. Local shas depend on the upstream as well as `HEAD`,
+ * so they live 5 s; reachability from a fixed head sha and a full sha's
+ * subject and date never change, so those have no expiry. All are bounded,
+ * oldest evicted.
+ */
+const LOCAL_SHAS_TTL_MS = 5_000;
+const LOCAL_SHAS_CACHE_MAX = 128;
+const REACHABLE_CACHE_MAX = 2_048;
+const COMMIT_SUMMARY_CACHE_MAX = 4_096;
+
+type LocalShas = { shas: Set<string>; hasUpstream: boolean };
+const localShasCache = new Map<string, { at: number; value: Promise<LocalShas> }>();
+const reachableCache = new Map<string, string | null>();
+const commitSummaryCache = new Map<string, [sha: string, subject: string, authoredAt: string]>();
+
+function remember<V>(cache: Map<string, V>, max: number, key: string, value: V): void {
+  cache.delete(key);
+  cache.set(key, value);
+  if (cache.size > max) {
+    const oldest = cache.keys().next().value;
+    if (oldest !== undefined) cache.delete(oldest);
+  }
+}
+
+export function __resetCommitLookupCachesForTests(): void {
+  localShasCache.clear();
+  reachableCache.clear();
+  commitSummaryCache.clear();
+}
 
 async function git(repoRoot: string, args: string[]): Promise<string> {
   const { stdout } = await execFileAsync('git', ['-C', repoRoot, ...args], {
@@ -94,14 +126,37 @@ export function toolOutputCommitCandidates(workLog: ReadonlyArray<WorkLogEntry>)
  * remote-tracking ref; no remote at all (or any failure) ⇒ `hasUpstream: false`.
  */
 export async function listLocalShas(repoRoot: string): Promise<{ shas: Set<string>; hasUpstream: boolean }> {
+  const { head } = await readRepoState(repoRoot);
+  return localShasAt(repoRoot, head);
+}
+
+/**
+ * {@link listLocalShas} counted against an explicit head sha, memoized per
+ * `(repoRoot, head)` for 5 s with in-flight dedup (PAN-5812). Each caller gets
+ * its own `Set`. A repository without commits (`head` '') has no local shas.
+ */
+async function localShasAt(repoRoot: string, head: string): Promise<LocalShas> {
+  if (head === '') return { shas: new Set(), hasUpstream: false };
+  const key = `${repoRoot}\0${head}`;
+  const now = Date.now();
+  let entry = localShasCache.get(key);
+  if (!entry || now - entry.at >= LOCAL_SHAS_TTL_MS) {
+    entry = { at: now, value: readLocalShas(repoRoot, head) };
+    remember(localShasCache, LOCAL_SHAS_CACHE_MAX, key, entry);
+  }
+  const { shas, hasUpstream } = await entry.value;
+  return { shas: new Set(shas), hasUpstream };
+}
+
+async function readLocalShas(repoRoot: string, head: string): Promise<LocalShas> {
   try {
-    const out = await git(repoRoot, ['rev-list', '@{u}..HEAD']);
+    const out = await git(repoRoot, ['rev-list', `@{u}..${head}`]);
     return { shas: new Set(out.split('\n').map((l) => l.trim()).filter((l) => l !== '')), hasUpstream: true };
   } catch {
     try {
       const remotes = (await git(repoRoot, ['remote'])).split('\n').filter((l) => l.trim() !== '');
       if (remotes.length === 0) return { shas: new Set(), hasUpstream: false };
-      const out = await git(repoRoot, ['rev-list', 'HEAD', '--not', '--remotes']);
+      const out = await git(repoRoot, ['rev-list', head, '--not', '--remotes']);
       return { shas: new Set(out.split('\n').map((l) => l.trim()).filter((l) => l !== '')), hasUpstream: true };
     } catch {
       return { shas: new Set(), hasUpstream: false };
@@ -109,8 +164,22 @@ export async function listLocalShas(repoRoot: string): Promise<{ shas: Set<strin
   }
 }
 
-/** The full sha of `shortSha` when it resolves to a commit reachable from `HEAD`, else null. */
-async function reachableCommit(repoRoot: string, shortSha: string): Promise<string | null> {
+/**
+ * The full sha of `shortSha` when it resolves to a commit reachable from the
+ * explicit `head` sha, else null. Memoized per `(repoRoot, head, shortSha)`
+ * without expiry: reachability from a fixed sha cannot change (PAN-5812).
+ */
+async function reachableCommit(repoRoot: string, shortSha: string, head: string): Promise<string | null> {
+  if (head === '') return null;
+  const key = `${repoRoot}\0${head}\0${shortSha}`;
+  const cached = reachableCache.get(key);
+  if (cached !== undefined) return cached;
+  const full = await resolveReachable(repoRoot, shortSha, head);
+  remember(reachableCache, REACHABLE_CACHE_MAX, key, full);
+  return full;
+}
+
+async function resolveReachable(repoRoot: string, shortSha: string, head: string): Promise<string | null> {
   let full: string;
   try {
     full = (await git(repoRoot, ['rev-parse', '--verify', '--quiet', `${shortSha}^{commit}`])).trim();
@@ -119,11 +188,24 @@ async function reachableCommit(repoRoot: string, shortSha: string): Promise<stri
   }
   if (full === '') return null;
   try {
-    await git(repoRoot, ['merge-base', '--is-ancestor', full, 'HEAD']);
+    await git(repoRoot, ['merge-base', '--is-ancestor', full, head]);
     return full;
   } catch {
     return null;
   }
+}
+
+/** Subject and author date of a full sha, memoized without expiry (PAN-5812). */
+async function commitSummary(repoRoot: string, full: string): Promise<[sha: string, subject: string, authoredAt: string]> {
+  const key = `${repoRoot}\0${full}`;
+  const cached = commitSummaryCache.get(key);
+  if (cached) return cached;
+  const [sha = full, subject = '', authoredAt = ''] = (await git(repoRoot, ['show', '-s', '--format=%H%x1f%s%x1f%aI', full]))
+    .trim()
+    .split('\x1f');
+  const summary: [string, string, string] = [sha, subject, authoredAt];
+  remember(commitSummaryCache, COMMIT_SUMMARY_CACHE_MAX, key, summary);
+  return summary;
 }
 
 /**
@@ -135,8 +217,11 @@ export async function listConversationCommits(input: {
   sessionName: string;
   since: string;
   parsed: ConversationDiffParseResult | null;
+  /** The caller's shared repository state (PAN-5812 FR-3). */
+  repoState?: RepoState;
 }): Promise<{ commits: ChangeCommit[]; toolOutputOnly: Set<string> }> {
   const { repoRoot, sessionName, since, parsed } = input;
+  const { head } = input.repoState ?? await readRepoState(repoRoot);
   const trailerCommits = await listAttributedCommits({
     repoPath: repoRoot,
     key: 'Overdeck-Conversation',
@@ -151,16 +236,14 @@ export async function listConversationCommits(input: {
   }
 
   for (const candidate of toolOutputCommitCandidates(parsed?.workLog ?? [])) {
-    const full = await reachableCommit(repoRoot, candidate.shortSha);
+    const full = await reachableCommit(repoRoot, candidate.shortSha, head);
     if (!full) continue;
     const existing = found.get(full);
     if (existing) {
       existing.toolAt ??= candidate.at;
       continue;
     }
-    const [sha = full, subject = '', authoredAt = ''] = (await git(repoRoot, ['show', '-s', '--format=%H%x1f%s%x1f%aI', full]))
-      .trim()
-      .split('\x1f');
+    const [sha, subject, authoredAt] = await commitSummary(repoRoot, full);
     found.set(full, {
       sha,
       subject,
@@ -171,7 +254,7 @@ export async function listConversationCommits(input: {
     });
   }
 
-  const local = found.size > 0 ? await listLocalShas(repoRoot) : { shas: new Set<string>(), hasUpstream: false };
+  const local = found.size > 0 ? await localShasAt(repoRoot, head) : { shas: new Set<string>(), hasUpstream: false };
   const editTurnIds = parsed?.fileEditsByAssistantId ? new Set(parsed.fileEditsByAssistantId.keys()) : undefined;
   const toolOutputOnly = new Set<string>();
   const commits: ChangeCommit[] = [];

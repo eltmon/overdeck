@@ -66,11 +66,15 @@ export function isBookkeepingOnlyMove(touchedPaths: readonly string[], batchFile
  */
 export const REVIEW_REQUIRED_BOOKKEEPING_PREFIXES = ['.pan/skills/', '.pan/skill-overrides/', '.pan/context/', '.overdeck/memory/'] as const;
 
+/** True when a path is under one of the `REVIEW_REQUIRED_BOOKKEEPING_PREFIXES` (or is the bare folder): content agents read, never pipeline exhaust. */
+export function isReviewRequiredBookkeepingPath(path: string): boolean {
+  const lower = path.toLowerCase();
+  return REVIEW_REQUIRED_BOOKKEEPING_PREFIXES.some((prefix) => lower.startsWith(prefix) || lower === prefix.slice(0, -1));
+}
+
 /** True when a path may land above a reviewed head without a new review: bookkeeping that agents do not read as instructions. */
 export function isReviewFreeBookkeepingPath(path: string): boolean {
-  if (!isBookkeepingPath(path)) return false;
-  const lower = path.toLowerCase();
-  return !REVIEW_REQUIRED_BOOKKEEPING_PREFIXES.some((prefix) => lower.startsWith(prefix) || lower === prefix.slice(0, -1));
+  return isBookkeepingPath(path) && !isReviewRequiredBookkeepingPath(path);
 }
 
 /** One entry of `git diff-tree|diff --raw -z --no-renames` output. */

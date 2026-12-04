@@ -22,6 +22,7 @@ import {
 import { resolveIssueProjectPath } from './issue-reads.js';
 import { getWorkspaceForIssue } from '../workspaces/resolver.js';
 import { archiveWorkspace } from '../workspaces/writer.js';
+import { removeWorkspaceDirectory } from '../workspace-manager/remove-directory.js';
 
 const execAsync = promisify(exec);
 
@@ -78,7 +79,8 @@ export async function cleanupWorkspaceForIssue(rawId: string, eventStore: EventS
   // bridge network, and nothing reaches it by path afterwards.
   try {
     const { teardownWorkspaceDockerByName } = await import('../workspace-manager/docker.js');
-    const teardown = await teardownWorkspaceDockerByName(issueLower);
+    // The operator's cleanup deletes the workspace and branch, so the volumes go too (PAN-5959).
+    const teardown = await teardownWorkspaceDockerByName(issueLower, { wipeVolumes: true });
     cleanupLog.push(...teardown.steps);
   } catch (error) {
     cleanupLog.push(`Docker teardown attempted (${error instanceof Error ? error.message.split('\n')[0] : String(error)})`);
@@ -87,20 +89,46 @@ export async function cleanupWorkspaceForIssue(rawId: string, eventStore: EventS
   // Git worktree/workspace and agent dir cleanup (all async with meaningful branching on error)
   if (projectRoot) {
     const workspacePath = join(projectRoot, 'workspaces', `feature-${issueLower}`);
+    // Root-owned files the containers wrote make a plain removal fail partway;
+    // the removal door retries them through Docker. A removal that still
+    // fails stops the cleanup and says so (PAN-5959).
+    const removeDirectory = async (): Promise<string | null> => {
+      try {
+        await removeWorkspaceDirectory(workspacePath);
+        cleanupLog.push(`Removed directory: ${workspacePath}`);
+        // Git still lists the removed folder as a worktree, which makes the
+        // `git branch -D` below refuse with "used by worktree".
+        await execAsync('git worktree prune', { cwd: projectRoot, encoding: 'utf-8', timeout: 30_000 }).catch(() => {});
+        return null;
+      } catch (error) {
+        return error instanceof Error ? error.message : String(error);
+      }
+    };
+    let removalError: string | null = null;
     try {
       const worktreeList = await execAsync('git worktree list --porcelain', { cwd: projectRoot, encoding: 'utf-8' });
       if (worktreeList.stdout.includes(workspacePath)) {
         await execAsync(`git worktree remove "${workspacePath}" --force`, { cwd: projectRoot, encoding: 'utf-8' });
         cleanupLog.push(`Removed git worktree: ${workspacePath}`);
       } else if (existsSync(workspacePath)) {
-        await execAsync(`rm -rf "${workspacePath}"`, { encoding: 'utf-8' });
-        cleanupLog.push(`Removed directory: ${workspacePath}`);
+        removalError = await removeDirectory();
       }
     } catch {
       if (existsSync(workspacePath)) {
-        await execAsync(`rm -rf "${workspacePath}"`, { encoding: 'utf-8' });
-        cleanupLog.push(`Removed directory: ${workspacePath}`);
+        removalError = await removeDirectory();
       }
+    }
+    if (removalError !== null) {
+      cleanupLog.push(`Failed to remove directory: ${workspacePath}`);
+      return jsonResponse(
+        {
+          error: `Could not remove the workspace directory ${workspacePath}: ${removalError}. `
+            + 'The Docker stack and its volumes are already removed and the directory may be partly deleted; '
+            + 'the branch and agent state are kept. Retry the cleanup to finish.',
+          cleanupLog,
+        },
+        { status: 500 },
+      );
     }
 
     const branchName = `feature/${issueLower}`;

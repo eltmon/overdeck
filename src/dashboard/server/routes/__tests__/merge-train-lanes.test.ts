@@ -17,8 +17,10 @@ const {
   mockResolveTrackerType: vi.fn(),
   mockVerifyAccessToken: vi.fn(),
 }));
+const { mockVoidUatGeneration } = vi.hoisted(() => ({ mockVoidUatGeneration: vi.fn() }));
 
 vi.mock('../../services/strike-merge.js', () => ({ postStrikeMergePayload: mockPostStrikeMergePayload }));
+vi.mock('../../services/uat-generation-void.js', () => ({ voidUatGeneration: mockVoidUatGeneration }));
 vi.mock('../../services/merge-train-board.js', () => ({
   getMergeTrainBoard: mockGetMergeTrainBoard,
   invalidateMergeTrainBoardCache: mockInvalidateBoard,
@@ -292,5 +294,73 @@ describe('GET /api/merge-train/board', () => {
     const res = await getBoard('?project=nope');
     expect(res).toEqual({ status: 404, body: { error: 'Unknown project: nope' } });
     expect(mockGetMergeTrainBoard).not.toHaveBeenCalled();
+  });
+});
+
+async function postVoid(name: string, body: unknown, headers: Record<string, string> = AUTHED) {
+  const request = HttpServerRequest.fromWeb(new Request(`http://localhost/api/merge-train/generations/${name}/void`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...headers },
+    body: JSON.stringify(body),
+  }));
+  const response = await Effect.runPromise(
+    Effect.scoped(
+      Effect.flatMap(HttpRouter.toHttpEffect(mergeTrainLanesRouteLayer), (app) =>
+        Effect.provideService(app, HttpServerRequest.HttpServerRequest, request)),
+    ),
+  );
+  const responseBody = response.body as { body?: Uint8Array } | null;
+  const text = responseBody?.body ? new TextDecoder().decode(responseBody.body) : '{}';
+  return { status: response.status, body: JSON.parse(text) as Record<string, unknown> };
+}
+
+/** PAN-5966: the operator's void verb for a UAT generation. */
+describe('POST /api/merge-train/generations/:name/void', () => {
+  beforeEach(() => {
+    mockVoidUatGeneration.mockResolvedValue({ status: 200, body: { voided: 'uat/min-dune-1128-3', statusReason: 'voided by the operator: gone', stackTeardown: 'done' } });
+  });
+
+  it('voids by name with or without the uat/ prefix, passing the reason through', async () => {
+    const res = await postVoid('min-dune-1128-3', { reason: 'gone' });
+    expect(res.status).toBe(200);
+    expect(res.body).toMatchObject({ voided: 'uat/min-dune-1128-3' });
+    expect(mockVoidUatGeneration).toHaveBeenCalledWith('uat/min-dune-1128-3', 'gone');
+    await postVoid(encodeURIComponent('uat/min-dune-1128-3'), {});
+    expect(mockVoidUatGeneration).toHaveBeenLastCalledWith('uat/min-dune-1128-3', '');
+  });
+
+  it('passes the service refusal through', async () => {
+    mockVoidUatGeneration.mockResolvedValueOnce({ status: 409, body: { error: 'uat/min-dune-1128-3 is already promoted' } });
+    const res = await postVoid('min-dune-1128-3', {});
+    expect(res.status).toBe(409);
+  });
+
+  it('400s a non-string reason and a name that is not a generation name', async () => {
+    expect((await postVoid('min-dune-1128-3', { reason: 7 })).status).toBe(400);
+    expect((await postVoid(encodeURIComponent('feature/min-1142'), {})).status).toBe(400);
+    // A malformed % escape that survives the router's own decode answers 400, not a thrown URIError.
+    expect((await postVoid(encodeURIComponent('min-dune-%E0%A4%A'), {})).status).toBe(400);
+    expect(mockVoidUatGeneration).not.toHaveBeenCalled();
+  });
+
+  it('refuses a request with no dashboard credential', async () => {
+    const res = await postVoid('min-dune-1128-3', {}, {});
+    expect(res.status).toBe(401);
+    expect(mockVoidUatGeneration).not.toHaveBeenCalled();
+  });
+
+  it('needs admin, which no agent token role holds', () => {
+    expect(requiredScopeFor('POST', '/api/merge-train/generations/min-dune-1128-3/void')).toBe('admin');
+    for (const scopes of Object.values(AGENT_TOKEN_SCOPES)) expect(scopeSatisfies(scopes, 'admin')).toBe(false);
+  });
+
+  it.each(Object.entries(AGENT_TOKEN_SCOPES))('refuses a %s agent token with 403', async (role, scopes) => {
+    mockVerifyAccessToken.mockReturnValueOnce({
+      ok: true,
+      record: { id: 'tok-1', kind: 'token', scopes: [...scopes], agentId: 'agent-pan-9', agentKind: role === 'conversation' ? 'conversation' : 'agent', role },
+    });
+    const res = await postVoid('min-dune-1128-3', {}, { Authorization: 'Bearer odk_agent' });
+    expect(res.status).toBe(403);
+    expect(mockVoidUatGeneration).not.toHaveBeenCalled();
   });
 });
