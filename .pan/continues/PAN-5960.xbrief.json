@@ -1,0 +1,18 @@
+{
+  "version": "1",
+  "issueId": "PAN-5960",
+  "created": "2026-12-04T14:47:26.750Z",
+  "updated": "2026-12-04T14:47:26.750Z",
+  "gitState": {},
+  "decisions": [],
+  "hazards": [],
+  "resumePoint": null,
+  "sessionHistory": [],
+  "items": {
+    "concepts-remote-subsection": {
+      "status": "in_progress",
+      "claimedBy": "conv-20261203-8731",
+      "claimedAt": "2026-12-04T14:47:26.750Z"
+    }
+  }
+}
