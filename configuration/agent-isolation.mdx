@@ -38,7 +38,10 @@ as before.
   agents and lanes it started, and the agents of its own issue. The Flywheel and your own conversations are not
   targets: an agent that needs you uses `pan ask` or comments on the issue. `--steer` is not available. Memory
   writes go to the project's store only (no `--user`, `--machine`, `--project` or `--always`). A handoff's
-  successor is pinned to the agent's own role and issue, so it stays isolated.
+  successor is pinned to the agent's own role and issue, so it stays isolated. Workers and lanes start only
+  through the agent's own doors (`delegate_task`, `lane_start`, `pan worker run`, `pan spawn`), on this machine
+  and in its own workspace: the agent cannot pick a machine, a placement, a directory, or a harness or model
+  that runs without an OS sandbox.
 
 ## What an isolated Claude Code agent cannot reach
 
@@ -57,24 +60,35 @@ writable paths.
 - **Blocked sockets.** Every Unix socket, unless you allow Docker. Then the Herdr and tmux sockets,
   `~/.overdeck/sockets`, your user runtime directory (D-Bus) and X11 stay blocked.
 - **Read-only places.** Everything except the workspace, `/tmp`, `logs/` and `tmp/` and the gate admission queue
-  in `~/.overdeck`, and the agent's own package cache. In the repository's shared git directory the agent can
-  write only objects, refs, reflogs and its own worktree's directory; git's config files (shared and per
-  worktree), `hooks/`, `info/`, `packed-refs`, the worktree pointer files and other worktrees' directories are
-  read-only. A plain clone's whole `.git` is read-only, because its admin files sit beside its data. The
-  workspace's `.git` pointer file, `.claude/` and `.mcp.json` are read-only too.
+  in `~/.overdeck`, and the agent's own package cache. Claude Code makes the repository's shared git directory
+  writable for a worktree, so Overdeck denies every entry in it by name except objects, refs, reflogs and the
+  agent's own worktree directory: git's config files (shared and per worktree), `HEAD`, `index`,
+  `packed-refs`, `hooks/`, `info/`, the worktree pointer files and other worktrees' directories are read-only.
+  A plain clone's whole `.git` is read-only, because its admin files sit beside its data. The workspace's
+  `.git` pointer file, `.claude/` and `.mcp.json` are read-only too.
 - **Shared package caches.** Your caches (`~/.cache`, `~/.bun`, `~/.npm`, pnpm, yarn, Gradle, Cargo, Go) hold
   programs that run outside the sandbox, so they are read-only. Package managers in the agent use a private
   cache at `~/.overdeck/agent-caches/<kind>/<id>/` instead (through `XDG_CACHE_HOME`, `BUN_INSTALL_CACHE_DIR`,
-  `npm_config_cache` and similar variables). The first install in an agent downloads its packages again;
-  the cache is deleted when the agent stops.
+  `npm_config_cache` and similar variables). Only the agent's Bash commands get these variables
+  (`CLAUDE_ENV_FILE`); its hooks and MCP servers run outside the sandbox and keep the shared caches. The first
+  install in an agent downloads its packages again; the cache is deleted when the agent stops.
 - **Dashboard trust.** The dashboard never treats a connection from an isolated agent's processes as a local
   browser, so the agent cannot mint a root session from `127.0.0.1` (Linux; see the risks below for macOS). If
   the check cannot read `/proc`, the connection counts as an agent's. A request that carries an agent token is
   judged by that token, whatever process sent it.
 - **Repository code in Overdeck's own git.** Git that the dashboard runs, including in agent workspaces, ignores
   the repository's hooks and fsmonitor command (`core.hooksPath=/dev/null`, `core.fsmonitor=false`, set through
-  `GIT_CONFIG_COUNT`). Terminal panes do not inherit this, so an agent's own commits still run the project's
-  hooks, inside its sandbox.
+  `GIT_CONFIG_COUNT`). Terminal panes and the Codex app server do not inherit this, so an agent's own commits
+  still run the project's hooks, inside its sandbox. Git the dashboard runs skips every hook, including the
+  repository's pre-push checks (in an agent workspace those are files the agent can edit, so they were never a
+  control there).
+
+## What changes inside the sandbox
+
+- **No Unix sockets.** A tool that opens one fails with `EPERM`. The `tsx` CLI is one: it opens an IPC socket,
+  so run TypeScript with `node --import tsx <file>` instead. Node's own child-process IPC still works.
+- **Packed branches.** Deleting a branch that git has packed fails, because `packed-refs` is read-only.
+- **Fetching and merging `main`.** `git fetch` works; `pan sync-main` and `pan done` run on the dashboard.
 
 ## Each harness
 
@@ -178,14 +192,17 @@ Agent isolation does not cover these. Each needs its own fix.
   delivered `secrets/`) stay readable, so an agent could forge another agent's lifecycle events or read its
   delivered secrets.
 - **R-10. Other loopback services.** The sandbox proxy filters hosts, not ports. An agent needs the dashboard
-  port, so it can also reach other services that listen on `localhost`, such as the CLIProxy sidecar, the
-  Traefik API and container terminals. A port filter is tracked in
+  port, so it can also reach other services that listen on `localhost`. A port filter is tracked in
   [#5997](https://github.com/eltmon/overdeck/issues/5997).
 - **R-11. Relayed requests.** A request with no credential that another local process relays for the agent (for
   example a dev-server proxy) is judged by that process. Tracked in
   [#5998](https://github.com/eltmon/overdeck/issues/5998).
 - **R-12. Shared refs.** The agent can move local and remote-tracking refs in the repository's shared git
   directory (refs are data that git never runs). It cannot delete a ref that git has packed.
+- **R-13. New files in the shared git directory.** Existing entries are denied by name, but the agent can still
+  add a new file at the top of the repository's shared git directory: a deny on a missing name would make it
+  unreadable inside the sandbox and break git there. Tracked in
+  [#6002](https://github.com/eltmon/overdeck/issues/6002).
 
 Three narrower gaps are also still open:
 

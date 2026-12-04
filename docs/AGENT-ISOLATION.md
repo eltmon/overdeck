@@ -20,15 +20,19 @@ the global `config.yaml` only (`stripProjectSecurity` drops `agents.isolation` f
   Overdeck's databases, the home credentials found at launch (`HOME_SECRET_ENTRIES`) and the masked socket
   dirs), `allowRead` (own token dir, `~/.ssh/known_hosts` and `config`), `allowWrite` (workspace, `/tmp`, only
   `GIT_COMMON_WRITABLE_ENTRIES` of each shared git dir plus the agent's own worktree git dir, the
-  `OVERDECK_HOME_WRITABLE_ENTRIES` allowlist, the private cache, `allow_write`), `denyWrite` (adds the git admin
-  files of the common dir and of the own worktree dir, and a plain clone's whole git dir), `maskedSocketDirs`,
-  `mkdirBeforeLaunch`, `createBeforeLaunch` (the own `config.worktree`, created empty so its deny holds: a deny on
-  a missing path is not enforced) and `allowAllUnixSockets` (only with `allow_docker`).
+  `OVERDECK_HOME_WRITABLE_ENTRIES` allowlist, the private cache, `allow_write`), `denyWrite` (adds, by name, every
+  top-level entry of the common dir present at launch except the data dirs, every other worktree's dir, the own
+  worktree dir's `config.worktree`, `commondir` and `gitdir`, and a plain clone's whole git dir; Claude Code
+  mounts a worktree's common dir writable itself, P29), `maskedSocketDirs`, `mkdirBeforeLaunch`,
+  `createBeforeLaunch` (the shared and own `config.worktree`, created empty so their denies apply to a real
+  file) and `allowAllUnixSockets` (only with `allow_docker`). A deny on a missing path makes it unreadable inside
+  the sandbox, and git reads missing `commondir` and `shallow`, so no other missing name is denied (R-13).
   `resolveIsolationPolicyInput` gathers the real paths (async only), including `--git-dir` and `--git-common-dir`
   per repo root.
 - **Private caches.** `agentCacheEnv` (`agent-isolation/cache-env.ts`) points package managers at
-  `<home>/agent-caches/<kind>/<id>/` for a Claude Code launch; `revokeAgentMcpTokens` deletes it, so the cache lives
-  as long as the token.
+  `<home>/agent-caches/<kind>/<id>/` for a Claude Code launch, through `bash-env.sh` in the isolation dir, which the
+  launcher names in `CLAUDE_ENV_FILE`: sandboxed Bash sources it, hooks and MCP servers never see it.
+  `revokeAgentMcpTokens` deletes the cache, so it lives as long as the token.
 - **Claude Code settings.** `renderIsolationClaudeSettings` turns the policy into the `--settings` file: the sandbox
   block (`failIfUnavailable`, no unsandboxed retry, Unix sockets per `allowAllUnixSockets`, every domain),
   `Read(//…)`/`Edit(//…)` deny rules (bare and `/**`), and the PreToolUse write guard. `writeIsolationFiles` writes `claude-settings.json` and
@@ -69,11 +73,18 @@ the global `config.yaml` only (`stripProjectSecurity` drops `agents.isolation` f
   targets: self, the parent (a worker's `parentId`, a lane's launching conversation), the agents and lanes the
   caller started, and agents of the caller's issue. `/api/self/handoff` pins `--role` and `--issue` for an
   isolated caller as the forwarded row does; `/api/self/memory/facts` refuses the user and machine stores.
+  The bare and fleet start routes (`POST /api/workers`, `/api/lanes`, `/api/fleet/*`, `/api/machines/work/*`) are
+  fenced; `isolatedLaunchRefusal` refuses a self worker or lane body that sets `machine`, `needs` (a lane also
+  `at`, `project`) or a `harness` (directly, or through a `model`'s provider default) without an `os-sandbox`
+  class, and the forwarded `pan spawn --model` is a `sandboxedModel` flag. `isolatedTargetFor` returns the
+  canonical target id, which the forwarded `tell` runs with. `src/dashboard/server/__tests__/isolated-agent-fence.test.ts`
+  classifies every non-GET `operate`/`tell` row (`fenced`, `target` or `handler`); a new row fails it until classified.
 - **Git guard.** `applyGitRepoExecGuard` (`src/lib/git-repo-exec-guard.ts`), applied by the side-effect module
   `src/dashboard/server/path-env.ts` (the first import of `main.ts`), adds
   `core.hooksPath=/dev/null` and `core.fsmonitor=false` through `GIT_CONFIG_COUNT`, so git the dashboard and its
   children run never executes a workspace's hooks (`core.hooksPath` may be relative to the worktree) or
-  fsmonitor command. `buildPaneServerEnv` (`child-env.ts`) drops it for the tmux server, which panes inherit.
+  fsmonitor command. `buildPaneServerEnv` (`child-env.ts`) drops it for the tmux server, which panes inherit, and
+  the Codex app server's spawn drops it too.
 - **Peer rule.** `src/dashboard/server/isolated-peer.ts`: for an uncredentialed loopback request, the dashboard
   finds the connection's inode in `/proc/net/tcp{,6}` and checks whether a process in a live root's tree holds it
   (D-10). Marked connections are not trusted local callers. A failed lookup (neither table readable, or any
@@ -128,15 +139,20 @@ the global `config.yaml` only (`stripProjectSecurity` drops `agents.isolation` f
 | P26 | the D-8 git allowlist in a linked worktree | commit, merge, fetch, push and status work; `config`, `config.worktree` (shared and own), `commondir`, `gitdir`, `hooks/`, `info/`, `packed-refs` and another worktree's dir are read-only |
 | P27 | `bun install` and `npx vitest run` with private caches and no Unix sockets | both work |
 | P28 | the Read tool on a workspace symlink to a `Read(//…)`-denied file or directory | refused: the rule matches the target |
+| P29 | Claude Code started in a linked worktree | it mounts the shared git dir writable (protecting `hooks/`, `worktrees/`, `objects/info`), so only named denies keep its other entries read-only |
+| P30 | a `denyWrite` path that does not exist | creation is refused, and the path reads as `EACCES` inside the sandbox: git then fails on a missing `commondir` (`git fetch`, `git branch`, `git worktree list`) |
+| P31 | the rendered policy in a linked worktree of this repo | commit, fetch, merge, `git push --dry-run` with the repo's real helper chain, `git branch`, `git log --all` and `git worktree list` work; `mv`, `rm` and `ln -sf` over the own `config.worktree`, `commondir` and `gitdir` fail; every top-level entry present at launch is read-only |
+| P32 | `CLAUDE_ENV_FILE` set by the launcher | Bash commands see its exports; a hook does not |
+| P33 | the `tsx` CLI with Unix sockets denied | fails (`listen EPERM` on its IPC pipe); `node --import tsx` works, and the CLI transport reaches `/api/health` through the proxy |
 
-P25–P28 ran on Claude Code 2.1.336 with a scratch `socat` on `PATH`.
+P25–P33 ran on Claude Code 2.1.336 with a scratch `socat` on `PATH`.
 
 Hooks, stdio MCP servers and the status line run outside the sandbox. Without bubblewrap or socat Claude Code runs
 unsandboxed unless `sandbox.failIfUnavailable` is set.
 
 ## Residual risks
 
-R-1 … R-12 are listed on the user page (follow-ups: R-7 #5996, R-10 #5997, R-11 #5998). Each needs its own issue; none is closed by this design. The page also
+R-1 … R-13 are listed on the user page (follow-ups: R-7 #5996, R-10 #5997, R-11 #5998, R-13 #6002). Each needs its own issue; none is closed by this design. The page also
 lists three gaps the plan critique left open: the external handoff author is not isolated (the forwarded handoff
 itself is pinned to `--role=work` and the caller's issue), root registration fails open when the launcher cannot
 write its record, and a `workspacePath` value is checked before the self job opens it (a symlink swap in between
@@ -144,8 +160,9 @@ is possible).
 
 ## Planning checkpoints
 
-- CP-1 (live verification): the review-fix pass ran P25–P28 through `claude -p --settings` with a scratch `socat`
-  on `PATH`; a full isolated agent launch on this host still waits for `socat`.
+- CP-1 (live verification): the review-fix pass ran P25–P33 through `claude -p --settings` with a scratch `socat`
+  on `PATH`, P31 against the rendered settings of a real worktree; a full isolated agent launch on this host
+  still waits for `socat`.
 - CP-3: `git push -u` with `.git/config` unwritable still pushes and exits 0 (only the upstream write fails), so
   work agents need no change.
 - CP-5: codex-cli 0.173 offers no read-deny setting; Codex stays `write-sandbox`.
