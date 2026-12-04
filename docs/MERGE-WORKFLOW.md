@@ -240,9 +240,9 @@ The Merge and Merge alone buttons show only while the train is on for the
 project: `/api/merge-train/merge-next` refuses with 409 while it is off. The
 issue page's Merge button (`POST /api/issues/:issueId/merge`) still works then.
 
-A promote of a batch that is no longer `ready` or `superseded` (PAN-4970)
-returns 409 `wrong-status` before any forge read; the card shows the refusal
-reason and disappears.
+A promote of a batch that is not `ready` (PAN-4970; since PAN-5966 a
+`superseded` batch is refused too) returns 409 `wrong-status` before any forge
+read; the card shows the refusal reason and disappears.
 
 **Failed assemblies stop blocking after six hours.** After three consecutive
 failed assemblies, the reconciler stops and logs `BLOCKED` instead of burning

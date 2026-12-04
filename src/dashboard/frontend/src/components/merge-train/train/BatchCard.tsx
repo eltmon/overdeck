@@ -52,9 +52,9 @@ import {
 } from './trainCopy';
 import { useInvalidateBoard, useNow } from './useMergeTrainBoard';
 
-/** Statuses `POST …/promote` accepts (`PROMOTABLE`, uat-promote.ts). */
+/** Statuses `POST …/promote` accepts (`PROMOTABLE`, uat-promote.ts): only `ready` (PAN-5966). */
 export function isPromotable(status: UatGenerationPayload['status']): boolean {
-  return status === 'ready' || status === 'superseded';
+  return status === 'ready';
 }
 
 export function batchTone(gen: Pick<UatGenerationPayload, 'status' | 'shipStatus' | 'versionSyncConfigured'>): Tone {
