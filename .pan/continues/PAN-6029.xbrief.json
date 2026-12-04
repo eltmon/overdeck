@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6029",
   "created": "2026-12-04T19:53:37.232Z",
-  "updated": "2026-12-04T20:03:26.273Z",
+  "updated": "2026-12-04T20:03:35.152Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -90,6 +90,11 @@
     "postinstall-atomic.ac3": {
       "status": "completed",
       "doneAt": "2026-12-04T20:03:26.273Z"
+    },
+    "postinstall-checkout-guard": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6029",
+      "claimedAt": "2026-12-04T20:03:35.152Z"
     }
   }
 }
