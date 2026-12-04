@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6010",
   "created": "2026-12-04T15:23:47.473Z",
-  "updated": "2026-12-04T16:18:09.313Z",
+  "updated": "2026-12-04T16:18:33.916Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -132,6 +132,11 @@
     "display-currency-route.ac3": {
       "status": "completed",
       "doneAt": "2026-12-04T16:18:09.313Z"
+    },
+    "settings-api-display": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6010",
+      "claimedAt": "2026-12-04T16:18:33.916Z"
     }
   }
 }
