@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6010",
   "created": "2026-12-04T15:23:47.473Z",
-  "updated": "2026-12-04T15:41:10.928Z",
+  "updated": "2026-12-04T15:41:51.906Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -36,9 +36,10 @@
       "doneAt": "2026-12-04T15:31:34.391Z"
     },
     "settings-api-tts-extract": {
-      "status": "in_progress",
+      "status": "completed",
       "claimedBy": "agent-pan-6010",
-      "claimedAt": "2026-12-04T15:31:45.890Z"
+      "claimedAt": "2026-12-04T15:31:45.890Z",
+      "doneAt": "2026-12-04T15:41:51.906Z"
     },
     "settings-api-tts-extract.ac1": {
       "status": "completed",
