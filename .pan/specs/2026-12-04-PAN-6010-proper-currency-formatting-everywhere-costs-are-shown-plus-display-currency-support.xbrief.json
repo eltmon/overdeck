@@ -1,0 +1,2057 @@
+{
+  "xBRIEFInfo": {
+    "version": "0.8",
+    "created": "2026-12-04T15:30:00Z",
+    "author": "overdeck/0.0.0",
+    "description": "Plan for PAN-6010: Proper currency formatting everywhere costs are shown, plus display-currency support",
+    "updated": "2026-12-04T15:21:45.080Z"
+  },
+  "plan": {
+    "id": "pan-6010",
+    "title": "Proper currency formatting everywhere costs are shown, plus display-currency support",
+    "status": "proposed",
+    "uid": "9179ecd8-88bf-4960-9d3d-22b0ee966395",
+    "author": "agent:claude-opus-5-5",
+    "sequence": 2,
+    "created": "2026-12-04T15:30:00Z",
+    "updated": "2026-12-04T15:21:45.080Z",
+    "references": [
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/6010",
+        "label": "PAN-6010",
+        "type": "issue"
+      },
+      {
+        "uri": ".pan/drafts/pan-6010.md",
+        "label": "PRD draft (.pan/drafts/pan-6010.md)",
+        "type": "prd"
+      }
+    ],
+    "tags": [
+      "costs",
+      "formatting",
+      "currency",
+      "settings",
+      "dashboard",
+      "cli",
+      "eslint"
+    ],
+    "metadata": {
+      "sizeJustification": "The issue's acceptance is one invariant: every cost and price surface in the dashboard and CLI renders through one formatter and an ESLint guard rejects new ad-hoc formatting. The guard can only be switched on once every one of the ~93 flagged files is migrated, so the surface cannot be split into sibling issues without shipping a guard that fails or an allowlist the issue does not ask for. The work is decomposed into 25 items whose sweeps touch disjoint files and run in parallel behind two foundation items (money-core, frontend-money-store); the guard item is blocked by every sweep.",
+      "canonicalFilename": "2026-12-04-PAN-6010-proper-currency-formatting-everywhere-costs-are-shown-plus-display-currency-support.xbrief.json",
+      "promotionIntent": "automatic"
+    },
+    "narratives": {
+      "Problem": "Costs are formatted by about 25 separate helpers and 70 inline `$${x.toFixed(n)}` sites with 0-6 decimals and no thousands separators ($1265287.43). There is no display-currency support; one site strips a leading '$' with .slice(1).",
+      "Proposal": "Add one Intl-based formatMoney (full/compact/price modes, fixed precision rules, labelled USD fallback) to @overdeck/contracts; add display.currency/display.locale to global config.yaml read raw like remote-access config; cache ECB rates from api.frankfurter.dev server-side (24 h freshness, 1 h failure backoff, 7-day max age) behind GET /api/costs/display-currency; expose a zustand-backed frontend wrapper, <Money> component and a Settings -> Currency section; migrate every dashboard and CLI surface (server/lib log and agent strings use fixed-USD formatUsd); then turn on four ESLint no-restricted-syntax selectors and document the setting.",
+      "NonGoals": "- Changing how costs are stored, computed or priced; everything stays USD internally.\n- Converting server/lib log, alert, handoff, error or activity-feed strings to the display currency (they use fixed-USD formatUsd).\n- Rewriting static prose prices in model-capabilities notes or Settings/modelCatalog descriptions.\n- Historical per-date exchange rates; one current rate applies to every amount.\n- A CLI rate fetch or a per-command currency flag; the CLI only reads the cache.\n- Supporting currencies the ECB does not publish (they fall back with a USD label).\n- A background timer service in src/dashboard/server/main.ts (refresh is lazy from the route).\n- Raising any entry in scripts/file-size-allowlist.txt.\n- apps/mobile native changes."
+    },
+    "autoDecisions": [
+      {
+        "summary": "Keep one issue with plan.metadata.sizeJustification instead of sibling issues.",
+        "rationale": "The acceptance requires the guard to fail on any ad-hoc formatter, which only holds once every surface is migrated; parallel sweep items with disjoint files give the same throughput."
+      },
+      {
+        "summary": "Put the formatter core in @overdeck/contracts.",
+        "rationale": "It is the only package both the CLI and the frontend import; pretypecheck rebuilds it and vitest aliases it to source."
+      },
+      {
+        "summary": "Read display.* raw from global config.yaml instead of adding it to NormalizedConfig.",
+        "rationale": "merge.ts and settings-api.ts have zero line headroom under the file-size ratchet; remote-access/config.ts is the existing pattern for a global-only block."
+      },
+      {
+        "summary": "Refresh rates lazily from GET /api/costs/display-currency instead of a timer service.",
+        "rationale": "main.ts is at the 1000-line ceiling; the frontend refetches hourly, which keeps the at-most-daily fetch going whenever the dashboard is open."
+      },
+      {
+        "summary": "Use api.frankfurter.dev/v1/latest?base=USD; treat rates older than 7 days as unusable; retry a failed fetch after 1 hour.",
+        "rationale": "The issue's api.frankfurter.app URL now 301-redirects to api.frankfurter.dev (verified 2026-12-04); ECB skips weekends and holidays, so a 24 h max age would fall back every Monday."
+      },
+      {
+        "summary": "Fallback renders USD with the ISO code label ('USD 12.40').",
+        "rationale": "The issue requires a visible USD label and no silent wrong number; Intl currencyDisplay 'code' produces it with locale-correct separators."
+      },
+      {
+        "summary": "Logged, persisted and agent-facing strings use fixed-USD formatUsd.",
+        "rationale": "A converted amount in a log or handoff becomes wrong when the rate or setting changes; fixed USD keeps them accurate and still guard-clean."
+      },
+      {
+        "summary": "Precision: whole units at or above 1,000; currency minor digits for ordinary amounts; 2 significant digits below one minor unit; compact above 1,000; price mode allows 2 extra decimals.",
+        "rationale": "Matches the issue's examples ($1,265,287, $12.40, $0.004, $1.27M) and keeps per-1M prices like $0.075 legible."
+      },
+      {
+        "summary": "The guard is ESLint no-restricted-syntax plus an ESLint.lintText test, not a source-grep test.",
+        "rationale": "lint:source-introspection rejects tests that read source text; the font-family guard (PAN-5929) is the existing pattern."
+      },
+      {
+        "summary": "Settings stores an automatic locale as display.locale: ''.",
+        "rationale": "setBlockMergePreserving cannot delete keys; the reader treats '' and missing alike."
+      }
+    ],
+    "items": [
+      {
+        "id": "money-core",
+        "title": "Add the shared money formatter to @overdeck/contracts",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-04T15:30:00Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "api",
+          "issueLabel": "pan-6010",
+          "requiresInspection": true,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "packages/contracts/src/money.ts",
+            "packages/contracts/src/index.ts",
+            "packages/contracts/src/__tests__/money.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run packages/contracts/src/__tests__/money.test.ts",
+            "npm run typecheck:contracts"
+          ],
+          "expected_outputs": [
+            "money.test.ts passes",
+            "typecheck:contracts completes without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "FR-2",
+            "FR-3",
+            "FR-4",
+            "NFR-4",
+            "NFR-5"
+          ],
+          "foundationFor": [
+            "exchange-rates",
+            "display-resolver",
+            "frontend-money-store",
+            "sweep-server-fixed-usd",
+            "settings-api-display"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD §6.1 and WI-1. Create packages/contracts/src/money.ts exporting DisplayFallbackReason, DisplayCurrency, ExchangeRateSnapshot, DisplayCurrencyResponse, USD_DISPLAY, RATE_MAX_AGE_MS (7 days), MoneyMode, FormatMoneyOptions, resolveDisplayCurrency, formatMoney, formatUsd, currencySymbol, isValidCurrencyCode, isValidLocale, implementing exactly the FR-2/FR-3/FR-4 precision, compact, price and fallback rules and the resolveDisplayCurrency rule order in §6.1. Add `export * from \"./money\"` to packages/contracts/src/index.ts. Write packages/contracts/src/__tests__/money.test.ts asserting every expected output listed in §6.1 with an explicit locale (compare Intl's U+00A0 non-breaking space literally as \\u00a0)."
+        },
+        "items": [
+          {
+            "id": "money-core.ac1",
+            "title": "Given locale en-US and USD_DISPLAY, formatMoney(1265287.43) returns '$1,265,287' and formatMoney(1265287.43, d, { mode: 'compact' }) returns '$1.27M'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "money-core.ac2",
+            "title": "formatMoney returns '$12.40' for 12.4, '$0.004' for 0.004, '$0.0004' for 0.0004, '-$12.40' for -12.4, '$0.00' for 0 and -0, and '—' (or options.empty) for null, undefined and NaN",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "money-core.ac3",
+            "title": "Given a DisplayCurrency for EUR with usdRate 0.92362 and locale de-DE, formatMoney(12.4) returns '11,45\\u00a0€', formatMoney(1000) returns '923,62\\u00a0€' (923.62 is below the 1,000 threshold) and formatMoney(2000) returns '1.847\\u00a0€'; with mode 'price' en-US USD returns '$0.075' for 0.075 and '$3.00' for 3",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "money-core.ac4",
+            "title": "resolveDisplayCurrency falls back with currency 'USD', usdRate 1 and reasons invalid-currency (code 'EURO'), no-rate (null snapshot), stale-rate (fetchedAt 8 days before now) and unsupported-currency (code missing from rates), and formatMoney on a fallback with requestedCurrency 'EUR' returns 'USD\\u00a012.40' for 12.4",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "money-core.ac5",
+            "title": "currencySymbol returns '$' for USD en-US and '€' for EUR de-DE, and isValidCurrencyCode accepts 'EUR' and rejects 'XYZ' and 'EURO'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "settings-api-tts-extract",
+        "title": "Extract the TTS settings helpers out of settings-api.ts",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-04T15:30:00Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "refactor",
+          "issueLabel": "pan-6010",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/settings-api.ts",
+            "src/lib/settings-api-tts.ts"
+          ],
+          "files_scope_confidence": "medium",
+          "verify_commands": [
+            "npm run typecheck",
+            "bash scripts/lint-file-size.sh",
+            "npm run lint:circular",
+            "npx vitest run src/lib/__tests__/settings-api.test.ts tests/lib/settings-api.test.ts"
+          ],
+          "expected_outputs": [
+            "typecheck completes without errors",
+            "file-size guard passed",
+            "no new circular dependency",
+            "settings-api tests pass unmodified"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "NFR-3"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-2. Move ApiTtsConfig (settings-api.ts:49), API_TTS_KEYS, API_TTS_KEY_SET, unknownApiTtsKeys, validateApiTtsConfigFields (:79) and toApiTtsConfig (:335) into new src/lib/settings-api-tts.ts. settings-api.ts keeps `export type { ApiTtsConfig } from './settings-api-tts.js';`. If settings-api.ts still uses isStringArray/isStringRecord/isRecord after the move, keep them there and give the new module private copies. No behavior change; this frees lines for settings-api-display (NFR-3: settings-api.ts is at its 1508-line cap)."
+        },
+        "items": [
+          {
+            "id": "settings-api-tts-extract.ac1",
+            "title": "When the move is done, wc -l src/lib/settings-api.ts returns 1490 or fewer lines",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "settings-api-tts-extract.ac2",
+            "title": "src/lib/settings-api-tts.ts contains validateApiTtsConfigFields and toApiTtsConfig, and settings-api.ts imports both from it",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "settings-api-tts-extract.ac3",
+            "title": "Given a settings payload with an unknown tts key, validateSettingsApi still returns the error 'Unknown tts setting(s): <key>'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "display-config",
+        "title": "Read display.currency and display.locale from global config.yaml",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-04T15:30:00Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "backend",
+          "issueLabel": "pan-6010",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/currency/display-config.ts",
+            "src/lib/config-yaml/schema.ts",
+            "src/lib/currency/__tests__/display-config.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/lib/currency/__tests__/display-config.test.ts",
+            "npm run typecheck",
+            "bash scripts/lint-file-size.sh"
+          ],
+          "expected_outputs": [
+            "display-config.test.ts passes",
+            "typecheck completes without errors",
+            "file-size guard passed"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-5",
+            "NFR-3"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD §6.2 and WI-3 (D-3, D-5, D-6). Create src/lib/currency/display-config.ts modeled on src/lib/remote-access/config.ts: readDisplayConfig() parses the `display:` block of join(getOverdeckHome(), 'config.yaml') with js-yaml, returns { currency: string | null, locale: string | null } (empty string and non-string values map to null), caches the result, and exports invalidateDisplayConfig() and the YamlDisplayConfig type. Add one line to YamlConfig in src/lib/config-yaml/schema.ts next to `dashboard?: DashboardYamlConfig;` (line 715): `display?: import('../currency/display-config.js').YamlDisplayConfig; // PAN-6010`. Tests in src/lib/currency/__tests__/display-config.test.ts use a temp OVERDECK_HOME."
+        },
+        "items": [
+          {
+            "id": "display-config.ac1",
+            "title": "Given config.yaml with `display: { currency: eur, locale: de-DE }`, readDisplayConfig() returns { currency: 'eur', locale: 'de-DE' }",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "display-config.ac2",
+            "title": "Given no config.yaml, or a config.yaml without a display block, or `locale: ''`, readDisplayConfig() returns null for the missing or empty field",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "display-config.ac3",
+            "title": "After the file changes, readDisplayConfig() returns the cached old value until invalidateDisplayConfig() is called, then returns the new value",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "display-config.ac4",
+            "title": "When the line is added, wc -l src/lib/config-yaml/schema.ts returns 1111 (at or under its 1114 cap) and bash scripts/lint-file-size.sh passes",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "exchange-rates",
+        "title": "Fetch and cache ECB exchange rates server-side",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-04T15:30:00Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "backend",
+          "issueLabel": "pan-6010",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/currency/exchange-rates.ts",
+            "src/lib/currency/__tests__/exchange-rates.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/lib/currency/__tests__/exchange-rates.test.ts",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "exchange-rates.test.ts passes",
+            "typecheck completes without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-6",
+            "FR-7",
+            "NFR-1",
+            "NFR-2"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD §6.2 and WI-4 (FR-6, FR-7, NFR-1, NFR-2). Create src/lib/currency/exchange-rates.ts with RATES_URL = 'https://api.frankfurter.dev/v1/latest?base=USD', ratesCachePath() = join(getOverdeckHome(), 'cache', 'exchange-rates.json'), readCachedRatesSync() (its header names src/lib/currency/display.ts, used by the CLI and the route, as the synchronous caller; there is no async twin) and ensureFreshRates(deps?: { fetch, now, cachePath }), which reads the cache internally with fs/promises. Cache file: { snapshot, lastAttemptAt, lastError }. ensureFreshRates returns the cached snapshot when fetchedAt < 24 h old or lastAttemptAt < 1 h old; otherwise fetches with AbortController + setTimeout 5000 ms (never AbortSignal.timeout), validates base 'USD' + string date + finite positive rates, writes atomically via fs/promises (tmp then rename), and returns it. Failures record lastAttemptAt/lastError, keep the old snapshot, never throw. Concurrent calls share one in-flight promise. No execSync anywhere. Tests in src/lib/currency/__tests__/exchange-rates.test.ts use injected fetch/now/temp path and vi.useFakeTimers()."
+        },
+        "items": [
+          {
+            "id": "exchange-rates.ac1",
+            "title": "Given a cached snapshot fetched 2 hours ago, ensureFreshRates() returns it and calls the injected fetch zero times",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "exchange-rates.ac2",
+            "title": "Given a snapshot fetched 25 hours ago, ensureFreshRates() calls fetch once and persists the new snapshot with its ECB date and fetchedAt to the cache file",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "exchange-rates.ac3",
+            "title": "Given fetch rejects or returns a body with base 'EUR' or a non-positive rate, ensureFreshRates() returns the previous snapshot, writes lastError, and a second call within 1 hour does not fetch again",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "exchange-rates.ac4",
+            "title": "Given two concurrent ensureFreshRates() calls, fetch is called exactly once; given a fetch that never resolves, the request aborts after advanceTimersByTimeAsync(5000)",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "display-resolver",
+        "title": "Resolve the display currency for the CLI and server",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-04T15:30:00Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "backend",
+          "issueLabel": "pan-6010",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/currency/display.ts",
+            "src/lib/currency/__tests__/display.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/lib/currency/__tests__/display.test.ts",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "display.test.ts passes",
+            "typecheck completes without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-5",
+            "FR-9"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD §6.2 and WI-5 (FR-9). Create src/lib/currency/display.ts: loadDisplayCurrency(now = new Date()): DisplayCurrencyResponse (sync: readDisplayConfig() + readCachedRatesSync() -> resolveDisplayCurrency; configuredLocale = valid display.locale or null; localeInvalid = a set locale that isValidLocale rejects; fetchedAt from the snapshot) and formatDisplayCost(usd, options?) = formatMoney(usd, loadDisplayCurrency(), options). It never fetches. Tests in src/lib/currency/__tests__/display.test.ts with a temp OVERDECK_HOME."
+        },
+        "items": [
+          {
+            "id": "display-resolver.ac1",
+            "title": "Given display.currency EUR, locale de-DE and a cached EUR rate 0.92362 fetched today, formatDisplayCost(12.4) returns '11,45\\u00a0€'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "display-resolver.ac2",
+            "title": "Given display.currency EUR and no cache file, formatDisplayCost(12.4) returns 'USD\\u00a012.40' and loadDisplayCurrency().fallbackReason is 'no-rate'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "display-resolver.ac3",
+            "title": "Given display.locale 'not a locale!!', loadDisplayCurrency() returns localeInvalid true and configuredLocale null",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "display-currency-route",
+        "title": "Serve GET /api/costs/display-currency",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-04T15:30:00Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "api",
+          "issueLabel": "pan-6010",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/server/routes/display-currency.ts",
+            "src/dashboard/server/server.ts",
+            "src/dashboard/server/route-scopes.ts",
+            "tests/unit/lib/overdeck/no-loss-matrix.ts",
+            "packages/contracts/src/telemetry.ts",
+            "docs/TELEMETRY.md",
+            "src/dashboard/server/__tests__/display-currency-route.test.ts"
+          ],
+          "files_scope_confidence": "medium",
+          "verify_commands": [
+            "npx vitest run src/dashboard/server/__tests__/display-currency-route.test.ts src/dashboard/server/__tests__/route-scopes.test.ts tests/unit/lib/overdeck/no-loss-matrix.test.ts",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "route, route-scopes and no-loss-matrix tests pass",
+            "typecheck completes without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-8"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD §6.3 and WI-6 (FR-8, D-13). Create src/dashboard/server/routes/display-currency.ts exporting displayCurrencyRouteLayer: the handler calls ensureFreshRates() only when the configured currency is not USD, then returns jsonResponse(loadDisplayCurrency()). Register it in src/dashboard/server/server.ts next to costsDigestRouteLayer (import ~line 101, layer ~line 547). Add `{ method: 'GET', path: '/api/costs/display-currency', scope: 'read:costs' }` to src/dashboard/server/route-scopes.ts after line 159; add the OUT_OF_SCOPE row from the PRD to tests/unit/lib/overdeck/no-loss-matrix.ts in the costs.ts block; add \"/api/costs/display-currency\" before \"/api/costs/request-digest\" in TELEMETRY_PROPERTY_DOMAINS.client_route (packages/contracts/src/telemetry.ts:271) and in the client_route row of docs/TELEMETRY.md (line 190). Do not touch src/dashboard/server/main.ts (1000-line ceiling)."
+        },
+        "items": [
+          {
+            "id": "display-currency-route.ac1",
+            "title": "Given display.currency USD, GET /api/costs/display-currency returns 200 with currency 'USD' and usdRate 1, and the rate fetch is called zero times",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "display-currency-route.ac2",
+            "title": "Given display.currency EUR, the handler awaits ensureFreshRates() and returns a body with requestedCurrency 'EUR' plus the resolved currency, usdRate, rateDate, fallbackReason, configuredLocale, localeInvalid and fetchedAt fields",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "display-currency-route.ac3",
+            "title": "route-scopes.test.ts and the telemetry docs test each passes with the new path present in route-scopes.ts, no-loss-matrix.ts, telemetry.ts client_route and docs/TELEMETRY.md",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "settings-api-display",
+        "title": "Load, validate and save the display block through the settings API",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-04T15:30:00Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "backend",
+          "issueLabel": "pan-6010",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/settings-api-display.ts",
+            "src/lib/settings-api.ts",
+            "src/lib/__tests__/settings-api-display.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/lib/__tests__/settings-api-display.test.ts src/lib/__tests__/settings-api.test.ts tests/lib/settings-api.test.ts",
+            "npm run typecheck",
+            "bash scripts/lint-file-size.sh"
+          ],
+          "expected_outputs": [
+            "settings-api-display and settings-api tests pass",
+            "typecheck completes without errors",
+            "file-size guard passed"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-5",
+            "FR-10",
+            "NFR-3"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD §6.5 and WI-7 (D-5, D-6). Create src/lib/settings-api-display.ts with ApiDisplayConfig { currency?: string; locale?: string }, validateDisplaySettings(value, errors) (currency upper-cased must pass isValidCurrencyCode; locale must be '' or pass isValidLocale), and displaySettingsFromConfig() returning { currency: readDisplayConfig().currency?.toUpperCase() ?? 'USD', locale: readDisplayConfig().locale ?? '' }. Wire src/lib/settings-api.ts exactly at the seven places listed in PRD §6.5 (type field, loadSettingsApi, YAML mapping, setBlockMergePreserving write, updateSettingsApi merge, validateSettingsApi call, invalidateDisplayConfig() next to invalidateRemoteAccessConfig()). Save writes the currency upper-cased. settings-api.ts must stay at or below 1508 lines."
+        },
+        "items": [
+          {
+            "id": "settings-api-display.ac1",
+            "title": "validateSettingsApi({ display: { currency: 'EURO' } }) returns an error naming display.currency, and { locale: 'not a locale!!' } returns an error naming display.locale",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "settings-api-display.ac2",
+            "title": "Given a temp OVERDECK_HOME, saving { display: { currency: 'eur', locale: 'de-DE' } } persists `display: { currency: EUR, locale: de-DE }` to config.yaml and keeps unrelated keys and comments",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "settings-api-display.ac3",
+            "title": "After that save, readDisplayConfig() returns currency 'EUR' without a process restart, and loadSettingsApi().display equals { currency: 'EUR', locale: 'de-DE' }",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "settings-api-display.ac4",
+            "title": "Given no display block, loadSettingsApi().display defaults to { currency: 'USD', locale: '' }",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "frontend-money-store",
+        "title": "Add the frontend display-currency store, Money component and bootstrap",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-04T15:30:00Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "frontend",
+          "issueLabel": "pan-6010",
+          "requiresInspection": true,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/lib/displayCurrency.ts",
+            "src/dashboard/frontend/src/components/shared/Money.tsx",
+            "src/dashboard/frontend/src/components/DisplayCurrencyBootstrap.tsx",
+            "src/dashboard/frontend/src/main.tsx",
+            "src/dashboard/frontend/src/components/Settings/hooks/useAutosavePipeline.ts",
+            "src/dashboard/frontend/src/lib/__tests__/displayCurrency.test.ts",
+            "src/dashboard/frontend/src/components/shared/__tests__/Money.test.tsx",
+            "scripts/frontend-test-subset.txt"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npm --prefix ./src/dashboard/frontend run test -- src/lib/__tests__/displayCurrency.test.ts src/components/shared/__tests__/Money.test.tsx",
+            "npm run typecheck:frontend"
+          ],
+          "expected_outputs": [
+            "displayCurrency and Money tests pass",
+            "frontend typecheck completes without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-11",
+            "FR-12",
+            "NFR-5"
+          ],
+          "foundationFor": [
+            "settings-currency-section",
+            "sweep-costs-page",
+            "sweep-metrics-home",
+            "sweep-deck-conversations",
+            "sweep-deck-activity",
+            "sweep-board-pipeline",
+            "sweep-issue-views",
+            "sweep-drawer-mobile",
+            "sweep-conversations-page",
+            "sweep-model-prices",
+            "sweep-settings-estimates",
+            "sweep-resources"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD §6.4 and WI-8 (D-11). Create src/dashboard/frontend/src/lib/displayCurrency.ts (zustand useDisplayCurrencyStore seeded with USD_DISPLAY and locale navigator.language; formatCost(usd, options?, display?), formatPrice(usdPerM, options?, display?) (mode 'price') and moneyTitle(usd, display?), where an omitted display reads useDisplayCurrencyStore.getState().display, and the hook useMoneyFormat() returning { formatCost, formatPrice, moneyTitle, display } bound to the subscribed display). Render-path code must not rely on getState(): plain helpers that build rendered strings take a display argument that their component passes from useMoneyFormat(), so rows re-render when the currency changes; getState() is only for event callbacks outside render; src/dashboard/frontend/src/components/shared/Money.tsx (<Money usd mode? empty? suffix? className?/> rendering <span title={moneyTitle(usd)}>); src/dashboard/frontend/src/components/DisplayCurrencyBootstrap.tsx (useQuery key ['display-currency'] fetching /api/costs/display-currency, refetchInterval 3_600_000, retry false, writes setResponse, renders null) mounted in src/dashboard/frontend/src/main.tsx after <App />; and add queryClient.invalidateQueries({ queryKey: ['display-currency'] }) next to the ['settings'] invalidation in Settings/hooks/useAutosavePipeline.ts (~line 77). Add both new test files to scripts/frontend-test-subset.txt in sorted position."
+        },
+        "items": [
+          {
+            "id": "frontend-money-store.ac1",
+            "title": "Before any response, formatCost(12.4) returns '$12.40' and formatCost(1265287.43, { mode: 'compact' }) returns '$1.27M' in the happy-dom (en-US) test environment",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "frontend-money-store.ac2",
+            "title": "After setResponse with currency EUR, usdRate 0.92362 and configuredLocale de-DE, formatCost(12.4) returns '11,45\\u00a0€' and a component using useMoneyFormat() re-renders with the euro value",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "frontend-money-store.ac3",
+            "title": "<Money usd={1265287.43} mode=\"compact\" /> renders the text '$1.27M' with title '$1,265,287', and with the EUR response its title also contains '$1,265,287'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "frontend-money-store.ac4",
+            "title": "Given a test component that renders formatCost(12.4, undefined, display) with display from useMoneyFormat(), the rendered text updates from '$12.40' to '11,45\\u00a0€' after setResponse without any other prop or state change",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "frontend-money-store.ac5",
+            "title": "scripts/frontend-test-subset.txt contains lib/__tests__/displayCurrency.test.ts and components/shared/__tests__/Money.test.tsx in sorted position",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "settings-currency-section",
+        "title": "Add the Currency section to the Settings page",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-04T15:30:00Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "frontend",
+          "issueLabel": "pan-6010",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/components/Settings/sections/CurrencySection.tsx",
+            "src/dashboard/frontend/src/components/Settings/types.ts",
+            "src/dashboard/frontend/src/components/Settings/settingsPageConstants.ts",
+            "src/dashboard/frontend/src/components/Settings/SettingsPage.tsx",
+            "src/dashboard/frontend/src/components/Settings/sections/__tests__/CurrencySection.test.tsx",
+            "scripts/frontend-test-subset.txt"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npm --prefix ./src/dashboard/frontend run test -- src/components/Settings/sections/__tests__/CurrencySection.test.tsx",
+            "npm run typecheck:frontend"
+          ],
+          "expected_outputs": [
+            "CurrencySection test passes",
+            "frontend typecheck completes without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-10"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD §6.5 frontend parts and WI-9 (FR-10). Add `display?: { currency?: string; locale?: string };` after harnesses in Settings/types.ts; create Settings/sections/CurrencySection.tsx (section id 'currency'): a currency <select> with the 20 codes listed in PRD WI-9 (plus the current value if it is not in the list), a locale text input with placeholder 'Automatic (browser locale)' (empty = automatic), and a status line from the display-currency store response: '1 USD = <rate> <code> · ECB rate of <date>' or 'No exchange rate available (<reason>); amounts show in USD.', plus 'Locale not recognized; using the browser locale.' when localeInvalid. Changes go through onSettingsChange like HarnessesSection. Add { id: 'currency', label: 'Currency', icon: Coins } before 'appearance' in settingsPageConstants.ts and render the section before <AppearanceSection in SettingsPage.tsx. Test Settings/sections/__tests__/CurrencySection.test.tsx, added to scripts/frontend-test-subset.txt."
+        },
+        "items": [
+          {
+            "id": "settings-currency-section.ac1",
+            "title": "Selecting EUR in the Currency section calls onSettingsChange with formData.display.currency 'EUR' and preserves other formData keys",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "settings-currency-section.ac2",
+            "title": "Given a store response with currency EUR, usdRate 0.92362 and rateDate '2026-12-03', the section renders '1 USD = 0.9236 EUR · ECB rate of 2026-12-03'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "settings-currency-section.ac3",
+            "title": "Given a response with requestedCurrency EUR and fallbackReason 'no-rate', the section renders 'No exchange rate available' and 'amounts show in USD'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "settings-currency-section.ac4",
+            "title": "The Settings nav renders a 'Currency' entry, and clicking it scrolls to the section element with id 'currency'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "sweep-costs-page",
+        "title": "Migrate the Costs page, breakdown modal, runtime comparison, budget widget and fleet usage",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-04T15:30:00Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "frontend",
+          "issueLabel": "pan-6010",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/components/CostsPage.tsx",
+            "src/dashboard/frontend/src/components/CostBreakdownModal.tsx",
+            "src/dashboard/frontend/src/components/RuntimeComparison.tsx",
+            "src/dashboard/frontend/src/components/BudgetWidget.tsx",
+            "src/dashboard/frontend/src/components/costs/FleetUsagePanel.tsx",
+            "src/dashboard/frontend/src/components/costs/__tests__/FleetUsagePanel.test.tsx"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "git grep -nE '\\$\\$\\{' -- src/dashboard/frontend/src/components/CostsPage.tsx src/dashboard/frontend/src/components/CostBreakdownModal.tsx src/dashboard/frontend/src/components/RuntimeComparison.tsx src/dashboard/frontend/src/components/BudgetWidget.tsx src/dashboard/frontend/src/components/costs/FleetUsagePanel.tsx",
+            "npm run typecheck:frontend",
+            "npm --prefix ./src/dashboard/frontend run test -- src/components/costs/__tests__/FleetUsagePanel.test.tsx"
+          ],
+          "expected_outputs": [
+            "git grep finds no $${ template in the swept files",
+            "frontend typecheck completes without errors",
+            "the listed tests pass"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-11",
+            "FR-12"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI for sweep-costs-page (FR-11, FR-12, D-8, D-9). For each file listed in files_scope (line references in the PRD §7 entry for sweep-costs-page), delete the local money helper(s), use useMoneyFormat() in React components; in plain modules (helpers that build rendered strings) call formatCost/formatPrice from src/dashboard/frontend/src/lib/displayCurrency.ts with a display argument added to the helper's signature and passed by its component from useMoneyFormat(), so the rendered value re-renders when the currency changes; use <Money mode=\"compact\"> where the PRD names compact, and update the listed tests' expected strings to the PRD §6.1 rules (pin locale en-US; default store is USD). "
+        },
+        "items": [
+          {
+            "id": "sweep-costs-page.ac1",
+            "title": "Given an issue total of 1265287.43 USD, the Costs page issue list renders '$1,265,287'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "sweep-costs-page.ac2",
+            "title": "When the sweep is done, git grep -n 'function formatCost' -- src/dashboard/frontend/src/components/CostBreakdownModal.tsx src/dashboard/frontend/src/components/RuntimeComparison.tsx returns no match",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "sweep-costs-page.ac3",
+            "title": "Given a negative remaining budget, BudgetWidget renders formatCost(0) ('$0.00') for remaining",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "sweep-costs-page.ac4",
+            "title": "FleetUsagePanel renders a 12.4 USD window total as '$12.40' and a null window as '—'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "sweep-metrics-home",
+        "title": "Migrate Metrics, metrics summaries, HomePage and project Home spend facts",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-04T15:30:00Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "frontend",
+          "issueLabel": "pan-6010",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/components/MetricsPage.tsx",
+            "src/dashboard/frontend/src/components/MetricsSummary.tsx",
+            "src/dashboard/frontend/src/components/MetricsSummaryRow.tsx",
+            "src/dashboard/frontend/src/pages/HomePage.tsx",
+            "src/dashboard/frontend/src/components/Stage/HomePane/HomeFacts.tsx",
+            "src/dashboard/frontend/src/components/Stage/HomePane/HomeFacts.test.tsx",
+            "src/dashboard/frontend/src/pages/HomePage.test.tsx"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "git grep -nE '\\$\\$\\{' -- src/dashboard/frontend/src/components/MetricsPage.tsx src/dashboard/frontend/src/components/MetricsSummary.tsx src/dashboard/frontend/src/components/MetricsSummaryRow.tsx src/dashboard/frontend/src/pages/HomePage.tsx src/dashboard/frontend/src/components/Stage/HomePane/HomeFacts.tsx",
+            "npm run typecheck:frontend",
+            "npm --prefix ./src/dashboard/frontend run test -- src/components/Stage/HomePane/HomeFacts.test.tsx src/pages/HomePage.test.tsx"
+          ],
+          "expected_outputs": [
+            "git grep finds no $${ template in the swept files",
+            "frontend typecheck completes without errors",
+            "the listed tests pass"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-11",
+            "FR-12"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI for sweep-metrics-home (FR-11, FR-12, D-8, D-9). For each file listed in files_scope (line references in the PRD §7 entry for sweep-metrics-home), delete the local money helper(s), use useMoneyFormat() in React components; in plain modules (helpers that build rendered strings) call formatCost/formatPrice from src/dashboard/frontend/src/lib/displayCurrency.ts with a display argument added to the helper's signature and passed by its component from useMoneyFormat(), so the rendered value re-renders when the currency changes; use <Money mode=\"compact\"> where the PRD names compact, and update the listed tests' expected strings to the PRD §6.1 rules (pin locale en-US; default store is USD). "
+        },
+        "items": [
+          {
+            "id": "sweep-metrics-home.ac1",
+            "title": "HomeFacts.tsx no longer exports formatCost or defines formatTodayCost, and renders week and today spend through <Money mode=\"compact\">",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "sweep-metrics-home.ac2",
+            "title": "Given a week spend of 1265287.43, the project Home spend fact renders '$1.27M' with title '$1,265,287'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "sweep-metrics-home.ac3",
+            "title": "HomePage's 'Cost today' card renders a 12.4 daily cost as '$12.40'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "sweep-deck-conversations",
+        "title": "Migrate Command Deck conversation, session header, review and round cost displays",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-04T15:30:00Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "frontend",
+          "issueLabel": "pan-6010",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/components/CommandDeck/conversationMeta.ts",
+            "src/dashboard/frontend/src/components/CommandDeck/ConversationTerminal.tsx",
+            "src/dashboard/frontend/src/components/CommandDeck/SessionView/IssueHeader.tsx",
+            "src/dashboard/frontend/src/components/CommandDeck/SessionView/ReviewSummary.tsx",
+            "src/dashboard/frontend/src/components/CommandDeck/RoundCard.tsx",
+            "src/dashboard/frontend/src/components/chat/header/ConversationStatusLine.tsx",
+            "src/dashboard/frontend/src/components/CommandDeck/__tests__/conversationMeta.test.ts",
+            "src/dashboard/frontend/src/components/CommandDeck/__tests__/IssueHeader.test.tsx",
+            "src/dashboard/frontend/src/components/CommandDeck/__tests__/RoundCard.test.tsx",
+            "src/dashboard/frontend/src/components/chat/header/__tests__/ConversationStatusLine.test.tsx"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "git grep -nE '\\$\\$\\{' -- src/dashboard/frontend/src/components/CommandDeck/conversationMeta.ts src/dashboard/frontend/src/components/CommandDeck/ConversationTerminal.tsx src/dashboard/frontend/src/components/CommandDeck/SessionView/IssueHeader.tsx src/dashboard/frontend/src/components/CommandDeck/SessionView/ReviewSummary.tsx src/dashboard/frontend/src/components/CommandDeck/RoundCard.tsx src/dashboard/frontend/src/components/chat/header/ConversationStatusLine.tsx",
+            "npm run typecheck:frontend",
+            "npm --prefix ./src/dashboard/frontend run test -- src/components/CommandDeck/__tests__/conversationMeta.test.ts src/components/CommandDeck/__tests__/IssueHeader.test.tsx src/components/CommandDeck/__tests__/RoundCard.test.tsx src/components/chat/header/__tests__/ConversationStatusLine.test.tsx"
+          ],
+          "expected_outputs": [
+            "git grep finds no $${ template in the swept files",
+            "frontend typecheck completes without errors",
+            "the listed tests pass"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-11",
+            "FR-12"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI for sweep-deck-conversations (FR-11, FR-12, D-8, D-9). For each file listed in files_scope (line references in the PRD §7 entry for sweep-deck-conversations), delete the local money helper(s), use useMoneyFormat() in React components; in plain modules (helpers that build rendered strings) call formatCost/formatPrice from src/dashboard/frontend/src/lib/displayCurrency.ts with a display argument added to the helper's signature and passed by its component from useMoneyFormat(), so the rendered value re-renders when the currency changes; use <Money mode=\"compact\"> where the PRD names compact, and update the listed tests' expected strings to the PRD §6.1 rules (pin locale en-US; default store is USD). "
+        },
+        "items": [
+          {
+            "id": "sweep-deck-conversations.ac1",
+            "title": "No swept file contains the literal '<$0.01'; a 0.0043 conversation total renders '$0.0043'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "sweep-deck-conversations.ac2",
+            "title": "RoundCard renders '—' for a null round cost and ReviewSummary renders '' for a null total, as before",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "sweep-deck-conversations.ac3",
+            "title": "IssueHeader renders a 12.4 total as '$12.40'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "sweep-deck-activity",
+        "title": "Migrate Command Deck pipeline row, ZoneB, activity view, project tree and costs tab",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-04T15:30:00Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "frontend",
+          "issueLabel": "pan-6010",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/components/CommandDeck/PipelineRow.tsx",
+            "src/dashboard/frontend/src/components/CommandDeck/ZoneB.tsx",
+            "src/dashboard/frontend/src/components/CommandDeck/ActivityView/index.tsx",
+            "src/dashboard/frontend/src/components/CommandDeck/ActivityView/AgentSection.tsx",
+            "src/dashboard/frontend/src/components/CommandDeck/ProjectTree/FeatureItem.tsx",
+            "src/dashboard/frontend/src/components/CommandDeck/ZoneCOverviewTabs/CostsTab.tsx",
+            "src/dashboard/frontend/src/components/CommandDeck/ProjectTree/FeatureItem.test.tsx",
+            "src/dashboard/frontend/src/components/CommandDeck/__tests__/ProjectOverview.test.tsx"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "git grep -nE '\\$\\$\\{' -- src/dashboard/frontend/src/components/CommandDeck/PipelineRow.tsx src/dashboard/frontend/src/components/CommandDeck/ZoneB.tsx src/dashboard/frontend/src/components/CommandDeck/ActivityView/index.tsx src/dashboard/frontend/src/components/CommandDeck/ActivityView/AgentSection.tsx src/dashboard/frontend/src/components/CommandDeck/ProjectTree/FeatureItem.tsx src/dashboard/frontend/src/components/CommandDeck/ZoneCOverviewTabs/CostsTab.tsx",
+            "npm run typecheck:frontend",
+            "npm --prefix ./src/dashboard/frontend run test -- src/components/CommandDeck/ProjectTree/FeatureItem.test.tsx src/components/CommandDeck/__tests__/ProjectOverview.test.tsx"
+          ],
+          "expected_outputs": [
+            "git grep finds no $${ template in the swept files",
+            "frontend typecheck completes without errors",
+            "the listed tests pass"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-11",
+            "FR-12"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI for sweep-deck-activity (FR-11, FR-12, D-8, D-9). For each file listed in files_scope (line references in the PRD §7 entry for sweep-deck-activity), delete the local money helper(s), use useMoneyFormat() in React components; in plain modules (helpers that build rendered strings) call formatCost/formatPrice from src/dashboard/frontend/src/lib/displayCurrency.ts with a display argument added to the helper's signature and passed by its component from useMoneyFormat(), so the rendered value re-renders when the currency changes; use <Money mode=\"compact\"> where the PRD names compact, and update the listed tests' expected strings to the PRD §6.1 rules (pin locale en-US; default store is USD). Also update any other CommandDeck test that pins these strings (git grep -n '<\\$0.01' -- src/dashboard/frontend/src/components/CommandDeck)."
+        },
+        "items": [
+          {
+            "id": "sweep-deck-activity.ac1",
+            "title": "No swept file contains the literal '<$0.01' or '<0.01'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "sweep-deck-activity.ac2",
+            "title": "ZoneB renders the burn rate as formatCost(rate) followed by '/h' (e.g. '$1.50/h')",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "sweep-deck-activity.ac3",
+            "title": "FeatureItem renders the issue cost through <Money mode=\"compact\"> so 1265287.43 shows '$1.27M'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "sweep-board-pipeline",
+        "title": "Migrate kanban cards, pipeline view, agent directory, flywheel lanes and God View top bar",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-04T15:30:00Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "frontend",
+          "issueLabel": "pan-6010",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/components/KanbanBoard/kanban-utils.ts",
+            "src/dashboard/frontend/src/components/KanbanBoard/cards/KanbanCards.tsx",
+            "src/dashboard/frontend/src/components/Pipeline/PipelineView.tsx",
+            "src/dashboard/frontend/src/components/Agents/directory/DirectoryDetail.tsx",
+            "src/dashboard/frontend/src/components/flywheel/FlywheelLaneBoard.tsx",
+            "src/dashboard/frontend/src/components/GodView/TopBar.tsx",
+            "src/dashboard/frontend/src/components/Pipeline/PipelineView.test.tsx",
+            "src/dashboard/frontend/src/components/flywheel/__tests__/FlywheelLaneBoard.test.tsx",
+            "src/dashboard/frontend/src/components/GodView/confluence/__tests__/topbar-enrichment.test.tsx"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "git grep -nE '\\$\\$\\{' -- src/dashboard/frontend/src/components/KanbanBoard/kanban-utils.ts src/dashboard/frontend/src/components/KanbanBoard/cards/KanbanCards.tsx src/dashboard/frontend/src/components/Pipeline/PipelineView.tsx src/dashboard/frontend/src/components/Agents/directory/DirectoryDetail.tsx src/dashboard/frontend/src/components/flywheel/FlywheelLaneBoard.tsx src/dashboard/frontend/src/components/GodView/TopBar.tsx",
+            "npm run typecheck:frontend",
+            "npm --prefix ./src/dashboard/frontend run test -- src/components/Pipeline/PipelineView.test.tsx src/components/flywheel/__tests__/FlywheelLaneBoard.test.tsx src/components/GodView/confluence/__tests__/topbar-enrichment.test.tsx"
+          ],
+          "expected_outputs": [
+            "git grep finds no $${ template in the swept files",
+            "frontend typecheck completes without errors",
+            "the listed tests pass"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-11",
+            "FR-12"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI for sweep-board-pipeline (FR-11, FR-12, D-8, D-9). For each file listed in files_scope (line references in the PRD §7 entry for sweep-board-pipeline), delete the local money helper(s), use useMoneyFormat() in React components; in plain modules (helpers that build rendered strings) call formatCost/formatPrice from src/dashboard/frontend/src/lib/displayCurrency.ts with a display argument added to the helper's signature and passed by its component from useMoneyFormat(), so the rendered value re-renders when the currency changes; use <Money mode=\"compact\"> where the PRD names compact, and update the listed tests' expected strings to the PRD §6.1 rules (pin locale en-US; default store is USD). D-9: remove the <DollarSign> icon and .slice(1) at KanbanCards.tsx:689."
+        },
+        "items": [
+          {
+            "id": "sweep-board-pipeline.ac1",
+            "title": "KanbanCards.tsx no longer imports DollarSign for the cost chip or calls .slice(1) on a formatted cost; the chip renders <Money mode=\"compact\">",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "sweep-board-pipeline.ac2",
+            "title": "kanban-utils formatCost returns '' for a zero or negative cost, as before",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "sweep-board-pipeline.ac3",
+            "title": "PipelineView's spend MetricIcon renders currencySymbol(display) ('$' for USD) and the God View top bar renders the label '$/MIN' for USD and '€/MIN' for EUR",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "sweep-board-pipeline.ac4",
+            "title": "Given a 1265287.43 pipeline row cost, the row renders '$1.27M'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "sweep-issue-views",
+        "title": "Migrate the cockpit metric strip, cost card and issue-view cost displays",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-04T15:30:00Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "frontend",
+          "issueLabel": "pan-6010",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/components/Stage/cockpit/IssueMetricStrip.tsx",
+            "src/dashboard/frontend/src/components/Stage/cockpit/CostCard.tsx",
+            "src/dashboard/frontend/src/components/issue-view/useIssueView.ts",
+            "src/dashboard/frontend/src/components/issue-view/AgentStepRow.tsx",
+            "src/dashboard/frontend/src/components/issue-view/ActiveAgentPanel.tsx",
+            "src/dashboard/frontend/src/components/issue-view/IssueHeaderFacts.tsx",
+            "src/dashboard/frontend/src/components/Stage/cockpit/IssueMissionControl.test.tsx"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "git grep -nE '\\$\\$\\{' -- src/dashboard/frontend/src/components/Stage/cockpit/IssueMetricStrip.tsx src/dashboard/frontend/src/components/Stage/cockpit/CostCard.tsx src/dashboard/frontend/src/components/issue-view/useIssueView.ts src/dashboard/frontend/src/components/issue-view/AgentStepRow.tsx src/dashboard/frontend/src/components/issue-view/ActiveAgentPanel.tsx src/dashboard/frontend/src/components/issue-view/IssueHeaderFacts.tsx",
+            "npm run typecheck:frontend",
+            "npm --prefix ./src/dashboard/frontend run test -- src/components/Stage/cockpit/IssueMissionControl.test.tsx"
+          ],
+          "expected_outputs": [
+            "git grep finds no $${ template in the swept files",
+            "frontend typecheck completes without errors",
+            "the listed tests pass"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-11",
+            "FR-12"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI for sweep-issue-views (FR-11, FR-12, D-8, D-9). For each file listed in files_scope (line references in the PRD §7 entry for sweep-issue-views), delete the local money helper(s), use useMoneyFormat() in React components; in plain modules (helpers that build rendered strings) call formatCost/formatPrice from src/dashboard/frontend/src/lib/displayCurrency.ts with a display argument added to the helper's signature and passed by its component from useMoneyFormat(), so the rendered value re-renders when the currency changes; use <Money mode=\"compact\"> where the PRD names compact, and update the listed tests' expected strings to the PRD §6.1 rules (pin locale en-US; default store is USD). Update the issue-view AgentStepRow, IssueHeaderFacts and useIssueView tests that pin these strings."
+        },
+        "items": [
+          {
+            "id": "sweep-issue-views.ac1",
+            "title": "useIssueView's session cost string keeps its ' · <n>k tok' suffix and renders the amount through formatCost (e.g. '$12.40 · 3k tok')",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "sweep-issue-views.ac2",
+            "title": "AgentStepRow no longer contains an inline copy of the useIssueView cost formatter; both call one helper",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "sweep-issue-views.ac3",
+            "title": "ActiveAgentPanel still renders 'loading' for an undefined spend and '$0.00' for zero",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "sweep-drawer-mobile",
+        "title": "Migrate the issue drawer, agent session drawer, specialist card and mobile issue sheet",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-04T15:30:00Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "frontend",
+          "issueLabel": "pan-6010",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/components/issue-detail/IssueDrawerDetails.tsx",
+            "src/dashboard/frontend/src/components/drawer/DrawerAgentSession.tsx",
+            "src/dashboard/frontend/src/components/SpecialistAgentCard.tsx",
+            "src/dashboard/frontend/src/components/mobile/issueSheetData.ts",
+            "src/dashboard/frontend/src/components/mobile/IssueSheetSections.tsx",
+            "src/dashboard/frontend/src/components/issue-detail/IssueDrawerDetails.test.tsx",
+            "src/dashboard/frontend/src/components/mobile/__tests__/issueSheetData.test.ts",
+            "src/dashboard/frontend/src/components/mobile/__tests__/MobileIssueSheet.test.tsx"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "git grep -nE '\\$\\$\\{' -- src/dashboard/frontend/src/components/issue-detail/IssueDrawerDetails.tsx src/dashboard/frontend/src/components/drawer/DrawerAgentSession.tsx src/dashboard/frontend/src/components/SpecialistAgentCard.tsx src/dashboard/frontend/src/components/mobile/issueSheetData.ts src/dashboard/frontend/src/components/mobile/IssueSheetSections.tsx",
+            "npm run typecheck:frontend",
+            "npm --prefix ./src/dashboard/frontend run test -- src/components/issue-detail/IssueDrawerDetails.test.tsx src/components/mobile/__tests__/issueSheetData.test.ts src/components/mobile/__tests__/MobileIssueSheet.test.tsx"
+          ],
+          "expected_outputs": [
+            "git grep finds no $${ template in the swept files",
+            "frontend typecheck completes without errors",
+            "the listed tests pass"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-11",
+            "FR-12"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI for sweep-drawer-mobile (FR-11, FR-12, D-8, D-9). For each file listed in files_scope (line references in the PRD §7 entry for sweep-drawer-mobile), delete the local money helper(s), use useMoneyFormat() in React components; in plain modules (helpers that build rendered strings) call formatCost/formatPrice from src/dashboard/frontend/src/lib/displayCurrency.ts with a display argument added to the helper's signature and passed by its component from useMoneyFormat(), so the rendered value re-renders when the currency changes; use <Money mode=\"compact\"> where the PRD names compact, and update the listed tests' expected strings to the PRD §6.1 rules (pin locale en-US; default store is USD). "
+        },
+        "items": [
+          {
+            "id": "sweep-drawer-mobile.ac1",
+            "title": "issueSheetData.ts no longer exports formatUsd; stageCostLine still returns 'work $3.00 · review $1.25' for those stage costs",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "sweep-drawer-mobile.ac2",
+            "title": "IssueDrawerDetails renders a 1265287.43 total as '$1,265,287' and omits a zero phase cost as before",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "sweep-drawer-mobile.ac3",
+            "title": "SpecialistAgentCard renders a 0.05 specialist cost as '$0.05'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "sweep-conversations-page",
+        "title": "Migrate the Conversations page, facets, session table and session detail",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-04T15:30:00Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "frontend",
+          "issueLabel": "pan-6010",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/components/conversations/FacetPanel.tsx",
+            "src/dashboard/frontend/src/components/conversations/SessionDetail.tsx",
+            "src/dashboard/frontend/src/components/conversations/SessionTable.tsx",
+            "src/dashboard/frontend/src/components/conversations/ConversationsPage.tsx",
+            "src/dashboard/frontend/src/components/conversations/__tests__/FacetPanel.test.tsx",
+            "src/dashboard/frontend/src/components/conversations/__tests__/SessionDetail.test.tsx",
+            "src/dashboard/frontend/src/components/conversations/__tests__/SessionTable.test.tsx",
+            "src/dashboard/frontend/src/components/conversations/__tests__/ConversationsPage.test.tsx",
+            "src/dashboard/frontend/src/components/conversations/__tests__/sessions-page-no-loss.test.tsx"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "git grep -nE '\\$\\$\\{' -- src/dashboard/frontend/src/components/conversations/FacetPanel.tsx src/dashboard/frontend/src/components/conversations/SessionDetail.tsx src/dashboard/frontend/src/components/conversations/SessionTable.tsx src/dashboard/frontend/src/components/conversations/ConversationsPage.tsx",
+            "npm run typecheck:frontend",
+            "npm --prefix ./src/dashboard/frontend run test -- src/components/conversations/__tests__/FacetPanel.test.tsx src/components/conversations/__tests__/SessionDetail.test.tsx src/components/conversations/__tests__/SessionTable.test.tsx src/components/conversations/__tests__/ConversationsPage.test.tsx src/components/conversations/__tests__/sessions-page-no-loss.test.tsx"
+          ],
+          "expected_outputs": [
+            "git grep finds no $${ template in the swept files",
+            "frontend typecheck completes without errors",
+            "the listed tests pass"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-11",
+            "FR-12"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI for sweep-conversations-page (FR-11, FR-12, D-8, D-9). For each file listed in files_scope (line references in the PRD §7 entry for sweep-conversations-page), delete the local money helper(s), use useMoneyFormat() in React components; in plain modules (helpers that build rendered strings) call formatCost/formatPrice from src/dashboard/frontend/src/lib/displayCurrency.ts with a display argument added to the helper's signature and passed by its component from useMoneyFormat(), so the rendered value re-renders when the currency changes; use <Money mode=\"compact\"> where the PRD names compact, and update the listed tests' expected strings to the PRD §6.1 rules (pin locale en-US; default store is USD). "
+        },
+        "items": [
+          {
+            "id": "sweep-conversations-page.ac1",
+            "title": "SessionDetail renders an estimated session cost of 0.000123 as '$0.00012' and the threshold warning as 'Estimated cost $0.0043 exceeds threshold $1.00 …' for those values",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "sweep-conversations-page.ac2",
+            "title": "Given a minCost filter of '5', the ConversationsPage filter chip renders 'Min cost: $5.00'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "sweep-conversations-page.ac3",
+            "title": "FacetPanel renders a 0.0043 workspace cost as '$0.0043' in both the workspace line and the range tooltip",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "sweep-model-prices",
+        "title": "Migrate per-1M model price displays and derive fallback price strings",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-04T15:30:00Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "frontend",
+          "issueLabel": "pan-6010",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/components/shared/ModelPicker/ModelPicker.tsx",
+            "src/dashboard/frontend/src/components/chat/ModelPicker.tsx",
+            "src/dashboard/frontend/src/components/Settings/OpenRouterModelBrowser.tsx",
+            "src/dashboard/frontend/src/components/shared/costWarning.tsx",
+            "src/dashboard/frontend/src/components/Settings/sections/CrewRow.tsx",
+            "src/dashboard/frontend/src/components/Settings/sections/TieredExecutionSection.tsx",
+            "src/dashboard/frontend/src/components/shared/ModelPicker/ModelPicker.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "git grep -nE '\\$\\$\\{' -- src/dashboard/frontend/src/components/shared/ModelPicker/ModelPicker.tsx src/dashboard/frontend/src/components/chat/ModelPicker.tsx src/dashboard/frontend/src/components/Settings/OpenRouterModelBrowser.tsx src/dashboard/frontend/src/components/shared/costWarning.tsx src/dashboard/frontend/src/components/Settings/sections/CrewRow.tsx src/dashboard/frontend/src/components/Settings/sections/TieredExecutionSection.tsx",
+            "npm run typecheck:frontend",
+            "npm --prefix ./src/dashboard/frontend run test -- src/components/shared/ModelPicker/ModelPicker.test.ts"
+          ],
+          "expected_outputs": [
+            "git grep finds no $${ template in the swept files",
+            "frontend typecheck completes without errors",
+            "the listed tests pass"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-11",
+            "FR-12"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI for sweep-model-prices (FR-11, FR-12, D-8, D-9). For each file listed in files_scope (line references in the PRD §7 entry for sweep-model-prices), delete the local money helper(s), use useMoneyFormat() in React components; in plain modules (helpers that build rendered strings) call formatCost/formatPrice from src/dashboard/frontend/src/lib/displayCurrency.ts with a display argument added to the helper's signature and passed by its component from useMoneyFormat(), so the rendered value re-renders when the currency changes; use <Money mode=\"compact\"> where the PRD names compact, and update the listed tests' expected strings to the PRD §6.1 rules (pin locale en-US; default store is USD). D-10: derive the fallback lists' costDisplay (shared/ModelPicker/ModelPicker.tsx:84-93, chat/ModelPicker.tsx:105-138) from costPer1MTokens with formatPrice."
+        },
+        "items": [
+          {
+            "id": "sweep-model-prices.ac1",
+            "title": "shared ModelPicker formatCost(null) returns 'Pricing unavailable', formatCost(0) returns 'FREE' ('See pricing' for dashscope), formatCost(0.3) returns '$0.30/1M' and formatCost(24) returns '$24.00/1M'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "sweep-model-prices.ac2",
+            "title": "When the sweep is done, git grep -n 'function formatCost' -- src/dashboard/frontend/src/components/chat/ModelPicker.tsx returns no match and the file imports formatCost from shared/ModelPicker",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "sweep-model-prices.ac3",
+            "title": "Neither ModelPicker file contains a literal costDisplay string starting with '$'; fallback entries compute costDisplay from costPer1MTokens",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "sweep-model-prices.ac4",
+            "title": "costWarningTitle(level, 24) contains '($24.00/1M tokens)'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "sweep-settings-estimates",
+        "title": "Migrate Settings cost estimates (background AI, conversation search reindex)",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-04T15:30:00Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "frontend",
+          "issueLabel": "pan-6010",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/components/Settings/sections/BackgroundAiSection.tsx",
+            "src/dashboard/frontend/src/components/Settings/sections/ConversationSearchSection.tsx",
+            "src/dashboard/frontend/src/components/Settings/ReindexConfirmDialog.tsx",
+            "src/dashboard/frontend/src/components/Settings/sections/__tests__/BackgroundAiSection.test.tsx"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "git grep -nE '\\$\\$\\{' -- src/dashboard/frontend/src/components/Settings/sections/BackgroundAiSection.tsx src/dashboard/frontend/src/components/Settings/sections/ConversationSearchSection.tsx src/dashboard/frontend/src/components/Settings/ReindexConfirmDialog.tsx",
+            "npm run typecheck:frontend",
+            "npm --prefix ./src/dashboard/frontend run test -- src/components/Settings/sections/__tests__/BackgroundAiSection.test.tsx"
+          ],
+          "expected_outputs": [
+            "git grep finds no $${ template in the swept files",
+            "frontend typecheck completes without errors",
+            "the listed tests pass"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-11",
+            "FR-12"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI for sweep-settings-estimates (FR-11, FR-12, D-8, D-9). For each file listed in files_scope (line references in the PRD §7 entry for sweep-settings-estimates), delete the local money helper(s), use useMoneyFormat() in React components; in plain modules (helpers that build rendered strings) call formatCost/formatPrice from src/dashboard/frontend/src/lib/displayCurrency.ts with a display argument added to the helper's signature and passed by its component from useMoneyFormat(), so the rendered value re-renders when the currency changes; use <Money mode=\"compact\"> where the PRD names compact, and update the listed tests' expected strings to the PRD §6.1 rules (pin locale en-US; default store is USD). "
+        },
+        "items": [
+          {
+            "id": "sweep-settings-estimates.ac1",
+            "title": "BackgroundAiSection renders a 24-hour spend of 1.5 as '$1.50'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "sweep-settings-estimates.ac2",
+            "title": "Given a 0.0043 reindex estimate, ReindexConfirmDialog and ConversationSearchSection each renders '$0.0043'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "sweep-resources",
+        "title": "Migrate paid resources, held machines and the resources history chart",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-04T15:30:00Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "frontend",
+          "issueLabel": "pan-6010",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/components/resources/PaidResourcesSection.tsx",
+            "src/dashboard/frontend/src/components/resources/HeldByIssueSection.tsx",
+            "src/dashboard/frontend/src/components/resources/history/historyModel.ts",
+            "src/dashboard/frontend/src/components/resources/history/HistoryChart.tsx",
+            "src/dashboard/frontend/src/components/resources/history/historyModel.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "git grep -nE '\\$\\$\\{' -- src/dashboard/frontend/src/components/resources/PaidResourcesSection.tsx src/dashboard/frontend/src/components/resources/HeldByIssueSection.tsx src/dashboard/frontend/src/components/resources/history/historyModel.ts src/dashboard/frontend/src/components/resources/history/HistoryChart.tsx",
+            "npm run typecheck:frontend",
+            "npm --prefix ./src/dashboard/frontend run test -- src/components/resources/history/historyModel.test.ts"
+          ],
+          "expected_outputs": [
+            "git grep finds no $${ template in the swept files",
+            "frontend typecheck completes without errors",
+            "the listed tests pass"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-11",
+            "FR-12"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI for sweep-resources (FR-11, FR-12, D-8, D-9). For each file listed in files_scope (line references in the PRD §7 entry for sweep-resources), delete the local money helper(s), use useMoneyFormat() in React components; in plain modules (helpers that build rendered strings) call formatCost/formatPrice from src/dashboard/frontend/src/lib/displayCurrency.ts with a display argument added to the helper's signature and passed by its component from useMoneyFormat(), so the rendered value re-renders when the currency changes; use <Money mode=\"compact\"> where the PRD names compact, and update the listed tests' expected strings to the PRD §6.1 rules (pin locale en-US; default store is USD). "
+        },
+        "items": [
+          {
+            "id": "sweep-resources.ac1",
+            "title": "PaidResourcesSection renders 'not measured' for a null value and '$0.12/h' for a 0.12 per-hour rate using the shared <Money>",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "sweep-resources.ac2",
+            "title": "historyModel formatValue('cost', 1.234) still returns '$1.23/h'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "sweep-resources.ac3",
+            "title": "HistoryChart's cost axis title reads 'Cost per hour' and HeldByIssueSection no longer contains the literal '$0'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "sweep-cli-cost",
+        "title": "Migrate pan cost and the cost report to formatDisplayCost",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-04T15:30:00Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "backend",
+          "issueLabel": "pan-6010",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/cost.ts",
+            "src/cli/commands/cost.ts",
+            "tests/cli/commands/cost.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run tests/cli/commands/cost.test.ts",
+            "npm run typecheck",
+            "git grep -n 'formatCost' -- src/lib/cost.ts src/cli/commands/cost.ts"
+          ],
+          "expected_outputs": [
+            "cost.test.ts passes",
+            "typecheck completes without errors",
+            "git grep finds no formatCost in either file"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-9",
+            "FR-11"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-21 (FR-11). In src/lib/cost.ts delete formatCost (:676) and make generateReport (:621-671) use formatDisplayCost from ./currency/display.js. In src/cli/commands/cost.ts import formatDisplayCost from ../../lib/currency/display.js for every cost site (:167-563). Update tests/cli/commands/cost.test.ts expectations to the PRD §6.1 rules and pin display by pointing OVERDECK_HOME at a temp dir with no display block."
+        },
+        "items": [
+          {
+            "id": "sweep-cli-cost.ac1",
+            "title": "src/lib/cost.ts no longer exports formatCost and generateReport renders totals through formatDisplayCost",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "sweep-cli-cost.ac2",
+            "title": "Given no display block, tests/cli/commands/cost.test.ts asserts 'synthesis: $0.05 (1 call)' where it previously asserted '$0.0500'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "sweep-cli-cost.ac3",
+            "title": "Given display.currency EUR with a cached rate in the temp OVERDECK_HOME, the pan cost total line renders the amount with '€'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "sweep-cli-misc",
+        "title": "Migrate lane and conversations CLI cost output to formatDisplayCost",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-04T15:30:00Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "backend",
+          "issueLabel": "pan-6010",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/cli/commands/lane.ts",
+            "src/cli/commands/conversations/show.ts",
+            "src/cli/commands/conversations/cost.ts",
+            "src/cli/commands/conversations/format.ts",
+            "src/cli/commands/conversations/enrich.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "git grep -nE '\\$\\$\\{' -- src/cli/commands/lane.ts src/cli/commands/conversations",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "git grep finds no $${ in the swept CLI files",
+            "typecheck completes without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-11"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-22 (FR-11). Use formatDisplayCost in src/cli/commands/lane.ts (:323, keeps '-' for null), src/cli/commands/conversations/show.ts (:131), conversations/cost.ts (:71, 78), conversations/format.ts (:30), conversations/enrich.ts (:23 helper keeps the ' estimated' suffix; :117-118 threshold lines). Update any test pinning these strings."
+        },
+        "items": [
+          {
+            "id": "sweep-cli-misc.ac1",
+            "title": "pan lane's table renders a 12.4 lane cost as '$12.40' and a null cost as '-'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "sweep-cli-misc.ac2",
+            "title": "The conversations enrich helper renders an estimated 0.0043 cost as '$0.0043 estimated'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "sweep-cli-misc.ac3",
+            "title": "pan conversations show prints an estimated cost of 0.000123 as '$0.00012', and pan conversations cost prints a 1265287.43 total as '$1,265,287'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "sweep-server-fixed-usd",
+        "title": "Use fixed-USD formatUsd for logged, persisted and agent-facing cost strings",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-04T15:30:00Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "backend",
+          "issueLabel": "pan-6010",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/cloister/service-health.ts",
+            "src/lib/cloister/handoff-context.ts",
+            "src/lib/conversations/scanner.ts",
+            "src/lib/conversations/enrichment/index.ts",
+            "src/lib/costs/migration.ts",
+            "src/lib/memory/providers/policy.ts",
+            "src/lib/smart-model-selector.ts",
+            "src/dashboard/server/services/domain-services.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "git grep -nE '\\$\\$\\{' -- src/lib/cloister/service-health.ts src/lib/cloister/handoff-context.ts src/lib/conversations src/lib/costs/migration.ts src/lib/memory/providers/policy.ts src/lib/smart-model-selector.ts src/dashboard/server/services/domain-services.ts",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "git grep finds no $${ in the swept files",
+            "typecheck completes without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-11"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-23 and D-7. Replace `$${x.toFixed(n)}` with formatUsd(x) (from @overdeck/contracts) in src/lib/cloister/service-health.ts (:383, 387), src/lib/cloister/handoff-context.ts (:209), src/lib/conversations/scanner.ts (:385-386), src/lib/conversations/enrichment/index.ts (:263), src/lib/costs/migration.ts (:470), src/lib/memory/providers/policy.ts (:50, cap and spend), src/lib/smart-model-selector.ts (:401, price via formatUsd(x, { mode: 'price' }) + '/1M'), src/dashboard/server/services/domain-services.ts (:184; a non-number cost keeps the raw value). These strings never convert to the display currency. Update any test pinning them."
+        },
+        "items": [
+          {
+            "id": "sweep-server-fixed-usd.ac1",
+            "title": "The cost-limit log line renders '$12.40 / $50.00' for currentCost 12.4 and limit 50 via formatUsd",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "sweep-server-fixed-usd.ac2",
+            "title": "serializeHandoffContext renders '**Cost So Far:** $0.0043' for costSoFar 0.0043, unaffected by display.currency",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "sweep-server-fixed-usd.ac3",
+            "title": "The activity feed message renders 'Cost event: $0.42 for <agent>' for a numeric cost of 0.42 and keeps the raw value when cost is not a number",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "money-guard",
+        "title": "Reject ad-hoc money formatting with ESLint",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-04T15:30:00Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "infra",
+          "issueLabel": "pan-6010",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            ".eslintrc.cjs",
+            "tests/unit/scripts/eslint-money-format-guard.test.ts",
+            "src/dashboard/frontend/src/components/chat/composerTriggers.ts",
+            "src/lib/database/driver.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run tests/unit/scripts/eslint-money-format-guard.test.ts tests/unit/scripts/eslint-font-family-guard.test.ts",
+            "npx eslint src/ --ext .js,.ts,.tsx --no-inline-config"
+          ],
+          "expected_outputs": [
+            "both guard tests pass",
+            "eslint reports zero errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-13"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-24 (FR-13, D-12). In .eslintrc.cjs define MONEY_FORMAT_SELECTORS with the four verified selectors from the PRD and the PAN-6010 message; add a top-level override for src/**/*.ts(x) (excluding *.test.*, __tests__, frontend test-utils) placed before the server override, and spread the selectors into the server override and the PAN-5929 font override arrays (ESLint replaces a rule's options across overrides). Rewrite the two non-money hits: src/dashboard/frontend/src/components/chat/composerTriggers.ts:68 to use const SKILL_TRIGGER_PREFIX = '$' and src/lib/database/driver.ts:140 to use const DOLLAR_PARAM_PREFIX = '$'. Add tests/unit/scripts/eslint-money-format-guard.test.ts modeled on eslint-font-family-guard.test.ts."
+        },
+        "items": [
+          {
+            "id": "money-guard.ac1",
+            "title": "Given fixture code `$${x.toFixed(2)}`, `'$' + x`, `<b>${x}</b>` and `{ style: 'currency' }` linted at src/dashboard/frontend/src/components/GuardFixture.tsx, eslint reports each with the PAN-6010 message",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "money-guard.ac2",
+            "title": "The same template fixture is rejected at src/dashboard/frontend/src/components/resources/GuardFixture.tsx, src/dashboard/server/routes/GuardFixture.ts and src/cli/GuardFixture.ts, while the existing font-family and execSync rules still fire there",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "money-guard.ac3",
+            "title": "Given formatCost(x), `${a}$`, `^${x}$`, or the template fixture at a *.test.tsx path, eslint returns no money finding",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "money-guard.ac4",
+            "title": "npx eslint src/ --ext .js,.ts,.tsx --no-inline-config exits 0 with all sweeps merged",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "docs",
+        "title": "Document the currency setting and record the changelog entry",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-04T15:30:00Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "docs",
+          "issueLabel": "pan-6010",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "configuration/currency.mdx",
+            "docs.json",
+            "changelog.d/pan-6010.md",
+            ".overdeck/context/codebase/conventions.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npm run lint:docs",
+            "npm run lint:last-verified"
+          ],
+          "expected_outputs": [
+            "lint:docs passes",
+            "lint:last-verified passes"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-14"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-25 (FR-14). Create configuration/currency.mdx (title 'Currency') covering the display.currency/display.locale YAML block, Settings -> Currency, the formatting rules with examples in inline code, the ECB rate source via api.frankfurter.dev (about 30 currencies, fetched by the dashboard server at most once a day only when the currency is not USD, cached at ~/.overdeck/cache/exchange-rates.json, used up to 7 days), that the CLI only reads the cache, and the 'USD 12.40' fallback with its four reasons. Register it in docs.json after \"configuration/appearance\" (line 154). Add changelog.d/pan-6010.md with '#### New' and '#### Improved' bullets linking issue #6010. Add the money-formatting bullet from the PRD to the 'Code rules' list in .overdeck/context/codebase/conventions.md without changing its last-verified line. Write prose dollar signs as &#36; and '<' before a digit as &lt;."
+        },
+        "items": [
+          {
+            "id": "docs.ac1",
+            "title": "configuration/currency.mdx shows a YAML example with `display:`, `currency: EUR` and `locale: de-DE`, and states that rates are fetched at most once a day and only when the currency is not USD",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs.ac2",
+            "title": "configuration/currency.mdx contains the fallback example `USD 12.40` and names the reasons no-rate, stale-rate (older than 7 days), unsupported-currency and invalid-currency",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs.ac3",
+            "title": "docs.json lists \"configuration/currency\" directly after \"configuration/appearance\", and changelog.d/pan-6010.md contains a '#### New' bullet linking https://github.com/eltmon/overdeck/issues/6010",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs.ac4",
+            "title": ".overdeck/context/codebase/conventions.md contains a bullet naming formatMoney, formatCost, formatDisplayCost and formatUsd, and its last-verified line is unchanged",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      }
+    ],
+    "edges": [
+      {
+        "from": "money-core",
+        "to": "exchange-rates",
+        "type": "blocks"
+      },
+      {
+        "from": "money-core",
+        "to": "display-resolver",
+        "type": "blocks"
+      },
+      {
+        "from": "money-core",
+        "to": "frontend-money-store",
+        "type": "blocks"
+      },
+      {
+        "from": "money-core",
+        "to": "sweep-server-fixed-usd",
+        "type": "blocks"
+      },
+      {
+        "from": "money-core",
+        "to": "settings-api-display",
+        "type": "blocks"
+      },
+      {
+        "from": "display-config",
+        "to": "display-resolver",
+        "type": "blocks"
+      },
+      {
+        "from": "display-config",
+        "to": "settings-api-display",
+        "type": "blocks"
+      },
+      {
+        "from": "exchange-rates",
+        "to": "display-resolver",
+        "type": "blocks"
+      },
+      {
+        "from": "display-resolver",
+        "to": "display-currency-route",
+        "type": "blocks"
+      },
+      {
+        "from": "display-resolver",
+        "to": "sweep-cli-cost",
+        "type": "blocks"
+      },
+      {
+        "from": "display-resolver",
+        "to": "sweep-cli-misc",
+        "type": "blocks"
+      },
+      {
+        "from": "settings-api-tts-extract",
+        "to": "settings-api-display",
+        "type": "blocks"
+      },
+      {
+        "from": "frontend-money-store",
+        "to": "settings-currency-section",
+        "type": "blocks"
+      },
+      {
+        "from": "frontend-money-store",
+        "to": "sweep-costs-page",
+        "type": "blocks"
+      },
+      {
+        "from": "frontend-money-store",
+        "to": "sweep-metrics-home",
+        "type": "blocks"
+      },
+      {
+        "from": "frontend-money-store",
+        "to": "sweep-deck-conversations",
+        "type": "blocks"
+      },
+      {
+        "from": "frontend-money-store",
+        "to": "sweep-deck-activity",
+        "type": "blocks"
+      },
+      {
+        "from": "frontend-money-store",
+        "to": "sweep-board-pipeline",
+        "type": "blocks"
+      },
+      {
+        "from": "frontend-money-store",
+        "to": "sweep-issue-views",
+        "type": "blocks"
+      },
+      {
+        "from": "frontend-money-store",
+        "to": "sweep-drawer-mobile",
+        "type": "blocks"
+      },
+      {
+        "from": "frontend-money-store",
+        "to": "sweep-conversations-page",
+        "type": "blocks"
+      },
+      {
+        "from": "frontend-money-store",
+        "to": "sweep-model-prices",
+        "type": "blocks"
+      },
+      {
+        "from": "frontend-money-store",
+        "to": "sweep-settings-estimates",
+        "type": "blocks"
+      },
+      {
+        "from": "frontend-money-store",
+        "to": "sweep-resources",
+        "type": "blocks"
+      },
+      {
+        "from": "settings-api-display",
+        "to": "settings-currency-section",
+        "type": "blocks"
+      },
+      {
+        "from": "sweep-costs-page",
+        "to": "money-guard",
+        "type": "blocks"
+      },
+      {
+        "from": "sweep-metrics-home",
+        "to": "money-guard",
+        "type": "blocks"
+      },
+      {
+        "from": "sweep-deck-conversations",
+        "to": "money-guard",
+        "type": "blocks"
+      },
+      {
+        "from": "sweep-deck-activity",
+        "to": "money-guard",
+        "type": "blocks"
+      },
+      {
+        "from": "sweep-board-pipeline",
+        "to": "money-guard",
+        "type": "blocks"
+      },
+      {
+        "from": "sweep-issue-views",
+        "to": "money-guard",
+        "type": "blocks"
+      },
+      {
+        "from": "sweep-drawer-mobile",
+        "to": "money-guard",
+        "type": "blocks"
+      },
+      {
+        "from": "sweep-conversations-page",
+        "to": "money-guard",
+        "type": "blocks"
+      },
+      {
+        "from": "sweep-model-prices",
+        "to": "money-guard",
+        "type": "blocks"
+      },
+      {
+        "from": "sweep-settings-estimates",
+        "to": "money-guard",
+        "type": "blocks"
+      },
+      {
+        "from": "sweep-resources",
+        "to": "money-guard",
+        "type": "blocks"
+      },
+      {
+        "from": "sweep-cli-cost",
+        "to": "money-guard",
+        "type": "blocks"
+      },
+      {
+        "from": "sweep-cli-misc",
+        "to": "money-guard",
+        "type": "blocks"
+      },
+      {
+        "from": "sweep-server-fixed-usd",
+        "to": "money-guard",
+        "type": "blocks"
+      }
+    ]
+  },
+  "status": "proposed"
+}
