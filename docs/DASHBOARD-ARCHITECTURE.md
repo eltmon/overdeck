@@ -519,9 +519,10 @@ door that does not exist; a real record read door would be a separate change.
     from the same kind of cache: up to 60 s old, refreshed in the background once it is
     2 s old, so a request does no lane I/O. A stand-in archived here or by its owner
     (`mirror.ownerArchived`) is left out of the merge (`isListedRemoteLane`), and lane
-    fields are computed only for the runs of listed stand-ins. A lane launch, stop or
+    fields are computed only for the runs of listed stand-ins. A remote lane launch or
     reap through `/api/lanes` drops that context (`invalidateConversationMergeContext`),
     so a newly launched remote lane nests under its orchestrator on the next request.
+    Local lane changes keep it, so they never make a list request wait for a rebuild.
     `GET /api/conversations/:id` starts its independent reads together.
   - A new conversation's panel leaves "Starting…" on its SessionStart hook: the hook's
     `agent.activity_changed` heartbeat for the conversation's session name reaches

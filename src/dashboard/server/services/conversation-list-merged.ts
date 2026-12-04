@@ -79,7 +79,7 @@ interface MergeContext {
  * on a busy dashboard it added 2-6 s to every page-1 GET /api/conversations.
  * A request answers from the last context (up to 60 s old) and refreshes it in
  * the background once it is 2 s old, so a change it did not cause shows on the
- * first request after that refresh finishes. A lane launch, stop or reap through
+ * first request after that refresh finishes. A remote lane launch or reap through
  * this dashboard drops the context (`invalidateConversationMergeContext`), so
  * the next request rebuilds it.
  */

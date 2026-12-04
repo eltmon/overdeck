@@ -30,7 +30,7 @@ import { launchLane, type LaneLaunchDeps, type LocalLanePlacement, type RemoteLa
 import { LaneReapError, reapLane } from '../../../lib/lanes/reap.js';
 import { markRemoteLaneArchived, readRemoteLane } from '../../../lib/lanes/remote-lanes.js';
 import { LaneLaunchError, type LaneLaunchRequest } from '../../../lib/lanes/types.js';
-import { invalidateLaneViews as invalidateLaneViewMemo, listLaneViews, type LaneViewFilter } from '../../../lib/lanes/views.js';
+import { invalidateLaneViews, listLaneViews, type LaneViewFilter } from '../../../lib/lanes/views.js';
 import { stopConversationRuntime } from '../../../lib/overdeck/conversation-runtime.js';
 import { recordConversationStop } from '../../../lib/overdeck/conversation-stop-marks.js';
 import { getConversationByName, LANE_ROLES, markConversationEnded, type LaneRole, type LegacyConversation } from '../../../lib/overdeck/conversations.js';
@@ -47,11 +47,13 @@ import { validateOrigin } from './origin-validation.js';
 
 /**
  * Drops the lane view memo and the conversation list's remote-lane context after
- * a launch, stop or reap, so the next lane view and the next GET
- * /api/conversations nest a new remote lane at once (PAN-5805).
+ * a remote lane is launched or reaped, so the next GET /api/conversations nests or
+ * drops its stand-in at once (PAN-5805). Local lane changes keep the context: it
+ * holds only remote lanes, and dropping it makes the next list request wait for a
+ * full rebuild.
  */
-function invalidateLaneViews(): void {
-  invalidateLaneViewMemo();
+function invalidateRemoteLaneCaches(): void {
+  invalidateLaneViews();
   invalidateConversationMergeContext();
 }
 
@@ -154,12 +156,12 @@ export async function handleRemoteLaneReap(
   const answer = await postWorkDoor(deps, owner.link, `/api/machines/work/lanes/${encodeURIComponent(name)}/reap`, options, caller);
   if (answer.status === 200) {
     if (!options.keep) await markRemoteLaneArchived(name, deps.now().toISOString());
-    invalidateLaneViews();
+    invalidateRemoteLaneCaches();
     return jsonResponse(answer.json);
   }
   if (answer.status === 404 && (answer.json as { code?: unknown } | null)?.code === 'unknown-lane') {
     await markRemoteLaneArchived(name, deps.now().toISOString());
-    invalidateLaneViews();
+    invalidateRemoteLaneCaches();
     const warning = `the lane is gone from ${remote.facts.label}; archived it here`;
     return jsonResponse({ removed: false, archived: true, parkedPatch: null, warnings: [warning] });
   }
@@ -222,8 +224,12 @@ export async function handleLaneLaunch(
 ): Promise<HttpServerResponse.HttpServerResponse> {
   try {
     const result = await deps.launch(request, { resolveMachine: laneMachineResolver(context, deps) });
-    invalidateLaneViews();
-    if (result.machine) deps.follow(result.conversation.name);
+    if (result.machine) {
+      invalidateRemoteLaneCaches();
+      deps.follow(result.conversation.name);
+    } else {
+      invalidateLaneViews();
+    }
     return jsonResponse(result, { status: 201 });
   } catch (error: unknown) {
     return errorResponse(error, 'launch');

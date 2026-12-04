@@ -11,6 +11,7 @@ const launchMock = vi.fn();
 const listMock = vi.fn();
 const invalidateMock = vi.fn();
 const invalidateMergeMock = vi.fn();
+const followMock = vi.fn();
 const getByNameMock = vi.fn();
 const reapMock = vi.fn();
 const ARCHIVE_DEPS = { marker: 'archive-deps' };
@@ -20,7 +21,8 @@ vi.mock('../../../../lib/lanes/views.js', () => ({
   listLaneViews: (...args: unknown[]) => listMock(...args),
   invalidateLaneViews: () => invalidateMock(),
 }));
-// PAN-5805: a launch or reap also drops the conversation list's remote-lane context.
+// PAN-5805: only a remote launch drops the conversation list's remote-lane context.
+vi.mock('../../services/remote-lane-follower.js', () => ({ followRemoteLane: (name: string) => followMock(name) }));
 vi.mock('../../services/conversation-list-merged.js', () => ({ invalidateConversationMergeContext: () => invalidateMergeMock() }));
 vi.mock('../../../../lib/lanes/reap.js', () => ({
   reapLane: (...args: unknown[]) => reapMock(...args),
@@ -61,6 +63,7 @@ beforeEach(() => {
   listMock.mockReset();
   invalidateMock.mockReset();
   invalidateMergeMock.mockReset();
+  followMock.mockReset();
   getByNameMock.mockReset();
   reapMock.mockReset();
 });
@@ -92,14 +95,23 @@ describe('lanes routes (PAN-4223 WI-5)', () => {
     expect(res).toEqual({ status: 409, json: { error: 'lane hotel/663 builder is live as conversation #7' } });
   });
 
-  it('returns 201 with the launch result and drops the view memo and the list lane context', async () => {
+  it('returns 201 with the launch result and drops the view memo', async () => {
     const result = { conversation: { id: 9, name: 'lane-1' }, cwd: '/home/u/lanes/hotel-663', branch: 'hotel/663', iteration: 1, warnings: [] };
     launchMock.mockResolvedValue(result);
     const res = await call('POST', '/api/lanes', { body: { ...BODY, replace: true } });
     expect(res).toEqual({ status: 201, json: result });
     expect(launchMock).toHaveBeenCalledWith({ ...BODY, replace: true }, { resolveMachine: expect.any(Function) });
     expect(invalidateMock).toHaveBeenCalledTimes(1);
+    expect(invalidateMergeMock).not.toHaveBeenCalled();
+  });
+
+  it('drops the list lane context and follows the lane after a remote launch', async () => {
+    const result = { conversation: { id: 9, name: 'lane-1' }, cwd: '/home/desk/lanes/hotel-663', branch: 'hotel/663', iteration: 1, warnings: [], machine: { environmentId: 'env-desk', label: 'desk' } };
+    launchMock.mockResolvedValue(result);
+    expect((await call('POST', '/api/lanes', { body: { ...BODY, machine: 'desk' } })).status).toBe(201);
+    expect(invalidateMock).toHaveBeenCalledTimes(1);
     expect(invalidateMergeMock).toHaveBeenCalledTimes(1);
+    expect(followMock).toHaveBeenCalledWith('lane-1');
   });
 
   it('rejects a body missing required fields or with wrong types', async () => {
@@ -135,7 +147,7 @@ describe('lanes routes (PAN-4223 WI-5)', () => {
     expect(res).toEqual({ status: 200, json: { removed: true, archived: false, parkedPatch: null, warnings: [] } });
     expect(reapMock).toHaveBeenCalledWith('lane-1', { park: false, keep: true }, { archive: ARCHIVE_DEPS });
     expect(invalidateMock).toHaveBeenCalledTimes(1);
-    expect(invalidateMergeMock).toHaveBeenCalledTimes(1);
+    expect(invalidateMergeMock).not.toHaveBeenCalled();
   });
 
   it('passes a reap refusal status through and rejects a non-boolean flag', async () => {
