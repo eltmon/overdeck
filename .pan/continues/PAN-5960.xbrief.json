@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-5960",
   "created": "2026-12-04T14:47:26.750Z",
-  "updated": "2026-12-04T14:47:54.672Z",
+  "updated": "2026-12-04T14:47:59.206Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -34,6 +34,11 @@
     "concepts-remote-subsection.ac5": {
       "status": "completed",
       "doneAt": "2026-12-04T14:47:54.671Z"
+    },
+    "changelog-entry": {
+      "status": "in_progress",
+      "claimedBy": "conv-20261203-8731",
+      "claimedAt": "2026-12-04T14:47:59.206Z"
     }
   }
 }
