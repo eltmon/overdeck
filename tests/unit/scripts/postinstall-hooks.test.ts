@@ -66,9 +66,10 @@ function makeCheckout(rootDir: string, gitKind: GitKind): void {
 function runPostinstall(root: string, home: string) {
   return spawnSync(process.execPath, [join(root, 'scripts', 'postinstall.mjs')], {
     encoding: 'utf-8',
-    // USERPROFILE too: on Windows, os.homedir() reads USERPROFILE, not HOME.
-    // Without it a Windows test run resolves BIN_DIR to the developer's real
-    // ~/.overdeck/bin and replaces stop-hook/pan-hook-lib.sh there (CodeRabbit).
+    // USERPROFILE too: on Windows, Node's home-directory lookup reads that
+    // variable, not HOME. Without it a Windows test run resolves BIN_DIR to
+    // the developer's real bin directory and replaces stop-hook and
+    // pan-hook-lib.sh there (CodeRabbit).
     env: { ...process.env, HOME: home, USERPROFILE: home },
   });
 }
@@ -107,6 +108,33 @@ describe('postinstall.mjs — atomic hook writes', () => {
     } finally {
       closeSync(fd);
     }
+  });
+
+  it('removes the temp file when the rename step itself fails (cleanup regression)', () => {
+    // copyFileSync and chmodSync both succeed for stop-hook here, so the
+    // temp file exists on disk, and only renameSync fails: the target is
+    // an existing non-empty directory (EISDIR). This exercises the catch
+    // block's own rmSync(tmp, { force: true }) cleanup, not merely the
+    // case where no temp file was ever created — removing that cleanup
+    // line would leave the `.tmp-` entry behind and fail the assertion
+    // below. The other hook (pan-hook-lib.sh) is unaffected, demonstrating
+    // the per-hook try/catch still isolates the failure.
+    const root = makeTempDir('pan-postinstall-checkout-');
+    makeCheckout(root, 'dir');
+
+    const home = makeTempDir('pan-postinstall-home-');
+    const binDir = join(home, '.overdeck', 'bin');
+    mkdirSync(binDir, { recursive: true });
+    const blockedTarget = join(binDir, 'stop-hook');
+    mkdirSync(blockedTarget);
+    writeFileSync(join(blockedTarget, 'occupied.txt'), 'x');
+
+    const result = runPostinstall(root, home);
+
+    expect(result.status).toBe(0);
+    expect(readdirSync(binDir).some((name) => name.includes('.tmp-'))).toBe(false);
+    expect(statSync(blockedTarget).isDirectory()).toBe(true);
+    expect(readFileSync(join(binDir, 'pan-hook-lib.sh'), 'utf-8')).toBe('#!/bin/bash\necho lib\n');
   });
 
   it('imports no child_process module', () => {
@@ -223,6 +251,14 @@ describe('postinstall.mjs — checkout classification (D5)', () => {
   it('installs from a plain clone under workspaces/ with no feature- prefix', () => {
     const base = makeTempDir('pan-postinstall-root-');
     expectInstall(join(base, 'workspaces', 'overdeck'), 'dir');
+  });
+
+  it('installs when "workspaces/feature-" appears in the path but not as its own segment pair (CodeRabbit follow-up)', () => {
+    // The path classification is anchored to exact path segments, not a
+    // substring match: a directory literally named "notworkspaces" must
+    // not be mistaken for the "workspaces" segment.
+    const base = makeTempDir('pan-postinstall-root-');
+    expectInstall(join(base, 'notworkspaces', 'feature-x'), 'dir');
   });
 
   it('installs from a pan reload generation', () => {

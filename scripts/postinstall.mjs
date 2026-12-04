@@ -3,11 +3,15 @@
  * Postinstall script for Overdeck
  *
  * Automatically syncs hooks after npm install/upgrade if Overdeck
- * has been initialized (bin dir exists). Hooks sync only from the primary
- * checkout, a linked worktree on `main`, a `pan reload` generation, or an
- * installed package — never from a feature workspace or other unmerged
- * worktree, whose hooks would otherwise replace the shared ones every
- * session on the host runs (PAN-6029).
+ * has been initialized (bin dir exists). The hook *scripts* this writes
+ * sync only from the primary checkout, a linked worktree on `main`, a
+ * `pan reload` generation, or an installed package — never from a
+ * feature workspace or other unmerged worktree, whose hook scripts would
+ * otherwise replace the shared ones every session on the host runs
+ * (PAN-6029). That guard covers only which hook scripts land in
+ * ~/.overdeck/bin: this file itself still runs unsandboxed from any
+ * branch at the verification gate's `bun install` — sandboxing
+ * install-time code is tracked in #6004.
  */
 
 import { existsSync, readdirSync, copyFileSync, chmodSync, mkdirSync, accessSync, constants, renameSync, rmSync, statSync, lstatSync, readFileSync } from 'fs';
@@ -48,12 +52,31 @@ function hintMissingPan() {
   );
 }
 
+// PAN-6029: true when `root` sits under a `workspaces/feature-<anything>`
+// directory pair anywhere in its own path. Anchored to actual path
+// segments (split on both `/` and `\`, so it works on Windows too) rather
+// than a substring/regex match against the raw string, so an unrelated
+// directory that merely contains the text "workspaces/feature-" (for
+// example a username) is never mistaken for an Overdeck feature
+// workspace. This is the fast path for Overdeck's own convention; the
+// `.git`-branch check below (rows 5-7) is the second, general-purpose net
+// that still catches a feature checkout laid out differently.
+function isUnderFeatureWorkspace(root) {
+  const segments = root.split(/[/\\]+/).filter(Boolean);
+  for (let i = 0; i < segments.length - 1; i++) {
+    if (segments[i] === 'workspaces' && segments[i + 1].startsWith('feature-')) {
+      return true;
+    }
+  }
+  return false;
+}
+
 // PAN-6029: classify `root` (PACKAGE_ROOT) to decide whether postinstall may
 // write the shared hook bin. Returns null to install, or the skip reason
 // text otherwise. Reads only `.git` metadata via `fs` — never spawns `git`.
 // Evaluated in order; the first matching row wins.
 function sharedHooksSkipReason(root) {
-  if (/(^|\/)workspaces\/feature-[^/]+(\/|$)/.test(root)) {
+  if (isUnderFeatureWorkspace(root)) {
     return 'this checkout is an Overdeck feature workspace';
   }
 

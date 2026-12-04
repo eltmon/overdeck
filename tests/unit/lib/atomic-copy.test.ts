@@ -1,4 +1,4 @@
-import { closeSync, mkdtempSync, openSync, readdirSync, readFileSync, readSync, rmSync, statSync, writeFileSync } from 'fs';
+import { closeSync, mkdirSync, mkdtempSync, openSync, readdirSync, readFileSync, readSync, rmSync, statSync, writeFileSync } from 'fs';
 import { tmpdir } from 'os';
 import { join } from 'path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
@@ -63,5 +63,25 @@ describe('copyFileAtomicSync (PAN-6029)', () => {
 
     expect(readFileSync(target, 'utf-8')).toBe('old contents');
     expect(readdirSync(dir).some((name) => name.includes('.tmp-'))).toBe(false);
+  });
+
+  it('removes the temp file when the rename step itself fails (cleanup regression)', () => {
+    // copyFileSync and chmodSync both succeed here — the temp file exists on
+    // disk — and only renameSync fails, because the target is an existing
+    // non-empty directory (EISDIR). This exercises the catch block's own
+    // rmSync(tmp, { force: true }) cleanup, not merely the case where no
+    // temp file was ever created: removing that cleanup line would leave
+    // the `.tmp-` file behind and fail the assertion below.
+    const source = join(dir, 'source.sh');
+    writeFileSync(source, 'new contents');
+    const target = join(dir, 'target-dir');
+    mkdirSync(target);
+    writeFileSync(join(target, 'occupied.txt'), 'x');
+
+    expect(() => copyFileAtomicSync(source, target, 0o755)).toThrow();
+
+    expect(readdirSync(dir).some((name) => name.includes('.tmp-'))).toBe(false);
+    expect(statSync(target).isDirectory()).toBe(true);
+    expect(readFileSync(join(target, 'occupied.txt'), 'utf-8')).toBe('x');
   });
 });
