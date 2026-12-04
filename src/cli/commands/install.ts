@@ -57,6 +57,13 @@ export async function installPanCliShimStep(deps: {
   deps.log(chalk.yellow(`pan shim not written: ${reason}`));
 }
 
+/** PAN-5754 D-12: say up front when isolated Claude Code agents would be refused at launch. */
+async function warnIsolationPrerequisites(): Promise<void> {
+  const { isolationPrerequisiteWarning } = await import('../../lib/agent-isolation/prerequisites.js');
+  const warning = await isolationPrerequisiteWarning().catch(() => null);
+  if (warning) console.log(`${chalk.yellow(`⚠ ${warning}`)}\n`);
+}
+
 export function registerInstallCommand(program: Command): void {
   program
     .command('install')
@@ -269,6 +276,7 @@ async function installCommand(options: InstallOptions): Promise<void> {
   }
 
   printPrereqStatus(prereqs, backend);
+  await warnIsolationPrerequisites(); // PAN-5754
 
   if (!prereqs.allPassed) {
     console.log(chalk.red('Fix prerequisites above before continuing.'));

@@ -8,7 +8,8 @@
  */
 import { getHarnessBehavior, type HarnessAgentIsolation } from '@overdeck/contracts';
 
-import { claudeSandboxUnavailableMessage, missingClaudeSandboxPrerequisites, type AgentIsolationDeps } from '../../lib/agent-isolation/launch.js';
+import type { AgentIsolationDeps } from '../../lib/agent-isolation/launch.js';
+import { checkClaudeSandboxPrerequisites, ISOLATION_ESCAPE_HATCH } from '../../lib/agent-isolation/prerequisites.js';
 import { readAgentIsolationConfig } from '../../lib/agent-isolation/config.js';
 import { loadGlobalConfig } from '../../lib/config-yaml/load.js';
 import type { YamlConfig } from '../../lib/config-yaml/schema.js';
@@ -78,14 +79,14 @@ export async function checkAgentIsolation(deps: AgentIsolationDoctorDeps = {}): 
   const harnesses = deps.harnesses ?? configuredHarnesses(config);
 
   if (platform === 'linux' && harnesses.includes('claude-code')) {
-    const missing = await missingClaudeSandboxPrerequisites({ ...deps, platform });
-    checks.push(missing.length === 0
+    const report = await checkClaudeSandboxPrerequisites({ ...deps, platform });
+    checks.push(report.installCommand === null
       ? { name: 'Claude Code sandbox', status: 'ok', message: 'bwrap and socat found' }
       : {
           name: 'Claude Code sandbox',
           status: 'error',
-          message: `${claudeSandboxUnavailableMessage(missing)} — isolated Claude Code agents will not start`,
-          fix: 'sudo apt-get install bubblewrap socat',
+          message: `missing ${report.missing.join(' and ')}: every isolated Claude Code agent is refused at launch`,
+          fix: `${report.installCommand}, ${ISOLATION_ESCAPE_HATCH}`,
         });
   }
   if (platform !== 'linux') {

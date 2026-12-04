@@ -22,12 +22,13 @@ describe('pan doctor agent isolation (PAN-5754 FR-13)', () => {
       config: {},
       platform: 'linux',
       which: async (binary) => (binary === 'socat' ? null : '/usr/bin/bwrap'),
+      osRelease: async () => 'ID=fedora\n',
       harnesses: ['claude-code'],
     });
     const sandbox = checks.find((check) => check.name === 'Claude Code sandbox');
     expect(sandbox?.status).toBe('error');
     expect(sandbox?.message).toContain('socat');
-    expect(sandbox?.fix).toBe('sudo apt-get install bubblewrap socat');
+    expect(sandbox?.fix).toBe('sudo dnf install socat, or set agents.isolation.enabled: false in ~/.overdeck/config.yaml to run agents unisolated');
   });
 
   it('warns once per configured harness that cannot fully isolate', async () => {

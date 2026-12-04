@@ -153,8 +153,11 @@ describe('prepareAgentIsolation (PAN-5754 WI-6)', () => {
   });
 
   it('refuses a Linux claude-code launch when socat is missing, before any mint', async () => {
-    await expect(prepareAgentIsolation(owner(), { ...allPresent, which: async (binary) => (binary === 'socat' ? null : '/usr/bin/bwrap') }))
-      .rejects.toThrow(/missing: socat\).*sudo apt-get install bubblewrap socat/);
+    await expect(prepareAgentIsolation(owner(), {
+      ...allPresent,
+      which: async (binary) => (binary === 'socat' ? null : '/usr/bin/bwrap'),
+      osRelease: async () => 'ID=ubuntu\nID_LIKE=debian\n',
+    })).rejects.toThrow(/missing: socat\)\. Install with: sudo apt-get install socat, or set agents\.isolation\.enabled: false/);
     expect(ensureIsolationToken).not.toHaveBeenCalled();
   });
 
