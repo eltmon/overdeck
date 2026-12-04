@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6010",
   "created": "2026-12-04T15:23:47.473Z",
-  "updated": "2026-12-04T16:12:55.123Z",
+  "updated": "2026-12-04T16:18:09.313Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -116,9 +116,22 @@
       "doneAt": "2026-12-04T16:12:28.367Z"
     },
     "display-currency-route": {
-      "status": "in_progress",
+      "status": "completed",
       "claimedBy": "agent-pan-6010",
-      "claimedAt": "2026-12-04T16:12:55.122Z"
+      "claimedAt": "2026-12-04T16:12:55.122Z",
+      "doneAt": "2026-12-04T16:18:09.313Z"
+    },
+    "display-currency-route.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-04T16:18:09.313Z"
+    },
+    "display-currency-route.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-04T16:18:09.313Z"
+    },
+    "display-currency-route.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-04T16:18:09.313Z"
     }
   }
 }
