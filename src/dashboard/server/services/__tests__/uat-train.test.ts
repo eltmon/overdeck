@@ -904,6 +904,31 @@ describe('postUatGenerationPromotePayload', () => {
     expect(eligibility?.('MIN-2')).toEqual({ eligible: false, reason: 'needs re-review: api moved after approval (the batch merged 333333333333, the review approved 111111111111)' });
   });
 
+  // PAN-5995: a partially promoted batch's members read as merged, so the
+  // normal gate would refuse its resume; the resume gate replaces it.
+  it('never asks the merge gate or the ready set for a partially promoted batch', async () => {
+    mocks.findProjectByPath.mockReturnValue({ name: 'myn', path: '/myn', workspace: { type: 'polyrepo', repos: [{ name: 'fe', path: 'fe' }] } });
+    mocks.getUatGeneration.mockReturnValue({
+      status: 'ready',
+      members: [{ issueId: 'MIN-1', repos: [{ repoKey: 'fe', branch: 'feature/min-1', headSha: 'f1', mergeOrderInRepo: 0 }] }],
+      repos: [{ repoKey: 'fe', branch: 'uat/min-dune-1203', promotedAt: '2026-12-03T10:00:00.000Z', mergeSha: 'm1' }],
+    });
+    mocks.resolveProjectFromIssueSync.mockReturnValue({ projectKey: 'myn', projectName: 'MYN', projectPath: '/myn' });
+    mocks.resolveProjectReposFromResolvedIssue.mockReturnValue([{ repoKey: 'fe', repoPath: '/myn/fe', required: true }]);
+    let eligibility: ((issueId: string) => { eligible: boolean; reason?: string }) | undefined;
+    mocks.promoteUatGeneration.mockImplementation(async (_name: string, _root: string, deps: { memberEligibility: typeof eligibility }) => {
+      eligibility = deps.memberEligibility;
+      return { success: false, reason: 'merge-failed', message: 'x' };
+    });
+
+    await postUatGenerationPromotePayload('uat/min-dune-1203', vi.fn());
+
+    expect(mocks.evaluateIssueMergeGate).not.toHaveBeenCalled();
+    expect(mocks.listReadyIssuesForProject).not.toHaveBeenCalled();
+    // MIN-1 contributed only to fe, which already landed.
+    expect(eligibility?.('MIN-1')).toEqual({ eligible: true });
+  });
+
   it('never asks a monorepo member for polyrepo reviewed heads', async () => {
     mocks.getUatGeneration.mockReturnValue({ status: 'ready', members: [{ issueId: 'PAN-1' }] });
     mocks.evaluateIssueMergeGate.mockResolvedValue({ ready: true });

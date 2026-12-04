@@ -43,7 +43,8 @@ import { reconcileUatGenerations, type ReconcileResult } from '../../../lib/cloi
 import { isUatGenerationPartiallyPromoted, PARTIALLY_PROMOTED_REASON } from '../../../lib/cloister/uat-promote-inflight.js';
 import { mergePathOwner } from './merge-path-owner.js';
 import { ensureLegacyReviewImport } from '../../../lib/cloister/review-records-legacy-import.js';
-import { keepPinnedFeatures, memberReviewedHeadsRefusal, pinReadySetToReviewedHeads, reportDroppedMember } from './uat-reviewed-heads.js';
+import { keepPinnedFeatures, pinReadySetToReviewedHeads, reportDroppedMember } from './uat-reviewed-heads.js';
+import { readPromoteMemberStates } from './uat-promote-members.js';
 import {
   batchWindowAppliesToProject,
   buildSelectBatch,
@@ -74,7 +75,6 @@ import {
 import { forgeForProject, listReadyIssuesForProject, mergedIssueIdsForProject, ReadySetUnavailableError } from './derived-issue-state.js';
 import { readOpenRepoPullRequests } from '../../../lib/overdeck/pr-listing.js';
 import { MERGE_QUEUE_DEADLINE_MS, orderPolyrepoQueue, PolyrepoRefsUnavailableError, resolveReposForIssue } from './polyrepo-queue.js';
-import { evaluateIssueMergeGate } from '../../../lib/cloister/merge-gate.js';
 import { extractACFromDocument } from '../../../lib/xbrief/acceptance-criteria.js';
 import { findXBriefByIssue, invalidateXBriefIndex, readXBriefDocument } from '../../../lib/xbrief/xbrief-index.js';
 import { findProjectByPath, listProjectsSync } from '../../../lib/projects.js';
@@ -851,26 +851,7 @@ export async function postUatGenerationStackPayload(name: string): Promise<
   return { ok: true, frontendUrl: result.frontendUrl!, evicted: result.evicted };
 }
 
-/**
- * PAN-5680: how long a batch merge waits for its members' merge-gate reads
- * before it refuses. The gate makes several forge reads per member (listing,
- * MR view, approvals, a 3 s mergeability re-read), each with its own 30 s
- * limit; one deadline bounds the click as a whole.
- */
-export const PROMOTE_MEMBER_READ_DEADLINE_MS = 60_000;
-
-/** The work's answer, or a rejection once `ms` passes without one. */
-async function withDeadline<T>(work: Promise<T>, ms: number): Promise<T> {
-  let timer: ReturnType<typeof setTimeout> | undefined;
-  const deadline = new Promise<never>((_, reject) => {
-    timer = setTimeout(() => reject(new Error(`the forge reads did not answer within ${Math.round(ms / 1000)} s`)), ms);
-  });
-  try {
-    return await Promise.race([work, deadline]);
-  } finally {
-    clearTimeout(timer);
-  }
-}
+export { PROMOTE_MEMBER_READ_DEADLINE_MS } from './uat-promote-members.js';
 
 export async function postUatGenerationPromotePayload(
   name: string,
@@ -904,48 +885,9 @@ export async function postUatGenerationPromotePayload(
   // member's record. The merge itself is the evidence — the generation's own
   // rows carry the merge sha, and readiness is re-derived from each PR.
 
-  // PAN-3917 FR-9: a member may land only if its own PR is still ready —
-  // approved, green, mergeable. `uat-promote`'s gate is synchronous, so the
-  // answers are read up front and the closure reads them.
-  //
-  // PAN-5680: the answer is the merge gate's own verdict. It used to be the
-  // derived state, which reads only the forge listing: a GitLab listing row
-  // carries no pipeline and no approval, and a polyrepo root is not a repo,
-  // so no MYN member could ever derive `ready`. The gate reads each MR's view,
-  // approvals and member CI. All the reads share one deadline, so a slow or
-  // rate-limited forge refuses with a reason instead of holding the click.
-  //
-  // The gate judges one MR per issue. A polyrepo issue has one per member
-  // repo, so a polyrepo member must also still be in the ready set, which
-  // requires every one of its member PRs and MRs to be ready (PAN-5641).
   const polyrepo = projectConfig?.workspace?.type === 'polyrepo';
-  const readyIds = polyrepo
-    ? withDeadline(listReadyIssuesForProject(root), PROMOTE_MEMBER_READ_DEADLINE_MS)
-      .then((ready) => new Set(ready.map((issue) => issue.issueId.toUpperCase())))
-    : null;
-  // Read once for every member below; a rejection is handled there.
-  readyIds?.catch(() => {});
-  const memberStates = new Map<string, { eligible: boolean; reason?: string }>();
-  await Promise.all(current.members.map(async (member) => {
-    const issueId = member.issueId.toUpperCase();
-    try {
-      const gate = await withDeadline(evaluateIssueMergeGate(issueId), PROMOTE_MEMBER_READ_DEADLINE_MS);
-      if (!gate.ready) {
-        memberStates.set(issueId, { eligible: false, reason: `is not ready to merge: ${gate.reason ?? 'the merge gate gave no reason'}` });
-        return;
-      }
-      // PAN-5786: and only at the heads its review approved.
-      const moved = polyrepo ? await memberReviewedHeadsRefusal(member) : null;
-      memberStates.set(issueId, readyIds && !(await readyIds).has(issueId)
-        ? { eligible: false, reason: 'is not ready to merge: one of its member-repo PRs or MRs is not ready' }
-        : moved ? { eligible: false, reason: moved } : { eligible: true });
-    } catch (error) {
-      memberStates.set(issueId, {
-        eligible: false,
-        reason: `state could not be read (${error instanceof Error ? error.message : String(error)})`,
-      });
-    }
-  }));
+  // PAN-3917 FR-9, PAN-5680, PAN-5995: who may land (`uat-promote-members.ts`).
+  const memberStates = await readPromoteMemberStates(current, root, projectConfig);
   // A polyrepo generation merges into each member repo's own target branch, so
   // it needs per-repo promote git. Supplying it is what selects the two-phase
   // (trial-merge everything, then publish) path.

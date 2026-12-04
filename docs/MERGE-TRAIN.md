@@ -293,14 +293,32 @@ half-finished promote is a batch that is not `promoted` but has at least one
 repo with `promoted_at` (`isUatGenerationPartiallyPromoted`). Whatever the train
 setting or the departure evidence, such a batch is never invalidated by the
 reconciler, superseded by a new assembly, voided by another batch's promote or
-by `pan merge void` (409), or reaped by cleanup. Other ready features still
-assemble into a new batch; the partially promoted one stays `ready` beside it.
-The reconciler logs it and the board shows it as "partially promoted: resume
-promote". A retried promote skips every repo already stamped and publishes the
-rest, but it still passes the member gate first, and a member whose repo
-already landed reads as merged, so today that retry is refused. Positive
-evidence that every repo's branch is contained in its target still stamps the
-batch `promoted`.
+by `pan merge void` (409), or reaped by cleanup. While a `ready` one exists the
+reconciler assembles nothing for the project, even when forced (action
+`partially-promoted`); the hold lifts once the row reads `promoted`. The
+reconciler logs it and the board shows it as "partially promoted: resume
+promote".
+
+To finish it, merge the batch again. The normal member gate cannot pass: a
+member whose repo already landed reads as merged and leaves the ready set. So
+for a partially promoted batch, and only for one, `uat-promote-members.ts`
+replaces that gate, and the promote checks the rest:
+
+- every stamped repo is confirmed merged on its target (`findLandedMerge`
+  finds a merge containing its `uat/*` head);
+- every pending repo's `uat/*` branch on origin is still at the head assembly
+  recorded (`uat_generation_repos.head_sha`, PAN-5995; a row without one is
+  refused);
+- in every pending repo, each member's PR or MR is open, has no changes
+  requested (GitHub only: GitLab listings carry no review state), and is at
+  the head the batch bundled;
+- each pending repo's target is unchanged over the batch's files and the
+  trial merge is clean (the normal phase A checks).
+
+Any failure refuses with the reason and publishes nothing. Otherwise the
+promote skips the stamped repos, lands the rest, finalizes the batch and runs
+the normal per-member post-merge path. Positive evidence that every repo's
+branch is contained in its target still stamps the batch `promoted`.
 
 ### When the train is off
 

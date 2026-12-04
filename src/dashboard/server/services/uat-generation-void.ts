@@ -106,7 +106,10 @@ export async function voidUatGeneration(
   if (isUatGenerationPartiallyPromoted(gen)) {
     return {
       status: 409,
-      body: { error: `${name} is ${PARTIALLY_PROMOTED_REASON}: some member repos already landed, so it cannot be voided` },
+      body: {
+        error: `${name} is ${PARTIALLY_PROMOTED_REASON}: some member repos already landed, so it cannot be voided. `
+          + 'Resume the promote (Merge batch, or POST /api/merge-train/generations/:name/promote) to land the rest.',
+      },
     };
   }
   if (!VOIDABLE.includes(gen.status)) {

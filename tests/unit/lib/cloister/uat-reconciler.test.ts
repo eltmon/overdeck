@@ -1152,7 +1152,7 @@ describe('PAN-5995: a partially promoted generation survives a restart mid-promo
     }
   });
 
-  it('does not hold back assembly of the other ready features, and stays ready beside the new batch', async () => {
+  it('holds assembly for the project, even when forced, and releases once the promote completes', async () => {
     const proj = freshProject();
     const other: ReadyFeature[] = [
       { issueId: 'PAN-3', title: 'Third', branch: 'feature/pan-3' },
@@ -1160,12 +1160,19 @@ describe('PAN-5995: a partially promoted generation survives a restart mid-promo
     ];
     const deps = makeDeps(proj, { rows: [partialGen(proj)], readySet: other });
 
-    const result = await reconcileUatGenerations(proj, deps);
-
-    expect(result.action).toBe('assembled');
-    expect(deps.assembled).toEqual([other]);
+    for (const force of [false, true]) {
+      const result = await reconcileUatGenerations(proj, deps, { force });
+      expect(result.action).toBe('partially-promoted');
+    }
+    expect(deps.assembled).toEqual([]);
     expect(deps.rows.get(name)!.status).toBe('ready');
     expect(deps.teardowns).toEqual([]);
+
+    // The resumed promote finishes: the row reads promoted, and the hold lifts.
+    deps.store.update(name, { status: 'promoted' });
+    const after = await reconcileUatGenerations(proj, deps);
+    expect(after.action).toBe('assembled');
+    expect(deps.assembled).toEqual([other]);
   });
 
   it('is still stamped promoted on positive evidence that every repo landed', async () => {

@@ -590,6 +590,8 @@ function ensureUatGenerationRepoTablesSync(db: SqliteDatabase): void {
   // build has the tables but not these.
   runSchemaTopUp(db, "ALTER TABLE `uat_generation_repos` ADD COLUMN `target_branch` text DEFAULT 'main' NOT NULL");
   runSchemaTopUp(db, 'ALTER TABLE `uat_generation_repos` ADD COLUMN `merge_sha` text');
+  // PAN-5995: the uat branch head assembly pushed, checked by a resumed promote.
+  runSchemaTopUp(db, 'ALTER TABLE `uat_generation_repos` ADD COLUMN `head_sha` text');
   // PAN-3166: assembly-time resolutions are no longer conflict-only — the union
   // lint also renumbers colliding Flyway migrations. Nullable, so rows written
   // before this read back as conflict resolutions.

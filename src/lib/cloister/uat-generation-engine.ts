@@ -501,7 +501,9 @@ export async function cleanupUatGenerations(
   const backOff = (gen: UatGeneration) => {
     const attempts = (gen.cleanupAttempts ?? 0) + 1;
     const wait = cleanupBackoffMs(attempts);
-    deps.store.update(gen.name, { cleanupAttempts: attempts, cleanupNextAttemptAt: new Date(now + wait).toISOString() });
+    // Measured from the failure, not the tick start: a slow failure still waits the full delay.
+    const failedAt = (deps.now ?? Date.now)();
+    deps.store.update(gen.name, { cleanupAttempts: attempts, cleanupNextAttemptAt: new Date(failedAt + wait).toISOString() });
     log(`[uat-generation] cleanup ${gen.name}: attempt ${attempts} failed; next try in ${Math.round(wait / 60_000)}m`);
   };
 

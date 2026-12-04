@@ -88,6 +88,12 @@ export interface PolyrepoRepoPromoteGit {
    * from git instead of trusting local state.
    */
   findLandedMerge(branchName: string): Promise<string | null>;
+  /**
+   * PAN-5995: the head of this repo's uat branch on origin, or null when the
+   * branch is gone. A resumed promote compares it with the head assembly
+   * recorded. Omitted = unknown, so a resume refuses.
+   */
+  uatBranchHead?(branchName: string): Promise<string | null>;
 }
 
 export interface UatPromoteDeps {
@@ -157,6 +163,8 @@ export type PromoteResult =
  * a newer one and an invalidated one was voided; neither is promotable.
  */
 const PROMOTABLE: readonly UatGenerationStatus[] = ['ready'];
+/** The live statuses a promote voids in its siblings. */
+const SWEPT: readonly UatGenerationStatus[] = ['ready', 'superseded'];
 
 /**
  * The fast, forge-free refusal for a promote request: a generation that
@@ -350,6 +358,38 @@ function unprovenStampFailure(
   };
 }
 
+/** PAN-5995: why a stamped repo cannot be confirmed merged on its target, or null when it can. */
+async function landedStampRefusal(repo: UatGenerationRepo, git: PolyrepoRepoPromoteGit | undefined): Promise<string | null> {
+  if (!git) return 'there are no promote git deps for it, so its merge cannot be confirmed';
+  try {
+    if (await git.findLandedMerge(repo.branch)) return null;
+  } catch (err) {
+    return `confirming its merge failed (${err instanceof Error ? err.message.split('\n')[0] : String(err)})`;
+  }
+  return `it is stamped promoted at ${repo.promotedAt}, but ${repo.branch} is not contained in ${repo.targetBranch ?? 'main'}`;
+}
+
+/** PAN-5995: pending repos whose uat branch is not at the head assembly recorded. */
+async function movedUatHeads(
+  pending: readonly UatGenerationRepo[],
+  repoGit: ReadonlyMap<string, PolyrepoRepoPromoteGit>,
+): Promise<Array<{ repoKey: string; why: string }>> {
+  const moved: Array<{ repoKey: string; why: string }> = [];
+  for (const repo of pending) {
+    const git = repoGit.get(repo.repoKey);
+    if (!repo.headSha) { moved.push({ repoKey: repo.repoKey, why: 'assembly recorded no uat head for it' }); continue; }
+    if (!git?.uatBranchHead) { moved.push({ repoKey: repo.repoKey, why: 'its uat head cannot be read' }); continue; }
+    const head = await git.uatBranchHead(repo.branch).catch((err: unknown) => {
+      moved.push({ repoKey: repo.repoKey, why: `reading its uat head failed (${err instanceof Error ? err.message.split('\n')[0] : String(err)})` });
+      return undefined;
+    });
+    if (head === undefined) continue;
+    if (head === null) moved.push({ repoKey: repo.repoKey, why: `${repo.branch} no longer exists on origin` });
+    else if (head !== repo.headSha) moved.push({ repoKey: repo.repoKey, why: `${repo.branch} moved from ${repo.headSha.slice(0, 9)} to ${head.slice(0, 9)} since assembly` });
+  }
+  return moved;
+}
+
 /** The generation with its repo rows replaced by recovered/updated ones. */
 function withRepos(gen: UatGeneration, repos: readonly UatGenerationRepo[]): UatGeneration {
   return { ...gen, repos: [...repos] };
@@ -405,8 +445,15 @@ async function promotePolyrepo(
     // all-or-nothing, so one such row withholds it for the whole generation and
     // post-merge verification refuses forever. Recovering the SHA is the only
     // way out, and it is exactly what findLandedMerge answers.
-    if (repo.promotedAt && repo.mergeSha) { recovered.push(repo); continue; }
     const git = repoGit.get(repo.repoKey);
+    if (repo.promotedAt && repo.mergeSha) {
+      // PAN-5995: a stamp is a claim. Before resuming, confirm on the target
+      // that a merge containing this repo's uat head really landed.
+      const why = await landedStampRefusal(repo, git);
+      if (why) unproven.push({ repoKey: repo.repoKey, why });
+      recovered.push(repo);
+      continue;
+    }
     if (!git) {
       // An unstamped row without deps is simply pending, and the `missing` check
       // below rejects it by name. A STAMPED one is the dangerous case: the stamp
@@ -480,6 +527,18 @@ async function promotePolyrepo(
   const pending = recovered.filter((r) => !r.promotedAt);
   if (alreadyLanded.length > 0) {
     log(`[uat-promote] ${gen.name}: resuming — ${alreadyLanded.map((r) => r.repoKey).join(', ')} already landed`);
+    // PAN-5995: land only what was tested. A pending repo's uat branch must
+    // still be at the head assembly pushed.
+    const moved = await movedUatHeads(pending, repoGit);
+    if (moved.length > 0) {
+      const detail = moved.map((m) => `${m.repoKey} (${m.why})`).join('; ');
+      log(`[uat-promote] ${gen.name}: not resuming — ${detail}`);
+      return {
+        success: false,
+        reason: 'merge-failed',
+        message: `${gen.name} is partially promoted, but it cannot be resumed: ${detail}. Nothing was published on this attempt.`,
+      };
+    }
   }
   if (pending.length === 0) {
     // Every repo already landed. This is the crash window between the last
@@ -707,11 +766,14 @@ async function finishPromote(
 
   const invalidated: string[] = [];
   for (const other of deps.store.listChain(projectRoot, ['ready', 'superseded'])) {
-    // PAN-5995: a half-landed batch is resumed, never voided.
-    if (other.name === gen.name || isUatGenerationPartiallyPromoted(other)) continue;
+    if (other.name === gen.name) continue;
+    // PAN-5995: a half-landed batch is resumed, never voided. Re-read the row:
+    // a sibling's promote may stamp a repo while an earlier teardown awaits.
+    const current = deps.store.get(other.name);
+    if (!current || !SWEPT.includes(current.status) || isUatGenerationPartiallyPromoted(current)) continue;
     deps.store.update(other.name, { status: 'invalidated', statusReason: `${gen.name} was merged to main`, voidedBy: gen.name });
     invalidated.push(other.name);
-    await deps.teardownStack(other).catch(() => {});
+    await deps.teardownStack(current).catch(() => {});
   }
 
   // Standard per-issue post-merge handoff, exactly once each (PAN-328 guard).
@@ -769,8 +831,9 @@ async function finishPromote(
 export function buildPolyrepoUatPromoteGitDeps(
   repos: ReadonlyArray<{ repoKey: string; repoPath: string; targetBranch?: string }>,
 ): Map<string, PolyrepoRepoPromoteGit> {
+  // PAN-5995: bounded, like assembly's git (`GIT_CALL_TIMEOUT_MS`): a resumed promote must not hang a click forever.
   const runGit = (args: string[], cwd: string) =>
-    execFileAsync('git', args, { cwd, maxBuffer: 16 * 1024 * 1024 });
+    execFileAsync('git', args, { cwd, maxBuffer: 16 * 1024 * 1024, timeout: 10 * 60_000 });
 
   return new Map(
     repos.map((repo) => {
@@ -831,6 +894,12 @@ export function buildPolyrepoUatPromoteGitDeps(
         discardPrepared: async (prepared) => {
           await runGit(['worktree', 'remove', '--force', prepared.handle], repo.repoPath).catch(() => {});
           await runGit(['worktree', 'prune'], repo.repoPath).catch(() => {});
+        },
+
+        uatBranchHead: async (branchName) => {
+          const safeBranch = safeUatBranchName(branchName);
+          const { stdout } = await runGit(['ls-remote', 'origin', `refs/heads/${safeBranch}`], repo.repoPath);
+          return stdout.trim().split(/\s+/)[0] || null;
         },
 
         findLandedMerge: async (branchName) => {

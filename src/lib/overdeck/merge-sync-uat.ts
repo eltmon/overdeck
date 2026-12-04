@@ -97,6 +97,8 @@ interface OverdeckUatRepoRow {
   merge_order: number;
   promoted_at: number | null;
   merge_sha: string | null;
+  /** PAN-5995; absent on a database that predates the top-up. */
+  head_sha?: string | null;
 }
 
 interface OverdeckUatMemberRepoRow {
@@ -180,6 +182,7 @@ function rowToUatGeneration(
           targetBranch: r.target_branch ?? 'main',
           worktreePath: r.worktree_path,
           mergeOrder: r.merge_order,
+          headSha: r.head_sha ?? null,
           promotedAt: isoFromMillis(r.promoted_at) ?? null,
           mergeSha: r.merge_sha ?? null,
         }))
@@ -316,8 +319,8 @@ function writeUatGenerationRepoRows(
 
   const insertRepo = db.prepare(`
     INSERT INTO uat_generation_repos
-      (uat_name, repo_key, repo_path, branch, base_sha, target_branch, worktree_path, merge_order, promoted_at, merge_sha)
-    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+      (uat_name, repo_key, repo_path, branch, base_sha, target_branch, worktree_path, merge_order, promoted_at, merge_sha, head_sha)
+    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
   `);
   for (const r of repos) {
     insertRepo.run(
@@ -331,6 +334,7 @@ function writeUatGenerationRepoRows(
       r.mergeOrder,
       r.promotedAt ? millisFromIso(r.promotedAt) : null,
       r.mergeSha ?? null,
+      r.headSha ?? null,
     );
   }
 }

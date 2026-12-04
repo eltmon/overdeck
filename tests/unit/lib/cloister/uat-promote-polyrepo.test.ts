@@ -28,6 +28,8 @@ function repoRow(repoKey: string, mergeOrder: number, overrides: Partial<UatGene
     baseSha: `${repoKey}-base`,
     worktreePath: `${PROJECT_ROOT}/workspaces/uat-min-otter-0727/${repoKey}`,
     mergeOrder,
+    // PAN-5995: the uat head assembly pushed; the fake origin reports the same by default.
+    headSha: `${repoKey}-uat-head`,
     promotedAt: null,
     ...overrides,
   };
@@ -71,6 +73,8 @@ interface FakeRepoOptions {
   failTargetHead?: boolean;
   /** Merge commit this repo's uat branch is already contained in, if any. */
   alreadyLanded?: string;
+  /** PAN-5995: the uat branch head on origin; null = gone. Defaults to the recorded head. */
+  uatHead?: string | null;
 }
 
 function makeRepoGit(repoKey: string, options: FakeRepoOptions = {}): FakeRepoGit {
@@ -99,6 +103,7 @@ function makeRepoGit(repoKey: string, options: FakeRepoOptions = {}): FakeRepoGi
     },
     discardPrepared: async (prepared: PreparedRepoMerge) => { discards.push(prepared.handle); },
     findLandedMerge: async () => options.alreadyLanded ?? null,
+    uatBranchHead: async () => (options.uatHead === undefined ? `${repoKey}-uat-head` : options.uatHead),
   };
 }
 
@@ -269,7 +274,8 @@ describe('polyrepo promote — phase B publishes and resumes', () => {
       repoRow('fe', 0, { promotedAt: '2026-07-27T12:00:00.000Z', mergeSha: 'fe-merge-sha' }),
       repoRow('api', 1),
     ]);
-    const fe = makeRepoGit('fe');
+    // PAN-5995: the stamp is confirmed on fe's target before resuming.
+    const fe = makeRepoGit('fe', { alreadyLanded: 'fe-merge-sha' });
     const api = makeRepoGit('api');
     const deps = makeDeps(gen, new Map([['fe', fe], ['api', api]]));
 
@@ -292,8 +298,8 @@ describe('polyrepo promote — phase B publishes and resumes', () => {
       repoRow('fe', 0, { promotedAt: '2026-07-27T12:00:00.000Z', mergeSha: 'fe-merge-sha' }),
       repoRow('api', 1, { promotedAt: '2026-07-27T12:00:00.000Z', mergeSha: 'api-merge-sha' }),
     ]);
-    const fe = makeRepoGit('fe');
-    const api = makeRepoGit('api');
+    const fe = makeRepoGit('fe', { alreadyLanded: 'fe-merge-sha' });
+    const api = makeRepoGit('api', { alreadyLanded: 'api-merge-sha' });
     const deps = makeDeps(gen, new Map([['fe', fe], ['api', api]]));
 
     const result = await promoteUatGeneration(GEN_NAME, PROJECT_ROOT, deps);
@@ -487,7 +493,7 @@ describe('polyrepo promote — recovering an unstamped but landed repo', () => {
       repoRow('api', 1, { promotedAt: '2026-07-27T09:00:00.000Z', mergeSha: 'api-merge-sha' }),
     ]);
     const fe = makeRepoGit('fe', { alreadyLanded: 'fe-recovered' });
-    const deps = makeDeps(gen, new Map([['fe', fe], ['api', makeRepoGit('api')]]));
+    const deps = makeDeps(gen, new Map([['fe', fe], ['api', makeRepoGit('api', { alreadyLanded: 'api-merge-sha' })]]));
 
     const result = await promoteUatGeneration(GEN_NAME, PROJECT_ROOT, deps);
 

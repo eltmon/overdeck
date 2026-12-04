@@ -338,7 +338,13 @@ export async function assemblePolyrepoUatGeneration(
     if (abandoned.length > 0) {
       log(`[uat-polyrepo] ${name}: repo(s) ${abandoned.map((r) => r.repoKey).join(', ')} lost every contribution to a hold-out — no branch published; local worktree reaped with the generation folder`);
     }
-    const publishedRepos = pass.repos.filter((r) => carrying.has(r.repoKey));
+    // PAN-5995: each published repo records the uat head it pushes, so a
+    // resumed promote can refuse a uat branch that moved since assembly.
+    const publishedRepos: UatGenerationRepo[] = [];
+    for (const repo of pass.repos.filter((r) => carrying.has(r.repoKey))) {
+      const headSha = await deps.repoGit.get(repo.repoKey)!.generationHeadSha().catch(() => null);
+      publishedRepos.push({ ...repo, headSha });
+    }
 
     const { members, resolutions } = collectMembers(input.features, heldOutIds, pass.mergedByIssue);
 

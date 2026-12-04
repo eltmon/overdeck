@@ -19,7 +19,10 @@
  *      PAN-5995: neither is a partially promoted one (a repo stamped
  *      `promoted_at`, status not `promoted`; it survives a restart that empties
  *      the in-process set). It is logged as "partially promoted: resume
- *      promote", and a new generation never supersedes it (the engines skip it).
+ *      promote". While a ready one exists no new generation assembles for the
+ *      project, forced or not (action `partially-promoted`): the retried
+ *      promote must land the rest against the targets it was tested on. The
+ *      hold lifts once the promote completes and the row reads `promoted`.
  *   2. Invalidate live generations that went stale — a member left the ready
  *      set (merged on its own, or no longer ready), a member branch gained
  *      commits, or the per-PR train now owns a member. The one-sentence
@@ -210,7 +213,9 @@ export interface ReconcileResult {
     /** PAN-3965: exactly one feature is ready — it merges directly, no batch. */
     | 'single-feature'
     /** PAN-4753: the batch window is still open — not enough features, not waited long enough. */
-    | 'waiting';
+    | 'waiting'
+    /** PAN-5995: a ready generation is partially promoted; nothing assembles until its promote is resumed. */
+    | 'partially-promoted';
   invalidated: string[];
   generation?: UatGeneration;
   /** PAN-4970: ready features the per-PR auto-merge scheduler owns this tick, upper-cased and sorted. */
@@ -540,6 +545,12 @@ export async function reconcileUatGenerations(
     if (batchReadySet.length === 0) {
       await deps.cleanup().catch(() => {});
       return { action: 'idle', invalidated, perPr };
+    }
+
+    // PAN-5995: hold assembly while a ready generation is partially promoted.
+    if (partial.some((gen) => gen.status === 'ready')) {
+      await deps.cleanup().catch(() => {});
+      return { action: 'partially-promoted', invalidated, perPr };
     }
 
     // PAN-4753 D4: the batch window picks what to assemble, or says wait.

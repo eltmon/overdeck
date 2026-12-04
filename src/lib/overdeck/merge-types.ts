@@ -66,6 +66,12 @@ export interface UatGenerationRepo {
   worktreePath: string;
   /** Publish order during promote; ascending. */
   mergeOrder: number;
+  /**
+   * PAN-5995: the head of this repo's uat branch as assembly pushed it. A
+   * resumed promote refuses a pending repo whose uat branch moved off it. Null
+   * for rows written before the column existed.
+   */
+  headSha?: string | null;
   /** ISO timestamp once this repo's merge landed on its target branch. */
   promotedAt?: string | null;
   /**

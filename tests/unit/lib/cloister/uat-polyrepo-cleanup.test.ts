@@ -369,6 +369,21 @@ describe('PAN-5995: a failed cleanup backs off exponentially per generation', ()
     expect((last[1] as { cleanedAt?: string }).cleanedAt).toBeTruthy();
   });
 
+  it('measures the backoff from when the attempt failed, not from the start of the tick', async () => {
+    const store = makeStore([generation({ stackStartedAt: null })]);
+    const rec = recorder();
+    let clock = T0;
+    await cleanupUatGenerations(PROJECT_ROOT, makeDeps(store, rec, {
+      now: () => clock,
+      removeRepoArtifacts: async () => {
+        clock += 90_000; // a slow failure
+        throw new Error('remote unreachable');
+      },
+    }));
+    // The tick started at T0; the last failure was at T0 + 180 s.
+    expect(store.patches).toEqual([[GEN_NAME, { cleanupAttempts: 1, cleanupNextAttemptAt: new Date(T0 + 180_000 + 60_000).toISOString() }]]);
+  });
+
   it('also backs off when the stack teardown fails', async () => {
     const store = makeStore([generation()]);
     const rec = recorder();

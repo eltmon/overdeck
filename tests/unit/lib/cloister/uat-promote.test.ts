@@ -152,6 +152,35 @@ describe('promoteUatGeneration — success', () => {
     expect(deps.teardowns).not.toContain('uat/pan-older-0610');
   });
 
+  it('PAN-5995: re-reads each sibling, so one stamped during an earlier teardown is not voided', async () => {
+    const deps = makeDeps([
+      gen('uat/pan-newest-0610', 'ready', { createdAt: '2026-06-10T03:00:00.000Z' }),
+      gen('uat/pan-older-0610', 'superseded', { createdAt: '2026-06-10T02:00:00.000Z' }),
+      gen('uat/pan-oldest-0610', 'superseded', { createdAt: '2026-06-10T01:00:00.000Z' }),
+    ]);
+    // While pan-older's stack comes down, a promote of pan-oldest lands its fe repo.
+    deps.teardownStack = async (g) => {
+      deps.teardowns.push(g.name);
+      if (g.name === 'uat/pan-older-0610') {
+        deps.map.set('uat/pan-oldest-0610', gen('uat/pan-oldest-0610', 'superseded', {
+          createdAt: '2026-06-10T01:00:00.000Z',
+          repos: [{
+            repoKey: 'fe', repoPath: '/proj/fe', branch: 'uat/pan-oldest-0610', baseSha: 'a', targetBranch: 'main',
+            worktreePath: '/proj/workspaces/uat-pan-oldest-0610/fe', mergeOrder: 0, promotedAt: '2026-06-10T03:30:00.000Z', mergeSha: 'm1',
+          }],
+        }));
+      }
+    };
+
+    const result = await promoteUatGeneration('uat/pan-newest-0610', PROJ, deps);
+
+    expect(result.success).toBe(true);
+    if (!result.success) return;
+    expect(result.invalidated).toEqual(['uat/pan-older-0610']);
+    expect(deps.map.get('uat/pan-oldest-0610')!.status).toBe('superseded');
+    expect(deps.teardowns).not.toContain('uat/pan-oldest-0610');
+  });
+
   it('invalidates every other live generation (main moved) and tears their stacks down', async () => {
     const deps = makeDeps([
       gen('uat/pan-newest-0610', 'ready', { createdAt: '2026-06-10T03:00:00.000Z' }),

@@ -281,6 +281,17 @@ describe('assemblePolyrepoUatGeneration — happy path', () => {
     expect(api.pushes).toEqual([gen.name]);
   });
 
+  it('PAN-5995: records each published repo\'s uat head, for a resumed promote to check', async () => {
+    const gen = await assemblePolyrepoUatGeneration(
+      input(),
+      deps(new Map([['fe', makeRepoGit('fe')], ['api', makeRepoGit('api')]]), makeStore()),
+    );
+
+    expect(gen.repos.map((r) => [r.repoKey, r.headSha])).toEqual(
+      gen.repos.map((r) => [r.repoKey, expect.stringMatching(new RegExp(`^${r.repoKey}-head-\\d+$`))]),
+    );
+  });
+
   it('supersedes older ready generations for the project', async () => {
     const older = {
       name: 'uat/min-older-0726', projectRoot: PROJECT_ROOT, status: 'ready',
