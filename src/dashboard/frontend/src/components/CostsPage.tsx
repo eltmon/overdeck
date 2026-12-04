@@ -20,8 +20,10 @@ import {
   type ChartOptions,
 } from 'chart.js';
 import { costBucketLabel } from '../lib/cost-bucket-labels';
+import { useMoneyFormat } from '../lib/displayCurrency';
 import { FleetUsagePanel } from './costs/FleetUsagePanel';
 import { Modal } from './shared/Modal';
+import { Money } from './shared/Money';
 import formStyles from './shared/ModalForm.module.css';
 
 ChartJS.register(CategoryScale, LinearScale, PointElement, LineElement, LineController, Filler, Tooltip);
@@ -135,6 +137,7 @@ async function fetchExperiments(): Promise<ExperimentsResponse> {
 function TrendChart({ trends }: { trends: DailyTrend[] }) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const chartRef = useRef<ChartJS | null>(null);
+  const { formatCost, display } = useMoneyFormat();
 
   useEffect(() => {
     const canvas = canvasRef.current;
@@ -169,7 +172,7 @@ function TrendChart({ trends }: { trends: DailyTrend[] }) {
         legend: { display: false },
         tooltip: {
           callbacks: {
-            label: (ctx) => `$${(ctx.raw as number).toFixed(4)}`,
+            label: (ctx) => formatCost(ctx.raw as number),
           },
         },
       },
@@ -183,7 +186,7 @@ function TrendChart({ trends }: { trends: DailyTrend[] }) {
           ticks: {
             color: 'rgba(255,255,255,0.4)',
             font: { size: 11 },
-            callback: (v) => `$${Number(v).toFixed(3)}`,
+            callback: (v) => formatCost(Number(v)),
           },
         },
       },
@@ -195,7 +198,7 @@ function TrendChart({ trends }: { trends: DailyTrend[] }) {
       chartRef.current?.destroy();
       chartRef.current = null;
     };
-  }, [trends]);
+  }, [trends, display]);
 
   return <canvas ref={canvasRef} />;
 }
@@ -223,7 +226,7 @@ function IssueDetailModal({ issueId, onClose }: { issueId: string; onClose: () =
           <>
             {/* Summary */}
             <div>
-              <div className="text-3xl font-bold text-success mb-1">${detail.totalCost.toFixed(4)}</div>
+              <div className="text-3xl font-bold text-success mb-1"><Money usd={detail.totalCost} /></div>
               <div className="text-sm text-muted-foreground">
                 {(detail.inputTokens + detail.outputTokens + detail.cacheReadTokens + detail.cacheWriteTokens).toLocaleString()} total tokens
               </div>
@@ -258,7 +261,7 @@ function IssueDetailModal({ issueId, onClose }: { issueId: string; onClose: () =
                       <div key={model} className="bg-card/50 rounded-lg p-3">
                         <div className="flex items-center justify-between mb-1">
                           <span className="text-sm text-foreground font-mono truncate mr-2">{model}</span>
-                          <span className="text-sm text-success font-semibold shrink-0">${stats.cost.toFixed(4)}</span>
+                          <span className="text-sm text-success font-semibold shrink-0"><Money usd={stats.cost} /></span>
                         </div>
                         <div className="flex gap-4 text-xs text-muted-foreground">
                           <span>{stats.calls} calls</span>
@@ -281,7 +284,7 @@ function IssueDetailModal({ issueId, onClose }: { issueId: string; onClose: () =
                       <div key={stage} className="bg-card/50 rounded-lg p-3">
                         <div className="flex items-center justify-between mb-1">
                           <span className="text-sm text-foreground capitalize">{stage}</span>
-                          <span className="text-sm text-success font-semibold">${stats.cost.toFixed(4)}</span>
+                          <span className="text-sm text-success font-semibold"><Money usd={stats.cost} /></span>
                         </div>
                         <div className="flex gap-4 text-xs text-muted-foreground">
                           <span>{stats.calls} calls</span>
@@ -382,11 +385,11 @@ function ExperimentsView({ experiments }: { experiments: CavemanExperimentRow[] 
               </div>
               <div>
                 <div className="text-xs text-muted-foreground mb-1">Avg Cost per Request</div>
-                <div className="text-lg font-semibold text-success">${row.avgCost.toFixed(5)}</div>
+                <div className="text-lg font-semibold text-success"><Money usd={row.avgCost} /></div>
               </div>
               <div className="pt-2 border-t border-border flex justify-between text-xs text-muted-foreground">
                 <span>Total output: {row.totalOutputTokens.toLocaleString()}</span>
-                <span>Total: ${row.totalCost.toFixed(2)}</span>
+                <span>Total: <Money usd={row.totalCost} /></span>
               </div>
             </div>
           </div>
@@ -416,7 +419,7 @@ function IssuesTabContent({ costs, globalTrends }: { costs: CostsResponse; globa
             <DollarSign className="w-6 h-6 text-success" />
             <h3 className="text-lg font-semibold text-foreground">Total Cost</h3>
           </div>
-          <div className="text-3xl font-bold text-foreground mb-2">${totalCost.toFixed(2)}</div>
+          <div className="text-3xl font-bold text-foreground mb-2"><Money usd={totalCost} /></div>
           <div className="text-sm text-muted-foreground">{costs.issues.length} issues tracked</div>
         </div>
 
@@ -486,7 +489,7 @@ function IssuesTabContent({ costs, globalTrends }: { costs: CostsResponse; globa
                       {issue.budgetWarning && <AlertTriangle className="w-4 h-4 text-warning" />}
                     </div>
                     <div className="flex items-center gap-2">
-                      <span className="text-success font-bold">${issue.totalCost.toFixed(2)}</span>
+                      <span className="text-success font-bold"><Money usd={issue.totalCost} /></span>
                       <button
                         onClick={(e) => { e.stopPropagation(); setModalIssue(issue.issueId); }}
                         className="p-1 rounded text-muted-foreground hover:text-primary hover:bg-primary/10 transition-colors"
@@ -500,7 +503,7 @@ function IssuesTabContent({ costs, globalTrends }: { costs: CostsResponse; globa
                   {issue.budget && (
                     <div className="mb-2">
                       <div className="flex items-center justify-between text-xs text-muted-foreground mb-1">
-                        <span>Budget: ${issue.budget.toFixed(2)}</span>
+                        <span>Budget: <Money usd={issue.budget} /></span>
                         <span>{budgetPercent.toFixed(0)}%</span>
                       </div>
                       <div className="w-full bg-popover rounded-full h-2">
@@ -568,7 +571,7 @@ function IssuesTabContent({ costs, globalTrends }: { costs: CostsResponse; globa
                       <div key={model} className="bg-card/50 rounded p-3">
                         <div className="flex items-center justify-between mb-1">
                           <span className="text-sm text-foreground font-mono truncate mr-2">{model}</span>
-                          <span className="text-sm text-success font-semibold shrink-0">${stats.cost.toFixed(4)}</span>
+                          <span className="text-sm text-success font-semibold shrink-0"><Money usd={stats.cost} /></span>
                         </div>
                         <div className="flex gap-4 text-xs text-muted-foreground">
                           <span>{stats.calls} calls</span>
@@ -590,7 +593,7 @@ function IssuesTabContent({ costs, globalTrends }: { costs: CostsResponse; globa
                         <div key={stage} className="bg-card/50 rounded p-3">
                           <div className="flex items-center justify-between">
                             <span className="text-sm text-foreground capitalize">{stage}</span>
-                            <span className="text-sm text-success font-semibold">${stats.cost.toFixed(4)}</span>
+                            <span className="text-sm text-success font-semibold"><Money usd={stats.cost} /></span>
                           </div>
                           <div className="text-xs text-muted-foreground">{stats.tokens.toLocaleString()} tokens</div>
                         </div>
