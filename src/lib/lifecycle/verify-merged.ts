@@ -188,7 +188,8 @@ export async function verifyBranchMergedImpl(
     if (requireBranchCovered && roots.length === 1 && forgeMergedPr?.headRefName === roots[0].sourceBranch) {
       // The merged PR's head is a commit of this one repo, so the tips are
       // judged against it. A multi-repo project gets no such head: each member
-      // must prove its own merge through git (or its GitLab MR) below.
+      // must prove its own merge through git, or its own forge's merged PR or
+      // MR (PAN-5964), below.
       const { headRefName: _headRefName, ...mergedPr } = forgeMergedPr;
       roots[0] = { ...roots[0], mergedPr };
     }
@@ -402,7 +403,7 @@ async function verifyConventionBranchAgainst(
       if (gitlabMerged && !gitlabMerged.result.success) return gitlabMerged.result;
 
       const githubMerged = root.forge === 'github'
-        ? await verifySquashMergedPrByBranch(ctx, root, root.sourceBranch, comparison)
+        ? await verifySquashMergedPrByBranch(root, root.sourceBranch, comparison)
         : null;
       if (githubMerged?.success) {
         const remoteCheck = await verifyRemoteBranchIfPresent(ctx, root, comparison, gitlabLookup);
@@ -497,16 +498,6 @@ async function verifySquashMergedMrByBranch(
   }
 }
 
-type GitHubMergedPr = {
-  number?: number;
-  mergedAt?: string | null;
-  headRefOid?: string | null;
-  url?: string | null;
-  baseRefName?: string | null;
-  mergeCommit?: { oid?: string } | string | null;
-  isCrossRepository?: boolean | null;
-};
-
 /**
  * PAN-5979: why a merged PR does not prove a merge into `root.targetBranch`,
  * or null when it does. The PR must come from this repository (a fork's PR
@@ -579,7 +570,7 @@ async function verifyRemoteBranchIfPresent(
     }
 
     const githubMerged = root.forge === 'github'
-      ? await verifySquashMergedPrByBranch(ctx, root, remoteRef, comparison)
+      ? await verifySquashMergedPrByBranch(root, remoteRef, comparison)
       : null;
     if (githubMerged) return githubMerged;
 
@@ -608,12 +599,11 @@ async function verifyRemoteBranchIfPresent(
 }
 
 async function verifySquashMergedPrByBranch(
-  ctx: LifecycleContext,
   root: MergeVerificationRoot,
   branchRef: string,
   comparison: { ref: string },
 ): Promise<StepResult | null> {
-  if (!ctx.github && !root.mergedPr) return null;
+  if (root.forge !== 'github') return null;
 
   const step = 'close-out:verify-merged';
   const remoteTargetRef = comparison.ref;
@@ -623,30 +613,26 @@ async function verifySquashMergedPrByBranch(
     if (root.mergedPr) {
       // PAN-5959: the forge already answered; judge the tip against its head.
       mergedPr = root.mergedPr;
-    } else if (ctx.github) {
-      const { owner, repo } = ctx.github;
-      const { stdout: prJson } = await execAsync(
-        `gh pr list --repo ${owner}/${repo} --state merged --head ${JSON.stringify(root.sourceBranch)} --json number,mergedAt,headRefOid,url,baseRefName,mergeCommit,isCrossRepository`,
-        { cwd: root.dir, encoding: 'utf-8', timeout: GIT_REMOTE_TIMEOUT_MS },
-      );
-      const prs = JSON.parse(prJson) as GitHubMergedPr[];
-      const found = prs
-        .filter((pr) => (
-          typeof pr.mergedAt === 'string'
-          && pr.mergedAt.length > 0
-          && typeof pr.headRefOid === 'string'
-          && pr.headRefOid.length > 0
-          // PAN-5979: `--head` matches a fork's branch of the same name.
-          && (!root.requireBranchCovered || pr.isCrossRepository === false)
-        ))
-        .sort((a, b) => Date.parse(String(b.mergedAt)) - Date.parse(String(a.mergedAt)))[0];
-      if (found?.headRefOid) {
+    } else {
+      // PAN-5964: ask this member's own forge, as DoD rows 1-2 do
+      // (dod-forge-merge.ts), not the issue's tracker repo. `ctx.github` is
+      // set only for GitHub-tracked issues and names the issue's repo, so a
+      // Linear-tracked polyrepo's GitHub squash merges could never pass here.
+      // The lookup drops fork PRs and reports base, merge commit and fork
+      // flag, which {@link mergedIntoTargetRefusal} checks below (PAN-5979).
+      const artifact = await getForgeAdapter('github').findMergedArtifact({
+        sourceBranch: root.sourceBranch,
+        targetBranch: root.targetBranch,
+        cwd: root.dir,
+      });
+      if (artifact?.headSha) {
+        const number = artifact.id ? Number.parseInt(artifact.id, 10) : Number.NaN;
         mergedPr = {
-          number: found.number,
-          headRefOid: found.headRefOid,
-          baseRefName: found.baseRefName,
-          mergeCommitOid: mergeCommitOidOf(found.mergeCommit),
-          isCrossRepository: found.isCrossRepository,
+          number: Number.isFinite(number) ? number : undefined,
+          headRefOid: artifact.headSha,
+          baseRefName: artifact.baseRefName,
+          mergeCommitOid: artifact.mergeCommitOid,
+          isCrossRepository: artifact.isCrossRepository,
         };
       }
     }

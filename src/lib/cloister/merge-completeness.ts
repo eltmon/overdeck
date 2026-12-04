@@ -111,11 +111,31 @@ export async function assessRepoMergeCompleteness(repo: RepoToAssess): Promise<M
   try {
     const sourceExists = await fetchBranches(repo);
     if (!sourceExists) {
+      // PAN-5964: forges that delete the source branch on merge (every MYN
+      // GitLab project) leave no branch to compare, so ask the forge. A hit is
+      // a merge; a lookup failure throws to the unverifiable catch below.
+      const merged = await getForgeAdapter(repo.forge).findMergedArtifact({
+        sourceBranch: repo.sourceBranch,
+        targetBranch: repo.targetBranch,
+        artifactUrl: repo.artifactUrl,
+        artifactId: repo.artifactId,
+        cwd: repo.repoPath,
+      });
+      if (merged) {
+        return {
+          repoKey: repo.repoKey,
+          state: 'merged',
+          aheadCount: 0,
+          artifactUrl: merged.url,
+          artifactId: merged.id,
+          reason: `${repo.repoKey} has a merged review artifact for ${repo.sourceBranch}, whose branch is gone from origin`,
+        };
+      }
       return {
         repoKey: repo.repoKey,
         state: 'no-changes',
         aheadCount: 0,
-        reason: `${repo.repoKey} source branch ${repo.sourceBranch} does not exist on origin`,
+        reason: `${repo.repoKey} source branch ${repo.sourceBranch} does not exist on origin and has no merged review artifact`,
       };
     }
 
