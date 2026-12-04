@@ -29,7 +29,7 @@ import { Effect } from 'effect';
 import { getCanonicalOverdeckHome, getOverdeckHome } from './paths.js';
 import { DEFAULT_INSTANCE_NAME, managedInstanceName } from './instance-name.js';
 import { loadConfigSync, type TmuxConfigMode } from './config-yaml.js';
-import { buildChildEnv, redactEnvValues } from './child-env.js';
+import { buildPaneServerEnv, redactEnvValues } from './child-env.js';
 import { MessageDeliveryFailed, TmuxError } from './errors.js';
 
 export { MessageDeliveryFailed } from './errors.js';
@@ -436,7 +436,7 @@ function reloadManagedTmuxConfigSync(): void {
     // the tmux server doesn't inherit stale provider config. Without this,
     // every session spawned by the server inherits the parent's env — and tmux
     // -e can only override, not unset, so stale vars leak through.
-    const cleanEnv = buildChildEnv();
+    const cleanEnv = buildPaneServerEnv();
     ensureOverdeckTmuxServerSync(cleanEnv);
     execFileSync('tmux', ['-L', getManagedTmuxSocketName(), 'start-server'], { stdio: 'ignore', env: cleanEnv });
     execFileSync('tmux', ['-L', getManagedTmuxSocketName(), 'source-file', getManagedTmuxConfigPath()], { stdio: 'ignore' });
@@ -448,7 +448,7 @@ function reloadManagedTmuxConfigSync(): void {
 
 async function reloadManagedTmuxConfigAsync(): Promise<void> {
   try {
-    const cleanEnv = buildChildEnv();
+    const cleanEnv = buildPaneServerEnv();
     await ensureOverdeckTmuxServerAsync(cleanEnv);
     await execFileAsync('tmux', ['-L', getManagedTmuxSocketName(), 'start-server'], { encoding: 'utf-8', env: cleanEnv });
     await execFileAsync('tmux', ['-L', getManagedTmuxSocketName(), 'source-file', getManagedTmuxConfigPath()], { encoding: 'utf-8' });
@@ -940,7 +940,7 @@ export const createSession = (
     try: async () => {
       // PAN-1798: every spawn path must ensure the shared server lives in its
       // dedicated unit before creating a session, so no client becomes the founder.
-      await ensureOverdeckTmuxServerAsync(buildChildEnv());
+      await ensureOverdeckTmuxServerAsync(buildPaneServerEnv());
       await tmuxExecAsync(buildNewSessionArgs(name, cwd, initialCommand, options), { encoding: 'utf-8' });
       // Stamp the initial window's background with the dashboard theme so tmux
       // answers OSC 11 background queries even with no client attached. Claude
