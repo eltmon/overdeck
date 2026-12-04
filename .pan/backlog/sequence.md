@@ -1,6 +1,6 @@
 # Backlog Sequence
 
-_Last sequenced: 2026-12-04T02:12:06Z · model: claude-opus-5-5 · open: 694_
+_Last sequenced: 2026-12-04T02:41:29Z · model: claude-opus-5-5 · open: 693_
 
 
 | rank | issue | size | importance | condition | epic | depends-on | why |
@@ -38,10 +38,9 @@ _Last sequenced: 2026-12-04T02:12:06Z · model: claude-opus-5-5 · open: 694_
 | 15 | PAN-5915 | S | high | ok |  |  | Merge queue CI wait ends early on one failed forge read and drops the entry; treat read errors as still waiting. |
 | 15 | PAN-5916 | S | high | ok |  |  | waitingQueues is a Set, so overlapping queue walks on one project clear each other's wait flag; count waits. |
 | 15 | PAN-5917 | S | high | ok |  |  | triggerMerge can run the same issue twice when calls overlap; add a synchronous same-issue in-flight guard. |
-| 15 | PAN-5966 | M | high | ok |  |  | With the merge train off, UAT generations never invalidate or clean up and stay promotable after members merged elsewhere. |
 | 15 | PAN-5999 | S | high | ok |  |  | Close-out can't find a PR on another branch that closes the issue, so issues fixed in a sibling PR never finish close-out. |
 | 16 | PAN-4511 | S | high | ok |  |  | pan spawn starts its worker pane with argv '--model <m>' and no harness binary, so foreman item workers never launch |
-| 16 | PAN-5995 | M | high | ok |  | PAN-5966 | UAT train follow-ups: a restart mid-promote can reap a half-landed batch's uat/* branches; also evidence order and cleanup backoff. |
+| 16 | PAN-5995 | M | high | ok |  |  | UAT train follow-ups: a restart mid-promote can reap a half-landed batch's uat/* branches; also evidence order and cleanup backoff. |
 | 16 | PAN-6000 | S | high | ok |  |  | 6 CodeRabbit findings (3 major) on merged PAN-5966 UAT fix: overlapping promotes, unresolved contributions, teardown lock waits. |
 | 17 | PAN-5833 | M | high | ok |  |  | 18 unsettled CodeRabbit findings (6 major) on the merged boot resume dialog: stop-during-startup block, incident overwrite. |
 | 18 | PAN-5381 | S | high | ok |  |  | Dashboard main thread: findProjectByPath runs realpathSync on every project root per call (10.8% of profile); cache roots once. |
@@ -834,10 +833,6 @@ Rank unchanged: its dependency PAN-5876 (merge queue CI wait, PR #5914) merged o
 
 New. A pre-existing race in triggerMerge that PAN-5876's 15-minute CI wait widens: the queue walk, the Merge button and the auto-merge executor can each start one issue's merge. It touches merge-ops.ts only, so it does not have to wait for PAN-5876.
 
-### PAN-5966 (rank 15)
-
-New substrate bug: a stale MYN generation still offers Merge batch to main after both members merged, which risks a wrong promote, and uat branches pile up across 8 repos. High rather than critical because the train is currently off for MYN.
-
 ### PAN-5999 (rank 15)
 
 New substrate bug with a concrete fix and tests: two linked issues fixed in one PR leave the second stuck in close-out and its residue unreaped. Sits with the other close-out gaps (PAN-5863, PAN-4547).
@@ -848,7 +843,7 @@ pan spawn is the foreman's pane-only item worker, so parallel waves cannot run a
 
 ### PAN-5995 (rank 16)
 
-New substrate follow-up from the PAN-5966 re-review. Its first item is a data-integrity gap (a dashboard restart mid-promote lets the reconciler void a partially promoted generation and delete its remaining uat/* branches), so it ranks just behind PAN-5966, whose reconciler code it extends.
+Its prerequisite PAN-5966 (UAT batches freezing with the merge train off) merged and closed, so the dependency is dropped; rank holds at 16 because its first item is a data-integrity gap (a restart mid-promote can reap a half-landed batch's uat/* branches) in the reconciler code PAN-5966 just landed.
 
 ### PAN-6000 (rank 16)
 
@@ -1022,6 +1017,10 @@ New this pass. A review sub-role that had already written its report was resumed
 
 New this pass. A transient upstream stream error benches CLIProxy's only auth entry, so every GPT-routed request returns 503 auth_unavailable until an internal cooldown lapses — 35 failures against 14 successes in one hour, with valid credentials throughout. The message reads as 'your credentials are gone' and sends the operator to re-authenticate, which fixes nothing. Every GPT-routed agent on the machine is affected at once.
 
+### PAN-4391 (rank 62)
+
+New issue. Worker delegation is the supported path for sub-tasks, and it fails outright in every polyrepo workspace, so MYN issues cannot delegate without a manual --cwd workaround. Polyrepo correctness bugs sit in the high band in this sequence.
+
 
 <!-- machine-readable; do not hand-edit below this line -->
 
@@ -1029,10 +1028,10 @@ New this pass. A transient upstream stream error benches CLIProxy's only auth en
 {
   "version": 1,
   "project": "overdeck",
-  "generatedAt": "2026-12-04T02:12:06Z",
+  "generatedAt": "2026-12-04T02:41:29Z",
   "model": "claude-opus-5-5",
   "pass": "incremental",
-  "openCount": 694,
+  "openCount": 693,
   "nodes": [
     {
       "issue": "PAN-5960",
@@ -1464,19 +1463,6 @@ New this pass. A transient upstream stream error benches CLIProxy's only auth en
       "planning": "auto"
     },
     {
-      "issue": "PAN-5966",
-      "rank": 15,
-      "size": "M",
-      "importance": "high",
-      "score": 72,
-      "condition": "ok",
-      "dependsOn": [],
-      "why": "With the merge train off, UAT generations never invalidate or clean up and stay promotable after members merged elsewhere.",
-      "rationale": "New substrate bug: a stale MYN generation still offers Merge batch to main after both members merged, which risks a wrong promote, and uat branches pile up across 8 repos. High rather than critical because the train is currently off for MYN.",
-      "gate": "auto",
-      "planning": "auto"
-    },
-    {
       "issue": "PAN-5999",
       "rank": 15,
       "size": "S",
@@ -1509,11 +1495,9 @@ New this pass. A transient upstream stream error benches CLIProxy's only auth en
       "importance": "high",
       "score": 74,
       "condition": "ok",
-      "dependsOn": [
-        "PAN-5966"
-      ],
+      "dependsOn": [],
       "why": "UAT train follow-ups: a restart mid-promote can reap a half-landed batch's uat/* branches; also evidence order and cleanup backoff.",
-      "rationale": "New substrate follow-up from the PAN-5966 re-review. Its first item is a data-integrity gap (a dashboard restart mid-promote lets the reconciler void a partially promoted generation and delete its remaining uat/* branches), so it ranks just behind PAN-5966, whose reconciler code it extends.",
+      "rationale": "Its prerequisite PAN-5966 (UAT batches freezing with the merge train off) merged and closed, so the dependency is dropped; rank holds at 16 because its first item is a data-integrity gap (a restart mid-promote can reap a half-landed batch's uat/* branches) in the reconciler code PAN-5966 just landed.",
       "gate": "auto",
       "planning": "auto"
     },
@@ -10662,20 +10646,6 @@ New this pass. A transient upstream stream error benches CLIProxy's only auth en
     {
       "from": "PAN-5908",
       "to": "PAN-5909",
-      "type": "informs",
-      "source": "ai-inferred",
-      "confidence": 0.9
-    },
-    {
-      "from": "PAN-5966",
-      "to": "PAN-5995",
-      "type": "unblocks",
-      "source": "ai-inferred",
-      "confidence": 0.8
-    },
-    {
-      "from": "PAN-5966",
-      "to": "PAN-6000",
       "type": "informs",
       "source": "ai-inferred",
       "confidence": 0.9
