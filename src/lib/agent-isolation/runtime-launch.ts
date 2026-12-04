@@ -31,8 +31,12 @@ export async function runtimeLaunchIsolation(
   return prepareAgentIsolation({ agentId: config.agentId, agentKind: 'agent', role, harness, cwd: config.workspace }, deps);
 }
 
-/** `bash -c '<isolation lines>; exec <command>'`, or the command unchanged without isolation. */
+/**
+ * `bash -c '<isolation lines>; exec env <command>'`, or the command unchanged without isolation.
+ * `exec env` because a runtime command may start with variable assignments (`CODEX_HOME=… codex`),
+ * which bash's `exec` would try to run as a program.
+ */
 export function wrapCommandWithIsolation(command: string, isolation: LaunchIsolation | undefined): string {
   if (!isolation) return command;
-  return `bash -c ${shellQuote([...isolationLauncherLines(isolation), `exec ${command}`].join('\n'))}`;
+  return `bash -c ${shellQuote([...isolationLauncherLines(isolation), `exec env ${command}`].join('\n'))}`;
 }

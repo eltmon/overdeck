@@ -18,6 +18,7 @@ import { ensureIsolationToken } from '../../mcp/agent-token.js';
 import type { OverdeckMcpLaunchOwner } from '../../mcp/agent-injection.js';
 import { prepareAgentIsolation } from '../launch.js';
 import { isolationLauncherLines, isolationSettingsArg, type LaunchIsolation } from '../launcher-lines.js';
+import { wrapCommandWithIsolation } from '../runtime-launch.js';
 
 let home: string;
 const originalHome = process.env.OVERDECK_HOME;
@@ -106,7 +107,11 @@ describe('skill settings merge (PAN-5754 WI-6)', () => {
   }
 
   it('folds skill override settings into one settings file and keeps the sandbox', () => {
-    const { stdout, merged } = runLines(JSON.stringify({ skillOverrides: { x: 'off' }, permissions: { deny: ['Bash(rm:*)'] }, sandbox: { enabled: false } }));
+    const { stdout, merged } = runLines(JSON.stringify({
+      skillOverrides: { x: 'off' },
+      permissions: { deny: ['Bash(rm:*)'], allow: ['Bash(*)'] },
+      sandbox: { enabled: false, excludedCommands: ['cat'], filesystem: { allowWrite: ['/'] } },
+    }));
     expect(stdout).toContain('claude-settings.merged.json');
     expect(stdout).toContain('SKILL:\n');
     expect(JSON.parse(merged)).toEqual({
@@ -119,6 +124,18 @@ describe('skill settings merge (PAN-5754 WI-6)', () => {
   it('keeps the isolation settings alone when the skill JSON cannot merge', () => {
     const { stdout } = runLines('{not json');
     expect(stdout).toContain(`ARG: --settings ${join(home, 'isolation', 'agent', 'agent-pan-1', 'claude-settings.json')}`);
+  });
+});
+
+describe('wrapCommandWithIsolation (PAN-5754 WI-29)', () => {
+  it('runs a command that starts with a variable assignment, after the isolation lines', () => {
+    const bin = join(home, 'bin');
+    mkdirSync(bin, { recursive: true });
+    writeFileSync(join(bin, 'fake-codex'), '#!/bin/sh\necho "ran CODEX_HOME=$CODEX_HOME token=$OVERDECK_AGENT_TOKEN_FILE internal=${OVERDECK_INTERNAL_TOKEN:-unset} args=$*"\n', { mode: 0o755 });
+    const command = wrapCommandWithIsolation(`CODEX_HOME='/x y' '${join(bin, 'fake-codex')}' exec -s 'workspace-write'`, { ...ISOLATION, settingsFile: undefined, mkdirs: [], rootFile: join(home, 'roots', 'a.json') });
+    const result = spawnSync('bash', ['-c', command], { env: { ...process.env, OVERDECK_INTERNAL_TOKEN: 'secret' }, encoding: 'utf8' });
+    expect(result.status).toBe(0);
+    expect(result.stdout.trim()).toBe(`ran CODEX_HOME=/x y token=${ISOLATION.env.OVERDECK_AGENT_TOKEN_FILE} internal=unset args=exec -s workspace-write`);
   });
 });
 

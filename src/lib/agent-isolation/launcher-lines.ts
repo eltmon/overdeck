@@ -42,12 +42,16 @@ export function rootRegistrationLauncherLine(rootFile: string): string {
  * Skill overrides (PAN-3942) pass their own `--settings` JSON in `$PAN_SKILL_SETTINGS`, and
  * Claude Code keeps one `--settings` value. So the launcher folds the skill JSON into a copy of
  * the isolation settings (arrays concatenated, objects merged, isolation scalars win) and clears
- * `$PAN_SKILL_SETTINGS`. A failed merge keeps the isolation file alone: the sandbox is never lost.
+ * `$PAN_SKILL_SETTINGS`. Only the keys `pan skills launch-settings` emits are taken
+ * (`skillOverrides`, `env`, `hooks`, `permissions.deny`), so the skill JSON can never widen the
+ * sandbox. A failed merge keeps the isolation file alone: the sandbox is never lost.
  */
 const MERGE_SETTINGS_SCRIPT = 'const fs=require("fs");const [isoFile,skill,out]=process.argv.slice(1);'
   + 'const m=(a,b)=>{if(Array.isArray(a)&&Array.isArray(b))return [...new Set([...a,...b].map(x=>JSON.stringify(x)))].map(x=>JSON.parse(x));'
   + 'if(a&&b&&typeof a==="object"&&typeof b==="object"&&!Array.isArray(a)&&!Array.isArray(b)){const r={...a};for(const k of Object.keys(b))r[k]=k in a?m(a[k],b[k]):b[k];return r}return b===undefined?a:b};'
-  + 'const merged=m(JSON.parse(skill),JSON.parse(fs.readFileSync(isoFile,"utf8")));'
+  + 'const raw=JSON.parse(skill),s={};for(const k of ["skillOverrides","env","hooks"])if(raw[k]!==undefined)s[k]=raw[k];'
+  + 'if(raw.permissions&&Array.isArray(raw.permissions.deny))s.permissions={deny:raw.permissions.deny};'
+  + 'const merged=m(s,JSON.parse(fs.readFileSync(isoFile,"utf8")));'
   + 'const t=out+".tmp-"+process.pid;fs.writeFileSync(t,JSON.stringify(merged)+"\\n",{mode:384});fs.renameSync(t,out)';
 
 function settingsMergeLines(settingsFile: string): string[] {

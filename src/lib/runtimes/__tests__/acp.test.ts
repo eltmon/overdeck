@@ -95,7 +95,7 @@ function unwrapIsolation(command: unknown): string {
   const match = /^bash -c '([\s\S]*)'$/.exec(text)
   if (!match) return text
   const script = match[1]!.replaceAll("'\\''", "'")
-  return script.slice(script.lastIndexOf('\nexec ') + '\nexec '.length)
+  return script.slice(script.lastIndexOf('\nexec env ') + '\nexec env '.length)
 }
 
 describe('Grok Build ACP runtime (PAN-5078)', () => {
