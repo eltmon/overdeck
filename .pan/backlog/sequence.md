@@ -1,6 +1,6 @@
 # Backlog Sequence
 
-_Last sequenced: 2026-12-04T03:48:07Z · model: claude-opus-5-5 · open: 695_
+_Last sequenced: 2026-12-04T14:45:38Z · model: claude-opus-5-5 · open: 696_
 
 
 | rank | issue | size | importance | condition | epic | depends-on | why |
@@ -26,8 +26,8 @@ _Last sequenced: 2026-12-04T03:48:07Z · model: claude-opus-5-5 · open: 695_
 | 14 | PAN-5527 | M | high | needs-refinement |  |  | Overlaps merged PAN-5526 (consent field, unread marker); unique part is resuming a promotion interrupted by a dashboard death. |
 | 14 | PAN-5529 | M | high | ok |  |  | Auto-start hand-off still strands: orphaned consent claims, queued container starts lost on restart, read errors read as revoked. |
 | 14 | PAN-5983 | M | high | ok |  |  | Auto-start retry after a failed remote start is refused as 'already running' with no agent alive, then abandoned for good. |
-| 14 | PAN-5990 | M | high | ok |  |  | Reaper follow-ups: keep detached-HEAD/mid-rebase commits and gitignored files, narrow .overdeck exemption, pan-sync noise, GitLab parity. |
 | 14 | PAN-5994 | S | high | ok |  |  | Deleted-branch MR lookup can count an older merged MR on the same branch name; require reviewed head as ancestor of merged head. |
+| 14 | PAN-6006 | M | high | ok |  |  | Reaper keep rules: see stash merge commits, hash-check edited Overdeck-written files, inspect .devcontainer, find ignored nested clones. |
 | 15 | PAN-4547 | M | high | ok |  |  | Restore automatic close-out for verifying-on-main issues whose DoD fully passes; close_out.auto inert since PAN-3917 |
 | 15 | PAN-5791 | M | high | ok |  |  | GitHub twin of PAN-5789: auto-merge scheduler and 7 other PR listings run gh at the polyrepo wrapper root; botland never schedules. |
 | 15 | PAN-5794 | XS | high | ok |  |  | CodeRabbit Major on merged PR #5793: approval refresher still cannot refresh polyrepo member PRs, the gap PAN-5789 meant to close. |
@@ -39,13 +39,14 @@ _Last sequenced: 2026-12-04T03:48:07Z · model: claude-opus-5-5 · open: 695_
 | 15 | PAN-5917 | S | high | ok |  |  | triggerMerge can run the same issue twice when calls overlap; add a synchronous same-issue in-flight guard. |
 | 15 | PAN-5999 | S | high | ok |  |  | Close-out can't find a PR on another branch that closes the issue, so issues fixed in a sibling PR never finish close-out. |
 | 16 | PAN-4511 | S | high | ok |  |  | pan spawn starts its worker pane with argv '--model <m>' and no harness binary, so foreman item workers never launch |
-| 16 | PAN-5995 | M | high | ok |  |  | UAT train follow-ups: a restart mid-promote can reap a half-landed batch's uat/* branches; also evidence order and cleanup backoff. |
 | 16 | PAN-6000 | S | high | ok |  |  | 6 CodeRabbit findings (3 major) on merged PAN-5966 UAT fix: overlapping promotes, unresolved contributions, teardown lock waits. |
-| 16 | PAN-6006 | M | high | ok |  | PAN-5990 | Reaper keep rules: see stash merge commits, hash-check edited Overdeck-written files, inspect .devcontainer, find ignored nested clones. |
+| 16 | PAN-6007 | S | high | ok |  |  | pan done can push a half-rebased HEAD (fix in PR #5993); --ours keeps main's .pan copy in a rebase, dropping planning edits. |
+| 16 | PAN-6008 | S | high | ok |  |  | Refused pan tell (open dialog) is never redelivered and its backup is named .delivered; handoff reports to the Flywheel were lost. |
 | 17 | PAN-5833 | M | high | ok |  |  | 18 unsettled CodeRabbit findings (6 major) on the merged boot resume dialog: stop-during-startup block, incident overwrite. |
 | 18 | PAN-5381 | S | high | ok |  |  | Dashboard main thread: findProjectByPath runs realpathSync on every project root per call (10.8% of profile); cache roots once. |
 | 18 | PAN-5899 | S | high | ok |  |  | Merged-PR guard gaps after #5861: /trigger route still refuses follow-ups, ancestor heads count as follow-ups, journal prefix. |
 | 18 | PAN-5913 | S | high | needs-refinement |  |  | Polyrepo merge run that finds no changed repos ends with no merge.completed or merge.failed; journal outcome undecided. |
+| 18 | PAN-6009 | S | high | ok |  |  | UAT promote follow-ups from the #6003 review: abandon/resume race (re-check then 409), two untested guards, no-head batches. |
 | 19 | PAN-4544 | S | high | ok |  |  | /api/costs/stream blocks the event loop ~1.6 s per poll with a sync scan of a 386 MB events.jsonl |
 | 19 | PAN-5879 | M | high | ok |  |  | Claude Code cost events stopped reaching cost_events on 2026-09-19; insert failure is swallowed, so every DB spend reader shows $0. |
 | 19 | PAN-5969 | S | high | ok |  |  | Hook heartbeats that time out stay buffered until the agent next fires a hook, so runtime state goes stale on a busy dashboard. |
@@ -787,13 +788,13 @@ Rank unchanged; PAN-5498 closed, so that dependency is removed.
 
 New bug: a stale start claim makes the post-planning hand-off retry stand down permanently, so planned issues never start without a manual pan start. It belongs with the PAN-5529/PAN-4710 auto-start hand-off cluster at rank 14 because it strands pipeline pickup.
 
-### PAN-5990 (rank 14)
-
-Its only dependency PAN-5979 merged (PR #5989) and closed, so it is now unblocked; it keeps rank 14 as the remaining reaper data-loss follow-up (unreferenced commits and gitignored files deleted with the workspace).
-
 ### PAN-5994 (rank 14)
 
 New substrate follow-up from the #5991 review (PAN-5964/PAN-5963, merged): a false merge match can close an issue wrongly, so it ranks with the other high merge-verification follow-ups at 14; AC is two concrete tests.
+
+### PAN-6006 (rank 14)
+
+Its dependency PAN-5990 merged (PR #6005) and closed, so it is now unblocked and takes rank 14 as the remaining reaper data-loss follow-up.
 
 ### PAN-4547 (rank 15)
 
@@ -839,17 +840,17 @@ New substrate bug with a concrete fix and tests: two linked issues fixed in one 
 
 pan spawn is the foreman's pane-only item worker, so parallel waves cannot run any item through it on either backend. The test suite never asserts argv, so it stayed green. Small fix with a clear expected behavior.
 
-### PAN-5995 (rank 16)
-
-Its prerequisite PAN-5966 (UAT batches freezing with the merge train off) merged and closed, so the dependency is dropped; rank holds at 16 because its first item is a data-integrity gap (a restart mid-promote can reap a half-landed batch's uat/* branches) in the reconciler code PAN-5966 just landed.
-
 ### PAN-6000 (rank 16)
 
 New follow-up to the in-pipeline UAT train fix. Three Major findings are concurrency holes in UAT promote and teardown, so it ranks with PAN-5995 (UAT train follow-ups) rather than the low CodeRabbit tail.
 
-### PAN-6006 (rank 16)
+### PAN-6007 (rank 16)
 
-New substrate follow-up from the independent review of PR #6005 (PAN-5990); four concrete, tested fixes that keep the workspace reaper from deleting real work, so it ranks just behind PAN-5990 itself.
+New substrate bug in the rebase helper that pan done runs: it can publish a mid-rebase HEAD and silently drop .pan planning edits on conflict, so it ranks with the other pipeline-integrity follow-ups at 16; bug 1 closes with PAN-5754's PR #5993, bug 2 is a small independent --theirs fix plus test.
+
+### PAN-6008 (rank 16)
+
+New substrate-improvement bug with a concrete incident: two handoff reports never reached the Flywheel because delivery was refused during a permission dialog and never retried. Lost agent-to-agent messages stall the pipeline silently, so it ranks with the other high delivery-reliability fixes; the fix sites are named and the acceptance tests are clear.
 
 ### PAN-5833 (rank 17)
 
@@ -866,6 +867,10 @@ New substrate-improvement follow-up from the review of PR #5861. Gap 1 means the
 ### PAN-5913 (rank 18)
 
 New. MIN-1201 left an open merge attempt in its journal because the no-changes-only exit is refused by the lifecycle's merged-evidence check. The body leaves open what that exit should journal, so it needs that decision before work starts.
+
+### PAN-6009 (rank 18)
+
+New substrate follow-up to the just-merged PAN-5995; ranked high by the substrate label floor but below PAN-5995's old slot at 16 because the review states none of the three items blocks and git and the database stay consistent in every case. It sits beside PAN-6000, which touches the same UAT promote and reconciler code.
 
 ### PAN-4544 (rank 19)
 
@@ -1019,10 +1024,6 @@ New this pass. A review sub-role that had already written its report was resumed
 
 New this pass. A transient upstream stream error benches CLIProxy's only auth entry, so every GPT-routed request returns 503 auth_unavailable until an internal cooldown lapses — 35 failures against 14 successes in one hour, with valid credentials throughout. The message reads as 'your credentials are gone' and sends the operator to re-authenticate, which fixes nothing. Every GPT-routed agent on the machine is affected at once.
 
-### PAN-4391 (rank 62)
-
-New issue. Worker delegation is the supported path for sub-tasks, and it fails outright in every polyrepo workspace, so MYN issues cannot delegate without a manual --cwd workaround. Polyrepo correctness bugs sit in the high band in this sequence.
-
 
 <!-- machine-readable; do not hand-edit below this line -->
 
@@ -1030,10 +1031,10 @@ New issue. Worker delegation is the supported path for sub-tasks, and it fails o
 {
   "version": 1,
   "project": "overdeck",
-  "generatedAt": "2026-12-04T03:48:07Z",
+  "generatedAt": "2026-12-04T14:45:38Z",
   "model": "claude-opus-5-5",
   "pass": "incremental",
-  "openCount": 695,
+  "openCount": 696,
   "nodes": [
     {
       "issue": "PAN-5960",
@@ -1309,19 +1310,6 @@ New issue. Worker delegation is the supported path for sub-tasks, and it fails o
       "planning": "auto"
     },
     {
-      "issue": "PAN-5990",
-      "rank": 14,
-      "size": "M",
-      "importance": "high",
-      "score": 74,
-      "condition": "ok",
-      "dependsOn": [],
-      "why": "Reaper follow-ups: keep detached-HEAD/mid-rebase commits and gitignored files, narrow .overdeck exemption, pan-sync noise, GitLab parity.",
-      "rationale": "Its only dependency PAN-5979 merged (PR #5989) and closed, so it is now unblocked; it keeps rank 14 as the remaining reaper data-loss follow-up (unreferenced commits and gitignored files deleted with the workspace).",
-      "gate": "auto",
-      "planning": "auto"
-    },
-    {
       "issue": "PAN-5994",
       "rank": 14,
       "size": "S",
@@ -1331,6 +1319,19 @@ New issue. Worker delegation is the supported path for sub-tasks, and it fails o
       "dependsOn": [],
       "why": "Deleted-branch MR lookup can count an older merged MR on the same branch name; require reviewed head as ancestor of merged head.",
       "rationale": "New substrate follow-up from the #5991 review (PAN-5964/PAN-5963, merged): a false merge match can close an issue wrongly, so it ranks with the other high merge-verification follow-ups at 14; AC is two concrete tests.",
+      "gate": "auto",
+      "planning": "auto"
+    },
+    {
+      "issue": "PAN-6006",
+      "rank": 14,
+      "size": "M",
+      "importance": "high",
+      "score": 68,
+      "condition": "ok",
+      "dependsOn": [],
+      "why": "Reaper keep rules: see stash merge commits, hash-check edited Overdeck-written files, inspect .devcontainer, find ignored nested clones.",
+      "rationale": "Its dependency PAN-5990 merged (PR #6005) and closed, so it is now unblocked and takes rank 14 as the remaining reaper data-loss follow-up.",
       "gate": "auto",
       "planning": "auto"
     },
@@ -1478,19 +1479,6 @@ New issue. Worker delegation is the supported path for sub-tasks, and it fails o
       "planning": "auto"
     },
     {
-      "issue": "PAN-5995",
-      "rank": 16,
-      "size": "M",
-      "importance": "high",
-      "score": 74,
-      "condition": "ok",
-      "dependsOn": [],
-      "why": "UAT train follow-ups: a restart mid-promote can reap a half-landed batch's uat/* branches; also evidence order and cleanup backoff.",
-      "rationale": "Its prerequisite PAN-5966 (UAT batches freezing with the merge train off) merged and closed, so the dependency is dropped; rank holds at 16 because its first item is a data-integrity gap (a restart mid-promote can reap a half-landed batch's uat/* branches) in the reconciler code PAN-5966 just landed.",
-      "gate": "auto",
-      "planning": "auto"
-    },
-    {
       "issue": "PAN-6000",
       "rank": 16,
       "size": "S",
@@ -1504,17 +1492,28 @@ New issue. Worker delegation is the supported path for sub-tasks, and it fails o
       "planning": "auto"
     },
     {
-      "issue": "PAN-6006",
+      "issue": "PAN-6007",
       "rank": 16,
-      "size": "M",
+      "size": "S",
       "importance": "high",
-      "score": 68,
+      "score": 72,
       "condition": "ok",
-      "dependsOn": [
-        "PAN-5990"
-      ],
-      "why": "Reaper keep rules: see stash merge commits, hash-check edited Overdeck-written files, inspect .devcontainer, find ignored nested clones.",
-      "rationale": "New substrate follow-up from the independent review of PR #6005 (PAN-5990); four concrete, tested fixes that keep the workspace reaper from deleting real work, so it ranks just behind PAN-5990 itself.",
+      "dependsOn": [],
+      "why": "pan done can push a half-rebased HEAD (fix in PR #5993); --ours keeps main's .pan copy in a rebase, dropping planning edits.",
+      "rationale": "New substrate bug in the rebase helper that pan done runs: it can publish a mid-rebase HEAD and silently drop .pan planning edits on conflict, so it ranks with the other pipeline-integrity follow-ups at 16; bug 1 closes with PAN-5754's PR #5993, bug 2 is a small independent --theirs fix plus test.",
+      "gate": "auto",
+      "planning": "auto"
+    },
+    {
+      "issue": "PAN-6008",
+      "rank": 16,
+      "size": "S",
+      "importance": "high",
+      "score": 72,
+      "condition": "ok",
+      "dependsOn": [],
+      "why": "Refused pan tell (open dialog) is never redelivered and its backup is named .delivered; handoff reports to the Flywheel were lost.",
+      "rationale": "New substrate-improvement bug with a concrete incident: two handoff reports never reached the Flywheel because delivery was refused during a permission dialog and never retried. Lost agent-to-agent messages stall the pipeline silently, so it ranks with the other high delivery-reliability fixes; the fix sites are named and the acceptance tests are clear.",
       "gate": "auto",
       "planning": "auto"
     },
@@ -1567,6 +1566,19 @@ New issue. Worker delegation is the supported path for sub-tasks, and it fails o
       "dependsOn": [],
       "why": "Polyrepo merge run that finds no changed repos ends with no merge.completed or merge.failed; journal outcome undecided.",
       "rationale": "New. MIN-1201 left an open merge attempt in its journal because the no-changes-only exit is refused by the lifecycle's merged-evidence check. The body leaves open what that exit should journal, so it needs that decision before work starts.",
+      "gate": "auto",
+      "planning": "auto"
+    },
+    {
+      "issue": "PAN-6009",
+      "rank": 18,
+      "size": "S",
+      "importance": "high",
+      "score": 64,
+      "condition": "ok",
+      "dependsOn": [],
+      "why": "UAT promote follow-ups from the #6003 review: abandon/resume race (re-check then 409), two untested guards, no-head batches.",
+      "rationale": "New substrate follow-up to the just-merged PAN-5995; ranked high by the substrate label floor but below PAN-5995's old slot at 16 because the review states none of the three items blocks and git and the database stay consistent in every case. It sits beside PAN-6000, which touches the same UAT promote and reconciler code.",
       "gate": "auto",
       "planning": "auto"
     },
@@ -10103,6 +10115,13 @@ New issue. Worker delegation is the supported path for sub-tasks, and it fails o
       "confidence": 0.7
     },
     {
+      "from": "PAN-3234",
+      "to": "PAN-6008",
+      "type": "informs",
+      "source": "ai-inferred",
+      "confidence": 0.5
+    },
+    {
       "from": "PAN-3270",
       "to": "PAN-3325",
       "type": "informs",
@@ -10509,6 +10528,13 @@ New issue. Worker delegation is the supported path for sub-tasks, and it fails o
       "confidence": 0.6
     },
     {
+      "from": "PAN-5685",
+      "to": "PAN-6008",
+      "type": "informs",
+      "source": "ai-inferred",
+      "confidence": 0.6
+    },
+    {
       "from": "PAN-5754",
       "to": "PAN-5996",
       "type": "informs",
@@ -10542,6 +10568,13 @@ New issue. Worker delegation is the supported path for sub-tasks, and it fails o
       "type": "unblocks",
       "source": "ai-inferred",
       "confidence": 0.8
+    },
+    {
+      "from": "PAN-5754",
+      "to": "PAN-6007",
+      "type": "informs",
+      "source": "github-ref",
+      "confidence": 1
     },
     {
       "from": "PAN-5792",
@@ -10719,13 +10752,6 @@ New issue. Worker delegation is the supported path for sub-tasks, and it fails o
       "confidence": 0.6
     },
     {
-      "from": "PAN-5990",
-      "to": "PAN-6006",
-      "type": "informs",
-      "source": "ai-inferred",
-      "confidence": 0.8
-    },
-    {
       "from": "PAN-5999",
       "to": "PAN-5863",
       "type": "informs",
@@ -10734,7 +10760,7 @@ New issue. Worker delegation is the supported path for sub-tasks, and it fails o
     },
     {
       "from": "PAN-6000",
-      "to": "PAN-5995",
+      "to": "PAN-6009",
       "type": "informs",
       "source": "ai-inferred",
       "confidence": 0.6

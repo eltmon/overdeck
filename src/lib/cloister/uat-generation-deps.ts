@@ -42,9 +42,14 @@ export const CLEANUP_GIT_TIMEOUT_MS = 60_000;
 const runCleanupGit = (args: string[], cwd: string) =>
   execFileAsync('git', args, { cwd, maxBuffer: 16 * 1024 * 1024, timeout: CLEANUP_GIT_TIMEOUT_MS, env: { ...process.env, LC_ALL: 'C' } });
 
-/** What git prints when the thing a cleanup step removes is already gone. */
-const ALREADY_GONE = {
-  worktree: /is not a working tree|No such file or directory|does not exist/i,
+/**
+ * What git prints when the thing a cleanup step removes is already gone.
+ * PAN-5995: `worktree` is git's exact LC_ALL=C line for a path that is not a
+ * registered worktree (`fatal: '<path>' is not a working tree`), so any other
+ * failure that merely mentions a missing file still rejects.
+ */
+export const ALREADY_GONE = {
+  worktree: /^fatal: '.*' is not a working tree$/m,
   localBranch: /branch '.*' not found/i,
   remoteBranch: /remote ref does not exist/i,
 } as const;
@@ -414,6 +419,11 @@ export async function listRemoteUatBranches(projectRoot: string): Promise<string
     .map((ref) => ref.slice('refs/heads/'.length));
 }
 
+/** PAN-5995: a residue-sweep repo key is one plain path segment: no `/`, no `\`, no `..`, not empty. */
+export function isSafeResidueRepoKey(repoKey: string): boolean {
+  return repoKey !== '' && !/[/\\]/.test(repoKey) && !repoKey.includes('..');
+}
+
 /**
  * Polyrepo cleanup deps (PAN-3093). Each member repo owns its own worktree and
  * branch, and the wrapper folder holds them all.
@@ -472,8 +482,15 @@ export function buildPolyrepoCleanupGit(
       // deleted the branch for every recorded repo, and repeating it costs a
       // full remote handshake per repo before its expected failure.
       const recorded = new Set(recordedRepoKeys);
-      for (const repo of writable) {
-        if (recorded.has(repo.repoKey)) continue;
+      const swept = writable.filter((repo) => !recorded.has(repo.repoKey));
+      // PAN-5995: a repo key names a folder inside the generation folder. A key
+      // such as `../uat-other` would still pass the uat-* path check and reach
+      // a sibling generation, so refuse the sweep before any git call.
+      const unsafe = swept.filter((repo) => !isSafeResidueRepoKey(repo.repoKey));
+      if (unsafe.length > 0) {
+        throw new Error(`[uat-cleanup] refusing residue sweep: unsafe repo key(s): ${unsafe.map((r) => JSON.stringify(r.repoKey)).join(', ')}`);
+      }
+      for (const repo of swept) {
         // A failed assembly can leave an unrecorded worktree with the branch
         // checked out; remove it first, or `branch -D` fails every tick.
         const leftover = safeGenerationWorktreePath(projectPath, `${generation.worktreePath}/${repo.repoKey}`);

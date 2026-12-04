@@ -55,6 +55,9 @@ interface OverdeckUatGenerationRow {
   /** PAN-4753; absent on a database that predates the top-up. */
   status_reason?: string | null;
   voided_by?: string | null;
+  /** PAN-5995; absent on a database that predates the top-up. */
+  cleanup_attempts?: number | null;
+  cleanup_next_attempt_at?: number | null;
   created_at: number;
   updated_at: number;
 }
@@ -94,6 +97,8 @@ interface OverdeckUatRepoRow {
   merge_order: number;
   promoted_at: number | null;
   merge_sha: string | null;
+  /** PAN-5995; absent on a database that predates the top-up. */
+  head_sha?: string | null;
 }
 
 interface OverdeckUatMemberRepoRow {
@@ -177,6 +182,7 @@ function rowToUatGeneration(
           targetBranch: r.target_branch ?? 'main',
           worktreePath: r.worktree_path,
           mergeOrder: r.merge_order,
+          headSha: r.head_sha ?? null,
           promotedAt: isoFromMillis(r.promoted_at) ?? null,
           mergeSha: r.merge_sha ?? null,
         }))
@@ -215,6 +221,8 @@ function rowToUatGeneration(
     cleanedAt: isoFromMillis(row.cleaned_at) ?? null,
     statusReason: row.status_reason ?? null,
     voidedBy: row.voided_by ?? null,
+    cleanupAttempts: row.cleanup_attempts ?? null,
+    cleanupNextAttemptAt: isoFromMillis(row.cleanup_next_attempt_at ?? null) ?? null,
     createdAt: isoFromMillisRequired(row.created_at),
     updatedAt: isoFromMillisRequired(row.updated_at),
   };
@@ -311,8 +319,8 @@ function writeUatGenerationRepoRows(
 
   const insertRepo = db.prepare(`
     INSERT INTO uat_generation_repos
-      (uat_name, repo_key, repo_path, branch, base_sha, target_branch, worktree_path, merge_order, promoted_at, merge_sha)
-    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+      (uat_name, repo_key, repo_path, branch, base_sha, target_branch, worktree_path, merge_order, promoted_at, merge_sha, head_sha)
+    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
   `);
   for (const r of repos) {
     insertRepo.run(
@@ -326,6 +334,7 @@ function writeUatGenerationRepoRows(
       r.mergeOrder,
       r.promotedAt ? millisFromIso(r.promotedAt) : null,
       r.mergeSha ?? null,
+      r.headSha ?? null,
     );
   }
 }
@@ -458,10 +467,13 @@ export function listUatGenerationNames(): string[] {
   return rows.map((r) => r.name);
 }
 
+/** Patch keys that record cleanup progress only and leave `updated_at` alone. */
+const CLEANUP_BOOKKEEPING_KEYS: ReadonlySet<string> = new Set(['cleanedAt', 'cleanupAttempts', 'cleanupNextAttemptAt']);
+
 /** Drop-in for updateUatGenerationSync() from uat-generations-db.ts. */
 export function updateUatGeneration(
   name: string,
-  patch: Partial<Pick<UatGeneration, 'status' | 'baseSha' | 'members' | 'heldOut' | 'resolutions' | 'cleanedAt' | 'repos' | 'statusReason' | 'voidedBy'>>,
+  patch: Partial<Pick<UatGeneration, 'status' | 'baseSha' | 'members' | 'heldOut' | 'resolutions' | 'cleanedAt' | 'repos' | 'statusReason' | 'voidedBy' | 'cleanupAttempts' | 'cleanupNextAttemptAt'>>,
 ): void {
   const db = getOverdeckDatabase();
 
@@ -474,12 +486,20 @@ export function updateUatGeneration(
     if (patch.cleanedAt !== undefined) { sets.push('cleaned_at = ?'); params.push(millisFromIso(patch.cleanedAt)); }
     if (patch.statusReason !== undefined) { sets.push('status_reason = ?'); params.push(patch.statusReason); }
     if (patch.voidedBy !== undefined) { sets.push('voided_by = ?'); params.push(patch.voidedBy); }
+    if (patch.cleanupAttempts !== undefined) { sets.push('cleanup_attempts = ?'); params.push(patch.cleanupAttempts); }
+    if (patch.cleanupNextAttemptAt !== undefined) {
+      sets.push('cleanup_next_attempt_at = ?');
+      params.push(patch.cleanupNextAttemptAt ? millisFromIso(patch.cleanupNextAttemptAt) : null);
+    }
 
     if (sets.length > 0) {
       // PAN-4598: cleaned_at is artifact bookkeeping, not a lifecycle change.
       // A cleanup-only patch leaves updated_at alone, so on a failed row it
       // stays the failure time that the reconciler cutoff and the UAT card read.
-      const cleanupOnly = Object.entries(patch).every(([key, value]) => key === 'cleanedAt' || value === undefined);
+      // PAN-5995: the cleanup backoff fields are bookkeeping too; a failed
+      // cleanup must not restart a superseded batch's grace period.
+      const cleanupOnly = Object.entries(patch).every(([key, value]) =>
+        CLEANUP_BOOKKEEPING_KEYS.has(key) || value === undefined);
       if (!cleanupOnly) {
         sets.push('updated_at = ?');
         params.push(nowMillis());

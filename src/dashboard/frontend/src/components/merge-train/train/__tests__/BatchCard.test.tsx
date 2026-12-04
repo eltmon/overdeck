@@ -58,6 +58,13 @@ describe('BatchCard', () => {
     expect(screen.queryByTestId('batch-merge-min-otter-1101-4')).toBeNull();
   });
 
+  it('PAN-5995: a partially promoted ready batch shows its reason and still offers Merge batch to resume', () => {
+    mockFetch({});
+    renderCard(gen({ status: 'ready', statusReason: 'partially promoted: resume promote' }));
+    expect(screen.getByTestId('batch-reason-min-otter-1101-4').textContent).toBe('partially promoted: resume promote');
+    expect(screen.getByTestId('batch-merge-min-otter-1101-4')).toBeTruthy();
+  });
+
   it.each([
     ['ready', true],
     ['superseded', false],

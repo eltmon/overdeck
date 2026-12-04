@@ -245,7 +245,8 @@ export function BatchCard({ gen, projectKey, projectName, hero = false, mergeEna
   // The member menu opens only when it has an item: Merge alone (train on) or Open issue.
   const live = (gen.status === 'ready' || gen.status === 'assembling') && (mergeEnabled || !!onNavigateIssue);
   const promotable = isPromotable(gen.status);
-  const reasonShown = gen.statusReason && (gen.status === 'superseded' || gen.status === 'invalidated');
+  // PAN-5995: a ready batch carries a reason only when it is partially promoted.
+  const reasonShown = gen.statusReason && (gen.status === 'superseded' || gen.status === 'invalidated' || gen.status === 'ready');
   const shipPending = gen.status === 'promoted' && gen.versionSyncConfigured === true && gen.shipStatus?.status !== 'passed';
   const built = builtAgo(gen.createdAt, now);
   const repos = gen.repos ?? [];

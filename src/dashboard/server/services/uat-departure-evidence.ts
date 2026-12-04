@@ -44,15 +44,23 @@ const defaultDeps: DepartureEvidenceDeps = {
 export const GITHUB_OPEN_LISTING_CAP = 100;
 
 /** The open PR/MR for one branch, normalized: head SHA and whether changes were requested. */
-interface OpenReview { headSha: string | null; changesRequested: boolean }
+export interface OpenReview { headSha: string | null; changesRequested: boolean }
 
-/** The open review, `null` when provably not open, or `'unknown'` when a truncated listing cannot say. */
-async function openReviewFor(repo: DepartureRepo, branch: string, deps: DepartureEvidenceDeps): Promise<OpenReview | null | 'unknown'> {
+/**
+ * The open review, `null` when provably not open, or `'unknown'` when a truncated listing cannot say.
+ * PAN-5995: also the resumed-promote check for each pending repo (`uat-promote-members.ts`).
+ */
+export async function openReviewFor(
+  repo: DepartureRepo,
+  branch: string,
+  deps: DepartureEvidenceDeps = defaultDeps,
+): Promise<OpenReview | null | 'unknown'> {
   if (repo.forge === 'gitlab') {
     const rows = await deps.readMergeRequests(repo.repoPath);
     if (rows === null) throw new Error(`the GitLab MR listing for ${repo.repoPath} could not be read`);
     const row = rows.find((r) => r.source_branch === branch && (r.state ?? '').toLowerCase() === 'opened');
-    return row ? { headSha: row.sha ?? null, changesRequested: false } : null;
+    // PAN-5995: GitLab reports a reviewer's requested changes in the merge status.
+    return row ? { headSha: row.sha ?? null, changesRequested: row.detailed_merge_status === 'requested_changes' } : null;
   }
   const rows = await deps.readOpenPullRequests(repo.repoPath);
   if (rows === null) throw new Error(`the GitHub PR listing for ${repo.repoPath} could not be read`);
@@ -62,7 +70,7 @@ async function openReviewFor(repo: DepartureRepo, branch: string, deps: Departur
 }
 
 /** Full or abbreviated SHAs name the same commit when one is a prefix of the other. */
-function sameCommit(a: string, b: string): boolean {
+export function sameCommit(a: string, b: string): boolean {
   const x = a.toLowerCase();
   const y = b.toLowerCase();
   return x.startsWith(y) || y.startsWith(x);

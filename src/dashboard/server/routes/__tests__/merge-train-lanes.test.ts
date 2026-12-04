@@ -329,6 +329,13 @@ describe('POST /api/merge-train/generations/:name/void', () => {
     expect(mockVoidUatGeneration).toHaveBeenLastCalledWith('uat/min-dune-1128-3', '');
   });
 
+  it('PAN-5995: passes abandonPartial through, and 400s a non-boolean one', async () => {
+    await postVoid('min-dune-1128-3', { reason: 'api MR closed', abandonPartial: true });
+    expect(mockVoidUatGeneration).toHaveBeenLastCalledWith('uat/min-dune-1128-3', 'api MR closed', undefined, { abandonPartial: true });
+    expect((await postVoid('min-dune-1128-3', { reason: 'x', abandonPartial: 'yes' })).status).toBe(400);
+    expect(mockVoidUatGeneration).toHaveBeenCalledTimes(1);
+  });
+
   it('passes the service refusal through', async () => {
     mockVoidUatGeneration.mockResolvedValueOnce({ status: 409, body: { error: 'uat/min-dune-1128-3 is already promoted' } });
     const res = await postVoid('min-dune-1128-3', {});
@@ -360,6 +367,16 @@ describe('POST /api/merge-train/generations/:name/void', () => {
       record: { id: 'tok-1', kind: 'token', scopes: [...scopes], agentId: 'agent-pan-9', agentKind: role === 'conversation' ? 'conversation' : 'agent', role },
     });
     const res = await postVoid('min-dune-1128-3', {}, { Authorization: 'Bearer odk_agent' });
+    expect(res.status).toBe(403);
+    expect(mockVoidUatGeneration).not.toHaveBeenCalled();
+  });
+
+  it.each(Object.entries(AGENT_TOKEN_SCOPES))('PAN-5995: refuses --abandon-partial from a %s agent token with 403', async (role, scopes) => {
+    mockVerifyAccessToken.mockReturnValueOnce({
+      ok: true,
+      record: { id: 'tok-1', kind: 'token', scopes: [...scopes], agentId: 'agent-pan-9', agentKind: role === 'conversation' ? 'conversation' : 'agent', role },
+    });
+    const res = await postVoid('min-dune-1128-3', { reason: 'x', abandonPartial: true }, { Authorization: 'Bearer odk_agent' });
     expect(res.status).toBe(403);
     expect(mockVoidUatGeneration).not.toHaveBeenCalled();
   });
