@@ -386,18 +386,24 @@ export async function triggerMerge(issueId: string, request: TriggerMergeRequest
     if (isPolyrepo && projectConfig?.workspace?.repos && approvedHead) return refuseMerge('Cannot merge automatically: a polyrepo merge set lands more than the one PR the merge gate judged; merge it by hand');
     if (isPolyrepo && projectConfig?.workspace?.repos) {
       console.log(`[merge] Polyrepo detected for ${issueId}, coordinating merge set...`);
-      const { getMergeSet, ensureMergeSetForIssue, upsertMergeSet, withRepoState } = await import('../../../../lib/merge-set.js');
+      const { ensureMergeSetForIssue, upsertMergeSet, withRepoState } = await import('../../../../lib/merge-set.js');
       const { runQualityGates } = await import('../../../../lib/cloister/validation.js');
       const { assessRepoMergeCompleteness } = await import('../../../../lib/cloister/merge-completeness.js');
       const { getForgeAdapter } = await import('../../../../lib/forge.js');
       const { messageAgent } = await import('../../../../lib/agents.js');
-      let mergeSet = getMergeSet(issueId) || ensureMergeSetForIssue(issueId);
+      // PAN-5963: ensure adds configured repos the stored set lacks.
+      let mergeSet = ensureMergeSetForIssue(issueId);
       if (!mergeSet) {
         const error = `No merge set found for ${issueId}`;
         setStatus(issueId, { phase: 'failed', notes: error });
         completePendingOperation(issueId, error);
         return { success: false, statusCode: 400, error };
       }
+      // PAN-5963 backstop: a reviewed repo outside the set would be skipped and the set called merged.
+      const reviewedForSet = await reviewedHeadsForMerge(issueId);
+      const setRepoKeys = new Set(mergeSet.repos.map(repo => repo.repoKey));
+      const unknownRepos = 'heads' in reviewedForSet ? Object.keys(reviewedForSet.heads).filter(repoKey => !setRepoKeys.has(repoKey)) : [];
+      if (unknownRepos.length > 0) return refuseMerge(`Cannot merge: the review approved ${unknownRepos.join(', ')}, which the merge set for ${issueId} does not include, so the merge would skip it`);
 
       // PAN-3917: which repos still need merging is asked of the forge and git
       // HERE, on every attempt — nothing writes a verdict for a later pass to

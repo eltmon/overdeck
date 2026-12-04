@@ -287,6 +287,7 @@ async function findMergedGitHubArtifact(
         created: false,
         url: state.url ?? input.artifactUrl,
         id: String(state.number),
+        headSha: state.headSha || undefined,
       };
     }
 
@@ -297,6 +298,7 @@ async function findMergedGitHubArtifact(
           forge: 'github', created: false,
           url: pr.url ?? `https://github.com/${parsedRepo.owner}/${parsedRepo.repo}/pull/${pr.number}`,
           id: String(pr.number),
+          headSha: pr.headSha ?? undefined,
         };
       }
       const state = await getPullRequestState(parsedRepo.owner, parsedRepo.repo, pr.number);
@@ -304,7 +306,7 @@ async function findMergedGitHubArtifact(
         sourceBranch: input.sourceBranch,
         targetBranch: state.baseBranch,
         headSha: state.headSha,
-      })) return { forge: 'github', created: false, url: state.url ?? pr.url, id: String(pr.number) };
+      })) return { forge: 'github', created: false, url: state.url ?? pr.url, id: String(pr.number), headSha: state.headSha || undefined };
     }
     return null;
   }
@@ -324,7 +326,10 @@ async function findMergedGitHubArtifact(
       targetBranch: pr.baseRefName,
       headSha: pr.headRefOid,
     })) return null;
-    return { forge: 'github', created: false, url: pr.url, id: pr.number ? String(pr.number) : input.artifactId };
+    return {
+      forge: 'github', created: false, url: pr.url,
+      id: pr.number ? String(pr.number) : input.artifactId, headSha: pr.headRefOid,
+    };
   }
 
   const { stdout } = await execAsync(
@@ -343,6 +348,7 @@ async function findMergedGitHubArtifact(
   return merged ? {
     forge: 'github', created: false, url: merged.url,
     id: merged.number ? String(merged.number) : undefined,
+    headSha: merged.headRefOid,
   } : null;
 }
 

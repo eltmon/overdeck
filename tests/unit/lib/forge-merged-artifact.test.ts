@@ -179,6 +179,8 @@ describe('findMergedArtifact', () => {
       created: false,
       url: 'https://github.com/org/repo/pull/42',
       id: '42',
+      // PAN-5964: the merged head, so DoD row 4 can judge a squash merge.
+      headSha: currentHead,
     });
   });
 

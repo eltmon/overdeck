@@ -8,6 +8,8 @@ const mocks = vi.hoisted(() => ({
   findMergedArtifact: vi.fn(),
   mergeReviewArtifact: vi.fn(),
   mergeSet: null as any,
+  /** The repos the review approved; null approves exactly the merge set's repos. */
+  reviewedHeads: null as Record<string, string> | null,
   postMergeLifecycle: vi.fn(),
   qualityGates: {} as Record<string, unknown>,
   restoreReclaimedStack: vi.fn(),
@@ -174,7 +176,10 @@ vi.mock('../../../../../lib/workspace/stack-restore.js', () => ({
 
 // PAN-5782, PAN-5786: each repo is at the reviewed head the server recorded for its approval.
 vi.mock('../../../../../lib/cloister/reviewed-heads-record.js', () => ({
-  reviewedHeadsForMerge: vi.fn(() => ({ heads: { 'repo-a': 'current-head-sha', 'repo-b': 'current-head-sha' } })),
+  reviewedHeadsForMerge: vi.fn(() => ({
+    heads: mocks.reviewedHeads
+      ?? Object.fromEntries(mocks.mergeSet.repos.map((entry: { repoKey: string }) => [entry.repoKey, 'current-head-sha'])),
+  })),
 }));
 
 vi.mock('../../../../../lib/cloister/validation.js', () => ({
@@ -220,6 +225,7 @@ describe('coordinated polyrepo merge completeness gate', () => {
   beforeEach(() => {
     vi.clearAllMocks();
     mocks.qualityGates = {};
+    mocks.reviewedHeads = null;
     mocks.restoreReclaimedStack.mockResolvedValue({ kind: 'none' });
     mocks.runQualityGates.mockResolvedValue([{ name: 'typecheck', passed: true }]);
     mocks.discoverArtifact.mockResolvedValue(null);
@@ -406,5 +412,24 @@ describe('coordinated polyrepo merge completeness gate', () => {
       error: 'Polyrepo post-rebase verification failed for repo-b at api-build: workspace container myn-ws-api-1 is not running: docker compose start for myn-ws failed: boom',
     }));
     expect(mocks.mergeReviewArtifact).not.toHaveBeenCalled();
+  });
+
+  it('refuses when the review approved a repo the merge set does not include (PAN-5963)', async () => {
+    // MIN-1169: myn-public-docs joined the project after the merge set was
+    // stored; review approved it, the set lacked it, and the merge skipped it.
+    mocks.reviewedHeads = { 'repo-b': 'current-head-sha', 'myn-public-docs': 'current-head-sha' };
+    mocks.mergeSet = mergeSet([
+      repo('repo-b', { artifactUrl: 'https://github.com/org/repo-b/pull/2', repoMerge: 'pending' }),
+    ]);
+
+    const result = await triggerMerge('PAN-2467');
+
+    expect(result).toEqual(expect.objectContaining({
+      success: false,
+      statusCode: 409,
+      error: expect.stringContaining('the review approved myn-public-docs, which the merge set for PAN-2467 does not include'),
+    }));
+    expect(mocks.mergeReviewArtifact).not.toHaveBeenCalled();
+    expect(mocks.postMergeLifecycle).not.toHaveBeenCalled();
   });
 });
