@@ -260,6 +260,19 @@ describe('agent MCP tokens (PAN-4930 W-4)', () => {
     await expect(stat(join(legacyDir, 'mcp-token'))).rejects.toMatchObject({ code: 'ENOENT' });
   });
 
+  it('PAN-5754: revoke removes the owner\'s private package cache, and only that one', async () => {
+    await ensureAgentMcpToken(workOwner());
+    const own = join(home, 'agent-caches', 'agent', 'agent-pan-1');
+    const other = join(home, 'agent-caches', 'agent', 'agent-pan-2');
+    await mkdir(join(own, 'npm'), { recursive: true });
+    await writeFile(join(own, 'npm', 'x'), 'x');
+    await mkdir(other, { recursive: true });
+
+    await revokeAgentMcpTokens('agent-pan-1');
+    await expect(stat(own)).rejects.toMatchObject({ code: 'ENOENT' });
+    expect((await stat(other)).isDirectory()).toBe(true);
+  });
+
   it('PAN-5754 D-5: ensureIsolationToken mints a token and rethrows a failed mint naming the agent', async () => {
     const minted = await ensureIsolationToken(workOwner());
     expect(await tokenIn(workOwner())).toMatch(/^odk_/);

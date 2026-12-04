@@ -139,6 +139,20 @@ describe('wrapCommandWithIsolation (PAN-5754 WI-29)', () => {
   });
 });
 
+describe('files created before launch (PAN-5754)', () => {
+  it('creates a missing file to deny and leaves an existing one alone', () => {
+    const missing = join(home, 'wt', 'config.worktree');
+    const existing = join(home, 'wt', 'kept');
+    mkdirSync(join(home, 'wt'), { recursive: true });
+    writeFileSync(existing, 'keep');
+    const lines = isolationLauncherLines({ ...ISOLATION, settingsFile: undefined, mkdirs: [], touchFiles: [missing, existing], rootFile: join(home, 'roots', 'a.json') });
+    const result = spawnSync('bash', ['-c', lines.join('\n')], { encoding: 'utf8' });
+    expect(result.status).toBe(0);
+    expect(readFileSync(missing, 'utf8')).toBe('');
+    expect(readFileSync(existing, 'utf8')).toBe('keep');
+  });
+});
+
 function owner(overrides: Partial<OverdeckMcpLaunchOwner> = {}): OverdeckMcpLaunchOwner {
   return { agentId: 'agent-pan-1', agentKind: 'agent', role: 'work', harness: 'claude-code', cwd: home, ...overrides };
 }
@@ -171,12 +185,27 @@ describe('prepareAgentIsolation (PAN-5754 WI-6)', () => {
     const { isolation } = await prepareAgentIsolation(owner(), allPresent);
     expect(isolation?.settingsFile).toBe(join(home, 'isolation', 'agent', 'agent-pan-1', 'claude-settings.json'));
     expect(existsSync(isolation!.settingsFile!)).toBe(true);
-    expect(isolation?.env).toEqual({
+    const cache = join(home, 'agent-caches', 'agent', 'agent-pan-1');
+    expect(isolation?.env).toMatchObject({
       OVERDECK_AGENT_TOKEN_FILE: join(home, 'agent-tokens', 'agent', 'agent-pan-1', 'mcp-token'),
       OVERDECK_DASHBOARD_SOCKET: join(home, 'agent-api', 'dashboard.sock'),
       OVERDECK_ISOLATED: '1',
       NODE_USE_ENV_PROXY: '1',
+      // Package managers write a private cache; the shared ones are read-only in the sandbox.
+      XDG_CACHE_HOME: join(cache, 'xdg'),
+      BUN_INSTALL_CACHE_DIR: join(cache, 'bun'),
+      npm_config_cache: join(cache, 'npm'),
+      npm_config_store_dir: join(cache, 'pnpm-store'),
+      YARN_CACHE_FOLDER: join(cache, 'yarn'),
+      GRADLE_USER_HOME: join(cache, 'gradle'),
+      CARGO_HOME: join(cache, 'cargo'),
+      GOPATH: join(cache, 'go'),
+      GOCACHE: join(cache, 'go-build'),
+      UV_CACHE_DIR: join(cache, 'uv'),
+      PUPPETEER_CACHE_DIR: join(cache, 'puppeteer'),
+      COREPACK_HOME: join(cache, 'corepack'),
     });
+    expect(isolation?.mkdirs).toContain(cache);
     expect(isolation?.unsetEnv).toEqual(['OVERDECK_INTERNAL_TOKEN']);
     expect(isolation?.rootFile).toBe(join(home, 'isolation', 'roots', 'agent-pan-1.json'));
   });
@@ -185,5 +214,7 @@ describe('prepareAgentIsolation (PAN-5754 WI-6)', () => {
     const { isolation } = await prepareAgentIsolation(owner({ harness: 'codex' }), { ...allPresent, which: async () => null });
     expect(isolation?.settingsFile).toBeUndefined();
     expect(isolation?.env.OVERDECK_ISOLATED).toBe('1');
+    expect(isolation?.env.XDG_CACHE_HOME).toBeUndefined();
+    expect(isolation?.touchFiles).toBeUndefined();
   });
 });

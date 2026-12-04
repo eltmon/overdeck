@@ -6,20 +6,22 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { renderIsolationClaudeSettings, writeIsolationFiles } from '../claude-settings.js';
 import { buildIsolationPolicy, type IsolationPolicy } from '../policy.js';
 
-function policy(overdeckHome = '/home/op/.overdeck'): IsolationPolicy {
+function policy(overdeckHome = '/home/op/.overdeck', allowDocker = false): IsolationPolicy {
   return buildIsolationPolicy({
     overdeckHome,
     homeDir: '/home/op',
     workspace: '/r/ws',
     repoRoots: ['/r/ws'],
-    gitCommonDirs: ['/r/.git'],
+    gitDirs: [{ commonDir: '/r/.git', gitDir: '/r/.git/worktrees/ws' }],
     owner: { kind: 'agent', id: 'agent-pan-1' },
     herdrSessionsDir: '/home/op/.config/herdr/sessions',
     tmuxSocketDir: '/tmp/tmux-1000',
     xdgRuntimeDir: '/run/user/1000',
-    allowDocker: false,
+    allowDocker,
     extraAllowWrite: [],
-    existingCacheDirs: [],
+    agentCacheDir: `${overdeckHome}/agent-caches/agent/agent-pan-1`,
+    homeSecretPaths: [],
+    homeAllowReadPaths: [],
   });
 }
 
@@ -44,8 +46,14 @@ describe('renderIsolationClaudeSettings (PAN-5754 WI-4)', () => {
     expect(settings.sandbox.enabled).toBe(true);
     expect(settings.sandbox.allowUnsandboxedCommands).toBe(false);
     expect(settings.sandbox.failIfUnavailable).toBe(true);
-    expect(settings.sandbox.network.allowAllUnixSockets).toBe(true);
     expect(settings.sandbox.filesystem.allowRead).toEqual(['/home/op/.overdeck/agent-tokens/agent/agent-pan-1']);
+  });
+
+  it('denies every Unix socket by default and allows them only with Docker access', () => {
+    const settings = renderIsolationClaudeSettings(policy(), '/g', '/p') as unknown as Settings;
+    expect(settings.sandbox.network.allowAllUnixSockets).toBe(false);
+    const docker = renderIsolationClaudeSettings(policy('/home/op/.overdeck', true), '/g', '/p') as unknown as Settings;
+    expect(docker.sandbox.network.allowAllUnixSockets).toBe(true);
   });
 
   it('wires the write guard hook with the policy file', () => {

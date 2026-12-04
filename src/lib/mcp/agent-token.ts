@@ -16,10 +16,10 @@
  * name the agent id and token id, never the token.
  */
 import { randomUUID } from 'node:crypto';
-import { mkdir, readFile, rename, unlink, writeFile } from 'node:fs/promises';
+import { mkdir, readFile, rename, rm, unlink, writeFile } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
 
-import { agentTokenDir } from '../agent-isolation/paths.js';
+import { agentCacheDir, agentTokenDir } from '../agent-isolation/paths.js';
 import {
   createAccessToken,
   listAccessTokens,
@@ -173,6 +173,8 @@ export async function revokeAgentMcpTokens(agentId: string, opts: { agentKind?: 
       await unlinkIfPresent(join(dir, AGENT_TOKEN_FILE));
       await removeAgentSecretsDir(dir);
     }
+    // PAN-5754: the owner's private package cache lives exactly as long as its token.
+    await rm(agentCacheDir(agentKind, tokenDirSegment(id)), { recursive: true, force: true });
     // PAN-4943: a stopped agent watches nothing. Its own try/catch, so a
     // corrupt watch store never skips the token-file and secrets cleanup above.
     try {

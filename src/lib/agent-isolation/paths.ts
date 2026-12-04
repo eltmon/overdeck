@@ -24,6 +24,11 @@ export function agentTokenDir(kind: AgentIsolationOwnerKind, id: string): string
   return join(agentTokensDir(), kind, id);
 }
 
+/** `<home>/agent-caches/<kind>/<id>`: an isolated owner's private package caches (the shared ones are read-only). */
+export function agentCacheDir(kind: AgentIsolationOwnerKind, id: string): string {
+  return join(getOverdeckHome(), 'agent-caches', kind, id);
+}
+
 /** `<home>/isolation`: rendered policies, settings files and the root registry. */
 export function isolationDir(): string {
   return join(getOverdeckHome(), 'isolation');

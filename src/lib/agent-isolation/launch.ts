@@ -16,7 +16,8 @@ import { getHarnessBehavior } from '../runtimes/behavior.js';
 import { writeIsolationFiles } from './claude-settings.js';
 import { isAgentIsolationActive } from './config.js';
 import type { LaunchIsolation } from './launcher-lines.js';
-import { agentApiSocketPath, isolationRootsDir, OVERDECK_AGENT_TOKEN_FILE, OVERDECK_DASHBOARD_SOCKET, OVERDECK_ISOLATED } from './paths.js';
+import { agentCacheEnv } from './cache-env.js';
+import { agentApiSocketPath, agentCacheDir, isolationRootsDir, OVERDECK_AGENT_TOKEN_FILE, OVERDECK_DASHBOARD_SOCKET, OVERDECK_ISOLATED } from './paths.js';
 import { buildIsolationPolicy } from './policy.js';
 import { resolveIsolationPolicyInput } from './policy-input.js';
 import { checkClaudeSandboxPrerequisites, claudeSandboxUnavailableMessage, type SandboxPrerequisiteDeps } from './prerequisites.js';
@@ -65,9 +66,12 @@ export async function prepareAgentIsolation(
         [OVERDECK_DASHBOARD_SOCKET]: agentApiSocketPath(),
         [OVERDECK_ISOLATED]: '1',
         NODE_USE_ENV_PROXY: '1',
+        // The shared package caches are read-only in the Claude Code sandbox; point package managers at a private one.
+        ...(isClaudeCode ? agentCacheEnv(agentCacheDir(owner.agentKind, id)) : {}),
       },
       unsetEnv: ['OVERDECK_INTERNAL_TOKEN'],
       mkdirs: policy.mkdirBeforeLaunch,
+      ...(isClaudeCode ? { touchFiles: policy.createBeforeLaunch } : {}),
       rootFile: join(isolationRootsDir(), `${id}.json`),
     },
   };

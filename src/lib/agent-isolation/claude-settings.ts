@@ -35,7 +35,7 @@ export function renderIsolationClaudeSettings(policy: IsolationPolicy, guardHook
       failIfUnavailable: true,
       allowUnsandboxedCommands: false,
       autoAllowBashIfSandboxed: true,
-      network: { allowAllUnixSockets: true, allowedDomains: ['*'] },
+      network: { allowAllUnixSockets: policy.allowAllUnixSockets, allowedDomains: ['*'] },
       filesystem: {
         denyRead: policy.denyRead,
         allowRead: policy.allowRead,

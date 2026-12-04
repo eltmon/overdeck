@@ -16,17 +16,23 @@ function input(overrides: Partial<IsolationPolicyInput> = {}): IsolationPolicyIn
     homeDir: HOME,
     workspace: '/r/workspaces/feature-pan-1',
     repoRoots: ['/r/workspaces/feature-pan-1'],
-    gitCommonDirs: ['/r/.git'],
+    gitDirs: [{ commonDir: '/r/.git', gitDir: '/r/.git/worktrees/feature-pan-1' }],
     owner: { kind: 'agent', id: 'agent-pan-1' },
     herdrSessionsDir: '/home/op/.config/herdr/sessions',
     tmuxSocketDir: '/tmp/tmux-1000',
     xdgRuntimeDir: '/run/user/1000',
     allowDocker: false,
     extraAllowWrite: [],
-    existingCacheDirs: ['/home/op/.npm', '/home/op/.bun', '/home/op/.cache'],
+    agentCacheDir: `${OD}/agent-caches/agent/agent-pan-1`,
+    homeSecretPaths: [],
+    homeAllowReadPaths: [],
     ...overrides,
   };
 }
+
+const under = (path: string, root: string) => path === root || path.startsWith(`${root}/`);
+const writable = (policy: ReturnType<typeof buildIsolationPolicy>, path: string) =>
+  policy.allowWrite.some((root) => under(path, root)) && !policy.denyWrite.some((root) => under(path, root));
 
 describe('buildIsolationPolicy (PAN-5754 D-8)', () => {
   it('denies the internal token for read and write and re-allows only the own token dir', () => {
@@ -41,29 +47,56 @@ describe('buildIsolationPolicy (PAN-5754 D-8)', () => {
     }
   });
 
-  it('allows the git common dir but denies its hooks and config and the workspace .git, .claude and .mcp.json', () => {
+  it('denies reading and writing Overdeck\'s databases and their journal files', () => {
+    const policy = buildIsolationPolicy(input());
+    for (const db of ['overdeck.db', 'panopticon.db', 'cache.db']) {
+      for (const file of [db, `${db}-wal`, `${db}-shm`]) {
+        expect(policy.denyRead).toContain(`${OD}/${file}`);
+        expect(writable(policy, `${OD}/${file}`)).toBe(false);
+      }
+    }
+  });
+
+  it('allows only logs/, tmp/, the admission queue and the own cache inside OVERDECK_HOME', () => {
+    const policy = buildIsolationPolicy(input());
+    const underHome = policy.allowWrite.filter((path) => under(path, OD)).sort();
+    expect(underHome).toEqual(['logs', 'tmp', 'verification-workers/admission', 'agent-caches/agent/agent-pan-1'].map((entry) => `${OD}/${entry}`).sort());
+    expect(policy.allowWrite.some((path) => path.startsWith(`${OD}/agent-api`))).toBe(false);
+  });
+
+  it('allows only the data parts of a shared git dir and the own worktree dir, never git admin files', () => {
     const policy = buildIsolationPolicy(input({ repoRoots: ['/r/workspaces/feature-pan-1', '/r/workspaces/feature-pan-1/api'] }));
-    expect(policy.allowWrite).toContain('/r/.git');
-    expect(policy.denyWrite).toEqual(expect.arrayContaining([
-      '/r/.git/hooks',
-      '/r/.git/config',
-      '/r/workspaces/feature-pan-1/.git',
-      '/r/workspaces/feature-pan-1/api/.git',
-      '/r/workspaces/feature-pan-1/.claude',
+    for (const data of ['/r/.git/objects/ab/cd', '/r/.git/refs/heads/feature/pan-1', '/r/.git/logs/HEAD', '/r/.git/worktrees/feature-pan-1/HEAD', '/r/.git/worktrees/feature-pan-1/index']) {
+      expect(writable(policy, data)).toBe(true);
+    }
+    for (const admin of [
+      '/r/.git/config', '/r/.git/config.worktree', '/r/.git/hooks/pre-commit', '/r/.git/info/attributes', '/r/.git/info/exclude',
+      '/r/.git/commondir', '/r/.git/packed-refs', '/r/.git/worktrees/feature-pan-1/config.worktree',
+      '/r/.git/worktrees/feature-pan-1/commondir', '/r/.git/worktrees/feature-pan-1/gitdir', '/r/.git/worktrees/feature-pan-2/HEAD',
+      '/r/workspaces/feature-pan-1/.git', '/r/workspaces/feature-pan-1/api/.git', '/r/workspaces/feature-pan-1/.claude/settings.json',
       '/r/workspaces/feature-pan-1/.mcp.json',
-    ]));
+    ]) {
+      expect(writable(policy, admin), admin).toBe(false);
+    }
+    // A missing per-worktree config file cannot be denied, so the launcher creates it first.
+    expect(policy.createBeforeLaunch).toEqual(['/r/.git/worktrees/feature-pan-1/config.worktree']);
   });
 
-  it('keeps a plain clone writable: its .git is the common dir, only hooks/ and config are denied', () => {
-    const policy = buildIsolationPolicy(input({ workspace: '/r', repoRoots: ['/r'], gitCommonDirs: ['/r/.git'] }));
-    expect(policy.allowWrite).toContain('/r/.git');
-    expect(policy.denyWrite).not.toContain('/r/.git');
-    expect(policy.denyWrite).toEqual(expect.arrayContaining(['/r/.git/hooks', '/r/.git/config']));
+  it('keeps a plain clone\'s whole git dir read-only: its admin files sit beside its data', () => {
+    const policy = buildIsolationPolicy(input({ workspace: '/r', repoRoots: ['/r'], gitDirs: [{ commonDir: '/r/.git', gitDir: '/r/.git' }] }));
+    for (const path of ['/r/.git/objects/ab', '/r/.git/config', '/r/.git/config.worktree', '/r/.git/commondir', '/r/.git/HEAD']) {
+      expect(writable(policy, path), path).toBe(false);
+    }
+    expect(writable(policy, '/r/src/index.ts')).toBe(true);
+    expect(policy.createBeforeLaunch).toEqual([]);
   });
 
-  it('masks the docker socket unless allowDocker', () => {
-    expect(buildIsolationPolicy(input()).maskedSocketDirs).toEqual(expect.arrayContaining(['/var/run/docker.sock', '/run/docker.sock']));
+  it('denies Unix sockets unless allowDocker, and masks the docker socket unless allowDocker', () => {
+    const policy = buildIsolationPolicy(input());
+    expect(policy.allowAllUnixSockets).toBe(false);
+    expect(policy.maskedSocketDirs).toEqual(expect.arrayContaining(['/var/run/docker.sock', '/run/docker.sock']));
     const allowed = buildIsolationPolicy(input({ allowDocker: true }));
+    expect(allowed.allowAllUnixSockets).toBe(true);
     expect(allowed.maskedSocketDirs).not.toContain('/var/run/docker.sock');
     expect(allowed.denyRead).not.toContain('/var/run/docker.sock');
   });
@@ -76,23 +109,28 @@ describe('buildIsolationPolicy (PAN-5754 D-8)', () => {
       expect(policy.denyRead).toContain(dir);
       expect(policy.denyWrite).toContain(dir);
     }
-    expect(policy.mkdirBeforeLaunch).toEqual(['/home/op/.config/herdr/sessions', '/tmp/tmux-1000', `${OD}/sockets`]);
+    expect(policy.mkdirBeforeLaunch).toEqual(expect.arrayContaining(['/home/op/.config/herdr/sessions', '/tmp/tmux-1000', `${OD}/sockets`, `${OD}/agent-caches/agent/agent-pan-1`]));
   });
 
-  it('allows exactly the DB files, logs/, tmp/ and the admission queue inside OVERDECK_HOME', () => {
+  it('keeps the shared package caches read-only and the own cache writable', () => {
     const policy = buildIsolationPolicy(input());
-    const underHome = policy.allowWrite.filter((path) => path === OD || path.startsWith(`${OD}/`)).sort();
-    const dbs = ['overdeck.db', 'panopticon.db', 'cache.db'].flatMap((db) => [db, `${db}-wal`, `${db}-shm`]);
-    expect(underHome).toEqual([...dbs, 'logs', 'tmp', 'verification-workers/admission'].map((entry) => `${OD}/${entry}`).sort());
-    expect(policy.allowWrite.some((path) => path.startsWith(`${OD}/agent-api`))).toBe(false);
-    expect(policy.allowWrite).not.toContain(`${OD}/bin`);
+    for (const shared of ['/home/op/.npm/_cacache/x', '/home/op/.bun/install/cache/x', '/home/op/.cache/node/corepack/x', '/home/op/.cargo/bin/x', '/home/op/.gradle/wrapper/x']) {
+      expect(writable(policy, shared), shared).toBe(false);
+    }
+    expect(writable(policy, `${OD}/agent-caches/agent/agent-pan-1/npm/x`)).toBe(true);
   });
 
-  it('allows the existing caches but denies their executable subdirectories', () => {
-    const policy = buildIsolationPolicy(input());
-    expect(policy.allowWrite).toEqual(expect.arrayContaining(['/home/op/.npm', '/home/op/.bun', '/home/op/.cache']));
-    expect(policy.denyWrite).toEqual(expect.arrayContaining(['/home/op/.bun/bin', '/home/op/.npm/_npx', '/home/op/.cache/ms-playwright']));
-    expect(policy.denyWrite).not.toContain('/home/op/.cargo/bin');
+  it('read-denies the home credentials found at launch and re-allows the ssh files git needs', () => {
+    const policy = buildIsolationPolicy(input({
+      homeSecretPaths: ['/home/op/.ssh', '/home/op/.fly', '/home/op/.docker/config.json', '/home/op/.config/google-chrome'],
+      homeAllowReadPaths: ['/home/op/.ssh/known_hosts'],
+    }));
+    for (const path of ['/home/op/.ssh', '/home/op/.fly', '/home/op/.docker/config.json', '/home/op/.config/google-chrome']) {
+      expect(policy.denyRead).toContain(path);
+      expect(policy.denyWrite).toContain(path);
+    }
+    expect(policy.allowRead).toContain('/home/op/.ssh/known_hosts');
+    expect(policy.denyRead).not.toContain('/home/op/.config/gh');
   });
 
   it('serializes the guard hook view of the policy', () => {
@@ -120,12 +158,25 @@ describe('resolveIsolationPolicyInput', () => {
     const resolved = await resolveIsolationPolicyInput({ kind: 'agent', id: 'agent-pan-1' }, dir, { agents: { isolation: { allow_docker: true, allow_write: ['/srv/x'] } } });
     expect(resolved.allowDocker).toBe(true);
     expect(resolved.extraAllowWrite).toEqual(['/srv/x']);
-    const policy = buildIsolationPolicy(resolved);
-    expect(policy.denyWrite).not.toContain(join(dir, '.git'));
-    expect(policy.allowWrite).toContain(join(dir, '.git'));
     expect(resolved.repoRoots).toEqual([dir, child]);
-    expect(resolved.gitCommonDirs).toEqual([join(dir, '.git'), join(child, '.git')]);
+    expect(resolved.gitDirs).toEqual([
+      { commonDir: join(dir, '.git'), gitDir: join(dir, '.git') },
+      { commonDir: join(child, '.git'), gitDir: join(child, '.git') },
+    ]);
+    expect(resolved.agentCacheDir).toMatch(/\/agent-caches\/agent\/agent-pan-1$/);
     expect(resolved.tmuxSocketDir).toMatch(/\/tmux-\d+$/);
     expect(resolved.owner).toEqual({ kind: 'agent', id: 'agent-pan-1' });
+  });
+
+  it('resolves a linked worktree to its own git dir and the shared common dir', async () => {
+    dir = await realpath(await mkdtemp(join(tmpdir(), 'pan-5754-policy-')));
+    const main = join(dir, 'main');
+    execFileSync('git', ['init', '-q', main]);
+    execFileSync('git', ['-c', 'user.email=a@b', '-c', 'user.name=n', 'commit', '-q', '--allow-empty', '-m', 'init'], { cwd: main });
+    const wt = join(dir, 'wt');
+    execFileSync('git', ['worktree', 'add', '-q', wt, '-b', 'feat'], { cwd: main });
+
+    const resolved = await resolveIsolationPolicyInput({ kind: 'agent', id: 'agent-pan-1' }, wt, {});
+    expect(resolved.gitDirs).toEqual([{ commonDir: join(main, '.git'), gitDir: join(main, '.git', 'worktrees', 'wt') }]);
   });
 });
