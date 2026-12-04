@@ -1,6 +1,6 @@
 # Backlog Sequence
 
-_Last sequenced: 2026-12-04T17:14:33Z · model: claude-opus-5-5 · open: 700_
+_Last sequenced: 2026-12-04T17:59:27Z · model: claude-opus-5-5 · open: 707_
 
 
 | rank | issue | size | importance | condition | epic | depends-on | why |
@@ -72,6 +72,9 @@ _Last sequenced: 2026-12-04T17:14:33Z · model: claude-opus-5-5 · open: 700_
 | 38 | PAN-3946 | S | critical | ok |  |  | Review request treats an APPROVED review on an older commit as "already passed"; newer commits ride an old approval |
 | 38 | PAN-5632 | S | high | ok |  |  | Verification calls a target-branch merge with extra edits synced, so a pass is adopted for unverified edits; compare merge-tree. |
 | 39 | PAN-2954 | XS | critical | ok |  |  | postMergeLifecycle refuses GitLab projects |
+| 40 | PAN-6024 | S | high | ok |  |  | pan conversations archive (and likely other CLI POSTs) fail 'Missing origin'; exempt internal-token requests. Cause verified. |
+| 41 | PAN-6023 | S | high | ok |  |  | Fresh install: first Claude Code agent stalls on the first-run trust screen while the dashboard reports ready; prompt never lands. |
+| 42 | PAN-6025 | S | high | ok |  |  | Fresh install shows a red Linear 'API key not found' error because the built-in default sets trackers.primary to linear. |
 | 43 | PAN-4240 | S | critical | ok |  |  | Reaper rm -rf's workspaces of closed issues: unmerged polyrepo branches, and (Nov 4) untracked evidence after a merged MR. |
 | 44 | PAN-3565 | M | critical | ok |  |  | Failed review spawn wedges 'starting', and an all-lanes infra failure is synthesized as a real CHANGES REQUESTED verdict. |
 | 45 | PAN-3554 | M | critical | needs-refinement |  |  | Red main has no mechanical owner: it hid for ~5h because the merge gate renders red main as an empty queue, not an alarm. |
@@ -125,7 +128,9 @@ _Last sequenced: 2026-12-04T17:14:33Z · model: claude-opus-5-5 · open: 700_
 | 94 | PAN-1824 | S | high | ok |  |  | Fix flaky main CI: fake timers + @slow exclusion for real-timer test family |
 | 95 | PAN-2932 | S | high | ok |  | PAN-2337 | intermittent dashboard boot wedge between Cloister start and ReadModel bootstrap leaves :3011 unbound (Bad Gateway) after pan reload |
 | 95 | PAN-5810 | M | high | needs-refinement |  |  | Containerized dashboards still trust every peer on attached networks; needs a decision among 3 options before work. |
+| 96 | PAN-6022 | M | medium | ok |  |  | Turn card ('N files changed') never renders: change turnIds don't match assistant ids; handoff card lists 1 of 4 files. |
 | 97 | PAN-2337 | XS | critical | ok |  |  | Reload/build atomicity: an in-place `npm run build` under a live dashboard breaks new PTY-supervisor spawns until restart |
+| 97 | PAN-6026 | S | medium | ok |  |  | Create summary fork and Hand off stay on the original conversation, so follow-ups typed during a slow fork land in the wrong one. |
 | 100 | PAN-2957 | XS | high | ok |  | PAN-2337 | npm run build intermittently produces stale frontend bundles |
 | 102 | PAN-2758 | S | critical | needs-refinement |  |  | Provider capacity error silently zombies a spawned agent: willRetry=false, turn reported completed, state stays status=running forever |
 | 103 | PAN-2817 | M | high | needs-refinement |  |  | Idle-at-prompt work/review agents are never redriven: gpt-5.6-sol sessions stop at the composer mid-task and sit for hours |
@@ -157,6 +162,7 @@ _Last sequenced: 2026-12-04T17:14:33Z · model: claude-opus-5-5 · open: 700_
 | 138 | PAN-3734 | S | high | ok |  |  | Completed swarm slot reuse can start a new item from a stale polyrepo branch — silent wrong-parent work. |
 | 139 | PAN-3621 | M | high | ok |  |  | pan start intermittently dies resolving a chunk graph spliced across two builds — importer from primary dist, path in the live generation. |
 | 140 | PAN-3555 | S | high | ok |  |  | pan start without --fresh silently abandoned an intact 7.5MB warm session, violating the warm-by-default contract. |
+| 140 | PAN-6027 | S | medium | ok |  |  | Handoff document records the installed package dir as the source cwd instead of the conversation's project directory. |
 | 141 | PAN-3498 | S | high | ok |  |  | write-sequence pins in-pipeline ranks without renumbering, so the persisted sequence carries duplicate ranks and gaps. |
 | 142 | PAN-3496 | XS | high | ok |  |  | A review convoy member blocked on an operator AskUserQuestion about review depth; review agents must decide and record, not ask. |
 | 143 | PAN-3081 | S | high | ok |  |  | The agent git guard is PATH-based and an agent stripped it unprompted to get past a false block; a control the agent can remove isn't one. |
@@ -230,6 +236,7 @@ _Last sequenced: 2026-12-04T17:14:33Z · model: claude-opus-5-5 · open: 700_
 | 231 | PAN-5553 | M | medium | ok |  |  | pan artifacts share is a stub, printed /s/ wrapper URL has no route, and the briefing names an invalid command. |
 | 232 | PAN-5116 | S | high | ok |  |  | restart-all closes the pane but the launcher ignores SIGHUP, so the old ACP host and agent child keep running; stop runtime first. |
 | 232 | PAN-5549 | XS | medium | ok |  |  | pan restore never restores the agents folder that pan sync backs up; backups list it but restore skips it. |
+| 232 | PAN-6021 | S | medium | ok |  | PAN-6014 | Re-review follow-ups to PAN-6014 inline permission cards: wrapped commands, no-description prompts, trailing ellipsis, dismiss key. |
 | 233 | PAN-3510 | S | high | ok |  |  | Agent stop leaves detached docker-run test containers alive for hours, contending with other agents' quality gates. |
 | 235 | PAN-4616 | S | medium | ok |  |  | After PAN-4614 lands, check whether GitHub mergeable honors merge=union; if not, plan a merge-gate fallback |
 | 236 | PAN-4747 | S | high | ok |  |  | Two pan reloads built into the same generation slot 12s apart; restart lock taken over early, first build died on TS6053. |
@@ -976,6 +983,18 @@ New issue from CodeRabbit on PR #5631: classifyRepoHead trusts merge parents and
 
 Dependency cleared: PAN-2882 (the missing GitLab merged-MR oracle this blocked on) closed since the last pass, so postMergeLifecycle's GitLab refusal is now directly workable. Re-ranked up from 67 to sit with the other unblocked critical merge-path fixes.
 
+### PAN-6024 (rank 40)
+
+New issue with a verified cause and named test: internal-token CLI requests fail the Origin check on up to 34 conversation routes, so CLI verbs break; ranked with other CLI-verb failures.
+
+### PAN-6023 (rank 41)
+
+New issue: the default harness wedges silently on a new user's first agent, so it ranks well above its Codex twin PAN-2416 and alongside the choice-menu freeze class.
+
+### PAN-6025 (rank 42)
+
+New issue: every fresh install shows a false red tracker error from a one-line default; small fix with large first-run impact, sibling of PAN-4629.
+
 ### PAN-4240 (rank 43)
 
 A second incident on 2026-11-04 (MIN-1135) widened the bug: after a merged MR the reaper removed the whole workspace, destroying untracked evidence files and nested worktrees that the merged-branch check never covers. Rank holds at 39 because it is already critical; the fix must now gate on untracked/nested content, not only branch merge state.
@@ -1016,18 +1035,6 @@ Idle remediation is now deacon-lite nudge routines; triage asks to verify the Co
 
 New substrate bug placed in a freed critical-tier slot. Any launch from the non-live generation repoints the shim, after which every pan reload refuses, so merged fixes stop shipping.
 
-### PAN-3560 (rank 55)
-
-New this pass. Under concurrent review convoys the PTY supervisor returns 502 'input echo confirmation failed' fleet-wide, so no agent can be booted or re-booted and pipeline feedback delivery fails while load is high — confirmed across at least six unrelated agents in one hour. Delivery failing exactly when the pipeline is busiest is what turns a load spike into a stall.
-
-### PAN-4439 (rank 57)
-
-New issue. The polling backstop for the CI failure relay was deleted in the Cut, so a check that completes while the dashboard reloads is never relayed and the PR stalls. Reloads are frequent, and its stated dependency PAN-4432 has closed, so it ranks high in the pipeline block.
-
-### PAN-4392 (rank 58)
-
-New issue. hasTrailerCommit greps all reachable history, so generic item ids such as docs or tests are satisfied by any merged commit and the checklist gate certifies work that was never committed. It is a gate-integrity hole with an XS fix.
-
 
 <!-- machine-readable; do not hand-edit below this line -->
 
@@ -1035,10 +1042,10 @@ New issue. hasTrailerCommit greps all reachable history, so generic item ids suc
 {
   "version": 1,
   "project": "overdeck",
-  "generatedAt": "2026-12-04T17:14:33Z",
+  "generatedAt": "2026-12-04T17:59:27Z",
   "model": "claude-opus-5-5",
   "pass": "incremental",
-  "openCount": 700,
+  "openCount": 707,
   "nodes": [
     {
       "issue": "PAN-5986",
@@ -1912,6 +1919,45 @@ New issue. hasTrailerCommit greps all reachable history, so generic item ids suc
       "planning": "auto"
     },
     {
+      "issue": "PAN-6024",
+      "rank": 40,
+      "size": "S",
+      "importance": "high",
+      "score": 74,
+      "condition": "ok",
+      "dependsOn": [],
+      "why": "pan conversations archive (and likely other CLI POSTs) fail 'Missing origin'; exempt internal-token requests. Cause verified.",
+      "rationale": "New issue with a verified cause and named test: internal-token CLI requests fail the Origin check on up to 34 conversation routes, so CLI verbs break; ranked with other CLI-verb failures.",
+      "gate": "auto",
+      "planning": "auto"
+    },
+    {
+      "issue": "PAN-6023",
+      "rank": 41,
+      "size": "S",
+      "importance": "high",
+      "score": 76,
+      "condition": "ok",
+      "dependsOn": [],
+      "why": "Fresh install: first Claude Code agent stalls on the first-run trust screen while the dashboard reports ready; prompt never lands.",
+      "rationale": "New issue: the default harness wedges silently on a new user's first agent, so it ranks well above its Codex twin PAN-2416 and alongside the choice-menu freeze class.",
+      "gate": "auto",
+      "planning": "auto"
+    },
+    {
+      "issue": "PAN-6025",
+      "rank": 42,
+      "size": "S",
+      "importance": "high",
+      "score": 70,
+      "condition": "ok",
+      "dependsOn": [],
+      "why": "Fresh install shows a red Linear 'API key not found' error because the built-in default sets trackers.primary to linear.",
+      "rationale": "New issue: every fresh install shows a false red tracker error from a one-line default; small fix with large first-run impact, sibling of PAN-4629.",
+      "gate": "auto",
+      "planning": "auto"
+    },
+    {
       "issue": "PAN-4240",
       "rank": 43,
       "size": "S",
@@ -2606,6 +2652,19 @@ New issue. hasTrailerCommit greps all reachable history, so generic item ids suc
       "planning": "auto"
     },
     {
+      "issue": "PAN-6022",
+      "rank": 96,
+      "size": "M",
+      "importance": "medium",
+      "score": 62,
+      "condition": "ok",
+      "dependsOn": [],
+      "why": "Turn card ('N files changed') never renders: change turnIds don't match assistant ids; handoff card lists 1 of 4 files.",
+      "rationale": "New issue: change data exists but the turn card cannot attach, hiding what an agent changed (a discoverability priority); tutorial beats are cut until fixed.",
+      "gate": "auto",
+      "planning": "auto"
+    },
+    {
       "issue": "PAN-2337",
       "rank": 97,
       "size": "XS",
@@ -2615,6 +2674,19 @@ New issue. hasTrailerCommit greps all reachable history, so generic item ids suc
       "dependsOn": [],
       "why": "Reload/build atomicity: an in-place `npm run build` under a live dashboard breaks new PTY-supervisor spawns until restart",
       "rationale": "Reload/build atomicity — an in-place npm run build under a live dashboard breaks new PTY-supervisor chunks.",
+      "gate": "auto",
+      "planning": "auto"
+    },
+    {
+      "issue": "PAN-6026",
+      "rank": 97,
+      "size": "S",
+      "importance": "medium",
+      "score": 60,
+      "condition": "ok",
+      "dependsOn": [],
+      "why": "Create summary fork and Hand off stay on the original conversation, so follow-ups typed during a slow fork land in the wrong one.",
+      "rationale": "New issue: after a fork or handoff the dashboard stays on the source, and messages typed while the fork prepares go to the wrong conversation.",
       "gate": "auto",
       "planning": "auto"
     },
@@ -3012,6 +3084,19 @@ New issue. hasTrailerCommit greps all reachable history, so generic item ids suc
       "condition": "ok",
       "dependsOn": [],
       "why": "pan start without --fresh silently abandoned an intact 7.5MB warm session, violating the warm-by-default contract.",
+      "gate": "auto",
+      "planning": "auto"
+    },
+    {
+      "issue": "PAN-6027",
+      "rank": 140,
+      "size": "S",
+      "importance": "medium",
+      "score": 54,
+      "condition": "ok",
+      "dependsOn": [],
+      "why": "Handoff document records the installed package dir as the source cwd instead of the conversation's project directory.",
+      "rationale": "New issue: handoff documents carry a wrong working directory on global npm installs, misleading the successor; needs a check of where the path comes from.",
       "gate": "auto",
       "planning": "auto"
     },
@@ -3936,6 +4021,21 @@ New issue. hasTrailerCommit greps all reachable history, so generic item ids suc
       "dependsOn": [],
       "why": "pan restore never restores the agents folder that pan sync backs up; backups list it but restore skips it.",
       "rationale": "New: one-line mapping gap in restore.ts; cheap fix that makes the sync backup round-trip complete.",
+      "gate": "auto",
+      "planning": "auto"
+    },
+    {
+      "issue": "PAN-6021",
+      "rank": 232,
+      "size": "S",
+      "importance": "medium",
+      "score": 48,
+      "condition": "ok",
+      "dependsOn": [
+        "PAN-6014"
+      ],
+      "why": "Re-review follow-ups to PAN-6014 inline permission cards: wrapped commands, no-description prompts, trailing ellipsis, dismiss key.",
+      "rationale": "New issue: four bounded follow-ups from the PAN-6014 re-review, each with a revert-failing test; nothing is hidden today, so it sits with mid-tier dashboard polish after PAN-6014 lands.",
       "gate": "auto",
       "planning": "auto"
     },
@@ -9989,6 +10089,13 @@ New issue. hasTrailerCommit greps all reachable history, so generic item ids suc
       "confidence": 1
     },
     {
+      "from": "PAN-2416",
+      "to": "PAN-6023",
+      "type": "informs",
+      "source": "github-ref",
+      "confidence": 0.8
+    },
+    {
       "from": "PAN-2566",
       "to": "PAN-2565",
       "type": "contains",
@@ -10400,6 +10507,13 @@ New issue. hasTrailerCommit greps all reachable history, so generic item ids suc
       "type": "informs",
       "source": "ai-inferred",
       "confidence": 0.35
+    },
+    {
+      "from": "PAN-4629",
+      "to": "PAN-6025",
+      "type": "informs",
+      "source": "ai-inferred",
+      "confidence": 0.5
     },
     {
       "from": "PAN-4675",
@@ -10841,6 +10955,13 @@ New issue. hasTrailerCommit greps all reachable history, so generic item ids suc
       "type": "informs",
       "source": "ai-inferred",
       "confidence": 0.6
+    },
+    {
+      "from": "PAN-6014",
+      "to": "PAN-6021",
+      "type": "unblocks",
+      "source": "github-ref",
+      "confidence": 0.9
     },
     {
       "from": "PAN-6016",
