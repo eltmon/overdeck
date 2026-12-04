@@ -15,12 +15,19 @@
  * merge train is on or off. An `assembling` row is refused, because the
  * engine's own final write would overwrite the void, and so is a row a
  * promote is merging (`isUatGenerationPromoting`), whose final `promoted`
- * write would. Voiding an already-invalidated row succeeds without writing
- * anything (`alreadyVoided`), so a retry after a lost answer is safe. The
+ * write would. PAN-5995: a partially promoted row (a repo already landed,
+ * `isUatGenerationPartiallyPromoted`) is refused too, even after a restart;
+ * its promote is resumed, not voided. Voiding an already-invalidated row
+ * succeeds without writing anything (`alreadyVoided`), so a retry after a
+ * lost answer is safe. The
  * journal entry is written before the stack teardown, which can take minutes.
  */
 import { emitActivityEntryDurable } from '../../../lib/activity-logger.js';
-import { isUatGenerationPromoting } from '../../../lib/cloister/uat-promote-inflight.js';
+import {
+  isUatGenerationPartiallyPromoted,
+  isUatGenerationPromoting,
+  PARTIALLY_PROMOTED_REASON,
+} from '../../../lib/cloister/uat-promote-inflight.js';
 import { teardownUatStack } from '../../../lib/cloister/uat-stack.js';
 import {
   getUatGeneration,
@@ -94,6 +101,13 @@ export async function voidUatGeneration(
   }
   if (isUatGenerationPromoting(name)) {
     return { status: 409, body: { error: `${name} is being merged to main right now; it cannot be voided` } };
+  }
+  // PAN-5995: some repos already landed; voiding would strand the rest.
+  if (isUatGenerationPartiallyPromoted(gen)) {
+    return {
+      status: 409,
+      body: { error: `${name} is ${PARTIALLY_PROMOTED_REASON}: some member repos already landed, so it cannot be voided` },
+    };
   }
   if (!VOIDABLE.includes(gen.status)) {
     return { status: 409, body: { error: `${name} is already ${gen.status}; only a ready or superseded batch can be voided` } };

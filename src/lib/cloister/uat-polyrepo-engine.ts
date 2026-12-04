@@ -25,6 +25,7 @@
 
 import { makeUniqueUatCandidateName } from './uat-candidate-name.js';
 import { generationFolderName } from './uat-generation-engine.js';
+import { isUatGenerationPartiallyPromoted } from './uat-promote-inflight.js';
 import {
   applyUnionLintPlan,
   planUnionLint,
@@ -361,8 +362,11 @@ export async function assemblePolyrepoUatGeneration(
       }
     }
 
+    // PAN-5995: never a partially promoted one; its promote must stay resumable.
     for (const older of deps.store.listChain(input.projectRoot, ['ready'])) {
-      if (older.name !== name) deps.store.update(older.name, { status: 'superseded', statusReason: `replaced by ${name}` });
+      if (older.name !== name && !isUatGenerationPartiallyPromoted(older)) {
+        deps.store.update(older.name, { status: 'superseded', statusReason: `replaced by ${name}` });
+      }
     }
 
     log(`[uat-polyrepo] ${name}: ready — ${members.length} member(s) across ${publishedRepos.length} repo(s), ${resolutions.length} resolution(s), ${heldOut.length} held out`);

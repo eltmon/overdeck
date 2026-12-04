@@ -133,6 +133,25 @@ describe('promoteUatGeneration — success', () => {
     ]);
   });
 
+  it('PAN-5995: never voids a partially promoted sibling', async () => {
+    const landedFe = [{
+      repoKey: 'fe', repoPath: '/proj/fe', branch: 'uat/pan-older-0610', baseSha: 'a', targetBranch: 'main',
+      worktreePath: '/proj/workspaces/uat-pan-older-0610/fe', mergeOrder: 0, promotedAt: '2026-06-10T02:45:00.000Z', mergeSha: 'm1',
+    }];
+    const deps = makeDeps([
+      gen('uat/pan-newest-0610', 'ready', { createdAt: '2026-06-10T03:00:00.000Z' }),
+      gen('uat/pan-older-0610', 'superseded', { createdAt: '2026-06-10T02:00:00.000Z', repos: landedFe }),
+    ]);
+
+    const result = await promoteUatGeneration('uat/pan-newest-0610', PROJ, deps);
+
+    expect(result.success).toBe(true);
+    if (!result.success) return;
+    expect(result.invalidated).toEqual([]);
+    expect(deps.map.get('uat/pan-older-0610')!.status).toBe('superseded');
+    expect(deps.teardowns).not.toContain('uat/pan-older-0610');
+  });
+
   it('invalidates every other live generation (main moved) and tears their stacks down', async () => {
     const deps = makeDeps([
       gen('uat/pan-newest-0610', 'ready', { createdAt: '2026-06-10T03:00:00.000Z' }),

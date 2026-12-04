@@ -288,6 +288,21 @@ describe('overdeck schema top-ups', () => {
     expect(columns(getOverdeckDatabase(dbPath))).toContain('voided_by');
   });
 
+  it('adds the uat_generations cleanup backoff columns on a fresh and on a pre-existing database (PAN-5995)', () => {
+    const columns = (db: SqliteDatabase) => db
+      .prepare('PRAGMA table_info(`uat_generations`)')
+      .all<{ name: string }>()
+      .map((column) => column.name);
+    const dbPath = makeDbPath();
+    const fresh = getOverdeckDatabase(dbPath);
+    expect(columns(fresh)).toEqual(expect.arrayContaining(['cleanup_attempts', 'cleanup_next_attempt_at']));
+    fresh.exec('ALTER TABLE `uat_generations` DROP COLUMN `cleanup_attempts`');
+    fresh.exec('ALTER TABLE `uat_generations` DROP COLUMN `cleanup_next_attempt_at`');
+    closeOverdeckDatabase();
+
+    expect(columns(getOverdeckDatabase(dbPath))).toEqual(expect.arrayContaining(['cleanup_attempts', 'cleanup_next_attempt_at']));
+  });
+
   it('logs a missing-table top-up failure while startup and later top-ups continue', () => {
     const dbPath = makeDbPath();
     const initial = getOverdeckDatabase(dbPath);

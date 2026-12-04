@@ -296,6 +296,23 @@ describe('assemblePolyrepoUatGeneration — happy path', () => {
 
     expect(store.rows.get('uat/min-older-0726')!.status).toBe('superseded');
   });
+
+  it('PAN-5995: never supersedes a partially promoted ready generation', async () => {
+    const older = {
+      name: 'uat/min-older-0726', projectRoot: PROJECT_ROOT, status: 'ready',
+      worktreePath: '', baseSha: '', members: [], heldOut: [], resolutions: [],
+      repos: [{ repoKey: 'fe', repoPath: '', branch: 'uat/min-older-0726', baseSha: '', targetBranch: 'main', worktreePath: '', mergeOrder: 0, promotedAt: '2026-07-26T12:00:00.000Z', mergeSha: 'm1' }],
+      stackStartedAt: null, cleanedAt: null, createdAt: '', updatedAt: '',
+    } as unknown as UatGeneration;
+    const store = makeStore([older]);
+
+    await assemblePolyrepoUatGeneration(
+      input(),
+      deps(new Map([['fe', makeRepoGit('fe')], ['api', makeRepoGit('api')]]), store),
+    );
+
+    expect(store.rows.get('uat/min-older-0726')!.status).toBe('ready');
+  });
 });
 
 // PAN-5786: a contribution pinned to its reviewed head merges that commit, and the

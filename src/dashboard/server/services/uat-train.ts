@@ -40,6 +40,7 @@ import {
 import type { BaseMove } from '../../../lib/cloister/bookkeeping-paths.js';
 import { buildConflictAgentHook } from '../../../lib/cloister/uat-conflict-agent.js';
 import { reconcileUatGenerations, type ReconcileResult } from '../../../lib/cloister/uat-reconciler.js';
+import { isUatGenerationPartiallyPromoted, PARTIALLY_PROMOTED_REASON } from '../../../lib/cloister/uat-promote-inflight.js';
 import { mergePathOwner } from './merge-path-owner.js';
 import { ensureLegacyReviewImport } from '../../../lib/cloister/review-records-legacy-import.js';
 import { keepPinnedFeatures, memberReviewedHeadsRefusal, pinReadySetToReviewedHeads, reportDroppedMember } from './uat-reviewed-heads.js';
@@ -600,7 +601,7 @@ export interface UatGenerationPayload {
    * whether version sync is configured for the project.
    */
   shipStatus: null;
-  /** PAN-4753 WI-3: why the batch became superseded or invalidated; null otherwise. */
+  /** PAN-4753 WI-3: why the batch became superseded or invalidated, or PAN-5995 `partially promoted: resume promote`; null otherwise. */
   statusReason: string | null;
   /** PAN-5364: the batch whose merge voided this one (invalidated only); null otherwise. */
   voidedBy: string | null;
@@ -791,7 +792,9 @@ export async function getUatGenerationsPayload(
       versionSyncConfigured,
       shipStatus: null,
       // A reason only explains a voided or replaced batch; a later promote keeps the column.
-      statusReason: gen.status === 'superseded' || gen.status === 'invalidated' ? gen.statusReason ?? null : null,
+      // PAN-5995: a half-landed batch says so, so the operator retries the promote.
+      statusReason: isUatGenerationPartiallyPromoted(gen) ? PARTIALLY_PROMOTED_REASON
+        : gen.status === 'superseded' || gen.status === 'invalidated' ? gen.statusReason ?? null : null,
       voidedBy: gen.status === 'invalidated' ? gen.voidedBy ?? null : null,
       repos: (gen.repos ?? []).map((r) => ({
         repoKey: r.repoKey,

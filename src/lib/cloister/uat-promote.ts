@@ -23,7 +23,7 @@ import { execFile } from 'child_process';
 import type { UatGeneration, UatGenerationRepo, UatGenerationStatus } from '../overdeck/merge-sync.js';
 import type { VerifiedMergedRepo } from './merge-verification.js';
 import type { GenerationStorePort } from './uat-generation-engine.js';
-import { withUatGenerationPromoting } from './uat-promote-inflight.js';
+import { isUatGenerationPartiallyPromoted, withUatGenerationPromoting } from './uat-promote-inflight.js';
 
 const execFileAsync = promisify(execFile);
 
@@ -707,7 +707,8 @@ async function finishPromote(
 
   const invalidated: string[] = [];
   for (const other of deps.store.listChain(projectRoot, ['ready', 'superseded'])) {
-    if (other.name === gen.name) continue;
+    // PAN-5995: a half-landed batch is resumed, never voided.
+    if (other.name === gen.name || isUatGenerationPartiallyPromoted(other)) continue;
     deps.store.update(other.name, { status: 'invalidated', statusReason: `${gen.name} was merged to main`, voidedBy: gen.name });
     invalidated.push(other.name);
     await deps.teardownStack(other).catch(() => {});

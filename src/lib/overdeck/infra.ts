@@ -123,6 +123,9 @@ function ensureRuntimeIndexesSync(db: SqliteDatabase): void {
   runSchemaTopUp(db, 'ALTER TABLE `uat_generations` ADD COLUMN `status_reason` text');
   // PAN-5364: the batch whose promote voided this one, so the board can fold it under that merge.
   runSchemaTopUp(db, 'ALTER TABLE `uat_generations` ADD COLUMN `voided_by` text');
+  // PAN-5995: per-generation backoff for failed cleanups.
+  runSchemaTopUp(db, 'ALTER TABLE `uat_generations` ADD COLUMN `cleanup_attempts` integer');
+  runSchemaTopUp(db, 'ALTER TABLE `uat_generations` ADD COLUMN `cleanup_next_attempt_at` integer');
   // PAN-4753: what was scheduled — a feature PR or a strike PR.
   runSchemaTopUp(db, "ALTER TABLE `pending_auto_merges` ADD COLUMN `kind` text NOT NULL DEFAULT 'feature'");
   // PAN-4185: bare conversations (no Overdeck-injected context) and the

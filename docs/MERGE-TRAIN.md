@@ -260,15 +260,22 @@ never deleted, and `safeGenerationWorktreePath` accepts only a `uat-*` folder
 under `workspaces/`, so a `feature-*` workspace is never removed. Every cleanup
 git call has a 60-second timeout (`CLEANUP_GIT_TIMEOUT_MS`). A step succeeds
 only when git succeeds or says the target is already gone (`removeOrAlreadyGone`:
-"remote ref does not exist", "branch … not found", "is not a working tree").
-Any other failure, including a timeout, leaves `cleaned_at` unset, so the next
-tick retries and no origin `uat/*` branch is silently leaked. There is no
-backoff: a batch whose cleanup keeps failing is retried, and logged, every
-tick. A failed stack teardown skips that batch's worktree and branch removal
-for the tick, so the worktree is never removed under a running `compose down`.
-For a polyrepo batch, a member repo the batch never recorded (a failed
-assembly) has its leftover `<wrapper>/<repo>` worktree removed before its
-branch is deleted. Stack teardown in
+"remote ref does not exist", "branch … not found", or git's exact LC_ALL=C line
+`fatal: '<path>' is not a working tree`). Any other failure, including a
+timeout, leaves `cleaned_at` unset, so a later tick retries and no origin
+`uat/*` branch is silently leaked. A failed attempt backs that batch off
+(PAN-5995): `cleanup_attempts` counts the failures and
+`cleanup_next_attempt_at` holds the next try, 1 minute after the first failure,
+doubling per failure, capped at 1 hour (`cleanupBackoffMs`). A success clears
+both. Neither write moves `updated_at`, so a failing cleanup never restarts a
+superseded batch's 24-hour grace period. A failed stack teardown skips that
+batch's worktree and branch removal for the tick, so the worktree is never
+removed under a running `compose down`. For a polyrepo batch, a member repo
+the batch never recorded (a failed assembly) has its leftover
+`<wrapper>/<repo>` worktree removed before its branch is deleted. That sweep
+refuses to run when any such repo key is not one plain path segment (it
+contains `/`, `\` or `..`), so a key can never reach outside its own
+`workspaces/uat-*` folder. Stack teardown in
 the reconciler and in cleanup is bounded at 120 seconds
 (`UAT_TEARDOWN_DEADLINE_MS`), below compose's own 300-second cap.
 
@@ -277,6 +284,21 @@ in-process set (`uat-promote-inflight.ts`) for its whole run. The reconciler
 neither stamps nor invalidates a marked generation, cleanup does not reap it,
 and the void verb refuses it, so promote's final `promoted` write never
 overwrites a void.
+
+**Partially promoted batches (PAN-5995).** The in-process set is lost when the
+dashboard restarts. A polyrepo promote publishes one member repo at a time and
+stamps each repo's `promoted_at` as it lands, so the durable record of a
+half-finished promote is a batch that is not `promoted` but has at least one
+repo with `promoted_at` (`isUatGenerationPartiallyPromoted`). Whatever the train
+setting or the departure evidence, such a batch is never invalidated by the
+reconciler, superseded by a new assembly, voided by another batch's promote or
+by `pan merge void` (409), or reaped by cleanup. While a `ready` one exists, the
+reconciler assembles nothing, even when forced (action `partially-promoted`),
+because a superseded batch can no longer be promoted. The reconciler logs it
+and the board shows it as "partially promoted: resume promote". Retrying the
+promote skips every repo already stamped and publishes the rest. Positive
+evidence that every repo's branch is contained in its target still stamps the
+batch `promoted`.
 
 ### When the train is off
 
@@ -289,7 +311,9 @@ forge or git read. With a live batch it runs the reconciler with
 
 - stamps a batch whose branch is contained in main `promoted`;
 - invalidates a batch, and stops its stack, only on positive evidence that a
-  member left it: the member merged outside the batch, its PR or MR is no
+  member left it. A member in the ready set right now is never departed
+  (PAN-5995: checked before the merged-ids evidence, so an older merged PR on a
+  reused `feature/<id>` branch cannot void it). Otherwise: the member merged outside the batch, its PR or MR is no
   longer open, changes were requested, or its branch head moved
   (`departureEvidence`, `uat-departure-evidence.ts`, reading the same cached
   listings as the ready set). A member that is merely not ready right now
@@ -320,7 +344,8 @@ void. The journal entry is written before the teardown. Voiding a batch that is
 already `invalidated` succeeds and changes nothing (`alreadyVoided: true`), so
 a retry after a lost answer is safe. It refuses an `assembling` batch, because
 the engine's final write would overwrite the void; a batch a promote is
-merging, for the same reason; and a `promoted` or `failed` batch. The next tick's
+merging, for the same reason; a partially promoted batch (PAN-5995), whose
+promote must be resumed; and a `promoted` or `failed` batch. The next tick's
 cleanup removes the worktree and branches, whether the train is on or off.
 With the train on, that same tick may assemble a fresh batch from the features
 that are still ready: a void retires that tree, and does not hold the

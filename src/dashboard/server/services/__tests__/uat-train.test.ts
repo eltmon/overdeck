@@ -325,6 +325,19 @@ describe('getUatGenerationsPayload', () => {
     ]);
   });
 
+  it('says "partially promoted: resume promote" for a ready batch with a landed repo (PAN-5995)', async () => {
+    const landed = { repoKey: 'fe', repoPath: '/repos/myn/fe', branch: 'uat/pan-half-1203', baseSha: 'a', targetBranch: 'main', worktreePath: '/repos/myn/workspaces/uat-pan-half-1203/fe', mergeOrder: 0, promotedAt: '2026-12-03T10:00:00.000Z', mergeSha: 'm1' };
+    const pending = { ...landed, repoKey: 'api', repoPath: '/repos/myn/api', mergeOrder: 1, promotedAt: null, mergeSha: null };
+    mocks.listUatGenerations.mockReturnValue([
+      { ...gen([]), name: 'uat/pan-half-1203', status: 'ready', repos: [landed, pending] } as UatGeneration,
+    ]);
+    mocks.findXBriefByIssue.mockReturnValue(Effect.succeed(null));
+
+    const payload = await getUatGenerationsPayload('/repos/myn');
+
+    expect(payload.map((p) => [p.name, p.statusReason])).toEqual([['uat/pan-half-1203', 'partially promoted: resume promote']]);
+  });
+
   it('scans 50 rows for the board and 10 rows otherwise (PAN-5364)', async () => {
     mocks.listUatGenerations.mockReturnValue([]);
 

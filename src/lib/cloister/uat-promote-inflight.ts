@@ -1,7 +1,7 @@
 /**
  * PAN-5966: the UAT generations a promote is merging right now, in this
  * process. Promote, the reconciler, cleanup and the void verb all run in the
- * dashboard server, so an in-process set is enough to keep them apart:
+ * dashboard server, so an in-process set keeps them apart while a promote runs:
  *
  * - `promoteUatGeneration` marks the generation for its whole run;
  * - the reconciler neither stamps nor invalidates a marked generation, so a
@@ -10,8 +10,16 @@
  * - void refuses a marked generation, so promote's final `promoted` write can
  *   never overwrite a void.
  *
- * A leaf module (no imports) so every one of those can import it without a cycle.
+ * PAN-5995: the set does not survive a restart, so the same four sites also
+ * honor the durable record, {@link isUatGenerationPartiallyPromoted}: a
+ * generation with a repo stamped `promoted_at` but not finalized is never
+ * invalidated, superseded, voided or reaped. The retried promote finishes it,
+ * skipping every repo already stamped.
+ *
+ * A leaf module (type-only imports) so every one of those can import it without a cycle.
  */
+import type { UatGeneration } from '../overdeck/merge-types.js';
+
 const promoting = new Set<string>();
 
 export function isUatGenerationPromoting(name: string): boolean {
@@ -27,4 +35,19 @@ export async function withUatGenerationPromoting<T>(name: string, work: () => Pr
   } finally {
     promoting.delete(name);
   }
+}
+
+/** PAN-5995: what the board and the reconciler log say about a partially promoted generation. */
+export const PARTIALLY_PROMOTED_REASON = 'partially promoted: resume promote';
+
+/**
+ * PAN-5995: a promote published at least one member repo (`promoted_at` is
+ * stamped) but never wrote the final `promoted` status. That covers both a
+ * promote cut off between repos and one cut off after its last repo but before
+ * finalizing. The stamps are durable, so this holds across a restart that
+ * empties the in-process promoting set. Only polyrepo generations persist
+ * per-repo stamps; a monorepo generation is never partially promoted.
+ */
+export function isUatGenerationPartiallyPromoted(gen: Pick<UatGeneration, 'status' | 'repos'>): boolean {
+  return gen.status !== 'promoted' && (gen.repos ?? []).some((repo) => !!repo.promotedAt);
 }

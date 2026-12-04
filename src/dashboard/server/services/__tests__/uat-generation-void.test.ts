@@ -154,6 +154,25 @@ describe('voidUatGeneration', () => {
     expect(journal).toHaveLength(1);
   });
 
+  it('PAN-5995: refuses a partially promoted generation with no in-process promote mark (a restart mid-promote)', async () => {
+    const row: UatGeneration = {
+      ...gen('ready'),
+      repos: [
+        { repoKey: 'fe', repoPath: '/repos/myn/fe', branch: 'uat/min-dune-1128-3', baseSha: 'a', targetBranch: 'main', worktreePath: '/repos/myn/workspaces/uat-min-dune-1128-3/fe', mergeOrder: 0, promotedAt: '2026-11-28T01:00:00.000Z', mergeSha: 'm1' },
+        { repoKey: 'api', repoPath: '/repos/myn/api', branch: 'uat/min-dune-1128-3', baseSha: 'b', targetBranch: 'main', worktreePath: '/repos/myn/workspaces/uat-min-dune-1128-3/api', mergeOrder: 1, promotedAt: null, mergeSha: null },
+      ],
+    };
+    const { deps, updates, teardowns, journal } = makeDeps(row);
+
+    const result = await voidUatGeneration('uat/min-dune-1128-3', 'x', deps);
+
+    expect(result.status).toBe(409);
+    expect((result.body as { error: string }).error).toContain('partially promoted: resume promote');
+    expect(updates).toEqual([]);
+    expect(teardowns).toEqual([]);
+    expect(journal).toEqual([]);
+  });
+
   it('keeps the void when the journal write fails', async () => {
     const { deps, updates } = makeDeps(gen('ready'), { journal: async () => { throw new Error('event store down'); } });
 

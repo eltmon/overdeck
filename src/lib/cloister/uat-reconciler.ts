@@ -16,6 +16,11 @@
  *      the batch. Per-PR ownership is not consulted while off: with the train
  *      off every normal feature reads as per-PR owned. A generation a promote
  *      is merging (`isUatGenerationPromoting`) is never touched, on or off.
+ *      PAN-5995: neither is a partially promoted one (a repo stamped
+ *      `promoted_at`, status not `promoted`; it survives a restart that empties
+ *      the in-process set). It is logged as "partially promoted: resume
+ *      promote", and no new generation assembles while it exists, since that
+ *      would supersede it and a superseded batch can never finish its promote.
  *   2. Invalidate live generations that went stale — a member left the ready
  *      set (merged on its own, or no longer ready), a member branch gained
  *      commits, or the per-PR train now owns a member. The one-sentence
@@ -51,7 +56,11 @@ import type { ReadyFeature, GenerationStorePort } from './uat-generation-engine.
 import type { UatGeneration } from '../overdeck/merge-sync.js';
 import type { BatchChoice } from './batch-window.js';
 import type { BaseMove } from './bookkeeping-paths.js';
-import { isUatGenerationPromoting } from './uat-promote-inflight.js';
+import {
+  isUatGenerationPartiallyPromoted,
+  isUatGenerationPromoting,
+  PARTIALLY_PROMOTED_REASON,
+} from './uat-promote-inflight.js';
 
 /**
  * An 'assembling' row with NO PROGRESS for this long is marked failed (train
@@ -202,7 +211,9 @@ export interface ReconcileResult {
     /** PAN-3965: exactly one feature is ready — it merges directly, no batch. */
     | 'single-feature'
     /** PAN-4753: the batch window is still open — not enough features, not waited long enough. */
-    | 'waiting';
+    | 'waiting'
+    /** PAN-5995: a partially promoted generation waits for its promote to be retried; nothing assembles. */
+    | 'partially-promoted';
   invalidated: string[];
   generation?: UatGeneration;
   /** PAN-4970: ready features the per-PR auto-merge scheduler owns this tick, upper-cased and sorted. */
@@ -332,7 +343,8 @@ async function staleWhileOff(
 ): Promise<string | null> {
   for (const member of gen.members) {
     const id = member.issueId.toUpperCase();
-    if (mergedIds.has(id)) return `${member.issueId} was merged on its own, outside the batch`;
+    // PAN-5995: the ready set first. A member that is ready right now has not
+    // departed, even when an older PR on a reused `feature/<id>` branch merged.
     if (desiredIds.has(id)) {
       const current = headShas.get(member.branch);
       if (current !== undefined && !unreadableAnchor(current) && current !== member.headSha) {
@@ -340,6 +352,7 @@ async function staleWhileOff(
       }
       continue;
     }
+    if (mergedIds.has(id)) return `${member.issueId} was merged on its own, outside the batch`;
     const evidence = deps.departureEvidence
       ? await deps.departureEvidence(member).catch(() => null)
       : null;
@@ -354,6 +367,8 @@ const lastLoggedPerPr = new Map<string, string>();
 const lastLoggedWait = new Map<string, string>();
 /** Per-project last-logged bookkeeping-only keep (PAN-5356), so it logs only on change. */
 const lastLoggedKeep = new Map<string, string>();
+/** Per-project last-logged partially promoted generations (PAN-5995), so it logs only on change. */
+const lastLoggedPartial = new Map<string, string>();
 
 /**
  * Partition the ready set into per-PR-owned ids and the batch-owned subset.
@@ -460,12 +475,19 @@ export async function reconcileUatGenerations(
     const mergedIds = liveChain.length > 0 && deps.mergedIssueIds
       ? await deps.mergedIssueIds().catch(() => new Set<string>())
       : new Set<string>();
+    const partial: UatGeneration[] = [];
     for (const gen of liveChain) {
       // PAN-5966: a promote owns this generation until its final write.
       if (isUatGenerationPromoting(gen.name)) continue;
+      // Positive evidence that every repo landed still stamps it promoted.
       if (await deps.isGenerationContainedInMain?.(gen).catch(() => false)) {
         log(`[uat-reconciler] stamping ${gen.name} promoted — branch is contained in main`);
         deps.store.update(gen.name, { status: 'promoted' });
+        continue;
+      }
+      // PAN-5995: a half-landed promote is resumed, never invalidated.
+      if (isUatGenerationPartiallyPromoted(gen)) {
+        partial.push(gen);
         continue;
       }
       const staleReason = enabled
@@ -473,12 +495,26 @@ export async function reconcileUatGenerations(
         : await staleWhileOff(gen, desiredIds, headShas, mergedIds, deps);
       if (!staleReason) continue;
       if (isUatGenerationPromoting(gen.name)) continue; // a promote began during the reads above
+      // PAN-5995: the row read above predates the awaits; a promote that
+      // stamped a repo and then stopped in the meantime has cleared its mark.
+      const current = deps.store.listChain(projectRoot, ['ready', 'superseded']).find((g) => g.name === gen.name);
+      if (!current) continue;
+      if (isUatGenerationPartiallyPromoted(current)) {
+        partial.push(current);
+        continue;
+      }
       log(`[uat-reconciler] invalidating ${gen.name}: ${staleReason}`);
       deps.store.update(gen.name, { status: 'invalidated', statusReason: staleReason });
       invalidated.push(gen.name);
       await deps.teardownStack(gen).catch((err) => {
         log(`[uat-reconciler] stack teardown for ${gen.name} failed: ${err instanceof Error ? err.message : String(err)}`);
       });
+    }
+
+    const partialKey = partial.map((gen) => gen.name).join(', ');
+    if (lastLoggedPartial.get(key) !== partialKey) {
+      lastLoggedPartial.set(key, partialKey);
+      if (partialKey) log(`[uat-reconciler] ${partialKey}: ${PARTIALLY_PROMOTED_REASON}`);
     }
 
     // 2. Un-wedge crashed assemblies; respect a live one. "Stuck" means NO
@@ -507,6 +543,13 @@ export async function reconcileUatGenerations(
     if (batchReadySet.length === 0) {
       await deps.cleanup().catch(() => {});
       return { action: 'idle', invalidated, perPr };
+    }
+
+    // PAN-5995: a new generation would supersede a partially promoted ready
+    // one, and a superseded batch can never finish its promote. Forced or not.
+    if (partial.some((gen) => gen.status === 'ready')) {
+      await deps.cleanup().catch(() => {});
+      return { action: 'partially-promoted', invalidated, perPr };
     }
 
     // PAN-4753 D4: the batch window picks what to assemble, or says wait.

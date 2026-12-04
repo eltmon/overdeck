@@ -9,13 +9,16 @@
 
 import { describe, it, expect, vi } from 'vitest';
 import {
+  cleanupBackoffMs,
   cleanupUatGenerations,
   type GenerationCleanupDeps,
   type GenerationStorePort,
 } from '../../../../src/lib/cloister/uat-generation-engine.js';
 import {
+  ALREADY_GONE,
   buildPolyrepoCleanupGit,
   buildUatGenerationCleanupGit,
+  isSafeResidueRepoKey,
   removeOrAlreadyGone,
   safeGenerationWorktreePath,
 } from '../../../../src/lib/cloister/uat-generation-deps.js';
@@ -141,7 +144,8 @@ describe('polyrepo generation cleanup', () => {
       },
     }));
 
-    expect(store.patches).toEqual([]);
+    // PAN-5995: only the backoff is recorded; cleanedAt stays unset.
+    expect(store.patches.map(([, patch]) => Object.keys(patch as object).sort())).toEqual([['cleanupAttempts', 'cleanupNextAttemptAt']]);
     expect(rec.logs.join('\n')).toContain('api artifact removal failed');
     expect(rec.logs.join('\n')).toContain('branch -D refused');
   });
@@ -168,7 +172,8 @@ describe('polyrepo generation cleanup', () => {
       removeGenerationResidue: async () => { throw new Error('EBUSY'); },
     }));
 
-    expect(store.patches).toEqual([]);
+    // PAN-5995: only the backoff is recorded; cleanedAt stays unset.
+    expect(store.patches.map(([, patch]) => Object.keys(patch as object).sort())).toEqual([['cleanupAttempts', 'cleanupNextAttemptAt']]);
     expect(rec.logs.join('\n')).toContain('generation folder removal failed');
   });
 
@@ -289,5 +294,124 @@ describe('PAN-5966: a cleanup git step fails unless git says the target is alrea
   it('rejects a timeout kill even if stderr happens to match', async () => {
     const run = failing({ killed: true, stderr: 'remote ref does not exist' });
     await expect(removeOrAlreadyGone(['push', 'origin', '--delete', 'uat/x-1'], '/repo', gone, run)).rejects.toThrow('timed out');
+  });
+});
+
+describe('PAN-5995: cleanup never reaps a partially promoted generation, even after a restart', () => {
+  it('leaves every worktree, branch and the stack alone when a repo carries promoted_at and the in-process set is empty', async () => {
+    for (const status of ['invalidated', 'superseded', 'failed'] as const) {
+      // Restart mid-promote: fe landed and was stamped, api was not. Nothing marks
+      // the generation as promoting any more; only the durable stamp remains.
+      const gen = generation({
+        status,
+        stackStartedAt: null,
+        updatedAt: '2026-07-01T00:00:00.000Z',
+        repos: [{ ...repoRow('fe', 0), promotedAt: '2026-07-27T10:00:00.000Z', mergeSha: 'fe-merge' }, repoRow('api', 1)],
+      });
+      const store = makeStore([gen]);
+      const rec = recorder();
+
+      await cleanupUatGenerations(PROJECT_ROOT, makeDeps(store, rec, { now: () => Date.parse('2026-07-28T00:00:00.000Z') }));
+
+      expect(rec.repoArtifacts).toEqual([]);
+      expect(rec.residue).toEqual([]);
+      expect(rec.stacks).toEqual([]);
+      expect(rec.monoBranches).toEqual([]);
+      expect(store.patches).toEqual([]);
+    }
+  });
+});
+
+describe('PAN-5995: a failed cleanup backs off exponentially per generation', () => {
+  const T0 = Date.parse('2026-07-28T00:00:00.000Z');
+
+  it('doubles from 1 minute and caps at 1 hour', () => {
+    expect([1, 2, 3, 4, 6, 7, 8, 50].map(cleanupBackoffMs)).toEqual([
+      60_000, 120_000, 240_000, 480_000, 1_920_000, 3_600_000, 3_600_000, 3_600_000,
+    ]);
+  });
+
+  it('records the attempt and next time on failure, skips until then, and clears both on success', async () => {
+    const store = makeStore([generation({ stackStartedAt: null })]);
+    const rec = recorder();
+    let fail = true;
+    let clock = T0;
+    const deps = makeDeps(store, rec, {
+      now: () => clock,
+      removeRepoArtifacts: async (repo) => {
+        rec.repoArtifacts.push(repo.repoKey);
+        if (fail) throw new Error('remote unreachable');
+      },
+    });
+
+    await cleanupUatGenerations(PROJECT_ROOT, deps);
+    expect(store.patches).toEqual([[GEN_NAME, { cleanupAttempts: 1, cleanupNextAttemptAt: new Date(T0 + 60_000).toISOString() }]]);
+
+    // Inside the backoff window: not attempted at all.
+    rec.repoArtifacts.length = 0;
+    clock = T0 + 59_000;
+    await cleanupUatGenerations(PROJECT_ROOT, deps);
+    expect(rec.repoArtifacts).toEqual([]);
+    expect(store.patches).toHaveLength(1);
+
+    // Past it: attempted, fails again, and waits twice as long.
+    clock = T0 + 60_000;
+    await cleanupUatGenerations(PROJECT_ROOT, deps);
+    expect(rec.repoArtifacts).toEqual(['fe', 'api']);
+    expect(store.patches[1]).toEqual([GEN_NAME, { cleanupAttempts: 2, cleanupNextAttemptAt: new Date(T0 + 60_000 + 120_000).toISOString() }]);
+
+    // Success clears the backoff with the cleanedAt write.
+    fail = false;
+    clock = T0 + 180_000;
+    await cleanupUatGenerations(PROJECT_ROOT, deps);
+    const last = store.patches[store.patches.length - 1]!;
+    expect(last[1]).toMatchObject({ cleanupAttempts: null, cleanupNextAttemptAt: null });
+    expect((last[1] as { cleanedAt?: string }).cleanedAt).toBeTruthy();
+  });
+
+  it('also backs off when the stack teardown fails', async () => {
+    const store = makeStore([generation()]);
+    const rec = recorder();
+    await cleanupUatGenerations(PROJECT_ROOT, makeDeps(store, rec, {
+      now: () => T0,
+      teardownStack: async () => { throw new Error('compose down hung'); },
+    }));
+    expect(rec.repoArtifacts).toEqual([]);
+    expect(store.patches).toEqual([[GEN_NAME, { cleanupAttempts: 1, cleanupNextAttemptAt: new Date(T0 + 60_000).toISOString() }]]);
+  });
+});
+
+describe('PAN-5995: worktree removal treats only git\'s exact "not a working tree" line as already gone', () => {
+  const failing = (stderr: string) => async () => { throw Object.assign(new Error('Command failed'), { stderr }); };
+  const args = ['worktree', 'remove', '--force', `${GEN_FOLDER}/fe`];
+
+  it('matches git\'s LC_ALL=C message', async () => {
+    const run = failing(`fatal: '${GEN_FOLDER}/fe' is not a working tree\n`);
+    await expect(removeOrAlreadyGone(args, '/repo', ALREADY_GONE.worktree, run)).resolves.toBeUndefined();
+  });
+
+  it('rejects other failures that merely mention a missing file or path', async () => {
+    for (const stderr of [
+      "error: failed to delete '/x/.git/worktrees/fe': No such file or directory",
+      "fatal: validation failed, cannot remove working tree: '/x/fe' does not exist",
+      'fatal: cannot change to /x: No such file or directory',
+    ]) {
+      await expect(removeOrAlreadyGone(args, '/repo', ALREADY_GONE.worktree, failing(stderr))).rejects.toThrow('failed');
+    }
+  });
+});
+
+describe('PAN-5995: the residue sweep refuses repo keys that could leave the generation folder', () => {
+  it('accepts plain keys and rejects separators and dot-dot', () => {
+    for (const key of ['fe', 'api', 'my-repo', 'repo.v2']) expect(isSafeResidueRepoKey(key)).toBe(true);
+    for (const key of ['', '../uat-other', 'a/b', 'a\\b', '..', 'x..y']) expect(isSafeResidueRepoKey(key)).toBe(false);
+  });
+
+  it('refuses the whole sweep before any git call when a configured key is unsafe', async () => {
+    const git = buildPolyrepoCleanupGit([
+      { repoKey: '../uat-other', repoPath: `${PROJECT_ROOT}/other`, required: true } as never,
+    ], PROJECT_ROOT);
+    await expect(git.removeGenerationResidue({ name: GEN_NAME, worktreePath: GEN_FOLDER }, []))
+      .rejects.toThrow('unsafe repo key');
   });
 });
