@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6029",
   "created": "2026-12-04T19:53:37.232Z",
-  "updated": "2026-12-04T19:58:16.117Z",
+  "updated": "2026-12-04T19:58:20.442Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -44,6 +44,11 @@
     "sync-hooks-atomic.ac2": {
       "status": "completed",
       "doneAt": "2026-12-04T19:58:16.116Z"
+    },
+    "provision-atomic": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6029",
+      "claimedAt": "2026-12-04T19:58:20.441Z"
     }
   }
 }
