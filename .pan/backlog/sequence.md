@@ -1,6 +1,6 @@
 # Backlog Sequence
 
-_Last sequenced: 2026-12-04T03:57:23Z · model: claude-opus-5-5 · open: 696_
+_Last sequenced: 2026-12-04T04:27:21Z · model: claude-opus-5-5 · open: 695_
 
 
 | rank | issue | size | importance | condition | epic | depends-on | why |
@@ -26,8 +26,8 @@ _Last sequenced: 2026-12-04T03:57:23Z · model: claude-opus-5-5 · open: 696_
 | 14 | PAN-5527 | M | high | needs-refinement |  |  | Overlaps merged PAN-5526 (consent field, unread marker); unique part is resuming a promotion interrupted by a dashboard death. |
 | 14 | PAN-5529 | M | high | ok |  |  | Auto-start hand-off still strands: orphaned consent claims, queued container starts lost on restart, read errors read as revoked. |
 | 14 | PAN-5983 | M | high | ok |  |  | Auto-start retry after a failed remote start is refused as 'already running' with no agent alive, then abandoned for good. |
-| 14 | PAN-5990 | M | high | ok |  |  | Reaper follow-ups: keep detached-HEAD/mid-rebase commits and gitignored files, narrow .overdeck exemption, pan-sync noise, GitLab parity. |
 | 14 | PAN-5994 | S | high | ok |  |  | Deleted-branch MR lookup can count an older merged MR on the same branch name; require reviewed head as ancestor of merged head. |
+| 14 | PAN-6006 | M | high | ok |  |  | Reaper keep rules: see stash merge commits, hash-check edited Overdeck-written files, inspect .devcontainer, find ignored nested clones. |
 | 15 | PAN-4547 | M | high | ok |  |  | Restore automatic close-out for verifying-on-main issues whose DoD fully passes; close_out.auto inert since PAN-3917 |
 | 15 | PAN-5791 | M | high | ok |  |  | GitHub twin of PAN-5789: auto-merge scheduler and 7 other PR listings run gh at the polyrepo wrapper root; botland never schedules. |
 | 15 | PAN-5794 | XS | high | ok |  |  | CodeRabbit Major on merged PR #5793: approval refresher still cannot refresh polyrepo member PRs, the gap PAN-5789 meant to close. |
@@ -41,7 +41,6 @@ _Last sequenced: 2026-12-04T03:57:23Z · model: claude-opus-5-5 · open: 696_
 | 16 | PAN-4511 | S | high | ok |  |  | pan spawn starts its worker pane with argv '--model <m>' and no harness binary, so foreman item workers never launch |
 | 16 | PAN-5995 | M | high | ok |  |  | UAT train follow-ups: a restart mid-promote can reap a half-landed batch's uat/* branches; also evidence order and cleanup backoff. |
 | 16 | PAN-6000 | S | high | ok |  |  | 6 CodeRabbit findings (3 major) on merged PAN-5966 UAT fix: overlapping promotes, unresolved contributions, teardown lock waits. |
-| 16 | PAN-6006 | M | high | ok |  | PAN-5990 | Reaper keep rules: see stash merge commits, hash-check edited Overdeck-written files, inspect .devcontainer, find ignored nested clones. |
 | 16 | PAN-6007 | S | high | ok |  |  | pan done can push a half-rebased HEAD (fix in PR #5993); --ours keeps main's .pan copy in a rebase, dropping planning edits. |
 | 17 | PAN-5833 | M | high | ok |  |  | 18 unsettled CodeRabbit findings (6 major) on the merged boot resume dialog: stop-during-startup block, incident overwrite. |
 | 18 | PAN-5381 | S | high | ok |  |  | Dashboard main thread: findProjectByPath runs realpathSync on every project root per call (10.8% of profile); cache roots once. |
@@ -788,13 +787,13 @@ Rank unchanged; PAN-5498 closed, so that dependency is removed.
 
 New bug: a stale start claim makes the post-planning hand-off retry stand down permanently, so planned issues never start without a manual pan start. It belongs with the PAN-5529/PAN-4710 auto-start hand-off cluster at rank 14 because it strands pipeline pickup.
 
-### PAN-5990 (rank 14)
-
-Its only dependency PAN-5979 merged (PR #5989) and closed, so it is now unblocked; it keeps rank 14 as the remaining reaper data-loss follow-up (unreferenced commits and gitignored files deleted with the workspace).
-
 ### PAN-5994 (rank 14)
 
 New substrate follow-up from the #5991 review (PAN-5964/PAN-5963, merged): a false merge match can close an issue wrongly, so it ranks with the other high merge-verification follow-ups at 14; AC is two concrete tests.
+
+### PAN-6006 (rank 14)
+
+Its dependency PAN-5990 merged (PR #6005) and closed, so it is now unblocked and takes rank 14 as the remaining reaper data-loss follow-up.
 
 ### PAN-4547 (rank 15)
 
@@ -847,10 +846,6 @@ Its prerequisite PAN-5966 (UAT batches freezing with the merge train off) merged
 ### PAN-6000 (rank 16)
 
 New follow-up to the in-pipeline UAT train fix. Three Major findings are concurrency holes in UAT promote and teardown, so it ranks with PAN-5995 (UAT train follow-ups) rather than the low CodeRabbit tail.
-
-### PAN-6006 (rank 16)
-
-New substrate follow-up from the independent review of PR #6005 (PAN-5990); four concrete, tested fixes that keep the workspace reaper from deleting real work, so it ranks just behind PAN-5990 itself.
 
 ### PAN-6007 (rank 16)
 
@@ -1024,6 +1019,10 @@ New this pass. A review sub-role that had already written its report was resumed
 
 New this pass. A transient upstream stream error benches CLIProxy's only auth entry, so every GPT-routed request returns 503 auth_unavailable until an internal cooldown lapses — 35 failures against 14 successes in one hour, with valid credentials throughout. The message reads as 'your credentials are gone' and sends the operator to re-authenticate, which fixes nothing. Every GPT-routed agent on the machine is affected at once.
 
+### PAN-4391 (rank 62)
+
+New issue. Worker delegation is the supported path for sub-tasks, and it fails outright in every polyrepo workspace, so MYN issues cannot delegate without a manual --cwd workaround. Polyrepo correctness bugs sit in the high band in this sequence.
+
 
 <!-- machine-readable; do not hand-edit below this line -->
 
@@ -1031,10 +1030,10 @@ New this pass. A transient upstream stream error benches CLIProxy's only auth en
 {
   "version": 1,
   "project": "overdeck",
-  "generatedAt": "2026-12-04T03:57:23Z",
+  "generatedAt": "2026-12-04T04:27:21Z",
   "model": "claude-opus-5-5",
   "pass": "incremental",
-  "openCount": 696,
+  "openCount": 695,
   "nodes": [
     {
       "issue": "PAN-5960",
@@ -1310,19 +1309,6 @@ New this pass. A transient upstream stream error benches CLIProxy's only auth en
       "planning": "auto"
     },
     {
-      "issue": "PAN-5990",
-      "rank": 14,
-      "size": "M",
-      "importance": "high",
-      "score": 74,
-      "condition": "ok",
-      "dependsOn": [],
-      "why": "Reaper follow-ups: keep detached-HEAD/mid-rebase commits and gitignored files, narrow .overdeck exemption, pan-sync noise, GitLab parity.",
-      "rationale": "Its only dependency PAN-5979 merged (PR #5989) and closed, so it is now unblocked; it keeps rank 14 as the remaining reaper data-loss follow-up (unreferenced commits and gitignored files deleted with the workspace).",
-      "gate": "auto",
-      "planning": "auto"
-    },
-    {
       "issue": "PAN-5994",
       "rank": 14,
       "size": "S",
@@ -1332,6 +1318,19 @@ New this pass. A transient upstream stream error benches CLIProxy's only auth en
       "dependsOn": [],
       "why": "Deleted-branch MR lookup can count an older merged MR on the same branch name; require reviewed head as ancestor of merged head.",
       "rationale": "New substrate follow-up from the #5991 review (PAN-5964/PAN-5963, merged): a false merge match can close an issue wrongly, so it ranks with the other high merge-verification follow-ups at 14; AC is two concrete tests.",
+      "gate": "auto",
+      "planning": "auto"
+    },
+    {
+      "issue": "PAN-6006",
+      "rank": 14,
+      "size": "M",
+      "importance": "high",
+      "score": 68,
+      "condition": "ok",
+      "dependsOn": [],
+      "why": "Reaper keep rules: see stash merge commits, hash-check edited Overdeck-written files, inspect .devcontainer, find ignored nested clones.",
+      "rationale": "Its dependency PAN-5990 merged (PR #6005) and closed, so it is now unblocked and takes rank 14 as the remaining reaper data-loss follow-up.",
       "gate": "auto",
       "planning": "auto"
     },
@@ -1501,21 +1500,6 @@ New this pass. A transient upstream stream error benches CLIProxy's only auth en
       "dependsOn": [],
       "why": "6 CodeRabbit findings (3 major) on merged PAN-5966 UAT fix: overlapping promotes, unresolved contributions, teardown lock waits.",
       "rationale": "New follow-up to the in-pipeline UAT train fix. Three Major findings are concurrency holes in UAT promote and teardown, so it ranks with PAN-5995 (UAT train follow-ups) rather than the low CodeRabbit tail.",
-      "gate": "auto",
-      "planning": "auto"
-    },
-    {
-      "issue": "PAN-6006",
-      "rank": 16,
-      "size": "M",
-      "importance": "high",
-      "score": 68,
-      "condition": "ok",
-      "dependsOn": [
-        "PAN-5990"
-      ],
-      "why": "Reaper keep rules: see stash merge commits, hash-check edited Overdeck-written files, inspect .devcontainer, find ignored nested clones.",
-      "rationale": "New substrate follow-up from the independent review of PR #6005 (PAN-5990); four concrete, tested fixes that keep the workspace reaper from deleting real work, so it ranks just behind PAN-5990 itself.",
       "gate": "auto",
       "planning": "auto"
     },
@@ -10738,13 +10722,6 @@ New this pass. A transient upstream stream error benches CLIProxy's only auth en
       "type": "informs",
       "source": "ai-inferred",
       "confidence": 0.6
-    },
-    {
-      "from": "PAN-5990",
-      "to": "PAN-6006",
-      "type": "informs",
-      "source": "ai-inferred",
-      "confidence": 0.8
     },
     {
       "from": "PAN-5999",
