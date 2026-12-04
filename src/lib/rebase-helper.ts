@@ -11,10 +11,16 @@
  *     since these are workspace-local artifacts, never shared in main).
  *   - Legacy `.planning/*` files are treated the same during transition.
  *   - Any other conflicts: abort rebase, surface error, agent resolves manually.
+ *
+ * PAN-5754: `pan done` runs outside the agent's sandbox, and the workspace's rebase state is
+ * agent-writable. It therefore refuses to start while any rebase is in progress, and it runs
+ * `rebase --continue` only on the rebase this same call started: the state must name the onto and
+ * original head it began with, and its todo may hold nothing but `pick` lines.
  */
 
 import { exec, execFile } from 'node:child_process';
 import { existsSync } from 'node:fs';
+import { readFile, stat } from 'node:fs/promises';
 import { join } from 'node:path';
 import { promisify } from 'node:util';
 import { MergeSet } from './merge-set.js';
@@ -73,6 +79,12 @@ async function rebaseOneRepo(
   targetBranch: string,
   repoKey: string
 ): Promise<RebaseResult> {
+  // PAN-5754: never act on rebase state this call did not create (HEAD sits mid-rebase too).
+  try {
+    if ((await rebaseStateDirs(repoPath)).length > 0) return { repoKey, outcome: 'error', message: REBASE_IN_PROGRESS };
+  } catch (err: any) {
+    return { repoKey, outcome: 'error', message: `Failed to read rebase state: ${err.message?.trim() || err.message}` };
+  }
   try {
     await execAsync(`git fetch origin ${targetBranch}`, {
       cwd: repoPath,
@@ -153,6 +165,15 @@ async function rebaseOneRepo(
   }
 
   if (!alreadyRebased) {
+    let started: StartedRebase;
+    try {
+      started = {
+        onto: (await execFileAsync('git', ['rev-parse', `origin/${targetBranch}`], { cwd: repoPath, encoding: 'utf-8', timeout: 10000 })).stdout.trim(),
+        origHead: (await execFileAsync('git', ['rev-parse', 'HEAD'], { cwd: repoPath, encoding: 'utf-8', timeout: 10000 })).stdout.trim(),
+      };
+    } catch (err: any) {
+      return { repoKey, outcome: 'error', message: `Failed to read rebase state: ${err.message?.trim() || err.message}` };
+    }
     try {
       await execAsync(`git rebase origin/${targetBranch}`, {
         cwd: repoPath,
@@ -161,7 +182,11 @@ async function rebaseOneRepo(
         env: { ...process.env, GIT_EDITOR: 'true', OVERDECK_PAN_GIT_OP: '1' },
       });
     } catch (rebaseErr: any) {
-      const resolution = await tryResolvePlanningConflicts(repoPath);
+      const resolution = await tryResolvePlanningConflicts(repoPath, started);
+      if (resolution.refused) {
+        await execAsync('git rebase --abort', { cwd: repoPath, env: { ...process.env, OVERDECK_PAN_GIT_OP: '1' } }).catch(() => {});
+        return { repoKey, outcome: 'error', message: resolution.refused };
+      }
 
       if (!resolution.resolved) {
         await execAsync('git rebase --abort', {
@@ -223,8 +248,9 @@ async function rebaseOneRepo(
  * upstream main in practice.
  */
 async function tryResolvePlanningConflicts(
-  repoPath: string
-): Promise<{ resolved: boolean; remainingConflicts: string[] }> {
+  repoPath: string,
+  started: StartedRebase,
+): Promise<{ resolved: boolean; remainingConflicts: string[]; refused?: string }> {
   try {
     const { stdout } = await execAsync('git status --porcelain', {
       cwd: repoPath,
@@ -248,6 +274,9 @@ async function tryResolvePlanningConflicts(
       return { resolved: false, remainingConflicts: nonPlanningConflicts };
     }
 
+    const notOurs = await rebaseStateMismatch(repoPath, started);
+    if (notOurs) return { resolved: false, remainingConflicts: [], refused: notOurs };
+
     for (const file of conflictFiles) {
       await execFileAsync('git', ['checkout', '--ours', '--', file], { cwd: repoPath, encoding: 'utf-8', timeout: 10000 });
       await execFileAsync('git', ['add', '--', file], { cwd: repoPath, encoding: 'utf-8', timeout: 10000 });
@@ -264,4 +293,38 @@ async function tryResolvePlanningConflicts(
   } catch {
     return { resolved: false, remainingConflicts: ['(error checking rebase status)'] };
   }
+}
+
+interface StartedRebase {
+  /** `origin/<target>` when this call started its rebase. */
+  onto: string;
+  /** HEAD when this call started its rebase. */
+  origHead: string;
+}
+
+const REBASE_IN_PROGRESS =
+  'A rebase is already in progress in this workspace. pan done continues only a rebase it starts itself: finish it or run git rebase --abort, then run pan done again.';
+
+/** The rebase state directories that exist in the repo's git dir (`rebase-merge`, `rebase-apply`). */
+async function rebaseStateDirs(repoPath: string): Promise<string[]> {
+  const found: string[] = [];
+  for (const name of ['rebase-merge', 'rebase-apply']) {
+    const { stdout } = await execFileAsync('git', ['rev-parse', '--path-format=absolute', '--git-path', name], { cwd: repoPath, encoding: 'utf-8', timeout: 10000 });
+    const dir = stdout.trim();
+    if (dir && await stat(dir).then(() => true, () => false)) found.push(dir);
+  }
+  return found;
+}
+
+/** Why the current rebase state is not the one `started` began, or null when it is. */
+async function rebaseStateMismatch(repoPath: string, started: StartedRebase): Promise<string | null> {
+  const notOurs = 'Refused to continue a rebase that pan done did not start in this call; the rebase was aborted.';
+  const dirs = await rebaseStateDirs(repoPath);
+  const dir = dirs.length === 1 && dirs[0]!.endsWith('rebase-merge') ? dirs[0]! : null;
+  if (dir === null) return notOurs;
+  const read = (file: string) => readFile(join(dir, file), 'utf-8').then((text) => text.trim(), () => null);
+  const [onto, origHead, todo] = await Promise.all([read('onto'), read('orig-head'), read('git-rebase-todo')]);
+  if (onto !== started.onto || origHead !== started.origHead || todo === null) return notOurs;
+  const steps = todo.split('\n').map((line) => line.trim()).filter((line) => line !== '' && !line.startsWith('#'));
+  return steps.every((line) => /^(?:pick|p) [0-9a-f]{7,64}(?: |$)/.test(line)) ? null : notOurs;
 }
