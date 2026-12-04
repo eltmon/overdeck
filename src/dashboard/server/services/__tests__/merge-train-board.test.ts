@@ -63,6 +63,8 @@ interface Fixture {
   threads?: Record<number, number>;
   skips?: Array<{ issueId: string; projectKey: string; reason: string; scope?: 'project' }>;
   verdicts?: string[];
+  env?: NodeJS.ProcessEnv;
+  forgeOf?: () => 'github' | 'gitlab';
 }
 
 function deps(f: Fixture): BoardDeps {
@@ -71,7 +73,8 @@ function deps(f: Fixture): BoardDeps {
     masterEnabled: () => f.master ?? true,
     projectEnabled: () => f.trainOn ?? true,
     requireUat: () => false,
-    forgeOf: () => 'github',
+    forgeOf: f.forgeOf ?? (() => 'github'),
+    env: f.env ?? {},
     listing: async (projectPath) => {
       if (f.listingThrowsFor && projectPath.endsWith(f.listingThrowsFor)) throw new Error('gh: bad credentials');
       return { open: projectPath.endsWith('overdeck') ? (f.open ?? []) : [], merged: [] };
@@ -407,5 +410,38 @@ describe('getMergeTrainBoard projects', () => {
     expect(board.projects[0]).toMatchObject({
       projectKey: 'myn', mode: 'hold', override: 'disabled', enabled: false, window: null, repo: 'eltmon/myn', cooldownMinutes: 5,
     });
+  });
+});
+
+describe('manualMerge (PAN-5965)', () => {
+  it('is null for the GitHub monorepo AUTO fixture', async () => {
+    const board = await getMergeTrainBoard({}, deps({}));
+    expect(board.projects[0]!.manualMerge).toBeNull();
+  });
+
+  it('is gitlab when forgeOf returns gitlab', async () => {
+    const board = await getMergeTrainBoard({}, deps({ forgeOf: () => 'gitlab' }));
+    expect(board.projects[0]!.manualMerge).toBe('gitlab');
+  });
+
+  it('is polyrepo for a polyrepo workspace config', async () => {
+    const POLY = { name: 'myn', path: '/repos/myn', workspace: { type: 'polyrepo', repos: [] } } as unknown as ProjectConfig;
+    const board = await getMergeTrainBoard({}, deps({ projects: [{ key: 'myn', config: POLY }] }));
+    expect(board.projects[0]!.manualMerge).toBe('polyrepo');
+  });
+
+  it('is disabled when the kill switch env var is set', async () => {
+    const board = await getMergeTrainBoard({}, deps({ env: { OVERDECK_DISABLE_AUTO_MERGE: '1' } }));
+    expect(board.projects[0]!.manualMerge).toBe('disabled');
+  });
+
+  it('preserves the computed manualMerge on an error card; only projectIdentity throwing falls back to null', async () => {
+    const board = await getMergeTrainBoard({}, deps({
+      projects: [{ key: 'overdeck', config: AUTO }],
+      forgeOf: () => 'gitlab',
+      listingThrowsFor: 'overdeck',
+    }));
+    expect(board.projects[0]!.error).toBeDefined();
+    expect(board.projects[0]!.manualMerge).toBe('gitlab');
   });
 });
