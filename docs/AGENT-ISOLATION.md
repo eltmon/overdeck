@@ -16,13 +16,22 @@ the global `config.yaml` only (`stripProjectSecurity` drops `agents.isolation` f
 - **Agent token.** `ensureAgentMcpToken` writes each owner's token to
   `<home>/agent-tokens/<kind>/<id>/mcp-token` (0700/0600). `ensureIsolationToken` mints it whatever the MCP switch
   says and throws, so an isolated launch fails closed.
-- **Policy.** `buildIsolationPolicy` (`agent-isolation/policy.ts`) is pure: `denyRead` (operator secret set plus
-  masked socket dirs), `allowRead` (own token dir), `allowWrite` (workspace, `/tmp`, git common dirs, the
-  `OVERDECK_HOME_WRITABLE_ENTRIES` allowlist, existing caches, `allow_write`), `denyWrite`, `maskedSocketDirs`,
-  `mkdirBeforeLaunch`. `resolveIsolationPolicyInput` gathers the real paths (async only).
+- **Policy.** `buildIsolationPolicy` (`agent-isolation/policy.ts`) is pure: `denyRead` (the operator secret set,
+  Overdeck's databases, the home credentials found at launch (`HOME_SECRET_ENTRIES`) and the masked socket
+  dirs), `allowRead` (own token dir, `~/.ssh/known_hosts` and `config`), `allowWrite` (workspace, `/tmp`, only
+  `GIT_COMMON_WRITABLE_ENTRIES` of each shared git dir plus the agent's own worktree git dir, the
+  `OVERDECK_HOME_WRITABLE_ENTRIES` allowlist, the private cache, `allow_write`), `denyWrite` (adds the git admin
+  files of the common dir and of the own worktree dir, and a plain clone's whole git dir), `maskedSocketDirs`,
+  `mkdirBeforeLaunch`, `createBeforeLaunch` (the own `config.worktree`, created empty so its deny holds: a deny on
+  a missing path is not enforced) and `allowAllUnixSockets` (only with `allow_docker`).
+  `resolveIsolationPolicyInput` gathers the real paths (async only), including `--git-dir` and `--git-common-dir`
+  per repo root.
+- **Private caches.** `agentCacheEnv` (`agent-isolation/cache-env.ts`) points package managers at
+  `<home>/agent-caches/<kind>/<id>/` for a Claude Code launch; `revokeAgentMcpTokens` deletes it, so the cache lives
+  as long as the token.
 - **Claude Code settings.** `renderIsolationClaudeSettings` turns the policy into the `--settings` file: the sandbox
-  block (`failIfUnavailable`, no unsandboxed retry, all Unix sockets, every domain), `Read(//…)`/`Edit(//…)` deny
-  rules (bare and `/**`), and the PreToolUse write guard. `writeIsolationFiles` writes `claude-settings.json` and
+  block (`failIfUnavailable`, no unsandboxed retry, Unix sockets per `allowAllUnixSockets`, every domain),
+  `Read(//…)`/`Edit(//…)` deny rules (bare and `/**`), and the PreToolUse write guard. `writeIsolationFiles` writes `claude-settings.json` and
   `policy.json` under `<home>/isolation/<kind>/<id>/`.
 - **Write guard.** `sync-sources/hooks/agent-isolation-guard` (installed by `pan sync`): Edit/Write/MultiEdit/
   NotebookEdit allowed only under an `allowWrite` root and no `denyWrite` root, judged by the canonical path
@@ -37,8 +46,11 @@ the global `config.yaml` only (`stripProjectSecurity` drops `agents.isolation` f
   (`agent-isolation/runtime-launch.ts`). The review sub-role's post-exit `pan` calls run with
   `env -u OVERDECK_AGENT_TOKEN_FILE` (D-15).
 - **Credential helper.** `src/lib/dashboard-client/agent-credential.ts`: `dashboardAuthHeaders` (Bearer agent
-  token when isolated, else the internal-token header) and `dashboardFetch` (agent socket first, TCP only on
-  `ENOENT`/`ECONNREFUSED`/`EPERM`, never the internal token). Hooks use `PAN_AUTH_HEADER` from `pan-hook-lib.sh`.
+  token when isolated, else the internal-token header) and `dashboardFetch` (agent socket first; on
+  `ENOENT`/`ECONNREFUSED`/`EPERM` the sandbox proxy from `HTTP_PROXY` (`sandboxProxyRoute`, an absolute-URL request
+  with the proxy's credentials), else TCP; never the internal token). Inside the Claude Code sandbox the socket
+  call always fails, because `socket(AF_UNIX)` is denied. Hooks run outside the sandbox and use `PAN_AUTH_HEADER`
+  from `pan-hook-lib.sh` over the socket.
 - **Agent socket.** `installAgentApiSocket` (`src/dashboard/server/agent-api-socket.ts`) serves the HTTP app on
   `<home>/agent-api/dashboard.sock`. A Unix-socket request has no peer address, so it passes the gate only with a
   credential.
@@ -46,10 +58,27 @@ the global `config.yaml` only (`stripProjectSecurity` drops `agents.isolation` f
   an agent token for its own subject (path `:id`, or the owner of the body's `session_id`); anything else for another
   agent is 403 `not-self`. Their `tell`/`operate` rows are in `route-scopes.ts`.
 - **Forwarded verbs.** `POST /api/self/cli` (`routes/self-cli.ts`) runs a forwarded `pan` verb as a self job. The
-  CLI calls `maybeForwardIsolatedVerb` (`src/cli/isolated-forward.ts`) before parsing.
+  CLI calls `maybeForwardIsolatedVerb` (`src/cli/isolated-forward.ts`) before parsing. A row's
+  `allowedTargetPositional` (the `tell` target) must pass `isolatedTargetAllowed`.
+- **Token fence.** `isolatedAgentFence` (`src/dashboard/server/isolated-agent-fence.ts`) runs beside
+  `linkActorFence` in the remote request gate and the `/ws/terminal` upgrade. While isolation is on, an
+  isolated-role token (or an agent token with no role) is refused on `/ws/terminal` and `/ws/forward`, on
+  conversation creates (`/api/conversations`, `/api/fleet/conversations`, `/api/machines/work/conversations`), on
+  operator-wide writes (order books, shared skills, recovery holds, self-update, UI open), and on any write to a
+  conversation or message to an agent that `isolatedTargetAllowed` refuses (403 `isolated-fenced`). Allowed
+  targets: self, the parent (a worker's `parentId`, a lane's launching conversation), the agents and lanes the
+  caller started, and agents of the caller's issue. `/api/self/handoff` pins `--role` and `--issue` for an
+  isolated caller as the forwarded row does; `/api/self/memory/facts` refuses the user and machine stores.
+- **Git guard.** `applyGitRepoExecGuard` (`src/lib/git-repo-exec-guard.ts`), applied by the side-effect module
+  `src/dashboard/server/path-env.ts` (the first import of `main.ts`), adds
+  `core.hooksPath=/dev/null` and `core.fsmonitor=false` through `GIT_CONFIG_COUNT`, so git the dashboard and its
+  children run never executes a workspace's hooks (`core.hooksPath` may be relative to the worktree) or
+  fsmonitor command. `buildPaneServerEnv` (`child-env.ts`) drops it for the tmux server, which panes inherit.
 - **Peer rule.** `src/dashboard/server/isolated-peer.ts`: for an uncredentialed loopback request, the dashboard
   finds the connection's inode in `/proc/net/tcp{,6}` and checks whether a process in a live root's tree holds it
-  (D-10). Marked connections are not trusted local callers. Roots: `<home>/isolation/roots/<agentId>.json`, read by
+  (D-10). Marked connections are not trusted local callers. A failed lookup (neither table readable, or any
+  thrown error) marks the connection as isolated and logs a warning. Separately, `localPeerKind` answers null for
+  any request that carries an agent token, so such a request is judged by its token whatever its peer. Roots: `<home>/isolation/roots/<agentId>.json`, read by
   `readLiveRoots` (`agent-isolation/roots.ts`), which deletes stale entries. `POST /api/agents/:id/lifecycle` with
   `x-overdeck-pty-token` is exempt (`ISOLATED_PEER_SELF_AUTH_ROUTES`).
 - **Traefik.** While isolation is on, `localPeerKind` never answers `traefik` (D-11); the mint answers 401
@@ -59,7 +88,9 @@ the global `config.yaml` only (`stripProjectSecurity` drops `agents.isolation` f
 - **Gate admission.** Admission records carry `pidNs`; a record from another PID namespace is alive until
   `staleMs` (`cloister/quality-gate-admission-pidns.ts`).
 - **Doctor.** `checkAgentIsolation` (`src/cli/commands/doctor-agent-isolation.ts`) and the `agentIsolation`
-  harness capability (`os-sandbox`, `write-sandbox`, `harness-default`, `none`).
+  harness capability (`os-sandbox`, `write-sandbox`, `harness-default`, `none`). On Linux with Claude Code it also
+  warns per registered project whose origin no sandboxed credential helper can push to
+  (`judgePushCredential`, `agent-isolation/push-credential.ts`).
 
 ## Adding a forwarded verb
 
@@ -93,13 +124,19 @@ the global `config.yaml` only (`stripProjectSecurity` drops `agents.isolation` f
 | P18 | `Read(//abs)`, `Edit(//dir/**)` | block the file tools even when a hook answers allow |
 | P20 | sandbox `denyRead` vs the Read tool | the Read tool still reads; file tools need their own rules |
 | P23 | Codex `workspace-write` | reads secrets; HOME writes blocked |
+| P25 | `allowAllUnixSockets: false` | `socket(AF_UNIX)` is `EPERM`; Node `fork` IPC (a socketpair) still works |
+| P26 | the D-8 git allowlist in a linked worktree | commit, merge, fetch, push and status work; `config`, `config.worktree` (shared and own), `commondir`, `gitdir`, `hooks/`, `info/`, `packed-refs` and another worktree's dir are read-only |
+| P27 | `bun install` and `npx vitest run` with private caches and no Unix sockets | both work |
+| P28 | the Read tool on a workspace symlink to a `Read(//…)`-denied file or directory | refused: the rule matches the target |
+
+P25–P28 ran on Claude Code 2.1.336 with a scratch `socat` on `PATH`.
 
 Hooks, stdio MCP servers and the status line run outside the sandbox. Without bubblewrap or socat Claude Code runs
 unsandboxed unless `sandbox.failIfUnavailable` is set.
 
 ## Residual risks
 
-R-1 … R-9 are listed on the user page. Each needs its own issue; none is closed by this design. The page also
+R-1 … R-12 are listed on the user page (follow-ups: R-7 #5996, R-10 #5997, R-11 #5998). Each needs its own issue; none is closed by this design. The page also
 lists three gaps the plan critique left open: the external handoff author is not isolated (the forwarded handoff
 itself is pinned to `--role=work` and the caller's issue), root registration fails open when the launcher cannot
 write its record, and a `workspacePath` value is checked before the self job opens it (a symlink swap in between
@@ -107,7 +144,8 @@ is possible).
 
 ## Planning checkpoints
 
-- CP-1 (live verification): not run in the implementing session; this host has no `socat`.
+- CP-1 (live verification): the review-fix pass ran P25–P28 through `claude -p --settings` with a scratch `socat`
+  on `PATH`; a full isolated agent launch on this host still waits for `socat`.
 - CP-3: `git push -u` with `.git/config` unwritable still pushes and exits 0 (only the upstream write fails), so
   work agents need no change.
 - CP-5: codex-cli 0.173 offers no read-deny setting; Codex stays `write-sandbox`.

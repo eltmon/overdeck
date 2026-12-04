@@ -25,13 +25,20 @@ as before.
   `~/.overdeck/agent-tokens/<kind>/<id>/mcp-token`. Its hooks and the `pan` CLI inside it send that token and
   never read or create `internal-token`. The token never carries `admin`, and the hook routes accept it only for
   the agent itself.
-- **The agent socket.** The `pan` CLI reaches the dashboard through `~/.overdeck/agent-api/dashboard.sock`,
-  where a request passes only with a credential. It falls back to `localhost` only when the socket is
-  unavailable.
+- **A credentialed transport.** The `pan` CLI reaches the dashboard through `~/.overdeck/agent-api/dashboard.sock`,
+  where a request passes only with a credential. Inside the Claude Code sandbox no Unix socket can be opened, so
+  the CLI goes through the sandbox's HTTP proxy to `localhost` instead, with the same token.
 - **Forwarded commands.** Commands that need your rights or a terminal socket, such as `pan done`,
   `pan task done`, `pan tell`, `pan sync-main` and `pan swarm dispatch`, run on the dashboard for the agent.
   The dashboard checks that the agent's role may run the command, that it names the agent's own issue, and that
   every flag and file path is allowed. Commands that only read, such as `pan status`, run inside the agent.
+- **A fenced token.** The token acts only for the agent. It cannot attach to a terminal, start a conversation,
+  or change order books, shared skills, recovery holds or Overdeck's version. A message (`pan tell`, the
+  `send_message` tool) or any other change to a conversation reaches only the agent itself, its parent, the
+  agents and lanes it started, and the agents of its own issue. The Flywheel and your own conversations are not
+  targets: an agent that needs you uses `pan ask` or comments on the issue. `--steer` is not available. Memory
+  writes go to the project's store only (no `--user`, `--machine`, `--project` or `--always`). A handoff's
+  successor is pinned to the agent's own role and issue, so it stays isolated.
 
 ## What an isolated Claude Code agent cannot reach
 
@@ -40,18 +47,34 @@ Its file tools (Read, Edit, Write) get matching deny rules, and a write guard ho
 writable paths.
 
 - **Hidden files.** `internal-token`, `access-tokens.json`, `account.json`, `machine-key.json`,
-  `machine-links.json`, `ssh-machines.json`, and the `credentials/`, `github-app/`, `cliproxy/`,
-  `kimi-cliproxy-home/`, `secrets/`, `vault/`, `certs/`, `browser-profiles/` and `agent-tokens/` directories
-  under `~/.overdeck`. The agent sees only its own token directory.
-- **Blocked sockets.** The Herdr and tmux sockets, `~/.overdeck/sockets`, your user runtime directory (D-Bus),
-  X11 and, unless you allow it, Docker.
-- **Read-only places.** Everything outside the workspace, `/tmp`, the repository's git directory, the package
-  caches and a few Overdeck files (the databases, `logs/`, `tmp/` and the gate admission queue). The
-  workspace's `.git` pointer file, `.claude/`, `.mcp.json`, the git `hooks/` and `config`, and the cache
-  directories whose programs run outside the sandbox (`~/.bun/bin`, `~/.cargo/bin`, `~/go/bin`,
-  `~/.npm/_npx`, `~/.cache/ms-playwright`) are read-only too.
+  `machine-links.json`, `ssh-machines.json`, Overdeck's databases (`overdeck.db`, `panopticon.db`, `cache.db`
+  and their `-wal` and `-shm` files), and the `credentials/`, `github-app/`, `cliproxy/`, `kimi-cliproxy-home/`,
+  `secrets/`, `vault/`, `certs/`, `browser-profiles/` and `agent-tokens/` directories under `~/.overdeck`. The
+  agent sees only its own token directory. In your home directory: `~/.ssh` (except `known_hosts` and
+  `config`), `~/.fly`, `~/.docker/config.json`, `~/.aws`, `~/.kube`, `~/.config/gcloud` and the Chrome, Chromium
+  and Firefox profiles. The Read tool follows a symlink to its target, so a link in the workspace does not get
+  past these rules.
+- **Blocked sockets.** Every Unix socket, unless you allow Docker. Then the Herdr and tmux sockets,
+  `~/.overdeck/sockets`, your user runtime directory (D-Bus) and X11 stay blocked.
+- **Read-only places.** Everything except the workspace, `/tmp`, `logs/` and `tmp/` and the gate admission queue
+  in `~/.overdeck`, and the agent's own package cache. In the repository's shared git directory the agent can
+  write only objects, refs, reflogs and its own worktree's directory; git's config files (shared and per
+  worktree), `hooks/`, `info/`, `packed-refs`, the worktree pointer files and other worktrees' directories are
+  read-only. A plain clone's whole `.git` is read-only, because its admin files sit beside its data. The
+  workspace's `.git` pointer file, `.claude/` and `.mcp.json` are read-only too.
+- **Shared package caches.** Your caches (`~/.cache`, `~/.bun`, `~/.npm`, pnpm, yarn, Gradle, Cargo, Go) hold
+  programs that run outside the sandbox, so they are read-only. Package managers in the agent use a private
+  cache at `~/.overdeck/agent-caches/<kind>/<id>/` instead (through `XDG_CACHE_HOME`, `BUN_INSTALL_CACHE_DIR`,
+  `npm_config_cache` and similar variables). The first install in an agent downloads its packages again;
+  the cache is deleted when the agent stops.
 - **Dashboard trust.** The dashboard never treats a connection from an isolated agent's processes as a local
-  browser, so the agent cannot mint a root session from `127.0.0.1` (Linux; see the risks below for macOS).
+  browser, so the agent cannot mint a root session from `127.0.0.1` (Linux; see the risks below for macOS). If
+  the check cannot read `/proc`, the connection counts as an agent's. A request that carries an agent token is
+  judged by that token, whatever process sent it.
+- **Repository code in Overdeck's own git.** Git that the dashboard runs, including in agent workspaces, ignores
+  the repository's hooks and fsmonitor command (`core.hooksPath=/dev/null`, `core.fsmonitor=false`, set through
+  `GIT_CONFIG_COUNT`). Terminal panes do not inherit this, so an agent's own commits still run the project's
+  hooks, inside its sandbox.
 
 ## Each harness
 
@@ -106,6 +129,13 @@ your distribution's package manager:
 **Before upgrading a Linux install to this release, install both**, or set `agents.isolation.enabled: false`
 first. Otherwise every isolated Claude Code agent is refused at launch until you do.
 
+## Pushing from an isolated agent
+
+An isolated Claude Code agent pushes its branch over https through a git credential helper. The sandbox denies
+`~/.ssh` and every socket, so an ssh remote, the ssh agent, `libsecret` (D-Bus) and `git credential-cache` do
+not work, and neither does a `store` helper whose file is under `~/.overdeck/credentials/`. The `gh` helper
+works: run `gh auth setup-git` once. `pan doctor` warns for each registered project whose agents could not push.
+
 ## Signing in on overdeck.localhost
 
 A sandboxed process can reach the managed Traefik through Claude Code's proxy, so while isolation is on the
@@ -122,7 +152,8 @@ The dashboard answers such a request with `401` and the code `isolation-sign-in`
 
 Isolated agents cannot reach the Docker socket. Access to it is root-equivalent on most hosts. If your agents
 must run `docker` themselves (for example to bring up a workspace stack from inside the agent), set
-`allow_docker: true`; `pan doctor` then warns.
+`allow_docker: true`; `pan doctor` then warns. Claude Code's sandbox can only allow all Unix sockets or none,
+so `allow_docker: true` also lets the agent reach every socket outside the blocked directories listed above.
 
 ## Residual risks
 
@@ -133,18 +164,28 @@ Agent isolation does not cover these. Each needs its own fix.
 - **R-2. Harnesses without a sandbox.** A `none`-class harness can still read your secret files, and it can reach
   the dashboard as a local caller by detaching from its process tree (`setsid`).
 - **R-3. Docker.** `allow_docker: true` gives the agent the Docker socket, which is root-equivalent.
-- **R-4. Overdeck state.** Isolated agents can still write `~/.overdeck/overdeck.db` and other state that is not a
-  credential.
+- **R-4. Overdeck state.** Isolated agents cannot read or write Overdeck's databases; they reach state through the
+  dashboard with their own token. They can still write `~/.overdeck/logs/` and `~/.overdeck/tmp/`.
 - **R-5. Tools outside the sandbox.** An MCP server that you or the project configured (for example Playwright)
   runs outside the sandbox and does what the agent asks of it.
 - **R-6. macOS.** The dashboard's process-tree check needs `/proc`, so on macOS it is off and `pan doctor` says so.
 - **R-7. Harness logins.** Credentials the agent itself needs, such as `~/.claude/.credentials.json` and the `gh`
-  token, stay readable.
+  token (agents push through the gh helper), stay readable. A repo-scoped push credential is tracked in
+  [#5996](https://github.com/eltmon/overdeck/issues/5996).
 - **R-8. config.yaml.** `~/.overdeck/config.yaml` stays readable, because the CLI reads it on every call. It can
   hold provider API keys and tracker tokens.
 - **R-9. Other agents' files.** Files under `~/.overdeck/agents/<id>/` of other agents (the PTY supervisor token,
   delivered `secrets/`) stay readable, so an agent could forge another agent's lifecycle events or read its
   delivered secrets.
+- **R-10. Other loopback services.** The sandbox proxy filters hosts, not ports. An agent needs the dashboard
+  port, so it can also reach other services that listen on `localhost`, such as the CLIProxy sidecar, the
+  Traefik API and container terminals. A port filter is tracked in
+  [#5997](https://github.com/eltmon/overdeck/issues/5997).
+- **R-11. Relayed requests.** A request with no credential that another local process relays for the agent (for
+  example a dev-server proxy) is judged by that process. Tracked in
+  [#5998](https://github.com/eltmon/overdeck/issues/5998).
+- **R-12. Shared refs.** The agent can move local and remote-tracking refs in the repository's shared git
+  directory (refs are data that git never runs). It cannot delete a ref that git has packed.
 
 Three narrower gaps are also still open:
 
