@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6029",
   "created": "2026-12-04T19:53:37.232Z",
-  "updated": "2026-12-04T20:07:35.979Z",
+  "updated": "2026-12-04T20:08:56.190Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -114,9 +114,22 @@
       "doneAt": "2026-12-04T20:07:30.662Z"
     },
     "docs-shared-hooks": {
-      "status": "in_progress",
+      "status": "completed",
       "claimedBy": "agent-pan-6029",
-      "claimedAt": "2026-12-04T20:07:35.979Z"
+      "claimedAt": "2026-12-04T20:07:35.979Z",
+      "doneAt": "2026-12-04T20:08:56.190Z"
+    },
+    "docs-shared-hooks.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-04T20:08:56.190Z"
+    },
+    "docs-shared-hooks.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-04T20:08:56.190Z"
+    },
+    "docs-shared-hooks.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-04T20:08:56.190Z"
     }
   }
 }
