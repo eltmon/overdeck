@@ -368,12 +368,36 @@ describe('merge CLI', () => {
       expect(process.exitCode).toBe(1);
     });
 
-    it('is registered as `pan merge void <generation> --reason`', async () => {
+    it('is registered as `pan merge void <generation> --reason [--abandon-partial]`', async () => {
       const program = new Command();
       registerMergeCommands(program);
       const merge = program.commands.find((c) => c.name() === 'merge')!;
       const voidCmd = merge.commands.find((c) => c.name() === 'void')!;
-      expect(voidCmd.options.map((o) => o.long)).toContain('--reason');
+      expect(voidCmd.options.map((o) => o.long)).toEqual(expect.arrayContaining(['--reason', '--abandon-partial']));
+    });
+
+    it('PAN-5995: --abandon-partial posts abandonPartial with the reason and reports the abandon', async () => {
+      const call = vi.fn().mockResolvedValue({
+        ok: true, status: 200,
+        json: async () => ({ voided: 'uat/min-dune-1128-3', statusReason: 'abandoned by the operator while partially promoted (landed: fe@m1; not landed: api): x', stackTeardown: 'done', abandoned: true }),
+      });
+
+      await mergeVoidCommand('uat/min-dune-1128-3', { reason: 'x', abandonPartial: true }, call as never);
+
+      expect(call).toHaveBeenCalledWith('/api/merge-train/generations/min-dune-1128-3/void', expect.objectContaining({
+        method: 'POST', body: { reason: 'x', abandonPartial: true },
+      }));
+      expect(logSpy).toHaveBeenCalledWith(expect.stringContaining('Abandoned uat/min-dune-1128-3'));
+      expect(process.exitCode).toBeUndefined();
+    });
+
+    it('PAN-5995: --abandon-partial without --reason fails before calling the dashboard', async () => {
+      const call = vi.fn();
+
+      await mergeVoidCommand('uat/min-dune-1128-3', { abandonPartial: true }, call as never);
+
+      expect(call).not.toHaveBeenCalled();
+      expect(process.exitCode).toBe(1);
     });
   });
 

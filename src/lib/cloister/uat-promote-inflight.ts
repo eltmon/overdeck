@@ -14,7 +14,8 @@
  * honor the durable record, {@link isUatGenerationPartiallyPromoted}: a
  * generation with a repo stamped `promoted_at` but not finalized is never
  * invalidated, superseded, voided or reaped. The retried promote finishes it,
- * skipping every repo already stamped.
+ * skipping every repo already stamped. The one exit besides finishing is the
+ * operator's `pan merge void <gen> --abandon-partial --reason <text>`.
  *
  * A leaf module (type-only imports) so every one of those can import it without a cycle.
  */
@@ -47,7 +48,13 @@ export const PARTIALLY_PROMOTED_REASON = 'partially promoted: resume promote';
  * finalizing. The stamps are durable, so this holds across a restart that
  * empties the in-process promoting set. Only polyrepo generations persist
  * per-repo stamps; a monorepo generation is never partially promoted.
+ *
+ * An `invalidated` row is not: every writer refuses to invalidate a partially
+ * promoted row, so the only way one becomes `invalidated` is the operator's
+ * `--abandon-partial`. Abandoned, it is terminal: the assembly hold lifts,
+ * cleanup reaps its `uat/*` branches and worktrees, and its `promoted_at`
+ * stamps stay as the record of what landed.
  */
 export function isUatGenerationPartiallyPromoted(gen: Pick<UatGeneration, 'status' | 'repos'>): boolean {
-  return gen.status !== 'promoted' && (gen.repos ?? []).some((repo) => !!repo.promotedAt);
+  return gen.status !== 'promoted' && gen.status !== 'invalidated' && (gen.repos ?? []).some((repo) => !!repo.promotedAt);
 }

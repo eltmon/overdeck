@@ -59,7 +59,8 @@ export async function openReviewFor(
     const rows = await deps.readMergeRequests(repo.repoPath);
     if (rows === null) throw new Error(`the GitLab MR listing for ${repo.repoPath} could not be read`);
     const row = rows.find((r) => r.source_branch === branch && (r.state ?? '').toLowerCase() === 'opened');
-    return row ? { headSha: row.sha ?? null, changesRequested: false } : null;
+    // PAN-5995: GitLab reports a reviewer's requested changes in the merge status.
+    return row ? { headSha: row.sha ?? null, changesRequested: row.detailed_merge_status === 'requested_changes' } : null;
   }
   const rows = await deps.readOpenPullRequests(repo.repoPath);
   if (rows === null) throw new Error(`the GitHub PR listing for ${repo.repoPath} could not be read`);

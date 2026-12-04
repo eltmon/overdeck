@@ -11,16 +11,18 @@
  * PRs and MRs there, so the members read as merged and leave the ready set.
  * For such a generation, and only for it, the merge gate and the ready-set
  * check are replaced: every member PR or MR in a repo still pending must be
- * open, without changes requested, and at the head assembly bundled, and the
+ * open, without changes requested, and at the head assembly bundled (or the
+ * repo already landed without its stamp), and the
  * PAN-5786 reviewed-heads check still applies to a member with a pending repo
  * (it reads review records, not the PR). The promote then confirms each landed
  * repo's merge on its target and each pending repo's uat head
  * (`uat-promote.ts`), and its trial merges check the targets, so any failure
  * refuses with nothing published.
  */
-import type { UatGeneration } from '../../../lib/overdeck/merge-types.js';
+import type { UatGeneration, UatGenerationRepo } from '../../../lib/overdeck/merge-types.js';
 import type { ProjectConfig } from '../../../lib/projects.js';
 import { evaluateIssueMergeGate } from '../../../lib/cloister/merge-gate.js';
+import { buildPolyrepoUatPromoteGitDeps } from '../../../lib/cloister/uat-promote.js';
 import { isUatGenerationPartiallyPromoted } from '../../../lib/cloister/uat-promote-inflight.js';
 import { memberReposForProject } from '../../../lib/overdeck/ready-set.js';
 import { listReadyIssuesForProject } from './derived-issue-state.js';
@@ -67,7 +69,9 @@ export async function readPromoteMemberStates(
       if (!projectConfig) throw new Error('the project config could not be found');
       const repos = memberReposForProject(root, projectConfig)
         .map((r) => ({ repoKey: r.repoKey, repoPath: r.repoPath, forge: r.forge }));
-      return await withDeadline(resumeMemberStates(current, repos), PROMOTE_MEMBER_READ_DEADLINE_MS);
+      const repoGit = buildPolyrepoUatPromoteGitDeps(current.repos ?? []);
+      const landedMerge = async (repo: UatGenerationRepo) => repoGit.get(repo.repoKey)?.findLandedMerge(repo.branch) ?? null;
+      return await withDeadline(resumeMemberStates(current, repos, { landedMerge }), PROMOTE_MEMBER_READ_DEADLINE_MS);
     } catch (error) {
       return new Map(ids.map((id) => [id, unreadable(error)]));
     }
@@ -115,22 +119,43 @@ export async function readPromoteMemberStates(
   return memberStates;
 }
 
+export interface ResumeGateDeps {
+  /** The open PR / MR listings (the train-off departure evidence's reader). */
+  listings?: DepartureEvidenceDeps;
+  /** PAN-5786's reviewed-heads check. */
+  reviewedHeadsRefusal?: typeof memberReviewedHeadsRefusal;
+  /**
+   * The merge that already brought this repo's uat branch into its target, or
+   * null (`findLandedMerge`). Omitted = nothing counts as landed.
+   */
+  landedMerge?: (repo: UatGenerationRepo) => Promise<string | null>;
+}
+
 /**
  * PAN-5995: the gate for a partially promoted generation. A member is cleared
  * when, in every repo still pending, its PR or MR is open, has no changes
- * requested, and is at the head the generation bundled. A member that only
+ * requested, and is at the head the generation bundled, or when that repo
+ * already landed without its stamp (a push the remote accepted before a crash
+ * or a timeout): the forge then reads the PR as merged, and the promote's
+ * recovery stamps the repo before anything else runs. A member that only
  * contributed to landed repos is cleared: its work already merged there.
- * GitLab listings carry no review state, so "changes requested" is judged on
- * GitHub only, as the train-off departure evidence does.
  */
 export async function resumeMemberStates(
   gen: UatGeneration,
   repos: readonly DepartureRepo[],
-  deps?: DepartureEvidenceDeps,
-  reviewedHeadsRefusal: typeof memberReviewedHeadsRefusal = memberReviewedHeadsRefusal,
+  deps: ResumeGateDeps = {},
 ): Promise<Map<string, MemberState>> {
-  const pendingKeys = new Set((gen.repos ?? []).filter((r) => !r.promotedAt).map((r) => r.repoKey));
+  const reviewedHeadsRefusal = deps.reviewedHeadsRefusal ?? memberReviewedHeadsRefusal;
+  const pending = new Map((gen.repos ?? []).filter((r) => !r.promotedAt).map((r) => [r.repoKey, r]));
   const byKey = new Map(repos.map((r) => [r.repoKey, r]));
+  // One landed-merge probe per repo, shared by every member that needs it.
+  const landed = new Map<string, Promise<string | null>>();
+  const hasLanded = (repo: UatGenerationRepo) => {
+    if (!deps.landedMerge) return Promise.resolve(null);
+    let probe = landed.get(repo.repoKey);
+    if (!probe) { probe = deps.landedMerge(repo); landed.set(repo.repoKey, probe); }
+    return probe;
+  };
   const states = new Map<string, MemberState>();
   for (const member of gen.members) {
     const issueId = member.issueId.toUpperCase();
@@ -141,22 +166,25 @@ export async function resumeMemberStates(
     }
     try {
       let refused = false;
-      const pendingContributions = (member.repos ?? []).filter((r) => pendingKeys.has(r.repoKey));
-      for (const contribution of pendingContributions) {
+      let stillToLand = 0;
+      for (const contribution of (member.repos ?? []).filter((r) => pending.has(r.repoKey))) {
         const key = contribution.repoKey;
         const repo = byKey.get(key);
-        const review = repo ? await openReviewFor(repo, contribution.branch, deps) : undefined;
+        const review = repo ? await openReviewFor(repo, contribution.branch, deps.listings) : undefined;
+        // B1: a PR the forge closed because its repo landed is not a departure.
+        if (review === null && await hasLanded(pending.get(key)!)) continue;
         const why = review === undefined ? `${key} is not a configured member repo`
           : review === 'unknown' ? `its PR in ${key} is missing from a truncated listing, so it cannot be confirmed open`
-            : review === null ? `its PR or MR in ${key} is no longer open`
-              : review.changesRequested ? `its PR in ${key} had changes requested`
+            : review === null ? `its PR or MR in ${key} is no longer open, and ${key} has not landed`
+              : review.changesRequested ? `its PR or MR in ${key} had changes requested`
                 : review.headSha && !sameCommit(review.headSha, contribution.headSha)
                   ? `its branch in ${key} moved since the batch was assembled`
                   : null;
         if (why) { refuse(why); refused = true; break; }
+        stillToLand += 1;
       }
       // PAN-5786: work still to land lands only at the heads its review approved.
-      const moved = !refused && pendingContributions.length > 0 ? await reviewedHeadsRefusal(member) : null;
+      const moved = !refused && stillToLand > 0 ? await reviewedHeadsRefusal(member) : null;
       if (moved) refuse(moved);
       else if (!refused) states.set(issueId, { eligible: true });
     } catch (error) {

@@ -2,7 +2,7 @@
  * PAN-5995: `uatBranchHead` against real git. A resumed promote compares this
  * head with the one assembly recorded, and trialMerge then merges the local
  * `origin/<branch>` ref, so the read must refresh that ref from origin rather
- * than answer from a stale one.
+ * than answer from a stale one, and trialMerge must merge the SHA it was given.
  */
 import { execFile } from 'node:child_process';
 import { mkdtemp, rm, writeFile } from 'node:fs/promises';
@@ -48,6 +48,9 @@ describe('PAN-5995: uatBranchHead', () => {
     // The promoting checkout fetched the branch at assembly time...
     const promoter = join(root, 'promoter');
     await git(root, 'clone', '-q', origin, promoter);
+    // A real promoting checkout has a committer identity; the trial merge commits.
+    await git(promoter, 'config', 'user.name', 't');
+    await git(promoter, 'config', 'user.email', 't@t');
     expect(await git(promoter, 'rev-parse', `origin/${BRANCH}`)).toBe(assembled);
     // ...and then someone pushed to it.
     const later = await commit(assembler, 'late.txt');
@@ -57,6 +60,14 @@ describe('PAN-5995: uatBranchHead', () => {
 
     expect(await deps.uatBranchHead!(BRANCH)).toBe(later);
     expect(await git(promoter, 'rev-parse', `origin/${BRANCH}`)).toBe(later);
+
+    // Given the verified SHA, the trial merge merges that commit, not what the ref names now.
+    const prepared = await deps.trialMerge(BRANCH, 'Merge UAT batch', assembled);
+    try {
+      expect(await git(prepared.handle, 'rev-parse', 'HEAD^2')).toBe(assembled);
+    } finally {
+      await deps.discardPrepared(prepared);
+    }
   });
 
   it('answers null when the branch is gone from origin', async () => {

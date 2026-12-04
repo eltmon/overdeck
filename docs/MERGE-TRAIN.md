@@ -310,8 +310,11 @@ replaces that gate, and the promote checks the rest:
   recorded (`uat_generation_repos.head_sha`, PAN-5995; a row without one is
   refused);
 - in every pending repo, each member's PR or MR is open, has no changes
-  requested (GitHub only: GitLab listings carry no review state), and is at
-  the head the batch bundled;
+  requested (GitHub `CHANGES_REQUESTED`, GitLab `requested_changes`), and is
+  at the head the batch bundled. A PR that is no longer open passes only when
+  its repo already landed without its stamp (`findLandedMerge` finds the merge:
+  a push the remote accepted before a crash or a timeout). Promote's recovery
+  then stamps that repo before anything else runs;
 - a member with work in a pending repo still lands only at the heads its
   review approved (the PAN-5786 reviewed-heads check, which reads review
   records rather than the PR). The merge gate (approval and CI per PR) and
@@ -324,9 +327,15 @@ promote skips the stamped repos, lands the rest, finalizes the batch and runs
 the normal per-member post-merge path. The reconciler never stamps a
 partially promoted batch `promoted` on containment evidence, even when every
 repo landed: the resumed promote finalizes it, so post-merge runs.
-`uatBranchHead` fetches the `uat/*` ref before it reads it, so the head checked
-is the head the trial merge uses. A batch assembled before PAN-5995 has no
-recorded head, so its resume is refused.
+`uatBranchHead` fetches the `uat/*` ref before it reads it, and the trial merge
+merges that verified SHA, not the ref name, so a fetch in between cannot swap
+what lands. A batch assembled before PAN-5995 has no recorded head, so its
+resume is refused.
+
+If a partially promoted batch cannot be resumed (a remaining PR was closed for
+good, a target moved over the batch's files, the `uat/*` branch moved), the
+operator abandons it: `pan merge void <generation> --abandon-partial --reason
+<text>` (see "Voiding a batch"). Nothing else ends a partially promoted batch.
 
 ### When the train is off
 
@@ -373,7 +382,17 @@ already `invalidated` succeeds and changes nothing (`alreadyVoided: true`), so
 a retry after a lost answer is safe. It refuses an `assembling` batch, because
 the engine's final write would overwrite the void; a batch a promote is
 merging, for the same reason; a partially promoted batch (PAN-5995), whose
-promote must be resumed; and a `promoted` or `failed` batch. The next tick's
+promote must be resumed; and a `promoted` or `failed` batch.
+
+`--abandon-partial` (PAN-5995, needs `--reason`; body `{ abandonPartial: true,
+reason }` on the same admin-only route) is the operator's exit for a partially
+promoted batch that cannot be resumed. It never reverts a landed repo and
+never touches a target branch. The row becomes `invalidated` with a reason
+naming the landed and the unlanded repos; the landed repos keep their
+`promoted_at` and merge SHA rows as the record. An `invalidated` row no longer
+counts as partially promoted, so the assembly hold lifts, and cleanup reaps
+the batch's `uat/*` branches and worktrees like any voided batch. The activity
+entry says it was abandoned and what landed. The next tick's
 cleanup removes the worktree and branches, whether the train is on or off.
 With the train on, that same tick may assemble a fresh batch from the features
 that are still ready: a void retires that tree, and does not hold the

@@ -1175,6 +1175,24 @@ describe('PAN-5995: a partially promoted generation survives a restart mid-promo
     expect(deps.assembled).toEqual([other]);
   });
 
+  it('releases the hold once the operator abandons it (invalidated): new batches assemble again', async () => {
+    const proj = freshProject();
+    const other: ReadyFeature[] = [
+      { issueId: 'PAN-3', title: 'Third', branch: 'feature/pan-3' },
+      { issueId: 'PAN-4', title: 'Fourth', branch: 'feature/pan-4' },
+    ];
+    const deps = makeDeps(proj, { rows: [partialGen(proj)], readySet: other });
+    expect((await reconcileUatGenerations(proj, deps)).action).toBe('partially-promoted');
+
+    deps.store.update(name, { status: 'invalidated', statusReason: 'abandoned by the operator while partially promoted' });
+    const after = await reconcileUatGenerations(proj, deps);
+
+    expect(after.action).toBe('assembled');
+    expect(deps.assembled).toEqual([other]);
+    // Its landed repo's stamp is left as the record.
+    expect(deps.rows.get(name)!.repos![0]!.promotedAt).toBe('2026-06-10T11:30:00.000Z');
+  });
+
   it('is not stamped promoted even when every repo is contained: the resumed promote finalizes it and runs post-merge', async () => {
     const proj = freshProject();
     const deps = makeDeps(proj, { rows: [partialGen(proj)], readySet: [], containedNames: [name] });

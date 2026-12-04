@@ -17,7 +17,12 @@
  * promote is merging (`isUatGenerationPromoting`), whose final `promoted`
  * write would. PAN-5995: a partially promoted row (a repo already landed,
  * `isUatGenerationPartiallyPromoted`) is refused too, even after a restart;
- * its promote is resumed, not voided. Voiding an already-invalidated row
+ * its promote is resumed, not voided. The operator's one other exit is
+ * `abandonPartial` (`pan merge void <gen> --abandon-partial --reason <text>`),
+ * which needs a reason: it invalidates the row, keeps every landed repo's merge
+ * and `promoted_at` stamp, journals which repos landed and which did not, and
+ * lets cleanup reap the batch's `uat/*` branches and worktrees. It never
+ * touches a target branch. Voiding an already-invalidated row
  * succeeds without writing anything (`alreadyVoided`), so a retry after a
  * lost answer is safe. The
  * journal entry is written before the stack teardown, which can take minutes.
@@ -79,7 +84,7 @@ async function withDeadline<T>(work: Promise<T>, ms: number): Promise<T> {
 export interface VoidUatGenerationResult {
   status: number;
   body:
-    | { voided: string; statusReason: string; stackTeardown: 'done' | 'failed' | 'skipped'; alreadyVoided?: true }
+    | { voided: string; statusReason: string; stackTeardown: 'done' | 'failed' | 'skipped'; alreadyVoided?: true; abandoned?: true }
     | { error: string };
 }
 
@@ -87,6 +92,7 @@ export async function voidUatGeneration(
   name: string,
   reason: string,
   deps: VoidUatGenerationDeps = defaultDeps(),
+  options: { abandonPartial?: boolean } = {},
 ): Promise<VoidUatGenerationResult> {
   const gen = deps.get(name);
   if (!gen) return { status: 404, body: { error: `No UAT generation named ${name}` } };
@@ -102,27 +108,40 @@ export async function voidUatGeneration(
   if (isUatGenerationPromoting(name)) {
     return { status: 409, body: { error: `${name} is being merged to main right now; it cannot be voided` } };
   }
-  // PAN-5995: some repos already landed; voiding would strand the rest.
-  if (isUatGenerationPartiallyPromoted(gen)) {
+  // PAN-5995: some repos already landed; a plain void would strand the rest.
+  const partial = isUatGenerationPartiallyPromoted(gen);
+  const trimmed = reason.trim();
+  if (partial && !options.abandonPartial) {
     return {
       status: 409,
       body: {
         error: `${name} is ${PARTIALLY_PROMOTED_REASON}: some member repos already landed, so it cannot be voided. `
-          + 'Resume the promote (Merge batch, or POST /api/merge-train/generations/:name/promote) to land the rest.',
+          + 'Resume the promote (Merge batch) to land the rest. If it cannot be resumed, abandon it with '
+          + `\`pan merge void ${name} --abandon-partial --reason <text>\`: landed repos keep their merges.`,
       },
     };
+  }
+  if (partial && !trimmed) {
+    return { status: 400, body: { error: `abandoning partially promoted ${name} needs a reason (--reason <text>)` } };
   }
   if (!VOIDABLE.includes(gen.status)) {
     return { status: 409, body: { error: `${name} is already ${gen.status}; only a ready or superseded batch can be voided` } };
   }
 
-  const trimmed = reason.trim();
-  const statusReason = trimmed ? `voided by the operator: ${trimmed}` : 'voided by the operator';
+  const landedKeys = (gen.repos ?? []).filter((r) => r.promotedAt).map((r) => `${r.repoKey}@${(r.mergeSha ?? 'landed').slice(0, 9)}`);
+  const pendingKeys = (gen.repos ?? []).filter((r) => !r.promotedAt).map((r) => r.repoKey);
+  const statusReason = partial
+    ? `abandoned by the operator while partially promoted (landed: ${landedKeys.join(', ')}; not landed: ${pendingKeys.join(', ') || 'none'}): ${trimmed}`
+    : trimmed ? `voided by the operator: ${trimmed}` : 'voided by the operator';
   deps.update(name, { status: 'invalidated', statusReason });
-  deps.log(`[uat-void] ${name} voided (was ${gen.status}): ${statusReason}`);
+  deps.log(`[uat-void] ${name} ${partial ? 'abandoned' : 'voided'} (was ${gen.status}): ${statusReason}`);
 
   const members = gen.members.map((m) => m.issueId).join(', ') || 'no members';
-  await deps.journal({
+  await deps.journal(partial ? {
+    message: `Operator abandoned partially promoted UAT batch ${name}`,
+    details: `${statusReason}. Was ${gen.status}; members: ${members}. The landed repos keep their merges; nothing is reverted. `
+      + 'The next merge-train tick removes its uat-* worktrees and uat/* branches, and new batches may assemble again.',
+  } : {
     message: `Operator voided UAT batch ${name}`,
     details: `${statusReason}. Was ${gen.status}; members: ${members}. The next merge-train tick removes its uat-* worktree and uat/* branches.`,
   }).catch((err) => {
@@ -135,5 +154,5 @@ export async function voidUatGeneration(
     deps.log(`[uat-void] ${name}: stack teardown failed (cleanup retries it): ${err instanceof Error ? err.message : String(err)}`);
   });
 
-  return { status: 200, body: { voided: name, statusReason, stackTeardown } };
+  return { status: 200, body: { voided: name, statusReason, stackTeardown, ...(partial ? { abandoned: true as const } : {}) } };
 }

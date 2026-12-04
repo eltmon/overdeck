@@ -73,7 +73,8 @@ const postMergePolicyRoute = HttpRouter.add(
 
 // POST /api/merge-train/generations/:name/void — PAN-5966: the operator voids a
 // batch so it can never merge; the next reconciler tick cleans up its uat-*
-// worktree and uat/* branches. Operator only: no row in route-scopes.ts, so the
+// worktree and uat/* branches. PAN-5995: `{ abandonPartial: true, reason }`
+// abandons a partially promoted batch (landed repos keep their merges). Operator only: no row in route-scopes.ts, so the
 // route keeps the `admin` default. Nothing in the system calls it on its own.
 const postVoidGenerationRoute = HttpRouter.add(
   'POST',
@@ -93,11 +94,16 @@ const postVoidGenerationRoute = HttpRouter.add(
     const name = param.startsWith('uat/') ? param : `uat/${param}`;
     if (!/^uat\/[A-Za-z0-9][A-Za-z0-9._-]*$/.test(name)) return jsonResponse({ error: 'Invalid generation name' }, { status: 400 });
     const body = yield* readJsonBody;
-    const rawReason = body && typeof body === 'object' ? (body as Record<string, unknown>)['reason'] : undefined;
-    if (rawReason !== undefined && typeof rawReason !== 'string') {
-      return jsonResponse({ error: 'body must be { reason?: string }' }, { status: 400 });
+    const fields = body && typeof body === 'object' ? (body as Record<string, unknown>) : {};
+    const rawReason = fields['reason'];
+    const abandonPartial = fields['abandonPartial'];
+    if ((rawReason !== undefined && typeof rawReason !== 'string') || (abandonPartial !== undefined && typeof abandonPartial !== 'boolean')) {
+      return jsonResponse({ error: 'body must be { reason?: string, abandonPartial?: boolean }' }, { status: 400 });
     }
-    const result = yield* Effect.promise(() => voidUatGeneration(name, rawReason ?? ''));
+    // PAN-5995: `abandonPartial` is the operator's exit for a partially promoted batch.
+    const result = yield* Effect.promise(() => (abandonPartial
+      ? voidUatGeneration(name, rawReason ?? '', undefined, { abandonPartial: true })
+      : voidUatGeneration(name, rawReason ?? '')));
     return jsonResponse(result.body, { status: result.status });
   })),
 );

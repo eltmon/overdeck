@@ -196,15 +196,24 @@ const GENERATION_NAME_SHAPE = /^(uat\/)?[A-Za-z0-9][A-Za-z0-9._-]*$/;
  * The dashboard's next merge-train tick removes its uat-* worktree and uat/*
  * branches; with the train on, that tick may assemble a fresh batch from the
  * features that are still ready. Nothing calls this automatically.
+ *
+ * PAN-5995: `--abandon-partial` (with a required `--reason`) is the operator's
+ * exit for a partially promoted batch that cannot be resumed. Landed repos
+ * keep their merges; the batch becomes `invalidated` and cleanup reaps it.
  */
 export async function mergeVoidCommand(
   generation: string,
-  options: { reason?: string } = {},
+  options: { reason?: string; abandonPartial?: boolean } = {},
   call: typeof callDashboard = callDashboard,
 ): Promise<void> {
   const name = generation.trim();
   if (!GENERATION_NAME_SHAPE.test(name)) {
     console.error(`'${generation}' is not a UAT generation name (expected uat/<name>, as the merge-train board shows it)`);
+    process.exitCode = 1;
+    return;
+  }
+  if (options.abandonPartial && !options.reason?.trim()) {
+    console.error('--abandon-partial needs --reason <text>: say why the rest of the batch will not land');
     process.exitCode = 1;
     return;
   }
@@ -214,17 +223,22 @@ export async function mergeVoidCommand(
     // The route re-adds `uat/`; sending it bare keeps an encoded slash out of the URL.
     const res = await call(`/api/merge-train/generations/${encodeURIComponent(name.replace(/^uat\//, ''))}/void`, {
       method: 'POST',
-      body: options.reason ? { reason: options.reason } : {},
+      body: {
+        ...(options.reason ? { reason: options.reason } : {}),
+        ...(options.abandonPartial ? { abandonPartial: true } : {}),
+      },
       signal: controller.signal,
     });
-    const payload = await res.json().catch(() => ({})) as { voided?: unknown; statusReason?: unknown; stackTeardown?: unknown; alreadyVoided?: unknown; error?: unknown };
+    const payload = await res.json().catch(() => ({})) as { voided?: unknown; statusReason?: unknown; stackTeardown?: unknown; alreadyVoided?: unknown; abandoned?: unknown; error?: unknown };
     if (res.ok && typeof payload.voided === 'string' && payload.alreadyVoided === true) {
       console.log(`${payload.voided} was already voided (${String(payload.statusReason)}); nothing changed.`);
       return;
     }
     if (res.ok && typeof payload.voided === 'string') {
       const teardown = payload.stackTeardown === 'failed' ? ' Its UAT stack did not stop; cleanup retries it.' : '';
-      console.log(`Voided ${payload.voided} (${String(payload.statusReason)}). The next merge-train tick removes its worktree and branches.${teardown}`);
+      console.log(payload.abandoned === true
+        ? `Abandoned ${payload.voided} (${String(payload.statusReason)}). Landed repos keep their merges; the next merge-train tick removes its worktrees and uat/* branches, and new batches may assemble.${teardown}`
+        : `Voided ${payload.voided} (${String(payload.statusReason)}). The next merge-train tick removes its worktree and branches.${teardown}`);
       return;
     }
     console.error(`Void refused for ${name}: ${typeof payload.error === 'string' ? payload.error : `Dashboard returned HTTP ${res.status}`}`);
@@ -268,5 +282,6 @@ export function registerMergeCommands(program: Command): void {
     .command('void <generation>')
     .description('Void a UAT batch so it can never merge; the next merge-train tick removes its worktree and uat/* branches (with the train on, it may assemble a fresh batch from features still ready)')
     .option('--reason <text>', 'why the batch is voided (stored on the batch and journaled)')
-    .action((generation: string, opts: { reason?: string }) => mergeVoidCommand(generation, opts));
+    .option('--abandon-partial', 'abandon a partially promoted batch that cannot be resumed; landed repos keep their merges (needs --reason)')
+    .action((generation: string, opts: { reason?: string; abandonPartial?: boolean }) => mergeVoidCommand(generation, opts));
 }

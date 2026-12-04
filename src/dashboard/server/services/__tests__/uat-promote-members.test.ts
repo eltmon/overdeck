@@ -14,7 +14,7 @@ import {
   type UatPromoteDeps,
 } from '../../../../lib/cloister/uat-promote.js';
 import { isUatGenerationPromoting } from '../../../../lib/cloister/uat-promote-inflight.js';
-import { resumeMemberStates } from '../uat-promote-members.js';
+import { resumeMemberStates, type ResumeGateDeps } from '../uat-promote-members.js';
 import type { DepartureEvidenceDeps, DepartureRepo } from '../uat-departure-evidence.js';
 
 const NAME = 'uat/min-otter-1203';
@@ -63,17 +63,22 @@ function listings(api: GhPrRow[] = [{ headRefName: 'feature/min-1', headRefOid: 
   };
 }
 
-interface FakeGit extends PolyrepoRepoPromoteGit { trials: string[]; published: string[] }
+interface FakeGit extends PolyrepoRepoPromoteGit { trials: string[]; trialShas: Array<string | undefined>; published: string[] }
 
 function fakeGit(repoKey: string, options: { landed?: string | null; uatHead?: string | null } = {}): FakeGit {
   const trials: string[] = [];
+  const trialShas: Array<string | undefined> = [];
   const published: string[] = [];
   return {
-    trials, published,
+    trials, trialShas, published,
     targetHeadSha: async () => `${repoKey}-base`,
     changedFilesSince: async () => [],
     batchChangedFiles: async () => [],
-    trialMerge: async (branch) => { trials.push(branch); return { repoKey, handle: `/wt/${repoKey}`, mergeSha: `${repoKey}-merge` }; },
+    trialMerge: async (branch, _message, sha) => {
+      trials.push(branch);
+      trialShas.push(sha);
+      return { repoKey, handle: `/wt/${repoKey}`, mergeSha: `${repoKey}-merge` };
+    },
     publishPrepared: async (prepared) => { published.push(prepared.mergeSha); },
     discardPrepared: async () => {},
     findLandedMerge: async () => (options.landed === undefined ? null : options.landed),
@@ -88,9 +93,15 @@ async function resume(
   fe: FakeGit,
   api: FakeGit,
   deps: DepartureEvidenceDeps = listings(),
-  reviewedHeads: Parameters<typeof resumeMemberStates>[3] = reviewedAsBundled,
+  reviewedHeads: ResumeGateDeps['reviewedHeadsRefusal'] = reviewedAsBundled,
 ) {
-  const states = await resumeMemberStates(gen, REPOS, deps, reviewedHeads);
+  // The gate probes the same fake git the promote uses.
+  const gitFor = new Map([['fe', fe], ['api', api]]);
+  const states = await resumeMemberStates(gen, REPOS, {
+    listings: deps,
+    reviewedHeadsRefusal: reviewedHeads,
+    landedMerge: (repo) => gitFor.get(repo.repoKey)!.findLandedMerge(repo.branch),
+  });
   const statuses: string[] = [];
   const stamped: Array<[string, string | undefined]> = [];
   const firePostMerge = vi.fn(() => true);
@@ -135,7 +146,26 @@ describe('PAN-5995: resuming a partially promoted batch after a restart', () => 
     expect(fe.trials).toEqual([]);
     expect(fe.published).toEqual([]);
     expect(api.published).toEqual(['api-merge']);
+    // The trial merge merges the head it verified, not whatever the ref names now.
+    expect(api.trialShas).toEqual(['api-uat-head']);
     expect(stamped).toEqual([['api', 'api-merge']]);
+    expect(statuses).toContain('promoted');
+    expect(firePostMerge.mock.calls.map((call) => call[0])).toEqual(['MIN-1', 'MIN-2']);
+  });
+
+  it('B1: a remaining repo that landed but was never stamped (crash between push and stamp) is recovered, and post-merge runs', async () => {
+    // api's push reached origin, then the dashboard died before the stamp. The
+    // forge closed MIN-1's api PR as merged, so the listing no longer shows it.
+    const fe = fakeGit('fe', { landed: 'fe-merge' });
+    const api = fakeGit('api', { landed: 'api-landed' });
+
+    const { states, result, statuses, stamped, firePostMerge } = await resume(partialGeneration(), fe, api, listings([]));
+
+    expect(states.get('MIN-1')).toEqual({ eligible: true });
+    expect(result).toMatchObject({ success: true });
+    expect(api.trials).toEqual([]);
+    expect(api.published).toEqual([]);
+    expect(stamped).toEqual([['api', 'api-landed']]);
     expect(statuses).toContain('promoted');
     expect(firePostMerge.mock.calls.map((call) => call[0])).toEqual(['MIN-1', 'MIN-2']);
   });
@@ -179,8 +209,8 @@ describe('PAN-5995: resuming a partially promoted batch after a restart', () => 
 
   it('refuses a member whose PR in a pending repo closed, had changes requested, or moved; landed-only members stay cleared', async () => {
     const cases: Array<[GhPrRow[], string]> = [
-      [[], 'its PR or MR in api is no longer open'],
-      [[{ headRefName: 'feature/min-1', headRefOid: 'a1', reviewDecision: 'CHANGES_REQUESTED' }], 'its PR in api had changes requested'],
+      [[], 'its PR or MR in api is no longer open, and api has not landed'],
+      [[{ headRefName: 'feature/min-1', headRefOid: 'a1', reviewDecision: 'CHANGES_REQUESTED' }], 'its PR or MR in api had changes requested'],
       [[{ headRefName: 'feature/min-1', headRefOid: 'a9', reviewDecision: 'APPROVED' }], 'its branch in api moved since the batch was assembled'],
     ];
     for (const [rows, why] of cases) {
@@ -216,7 +246,7 @@ describe('PAN-5995: resuming a partially promoted batch after a restart', () => 
 
   it('refuses every member with the read error when a listing cannot be read', async () => {
     const unreadable: DepartureEvidenceDeps = { readOpenPullRequests: async () => null, readMergeRequests: async () => null };
-    const states = await resumeMemberStates(partialGeneration(), REPOS, unreadable, reviewedAsBundled);
+    const states = await resumeMemberStates(partialGeneration(), REPOS, { listings: unreadable, reviewedHeadsRefusal: reviewedAsBundled });
 
     expect(states.get('MIN-1')).toEqual({
       eligible: false,

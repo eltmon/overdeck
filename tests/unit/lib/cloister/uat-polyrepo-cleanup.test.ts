@@ -299,7 +299,7 @@ describe('PAN-5966: a cleanup git step fails unless git says the target is alrea
 
 describe('PAN-5995: cleanup never reaps a partially promoted generation, even after a restart', () => {
   it('leaves every worktree, branch and the stack alone when a repo carries promoted_at and the in-process set is empty', async () => {
-    for (const status of ['invalidated', 'superseded', 'failed'] as const) {
+    for (const status of ['superseded', 'failed'] as const) {
       // Restart mid-promote: fe landed and was stamped, api was not. Nothing marks
       // the generation as promoting any more; only the durable stamp remains.
       const gen = generation({
@@ -319,6 +319,27 @@ describe('PAN-5995: cleanup never reaps a partially promoted generation, even af
       expect(rec.monoBranches).toEqual([]);
       expect(store.patches).toEqual([]);
     }
+  });
+});
+
+describe('PAN-5995: an abandoned partially promoted generation is reaped like any voided one', () => {
+  it('removes its uat branches and worktrees, keeps the landed repos\' stamps, and writes only cleanedAt', async () => {
+    // `pan merge void --abandon-partial` left it invalidated with fe's stamp in place.
+    const gen = generation({
+      status: 'invalidated',
+      stackStartedAt: null,
+      statusReason: 'abandoned by the operator while partially promoted (landed: fe@fe-merge; not landed: api): api MR closed',
+      repos: [{ ...repoRow('fe', 0), promotedAt: '2026-07-27T10:00:00.000Z', mergeSha: 'fe-merge' }, repoRow('api', 1)],
+    });
+    const store = makeStore([gen]);
+    const rec = recorder();
+
+    await cleanupUatGenerations(PROJECT_ROOT, makeDeps(store, rec));
+
+    expect(rec.repoArtifacts.map((a) => a.split(':')[0])).toEqual(['fe', 'api']);
+    expect(rec.residue).toEqual([GEN_FOLDER]);
+    expect(store.patches).toHaveLength(1);
+    expect(Object.keys(store.patches[0]![1] as object)).toEqual(['cleanedAt']);
   });
 });
 

@@ -70,8 +70,12 @@ export interface PolyrepoRepoPromoteGit {
   changedFilesSince(baseSha: string): Promise<string[]>;
   /** Files this repo's uat branch changes vs its merge-base with the target. */
   batchChangedFiles(branchName: string): Promise<string[]>;
-  /** Merge the uat branch into the target locally. MUST NOT push. */
-  trialMerge(branchName: string, message: string): Promise<PreparedRepoMerge>;
+  /**
+   * Merge the uat branch into the target locally. MUST NOT push. PAN-5995:
+   * with `sha`, merge exactly that commit, not whatever the ref points at now;
+   * a resume passes the head it verified, so a fetch in between cannot swap it.
+   */
+  trialMerge(branchName: string, message: string, sha?: string): Promise<PreparedRepoMerge>;
   /** Push an already-prepared merge to the target branch. */
   publishPrepared(prepared: PreparedRepoMerge): Promise<void>;
   /** Drop a prepared merge's worktree. Must be safe to call twice. */
@@ -589,7 +593,8 @@ async function promotePolyrepo(
     }
 
     try {
-      prepared.push(await git.trialMerge(repo.branch, message));
+      // PAN-5995: a resume merges the uat head movedUatHeads verified.
+      prepared.push(await git.trialMerge(repo.branch, message, alreadyLanded.length > 0 ? repo.headSha ?? undefined : undefined));
     } catch (err) {
       await discardAll();
       return {
@@ -834,15 +839,16 @@ export function buildPolyrepoUatPromoteGitDeps(
           return stdout.split('\n').map((l) => l.trim()).filter(Boolean);
         },
 
-        trialMerge: async (branchName, message) => {
+        trialMerge: async (branchName, message, sha) => {
           const safeBranch = safeUatBranchName(branchName);
+          if (sha !== undefined && !/^[0-9a-f]{7,40}$/i.test(sha)) throw new Error(`unsafe uat head sha: ${sha}`);
           const worktreePath = worktreeFor(safeBranch);
           await runGit(['worktree', 'remove', '--force', worktreePath], repo.repoPath).catch(() => {});
           await runGit(['worktree', 'prune'], repo.repoPath).catch(() => {});
           await runGit(['worktree', 'add', '--detach', worktreePath, originTarget], repo.repoPath);
           try {
             const originRef = `origin/${safeBranch}`;
-            const ref = await runGit(['rev-parse', '--verify', originRef], worktreePath)
+            const ref = sha ?? await runGit(['rev-parse', '--verify', originRef], worktreePath)
               .then(() => originRef)
               .catch(() => safeBranch);
             await runGit(['merge', '--no-ff', ref, '-m', message], worktreePath);
