@@ -1,0 +1,640 @@
+{
+  "xBRIEFInfo": {
+    "version": "0.8",
+    "created": "2026-12-04T14:53:26Z",
+    "author": "overdeck/0.0.0",
+    "description": "Plan for PAN-6011: Top-bar 'Resume…' entry point for the reboot resume dialog, next to Needs you",
+    "updated": "2026-12-04T15:01:03.929Z"
+  },
+  "plan": {
+    "id": "pan-6011",
+    "title": "Top-bar 'Resume…' entry point for the reboot resume dialog, next to Needs you",
+    "status": "proposed",
+    "uid": "08baaefb-baf7-4486-bb49-69cd9565e806",
+    "author": "agent:claude-opus-5-5",
+    "sequence": 2,
+    "created": "2026-12-04T14:53:26Z",
+    "updated": "2026-12-04T15:01:03.929Z",
+    "references": [
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/6011",
+        "label": "PAN-6011",
+        "type": "issue"
+      },
+      {
+        "uri": ".pan/drafts/PAN-6011.md",
+        "label": "PRD",
+        "type": "prd"
+      }
+    ],
+    "tags": [
+      "dashboard",
+      "frontend",
+      "restart-recovery",
+      "top-bar",
+      "command-palette"
+    ],
+    "narratives": {
+      "Problem": "After a reboot the restart-recovery dialog (PAN-5803) opens once per incident. Closing it with X, Later, Escape or the scrim marks the incident seen, so it never reopens by itself; the only way back is Needs you -> restart-recovery row -> Review…. The operator lost the dialog this way on 2026-12-04 with 26 sessions still offered. Also, the dialog keeps its selection in component state, so closing and reopening resets every item to checked.",
+      "Proposal": "Add a pure helper lib/resumeOfferSummary.ts (shown while offered > 0 or a run is running, the same rule as the Needs-you row). Add a leaf top-bar button App/topbar/ResumeOfferButton.tsx after NeedsYouIndicator that shows 'Resume N' (amber dot) or 'Resuming k/N' (blue dot) and opens the dialog through useRestartRecoveryDialogStore.openDialog(). Move the dialog's unchecked-item set into the dialog store, keyed by incident, so it survives close/reopen and clears after a successful resume or Resume none. Change the close toast and button titles to name the top-bar control. Add an always-listed 'Review restart recovery…' palette action that checks the offer once and opens the dialog or toasts. Prove it with component tests and a Playwright spec that commits four top-bar screenshots (Broadsheet/Ledger x offer/no offer). Update DASHBOARD-ARCHITECTURE.md, TERMINAL-BACKENDS.md, troubleshooting.mdx, safe-shutdown.mdx and changelog.d.",
+      "NonGoals": "- No server change to /api/backend-restart-recovery or its POST routes\n- No change to the dialog's auto-open rule or the seen-incident localStorage key\n- No selection persistence across page reloads (in-memory only)\n- No Resume control in the mobile shell or the Simple pages\n- No change to BackendRestartCard or the Needs-you item\n- Group collapse state is not kept across close and reopen\n- No menu or popover on the Resume control: a click opens the dialog directly\n- No React Query import in CommandPalette.tsx and no query result in the dialog store\n- No file-size allowlist raise"
+    },
+    "autoDecisions": [
+      {
+        "summary": "Visibility = offered > 0 || run.state === 'running' (lostAt is not required).",
+        "rationale": "Same rule as backendRestartDecisions (the Needs-you row); the server nulls lostAt once a run empties the offer, and the issue wants run progress shown."
+      },
+      {
+        "summary": "Visible label 'Resume N' (offer) and 'Resuming finished/total' (running); the word is hidden below 640 px; cause and time in the tooltip.",
+        "rationale": "The issue's own example is 'Resume 26' with the cause in the tooltip; hiding the word at phone width mirrors 'Needs you · N'."
+      },
+      {
+        "summary": "Neutral NeedsYouIndicator button with one dot: amber (needs-you) for an offer, blue (live) during a run.",
+        "rationale": "pan-style-guide: no pills, one colored signal, amber = human must act, live is blue never green."
+      },
+      {
+        "summary": "Mount right after NeedsYouIndicator, outside the max-sm:hidden exception-chips div.",
+        "rationale": "The issue says 'next to Needs you'; the chips div disappears at phone width and the control must stay reachable."
+      },
+      {
+        "summary": "Keep the unchecked set in the zustand dialog store keyed by incident, in memory only; clear it after a successful resume or Resume none.",
+        "rationale": "The issue's acceptance requires reopening with the same selection; clearing after action keeps today's 'leftovers reopen fully checked' behavior; no reload persistence was asked for."
+      },
+      {
+        "summary": "Close toast is exactly 'Closed. Reopen it from Resume… in the top bar.'",
+        "rationale": "The issue gives this wording verbatim."
+      },
+      {
+        "summary": "Palette action is always listed and does a one-shot fetch on select; it opens the dialog when an offer exists and toasts otherwise.",
+        "rationale": "CommandPalette.test.tsx renders without a QueryClientProvider, so no query hook may be added there, and the dialog store must not hold query results; a silent no-op on select would be worse than a toast."
+      },
+      {
+        "summary": "Screenshots are committed to docs/screenshots/pan-6011/ and embedded in the PR body.",
+        "rationale": "Precedent docs/screenshots/pan-5929/; committed files make the PR attachment requirement checkable."
+      }
+    ],
+    "items": [
+      {
+        "id": "offer-summary",
+        "title": "Add the pure resumeOfferSummary helper",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-04T14:53:26Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "frontend",
+          "issueLabel": "pan-6011",
+          "requiresInspection": true,
+          "inspectionDepth": "fast",
+          "foundationFor": [
+            "topbar-resume-button",
+            "palette-action"
+          ],
+          "files_scope": [
+            "src/dashboard/frontend/src/lib/resumeOfferSummary.ts",
+            "src/dashboard/frontend/src/lib/__tests__/resumeOfferSummary.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "cd src/dashboard/frontend && npx vitest run --configLoader runner src/lib/__tests__/resumeOfferSummary.test.ts",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "resumeOfferSummary.test.ts passes",
+            "typecheck completes without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "FR-2",
+            "NFR-3",
+            "NFR-5"
+          ]
+        },
+        "narrative": {
+          "Action": "Create src/dashboard/frontend/src/lib/resumeOfferSummary.ts exactly as PRD WI-1 shows: export interfaces ResumeOfferRunProgress and ResumeOfferSummary and function resumeOfferSummary(raw: unknown). It returns null when raw is not an object, when raw.conversations is not an array, or when offered (conversations + agents, agents treated as [] when missing) is 0 and run.state is not 'running'. Otherwise it returns { cause (default 'backend-restart'), lostAt (default null), offered, running } where running is null unless run.state === 'running', and then { finished: run.results.length, total: run.conversations.length + run.agents.length (missing arrays = 0), waitingForPressure }. Import only types from @overdeck/contracts. Write the tests listed in PRD WI-1."
+        },
+        "items": [
+          {
+            "id": "offer-summary.ac1",
+            "title": "Given {}, null, a string or a body without a conversations array, resumeOfferSummary returns null without throwing",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "offer-summary.ac2",
+            "title": "Given an empty offer with run null or run.state 'done', resumeOfferSummary returns null; given 4 conversations and 1 agent it returns offered 5 and running null",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "offer-summary.ac3",
+            "title": "Given a running run with 2 results, 2 run conversations, 1 run agent and waitingForPressure true, it returns running { finished: 2, total: 3, waitingForPressure: true } even when offered is 0",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "offer-summary.ac4",
+            "title": "lib/resumeOfferSummary.ts contains only type imports from @overdeck/contracts, and npx vitest run on resumeOfferSummary.test.ts exits 0",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "topbar-resume-button",
+        "title": "Add the Resume control to the top bar",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-04T14:53:26Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "frontend",
+          "issueLabel": "pan-6011",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/App/topbar/ResumeOfferButton.tsx",
+            "src/dashboard/frontend/src/App/topbar/ResumeOfferButton.test.tsx",
+            "src/dashboard/frontend/src/App/AppChrome.tsx",
+            "src/dashboard/frontend/src/App/AppChrome.test.tsx"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "cd src/dashboard/frontend && npx vitest run --configLoader runner src/App/topbar/ResumeOfferButton.test.tsx src/App/AppChrome.test.tsx",
+            "npm run typecheck",
+            "npm run lint:circular"
+          ],
+          "expected_outputs": [
+            "ResumeOfferButton.test.tsx and AppChrome.test.tsx pass",
+            "typecheck completes without errors",
+            "lint:circular reports no new cycle"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-3",
+            "FR-4",
+            "FR-5",
+            "FR-6",
+            "NFR-1",
+            "NFR-2",
+            "NFR-5"
+          ]
+        },
+        "narrative": {
+          "Action": "Create App/topbar/ResumeOfferButton.tsx per PRD WI-2: useQuery({ queryKey: BACKEND_RESTART_RECOVERY_QUERY_KEY, queryFn: ({signal}) => fetchBackendRestartRecovery(signal), refetchInterval: 5000, retry: false }); summary = resumeOfferSummary(data); return null when summary is null. Render one <button type=\"button\" data-testid=\"topbar-resume-offer\" data-phase=\"offer|running\"> with the exact className, dot (data-testid=\"topbar-resume-offer-dot\", bg-state-needs-you for offer, bg-state-live while running), visible text, aria-label and title from the PRD WI-2 table, and onClick calling useRestartRecoveryDialogStore.getState().openDialog(). In App/AppChrome.tsx import it next to AgentsMenu and render <ResumeOfferButton /> directly after <NeedsYouIndicator /> (before the max-sm:hidden exception-chips div); update the app-bar comment to list 'Resume (PAN-6011)'. Write the six tests in PRD WI-2, seeding the QueryClient with setQueryData and staleTime Infinity. App/AppChrome.test.tsx mocks every top-bar leaf and renders without a QueryClientProvider: add vi.mock('./topbar/ResumeOfferButton', () => ({ ResumeOfferButton: marker('mock-resume-offer') })) next to the NeedsYouIndicator mock, and extend the order test (around line 116) so 'mock-resume-offer' sits between 'mock-needs-you' and 'mock-health-dot'; if the list near line 126 enumerates every right-cluster marker, add 'mock-resume-offer' after 'mock-needs-you'."
+        },
+        "items": [
+          {
+            "id": "topbar-resume-button.ac1",
+            "title": "Given an offer of 4 conversations and 1 agent, the top bar renders topbar-resume-offer with text 'Resume 5', data-phase 'offer', an amber bg-state-needs-you dot and a title starting 'Unclean restart at'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "topbar-resume-button.ac2",
+            "title": "Given an empty offer or a {} body, no topbar-resume-offer element renders and nothing throws",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "topbar-resume-button.ac3",
+            "title": "When the control is clicked, useRestartRecoveryDialogStore.getState().open becomes true",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "topbar-resume-button.ac4",
+            "title": "Given a running snapshot with 1 result of 3 run items and 0 offered, the control renders 'Resuming 1/3' with data-phase 'running' and a bg-state-live dot, and the button class list contains no rounded-full",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "topbar-resume-button.ac5",
+            "title": "AppChrome.tsx renders <ResumeOfferButton /> directly after <NeedsYouIndicator />, outside the topbar-exception-chips div, and AppChrome.test.tsx asserts 'mock-resume-offer' follows 'mock-needs-you' and precedes 'mock-health-dot'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "dialog-selection-store",
+        "title": "Keep the dialog's unchecked items in the dialog store across close and reopen",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-04T14:53:26Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "frontend",
+          "issueLabel": "pan-6011",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/lib/restartRecoveryDialogStore.ts",
+            "src/dashboard/frontend/src/components/RestartRecoveryDialog.tsx",
+            "src/dashboard/frontend/src/lib/__tests__/restartRecoveryDialogStore.test.ts",
+            "src/dashboard/frontend/src/components/__tests__/RestartRecoveryDialog.test.tsx"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "cd src/dashboard/frontend && npx vitest run --configLoader runner src/lib/__tests__/restartRecoveryDialogStore.test.ts src/components/__tests__/RestartRecoveryDialog.test.tsx",
+            "npm run typecheck",
+            "npm run lint:circular"
+          ],
+          "expected_outputs": [
+            "restartRecoveryDialogStore.test.ts and RestartRecoveryDialog.test.tsx pass",
+            "typecheck completes without errors",
+            "lint:circular reports no new cycle"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-7",
+            "NFR-3"
+          ]
+        },
+        "narrative": {
+          "Action": "Per PRD WI-3: add selectionIncident, deselected (default module constant NO_DESELECTION), setDeselected(incident, set) and clearSelection() to useRestartRecoveryDialogStore, plus exported deselectedFor(state, incident) that returns the stored set only for the matching incident. close() must not clear the selection. In RestartRecoveryDialog, move `const incident = incidentIdOf(snapshot)` above the selection code (declare it once), use selectionKey = incident ?? 'no-incident', replace the deselected useState with a store selector over deselectedFor, and route toggle/select-all/Select all/Clear through setDeselected (toggle reads the current set via getState()). Call clearSelection() after a successful post in resume() and resumeNone(). Never build a new Set inside the zustand selector. Update the store header comment. Add the store and dialog tests from PRD WI-3 and add clearSelection() to both test files' beforeEach."
+        },
+        "items": [
+          {
+            "id": "dialog-selection-store.ac1",
+            "title": "Given an item unchecked and the dialog closed with X, when openDialog() runs, the same item renders unchecked and the primary button reads 'Resume 4 selected'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "dialog-selection-store.ac2",
+            "title": "deselectedFor returns an empty set for a different incident than the stored one, so a new incident renders every item checked",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "dialog-selection-store.ac3",
+            "title": "After a successful 'Resume N selected' or 'Resume none' post the store returns an empty kept selection, while close() alone preserves it",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "dialog-selection-store.ac4",
+            "title": "restartRecoveryDialogStore.ts contains no import of a query module or component, and npx vitest run on restartRecoveryDialogStore.test.ts and RestartRecoveryDialog.test.tsx exits 0",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "close-toast-copy",
+        "title": "Make the dialog's close toast and button titles name the top-bar control",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-04T14:53:26Z",
+        "metadata": {
+          "difficulty": "trivial",
+          "kind": "frontend",
+          "issueLabel": "pan-6011",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/components/RestartRecoveryDialog.tsx",
+            "src/dashboard/frontend/src/components/__tests__/RestartRecoveryDialog.test.tsx"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "cd src/dashboard/frontend && npx vitest run --configLoader runner src/components/__tests__/RestartRecoveryDialog.test.tsx",
+            "grep -n 'Needs-you row stays' src/dashboard/frontend/src/components/RestartRecoveryDialog.tsx || echo none"
+          ],
+          "expected_outputs": [
+            "RestartRecoveryDialog.test.tsx passes",
+            "grep prints 'none'"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-8"
+          ]
+        },
+        "narrative": {
+          "Action": "Apply the PRD WI-4 table in RestartRecoveryDialog.tsx: later() toast becomes 'Closed. Reopen it from Resume… in the top bar.'; Later title 'Close the dialog. Reopen it from Resume… in the top bar.'; X title 'Close. Reopen it from Resume… in the top bar.'; Hide, keep running title 'Close the dialog. The run continues and Resume… in the top bar shows its progress.'; header comment names the top bar's Resume control (PAN-6011). Keep the X aria-label 'Close, decide later'. Update the toast assertion in RestartRecoveryDialog.test.tsx (the 'Later closes, marks the incident seen and posts nothing' test)."
+        },
+        "items": [
+          {
+            "id": "close-toast-copy.ac1",
+            "title": "When the dialog is closed with Later or with Escape, the toast is called with exactly 'Closed. Reopen it from Resume… in the top bar.'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "close-toast-copy.ac2",
+            "title": "The Later, X and 'Hide, keep running' buttons render titles that contain 'Resume… in the top bar', and grep for 'Needs-you row stays' in RestartRecoveryDialog.tsx prints nothing",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "close-toast-copy.ac3",
+            "title": "The X button preserves aria-label 'Close, decide later' and npx vitest run on RestartRecoveryDialog.test.tsx exits 0",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "palette-action",
+        "title": "Add the 'Review restart recovery…' command-palette action",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-04T14:53:26Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "frontend",
+          "issueLabel": "pan-6011",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/components/palette-restart-recovery-actions.ts",
+            "src/dashboard/frontend/src/components/__tests__/palette-restart-recovery-actions.test.ts",
+            "src/dashboard/frontend/src/components/CommandPalette.tsx",
+            "src/dashboard/frontend/src/components/CommandPalette.test.tsx"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "cd src/dashboard/frontend && npx vitest run --configLoader runner src/components/__tests__/palette-restart-recovery-actions.test.ts src/components/CommandPalette.test.tsx",
+            "bash scripts/lint-file-size.sh",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "palette-restart-recovery-actions.test.ts and CommandPalette.test.tsx pass",
+            "file-size guard passed",
+            "typecheck completes without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-9",
+            "NFR-4"
+          ]
+        },
+        "narrative": {
+          "Action": "Create components/palette-restart-recovery-actions.ts exactly as PRD WI-5: exported constants NOTHING_TO_RESUME and COULD_NOT_CHECK, async openRestartRecoveryFromPalette() (one fetchBackendRestartRecovery(); openDialog() when resumeOfferSummary(snapshot) is non-null, toast(NOTHING_TO_RESUME) otherwise, toast(COULD_NOT_CHECK) on a thrown fetch) and restartRecoveryPaletteActions() returning one row { id 'review-restart-recovery', label 'Review restart recovery…', group 'Actions', icon RotateCcw, keywords, onSelect }. No React Query import. In CommandPalette.tsx add the import after the computerUsePaletteActions import and `...restartRecoveryPaletteActions(),` after `...computerUsePaletteActions(onNavigate),` without changing the useMemo deps (net +2 lines; cap 1124, never raise the allowlist). Write the four tests in PRD WI-5 with sonner mocked and fetch stubbed. Add one test to CommandPalette.test.tsx that renders <CommandPalette isOpen onClose={vi.fn()} onNavigate={vi.fn()} /> with an empty query and asserts the default list shows the 'Review restart recovery…' row."
+        },
+        "items": [
+          {
+            "id": "palette-action.ac1",
+            "title": "restartRecoveryPaletteActions() returns one row with id 'review-restart-recovery', label 'Review restart recovery…' and group 'Actions'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "palette-action.ac2",
+            "title": "Given fetch answers an offer, openRestartRecoveryFromPalette() sets the dialog store's open to true and calls no toast",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "palette-action.ac3",
+            "title": "Given fetch answers an empty offer, open stays false and toast receives 'Nothing to resume. No restart has left sessions stopped.'; given HTTP 500, toast receives 'Could not check for stopped sessions. The dashboard did not answer.'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "palette-action.ac4",
+            "title": "The palette's default list (empty query) renders a 'Review restart recovery…' row in CommandPalette.test.tsx, which renders without a QueryClientProvider",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "palette-action.ac5",
+            "title": "CommandPalette.tsx contains no @tanstack/react-query import, stays at most 1112 lines, and bash scripts/lint-file-size.sh exits 0",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "e2e-topbar-screenshots",
+        "title": "Add the PAN-6011 Playwright spec and commit the four top-bar screenshots",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-04T14:53:26Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "test",
+          "issueLabel": "pan-6011",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/tests/pan-6011-resume-topbar.spec.ts",
+            "src/dashboard/frontend/package.json",
+            "docs/screenshots/pan-6011/*.png"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npm run build",
+            "cd src/dashboard/frontend && npx playwright test tests/pan-6011-resume-topbar.spec.ts",
+            "ls -l docs/screenshots/pan-6011/"
+          ],
+          "expected_outputs": [
+            "build completes",
+            "pan-6011-resume-topbar.spec.ts passes all tests",
+            "four non-empty PNG files listed"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-3",
+            "FR-4",
+            "FR-7",
+            "FR-10",
+            "NFR-2"
+          ]
+        },
+        "narrative": {
+          "Action": "Per PRD WI-6: write tests/pan-6011-resume-topbar.spec.ts modeled on tests/pan-5803-restart-recovery-dialog.spec.ts (startIsolatedDashboard, page.route stubs for /api/backend-restart-recovery, fresh 1440x900 context per test). Pin each design language with addInitScript on overdeck.ui.designLanguage AND an /api/settings route that sets ui.theme (pan-5844 spec lines 184-197). Tests: for broadsheet and ledger, with an offer (pre-seed the seen incident so no dialog scrim) screenshot [data-testid=topbar] to docs/screenshots/pan-6011/topbar-<theme>-offer.png after asserting 'Resume 4'; without an offer assert topbar-resume-offer count 0 and screenshot topbar-<theme>-none.png; X keeps the selection (uncheck 'Calendar sync rollout', click 'Close, decide later', click topbar-resume-offer, assert unchecked and /Resume 3 selected/); top bar opens a seen incident. Append the spec to the test:playwright script. Inspect the PNGs yourself and commit them. Once the PR exists (after pan done opens it), embed the four images in its description with gh pr edit and https://github.com/eltmon/overdeck/blob/feature/pan-6011/docs/screenshots/pan-6011/<name>.png?raw=true links; this is a handoff step, not an acceptance criterion. Use only the spec's isolated dashboard and browser context."
+        },
+        "items": [
+          {
+            "id": "e2e-topbar-screenshots.ac1",
+            "title": "When npm run build has run, npx playwright test tests/pan-6011-resume-topbar.spec.ts exits 0, including the X-then-top-bar test that renders 'Calendar sync rollout' unchecked and 'Resume 3 selected'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "e2e-topbar-screenshots.ac2",
+            "title": "docs/screenshots/pan-6011/ contains four committed non-empty PNGs: topbar-broadsheet-offer, topbar-broadsheet-none, topbar-ledger-offer, topbar-ledger-none",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "e2e-topbar-screenshots.ac3",
+            "title": "src/dashboard/frontend/package.json's test:playwright script contains tests/pan-6011-resume-topbar.spec.ts",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "e2e-topbar-screenshots.ac4",
+            "title": "The spec writes each PNG with page.getByTestId('topbar').screenshot, so each image shows only the top bar, and the with-offer images show 'Resume 4' while the no-offer images contain no Resume control",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "docs",
+        "title": "Document the Resume control, the palette action and the kept selection",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-04T14:53:26Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "docs",
+          "issueLabel": "pan-6011",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "docs/DASHBOARD-ARCHITECTURE.md",
+            "docs/TERMINAL-BACKENDS.md",
+            "reference/troubleshooting.mdx",
+            "features/safe-shutdown.mdx",
+            "changelog.d/pan-6011.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npm run lint:docs",
+            "grep -n 'ResumeOfferButton' docs/DASHBOARD-ARCHITECTURE.md",
+            "grep -n 'Resume N' reference/troubleshooting.mdx features/safe-shutdown.mdx docs/TERMINAL-BACKENDS.md"
+          ],
+          "expected_outputs": [
+            "lint:docs passes",
+            "grep finds ResumeOfferButton in DASHBOARD-ARCHITECTURE.md",
+            "grep finds 'Resume N' in all three files"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-11"
+          ]
+        },
+        "narrative": {
+          "Action": "Apply PRD WI-7 text: in docs/DASHBOARD-ARCHITECTURE.md insert top-bar item 5 '**Resume N** (App/topbar/ResumeOfferButton.tsx, PAN-6011)' after 'Needs you · N', renumber Exception chips/Health dot/Theme toggle to 6/7/8, and change the Phone width sentence to 'The Agents, Needs-you and Resume triggers keep…'. In docs/TERMINAL-BACKENDS.md 'The dialog.' paragraph add the top-bar Resume N control and the palette action as openers and say Later/X keep the unchecked items until a resume or Resume none. Replace the Later sentence in reference/troubleshooting.mdx 'After a crash or reboot, nothing came back'. Add the Resume N sentence to features/safe-shutdown.mdx 'After the restart'. Create changelog.d/pan-6011.md with the '#### Improved' bullet from the PRD."
+        },
+        "items": [
+          {
+            "id": "docs.ac1",
+            "title": "docs/DASHBOARD-ARCHITECTURE.md's top-bar list contains item 5 naming App/topbar/ResumeOfferButton.tsx and lib/resumeOfferSummary.ts, renumbers the next items to 6-8, and its Phone width paragraph names the Resume trigger",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs.ac2",
+            "title": "Each of reference/troubleshooting.mdx and docs/TERMINAL-BACKENDS.md contains text stating that Resume N in the top bar and 'Review restart recovery…' in the palette reopen the dialog with the same items checked",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs.ac3",
+            "title": "features/safe-shutdown.mdx 'After the restart' contains a sentence stating the top bar shows Resume N while the offer stands",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs.ac4",
+            "title": "changelog.d/pan-6011.md contains one '#### Improved' bullet linking issue #6011, and npm run lint:docs exits 0",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      }
+    ],
+    "edges": [
+      {
+        "from": "offer-summary",
+        "to": "topbar-resume-button",
+        "type": "blocks"
+      },
+      {
+        "from": "offer-summary",
+        "to": "palette-action",
+        "type": "blocks"
+      },
+      {
+        "from": "dialog-selection-store",
+        "to": "close-toast-copy",
+        "type": "blocks"
+      },
+      {
+        "from": "topbar-resume-button",
+        "to": "e2e-topbar-screenshots",
+        "type": "blocks"
+      },
+      {
+        "from": "dialog-selection-store",
+        "to": "e2e-topbar-screenshots",
+        "type": "blocks"
+      },
+      {
+        "from": "close-toast-copy",
+        "to": "e2e-topbar-screenshots",
+        "type": "blocks"
+      }
+    ],
+    "metadata": {
+      "sizeJustification": "22 files, all one dashboard feature: the code lives in src/dashboard/frontend (lib, App/topbar, components, tests). The 7-subsystem count comes from the docs the repo requires the same change to update in separate roots (docs/, reference/, features/, changelog.d/, docs/screenshots/). Splitting the docs or the screenshots into a sibling issue would ship the top-bar control undocumented and without the screenshots the issue's acceptance requires.",
+      "canonicalFilename": "2026-12-04-PAN-6011-top-bar-resume-entry-point-for-the-reboot-resume-dialog-next-to-needs-you.xbrief.json",
+      "promotionIntent": "automatic"
+    }
+  },
+  "status": "proposed"
+}
