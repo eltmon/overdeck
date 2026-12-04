@@ -154,9 +154,17 @@ describe('MergeTrain with a malformed board answer', () => {
   it('normalizeBoard fills every list', () => {
     expect(normalizeBoard({ projects: [{ projectKey: 'p' }] })).toEqual({
       masterEnabled: true,
-      projects: [{ projectKey: 'p', window: null, notices: [], cars: [], strikes: [], batches: [], recent: [] }],
+      projects: [{
+        projectKey: 'p', window: null, manualMerge: null, notices: [], cars: [], strikes: [], batches: [], recent: [],
+      }],
     });
     expect(normalizeBoard(null)).toEqual({ masterEnabled: true, projects: [] });
+  });
+
+  it('normalizeBoard preserves a supplied manualMerge', () => {
+    expect(normalizeBoard({ projects: [{ projectKey: 'p', manualMerge: 'gitlab' }] }).projects[0]).toMatchObject({
+      manualMerge: 'gitlab',
+    });
   });
 });
 

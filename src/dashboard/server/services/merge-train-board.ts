@@ -26,6 +26,7 @@ import { resolve } from 'node:path';
 import type { ProjectConfig } from '../../../lib/projects.js';
 import type { PrFacts } from '../../../lib/cloister/pr-facts.js';
 import { checksPass } from '../../../lib/cloister/member-ci.js';
+import { manualMergeReason } from '../../../lib/cloister/manual-merge-reason.js';
 import type { PipelineJournalEntry } from '../../../lib/cloister/pipeline-journal.js';
 import type { PendingAutoMerge, UatGeneration } from '../../../lib/overdeck/merge-types.js';
 import type { TrackerType } from '../../../lib/tracker/interface.js';
@@ -106,6 +107,8 @@ export interface BoardDeps {
   batchSize(): number;
   batchWaitMinutes(): number;
   now(): number;
+  /** Read for the `OVERDECK_DISABLE_AUTO_MERGE=1` kill switch; `process.env` when omitted. */
+  env?: NodeJS.ProcessEnv;
 }
 
 const ROW_LOOKBACK_MS = 7 * 24 * 60 * 60_000;
@@ -180,12 +183,19 @@ function projectIdentity(key: string, config: ProjectConfig, deps: BoardDeps, ma
     forge = null;
   }
   const mode: 'auto' | 'hold' = shouldHoldForUat(undefined, projectAutoMergeDefault(config), deps.requireUat()) ? 'hold' : 'auto';
+  // D8: an unreadable forge reads as GitHub, as forgeForProject does for an unknown project.
+  const manualMerge = manualMergeReason({
+    env: deps.env ?? process.env,
+    workspaceType: config.workspace?.type,
+    forge: () => forge ?? 'github',
+  });
   return {
     projectKey: key,
     projectName: config.name ?? key,
     repo: config.github_repo ?? config.gitlab_repo ?? null,
     forge,
     polyrepo,
+    manualMerge,
     enabled: master && deps.projectEnabled(config),
     override: config.merge_train ?? null,
     mode,
@@ -484,6 +494,7 @@ async function readBoard(options: { projectKey?: string }, d: BoardDeps): Promis
       } catch {
         identity = {
           projectKey: key, projectName: config.name ?? key, repo: null, forge: null, polyrepo: null,
+          manualMerge: null,
           enabled: false, override: null, mode: 'auto', cooldownMinutes: AUTO_MERGE_COOLDOWN_MS / 60_000,
         };
       }

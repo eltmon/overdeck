@@ -7,6 +7,7 @@
  * change both together.
  */
 import type { UatGenerationPayload } from './uat-train.js';
+import type { ManualMergeReason } from '../../../lib/cloister/manual-merge-reason.js';
 
 /** One car's state, in the board's precedence order (merging wins). */
 export type CarState = 'merging' | 'failed' | 'blocked' | 'cooldown' | 'held' | 'ready';
@@ -102,6 +103,11 @@ export interface BoardProject {
   forge: 'github' | 'gitlab' | null;
   /** Member repo keys of a polyrepo project. */
   polyrepo: string[] | null;
+  /**
+   * PAN-5965: why nothing here merges without a click (`manualMergeReason`),
+   * or null when the per-PR scheduler can merge its PRs.
+   */
+  manualMerge: ManualMergeReason | null;
   /** Effective train flag (master switch, then the project override). */
   enabled: boolean;
   override: 'enabled' | 'disabled' | null;

@@ -150,6 +150,37 @@ describe('AutoMergeToggle editable', () => {
   });
 });
 
+describe('AutoMergeToggle manualMergeNote (PAN-5965)', () => {
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  it('an auto policy with a manualMergeNote says the project merges by hand', async () => {
+    renderToggle([{ issueId: 'PAN-3932', autoMerge: true }], {
+      writable: false,
+      effectivePolicy: 'auto',
+      manualMergeNote: 'Overdeck does not merge GitLab merge requests automatically.',
+    });
+    await waitFor(() => expect(indicator('segmented').getAttribute('title')).toMatch(
+      /^Auto-merge policy, but this project merges by hand\. Overdeck does not merge GitLab merge requests automatically\./,
+    ));
+  });
+
+  it('an auto policy with no manualMergeNote keeps today\'s lead', async () => {
+    renderToggle([{ issueId: 'PAN-3932', autoMerge: true }], { writable: false, effectivePolicy: 'auto' });
+    await waitFor(() => expect(indicator('segmented').getAttribute('title')).toMatch(/^Auto-merge — the train ships this when it is green\./));
+  });
+
+  it('a hold policy with a manualMergeNote keeps the Hold lead', async () => {
+    renderToggle([{ issueId: 'PAN-3932', autoMerge: false }], {
+      writable: false,
+      effectivePolicy: 'hold',
+      manualMergeNote: 'Overdeck does not merge GitLab merge requests automatically.',
+    });
+    await waitFor(() => expect(indicator('segmented').getAttribute('title')).toMatch(/^Hold for UAT/));
+  });
+});
+
 describe('nextPolicyWrite', () => {
   it('the label value clears; any other click sets that value', () => {
     expect(nextPolicyWrite({ clicked: 'auto', label: 'auto', pressed: true })).toBe('default');

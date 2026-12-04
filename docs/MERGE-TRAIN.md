@@ -11,10 +11,11 @@ merge mechanics after a PR is chosen are in [MERGE-WORKFLOW.md](MERGE-WORKFLOW.m
 
 | Term | Meaning |
 | --- | --- |
-| **Train flag (global)** | `merge_train.enabled` in `app_settings`, read by `isMergeTrainEnabled()`. The **master switch**: off means no project batches, and every ready PR merges on its own. The Flywheel header carries it as **Merge train**. |
+| **Train flag (global)** | `merge_train.enabled` in `app_settings`, read by `isMergeTrainEnabled()`. The **master switch**: off means no project batches, and every ready PR merges on its own — except in a manual-merge project, where nothing does. The Flywheel header carries it as **Merge train**. |
 | **Train flag (project)** | `merge_train: enabled \| disabled` in `projects.yaml`, read by `isMergeTrainEnabledForProject()`. `disabled` turns this project's train off; `enabled` and absent both mean "on while the master switch is on". |
 | **Hold project** | A project whose policy holds merges for UAT (`projectHoldsForUat`): its `auto_merge_default` is `hold`, or it has none and the global `require_uat_before_merge` is on. Shown with the chip **Holds for UAT**. |
-| **Auto project** | Any other project. Shown with the chip **Auto-merge**. |
+| **Auto project** | Any other project. Shown with the chip **Auto-merge**, or **Merges by hand** when it is a manual-merge project. |
+| **Manual-merge project** | A project the per-PR scheduler never schedules and auto-promote never covers: `OVERDECK_DISABLE_AUTO_MERGE=1` is set, its workspace is polyrepo, or its forge is GitLab (first match wins; `manualMergeReason`, `src/lib/cloister/manual-merge-reason.ts`). The board sends the reason as `BoardProject.manualMerge`. Nothing there merges without a click: the operator promotes a batch or uses the issue page's Merge button. |
 | **Issue policy** | The per-issue override carried by tracker labels: `auto-merge` (Auto), `hold-for-uat` (Hold), neither (follow the project). |
 | **Merge route** | Where a ready PR goes, from `mergeRouteFor` (`src/lib/cloister/merge-route.ts`): `per-pr` (the auto-merge scheduler merges it alone after the cooldown) or `batch` (it waits for a batch). |
 | **High priority** | A PR that never waits for a batch: a strike branch `strike/<id>`, or an issue labeled `critical`, `blocks-main`, `P0` or `urgent`, or both `substrate-improvement` and `bug`. |
