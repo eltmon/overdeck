@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6055",
   "created": "2026-12-05T11:10:08.320Z",
-  "updated": "2026-12-05T12:24:41.492Z",
+  "updated": "2026-12-05T12:24:43.177Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -230,6 +230,11 @@
     "collector-copilot.ac4": {
       "status": "completed",
       "doneAt": "2026-12-05T12:24:41.491Z"
+    },
+    "collector-cursor": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6055",
+      "claimedAt": "2026-12-05T12:24:43.176Z"
     }
   }
 }
