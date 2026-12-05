@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6066",
   "created": "2026-12-05T10:51:44.423Z",
-  "updated": "2026-12-05T11:21:41.398Z",
+  "updated": "2026-12-05T11:21:55.262Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -56,6 +56,11 @@
     "reap-docker-hint.ac4": {
       "status": "completed",
       "doneAt": "2026-12-05T11:21:41.398Z"
+    },
+    "reaper-gate": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6066",
+      "claimedAt": "2026-12-05T11:21:55.262Z"
     }
   }
 }
