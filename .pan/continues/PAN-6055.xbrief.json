@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6055",
   "created": "2026-12-05T11:10:08.320Z",
-  "updated": "2026-12-05T11:34:01.096Z",
+  "updated": "2026-12-05T11:34:02.738Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -94,6 +94,11 @@
     "credential-store.ac4": {
       "status": "completed",
       "doneAt": "2026-12-05T11:34:01.096Z"
+    },
+    "usage-config-s2": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6055",
+      "claimedAt": "2026-12-05T11:34:02.737Z"
     }
   }
 }
