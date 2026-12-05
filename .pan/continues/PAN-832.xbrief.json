@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-832",
   "created": "2026-12-05T11:11:37.641Z",
-  "updated": "2026-12-05T11:37:33.683Z",
+  "updated": "2026-12-05T11:42:19.446Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -76,9 +76,22 @@
       "doneAt": "2026-12-05T11:37:14.858Z"
     },
     "api-agents-live-fields": {
-      "status": "in_progress",
+      "status": "completed",
       "claimedBy": "agent-pan-832",
-      "claimedAt": "2026-12-05T11:37:33.682Z"
+      "claimedAt": "2026-12-05T11:37:33.682Z",
+      "doneAt": "2026-12-05T11:42:19.445Z"
+    },
+    "api-agents-live-fields.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-05T11:42:19.445Z"
+    },
+    "api-agents-live-fields.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-05T11:42:19.445Z"
+    },
+    "api-agents-live-fields.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-05T11:42:19.445Z"
     }
   }
 }
