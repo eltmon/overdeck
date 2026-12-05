@@ -9,16 +9,21 @@ import { join } from 'node:path';
 
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
-import { installManagedSocat, removeDir, socatDeps, trustedBinDir } from '../../../lib/agent-isolation/__tests__/sandbox-fixtures.js';
+import { homeOutsideTmp, installManagedSocat, removeDir, socatDeps, trustedBinDir } from '../../../lib/agent-isolation/__tests__/sandbox-fixtures.js';
 import { checkAgentIsolation, configuredHarnesses } from '../doctor-agent-isolation.js';
 
 let bin: string;
+/** The Overdeck home, outside /tmp (which every isolated agent can write). */
 let home: string;
+const originalHome = process.env.OVERDECK_HOME;
 beforeEach(() => {
   bin = trustedBinDir(['bwrap', 'socat']);
-  home = mkdtempSync(join(tmpdir(), 'pan-5754-doctor-home-'));
+  home = homeOutsideTmp();
+  process.env.OVERDECK_HOME = home;
 });
 afterEach(() => {
+  if (originalHome === undefined) delete process.env.OVERDECK_HOME;
+  else process.env.OVERDECK_HOME = originalHome;
   removeDir(bin);
   removeDir(home);
 });
@@ -39,6 +44,15 @@ describe('pan doctor agent isolation (PAN-5754 FR-13)', () => {
       { name: 'Agent isolation', status: 'ok', message: 'on' },
       { name: 'Claude Code sandbox', status: 'ok', message: `bwrap (${join(bin, 'bwrap')}) and Overdeck's verified socat found` },
     ]);
+  });
+
+  it('judges the sandbox binaries against the roots every isolated agent can write', async () => {
+    installManagedSocat(home);
+    const checks = await checkAgentIsolation({ pushCredentials: noPushCredentials, projects: noProjects,
+      config: { agents: { isolation: { allow_write: [bin] } } }, platform: 'linux', ...present(), harnesses: ['claude-code'] });
+    const sandbox = checks.find((check) => check.name === 'Claude Code sandbox');
+    expect(sandbox?.status).toBe('error');
+    expect(sandbox?.message).toBe(`missing bwrap (bwrap at ${join(bin, 'bwrap')}: ${join(bin, 'bwrap')} is in a directory an isolated agent can write): every isolated Claude Code agent is refused at launch`);
   });
 
   it('errors naming socat when it is missing on Linux, points at pan install, and installs nothing', async () => {

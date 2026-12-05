@@ -1,11 +1,11 @@
 /**
  * PAN-5754 / PAN-6073 test fixtures: stand-in sandbox binaries and Overdeck's managed socat.
  *
- * A launch never uses a binary in a directory the agent can write, and its policy lets the agent
- * write `/tmp`. So `trustedBinDir` makes its directory under the repository's
- * `node_modules/.cache`, not the system temp dir.
+ * A launch never uses a binary, or prepends a directory, in a root the agent can write, and its
+ * policy lets the agent write `/tmp`. So `trustedBinDir` and `homeOutsideTmp` make their
+ * directories under the repository's `node_modules/.cache`, not the system temp dir.
  */
-import { chmodSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { chmodSync, mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 
 import { sha256Hex, socatPathEntry } from '../../isolation-prereqs/socat.js';
@@ -23,13 +23,18 @@ export function writeBinaries(dir: string, names: readonly string[], label = dir
   }
 }
 
-/** A directory outside every root an isolated agent can write, holding `names`; remove it with `rmSync`. */
+/** A directory outside every root an isolated agent can write, holding `names` (real path); remove it with `removeDir`. */
 export function trustedBinDir(names: readonly string[]): string {
   const parent = join(process.cwd(), 'node_modules', '.cache');
   mkdirSync(parent, { recursive: true });
-  const dir = mkdtempSync(join(parent, 'pan-5754-sandbox-bin-'));
+  const dir = realpathSync(mkdtempSync(join(parent, 'pan-5754-sandbox-bin-')));
   writeBinaries(dir, names);
   return dir;
+}
+
+/** An empty directory outside `/tmp` (a test Overdeck home), real path; remove it with `removeDir`. */
+export function homeOutsideTmp(): string {
+  return trustedBinDir([]);
 }
 
 export function removeDir(dir: string): void {

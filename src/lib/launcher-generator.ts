@@ -18,7 +18,7 @@ import { getClaudeCodeLaunchModel } from './kimi-claude-routing.js';
 import { harnessLaunchLines } from './launcher-job-control.js';
 import { workspaceEnvLauncherLines } from './workspace-env.js';
 import { panCliShimLauncherLines } from './pan-cli-shim.js';
-import { isolationLauncherLines, isolationSettingsArg, launcherOwnPanPrefix, type LaunchIsolation } from './agent-isolation/launcher-lines.js';
+import { isolationLauncherLines, isolationPathFilterLines, isolationSettingsArg, launcherOwnPanPrefix, type LaunchIsolation } from './agent-isolation/launcher-lines.js';
 
 export type LauncherSpawnMode = 'conversation' | 'remote' | 'resume';
 
@@ -322,6 +322,7 @@ export function generateLauncherScript(config: LauncherConfig): string {
 
   // Shebang
   lines.push('#!/bin/bash');
+  lines.push(...isolationPathFilterLines(config.isolation)); // PAN-5754: before any command runs
 
   // Strip tmux/screen host-shell artifacts so nested tmux operations don't fail
   // with "sessions should be nested with care" (PAN-912). Preserve the pane's

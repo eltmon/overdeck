@@ -6,6 +6,7 @@ import { dirname, join } from 'node:path';
 
 import { shellQuote } from '../shell-quote.js';
 import { OVERDECK_AGENT_TOKEN_FILE } from './paths.js';
+import { pathFilterLines } from './prerequisites.js';
 
 /** What `prepareAgentIsolation` hands the launcher generator for one isolated launch. */
 export interface LaunchIsolation {
@@ -15,6 +16,11 @@ export interface LaunchIsolation {
   env: Record<string, string>;
   /** Unset before the harness starts (a long-lived terminal server may carry a stale value). */
   unsetEnv: string[];
+  /**
+   * The real paths of the roots the agent can write (claude-code launches only). The launcher first
+   * drops every PATH entry in or under one, and every empty or relative entry (`pathFilterLines`).
+   */
+  pathFilterRoots?: string[];
   /**
    * Directories put at the front of PATH, in this order: each holds only sandbox binaries the agent
    * cannot change, so no directory the agent can write shadows them (`prerequisites.ts`).
@@ -69,9 +75,14 @@ function settingsMergeLines(settingsFile: string): string[] {
   ];
 }
 
-/** The mkdir, export, PATH, unset, settings-merge and root-registration lines, in that order. */
+/** The PATH filter, which a launcher runs before any other command (empty when there is none). */
+export function isolationPathFilterLines(isolation: LaunchIsolation | undefined): string[] {
+  return isolation?.pathFilterRoots ? pathFilterLines(isolation.pathFilterRoots) : [];
+}
+
+/** The PATH filter, mkdir, export, PATH prepend, unset, settings-merge and root-registration lines, in that order. */
 export function isolationLauncherLines(isolation: LaunchIsolation): string[] {
-  const lines: string[] = [];
+  const lines: string[] = [...isolationPathFilterLines(isolation)];
   if (isolation.mkdirs.length > 0) lines.push(`mkdir -p -m 700 ${isolation.mkdirs.map(shellQuote).join(' ')} 2>/dev/null || true`);
   // noclobber opens with O_EXCL: an existing file, or a symlink planted at the path, is left alone.
   for (const file of isolation.touchFiles ?? []) lines.push(`( set -C; printf '%s' ${shellQuote(file.content)} > ${shellQuote(file.path)} ) 2>/dev/null || true`);

@@ -13,6 +13,8 @@ import { COMMONDIR_FIX, commondirProblem, mainGitDirOf } from '../../lib/agent-i
 import { findClaudeSandboxBinaries, SANDBOX_PREREQUISITE_FIX } from '../../lib/agent-isolation/prerequisites.js';
 import { defaultPushCredentialPaths, judgePushCredential, readPushCredential, type PushCredentialPaths } from '../../lib/agent-isolation/push-credential.js';
 import { readAgentIsolationConfig } from '../../lib/agent-isolation/config.js';
+import { sharedWritableRoots } from '../../lib/agent-isolation/policy.js';
+import { getOverdeckHome } from '../../lib/paths.js';
 import { loadGlobalConfig } from '../../lib/config-yaml/load.js';
 import type { YamlConfig } from '../../lib/config-yaml/schema.js';
 import type { RuntimeName } from '../../lib/runtimes/types.js';
@@ -128,8 +130,9 @@ export async function checkAgentIsolation(deps: AgentIsolationDoctorDeps = {}): 
   const harnesses = deps.harnesses ?? configuredHarnesses(config);
 
   if (platform === 'linux' && harnesses.includes('claude-code')) {
-    // Looks only (a launch also installs Overdeck's socat), without any one agent's writable dirs.
-    const binaries = await findClaudeSandboxBinaries({ install: false, writableRoots: [] }, { ...deps, platform });
+    // Looks only (a launch also installs Overdeck's socat), against the roots every agent can write.
+    const writableRoots = sharedWritableRoots(getOverdeckHome(), resolved.allowWrite);
+    const binaries = await findClaudeSandboxBinaries({ install: false, writableRoots }, { ...deps, platform });
     const socat = binaries.managedSocatDir ? "Overdeck's verified socat" : `socat (${binaries.linked.socat})`;
     checks.push(binaries.missing.length === 0
       ? { name: 'Claude Code sandbox', status: 'ok', message: `bwrap (${binaries.linked.bwrap}) and ${socat} found` }

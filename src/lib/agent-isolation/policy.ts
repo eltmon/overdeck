@@ -105,6 +105,15 @@ export const OVERDECK_HOME_WRITABLE_ENTRIES: readonly string[] = [
 ];
 
 /**
+ * The roots every isolated agent can write, whatever its workspace: `/tmp`, the writable entries
+ * of `<OVERDECK_HOME>`, the agent package caches and `allow_write`. `pan doctor` judges the
+ * sandbox binaries against these; a launch adds its own workspace and git dirs (`allowWrite`).
+ */
+export function sharedWritableRoots(overdeckHome: string, extraAllowWrite: readonly string[]): string[] {
+  return ['/tmp', ...OVERDECK_HOME_WRITABLE_ENTRIES.map((entry) => join(overdeckHome, entry)), join(overdeckHome, 'agent-caches'), ...extraAllowWrite];
+}
+
+/**
  * Credentials under the home directory, read-denied when present. A trailing `*` matches
  * sibling directories by prefix (Chrome channels). `~/.config/gh` is not here: agents push through
  * the gh credential helper (a documented residual).

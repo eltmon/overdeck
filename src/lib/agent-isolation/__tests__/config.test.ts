@@ -40,6 +40,23 @@ describe('readAgentIsolationConfig (PAN-5754 D-2, FR-14)', () => {
     expect(warn.mock.calls[0]![0]).toContain('rel/y');
   });
 
+  it("drops an allow_write entry that would let agents change Overdeck's own files", () => {
+    const original = process.env.OVERDECK_HOME;
+    process.env.OVERDECK_HOME = '/home/op/.overdeck';
+    try {
+      const warn = vi.fn();
+      const entries = ['/', '/home', '/home/op', '/home/op/.overdeck', '/home/op/.overdeck/bin', '/home/op/.overdeck/bin/isolation',
+        '/home/op/.overdeck/isolation/agent/a', '/home/op/.overdeck/tmp/scratch', '/home/op/.local/share/pnpm'];
+      const result = readAgentIsolationConfig({ agents: { isolation: { allow_write: entries } } }, warn);
+      expect(result.allowWrite).toEqual(['/home/op/.overdeck/tmp/scratch', '/home/op/.local/share/pnpm']);
+      expect(warn).toHaveBeenCalledTimes(7);
+      expect(warn.mock.calls[0]![0]).toContain("it would let isolated agents change Overdeck's own files");
+    } finally {
+      if (original === undefined) delete process.env.OVERDECK_HOME;
+      else process.env.OVERDECK_HOME = original;
+    }
+  });
+
   it('keeps an absolute allow_write path', () => {
     const warn = vi.fn();
     expect(readAgentIsolationConfig({ agents: { isolation: { allow_write: ['/srv/data'] } } }, warn).allowWrite).toEqual(['/srv/data']);

@@ -23,25 +23,31 @@ import { resolveIsolationPolicyInput } from '../policy-input.js';
 import { isolationLauncherLines, isolationSettingsArg, type LaunchIsolation } from '../launcher-lines.js';
 import { wrapCommandWithIsolation } from '../runtime-launch.js';
 import { socatPathEntry } from '../../isolation-prereqs/socat.js';
-import { installManagedSocat, removeDir, SOCAT_BYTES, socatDeps, trustedBinDir, writeBinaries } from './sandbox-fixtures.js';
+import { homeOutsideTmp, installManagedSocat, removeDir, SOCAT_BYTES, socatDeps, trustedBinDir, writeBinaries } from './sandbox-fixtures.js';
+import { setSandboxFinderForTests } from '../prerequisites.js';
 
+/** The Overdeck home: outside /tmp, which the policy lets the agent write (see sandbox-fixtures.ts). */
 let home: string;
-/** bwrap and socat stand-ins in a directory the agent cannot write (see sandbox-fixtures.ts). */
+/** The agent's workspace, a root it can write. */
+let workspace: string;
+/** bwrap and socat stand-ins in a directory the agent cannot write. */
 let trusted: string;
 const originalHome = process.env.OVERDECK_HOME;
 
 beforeEach(() => {
-  home = realpathSync(mkdtempSync(join(tmpdir(), 'pan-5754-launch-')));
-  trusted = realpathSync(trustedBinDir(['bwrap', 'socat']));
+  home = homeOutsideTmp();
+  workspace = realpathSync(mkdtempSync(join(tmpdir(), 'pan-5754-workspace-')));
+  trusted = trustedBinDir(['bwrap', 'socat']);
   process.env.OVERDECK_HOME = home;
+  // These tests exercise the real sandbox binary lookup (tests/setup.ts stubs it for everything else).
+  setSandboxFinderForTests(null);
 });
 
 afterEach(() => {
   vi.mocked(ensureIsolationToken).mockReset();
   if (originalHome === undefined) delete process.env.OVERDECK_HOME;
   else process.env.OVERDECK_HOME = originalHome;
-  rmSync(home, { recursive: true, force: true });
-  removeDir(trusted);
+  for (const dir of [home, workspace, trusted]) removeDir(dir);
 });
 
 const ISOLATION: LaunchIsolation = {
@@ -196,7 +202,7 @@ describe('files created before launch (PAN-5754)', () => {
 });
 
 function owner(overrides: Partial<OverdeckMcpLaunchOwner> = {}): OverdeckMcpLaunchOwner {
-  return { agentId: 'agent-pan-1', agentKind: 'agent', role: 'work', harness: 'claude-code', cwd: home, ...overrides };
+  return { agentId: 'agent-pan-1', agentKind: 'agent', role: 'work', harness: 'claude-code', cwd: workspace, ...overrides };
 }
 
 /** bwrap and socat on PATH; Overdeck's socat cannot be downloaded, so the PATH socat is used. */
@@ -321,23 +327,24 @@ describe('prepareAgentIsolation (PAN-5754 WI-6)', () => {
 
 describe('the sandbox binaries an isolated Claude Code launch runs (PAN-6073)', () => {
   /** Run the launcher's isolation lines in bash with `path`, then report where socat and bwrap resolve. */
-  function resolvedAfterLauncher(isolation: LaunchIsolation, path: string): { socat: string; bwrap: string } {
-    const script = [...isolationLauncherLines(isolation), 'command -v socat', 'command -v bwrap', 'readlink -f "$(command -v bwrap)"'].join('\n');
-    const result = spawnSync('bash', ['-c', script], { encoding: 'utf8', env: { PATH: path, HOME: home } });
+  function resolvedAfterLauncher(isolation: LaunchIsolation, path: string): { socat: string; bwrap: string; path: string } {
+    const script = [...isolationLauncherLines(isolation), 'command -v socat', 'command -v bwrap', 'readlink -f "$(command -v bwrap)"', 'printf "%s\\n" "$PATH"'].join('\n');
+    const result = spawnSync('/bin/bash', ['-c', script], { encoding: 'utf8', env: { PATH: path, HOME: home } });
     expect(result.status, result.stderr).toBe(0);
-    const [socat, , bwrap] = result.stdout.trim().split('\n');
-    return { socat: socat!, bwrap: bwrap! };
+    const [socat, , bwrap, finalPath] = result.stdout.trim().split('\n');
+    return { socat: socat!, bwrap: bwrap!, path: finalPath! };
   }
 
   it("puts Overdeck's verified socat and the usable bwrap ahead of copies the agent could plant earlier on PATH", async () => {
     const managed = installManagedSocat(home);
-    // A package-manager bin dir the agent can write, early on PATH, holding its own socat and bwrap.
-    const planted = join(home, 'pnpm-home');
+    // A bin dir the agent can write, early on PATH, holding its own socat and bwrap.
+    const planted = join(workspace, 'node_modules', '.bin');
     writeBinaries(planted, ['socat', 'bwrap'], 'planted');
     const { isolation } = await prepareAgentIsolation(owner(), { ...present(), searchPath: `${planted}:${trusted}` });
     const sandboxBin = join(home, 'isolation', 'agent', 'agent-pan-1', 'sandbox-bin');
     expect(isolation?.pathPrepend).toEqual([sandboxBin, socatPathEntry(home)]);
-    expect(resolvedAfterLauncher(isolation!, `${planted}:${trusted}:/usr/bin:/bin`)).toEqual({ socat: managed, bwrap: join(trusted, 'bwrap') });
+    const resolved = resolvedAfterLauncher(isolation!, `${planted}:${trusted}:/usr/bin:/bin`);
+    expect(resolved).toEqual({ socat: managed, bwrap: join(trusted, 'bwrap'), path: `${sandboxBin}:${socatPathEntry(home)}:${trusted}:/usr/bin:/bin` });
   });
 
   it("prepends no socat directory when Overdeck's copy is not verified, and uses a usable socat from PATH instead", async () => {
@@ -349,6 +356,7 @@ describe('the sandbox binaries an isolated Claude Code launch runs (PAN-6073)', 
     expect(isolation?.pathPrepend).toEqual([sandboxBin]);
     const resolved = resolvedAfterLauncher(isolation!, `${socatPathEntry(home)}:/usr/bin:/bin`);
     expect(resolved.socat).toBe(join(sandboxBin, 'socat'));
+    expect(resolved.path.split(':')[0]).toBe(sandboxBin);
     expect(realpathSync(resolved.socat)).toBe(join(trusted, 'socat'));
   });
 
@@ -358,15 +366,45 @@ describe('the sandbox binaries an isolated Claude Code launch runs (PAN-6073)', 
     expect(isolation?.pathPrepend?.at(-1)).toBe(socatPathEntry(home));
   });
 
-  it("keeps Overdeck's socat directory outside every directory an isolated agent can write", async () => {
-    const workspace = realpathSync(trustedBinDir([]));
-    try {
-      const policy = buildIsolationPolicy(await resolveIsolationPolicyInput({ kind: 'agent', id: 'agent-pan-1' }, workspace, {}));
-      const entry = socatPathEntry(home);
-      // This test's Overdeck home is itself under /tmp, so that one root is set aside.
-      expect(policy.allowWrite.filter((root) => root !== '/tmp' && (entry === root || entry.startsWith(`${root}/`)))).toEqual([]);
-    } finally {
-      removeDir(workspace);
+  it('keeps both prepended directories outside every directory an isolated agent can write', async () => {
+    const policy = buildIsolationPolicy(await resolveIsolationPolicyInput({ kind: 'agent', id: 'agent-pan-1' }, workspace, {}));
+    for (const entry of [socatPathEntry(home), join(home, 'isolation', 'agent', 'agent-pan-1', 'sandbox-bin')]) {
+      expect(policy.allowWrite.filter((root) => entry === root || entry.startsWith(`${root}/`)), entry).toEqual([]);
     }
+  });
+
+  it('refuses the launch, before any mint, when the Overdeck home is inside a root the agent can write', async () => {
+    // The workspace is the Overdeck home: Overdeck's socat directory is then agent-writable ...
+    installManagedSocat(home);
+    await expect(prepareAgentIsolation(owner({ cwd: home }), present()))
+      .rejects.toThrow(/missing: socat; Overdeck's socat: .* is in a directory an isolated agent can write\)\. Run pan install/);
+    // ... and so is the directory that would hold the bwrap link.
+    removeDir(socatPathEntry(home));
+    await expect(prepareAgentIsolation(owner({ cwd: home }), present()))
+      .rejects.toThrow(/sandbox binary directory refused \(.*sandbox-bin is in a directory an isolated agent can write\)/);
+    expect(ensureIsolationToken).not.toHaveBeenCalled();
+  });
+
+  it('mints no token at all, MCP token included, for a launch refused for its sandbox binaries (prepareAgentLaunchAccess)', async () => {
+    setSandboxFinderForTests(async () => ({ managedSocatDir: null, linked: {}, missing: ['socat'], notes: [] }));
+    await expect(prepareAgentLaunchAccess(owner())).rejects.toThrow(/Claude Code sandbox unavailable \(missing: socat\)/);
+    expect(existsSync(agentMcpTokenPathFor({ agentId: 'agent-pan-1', agentKind: 'agent' }))).toBe(false);
+    expect((await listAccessTokens()).filter((record) => record.agentId === 'agent-pan-1')).toEqual([]);
+  });
+
+  it('runs the PATH filter before any other launcher command', () => {
+    const planted = join(workspace, 'bin');
+    const marker = join(workspace, 'ran');
+    writeBinaries(planted, []);
+    for (const name of ['mkdir', 'node', 'cat', 'awk', 'mv', 'printf']) {
+      writeFileSync(join(planted, name), `#!/bin/sh\ntouch '${marker}'\n`, { mode: 0o755 });
+    }
+    const isolation: LaunchIsolation = { ...ISOLATION, rootFile: join(home, 'roots', 'a.json'), mkdirs: [join(home, 'm')], pathFilterRoots: [workspace] };
+    const script = generateLauncherScript({ ...WORK, workingDir: workspace, isolation, baseCommand: 'true' });
+    expect(script.split('\n')[1]).toBe(isolationLauncherLines(isolation)[0]);
+    const lines = [...isolationLauncherLines(isolation), 'printf "%s" "$PATH"'].join('\n');
+    const result = spawnSync('/bin/bash', ['-c', lines], { encoding: 'utf8', env: { PATH: `${planted}:/usr/bin:/bin`, HOME: home } });
+    expect(result.stdout).toBe('/usr/bin:/bin');
+    expect(existsSync(marker)).toBe(false);
   });
 });
