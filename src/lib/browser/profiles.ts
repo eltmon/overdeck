@@ -494,7 +494,10 @@ export const make = (browser: ServerBrowser['Service'], deps: BrowserProfilesDep
     attempt(async () => {
       await requireExisting(profileId);
       if (profileId === INCOGNITO_BROWSER_PROFILE_ID) {
-        // Nothing to clear when it is not open; closing it drops every incognito cookie.
+        // FR-12: clearing all forgets the profile's trusted certificates, open or not; closing the
+        // context below also drops Chromium's cached allowance.
+        if (scope === 'all') await deps.sites.deleteTrustForProfile(profileId);
+        // No cookies to clear when it is not open; closing it drops every incognito cookie.
         const context = await run(browser.liveContext(profileId));
         if (context === null) return { removed: 0, reloadedTabs: 0 };
         if (scope === 'google') return { ...(await clearProfileCookies(context, scope)), reloadedTabs: 0 };

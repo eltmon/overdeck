@@ -157,4 +157,29 @@ describe('BrowserProfiles.clearCookies (PAN-6044)', () => {
     const { browserProfiles } = await service();
     expect(await Effect.runPromise(browserProfiles.clearCookies('incognito', 'all'))).toEqual({ removed: 0, reloadedTabs: 0 });
   });
+
+  const trustIncognito = (origin: string) =>
+    sites.insertTrust({
+      profileId: 'incognito', origin, error: 'ERR_CERT_AUTHORITY_INVALID',
+      fingerprint256: 'ab'.repeat(32), issuer: 'CN=CA', subject: 'CN=x', validTo: null,
+    });
+
+  it("clearing all of incognito forgets its trusted certificates, open or not (FR-12)", async () => {
+    const { browserProfiles } = await service();
+    await trustIncognito('https://a.test');
+    await Effect.runPromise(browserProfiles.clearCookies('incognito', 'all'));
+    expect(await sites.listTrust('incognito')).toEqual([]);
+
+    await Effect.runPromise((await harness.host()).openTab({ owner: { kind: 'floating' }, profileId: 'incognito' }));
+    await trustIncognito('https://b.test');
+    await Effect.runPromise(browserProfiles.clearCookies('incognito', 'all'));
+    expect(await sites.listTrust('incognito')).toEqual([]);
+  });
+
+  it("clearing only Google cookies of incognito keeps its trusted certificates", async () => {
+    const { browserProfiles } = await service();
+    await trustIncognito('https://a.test');
+    await Effect.runPromise(browserProfiles.clearCookies('incognito', 'google'));
+    expect(await sites.listTrust('incognito')).toHaveLength(1);
+  });
 });
