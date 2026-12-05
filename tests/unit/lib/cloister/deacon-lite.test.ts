@@ -810,6 +810,32 @@ describe('deacon-lite', () => {
       expect(mocks.reapFinishedRemoteAgents.mock.invocationCallOrder[0])
         .toBeLessThan(mocks.recoverAdvisoryFollowups.mock.invocationCallOrder[0]!);
     });
+
+    it("logs a routine's duration when it outlasts the patrol interval (PAN-6066)", async () => {
+      mocks.listAgentStates.mockReturnValue([]);
+      mocks.liveAgentInventory.mockResolvedValue(inventory([]));
+      mocks.retryDeferredHandoffs.mockReturnValue(
+        new Promise<string[]>((resolve) => setTimeout(() => resolve([]), 90_000)),
+      );
+
+      const run = runDeaconLite();
+      await vi.advanceTimersByTimeAsync(90_000);
+      await run;
+
+      expect(mocks.logDeaconEvent).toHaveBeenCalledWith(
+        '[deacon-lite] retryDeferredHandoffs took 90s, longer than the 60s patrol interval',
+      );
+    });
+
+    it('logs no duration line for a routine under the interval', async () => {
+      mocks.listAgentStates.mockReturnValue([]);
+      mocks.liveAgentInventory.mockResolvedValue(inventory([]));
+
+      await runDeaconLite();
+
+      const lines = mocks.logDeaconEvent.mock.calls.map((call) => call[0] as string);
+      expect(lines.some((line) => line.includes('longer than the 60s patrol interval'))).toBe(false);
+    });
   });
 
   describe('runDeaconLitePatrol', () => {
@@ -892,6 +918,35 @@ describe('deacon-lite', () => {
       await expect(runDeaconLitePatrol()).resolves.toBeUndefined();
 
       expect(getDeaconLiteStatus().lastRunAt).not.toBeNull();
+    });
+
+    it('logs a still-running line when a tick joins a patrol stuck in one routine (PAN-6066)', async () => {
+      mocks.listAgentStates.mockReturnValue([]);
+      mocks.liveAgentInventory.mockResolvedValue(inventory([]));
+      let resolveRetry: (value: string[]) => void = () => {};
+      mocks.retryDeferredHandoffs.mockReturnValue(new Promise<string[]>((resolve) => { resolveRetry = resolve; }));
+
+      const first = runDeaconLitePatrol();
+      await vi.advanceTimersByTimeAsync(2 * 60_000);
+      runDeaconLitePatrol();
+
+      expect(mocks.logDeaconEvent).toHaveBeenCalledWith(
+        '[deacon-lite] patrol still running: retryDeferredHandoffs has run 120s',
+      );
+      resolveRetry([]);
+      await first;
+    });
+
+    it('logs the reaper pass duration and a still-running line on join (PAN-6066)', async () => {
+      mocks.reconcileClosedIssueAgents.mockReturnValue(new Promise<string[]>(() => {}));
+
+      runClosedIssueReapPass();
+      await vi.advanceTimersByTimeAsync(2 * 60_000);
+      runClosedIssueReapPass();
+
+      expect(mocks.logDeaconEvent).toHaveBeenCalledWith(
+        '[deacon-lite] reapClosedIssueAgents still running: 120s',
+      );
     });
   });
 
