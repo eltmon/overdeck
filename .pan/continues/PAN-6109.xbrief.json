@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6109",
   "created": "2026-12-05T20:56:01.580Z",
-  "updated": "2026-12-05T23:08:13.742Z",
+  "updated": "2026-12-05T23:08:20.498Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -22,7 +22,8 @@
       "doneAt": "2026-12-05T23:08:13.741Z"
     },
     "costwriter-record-all": {
-      "status": "pending"
+      "status": "completed",
+      "doneAt": "2026-12-05T23:08:20.498Z"
     },
     "reconcile-loops-batched": {
       "status": "pending"
@@ -78,6 +79,26 @@
     "paced-batch-writer.ac6": {
       "status": "completed",
       "doneAt": "2026-12-05T23:08:13.741Z"
+    },
+    "costwriter-record-all.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-05T23:08:20.498Z"
+    },
+    "costwriter-record-all.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-05T23:08:20.498Z"
+    },
+    "costwriter-record-all.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-05T23:08:20.498Z"
+    },
+    "costwriter-record-all.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-05T23:08:20.498Z"
+    },
+    "costwriter-record-all.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-05T23:08:20.498Z"
     }
   }
 }
