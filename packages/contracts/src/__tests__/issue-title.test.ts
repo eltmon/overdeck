@@ -113,6 +113,12 @@ describe("withSpokenIssueTitle", () => {
     ).toBe("pan 6038, Browser stream protocol, failed; pan 6038, Browser stream protocol, retried")
   })
 
+  it("keeps a complete short title even though it is under 10 characters shorter than the budget cutoff (CodeRabbit)", () => {
+    expect(withSpokenIssueTitle("pan 6038 has been merged", "PAN-6038", "Fix login")).toBe(
+      "pan 6038, Fix login, has been merged",
+    )
+  })
+
   it("cuts an 80-char title at a word boundary to at most 60 spoken chars, no ellipsis", () => {
     const result = withSpokenIssueTitle("pan 6038 has been merged", "PAN-6038", EIGHTY_CHAR_TITLE)
     const spokenTitle = result.slice("pan 6038, ".length, result.indexOf(", has been merged"))

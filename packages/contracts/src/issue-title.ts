@@ -56,9 +56,13 @@ function rewriteIdsForSpeech(value: string): string {
   return value.replace(/\b([A-Z]{2,})-(\d+)/g, (_m, prefix: string, num: string) => `${prefix.toLowerCase()} ${num}`)
 }
 
-function truncateSpokenTitle(title: string, max: number): string {
-  const collapsed = collapseWhitespace(rewriteIdsForSpeech(title))
-  let result = collapsed
+function normalizeSpokenTitle(title: string): string {
+  return collapseWhitespace(rewriteIdsForSpeech(title))
+}
+
+/** Cuts at a word boundary only when the normalized title exceeds max; a complete title is returned as is, however short. */
+function truncateSpokenTitle(normalized: string, max: number): string {
+  let result = normalized
   if (result.length > max) {
     const slice = result.slice(0, max)
     const lastSpace = slice.lastIndexOf(" ")
@@ -92,8 +96,13 @@ export function withSpokenIssueTitle(
   const roomForTitle = maxChars - utterance.length - ", ".length - trailingComma.length
   if (roomForTitle < 10) return utterance
 
-  const spokenTitle = truncateSpokenTitle(trimmedTitle, Math.min(ISSUE_TITLE_MAX_CHARS, roomForTitle))
-  if (spokenTitle.length < 10) return utterance
+  const normalizedTitle = normalizeSpokenTitle(trimmedTitle)
+  const effectiveMax = Math.min(ISSUE_TITLE_MAX_CHARS, roomForTitle)
+  const wasCut = normalizedTitle.length > effectiveMax
+  const spokenTitle = truncateSpokenTitle(normalizedTitle, effectiveMax)
+  // A complete title is kept however short; only a cut-down fragment this
+  // small is dropped as not worth speaking (CodeRabbit PAN-6118).
+  if (wasCut && spokenTitle.length < 10) return utterance
 
   const stamp = `, ${spokenTitle}${trailingComma}`
   if (utterance.slice(end).startsWith(stamp)) return utterance
