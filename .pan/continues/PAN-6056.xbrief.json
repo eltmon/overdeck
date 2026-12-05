@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6056",
   "created": "2026-12-05T11:03:11.284Z",
-  "updated": "2026-12-05T13:22:22.453Z",
+  "updated": "2026-12-05T13:22:32.815Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -312,6 +312,11 @@
     "spend-route.ac4": {
       "status": "completed",
       "doneAt": "2026-12-05T13:22:22.452Z"
+    },
+    "fleet-spend": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6056",
+      "claimedAt": "2026-12-05T13:22:32.815Z"
     }
   }
 }
