@@ -25,6 +25,7 @@ import {
 import { Effect } from 'effect';
 
 import type { BrowserHostInternals, ServerTab, ViewerState } from './host-types.js';
+import { resolveDialog } from './page-dialogs.js';
 import { normalizePreviewUrl } from './preview-url.js';
 import { chooseSelectOption, guardSelectPress, offerSelectMenu, releaseSelectHandle, stopSelectGuard } from './select-menu.js';
 import { releaseControl, takeControl, withdrawSelectMenu } from './tab-control.js';
@@ -245,6 +246,16 @@ export const handleViewerInput = async (
   if (tab.control.controller !== viewer.id) return;
   if (message.type === 'releaseControl') return releaseControl(tab, viewer, () => releaseViewerInput(viewer));
   if (message.type === 'ack') return;
+  // Answered at once, not queued: queued input may itself be waiting on this dialog.
+  if (message.type === 'dialog') {
+    return resolveDialog(tab, {
+      accept: message.accept,
+      promptText: message.promptText,
+      authChallengeId: message.authChallengeId,
+      username: message.username,
+      password: message.password,
+    });
+  }
   const dispatch = (input: BrowserStreamInput) => dispatchViewerInput(tab, viewer, input, deps);
   if (message.type === 'mouse' && message.action === 'move' && message.button === 'none' && message.buttons === 0) {
     return tab.control.humanLatest(viewer.id, `hover:${message.modifiers}`, message, dispatch);

@@ -36,12 +36,15 @@ export interface BrowserAgentClaim {
 
 const noop = () => undefined;
 
+/** Cuts to the dialog text limit without splitting a surrogate pair. */
+const cutDialogText = (text: string) => text.slice(0, BROWSER_STREAM_DIALOG_TEXT_LIMIT).replace(/[\uD800-\uDBFF]$/u, '');
+
 const dialogStatus = (tab: ServerTab): BrowserStreamDialog | null =>
   tab.dialog
     ? {
         type: tab.dialog.type,
-        message: tab.dialog.message.slice(0, BROWSER_STREAM_DIALOG_TEXT_LIMIT),
-        defaultValue: tab.dialog.defaultValue.slice(0, BROWSER_STREAM_DIALOG_TEXT_LIMIT),
+        message: cutDialogText(tab.dialog.message),
+        defaultValue: cutDialogText(tab.dialog.defaultValue),
         origin: tab.dialog.origin,
         ...(tab.dialog.authChallengeId ? { authChallengeId: tab.dialog.authChallengeId } : {}),
       }

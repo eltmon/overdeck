@@ -1,0 +1,129 @@
+import type { BrowserStreamInput, BrowserTabSnapshot } from '@overdeck/contracts';
+import { Effect, Exit, Queue, Scope } from 'effect';
+import { afterEach, describe, expect, it } from 'vitest';
+
+import type { ViewerOutput } from '../host-types.js';
+import { pageOrigin } from '../page-dialogs.js';
+import { hostHarness, settle, stopServerBrowser, type FakePage, type HostHarness } from './browser-host-fakes.js';
+
+// PAN-6038 (WI-8): JavaScript dialogs are held for the controller and shown to every viewer.
+
+afterEach(async () => {
+  await stopServerBrowser();
+});
+
+class FakeDialog {
+  readonly answers: Array<{ accept: boolean; text?: string | undefined }> = [];
+  constructor(
+    private readonly kind: string,
+    private readonly text: string,
+    private readonly initial = '',
+  ) {}
+  type() {
+    return this.kind;
+  }
+  message() {
+    return this.text;
+  }
+  defaultValue() {
+    return this.initial;
+  }
+  async accept(text?: string) {
+    this.answers.push({ accept: true, text });
+  }
+  async dismiss() {
+    this.answers.push({ accept: false });
+  }
+}
+
+async function openTab(harness: HostHarness): Promise<{ snapshot: BrowserTabSnapshot; page: FakePage }> {
+  const host = await harness.host();
+  const snapshot = await Effect.runPromise(host.openTab({ owner: { kind: 'issue', issueId: 'PAN-1' }, url: 'https://shop.test/orders' }));
+  const page = harness.context.pagesOpened.at(-1)!;
+  page.load('https://shop.test/orders', 'Orders');
+  await settle();
+  return { snapshot, page };
+}
+
+async function attach(harness: HostHarness, tabId: string) {
+  const host = await harness.host();
+  const scope = await Effect.runPromise(Scope.make());
+  const viewer = await Effect.runPromise(
+    host.attachViewer({ tabId, canOperate: true, maxWidth: 1280, maxHeight: 800, quality: 70 }).pipe(Scope.provide(scope)),
+  );
+  const seen: ViewerOutput[] = [];
+  return {
+    send: (message: BrowserStreamInput) => Effect.runPromise(viewer.input(message)),
+    control: async () => {
+      await settle();
+      seen.push(...(await Effect.runPromise(Queue.clear(viewer.output))));
+      return seen.filter((output): output is Extract<ViewerOutput, { type: 'control' }> => output.type === 'control').at(-1)!;
+    },
+    close: () => Effect.runPromise(Scope.close(scope, Exit.void)),
+  };
+}
+
+describe('page dialogs', () => {
+  it('shows a confirm to every viewer with its message and the page origin', async () => {
+    const harness = hostHarness();
+    const { snapshot, page } = await openTab(harness);
+    const controller = await attach(harness, snapshot.tabId);
+    const watcher = await attach(harness, snapshot.tabId);
+    page.emit('dialog', new FakeDialog('confirm', 'Delete order 1042?'));
+    const expected = { type: 'confirm', message: 'Delete order 1042?', defaultValue: '', origin: 'https://shop.test' };
+    expect((await controller.control()).dialog).toEqual(expected);
+    expect((await watcher.control()).dialog).toEqual(expected);
+  });
+
+  it('ignores a watcher answer and applies the controller answer', async () => {
+    const harness = hostHarness();
+    const { snapshot, page } = await openTab(harness);
+    const controller = await attach(harness, snapshot.tabId);
+    const watcher = await attach(harness, snapshot.tabId);
+    const dialog = new FakeDialog('prompt', 'Your name?', 'Ada');
+    page.emit('dialog', dialog);
+    await watcher.send({ type: 'dialog', accept: true, promptText: 'Mallory' });
+    expect(dialog.answers).toEqual([]);
+    await controller.send({ type: 'dialog', accept: true, promptText: 'Grace' });
+    expect(dialog.answers).toEqual([{ accept: true, text: 'Grace' }]);
+    expect((await controller.control()).dialog).toBeNull();
+    expect((await watcher.control()).dialog).toBeNull();
+  });
+
+  it('dismisses when the controller cancels', async () => {
+    const harness = hostHarness();
+    const { snapshot, page } = await openTab(harness);
+    const controller = await attach(harness, snapshot.tabId);
+    const dialog = new FakeDialog('alert', 'Saved.');
+    page.emit('dialog', dialog);
+    await controller.send({ type: 'dialog', accept: false });
+    expect(dialog.answers).toEqual([{ accept: false }]);
+  });
+
+  it('accepts beforeunload at once while the tab is closing', async () => {
+    const harness = hostHarness();
+    const { snapshot, page } = await openTab(harness);
+    const viewer = await attach(harness, snapshot.tabId);
+    const dialog = new FakeDialog('beforeunload', '');
+    // The page's unsaved-changes guard fires while the tab closes.
+    page.close = async () => {
+      page.emit('dialog', dialog);
+      page.closed = true;
+      page.emit('close');
+    };
+    await Effect.runPromise((await harness.host()).closeTab(snapshot.tabId));
+    await settle();
+    expect(dialog.answers).toEqual([{ accept: true, text: undefined }]);
+    expect(page.closed).toBe(true);
+    await viewer.close();
+  });
+});
+
+describe('pageOrigin', () => {
+  it('is the origin for web pages and empty for pages without one', () => {
+    expect(pageOrigin('https://shop.test:8443/a?b')).toBe('https://shop.test:8443');
+    expect(pageOrigin('about:blank')).toBe('');
+    expect(pageOrigin('data:text/html,hi')).toBe('');
+    expect(pageOrigin('not a url')).toBe('');
+  });
+});
