@@ -417,7 +417,13 @@ export function deduplicateEvents(): number {
   let pendingChars = 0;
   const flush = () => {
     if (pending.length === 0) return;
-    writeSync(fd, pending.join('')); // at most ~1 MiB per write
+    // writeSync can return fewer bytes than requested (e.g. a nearly full
+    // disk); loop until every byte of the batch (at most ~1 MiB) lands.
+    const buffer = Buffer.from(pending.join(''), 'utf-8');
+    let offset = 0;
+    while (offset < buffer.length) {
+      offset += writeSync(fd, buffer, offset, buffer.length - offset);
+    }
     pending = [];
     pendingChars = 0;
   };

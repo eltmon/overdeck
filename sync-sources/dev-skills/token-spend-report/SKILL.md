@@ -22,8 +22,9 @@ Overdeck token spend report published at
 ## Non-Negotiables
 
 - Use `~/.overdeck/costs/events.jsonl` as the single report data source.
-- Sort events by `ts` before aggregating. Backfill can append older reconstructed
-  events after newer rows.
+- Aggregate in file order. The sums and per-key totals do not depend on event
+  order; only the sorted outputs (`monthly`, `dailyCosts`) need chronological
+  order, applied after aggregation.
 - Run `pan cost backfill` first. Use dry-run first, then `pan cost backfill --write`
   when the dry-run summary is sane.
 - Keep the per-harness coverage boundary from

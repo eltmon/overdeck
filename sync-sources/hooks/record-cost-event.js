@@ -41339,8 +41339,8 @@ function scanJsonlLinesSync(path, options = {}) {
 		lastLine: null
 	};
 	const chunkBytes = Math.max(1, options.chunkBytes ?? 65536);
-	const fd = openSync$1(path, "r");
 	const readBuffer = Buffer.allocUnsafe(chunkBytes);
+	const fd = openSync$1(path, "r");
 	let carry = Buffer.alloc(0);
 	let carryOffset = startOffset;
 	let position = startOffset;

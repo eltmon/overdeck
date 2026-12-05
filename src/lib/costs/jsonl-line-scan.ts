@@ -40,8 +40,10 @@ export function scanJsonlLinesSync(path: string, options: JsonlScanOptions = {})
   }
 
   const chunkBytes = Math.max(1, options.chunkBytes ?? JSONL_SCAN_CHUNK_BYTES);
-  const fd = openSync(path, 'r');
+  // Allocate before opening: an oversized chunkBytes throws here, and doing
+  // it first means that throw never leaves the fd open.
   const readBuffer = Buffer.allocUnsafe(chunkBytes);
+  const fd = openSync(path, 'r');
   let carry = Buffer.alloc(0);
   let carryOffset = startOffset;
   let position = startOffset;
