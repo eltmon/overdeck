@@ -2801,6 +2801,37 @@ User docs: `features/usage.mdx`.
   source `fixture`) and makes no upstream call, also in a peer dashboard
   (`OVERDECK_DISABLE_DEACON=1`). UAT screenshots use
   `tests/fixtures/plan-usage/*.json`, written by `generate.mjs` there.
+- **S2 providers (PAN-6055).** Every snapshot lists the twelve providers in
+  `src/lib/plan-usage/providers.ts` (Claude, Codex, Kimi Code, Grok, z.ai,
+  OpenCode Go, Cursor, Copilot, MiniMax, DeepSeek, Antigravity, Muse), routed
+  providers first (`provider-order.ts`), then one provider per HTTP source
+  whose accounts name no known provider. Each non-S1 provider has a collector
+  (`src/lib/plan-usage/<provider>.ts`, interface in `collector.ts`) run as unit
+  `collector:<id>` by `services/plan-usage-collectors.ts`, with the S1 backoff
+  and keep-good rules (`services/plan-usage-records.ts`). Hubs and HTTP
+  sources are units `hub:<id>` / `http:<id>`: a hub read
+  (`readPool({ baseUrl, managementKey, readGrok })`) never touches routing,
+  and an HTTP source reads the bounded `HttpQuotaResponse` v1 body
+  (`src/lib/plan-usage/http-source.ts`). Each source's own status is
+  `getPlanUsageSourceStatus`.
+- **Consent gate (PAN-6055 D-4).** `src/lib/plan-usage/access.ts`
+  `accessGate` runs before a collector: `denied` gives `not_configured`
+  "Usage access is off" and `ask` on a local reader gives `needs_consent`;
+  neither reads anything. For Claude and Codex, `denied` skips the token read,
+  poll, live drops, rollouts and the pool duplicate check, and the service
+  writes `~/.overdeck/cache/plan-usage/claude-access-off`, which
+  `statusline.sh` honours.
+- **Credential store (PAN-6055 D-1).** `src/lib/plan-usage/credentials.ts`
+  keeps each key or source secret in its own 0600 file under
+  `~/.overdeck/secrets/plan-usage/` (folder 0700), written to a `.partial`
+  file and renamed. No route returns a value.
+- **Admin routes (PAN-6055).** `routes/plan-usage-setup.ts`:
+  `GET /api/plan-usage/setup`, `PUT /api/plan-usage/access/:provider`,
+  `PUT|DELETE /api/plan-usage/credentials/:id`, `POST /api/plan-usage/sources`
+  and `DELETE /api/plan-usage/sources/:id`. None is in `ROUTE_SCOPES` (admin
+  default); every mutation needs the internal token or a trusted Origin and
+  refuses bodies over 8 KiB. After a change the route calls
+  `markPlanUsageDue` and waits (at most 20 s) for that unit's read.
 
 ## Left column (PAN-5293)
 
