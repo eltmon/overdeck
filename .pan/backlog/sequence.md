@@ -1,6 +1,6 @@
 # Backlog Sequence
 
-_Last sequenced: 2026-12-05T01:03:17Z · model: claude-opus-5-5 · open: 710_
+_Last sequenced: 2026-12-05T01:33:20Z · model: claude-opus-5-5 · open: 724_
 
 
 | rank | issue | size | importance | condition | epic | depends-on | why |
@@ -8,6 +8,8 @@ _Last sequenced: 2026-12-05T01:03:17Z · model: claude-opus-5-5 · open: 710_
 | 1 | PAN-5986 | M | high | ok |  |  | In planning: persist pending request_secret/link_machine metadata so deploy restarts stop dropping them; never store secret values. |
 | 1 | PAN-6033 | L | medium | ok |  |  | In pipeline: Home becomes one sheet (status line, composer, one needs-you-first list); Feature registry moves to Knowledge. |
 | 1 | PAN-6034 | L | medium | ok |  | PAN-6032 | In pipeline: Home composer parity (attach, / commands, $ skills, Send mode); starts only after PAN-6032 merges. |
+| 1 | PAN-6036 | S | medium | ok |  |  | In pipeline: clickable mockup of browser pane, Design Mode, send popover and cookie import; gates all browser UI. |
+| 1 | PAN-6037 | L | medium | ok |  |  | In pipeline: server-owned Chromium via Playwright, tab model, pan browser setup; the host every other pillar builds on. |
 | 5 | PAN-5567 | S | high | ok |  |  | Codex app-server threads hardcode on-request/workspace-write, so Read-only and Full access settings never apply. |
 | 7 | PAN-5566 | M | high | ok |  |  | UI/help text says Auto blocks destructive calls but the hook approves all; repo .pan.yaml can set bypass mode. |
 | 8 | PAN-5385 | S | critical | ok |  |  | Anywhere remote access is down for trickle clients: machine drops ICE candidates sent before session registers; small server fix |
@@ -282,11 +284,21 @@ _Last sequenced: 2026-12-05T01:03:17Z · model: claude-opus-5-5 · open: 710_
 | 288 | PAN-2210 | M | high | ok |  |  | Rewritten pan done has no slot handling: a slot agent takes the issue-level PR/review path. Must record slot completion only. |
 | 292 | PAN-2754 | S | high | ok |  |  | `always` is inert |
 | 293 | PAN-2809 | M | high | ok |  |  | Live-terminal Playwright UAT blocked in containerized workspaces (node-pty musl/glibc mismatch + Vite/Traefik WS Origin 403) |
+| 296 | PAN-6035 | XL | medium | ok | ✓ |  | Epic: Overdeck Browser parity, 17 pillars P0-P16 with PRD; P0 mockup and P1 browser host already in pipeline. |
+| 297 | PAN-6038 | L | medium | ok |  | PAN-6036, PAN-6037 | /ws/browser stream protocol and BrowserPane viewer with take/release; unblocks P3-P7 and P11-P16. |
 | 299 | PAN-1766 | S | high | ok |  |  | work agents hang on Claude Code settings-file protection when editing .claude/** |
 | 300 | PAN-4853 | M | low | ok |  |  | SageOx dashboard views (session tab, context trace, project panel); blocked by PAN-4852; session-to-issue mapping is a checkpoint |
+| 300 | PAN-6039 | L | medium | ok |  | PAN-6036, PAN-6038 | Browser chrome: tabs, omnibox, history, find, zoom, viewport, downloads, PiP; needs P0 mockup and P2 stream. |
+| 300 | PAN-6040 | L | medium | ok |  | PAN-6036, PAN-6038 | Design Mode on streamed tabs (grab, annotate, region, draw, style tweaks); needs P0 and P2. |
 | 301 | PAN-2266 | M | high | ok |  |  | feat: add zcode harness and make it the default for glm-5.2 |
 | 302 | PAN-1578 | M | high | ok |  |  | GitHub Copilot CLI as a first-class harness (pipeline peer to Claude Code, Pi, Codex) |
+| 302 | PAN-6042 | L | medium | ok |  | PAN-6038 | Agent browser control: browser_* MCP tools and pan browser verbs on the tab the human sees; needs P2. |
+| 303 | PAN-6041 | M | medium | ok |  | PAN-6036, PAN-6040 | Deliver Design Mode annotations to conversations and issue agents (chips, envelope, Send-to); needs P4. |
+| 304 | PAN-6044 | L | medium | ok |  | PAN-6036, PAN-6037 | Browser profiles, scopes, per-machine partitions, identity, site permissions, cert trust; needs P0/P1. |
 | 305 | PAN-466 | M | high | ok |  |  | Add QwenCoder CLI as a supported runtime alongside Claude Code and Codex |
+| 306 | PAN-6043 | L | medium | ok |  | PAN-6042 | Agent observability: console, network, HAR, intercept, emulation, storage, PDF, recording; needs P6. |
+| 308 | PAN-6045 | L | medium | ok |  | PAN-6036, PAN-6044 | Import cookies from Chrome-family, Firefox/Zen, Safari and JSON on macOS/Linux/Windows; needs P8 profiles. |
+| 310 | PAN-6047 | L | medium | ok |  | PAN-6038, PAN-6042 | Dev-server discovery; browse linked-machine and Fly workspaces through their network; needs P2 and P6. |
 | 311 | PAN-1311 | M | high | needs-refinement |  |  | Swarm: fast-track tier |
 | 313 | PAN-4863 | S | medium | ok |  |  | Manual AC-10 check of Anywhere connect on a real systemd VPS; needs a release shipping `pan connect` and a human-provisioned VPS. |
 | 314 | PAN-1246 | M | high | ok |  |  | Perf: projection-cached VCS driver for diff/checkpoint reads (port of t3code #2586) |
@@ -295,16 +307,22 @@ _Last sequenced: 2026-12-05T01:03:17Z · model: claude-opus-5-5 · open: 710_
 | 317 | PAN-1915 | M | high | ok |  |  | enhancement(security): API key at-rest hardening |
 | 318 | PAN-4886 | S | medium | ok |  |  | Live relay check on Fly unrun three times: device codes expire unapproved. Needs an operator present to approve one code. |
 | 319 | PAN-1435 | XS | high | ok |  |  | API keys in ~/.panopticon/config.yaml stored as plaintext |
+| 320 | PAN-6049 | M | low | ok |  | PAN-6038 | DevTools docked in the browser pane; needs P2 stream. |
 | 322 | PAN-4297 | L | medium | ok |  |  | Hosted encrypted vault on overdeck.ai in tester mode; account service built 2026-10-02, billing no longer a prerequisite |
 | 323 | PAN-2350 | L | high | needs-refinement | ✓ |  | Epic rebaselined 2026-09-28; account service and share-service slice 1 built 2026-10-02. Children carry the order. |
 | 324 | PAN-1217 | XS | high | ok |  |  | Requirements reviewer: classify each AC as in_pr_scope vs whole_feature_scope, only !-block in-PR-scope items |
 | 325 | PAN-2079 | M | high | needs-refinement |  |  | Inbox spine: boot reconciliation (producer #1) is gone; may still be worth pursuing for pending AUQ, cost alerts and other producers |
+| 325 | PAN-6046 | L | low | ok |  | PAN-6036, PAN-6044 | Password manager and passkeys/security keys in browser profiles; needs P8. |
+| 325 | PAN-6052 | M | low | ok |  | PAN-6038 | User screenshots and recordings, capture storage, local HTML preview, Share as artifact; needs P2. |
 | 326 | PAN-4204 | S | medium | ok |  | PAN-4203 | Sync-main conflict error dumps every file path; show the count, a Replan button, and Open workspace only for few conflicts. |
 | 327 | PAN-1219 | M | high | needs-refinement |  |  | Promote across-cycle review state to first-class data (cycle SHA, prior findings) instead of prompt-derived |
 | 328 | PAN-1451 | M | high | needs-refinement |  |  | PAN-1124 follow-up: complete planning-on-main pivot (dropped ACs from scope drift) |
 | 329 | PAN-1452 | M | high | ok |  |  | PAN-1381 follow-up: per-reviewer restart with model override (architectural mismatch with PAN-1048) |
 | 330 | PAN-1553 | M | high | ok |  |  | Investigate Claude Code Fast mode support (and fast-tier pricing) |
+| 330 | PAN-6048 | L | low | ok |  | PAN-6044 | Manifest V3 Chrome extensions in browser profiles; needs P8. |
 | 334 | PAN-1479 | M | high | ok |  |  | RTK: Add telemetry to measure token savings from bash output compression |
+| 335 | PAN-6050 | XL | low | ok |  | PAN-6038, PAN-6042 | Desktop app native webview with CDP relay, native PiP, tunnel, OS passkey bridges; needs P2 and P6. |
+| 335 | PAN-6051 | L | low | ok |  | PAN-6038 | Mobile app browser: streamed tabs, touch, PiP, open-on-device tunnelled webview; needs P2. |
 | 336 | PAN-2720 | M | high | ok |  |  | File-size ratchet counts lines, so it rewards line-packing on the god files it means to improve |
 | 338 | PAN-2358 | M | high | ok |  |  | PAN-2145 follow-up: restore PAN-1535 hardening in transformMessageForHarness (rewritten during conversations.ts decomposition) |
 | 339 | PAN-5495 | S | medium | ok |  |  | MCP relay S-F: Google Trust Services fallback CA via EAB when Let's Encrypt rate-limits. S-D (PAN-5493) closed; unblocked. |
@@ -455,7 +473,6 @@ _Last sequenced: 2026-12-05T01:03:17Z · model: claude-opus-5-5 · open: 710_
 | 513 | PAN-817 | M | medium | ok |  |  | Improve planning dialog layout and content fit |
 | 517 | PAN-646 | XS | medium | needs-refinement |  |  | Cancel no longer clears beads or a record; a Recover workflow now means reopening the tracker issue and re-planning |
 | 518 | PAN-532 | M | medium | ok |  |  | Per-project and per-issue model overrides for pipeline roles |
-| 520 | PAN-2685 | M | medium | ok |  |  | Annotated live preview: Codex-style annotate-the-app feedback delivered to agents |
 | 521 | PAN-2626 | M | medium | ok |  |  | allow composer model switching within the same model family (e.g. Sonnet → Fable) |
 | 522 | PAN-5231 | S | medium | ok |  |  | Explorer: retrying Send through pipeline after a partial failure creates a second issue and branch. |
 | 522 | PAN-5575 | S | medium | ok |  |  | TTS Voice Map and Utterance Templates offer 10 event keys nothing emits; mapped voices and templates never apply. |
@@ -483,8 +500,6 @@ _Last sequenced: 2026-12-05T01:03:17Z · model: claude-opus-5-5 · open: 710_
 | 546 | PAN-5201 | XL | medium | ok |  |  | Speaker-aware STT: diarizing engines (Speechmatics, AssemblyAI, Muse, Voxtral, NeMo) and one VoiceSettings contract. |
 | 547 | PAN-2392 | M | medium | needs-refinement |  |  | Standing Crew survives; panel becomes a cost view from cost_events + tier-metrics; verdict/escalation columns need a new source. |
 | 548 | PAN-2335 | XS | medium | ok |  |  | chore: review the full open backlog for junk/stale/nonsensical issues |
-| 549 | PAN-2295 | L | medium | needs-refinement |  |  | built-in web browser surface (openable like terminal/Claude Code/Codex) + native Agentation integration |
-| 549 | PAN-6035 | XL | medium | needs-refinement | ✓ |  | Epic: Overdeck Browser parity (streamed browser, annotate-to-agent, cookie import); body is a PRD placeholder, no children yet. |
 | 550 | PAN-3767 | S | medium | ok |  |  | Model switch could hang at 'Saving…'; onError toast landed, remaining work is reproducing the hang on a healthy server. |
 | 551 | PAN-3615 | S | medium | needs-refinement |  |  | TTS silent 9+ days from four stacked failures; three already fixed, only follow-ups remain — rescope to what is left. |
 | 552 | PAN-3558 | S | medium | ok |  |  | Subagent rail shows no model or provider, so mixed-model orchestration needs a transcript open per row to see what it is running. |
@@ -528,7 +543,6 @@ _Last sequenced: 2026-12-05T01:03:17Z · model: claude-opus-5-5 · open: 710_
 | 603 | PAN-1653 | XS | medium | ok |  |  | batch local embedding in buildDocsIndex (salvaged from PAN-1617 workspace) |
 | 604 | PAN-5309 | S | low | ok |  |  | CodeRabbit minor findings on the PAN-5283 Flywheel page redesign; verify each against main before fixing. |
 | 605 | PAN-5308 | S | low | ok |  |  | CodeRabbit findings on the PAN-5282 CLIProxy v8 upgrade: config-write ordering, Windows upgrade staging. |
-| 608 | PAN-1550 | M | medium | ok |  |  | BrowserPane half only; the FilesPane half is superseded by the PAN-5183 file explorer, whose children have all closed. |
 | 609 | PAN-1545 | XS | medium | ok |  |  | New Terminal button |
 | 610 | PAN-1542 | XS | medium | ok |  |  | Spawn-refusal modal: render the three-button workflow on dirty-workspace 409 |
 | 613 | PAN-1485 | S | medium | needs-refinement |  |  | Remaining scope after #4655 auto-settle: day-10 archive + favorite clearing; close-or-keep is an operator call. |
@@ -729,6 +743,14 @@ New in-pipeline issue with a committed PRD and approved mockups; pinned at rank 
 ### PAN-6034 (rank 1)
 
 New in-pipeline issue pinned at rank 1; its body states it depends on PAN-6032 because both change HomeComposer.tsx.
+
+### PAN-6036 (rank 1)
+
+New in-pipeline pillar pinned at rank 1; the operator approves this mockup before any browser UI pillar starts.
+
+### PAN-6037 (rank 1)
+
+New in-pipeline pillar pinned at rank 1; P2, P8 and everything downstream need this host.
 
 ### PAN-5567 (rank 5)
 
@@ -1030,14 +1052,6 @@ New substrate bug placed in a freed critical-tier slot. One transient fetch fail
 
 New this pass and a one-line class of defect with outsized cost. Review feedback is written to the resolved .overdeck/feedback directory but the path handed to the work agent is a hardcoded .pan/feedback that no longer exists after the rebrand, and the deacon merge gate reads the same dead path. Agents are told to fix findings they cannot find, and the gate counts zero feedback files no matter how many exist. Condition changed after the PAN-3917 cut: the deacon merge gate is gone; only the agent-side .pan/feedback path pointer remains to verify — re-scope.
 
-### PAN-3653 (rank 51)
-
-New this pass, labelled blocks-main. A strike that correctly stops because its gate is blocked by red main has no owner that wakes it when main goes green: the session stays alive, so liveness calls it healthy and pan recover refuses with 'already has a live harness runtime'. The urgent path exists precisely to unblock the pipeline fast, so a strike that silently idles through the clearing of its own blocker defeats the mechanism.
-
-### PAN-3805 (rank 53)
-
-Idle remediation is now deacon-lite nudge routines; triage asks to verify the Codex app-server delivery bypass against that implementation. The persistent-session invariant still forbids codex exec; rank held.
-
 
 <!-- machine-readable; do not hand-edit below this line -->
 
@@ -1045,10 +1059,10 @@ Idle remediation is now deacon-lite nudge routines; triage asks to verify the Co
 {
   "version": 1,
   "project": "overdeck",
-  "generatedAt": "2026-12-05T01:03:17Z",
+  "generatedAt": "2026-12-05T01:33:20Z",
   "model": "claude-opus-5-5",
   "pass": "incremental",
-  "openCount": 710,
+  "openCount": 724,
   "nodes": [
     {
       "issue": "PAN-5986",
@@ -1088,6 +1102,32 @@ Idle remediation is now deacon-lite nudge routines; triage asks to verify the Co
       ],
       "why": "In pipeline: Home composer parity (attach, / commands, $ skills, Send mode); starts only after PAN-6032 merges.",
       "rationale": "New in-pipeline issue pinned at rank 1; its body states it depends on PAN-6032 because both change HomeComposer.tsx.",
+      "gate": "auto",
+      "planning": "auto"
+    },
+    {
+      "issue": "PAN-6036",
+      "rank": 1,
+      "size": "S",
+      "importance": "medium",
+      "score": 62,
+      "condition": "ok",
+      "dependsOn": [],
+      "why": "In pipeline: clickable mockup of browser pane, Design Mode, send popover and cookie import; gates all browser UI.",
+      "rationale": "New in-pipeline pillar pinned at rank 1; the operator approves this mockup before any browser UI pillar starts.",
+      "gate": "auto",
+      "planning": "auto"
+    },
+    {
+      "issue": "PAN-6037",
+      "rank": 1,
+      "size": "L",
+      "importance": "medium",
+      "score": 62,
+      "condition": "ok",
+      "dependsOn": [],
+      "why": "In pipeline: server-owned Chromium via Playwright, tab model, pan browser setup; the host every other pillar builds on.",
+      "rationale": "New in-pipeline pillar pinned at rank 1; P2, P8 and everything downstream need this host.",
       "gate": "auto",
       "planning": "auto"
     },
@@ -4604,6 +4644,36 @@ Idle remediation is now deacon-lite nudge routines; triage asks to verify the Co
       "planning": "auto"
     },
     {
+      "issue": "PAN-6035",
+      "rank": 296,
+      "size": "XL",
+      "importance": "medium",
+      "score": 58,
+      "condition": "ok",
+      "dependsOn": [],
+      "why": "Epic: Overdeck Browser parity, 17 pillars P0-P16 with PRD; P0 mockup and P1 browser host already in pipeline.",
+      "rationale": "The epic now has a committed PRD and 17 pillar issues with explicit build order, and the operator pre-approved porting Orca and t3code code, so it moves up from the placeholder band to sit just ahead of its next workable pillar (P2). It also supersedes PAN-2295, PAN-1550 and PAN-2685, which closed.",
+      "gate": "auto",
+      "planning": "auto",
+      "isEpic": true
+    },
+    {
+      "issue": "PAN-6038",
+      "rank": 297,
+      "size": "L",
+      "importance": "medium",
+      "score": 60,
+      "condition": "ok",
+      "dependsOn": [
+        "PAN-6036",
+        "PAN-6037"
+      ],
+      "why": "/ws/browser stream protocol and BrowserPane viewer with take/release; unblocks P3-P7 and P11-P16.",
+      "rationale": "First pillar after P0/P1 and the hub of the epic: nine later pillars depend on it, so it ranks first among the unstarted ones.",
+      "gate": "auto",
+      "planning": "auto"
+    },
+    {
       "issue": "PAN-1766",
       "rank": 299,
       "size": "S",
@@ -4625,6 +4695,38 @@ Idle remediation is now deacon-lite nudge routines; triage asks to verify the Co
       "dependsOn": [],
       "why": "SageOx dashboard views (session tab, context trace, project panel); blocked by PAN-4852; session-to-issue mapping is a checkpoint",
       "rationale": "Its blocker PAN-4852 has closed, so the dependency is cleared; rank holds because nothing else about the issue changed.",
+      "gate": "auto",
+      "planning": "auto"
+    },
+    {
+      "issue": "PAN-6039",
+      "rank": 300,
+      "size": "L",
+      "importance": "medium",
+      "score": 54,
+      "condition": "ok",
+      "dependsOn": [
+        "PAN-6036",
+        "PAN-6038"
+      ],
+      "why": "Browser chrome: tabs, omnibox, history, find, zoom, viewport, downloads, PiP; needs P0 mockup and P2 stream.",
+      "rationale": "Core user-facing chrome on top of P2; ranked right after it in the epic order.",
+      "gate": "auto",
+      "planning": "auto"
+    },
+    {
+      "issue": "PAN-6040",
+      "rank": 300,
+      "size": "L",
+      "importance": "medium",
+      "score": 56,
+      "condition": "ok",
+      "dependsOn": [
+        "PAN-6036",
+        "PAN-6038"
+      ],
+      "why": "Design Mode on streamed tabs (grab, annotate, region, draw, style tweaks); needs P0 and P2.",
+      "rationale": "Design Mode is the headline annotate-to-agent capability; ranked with P3 right after P2.",
       "gate": "auto",
       "planning": "auto"
     },
@@ -4653,6 +4755,53 @@ Idle remediation is now deacon-lite nudge routines; triage asks to verify the Co
       "planning": "interactive"
     },
     {
+      "issue": "PAN-6042",
+      "rank": 302,
+      "size": "L",
+      "importance": "medium",
+      "score": 56,
+      "condition": "ok",
+      "dependsOn": [
+        "PAN-6038"
+      ],
+      "why": "Agent browser control: browser_* MCP tools and pan browser verbs on the tab the human sees; needs P2.",
+      "rationale": "Agent control of the shared tab is a main reason for a server-owned browser; ranked right after P3/P4 and unblocks P7, P11, P14.",
+      "gate": "auto",
+      "planning": "auto"
+    },
+    {
+      "issue": "PAN-6041",
+      "rank": 303,
+      "size": "M",
+      "importance": "medium",
+      "score": 54,
+      "condition": "ok",
+      "dependsOn": [
+        "PAN-6036",
+        "PAN-6040"
+      ],
+      "why": "Deliver Design Mode annotations to conversations and issue agents (chips, envelope, Send-to); needs P4.",
+      "rationale": "Completes the annotate-to-agent loop once P4 lands.",
+      "gate": "auto",
+      "planning": "auto"
+    },
+    {
+      "issue": "PAN-6044",
+      "rank": 304,
+      "size": "L",
+      "importance": "medium",
+      "score": 50,
+      "condition": "ok",
+      "dependsOn": [
+        "PAN-6036",
+        "PAN-6037"
+      ],
+      "why": "Browser profiles, scopes, per-machine partitions, identity, site permissions, cert trust; needs P0/P1.",
+      "rationale": "Profiles gate cookie import, passwords and extensions (P9, P10, P12); depends only on P0/P1.",
+      "gate": "auto",
+      "planning": "auto"
+    },
+    {
       "issue": "PAN-466",
       "rank": 305,
       "size": "M",
@@ -4661,6 +4810,53 @@ Idle remediation is now deacon-lite nudge routines; triage asks to verify the Co
       "condition": "ok",
       "dependsOn": [],
       "why": "Add QwenCoder CLI as a supported runtime alongside Claude Code and Codex",
+      "gate": "auto",
+      "planning": "auto"
+    },
+    {
+      "issue": "PAN-6043",
+      "rank": 306,
+      "size": "L",
+      "importance": "medium",
+      "score": 48,
+      "condition": "ok",
+      "dependsOn": [
+        "PAN-6042"
+      ],
+      "why": "Agent observability: console, network, HAR, intercept, emulation, storage, PDF, recording; needs P6.",
+      "rationale": "Extends P6 agent control with observability; ranked after the core pillars.",
+      "gate": "auto",
+      "planning": "auto"
+    },
+    {
+      "issue": "PAN-6045",
+      "rank": 308,
+      "size": "L",
+      "importance": "medium",
+      "score": 48,
+      "condition": "ok",
+      "dependsOn": [
+        "PAN-6036",
+        "PAN-6044"
+      ],
+      "why": "Import cookies from Chrome-family, Firefox/Zen, Safari and JSON on macOS/Linux/Windows; needs P8 profiles.",
+      "rationale": "Cookie import is a named operator want in the epic but needs P8 profiles first.",
+      "gate": "auto",
+      "planning": "auto"
+    },
+    {
+      "issue": "PAN-6047",
+      "rank": 310,
+      "size": "L",
+      "importance": "medium",
+      "score": 46,
+      "condition": "ok",
+      "dependsOn": [
+        "PAN-6038",
+        "PAN-6042"
+      ],
+      "why": "Dev-server discovery; browse linked-machine and Fly workspaces through their network; needs P2 and P6.",
+      "rationale": "Remote preview across linked machines; depends on P2 and P6.",
       "gate": "auto",
       "planning": "auto"
     },
@@ -4764,6 +4960,21 @@ Idle remediation is now deacon-lite nudge routines; triage asks to verify the Co
       "planning": "auto"
     },
     {
+      "issue": "PAN-6049",
+      "rank": 320,
+      "size": "M",
+      "importance": "low",
+      "score": 40,
+      "condition": "ok",
+      "dependsOn": [
+        "PAN-6038"
+      ],
+      "why": "DevTools docked in the browser pane; needs P2 stream.",
+      "rationale": "Developer convenience pillar; lower priority than the core loop.",
+      "gate": "auto",
+      "planning": "auto"
+    },
+    {
       "issue": "PAN-4297",
       "rank": 322,
       "size": "L",
@@ -4814,6 +5025,37 @@ Idle remediation is now deacon-lite nudge routines; triage asks to verify the Co
       "rationale": "Labelled substrate-improvement, so the label floor makes it at least high. Blocker PAN-2077 closed and parent epic PAN-2075 closed. Triage: boot reconciliation, the epic's first producer, is deleted, but the general Inbox-spine idea may still be worth pursuing for other producers (pending AUQ, cost alerts). Lifted from the stale tail; needs a re-scope before pickup. Blocker PAN-2077 closed since the prior run; dependsOn pruned.",
       "gate": "auto",
       "planning": "interactive"
+    },
+    {
+      "issue": "PAN-6046",
+      "rank": 325,
+      "size": "L",
+      "importance": "low",
+      "score": 40,
+      "condition": "ok",
+      "dependsOn": [
+        "PAN-6036",
+        "PAN-6044"
+      ],
+      "why": "Password manager and passkeys/security keys in browser profiles; needs P8.",
+      "rationale": "Parity pillar with security weight; after profiles and cookie import.",
+      "gate": "auto",
+      "planning": "auto"
+    },
+    {
+      "issue": "PAN-6052",
+      "rank": 325,
+      "size": "M",
+      "importance": "low",
+      "score": 38,
+      "condition": "ok",
+      "dependsOn": [
+        "PAN-6038"
+      ],
+      "why": "User screenshots and recordings, capture storage, local HTML preview, Share as artifact; needs P2.",
+      "rationale": "Capture and sharing features; late in the epic order.",
+      "gate": "auto",
+      "planning": "auto"
     },
     {
       "issue": "PAN-4204",
@@ -4881,6 +5123,21 @@ Idle remediation is now deacon-lite nudge routines; triage asks to verify the Co
       "planning": "interactive"
     },
     {
+      "issue": "PAN-6048",
+      "rank": 330,
+      "size": "L",
+      "importance": "low",
+      "score": 36,
+      "condition": "ok",
+      "dependsOn": [
+        "PAN-6044"
+      ],
+      "why": "Manifest V3 Chrome extensions in browser profiles; needs P8.",
+      "rationale": "Extension support is late-order parity work.",
+      "gate": "auto",
+      "planning": "auto"
+    },
+    {
       "issue": "PAN-1479",
       "rank": 334,
       "size": "M",
@@ -4889,6 +5146,37 @@ Idle remediation is now deacon-lite nudge routines; triage asks to verify the Co
       "condition": "ok",
       "dependsOn": [],
       "why": "RTK: Add telemetry to measure token savings from bash output compression",
+      "gate": "auto",
+      "planning": "auto"
+    },
+    {
+      "issue": "PAN-6050",
+      "rank": 335,
+      "size": "XL",
+      "importance": "low",
+      "score": 36,
+      "condition": "ok",
+      "dependsOn": [
+        "PAN-6038",
+        "PAN-6042"
+      ],
+      "why": "Desktop app native webview with CDP relay, native PiP, tunnel, OS passkey bridges; needs P2 and P6.",
+      "rationale": "Native desktop rendering is an explicit later upgrade per the PRD core decision.",
+      "gate": "auto",
+      "planning": "auto"
+    },
+    {
+      "issue": "PAN-6051",
+      "rank": 335,
+      "size": "L",
+      "importance": "low",
+      "score": 36,
+      "condition": "ok",
+      "dependsOn": [
+        "PAN-6038"
+      ],
+      "why": "Mobile app browser: streamed tabs, touch, PiP, open-on-device tunnelled webview; needs P2.",
+      "rationale": "Mobile surface comes after the dashboard and desktop pillars.",
       "gate": "auto",
       "planning": "auto"
     },
@@ -6773,18 +7061,6 @@ Idle remediation is now deacon-lite nudge routines; triage asks to verify the Co
       "planning": "interactive"
     },
     {
-      "issue": "PAN-2685",
-      "rank": 520,
-      "size": "M",
-      "importance": "medium",
-      "score": 46,
-      "condition": "ok",
-      "dependsOn": [],
-      "why": "Annotated live preview: Codex-style annotate-the-app feedback delivered to agents",
-      "gate": "auto",
-      "planning": "skip"
-    },
-    {
       "issue": "PAN-2626",
       "rank": 521,
       "size": "M",
@@ -7119,32 +7395,6 @@ Idle remediation is now deacon-lite nudge routines; triage asks to verify the Co
       "why": "chore: review the full open backlog for junk/stale/nonsensical issues",
       "gate": "blocked",
       "planning": "skip"
-    },
-    {
-      "issue": "PAN-2295",
-      "rank": 549,
-      "size": "L",
-      "importance": "medium",
-      "score": 44,
-      "condition": "needs-refinement",
-      "dependsOn": [],
-      "why": "built-in web browser surface (openable like terminal/Claude Code/Codex) + native Agentation integration",
-      "gate": "auto",
-      "planning": "interactive"
-    },
-    {
-      "issue": "PAN-6035",
-      "rank": 549,
-      "size": "XL",
-      "importance": "medium",
-      "score": 44,
-      "condition": "needs-refinement",
-      "dependsOn": [],
-      "why": "Epic: Overdeck Browser parity (streamed browser, annotate-to-agent, cookie import); body is a PRD placeholder, no children yet.",
-      "rationale": "New epic whose body is only a PRD placeholder and lists no children; ranked beside PAN-2295 (built-in browser surface) until its PRD and child issues land.",
-      "gate": "auto",
-      "planning": "auto",
-      "isEpic": true
     },
     {
       "issue": "PAN-3767",
@@ -7672,19 +7922,6 @@ Idle remediation is now deacon-lite nudge routines; triage asks to verify the Co
       "condition": "ok",
       "dependsOn": [],
       "why": "CodeRabbit findings on the PAN-5282 CLIProxy v8 upgrade: config-write ordering, Windows upgrade staging.",
-      "gate": "auto",
-      "planning": "auto"
-    },
-    {
-      "issue": "PAN-1550",
-      "rank": 608,
-      "size": "M",
-      "importance": "medium",
-      "score": 37,
-      "condition": "ok",
-      "dependsOn": [],
-      "why": "BrowserPane half only; the FilesPane half is superseded by the PAN-5183 file explorer, whose children have all closed.",
-      "rationale": "Rank unchanged; a 2026-11-13 comment narrows this issue to the BrowserPane, since PAN-5183 replaced the FilesPane design.",
       "gate": "auto",
       "planning": "auto"
     },
@@ -10048,13 +10285,6 @@ Idle remediation is now deacon-lite nudge routines; triage asks to verify the Co
       "confidence": 0.6
     },
     {
-      "from": "PAN-2295",
-      "to": "PAN-6035",
-      "type": "informs",
-      "source": "ai-inferred",
-      "confidence": 0.6
-    },
-    {
       "from": "PAN-2337",
       "to": "PAN-2932",
       "type": "unblocks",
@@ -11023,6 +11253,293 @@ Idle remediation is now deacon-lite nudge routines; triage asks to verify the Co
     {
       "from": "PAN-6032",
       "to": "PAN-6034",
+      "type": "unblocks",
+      "source": "github-ref",
+      "confidence": 0.95
+    },
+    {
+      "from": "PAN-6035",
+      "to": "PAN-6036",
+      "type": "contains",
+      "source": "github-ref",
+      "confidence": 1
+    },
+    {
+      "from": "PAN-6035",
+      "to": "PAN-6037",
+      "type": "contains",
+      "source": "github-ref",
+      "confidence": 1
+    },
+    {
+      "from": "PAN-6035",
+      "to": "PAN-6038",
+      "type": "contains",
+      "source": "github-ref",
+      "confidence": 1
+    },
+    {
+      "from": "PAN-6035",
+      "to": "PAN-6039",
+      "type": "contains",
+      "source": "github-ref",
+      "confidence": 1
+    },
+    {
+      "from": "PAN-6035",
+      "to": "PAN-6040",
+      "type": "contains",
+      "source": "github-ref",
+      "confidence": 1
+    },
+    {
+      "from": "PAN-6035",
+      "to": "PAN-6041",
+      "type": "contains",
+      "source": "github-ref",
+      "confidence": 1
+    },
+    {
+      "from": "PAN-6035",
+      "to": "PAN-6042",
+      "type": "contains",
+      "source": "github-ref",
+      "confidence": 1
+    },
+    {
+      "from": "PAN-6035",
+      "to": "PAN-6043",
+      "type": "contains",
+      "source": "github-ref",
+      "confidence": 1
+    },
+    {
+      "from": "PAN-6035",
+      "to": "PAN-6044",
+      "type": "contains",
+      "source": "github-ref",
+      "confidence": 1
+    },
+    {
+      "from": "PAN-6035",
+      "to": "PAN-6045",
+      "type": "contains",
+      "source": "github-ref",
+      "confidence": 1
+    },
+    {
+      "from": "PAN-6035",
+      "to": "PAN-6046",
+      "type": "contains",
+      "source": "github-ref",
+      "confidence": 1
+    },
+    {
+      "from": "PAN-6035",
+      "to": "PAN-6047",
+      "type": "contains",
+      "source": "github-ref",
+      "confidence": 1
+    },
+    {
+      "from": "PAN-6035",
+      "to": "PAN-6048",
+      "type": "contains",
+      "source": "github-ref",
+      "confidence": 1
+    },
+    {
+      "from": "PAN-6035",
+      "to": "PAN-6049",
+      "type": "contains",
+      "source": "github-ref",
+      "confidence": 1
+    },
+    {
+      "from": "PAN-6035",
+      "to": "PAN-6050",
+      "type": "contains",
+      "source": "github-ref",
+      "confidence": 1
+    },
+    {
+      "from": "PAN-6035",
+      "to": "PAN-6051",
+      "type": "contains",
+      "source": "github-ref",
+      "confidence": 1
+    },
+    {
+      "from": "PAN-6035",
+      "to": "PAN-6052",
+      "type": "contains",
+      "source": "github-ref",
+      "confidence": 1
+    },
+    {
+      "from": "PAN-6036",
+      "to": "PAN-6038",
+      "type": "unblocks",
+      "source": "github-ref",
+      "confidence": 0.95
+    },
+    {
+      "from": "PAN-6036",
+      "to": "PAN-6039",
+      "type": "unblocks",
+      "source": "github-ref",
+      "confidence": 0.95
+    },
+    {
+      "from": "PAN-6036",
+      "to": "PAN-6040",
+      "type": "unblocks",
+      "source": "github-ref",
+      "confidence": 0.95
+    },
+    {
+      "from": "PAN-6036",
+      "to": "PAN-6041",
+      "type": "unblocks",
+      "source": "github-ref",
+      "confidence": 0.95
+    },
+    {
+      "from": "PAN-6036",
+      "to": "PAN-6044",
+      "type": "unblocks",
+      "source": "github-ref",
+      "confidence": 0.95
+    },
+    {
+      "from": "PAN-6036",
+      "to": "PAN-6045",
+      "type": "unblocks",
+      "source": "github-ref",
+      "confidence": 0.95
+    },
+    {
+      "from": "PAN-6036",
+      "to": "PAN-6046",
+      "type": "unblocks",
+      "source": "github-ref",
+      "confidence": 0.95
+    },
+    {
+      "from": "PAN-6037",
+      "to": "PAN-6038",
+      "type": "unblocks",
+      "source": "github-ref",
+      "confidence": 0.95
+    },
+    {
+      "from": "PAN-6037",
+      "to": "PAN-6044",
+      "type": "unblocks",
+      "source": "github-ref",
+      "confidence": 0.95
+    },
+    {
+      "from": "PAN-6038",
+      "to": "PAN-6039",
+      "type": "unblocks",
+      "source": "github-ref",
+      "confidence": 0.95
+    },
+    {
+      "from": "PAN-6038",
+      "to": "PAN-6040",
+      "type": "unblocks",
+      "source": "github-ref",
+      "confidence": 0.95
+    },
+    {
+      "from": "PAN-6038",
+      "to": "PAN-6042",
+      "type": "unblocks",
+      "source": "github-ref",
+      "confidence": 0.95
+    },
+    {
+      "from": "PAN-6038",
+      "to": "PAN-6047",
+      "type": "unblocks",
+      "source": "github-ref",
+      "confidence": 0.95
+    },
+    {
+      "from": "PAN-6038",
+      "to": "PAN-6049",
+      "type": "unblocks",
+      "source": "github-ref",
+      "confidence": 0.95
+    },
+    {
+      "from": "PAN-6038",
+      "to": "PAN-6050",
+      "type": "unblocks",
+      "source": "github-ref",
+      "confidence": 0.95
+    },
+    {
+      "from": "PAN-6038",
+      "to": "PAN-6051",
+      "type": "unblocks",
+      "source": "github-ref",
+      "confidence": 0.95
+    },
+    {
+      "from": "PAN-6038",
+      "to": "PAN-6052",
+      "type": "unblocks",
+      "source": "github-ref",
+      "confidence": 0.95
+    },
+    {
+      "from": "PAN-6040",
+      "to": "PAN-6041",
+      "type": "unblocks",
+      "source": "github-ref",
+      "confidence": 0.95
+    },
+    {
+      "from": "PAN-6042",
+      "to": "PAN-6043",
+      "type": "unblocks",
+      "source": "github-ref",
+      "confidence": 0.95
+    },
+    {
+      "from": "PAN-6042",
+      "to": "PAN-6047",
+      "type": "unblocks",
+      "source": "github-ref",
+      "confidence": 0.95
+    },
+    {
+      "from": "PAN-6042",
+      "to": "PAN-6050",
+      "type": "unblocks",
+      "source": "github-ref",
+      "confidence": 0.95
+    },
+    {
+      "from": "PAN-6044",
+      "to": "PAN-6045",
+      "type": "unblocks",
+      "source": "github-ref",
+      "confidence": 0.95
+    },
+    {
+      "from": "PAN-6044",
+      "to": "PAN-6046",
+      "type": "unblocks",
+      "source": "github-ref",
+      "confidence": 0.95
+    },
+    {
+      "from": "PAN-6044",
+      "to": "PAN-6048",
       "type": "unblocks",
       "source": "github-ref",
       "confidence": 0.95
