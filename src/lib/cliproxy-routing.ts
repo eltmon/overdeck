@@ -12,11 +12,15 @@
  * disabled account or one whose usage could not be read; to take an account
  * out of rotation, set `disabled: true` on it.
  *
- * The controller (`startCliproxyRoutingController`, host dashboards only) runs
- * 10 seconds after start and then every 5 minutes. A tick lists the accounts
- * locally and reads upstream usage only when a ranked provider has 2+ enabled
- * accounts; with one account, ranking cannot change anything. `refreshPool` is
- * the only caller of `setAccountPriority`. The snapshot lives in memory only.
+ * PAN-6054: the plan-usage service (`src/dashboard/server/services/
+ * plan-usage-service.ts`) drives routing. It is the only timed caller of
+ * `readPool()`; after each successful pool read it calls `applyPoolRouting`
+ * with that same reading and stores the result. `applyPoolRouting` is the
+ * only caller of `setAccountPriority`. The older controller
+ * (`startCliproxyRoutingController`, 10 seconds after start and then every
+ * 5 minutes, reading upstream only when a ranked provider has 2+ enabled
+ * accounts) and `refreshPool` stay exported but nothing starts the
+ * controller. The snapshot lives in memory only.
  *
  * It never logs or stores the management key, tokens or upstream text; the
  * snapshot it keeps comes from `cliproxy-pool.ts`, which already excludes them.
@@ -97,6 +101,11 @@ export function getPoolSnapshot(): PoolSnapshot | null {
   return lastSnapshot;
 }
 
+/** Store a pool snapshot read elsewhere (the plan-usage service, PAN-6054). */
+export function setPoolSnapshot(snapshot: PoolSnapshot): void {
+  lastSnapshot = snapshot;
+}
+
 /** Read the pool and store the snapshot. Never changes a priority. */
 export async function readPoolSnapshot(): Promise<PoolSnapshot> {
   const snapshot = await readPool();
@@ -105,13 +114,12 @@ export async function readPoolSnapshot(): Promise<PoolSnapshot> {
 }
 
 /**
- * Read the pool, set every priority planPriorities says must change (one
- * PATCH at a time), store the snapshot with the applied priorities, and return
- * it. A failed PATCH is logged by account name only and leaves that account's
- * priority as it was.
+ * Set every priority planPriorities says must change for this pool reading
+ * (one PATCH at a time), store the snapshot with the applied priorities, and
+ * return it. Makes no pool read of its own (PAN-6054). A failed PATCH is
+ * logged by account name only and leaves that account's priority as it was.
  */
-export async function refreshPool(): Promise<PoolSnapshot> {
-  const snapshot = await readPool();
+export async function applyPoolRouting(snapshot: PoolSnapshot): Promise<PoolSnapshot> {
   const changes = planPriorities(snapshot.accounts);
   const applied = new Map<string, number>();
   for (const [name, priority] of changes) {
@@ -130,6 +138,11 @@ export async function refreshPool(): Promise<PoolSnapshot> {
   };
   lastSnapshot = updated;
   return updated;
+}
+
+/** Read the pool, then apply reset-first routing to that reading. */
+export async function refreshPool(): Promise<PoolSnapshot> {
+  return applyPoolRouting(await readPool());
 }
 
 function someProviderHasTwoEnabled(accounts: readonly PoolAccount[]): boolean {

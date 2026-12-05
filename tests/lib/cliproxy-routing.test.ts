@@ -13,6 +13,8 @@ const {
   refreshPool,
   readPoolSnapshot,
   getPoolSnapshot,
+  applyPoolRouting,
+  setPoolSnapshot,
   startCliproxyRoutingController,
   ROUTING_FIRST_TICK_MS,
   ROUTING_INTERVAL_MS,
@@ -176,6 +178,48 @@ describe('refreshPool and readPoolSnapshot', () => {
 
     expect(getPoolSnapshot()).toBe(fresh);
     expect(pool.setAccountPriority).not.toHaveBeenCalled();
+  });
+});
+
+describe('applyPoolRouting and setPoolSnapshot (PAN-6054)', () => {
+  beforeEach(() => {
+    pool.readPool.mockReset();
+    pool.setAccountPriority.mockReset();
+    pool.setAccountPriority.mockResolvedValue(undefined);
+  });
+
+  it('sends the priority PATCHes for the given reading without reading the pool', async () => {
+    const reading = snapshotOf([
+      account('late.json', { resetInDays: 4, priority: 20 }),
+      account('soon.json', { resetInDays: 1, priority: 10 }),
+    ]);
+
+    const updated = await applyPoolRouting(reading);
+
+    expect(pool.readPool).not.toHaveBeenCalled();
+    expect(pool.setAccountPriority.mock.calls).toEqual([['soon.json', 20], ['late.json', 10]]);
+    expect(updated.accounts.map((entry) => [entry.name, entry.priority]))
+      .toEqual([['late.json', 10], ['soon.json', 20]]);
+    expect(getPoolSnapshot()).toBe(updated);
+  });
+
+  it('refreshPool reads once and routes that reading', async () => {
+    pool.readPool.mockResolvedValue(snapshotOf([
+      account('late.json', { resetInDays: 4, priority: 20 }),
+      account('soon.json', { resetInDays: 1, priority: 10 }),
+    ]));
+
+    const updated = await refreshPool();
+
+    expect(pool.readPool).toHaveBeenCalledTimes(1);
+    expect(updated.accounts.map((entry) => [entry.name, entry.priority]))
+      .toEqual([['late.json', 10], ['soon.json', 20]]);
+  });
+
+  it('setPoolSnapshot stores the snapshot getPoolSnapshot returns', () => {
+    const stored = snapshotOf([account('one.json')]);
+    setPoolSnapshot(stored);
+    expect(getPoolSnapshot()).toBe(stored);
   });
 });
 
