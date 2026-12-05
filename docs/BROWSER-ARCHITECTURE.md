@@ -1,8 +1,8 @@
 # Browser host architecture
 
-The browser host (`src/lib/browser/`, PAN-6037, pillar P1 of the browser epic PAN-6035) owns one Chromium engine on the Overdeck server. It launches Chromium through `playwright-core`, opens tabs that belong to a conversation, an issue workspace or nobody, and keeps them alive across crashes, sleep and server restarts. P1 has no dashboard UI; viewers arrive in P2.
+The browser host (`src/lib/browser/`, PAN-6037, pillar P1 of the browser epic PAN-6035) owns one Chromium engine on the Overdeck server. It launches Chromium through `playwright-core`, opens tabs that belong to a conversation, an issue workspace or nobody, and keeps them alive across crashes, sleep and server restarts. P2 (PAN-6038) streams a tab to the dashboard over `/ws/browser`, gives each tab one controller, and draws page prompts the stream cannot show.
 
-User docs: [configuration/browser.mdx](../configuration/browser.mdx). PRD: `.pan/drafts/pan-6037.md`. Ported files and their upstream commits: [research/browser/UPSTREAM.md](research/browser/UPSTREAM.md).
+User docs: [configuration/browser.mdx](../configuration/browser.mdx), [features/browser.mdx](../features/browser.mdx). PRDs: `.pan/drafts/pan-6037.md` (host), `.pan/drafts/PAN-6038.md` (stream and pane). Ported files and their upstream commits: [research/browser/UPSTREAM.md](research/browser/UPSTREAM.md).
 
 ## Module map
 
@@ -28,6 +28,16 @@ User docs: [configuration/browser.mdx](../configuration/browser.mdx). PRD: `.pan
 | `src/lib/browser/setup.ts` | `pan browser setup`. Port of t3code `cli/browser.ts`. |
 | `src/dashboard/server/routes/browser.ts` | The nine routes. |
 | `src/cli/commands/browser.ts` | The `pan browser` verbs. |
+| `packages/contracts/src/browser-stream.ts` | `/ws/browser` wire schemas (`BrowserStreamInput`, `BrowserViewerOutput`, `BrowserStreamDialog`) and constants (close codes, text, select and upload limits). Port of t3code `serverBrowserStream.ts` and `ServerBrowser.ts` types. |
+| `src/lib/browser/session-control.ts` | The per-tab controller and ordered work queue (`human`, `agent`, `system`, `observe` lanes, `generation`). Port of t3code `SessionControl.ts`. |
+| `src/lib/browser/frame-window.ts` | Frame flow control for one viewer. Port of t3code `PreviewFrameWindow.ts`. |
+| `src/lib/browser/viewer.ts` | One viewer: its CDP session, the screencast, Chromium ack pacing, motion quality, stills, the output queue, tab events as outputs. |
+| `src/lib/browser/tab-control.ts` | `control` messages, take/release/disconnect, auto-take, `claimForAgent`, re-offering prompts on a handoff, `runOnSystemLane`. |
+| `src/lib/browser/viewer-input.ts` | Viewer input dispatch through the tab's `human` lane; Fill resize. |
+| `src/lib/browser/select-menu.ts`, `page-dialogs.ts`, `document-fetch.ts`, `file-chooser.ts`, `external-app.ts` | Page prompts: `<select>` menus, JS dialogs, HTTP auth, file choosers, external-app links. |
+| `src/dashboard/server/routes/browser-stream.ts` | `GET /ws/browser` and the file-chooser upload route. Port of t3code `ServerBrowserStream.ts`. |
+| `src/dashboard/frontend/src/lib/browserStream.ts` | The dashboard stream client and frame painter. |
+| `src/dashboard/frontend/src/components/Stage/panes/BrowserPane.tsx`, `panes/browser/*` | The pane: tab binding (`useBrowserTab`), stream view and input mapping, toolbar, control strip, prompts, select menu, messages. |
 
 ## Engine order and start
 
@@ -80,12 +90,15 @@ Chromium cannot inject history entries over CDP, so a reloaded tab has one real 
 | `POST /api/browser/tabs/:tabId/reload` | `admin` | snapshot; 404, 503 |
 | `POST /api/browser/tabs/:tabId/history` | `admin` | snapshot; 400, 404, 409 `no_history` |
 | `POST /api/browser/tabs/:tabId/load` | `admin` | snapshot; 404, 503 |
+| `GET /ws/browser?tabId=` | `admin` | WebSocket stream (see [Stream protocol](#stream-protocol)); 400 without `tabId`, 404 to a plain GET |
+| `POST /api/browser/tabs/:tabId/file-chooser/:chooserId` | `admin` | multipart upload answering the page's file chooser: 204 (an empty form cancels), 404 `tab_not_found`, 409 `chooser_gone`, 413 `upload_too_large` (over 20 files or 100 MiB) |
 
 Every mutation calls the dashboard mutation guard. The routes fail closed: an agent token cannot reach a tab route until P6 adds agent browser access and lowers those rows.
 
 ## Seams for later pillars
 
-- **P2 (stream viewer):** `ServerBrowser.attachViewer(tabId)` returns a release; while any viewer is attached the tab is never freed. Tab events (`opened`, `navigated`, `failed`, `closed`, `lifecycle`, `popupBlocked`, each with `revision` and `serverEpoch`) are on `ServerBrowser.events`; P2 carries them to viewers.
+- **P2 (stream viewer, done in PAN-6038):** `ServerBrowser.attachViewer({ tabId, canOperate, maxWidth, maxHeight, quality })` returns a scoped `BrowserViewer { output, input }`; while any viewer is attached the tab is never freed. Tab events reach viewers as `tab`, `popup` and `gone` outputs.
+- **P6 (agent browser tools):** `ServerBrowser.claimForAgent(tabId, { agentId, label })` makes an agent the controller (refused with `BrowserControlBusyError` while a viewer controls) and returns the release; agent tools queue on the tab's `agent` lane.
 - **P6 (agent access):** `ServerBrowser.protect(tabId, reason)` keeps a live tab from being freed (protection reason `agent`). P6 also lowers the `admin` route rows.
 - **P8 (profiles):** every tab has a `profileId`, fixed at open; P1 only uses `default`, and the contexts port already keys contexts by profile.
 
@@ -108,3 +121,72 @@ Checkpoint CP-1 (PRD `.pan/drafts/pan-6037.md` §7) asked whether Playwright's f
 New headless Chromium reports the product as `Chrome/<version>`, and its user agent carries a reduced `HeadlessChrome/<major>.0.0.0` token. The headless shell that t3code launches reports `HeadlessChrome/<full version>` in both places. The ported `presentAsChrome` handles both forms.
 
 **P1 ships `headless: true` with `channel: 'chromium'`.** The PRD's fallback (`headless: false` plus `--headless=new`) was not needed. Playwright's own default arguments include `--disable-extensions`; P12, which loads extensions, must drop it through `ignoreDefaultArgs`, as the probe did.
+
+## Stream protocol
+
+`GET /ws/browser?tabId=<id>&maxWidth=&maxHeight=&quality=` (defaults 1280, 800, 70; caps 7680, 4320, 100). Binary messages are frames: raw JPEG bytes from `Page.startScreencast`, or a 0-byte latency probe. Text messages are JSON with a `type`, decoded on both ends with the schemas in `packages/contracts/src/browser-stream.ts`; the server drops any client message that fails to decode.
+
+| Viewer → server | Fields |
+| --- | --- |
+| `ack` | sent for every binary message |
+| `takeControl`, `releaseControl`, `stopLoading` | — |
+| `dialog` | `accept`, `promptText?` (≤ 4000), `authChallengeId?`, `username?`, `password?` |
+| `mouse` | `action` move/down/up, `x`, `y` (page CSS px), `button`, `buttons`, `clickCount` 0..3, `modifiers` 0..15 |
+| `wheel` | `x`, `y`, `deltaX`, `deltaY`, `modifiers` |
+| `key` | `action` down/up, `key`, `code`, `keyCode?`, `text?`, `modifiers` |
+| `text` | `text` (1..10 000 chars: IME commit or paste) |
+| `resize` | `width`, `height` (Fill; clamped to 240..3840 and the contract's area) |
+| `navigate`, `history`, `reload` | `url`; `delta` −1/1; `ignoreCache?` |
+| `selectMenu`, `externalApp` | `id`, `index`; `id`, `open` |
+
+| Server → viewer | When |
+| --- | --- |
+| `tab{snapshot}` | on attach and after each `navigated`, `failed` or `lifecycle` event of the tab |
+| `viewport{width,height}` | on attach and after a controller resize |
+| `control{canOperate, controller, agent, generation, dialog}` | on attach and on every control or dialog change; `controller` is `you`, `another-viewer`, `agent` or `unclaimed` from this viewer's side |
+| `fileChooser`/`fileChooserClosed`, `selectMenu`/`selectMenuClosed`, `externalApp`/`externalAppClosed` | controller only |
+| `popup{tabId}` | the tab adopted a popup |
+| `stats{latencyMs}` | after a probe round trip, at most once a second and only on a change of 5 ms or more |
+| `unavailable{reason, message, fixCommand, libraries?}` | once, before close 4503 |
+
+| Close code | Meaning | Client |
+| --- | --- | --- |
+| 4404 | The tab does not exist or closed (`BROWSER_STREAM_CLOSE.tabGone`) | stops; a popup returns to its opener |
+| 4503 | The engine cannot run | stops and shows the `unavailable` message |
+| 1012 | The page was replaced (crash recovery, engine loss) | reconnects at once |
+| 4401 | The credential was revoked | refreshes the session and retries; stops after three refusals |
+| other | — | reconnects after `min(500 · 2ⁿ, 10 000)` ms |
+
+**Stopped tabs.** Viewing never relaunches a `Crashed` or `Unavailable` tab (FR-12): `attachViewer` refuses it with `BrowserTabNotLiveError`, and the route sends the tab's snapshot (the pane draws the notice with Reload and Close tab) and keeps the socket until the tab's next lifecycle change, which closes 1012 so the viewer reconnects to the reloaded page, or its close (4404). `Unloaded` tabs load on attach.
+
+**Frames.** Each viewer has its own CDP session and screencast (JPEG, quality from the query). Chromium's `Page.screencastFrameAck` calls are spaced at least 33 ms apart. Four frames within 300 ms of a wheel restart the screencast at half scale and quality ≤ 50; 200 ms without frames restore it and push a still. A still (`Page.captureScreenshot`) is pushed on attach when no frame arrives first. The frame window (`frame-window.ts`) keeps one frame on the wire, up to six on a link measured as fast, and only the newest waiting frame; a replaced frame is still acked to Chromium. A socket whose buffered bytes plus the next write pass 8 MiB is destroyed. The viewer's output queue holds 64 items; when full, frames are dropped (and acked) and the backlog compacts to the latest `control`, `viewport` and `tab`.
+
+**CP-A (Effect beta.73).** The route is an Effect route because it needs the `ServerBrowser` service. Effect beta.73 has no `socket.reader`; the read loop is `socket.runRaw`, which also performs the handshake (writes wait for it). The route test proved binary writes arrive as binary, `Socket.CloseEvent` closes with its code, and the raw socket's `writableLength` bounds the buffer. The raw `ws` fallback was not needed.
+
+## Control and lanes
+
+Every live tab has a `SessionControl` (`session-control.ts`). Its controller is a viewer id, or nobody; an agent assigned with `setAgent` acts while no viewer controls the tab. Every handoff bumps `generation`, and work queued under an older generation fails with `BrowserControlInterrupted`.
+
+- **Lanes (D-5):** viewer input runs on `human`; P6 agent tools will run on `agent`; REST and CLI mutations (`navigate`, `reload`, `history`, `load` of a live tab) run on `system` through `runOnSystemLane`, so they never overtake viewer input queued before them (FR-14); reads use `observe` and skip the queue. Hover moves and same-direction wheel ticks waiting in the queue merge (`humanLatest`).
+- **Auto-take (D-6):** the first operating viewer of an unclaimed tab takes control on attach; later viewers watch. Any viewer may take control from another viewer or an agent (last taker wins; t3code refuses a takeover from another viewer). A controller that disconnects leaves the tab unclaimed, after its held keys and buttons are lifted.
+- **Agents (D-7):** `claimForAgent` sets the agent and its label and broadcasts `controller: 'agent'` with `agent: {id, label}`; it is refused with `BrowserControlBusyError` while a viewer controls the tab.
+
+## Page prompts
+
+Prompts are held on the server and offered to the controller; a handoff re-offers a pending file chooser or external-app prompt with a new id, so the previous controller's answer no longer applies.
+
+- **JS dialogs (`page-dialogs.ts`):** `page.on('dialog')` holds `alert`, `confirm`, `prompt` and `beforeunload` as the tab's one dialog, shown in every viewer's `control` with the page origin. Only the controller's `dialog` input answers it, outside the queue, because queued input may wait on the dialog. A closing tab accepts `beforeunload` at once.
+- **HTTP auth (`document-fetch.ts`):** `Fetch.enable` on the tab's CDP session for document requests with `handleAuthRequests`; every paused request is continued. A challenge becomes an `auth` dialog ("<origin> asks you to sign in. It says: <realm>") answered with `ProvideCredentials` or `CancelAuth`; a second challenge while a dialog is pending is cancelled; a new main-frame navigation abandons it. Navigations wait with `settleOnAuth`, so a sign-in prompt ends the wait. Credentials go to Chromium only. **CP-B:** `document-fetch.slow.test.ts` proved `Fetch.authRequired` fires on the tab's own session while ordinary pages still load; the dedicated-session fallback was not needed.
+- **File chooser (`file-chooser.ts`):** a chooser that opens while a viewer controls the tab is offered to it (`accept` cut to 1024 chars); the upload route streams parts under `~/.overdeck/tmp/browser-uploads/<random>/`, hands them to the page as buffers and removes the directory. A chooser that opens with no controller is dropped, which leaves the input doing nothing, as in headless Chromium.
+- **`<select>` (`select-menu.ts`):** a controller's left press on a dropdown select is guarded (page handlers run, the native popup does not open); on release the visible options and the select's box go to that viewer as `selectMenu`. Multiple, list-box, disabled, customizable and over-10 000-option selects keep the real press. A main-frame navigation, release or handoff withdraws the menu.
+- **External apps (`external-app.ts`):** `Page.frameRequestedNavigation` on the main frame to a scheme other than `http`, `https`, `about`, `data` becomes an `externalApp` prompt; `DENIED_POPUP_SCHEMES` and `blob:` never prompt. Open makes the client call `window.open` on the viewer's device (D-14). **CP-C:** `external-app.slow.test.ts` proved the event fires in headless Chromium 153 for a `mailto:` link click and for `location.href = 'slack://open'`; the isolated-world fallback was not needed. Chromium emits a main-frame `request` for such a URL, so `tab-page.ts` ignores requests to schemes a tab cannot load, and the tab stays on its page.
+
+## CP-2 result
+
+Checkpoint CP-2 (epic PRD, PAN-6038 D-15) measures input-to-frame latency of `/ws/browser` on a localhost viewer at 1920×1080: the real route, host and Chromium, a page whose `mousemove` handler repaints the whole viewport, 20 samples of "send `mouse move` → first frame that arrives after it". Run on 2026-12-05 on Linux x64 with Chromium 153 (`src/lib/browser/__tests__/browser-stream.slow.test.ts`):
+
+| p50 | p95 | min | max |
+| --- | --- | --- | --- |
+| 61.6 ms | 76.3 ms | 50.7 ms | 92.6 ms |
+
+p95 is under the 100 ms budget, so P2 ships the JPEG stream and no WebRTC/H.264 follow-up was filed.

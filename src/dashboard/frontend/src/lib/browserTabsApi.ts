@@ -1,0 +1,75 @@
+/**
+ * The browser host's tab routes as the dashboard calls them (PAN-6038, PRD D-11, D-12). Reads
+ * send the session cookie; mutations also send the CSRF header, as every dashboard mutation does.
+ * A refused call throws `BrowserTabsApiError` with the route's status and JSON body, so callers
+ * can tell a tab limit (409 `tab_limit_reached`) or an engine that cannot run (503
+ * `browser_unavailable`) from other failures.
+ */
+import type { BrowserHostStatus, BrowserTabListResult, BrowserTabOwner, BrowserTabSnapshot } from '@overdeck/contracts'
+
+import { dashboardMutationJsonHeaders } from './wsTransport'
+
+export class BrowserTabsApiError extends Error {
+  constructor(
+    readonly status: number,
+    readonly body: Readonly<Record<string, unknown>>,
+  ) {
+    super(typeof body.message === 'string' ? body.message : `The browser request failed (${status}).`)
+  }
+}
+
+const readBody = async (response: Response): Promise<Record<string, unknown>> => {
+  const parsed: unknown = await response.json().catch(() => ({}))
+  return typeof parsed === 'object' && parsed !== null ? (parsed as Record<string, unknown>) : {}
+}
+
+async function call<T>(path: string, init: RequestInit = {}): Promise<T> {
+  const mutation = init.method !== undefined && init.method !== 'GET'
+  const response = await fetch(path, {
+    ...init,
+    credentials: 'include',
+    ...(mutation ? { headers: { ...(await dashboardMutationJsonHeaders()), ...init.headers } } : {}),
+  })
+  if (!response.ok) throw new BrowserTabsApiError(response.status, await readBody(response))
+  if (response.status === 204) return undefined as T
+  return (await response.json()) as T
+}
+
+const tabPath = (tabId: string) => `/api/browser/tabs/${encodeURIComponent(tabId)}`
+
+/** The tab, or null when it no longer exists. */
+export async function getBrowserTab(tabId: string): Promise<BrowserTabSnapshot | null> {
+  try {
+    return await call<BrowserTabSnapshot>(tabPath(tabId))
+  } catch (error) {
+    if (error instanceof BrowserTabsApiError && error.status === 404) return null
+    throw error
+  }
+}
+
+/** The owner's tabs, hidden ones excluded. A floating owner has no listing. */
+export async function listOwnerTabs(owner: BrowserTabOwner): Promise<readonly BrowserTabSnapshot[]> {
+  if (owner.kind === 'floating') return []
+  const query = owner.kind === 'conversation' ? `conversation=${encodeURIComponent(owner.name)}` : `issue=${encodeURIComponent(owner.issueId)}`
+  return (await call<BrowserTabListResult>(`/api/browser/tabs?${query}`)).tabs
+}
+
+export function openBrowserTab(input: { readonly owner: BrowserTabOwner; readonly url?: string }): Promise<BrowserTabSnapshot> {
+  return call<BrowserTabSnapshot>('/api/browser/tabs', {
+    method: 'POST',
+    body: JSON.stringify({ owner: input.owner, ...(input.url ? { url: input.url } : {}) }),
+  })
+}
+
+export function closeBrowserTab(tabId: string): Promise<void> {
+  return call<void>(tabPath(tabId), { method: 'DELETE' })
+}
+
+/** Gives an Unloaded, Crashed or Unavailable tab a live page again. */
+export function loadBrowserTab(tabId: string): Promise<BrowserTabSnapshot> {
+  return call<BrowserTabSnapshot>(`${tabPath(tabId)}/load`, { method: 'POST', body: '{}' })
+}
+
+export function getBrowserHostStatus(): Promise<BrowserHostStatus> {
+  return call<BrowserHostStatus>('/api/browser/status')
+}
