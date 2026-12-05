@@ -8,10 +8,10 @@
  * fetches its email from the admin-only `GET /api/plan-usage/emails`.
  */
 import type { PlanUsageAccount, PlanUsageCredits, PlanUsageProvider, PlanUsageWindow } from '@overdeck/contracts';
-import { Check, ChevronLeft, ExternalLink, Gauge, TrendingDown, TrendingUp, TriangleAlert } from 'lucide-react';
+import { Check, ChevronLeft, ExternalLink, TriangleAlert } from 'lucide-react';
 import { useState } from 'react';
 
-import { minutesSince, PlanUsageLogo, PopoverFooter, UnitToggle } from './planUsageShared';
+import { fetchPlanUsageEmails, minutesSince, PACE_ICON, PlanUsageLogo, PopoverFooter, UnitToggle } from './planUsageShared';
 import {
   activeAccount,
   evenPaceLeft,
@@ -25,7 +25,6 @@ import {
   paceTick,
   shownPercent,
   unitWord,
-  type PaceKey,
   type UsageHealth,
   type UsageUnit,
 } from './usageFormat';
@@ -38,7 +37,6 @@ export interface ProviderUsageDetailProps {
   onBack: () => void;
 }
 
-const PACE_ICON: Record<PaceKey, typeof Gauge> = { ahead: TrendingUp, on: Gauge, under: TrendingDown };
 
 /** Health colour of a bar fill: neutral when ok, warning at 80, destructive at 90 and beyond. */
 export function healthFill(level: UsageHealth): string {
@@ -165,16 +163,12 @@ export function ProviderUsageDetail({ provider, nowMs, unit, onToggleUnit, onBac
   const [email, setEmail] = useState<string | null | undefined>(undefined);
   const [emailError, setEmailError] = useState(false);
   const revealEmail = async (key: string) => {
-    // No throw inside try/catch: the React Compiler cannot compile it.
-    const res = await fetch('/api/plan-usage/emails').catch(() => null);
-    const body = res?.ok
-      ? ((await res.json().catch(() => null)) as { emails?: Record<string, string | null> } | null)
-      : null;
-    if (!body) {
+    const emails = await fetchPlanUsageEmails();
+    if (!emails) {
       setEmailError(true);
       return;
     }
-    setEmail(body.emails?.[key] ?? null);
+    setEmail(emails[key] ?? null);
     setEmailError(false);
   };
   const account = activeAccount(provider);
