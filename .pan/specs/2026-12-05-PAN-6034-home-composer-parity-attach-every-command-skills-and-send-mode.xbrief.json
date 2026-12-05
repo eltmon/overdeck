@@ -4,17 +4,17 @@
     "created": "2026-12-05T01:23:08Z",
     "author": "overdeck/0.0.0",
     "description": "Plan for PAN-6034: Home composer parity: attach, every / command, $ skills and Send mode",
-    "updated": "2026-12-05T01:23:18.336Z"
+    "updated": "2026-12-05T20:06:30.049Z"
   },
   "plan": {
     "id": "pan-6034",
     "title": "Home composer parity: attach, every / command, $ skills and Send mode",
-    "status": "proposed",
+    "status": "running",
     "uid": "b23f35f5-2447-4ffa-9f53-bd8b066b5b9c",
     "author": "agent:claude-opus-5-5",
-    "sequence": 2,
+    "sequence": 4,
     "created": "2026-12-05T01:23:08Z",
-    "updated": "2026-12-05T01:23:18.336Z",
+    "updated": "2026-12-05T20:06:30.049Z",
     "references": [
       {
         "uri": "https://github.com/eltmon/overdeck/issues/6034",
@@ -1830,5 +1830,5 @@
       }
     ]
   },
-  "status": "proposed"
+  "status": "active"
 }
