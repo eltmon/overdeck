@@ -11,7 +11,7 @@ vi.mock('chart.js', () => {
     update() {}
     destroy() {}
   }
-  return { Chart, CategoryScale: {}, Filler: {}, LinearScale: {}, LineController: {}, LineElement: {}, PointElement: {} };
+  return { Chart, CategoryScale: {}, Filler: {}, LinearScale: {}, LineController: {}, LineElement: {}, PointElement: {}, Tooltip: {} };
 });
 
 import type { UsageModelDetail } from '../../usageTypes';
@@ -48,4 +48,10 @@ describe('ModelDialog', () => {
     render(<ModelDialog detail={detail({ unpricedTokens: 0 })} onClose={vi.fn()} onSetPrice={vi.fn()} />);
     expect(screen.queryByRole('status')).toBeNull();
   });
+
+  it('marks plan-served cost with the PLAN badge', () => {
+    render(<ModelDialog detail={detail()} planShare={1} onClose={vi.fn()} onSetPrice={vi.fn()} />);
+    expect(screen.getByTestId('plan-badge').textContent).toBe('PLAN');
+  });
 });
+

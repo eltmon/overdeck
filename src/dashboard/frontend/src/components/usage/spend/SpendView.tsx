@@ -174,6 +174,7 @@ export function SpendView({ metric, state, data, isLoading, error, onOpenPrices 
       {modelOpen && data.models[modelOpen] && (
         <ModelDialog
           detail={data.models[modelOpen]}
+          planShare={data.breakdowns.model.find((row) => row.model === modelOpen)?.planShare ?? 0}
           onClose={() => setModelOpen(null)}
           onSetPrice={(model) => {
             setModelOpen(null);
