@@ -25,6 +25,11 @@
  * (NFR-5), never blocks or reroutes a spawn (NFR-1), and makes no model call.
  * Fixture mode (D-9, `OVERDECK_PLAN_USAGE_FIXTURE`) publishes a JSON file
  * and makes no upstream call. The snapshot lives in memory only.
+ *
+ * PAN-6055: the S2 collectors, hubs and HTTP sources run as more units
+ * (`plan-usage-collectors.ts`), and the snapshot lists every provider in the
+ * table, routed first. Usage access `denied` for Claude or Codex skips that
+ * native's token read, poll, live drops and rollouts (D-4).
  */
 
 import { readFile } from 'node:fs/promises';
@@ -69,7 +74,9 @@ import {
 } from '../../../lib/plan-usage/codex.js';
 import { liveDropDir } from '../../../lib/plan-usage/live-drop.js';
 import { readPlanUsageConfig, type PlanUsageConfig } from '../../../lib/plan-usage/config.js';
-import { PLAN_USAGE_PROVIDERS } from '../../../lib/plan-usage/plan-capacity.js';
+import { resolveUsageAccess } from '../../../lib/plan-usage/access.js';
+import type { PlanUsageCollector } from '../../../lib/plan-usage/collector.js';
+import { providerInfo, type UsageProviderId } from '../../../lib/plan-usage/providers.js';
 import { getEventStore } from '../event-store.js';
 import {
   CLAUDE_NATIVE_TTL_MARGIN_SECONDS,
@@ -96,6 +103,21 @@ import {
   type UnitOutcome,
   type UnitState,
 } from './plan-usage-records.js';
+import {
+  USAGE_ACCESS_OFF,
+  defaultCollectorDeps,
+  reconcileRuntimeUnits,
+  resetCollectorRuntime,
+  runRuntimeUnit,
+  runtimeUnitIds,
+  runtimeUnitRecords,
+  seedRuntimeRecords,
+  snapshotProviders,
+  sourceRecordsFor,
+  unitIdFor,
+  type CollectorIo,
+  type SourcePollers,
+} from './plan-usage-collectors.js';
 
 export {
   CLAUDE_NATIVE_CACHE_FILE,
@@ -164,6 +186,13 @@ export interface PlanUsageServiceDeps {
   /** Absolute path of the fixture snapshot, when fixture mode is on (D-9). */
   fixturePath: () => string | undefined;
   readFile: (path: string) => Promise<string>;
+  /** PAN-6055: the S2 collectors, their I/O, the hub/HTTP source pollers and the routed provider order. */
+  collectors: readonly PlanUsageCollector[];
+  collectorIo: CollectorIo;
+  sourcePollers: SourcePollers;
+  routedProviders: () => readonly UsageProviderId[];
+  /** Write (true) or remove the claude-access-off marker statusline.sh honours (D-4). */
+  setClaudeAccessMarker: (off: boolean) => Promise<void>;
 }
 
 const defaultDeps: PlanUsageServiceDeps = {
@@ -195,11 +224,13 @@ const defaultDeps: PlanUsageServiceDeps = {
   writeClaudeCache: (body, ttlSeconds) => writeClaudeNativeCache(join(getOverdeckHome(), 'cache', 'plan-usage'), body, ttlSeconds),
   fixturePath: () => process.env[PLAN_USAGE_FIXTURE_ENV] || undefined,
   readFile: (path) => readFile(path, 'utf8'),
+  ...defaultCollectorDeps,
 };
 
 // ─── State ───────────────────────────────────────────────────────────────────
 
-type UnitId = 'claude' | 'codex' | 'pool';
+/** 'claude' | 'codex' | 'pool', or a runtime unit: 'collector:<id>' | 'hub:<sourceId>' | 'http:<sourceId>'. */
+type UnitId = string;
 const UNITS: readonly UnitId[] = ['claude', 'codex', 'pool'];
 
 let deps: PlanUsageServiceDeps = defaultDeps;
@@ -208,7 +239,11 @@ let stopped = false;
 let timer: ReturnType<typeof setTimeout> | null = null;
 let tickPromise: Promise<void> | null = null;
 /** Units whose read is still running; a tick does not start them again. */
-const inFlight = new Set<UnitId>();
+const inFlight = new Map<UnitId, Promise<void>>();
+/** Units `markPlanUsageDue` made due: the next refresh waits for their read (D-18). */
+const awaitOnRefresh = new Set<UnitId>();
+/** The claude-access-off marker state last written; null before the first write. */
+let claudeMarkerOff: boolean | null = null;
 let firstTickDone = false;
 let lastInterestAt = Number.NEGATIVE_INFINITY;
 let fixtureMode = false;
@@ -235,6 +270,9 @@ let poolAccounts = new Map<string, AccountRecord>();
 function resetState(): void {
   units.clear();
   inFlight.clear();
+  awaitOnRefresh.clear();
+  claudeMarkerOff = null;
+  resetCollectorRuntime();
   for (const id of UNITS) units.set(id, { failures: 0, nextDueAt: 0, lastAttemptAt: null, retryNotBefore: 0 });
   claudeNative = nativeRecord('claude', NATIVE_LABEL.claude);
   codexNative = nativeRecord('codex', NATIVE_LABEL.codex);
@@ -263,27 +301,27 @@ function planLong(provider: 'claude' | 'codex', plan: string | null): string | n
 
 function buildSnapshot(nowMs: number): PlanUsageSnapshot {
   const config = deps.readConfig();
-  // Until the collector runtime (PAN-6055 WI-14), only the S1 providers have records.
-  const s1 = PLAN_USAGE_PROVIDERS.flatMap((info) => (info.id === 'claude' || info.id === 'codex' ? [{ ...info, id: info.id }] : []));
-  const providers: PlanUsageProvider[] = s1.map((info) => {
+  const s1 = (id: 'claude' | 'codex'): PlanUsageProvider => {
+    const info = providerInfo(id);
     const native = info.id === 'claude' ? claudeNative : codexNative;
     const pool = [...poolAccounts.values()]
       .filter((record) => record.provider === info.id)
       .sort((a, b) => (a.routingRank ?? Number.MAX_SAFE_INTEGER) - (b.routingRank ?? Number.MAX_SAFE_INTEGER)
         || a.key.localeCompare(b.key));
-    const records = [native, ...pool];
+    const records = [native, ...pool, ...sourceRecordsFor(id, config)];
     const active = native.status !== 'not_configured' ? native : pool[0] ?? null;
     const plan = active?.plan ?? null;
     return {
       id: info.id,
       name: info.name,
       plan,
-      planLong: planLong(info.id, plan),
+      planLong: planLong(id, plan),
       manageUsageUrl: info.manageUsageUrl,
       activeAccountKey: active?.key ?? null,
       accounts: records.map((record) => toAccount(record, nowMs)),
     };
-  });
+  };
+  const providers = snapshotProviders(nowMs, config, deps.routedProviders(), s1);
   return {
     generatedAt: new Date(nowMs).toISOString(),
     refreshMinutes: config.refreshMinutes,
@@ -357,8 +395,17 @@ function applyResponse(
   return { ok: true };
 }
 
+/** Usage access is off for a native: nothing of that login is read (D-4). */
+function nativeDenied(id: 'claude' | 'codex'): boolean {
+  return resolveUsageAccess(id, deps.readConfig()) === 'denied';
+}
+
 async function pollClaude(): Promise<UnitOutcome> {
   const record = claudeNative;
+  if (nativeDenied('claude')) {
+    setNoUsage(record, 'not_configured', USAGE_ACCESS_OFF);
+    return { ok: true };
+  }
   const token = await deps.readClaudeToken();
   if (!token) {
     setNoUsage(record, 'not_configured', null);
@@ -389,6 +436,10 @@ async function pollClaude(): Promise<UnitOutcome> {
 
 async function pollCodex(): Promise<UnitOutcome> {
   const record = codexNative;
+  if (nativeDenied('codex')) {
+    setNoUsage(record, 'not_configured', USAGE_ACCESS_OFF);
+    return { ok: true };
+  }
   const token = await deps.readCodexToken();
   if (!token) {
     setNoUsage(record, 'not_configured', null);
@@ -471,8 +522,9 @@ function routingNeedsUsage(accounts: readonly PoolAccount[]): boolean {
  * email. Their usage is not read upstream a second time.
  */
 async function duplicateOfNative(): Promise<(account: PoolAccount) => boolean> {
-  const claudeEmail = (claudeNative.email ?? (await deps.readClaudeEmail().catch(() => null)))?.toLowerCase() ?? null;
-  const codexToken = codexNative.email === null ? await deps.readCodexToken().catch(() => null) : null;
+  const claudeEmail = (claudeNative.email
+    ?? (nativeDenied('claude') ? null : await deps.readClaudeEmail().catch(() => null)))?.toLowerCase() ?? null;
+  const codexToken = codexNative.email === null && !nativeDenied('codex') ? await deps.readCodexToken().catch(() => null) : null;
   const codexEmail = (codexNative.email ?? (codexToken?.mode === 'oauth' ? codexToken.email : null))?.toLowerCase() ?? null;
   return (account) => {
     if (account.provider === 'codex' && account.name === CODEX_PRIMARY_POOL_FILE) return true;
@@ -539,12 +591,23 @@ async function pollPool(): Promise<UnitOutcome> {
   return { ok: true };
 }
 
-const POLLERS: Record<UnitId, () => Promise<UnitOutcome>> = { claude: pollClaude, codex: pollCodex, pool: pollPool };
+const POLLERS: Partial<Record<UnitId, () => Promise<UnitOutcome>>> = { claude: pollClaude, codex: pollCodex, pool: pollPool };
 
 function unitRecords(id: UnitId): AccountRecord[] {
   if (id === 'claude') return [claudeNative];
   if (id === 'codex') return [codexNative];
-  return [...poolAccounts.values()];
+  if (id === 'pool') return [...poolAccounts.values()];
+  return runtimeUnitRecords(id);
+}
+
+/** Every unit for the current config: the S1 units and the runtime units, with schedule state for each. */
+function allUnitIds(): UnitId[] {
+  const ids = [...UNITS, ...runtimeUnitIds(deps)];
+  reconcileRuntimeUnits(ids);
+  for (const id of [...units.keys()]) if (!ids.includes(id)) units.delete(id);
+  for (const id of ids) if (!units.has(id)) units.set(id, { failures: 0, nextDueAt: 0, lastAttemptAt: null, retryNotBefore: 0 });
+  seedRuntimeRecords(deps);
+  return ids;
 }
 
 /** Poll one unit, schedule its next attempt (backoff on failure), then publish. */
@@ -553,7 +616,8 @@ async function runUnit(id: UnitId): Promise<void> {
   state.lastAttemptAt = deps.now();
   let outcome: UnitOutcome;
   try {
-    outcome = await POLLERS[id]();
+    const poll = POLLERS[id];
+    outcome = await (poll ? poll() : runRuntimeUnit(id, deps));
   } catch {
     outcome = { ok: false, retryAfterSec: null };
   }
@@ -598,7 +662,7 @@ async function ingestLiveDrops(nowMs: number): Promise<void> {
   const fresh = drops.filter((drop) => nowMs - drop.mtimeMs <= PLAN_USAGE_LIVE_MAX_AGE_MS && seenDrops.get(drop.name) !== drop.mtimeMs);
 
   const statusline = fresh.find((drop) => drop.name === CLAUDE_STATUSLINE_DROP);
-  if (statusline) {
+  if (statusline && !nativeDenied('claude')) {
     seenDrops.set(statusline.name, statusline.mtimeMs);
     const reading = parseClaudeStatuslineDrop(await statusline.read());
     // A drop never refills a login that is gone; the next poll would clear it again.
@@ -611,7 +675,7 @@ async function ingestLiveDrops(nowMs: number): Promise<void> {
   const codex = fresh
     .filter((drop) => drop.name.startsWith('codex-'))
     .sort((a, b) => b.mtimeMs - a.mtimeMs)[0];
-  if (codex) {
+  if (codex && !nativeDenied('codex')) {
     seenDrops.set(codex.name, codex.mtimeMs);
     const reading = parseCodexRateLimitSnapshot(await codex.read());
     if (reading && codexAcceptsLive() && codex.mtimeMs > (codexNative.checkedAt ?? Number.NEGATIVE_INFINITY)) {
@@ -624,7 +688,7 @@ async function ingestLiveDrops(nowMs: number): Promise<void> {
 async function ingestRollouts(nowMs: number): Promise<void> {
   if (nowMs - lastRolloutScanAt < PLAN_USAGE_ROLLOUT_SCAN_MS) return;
   lastRolloutScanAt = nowMs;
-  if (!codexAcceptsLive()) return;
+  if (!codexAcceptsLive() || nativeDenied('codex')) return;
   try {
     const newest = await deps.readLiveRollouts();
     if (!newest) return;
@@ -656,22 +720,32 @@ async function isIdle(nowMs: number): Promise<boolean> {
   return !active;
 }
 
+/** Write or remove the claude-access-off marker when Claude's access changes (D-4). */
+async function syncClaudeMarker(): Promise<void> {
+  const off = nativeDenied('claude');
+  if (off === claudeMarkerOff) return;
+  claudeMarkerOff = off;
+  await deps.setClaudeAccessMarker(off).catch(() => undefined);
+}
+
 async function tickOnce(): Promise<void> {
   const nowMs = deps.now();
+  await syncClaudeMarker();
   await ingestLiveDrops(nowMs);
   await ingestRollouts(nowMs);
-  const due = UNITS.filter((id) => units.get(id)!.nextDueAt <= nowMs && !inFlight.has(id));
+  const due = allUnitIds().filter((id) => units.get(id)!.nextDueAt <= nowMs && !inFlight.has(id));
   // The idle check reads every agent state, so it runs only when a unit is due.
   const idle = due.length > 0 && firstTickDone ? await isIdle(nowMs) : false;
   firstTickDone = true;
   if (!idle) {
     const runs = due.map((id) => {
-      inFlight.add(id);
-      return { id, done: runUnit(id).finally(() => inFlight.delete(id)) };
+      const done = runUnit(id).finally(() => inFlight.delete(id));
+      inFlight.set(id, done);
+      return { id, done };
     });
-    // The pool read can take many requests; it settles (and publishes) on its
-    // own, so a slow CLIProxy never holds up the next tick or the native reads.
-    await Promise.all(runs.filter((run) => run.id !== 'pool').map((run) => run.done));
+    // The pool and runtime units (many requests, CLIs) settle and publish on
+    // their own, so a slow one never holds up the next tick or the native reads.
+    await Promise.all(runs.filter((run) => run.id === 'claude' || run.id === 'codex').map((run) => run.done));
   }
   // Republish when only the clock changed the snapshot (a window's reset passed).
   if (!stopped) publish();
@@ -750,7 +824,7 @@ export async function refreshPlanUsage({ manual }: { manual: boolean }): Promise
   if (!started) return published;
   if (manual) {
     const nowMs = deps.now();
-    for (const id of UNITS) {
+    for (const id of allUnitIds()) {
       const state = units.get(id)!;
       if (state.lastAttemptAt !== null && nowMs - state.lastAttemptAt < PLAN_USAGE_MANUAL_MIN_MS) continue;
       if (nowMs < state.retryNotBefore) continue;
@@ -762,7 +836,26 @@ export async function refreshPlanUsage({ manual }: { manual: boolean }): Promise
     publish();
   }
   await runTick();
+  const marked = [...awaitOnRefresh].map((id) => inFlight.get(id)).filter((run) => run !== undefined);
+  awaitOnRefresh.clear();
+  await Promise.all(marked);
   return published;
+}
+
+/**
+ * Make one provider's or source's unit due now, clearing its 60 s manual
+ * floor (a provider Retry-After still holds), so a consent, key or source
+ * change reads at once; the next refresh waits for that read (D-18).
+ */
+export function markPlanUsageDue(target: { provider: string } | { sourceId: string }): void {
+  const id = unitIdFor(target, deps.readConfig());
+  if (id === null) return;
+  allUnitIds();
+  const state = units.get(id);
+  if (!state) return;
+  state.nextDueAt = Math.max(deps.now(), state.retryNotBefore);
+  state.lastAttemptAt = null;
+  awaitOnRefresh.add(id);
 }
 
 /**
@@ -784,11 +877,12 @@ export function startPlanUsageService(overrides: Partial<PlanUsageServiceDeps> =
   }
   void (async () => {
     const [claudeToken, codexToken] = await Promise.all([
-      deps.readClaudeToken().catch(() => null),
-      deps.readCodexToken().catch(() => null),
+      nativeDenied('claude') ? null : deps.readClaudeToken().catch(() => null),
+      nativeDenied('codex') ? null : deps.readCodexToken().catch(() => null),
     ]);
-    if (!claudeToken) claudeNative.status = 'not_configured';
-    if (!codexToken) codexNative.status = 'not_configured';
+    if (!claudeToken) setNoUsage(claudeNative, 'not_configured', nativeDenied('claude') ? USAGE_ACCESS_OFF : null);
+    if (!codexToken) setNoUsage(codexNative, 'not_configured', nativeDenied('codex') ? USAGE_ACCESS_OFF : null);
+    allUnitIds();
     if (stopped) return;
     publish();
     schedule(0);

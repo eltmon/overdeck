@@ -1,0 +1,375 @@
+/**
+ * PAN-6055 WI-14: the plan-usage collector runtime — the units the S2
+ * providers, hubs and HTTP sources add to the plan-usage service.
+ *
+ * Unit ids: `collector:<providerId>` for each collector (Kimi Code, Grok,
+ * z.ai, …), and `hub:<sourceId>` / `http:<sourceId>` for each configured
+ * source whose kind has a registered poller. The service schedules them with
+ * the same backoff, keep-good and manual-refresh rules as its S1 units; this
+ * module runs one unit and keeps its account records.
+ *
+ * Usage access is checked before a collector runs (NFR-5, D-4): `denied`
+ * gives one `not_configured` record "Usage access is off" and `ask` on a
+ * local reader gives one `needs_consent` record; neither calls `collect`, so
+ * nothing is read. Each returned account merges into a record keyed by its
+ * `key` (a failed read keeps the last good reading per
+ * `plan-usage-records.ts`); accounts not returned are dropped.
+ *
+ * Snapshot assembly lives here too: every provider in the table, routed
+ * providers first (D-9), each collector provider's accounts plus any source
+ * accounts attributed to it, then one provider per source whose accounts
+ * name no known provider, named by its label or "HTTP source <n>" / "Hub <n>"
+ * (never the URL or host: the snapshot reaches `read:state` holders).
+ */
+
+import { execFile } from 'node:child_process';
+import { rm, writeFile, mkdir } from 'node:fs/promises';
+import { homedir } from 'node:os';
+import { dirname, join } from 'node:path';
+import type { PlanUsageAccountStatus, PlanUsageProvider } from '@overdeck/contracts';
+
+import { loadConfigSync } from '../../../lib/config-yaml/load.js';
+import { resolveExecutable, resolveHarnessBinary } from '../../../lib/harness-binary.js';
+import { getOverdeckHome } from '../../../lib/paths.js';
+import { accessGate } from '../../../lib/plan-usage/access.js';
+import type { CollectedAccount, CollectorContext, PlanUsageCollector } from '../../../lib/plan-usage/collector.js';
+import { PLAN_USAGE_COLLECTORS } from '../../../lib/plan-usage/collectors.js';
+import type { PlanUsageConfig, PlanUsageSourceConfig, PlanUsageSourceKind } from '../../../lib/plan-usage/config.js';
+import { readUsageCredential } from '../../../lib/plan-usage/credentials.js';
+import { orderUsageProviders, routedUsageProviders } from '../../../lib/plan-usage/provider-order.js';
+import { isUsageProviderId, PLAN_USAGE_PROVIDER_TABLE, providerInfo, type UsageProviderId } from '../../../lib/plan-usage/providers.js';
+import {
+  PLAN_USAGE_KEEP_GOOD_MS,
+  failAccount,
+  nativeRecord,
+  requestError,
+  setNoUsage,
+  toAccount,
+  withTimeout,
+  type AccountRecord,
+  type UnitOutcome,
+} from './plan-usage-records.js';
+
+export const USAGE_ACCESS_OFF = 'Usage access is off';
+export const USAGE_ACCESS_ASK = "Allow usage access to show this agent's limits.";
+export const CLAUDE_ACCESS_OFF_MARKER = 'claude-access-off';
+
+/** The I/O a collector reaches, besides `now`, `signal` and `config`. */
+export type CollectorIo = Pick<CollectorContext, 'fetch' | 'readCredential' | 'execFile' | 'resolveBinary' | 'home'>;
+
+/** A source account names the provider it belongs to; an unknown one forms its own provider. */
+export interface SourceAccount extends CollectedAccount {
+  provider: string | null;
+}
+
+export type SourcePoller = (source: PlanUsageSourceConfig, ctx: CollectorContext) => Promise<SourceAccount[]>;
+export type SourcePollers = Partial<Record<PlanUsageSourceKind, SourcePoller>>;
+
+/** The service deps this module reads. */
+export interface CollectorRuntimeDeps {
+  now: () => number;
+  readConfig: () => PlanUsageConfig;
+  collectors: readonly PlanUsageCollector[];
+  collectorIo: CollectorIo;
+  sourcePollers: SourcePollers;
+}
+
+const MAX_OUTPUT_BYTES = 256 * 1024;
+const EXEC_TIMEOUT_MS = 10_000;
+
+function runFile(file: string, args: readonly string[], env?: NodeJS.ProcessEnv): Promise<{ code: number; stdout: string; stderr: string }> {
+  return new Promise((resolve, reject) => {
+    execFile(file, [...args], { timeout: EXEC_TIMEOUT_MS, maxBuffer: MAX_OUTPUT_BYTES, env, encoding: 'utf8' }, (error, stdout, stderr) => {
+      if (!error) {
+        resolve({ code: 0, stdout, stderr });
+        return;
+      }
+      // A missing binary, a timeout kill or an oversized output rejects; a non-zero exit resolves.
+      const exit = (error as NodeJS.ErrnoException & { code?: unknown }).code;
+      if (typeof exit !== 'number' || error.killed) {
+        reject(error);
+        return;
+      }
+      resolve({ code: exit, stdout, stderr });
+    });
+  });
+}
+
+async function resolveBinary(name: 'gh' | 'muse' | 'antigravity'): Promise<string | null> {
+  return name === 'gh' ? resolveExecutable('gh') : resolveHarnessBinary(name);
+}
+
+export const defaultCollectorIo: CollectorIo = {
+  fetch: (input, init) => fetch(input, init),
+  readCredential: readUsageCredential,
+  execFile: runFile,
+  resolveBinary,
+  home: homedir(),
+};
+
+export const defaultCollectorDeps = {
+  collectors: PLAN_USAGE_COLLECTORS,
+  collectorIo: defaultCollectorIo,
+  sourcePollers: {} as SourcePollers,
+  routedProviders: (): readonly UsageProviderId[] => {
+    try {
+      return routedUsageProviders(loadConfigSync().config);
+    } catch {
+      return [];
+    }
+  },
+  setClaudeAccessMarker: async (off: boolean): Promise<void> => {
+    const marker = join(getOverdeckHome(), 'cache', 'plan-usage', CLAUDE_ACCESS_OFF_MARKER);
+    try {
+      if (off) {
+        await mkdir(dirname(marker), { recursive: true });
+        await writeFile(marker, '', 'utf8');
+      } else {
+        await rm(marker, { force: true });
+      }
+    } catch {
+      // Best-effort: the next access change writes it again.
+    }
+  },
+};
+
+// ─── Units and records ───────────────────────────────────────────────────────
+
+/** Records by unit id, each keyed by account key. */
+const unitRecordMaps = new Map<string, Map<string, AccountRecord>>();
+
+export function resetCollectorRuntime(): void {
+  unitRecordMaps.clear();
+}
+
+/** Every runtime unit id for the current collectors and config sources. */
+export function runtimeUnitIds(rt: Pick<CollectorRuntimeDeps, 'collectors' | 'sourcePollers' | 'readConfig'>): string[] {
+  const ids = rt.collectors.map((collector) => `collector:${collector.id}`);
+  for (const source of rt.readConfig().sources) {
+    if (rt.sourcePollers[source.kind]) ids.push(`${source.kind}:${source.id}`);
+  }
+  return ids;
+}
+
+/** Forget the records of units that no longer exist (a removed source). */
+export function reconcileRuntimeUnits(ids: readonly string[]): void {
+  const keep = new Set(ids);
+  for (const id of [...unitRecordMaps.keys()]) {
+    if (!keep.has(id)) unitRecordMaps.delete(id);
+  }
+}
+
+export function runtimeUnitRecords(unitId: string): AccountRecord[] {
+  return [...(unitRecordMaps.get(unitId)?.values() ?? [])];
+}
+
+function gateRecord(id: UsageProviderId, status: PlanUsageAccountStatus, error: string): AccountRecord {
+  const record = nativeRecord(id, providerInfo(id).name);
+  setNoUsage(record, status === 'needs_consent' ? 'unavailable' : 'not_configured', error);
+  record.status = status;
+  return record;
+}
+
+/** The access gate's record for a collector, or null when it may run. */
+function gatedRecord(id: UsageProviderId, config: PlanUsageConfig): AccountRecord | null {
+  const gate = accessGate(id, config);
+  if (gate === 'denied') return gateRecord(id, 'not_configured', USAGE_ACCESS_OFF);
+  if (gate === 'needs_consent') return gateRecord(id, 'needs_consent', USAGE_ACCESS_ASK);
+  return null;
+}
+
+/**
+ * Give every collector unit a record before its first read, with no I/O: the
+ * gate's record, or a `fetching` placeholder. The first snapshot then lists
+ * every provider.
+ */
+export function seedRuntimeRecords(rt: Pick<CollectorRuntimeDeps, 'collectors' | 'readConfig'>): void {
+  const config = rt.readConfig();
+  for (const collector of rt.collectors) {
+    const unitId = `collector:${collector.id}`;
+    if (unitRecordMaps.has(unitId)) continue;
+    const record = gatedRecord(collector.id, config) ?? nativeRecord(collector.id, providerInfo(collector.id).name);
+    unitRecordMaps.set(unitId, new Map([[record.key, record]]));
+  }
+}
+
+function sourceProviderId(kind: PlanUsageSourceKind, sourceId: string, provider: string | null): string {
+  return provider !== null && isUsageProviderId(provider) ? provider : `${kind}:${sourceId}`;
+}
+
+/** Merge one read's accounts into fresh records, keeping each key's last good reading. */
+function mergeAccounts(
+  prev: Map<string, AccountRecord> | undefined,
+  accounts: readonly (CollectedAccount & { provider?: string | null })[],
+  providerOf: (account: CollectedAccount & { provider?: string | null }) => string,
+  nowMs: number,
+): Map<string, AccountRecord> {
+  const next = new Map<string, AccountRecord>();
+  for (const account of accounts) {
+    const record = prev?.get(account.key) ?? nativeRecord(providerOf(account), account.label);
+    record.key = account.key;
+    record.provider = providerOf(account);
+    record.label = account.label;
+    record.fetching = false;
+    if (account.email !== null) record.email = account.email;
+    if (account.plan !== null) record.plan = account.plan;
+    if (account.status === 'ok') {
+      record.status = 'ok';
+      record.error = null;
+      record.source = account.source;
+      record.checkedAt = nowMs;
+      record.keepGoodMs = PLAN_USAGE_KEEP_GOOD_MS;
+      record.good = {
+        windows: account.windows,
+        credits: account.credits,
+        breakdown: [],
+        ...(account.balances ? { balances: account.balances } : {}),
+        at: nowMs,
+      };
+    } else if (account.status === 'error') {
+      failAccount(record, account.error ?? 'request failed', account.httpStatus ?? 0);
+      record.source = account.source ?? record.source;
+      record.checkedAt = nowMs;
+    } else {
+      setNoUsage(record, account.status, account.error);
+      // "No plan on this key" must not show the plan's name.
+      record.plan = null;
+    }
+    next.set(account.key, record);
+  }
+  return next;
+}
+
+function outcomeOf(accounts: readonly CollectedAccount[]): UnitOutcome {
+  const failed = accounts.filter((account) => account.status === 'error');
+  if (failed.length === 0) return { ok: true };
+  const retries = failed.map((account) => account.retryAfterSec ?? 0);
+  const retryAfterSec = Math.max(0, ...retries);
+  return { ok: false, retryAfterSec: retryAfterSec > 0 ? retryAfterSec : null };
+}
+
+function contextFor(rt: CollectorRuntimeDeps, signal: AbortSignal, config: PlanUsageConfig): CollectorContext {
+  return { ...rt.collectorIo, now: rt.now, signal, config };
+}
+
+/** Fail every record of a unit whose read threw or timed out; their good readings follow keep-good. */
+function failUnit(unitId: string, err: unknown): UnitOutcome {
+  for (const record of runtimeUnitRecords(unitId)) {
+    record.fetching = false;
+    failAccount(record, requestError(err));
+  }
+  return { ok: false, retryAfterSec: null };
+}
+
+async function runCollector(rt: CollectorRuntimeDeps, unitId: string, collector: PlanUsageCollector): Promise<UnitOutcome> {
+  const config = rt.readConfig();
+  const gated = gatedRecord(collector.id, config);
+  if (gated) {
+    unitRecordMaps.set(unitId, new Map([[gated.key, gated]]));
+    return { ok: true };
+  }
+  let accounts: CollectedAccount[];
+  try {
+    accounts = await withTimeout((signal) => collector.collect(contextFor(rt, signal, config)));
+  } catch (err) {
+    return failUnit(unitId, err);
+  }
+  unitRecordMaps.set(unitId, mergeAccounts(unitRecordMaps.get(unitId), accounts, () => collector.id, rt.now()));
+  return outcomeOf(accounts);
+}
+
+async function runSource(rt: CollectorRuntimeDeps, unitId: string, source: PlanUsageSourceConfig, poller: SourcePoller): Promise<UnitOutcome> {
+  const config = rt.readConfig();
+  let accounts: SourceAccount[];
+  try {
+    accounts = await withTimeout((signal) => poller(source, contextFor(rt, signal, config)));
+  } catch (err) {
+    return failUnit(unitId, err);
+  }
+  const providerOf = (account: CollectedAccount & { provider?: string | null }) =>
+    sourceProviderId(source.kind, source.id, account.provider ?? null);
+  unitRecordMaps.set(unitId, mergeAccounts(unitRecordMaps.get(unitId), accounts, providerOf, rt.now()));
+  return outcomeOf(accounts);
+}
+
+/** Run one runtime unit; an unknown id (a source removed meanwhile) succeeds without reading. */
+export async function runRuntimeUnit(unitId: string, rt: CollectorRuntimeDeps): Promise<UnitOutcome> {
+  const [kind, id] = [unitId.slice(0, unitId.indexOf(':')), unitId.slice(unitId.indexOf(':') + 1)];
+  if (kind === 'collector') {
+    const collector = rt.collectors.find((entry) => entry.id === id);
+    return collector ? runCollector(rt, unitId, collector) : { ok: true };
+  }
+  const source = rt.readConfig().sources.find((entry) => entry.id === id && entry.kind === kind);
+  const poller = source ? rt.sourcePollers[source.kind] : undefined;
+  return source && poller ? runSource(rt, unitId, source, poller) : { ok: true };
+}
+
+/** The unit that reads `target`: a provider's collector (or S1 unit), or a source. */
+export function unitIdFor(target: { provider: string } | { sourceId: string }, config: PlanUsageConfig): string | null {
+  if ('provider' in target) {
+    if (target.provider === 'claude' || target.provider === 'codex') return target.provider;
+    return isUsageProviderId(target.provider) ? `collector:${target.provider}` : null;
+  }
+  const source = config.sources.find((entry) => entry.id === target.sourceId);
+  return source ? `${source.kind}:${source.id}` : null;
+}
+
+// ─── Snapshot assembly ───────────────────────────────────────────────────────
+
+/** Source records attributed to `providerId`, in source order. */
+export function sourceRecordsFor(providerId: string, config: PlanUsageConfig): AccountRecord[] {
+  return config.sources.flatMap((source) =>
+    runtimeUnitRecords(`${source.kind}:${source.id}`).filter((record) => record.provider === providerId));
+}
+
+function providerEntry(
+  id: string,
+  name: string,
+  manageUsageUrl: string | null,
+  records: readonly AccountRecord[],
+  nowMs: number,
+): PlanUsageProvider {
+  const active = records.find((record) => record.status === 'ok') ?? records[0] ?? null;
+  const plan = active?.plan ?? null;
+  return {
+    id,
+    name,
+    plan,
+    planLong: plan,
+    manageUsageUrl,
+    activeAccountKey: active?.key ?? null,
+    accounts: records.map((record) => toAccount(record, nowMs)),
+  };
+}
+
+/**
+ * Every provider for the snapshot: the S1 providers from `s1`, each other
+ * table provider from its collector and source records, then one provider per
+ * source whose accounts name no known provider. Ordered routed-first (D-9).
+ */
+export function snapshotProviders(
+  nowMs: number,
+  config: PlanUsageConfig,
+  routed: readonly UsageProviderId[],
+  s1: (id: 'claude' | 'codex') => PlanUsageProvider,
+): PlanUsageProvider[] {
+  const byId = new Map<string, PlanUsageProvider>();
+  for (const row of PLAN_USAGE_PROVIDER_TABLE) {
+    if (row.id === 'claude' || row.id === 'codex') {
+      byId.set(row.id, s1(row.id));
+      continue;
+    }
+    const records = [...runtimeUnitRecords(`collector:${row.id}`), ...sourceRecordsFor(row.id, config)];
+    byId.set(row.id, providerEntry(row.id, row.name, row.manageUsageUrl, records, nowMs));
+  }
+  const counts: Record<PlanUsageSourceKind, number> = { hub: 0, http: 0 };
+  for (const source of config.sources) {
+    counts[source.kind] += 1;
+    const id = `${source.kind}:${source.id}`;
+    const records = sourceRecordsFor(id, config);
+    if (records.length === 0) continue;
+    const name = source.label ?? (source.kind === 'http' ? `HTTP source ${counts.http}` : `Hub ${counts.hub}`);
+    byId.set(id, providerEntry(id, name, null, records, nowMs));
+  }
+  return orderUsageProviders([...byId.keys()], routed).map((id) => byId.get(id)!);
+}

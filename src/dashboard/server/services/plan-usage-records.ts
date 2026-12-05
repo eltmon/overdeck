@@ -14,6 +14,7 @@
 import type {
   PlanUsageAccount,
   PlanUsageAccountStatus,
+  PlanUsageBalance,
   PlanUsageBreakdownRow,
   PlanUsageCredits,
   PlanUsageSource,
@@ -31,6 +32,8 @@ export interface GoodReading {
   windows: readonly PlanUsageWindow[];
   credits: PlanUsageCredits | null;
   breakdown: readonly PlanUsageBreakdownRow[];
+  /** Prepaid balances (PAN-6055), when the provider reports them. */
+  balances?: readonly PlanUsageBalance[];
   /** When this reading was taken (ms). */
   at: number;
 }
@@ -109,6 +112,7 @@ export function toAccount(record: AccountRecord, nowMs: number): PlanUsageAccoun
     credits: kept ? kept.credits : null,
     breakdown: kept ? [...kept.breakdown] : [],
     routingRank: record.routingRank,
+    ...(kept?.balances ? { balances: [...kept.balances] } : {}),
   };
 }
 
