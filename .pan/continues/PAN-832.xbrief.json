@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-832",
   "created": "2026-12-05T11:11:37.641Z",
-  "updated": "2026-12-05T11:11:37.641Z",
+  "updated": "2026-12-05T11:16:51.387Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -10,9 +10,26 @@
   "sessionHistory": [],
   "items": {
     "ledger-run-cost-reader": {
-      "status": "in_progress",
+      "status": "completed",
       "claimedBy": "agent-pan-832",
-      "claimedAt": "2026-12-05T11:11:37.641Z"
+      "claimedAt": "2026-12-05T11:11:37.641Z",
+      "doneAt": "2026-12-05T11:16:51.386Z"
+    },
+    "ledger-run-cost-reader.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-05T11:16:51.386Z"
+    },
+    "ledger-run-cost-reader.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-05T11:16:51.386Z"
+    },
+    "ledger-run-cost-reader.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-05T11:16:51.386Z"
+    },
+    "ledger-run-cost-reader.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-05T11:16:51.386Z"
     }
   }
 }
