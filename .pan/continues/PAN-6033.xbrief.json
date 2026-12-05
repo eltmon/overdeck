@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6033",
   "created": "2026-12-05T01:03:17.716Z",
-  "updated": "2026-12-05T01:28:35.523Z",
+  "updated": "2026-12-05T01:29:00.825Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -216,6 +216,11 @@
       "status": "in_progress",
       "claimedBy": "agent-pan-6033",
       "claimedAt": "2026-12-05T01:28:35.523Z"
+    },
+    "wi10e-simple-fresh-install": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6033",
+      "claimedAt": "2026-12-05T01:29:00.825Z"
     }
   }
 }
