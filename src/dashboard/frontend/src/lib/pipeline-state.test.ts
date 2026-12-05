@@ -2,16 +2,20 @@ import { describe, it, expect } from 'vitest';
 
 import {
   PHASE_BY_DERIVED_STATE,
+  agentActivityByIssue,
+  agentPhaseVerb,
   comparePipelineIssues,
   derivedForIssue,
   firstAgentByIssueId,
   getPipelineIssuePhase,
   groupPipelineIssues,
+  hasReleasedLabel,
   isIssueStuck,
   isPipelineReady,
   issueIdsWithLiveReviewer,
   issueNeedsYou,
   reviewPhaseVerb,
+  workAgentByIssue,
 } from './pipeline-state';
 import type { Agent, BackendPane, DerivedIssueState, DerivedIssueStateName, Issue } from '../types';
 
@@ -238,5 +242,140 @@ describe('issueIdsWithLiveReviewer (PAN-5934)', () => {
       pane({ issue: undefined, role: 'review', state: 'working' }),
     ]);
     expect(ids.size).toBe(0);
+  });
+});
+
+const NOW = Date.parse('2026-12-05T12:00:00.000Z');
+
+describe('agentActivityByIssue (PAN-6067)', () => {
+  it('a working work pane sets workActive true under the upper-cased issue key', () => {
+    const activity = agentActivityByIssue([pane({ issue: 'pan-1', role: 'work', state: 'working' })]);
+    expect(activity.get('PAN-1')).toEqual({ workActive: true, planActive: false, idle: false });
+  });
+
+  it('blocked worker and strike panes also set workActive true', () => {
+    const activity = agentActivityByIssue([
+      pane({ issue: 'pan-1', role: 'worker', state: 'blocked' }),
+      pane({ issue: 'pan-2', role: 'strike', state: 'blocked' }),
+    ]);
+    expect(activity.get('PAN-1')?.workActive).toBe(true);
+    expect(activity.get('PAN-2')?.workActive).toBe(true);
+  });
+
+  it('a working plan pane sets planActive true', () => {
+    const activity = agentActivityByIssue([pane({ issue: 'pan-1', role: 'plan', state: 'working' })]);
+    expect(activity.get('PAN-1')).toEqual({ workActive: false, planActive: true, idle: false });
+  });
+
+  it('idle, done and unknown work panes set idle true, not workActive', () => {
+    for (const state of ['idle', 'done', 'unknown'] as const) {
+      const activity = agentActivityByIssue([pane({ issue: 'pan-1', role: 'work', state })]);
+      expect(activity.get('PAN-1')).toEqual({ workActive: false, planActive: false, idle: true });
+    }
+  });
+
+  it('excludes an exited work pane, a review pane, a conversation pane and a pane with no issue', () => {
+    const activity = agentActivityByIssue([
+      pane({ issue: 'pan-1', role: 'work', state: 'exited' }),
+      pane({ issue: 'pan-2', role: 'review', state: 'working' }),
+      pane({ issue: 'pan-3', role: 'conversation', state: 'working' }),
+      pane({ issue: undefined, role: 'work', state: 'working' }),
+    ]);
+    expect(activity.size).toBe(0);
+  });
+});
+
+describe('workAgentByIssue (PAN-6067)', () => {
+  it('a stopped work record reads \'ran\' under the upper-cased issue key', () => {
+    const byIssue = workAgentByIssue([agent({ issueId: 'pan-1', role: 'work', status: 'stopped' })], NOW);
+    expect(byIssue.get('PAN-1')).toBe('ran');
+  });
+
+  it('a starting work record 1 minute old reads \'launching\'', () => {
+    const byIssue = workAgentByIssue([
+      agent({ issueId: 'pan-1', role: 'work', status: 'starting', startedAt: new Date(NOW - 60_000).toISOString() }),
+    ], NOW);
+    expect(byIssue.get('PAN-1')).toBe('launching');
+  });
+
+  it('a starting work record 34 hours old reads \'ran\'', () => {
+    const byIssue = workAgentByIssue([
+      agent({ issueId: 'pan-1', role: 'work', status: 'starting', startedAt: new Date(NOW - 34 * 60 * 60_000).toISOString() }),
+    ], NOW);
+    expect(byIssue.get('PAN-1')).toBe('ran');
+  });
+
+  it('a strike record is included like a work record', () => {
+    const byIssue = workAgentByIssue([agent({ issueId: 'pan-1', role: 'strike', status: 'stopped' })], NOW);
+    expect(byIssue.get('PAN-1')).toBe('ran');
+  });
+
+  it('excludes a worker record, a plan record and a record with no issueId', () => {
+    const byIssue = workAgentByIssue([
+      agent({ issueId: 'pan-1', role: 'worker', status: 'running' }),
+      agent({ issueId: 'pan-2', role: 'plan', status: 'running' }),
+      agent({ issueId: undefined, role: 'work', status: 'running' }),
+    ], NOW);
+    expect(byIssue.size).toBe(0);
+  });
+
+  it('a stopped record and a young starting record for the same issue read \'launching\' in either order', () => {
+    const stopped = agent({ issueId: 'pan-1', role: 'work', status: 'stopped' });
+    const launching = agent({ issueId: 'pan-1', role: 'work', status: 'starting', startedAt: new Date(NOW - 60_000).toISOString() });
+    expect(workAgentByIssue([stopped, launching], NOW).get('PAN-1')).toBe('launching');
+    expect(workAgentByIssue([launching, stopped], NOW).get('PAN-1')).toBe('launching');
+  });
+});
+
+describe('hasReleasedLabel (PAN-6067)', () => {
+  it('a `released` label, any case, reads true', () => {
+    expect(hasReleasedLabel({ labels: ['Released'] })).toBe(true);
+  });
+
+  it('a different label reads false', () => {
+    expect(hasReleasedLabel({ labels: ['ready'] })).toBe(false);
+  });
+
+  it('no labels reads false', () => {
+    expect(hasReleasedLabel({ labels: [] })).toBe(false);
+  });
+});
+
+describe('agentPhaseVerb (PAN-6067 FR-4)', () => {
+  it('workActive beats planActive and idle: WORK RUNNING', () => {
+    expect(agentPhaseVerb('work', { activity: { workActive: true, planActive: true, idle: true }, planComplete: false, released: false })).toBe('WORK RUNNING');
+  });
+
+  it('planActive beats idle: PLANNING', () => {
+    expect(agentPhaseVerb('plan', { activity: { workActive: false, planActive: true, idle: true }, planComplete: false, released: false })).toBe('PLANNING');
+  });
+
+  it('idle beats workAgent launching: AGENT IDLE', () => {
+    expect(agentPhaseVerb('work', { activity: { workActive: false, planActive: false, idle: true }, workAgent: 'launching', planComplete: false, released: false })).toBe('AGENT IDLE');
+  });
+
+  it('no activity, workAgent launching: WORK STARTING (work lane)', () => {
+    expect(agentPhaseVerb('work', { workAgent: 'launching', planComplete: false, released: false })).toBe('WORK STARTING');
+  });
+
+  it('no activity, workAgent launching: WORK STARTING (plan lane)', () => {
+    expect(agentPhaseVerb('plan', { workAgent: 'launching', planComplete: false, released: false })).toBe('WORK STARTING');
+  });
+
+  it('work lane, workAgent ran, planComplete true: WORK STOPPED', () => {
+    expect(agentPhaseVerb('work', { workAgent: 'ran', planComplete: true, released: false })).toBe('WORK STOPPED');
+  });
+
+  it('work lane, no record, planComplete true: PLAN READY, or PLAN RELEASED when released', () => {
+    expect(agentPhaseVerb('work', { planComplete: true, released: false })).toBe('PLAN READY');
+    expect(agentPhaseVerb('work', { planComplete: true, released: true })).toBe('PLAN RELEASED');
+  });
+
+  it('work lane, no record, planComplete false: NO AGENT', () => {
+    expect(agentPhaseVerb('work', { planComplete: false, released: false })).toBe('NO AGENT');
+  });
+
+  it('plan lane, workAgent ran, planComplete false: PLAN READY (the lane alone is enough)', () => {
+    expect(agentPhaseVerb('plan', { workAgent: 'ran', planComplete: false, released: false })).toBe('PLAN READY');
   });
 });
