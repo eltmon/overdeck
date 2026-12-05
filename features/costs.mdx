@@ -138,7 +138,7 @@ same cost breakdown.
 since its current run started: a fresh spawn resets the window, a resume keeps counting. It shows
 in the active-agent panel (`spend`), `pan status` (`Spend:`), `pan status --json` and `GET
 /api/agents` (as `costSoFar`). When no ledger row exists for the run the field is absent, and the
-UI shows a dash — never `$0`. A Codex agent may show the host's fresher figure instead, since the
+UI shows a dash, never `$0`. A Codex agent may show the host's fresher figure instead, since the
 ledger sweep lags by up to five minutes. Claude Code rows are missing from the ledger until the
 hook bundle is rebuilt ([#5879](https://github.com/eltmon/overdeck/issues/5879)).
 
