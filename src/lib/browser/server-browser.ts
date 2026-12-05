@@ -39,6 +39,7 @@ import { browserSetupCommand, NO_SANDBOX_SIGNATURE, sandboxBlocked } from './pre
 import { createMemorySaver, defaultMemorySaverOptions, memorySaverPolicyFrom, type MemorySaverOptions } from './memory-saver.js';
 import { createPopupAdopter } from './popups.js';
 import { createRecovery, type RecoveryOptions } from './recovery.js';
+import { hostHasFonts } from './setup.js';
 import { normalizePreviewUrl } from './preview-url.js';
 import { stepHistory } from './restored-history.js';
 import { presentAsChrome, ServerBrowserContexts } from './server-browser-contexts.js';
@@ -180,6 +181,8 @@ export interface ServerBrowserDeps {
   readonly store: TabStore;
   /** D-11: whether a conversation owner exists. */
   readonly conversationExists: (name: string) => boolean | Promise<boolean>;
+  /** Whether Fontconfig finds a system font (status warning `no_fonts`). */
+  readonly hasFonts: () => Promise<boolean>;
   /** Linux: user namespaces restricted and no AppArmor profile (status pre-check). */
   readonly sandboxBlocked: () => Promise<boolean>;
   readonly now: () => number;
@@ -206,6 +209,7 @@ export function defaultServerBrowserDeps(overrides: Partial<ServerBrowserDeps> =
     store: createSqliteTabStore(),
     conversationExists: defaultConversationExists,
     sandboxBlocked: () => Effect.runPromise(sandboxBlocked.pipe(Effect.provide(NodeServicesLayer))),
+    hasFonts: hostHasFonts,
     now: Date.now,
     warn: (message, error) => console.warn(message, error instanceof Error ? error.message : (error ?? '')),
     host: { platform: process.platform, arch: process.arch },
@@ -639,7 +643,7 @@ export const make = (deps: ServerBrowserDeps) =>
       const listed = await run(manager.list({ includeHidden: true }));
       const common = {
         serverEpoch: manager.serverEpoch,
-        warnings: [] as Array<'no_fonts'>,
+        warnings: (await deps.hasFonts().catch(() => true)) ? [] : (['no_fonts'] as Array<'no_fonts'>),
         tabs: { total: listed.tabs.length, live: tabs.size, maxTabs: config.maxTabs },
         memorySaver: { enabled: config.memorySaver.enabled, idleHours: config.memorySaver.idleHours },
       };

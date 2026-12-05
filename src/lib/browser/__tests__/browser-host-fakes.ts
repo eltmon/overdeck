@@ -237,6 +237,7 @@ export function hostHarness(
     store: EMPTY_TAB_STORE,
     conversationExists: (name) => name.startsWith('conv-'),
     sandboxBlocked: async () => false,
+    hasFonts: async () => true,
     now: Date.now,
     warn: (message) => void warnings.push(message),
     host: { platform: 'linux', arch: 'x64' },
