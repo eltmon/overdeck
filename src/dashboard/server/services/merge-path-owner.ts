@@ -48,6 +48,7 @@ import type { PendingAutoMerge } from '../../../lib/overdeck/merge-sync.js';
 import type { PrFacts } from '../../../lib/cloister/pr-facts.js';
 import { latestAutoMergeAllowsSchedule } from '../../../lib/cloister/auto-merge-rearm.js';
 import { manualMergeReason } from '../../../lib/cloister/manual-merge-reason.js';
+import { polyrepoAutoMergeOptedIn } from '../../../lib/cloister/auto-merge-policy.js';
 
 export type MergePathOwner = 'per-pr' | 'batch';
 
@@ -114,9 +115,10 @@ export async function perPrTrainActiveForProject(
   const env = deps.env ?? process.env;
   const workspaceType = config?.workspace?.type;
   // The kill switch and a polyrepo workspace answer without loading the forge module.
-  if (manualMergeReason({ env, workspaceType, forge: () => 'github' }) !== null) return false;
+  const polyrepoAutoMerge = polyrepoAutoMergeOptedIn(config);
+  if (manualMergeReason({ env, workspaceType, forge: () => 'github', polyrepoAutoMerge }) !== null) return false;
   const forgeOf = deps.forgeOf ?? (await defaultForgeOf());
-  return manualMergeReason({ env, workspaceType, forge: () => forgeOf(projectPath) }) === null;
+  return manualMergeReason({ env, workspaceType, forge: () => forgeOf(projectPath), polyrepoAutoMerge }) === null;
 }
 
 /**

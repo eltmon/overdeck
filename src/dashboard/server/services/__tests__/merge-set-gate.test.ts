@@ -73,6 +73,7 @@ function readyFacts(member: MergeSetRepoState, overrides: Partial<PrFacts> = {})
 function deps(overrides: Partial<MergeSetGateDeps> = {}): MergeSetGateDeps & { memberFacts: ReturnType<typeof vi.fn>; members: ReturnType<typeof vi.fn> } {
   const set = mergeSet([API, FE]);
   return {
+    optedIn: () => true,
     reviewed: async () => ({ heads: HEADS, runId: 'review-x', anchor: ANCHOR }),
     members: vi.fn(async () => ({ mergeSet: set, alreadyLanded: new Set<string>(), activeRepos: [FE, API], blockers: [] })),
     workspacePath: async () => '/project/workspaces/feature-min-1200',
@@ -133,6 +134,18 @@ describe('evaluateMergeSetGate (PAN-6070)', () => {
     const result = await evaluateMergeSetGate(ISSUE, d);
     expect(result.ready).toBe(false);
     expect(result.reason).toMatch(/^fe: the workspace HEAD 99999999 holds commits the pushed branch \(PR\/MR head ffffffff\) lacks/);
+  });
+
+  it('refuses a project that has not opted in, before any read (PAN-6070 review)', async () => {
+    const reviewed = vi.fn();
+    const d = deps({ optedIn: () => false, reviewed });
+    const result = await evaluateMergeSetGate(ISSUE, d);
+    expect(result).toEqual(expect.objectContaining({
+      ready: false,
+      reason: `${ISSUE}'s project has not opted in to automatic merges of changes that span several repos: set auto_merge_polyrepo: true in its projects.yaml entry`,
+    }));
+    expect(reviewed).not.toHaveBeenCalled();
+    expect(d.members).not.toHaveBeenCalled();
   });
 
   it('returns the reviewed-heads refusal before any preflight or member read', async () => {

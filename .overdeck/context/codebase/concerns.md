@@ -811,8 +811,8 @@ Live landmines a change in this repo can step on. Verified 2026-09-26 (Fly, link
   claiming the same unheld, gate-approved PR).
 - **Single-repo GitLab projects never auto-merge** (PAN-5965 planning; split to PAN-6075) — the
   per-PR scheduler skips them (`auto-merge-scheduler.ts`) because a GitLab approval is not bound
-  to a head. Polyrepo projects auto-merge through `merge-set-gate.ts` (PAN-6070), keyed by the
-  merge-set head `sha1(reviewed anchor)`; `batchWindowAppliesToProject` still excludes GitLab and
+  to a head. Polyrepo projects auto-merge through `merge-set-gate.ts` (PAN-6070) only when their
+  config sets `auto_merge_polyrepo: true`, keyed by the merge-set head `sha1(reviewed anchor)`; `batchWindowAppliesToProject` still excludes GitLab and
   polyrepo from auto-promote, so their batches wait for the operator; `OVERDECK_DISABLE_AUTO_MERGE=1`
   stops all of it server-wide.
   `perPrTrainActiveForProject` (`merge-path-owner.ts`) is the project-level answer; any

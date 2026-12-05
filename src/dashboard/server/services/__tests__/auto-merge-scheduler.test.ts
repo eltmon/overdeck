@@ -1034,7 +1034,7 @@ describe('strike candidates (PAN-4753 WI-6)', () => {
 describe('polyrepo merge sets (PAN-6070)', () => {
   const MYN: { key: string; config: ProjectConfig } = {
     key: 'mind-your-now',
-    config: { name: 'Mind Your Now', path: '/repos/myn', workspace: { type: 'polyrepo' } } as ProjectConfig,
+    config: { name: 'Mind Your Now', path: '/repos/myn', workspace: { type: 'polyrepo' }, auto_merge_polyrepo: true } as ProjectConfig,
   };
   const FE = { repoKey: 'fe', repoPath: '/repos/myn/fe', forge: 'gitlab' as const, branchPrefix: 'feature/' };
   const PLUGINS = { repoKey: 'plugins', repoPath: '/repos/myn/plugins', forge: 'github' as const, branchPrefix: 'feature/' };
@@ -1074,6 +1074,18 @@ describe('polyrepo merge sets (PAN-6070)', () => {
       },
     };
   }
+
+  it('skips a polyrepo project that has not opted in, with one log line (PAN-6070 review)', async () => {
+    const listMergeSetCandidates = vi.fn();
+    const notOptedIn = { key: 'myn-off', config: { ...MYN.config, auto_merge_polyrepo: undefined } as ProjectConfig };
+    const { deps, schedule } = polyDeps({ listProjects: () => [notOptedIn], listMergeSetCandidates });
+    expect(await scheduleReadyAutoMerges(deps)).toEqual([]);
+    await scheduleReadyAutoMerges(deps);
+    expect(listMergeSetCandidates).not.toHaveBeenCalled();
+    expect(schedule).not.toHaveBeenCalled();
+    expect(deps.log).toHaveBeenCalledTimes(1);
+    expect(deps.log).toHaveBeenCalledWith('[auto-merge-scheduler] myn-off is a polyrepo project without auto_merge_polyrepo: true; its merge sets are not auto-scheduled');
+  });
 
   it('schedules a polyrepo issue once when every member listing holds its open PR/MR and the gate is ready', async () => {
     const { deps, schedule } = polyDeps();
@@ -1124,6 +1136,7 @@ describe('polyrepo merge sets (PAN-6070)', () => {
     const set = { issueId: 'MIN-1', projectKey: 'mind-your-now', projectPath: '/repos/myn', workspaceType: 'polyrepo' as const, status: 'failed' as const, createdAt: '', updatedAt: '', repos: [fe, plugins] };
     // fe landed; plugins is ready again, at its reviewed head.
     const mergeGate = vi.fn((issueId: string) => evaluateMergeSetGate(issueId, {
+      optedIn: () => true,
       reviewed: async () => ({ heads: { fe: 'f'.repeat(40), plugins: 'c'.repeat(40) }, runId: 'r', anchor }),
       members: async () => ({ mergeSet: set, alreadyLanded: new Set(['fe']), activeRepos: [plugins], blockers: [] }),
       workspacePath: async () => '/repos/myn/workspaces/feature-min-1',

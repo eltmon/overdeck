@@ -38,9 +38,9 @@ describe('MergeTrainBatchingSection (PAN-4753)', () => {
     const { container } = renderWithQuery(<MergeTrainBatchingSection />);
     await waitFor(() => expect(screen.getByTestId('merge-train-batch-size')).toHaveValue(3));
     expect(container.querySelector('#merge-train-batching')?.textContent).toContain(
-      'Single-repo GitLab projects and servers with OVERDECK_DISABLE_AUTO_MERGE=1 never merge on their own',
+      'projects spanning several repos that do not set auto_merge_polyrepo: true',
     );
-    expect(container.querySelector('#merge-train-batching')?.textContent).toContain('A batch in a project spanning several repos also waits for you to merge it.');
+    expect(container.querySelector('#merge-train-batching')?.textContent).toContain('A batch in a project spanning several repos always waits for you to merge it.');
   });
 
   it('saves a new batch size on blur', async () => {

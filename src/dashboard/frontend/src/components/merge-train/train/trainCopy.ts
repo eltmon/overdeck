@@ -35,6 +35,7 @@ export const MANUAL_MERGE_CHIP = 'Merges by hand';
 
 export const MANUAL_MERGE_REASON: Record<ManualMergeReason, string> = {
   disabled: 'Automatic merging is turned off on this server (OVERDECK_DISABLE_AUTO_MERGE=1).',
+  polyrepo: 'Automatic merging is off for this multi-repo project until its projects.yaml entry sets auto_merge_polyrepo: true.',
   gitlab: 'Overdeck does not merge GitLab merge requests automatically.',
 };
 
@@ -54,8 +55,9 @@ export const TRAIN_SWITCH_TITLE_OFF = 'The merge train is off for this project. 
  * its own after the cooldown (only `OVERDECK_DISABLE_AUTO_MERGE=1` stops
  * automatic merges), so the banners say that rather than "nothing merges" —
  * except in a manual-merge project (`BoardProject.manualMerge`: single-repo
- * GitLab or the kill switch, PAN-5965), where nothing merges on its own
- * either way, train on or off. A polyrepo project auto-merges (PAN-6070).
+ * GitLab, a polyrepo project that has not opted in with
+ * `auto_merge_polyrepo: true` (PAN-6070), or the kill switch, PAN-5965),
+ * where nothing merges on its own either way, train on or off.
  */
 const OFF_AUTO = 'No batches assemble; each ready PR merges on its own after the cooldown.';
 // A hold project batches every held feature (R1 rule 1), and batching stops

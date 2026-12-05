@@ -15,7 +15,7 @@ merge mechanics after a PR is chosen are in [MERGE-WORKFLOW.md](MERGE-WORKFLOW.m
 | **Train flag (project)** | `merge_train: enabled \| disabled` in `projects.yaml`, read by `isMergeTrainEnabledForProject()`. `disabled` turns this project's train off; `enabled` and absent both mean "on while the master switch is on". |
 | **Hold project** | A project whose policy holds merges for UAT (`projectHoldsForUat`): its `auto_merge_default` is `hold`, or it has none and the global `require_uat_before_merge` is on. Shown with the chip **Holds for UAT**. |
 | **Auto project** | Any other project. Shown with the chip **Auto-merge**, or **Merges by hand** when it is a manual-merge project. |
-| **Manual-merge project** | A project the per-PR scheduler never schedules and auto-promote never covers: `OVERDECK_DISABLE_AUTO_MERGE=1` is set, or it is a single-repo project whose forge is GitLab (first match wins; `manualMergeReason`, `src/lib/cloister/manual-merge-reason.ts`). A polyrepo project is never a manual-merge project: its merge sets auto-merge (PAN-6070). Single-repo GitLab waits for a GitLab approval bound to a head (PAN-6075). The board sends the reason as `BoardProject.manualMerge`. Nothing there merges without a click: the operator promotes a batch or uses the issue page's Merge button. |
+| **Manual-merge project** | A project the per-PR scheduler never schedules and auto-promote never covers: `OVERDECK_DISABLE_AUTO_MERGE=1` is set, it is a polyrepo project whose config does not set `auto_merge_polyrepo: true`, or it is a single-repo project whose forge is GitLab (first match wins; `manualMergeReason`, `src/lib/cloister/manual-merge-reason.ts`). An opted-in polyrepo project's merge sets auto-merge (PAN-6070). Single-repo GitLab waits for a GitLab approval bound to a head (PAN-6075). The board sends the reason as `BoardProject.manualMerge`. Nothing there merges without a click: the operator promotes a batch or uses the issue page's Merge button. |
 | **Issue policy** | The per-issue override carried by tracker labels: `auto-merge` (Auto), `hold-for-uat` (Hold), neither (follow the project). |
 | **Merge route** | Where a ready PR goes, from `mergeRouteFor` (`src/lib/cloister/merge-route.ts`): `per-pr` (the auto-merge scheduler merges it alone after the cooldown) or `batch` (it waits for a batch). |
 | **High priority** | A PR that never waits for a batch: a strike branch `strike/<id>`, or an issue labeled `critical`, `blocks-main`, `P0` or `urgent`, or both `substrate-improvement` and `bug`. |
@@ -159,7 +159,11 @@ promotes it.
 ### Polyrepo merge sets
 
 With the train off (or for a high-priority feature), a polyrepo issue merges
-on its own like a single-repo PR (PAN-6070). The per-PR scheduler lists every
+on its own like a single-repo PR (PAN-6070), but only in a project whose
+config sets `auto_merge_polyrepo: true`: the operator's opt-in, so no existing
+project starts merging on its own when this ships. Without it the scheduler
+skips the project (one log line), the merge-set gate refuses, and the board
+shows **Merges by hand**. The per-PR scheduler lists every
 member repo on its own forge (`listMergeSetCandidates` in
 `auto-merge-scheduler.ts`); if any member's listing cannot be read, the whole
 project gets the "PR listing unavailable" skip and nothing in it is scheduled.

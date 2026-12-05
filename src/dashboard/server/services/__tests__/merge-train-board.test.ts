@@ -424,10 +424,12 @@ describe('manualMerge (PAN-5965)', () => {
     expect(board.projects[0]!.manualMerge).toBe('gitlab');
   });
 
-  it('is null for a polyrepo workspace config, even on GitLab (PAN-6070)', async () => {
+  it('is polyrepo for a polyrepo workspace that has not opted in, null once it sets auto_merge_polyrepo (PAN-6070)', async () => {
     const POLY = { name: 'myn', path: '/repos/myn', workspace: { type: 'polyrepo', repos: [] } } as unknown as ProjectConfig;
-    const board = await getMergeTrainBoard({}, deps({ projects: [{ key: 'myn', config: POLY }], forgeOf: () => 'gitlab' }));
-    expect(board.projects[0]!.manualMerge).toBeNull();
+    const off = await getMergeTrainBoard({}, deps({ projects: [{ key: 'myn', config: POLY }], forgeOf: () => 'gitlab' }));
+    expect(off.projects[0]!.manualMerge).toBe('polyrepo');
+    const on = await getMergeTrainBoard({}, deps({ projects: [{ key: 'myn', config: { ...POLY, auto_merge_polyrepo: true } }], forgeOf: () => 'gitlab' }));
+    expect(on.projects[0]!.manualMerge).toBeNull();
   });
 
   it('is disabled when the kill switch env var is set', async () => {

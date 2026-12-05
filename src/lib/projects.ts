@@ -482,6 +482,12 @@ export interface ProjectConfig {
    */
   auto_merge_default?: 'auto' | 'hold';
   /**
+   * PAN-6070: a polyrepo project's merge sets merge automatically only when
+   * this is `true` (operator opt-in). Unset, nothing in a polyrepo project
+   * merges on its own, whatever `auto_merge_default` says.
+   */
+  auto_merge_polyrepo?: boolean;
+  /**
    * PAN-1696: per-project merge-train opt-out. The global merge_train.enabled
    * flag is the master switch (PAN-4753 R6): 'disabled' turns the train off for
    * this project only; 'enabled' and absent both follow the global flag. With

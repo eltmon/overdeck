@@ -128,7 +128,7 @@ export interface UatGenerationPayload {
   };
 }
 
-export type ManualMergeReason = 'disabled' | 'gitlab';
+export type ManualMergeReason = 'disabled' | 'polyrepo' | 'gitlab';
 
 export interface BoardProject {
   projectKey: string;

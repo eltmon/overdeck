@@ -31,6 +31,7 @@ import { access } from 'node:fs/promises';
 import { join } from 'node:path';
 import { promisify } from 'node:util';
 import { isAutoMergeEligible, type AutoMergeEligibility } from '../../../lib/cloister/auto-merge-eligibility.js';
+import { issuePolyrepoAutoMergeOptedIn } from '../../../lib/cloister/auto-merge-policy.js';
 import { readGitHubMemberReadyFacts } from '../../../lib/cloister/github-member-pr-facts.js';
 import { withMemberCi } from '../../../lib/cloister/member-ci.js';
 import { evaluateIssueMergeGate, type MergeGateResult } from '../../../lib/cloister/merge-gate.js';
@@ -74,6 +75,8 @@ export interface MergeSetGateResult extends MergeReadiness {
 }
 
 export interface MergeSetGateDeps {
+  /** PAN-6070 review: the issue's project sets `auto_merge_polyrepo: true`. */
+  optedIn?: (issueId: string) => boolean;
   reviewed?: (issueId: string) => Promise<ReviewedHeads>;
   members?: (issueId: string) => Promise<MergeSetMembers | { missing: string }>;
   /** The issue's workspace directory when it exists, else null. */
@@ -212,6 +215,10 @@ export async function evaluateMergeSetGate(issueId: string, deps: MergeSetGateDe
     ...rest,
   });
   try {
+    // PAN-6070 review: automatic merges of a merge set are the operator's opt-in, never a default.
+    if (!(deps.optedIn ?? issuePolyrepoAutoMergeOptedIn)(issueId)) {
+      return notReady(`${issueId}'s project has not opted in to automatic merges of changes that span several repos: set auto_merge_polyrepo: true in its projects.yaml entry`);
+    }
     // A local database read first: an issue still awaiting review costs no forge or git call.
     const reviewed = await (deps.reviewed ?? reviewedHeadsForMerge)(issueId);
     if ('refusal' in reviewed) return notReady(reviewed.refusal);

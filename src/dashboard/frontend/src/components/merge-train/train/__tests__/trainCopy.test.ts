@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { introLine, masterOffBanner, modeChip, trainOffBanner } from '../trainCopy';
+import { introLine, MANUAL_MERGE_REASON, masterOffBanner, modeChip, trainOffBanner } from '../trainCopy';
 
 describe('modeChip (PAN-5965)', () => {
   it('returns Auto-merge for an auto project with no manual-merge reason', () => {
@@ -29,6 +29,13 @@ describe('trainOffBanner / masterOffBanner (PAN-5965)', () => {
   it('keep today\'s copy for a non-manual auto project and a hold project', () => {
     expect(trainOffBanner({ mode: 'auto', manualMerge: null })).toContain('each ready PR merges on its own after the cooldown');
     expect(trainOffBanner({ mode: 'hold', manualMerge: 'gitlab' })).toContain('features held for UAT wait until the train is on again');
+  });
+});
+
+describe('MANUAL_MERGE_REASON (PAN-6070 review)', () => {
+  it('names the opt-in setting for a polyrepo project that has not opted in', () => {
+    expect(MANUAL_MERGE_REASON.polyrepo).toBe('Automatic merging is off for this multi-repo project until its projects.yaml entry sets auto_merge_polyrepo: true.');
+    expect(modeChip({ mode: 'auto', manualMerge: 'polyrepo' })).toBe('Merges by hand');
   });
 });
 

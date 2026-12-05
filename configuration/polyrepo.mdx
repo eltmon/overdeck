@@ -314,7 +314,7 @@ volumes:
 
 ## Polyrepo Merge Considerations
 
-A polyrepo issue has one PR or MR per repo. **Merge** handles them together as one merge set, and verifies every repo. Automatic merging works for polyrepo issues too: after the cooldown, the whole merge set merges once every repo's PR or MR is approved at the commit the review read, its checks are green and it can merge. One repo that is not ready holds the whole issue. With the [merge train](/features/merge-batches) on, a normal-priority polyrepo feature joins a batch that waits for you to merge it.
+A polyrepo issue has one PR or MR per repo. **Merge** handles them together as one merge set, and verifies every repo. Automatic merging works for polyrepo issues too, once you opt in with `auto_merge_polyrepo: true` in the project's `projects.yaml` entry: after the cooldown, the whole merge set merges once every repo's PR or MR is approved at the commit the review read, its checks passed on that commit and it can merge. A GitLab repo whose head pipeline is `manual` or `skipped` (its jobs did not run) holds the issue, unless that repo declares `ci: none`. One repo that is not ready holds the whole issue. Without the opt-in, merge polyrepo issues from the dashboard. With the [merge train](/features/merge-batches) on, a normal-priority polyrepo feature joins a batch that waits for you to merge it.
 
 | Feature | Status | Notes |
 |---------|--------|-------|
@@ -322,7 +322,7 @@ A polyrepo issue has one PR or MR per repo. **Merge** handles them together as o
 | Branch management | ✅ Supported | Each repo gets its own feature branch |
 | Agent work | ✅ Supported | Agents can work across repos |
 | Merge | ✅ Supported | **Merge** lands every repo's PR as one merge set |
-| Automatic merging | ✅ Supported | Merges after the cooldown once every repo's PR/MR is approved at its reviewed head, green and mergeable |
+| Automatic merging | ✅ Opt-in | With `auto_merge_polyrepo: true`, merges after the cooldown once every repo's PR/MR is approved at its reviewed head, green and mergeable |
 
 ## Quality Gates in Polyrepo Projects
 

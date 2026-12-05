@@ -154,7 +154,7 @@ describe('FlywheelPage (PAN-3964 FR-8)', () => {
     const title = mergeTrain.getAttribute('title') ?? '';
     expect(title).toContain('never merge on their own');
     expect(title).toContain('Single-repo GitLab projects');
-    expect(title).not.toContain('projects spanning several repos, and');
+    expect(title).toContain('projects spanning several repos that do not set auto_merge_polyrepo: true');
     expect(title.indexOf('Off: every ready PR merges on its own.')).toBeLessThan(title.indexOf('never merge on their own'));
     expect(title.indexOf('never merge on their own')).toBeLessThan(title.indexOf('Batch size and wait are in Settings.'));
   });

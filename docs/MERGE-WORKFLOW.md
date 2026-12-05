@@ -28,14 +28,16 @@ verdict, every time it's asked.
 > An `auto-merge` label releases the feature in a held project.
 >
 > **Each ready feature has one merge path (PAN-4970).** When the per-PR
-> auto-merge train is active for the project (a GitHub single-repo or a
-> polyrepo project, `OVERDECK_DISABLE_AUTO_MERGE` unset) and the feature's merge route is
+> auto-merge train is active for the project (a GitHub single-repo project,
+> or a polyrepo project with `auto_merge_polyrepo: true`,
+> `OVERDECK_DISABLE_AUTO_MERGE` unset) and the feature's merge route is
 > per-PR (see below), or it already has a `pending`/`merging` auto-merge row
 > (and is not held), the per-PR path merges it and no batch includes it. Held
 > features, normal-priority features while the merge train is on, Deft
 > human-merge features, a cancelled auto-merge, an auto-merge that failed at
-> the current PR head, single-repo GitLab projects (PAN-6075), and every
-> feature while the kill switch is set stay on the batch path.
+> the current PR head, single-repo GitLab projects (PAN-6075), polyrepo
+> projects without `auto_merge_polyrepo: true`, and every feature while the
+> kill switch is set stay on the batch path.
 
 ### Merge train on or off (PAN-4753)
 
@@ -337,7 +339,8 @@ bypasses it.
    result, never through the work agent
    (see [auto-merge](../configuration/auto-merge.mdx)). A git read that fails
    while checking where it may start is retried, never counted against that
-   head for good. An automatic polyrepo merge (PAN-6070) is gated by
+   head for good. An automatic polyrepo merge (PAN-6070; only in a project
+   that sets `auto_merge_polyrepo: true`) is gated by
    `mergeSetDoorGate` (`src/dashboard/server/services/merge-set-gate.ts`)
    instead of the one-PR gate: every active member must be ready by its forge
    (approval always required) and at its server-recorded reviewed head, and

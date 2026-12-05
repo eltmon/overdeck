@@ -325,7 +325,7 @@ function refusalReason(result: DoorResult): string {
   return `schedule returned ${result.status}`;
 }
 
-/** GitLab projects already reported this process, so the skip logs once. */
+/** GitLab and not-opted-in polyrepo projects already reported this process, so the skip logs once. */
 const gitlabSkipsLogged = new Set<string>();
 
 /**
@@ -359,6 +359,14 @@ export async function scheduleReadyAutoMerges(deps: AutoMergeSchedulerDeps = {})
     const polyrepo = config.workspace?.type === 'polyrepo';
     let listing: ScheduleCandidates | null;
     try {
+      // PAN-6070 review: a polyrepo project's merge sets are scheduled only once the operator opts in.
+      if (polyrepo && config.auto_merge_polyrepo !== true) {
+        if (!gitlabSkipsLogged.has(key)) {
+          gitlabSkipsLogged.add(key);
+          log(`[auto-merge-scheduler] ${key} is a polyrepo project without auto_merge_polyrepo: true; its merge sets are not auto-scheduled`);
+        }
+        continue;
+      }
       if (!polyrepo && forgeOf(projectPath) === 'gitlab') {
         if (!gitlabSkipsLogged.has(key)) {
           gitlabSkipsLogged.add(key);

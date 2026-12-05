@@ -6,18 +6,22 @@
  * cannot disagree. The scheduler keeps its own checks. First match wins: the server kill switch
  * (`OVERDECK_DISABLE_AUTO_MERGE=1`), then a single-repo GitLab forge (the
  * scheduler skips it until a GitLab approval is bound to a head, PAN-6075).
- * A polyrepo workspace auto-merges (PAN-6070): its merge set is pinned to
- * the server's reviewed heads, so it answers null and `forge` is never read.
+ * A polyrepo workspace auto-merges (PAN-6070), its merge set pinned to the
+ * server's reviewed heads, only once its project opts in
+ * (`auto_merge_polyrepo: true`); until then it answers 'polyrepo'. `forge` is
+ * never read for a polyrepo workspace.
  */
-export type ManualMergeReason = 'disabled' | 'gitlab';
+export type ManualMergeReason = 'disabled' | 'polyrepo' | 'gitlab';
 
 export function manualMergeReason(input: {
   env: NodeJS.ProcessEnv;
   workspaceType: string | undefined;
   forge: () => 'github' | 'gitlab';
+  /** PAN-6070: the project sets `auto_merge_polyrepo: true`; absent means it has not opted in. */
+  polyrepoAutoMerge?: boolean;
 }): ManualMergeReason | null {
   if (input.env.OVERDECK_DISABLE_AUTO_MERGE === '1') return 'disabled';
-  // PAN-6070: polyrepo merge sets auto-merge, pinned to the server's reviewed heads; forge is not read.
-  if (input.workspaceType === 'polyrepo') return null;
+  // PAN-6070: polyrepo merge sets auto-merge only by opt-in, pinned to the server's reviewed heads; forge is not read.
+  if (input.workspaceType === 'polyrepo') return input.polyrepoAutoMerge === true ? null : 'polyrepo';
   return input.forge() === 'gitlab' ? 'gitlab' : null;
 }
