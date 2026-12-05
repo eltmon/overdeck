@@ -79,7 +79,7 @@ export const PaneChoiceCard = memo(function PaneChoiceCard({
   const [answeredLabel, setAnsweredLabel] = useState('');
   const queryClient = useQueryClient();
   // PAN-6057: the hold's entry for this conversation, for the actions row under the menu card.
-  const holdEntry = useConversationUsageLimitEntry(conversationName, Boolean(choice.usageLimit));
+  const holdEntry = useConversationUsageLimitEntry(choice.usageLimit ? conversationName : null);
 
   const send = useCallback(async (index: number) => {
     if (!conversationName || phase === 'sending' || phase === 'answered') return;

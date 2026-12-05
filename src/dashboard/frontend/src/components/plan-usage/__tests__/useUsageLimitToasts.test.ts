@@ -47,4 +47,10 @@ describe('useUsageLimitToasts (PAN-6057)', () => {
     act(() => publishUsageLimitHold(snapshot(entry('conv-a', '2026-12-05T12:00:00.000Z'))));
     expect(toast.warning).toHaveBeenCalledTimes(1);
   });
+
+  it('ignores a malformed hold response instead of throwing (top bar safety)', () => {
+    renderHook(() => useUsageLimitToasts());
+    expect(() => act(() => publishUsageLimitHold({} as UsageLimitHoldSnapshot))).not.toThrow();
+    expect(toast.warning).not.toHaveBeenCalled();
+  });
 });
