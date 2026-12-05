@@ -50,7 +50,8 @@
   <section class="notes" aria-labelledby="notes-h">
     <h2 id="notes-h">How skills work on Home</h2>
     <ul>
-      <li><b>Two ways in, one list.</b> Type <span class="code">$</span> anywhere, or <span class="code">/</span> at the start of the message. Both open the same skills menu. On Home the <span class="code">/</span> menu holds skills only: the conversation-only commands (<span class="code">/clear</span>, <span class="code">/handoff</span>, <span class="code">/pan</span>) need a running conversation.</li>
+      <li><b>Everything a conversation has.</b> Home's composer has <span class="code">@ files</span>, <span class="code">$ skills</span>, <span class="code">/ commands</span>, attach, voice, model, Thinking and Send mode. Only <span class="code">/handoff</span>, the "interrupt now" and "after this turn" send modes and the context ring are missing, because they act on a conversation that already exists. They appear once it opens.</li>
+      <li><b>Two ways to a skill, one list.</b> Type <span class="code">$</span> anywhere, or <span class="code">/</span> at the start of the message, where skills are a group in the full command menu.</li>
       <li><b>Scoped to the project chip.</b> The list is what the conversation will actually have: the skills turned on for the chosen project. With no project, it is the skills turned on everywhere. Changing the project reloads the list.</li>
       <li><b>Written for the agent that will run it.</b> Claude Code gets <span class="code">/bug-fix</span>; Codex gets <span class="code">$bug-fix</span>. If you pick a skill and then send with Ask Codex, Home rewrites the skills you picked into Codex's form. Nothing else in the text changes.</li>
       <li><b>The hint line says what will happen.</b> "↵ starts a conversation in overdeck and runs /bug-fix". If a picked skill is off in the chosen project, the line says so before you send, with a link to turn it on.</li>
@@ -64,6 +65,7 @@
 (function () {
   const SKILLS = [["bug-fix","overdeck","Systematic approach to investigating and fixing bugs"],["code-review","personal","Comprehensive code review covering correctness, security, performance"],["code-review-performance","overdeck","Deep performance analysis focusing on algorithms and resources"],["code-review-security","overdeck","Deep security analysis focusing on OWASP Top 10"],["codebase-design","overdeck","Shared vocabulary for designing deep modules"],["dependency-update","overdeck","Safe approach to updating dependencies"],["domain-modeling","overdeck","Build and sharpen a project's domain model"],["feature-work","overdeck","Standard workflow for implementing new features with testing"],["grilling","overdeck","Grill the user relentlessly about a plan, decision, or idea"],["impeccable","overdeck","Design, redesign, critique, audit or polish a frontend interface"],["incident-response","overdeck","Structured approach to production incidents"],["myn-api","personal","Mind Your Now productivity platform REST API"],["myn-release","personal","MYN version release workflow: bump the version and sync it to every platform"],["okf","overdeck","Maintain a project knowledge wiki in Open Knowledge Format"],["onboard-codebase","overdeck","Systematic approach to understanding a new codebase"],["pan-plan","overdeck","Start issue planning, including non-interactive --auto mode"],["pan-recap","overdeck","Executive recap of the most recent day's work across the pipeline"],["pan-review","overdeck","Manage the code review lifecycle: re-request, abort or restart review"],["pan-start","overdeck","Spawn a work agent for an issue in its own pane and workspace"],["pan-status","overdeck","Show running agents and system health"],["pan-worker","overdeck","Delegate a bounded task to a registered, issue-linked worker"],["pipeline-status","overdeck","Cross-room status board for every issue in the pipeline"],["react-best-practices","overdeck","React and Next.js performance guidelines from Vercel Engineering"],["refactor","overdeck","Safe refactoring approach with test coverage first"],["session-health","overdeck","Detect and clean up stuck or corrupted Claude Code sessions"],["spec-readiness","overdeck","Evaluate an issue's requirements readiness before development begins"],["web-design-guidelines","overdeck","Review UI code for Web Interface Guidelines compliance"],["write-xbrief","overdeck","Write an xBRIEF spec without launching the planning agent"]];
   const TOTAL = 206;
+  const COMMANDS = [['Claude Code', [['/model', 'Switch the AI model for this conversation'], ['/context', 'Inspect or expand the current context window'], ['/effort', 'Set the reasoning effort level']]], ['Overdeck', [['/pan', 'List the available Overdeck commands'], ['/pan status', 'Running agents and system health'], ['/pan start', 'Start work on an issue']]]];
   const RECENT = ['bug-fix', 'pan-plan', 'impeccable'];
   const OFF_IN = { botland: ['myn-release'] };
 
@@ -87,7 +89,7 @@
   const modelBtn = harness === 'codex'
     ? `${icon('terminal', 'i-14')}<span class="lbl">GPT-5.5 via Codex</span>`
     : `${claudeMark}<span class="lbl">Claude Fable 5 (1M context)</span><span class="warn" title="Costs more per message than most models">${icon('warn', 'i-12')}</span>`;
-  const placeholder = project ? 'Ask anything, or describe what to build. @ files, $ skills' : 'Ask anything, or describe what to build. $ skills';
+  const placeholder = project ? 'Ask anything, or describe what to build. @ files, $ skills, / commands' : 'Ask anything, or describe what to build. $ skills, / commands';
 
   document.getElementById('slot').outerHTML = `
   <div class="composer-wrap" id="home-composer">
@@ -99,6 +101,7 @@
         <button class="cbtn project" data-menu="project" aria-haspopup="menu" aria-expanded="false" title="Where the work runs"></button>
         <button class="cbtn model" aria-haspopup="menu">${modelBtn}${icon('chev', 'i-12 chev')}</button>
         <button class="cbtn">Thinking: high${icon('chev', 'i-12 chev')}</button>
+        <button class="cbtn" title="Send mode">Send: normally${icon('chev', 'i-12 chev')}</button>
         <span class="spacer"></span>
         <button class="cbtn" style="width:30px;padding:0;justify-content:center" aria-label="Voice input">${icon('mic')}</button>
         <div class="send"><button class="go" aria-label="Start a conversation">${icon('send', 'i-14')}</button><button class="more" data-menu="route" aria-haspopup="menu" aria-expanded="false" aria-label="Other ways to send">${icon('chev', 'i-12')}</button></div>
@@ -142,6 +145,13 @@
       return `<button class="sk" role="option" data-skill="${n}"><span class="nm">${name}</span><span class="ds">${d}</span><span class="tg">${origin === 'personal' ? 'yours' : ''}</span></button>`;
     };
     let body;
+    let cmdHtml = '';
+    if (t.char === '/') {
+      cmdHtml = COMMANDS.map(([group, cmds]) => {
+        const hit = cmds.filter(([c, d]) => !f || c.includes(f) || d.toLowerCase().includes(f));
+        return hit.length ? `<div class="menu-label">${group}</div>` + hit.map(([c, d]) => `<button class="sk" data-toast="Inserts ${c}"><span class="nm">${c}</span><span class="ds">${d}</span><span class="tg"></span></button>`).join('') : '';
+      }).join('') + '<div class="menu-label" style="border-top:1px solid var(--border);margin-top:4px;padding-top:8px">Skills</div>';
+    }
     if (f) {
       const hits = list.filter(([n, , d]) => n.includes(f) || d.toLowerCase().includes(f)).sort((a, b) => (a[0].startsWith(f) ? 0 : 1) - (b[0].startsWith(f) ? 0 : 1));
       rows = hits.map((h) => h[0]);
@@ -154,7 +164,8 @@
     }
     hl = Math.min(hl, Math.max(rows.length - 1, 0));
     const note = project ? '' : '<span class="note">Pick a project to add its project skills.</span>';
-    sk.innerHTML = `<div class="sk-head">${scope}<span class="count">${f ? rows.length + ' of ' : ''}${TOTAL}</span></div>
+    if (cmdHtml) body = cmdHtml + body.replace('<div class="menu-label">Recently used</div>', '');
+    sk.innerHTML = `<div class="sk-head">${t.char === '/' ? (project ? `Commands and skills in <b>${project}</b>` : 'Commands and skills') : scope}<span class="count">${f ? rows.length + ' of ' : ''}${TOTAL}</span></div>
       <div class="sk-list">${body}</div>
       <div class="sk-foot">${note || '<span class="note"><span class="keycap">↑↓</span> move · <span class="keycap">↵</span> insert · <span class="keycap">Esc</span> close</span>'}<a href="#" data-toast="Opens Settings › Skills for ${project || 'every project'}">Skill settings</a></div>`;
     sk.querySelectorAll('.sk').forEach((b, i) => b.classList.toggle('hl', i === hl));
@@ -182,7 +193,7 @@
     document.querySelector('[data-warn]').innerHTML = off.length
       ? `<div class="hint-warn">${icon('warn', 'i-12')}<span><span class="code">${form(off[0])}</span> is turned off in ${project}, so the agent gets it as plain text. <a href="#" data-toast="Turns ${off[0]} on for ${project}">Turn it on</a></span></div>` : '';
     document.querySelector('.cbtn.project').innerHTML = `${icon('folder', 'i-14')}${project ? `<span class="in">In</span><span class="lbl">${project}</span>` : '<span class="lbl">Not in a project</span>'}${icon('chev', 'i-12 chev')}`;
-    ta.placeholder = project ? 'Ask anything, or describe what to build. @ files, $ skills' : 'Ask anything, or describe what to build. $ skills';
+    ta.placeholder = project ? 'Ask anything, or describe what to build. @ files, $ skills, / commands' : 'Ask anything, or describe what to build. $ skills, / commands';
     const codexRewrite = harness !== 'codex' && used.length ? `Sends ${used.map((n) => '/' + n).join(' ')} as ${used.map((n) => '$' + n).join(' ')}` : 'Starts a Codex conversation instead';
     const termNote = used.length ? 'Skills only run in a conversation' : `Runs the text as a command ${where}`;
     document.querySelector('.menu[data-for="route"]').innerHTML = `<div class="menu-label">When you send</div>
