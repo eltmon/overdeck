@@ -1,0 +1,215 @@
+import { mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+
+import { Effect } from 'effect';
+import { HttpRouter, HttpServerRequest } from 'effect/unstable/http';
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+
+import { DEFAULT_NORMALIZED_BROWSER } from '../../../../lib/config-yaml/browser.js';
+import { closeOverdeckDatabase } from '../../../../lib/overdeck/infra.js';
+import { createSqliteProfileStore } from '../../../../lib/browser/profile-store.js';
+import { BrowserProfiles, make } from '../../../../lib/browser/profiles.js';
+import { ServerBrowser } from '../../../../lib/browser/server-browser.js';
+import type { BrowserProfileSettings } from '../../../../lib/browser/settings.js';
+import { BrowserSettingsValidationError } from '../../../../lib/browser/settings.js';
+import { createSqliteSiteStore } from '../../../../lib/browser/site-store.js';
+import { INTERNAL_TOKEN_HEADER, _resetInternalTokenCacheForTests } from '../../../../lib/internal-token.js';
+import { hostHarness, stopServerBrowser, type HostHarness } from '../../../../lib/browser/__tests__/browser-host-fakes.js';
+import { requiredScopeFor } from '../../route-scopes.js';
+import { browserRouteLayer } from '../browser.js';
+import { browserProfilesRouteLayer } from '../browser-profiles.js';
+import { _resetDashboardSessionTokenForTests } from '../dashboard-auth.js';
+import { _resetTrustedOriginsForTests } from '../origin-validation.js';
+
+// PAN-6044 WI-13: profile, binding, settings, clear-cookies and reopen routes (§5.13).
+
+const AUTHED = { [INTERNAL_TOKEN_HEADER]: 'test-token' };
+
+let home: string;
+const originalHome = process.env.OVERDECK_HOME;
+let settings: BrowserProfileSettings;
+let harness: HostHarness;
+let service: BrowserProfiles['Service'] | null;
+
+const profilesService = async () => {
+  if (service) return service;
+  const host = await harness.host();
+  const sites = createSqliteSiteStore();
+  const profiles = createSqliteProfileStore({ sites });
+  const config = () => ({ ...DEFAULT_NORMALIZED_BROWSER, defaultProfile: settings.defaultProfile, profileScope: settings.profileScope, identity: settings.identity });
+  let next = 0;
+  service = make(host, {
+    profiles,
+    sites,
+    resolution: { profiles, readConfig: config, projectForIssue: async () => null, projectForConversation: async () => null, now: Date.now },
+    readConfig: config,
+    readSettings: async () => settings,
+    saveSettings: async (input) => {
+      const body = input as Record<string, unknown>;
+      if (body.profileScope !== undefined && !['shared', 'project', 'workspace'].includes(body.profileScope as string)) {
+        throw new BrowserSettingsValidationError('profileScope must be one of shared, project, workspace');
+      }
+      settings = { ...settings, ...(body as Partial<BrowserProfileSettings>) };
+      return settings;
+    },
+    profilesDir: () => '/test/browser/profiles',
+    linkedEnvironmentIds: async () => [],
+    readdir: async () => [],
+    rm: async () => undefined,
+    workspaceExists: async () => true,
+    projectExists: async () => true,
+    newProfileId: () => `p-${String(++next).padStart(8, '0')}`,
+    now: Date.now,
+    warn: () => undefined,
+  });
+  return service;
+};
+
+async function callRoute(method: string, path: string, body?: unknown, headers: Record<string, string> = AUTHED) {
+  const init: RequestInit = { method, headers: { 'Content-Type': 'application/json', ...headers } };
+  if (body !== undefined) init.body = JSON.stringify(body);
+  const request = HttpServerRequest.fromWeb(new Request(`http://localhost${path}`, init));
+  const host = await harness.host();
+  const profiles = await profilesService();
+  const layer = path.startsWith('/api/browser/tabs') && !path.endsWith('/reopen') ? browserRouteLayer : browserProfilesRouteLayer;
+  const response = await Effect.runPromise(
+    Effect.scoped(
+      Effect.flatMap(HttpRouter.toHttpEffect(layer), (app) =>
+        app.pipe(
+          Effect.provideService(HttpServerRequest.HttpServerRequest, request),
+          Effect.provideService(ServerBrowser, host),
+          Effect.provideService(BrowserProfiles, profiles),
+        ),
+      ),
+    ).pipe(Effect.provideService(ServerBrowser, host), Effect.provideService(BrowserProfiles, profiles)),
+  );
+  const responseBody = response.body as { body?: Uint8Array } | null;
+  const text = responseBody?.body && responseBody.body.length > 0 ? new TextDecoder().decode(responseBody.body) : '{}';
+  return { status: response.status, body: JSON.parse(text) as Record<string, unknown> };
+}
+
+beforeEach(() => {
+  home = mkdtempSync(join(tmpdir(), 'pan-6044-profile-routes-'));
+  process.env.OVERDECK_HOME = home;
+  closeOverdeckDatabase();
+  process.env.OVERDECK_INTERNAL_TOKEN = 'test-token';
+  delete process.env.OVERDECK_TRUSTED_ORIGINS;
+  _resetInternalTokenCacheForTests();
+  _resetDashboardSessionTokenForTests();
+  _resetTrustedOriginsForTests();
+  settings = { defaultProfile: 'default', profileScope: 'shared', identity: 'standard' };
+  harness = hostHarness({ deps: { profileExists: async (id) => ['default', 'incognito'].includes(id) || id.startsWith('p-') } });
+  service = null;
+});
+
+afterEach(async () => {
+  await stopServerBrowser();
+  delete process.env.OVERDECK_INTERNAL_TOKEN;
+  _resetInternalTokenCacheForTests();
+  closeOverdeckDatabase();
+  if (originalHome === undefined) delete process.env.OVERDECK_HOME;
+  else process.env.OVERDECK_HOME = originalHome;
+  rmSync(home, { recursive: true, force: true });
+});
+
+describe('browser profile route scopes (PAN-6044)', () => {
+  it('needs admin for every profile route', () => {
+    for (const [method, path] of [
+      ['GET', '/api/browser/profiles'],
+      ['POST', '/api/browser/profiles'],
+      ['PATCH', '/api/browser/profiles/p-1'],
+      ['DELETE', '/api/browser/profiles/p-1'],
+      ['POST', '/api/browser/profiles/p-1/clear-cookies'],
+      ['PUT', '/api/browser/profile-bindings'],
+      ['GET', '/api/browser/settings'],
+      ['PUT', '/api/browser/settings'],
+      ['POST', '/api/browser/tabs/t1/reopen'],
+    ] as const) {
+      expect(requiredScopeFor(method, path)).toBe('admin');
+    }
+  });
+});
+
+describe('browser profile routes (PAN-6044, §5.13)', () => {
+  it('lists, creates, renames and deletes profiles', async () => {
+    const created = await callRoute('POST', '/api/browser/profiles', { name: 'Work', bindTo: { kind: 'issue', issueId: 'pan-1' } });
+    expect(created.status).toBe(201);
+    expect(created.body).toMatchObject({ id: 'p-00000001', name: 'Work', kind: 'persistent', bindings: [{ kind: 'issue', issueId: 'PAN-1' }] });
+
+    const listed = await callRoute('GET', '/api/browser/profiles');
+    expect(listed.status).toBe(200);
+    expect((listed.body.profiles as Array<{ id: string }>).map((profile) => profile.id)).toEqual(['default', 'incognito', 'p-00000001']);
+
+    const renamed = await callRoute('PATCH', '/api/browser/profiles/p-00000001', { name: 'Personal' });
+    expect(renamed).toMatchObject({ status: 200, body: { name: 'Personal' } });
+
+    const deleted = await callRoute('DELETE', '/api/browser/profiles/p-00000001');
+    expect(deleted).toEqual({ status: 200, body: { closedTabs: 0 } });
+  });
+
+  it('answers invalid_name, profile_read_only, profile_not_found and the mutation guard', async () => {
+    await callRoute('POST', '/api/browser/profiles', { name: 'Work' });
+    expect(await callRoute('POST', '/api/browser/profiles', { name: 'WORK' })).toMatchObject({ status: 400, body: { error: 'invalid_name' } });
+    expect(await callRoute('POST', '/api/browser/profiles', { name: 'n'.repeat(49) })).toMatchObject({ status: 400, body: { error: 'invalid_name' } });
+    expect(await callRoute('POST', '/api/browser/profiles', {})).toMatchObject({ status: 400, body: { error: 'bad_request' } });
+    expect(await callRoute('PATCH', '/api/browser/profiles/default', { name: 'x' })).toMatchObject({ status: 409, body: { error: 'profile_read_only' } });
+    expect(await callRoute('DELETE', '/api/browser/profiles/incognito')).toMatchObject({ status: 409, body: { error: 'profile_read_only' } });
+    expect(await callRoute('DELETE', '/api/browser/profiles/p-missing')).toMatchObject({ status: 404, body: { error: 'profile_not_found' } });
+    expect((await callRoute('POST', '/api/browser/profiles', { name: 'Other' }, {})).status).toBe(401);
+  });
+
+  it('answers profile_limit_reached for a 25th profile', async () => {
+    for (let index = 0; index < 24; index += 1) await callRoute('POST', '/api/browser/profiles', { name: `P ${index}` });
+    expect(await callRoute('POST', '/api/browser/profiles', { name: 'Too many' })).toMatchObject({
+      status: 409,
+      body: { error: 'profile_limit_reached', maxProfiles: 24 },
+    });
+  });
+
+  it('writes and removes bindings', async () => {
+    const scope = { kind: 'conversation', name: 'conv-a' };
+    expect(await callRoute('PUT', '/api/browser/profile-bindings', { scope, profileId: 'incognito' })).toEqual({ status: 200, body: { ok: true } });
+    expect(await callRoute('PUT', '/api/browser/profile-bindings', { scope, profileId: 'p-nope' })).toMatchObject({ status: 404 });
+    expect(await callRoute('PUT', '/api/browser/profile-bindings', { scope, profileId: null })).toEqual({ status: 200, body: { ok: true } });
+    expect(await callRoute('PUT', '/api/browser/profile-bindings', { scope: { kind: 'team' }, profileId: null })).toMatchObject({ status: 400 });
+  });
+
+  it('reads and writes settings, refusing invalid values', async () => {
+    expect(await callRoute('GET', '/api/browser/settings')).toEqual({
+      status: 200,
+      body: { defaultProfileId: 'default', scope: 'shared', identity: 'standard' },
+    });
+    expect(await callRoute('PUT', '/api/browser/settings', { scope: 'workspace' })).toMatchObject({ status: 200, body: { scope: 'workspace' } });
+    expect(await callRoute('PUT', '/api/browser/settings', { scope: 'galaxy' })).toMatchObject({ status: 400, body: { error: 'invalid_settings' } });
+    expect(await callRoute('PUT', '/api/browser/settings', { engine: 'x' })).toMatchObject({ status: 400 });
+  });
+
+  it('clears cookies', async () => {
+    await callRoute('POST', '/api/browser/tabs', { owner: { kind: 'floating' } });
+    harness.context.cookieJar = [{ name: 'a', domain: '.google.com' }, { name: 'b', domain: 'a.test' }];
+    expect(await callRoute('POST', '/api/browser/profiles/default/clear-cookies', { scope: 'google' })).toEqual({
+      status: 200,
+      body: { removed: 1, reloadedTabs: 0 },
+    });
+    expect(await callRoute('POST', '/api/browser/profiles/default/clear-cookies', { scope: 'some' })).toMatchObject({ status: 400 });
+  });
+
+  it('opens a tab in a profile and reopens it in another', async () => {
+    const opened = await callRoute('POST', '/api/browser/tabs', { owner: { kind: 'floating' }, profileId: 'p-1', url: 'https://a.test' });
+    expect(opened).toMatchObject({ status: 201, body: { profileId: 'p-1' } });
+    expect(await callRoute('POST', '/api/browser/tabs', { owner: { kind: 'floating' }, profileId: 'nope' })).toMatchObject({
+      status: 404,
+      body: { error: 'profile_not_found' },
+    });
+    expect(await callRoute('POST', '/api/browser/tabs', { owner: { kind: 'floating' }, profileId: 7 })).toMatchObject({ status: 400 });
+
+    const tabId = opened.body.tabId as string;
+    expect(await callRoute('POST', `/api/browser/tabs/${tabId}/reopen`, { profileId: 'p-1' })).toMatchObject({
+      status: 400,
+      body: { error: 'same_profile' },
+    });
+    const reopened = await callRoute('POST', `/api/browser/tabs/${tabId}/reopen`, { profileId: 'default' });
+    expect(reopened).toMatchObject({ status: 201, body: { profileId: 'default' } });
+  });
+});

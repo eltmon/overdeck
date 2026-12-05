@@ -11,7 +11,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import { getOverdeckHome } from "../../paths.js";
 import { browserProfilesDir } from "../host-lock.js";
-import { INCOGNITO_BROWSER_PROFILE_ID, ServerBrowserContexts } from "../server-browser-contexts.js";
+import { INCOGNITO_BROWSER_PROFILE_ID, presentIdentity, ServerBrowserContexts } from "../server-browser-contexts.js";
 
 const launches = vi.hoisted(() => ({
   launch: vi.fn<BrowserType["launch"]>(),
@@ -387,5 +387,88 @@ describe("ServerBrowserContexts", () => {
       expect.any(Object),
     );
     await pool.close();
+  });
+
+  // PAN-6044
+  it("closeContext closes and forgets one partition without deleting files", async () => {
+    const contexts = [makeContext(), makeContext()];
+    launches.persistent
+      .mockResolvedValueOnce(contexts[0] as unknown as BrowserContext)
+      .mockResolvedValueOnce(contexts[1] as unknown as BrowserContext);
+    const onContextClose = vi.fn();
+    const pool = new ServerBrowserContexts({ ...options(), onContextClose });
+    const first = await pool.contextFor("p-1");
+    expect(await pool.closeContext("p-1")).toBe(true);
+    expect(contexts[0]!.close).toHaveBeenCalledOnce();
+    expect(onContextClose).toHaveBeenCalledExactlyOnceWith(first);
+    expect(launches.rm).not.toHaveBeenCalled();
+    const second = await pool.contextFor("p-1");
+    expect(second).not.toBe(first);
+    expect(launches.persistent).toHaveBeenCalledTimes(2);
+    expect(await pool.closeContext("p-unknown")).toBe(false);
+    await pool.close();
+  });
+
+  // PAN-6044
+  it("onContextOpen fires exactly once per created context, before contextFor resolves", async () => {
+    launches.persistent.mockImplementation(async () => makeContext() as unknown as BrowserContext);
+    launches.launch.mockResolvedValue(makeBrowser() as unknown as Browser);
+    const opened: Array<[unknown, string]> = [];
+    const pool = new ServerBrowserContexts({
+      ...options(),
+      onContextOpen: async (context, profileId) => {
+        opened.push([context, profileId]);
+      },
+    });
+    const [a, again] = await Promise.all([pool.contextFor("p-1"), pool.contextFor("p-1")]);
+    expect(a).toBe(again);
+    const incognito = await pool.contextFor(INCOGNITO_BROWSER_PROFILE_ID);
+    expect(opened).toEqual([
+      [a, "p-1"],
+      [incognito, INCOGNITO_BROWSER_PROFILE_ID],
+    ]);
+    await pool.closeContext("p-1");
+    const reopened = await pool.contextFor("p-1");
+    expect(opened).toHaveLength(3);
+    expect(opened[2]).toEqual([reopened, "p-1"]);
+    await pool.close();
+  });
+
+  // PAN-6044
+  it("keeps a context usable when onContextOpen throws", async () => {
+    launches.persistent.mockImplementation(async () => makeContext() as unknown as BrowserContext);
+    const pool = new ServerBrowserContexts({
+      ...options(),
+      onContextOpen: () => {
+        throw new Error("grants failed");
+      },
+    });
+    await expect(pool.contextFor("p-1")).resolves.toBeDefined();
+    await pool.close();
+  });
+
+  // PAN-6044: presentAsChrome became presentIdentity; the mode decides the Google Chrome brand.
+  it("presentIdentity sends the identity the mode names", async () => {
+    const sent: Array<{ method: string; params?: unknown }> = [];
+    const cdp = {
+      send: async (method: string, params?: unknown) => {
+        sent.push({ method, params });
+        return method === "Browser.getVersion"
+          ? { product: "HeadlessChrome/153.0.8010.12", userAgent: "Mozilla/5.0 (X11; Linux x86_64) HeadlessChrome/153.0.0.0 Safari/537.36" }
+          : {};
+      },
+    };
+    const brandsSent = async (mode: "standard" | "chrome") => {
+      sent.length = 0;
+      await presentIdentity(cdp as never, { platform: "linux", arch: "x64" }, mode);
+      const override = sent.find((call) => call.method === "Emulation.setUserAgentOverride")!.params as {
+        userAgent: string;
+        userAgentMetadata: { brands: Array<{ brand: string }> };
+      };
+      expect(override.userAgent).toBe("Mozilla/5.0 (X11; Linux x86_64) Chrome/153.0.0.0 Safari/537.36");
+      return override.userAgentMetadata.brands.map((entry) => entry.brand);
+    };
+    expect(await brandsSent("standard")).toEqual(["Chromium", "Not A(Brand"]);
+    expect(await brandsSent("chrome")).toEqual(["Chromium", "Google Chrome", "Not A(Brand"]);
   });
 });
