@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-832",
   "created": "2026-12-05T11:11:37.641Z",
-  "updated": "2026-12-05T12:09:44.525Z",
+  "updated": "2026-12-05T12:25:02.210Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -112,9 +112,22 @@
       "doneAt": "2026-12-05T12:09:30.207Z"
     },
     "headline-live-cost-from-ledger": {
-      "status": "in_progress",
+      "status": "completed",
       "claimedBy": "agent-pan-832",
-      "claimedAt": "2026-12-05T12:09:44.515Z"
+      "claimedAt": "2026-12-05T12:09:44.515Z",
+      "doneAt": "2026-12-05T12:25:02.209Z"
+    },
+    "headline-live-cost-from-ledger.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-05T12:25:02.209Z"
+    },
+    "headline-live-cost-from-ledger.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-05T12:25:02.209Z"
+    },
+    "headline-live-cost-from-ledger.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-05T12:25:02.209Z"
     }
   }
 }
