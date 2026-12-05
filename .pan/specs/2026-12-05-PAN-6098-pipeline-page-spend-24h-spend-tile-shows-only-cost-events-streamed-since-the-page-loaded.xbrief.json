@@ -1,0 +1,372 @@
+{
+  "xBRIEFInfo": {
+    "version": "0.8",
+    "created": "2026-12-05T15:30:07Z",
+    "author": "overdeck/0.0.0",
+    "description": "Plan for PAN-6098: Pipeline page 'Spend, 24h spend' tile shows only cost events streamed since the page loaded",
+    "updated": "2026-12-05T15:40:29.490Z"
+  },
+  "plan": {
+    "id": "pan-6098",
+    "title": "Pipeline page 'Spend, 24h spend' tile shows only cost events streamed since the page loaded",
+    "status": "proposed",
+    "uid": "7c17e0bc-f723-47be-9147-0c872b51bca3",
+    "author": "agent:claude-opus-5-5",
+    "sequence": 2,
+    "created": "2026-12-05T15:30:07Z",
+    "updated": "2026-12-05T15:40:29.490Z",
+    "references": [
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/6098",
+        "label": "PAN-6098",
+        "type": "issue"
+      },
+      {
+        "uri": ".pan/drafts/pan-6098.md",
+        "label": "PRD",
+        "type": "prd"
+      }
+    ],
+    "tags": [
+      "dashboard",
+      "pipeline",
+      "costs",
+      "frontend",
+      "api"
+    ],
+    "narratives": {
+      "Problem": "The Pipeline page Spend tile (sub-label '24h spend') sums useCostStream events, which hold only the events newer than the last poll and come from events.jsonl, so a freshly opened page shows $0.00 while cost_events holds about $235 for the last 24 hours.",
+      "Proposal": "Add GET /api/costs/rolling?window=day|week|month, backed by the existing async CostResolver.summary(window) (a rolling SUM over cost_events.ts >= now - window), not listed in ROUTE_SCOPES so it needs admin. Add a useRollingSpend hook that fetches it, refetches 5 s after any cost.event_recorded domain event (trailing throttle) and every 60 s while the tab is visible, and returns undefined until a numeric totalCost arrives and whenever the latest fetch failed. The Pipeline Spend tile renders that total, or an em dash when it is undefined. Docs and a changelog entry describe the new behavior.",
+      "NonGoals": "- Pipeline row ledger costs keep reading useCostStream; their since-page-load limitation is not fixed here.\n- GET /api/costs/stream and GET /api/costs/summary are not changed.\n- The PAN-6093 policy for agent tokens and cost fields on the event stream is not decided; no cost figure is added to any token-readable surface (no ROUTE_SCOPES row, no read-model or snapshot field).\n- The Spend tile does not follow the Pipeline project chips.\n- No new domain event type and no new lib cost query function."
+    },
+    "autoDecisions": [
+      {
+        "summary": "Reuse CostResolver.summary('day') behind a new GET /api/costs/rolling route instead of writing a new SQL function or changing /api/costs/summary.",
+        "rationale": "summary('day') is already an async rolling 24-hour SUM over the indexed cost_events.ts column through the read door; /api/costs/summary reads events.jsonl and its 'today' is local midnight, which the Home pane depends on."
+      },
+      {
+        "summary": "Leave the new route out of ROUTE_SCOPES so it needs admin.",
+        "rationale": "The issue says this is the operator's own page and to respect PAN-6093; admin-only keeps the figure away from agent tokens, the same as /api/costs/stream today. A snapshot or read-model field was rejected because snapshots reach agent tokens through read:state."
+      },
+      {
+        "summary": "Refresh on cost.event_recorded with a 5 s trailing throttle plus a 60 s refetchInterval.",
+        "rationale": "CostWriter.record emits the event only when agentId and issueId are both set, appendCostEvent/insertCostEvent emit nothing, and a rolling window shrinks with time even without new rows."
+      },
+      {
+        "summary": "Render an em dash while loading or on failure, never $0.00.",
+        "rationale": "A $0.00 placeholder would reproduce the reported symptom on every slow or failed fetch."
+      },
+      {
+        "summary": "The tile sums every cost_events row in the window, ignoring project chips; the sub-label stays '24h spend'.",
+        "rationale": "Matches the issue's $234.91 all-rows figure and the global scope of the other four tiles; the label is truthful once the value is a rolling 24-hour sum."
+      }
+    ],
+    "metadata": {
+      "sizeJustification": "Four small items across server routes, one frontend hook, one component and docs; well under the files and subsystems limits.",
+      "canonicalFilename": "2026-12-05-PAN-6098-pipeline-page-spend-24h-spend-tile-shows-only-cost-events-streamed-since-the-page-loaded.xbrief.json",
+      "promotionIntent": "automatic"
+    },
+    "items": [
+      {
+        "id": "rolling-route",
+        "title": "Add GET /api/costs/rolling backed by CostResolver.summary",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-05T15:30:07Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "api",
+          "issueLabel": "pan-6098",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/server/routes/costs.ts",
+            "src/dashboard/server/routes/__tests__/costs-rolling.test.ts",
+            "tests/unit/lib/overdeck/no-loss-matrix.ts",
+            "src/dashboard/server/__tests__/route-scopes.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/dashboard/server/routes/__tests__/costs-rolling.test.ts tests/unit/lib/overdeck/no-loss-matrix.test.ts src/dashboard/server/__tests__/route-scopes.test.ts",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "costs-rolling.test.ts, no-loss-matrix.test.ts and route-scopes.test.ts pass",
+            "typecheck completes without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "FR-2",
+            "FR-6",
+            "NFR-1"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow PRD WI-1 (.pan/drafts/pan-6098.md). In src/dashboard/server/routes/costs.ts export getCostsRollingHandler(windowParam: string | null): it defaults to 'day', returns 400 { error: 'window must be day, week or month' } for any other value than day/week/month, else yields CostResolver and returns jsonResponse(yield* resolver.summary(window)). Register HttpRouter.add('GET', '/api/costs/rolling', ...) that reads searchParams.get('window') and delegates to the handler; add it to costsRouteLayer and to the module header route list. Do NOT add a ROUTE_SCOPES row. Add the no-loss matrix row 'GET /api/costs/rolling' (READ, door 'CostResolver.summary(window) — rolling window over cost_events; Pipeline Spend tile (PAN-6098)'). Add expect(requiredScopeFor('GET', '/api/costs/rolling')).toBe('admin') to route-scopes.test.ts. Write costs-rolling.test.ts against a real temp overdeck.db (getOverdeckDatabase(dbPath) + insertCostEvent + closeOverdeckDatabase, then makeDbLive(dbPath) and CostResolverLive), calling the exported handler through httpHandler; never copy the handler logic into the test."
+        },
+        "items": [
+          {
+            "id": "rolling-route.ac1",
+            "title": "Given cost_events rows of 1.00 at now-1h, 2.00 at now-23h59m and 4.00 at now-25h, when getCostsRollingHandler('day') runs, then it returns status 200 with totalCost 3, entryCount 2 and window 'day'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "rolling-route.ac2",
+            "title": "Given no window parameter, getCostsRollingHandler(null) returns the 'day' window; given window 'year', it returns status 400 with body { error: 'window must be day, week or month' }",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "rolling-route.ac3",
+            "title": "Given a cost_events row with no issue id at now-1h, when getCostsRollingHandler('day') runs, then the returned totalCost includes that row's cost",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "rolling-route.ac4",
+            "title": "requiredScopeFor('GET', '/api/costs/rolling') returns 'admin', and no-loss-matrix.test.ts passes with a 'GET /api/costs/rolling' READ row present",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "rolling-hook",
+        "title": "Add the useRollingSpend hook with event-throttled and interval refresh",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-05T15:30:07Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "frontend",
+          "issueLabel": "pan-6098",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/hooks/useRollingSpend.ts",
+            "src/dashboard/frontend/src/hooks/__tests__/useRollingSpend.test.tsx",
+            "scripts/frontend-test-subset.txt"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npm --prefix ./src/dashboard/frontend run test -- src/hooks/__tests__/useRollingSpend.test.tsx",
+            "npm run typecheck",
+            "npm run lint:manual-memo"
+          ],
+          "expected_outputs": [
+            "useRollingSpend.test.tsx passes all five tests",
+            "typecheck completes without errors",
+            "lint:manual-memo reports no new manual memo call sites"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-3",
+            "FR-4",
+            "FR-5",
+            "NFR-2",
+            "NFR-3"
+          ],
+          "acJustification": "Six ACs: five hook behaviors (first fetch, missing total, failed refetch, throttle, ignored events) plus CI test-subset registration; each is one observable check."
+        },
+        "narrative": {
+          "Action": "Follow PRD WI-2 and use its code block. Create src/dashboard/frontend/src/hooks/useRollingSpend.ts exporting ROLLING_SPEND_QUERY_KEY = ['costs', 'rolling', 'day'], ROLLING_SPEND_REFETCH_MS = 60_000, ROLLING_SPEND_EVENT_THROTTLE_MS = 5_000 and useRollingSpend(): { totalCost: number | undefined }. The query fetches /api/costs/rolling?window=day and throws on a non-OK status or a missing/non-finite totalCost; refetchInterval is 60 s; do not set refetchIntervalInBackground (keep the app default false). The hook returns { totalCost: isError ? undefined : data } so a failed refetch after a success never shows a stale amount. A useEffect subscribes with subscribeDashboardDomainEvents; when a batch contains a cost.event_recorded event and no timer is pending, it sets one 5 s timer that invalidates ROLLING_SPEND_QUERY_KEY; cleanup unsubscribes and clears the timer. No useMemo/useCallback. Write the five tests named in the PRD with renderHook, a QueryClient with retry false, vi.stubGlobal('fetch'), and useDashboardStore.getState().applyEvents to publish events; the throttle and other-event tests use vi.useFakeTimers() and vi.advanceTimersByTimeAsync. Add src/hooks/__tests__/useRollingSpend.test.tsx to scripts/frontend-test-subset.txt in sorted position."
+        },
+        "items": [
+          {
+            "id": "rolling-hook.ac1",
+            "title": "Given /api/costs/rolling returns { totalCost: 234.91 }, useRollingSpend returns totalCost 234.91 after the first fetch",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "rolling-hook.ac2",
+            "title": "Given /api/costs/rolling returns {} (no totalCost), useRollingSpend keeps returning totalCost undefined",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "rolling-hook.ac6",
+            "title": "Given a first fetch returning { totalCost: 10 } and a later refetch returning a non-numeric totalCost or status 500, when the refetch settles, then useRollingSpend returns totalCost undefined",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "rolling-hook.ac3",
+            "title": "Given fake timers and three cost.event_recorded events published in separate batches, no new /api/costs/rolling fetch happens at 4,999 ms and exactly one new fetch happens at 5,000 ms",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "rolling-hook.ac4",
+            "title": "Given a planning.sync event and no cost event, advancing fake timers 5,000 ms produces no new /api/costs/rolling fetch",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "rolling-hook.ac5",
+            "title": "When npm run test:frontend-subset -- --dry-run runs, then it lists src/hooks/__tests__/useRollingSpend.test.tsx, which scripts/frontend-test-subset.txt contains in sorted position",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "pipeline-tile",
+        "title": "Render the Pipeline Spend tile from useRollingSpend",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-05T15:30:07Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "frontend",
+          "issueLabel": "pan-6098",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/components/Pipeline/PipelineView.tsx",
+            "src/dashboard/frontend/src/components/Pipeline/PipelineView.test.tsx"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npm --prefix ./src/dashboard/frontend run test -- src/components/Pipeline/PipelineView.test.tsx",
+            "npm run typecheck",
+            "npm run lint:manual-memo"
+          ],
+          "expected_outputs": [
+            "PipelineView.test.tsx passes, including the new em-dash test",
+            "typecheck completes without errors",
+            "lint:manual-memo reports no new manual memo call sites"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "FR-3",
+            "FR-5",
+            "FR-7",
+            "NFR-2"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow PRD WI-3. In PipelineView.tsx call const { totalCost: spend24h } = useRollingSpend() next to the existing useCostStream call; set the spend tile value to spend24h === undefined ? '—' : formatCost(spend24h, { mode: 'compact' }); keep sub '24h spend'. Delete costEventsTotal and metricTilesSpend. Keep useCostStream and the CostEvent import because PipelineRow ledger costs still use eventsByIssue. In PipelineView.test.tsx make the fetch stub return { project: null, window: 'day', totalCost: 234.91, totalTokens: 0, entryCount: 2608, byModel: {} } for URLs starting with /api/costs/rolling (keep the /api/costs/stream branch totalling $1.75), rename the metric-tile test to '... and the rolling spend total', expect '$234.91' instead of '$1.75' (both the findByText and the tiles.map value list), and add a test where /api/costs/rolling returns status 500 and the Spend tile value is '—'."
+        },
+        "items": [
+          {
+            "id": "pipeline-tile.ac1",
+            "title": "Given /api/costs/rolling returns totalCost 234.91 while the cost stream totals $1.75, the Spend metric-tile-value renders '$234.91'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "pipeline-tile.ac2",
+            "title": "Given /api/costs/rolling returns status 500, the Spend metric-tile-value renders '—' and no metric tile renders '$0.00'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "pipeline-tile.ac3",
+            "title": "PipelineView.tsx no longer defines costEventsTotal, still passes eventsByIssue[issue.identifier] to rows, and the Spend tile sub-label remains '24h spend'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "spend-docs",
+        "title": "Document the rolling Spend tile and add the changelog entry",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-05T15:30:07Z",
+        "metadata": {
+          "difficulty": "trivial",
+          "kind": "docs",
+          "issueLabel": "pan-6098",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "features/dashboard-views.mdx",
+            "docs/DASHBOARD-ARCHITECTURE.md",
+            "changelog.d/pan-6098.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npm run lint:docs"
+          ],
+          "expected_outputs": [
+            "lint:docs completes without errors for changelog.d/pan-6098.md and the edited pages"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "FR-4",
+            "FR-6"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow PRD WI-4. In features/dashboard-views.mdx Pipeline section, after the sentence listing the five metric tiles, add the sentence from the PRD saying Spend is the total recorded model spend of the last 24 hours (rolling, every project and conversation), refreshed a few seconds after new spend is recorded, at least once a minute while the page is visible and when you return to the tab, and shows a dash when the total cannot be read. In docs/DASHBOARD-ARCHITECTURE.md add a '**Pipeline Spend tile (PAN-6098).**' paragraph after the 'Pipeline row verbs (PAN-5934, PAN-6067)' paragraph naming useRollingSpend, GET /api/costs/rolling?window=day, CostResolver.summary('day'), the 5 s event throttle and 60 s interval and why, the em dash before data, the admin-only scope, and that row ledger costs still use useCostStream. Create changelog.d/pan-6098.md with the exact '#### Fixed' bullet from the PRD (use &#36; for the dollar sign)."
+        },
+        "items": [
+          {
+            "id": "spend-docs.ac1",
+            "title": "changelog.d/pan-6098.md contains a '#### Fixed' heading and one bullet linking https://github.com/eltmon/overdeck/issues/6098, and npm run lint:docs accepts it",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "spend-docs.ac2",
+            "title": "features/dashboard-views.mdx Pipeline section states that the Spend tile shows recorded spend of the last 24 hours as a rolling window, refreshed at least once a minute while the page is visible",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "spend-docs.ac3",
+            "title": "docs/DASHBOARD-ARCHITECTURE.md contains a 'Pipeline Spend tile (PAN-6098)' paragraph that names GET /api/costs/rolling, CostResolver.summary('day') and the admin-only scope",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      }
+    ],
+    "edges": [
+      {
+        "from": "rolling-hook",
+        "to": "pipeline-tile",
+        "type": "blocks"
+      }
+    ]
+  },
+  "status": "proposed"
+}
