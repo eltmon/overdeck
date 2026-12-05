@@ -4,17 +4,17 @@
     "created": "2026-12-05T10:55:33Z",
     "author": "overdeck/0.0.0",
     "description": "Plan for PAN-832: per-agent spend and last activity from the cost ledger",
-    "updated": "2026-12-05T11:03:39.734Z"
+    "updated": "2026-12-05T11:09:12.801Z"
   },
   "plan": {
     "id": "pan-832",
     "title": "state.json staleness: lastActivity/costSoFar not updated as agent runs; /api/agents drops phase/cost/lastActivity",
-    "status": "proposed",
+    "status": "running",
     "uid": "d58b042e-3025-4914-85c6-5f843a3cf2b9",
     "author": "agent:claude-opus-5-5",
-    "sequence": 2,
+    "sequence": 5,
     "created": "2026-12-05T10:55:33Z",
-    "updated": "2026-12-05T11:03:39.734Z",
+    "updated": "2026-12-05T11:09:12.801Z",
     "references": [
       {
         "uri": "https://github.com/eltmon/overdeck/issues/832",
@@ -783,5 +783,5 @@
       }
     ]
   },
-  "status": "proposed"
+  "status": "active"
 }
