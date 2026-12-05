@@ -119,7 +119,9 @@ interface PiTranscriptEntry {
  */
 function piProviderToAiProvider(provider?: string): AIProvider {
   if (provider === 'anthropic') return 'anthropic';
-  if (provider === 'openai') return 'openai';
+  // openai-codex is Pi's ChatGPT-subscription route to OpenAI models (PAN-6056):
+  // mapped to 'custom' it found no price row and every such event was skipped.
+  if (provider === 'openai' || provider === 'openai-codex') return 'openai';
   if (provider === 'google') return 'google';
   return 'custom';
 }
@@ -368,6 +370,9 @@ export function extractCostEvents(
         requestId,
         sessionId,
         ...(effort ? { effort } : {}),
+        // The launch env is not recoverable from a transcript; hook events for
+        // the same request id carry the real key and win the dedup (PAN-6056).
+        accountKey: 'unknown',
       });
     } catch {
       // Skip malformed lines
@@ -441,6 +446,8 @@ export function extractPiCostEvents(
       cost,
       requestId,
       sessionId,
+      // Pi's openai-codex provider runs on the Codex sign-in (PAN-6056).
+      accountKey: entry.message?.provider === 'openai-codex' ? 'codex:native' : 'unknown',
     });
   }
   return events;

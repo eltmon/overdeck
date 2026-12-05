@@ -818,6 +818,7 @@ export const CostWriterLive = Layer.effect(
                   sourceFile:  sessionFile,
                   warnings:    eventWarnings.length > 0 ? eventWarnings : undefined,
                   effort:      effortFor(usage.sessionId) ?? null,
+                  accountKey:  'unknown',
                 };
 
                 if (yield* record(event, { dryRun: opts?.dryRun })) {
