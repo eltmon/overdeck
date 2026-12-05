@@ -43,15 +43,49 @@ This needs root. Run:
   sudo /usr/bin/node /home/you/.bun/install/global/node_modules/overdeck/dist/cli/index.js browser setup
 ```
 
-Run that command. Download Chromium first (`pan browser setup` as yourself), because the root
-steps need its path.
+Download Chromium first (`pan browser setup` as yourself), because the root steps need its path.
 
-**What runs as root.** Under `sudo`, setup runs only fixed system programs as root: `getent` (to
-find your home), `fc-match`, `apt-cache` and `apt-get`, and `apparmor_parser`. It never downloads
-anything, and it never runs the Chromium binary or `ldd` on it as root, because that binary sits in
-your home where your own programs can replace it. The library check runs as you (sudo's `SUDO_UID`
-and `SUDO_GID`). When setup runs as root without sudo, it checks only a Chromium owned by root and
-writable by no one else.
+**Running Overdeck as root.** That `sudo` command runs Overdeck itself as root: Node runs
+`dist/cli/index.js` from wherever Overdeck is installed. With a per-user install, such as the bun
+global directory in your home shown above, those files are writable by you, so any program running
+as you could change what root then runs. Before you run setup under `sudo`, either:
+
+- install Overdeck where only root can write (for example a global install into a root-owned prefix
+  such as `/usr/local`, with `sudo`), and run that copy with `sudo`; or
+- skip `sudo pan browser setup` and run the root steps by hand, as shown below.
+
+To do the root steps by hand, read the Chromium path from `pan browser status`, then save this
+profile as `overdeck-chromium.profile`, putting that path inside the quotes (escape any `*`, `?`, `[`, `]`, `{`, `}`, `^`, `"` or `\`
+in it with a backslash):
+
+```text
+abi <abi/4.0>,
+include <tunables/global>
+
+profile overdeck-chromium "/home/you/.cache/ms-playwright/chromium-1243/chrome-linux64/chrome" flags=(unconfined) {
+  userns,
+
+  include if exists <local/overdeck-chromium>
+}
+```
+
+```bash
+sudo tee /etc/apparmor.d/overdeck-chromium < overdeck-chromium.profile
+sudo apparmor_parser -r /etc/apparmor.d/overdeck-chromium
+sudo apt-get update
+sudo apt-get install -y --no-install-recommends libnss3 libgbm1 libasound2t64 fontconfig fonts-liberation
+```
+
+The `apt-get` line installs the common libraries and fonts on Ubuntu 24.04 and later (older releases
+and Debian 12 name the sound library `libasound2`); `pan browser status` names any other library
+Chromium still misses.
+
+**What else runs as root.** Apart from Overdeck's own CLI, setup under `sudo` runs only fixed system
+programs as root: `getent` (to find your home), `fc-match`, `apt-cache` and `apt-get`, and
+`apparmor_parser`. It never downloads anything, and it never runs the Chromium binary or `ldd` on it
+as root, because that binary sits in your home where your own programs can replace it. The library
+check runs as you (sudo's `SUDO_UID` and `SUDO_GID`). When setup runs as root without sudo, it checks
+only a Chromium owned by root and writable by no one else.
 
 **What the AppArmor profile allows.** Setup writes `/etc/apparmor.d/overdeck-chromium` and loads it
 with `apparmor_parser -r`. The profile names one file, the Chromium binary setup found for you (for
