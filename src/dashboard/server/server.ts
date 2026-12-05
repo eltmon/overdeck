@@ -123,6 +123,7 @@ import { modelPresetsRouteLayer } from './routes/model-presets.js'
 import { jevRouteLayer } from './routes/jev.js'
 import { semgrepRouteLayer } from './routes/semgrep.js'
 import { computerUseRouteLayer } from './routes/computer-use.js'
+import { browserRouteLayer } from './routes/browser.js'
 import { colorThemesRouteLayer } from './routes/color-themes.js'
 import { vaultRouteLayer } from './routes/vault.js'
 import { voiceRouteLayer } from './routes/voice.js';
@@ -454,6 +455,7 @@ export const makeRoutesLayer = Layer.mergeAll(
   jevRouteLayer,
   semgrepRouteLayer,
   computerUseRouteLayer,
+  browserRouteLayer,
   colorThemesRouteLayer,
   vaultRouteLayer,
   voiceRouteLayer,

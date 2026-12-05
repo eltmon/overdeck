@@ -810,6 +810,17 @@ export const NO_LOSS_MATRIX: MatrixEntry[] = [
   { surface: 'POST /api/computer-use/release',                       kind: 'http', disposition: 'WRITE',       door: 'desktop lease file via pan computer release (PAN-5461)' },
   { surface: 'POST /api/computer-use/open-permission',               kind: 'http', disposition: 'WRITE',       door: 'opens a macOS System Settings pane via the computer-use helper (PAN-5463)' },
 
+  // ── browser.ts ───────────────────────────────────────────────────────────
+  { surface: 'GET /api/browser/status',                           kind: 'http', disposition: 'READ',       door: 'ServerBrowser host (PAN-6037)' },
+  { surface: 'GET /api/browser/tabs',                             kind: 'http', disposition: 'READ',       door: 'ServerBrowser host (PAN-6037)' },
+  { surface: 'POST /api/browser/tabs',                            kind: 'http', disposition: 'WRITE',      door: 'ServerBrowser host (PAN-6037)' },
+  { surface: 'GET /api/browser/tabs/:tabId',                      kind: 'http', disposition: 'READ',       door: 'ServerBrowser host (PAN-6037)' },
+  { surface: 'DELETE /api/browser/tabs/:tabId',                   kind: 'http', disposition: 'WRITE',      door: 'ServerBrowser host (PAN-6037)' },
+  { surface: 'POST /api/browser/tabs/:tabId/navigate',            kind: 'http', disposition: 'WRITE',      door: 'ServerBrowser host (PAN-6037)' },
+  { surface: 'POST /api/browser/tabs/:tabId/reload',              kind: 'http', disposition: 'WRITE',      door: 'ServerBrowser host (PAN-6037)' },
+  { surface: 'POST /api/browser/tabs/:tabId/history',             kind: 'http', disposition: 'WRITE',      door: 'ServerBrowser host (PAN-6037)' },
+  { surface: 'POST /api/browser/tabs/:tabId/load',                kind: 'http', disposition: 'WRITE',      door: 'ServerBrowser host (PAN-6037)' },
+
   // ── color-themes.ts (PAN-4644) ───────────────────────────────────────────
   { surface: 'GET /api/color-themes',                                kind: 'http', disposition: 'READ',        door: 'color theme store + selection resolve (PAN-4644)' },
   { surface: 'PUT /api/color-themes/selection',                      kind: 'http', disposition: 'WRITE',       door: 'FILE-CONFIG via color theme selection path-scoped write (PAN-4644)' },
