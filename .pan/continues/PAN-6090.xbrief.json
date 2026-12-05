@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6090",
   "created": "2026-12-05T14:40:20.430Z",
-  "updated": "2026-12-05T15:34:48.084Z",
+  "updated": "2026-12-05T15:34:54.543Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -164,6 +164,11 @@
     "hook-bundle.ac2": {
       "status": "completed",
       "doneAt": "2026-12-05T15:34:48.084Z"
+    },
+    "docs": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6090",
+      "claimedAt": "2026-12-05T15:34:54.543Z"
     }
   }
 }
