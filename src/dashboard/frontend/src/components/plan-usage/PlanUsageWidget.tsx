@@ -21,6 +21,7 @@ import { selectPlanUsage, useDashboardStore } from '../../lib/store';
 import { anyFetching, minutesSince, PlanUsageLogo, requestPlanUsageRefresh, visibleProviders } from './planUsageShared';
 import { chipKey, chipModel, fitChips, type ChipModel } from './planUsageChips';
 import { PlanUsageEmptyState } from './PlanUsageEmptyState';
+import { PlanUsageNotices } from './PlanUsageNotices';
 import { PlanUsagePopover } from './PlanUsagePopover';
 import {
   activeAccount,
@@ -393,6 +394,7 @@ export function PlanUsageWidget({ collapsed, drawer = false }: PlanUsageWidgetPr
           )}
         </button>
       )}
+      <PlanUsageNotices snapshot={snapshot} />
       {popover}
     </div>
   );
