@@ -1,0 +1,16 @@
+{
+  "version": "1",
+  "issueId": "PAN-6039",
+  "created": "2026-12-05T22:08:50.695Z",
+  "updated": "2026-12-05T22:08:50.696Z",
+  "gitState": {},
+  "decisions": [],
+  "hazards": [],
+  "resumePoint": null,
+  "sessionHistory": [],
+  "items": {
+    "host-deps-extract": {
+      "status": "blocked"
+    }
+  }
+}
