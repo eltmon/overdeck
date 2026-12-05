@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6038",
   "created": "2026-12-05T10:59:35.795Z",
-  "updated": "2026-12-05T14:57:30.097Z",
+  "updated": "2026-12-05T14:57:38.178Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -220,6 +220,11 @@
     "file-chooser.ac3": {
       "status": "completed",
       "doneAt": "2026-12-05T14:57:30.096Z"
+    },
+    "external-app": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6038",
+      "claimedAt": "2026-12-05T14:57:38.178Z"
     }
   }
 }
