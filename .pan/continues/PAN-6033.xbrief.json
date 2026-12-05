@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6033",
   "created": "2026-12-05T01:03:17.716Z",
-  "updated": "2026-12-05T01:51:44.081Z",
+  "updated": "2026-12-05T01:51:45.549Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -386,6 +386,11 @@
     "wi14-advanced-working.ac5": {
       "status": "completed",
       "doneAt": "2026-12-05T01:51:44.081Z"
+    },
+    "wi15-advanced-finished": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6033",
+      "claimedAt": "2026-12-05T01:51:45.549Z"
     }
   }
 }
