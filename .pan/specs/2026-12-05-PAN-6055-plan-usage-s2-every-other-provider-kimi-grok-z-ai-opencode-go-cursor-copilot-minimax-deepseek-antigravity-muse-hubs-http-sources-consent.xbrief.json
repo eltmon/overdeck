@@ -4,17 +4,17 @@
     "created": "2026-12-05T11:30:00Z",
     "author": "overdeck/0.0.0",
     "description": "Plan for PAN-6055: Plan usage S2: every other provider (Kimi, Grok, z.ai, OpenCode Go, Cursor, Copilot, MiniMax, DeepSeek, Antigravity, Muse), hubs, HTTP sources, consent",
-    "updated": "2026-12-05T11:05:00.353Z"
+    "updated": "2026-12-05T11:09:35.213Z"
   },
   "plan": {
     "id": "pan-6055",
     "title": "Plan usage S2: every other provider (Kimi, Grok, z.ai, OpenCode Go, Cursor, Copilot, MiniMax, DeepSeek, Antigravity, Muse), hubs, HTTP sources, consent",
-    "status": "proposed",
+    "status": "running",
     "uid": "684c3b14-5d08-4d24-99fe-74aa1a4d2506",
     "author": "agent:claude-opus-5-5",
-    "sequence": 2,
+    "sequence": 5,
     "created": "2026-12-05T11:30:00Z",
-    "updated": "2026-12-05T11:05:00.353Z",
+    "updated": "2026-12-05T11:09:35.213Z",
     "references": [
       {
         "uri": "https://github.com/eltmon/overdeck/issues/6055",
@@ -2431,5 +2431,5 @@
       }
     ]
   },
-  "status": "proposed"
+  "status": "active"
 }
