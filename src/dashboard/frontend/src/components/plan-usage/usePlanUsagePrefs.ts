@@ -14,9 +14,11 @@ export interface PlanUsagePrefs {
   unit: UsageUnit;
   mode: 'compact' | 'detailed';
   hidden: string[];
+  /** PAN-6057: the limits readout beside the composer's context meter. */
+  composerReadout: boolean;
 }
 
-export const DEFAULT_PLAN_USAGE_PREFS: PlanUsagePrefs = { unit: 'used', mode: 'compact', hidden: [] };
+export const DEFAULT_PLAN_USAGE_PREFS: PlanUsagePrefs = { unit: 'used', mode: 'compact', hidden: [], composerReadout: true };
 
 const listeners = new Set<() => void>();
 let cachedRaw: string | null | undefined;
@@ -38,6 +40,7 @@ function parse(raw: string | null): PlanUsagePrefs {
       unit: value.unit === 'left' ? 'left' : 'used',
       mode: value.mode === 'detailed' ? 'detailed' : 'compact',
       hidden: Array.isArray(value.hidden) ? value.hidden.filter((id): id is string => typeof id === 'string') : [],
+      composerReadout: value.composerReadout !== false,
     };
   } catch {
     return DEFAULT_PLAN_USAGE_PREFS;

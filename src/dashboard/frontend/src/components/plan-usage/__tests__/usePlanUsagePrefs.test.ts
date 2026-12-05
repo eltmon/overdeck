@@ -13,11 +13,11 @@ describe('usePlanUsagePrefs', () => {
   it('defaults, writes localStorage and updates every subscriber', () => {
     const first = renderHook(() => usePlanUsagePrefs());
     const second = renderHook(() => usePlanUsagePrefs());
-    expect(first.result.current[0]).toEqual({ unit: 'used', mode: 'compact', hidden: [] });
+    expect(first.result.current[0]).toEqual({ unit: 'used', mode: 'compact', hidden: [], composerReadout: true });
 
     act(() => first.result.current[1]({ unit: 'left', hidden: ['codex'] }));
 
-    expect(JSON.parse(window.localStorage.getItem(PLAN_USAGE_PREFS_KEY)!)).toEqual({ unit: 'left', mode: 'compact', hidden: ['codex'] });
+    expect(JSON.parse(window.localStorage.getItem(PLAN_USAGE_PREFS_KEY)!)).toEqual({ unit: 'left', mode: 'compact', hidden: ['codex'], composerReadout: true });
     expect(second.result.current[0].unit).toBe('left');
     expect(second.result.current[0].hidden).toEqual(['codex']);
   });

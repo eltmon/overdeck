@@ -687,3 +687,4 @@ src/components/plan-usage/__tests__/useUsageLimitToasts.test.ts
 src/components/chat/__tests__/FallbackModelNotice.test.tsx
 src/lib/__tests__/contextWindow.test.ts
 src/components/chat/__tests__/ContextWindowMeterAutoCompact.test.tsx
+src/components/plan-usage/__tests__/LimitsReadout.test.tsx

@@ -10,6 +10,7 @@ import { pickerEffortLevels, type Harness } from '../shared/ModelPicker';
 import { EffortPicker } from './EffortPicker';
 import { SendModeMenu, type DeliverAs } from './SendModeMenu';
 import { ContextWindowMeter } from './ContextWindowMeter';
+import { LimitsReadout } from '../plan-usage/LimitsReadout';
 import type { ComposerEffort } from './useComposerEffort';
 import type { ContextWindowSnapshot } from '../../lib/contextWindow';
 import type { Conversation } from '../CommandDeck/ConversationList';
@@ -142,6 +143,7 @@ export function ComposerToolbar({
 
       <div className={styles.composerToolbarSpacer} />
 
+      <LimitsReadout model={model} harness={harness} contextUsage={contextWindowUsage} />
       <ContextWindowMeter usage={contextWindowUsage} harness={harness} />
 
       {!native && (

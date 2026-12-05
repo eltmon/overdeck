@@ -29,6 +29,7 @@ import {
 } from './usageFormat';
 import { useNow } from './useNow';
 import { usePlanUsagePrefs } from './usePlanUsagePrefs';
+import { OPEN_PLAN_USAGE_EVENT } from './ProviderLimitRows';
 
 export interface PlanUsageWidgetProps {
   /** The 48 px rail column. */
@@ -315,6 +316,17 @@ export function PlanUsageWidget({ collapsed, drawer = false }: PlanUsageWidgetPr
   const snapshot = useDashboardStore(selectPlanUsage);
   const [prefs] = usePlanUsagePrefs();
   const [open, setOpen] = useState(false);
+  const [initialProvider, setInitialProvider] = useState<string | null>(null);
+  // PAN-6057 D-14: the composer readout and /usage-limits open this popover on a provider's drill-in.
+  useEffect(() => {
+    const onOpen = (event: Event) => {
+      const provider = (event as CustomEvent<{ provider?: string }>).detail?.provider ?? null;
+      setInitialProvider(provider);
+      setOpen(true);
+    };
+    window.addEventListener(OPEN_PLAN_USAGE_EVENT, onOpen);
+    return () => window.removeEventListener(OPEN_PLAN_USAGE_EVENT, onOpen);
+  }, []);
   const rowRef = useRef<HTMLButtonElement>(null);
   const wrapperRef = useRef<HTMLDivElement>(null);
   const providers = visibleProviders(snapshot, prefs.hidden);
@@ -329,15 +341,19 @@ export function PlanUsageWidget({ collapsed, drawer = false }: PlanUsageWidgetPr
 
   if (!snapshot || providers.length === 0) return null;
 
-  const toggle = () => setOpen((value) => !value);
+  const toggle = () => {
+    setInitialProvider(null);
+    setOpen((value) => !value);
+  };
   const close = (restoreFocus: boolean) => {
     setOpen(false);
+    setInitialProvider(null);
     if (restoreFocus) {
       requestAnimationFrame(() => wrapperRef.current?.querySelector<HTMLElement>('button[aria-label="Usage"], button[data-testid^="plan-usage-ring-"]')?.focus());
     }
   };
   const popover = open && (
-    <PlanUsagePopover snapshot={snapshot} nowMs={nowMs} anchorRef={wrapperRef} drawer={drawer} onClose={close} />
+    <PlanUsagePopover key={initialProvider ?? 'list'} snapshot={snapshot} nowMs={nowMs} anchorRef={wrapperRef} drawer={drawer} onClose={close} initialProvider={initialProvider} />
   );
 
   if (collapsed) {
