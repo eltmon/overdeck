@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6055",
   "created": "2026-12-05T11:10:08.320Z",
-  "updated": "2026-12-05T13:19:31.732Z",
+  "updated": "2026-12-05T13:19:39.445Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -398,6 +398,11 @@
     "http-sources.ac4": {
       "status": "completed",
       "doneAt": "2026-12-05T13:19:31.732Z"
+    },
+    "routes-s2": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6055",
+      "claimedAt": "2026-12-05T13:19:39.445Z"
     }
   }
 }
