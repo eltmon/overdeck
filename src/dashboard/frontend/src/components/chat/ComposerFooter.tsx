@@ -34,6 +34,7 @@ import { getDefaultConversationModel } from './defaultConversationModel';
 import { modelSupportsImages, findModelDef } from '../Settings/modelCatalog';
 import type { DeliverAs } from './SendModeMenu';
 import { LimitResetNotice } from './LimitResetNotice';
+import { USAGE_LIMITS_COMMAND, useUsageLimitsBanner } from './UsageLimitsBanner';
 import { useScheduledMessages } from './scheduledMessages';
 import { useComposerEffort, type EffortResolution } from './useComposerEffort';
 import { ComposerToolbar } from './ComposerToolbar';
@@ -138,6 +139,7 @@ function ComposerFooterInput({
   // 'claude-code' (the safe runtime) when the conversation has no stored
   // harness; do NOT consult localStorage.
   const [harness, setHarness] = useState<Harness>(conversation.harness ?? 'claude-code');
+  const usageLimitsBanner = useUsageLimitsBanner(model, harness); // PAN-6057 /usage-limits
   const [deliverAs, setDeliverAs] = useState<DeliverAs>('auto');
   const [compactPending, setCompactPending] = useState(false);
   const fileRootId = useConversationChangesContext()?.rootId ?? null;
@@ -447,6 +449,13 @@ function ComposerFooterInput({
     // `pan handoff …` falls through to the agent which runs the CLI directly
     // in its Bash tool. Any trailing text after the verb becomes the focus
     // and pre-fills the dialog's Focus textarea.
+    // PAN-6057: /usage-limits opens the limits banner; nothing is sent to the agent.
+    if (USAGE_LIMITS_COMMAND.test(messageText)) {
+      usageLimitsBanner.show();
+      editor.update(() => { $getRoot().clear(); });
+      setText('');
+      return;
+    }
     const handoffMatch = messageText.match(/^\/(?:pan[\s-])?handoff(?:\s+(.+))?$/i);
     if (handoffMatch) {
       const focus = handoffMatch[1]?.trim() || undefined;
@@ -652,7 +661,7 @@ function ComposerFooterInput({
       // Refocus editor
       editor.focus();
     }
-  }, [addCommandResult, agentId, conversation, consumeAttachmentsForConversation, deliverAs, harness, heldKickoff, holdSend, isDisabled, model, onSend, onSendAcknowledged, onSendFailed, scheduleMessage, sending, setSendingFor, showDeliverySelector, steerKind]);
+  }, [addCommandResult, agentId, conversation, consumeAttachmentsForConversation, deliverAs, harness, heldKickoff, holdSend, isDisabled, model, onSend, onSendAcknowledged, onSendFailed, scheduleMessage, sending, setSendingFor, showDeliverySelector, steerKind, usageLimitsBanner.show]);
 
   useEffect(() => {
     const previousConversationName = previousConversationNameRef.current;
@@ -752,6 +761,7 @@ function ComposerFooterInput({
   return (
     <div className={styles.composerFooter}>
       {heldKickoff.held && <HeldKickoffNotice />}
+      {usageLimitsBanner.node}
       {!agentId && scheduleSupported && <LimitResetNotice limit={usageLimit} disabled={isDisabled} onSchedule={() => void handleSubmit(undefined, undefined, true)} />}
       {/* Single unified container — T3Chat style */}
       <div className={styles.composerBox} onDrop={handleDrop} onDragOver={handleDragOver}>
