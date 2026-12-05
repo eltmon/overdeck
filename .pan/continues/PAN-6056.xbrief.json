@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6056",
   "created": "2026-12-05T11:03:11.284Z",
-  "updated": "2026-12-05T12:42:12.145Z",
+  "updated": "2026-12-05T12:53:23.583Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -242,6 +242,11 @@
     "ledger.ac5": {
       "status": "completed",
       "doneAt": "2026-12-05T12:42:12.145Z"
+    },
+    "rollup-totals": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6056",
+      "claimedAt": "2026-12-05T12:53:23.583Z"
     }
   }
 }
