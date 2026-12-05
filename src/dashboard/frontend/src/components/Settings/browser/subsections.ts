@@ -5,7 +5,9 @@
  */
 import type { ComponentType } from 'react';
 import { CookiesPanel } from './CookiesPanel';
+import { IdentityPanel } from './IdentityPanel';
 import { ProfilesPanel } from './ProfilesPanel';
+import { SiteSettingsPanel } from './SiteSettingsPanel';
 
 export interface BrowserSettingsSubsection {
   readonly id: string;
@@ -16,4 +18,6 @@ export interface BrowserSettingsSubsection {
 export const BROWSER_SETTINGS_SUBSECTIONS: readonly BrowserSettingsSubsection[] = [
   { id: 'browser-profiles', label: 'Profiles', Component: ProfilesPanel },
   { id: 'browser-cookies', label: 'Session & cookies', Component: CookiesPanel },
+  { id: 'browser-sites', label: 'Site settings', Component: SiteSettingsPanel },
+  { id: 'browser-identity', label: 'Browser identity', Component: IdentityPanel },
 ];

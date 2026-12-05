@@ -49,6 +49,12 @@ function mockFetch(onWrite?: (method: string, url: string, body: unknown) => Res
     const method = init?.method ?? 'GET';
     if (method === 'GET' && url === '/api/browser/profiles') return new Response(JSON.stringify(LIST), { status: 200 });
     if (method === 'GET' && url === '/api/registered-projects') return new Response(JSON.stringify([]), { status: 200 });
+    if (method === 'GET' && url.startsWith('/api/browser/sites')) {
+      return new Response(JSON.stringify({ profileId: 'default', permissions: [], display: [], certificates: [] }), { status: 200 });
+    }
+    if (method === 'GET' && url === '/api/browser/settings') {
+      return new Response(JSON.stringify({ defaultProfileId: 'default', scope: 'shared', identity: 'standard' }), { status: 200 });
+    }
     const answer = onWrite?.(method, url, init?.body ? JSON.parse(init.body as string) : undefined);
     return answer ?? new Response(JSON.stringify({}), { status: 200 });
   }) as unknown as typeof fetch;
@@ -77,6 +83,12 @@ describe('ProfilesPanel (PAN-6044)', () => {
     expect(container.querySelector('section#browser')).not.toBeNull();
     expect(screen.getByRole('heading', { level: 2, name: 'Browser' })).toBeInTheDocument();
     expect(screen.getByRole('link', { name: 'Profiles' })).toHaveAttribute('href', '#browser-profiles');
+    expect(screen.getAllByRole('link').map((link) => link.textContent)).toEqual([
+      'Profiles',
+      'Session & cookies',
+      'Site settings',
+      'Browser identity',
+    ]);
     expect(await screen.findByTestId('browser-profiles-table')).toBeInTheDocument();
   });
 
