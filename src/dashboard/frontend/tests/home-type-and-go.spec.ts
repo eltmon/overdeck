@@ -71,8 +71,9 @@ test('Enter starts a conversation with the raw text and no project', async ({ pa
 
 // PAN-6032 (WI-11, NFR-3): at 390 px the chip takes its own toolbar row, the
 // model picker drops its label, and every composer menu opens inside the viewport.
-test('at 390 px every composer menu fits the viewport', async ({ browser }) => {
+for (const mode of ['simple', 'advanced'] as const) test(`at 390 px every composer menu fits the viewport (${mode})`, async ({ browser }) => {
   const context = await browser.newContext({ viewport: { width: 390, height: 844 } });
+  await context.addInitScript((m) => localStorage.setItem('overdeck:ui-mode', m), mode);
   const page = await context.newPage();
   try {
     await page.goto(BASE, { waitUntil: 'domcontentloaded' });
