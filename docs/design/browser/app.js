@@ -363,6 +363,10 @@
     renderedHash = location.hash;
     syncControls();
     closeModal();
+    // Toasts belong to the state that raised them; a navigation toast is
+    // re-raised below, after the new state renders.
+    var toasts = document.getElementById('toast-region');
+    if (toasts) toasts.innerHTML = '';
     var app = document.getElementById('app');
     app.innerHTML = '';
     var st = Mock.state;

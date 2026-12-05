@@ -102,10 +102,10 @@
     var e = fx().engine;
     var status = Mock.state.engine === 'missing'
       ? row('Status', 'The browser engine is not installed on this machine.', '<code class="code" style="padding:4px 8px">' + esc(e.setupCommand) + '</code><button type="button" class="btn btn-sm" data-toast="Copied">' + icon('copy', 12) + 'Copy</button>')
-      : row('Status', 'The engine runs headless on this machine and streams each tab to the pane.', '<span class="mono">' + esc(e.version) + ' · ' + esc(e.mode) + ' · ' + esc(e.status) + '</span>');
+      : row('Status', 'The browser engine runs headless on this machine and streams each tab to the pane.', '<span class="mono">' + esc(e.version) + ' · ' + esc(e.mode) + ' · ' + esc(e.status) + '</span>');
     return (
       '<section class="set-section" id="set-engine"><h2>Engine</h2>' + status +
-        row('Executable override', 'Leave empty to use the engine <span class="mono">pan browser setup</span> installed.', '<span class="set-input">Use the installed engine</span>') +
+        row('Executable override', 'Leave empty to use the browser engine that <span class="mono">pan browser setup</span> installed.', '<span class="set-input">Use the installed engine</span>') +
         row('Open tabs', 'Tabs agents open count toward their own limit.', '<span class="mono">' + e.tabs.open + ' of ' + e.tabs.max + ' (agents: ' + e.tabs.agentOpen + ' of ' + e.tabs.agentMax + ')</span>') +
       '</section>'
     );
