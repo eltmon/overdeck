@@ -1,10 +1,13 @@
 /**
  * PAN-6054: the plan-usage service's file-backed pieces, kept out of
- * plan-usage-service.ts (file-size ceiling): the live-drop listing and the
- * claude-native.json / claude-native.ttl pair statusline.sh reads.
+ * plan-usage-service.ts (file-size ceiling): the live-drop listing and its
+ * change test, and the claude-native.json / claude-native.ttl pair
+ * statusline.sh reads.
  */
 import { mkdir, readdir, readFile, rename, rm, stat, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
+
+import type { PlanUsageWindow } from '@overdeck/contracts';
 
 /** The statusline live drop; `codex-<agentId>.json` drops come from the Codex app-server host. */
 export const CLAUDE_STATUSLINE_DROP = 'claude-statusline.json';
@@ -80,4 +83,18 @@ export async function writeClaudeNativeCache(dir: string, body: unknown, ttlSeco
   }
   await writeAtomic(join(dir, CLAUDE_NATIVE_TTL_FILE), `${Math.round(ttlSeconds)}\n`);
   await writeAtomic(join(dir, CLAUDE_NATIVE_CACHE_FILE), JSON.stringify(body));
+}
+
+function resetMs(window: PlanUsageWindow): number | null {
+  if (window.resetsAt === null) return null;
+  const at = Date.parse(window.resetsAt);
+  return Number.isNaN(at) ? null : at;
+}
+
+/** D-19: does `next` change any window in `prev`? Reset times compare as instants, not strings. */
+export function windowsChanged(prev: readonly PlanUsageWindow[], next: readonly PlanUsageWindow[]): boolean {
+  return next.some((window) => {
+    const before = prev.find((entry) => entry.id === window.id);
+    return !before || before.usedPercent !== window.usedPercent || resetMs(before) !== resetMs(window);
+  });
 }

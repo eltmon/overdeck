@@ -2,10 +2,10 @@
  * PAN-6054: subscription plan usage (Claude, Codex).
  *
  * - `GET /api/plan-usage` (`read:state`): the plan-usage service's snapshot,
- *   the same one the read model's `planUsage` carries, with every account
- *   email set to null (D-16: `read:state` tokens include paired phones and
- *   connectors; full emails travel only on the admin read model). Records
- *   client interest, which keeps the poller out of idle. Before the service
+ *   the same email-free one the read model's `planUsage` carries (D-16: the
+ *   service publishes only a redacted snapshot; `redactSnapshotEmails` here is
+ *   a second guard). Records client interest, which keeps the poller out of
+ *   idle. Before the service
  *   has published (a peer dashboard) it answers 200 with no providers.
  * - `POST /api/plan-usage/refresh` (`operate`): refresh now (each source at
  *   most once per 60 s) and answer with the snapshot, waiting at most 20 s.

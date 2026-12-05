@@ -498,8 +498,11 @@ describe('login changes', () => {
     expect(switched).toMatchObject({ status: 'error', stale: false, windows: [] });
   });
 
-  it('keeps polling the native accounts while a pool read hangs, and gives the pool up after 60 s', async () => {
-    const readPool = vi.fn(() => new Promise<PoolSnapshot>(() => {}));
+  it('keeps polling the native accounts while a pool read hangs, and never starts a second pool read beside it', async () => {
+    let finish: (snapshot: PoolSnapshot) => void = () => {};
+    const readPool = vi.fn()
+      .mockImplementationOnce(() => new Promise<PoolSnapshot>((resolve) => { finish = resolve; }))
+      .mockImplementation(async () => NO_POOL);
     const h = harness({ readPool });
     startPlanUsageService(h.deps);
     notePlanUsageInterest();
@@ -507,8 +510,12 @@ describe('login changes', () => {
     expect(h.fetchClaude).toHaveBeenCalledTimes(1);
     await vi.advanceTimersByTimeAsync(5 * MIN + 1);
     expect(h.fetchClaude).toHaveBeenCalledTimes(2);
-    // The hung read timed out at 60 s, backed off 30 s, and was tried again.
-    expect(readPool.mock.calls.length).toBeGreaterThanOrEqual(2);
+    // The hung read was abandoned at 60 s and retried after backoff, but never beside the old one.
+    expect(readPool).toHaveBeenCalledTimes(1);
+
+    finish(NO_POOL);
+    await vi.advanceTimersByTimeAsync(5 * MIN);
+    expect(readPool).toHaveBeenCalledTimes(2);
   });
 
   it('checks for active work only on ticks with a due unit', async () => {

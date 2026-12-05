@@ -77,6 +77,7 @@ import {
   CLAUDE_NATIVE_TTL_MARGIN_SECONDS,
   CLAUDE_STATUSLINE_DROP,
   listLiveDropsIn,
+  windowsChanged,
   writeClaudeNativeCache,
   type LiveDrop,
 } from './plan-usage-files.js';
@@ -238,8 +239,9 @@ let publishedEmails: Record<string, string | null> = {};
 let lastRolloutScanAt = Number.NEGATIVE_INFINITY;
 /** The last active-work answer for the idle check. */
 let activeWorkCheck: { at: number; active: boolean } | null = null;
-/** The pool has been read upstream once since start (the boot read always happens). */
+/** The pool was read upstream once since start (the boot read always happens); a read still running. */
 let poolReadOnce = false;
+let poolReadPending: Promise<PoolSnapshot> | null = null;
 /** Live-drop mtimes already ingested, by file name: an unchanged drop is skipped. */
 const seenDrops = new Map<string, number>();
 
@@ -285,6 +287,7 @@ function resetState(): void {
   lastRolloutScanAt = Number.NEGATIVE_INFINITY;
   activeWorkCheck = null;
   poolReadOnce = false;
+  poolReadPending = null;
   seenDrops.clear();
 }
 resetState();
@@ -643,7 +646,11 @@ async function pollPool(): Promise<UnitOutcome> {
       const list = await deps.listPoolAccounts();
       if (!list.managementAvailable || !routingNeedsUsage(list.accounts)) return { ok: true };
     }
-    snapshot = await withTimeout(() => deps.readPool({ skipUsage: isDuplicate }), PLAN_USAGE_POOL_TIMEOUT_MS);
+    // A read abandoned at the 60 s cap may still be running: never start a second one beside it.
+    if (poolReadPending) throw new Error('previous pool read still running');
+    const read = (poolReadPending = deps.readPool({ skipUsage: isDuplicate }));
+    void read.catch(() => undefined).finally(() => { if (poolReadPending === read) poolReadPending = null; });
+    snapshot = await withTimeout(() => read, PLAN_USAGE_POOL_TIMEOUT_MS);
     poolReadOnce = true;
   } catch (err) {
     for (const record of poolAccounts.values()) failAccount(record, requestError(err));
@@ -705,20 +712,6 @@ async function runUnit(id: UnitId): Promise<void> {
 }
 
 // ─── Local sources: cache file, live drops, rollouts ──────────────────────────
-
-function resetMs(window: PlanUsageWindow): number | null {
-  if (window.resetsAt === null) return null;
-  const at = Date.parse(window.resetsAt);
-  return Number.isNaN(at) ? null : at;
-}
-
-/** D-19: does `next` change any window in `prev`? Reset times compare as instants, not strings. */
-function windowsChanged(prev: readonly PlanUsageWindow[], next: readonly PlanUsageWindow[]): boolean {
-  return next.some((window) => {
-    const before = prev.find((entry) => entry.id === window.id);
-    return !before || before.usedPercent !== window.usedPercent || resetMs(before) !== resetMs(window);
-  });
-}
 
 /**
  * Merge a live reading into a native account. Windows in `windows` replace
