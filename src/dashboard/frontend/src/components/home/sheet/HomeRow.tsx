@@ -43,6 +43,11 @@ export function RowKind({ word, wordTone, id, extra }: { word?: ReactNode; wordT
   );
 }
 
+/** A muted 12 px line under a row title (ID, progress, age). */
+export function RowMeta({ children }: { children: ReactNode }) {
+  return <div className="mt-0.5 break-words text-xs text-muted-foreground">{children}</div>;
+}
+
 export interface HomeRowProps extends Omit<HTMLAttributes<HTMLDivElement>, 'title'> {
   tone?: RowTone;
   /** Replaces the dot (for example a done check). */
